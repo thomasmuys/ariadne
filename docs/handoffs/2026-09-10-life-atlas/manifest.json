@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "createdUtc": "2026-09-10T14:22:55.5064055Z",
+  "purpose": "Ariadne conversation continuation; byte-preserving evidence snapshots",
+  "sourceLifeAtlasHead": "e9a92f92737a3734b8dd8ad42463d19dd8721e76",
+  "sourceAriadneHead": "ad972210b09632f294fa930253b7ccaf7e30b4ac",
+  "files": [
+    {
+      "path": "HANDOVER.md",
+      "original": "E:\\Projects\\life-atlas\\System\\Handoffs\\Ariadne continuation 2026-09-10.md",
+      "sha256": "d86d16328fefa4f33bbad11c944a038f042943eaa1ba00f11f772303eea22ed1",
+      "bytes": 21737
+    },
+    {
+      "path": "evidence/life-atlas/Home.md",
+      "original": "E:\\Projects\\life-atlas\\Home.md",
+      "sha256": "b2a69355753332605a1efa7bcbf9a8b59745197eb6c8e2f5a74e08938de8a0c2",
+      "bytes": 1013
+    },
+    {
+      "path": "evidence/life-atlas/Projects/Ariadne.md",
+      "original": "E:\\Projects\\life-atlas\\Projects\\Ariadne.md",
+      "sha256": "e522a94c6dccda294096fc72bc569706f03c418db1440ab9bdb126dbe7ee98d6",
+      "bytes": 28816
+    },
+    {
+      "path": "evidence/life-atlas/Projects/Life Atlas Foundation.md",
+      "original": "E:\\Projects\\life-atlas\\Projects\\Life Atlas Foundation.md",
+      "sha256": "6160d7408325ae110a5efd1354547a08d8be0d774818b1beab0f67ccb18c803c",
+      "bytes": 2893
+    },
+    {
+      "path": "evidence/life-atlas/Sources/Sources.md",
+      "original": "E:\\Projects\\life-atlas\\Sources\\Sources.md",
+      "sha256": "881a37724dc0cd7495cf29085eb170886041357c6c8ae849c77fce1282026f61",
+      "bytes": 935
+    },
+    {
+      "path": "evidence/life-atlas/Sources/Research/Ariadne conversation review.md",
+      "original": "E:\\Projects\\life-atlas\\Sources\\Research\\Ariadne conversation review.md",
+      "sha256": "bf9ee4752ec7f14bbfac5c46d673f3ce52ae2c7e94f3e82773319e1cb56b409a",
+      "bytes": 19375
+    },
+    {
+      "path": "evidence/life-atlas/Sources/Research/Ariadne platform options.md",
+      "original": "E:\\Projects\\life-atlas\\Sources\\Research\\Ariadne platform options.md",
+      "sha256": "e361334ae2a54cecc4009ed6fd2e53f309ad784de04407692faccabfbb21bfab",
+      "bytes": 10664
+    },
+    {
+      "path": "evidence/life-atlas/System/Decisions.md",
+      "original": "E:\\Projects\\life-atlas\\System\\Decisions.md",
+      "sha256": "9fc0d0f03a26ed73747fc26b41e2fdd5b093e2766df274d1fbb11674bbf1a441",
+      "bytes": 9434
+    },
+    {
+      "path": "evidence/life-atlas/System/Profile and Preferences.md",
+      "original": "E:\\Projects\\life-atlas\\System\\Profile and Preferences.md",
+      "sha256": "d51b024070eec38a04b740455adc9b53eae01e0647541cc24485bbcf671bb638",
+      "bytes": 3166
+    },
+    {
+      "path": "evidence/life-atlas/System/Working Agreements.md",
+      "original": "E:\\Projects\\life-atlas\\System\\Working Agreements.md",
+      "sha256": "b50b9f805f632e97fda00591634e3eb38c417b49896e704867ee5c93d6cf7c5f",
+      "bytes": 708
+    },
+    {
+      "path": "evidence/life-atlas/System/Conventions.md",
+      "original": "E:\\Projects\\life-atlas\\System\\Conventions.md",
+      "sha256": "446ee0a8601a48e9c11971a80dee50d56fa144ad24169b91ef07e4188790f921",
+      "bytes": 2913
+    },
+    {
+      "path": "evidence/life-atlas/System/Catalog Guide.md",
+      "original": "E:\\Projects\\life-atlas\\System\\Catalog Guide.md",
+      "sha256": "d6f0c4526a70ef6702aba63669d07b04cf771d111e4106314d22ae540da23379",
+      "bytes": 4605
+    },
+    {
+      "path": "evidence/life-atlas/System/Migration Report.md",
+      "original": "E:\\Projects\\life-atlas\\System\\Migration Report.md",
+      "sha256": "d94b063ab0a3dd00964a2b945c8616f8dd62f4c386587565f723ae8384610a62",
+      "bytes": 5984
+    },
+    {
+      "path": "evidence/life-atlas/System/Data/consolidation-manifest.json",
+      "original": "E:\\Projects\\life-atlas\\System\\Data\\consolidation-manifest.json",
+      "sha256": "a00c8482aa30dcf85165cee19981b0234c53d44adb8cb48b35096c3238a6cb80",
+      "bytes": 36660
+    },
+    {
+      "path": "evidence/ariadne/README.md",
+      "original": "E:\\Projects\\ariadne\\README.md",
+      "sha256": "75122437c1cfc35655d7d1fda7ba417f45421c27f09f5bba5546b7a6de0267ec",
+      "bytes": 3020
+    },
+    {
+      "path": "evidence/ariadne/CONTEXT.md",
+      "original": "E:\\Projects\\ariadne\\CONTEXT.md",
+      "sha256": "ecf116b80e33d1280d8bc2964821483ddf6979a6f7ba65c8040649e79dba09d7",
+      "bytes": 9651
+    },
+    {
+      "path": "evidence/ariadne/docs/README.md",
+      "original": "E:\\Projects\\ariadne\\docs\\README.md",
+      "sha256": "c50c25aee0e36e890982f3a1c75ec96b3e4d165a8e132efe691aebd6ac986fc6",
+      "bytes": 5536
+    },
+    {
+      "path": "evidence/ariadne/docs/ariadne-planning-handoff.md",
+      "original": "E:\\Projects\\ariadne\\docs\\ariadne-planning-handoff.md",
+      "sha256": "45849571497f2dd4bb7ea150cbd22edee9d568670f14fde58022e15211df57bd",
+      "bytes": 9726
+    },
+    {
+      "path": "evidence/ariadne/docs/product/index.md",
+      "original": "E:\\Projects\\ariadne\\docs\\product\\index.md",
+      "sha256": "b13f78f93e2b1b2e285106534dc6c754b8dbb9e5e33c6dca815c5f17dad1b7b7",
+      "bytes": 1685
+    },
+    {
+      "path": "evidence/ariadne/docs/product/vision.md",
+      "original": "E:\\Projects\\ariadne\\docs\\product\\vision.md",
+      "sha256": "6bf49cd41e6155c1754dea2deffa4af6002eed36688738dc551aa83c2a585158",
+      "bytes": 9974
+    },
+    {
+      "path": "evidence/ariadne/docs/product/capability-map.md",
+      "original": "E:\\Projects\\ariadne\\docs\\product\\capability-map.md",
+      "sha256": "949ccad72e32fd7da6ee9dcb163379a2560acb68ebf85c0f4738e5cf9029883f",
+      "bytes": 14650
+    },
+    {
+      "path": "evidence/ariadne/docs/architecture/system-blueprint.md",
+      "original": "E:\\Projects\\ariadne\\docs\\architecture\\system-blueprint.md",
+      "sha256": "522c9f54e854b59f247b457ce4bf3d75ae8c00cc9ae88731c505b3025edc8c3d",
+      "bytes": 17440
+    },
+    {
+      "path": "evidence/ariadne/docs/architecture/subscription-agent-runtimes.md",
+      "original": "E:\\Projects\\ariadne\\docs\\architecture\\subscription-agent-runtimes.md",
+      "sha256": "1fa0da1d66e5b9b2556f951bf4d3a744c8b2a56394e9710bf828981c94afe54b",
+      "bytes": 14552
+    },
+    {
+      "path": "evidence/ariadne/docs/planning/decision-register.md",
+      "original": "E:\\Projects\\ariadne\\docs\\planning\\decision-register.md",
+      "sha256": "4a34f8a12008307d7a31a5d754a828820423647aff7812f48c9dcbf81dd988bd",
+      "bytes": 8987
+    },
+    {
+      "path": "evidence/ariadne/docs/planning/open-questions.md",
+      "original": "E:\\Projects\\ariadne\\docs\\planning\\open-questions.md",
+      "sha256": "757cffcbdfff7c38b18ed2b0a2d651a7cd54accd29bf1e8cfc0011cb0db6af14",
+      "bytes": 10176
+    },
+    {
+      "path": "evidence/ariadne/docs/planning/validation-spikes.md",
+      "original": "E:\\Projects\\ariadne\\docs\\planning\\validation-spikes.md",
+      "sha256": "fc3753336a85b690cc4d1bb256a9293bfcd299c7811f579a3db68176e745085b",
+      "bytes": 7565
+    },
+    {
+      "path": "evidence/ariadne/docs/adr/0001-local-first-cloud-capable.md",
+      "original": "E:\\Projects\\ariadne\\docs\\adr\\0001-local-first-cloud-capable.md",
+      "sha256": "fb99bc153fa99182876e8faeccb488e5878d346359973e0c555f54efce390cde",
+      "bytes": 2429
+    },
+    {
+      "path": "evidence/ariadne/docs/adr/0002-hybrid-project-storage.md",
+      "original": "E:\\Projects\\ariadne\\docs\\adr\\0002-hybrid-project-storage.md",
+      "sha256": "f98cab1141d406f370a7dc68845741a8179657b08fafadc0736886b9d878cd5b",
+      "bytes": 3092
+    },
+    {
+      "path": "evidence/ariadne/docs/research/foundation-landscape.md",
+      "original": "E:\\Projects\\ariadne\\docs\\research\\foundation-landscape.md",
+      "sha256": "433a32373edd6f1ff951fe73b506a8a2bd06d16d626e04b01985121358554827",
+      "bytes": 18642
+    }
+  ]
+}
