@@ -1,108 +1,60 @@
-# AI-managed development for Ariadne
+# Ariadne development operating model
 
-Status: concrete operating design, not an installed dispatcher or active merge system. The user intends AI to pick up approved issues, implement each in its own Codex task, review, repair, and merge automatically. Routine passing work should require no human approval. Product decisions, unavailable account capabilities, and unresolved failures still need a clear escalation path.
+Protocol 2 implements the user's 14 September 2026 direction in [#99](https://github.com/thomasmuys/ariadne/issues/99). The coordinator remains the scheduler and merge actor. This repository supplies reusable receipt and validation helpers, not a second scheduler. Product catalogue IDs and the published First snapshot are unchanged.
 
-## Observed starting state — 14 September 2026
+## One issue task, delegated work
 
-Follow-up: quality bootstrap B01 / [#94](https://github.com/thomasmuys/ariadne/issues/94) has been placed before the entire queue. There are now 93 work issues and 123 native blockers. It establishes the initial runnable checks without waiting for #13. The user's current account does not enforce the ruleset; bootstrap can complete with verified check results, while server-enforced unattended merging remains unavailable. A controller-only alternative would require an explicit operating-policy decision acknowledging that GitHub cannot prevent bypasses.
+The coordinator creates one persistent issue task in an isolated worktree from accepted main. Its root orchestrates implementation, review, repair and integration. All research, design, coding, testing and reviews run in explicitly selected GPT-6 Astra subagents. Use high effort for implementation and xhigh for architecture/review, adjusted to risk. Record requested settings and returned subagent IDs; these records do not attest the runtime independently.
 
-- The First backlog has 92 work issues (#2–#93) and 121 verified native blockers; #1 is its tracker.
-- GitHub `main` is `771ec1ab1dc02b0de84df51c0175767779dc26f5`, the empty-README commit. Local handover and ideation work has not all been published there.
-- GitHub reports `main` unprotected and `allow_auto_merge=false`.
-- Both ruleset and classic branch-protection reads return HTTP 403 with a requirement to upgrade to GitHub Pro or make the repository public. Keep the repository private; obtain a plan supporting private-repository protections before arming unattended merges.
-- The current Codex app exposes task creation, explicit Astra selection, worktrees, task messages/status, and recurring automations. End-to-end scheduled dispatch with these connectors has not yet been tested for this project.
-- There is no application scaffold, CI, trusted review check, dispatcher state store, or merge gate in the repository yet.
+Register every contributor, including research/design/testing agents. Fresh reviewers must differ from all contributors and each other. Ordinary review and the additional control-system review occur inside the same issue task, never separate review tasks. Freeze the exact issue/PR/base/head and protected-file set before registering reviewers. Changed base, head, controls, new contributors or repair invalidate the review round. Retain earlier results. Silence, idle status and interrupted/incomplete reviews never pass.
 
-## B01 implementation evidence
+The user delegates product, design, technical and scheduling choices. Choose reversible defaults and document material consequences without repeated routine approval. Escalate an actual scope boundary, unavailable capability, exhausted retry budget or irreconcilable evidence. Do not change billing, visibility, permissions, credentials or model family to evade a limit.
 
-Issue #94 / PR #95 supplies the initial TypeScript quality scaffold and the observed `ariadne/ci` producer. Passing and deliberately failing hosted runs are recorded in `../quality/EVIDENCE.md`; commands and coverage policy are in `../quality/QUALITY.md`. The starting-state inventory above is historical. Independent review and integration of the final PR revision are still required. No trusted review/policy producer, dispatcher, credential separation, or unattended merge activation is established by CI bootstrap.
+Plan ahead across the enrolled First backlog plus explicitly enrolled infrastructure #99. Only native hard blockers are dependencies; a closed issue alone does not prove fulfillment. Verify accepted implementation/decision evidence. Independent ready issues may proceed together, assigning shared files/contracts before edits. Initial capacity is three issue tasks; the coordinator can adjust it to workload, conflicts, usage and machine availability. There is no daily issue cap or global one-review cap. Merges and post-merge verification remain serialized.
 
-## Responsibilities
+Issue roots notify the coordinator only for a ready candidate, material dependency/contract change, actionable blockage or completion. No routine nudges or duplicate dispatches. Keep the coordinator open; archive issue tasks only after verified completion.
 
-| Role                    | Job                                                                            | Authority                                                           |
-| ----------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Controller              | Reconcile issues/tasks/PRs, claim ready work, dispatch, retry, report          | Operational orchestration through a validated policy                |
-| Implementation task     | Implement one issue, verify it, open/update its PR, fix review findings        | Assigned branch and worktree; cannot certify its review             |
-| Independent review task | Inspect the exact PR revision and requirements; test important paths           | Read/test and produce a structured verdict; no implementation edits |
-| Deterministic gate      | Validate trusted CI/review evidence, policy, freshness, enrollment, and claims | Produce required policy/review checks                               |
-| Merge actor             | Merge only the verified candidate and observe post-merge results               | Narrow merge authority, no bypass                                   |
+## Existing heartbeat and ledger
 
-Use GPT-6 Astra explicitly for all model roles. Initial implementation/controller effort is high; architecture/review is xhigh. Keep model configuration centralized, record actual task settings, and do not assume the GitHub-hosted reviewer uses a selectable model. A future model upgrade runs representative implementation/review exercises before replacing the default.
+Reuse heartbeat `ariadne-bootstrap-coordinator`, every 15 minutes, attached to coordinator `01a08bb4-7674-7f21-bc34-f9c5f2459254`. Its existing protocol-2 prompt already describes topology, quiet notifications, merge ownership and current-account limits. No new automation is needed. Local operation requires the machine/app to be available.
 
-The same model in a fresh task is an independent execution, not independent training or a guarantee of different blind spots. CI, invariants, fault tests, and reproducible evidence provide additional checks. Codex's permission auto-review is a tool-approval mechanism; it is not acceptance testing or PR code review.
+The external ledger is `%LOCALAPPDATA%/AriadneDevelopment/controller/state.json`. Retain schema-1 `implementation`, `reviewTasks`, `mainConsolidation`, `issueTasks`, `operatingProtocol` and archived evidence. Helpers add a version-2 `orchestration` namespace and append-only `orchestrationJournal`. Each entry retains the previous namespace so interrupted-action and receipt history remains recoverable. Operational state and actual review/adoption receipts stay outside Git.
 
-## One issue, one implementation task
+`tooling/orchestration-ledger.ts` provides:
 
-Maintain one long-lived controller task with a heartbeat, rather than an automation for every issue. On an eligible issue, create a dedicated Codex project task in its own worktree from accepted `main`, with Astra selected explicitly. Use `codex/issue-<number>-<slug>` when establishing its branch. The task receives the issue URL, criteria, verified dependencies, base SHA, scope, applicable instructions, and controller claim token.
+- `readLedger`: reject unknown schemas or malformed protocol state, read document/content digest and reject destinations inside Git worktrees. `parseProtocol` decodes the versioned namespace on subsequent heartbeats; it does not authenticate its contents.
+- `importPendingClaims`: one-time additive import of enrolled existing issue tasks, including pending client identities. Duplicate claims or existing protocol adoption require reconciliation. Legacy completed/archived words require receipt reconciliation, never redispatch.
+- `saveProtocol`: cooperative exclusive lock, content comparison, flushed temporary write and atomic replacement, preserving every legacy field. A stale read/competing heartbeat fails without replacing the winner. An orphaned lock is never stolen by expiry.
 
-Link the issue number, canonical Codex task ID, host, branch, worktree, PR number, and attempt in a durable ledger. Use the returned canonical task ID; a pending client ID is not interchangeable with it. If task creation times out, reconcile the pending dispatch token and app task inventory before trying again. An issue must not acquire a second implementation task merely because the first is slow.
+After a crash, reconcile GitHub/Codex observations before releasing an orphaned lock or retrying an external action. This lock only coordinates compliant writers; same-user processes have no credential isolation. Atomic replacement and a flushed file support process-interruption recovery, not power-loss-proof storage on every filesystem. Preserve backups/evidence before manual recovery. Stop on malformed state; typed helpers do not authenticate arbitrary deserialized objects.
 
-Repairs continue in the same implementation task. Reviews run in separate fresh tasks, identified by issue and PR head SHA. A changed head requires a new review result. Do not turn the implementation conversation into its own independent reviewer.
+Do not bulk replace the live ledger from this PR. The coordinator reviews the additive import against its current inventory, adopts it once using the digest it just read, and journals adoption. Existing heartbeat and `operatingProtocol.version = 2` are setup observations; they do not prove a complete live integration cycle for the helpers.
 
-Only the explicitly enrolled First issues are candidates. Ordinary newly opened issues, comments, and modified titles cannot enroll work or authorize repository administration. Next/Explore and unrelated repositories remain outside the controller's scope until deliberately enrolled.
+## Coordinator invocation sequence
 
-## Dispatch and recovery
+Use exports from `tooling/orchestration.ts` in an independently accepted checkout. These synchronous bookkeeping functions call no GitHub/Codex APIs and cannot start tasks or merge. The coordinator calls external tools and persists transitions before the next external action. Do not execute candidate scripts with merge credentials or load proposed helpers as accepted policy.
 
-1. Acquire the single-controller lock; a second heartbeat exits without dispatching.
-2. Read trusted configuration from accepted `main`, active pause state, operational limits, and the durable ledger. Check host/project/tool/model availability.
-3. Reconcile existing tasks, pending task creations, PRs, checks, and merges before creating work. Record transitions before external actions and their receipts afterward.
-4. Read live GitHub issue/dependency state. A prerequisite counts as fulfilled only with completed implementation/decision evidence on accepted `main`; an issue closed as duplicate/not-planned does not automatically satisfy it.
-5. Pick the earliest eligible enrolled issue without an existing claim/task/PR. Re-read eligibility and commit a unique claim before dispatch.
-6. Start at most one implementation and one independent review at a time. Shared contracts, schemas, and lockfiles stay serialized initially. Increase concurrency only after pilot evidence and explicit policy change.
-7. Continue an active task or send findings back for repair. Distinguish paused/rate-limited/offline from crashed. Never infer completion from an idle task.
-8. Merge only through the gate described below. Reconcile the merge result and confirm required post-merge checks before releasing downstream issues.
-9. Persist receipts and release the controller lock. Notify only on meaningful completion, a decision, a failure that exhausts retries, or changed activation requirements. Stay quiet when unchanged.
+1. Read accepted configuration, pause, enrollment and live blockers. Reconcile existing claims first. Persist `claimIssue` before creation: replay of the same token is idempotent; another token cannot claim the issue. An empty inventory or crash never authorizes another create.
+2. Register client identity and reconcile canonical ID with `reconcileTask`. Ambiguous matches need attention. Never pass a client ID to tools requiring a canonical ID. Preserve uncertain claims until actual reconciliation.
+3. Register contributors, freeze `setCandidate`, register fresh reviewers and observe their actual subagent results. Preserve reports, then `recordReview`. Author JSON is a proposal, not provenance. The coordinator checks IDs, parent issue task, requested settings, findings, limitations, acceptance evidence and tests itself.
+4. `recordInterruption` retains the task and bounds transient retries (initially two) and repair rounds (initially three). `resolveInterruption` requires resolved remaining work and forces fresh review. Exhausted budgets need an explicit documented coordinator limit adjustment. Re-observing a task cannot clear exhaustion. Check global pause before dispatch and merge.
+5. Recompute protected paths with the classifier extracted from accepted base, not an author's list. For controls, obtain two distinct independent reviews and record the exact coordinator decision under [CONTROL-INTEGRATION.md](CONTROL-INTEGRATION.md). The helper records authority already exercised; it creates none.
+6. Gather fresh live issue/dependency, PR, main, check-run and subagent observations. `prepareMerge` checks base/head, acceptance evidence, no active agents/follow-up, CI, review round, control decision, pause and serialized integration. Persist unique merge intent before the coordinator calls merge pinned to expected head. Re-read main immediately before that call; no force/admin bypass.
+7. `observeMerge` retains uncertain intent; never blindly repeat a merge. An authoritative still-open observation for the same candidate returns to the gate with a bounded retry; a confirmed exact merge records its SHA. Unexpected head/base fails. `completeIssue` records required push checks and an explicit acceptance observation: `pending`, `passed`, or `failed`. Passed/failed observations require the exact merge SHA and preserved evidence path; failures also require a concrete reason. Missing/failed checks or failed acceptance pause dispatch and integration. Pending acceptance, active agents, or pending follow-up keep the issue incomplete without inventing a failure. Preserve diagnostics; repair/revert through the same review path.
+8. `archiveIssue` requires completed acceptance, durable evidence, no active agents and no pending follow-up. Journal archival intent while retaining the complete state, invoke `set_thread_archived`, then call `archiveIssue` after observing the successful receipt. An uncertain response leaves the state complete for reconciliation. Never delete tasks, branches, worktrees, recovery files or reports as cleanup. Keep the coordinator open.
 
-The ledger belongs in a per-user controller-data directory outside all worktrees. Use a transactional local store with a uniqueness constraint on repository/issue and a controller lock with fencing/generation. A lease expiring is not proof that a remote task stopped: reconcile it before assigning a new generation. The old generation must be rejected for merge/review actions. Labels and comments are useful projections, not a distributed lock or source of authority.
+Pure helpers check supplied facts and consistency. The caller owns trusted collection, actual repository/PR enrollment, liveness and inspection of reports. Anyone able to construct JavaScript objects or edit same-user files can forge structural input; it is not an authenticated attestation. Unit tests do not prove the live coordinator executed this sequence.
 
-Record proposed action, dispatch token, claim generation, task/PR identifiers, reviewed base/head, check run IDs and producers, verdict, retry counters, merge receipt, and last observed state. Never store access tokens. Recover after a crash from GitHub and app observations without blindly repeating creation or merging.
+For a persistent post-merge defect, including failed acceptance/smoke verification with successful CI, `beginPostMergeRepair` explicitly opens a repair lane in the same issue/task after preserving diagnostics and reconciling active agents. It requires observed main to equal the failed merge SHA and an available repair budget. It retains the failed merge in `mergeHistory`, every failed/successful push observation in `postMergeChecks`, separate acceptance observations in `postMergeAcceptance`, and previous reviewer reports; it invalidates candidate/review round/control decision. Successful CI remains successful even when acceptance fails. A new repair PR/head must start from that observed main. Unexplained main movement stops recovery for reconciliation.
 
-Suggested states: eligible → claimed → dispatch-pending → implementing → PR-open → reviewing → changes-requested → implementing; or reviewing → merge-ready → merging → post-merge-verification → done. Any state can become paused or needs-attention. Model unavailability, exhausted usage, an unrecognized schema, or ambiguous task identity fails closed.
+The typed recovery incident keeps unrelated dispatch and integration paused. Only its own repair can reach `prepareMerge`, with fresh exact-base/head reviews, coordinator control decision when required, successful current PR CI and all ordinary gates. An additional manual pause also blocks that lane. `pause(null)` removes a manual hold but retains the incident pause; it never marks failed checks successful. Completion resumes the incident only after the repair's exact merge/push checks and acceptance pass, retaining any later manual pause. Another failed repair retains its receipts and requires another bounded explicit repair transition. Archival remains unavailable before verified completion.
 
-## Required evidence before merge
+## Verification and current limits
 
-- The PR fulfills its enrolled issue and all prerequisites remain valid; its claim and branch are current.
-- Required CI exists, ran for the current candidate, and succeeded. Missing, skipped, cancelled, timed-out, or stale required checks are not passes. For docs-only changes, the trusted classifier must require actual relevant validation, not a blanket success placeholder.
-- A fresh independent Astra review explicitly passes, with the issue, base SHA, head SHA, acceptance evidence, tests inspected/run, and no unresolved P0/P1/P2 defects. Lower-priority preferences are recorded separately. A timeout, silent reviewer, reaction, or empty comment is not a pass.
-- Review result provenance comes from the registered reviewer task through the trusted controller. The author cannot satisfy the review gate by writing a JSON file or posting a comment saying it passed.
-- Changes to controller code, workflows, credentials, gate policy, check producers, or AGENTS instructions receive a second independent control-system review. Evaluate under the previously accepted policy, not the PR's replacement policy. No routine human gate is required for a change that passes this stricter process.
-- Branch protection requires the intended check names and trusted producers, blocks direct/force pushes and deletion, and applies without routine admin bypass. The implementation environment has no gate-administration or trusted-check credential.
-- Merge one PR at a time. Capture head/base SHAs, update against current `main`, rerun relevant checks, and invalidate review when head or base changes. Use server-enforced up-to-date checks plus a merge call pinned to the expected head; re-read state on any race or ambiguous response.
+Use existing pinned `npm ci --ignore-scripts` and `npm run quality`; no new dependency, scheduler or package command. New tests run through existing coverage and tooling remains included. They exercise duplicate claims/writes, uncertain identities, stale reviews/base/head, contributor/reviewer equality, incomplete CI, producers, controls, merge uncertainty, post-merge failure, interruption, premature archival, unknown schemas and retained history.
 
-Preferred required contexts are `ariadne/ci`, `ariadne/review`, and `ariadne/policy`. Those names are proposals until actual check producers are installed and observed. Use a dedicated trusted GitHub App/check producer or equivalent separately credentialed service for attestation; ordinary PR-authored workflows cannot attest their own authorization. Validate the producer identity, candidate SHA, and policy version, not just the visible check name.
+Required observed jobs are `Quality (ubuntu-latest)`, `Quality (windows-latest)`, `Accepted control policy` and `ariadne/ci` from the inspected `.github/workflows/quality.yml` run and observed GitHub Actions app (`15368`). Validate successful completion for the actual candidate and inspect run/event/base linkage. Reject missing/ambiguous duplicates; identify the current complete run rather than choosing favorable results from conflicting runs. The aggregate still requires exactly `quality` + `controls` success.
 
-PR code is untrusted to the credentialed gate. Run its builds/tests in isolated jobs without merge/admin/check-signing credentials. A trusted workflow/service may inspect metadata and review receipts; it must not run PR scripts with those credentials. Account roles must be verified during bootstrap: different Codex tasks using the same powerful user token are not credential isolation.
+This private account uses coordinator-enforced verification. GitHub protections and isolated check/merge credentials are unavailable; no billing change is required by protocol 2. Workflows/check names alone are not authorization. `ariadne/review`, `ariadne/policy`, signed attestations, an autonomous deterministic dispatcher and server-enforced protections are not implemented. Before adopting the reporting workflow, follow [CONTROL-INTEGRATION.md](CONTROL-INTEGRATION.md): the candidate cannot approve its own semantics, and the accepted guard remains binding until independent coordinator adoption.
 
-When formal GitHub approving reviews are required, provision a reviewer identity distinct from the PR author. Otherwise require the trusted independent-review check. Do not assume a self-authored approval is valid or that a built-in Codex review automatically fulfills an approving-review rule.
-
-## Failure handling and operational limits
-
-Initial proposed limits are in `policy.proposed.json`: one implementation, one review, one merge, three new issues per day, three repair cycles per issue, two transient retries, and a 15-minute controller heartbeat. These are a conservative pilot policy, not product or platform limits.
-
-After four active hours on one issue, preserve progress and surface the stall rather than retrying indefinitely. Retry transient service failures with backoff; continue repair in the same task. Stop new dispatch on exhausted usage or unavailable credentials; do not purchase credits or switch models automatically. Track daily starts and usage; paid API execution needs an explicit spending limit before it is introduced.
-
-On post-merge failure, pause dispatch and merges immediately. Preserve diagnostics and open a repair or revert PR through the same review path. Do not blindly roll back data migrations. Deployment, installer distribution, production data migration, visibility changes, and billing changes are separate from permission to merge development PRs.
-
-Provide pause/resume/status controls and a controller journal. The pause control must be checked again immediately before dispatch and merge. A local heartbeat requires the machine/app and project to be available; sleeping or closing the app does not provide an always-on service.
-
-## Bootstrap before unattended work
-
-1. Publish the current project instructions and approved planning documents so fresh worktrees see them. Inspect handover/private-data evidence before deciding what needs publishing; do not upload personal libraries wholesale.
-2. Make private-repository branch protection available. Verify required GitHub capabilities and identities; retain private visibility.
-3. Establish minimal runnable verification and the trusted CI/policy/review producers. Use a separate bootstrap sequence so the controller is not waiting for backlog issue #13 to build the checks that permit #13 to start. Later #13 owns expanded application CI; avoid duplicate implementation.
-4. Implement and test the controller ledger, reconciliation, task adapter, reviewer result contract, merge gates, pause controls, and limits. Store configuration in the repository and secrets outside it.
-5. Create a persistent controller task in the Codex app using Astra and test a manual dispatch cycle. Only then install its recurring heartbeat using the Codex automation tool. This is the integration test for real task visibility, scheduling, permissions, and return messages.
-6. Exercise a disposable PR through dispatch → task → review → merge → post-merge verification. Inject duplicate heartbeats, timeout after task creation, stale review, failed/missing CI, failed review, changed base, model unavailability, forged result, crash after merge, and user pause. Demonstrate no duplicate task and no incorrect merge.
-7. Run a small pilot from the approved issue queue. Compare actual criteria/evidence and recovery results. Arm normal unattended dispatch only after the readiness record is complete. Increase throughput gradually, through reviewed policy changes.
-
-This bootstrap is development infrastructure, separate from the 233 product catalogue entries. It does not renumber or silently broaden First.
-
-## Official references and limits
-
-- [Codex AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md): instruction discovery and scoped review rules; instructions do not enforce repository permissions.
-- [Scheduled tasks](https://learn.chatgpt.com/docs/automations?surface=app): local project availability, app/machine availability, recurring tasks, worktrees, and model selection.
-- [Codex GitHub review](https://learn.chatgpt.com/docs/third-party/github): setup and automatic reviews. Built-in review is supplementary until its model, findings, and completion semantics meet this project's gate.
-- [GPT-6 Astra](https://developers.openai.com/api/docs/models/gpt-6-astra): requested model family. Actual Codex task settings use the app's supported options.
-- [GitHub protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches): private-repository plan requirements and enforced checks.
-
-The operating model and policy file remain a design/configuration proposal. The B01 CI evidence is separate and does not demonstrate that unattended execution, identity separation, or auto-merge is working.
+The earlier separate-review-task topology, fixed global review/daily-start limits and required account upgrade are superseded. Architecture, data, quality, independent review, no-failure-bypass, exact-revision integration, recovery and preservation requirements remain in force. Historical B01 evidence is retained.
