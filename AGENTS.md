@@ -78,7 +78,7 @@ The current private account uses coordinator-enforced verification, not GitHub-e
 
 ## Runnable quality foundation (B01 / #94)
 
-Use Node 24.19.0, npm 12.0.2, and `npm ci --ignore-scripts` from a clean checkout. Run `npm run quality` before publishing. Its individual checks are `npm run typecheck`, `npm run format:check`, `npm run lint`, `npm run boundaries`, `npm run test:coverage`, `npm run verify:gates`, and `npm run check:plan`. Use `npm run format` to apply formatting. There is no application packaging command yet.
+Use Node 24.19.0, npm 12.0.2, and `npm ci --ignore-scripts` from a clean checkout. Run `npm run quality` before publishing. It starts with `npm run build` (all strict type checks plus the Vite renderer build). Its other individual checks are `npm run typecheck`, `npm run format:check`, `npm run lint`, `npm run boundaries`, `npm run test:coverage`, `npm run verify:gates`, and `npm run check:plan`. Use `npm run format` to apply formatting. Use `npm run dev` for the renderer at `127.0.0.1:5173` and `npm run preview` to inspect the existing build at `127.0.0.1:4173`. `dist/renderer` is the relocatable renderer output; see `docs/architecture/VITE.md`. There is no desktop packaging command yet.
 
 Read `docs/quality/QUALITY.md` for source boundaries, coverage rollout/exclusions, artifact locations, CI trust limits, and integration of later database/desktop/Windows checks. Read `docs/quality/EVIDENCE.md` for B01 demonstrations. All eligible `src` and quality-tooling source, including unimported files, is reported. Tooling/synthetic demonstration percentages are not an application baseline; establish reviewed application thresholds from real behavior tests. Never weaken checks or lower thresholds to make work pass.
 

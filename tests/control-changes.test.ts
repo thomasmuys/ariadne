@@ -29,6 +29,7 @@ it.each([
   'src/service/tsconfig.json',
   'src/contracts/tsconfig.json',
   'vitest.config.ts',
+  'vite.config.ts',
   'eslint.config.mjs',
   'dependency-cruiser.config.cjs',
   '.node-version',

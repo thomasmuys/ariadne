@@ -26,7 +26,7 @@ jobs:
           node-version-file: .node-version
       - run: npm install --global npm@12.0.2 --ignore-scripts
       - run: npm ci --ignore-scripts
-      - run: npm run typecheck
+      - run: npm run build
       - run: npm run format:check
       - run: npm run lint
       - run: npm run boundaries
