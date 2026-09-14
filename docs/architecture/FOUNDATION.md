@@ -1,6 +1,6 @@
 # Ariadne architecture foundation
 
-Status: implementation direction for the First release; module folders and application checks do not yet exist. Technology candidates retain the feasibility gates in the issue backlog.
+Status: implementation direction for the First release. B01 adds the runnable quality scaffold described in `../quality/QUALITY.md`; product module folders and application-specific checks do not yet exist. Technology candidates retain the feasibility gates in the issue backlog.
 
 ## Structure
 

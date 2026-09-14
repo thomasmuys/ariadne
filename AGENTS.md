@@ -76,7 +76,7 @@ This file and the operating documents do not install or activate that controller
 
 ## Runnable quality foundation (B01 / #94)
 
-Use Node 24.19.0 and `npm ci --ignore-scripts` from a clean checkout. Run `npm run quality` before publishing. Its individual checks are `npm run typecheck`, `npm run format:check`, `npm run lint`, `npm run boundaries`, `npm run test:coverage`, `npm run verify:gates`, and `npm run check:plan`. Use `npm run format` to apply formatting. There is no application packaging command yet.
+Use Node 24.19.0, npm 12.0.2, and `npm ci --ignore-scripts` from a clean checkout. Run `npm run quality` before publishing. Its individual checks are `npm run typecheck`, `npm run format:check`, `npm run lint`, `npm run boundaries`, `npm run test:coverage`, `npm run verify:gates`, and `npm run check:plan`. Use `npm run format` to apply formatting. There is no application packaging command yet.
 
 Read `docs/quality/QUALITY.md` for source boundaries, coverage rollout/exclusions, artifact locations, CI trust limits, and integration of later database/desktop/Windows checks. Read `docs/quality/EVIDENCE.md` for B01 demonstrations. All eligible `src` and quality-tooling source, including unimported files, is reported. Tooling/synthetic demonstration percentages are not an application baseline; establish reviewed application thresholds from real behavior tests. Never weaken checks or lower thresholds to make work pass.
 

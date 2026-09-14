@@ -1,5 +1,12 @@
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
 function run(binary: string, args: string[]) {
@@ -15,10 +22,8 @@ function run(binary: string, args: string[]) {
 
 it('type checker rejects a deliberate assignment error', () => {
   const result = run('node_modules/typescript/bin/tsc', [
-    '--strict',
-    '--noEmit',
-    '--skipLibCheck',
-    'verification/fixtures/type-error.ts',
+    '--project',
+    'verification/fixtures/tsconfig.json',
   ]);
   expect(result.status).not.toBe(0);
   expect(result.output).toContain('TS2322');
@@ -88,4 +93,54 @@ it('coverage includes never-imported source and uncovered branches; thresholds f
   ]);
   expect(failure.status, failure.output).toBe(1);
   expect(failure.output).toContain('does not meet');
+});
+
+it('accepted control code checks real base/head diffs and rejects a candidate replacement', () => {
+  const parent = resolve('.quality-tmp');
+  mkdirSync(parent, { recursive: true });
+  const repo = mkdtempSync(join(parent, 'control-git-'));
+  if (dirname(repo) !== parent) throw new Error('Unexpected fixture directory');
+  const git = (args: string[]) =>
+    execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+  const commit = () => {
+    git(['add', '.']);
+    git([
+      '-c',
+      'user.name=Quality Fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'commit',
+      '--no-gpg-sign',
+      '-m',
+      'Fixture revision',
+    ]);
+    return git(['rev-parse', 'HEAD']);
+  };
+  const inspect = (base: string, head: string) =>
+    spawnSync(process.execPath, [resolve('tooling/control-changes-cli.ts')], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: { ...process.env, BASE_SHA: base, HEAD_SHA: head },
+    });
+  try {
+    git(['init']);
+    writeFileSync(join(repo, 'README.md'), 'Base\n');
+    const base = commit();
+    writeFileSync(join(repo, 'README.md'), 'Ordinary documentation\n');
+    const ordinary = inspect(base, commit());
+    expect(ordinary.error).toBeUndefined();
+    expect(ordinary.status, ordinary.stderr).toBe(0);
+    mkdirSync(join(repo, 'tooling'));
+    writeFileSync(
+      join(repo, 'tooling/control-changes-cli.ts'),
+      "console.log('Forged pass');\n",
+    );
+    const replacement = inspect(base, commit());
+    expect(replacement.error).toBeUndefined();
+    expect(replacement.status).toBe(1);
+    expect(replacement.stderr).toContain('independent review');
+    expect(replacement.stdout).not.toContain('Forged pass');
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });

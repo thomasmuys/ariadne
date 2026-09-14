@@ -13,6 +13,10 @@ Follow-up: quality bootstrap B01 / [#94](https://github.com/thomasmuys/ariadne/i
 - The current Codex app exposes task creation, explicit Astra selection, worktrees, task messages/status, and recurring automations. End-to-end scheduled dispatch with these connectors has not yet been tested for this project.
 - There is no application scaffold, CI, trusted review check, dispatcher state store, or merge gate in the repository yet.
 
+## B01 implementation evidence
+
+Issue #94 / PR #95 supplies the initial TypeScript quality scaffold and the observed `ariadne/ci` producer. Passing and deliberately failing hosted runs are recorded in `../quality/EVIDENCE.md`; commands and coverage policy are in `../quality/QUALITY.md`. The starting-state inventory above is historical. Independent review and integration of the final PR revision are still required. No trusted review/policy producer, dispatcher, credential separation, or unattended merge activation is established by CI bootstrap.
+
 ## Responsibilities
 
 | Role                    | Job                                                                            | Authority                                                           |
@@ -101,4 +105,4 @@ This bootstrap is development infrastructure, separate from the 233 product cata
 - [GPT-6 Astra](https://developers.openai.com/api/docs/models/gpt-6-astra): requested model family. Actual Codex task settings use the app's supported options.
 - [GitHub protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches): private-repository plan requirements and enforced checks.
 
-The shipped artifacts in this change are instructions, an architecture baseline, and an operating design/configuration proposal. They are not evidence that unattended execution, identity separation, or auto-merge is already working.
+The operating model and policy file remain a design/configuration proposal. The B01 CI evidence is separate and does not demonstrate that unattended execution, identity separation, or auto-merge is working.
