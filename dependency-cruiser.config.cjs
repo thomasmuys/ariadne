@@ -1,5 +1,32 @@
 module.exports = {
   forbidden: [
+    ...['renderer', 'service', 'contracts'].map((boundary) => ({
+      name: `${boundary}-dependencies`,
+      severity: 'error',
+      from: { path: `(^|/)src/${boundary}/` },
+      to: {
+        pathNot:
+          boundary === 'contracts'
+            ? '(^|/)src/contracts/'
+            : `(^|/)src/(${boundary}|contracts)/|node_modules/`,
+        ...(boundary === 'service' ? { dependencyTypesNot: ['core'] } : {}),
+      },
+    })),
+    {
+      name: 'renderer-no-node-core',
+      severity: 'error',
+      from: { path: '(^|/)src/renderer/' },
+      to: { dependencyTypes: ['core'] },
+    },
+    {
+      name: 'public-source-entrypoints',
+      severity: 'error',
+      from: { path: '(^|/)src/([^/]+)/' },
+      to: {
+        path: '(^|/)src/([^/]+)/',
+        pathNot: '(^|/)src/$2/|(^|/)src/[^/]+/index\\.ts$',
+      },
+    },
     { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'no-unresolved',

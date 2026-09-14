@@ -7,7 +7,7 @@
     "node": ">=24.19.0 <25"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --project tsconfig.json && tsc --project src/contracts/tsconfig.json && tsc --project src/service/tsconfig.json && tsc --project src/renderer/tsconfig.json",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "lint": "eslint . --max-warnings 0",
