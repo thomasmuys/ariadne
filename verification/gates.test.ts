@@ -62,8 +62,40 @@ it.each([
       `verification/fixtures/${folder}`,
     ],
   );
-  expect(result.status).toBe(1);
+  expect(result.status, result.output).toBeGreaterThan(0);
   expect(result.output).toContain(rule);
+});
+it.each([
+  'application/runtime-prefixed',
+  'application/runtime-bare',
+  'application/type-prefixed',
+  'application/type-bare',
+  'domain/runtime-prefixed',
+  'domain/runtime-bare',
+  'domain/type-prefixed',
+  'domain/type-bare',
+])('boundary checker rejects Node core imports in %s', (fixture) => {
+  const result = run(
+    'node_modules/dependency-cruiser/bin/dependency-cruiser.mjs',
+    [
+      '--config',
+      'dependency-cruiser.config.cjs',
+      `verification/fixtures/core-imports/${fixture}.ts`,
+    ],
+  );
+  expect(result.status, result.output).toBeGreaterThan(0);
+  expect(result.output).toContain('no-core-in-domain-or-application');
+});
+it('boundary checker preserves public contracts, same-module imports, and local fs.ts', () => {
+  const result = run(
+    'node_modules/dependency-cruiser/bin/dependency-cruiser.mjs',
+    [
+      '--config',
+      'dependency-cruiser.config.cjs',
+      'verification/fixtures/valid-imports',
+    ],
+  );
+  expect(result.status, result.output).toBe(0);
 });
 it('coverage includes never-imported source and uncovered branches; thresholds fail', () => {
   const args = [
