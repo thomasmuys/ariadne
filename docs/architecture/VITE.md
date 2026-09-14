@@ -1,6 +1,6 @@
 # Vite renderer toolchain
 
-Issue [#4](https://github.com/thomasmuys/ariadne/issues/4), catalogue **189**. The renderer can now run in development and build into relocatable local assets. The initial HTML page is a bootstrap for React (#5); desktop loading and installation remain integration work in Electron (#6), packaging (#10), and desktop smoke tests (#12).
+Issue [#4](https://github.com/thomasmuys/ariadne/issues/4), catalogue **189**. The renderer can now run in development and build into relocatable local assets. The renderer now mounts [React (#5)](REACT.md); desktop loading and installation remain integration work in Electron (#6), packaging (#10), and desktop smoke tests (#12).
 
 ## Reproduce
 

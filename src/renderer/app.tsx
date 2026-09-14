@@ -1,0 +1,168 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  ErrorBoundary,
+  LoadingBoundary,
+  PageHeading,
+  RecoveryNotice,
+} from './boundaries.tsx';
+import {
+  currentHash,
+  itemHref,
+  parseRoute,
+  subscribeToRoute,
+} from './routes.ts';
+import { recoveryId, welcomeId } from './sample-workspace.ts';
+import type { ItemReader, ItemView } from './sample-workspace.ts';
+
+type ReadState =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'failed' }
+  | { readonly kind: 'loaded'; readonly item: ItemView | null };
+
+function Unavailable() {
+  return (
+    <>
+      <PageHeading>Item unavailable</PageHeading>
+      <p>This link cannot open an item.</p>
+      <a href="#/">Return to Workspace</a>
+    </>
+  );
+}
+
+function ItemPage({
+  itemId,
+  reader,
+}: {
+  readonly itemId: string;
+  readonly reader: ItemReader;
+}) {
+  const [state, setState] = useState<ReadState>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    // Catch synchronous adapter throws as well as rejected reads. Late results
+    // from a previous route cannot replace the current item, even if it ignores abort.
+    void Promise.resolve()
+      .then(() =>
+        controller.signal.aborted
+          ? null
+          : reader.readItem(itemId, controller.signal),
+      )
+      .then(
+        (item) => {
+          if (!controller.signal.aborted) setState({ kind: 'loaded', item });
+        },
+        () => {
+          if (!controller.signal.aborted) setState({ kind: 'failed' });
+        },
+      );
+    return () => {
+      controller.abort();
+    };
+  }, [itemId, reader, attempt]);
+
+  if (state.kind === 'loading')
+    return <LoadingBoundary label="Loading item…" />;
+  if (state.kind === 'failed')
+    return (
+      <RecoveryNotice
+        onRetry={() => {
+          setState({ kind: 'loading' });
+          setAttempt(attempt + 1);
+        }}
+      />
+    );
+  if (!state.item) return <Unavailable />;
+  return (
+    <article>
+      <p className="eyebrow">Sample note · Read-only</p>
+      <PageHeading>{state.item.title}</PageHeading>
+      <p className="writing">{state.item.text}</p>
+      <a href="#/">Return to Workspace</a>
+    </article>
+  );
+}
+
+export function App({ reader }: { readonly reader: ItemReader }) {
+  const hash = useSyncExternalStore(subscribeToRoute, currentHash);
+  const route = parseRoute(hash);
+  const [returnHref, setReturnHref] = useState<string | null>(null);
+  return (
+    <>
+      <a
+        className="skip-link"
+        href="#content"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('content')?.focus();
+        }}
+      >
+        Skip to content
+      </a>
+      <header>
+        <span className="brand">Ariadne</span>
+        <nav aria-label="Main">
+          <a
+            href="#/"
+            aria-current={route.kind === 'workspace' ? 'page' : undefined}
+          >
+            Workspace
+          </a>
+        </nav>
+      </header>
+      <main id="content" tabIndex={-1}>
+        <ErrorBoundary key={hash}>
+          {route.kind === 'workspace' ? (
+            <>
+              <p className="eyebrow">Your personal workspace</p>
+              <PageHeading returnHref={returnHref}>Workspace</PageHeading>
+              <p className="writing">
+                A quiet place for your notes and projects.
+              </p>
+              <section aria-labelledby="sample-heading">
+                <h2 id="sample-heading">Explore a sample</h2>
+                <p>
+                  These read-only examples do not use or save personal content.
+                </p>
+                <ul>
+                  <li>
+                    <a
+                      href={itemHref(welcomeId)}
+                      onClick={() => {
+                        setReturnHref(itemHref(welcomeId));
+                      }}
+                    >
+                      A place to begin
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href={itemHref(recoveryId)}
+                      onClick={() => {
+                        setReturnHref(itemHref(recoveryId));
+                      }}
+                    >
+                      Open recovery example
+                    </a>
+                    <p>
+                      This example pauses once with an error. Choose Retry to
+                      reopen it.
+                    </p>
+                  </li>
+                </ul>
+              </section>
+            </>
+          ) : route.kind === 'item' ? (
+            <ItemPage
+              key={route.itemId}
+              itemId={route.itemId}
+              reader={reader}
+            />
+          ) : (
+            <Unavailable />
+          )}
+        </ErrorBoundary>
+      </main>
+    </>
+  );
+}

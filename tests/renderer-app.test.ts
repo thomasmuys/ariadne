@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+import { act, createElement, StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { App } from '../src/renderer/app.tsx';
+import { ErrorBoundary } from '../src/renderer/boundaries.tsx';
+import { itemHref, parseRoute } from '../src/renderer/routes.ts';
+import {
+  createSampleReader,
+  recoveryId,
+  welcomeId,
+} from '../src/renderer/sample-workspace.ts';
+import type { ItemReader, ItemView } from '../src/renderer/sample-workspace.ts';
+
+async function flush(action: () => void): Promise<void> {
+  await act(async () => {
+    action();
+    await Promise.resolve();
+  });
+}
+let container: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  window.history.replaceState(null, '', '/');
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await flush(() => {
+    root.unmount();
+  });
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+async function mount(reader: ItemReader = createSampleReader()) {
+  await flush(() => {
+    root.render(
+      createElement(StrictMode, null, createElement(App, { reader })),
+    );
+  });
+}
+async function navigate(hash: string) {
+  await flush(() => {
+    window.history.replaceState(null, '', hash);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+}
+function heading() {
+  return container.querySelector('h1');
+}
+function sample(id: string, title = 'Sample'): ItemView {
+  return { id, title, text: 'Read-only content' };
+}
+
+it('round-trips opaque IDs without deriving them from names or paths', () => {
+  for (const id of ['fixed-123', 'a/b ?#%é', 'renamed document'])
+    expect(parseRoute(itemHref(id))).toEqual({ kind: 'item', itemId: id });
+  for (const hash of ['', '#', '#/'])
+    expect(parseRoute(hash)).toEqual({ kind: 'workspace' });
+  for (const hash of [
+    '#/items/',
+    '#/items/a/b',
+    '#/other',
+    '#/items/%ZZ',
+    '#/items/%00',
+  ])
+    expect(parseRoute(hash)).toEqual({ kind: 'unavailable' });
+});
+it('mounts the workspace with normal links, main landmark and selected navigation', async () => {
+  await mount();
+  expect(heading()?.textContent).toBe('Workspace');
+  expect(document.activeElement).toBe(heading());
+  expect(
+    container.querySelector('nav [aria-current="page"]')?.textContent,
+  ).toBe('Workspace');
+  const link = container.querySelector<HTMLAnchorElement>('a.skip-link');
+  await flush(() => link?.click());
+  expect(document.activeElement).toBe(container.querySelector('main'));
+  expect(window.location.hash).toBe('');
+});
+it('opens a deep stable-ID link with loading, and focuses the loaded heading', async () => {
+  vi.useFakeTimers();
+  window.history.replaceState(null, '', itemHref(welcomeId));
+  await mount();
+  expect(container.querySelector('[role="status"]')?.textContent).toBe(
+    'Loading item…',
+  );
+  await act(() => vi.advanceTimersByTimeAsync(300));
+  expect(heading()?.textContent).toBe('A place to begin');
+  expect(document.activeElement).toBe(heading());
+  expect(window.location.hash).toBe(itemHref(welcomeId));
+});
+it('recovers an actual sample read failure without changing the item URL', async () => {
+  vi.useFakeTimers();
+  await mount();
+  await navigate(itemHref(recoveryId));
+  await act(() => vi.advanceTimersByTimeAsync(300));
+  expect(heading()?.textContent).toBe('This page could not be loaded');
+  expect(document.activeElement).toBe(heading());
+  expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  await flush(() => container.querySelector('button')?.click());
+  expect(container.querySelector('[role="status"]')).not.toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(300));
+  expect(heading()?.textContent).toBe('Back on track');
+  expect(window.location.hash).toBe(itemHref(recoveryId));
+  expect(document.activeElement).toBe(heading());
+});
+it('keeps the new item when a cancelled earlier read resolves late', async () => {
+  let finishOld: ((item: ItemView) => void) | undefined;
+  const reader: ItemReader = {
+    readItem: vi.fn((id: string) =>
+      id === 'old'
+        ? new Promise<ItemView>((resolve) => {
+            finishOld = resolve;
+          })
+        : Promise.resolve(sample(id, 'New item')),
+    ),
+  };
+  await mount(reader);
+  await navigate(itemHref('old'));
+  await navigate(itemHref('new'));
+  expect(heading()?.textContent).toBe('New item');
+  await flush(() => finishOld?.(sample('old', 'Stale item')));
+  expect(heading()?.textContent).toBe('New item');
+});
+it('contains synchronous and asynchronous adapter failures and handles missing items', async () => {
+  const reader: ItemReader = {
+    readItem: vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error('Private diagnostic');
+      })
+      .mockRejectedValueOnce(new Error('Private diagnostic'))
+      .mockResolvedValue(null),
+  };
+  await mount(reader);
+  await navigate(itemHref('missing'));
+  expect(heading()?.textContent).toBe('This page could not be loaded');
+  expect(container.textContent).not.toContain('Private diagnostic');
+  await flush(() => container.querySelector('button')?.click());
+  expect(heading()?.textContent).toBe('This page could not be loaded');
+  await flush(() => container.querySelector('button')?.click());
+  expect(heading()?.textContent).toBe('Item unavailable');
+  await navigate('#/items/%ZZ');
+  expect(heading()?.textContent).toBe('Item unavailable');
+  await navigate('#/');
+  expect(heading()?.textContent).toBe('Workspace');
+});
+it('contains a render exception and remounts its subtree on Retry', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  let broken = true;
+  function Example() {
+    if (broken) throw new Error('Render failure');
+    return createElement('p', null, 'Recovered render');
+  }
+  await flush(() => {
+    root.render(createElement(ErrorBoundary, null, createElement(Example)));
+  });
+  expect(heading()?.textContent).toBe('This page could not be loaded');
+  broken = false;
+  await flush(() => container.querySelector('button')?.click());
+  expect(container.textContent).toBe('Recovered render');
+});
+it('cancels sample reads without consuming the recoverable failure', async () => {
+  vi.useFakeTimers();
+  const reader = createSampleReader();
+  const cancelled = new AbortController();
+  cancelled.abort();
+  await expect(reader.readItem(recoveryId, cancelled.signal)).rejects.toThrow(
+    'Read cancelled',
+  );
+  const active = reader.readItem(recoveryId, new AbortController().signal);
+  const failure = expect(active).rejects.toThrow('Sample read failure');
+  await vi.advanceTimersByTimeAsync(300);
+  await failure;
+});
+it('restores the invoking item link when returning to Workspace', async () => {
+  await mount({ readItem: (id) => Promise.resolve(sample(id)) });
+  const link = container.querySelector<HTMLAnchorElement>(
+    'a[href="#/items/sample-01"]',
+  );
+  if (!link) throw new Error('Missing sample link');
+  await flush(() => {
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await navigate(itemHref(welcomeId));
+  await navigate('#/');
+  expect(document.activeElement).toBe(
+    container.querySelector('a[href="#/items/sample-01"]'),
+  );
+});

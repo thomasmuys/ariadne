@@ -80,7 +80,7 @@ it('builds the real renderer reproducibly and relocates every HTML asset', () =>
   cpSync(output, relocated, { recursive: true });
   const references = htmlAssets(relocated);
   expect(readFileSync(join(relocated, 'index.html'), 'utf8')).toContain(
-    '<h1>Ariadne</h1>',
+    '<div id="app"></div>',
   );
   const filenames = readdirSync(join(output, 'assets')).sort();
   const first = filenames.map((name) =>
