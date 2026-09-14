@@ -39,7 +39,7 @@ Use explicit relative ESM imports with `.ts` extensions and `import type` / `exp
 
 There is no user data, durable schema, application contract, resource reference, or migration change. The empty source entrypoints do not establish an application coverage baseline. New behavior must add meaningful tests under the existing coverage policy. Introducing a deployable package later requires deciding its runtime/emit strategy and adapting import resolution and CI together; this change creates no generated-artifact dependency to migrate.
 
-Compiler and import configuration are protected controls and require independent implementation and control review. The accepted guard can reject an otherwise passing candidate until a separately reviewed control integration path is available. Passing local quality checks is not merge authorization.
+Compiler and import configuration are protected controls and require independent implementation and control review. The accepted control job reports protected changes with `mergeAuthorized: false`; the coordinator separately validates exact-candidate reviews, required CI, and the control decision under [the integration policy](../automation/CONTROL-INTEGRATION.md). Passing local quality checks is not merge authorization.
 
 ## Primary references
 
