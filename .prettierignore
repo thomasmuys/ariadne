@@ -1,5 +1,6 @@
 node_modules/
 coverage/
+/dist/
 .quality-tmp/
 # Approved historical planning snapshots are preserved byte for byte.
 docs/ideation/

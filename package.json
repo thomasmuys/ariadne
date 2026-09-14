@@ -7,6 +7,9 @@
     "node": ">=24.19.0 <25"
   },
   "scripts": {
+    "dev": "vite --config vite.config.ts",
+    "build": "npm run typecheck && vite build --config vite.config.ts",
+    "preview": "vite preview --config vite.config.ts",
     "typecheck": "tsc --project tsconfig.json && tsc --project src/contracts/tsconfig.json && tsc --project src/service/tsconfig.json && tsc --project src/renderer/tsconfig.json",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
@@ -16,7 +19,7 @@
     "test:coverage": "vitest run --coverage",
     "verify:gates": "vitest run --config verification/vitest.config.ts",
     "check:plan": "node docs/ideation/2026-09-14/validate-plan.cjs --published",
-    "quality": "npm run typecheck && npm run format:check && npm run lint && npm run boundaries && npm run test:coverage && npm run verify:gates && npm run check:plan"
+    "quality": "npm run build && npm run format:check && npm run lint && npm run boundaries && npm run test:coverage && npm run verify:gates && npm run check:plan"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
