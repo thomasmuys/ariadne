@@ -1,6 +1,6 @@
 # Ariadne architecture foundation
 
-Status: implementation direction for the First release. B01 adds the runnable quality scaffold described in `../quality/QUALITY.md`; product module folders and application-specific checks do not yet exist. Technology candidates retain the feasibility gates in the issue backlog.
+Status: implementation direction for the First release. B01 adds the runnable quality scaffold described in `../quality/QUALITY.md`; the TypeScript source environments and public entrypoints are described in `TYPESCRIPT.md`. Feature modules and application-specific behavior checks arrive with their assigned issues. Technology candidates retain the feasibility gates in the issue backlog.
 
 ## Structure
 
@@ -39,7 +39,7 @@ These are logical ownership boundaries. Combine tightly related code in a packag
 
 ## Enforceable boundaries
 
-1. Strict TypeScript and explicit public module exports.
+1. Strict TypeScript and explicit public module exports. `src/renderer`, `src/service`, and `src/contracts` have separate compiler environments and enforced dependency directions; see [TypeScript commands and boundaries](TYPESCRIPT.md).
 2. Lint/import graph checks for forbidden framework imports, internal cross-module imports, and cycles. TypeScript aliases alone do not enforce these boundaries.
 3. Contract tests demonstrating equivalent application behavior through desktop and agent adapters.
 4. Database constraints and real SQLite transaction tests, including stale revisions and atomic multi-item failures.
