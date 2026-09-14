@@ -82,6 +82,22 @@ const reviewShape = shape({
   blockingFindings: list(text),
   round: integer,
 });
+const mergeShape = shape(
+  { token: text, candidate: candidateShape },
+  { mergeSha: commit },
+);
+const checkShape = shape({
+  id: integer,
+  name: text,
+  headSha: text,
+  status: text,
+  conclusion: (value) => value === null || typeof value === 'string',
+  appId: integer,
+  workflowPath: text,
+  runId: integer,
+  baseSha: text,
+  event: text,
+});
 const claimShape = shape(
   {
     issue: positive,
@@ -105,9 +121,23 @@ const claimShape = shape(
     taskId: text,
     candidate: candidateShape,
     attention: text,
-    merge: shape(
-      { token: text, candidate: candidateShape },
-      { mergeSha: commit },
+    merge: mergeShape,
+    mergeHistory: list(mergeShape),
+    postMergeChecks: list(
+      shape({
+        mergeSha: commit,
+        checks: list(checkShape),
+        outcome: choice('failed', 'success'),
+      }),
+    ),
+    recovery: shape(
+      {
+        failedMergeSha: commit,
+        failedHeadSha: commit,
+        failedPr: positive,
+        manualPause: choice(true, false),
+      },
+      { repairBaseSha: commit, diagnosticPath: text },
     ),
     controlDecision: shape({
       candidate: candidateShape,
@@ -143,7 +173,8 @@ export function parseProtocol(value: unknown): Protocol {
     new Set(issues).size !== issues.length ||
     new Set(tokens).size !== tokens.length ||
     new Set(agents).size !== agents.length ||
-    issues.some((issue) => !protocol.allowedIssues.includes(issue))
+    issues.some((issue) => !protocol.allowedIssues.includes(issue)) ||
+    protocol.claims.filter((claim) => claim.recovery).length > 1
   )
     throw new Error('Inconsistent durable claims; reconcile without dispatch');
   return structuredClone(protocol);

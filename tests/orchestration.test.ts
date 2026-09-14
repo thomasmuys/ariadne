@@ -523,5 +523,6 @@ it('resolving an interruption requires no remaining subagent work and fresh revi
     prepareMerge(resolved, 99, 'claim99', 'merge99', observation(), 1001),
   ).toThrow('review');
   const failed = completeIssue(merged(), 99, 'claim99', [], true, [], false);
-  expect(() => pause(failed, null)).toThrow('post-merge');
+  expect(pause(failed, null).paused).toContain('Post-merge');
+  expect(() => claimIssue(pause(failed, null), 3, 'claim3')).toThrow('paused');
 });

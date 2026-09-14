@@ -80,6 +80,20 @@ export interface Claim {
   reviewRound: number;
   attention?: string;
   merge?: { token: string; candidate: Candidate; mergeSha?: string };
+  mergeHistory?: NonNullable<Claim['merge']>[];
+  postMergeChecks?: {
+    mergeSha: string;
+    checks: Check[];
+    outcome: 'failed' | 'success';
+  }[];
+  recovery?: {
+    failedMergeSha: string;
+    failedHeadSha: string;
+    failedPr: number;
+    manualPause: boolean;
+    repairBaseSha?: string;
+    diagnosticPath?: string;
+  };
   controlDecision?: {
     candidate: Candidate;
     priorPolicy: string;
@@ -104,6 +118,8 @@ export const requiredChecks = [
   'Accepted control policy',
   'ariadne/ci',
 ];
+
+const postMergePause = 'Post-merge verification failed or incomplete';
 
 function requireCondition(
   condition: unknown,
@@ -173,7 +189,10 @@ export function claimIssue(
   token: string,
 ): Protocol {
   return mutate(state, (next) => {
-    requireCondition(!next.paused, 'Coordinator paused');
+    requireCondition(
+      !next.paused && !next.claims.some((claim) => claim.recovery),
+      'Coordinator paused',
+    );
     requireCondition(
       Number.isSafeInteger(issue) && issue > 0 && token.length > 0,
       'Invalid claim',
@@ -326,6 +345,15 @@ export function setCandidate(
     );
     sha(candidate.baseSha);
     sha(candidate.headSha);
+    if (claim.recovery) {
+      requireCondition(
+        candidate.baseSha === claim.recovery.repairBaseSha &&
+          candidate.pr !== claim.recovery.failedPr &&
+          candidate.headSha !== claim.recovery.failedHeadSha &&
+          candidate.headSha !== claim.recovery.failedMergeSha,
+        'Recovery requires a new repair PR and head on the observed main',
+      );
+    }
     requireCondition(
       new Set(candidate.protectedPaths).size ===
         candidate.protectedPaths.length &&
@@ -500,8 +528,15 @@ export function prepareMerge(
 ): Protocol {
   return mutate(state, (next) => {
     const claim = claimFor(next, issue, token);
+    const recoveryOwner = next.claims.find((item) => item.recovery);
+    const repairing =
+      recoveryOwner === claim &&
+      claim.recovery?.repairBaseSha !== undefined &&
+      !claim.recovery.manualPause;
     requireCondition(
-      !next.paused && !claim.attention,
+      !claim.attention &&
+        ((!next.paused && !recoveryOwner) ||
+          (repairing && next.paused === postMergePause)),
       'Paused or needs attention',
     );
     requireCondition(
@@ -518,7 +553,9 @@ export function prepareMerge(
     );
     requireCondition(
       observation.mainSha === claim.candidate.baseSha &&
-        observation.dependenciesFulfilled,
+        observation.dependenciesFulfilled &&
+        (!claim.recovery ||
+          claim.candidate.baseSha === claim.recovery.repairBaseSha),
       'Main or dependencies changed',
     );
     requireCondition(
@@ -538,7 +575,11 @@ export function prepareMerge(
       'Acceptance or subagent work is incomplete',
     );
     requireCondition(
-      !next.claims.some((item) => item.merge?.token === mergeToken),
+      !next.claims.some(
+        (item) =>
+          item.merge?.token === mergeToken ||
+          item.mergeHistory?.some((receipt) => receipt.token === mergeToken),
+      ),
       'Merge intent token already used',
     );
     validateChecks(
@@ -630,7 +671,22 @@ export function completeIssue(
         'push',
       );
     } catch (error) {
-      next.paused = 'Post-merge verification failed or incomplete';
+      const manualPause = claim.recovery?.manualPause ?? next.paused !== null;
+      claim.recovery = {
+        failedMergeSha: claim.merge.mergeSha,
+        failedHeadSha: claim.merge.candidate.headSha,
+        failedPr: claim.merge.candidate.pr,
+        manualPause,
+      };
+      claim.postMergeChecks = [
+        ...(claim.postMergeChecks ?? []),
+        {
+          mergeSha: claim.merge.mergeSha,
+          checks: structuredClone(checks),
+          outcome: 'failed',
+        },
+      ];
+      if (!manualPause) next.paused = postMergePause;
       claim.attention =
         error instanceof Error ? error.message : 'Post-merge check failure';
       return;
@@ -640,6 +696,71 @@ export function completeIssue(
       'Issue still has outstanding work',
     );
     claim.stage = 'complete';
+    claim.postMergeChecks = [
+      ...(claim.postMergeChecks ?? []),
+      {
+        mergeSha: claim.merge.mergeSha,
+        checks: structuredClone(checks),
+        outcome: 'success',
+      },
+    ];
+    if (
+      claim.recovery &&
+      !claim.recovery.manualPause &&
+      next.paused === postMergePause
+    )
+      next.paused = null;
+    delete claim.recovery;
+    delete claim.attention;
+  });
+}
+
+/** Open only this incident's same-task repair lane; unrelated work stays paused. */
+export function beginPostMergeRepair(
+  state: Protocol,
+  issue: number,
+  token: string,
+  observedMainSha: string,
+  diagnosticPath: string,
+  activeAgents: string[],
+  pendingFollowUp: boolean,
+): Protocol {
+  return mutate(state, (next) => {
+    const claim = claimFor(next, issue, token);
+    requireCondition(
+      claim.stage === 'post-merge' &&
+        claim.merge?.mergeSha &&
+        claim.recovery &&
+        claim.attention,
+      'No failed post-merge incident to repair',
+    );
+    requireCondition(
+      observedMainSha === claim.merge.mergeSha &&
+        observedMainSha === claim.recovery.failedMergeSha,
+      'Reconcile changed main before starting recovery',
+    );
+    requireCondition(
+      diagnosticPath.length > 0 &&
+        activeAgents.length === 0 &&
+        !pendingFollowUp,
+      'Preserve diagnostics and reconcile subagents before recovery',
+    );
+    requireCondition(
+      claim.repairs < next.maxRepairs,
+      'Repair budget exhausted',
+    );
+    claim.mergeHistory = [
+      ...(claim.mergeHistory ?? []),
+      structuredClone(claim.merge),
+    ];
+    claim.recovery.repairBaseSha = observedMainSha;
+    claim.recovery.diagnosticPath = diagnosticPath;
+    claim.repairs++;
+    claim.reviewRound++;
+    claim.stage = 'active';
+    delete claim.merge;
+    delete claim.candidate;
+    delete claim.controlDecision;
     delete claim.attention;
   });
 }
@@ -671,14 +792,10 @@ export function pause(state: Protocol, reason: string | null): Protocol {
       reason === null || reason.length > 0,
       'Pause requires a reason',
     );
-    if (reason === null)
-      requireCondition(
-        !next.claims.some(
-          (claim) => claim.stage === 'post-merge' && claim.attention,
-        ),
-        'Resolve post-merge failure before resuming',
-      );
-    next.paused = reason;
+    const incident = next.claims.find((claim) => claim.recovery)?.recovery;
+    if (incident) incident.manualPause = reason !== null;
+    // Removing a manual hold never removes the independent recovery pause.
+    next.paused = reason ?? (incident ? postMergePause : null);
   });
 }
 
