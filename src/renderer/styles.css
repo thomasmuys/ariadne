@@ -1,14 +1,116 @@
 :root {
-  font-family: system-ui, sans-serif;
-  color-scheme: light dark;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  color: #26342b;
+  background: #f7f7f2;
+  font-synthesis: none;
+  line-height: 1.6;
 }
-
 body {
   margin: 0;
 }
-
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2rem;
+  padding: 1rem 2rem;
+  border-bottom: 1px solid #c6cfc7;
+  background: white;
+}
+.brand {
+  font-weight: 650;
+  font-size: 1.25rem;
+}
+a {
+  color: #285c49;
+  text-underline-offset: 0.2em;
+}
+nav a {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 6px;
+}
+[aria-current='page'] {
+  background: #e5eee6;
+  font-weight: 600;
+}
 main {
   max-width: 48rem;
   margin-inline: auto;
-  padding: 2rem;
+  padding: 3rem 2rem;
+}
+h1 {
+  font-size: clamp(1.8rem, 5vw, 2.5rem);
+  line-height: 1.2;
+  margin-top: 0.5rem;
+}
+h2 {
+  font-size: 1.2rem;
+}
+.eyebrow {
+  color: #536258;
+  font-size: 0.875rem;
+}
+.writing {
+  font:
+    1.125rem/1.7 Georgia,
+    serif;
+  max-width: 68ch;
+}
+section {
+  margin-top: 2rem;
+  padding: 1.5rem;
+  border: 1px solid #c6cfc7;
+  border-radius: 6px;
+  background: white;
+}
+ul {
+  padding-left: 1.25rem;
+}
+li + li {
+  margin-top: 1rem;
+}
+li p {
+  margin-top: 0.25rem;
+  color: #536258;
+}
+button {
+  font: inherit;
+  background: #285c49;
+  color: white;
+  border: 0;
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #285c49;
+  outline-offset: 4px;
+}
+h1:focus,
+main:focus {
+  outline-offset: 6px;
+}
+.skip-link {
+  position: absolute;
+  top: -6rem;
+  left: 1rem;
+  padding: 0.5rem 1rem;
+  background: white;
+  z-index: 1;
+}
+.skip-link:focus {
+  top: 0.5rem;
+}
+@media (max-width: 32rem) {
+  header {
+    padding: 1rem;
+    gap: 1rem;
+  }
+  main {
+    padding: 2rem 1rem;
+  }
+  section {
+    padding: 1rem;
+  }
 }
