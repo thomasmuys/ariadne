@@ -1,0 +1,87 @@
+name: Quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    name: Quality (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+      - run: npm install --global npm@12.0.2 --ignore-scripts
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run boundaries
+      - run: npm run test:coverage
+      - run: npm run verify:gates
+      - run: npm run check:plan
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: coverage-${{ matrix.os }}
+          path: coverage/
+          if-no-files-found: error
+          retention-days: 14
+  controls:
+    name: Accepted control policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.19.0'
+      - name: Compare using policy from accepted base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$BASE_SHA" == '771ec1ab1dc02b0de84df51c0175767779dc26f5' ]]; then
+            echo '::warning::Initial B01 bootstrap: no accepted control implementation exists. Separate independent control-system review is mandatory before integration.'
+            echo 'Initial bootstrap only. CI is not independent review or merge authorization.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            policy_dir="$(mktemp -d)"
+            git show "$BASE_SHA:tooling/control-changes.ts" > "$policy_dir/control-changes.ts"
+            git show "$BASE_SHA:tooling/control-changes-cli.ts" > "$policy_dir/control-changes-cli.ts"
+            node "$policy_dir/control-changes-cli.ts"
+          fi
+  aggregate:
+    name: ariadne/ci
+    if: always()
+    needs: [quality, controls]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.19.0'
+      - name: Require every mandatory result
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: node tooling/aggregate-cli.ts

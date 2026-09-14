@@ -1,0 +1,1502 @@
+{
+  "title": "Ariadne — full ideation proposal",
+  "date": "2026-09-11",
+  "version": 1,
+  "total": 233,
+  "groups": [
+    {
+      "title": "Everyday workspace",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Persistent workspace",
+          "description": "Reopen your pages, selected project, and panel layout after restart.",
+          "id": 1
+        },
+        {
+          "stage": "First",
+          "title": "Compact navigation",
+          "description": "A resizable sidebar with stable app destinations and pinned, reordered projects.",
+          "id": 2
+        },
+        {
+          "stage": "First",
+          "title": "Universal open command",
+          "description": "Jump to any item or action from a keyboard shortcut.",
+          "id": 3
+        },
+        {
+          "stage": "Next",
+          "title": "Side-by-side pages",
+          "description": "Keep a design note beside research, an image, or an experiment.",
+          "id": 4
+        },
+        {
+          "stage": "Next",
+          "title": "Page tabs and tab groups",
+          "description": "Group a working session without moving the underlying content.",
+          "id": 5
+        },
+        {
+          "stage": "First",
+          "title": "Continue where you left off",
+          "description": "Surface recent writing and useful project context.",
+          "id": 6
+        },
+        {
+          "stage": "Next",
+          "title": "Quick capture from anywhere",
+          "description": "Capture a thought before deciding where it belongs.",
+          "id": 7
+        },
+        {
+          "stage": "Next",
+          "title": "Global inbox",
+          "description": "An optional home for unorganized captures; emptying it is never mandatory.",
+          "id": 8
+        },
+        {
+          "stage": "First",
+          "title": "Readable density controls",
+          "description": "Compact or comfortable spacing, adjustable text, and accessible contrast.",
+          "id": 9
+        },
+        {
+          "stage": "Next",
+          "title": "Light and dark themes",
+          "description": "Choose per-workspace presentation without changing content.",
+          "id": 10
+        },
+        {
+          "stage": "First",
+          "title": "Keyboard and accessibility support",
+          "description": "Predictable focus, navigation, selection, screen-reader labels, and text scaling.",
+          "id": 11
+        },
+        {
+          "stage": "Next",
+          "title": "Quiet activity feed",
+          "description": "Show meaningful changes without requiring daily rituals or constant notifications.",
+          "id": 12
+        }
+      ]
+    },
+    {
+      "title": "Writing and thinking",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Rich notes",
+          "description": "Headings, lists, emphasis, links, quotes, and simple tables.",
+          "id": 13
+        },
+        {
+          "stage": "First",
+          "title": "Reliable editing",
+          "description": "Correct selection, paste, composition input, undo, and redo.",
+          "id": 14
+        },
+        {
+          "stage": "First",
+          "title": "Autosave with visible state",
+          "description": "Show saving, saved, or failed; retain unsaved work on failure.",
+          "id": 15
+        },
+        {
+          "stage": "Next",
+          "title": "Markdown typing shortcuts",
+          "description": "Use familiar shortcuts inside the application-owned editor.",
+          "id": 16
+        },
+        {
+          "stage": "Next",
+          "title": "Slash insertion menu",
+          "description": "Insert supported blocks, references, images, and saved views.",
+          "id": 17
+        },
+        {
+          "stage": "Next",
+          "title": "Document outline",
+          "description": "Jump between sections in long notes.",
+          "id": 18
+        },
+        {
+          "stage": "First",
+          "title": "Inline item links",
+          "description": "Link games, projects, tasks, media, and sources from prose.",
+          "id": 19
+        },
+        {
+          "stage": "Next",
+          "title": "Hover or click previews",
+          "description": "Inspect a reference without losing your place.",
+          "id": 20
+        },
+        {
+          "stage": "Next",
+          "title": "Stable section links",
+          "description": "Refer to a passage even after its heading changes.",
+          "id": 21
+        },
+        {
+          "stage": "Explore",
+          "title": "Reusable live excerpts",
+          "description": "Show a source passage in several notes with clear edit ownership.",
+          "id": 22
+        },
+        {
+          "stage": "Next",
+          "title": "Extract a section into a note",
+          "description": "Give growing ideas their own page while retaining usable references.",
+          "id": 23
+        },
+        {
+          "stage": "Next",
+          "title": "Templates",
+          "description": "Reusable starting structures for research, design notes, and project briefs.",
+          "id": 24
+        },
+        {
+          "stage": "Next",
+          "title": "Source-backed quotations",
+          "description": "Keep a quotation connected to its source and location.",
+          "id": 25
+        },
+        {
+          "stage": "Explore",
+          "title": "Margin annotations",
+          "description": "Add side comments without interrupting the main writing.",
+          "id": 26
+        },
+        {
+          "stage": "Next",
+          "title": "Decisions and open questions",
+          "description": "Mark useful conclusions and unresolved questions inside ordinary notes.",
+          "id": 27
+        },
+        {
+          "stage": "Explore",
+          "title": "Parallel alternatives",
+          "description": "Compare design options without prematurely replacing the current decision.",
+          "id": 28
+        }
+      ]
+    },
+    {
+      "title": "Shared identity and connections",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Stable content identity",
+          "description": "Renaming or reorganizing an item does not break its links.",
+          "id": 29
+        },
+        {
+          "stage": "First",
+          "title": "Content outside projects",
+          "description": "Notes, games, sources, and media can stand on their own.",
+          "id": 30
+        },
+        {
+          "stage": "First",
+          "title": "Typed content",
+          "description": "Each type has suitable fields and behavior while sharing common navigation.",
+          "id": 31
+        },
+        {
+          "stage": "First",
+          "title": "An openable page for every item",
+          "description": "Catalog records are visible pages, without manually creating duplicate notes.",
+          "id": 32
+        },
+        {
+          "stage": "First",
+          "title": "Shared records across contexts",
+          "description": "Reuse one item in many projects and views.",
+          "id": 33
+        },
+        {
+          "stage": "First",
+          "title": "Backlinks",
+          "description": "See where an item is referenced and read the surrounding context.",
+          "id": 34
+        },
+        {
+          "stage": "First",
+          "title": "Simple ordinary links",
+          "description": "Connect items without selecting a relationship category.",
+          "id": 35
+        },
+        {
+          "stage": "Next",
+          "title": "Meaningful relationship types",
+          "description": "Optionally express supports, contradicts, inspires, implements, or depends on.",
+          "id": 36
+        },
+        {
+          "stage": "Next",
+          "title": "Relationship annotations",
+          "description": "Explain a connection when surrounding prose is insufficient.",
+          "id": 37
+        },
+        {
+          "stage": "Next",
+          "title": "Aliases",
+          "description": "Recognize alternative names, abbreviations, and previous titles.",
+          "id": 38
+        },
+        {
+          "stage": "Next",
+          "title": "Merge duplicate items",
+          "description": "Preview the merge and preserve links and source identities.",
+          "id": 39
+        },
+        {
+          "stage": "Next",
+          "title": "Missing or trashed targets",
+          "description": "Explain unavailable links and offer repair or restoration.",
+          "id": 40
+        },
+        {
+          "stage": "Next",
+          "title": "Local connection map",
+          "description": "Explore an item's neighborhood with labels and bounded expansion.",
+          "id": 41
+        },
+        {
+          "stage": "Explore",
+          "title": "Connection paths",
+          "description": "Explain how two ideas connect through intervening evidence.",
+          "id": 42
+        },
+        {
+          "stage": "Next",
+          "title": "Shared concepts",
+          "description": "Create reusable mechanic or topic pages when useful, without mandatory taxonomy.",
+          "id": 43
+        },
+        {
+          "stage": "Explore",
+          "title": "Contradiction tracking",
+          "description": "Keep competing claims and their evidence visible together.",
+          "id": 44
+        }
+      ]
+    },
+    {
+      "title": "Search, suggestions, and discovery",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Global search",
+          "description": "Search across content types with snippets and clear item identities.",
+          "id": 45
+        },
+        {
+          "stage": "First",
+          "title": "Type and project filters",
+          "description": "Narrow results without losing the query.",
+          "id": 46
+        },
+        {
+          "stage": "Next",
+          "title": "Tags, dates, and source filters",
+          "description": "Combine practical filters for large collections.",
+          "id": 47
+        },
+        {
+          "stage": "First",
+          "title": "Exact identity lookup",
+          "description": "Resolve known catalog IDs, URLs, and application IDs reliably.",
+          "id": 48
+        },
+        {
+          "stage": "Next",
+          "title": "Name-based link suggestions",
+          "description": "Recognize titles and aliases after a short typing pause.",
+          "id": 49
+        },
+        {
+          "stage": "Next",
+          "title": "Disambiguation previews",
+          "description": "Distinguish similarly named games, notes, and concepts before linking.",
+          "id": 50
+        },
+        {
+          "stage": "Next",
+          "title": "Dismissible suggestions",
+          "description": "Keep rejected suggestions quiet and avoid silently changing prose.",
+          "id": 51
+        },
+        {
+          "stage": "Next",
+          "title": "Scan an existing note for references",
+          "description": "Find link opportunities in old writing or pasted material.",
+          "id": 52
+        },
+        {
+          "stage": "Next",
+          "title": "Related-content panel",
+          "description": "Combine existing links and text matches with reasons for each result.",
+          "id": 53
+        },
+        {
+          "stage": "Next",
+          "title": "Search inside a collection",
+          "description": "Reuse the same search experience within a bounded library.",
+          "id": 54
+        },
+        {
+          "stage": "Next",
+          "title": "Unlinked mentions",
+          "description": "Find text referring to an item without an explicit link.",
+          "id": 55
+        },
+        {
+          "stage": "First",
+          "title": "Bounded results and accurate counts",
+          "description": "Page through large results; calculate totals through queries.",
+          "id": 56
+        },
+        {
+          "stage": "Next",
+          "title": "Saved searches",
+          "description": "Return to a useful query without recreating filters.",
+          "id": 57
+        },
+        {
+          "stage": "Explore",
+          "title": "Conceptual similarity search",
+          "description": "Find relevant ideas with different wording; evaluate a rebuildable semantic index.",
+          "id": 58
+        },
+        {
+          "stage": "Explore",
+          "title": "Explain discovery results",
+          "description": "Show matching text, relationship paths, or similarity as different reasons.",
+          "id": 59
+        },
+        {
+          "stage": "Explore",
+          "title": "Serendipity shelf",
+          "description": "Occasionally resurface overlooked material relevant to the current work.",
+          "id": 60
+        }
+      ]
+    },
+    {
+      "title": "Game knowledge and research",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Game detail pages",
+          "description": "Combine catalog facts, editable overview, and connected research.",
+          "id": 61
+        },
+        {
+          "stage": "First",
+          "title": "Preserved catalog provenance",
+          "description": "Keep original source IDs and metadata separate from your interpretation.",
+          "id": 62
+        },
+        {
+          "stage": "Next",
+          "title": "Several source records per game",
+          "description": "Connect store listings to a game without assuming every listing is a distinct game.",
+          "id": 63
+        },
+        {
+          "stage": "Next",
+          "title": "Mechanics notes",
+          "description": "Describe a game's implementation and link it to reusable concepts.",
+          "id": 64
+        },
+        {
+          "stage": "Next",
+          "title": "Evidence-linked findings",
+          "description": "Keep each conclusion connected to articles, excerpts, screenshots, or clips.",
+          "id": 65
+        },
+        {
+          "stage": "Next",
+          "title": "Articles and source records",
+          "description": "Store title, URL, author when known, capture date, and personal annotations.",
+          "id": 66
+        },
+        {
+          "stage": "Next",
+          "title": "Source snapshots",
+          "description": "Preserve permitted captured evidence with its date; distinguish it from a live web page.",
+          "id": 67
+        },
+        {
+          "stage": "Next",
+          "title": "Game comparisons",
+          "description": "Compare selected facts and your findings side by side.",
+          "id": 68
+        },
+        {
+          "stage": "Next",
+          "title": "Research questions",
+          "description": "Gather findings under an unanswered question spanning several games.",
+          "id": 69
+        },
+        {
+          "stage": "Next",
+          "title": "Project inspiration lists",
+          "description": "Reuse games while keeping the project's reasons in project notes.",
+          "id": 70
+        },
+        {
+          "stage": "Explore",
+          "title": "Mechanics comparison matrix",
+          "description": "Compare pressure, progression, resources, or other chosen dimensions.",
+          "id": 71
+        },
+        {
+          "stage": "Next",
+          "title": "Evidence status",
+          "description": "Distinguish sourced observations, interpretations, proposals, and accepted decisions.",
+          "id": 72
+        },
+        {
+          "stage": "Explore",
+          "title": "Reading queue",
+          "description": "Track material you intend to inspect without creating a heavyweight task system.",
+          "id": 73
+        },
+        {
+          "stage": "Explore",
+          "title": "Research freshness",
+          "description": "Flag evidence that may need rechecking after time or a source change.",
+          "id": 74
+        },
+        {
+          "stage": "Next",
+          "title": "Source deduplication",
+          "description": "Recognize known URLs and identifiers during capture or agent writes.",
+          "id": 75
+        },
+        {
+          "stage": "Explore",
+          "title": "Research gap view",
+          "description": "Show questions with weak evidence or missing comparisons.",
+          "id": 76
+        }
+      ]
+    },
+    {
+      "title": "Projects and lightweight work",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Project overview",
+          "description": "Purpose, working notes, useful references, and immediate next actions.",
+          "id": 77
+        },
+        {
+          "stage": "First",
+          "title": "Flexible project sections",
+          "description": "Organize ideation, design, research, tasks, or personal sections.",
+          "id": 78
+        },
+        {
+          "stage": "First",
+          "title": "Code repository references",
+          "description": "Link a Unity or other code project while keeping its files in its own repository.",
+          "id": 79
+        },
+        {
+          "stage": "First",
+          "title": "Project notes and shared references",
+          "description": "Keep local working context alongside reusable knowledge.",
+          "id": 80
+        },
+        {
+          "stage": "First",
+          "title": "Simple tasks",
+          "description": "Title, status, optional priority, and linked context.",
+          "id": 81
+        },
+        {
+          "stage": "First",
+          "title": "Project task list",
+          "description": "A lightweight starting view without mandatory estimates or due dates.",
+          "id": 82
+        },
+        {
+          "stage": "Next",
+          "title": "Project board",
+          "description": "Move the same task records through configurable statuses.",
+          "id": 83
+        },
+        {
+          "stage": "Next",
+          "title": "Global task views",
+          "description": "Combine tasks across selected projects and include tasks with no project.",
+          "id": 84
+        },
+        {
+          "stage": "Next",
+          "title": "Subtasks and checklists",
+          "description": "Break down work only when it helps.",
+          "id": 85
+        },
+        {
+          "stage": "Next",
+          "title": "Task dependencies",
+          "description": "Show blockers without requiring a full scheduling engine.",
+          "id": 86
+        },
+        {
+          "stage": "Next",
+          "title": "Optional dates",
+          "description": "Due dates and reminders when useful; undated work stays valid.",
+          "id": 87
+        },
+        {
+          "stage": "Next",
+          "title": "Linked task outcomes",
+          "description": "Connect completed work to the note, decision, or artifact it produced.",
+          "id": 88
+        },
+        {
+          "stage": "Explore",
+          "title": "Project milestones",
+          "description": "Group meaningful outcomes without mandatory sprints.",
+          "id": 89
+        },
+        {
+          "stage": "Next",
+          "title": "Project archive",
+          "description": "Hide inactive effort while preserving searchable knowledge and history.",
+          "id": 90
+        },
+        {
+          "stage": "Explore",
+          "title": "Reusable project starting patterns",
+          "description": "Apply an editable template for a game, research effort, or home project.",
+          "id": 91
+        },
+        {
+          "stage": "Next",
+          "title": "Project context briefing",
+          "description": "A concise purpose, decisions, evidence, and next-actions view for external agents.",
+          "id": 92
+        },
+        {
+          "stage": "Explore",
+          "title": "Parked ideas",
+          "description": "Keep ideas visible without treating them as committed tasks.",
+          "id": 93
+        }
+      ]
+    },
+    {
+      "title": "Collections and reusable views",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Manual collections",
+          "description": "Choose a set of existing items without copying them.",
+          "id": 94
+        },
+        {
+          "stage": "Next",
+          "title": "Smart collections",
+          "description": "Save filter rules that gather matching content dynamically.",
+          "id": 95
+        },
+        {
+          "stage": "First",
+          "title": "Optional tags across types",
+          "description": "Tag notes, games, media, and tasks; untagged content remains valid.",
+          "id": 96
+        },
+        {
+          "stage": "Next",
+          "title": "List view",
+          "description": "A compact representation suitable for mixed content.",
+          "id": 97
+        },
+        {
+          "stage": "Next",
+          "title": "Table view",
+          "description": "Choose columns, sorting, and grouping for structured records.",
+          "id": 98
+        },
+        {
+          "stage": "Next",
+          "title": "Gallery view",
+          "description": "Browse images or mixed reference cards visually.",
+          "id": 99
+        },
+        {
+          "stage": "Next",
+          "title": "Board view",
+          "description": "Group work by a meaningful field; only valid moves change records.",
+          "id": 100
+        },
+        {
+          "stage": "Explore",
+          "title": "Timeline view",
+          "description": "Browse dated notes, decisions, or media without imposing dates on everything.",
+          "id": 101
+        },
+        {
+          "stage": "Next",
+          "title": "Save presentation separately",
+          "description": "Reuse a collection with several layouts and column choices.",
+          "id": 102
+        },
+        {
+          "stage": "Next",
+          "title": "Embed a saved view in a note",
+          "description": "Show live results with a clear option for an evidence snapshot.",
+          "id": 103
+        },
+        {
+          "stage": "Next",
+          "title": "Bulk selection and edits",
+          "description": "Preview grouped tagging, linking, or organization changes.",
+          "id": 104
+        },
+        {
+          "stage": "Explore",
+          "title": "Comparison view",
+          "description": "Place chosen items alongside one another without duplicating them.",
+          "id": 105
+        },
+        {
+          "stage": "Explore",
+          "title": "Workspace layouts",
+          "description": "Save a useful arrangement of pages and panels for different activities.",
+          "id": 106
+        }
+      ]
+    },
+    {
+      "title": "Images, personal media, and reference boards",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Media item identity",
+          "description": "Originals and their metadata remain linkable beyond any one note.",
+          "id": 107
+        },
+        {
+          "stage": "Next",
+          "title": "Import or reference originals",
+          "description": "Choose managed copies or externally located originals explicitly.",
+          "id": 108
+        },
+        {
+          "stage": "Next",
+          "title": "Photo gallery",
+          "description": "Browse personal pictures with responsive thumbnails and keyboard navigation.",
+          "id": 109
+        },
+        {
+          "stage": "Next",
+          "title": "Albums and shared collections",
+          "description": "The same photo can appear in several places.",
+          "id": 110
+        },
+        {
+          "stage": "Next",
+          "title": "Lightbox",
+          "description": "Inspect an image at larger size while retaining context.",
+          "id": 111
+        },
+        {
+          "stage": "Next",
+          "title": "Captions and metadata",
+          "description": "Keep your description separate from original file metadata.",
+          "id": 112
+        },
+        {
+          "stage": "Next",
+          "title": "Reference boards",
+          "description": "Arrange images, notes, and sources for visual exploration.",
+          "id": 113
+        },
+        {
+          "stage": "Explore",
+          "title": "Image-region annotations",
+          "description": "Point to the part of an image that matters.",
+          "id": 114
+        },
+        {
+          "stage": "Next",
+          "title": "Resource relocation",
+          "description": "Repair moved library roots without rewriting every note.",
+          "id": 115
+        },
+        {
+          "stage": "Next",
+          "title": "Missing-original indicators",
+          "description": "Retain useful metadata and explain unavailable files.",
+          "id": 116
+        },
+        {
+          "stage": "Next",
+          "title": "Replace a resource with history",
+          "description": "Preserve the prior original while retained revisions need it.",
+          "id": 117
+        },
+        {
+          "stage": "Explore",
+          "title": "Video library",
+          "description": "Organize clips, movies, series, and anime as appropriate types.",
+          "id": 118
+        },
+        {
+          "stage": "Explore",
+          "title": "Video playback",
+          "description": "Test actual containers, codecs, subtitles, and seeking before choosing playback scope.",
+          "id": 119
+        },
+        {
+          "stage": "Explore",
+          "title": "Timestamp and range links",
+          "description": "Connect a moment or sequence to research and design notes.",
+          "id": 120
+        },
+        {
+          "stage": "Explore",
+          "title": "Watch status and resume position",
+          "description": "Personal viewing state without forcing a streaming-service model.",
+          "id": 121
+        },
+        {
+          "stage": "Explore",
+          "title": "Contact sheets and visual comparison",
+          "description": "Compare several references or frames at once.",
+          "id": 122
+        }
+      ]
+    },
+    {
+      "title": "Web pages and embedded experiments",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "Next",
+          "title": "Saved web entries",
+          "description": "A URL becomes a linkable item with notes, tags, and project connections.",
+          "id": 123
+        },
+        {
+          "stage": "Next",
+          "title": "Desktop web panels",
+          "description": "Open supported sites alongside Ariadne content.",
+          "id": 124
+        },
+        {
+          "stage": "Next",
+          "title": "Local experiment pages",
+          "description": "Keep a prototype or calculator near the work it supports.",
+          "id": 125
+        },
+        {
+          "stage": "Next",
+          "title": "Clear disconnected state",
+          "description": "Explain when a local server is unavailable and offer retry or external open.",
+          "id": 126
+        },
+        {
+          "stage": "Next",
+          "title": "External-browser fallback",
+          "description": "Open sites that do not behave correctly inside the desktop shell.",
+          "id": 127
+        },
+        {
+          "stage": "Next",
+          "title": "Separate browsing privileges",
+          "description": "Web content receives no automatic access to Ariadne data.",
+          "id": 128
+        },
+        {
+          "stage": "Explore",
+          "title": "Per-device local addresses",
+          "description": "Keep an experiment's identity when its machine or port changes.",
+          "id": 129
+        },
+        {
+          "stage": "Explore",
+          "title": "Cooperating app integration",
+          "description": "Give a selected app narrow, explicit data operations.",
+          "id": 130
+        },
+        {
+          "stage": "Explore",
+          "title": "Saved browsing arrangements",
+          "description": "Reopen a set of project-related web pages.",
+          "id": 131
+        },
+        {
+          "stage": "Explore",
+          "title": "Link external app results",
+          "description": "Capture a result or artifact with provenance and its own Ariadne identity.",
+          "id": 132
+        }
+      ]
+    },
+    {
+      "title": "External-agent integration",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Supported read and write operations",
+          "description": "External agents use application rules rather than editing the database directly.",
+          "id": 133
+        },
+        {
+          "stage": "First",
+          "title": "Search and identity resolution",
+          "description": "Agents can resolve names and inspect ambiguous candidates.",
+          "id": 134
+        },
+        {
+          "stage": "First",
+          "title": "Bounded connected context",
+          "description": "Retrieve an item, relevant neighbors, sources, and revisions together.",
+          "id": 135
+        },
+        {
+          "stage": "First",
+          "title": "Revision-checked edits",
+          "description": "Reject stale writes with useful reconciliation information.",
+          "id": 136
+        },
+        {
+          "stage": "First",
+          "title": "Grouped change sets",
+          "description": "Submit related note, task, tag, and link changes coherently.",
+          "id": 137
+        },
+        {
+          "stage": "First",
+          "title": "Attribution",
+          "description": "Record human or agent authorship and an optional external-session reference.",
+          "id": 138
+        },
+        {
+          "stage": "Next",
+          "title": "Draft reference scanning",
+          "description": "Offer agents the same candidate-link service as the editor.",
+          "id": 139
+        },
+        {
+          "stage": "First",
+          "title": "Live updates in open views",
+          "description": "Show accepted writes and separately identifiable proposals promptly.",
+          "id": 140
+        },
+        {
+          "stage": "First",
+          "title": "Safe retries",
+          "description": "Prevent duplicate creations when an agent repeats a request.",
+          "id": 141
+        },
+        {
+          "stage": "First",
+          "title": "Scoped local authentication",
+          "description": "Authenticate clients and apply scope rules even on the same computer.",
+          "id": 142
+        },
+        {
+          "stage": "Next",
+          "title": "Capability discovery",
+          "description": "Expose supported types, operations, fields, and limits.",
+          "id": 143
+        },
+        {
+          "stage": "Next",
+          "title": "Import previews",
+          "description": "Let agents inspect validation and deduplication results before a large write.",
+          "id": 144
+        },
+        {
+          "stage": "Explore",
+          "title": "Closed-window access",
+          "description": "Consider a tray or background service if real use needs it.",
+          "id": 145
+        }
+      ]
+    },
+    {
+      "title": "Review, durable history, and recovery",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Durable note revisions",
+          "description": "Previous saved versions survive editor closure and app restart.",
+          "id": 146
+        },
+        {
+          "stage": "First",
+          "title": "History beyond text",
+          "description": "Include changes to tasks, tags, relationships, and relevant item metadata.",
+          "id": 147
+        },
+        {
+          "stage": "First",
+          "title": "Change-set inbox",
+          "description": "Inspect one coherent operation instead of many disconnected prompts.",
+          "id": 148
+        },
+        {
+          "stage": "First",
+          "title": "Readable diffs",
+          "description": "Compare text and structured changes in a suitable presentation.",
+          "id": 149
+        },
+        {
+          "stage": "First",
+          "title": "Review-first mode",
+          "description": "Hold proposed changes separately from accepted content.",
+          "id": 150
+        },
+        {
+          "stage": "Next",
+          "title": "Auto-apply with history",
+          "description": "Allow trusted work to apply immediately with the same inspection and recovery.",
+          "id": 151
+        },
+        {
+          "stage": "Next",
+          "title": "Scope policy settings",
+          "description": "Global and project or library overrides; the initial default remains a proposal.",
+          "id": 152
+        },
+        {
+          "stage": "Next",
+          "title": "Stable policy ownership",
+          "description": "Displaying an item elsewhere never silently changes its governing policy.",
+          "id": 153
+        },
+        {
+          "stage": "Next",
+          "title": "Edit a proposal",
+          "description": "Adjust suggested content before accepting it.",
+          "id": 154
+        },
+        {
+          "stage": "Next",
+          "title": "Dependency-aware partial review",
+          "description": "Accept a subset only when its related changes remain valid.",
+          "id": 155
+        },
+        {
+          "stage": "First",
+          "title": "Conflict presentation",
+          "description": "Show newer human changes when an agent used an older base revision.",
+          "id": 156
+        },
+        {
+          "stage": "First",
+          "title": "Restore as a new revision",
+          "description": "Recover earlier content while preserving subsequent history.",
+          "id": 157
+        },
+        {
+          "stage": "Next",
+          "title": "Revert an applied change set",
+          "description": "Check intervening edits before reversing its effects.",
+          "id": 158
+        },
+        {
+          "stage": "First",
+          "title": "Recoverable trash",
+          "description": "Distinguish removing a view membership from deleting a record or original.",
+          "id": 159
+        },
+        {
+          "stage": "Next",
+          "title": "Resource history retention",
+          "description": "Keep originals referenced by retained revisions; show cleanup implications.",
+          "id": 160
+        },
+        {
+          "stage": "Next",
+          "title": "Named checkpoints",
+          "description": "Mark a useful state before a large import or restructuring.",
+          "id": 161
+        },
+        {
+          "stage": "Explore",
+          "title": "Change impact preview",
+          "description": "Show affected views, backlinks, and resources before broader changes.",
+          "id": 162
+        }
+      ]
+    },
+    {
+      "title": "Portability, migration, and ongoing usability",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Manual portable backup",
+          "description": "Create a consistent database snapshot plus all managed resources it references.",
+          "id": 163
+        },
+        {
+          "stage": "First",
+          "title": "Restore verification",
+          "description": "Check contents and open restored data before relying on the backup.",
+          "id": 164
+        },
+        {
+          "stage": "Next",
+          "title": "Readable export",
+          "description": "Export notes and structured records with a link/resource manifest; exact formats remain open.",
+          "id": 165
+        },
+        {
+          "stage": "First",
+          "title": "Separate code and personal data",
+          "description": "Application Git history does not become the user-content workflow.",
+          "id": 166
+        },
+        {
+          "stage": "Next",
+          "title": "Verified Life Atlas migration",
+          "description": "Preserve current notes, catalog source identities, commentary, resources, and links.",
+          "id": 167
+        },
+        {
+          "stage": "Next",
+          "title": "Migration preview and report",
+          "description": "Compare counts, hashes, mapped links, failures, and representative rendered content.",
+          "id": 168
+        },
+        {
+          "stage": "Next",
+          "title": "Resumable import",
+          "description": "Restart interrupted imports without duplicating accepted records.",
+          "id": 169
+        },
+        {
+          "stage": "Next",
+          "title": "Progress and cancellation",
+          "description": "Keep long imports or thumbnail work visible and recoverable.",
+          "id": 170
+        },
+        {
+          "stage": "First",
+          "title": "Responsive large collections",
+          "description": "Indexed queries, pagination, visible-item rendering, and background work.",
+          "id": 171
+        },
+        {
+          "stage": "Next",
+          "title": "Storage overview",
+          "description": "Explain managed originals, external references, history, and cache sizes.",
+          "id": 172
+        },
+        {
+          "stage": "Next",
+          "title": "Portable library roots",
+          "description": "Map externally referenced resources when moving to another computer.",
+          "id": 173
+        },
+        {
+          "stage": "First",
+          "title": "Ariadne improvement inbox",
+          "description": "Capture friction, missing features, and removal ideas during daily use.",
+          "id": 174
+        },
+        {
+          "stage": "Next",
+          "title": "Recoverable app upgrades",
+          "description": "Back up before data migrations and provide understandable failure recovery.",
+          "id": 175
+        }
+      ]
+    },
+    {
+      "title": "Creative extensions to evaluate later",
+      "kind": "feature",
+      "items": [
+        {
+          "stage": "Explore",
+          "title": "Question-centered workspaces",
+          "description": "Gather competing answers, evidence, and experiments around one question.",
+          "id": 176
+        },
+        {
+          "stage": "Explore",
+          "title": "Idea garden",
+          "description": "Browse promising ideas by maturity without turning them all into projects.",
+          "id": 177
+        },
+        {
+          "stage": "Explore",
+          "title": "Decision lineage",
+          "description": "See what evidence led to a decision and what later superseded it.",
+          "id": 178
+        },
+        {
+          "stage": "Explore",
+          "title": "Evidence lens",
+          "description": "Temporarily emphasize citations, unsupported claims, and contradictions in a note.",
+          "id": 179
+        },
+        {
+          "stage": "Explore",
+          "title": "Concept constellation",
+          "description": "Compare local neighborhoods around several related ideas.",
+          "id": 180
+        },
+        {
+          "stage": "Explore",
+          "title": "Research trail",
+          "description": "Save a useful sequence of visited items as a reusable reading path.",
+          "id": 181
+        },
+        {
+          "stage": "Explore",
+          "title": "Design recipe collection",
+          "description": "Combine mechanics, constraints, examples, and tradeoffs into reusable patterns.",
+          "id": 182
+        },
+        {
+          "stage": "Explore",
+          "title": "Small personal datasets",
+          "description": "Add structured book, tool, recipe, or equipment libraries when actually needed.",
+          "id": 183
+        },
+        {
+          "stage": "Explore",
+          "title": "Feed capture",
+          "description": "Bring selected RSS entries into the same source and reading workflow.",
+          "id": 184
+        },
+        {
+          "stage": "Explore",
+          "title": "Rule-based housekeeping",
+          "description": "Offer previews for deterministic tagging or organization rules, with history.",
+          "id": 185
+        }
+      ]
+    },
+    {
+      "title": "Recommended technology and architecture",
+      "kind": "stack",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Electron desktop shell",
+          "description": "Recommended starting candidate for web UI plus independent web panels; validate memory and packaging. [Electron](https://www.electronjs.org/docs/latest/tutorial/web-embeds/)",
+          "id": 186
+        },
+        {
+          "stage": "First",
+          "title": "TypeScript",
+          "description": "Shared language for UI, application logic, and external interfaces. [Handbook](https://www.typescriptlang.org/docs/handbook/intro.html)",
+          "id": 187
+        },
+        {
+          "stage": "First",
+          "title": "React",
+          "description": "Component-based UI for editors, panels, tables, and galleries. [React](https://react.dev/learn)",
+          "id": 188
+        },
+        {
+          "stage": "First",
+          "title": "Vite",
+          "description": "UI development and build tooling; no server-rendered web framework required. [Vite](https://vite.dev/guide/)",
+          "id": 189
+        },
+        {
+          "stage": "First",
+          "title": "Radix primitives and CSS tokens",
+          "description": "Accessible interaction foundations with an Ariadne-specific visual system. [Radix](https://www.radix-ui.com/primitives/docs/overview/introduction)",
+          "id": 190
+        },
+        {
+          "stage": "First",
+          "title": "Tiptap on ProseMirror",
+          "description": "Editor candidate; validate long documents, IME, paste, and external updates. [Persistence](https://tiptap.dev/docs/editor/core-concepts/persistence)",
+          "id": 191
+        },
+        {
+          "stage": "First",
+          "title": "Versioned editor JSON",
+          "description": "Store a documented structured format with migrations and export adapters.",
+          "id": 192
+        },
+        {
+          "stage": "First",
+          "title": "One application-service layer",
+          "description": "Desktop UI, HTTP, and MCP share validation, permissions, revisions, and writes.",
+          "id": 193
+        },
+        {
+          "stage": "First",
+          "title": "Node service with background workers",
+          "description": "Move database, imports, and CPU-heavy work away from the UI thread.",
+          "id": 194
+        },
+        {
+          "stage": "First",
+          "title": "SQLite primary storage",
+          "description": "Current records, relationships, revisions, and review state in one transactional store.",
+          "id": 195
+        },
+        {
+          "stage": "First",
+          "title": "WAL and serialized writes",
+          "description": "Concurrent reading with an explicit write queue; use supported local storage. [SQLite WAL](https://www.sqlite.org/wal.html)",
+          "id": 196
+        },
+        {
+          "stage": "First",
+          "title": "Drizzle plus better-sqlite3 candidate",
+          "description": "Typed schema and migrations; verify native Electron packaging before committing. [Drizzle SQLite](https://orm.drizzle.team/docs/sqlite/get-started-sqlite)",
+          "id": 197
+        },
+        {
+          "stage": "First",
+          "title": "Relational relationships first",
+          "description": "Index both link directions and offer bounded traversal; graph database remains an alternative.",
+          "id": 198
+        },
+        {
+          "stage": "First",
+          "title": "SQLite FTS5",
+          "description": "Full-text and prefix search; add explicit title/alias lookup for references. [FTS5](https://sqlite.org/fts5.html)",
+          "id": 199
+        },
+        {
+          "stage": "First",
+          "title": "Separate resource objects",
+          "description": "Stable resource IDs and immutable object keys; thumbnails are rebuildable.",
+          "id": 200
+        },
+        {
+          "stage": "Next",
+          "title": "Sharp thumbnail worker",
+          "description": "Generate previews in background jobs without overwriting originals. [Sharp](https://sharp.pixelplumbing.com/)",
+          "id": 201
+        },
+        {
+          "stage": "First",
+          "title": "Mutable current state plus revisions",
+          "description": "Start with clear snapshots and change sets; optimize storage after measuring.",
+          "id": 202
+        },
+        {
+          "stage": "First",
+          "title": "Zod boundary validation",
+          "description": "Validate data entering from UI, imports, HTTP, and agents. [Zod](https://zod.dev/)",
+          "id": 203
+        },
+        {
+          "stage": "First",
+          "title": "Hono HTTP adapter and OpenAPI contract",
+          "description": "A small authenticated local API around shared operations. [Hono on Node](https://hono.dev/docs/getting-started/nodejs)",
+          "id": 204
+        },
+        {
+          "stage": "First",
+          "title": "Official MCP TypeScript SDK",
+          "description": "Expose application operations to external harnesses; confirm each client's compatibility. [MCP SDKs](https://modelcontextprotocol.io/docs/sdk)",
+          "id": 205
+        },
+        {
+          "stage": "First",
+          "title": "Revision-based change notifications",
+          "description": "Desktop IPC initially; expose a resumable notification interface when needed.",
+          "id": 206
+        },
+        {
+          "stage": "Next",
+          "title": "TanStack Virtual",
+          "description": "Render visible rows and gallery items instead of the full catalog. [Virtual](https://tanstack.com/virtual/latest/docs/introduction)",
+          "id": 207
+        },
+        {
+          "stage": "Next",
+          "title": "WebContentsView",
+          "description": "Isolated desktop web surfaces with explicit navigation and privilege boundaries. [Electron](https://www.electronjs.org/docs/latest/api/web-contents-view)",
+          "id": 208
+        },
+        {
+          "stage": "Next",
+          "title": "React Flow for local maps",
+          "description": "Optional UI for bounded relationship diagrams; separate from the storage engine. [React Flow](https://reactflow.dev/)",
+          "id": 209
+        },
+        {
+          "stage": "First",
+          "title": "SQLite backup API plus resource manifest",
+          "description": "Create consistent manual backups; freeze the selected resource set and verify hashes. [Backup API](https://www.sqlite.org/backup.html)",
+          "id": 210
+        },
+        {
+          "stage": "First",
+          "title": "Vitest and database integration tests",
+          "description": "Test domain rules, conflict behavior, migrations, and recovery with real databases. [Vitest](https://vitest.dev/guide/)",
+          "id": 211
+        },
+        {
+          "stage": "First",
+          "title": "Browser and desktop smoke tests",
+          "description": "Use Playwright where suitable; its Electron automation is experimental. [Playwright Electron](https://playwright.dev/docs/api/class-electron)",
+          "id": 212
+        },
+        {
+          "stage": "First",
+          "title": "Electron Forge and locked dependencies",
+          "description": "Package an installable Windows app; add update distribution when needed. [Forge](https://www.electronforge.io/)",
+          "id": 213
+        },
+        {
+          "stage": "Explore",
+          "title": "Tauri alternative",
+          "description": "Evaluate if footprint outweighs Chromium consistency and web-panel integration needs. [Tauri](https://v2.tauri.app/start/)",
+          "id": 214
+        },
+        {
+          "stage": "Explore",
+          "title": "Additional indexes or hosted storage",
+          "description": "Evaluate semantic or graph indexes and hosted database/object storage only against measured needs.",
+          "id": 215
+        }
+      ]
+    },
+    {
+      "title": "How the pieces connect",
+      "kind": "connection",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Writing → references → knowledge",
+          "description": "A name resolves to an item; the item page gathers its notes, sources, and backlinks.",
+          "id": 216
+        },
+        {
+          "stage": "First",
+          "title": "Source → finding → project decision",
+          "description": "Preserve each step so a design choice can be traced to evidence.",
+          "id": 217
+        },
+        {
+          "stage": "First",
+          "title": "Task → project board → global board",
+          "description": "Several views display one task with one current state.",
+          "id": 218
+        },
+        {
+          "stage": "Next",
+          "title": "Tag or filter → collection → presentation",
+          "description": "Membership rules and layout are separate; views reuse the same content.",
+          "id": 219
+        },
+        {
+          "stage": "First",
+          "title": "Editor and agent → shared operations",
+          "description": "Both use the same identity, validation, revision, and history rules.",
+          "id": 220
+        },
+        {
+          "stage": "First",
+          "title": "Proposal → review → accepted revision",
+          "description": "Accepted changes update queries and views; pending changes remain distinguishable.",
+          "id": 221
+        },
+        {
+          "stage": "First",
+          "title": "Restore → new revision → live views",
+          "description": "Recovery preserves the timeline and updates every view of the restored item.",
+          "id": 222
+        },
+        {
+          "stage": "Next",
+          "title": "Media original → item → annotations",
+          "description": "The binary, catalog identity, and contextual observations have distinct roles.",
+          "id": 223
+        },
+        {
+          "stage": "Next",
+          "title": "Embedded app → optional integration",
+          "description": "Displaying a page does not grant data access or capture its external history.",
+          "id": 224
+        },
+        {
+          "stage": "First",
+          "title": "Daily use → friction inbox → next increment",
+          "description": "Keep, improve, or remove features based on real use instead of expanding indefinitely.",
+          "id": 225
+        }
+      ]
+    },
+    {
+      "title": "Proposed route to something usable",
+      "kind": "delivery",
+      "items": [
+        {
+          "stage": "First",
+          "title": "Choose a visual mix",
+          "description": "Borrow the best parts of the five studies; avoid a long design-approval sequence.",
+          "id": 226
+        },
+        {
+          "stage": "First",
+          "title": "Build one durable vertical slice",
+          "description": "Installable shell, notes, project, catalog lookup, links, history, and manual backup/restore.",
+          "id": 227
+        },
+        {
+          "stage": "First",
+          "title": "Connect one external harness",
+          "description": "Read linked context, propose a grouped change, inspect it, apply it, and handle a stale revision.",
+          "id": 228
+        },
+        {
+          "stage": "First",
+          "title": "Use it for one real game-design effort",
+          "description": "Capture friction in Ariadne while retaining the existing working data until migration is verified.",
+          "id": 229
+        },
+        {
+          "stage": "Next",
+          "title": "Add high-value organization and media",
+          "description": "Use observed needs to prioritize task boards, collections, link suggestions, and galleries.",
+          "id": 230
+        },
+        {
+          "stage": "Next",
+          "title": "Exercise embedded web and larger workloads",
+          "description": "Test target sites, real media, catalog queries, and resource limits before broadening promises.",
+          "id": 231
+        },
+        {
+          "stage": "Next",
+          "title": "Perform a verified full migration",
+          "description": "Include current edits and link fidelity, then deliberately retire Life Atlas when ready.",
+          "id": 232
+        },
+        {
+          "stage": "Next",
+          "title": "Repeat a keep, improve, remove cycle",
+          "description": "Review real usage and maintenance cost; add advanced discovery only when it earns its place.",
+          "id": 233
+        }
+      ]
+    }
+  ]
+}

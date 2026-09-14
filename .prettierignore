@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+.quality-tmp/
+# Approved historical planning snapshots are preserved byte for byte.
+docs/ideation/
+verification/fixtures/
+package-lock.json
