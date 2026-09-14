@@ -1,0 +1,9 @@
+{
+  "number": 3,
+  "url": "https://github.com/thomasmuys/ariadne/issues/3",
+  "title": "[First 187] TypeScript",
+  "body": "Shared language for UI, application logic, and external interfaces. [Handbook](https://www.typescriptlang.org/docs/handbook/intro.html)\n\n**Catalogue ID:** 187 · **Stage:** First · **Kind:** Technical enabler\n**Execution position:** 2/92 · **Phase 1:** Decide the visual baseline and prove the desktop toolchain\n**Tracker:** #1\n\n## Scope and acceptance\n\n- [ ] Establish strict TypeScript configuration and clear renderer, service, and shared-contract package boundaries.\n- [ ] A clean checkout can type-check using documented commands and a locked dependency set.\n\n## Dependencies\n\n- Blocked by #94 — plan B01: Establish quality and coverage gates before feature work\n\nOnly the listed blockers are hard prerequisites; earlier unrelated entries in the tracker may proceed independently. Native GitHub blocker relationships mirror this list.\n\n## Completion evidence\n\nRecord the implemented behavior or decision and relevant validation. Use the shared domain rules for writes; keep keyboard, error, and recovery behavior intact where applicable. Integration/delivery checks require observed end-to-end evidence, not just closed component issues.\n\nTechnology choices follow the catalogue as the starting recommendation. Verify current supported versions when implementing; document any failed feasibility check and the replacement decision before dependent work starts.\n\n<!-- ariadne-plan:2026-09-14:187 -->",
+  "dependencies": [
+    "B01"
+  ]
+}
