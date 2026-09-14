@@ -43,6 +43,25 @@ The control job reads the comparison program from the accepted base, not the pro
 
 `ariadne/review`, `ariadne/policy`, controller ledger/reconciliation, trusted attestations, and unattended dispatch/merging are **not implemented or activated**. CI success does not authorize this implementation task to merge or close #94. Independent Astra implementation and additional control-system review must verify the exact base/head before integration.
 
+## Executable control inventory
+
+The accepted-base guard covers gate code even when stored under historical documentation. `docs/ideation/2026-09-14/validate-plan.cjs` is an explicit control path because `check:plan` executes it in required CI. Its only executable imports are Node's `fs`, `path`, and `assert/strict`; it has no repository-local executable dependencies. Node and dependency versions remain covered by the runtime, package, lockfile, and workflow controls.
+
+The B01 execution audit follows the workflow and package scripts through their local imports/configuration:
+
+| Required execution        | Protected local control surface                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Install/runtime selection | `.github/**`, `.node-version`, `package.json`, `package-lock.json`, `.npmrc`                           |
+| Type, format, lint        | `tsconfig*.json`, `.prettier*`, `eslint.config.mjs`, locked dependencies                               |
+| Import boundaries         | `tooling/check-boundaries.ts`, `dependency-cruiser.config.cjs`, TypeScript configuration               |
+| Coverage and unit tests   | `vitest.config.ts`, `tests/**`, tested `tooling/**`, locked dependencies                               |
+| Gate verification         | `verification/**` including nested configs/fixtures, imported root lint configuration and `tooling/**` |
+| Planning consistency      | `docs/ideation/2026-09-14/validate-plan.cjs`                                                           |
+| Accepted-base comparison  | `tooling/control-changes-cli.ts`, `tooling/control-changes.ts`, workflow extraction/invocation         |
+| Aggregate                 | `tooling/aggregate-cli.ts`, `tooling/aggregate.ts`, workflow requirements                              |
+
+Historical Markdown/JSON snapshots are data checked by the validator; they do not select required jobs, exemptions, or coverage thresholds. Their ordinary edits are therefore not classified as executable controls. The real-Git regression demonstrates that data-only edits pass the control comparison, corrupt blocker data still fails the original validator, and a candidate replacing that validator with a passing no-op is rejected by the program extracted from the accepted base. If a future data/configuration file starts selecting gate requirements, protect it in the same reviewed change. Historical generators and publishing scripts are not invoked by current CI; adding a new executable entry point or local control dependency requires updating this inventory, the guard, and regression coverage.
+
 ## Pipeline growth
 
 #3 reuses this package/lockfile and adds the minimal desktop scaffold. #11 extends real tests and establishes coverage evidence. #13 integrates full application CI and Windows package smoke tests. Add mandatory job IDs to both workflow `needs` and the aggregate's expected set, with missing/skipped/failure regression cases, whenever a new runnable check becomes required.

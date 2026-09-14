@@ -2,6 +2,9 @@ import { execFileSync } from 'node:child_process';
 
 export function isControlPath(path: string): boolean {
   return (
+    // Historical location, but executable policy for mandatory npm run check:plan.
+    // Its Markdown/JSON inputs remain validation data, not executable controls.
+    path === 'docs/ideation/2026-09-14/validate-plan.cjs' ||
     /(^|\/)AGENTS\.md$/.test(path) ||
     /^(\.github\/|tooling\/|verification\/|tests\/|docs\/(automation|quality)\/|package(?:-lock)?\.json$|tsconfig.*\.json$|.*\.config\.[cm]?[jt]s$|\.prettier|\.node-version$|\.npmrc$|\.gitignore$|\.gitattributes$)/.test(
       path,

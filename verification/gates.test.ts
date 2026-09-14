@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -133,7 +134,10 @@ it('accepted control code checks real base/head diffs and rejects a candidate re
   const repo = mkdtempSync(join(parent, 'control-git-'));
   if (dirname(repo) !== parent) throw new Error('Unexpected fixture directory');
   const git = (args: string[]) =>
-    execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
+    execFileSync('git', ['-c', 'core.autocrlf=false', ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+    }).trim();
   const commit = () => {
     git(['add', '.']);
     git([
@@ -174,5 +178,95 @@ it('accepted control code checks real base/head diffs and rejects a candidate re
     expect(replacement.stdout).not.toContain('Forged pass');
   } finally {
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+it('accepted-base policy rejects replacing the mandatory planning validator while allowing snapshot edits', () => {
+  const parent = resolve('.quality-tmp');
+  mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, 'plan-control-'));
+  if (dirname(root) !== parent) throw new Error('Unexpected fixture directory');
+  const repo = join(root, 'candidate');
+  const accepted = join(root, 'accepted-policy');
+  mkdirSync(join(repo, 'tooling'), { recursive: true });
+  mkdirSync(accepted);
+  const git = (args: string[]) =>
+    execFileSync('git', ['-c', 'core.autocrlf=false', ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+    }).trim();
+  const commit = () => {
+    git(['add', '.']);
+    git([
+      '-c',
+      'user.name=Quality Fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'commit',
+      '--no-gpg-sign',
+      '-m',
+      'Fixture revision',
+    ]);
+    return git(['rev-parse', 'HEAD']);
+  };
+  const validator = 'docs/ideation/2026-09-14/validate-plan.cjs';
+  const runValidator = () =>
+    spawnSync(process.execPath, [validator, '--published'], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
+  try {
+    git(['init']);
+    cpSync(resolve('docs/ideation'), join(repo, 'docs/ideation'), {
+      recursive: true,
+    });
+    for (const file of ['control-changes.ts', 'control-changes-cli.ts']) {
+      cpSync(resolve('tooling', file), join(repo, 'tooling', file));
+    }
+    const base = commit();
+    // Match the real workflow: extract the accepted program before changing the
+    // candidate, and run that separate copy against the candidate's Git history.
+    for (const file of ['control-changes.ts', 'control-changes-cli.ts']) {
+      writeFileSync(
+        join(accepted, file),
+        git(['show', `${base}:tooling/${file}`]),
+      );
+    }
+    const inspect = (head: string) =>
+      spawnSync(process.execPath, [join(accepted, 'control-changes-cli.ts')], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: { ...process.env, BASE_SHA: base, HEAD_SHA: head },
+      });
+    const original = runValidator();
+    expect(original.error).toBeUndefined();
+    expect(original.status, original.stderr).toBe(0);
+    writeFileSync(
+      join(repo, 'docs/ideation/2026-09-14/dependency-verification.json'),
+      '[]\n',
+    );
+    writeFileSync(
+      join(repo, 'docs/ideation/2026-09-14/README.md'),
+      'Historical snapshot update\n',
+    );
+    const dataOnly = inspect(commit());
+    expect(dataOnly.error).toBeUndefined();
+    expect(dataOnly.status, dataOnly.stderr).toBe(0);
+    const invalidData = runValidator();
+    expect(invalidData.status).toBe(1);
+    expect(invalidData.stderr).toContain('0 !== 93');
+    writeFileSync(
+      join(repo, validator),
+      "console.log('Validation disabled');\n",
+    );
+    const disabled = runValidator();
+    expect(disabled.status, disabled.stderr).toBe(0);
+    const replacement = inspect(commit());
+    expect(replacement.error).toBeUndefined();
+    expect(replacement.status, replacement.stdout).toBe(1);
+    expect(replacement.stderr).toContain(validator);
+    expect(replacement.stderr).toContain('independent review');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
