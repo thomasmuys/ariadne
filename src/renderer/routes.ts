@@ -24,18 +24,55 @@ export function parseRoute(hash: string): Route {
     return { kind: 'unavailable' };
   }
 }
-
 export function itemHref(itemId: string): string {
   return `#/items/${encodeURIComponent(itemId)}`;
 }
 
-export function subscribeToRoute(onChange: () => void): () => void {
-  window.addEventListener('hashchange', onChange);
-  return () => {
-    window.removeEventListener('hashchange', onChange);
-  };
+const returnKey = 'ariadne.renderer.returnHref.v1';
+function entryState(): Record<string, unknown> {
+  const state: unknown = window.history.state;
+  return typeof state === 'object' && state !== null && !Array.isArray(state)
+    ? (state as Record<string, unknown>)
+    : {};
 }
-
-export function currentHash(): string {
-  return window.location.hash;
+export function rememberItemOrigin(href: string): void {
+  window.history.replaceState({ ...entryState(), [returnKey]: href }, '');
+}
+interface Navigation {
+  readonly hash: string;
+  readonly returnHref: string | null;
+}
+let snapshot: Navigation | undefined;
+export function currentNavigation(): Navigation {
+  const candidate = entryState()[returnKey];
+  const returnHref =
+    typeof candidate === 'string' && parseRoute(candidate).kind === 'item'
+      ? candidate
+      : null;
+  const hash = window.location.hash;
+  if (snapshot?.hash !== hash || snapshot.returnHref !== returnHref)
+    snapshot = { hash, returnHref };
+  return snapshot;
+}
+export function subscribeToRoute(onChange: () => void): () => void {
+  const changed = (event: HashChangeEvent): void => {
+    // New explicit Workspace links get their own return target. Existing Back
+    // entries retain the invoking control recorded on that specific entry.
+    if (
+      parseRoute(window.location.hash).kind === 'workspace' &&
+      currentNavigation().returnHref === null &&
+      event.oldURL
+    ) {
+      const previous = parseRoute(new URL(event.oldURL).hash);
+      if (previous.kind === 'item')
+        rememberItemOrigin(itemHref(previous.itemId));
+    }
+    onChange();
+  };
+  window.addEventListener('hashchange', changed);
+  window.addEventListener('popstate', onChange);
+  return () => {
+    window.removeEventListener('hashchange', changed);
+    window.removeEventListener('popstate', onChange);
+  };
 }

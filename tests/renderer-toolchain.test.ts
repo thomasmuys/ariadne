@@ -148,9 +148,11 @@ it('keeps HTML, CSS, JavaScript assets and dynamic chunks relative after relocat
 }, 20000);
 
 it('serves the renderer and transformed TypeScript locally and rejects a port collision', async () => {
+  const cacheDir = join(temporaryDirectory(), 'vite-cache');
   const server = await createServer({
     ...config,
     configFile: false,
+    cacheDir,
     logLevel: 'silent',
     server: { ...config.server, port: 0 },
   });
@@ -173,9 +175,13 @@ it('serves the renderer and transformed TypeScript locally and rejects a port co
       signal: AbortSignal.timeout(5000),
     });
     expect(style.status).toBe(200);
+    // A cold React dependency crawl must finish before overlapping server
+    // shutdown; cancelling that crawl can otherwise leave close() pending.
+    await server.waitForRequestsIdle();
     const collision = await createServer({
       ...config,
       configFile: false,
+      cacheDir,
       logLevel: 'silent',
       server: { ...config.server, port: address.port },
     });

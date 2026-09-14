@@ -5,7 +5,12 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../src/renderer/app.tsx';
 import { ErrorBoundary } from '../src/renderer/boundaries.tsx';
-import { itemHref, parseRoute } from '../src/renderer/routes.ts';
+import {
+  itemHref,
+  parseRoute,
+  currentNavigation,
+  rememberItemOrigin,
+} from '../src/renderer/routes.ts';
 import {
   createSampleReader,
   recoveryId,
@@ -46,8 +51,9 @@ async function mount(reader: ItemReader = createSampleReader()) {
 }
 async function navigate(hash: string) {
   await flush(() => {
+    const oldURL = window.location.href;
     window.history.replaceState(null, '', hash);
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL }));
   });
 }
 function heading() {
@@ -193,4 +199,52 @@ it('restores the invoking item link when returning to Workspace', async () => {
   expect(document.activeElement).toBe(
     container.querySelector('a[href="#/items/sample-01"]'),
   );
+});
+
+it('keeps invoking focus on each history entry across multiple item visits', async () => {
+  await mount({ readItem: (id) => Promise.resolve(sample(id)) });
+  const firstHref = itemHref(welcomeId);
+  const secondHref = itemHref(recoveryId);
+  window.history.replaceState({ foreign: 'preserved' }, '', '/');
+  rememberItemOrigin(firstHref);
+  const firstEntry: unknown = window.history.state;
+  expect(firstEntry).toMatchObject({ foreign: 'preserved' });
+  await navigate(firstHref);
+  window.history.replaceState(null, '', '#/');
+  rememberItemOrigin(secondHref);
+  const secondEntry: unknown = window.history.state;
+  await navigate(secondHref);
+  await flush(() => {
+    window.history.replaceState(secondEntry, '', '#/');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  expect(document.activeElement?.getAttribute('href')).toBe(secondHref);
+  await navigate(firstHref);
+  await flush(() => {
+    window.history.replaceState(firstEntry, '', '/');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  expect(document.activeElement?.getAttribute('href')).toBe(firstHref);
+  expect(currentNavigation().returnHref).toBe(firstHref);
+});
+it('initializes a new Workspace return entry and rejects malformed focus metadata', async () => {
+  await mount();
+  await navigate(itemHref(welcomeId));
+  await flush(() => {
+    window.history.replaceState(null, '', '#/');
+    window.dispatchEvent(
+      new HashChangeEvent('hashchange', {
+        oldURL: `http://localhost/${itemHref(welcomeId)}`,
+      }),
+    );
+  });
+  expect(document.activeElement?.getAttribute('href')).toBe(
+    itemHref(welcomeId),
+  );
+  window.history.replaceState(
+    { 'ariadne.renderer.returnHref.v1': 123 },
+    '',
+    '#/',
+  );
+  expect(currentNavigation().returnHref).toBeNull();
 });

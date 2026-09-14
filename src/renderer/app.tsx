@@ -6,7 +6,8 @@ import {
   RecoveryNotice,
 } from './boundaries.tsx';
 import {
-  currentHash,
+  currentNavigation,
+  rememberItemOrigin,
   itemHref,
   parseRoute,
   subscribeToRoute,
@@ -84,9 +85,12 @@ function ItemPage({
 }
 
 export function App({ reader }: { readonly reader: ItemReader }) {
-  const hash = useSyncExternalStore(subscribeToRoute, currentHash);
+  const { hash, returnHref } = useSyncExternalStore(
+    subscribeToRoute,
+    currentNavigation,
+  );
   const route = parseRoute(hash);
-  const [returnHref, setReturnHref] = useState<string | null>(null);
+
   return (
     <>
       <a
@@ -129,7 +133,7 @@ export function App({ reader }: { readonly reader: ItemReader }) {
                     <a
                       href={itemHref(welcomeId)}
                       onClick={() => {
-                        setReturnHref(itemHref(welcomeId));
+                        rememberItemOrigin(itemHref(welcomeId));
                       }}
                     >
                       A place to begin
@@ -139,7 +143,7 @@ export function App({ reader }: { readonly reader: ItemReader }) {
                     <a
                       href={itemHref(recoveryId)}
                       onClick={() => {
-                        setReturnHref(itemHref(recoveryId));
+                        rememberItemOrigin(itemHref(recoveryId));
                       }}
                     >
                       Open recovery example
