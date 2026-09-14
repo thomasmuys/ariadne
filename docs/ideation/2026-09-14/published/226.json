@@ -1,0 +1,9 @@
+{
+  "number": 2,
+  "url": "https://github.com/thomasmuys/ariadne/issues/2",
+  "title": "[First 226] Choose a visual mix",
+  "body": "Borrow the best parts of the five studies; avoid a long design-approval sequence.\n\n**Catalogue ID:** 226 · **Stage:** First · **Kind:** Delivery / usability gate\n**Execution position:** 1/92 · **Phase 1:** Decide the visual baseline and prove the desktop toolchain\n**Tracker:** #1\n\n## Scope and acceptance\n\n- [ ] Record a provisional mix: Studio navigation, Paper writing, Atlas item pages, Gallery media presentation, and Review changes.\n- [ ] Define initial screen routes, empty states, loading/error states, and focus behavior; link the existing five studies. No new approval round is required to start.\n\n## Dependencies\n\n- Blocked by #94 — plan B01: Establish quality and coverage gates before feature work\n\nOnly the listed blockers are hard prerequisites; earlier unrelated entries in the tracker may proceed independently. Native GitHub blocker relationships mirror this list.\n\n## Completion evidence\n\nRecord the implemented behavior or decision and relevant validation. Use the shared domain rules for writes; keep keyboard, error, and recovery behavior intact where applicable. Integration/delivery checks require observed end-to-end evidence, not just closed component issues.\n\n<!-- ariadne-plan:2026-09-14:226 -->",
+  "dependencies": [
+    "B01"
+  ]
+}

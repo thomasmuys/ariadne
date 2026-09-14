@@ -1,0 +1,1 @@
+export const values={one:1,two:2}
