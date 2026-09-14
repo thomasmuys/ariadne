@@ -6,6 +6,7 @@ export default tseslint.config(
     ignores: [
       'node_modules/**',
       'coverage/**',
+      'dist/**',
       '.quality-tmp/**',
       'docs/ideation/**',
       'verification/fixtures/**',
