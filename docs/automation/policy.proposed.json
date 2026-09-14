@@ -1,50 +1,85 @@
 {
-  "schemaVersion": 1,
-  "status": "design-only",
-  "enforcementImplemented": false,
-  "dispatchEnabled": false,
-  "mergeEnabled": false,
+  "schemaVersion": 2,
+  "status": "proposed-exact-candidate-adoption-required",
   "repository": "thomasmuys/ariadne",
   "baseBranch": "main",
+  "topology": {
+    "coordinator": "existing-persistent-task",
+    "issue": "one-persistent-orchestrator-task",
+    "work": "astra-subagents",
+    "reviews": "fresh-distinct-subagents-in-issue-task",
+    "separateReviewTasks": false,
+    "coordinatorOwnsMerges": true
+  },
   "models": {
-    "controller": { "model": "gpt-6-astra", "reasoningEffort": "high" },
-    "implementation": { "model": "gpt-6-astra", "reasoningEffort": "high" },
-    "review": { "model": "gpt-6-astra", "reasoningEffort": "xhigh" },
-    "architecture": { "model": "gpt-6-astra", "reasoningEffort": "xhigh" },
-    "allowSilentFallback": false
+    "orchestrator": {
+      "model": "gpt-6-astra",
+      "reasoningEffort": "high"
+    },
+    "implementation": {
+      "model": "gpt-6-astra",
+      "reasoningEffort": "high"
+    },
+    "review": {
+      "model": "gpt-6-astra",
+      "reasoningEffort": "xhigh"
+    },
+    "architecture": {
+      "model": "gpt-6-astra",
+      "reasoningEffort": "xhigh"
+    },
+    "allowSilentFallback": false,
+    "configurationIsRuntimeAttestation": false
   },
   "limits": {
-    "maxImplementationTasks": 1,
-    "maxReviewTasks": 1,
-    "maxConcurrentMerges": 1,
-    "maxNewIssuesPerDay": 3,
+    "maxActiveIssueTasks": 3,
+    "coordinatorMayAdjustConcurrency": true,
+    "maxConcurrentIntegrations": 1,
     "maxRepairCyclesPerIssue": 3,
     "maxTransientRetries": 2,
     "pollMinutes": 15,
-    "issueActiveHoursBeforeAttention": 4,
     "pauseOnPostMergeFailure": true
   },
   "enrollment": {
     "source": "docs/ideation/2026-09-14/execution-plan.json",
     "mapping": "docs/ideation/2026-09-14/github-issues.json",
+    "additionalExplicitIssueNumbers": [99],
     "explicitIssueAllowlistRequired": true,
     "discoverNewIssuesAutomatically": false
   },
+  "heartbeat": {
+    "reuseAutomationId": "ariadne-bootstrap-coordinator",
+    "installNewScheduler": false
+  },
+  "enforcement": {
+    "mode": "coordinator-observed-verification",
+    "githubEnforced": false,
+    "credentialIsolation": false,
+    "authorReceiptsTrusted": false,
+    "requiredChecksMayBeBypassed": false
+  },
   "requiredGates": [
-    "verified-bootstrap",
-    "fresh-issue-and-dependency-state",
+    "fresh-enrolled-issue-and-dependency-state",
     "unique-current-claim",
-    "required-ci",
-    "independent-astra-review",
+    "exact-current-base-and-head",
+    "successful-complete-required-ci",
+    "fresh-independent-astra-review",
     "acceptance-evidence",
-    "current-head-and-base",
-    "trusted-control-policy",
-    "server-enforced-branch-protection"
+    "additional-distinct-control-review-when-protected",
+    "coordinator-control-decision-under-accepted-policy",
+    "pause-and-serialized-integration",
+    "post-merge-verification-before-completion",
+    "durable-evidence-before-archival"
   ],
-  "proposedRequiredCheckNames": [
-    "ariadne/ci",
-    "ariadne/review",
-    "ariadne/policy"
-  ],
-  "activationEvidence": null
+  "controlIntegration": {
+    "procedure": "docs/automation/CONTROL-INTEGRATION.md",
+    "classificationIsAuthorization": false,
+    "bootstrapAdoption": "external-coordinator-decision-for-exact-independently-reviewed-candidate",
+    "legacyFailuresRemainFailures": true
+  },
+  "activationEvidence": {
+    "heartbeatAndLegacyLedger": "existing-protocol-2-observed",
+    "helperAdoption": "pending-independent-review-and-coordinator-adoption",
+    "liveEndToEndHelperCycle": "not-yet-demonstrated"
+  }
 }
