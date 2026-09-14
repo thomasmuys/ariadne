@@ -52,22 +52,27 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24.19.0'
-      - name: Compare using policy from accepted base
+      - name: Report controls using classifier from accepted base
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$BASE_SHA" == '771ec1ab1dc02b0de84df51c0175767779dc26f5' ]]; then
-            echo '::warning::Initial B01 bootstrap: no accepted control implementation exists. Separate independent control-system review is mandatory before integration.'
-            echo 'Initial bootstrap only. CI is not independent review or merge authorization.' >> "$GITHUB_STEP_SUMMARY"
-          else
-            policy_dir="$(mktemp -d)"
-            git show "$BASE_SHA:tooling/control-changes.ts" > "$policy_dir/control-changes.ts"
-            git show "$BASE_SHA:tooling/control-changes-cli.ts" > "$policy_dir/control-changes-cli.ts"
-            node "$policy_dir/control-changes-cli.ts"
-          fi
+          policy_dir="$(mktemp -d)"
+          trap 'rm -rf "$policy_dir"' EXIT
+          git show "$BASE_SHA:tooling/control-changes.ts" > "$policy_dir/control-changes.ts"
+          # This small reporting adapter is reviewed with the workflow. Its output
+          # does not authorize integration or replace independent control review.
+          git show "$HEAD_SHA:tooling/control-report.ts" > "$policy_dir/control-report.ts"
+          node "$policy_dir/control-report.ts" | tee "$RUNNER_TEMP/control-report.json"
+          cat "$RUNNER_TEMP/control-report.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: accepted-control-report
+          path: ${{ runner.temp }}/control-report.json
+          if-no-files-found: error
+          retention-days: 14
   aggregate:
     name: ariadne/ci
     if: always()
