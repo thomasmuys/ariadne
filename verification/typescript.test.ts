@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
@@ -32,24 +32,95 @@ function execute(binary: string, args: string[]) {
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
-function compile(root: string, boundary: string, source: string) {
-  write(root, 'sample.ts', source);
-  write(
-    root,
-    'tsconfig.json',
-    JSON.stringify({
-      extends: resolve(`src/${boundary}/tsconfig.json`),
-      files: ['./sample.ts'],
-      include: [],
-      exclude: [],
-    }),
+function copyCompilerConfigurations(root: string, boundary: string) {
+  const configDirectory = join(root, 'src', boundary);
+  mkdirSync(configDirectory, { recursive: true });
+  // Preserve the production includes, excludes and relative inheritance exactly.
+  // A files override would hide a missing production source-extension pattern.
+  cpSync('tsconfig.base.json', join(root, 'tsconfig.base.json'));
+  cpSync('tsconfig.json', join(root, 'tsconfig.json'));
+  cpSync(
+    `src/${boundary}/tsconfig.json`,
+    join(configDirectory, 'tsconfig.json'),
   );
+  return configDirectory;
+}
+
+function compile(
+  root: string,
+  boundary: string,
+  source: string,
+  extension = 'ts',
+) {
+  const configDirectory = copyCompilerConfigurations(root, boundary);
+  write(root, `src/${boundary}/sample.${extension}`, source);
   return execute('node_modules/typescript/bin/tsc', [
     '--project',
-    join(root, 'tsconfig.json'),
+    join(configDirectory, 'tsconfig.json'),
   ]);
 }
 
+it.each([
+  ['renderer', 'process.cwd()', 'TS2591'],
+  ['service', 'document.title', 'TS2584'],
+  ['contracts', 'document.title', 'TS2584'],
+])(
+  '%s discovers TSX source and checks its own environment',
+  (boundary, value, diagnostic) => {
+    fixture((root) => {
+      // The valid .ts input prevents a missing .tsx include from merely producing
+      // a no-input error: the old configs compile this fixture successfully.
+      write(
+        root,
+        `src/${boundary}/included.ts`,
+        'export const value: string = "included";',
+      );
+      const result = compile(
+        root,
+        boundary,
+        `export const title: string = ${value};`,
+        'tsx',
+      );
+      expect(result.status, result.output).toBeGreaterThan(0);
+      expect(result.output).toContain('sample.tsx');
+      expect(result.output).toContain(diagnostic);
+      const aggregate = execute('node_modules/typescript/bin/tsc', [
+        '--project',
+        join(root, 'tsconfig.json'),
+      ]);
+      expect(aggregate.status, aggregate.output).toBe(0);
+    });
+  },
+);
+
+it.each(['renderer', 'service', 'contracts'])(
+  '%s leaves TS and TSX test files to the root compiler',
+  (boundary) => {
+    fixture((root) => {
+      for (const extension of ['ts', 'tsx']) {
+        write(
+          root,
+          `src/${boundary}/invalid-${extension}.test.${extension}`,
+          'export const value: string = 1;',
+        );
+      }
+      const production = compile(
+        root,
+        boundary,
+        'export const value: string = "valid";',
+      );
+      expect(production.status, production.output).toBe(0);
+      const aggregate = execute('node_modules/typescript/bin/tsc', [
+        '--project',
+        join(root, 'tsconfig.json'),
+      ]);
+      expect(aggregate.status, aggregate.output).toBeGreaterThan(0);
+      expect(aggregate.output).toContain('invalid-ts.test.ts(');
+      expect(aggregate.output).toContain('invalid-tsx.test.tsx(');
+      expect(aggregate.output).toContain('TS2322');
+    });
+  },
+);
 it.each([
   [
     'renderer',
