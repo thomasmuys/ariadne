@@ -16,6 +16,7 @@ import {
   requiredChecks,
   setCandidate,
   type Candidate,
+  type AcceptanceObservation,
   type Check,
   type Observation,
   type Protocol,
@@ -36,6 +37,12 @@ const repair: Candidate = {
   headSha: 'd'.repeat(40),
 };
 const repairedMergeSha = 'e'.repeat(40);
+const failedAcceptance: AcceptanceObservation = {
+  status: 'failed',
+  mergeSha: failedMergeSha,
+  evidencePath: 'external/failed-smoke.md',
+  reason: 'The accepted smoke check cannot reopen the workspace',
+};
 const token = (issue: number): string => `claim-${String(issue)}`;
 const task = (issue: number): string => `task-${String(issue)}`;
 
@@ -121,7 +128,7 @@ function reviewCandidate(
   );
 }
 
-function failed(): Protocol {
+function initialMerged(): Protocol {
   let state = newProtocol([99, 3]);
   for (const issue of [99, 3])
     state = reconcileTask(
@@ -146,12 +153,20 @@ function failed(): Protocol {
     headSha: original.headSha,
     mergeSha: failedMergeSha,
   });
+  return state;
+}
+
+function failed(): Protocol {
   return completeIssue(
-    state,
+    initialMerged(),
     99,
     token(99),
     checks(failedMergeSha, original.baseSha, 'push', 'failure'),
-    true,
+    {
+      status: 'passed',
+      mergeSha: failedMergeSha,
+      evidencePath: 'post-merge-acceptance.md',
+    },
     [],
     false,
   );
@@ -163,7 +178,7 @@ function startRecovery(state = failed()): Protocol {
     99,
     token(99),
     failedMergeSha,
-    'external/failed-push-diagnostics.md',
+    'external/post-merge-failure-diagnostics.md',
     [],
     false,
   );
@@ -203,7 +218,11 @@ it('repairs a persistent failed push in the same task with fresh reviews, exact 
     99,
     token(99),
     checks(repairedMergeSha, repair.baseSha, 'push'),
-    true,
+    {
+      status: 'passed',
+      mergeSha: repairedMergeSha,
+      evidencePath: 'post-merge-acceptance.md',
+    },
     [],
     false,
   );
@@ -327,7 +346,11 @@ it('preserves a later manual pause even after verified repair succeeds', () => {
     99,
     token(99),
     checks(repairedMergeSha, repair.baseSha, 'push'),
-    true,
+    {
+      status: 'passed',
+      mergeSha: repairedMergeSha,
+      evidencePath: 'post-merge-acceptance.md',
+    },
     [],
     false,
   );
@@ -423,7 +446,11 @@ it('retains another failed repair and enforces bounded further repairs without a
     99,
     token(99),
     checks(repairedMergeSha, repair.baseSha, 'push', 'failure'),
-    true,
+    {
+      status: 'passed',
+      mergeSha: repairedMergeSha,
+      evidencePath: 'post-merge-acceptance.md',
+    },
     [],
     false,
   );
@@ -439,7 +466,11 @@ it('retains another failed repair and enforces bounded further repairs without a
     99,
     token(99),
     checks(failedMergeSha, original.baseSha, 'push'),
-    true,
+    {
+      status: 'passed',
+      mergeSha: repairedMergeSha,
+      evidencePath: 'post-merge-acceptance.md',
+    },
     [],
     false,
   );
@@ -467,5 +498,289 @@ it('retains another failed repair and enforces bounded further repairs without a
   );
   expect(
     next.claims[0]?.mergeHistory?.map((receipt) => receipt.mergeSha),
+  ).toEqual([failedMergeSha, repairedMergeSha]);
+});
+
+it('recovers failed acceptance with green CI through a new reviewed repair while preserving both observations', () => {
+  const greenChecks = checks(failedMergeSha, original.baseSha, 'push');
+  let state = completeIssue(
+    initialMerged(),
+    99,
+    token(99),
+    greenChecks,
+    failedAcceptance,
+    [],
+    false,
+  );
+  expect(state.claims[0]?.postMergeChecks?.[0]).toMatchObject({
+    outcome: 'success',
+    checks: greenChecks,
+  });
+  expect(state.claims[0]?.postMergeAcceptance?.[0]?.observation).toEqual(
+    failedAcceptance,
+  );
+  expect(state.claims[0]?.attention).toContain('cannot reopen');
+  expect(state.claims[0]?.recovery?.failedMergeSha).toBe(failedMergeSha);
+  state = parseProtocol(JSON.parse(JSON.stringify(state)) as unknown);
+  state = reviewCandidate(startRecovery(state), repair, 'acceptance-repair');
+  expect(() =>
+    prepareMerge(
+      pause(state, 'Manual inspection hold'),
+      99,
+      token(99),
+      'held-repair',
+      observation(repair),
+      1001,
+    ),
+  ).toThrow('Paused');
+  state = mergeRepair(state);
+  state = completeIssue(
+    state,
+    99,
+    token(99),
+    checks(repairedMergeSha, repair.baseSha, 'push'),
+    {
+      status: 'passed',
+      mergeSha: repairedMergeSha,
+      evidencePath: 'external/repaired-smoke.md',
+    },
+    [],
+    false,
+  );
+  expect(state.claims[0]?.taskId).toBe(task(99));
+  expect(state.claims[0]?.stage).toBe('complete');
+  expect(state.claims[0]?.mergeHistory?.[0]?.mergeSha).toBe(failedMergeSha);
+  expect(
+    state.claims[0]?.postMergeChecks?.map((receipt) => receipt.outcome),
+  ).toEqual(['success', 'success']);
+  expect(
+    state.claims[0]?.postMergeAcceptance?.map(
+      (receipt) => receipt.observation.status,
+    ),
+  ).toEqual(['failed', 'passed']);
+  expect(state.claims[0]?.postMergeAcceptance?.[0]?.observation).toEqual(
+    failedAcceptance,
+  );
+  expect(state.paused).toBeNull();
+  expect(parseProtocol(JSON.parse(JSON.stringify(state)) as unknown)).toEqual(
+    state,
+  );
+});
+
+it('keeps pending acceptance and active follow-up incomplete without fabricating an incident', () => {
+  const merged = initialMerged();
+  const greenChecks = checks(failedMergeSha, original.baseSha, 'push');
+  const pending = completeIssue(
+    merged,
+    99,
+    token(99),
+    greenChecks,
+    { status: 'pending' },
+    [],
+    false,
+  );
+  expect(pending.claims[0]?.stage).toBe('post-merge');
+  expect(pending.claims[0]?.recovery).toBeUndefined();
+  expect(pending.claims[0]?.postMergeChecks?.[0]?.outcome).toBe('success');
+  expect(pending.claims[0]?.postMergeAcceptance?.[0]?.observation.status).toBe(
+    'pending',
+  );
+  expect(() => startRecovery(pending)).toThrow('No failed');
+  expect(() => archiveIssue(pending, 99, token(99), true, [], false)).toThrow(
+    'completion',
+  );
+  for (const outstanding of [
+    { agents: ['finishing-agent'], followUp: false },
+    { agents: [], followUp: true },
+  ]) {
+    const waiting = completeIssue(
+      merged,
+      99,
+      token(99),
+      greenChecks,
+      {
+        status: 'passed',
+        mergeSha: failedMergeSha,
+        evidencePath: 'acceptance.md',
+      },
+      outstanding.agents,
+      outstanding.followUp,
+    );
+    expect(waiting.claims[0]?.stage).toBe('post-merge');
+    expect(waiting.claims[0]?.recovery).toBeUndefined();
+    expect(() => startRecovery(waiting)).toThrow('No failed');
+  }
+});
+
+it('rejects stale, absent or empty acceptance evidence instead of inventing a result', () => {
+  const merged = initialMerged();
+  const greenChecks = checks(failedMergeSha, original.baseSha, 'push');
+  expect(() =>
+    completeIssue(
+      merged,
+      99,
+      token(99),
+      greenChecks,
+      {
+        status: 'failed',
+        mergeSha: original.headSha,
+        evidencePath: 'old-smoke.md',
+        reason: 'Old failure',
+      },
+      [],
+      false,
+    ),
+  ).toThrow('stale');
+  expect(() =>
+    completeIssue(
+      merged,
+      99,
+      token(99),
+      greenChecks,
+      {
+        status: 'failed',
+        mergeSha: failedMergeSha,
+        evidencePath: '',
+        reason: 'Failure',
+      },
+      [],
+      false,
+    ),
+  ).toThrow('evidence');
+  expect(() =>
+    completeIssue(
+      merged,
+      99,
+      token(99),
+      greenChecks,
+      {
+        status: 'failed',
+        mergeSha: failedMergeSha,
+        evidencePath: 'smoke.md',
+        reason: ' ',
+      },
+      [],
+      false,
+    ),
+  ).toThrow('reason');
+  expect(() =>
+    completeIssue(
+      merged,
+      99,
+      token(99),
+      greenChecks,
+      { status: 'passed', mergeSha: failedMergeSha, evidencePath: '' },
+      [],
+      false,
+    ),
+  ).toThrow('evidence');
+  expect(merged.claims[0]?.postMergeAcceptance).toBeUndefined();
+});
+
+it('records another green-CI acceptance failure and permits only another reviewed repair', () => {
+  let state = completeIssue(
+    initialMerged(),
+    99,
+    token(99),
+    checks(failedMergeSha, original.baseSha, 'push'),
+    failedAcceptance,
+    [],
+    false,
+  );
+  state = mergeRepair(
+    reviewCandidate(startRecovery(state), repair, 'acceptance-repair1'),
+  );
+  state = completeIssue(
+    state,
+    99,
+    token(99),
+    checks(repairedMergeSha, repair.baseSha, 'push'),
+    {
+      status: 'failed',
+      mergeSha: repairedMergeSha,
+      evidencePath: 'external/second-smoke-failure.md',
+      reason: 'Recovery still cannot reopen the workspace',
+    },
+    [],
+    false,
+  );
+  expect(
+    state.claims[0]?.postMergeChecks?.map((receipt) => receipt.outcome),
+  ).toEqual(['success', 'success']);
+  expect(
+    state.claims[0]?.postMergeAcceptance?.map(
+      (receipt) => receipt.observation.status,
+    ),
+  ).toEqual(['failed', 'failed']);
+  expect(() => archiveIssue(state, 99, token(99), true, [], false)).toThrow(
+    'completion',
+  );
+  expect(() =>
+    completeIssue(
+      state,
+      99,
+      token(99),
+      checks(repairedMergeSha, repair.baseSha, 'push'),
+      {
+        status: 'passed',
+        mergeSha: failedMergeSha,
+        evidencePath: 'old-success.md',
+      },
+      [],
+      false,
+    ),
+  ).toThrow('stale');
+  state = beginPostMergeRepair(
+    state,
+    99,
+    token(99),
+    repairedMergeSha,
+    'external/second-smoke-failure.md',
+    [],
+    false,
+  );
+  const repair2 = {
+    ...repair,
+    pr: 104,
+    baseSha: repairedMergeSha,
+    headSha: 'f'.repeat(40),
+  };
+  const finalMergeSha = '1'.repeat(40);
+  state = reviewCandidate(state, repair2, 'acceptance-repair2');
+  state = prepareMerge(
+    state,
+    99,
+    token(99),
+    'second-repair-merge',
+    observation(repair2),
+    1001,
+  );
+  state = observeMerge(state, 99, token(99), {
+    state: 'merged',
+    baseSha: repair2.baseSha,
+    headSha: repair2.headSha,
+    mergeSha: finalMergeSha,
+  });
+  state = completeIssue(
+    state,
+    99,
+    token(99),
+    checks(finalMergeSha, repair2.baseSha, 'push'),
+    {
+      status: 'passed',
+      mergeSha: finalMergeSha,
+      evidencePath: 'external/final-smoke-pass.md',
+    },
+    [],
+    false,
+  );
+  expect(state.claims[0]?.stage).toBe('complete');
+  expect(
+    state.claims[0]?.postMergeAcceptance?.map(
+      (receipt) => receipt.observation.status,
+    ),
+  ).toEqual(['failed', 'failed', 'passed']);
+  expect(
+    state.claims[0]?.mergeHistory?.map((receipt) => receipt.mergeSha),
   ).toEqual([failedMergeSha, repairedMergeSha]);
 });

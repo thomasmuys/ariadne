@@ -60,6 +60,16 @@ export interface Observation {
   pendingFollowUp: boolean;
 }
 
+export type AcceptanceObservation =
+  | { status: 'pending' }
+  | { status: 'passed'; mergeSha: string; evidencePath: string }
+  | {
+      status: 'failed';
+      mergeSha: string;
+      evidencePath: string;
+      reason: string;
+    };
+
 export interface Claim {
   issue: number;
   token: string;
@@ -85,6 +95,10 @@ export interface Claim {
     mergeSha: string;
     checks: Check[];
     outcome: 'failed' | 'success';
+  }[];
+  postMergeAcceptance?: {
+    mergeSha: string;
+    observation: AcceptanceObservation;
   }[];
   recovery?: {
     failedMergeSha: string;
@@ -653,7 +667,7 @@ export function completeIssue(
   issue: number,
   token: string,
   checks: Check[],
-  acceptanceVerified: boolean,
+  acceptance: AcceptanceObservation,
   activeAgents: string[],
   pendingFollowUp: boolean,
 ): Protocol {
@@ -663,6 +677,26 @@ export function completeIssue(
       claim.stage === 'post-merge' && claim.merge?.mergeSha,
       'No accepted merge receipt',
     );
+    requireCondition(
+      ['pending', 'passed', 'failed'].includes(acceptance.status),
+      'Invalid acceptance observation',
+    );
+    if (acceptance.status !== 'pending') {
+      requireCondition(
+        acceptance.mergeSha === claim.merge.mergeSha,
+        'Acceptance observation is stale for this merge',
+      );
+      requireCondition(
+        acceptance.evidencePath.trim().length > 0,
+        'Acceptance requires concrete evidence',
+      );
+    }
+    if (acceptance.status === 'failed')
+      requireCondition(
+        acceptance.reason.trim().length > 0,
+        'Failed acceptance requires a concrete reason',
+      );
+    let checkFailure: string | undefined;
     try {
       validateChecks(
         checks,
@@ -671,6 +705,27 @@ export function completeIssue(
         'push',
       );
     } catch (error) {
+      checkFailure =
+        error instanceof Error ? error.message : 'Post-merge check failure';
+    }
+    claim.postMergeChecks = [
+      ...(claim.postMergeChecks ?? []),
+      {
+        mergeSha: claim.merge.mergeSha,
+        checks: structuredClone(checks),
+        outcome: checkFailure ? 'failed' : 'success',
+      },
+    ];
+    claim.postMergeAcceptance = [
+      ...(claim.postMergeAcceptance ?? []),
+      {
+        mergeSha: claim.merge.mergeSha,
+        observation: structuredClone(acceptance),
+      },
+    ];
+    const acceptanceFailure =
+      acceptance.status === 'failed' ? acceptance.reason : undefined;
+    if (checkFailure || acceptanceFailure) {
       const manualPause = claim.recovery?.manualPause ?? next.paused !== null;
       claim.recovery = {
         failedMergeSha: claim.merge.mergeSha,
@@ -678,32 +733,20 @@ export function completeIssue(
         failedPr: claim.merge.candidate.pr,
         manualPause,
       };
-      claim.postMergeChecks = [
-        ...(claim.postMergeChecks ?? []),
-        {
-          mergeSha: claim.merge.mergeSha,
-          checks: structuredClone(checks),
-          outcome: 'failed',
-        },
-      ];
       if (!manualPause) next.paused = postMergePause;
-      claim.attention =
-        error instanceof Error ? error.message : 'Post-merge check failure';
+      claim.attention = [checkFailure, acceptanceFailure]
+        .filter((reason) => reason !== undefined)
+        .join('; ');
       return;
     }
-    requireCondition(
-      acceptanceVerified && activeAgents.length === 0 && !pendingFollowUp,
-      'Issue still has outstanding work',
-    );
+    // Pending observation or outstanding work is not a failed acceptance result.
+    if (
+      acceptance.status === 'pending' ||
+      activeAgents.length > 0 ||
+      pendingFollowUp
+    )
+      return;
     claim.stage = 'complete';
-    claim.postMergeChecks = [
-      ...(claim.postMergeChecks ?? []),
-      {
-        mergeSha: claim.merge.mergeSha,
-        checks: structuredClone(checks),
-        outcome: 'success',
-      },
-    ];
     if (
       claim.recovery &&
       !claim.recovery.manualPause &&

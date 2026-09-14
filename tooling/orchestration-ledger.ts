@@ -86,6 +86,17 @@ const mergeShape = shape(
   { token: text, candidate: candidateShape },
   { mergeSha: commit },
 );
+const acceptanceShape: Rule = (value) =>
+  shape({ status: choice('pending') })(value) ||
+  shape({ status: choice('passed'), mergeSha: commit, evidencePath: text })(
+    value,
+  ) ||
+  shape({
+    status: choice('failed'),
+    mergeSha: commit,
+    evidencePath: text,
+    reason: text,
+  })(value);
 const checkShape = shape({
   id: integer,
   name: text,
@@ -129,6 +140,9 @@ const claimShape = shape(
         checks: list(checkShape),
         outcome: choice('failed', 'success'),
       }),
+    ),
+    postMergeAcceptance: list(
+      shape({ mergeSha: commit, observation: acceptanceShape }),
     ),
     recovery: shape(
       {

@@ -363,7 +363,11 @@ it('keeps uncertain merge intent across restart and serializes until post-merge 
     99,
     'claim99',
     checks(mergeSha),
-    true,
+    {
+      status: 'passed',
+      mergeSha: mergeSha,
+      evidencePath: 'post-merge-acceptance.md',
+    },
     [],
     false,
   );
@@ -374,7 +378,19 @@ it('keeps uncertain merge intent across restart and serializes until post-merge 
 });
 
 it('pauses dispatch and merges on missing or failed post-merge checks', () => {
-  const failed = completeIssue(merged(), 99, 'claim99', [], true, [], false);
+  const failed = completeIssue(
+    merged(),
+    99,
+    'claim99',
+    [],
+    {
+      status: 'passed',
+      mergeSha: mergeSha,
+      evidencePath: 'post-merge-acceptance.md',
+    },
+    [],
+    false,
+  );
   expect(failed.paused).toContain('Post-merge');
   expect(failed.claims[0]?.stage).toBe('post-merge');
   expect(() => claimIssue(failed, 3, 'claim3')).toThrow('paused');
@@ -387,15 +403,27 @@ it('never archives idle, interrupted, unmerged or incomplete tasks', () => {
   expect(() =>
     archiveIssue(active(), 99, 'claim99', true, [], false),
   ).toThrow();
-  expect(() =>
-    completeIssue(merged(), 99, 'claim99', checks(mergeSha), false, [], false),
-  ).toThrow('outstanding');
+  const pending = completeIssue(
+    merged(),
+    99,
+    'claim99',
+    checks(mergeSha),
+    { status: 'pending' },
+    [],
+    false,
+  );
+  expect(pending.claims[0]?.stage).toBe('post-merge');
+  expect(pending.claims[0]?.recovery).toBeUndefined();
   const complete = completeIssue(
     merged(),
     99,
     'claim99',
     checks(mergeSha),
-    true,
+    {
+      status: 'passed',
+      mergeSha: mergeSha,
+      evidencePath: 'post-merge-acceptance.md',
+    },
     [],
     false,
   );
@@ -522,7 +550,19 @@ it('resolving an interruption requires no remaining subagent work and fresh revi
   expect(() =>
     prepareMerge(resolved, 99, 'claim99', 'merge99', observation(), 1001),
   ).toThrow('review');
-  const failed = completeIssue(merged(), 99, 'claim99', [], true, [], false);
+  const failed = completeIssue(
+    merged(),
+    99,
+    'claim99',
+    [],
+    {
+      status: 'passed',
+      mergeSha: mergeSha,
+      evidencePath: 'post-merge-acceptance.md',
+    },
+    [],
+    false,
+  );
   expect(pause(failed, null).paused).toContain('Post-merge');
   expect(() => claimIssue(pause(failed, null), 3, 'claim3')).toThrow('paused');
 });
