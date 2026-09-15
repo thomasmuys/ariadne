@@ -124,8 +124,9 @@ function HelpMenu() {
               </dl>
             ) : (
               <p>
-                This early workspace contains read-only synthetic examples. Your
-                personal content is not loaded or saved here.
+                This early workspace contains synthetic examples and a
+                session-only editor sample. Your personal content is not loaded
+                or saved here.
               </p>
             )}
           </div>
