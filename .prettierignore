@@ -6,3 +6,4 @@ coverage/
 docs/ideation/
 verification/fixtures/
 package-lock.json
+/out/
