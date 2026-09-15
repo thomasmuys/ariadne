@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { parseProtocol } from '../tooling/orchestration-ledger.ts';
 import {
   archiveIssue,
   claimIssue,
@@ -97,12 +98,12 @@ function review(agentId: string): Review {
 
 function reviewed(): Protocol {
   let state = frozen();
-  for (const role of ['review', 'control-review'] as const) {
+  for (const role of ['review'] as const) {
     state = registerAgent(state, 99, 'claim99', {
       id: role,
       taskId: 'issue-task99',
       model: 'gpt-6-astra',
-      effort: 'xhigh',
+      effort: 'high',
       role,
     });
     state = recordReview(state, 99, 'claim99', review(role));
@@ -137,6 +138,144 @@ function merged(): Protocol {
     mergeSha,
   });
 }
+
+it('admits a protected candidate with one complete independent review and coordinator decision', () => {
+  expect(ready().claims[0]?.reviews).toHaveLength(1);
+  expect(merging().claims[0]?.stage).toBe('merging');
+});
+
+it('reuses the independent reviewer after repair while retaining verdicts across restart', () => {
+  const prior = recordReview(reviewed(), 99, 'claim99', {
+    ...review('review'),
+    verdict: 'changes-requested',
+    blockingFindings: ['Acceptance fails'],
+  });
+  const updated = { ...candidate, headSha: 'd'.repeat(40) };
+  let state = setCandidate(prior, 99, 'claim99', updated);
+  state = registerAgent(state, 99, 'claim99', {
+    id: 'review',
+    taskId: 'issue-task99',
+    model: 'gpt-6-astra',
+    effort: 'high',
+    role: 'review',
+  });
+  expect(() => recordReview(state, 99, 'claim99', review('review'))).toThrow(
+    'Stale',
+  );
+  expect(() =>
+    recordReview(state, 99, 'claim99', {
+      ...review('review'),
+      headSha: updated.headSha,
+      round: 0,
+    }),
+  ).toThrow('Stale');
+  state = recordReview(state, 99, 'claim99', {
+    ...review('review'),
+    headSha: updated.headSha,
+  });
+  expect(state.claims[0]?.reviews.slice(0, 2)).toEqual(
+    prior.claims[0]?.reviews,
+  );
+  expect(state.claims[0]?.agents).toHaveLength(2);
+  state = parseProtocol(JSON.parse(JSON.stringify(state)) as unknown);
+  state = recordControlDecision(
+    state,
+    99,
+    'claim99',
+    {
+      candidate: updated,
+      priorPolicy: 'accepted-policy-reference',
+      receiptPath: 'external-evidence/recheck-adoption.json',
+      coordinatorTaskId: 'coordinator',
+    },
+    'coordinator',
+  );
+  expect(
+    prepareMerge(
+      state,
+      99,
+      'claim99',
+      'repair-merge',
+      {
+        ...observation(),
+        candidate: updated,
+        checks: checks(updated.headSha),
+      },
+      1001,
+    ).claims[0]?.stage,
+  ).toBe('merging');
+});
+
+it.each([
+  'changes-requested',
+  'incomplete',
+  'blocking-finding',
+  'wrong-head',
+  'wrong-base',
+  'wrong-round',
+])(
+  'rejects a latest %s result instead of falling back to an earlier pass',
+  (scenario) => {
+    const state = ready();
+    const claim = state.claims[0];
+    if (!claim) throw new Error('Missing claim');
+    const latest = { ...review('review'), round: claim.reviewRound };
+    if (scenario === 'changes-requested' || scenario === 'incomplete')
+      latest.verdict = scenario;
+    if (scenario === 'blocking-finding')
+      latest.blockingFindings = ['Acceptance fails'];
+    if (scenario === 'wrong-head') latest.headSha = baseSha;
+    if (scenario === 'wrong-base') latest.baseSha = headSha;
+    if (scenario === 'wrong-round') latest.round--;
+    // Also validate persisted observations at merge time, not only on insertion.
+    claim.reviews.push(latest);
+    expect(() =>
+      prepareMerge(state, 99, 'claim99', 'merge99', observation(), 1001),
+    ).toThrow('review');
+  },
+);
+
+it('requires a renewed control decision after a same-revision reviewer correction', () => {
+  let state = recordReview(ready(), 99, 'claim99', {
+    ...review('review'),
+    verdict: 'incomplete',
+  });
+  expect(state.claims[0]?.controlDecision).toBeUndefined();
+  state = recordReview(state, 99, 'claim99', review('review'));
+  expect(() =>
+    prepareMerge(state, 99, 'claim99', 'merge99', observation(), 1001),
+  ).toThrow('control decision');
+  expect(state.claims[0]?.reviews.map((item) => item.verdict)).toEqual([
+    'pass',
+    'incomplete',
+    'pass',
+  ]);
+});
+
+it.each(['complete', 'archived'] as const)(
+  'reads historical two-review %s records unchanged',
+  (stage) => {
+    let state = registerAgent(reviewed(), 99, 'claim99', {
+      id: 'historic-control-review',
+      taskId: 'issue-task99',
+      model: 'gpt-6-astra',
+      effort: 'xhigh',
+      role: 'control-review',
+    });
+    state = recordReview(
+      state,
+      99,
+      'claim99',
+      review('historic-control-review'),
+    );
+    const claim = state.claims[0];
+    if (!claim) throw new Error('Missing claim');
+    claim.stage = stage;
+    expect(parseProtocol(JSON.parse(JSON.stringify(state)) as unknown)).toEqual(
+      state,
+    );
+  },
+);
 
 it('replays a heartbeat claim without creating another task or losing its pending identity', () => {
   const pending = reconcileTask(
@@ -182,7 +321,7 @@ it('enforces enrollment and adjustable capacity while retaining existing claims'
   );
 });
 
-it('requires same-task fresh reviewers distinct from every contributor and each other', () => {
+it('requires a same-task independent reviewer distinct from every contributor', () => {
   expect(() =>
     registerAgent(frozen(), 99, 'claim99', {
       id: 'worker1',
@@ -191,7 +330,7 @@ it('requires same-task fresh reviewers distinct from every contributor and each 
       effort: 'xhigh',
       role: 'review',
     }),
-  ).toThrow('fresh');
+  ).toThrow('independent');
   expect(() =>
     registerAgent(frozen(), 99, 'claim99', {
       id: 'other',
@@ -219,7 +358,7 @@ it('invalidates review and control decision when head, base or protected paths c
     },
   ]) {
     const state = setCandidate(ready(), 99, 'claim99', updated);
-    expect(state.claims[0]?.reviews).toHaveLength(2); // Retained history, invalid for the new round.
+    expect(state.claims[0]?.reviews).toHaveLength(1); // Retained history, invalid for the new round.
     expect(state.claims[0]?.controlDecision).toBeUndefined();
     expect(() =>
       recordReview(state, 99, 'claim99', {
@@ -466,7 +605,7 @@ it('preserves one task through interruptions and bounded repair attempts', () =>
     'repair',
     'Repair finding',
   );
-  expect(repaired.claims[0]?.reviews).toHaveLength(2);
+  expect(repaired.claims[0]?.reviews).toHaveLength(1);
   expect(repaired.claims[0]?.controlDecision).toBeUndefined();
 });
 

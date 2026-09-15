@@ -1,6 +1,6 @@
 # Independently reviewed control integration
 
-This is the proposed integration procedure for #99 and subsequent control changes. It is not an adoption receipt or permission for an issue task to merge. The coordinator owns the decision under the user's delegated authority.
+This describes control integration, including the historical #99 bootstrap and the user's explicit #110 transition to one independent review. It is not an adoption receipt or permission for an issue task to merge. The coordinator owns the decision under the user's delegated authority.
 
 ## The existing deadlock
 
@@ -10,13 +10,15 @@ The old function and CLI remain unchanged and their rejection tests remain. A re
 
 ## Decision and alternatives
 
-Split classification from authorization. The CI control job extracts `control-changes.ts` from accepted base and uses the small, reviewable `control-report.ts` adapter from the candidate to emit full base/head and protected paths. A successful job means classification completed; its report always says `mergeAuthorized: false`. Protected edits explicitly require additional independent control review. The aggregate still accepts exactly `quality` and `controls` with success; no failed/missing/skipped result is converted to success.
+Split classification from authorization. The CI control job extracts `control-changes.ts` from accepted base and uses the small, reviewable `control-report.ts` adapter from the candidate to emit full base/head and protected paths. A successful job means classification completed; its report always says `mergeAuthorized: false`. The single independent PR reviewer covers protected edits. The aggregate still accepts exactly `quality` and `controls` with success; no failed/missing/skipped result is converted to success.
 
-The credentialed coordinator separately recomputes the accepted-base classification and observes independent subagent reviews through actual Codex tools. It validates both exact-candidate reviews, required CI and a recorded coordinator control decision. Author-authored JSON, labels, comments, reactions, arbitrary environment flags and candidate-generated green checks cannot authorize integration. The reporting adapter/workflow itself is a protected control and receives both reviews.
+The credentialed coordinator separately recomputes the accepted-base classification and observes the independent subagent review through actual Codex tools. It validates the latest exact-candidate verdict covering the complete PR, required CI and a recorded coordinator control decision. Author-authored JSON, labels, comments, reactions, arbitrary environment flags and candidate-generated green checks cannot authorize integration. The reporting adapter/workflow itself is a protected control covered by that review and decision.
 
 Rejected alternatives: a label/environment bypass lets authors forge permission; accepting an intentionally failed required aggregate bypasses the requirement; a candidate policy approving itself moves authority into untrusted code; a new paid service/account upgrade exceeds the chosen current-account workflow. Retaining deny-all forever prevents every legitimate tooling/test/config update. The chosen split provides useful runnable evidence while retaining coordinator-owned authorization, without claiming server or credential isolation.
 
 ## Exact bootstrap adoption for #99
+
+Historical procedure: the two-review requirements in this section describe #99's prior policy and receipts. Preserve that evidence unchanged. For #110 and subsequent candidates, use the one-review transition below.
 
 The prior policy requires an extra independent control review but contains no executable success path after that review. This is a real bootstrap authority gap. Neither these documents, the implementation root, nor the proposed helper can fill it. The coordinator must explicitly adopt the changed semantics for a concrete reviewed candidate before those semantics are accepted. No generic exception or blanket future exemption is created.
 
@@ -30,7 +32,11 @@ The external decision receipt must include: repository, issue/PR, coordinator ta
 
 ## Subsequent controls and migration
 
-After independently verified adoption and integration, future candidates inherit accepted classification plus independent review. Recompute the protected set from their current accepted base; additionally inspect all executable control entrypoints for omissions. Changes to that classifier or adapter require the same additional independent control review and exact-candidate coordinator decision. Nested TypeScript configuration files are protected, including the actual `src/renderer`, `src/service` and `src/contracts` entrypoints planned by #3; ordinary nested content JSON is not newly classified.
+The user's explicit #110 direction supersedes the mandatory second control reviewer, fresh-reviewer-per-revision and fixed-enrollment rules. The coordinator records that policy transition outside Git, referencing the user direction, accepted prior policy, exact issue/PR/base/head, changed controls, the single independent review's returned agent ID/report/verdict and required successful CI evidence. It handles #110's one-review bootstrap merge. Candidate code cannot supply its own authority; no fabricated second review or rewritten historical approval is needed.
+
+Subsequent candidates use one independent Astra review of the complete PR, including controls, plus the exact-candidate coordinator decision. Recompute the protected set from current accepted base and inspect executable control entrypoints for omissions. The same reviewer, distinct from all contributors, may recheck important fixes. Preserve earlier verdicts and require the latest verdict for the actual base/head and round; a new verdict requires a renewed control decision. Changed revisions invalidate old approvals. Nested TypeScript configuration files remain protected; ordinary nested content JSON is not newly classified.
+
+Important findings block when they break acceptance, prevent use/build, risk actual data loss/corruption or expose a concrete serious vulnerability. Useful polish, broader hardening and speculative/generalized improvements become prioritized follow-up issues. Required CI failures still require repair or an explicit reviewed test-contract change. This changes neither coordinator merge ownership nor successful-check, current-revision, contributor-separation and recovery requirements.
 
 Keep historical evidence, the old deny API, failed runs and external receipts. Adopt the new ledger namespace additively, without changing historical records or recreating the existing heartbeat. `policy.proposed.json` describes protocol 2; it does not silently activate candidate code. The independently recorded coordinator decision and live verification are the operational evidence.
 

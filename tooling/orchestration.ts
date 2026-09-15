@@ -316,11 +316,16 @@ export function registerAgent(
       ['work', 'review', 'control-review'].includes(agent.role),
       'Invalid agent role',
     );
+    const owner = next.claims.find((item) =>
+      item.agents.some((registered) => registered.id === agent.id),
+    );
+    const registered = owner?.agents.find((item) => item.id === agent.id);
     requireCondition(
-      !next.claims.some((item) =>
-        item.agents.some((registered) => registered.id === agent.id),
-      ),
-      'Agent already registered; reviewers must be fresh',
+      !registered ||
+        (owner === claim &&
+          registered.role !== 'work' &&
+          agent.role === registered.role),
+      'Reviewer must be independent and belong to this issue task',
     );
     if (agent.role !== 'work') {
       requireCondition(
@@ -338,7 +343,8 @@ export function registerAgent(
       claim.reviewRound++;
       delete claim.controlDecision;
     }
-    claim.agents.push(agent);
+    if (registered) Object.assign(registered, agent);
+    else claim.agents.push(agent);
   });
 }
 
@@ -401,7 +407,8 @@ export function recordReview(
     );
     requireCondition(
       review.baseSha === claim.candidate.baseSha &&
-        review.headSha === claim.candidate.headSha,
+        review.headSha === claim.candidate.headSha &&
+        (review.round === undefined || review.round === claim.reviewRound),
       'Stale review',
     );
     requireCondition(
@@ -418,10 +425,8 @@ export function recordReview(
         review.checks.length > 0,
       'Incomplete review evidence',
     );
-    requireCondition(
-      !claim.reviews.some((item) => item.agentId === review.agentId),
-      'Review already recorded',
-    );
+    // Append rechecks; never rewrite earlier verdicts or promote a stale pass.
+    delete claim.controlDecision;
     claim.reviews.push({
       ...structuredClone(review),
       round: claim.reviewRound,
@@ -470,35 +475,40 @@ export function validateChecks(
 
 function validateReviews(claim: Claim): void {
   requireCondition(claim.candidate, 'Missing candidate');
-  const currentReviews = claim.reviews.filter(
+  const latestReviews = new Map<string, Review>();
+  for (const review of claim.reviews) latestReviews.set(review.agentId, review);
+  const currentReviews = [...latestReviews.values()].filter(
     (review) => review.round === claim.reviewRound,
   );
-  const roles = claim.candidate.protectedPaths.length
-    ? ['review', 'control-review']
-    : ['review'];
-  for (const role of roles) {
-    const pass = currentReviews.find(
-      (review) =>
-        claim.agents.some(
-          (agent) => agent.id === review.agentId && agent.role === role,
-        ) &&
-        review.baseSha === claim.candidate?.baseSha &&
-        review.headSha === claim.candidate.headSha &&
-        review.verdict === 'pass' &&
-        review.blockingFindings.length === 0,
-    );
-    requireCondition(pass, `Missing independent ${role} pass`);
-  }
+  const pass = currentReviews.find(
+    (review) =>
+      claim.agents.some(
+        (agent) =>
+          agent.id === review.agentId &&
+          agent.role === 'review' &&
+          agent.reviewRound === claim.reviewRound &&
+          agent.baseSha === review.baseSha &&
+          agent.headSha === review.headSha,
+      ) &&
+      review.baseSha === claim.candidate?.baseSha &&
+      review.headSha === claim.candidate.headSha &&
+      review.verdict === 'pass' &&
+      review.blockingFindings.length === 0,
+  );
+  requireCondition(pass, 'Missing independent review pass');
   requireCondition(
     !currentReviews.some(
       (review) =>
-        review.verdict !== 'pass' || review.blockingFindings.length > 0,
+        review.baseSha !== claim.candidate?.baseSha ||
+        review.headSha !== claim.candidate.headSha ||
+        review.verdict !== 'pass' ||
+        review.blockingFindings.length > 0,
     ),
     'Unresolved review finding or incomplete review',
   );
 }
 
-/** Only the coordinator may call this after observing both reviews itself.
+/** Only the coordinator may call this after observing the complete PR review.
  * This records its decision; neither the function nor its JSON authenticates it.
  * For #99 the receipt must explicitly adopt the change in CI semantics before
  * a fresh reporting run can count. Previous failed checks remain failures.
