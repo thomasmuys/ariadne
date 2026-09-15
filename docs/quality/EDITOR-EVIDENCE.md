@@ -70,6 +70,25 @@ loopback preview, using only synthetic data:
 
 ## Limits and follow-through
 
+The independent review found that Electron silently vetoed normal closing when
+the renderer protected a draft or retained copy. The repair adds a native
+**Keep editing / Discard session** prompt. Keep editing is both the default and
+cancel response; only explicit discard overrides that pending unload.
+`tests/desktop-unload.test.ts` exercises the actual window factory with a mocked
+Electron boundary, covering default/cancel/unexpected responses and explicit
+discard without a persistent bypass. Together with the existing renderer draft
+and retained-copy guards, the focused run passed 10/10. Strict type checks,
+scoped lint and the desktop/preload rebuild passed.
+
+A bounded native attempt used the repaired build and Electron 44.3.0 with a
+disposable profile. The application window appeared, but native UI inspection
+stalled before any editor interaction and was interrupted. The owned process
+tree was then closed. **Actual native close/cancel/discard remains unverified**;
+neither forced cleanup nor the mocked test is evidence of that interaction.
+`native-unload/report.json`, `native-unload/setup-attempts.log`,
+`unload-focused-first.log` and `unload-build-desktop.log` preserve this repair's
+evidence and limits in the external evidence directory above.
+
 Composition events are deliberately described as simulated. No installed Windows
 IME candidate-window session is attested by the portable tests. Production editor
 delivery must manually exercise at least a real CJK IME (candidate selection,

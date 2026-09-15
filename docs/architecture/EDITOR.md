@@ -14,7 +14,10 @@ data and nothing is saved to disk.
 The editor stays mounted when another sample or Workspace opens. Returning retains
 the document, selection and undo stack. Closing/reloading prompts when local edits,
 recoverable copies or composition remain; agreeing ends the disposable session.
-This browser guard is not crash recovery or the future desktop save protocol.
+In Electron, the native **Discard this session?** dialog defaults to **Keep
+editing**; Escape and dismissal preserve the session. Only **Discard session**
+allows the pending close or reload. Browser preview uses its native unload prompt.
+These guards are not crash recovery or the future desktop save protocol.
 
 ## ADR: adopt Tiptap for the bounded writing adapter
 
