@@ -2,6 +2,13 @@
   "name": "ariadne",
   "version": "0.0.0",
   "private": true,
+  "productName": "Ariadne",
+  "description": "A local desktop knowledge and project workspace",
+  "author": "Thomas Muys",
+  "main": "dist/desktop/main.cjs",
+  "config": {
+    "forge": "./forge.config.cjs"
+  },
   "type": "module",
   "engines": {
     "node": ">=24.19.0 <25"
@@ -24,10 +31,15 @@
     "desktop": "electron dist/desktop/main.cjs",
     "desktop:install": "node node_modules/electron/install.js",
     "test:desktop": "node tooling/desktop-smoke.ts",
-    "test:native": "node tooling/native-proof.ts"
+    "test:native": "node tooling/native-proof.ts",
+    "package:windows": "npm run build && electron-forge make --platform=win32 --arch=x64",
+    "test:installer": "node tooling/windows-installer-proof.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@electron-forge/cli": "7.11.2",
+    "@electron-forge/maker-squirrel": "7.11.2",
+    "@electron/node-gyp": "git+https://github.com/electron/node-gyp.git#06b29aafb7708acef8b3669835c8a7857ebc92d2",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.13.4",
     "@types/react": "19.3.0",
