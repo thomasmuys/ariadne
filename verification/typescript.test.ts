@@ -93,7 +93,7 @@ it.each([
   },
 );
 
-it.each(['renderer', 'service', 'contracts'])(
+it.each(['renderer', 'service', 'contracts', 'desktop', 'preload'])(
   '%s leaves TS and TSX test files to the root compiler',
   (boundary) => {
     fixture((root) => {
@@ -159,7 +159,7 @@ it.each([
   });
 });
 
-it.each(['renderer', 'service', 'contracts'])(
+it.each(['renderer', 'service', 'contracts', 'desktop', 'preload'])(
   '%s retains strict compiler protections',
   (boundary) => {
     fixture((root) => {
@@ -225,6 +225,14 @@ it('allows public shared contracts, same-package internals, and service Node imp
 
 it.each([
   ['renderer', 'service/index.ts', 'renderer-dependencies'],
+  ['renderer', 'desktop/index.ts', 'renderer-dependencies'],
+  ['renderer', 'preload/index.ts', 'renderer-dependencies'],
+  ['service', 'desktop/index.ts', 'service-dependencies'],
+  ['contracts', 'desktop/index.ts', 'contracts-dependencies'],
+  ['preload', 'desktop/index.ts', 'preload-dependencies'],
+  ['preload', 'service/index.ts', 'preload-dependencies'],
+  ['desktop', 'renderer/index.ts', 'desktop-dependencies'],
+  ['desktop', 'preload/index.ts', 'desktop-dependencies'],
   ['service', 'renderer/index.ts', 'service-dependencies'],
   ['contracts', 'service/index.ts', 'contracts-dependencies'],
   ['contracts', 'renderer/index.ts', 'contracts-dependencies'],
@@ -253,6 +261,8 @@ it.each([
 
 it.each([
   ['renderer', 'node:fs', 'renderer-no-node-core'],
+  ['renderer', 'electron', 'renderer-no-electron'],
+  ['preload', 'node:fs', 'preload-dependencies'],
   ['renderer', 'fs', 'renderer-no-node-core'],
   ['contracts', 'node:fs', 'contracts-dependencies'],
   ['contracts', 'vitest', 'contracts-dependencies'],
