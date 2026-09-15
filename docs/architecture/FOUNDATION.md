@@ -49,6 +49,8 @@ These are logical ownership boundaries. Combine tightly related code in a packag
 
 Tests should detect a meaningful failure, not mirror function internals. A high coverage percentage is not sufficient evidence. Introduce mandatory commands as runnable checks, not placeholder success jobs. Keep platform-specific checks on a suitable runner.
 
+The [SQLite test fixtures](../quality/SQLITE-FIXTURES.md) provide isolated temporary databases/resources, tracked connection restart, synchronous transaction helpers, named failures and deterministic stale-write scheduling. Their synthetic current/history examples demonstrate the harness; feature modules must test the actual application operations they own. These helpers do not establish production transaction, migration or WAL policy.
+
 ## Changes across modules
 
 Use explicit application operations such as creating a note with links or accepting a grouped proposal. Resolve permissions and expected revisions before committing, and enforce them within the transaction where needed. Commit state, history, and durable event sequence together. Publish notifications after commit. Side effects that cannot participate in the database transaction need a recoverable lifecycle; never pretend a file write and database write are atomic together.
