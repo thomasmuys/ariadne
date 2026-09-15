@@ -72,6 +72,7 @@ it('npm12 refuses a locked non-root Git dependency even with its package already
     dirname(fixture) !== resolve(tmpdir())
   )
     throw new Error('Unexpected temporary fixture path');
+  let passed = false;
   try {
     // Reuse the caller's cache, including the Git package fetched by the preceding clean npm ci.
     const cache =
@@ -84,15 +85,22 @@ it('npm12 refuses a locked non-root Git dependency even with its package already
     // Exact pinned npm implementation dependency; this queries one index entry, not the entire machine cache.
     const cacheApi = createRequire(npm)('cacache') as {
       readonly get: {
-        readonly info: (path: string, key: string) => Promise<unknown>;
+        readonly info: (
+          path: string,
+          key: string,
+        ) => Promise<{
+          readonly key: string;
+          readonly integrity: string;
+          readonly path: string;
+          readonly size: number;
+          readonly time: number;
+        } | null>;
       };
     };
-    expect(
-      await cacheApi.get.info(
-        join(cache, '_cacache'),
-        'pacote:tarball:github:electron/node-gyp#06b29aafb7708acef8b3669835c8a7857ebc92d2',
-      ),
-    ).not.toBeNull();
+    const cacheKey =
+      'pacote:tarball:github:electron/node-gyp#06b29aafb7708acef8b3669835c8a7857ebc92d2';
+    const cacheEntry = await cacheApi.get.info(join(cache, '_cacache'), cacheKey);
+    expect(cacheEntry).not.toBeNull();
     mkdirSync(join(fixture, 'carrier'));
     writeFileSync(
       join(fixture, '.npmrc'),
@@ -141,21 +149,81 @@ it('npm12 refuses a locked non-root Git dependency even with its package already
         },
       }),
     );
-    const result = spawnSync(
-      process.execPath,
-      [npm, 'ci', '--ignore-scripts', '--offline', '--no-audit', '--no-fund'],
-      {
-        cwd: fixture,
-        encoding: 'utf8',
-        timeout: 15_000,
-        env: { ...process.env, npm_config_allow_git: 'root' },
+    // Keep diagnostics with this synthetic fixture outside Git. Isolated npm logs
+    // avoid collecting unrelated cache logs or the caller's environment/config.
+    const logs = join(fixture, 'npm-logs');
+    mkdirSync(logs);
+    const args = [
+      npm,
+      'ci',
+      '--ignore-scripts',
+      '--offline',
+      '--no-audit',
+      '--no-fund',
+    ];
+    const startedAt = new Date().toISOString();
+    const started = performance.now();
+    const result = spawnSync(process.execPath, args, {
+      cwd: fixture,
+      encoding: 'utf8',
+      timeout: 15_000,
+      env: {
+        ...process.env,
+        npm_config_allow_git: 'root',
+        npm_config_logs_dir: logs,
+        npm_config_timing: 'true',
       },
+    });
+    const elapsedMs = performance.now() - started;
+    const processError = result.error;
+    writeFileSync(
+      join(fixture, 'subprocess-result.json'),
+      JSON.stringify(
+        {
+          executable: process.execPath,
+          args,
+          cwd: fixture,
+          startedAt,
+          endedAt: new Date().toISOString(),
+          elapsedMs,
+          timeoutMs: 15_000,
+          cache,
+          cacheKey,
+          cacheEntry: cacheEntry && {
+            key: cacheEntry.key,
+            integrity: cacheEntry.integrity,
+            path: cacheEntry.path,
+            size: cacheEntry.size,
+            time: cacheEntry.time,
+          },
+          overrides: { allowGit: 'root', logs, timing: true },
+          pid: result.pid,
+          status: result.status,
+          signal: result.signal,
+          error: processError
+            ? Object.fromEntries(
+                Object.getOwnPropertyNames(processError).map((key) => [
+                  key,
+                  Reflect.get(processError, key) as unknown,
+                ]),
+              )
+            : null,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          output: result.output,
+        },
+        null,
+        2,
+      ),
     );
     expect(result.error).toBeUndefined();
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('EALLOWGIT');
     expect(result.stderr).toContain(gitSource);
+    passed = true;
   } finally {
-    rmSync(fixture, { recursive: true, force: true });
+    if (passed) rmSync(fixture, { recursive: true, force: true });
+    else
+      console.error(`Dependency-policy failure evidence retained at ${fixture}`);
   }
 }, 30_000);
