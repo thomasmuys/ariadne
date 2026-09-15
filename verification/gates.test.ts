@@ -98,6 +98,23 @@ it('boundary checker preserves public contracts, same-module imports, and local 
   );
   expect(result.status, result.output).toBe(0);
 });
+it.each([
+  'renderer/sqlite',
+  'renderer/drizzle',
+  'preload/sqlite',
+  'preload/drizzle',
+])('boundary checker denies native database capabilities in %s', (fixture) => {
+  const result = run(
+    'node_modules/dependency-cruiser/bin/dependency-cruiser.mjs',
+    [
+      '--config',
+      'dependency-cruiser.config.cjs',
+      `verification/fixtures/database-imports/src/${fixture}.ts`,
+    ],
+  );
+  expect(result.status, result.output).toBeGreaterThan(0);
+  expect(result.output).toContain('renderer-preload-no-database');
+});
 it('coverage includes never-imported source and uncovered branches; thresholds fail', () => {
   const args = [
     'run',
