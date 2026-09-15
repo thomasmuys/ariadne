@@ -1,6 +1,6 @@
 # Ariadne architecture foundation
 
-Status: implementation direction for the First release. B01 adds the runnable quality scaffold described in `../quality/QUALITY.md`; the TypeScript source environments and public entrypoints are described in `TYPESCRIPT.md`. Renderer development and local production assets are described in `VITE.md`. The mounted React renderer, local item routes and recovery behavior are described in `REACT.md`. Feature modules arrive with their assigned issues. Technology candidates retain the feasibility gates in the issue backlog.
+Status: implementation direction for the First release. B01 adds the runnable quality scaffold described in `../quality/QUALITY.md`; the TypeScript source environments and public entrypoints are described in `TYPESCRIPT.md`. Renderer development and local production assets are described in `VITE.md`. The mounted React renderer, local item routes and recovery behavior are described in `REACT.md`. The isolated Windows runtime, application origin and bootstrap bridge are described in [ELECTRON.md](ELECTRON.md). Feature modules arrive with their assigned issues. Technology candidates retain the feasibility gates in the issue backlog.
 
 ## Structure
 

@@ -1,17 +1,25 @@
 module.exports = {
   forbidden: [
-    ...['renderer', 'service', 'contracts'].map((boundary) => ({
-      name: `${boundary}-dependencies`,
-      severity: 'error',
-      from: { path: `(^|/)src/${boundary}/` },
-      to: {
-        pathNot:
-          boundary === 'contracts'
-            ? '(^|/)src/contracts/'
-            : `(^|/)src/(${boundary}|contracts)/|node_modules/`,
-        ...(boundary === 'service' ? { dependencyTypesNot: ['core'] } : {}),
-      },
-    })),
+    ...['renderer', 'service', 'contracts', 'desktop', 'preload'].map(
+      (boundary) => ({
+        name: `${boundary}-dependencies`,
+        severity: 'error',
+        from: { path: `(^|/)src/${boundary}/` },
+        to: {
+          pathNot:
+            boundary === 'contracts'
+              ? '(^|/)src/contracts/'
+              : boundary === 'desktop'
+                ? '(^|/)src/(desktop|contracts|service)/|node_modules/electron/'
+                : boundary === 'preload'
+                  ? '(^|/)src/(preload|contracts)/|node_modules/electron/'
+                  : `(^|/)src/(${boundary}|contracts)/|node_modules/`,
+          ...(['service', 'desktop'].includes(boundary)
+            ? { dependencyTypesNot: ['core'] }
+            : {}),
+        },
+      }),
+    ),
     {
       name: 'renderer-no-node-core',
       severity: 'error',
@@ -26,6 +34,12 @@ module.exports = {
         path: '(^|/)src/([^/]+)/',
         pathNot: '(^|/)src/$2/|(^|/)src/[^/]+/index\\.ts$',
       },
+    },
+    {
+      name: 'renderer-no-electron',
+      severity: 'error',
+      from: { path: '(^|/)src/(renderer|service)/' },
+      to: { path: 'node_modules/electron/' },
     },
     { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
     {
