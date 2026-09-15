@@ -4,6 +4,8 @@ Status: implementation direction for the First release. B01 adds the runnable qu
 
 ## Structure
 
+The per-user storage root and separation of database, managed resources, cache, logs and local credentials are defined in [PERSONAL-DATA.md](PERSONAL-DATA.md). Application source and installation files remain independent of personal content.
+
 The renderer's semantic theme tokens, responsive shell and Radix interaction ownership are described in [UI-FOUNDATION.md](UI-FOUNDATION.md).
 
 Use one local application with clear internal modules, rather than distributed services. Separate processes only where desktop security, isolation, or blocking work requires them. Do not create a generic plugin framework, an event-sourcing platform, or dozens of empty packages before a feature needs them.

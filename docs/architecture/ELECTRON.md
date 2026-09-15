@@ -57,4 +57,6 @@ Verified 15 September 2026: [44.3.0 release and bundled engines](https://release
 
 ## Windows installation
 
+Ordinary startup now initializes the fixed per-user layout before Electron readiness; see [personal data location](PERSONAL-DATA.md). Explicit test profiles must be absolute and outside application directories. Startup failure preserves existing content and offers an explanatory native error before exiting.
+
 Issue #10 adds the Forge/Squirrel distribution of this same shell. See [Windows installer](WINDOWS-INSTALLER.md) for locked packaging, ASAR native unpacking, lifecycle callbacks, real installation/replacement evidence and unsigned limitations.
