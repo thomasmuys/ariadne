@@ -99,7 +99,10 @@ it('npm12 refuses a locked non-root Git dependency even with its package already
     };
     const cacheKey =
       'pacote:tarball:github:electron/node-gyp#06b29aafb7708acef8b3669835c8a7857ebc92d2';
-    const cacheEntry = await cacheApi.get.info(join(cache, '_cacache'), cacheKey);
+    const cacheEntry = await cacheApi.get.info(
+      join(cache, '_cacache'),
+      cacheKey,
+    );
     expect(cacheEntry).not.toBeNull();
     mkdirSync(join(fixture, 'carrier'));
     writeFileSync(
@@ -224,6 +227,8 @@ it('npm12 refuses a locked non-root Git dependency even with its package already
   } finally {
     if (passed) rmSync(fixture, { recursive: true, force: true });
     else
-      console.error(`Dependency-policy failure evidence retained at ${fixture}`);
+      console.error(
+        `Dependency-policy failure evidence retained at ${fixture}`,
+      );
   }
 }, 30_000);
