@@ -21,6 +21,12 @@ module.exports = {
       }),
     ),
     {
+      name: 'renderer-preload-no-database',
+      severity: 'error',
+      from: { path: '(^|/)src/(renderer|preload)/' },
+      to: { path: 'node_modules/(better-sqlite3|drizzle-orm|node-addon-api)/' },
+    },
+    {
       name: 'renderer-no-node-core',
       severity: 'error',
       from: { path: '(^|/)src/renderer/' },
