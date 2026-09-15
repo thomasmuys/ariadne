@@ -74,6 +74,8 @@ Historical Markdown/JSON snapshots are data checked by the validator; they do no
 
 ## Pipeline growth
 
+Issue #12 supplies the optional [browser and packaged desktop smoke commands](SMOKE.md): `browser:install`, `test:browser`, and `test:packaged`. Both hosts exercise the same keyboard/navigation/recovery journey with retained failure artifacts. `playwright.config.ts`, `tests/smoke/**`, the exact dependency/lock, and `tooling/**` are already classified as controls. The packaged command consumes an existing real Forge artifact and reuses installed-window tooling; it does not rerun installer replacement. Mandatory CI integration remains #13.
+
 The optional Windows installer entry points use `forge.config.cjs`, `tooling/windows-installer-tools.ts`, `tooling/windows-installer-proof.ts` and `tooling/windows-installed-window.ts`. The accepted `*.config.cjs`/`tooling/**` patterns already classify these as controls. Tests load the actual exported Forge configuration to check its package whitelist, native rebuild settings and lifecycle behavior. The thin CommonJS configuration is outside the existing TypeScript coverage glob; its preparation helper and all other new TypeScript tooling remain eligible without exclusions. See [installer evidence](WINDOWS-INSTALLER-EVIDENCE.md) for the exact validation limits.
 
 #3 reuses this package/lockfile and adds strict source package environments; desktop runtime and packaging arrive with their assigned issues. #11 extends real tests and establishes coverage evidence. #13 integrates full application CI and Windows package smoke tests. Add mandatory job IDs to both workflow `needs` and the aggregate's expected set, with missing/skipped/failure regression cases, whenever a new runnable check becomes required.

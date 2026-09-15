@@ -3,6 +3,8 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DesktopInspector } from './desktop-inspector.ts';
+import { DesktopEvidence, finalizeDesktopPhase } from './desktop-evidence.ts';
+import { desktopSmokePage, runSmokeScenario } from './smoke-scenario.ts';
 
 export async function inspectInstalledWindow(options: {
   readonly executable: string;
@@ -11,6 +13,7 @@ export async function inspectInstalledWindow(options: {
   readonly version: string;
   readonly evidence: string;
   readonly label: string;
+  readonly smoke?: boolean;
 }): Promise<Record<string, unknown>> {
   const { executable, profile, cwd, version, evidence, label } = options;
   const logs: string[] = [];
@@ -24,6 +27,10 @@ export async function inspectInstalledWindow(options: {
     });
   };
   let inspector: DesktopInspector | undefined;
+  let failure: { error: unknown } | undefined;
+  const completed: string[] = [];
+  const images = ['keyboard-focus', 'keyboard-guide', 'recovery', 'recovered'];
+  const captures = new DesktopEvidence(options.smoke ? images : [], []);
   try {
     inspector = await DesktopInspector.launch(executable, null, profile, logs, {
       cwd,
@@ -82,6 +89,19 @@ export async function inspectInstalledWindow(options: {
     assert.equal(value.executable, executable);
     assert.equal(value.visible, true);
     record('runtime-assertions-passed', value);
+    if (options.smoke) {
+      await runSmokeScenario(
+        desktopSmokePage(desktop),
+        async (name) => {
+          await captures.capture(desktop, name, (png) =>
+            writeFile(join(evidence, `${label}-${name}.png`), png),
+          );
+        },
+        completed,
+      );
+      captures.assertComplete();
+      record('smoke-passed', { completed });
+    }
     const png = await desktop.evaluate(
       'globalThis.__smokeWindow.webContents.capturePage().then(image => image.toPNG().toString("base64"))',
     );
@@ -149,15 +169,35 @@ export async function inspectInstalledWindow(options: {
       closeRequestedAt,
       closedObservedAt,
       exitedAt: Date.now(),
+      completed,
     };
+  } catch (error) {
+    failure = { error };
+    record('failed', {
+      error: error instanceof Error ? error.stack : String(error),
+    });
+    if (inspector) {
+      const diagnostic = new DesktopEvidence(['failure'], []);
+      await diagnostic.capture(inspector, 'failure', (png) =>
+        writeFile(join(evidence, `${label}-failure.png`), png),
+      );
+      record('failure-capture', { captures: diagnostic.captures });
+    }
+    throw error;
   } finally {
-    record('cleanup-start');
-    await inspector?.close();
-    record('cleanup-end');
-    await writeFile(join(evidence, `${label}.log`), logs.join(''));
-    await writeFile(
-      join(evidence, `${label}-trace.json`),
-      JSON.stringify(trace, null, 2) + '\n',
-    );
+    await finalizeDesktopPhase(failure, async () => {
+      record('cleanup-start');
+      try {
+        await inspector?.close();
+        record('cleanup-end');
+      } finally {
+        record('smoke-evidence', { completed, captures: captures.captures });
+        await writeFile(join(evidence, `${label}.log`), logs.join(''));
+        await writeFile(
+          join(evidence, `${label}-trace.json`),
+          JSON.stringify(trace, null, 2) + '\n',
+        );
+      }
+    });
   }
 }
