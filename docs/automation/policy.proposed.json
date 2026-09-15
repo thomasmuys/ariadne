@@ -6,8 +6,10 @@
   "topology": {
     "coordinator": "existing-persistent-task",
     "issue": "one-persistent-orchestrator-task",
-    "work": "astra-subagents",
-    "reviews": "fresh-distinct-subagents-in-issue-task",
+    "work": "one-astra-implementation-subagent",
+    "reviews": "one-independent-astra-reviewer-covering-complete-pr-in-issue-task",
+    "sameReviewerMayRecheckFixes": true,
+    "additionalAgentsRequireConcreteNeed": true,
     "separateReviewTasks": false,
     "coordinatorOwnsMerges": true
   },
@@ -22,7 +24,7 @@
     },
     "review": {
       "model": "gpt-6-astra",
-      "reasoningEffort": "xhigh"
+      "reasoningEffort": "high"
     },
     "architecture": {
       "model": "gpt-6-astra",
@@ -43,9 +45,11 @@
   "enrollment": {
     "source": "docs/ideation/2026-09-14/execution-plan.json",
     "mapping": "docs/ideation/2026-09-14/github-issues.json",
-    "additionalExplicitIssueNumbers": [99],
-    "explicitIssueAllowlistRequired": true,
-    "discoverNewIssuesAutomatically": false
+    "roadmap": "full-First-Next-Explore",
+    "coordinatorMayCreateEnrollSplitAndReprioritizeIssues": true,
+    "coordinatorMaintainsDependenciesAndBoard": true,
+    "recordEnrollmentBeforeClaim": true,
+    "preserveCatalogueIdsAndOperationalHistory": true
   },
   "heartbeat": {
     "reuseAutomationId": "ariadne-bootstrap-coordinator",
@@ -63,9 +67,9 @@
     "unique-current-claim",
     "exact-current-base-and-head",
     "successful-complete-required-ci",
-    "fresh-independent-astra-review",
+    "latest-independent-astra-review-for-current-revision-and-round",
     "acceptance-evidence",
-    "additional-distinct-control-review-when-protected",
+    "single-review-covers-relevant-controls",
     "coordinator-control-decision-under-accepted-policy",
     "pause-and-serialized-integration",
     "post-merge-verification-before-completion",
@@ -75,7 +79,24 @@
     "procedure": "docs/automation/CONTROL-INTEGRATION.md",
     "classificationIsAuthorization": false,
     "bootstrapAdoption": "external-coordinator-decision-for-exact-independently-reviewed-candidate",
-    "legacyFailuresRemainFailures": true
+    "legacyFailuresRemainFailures": true,
+    "reviewPolicyTransition": "user-directed-110-recorded-externally-by-coordinator"
+  },
+  "reviewTriage": {
+    "blocking": [
+      "acceptance-failure",
+      "prevents-use-or-build",
+      "actual-data-loss-or-corruption-risk",
+      "concrete-serious-vulnerability"
+    ],
+    "deferToPrioritizedIssues": [
+      "useful-polish",
+      "broader-hardening",
+      "speculative-or-generalized-improvements"
+    ],
+    "requiredCiFailuresNeedRepairOrReviewedTestContractChange": true,
+    "conciseReportsAndValidSourceArtifactEvidenceReuse": true,
+    "reviewStartsAfterCandidateAndCheckReadiness": true
   },
   "activationEvidence": {
     "heartbeatAndLegacyLedger": "existing-protocol-2-observed",
