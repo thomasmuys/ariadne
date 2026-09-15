@@ -5,9 +5,10 @@ import { arch, cpus, release, totalmem } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DesktopInspector } from './desktop-inspector.ts';
+import { exerciseRenderer } from './renderer-acceptance.ts';
 
 const evidence = resolve(
-  '.quality-tmp/issue-6-runtime',
+  '.quality-tmp/issue-7-runtime',
   new Date().toISOString().replaceAll(':', '-'),
 );
 await mkdir(evidence, { recursive: true });
@@ -83,6 +84,13 @@ async function exercise(
     globals: ['undefined', 'undefined', 'undefined', 'undefined', 'undefined'],
   });
   await screenshot(inspector, 'workspace.png', 'Workspace');
+  const rendererEvidence: Record<string, unknown> = {};
+  evidenceDetails.renderer = rendererEvidence;
+  await exerciseRenderer(
+    inspector,
+    (name, heading) => screenshot(inspector, name, heading),
+    rendererEvidence,
+  );
   await inspector.renderer(
     `document.querySelector('a[href="#/items/sample-02"]')?.focus(); undefined`,
   );
@@ -245,6 +253,7 @@ async function exercise(
   const dialogs = await inspector.evaluate('globalThis.__smokeDialogs');
   assert.ok(Array.isArray(dialogs) && dialogs.length === 1);
   return {
+    renderer: evidenceDetails.renderer,
     bridge,
     restrictions,
     navigation,
