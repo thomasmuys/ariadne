@@ -112,6 +112,8 @@ function reviewCandidate(
       checks: ['acceptance', 'quality'],
       limitations: [],
       blockingFindings: [],
+      round:
+        state.claims.find((claim) => claim.issue === issue)?.reviewRound ?? -1,
     });
   }
   return recordControlDecision(
@@ -435,6 +437,8 @@ it('requires a real failed incident, unchanged observed main, diagnostics and a 
       checks: ['quality'],
       limitations: [],
       blockingFindings: [],
+      round:
+        setCandidate(state, 99, token(99), repair).claims[0]?.reviewRound ?? -1,
     }),
   ).toThrow('registered');
 });
