@@ -4,7 +4,10 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { arch, cpus, release, totalmem } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { inspect } from 'node:util';
 import { DesktopInspector } from './desktop-inspector.ts';
+import { DesktopEvidence, finalizeDesktopPhase } from './desktop-evidence.ts';
+import { waitForRecoveredFrames } from './desktop-readiness.ts';
 import { exerciseRenderer } from './renderer-acceptance.ts';
 
 const evidence = resolve(
@@ -14,6 +17,31 @@ const evidence = resolve(
 await mkdir(evidence, { recursive: true });
 const results: Record<string, unknown>[] = [];
 const artifacts: Record<string, string> = {};
+const completion = new DesktopEvidence(
+  [
+    'workspace.png',
+    'workspace-keyboard-focus.png',
+    'help-menu.png',
+    'keyboard-guide.png',
+    'about-dialog.png',
+    'workspace-480.png',
+    'navigation-480.png',
+    'guide-480.png',
+    'workspace-320.png',
+    'navigation-320.png',
+    'guide-320.png',
+    'navigation-breakpoint-dismissed.png',
+    'navigation-breakpoint-next-tab.png',
+    'workspace-200-percent.png',
+    'guide-200-percent.png',
+    'guide-200-percent-scrolled.png',
+    'unavailable.png',
+    'recovery.png',
+    'recovered.png',
+    'crash-recovered.png',
+  ],
+  ['launch-1', 'launch-2', 'launch-3'],
+);
 
 function assertDenied(attempt: unknown): void {
   assert.ok(
@@ -27,8 +55,8 @@ function assertDenied(attempt: unknown): void {
 async function eventually(
   check: () => Promise<unknown>,
   expected: unknown,
+  deadline = Date.now() + 15_000,
 ): Promise<void> {
-  const deadline = Date.now() + 15_000;
   let actual: unknown;
   do {
     actual = await check();
@@ -42,25 +70,42 @@ async function screenshot(
   inspector: DesktopInspector,
   name: string,
   expectedHeading: string,
+  recovery?: { pid: number; deadline: number },
 ): Promise<void> {
   assert.equal(
     await inspector.renderer(`document.querySelector('h1')?.textContent`),
     expectedHeading,
   );
-  await inspector.renderer(
-    `(async () => { await document.fonts.ready; await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); })()`,
+  await completion.capture(
+    inspector,
+    name,
+    (png) => writeFile(resolve(evidence, name), png),
+    recovery
+      ? (trace) =>
+          waitForRecoveredFrames(
+            inspector,
+            recovery.pid,
+            recovery.deadline,
+            trace,
+          )
+      : undefined,
   );
-  // DOM updates precede compositor delivery; allow the completed frame to arrive.
-  await delay(100);
-  const png = await inspector.evaluate(
-    'globalThis.__smokeWindow.webContents.capturePage().then(image => image.toPNG().toString("base64"))',
-  );
-  assert.equal(typeof png, 'string');
-  await writeFile(resolve(evidence, name), Buffer.from(String(png), 'base64'));
   assert.equal(
     await inspector.renderer(`document.querySelector('h1')?.textContent`),
     expectedHeading,
   );
+  if (recovery) {
+    assert.equal(
+      await inspector.evaluate(
+        'globalThis.__smokeWindow.webContents.getOSProcessId()',
+      ),
+      recovery.pid,
+    );
+    assert.deepEqual(
+      await inspector.renderer('window.ariadne.getShellInfo()'),
+      { apiVersion: 1, platform: 'desktop' },
+    );
+  }
 }
 
 async function exercise(
@@ -223,6 +268,9 @@ async function exercise(
   await inspector.evaluate(
     `globalThis.__smokeDialogs = []; globalThis.__smokeCrashAt = Date.now(); globalThis.__smokeBeforeCrashPid = globalThis.__smokeWindow.webContents.getOSProcessId(); globalThis.__smokeElectron.dialog.showMessageBox = async (...args) => { globalThis.__smokeDialogs.push({at:Date.now(),options:args.at(-1)}); return {response:0,checkboxChecked:false}; }; globalThis.__smokeWindow.webContents.forcefullyCrashRenderer(); undefined`,
   );
+  // The existing recovery interval starts after the crash command returns.
+  // Load, heading and frame readiness share it; none resets the deadline.
+  const recoveryDeadline = Date.now() + 15_000;
   try {
     // Do not send renderer IPC in the interval between killing the old process
     // and loading its replacement. Such a query can hang on the dead frame.
@@ -232,10 +280,12 @@ async function exercise(
           `globalThis.__smokeLifecycle.some(event => event.event === 'render-process-gone' && event.at >= globalThis.__smokeCrashAt) && globalThis.__smokeLifecycle.some(event => event.event === 'did-finish-load' && event.at >= globalThis.__smokeCrashAt && event.pid > 0 && event.pid !== globalThis.__smokeBeforeCrashPid) && !globalThis.__smokeWindow.webContents.isCrashed() && !globalThis.__smokeWindow.webContents.isLoadingMainFrame()`,
         ),
       true,
+      recoveryDeadline,
     );
     await eventually(
       () => inspector.renderer(`document.querySelector('h1')?.textContent`),
       'Workspace',
+      recoveryDeadline,
     );
     assert.deepEqual(
       await inspector.renderer('window.ariadne.getShellInfo()'),
@@ -244,7 +294,14 @@ async function exercise(
         platform: 'desktop',
       },
     );
-    await screenshot(inspector, 'crash-recovered.png', 'Workspace');
+    const recoveredPid = await inspector.evaluate(
+      'globalThis.__smokeWindow.webContents.getOSProcessId()',
+    );
+    assert.ok(typeof recoveredPid === 'number' && recoveredPid > 0);
+    await screenshot(inspector, 'crash-recovered.png', 'Workspace', {
+      pid: recoveredPid,
+      deadline: recoveryDeadline,
+    });
   } finally {
     evidenceDetails.rendererCrash = await inspector.evaluate(
       `({crashAt:globalThis.__smokeCrashAt,beforePid:globalThis.__smokeBeforeCrashPid,afterPid:globalThis.__smokeWindow.webContents.getOSProcessId(),isCrashed:globalThis.__smokeWindow.webContents.isCrashed(),isLoadingMainFrame:globalThis.__smokeWindow.webContents.isLoadingMainFrame(),url:globalThis.__smokeWindow.webContents.getURL(),dialogs:globalThis.__smokeDialogs,lifecycle:globalThis.__smokeLifecycle,retryChoice:'Inspector supplied Retry; native dialog interaction is not measured'})`,
@@ -280,6 +337,7 @@ try {
   for (let launch = 1; launch <= 3; launch += 1) {
     const logs: string[] = [];
     let inspector: DesktopInspector | undefined;
+    let assertionFailure: { error: unknown } | undefined;
     const started = performance.now();
     try {
       inspector = await DesktopInspector.launch(
@@ -371,7 +429,11 @@ try {
           ? await exercise(desktop, evidenceDetails)
           : { relaunch: 'Workspace and typed bridge available' };
       observation.assertions = assertions;
-    } finally {
+      completion.completePhase(`launch-${String(launch)}`);
+    } catch (error) {
+      assertionFailure = { error };
+    }
+    await finalizeDesktopPhase(assertionFailure, async () => {
       await inspector?.close();
       await writeFile(
         resolve(evidence, `launch-${String(launch)}.log`),
@@ -390,6 +452,7 @@ try {
               totalMemoryBytes: totalmem(),
             },
             artifacts,
+            completion,
             measurement:
               'Observed fresh-profile launch to visible Workspace and bridge response, includes inspector attachment/polling; idle workingSetSize is Electron per-process KiB, not private bytes. Three sequential runs; not a statistical benchmark.',
             results,
@@ -398,14 +461,19 @@ try {
           2,
         ),
       );
-    }
+    });
   }
+  completion.assertComplete();
   console.log(`Desktop smoke passed. Evidence: ${evidence}`);
 } catch (error) {
-  await writeFile(
-    resolve(evidence, 'failure.txt'),
-    error instanceof Error ? (error.stack ?? error.message) : String(error),
-  );
+  try {
+    await writeFile(
+      resolve(evidence, 'failure.txt'),
+      inspect(error, { depth: null }),
+    );
+  } catch (writeError) {
+    console.error('Could not persist desktop failure:', writeError);
+  }
   console.error(`Desktop smoke failed. Evidence: ${evidence}`);
   throw error;
 }

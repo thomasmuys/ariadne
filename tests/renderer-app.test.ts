@@ -157,6 +157,7 @@ it('lets destination focus win when collapsed navigation leaves an item', async 
   await flush(() => {
     element('.navigation-trigger').click();
   });
+  element('.navigation-trigger').style.display = 'none';
   await act(async () => {
     const navigated = new Promise<void>((resolve) => {
       window.addEventListener(
@@ -175,6 +176,20 @@ it('lets destination focus win when collapsed navigation leaves an item', async 
   expect(document.activeElement?.getAttribute('href')).toBe(
     itemHref(welcomeId),
   );
+});
+
+it('restores desktop navigation when a breakpoint hides the modal opener', async () => {
+  await mount();
+  const trigger = element('.navigation-trigger');
+  await flush(() => {
+    trigger.click();
+  });
+  // jsdom has no layout engine; the desktop harness exercises the real resize.
+  trigger.style.display = 'none';
+  await key(element('[role="dialog"]'), 'Escape');
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.activeElement).toBe(element('.sidebar nav a'));
+  expect(window.location.hash).toBe('');
 });
 
 it('round-trips opaque IDs without deriving them from names or paths', () => {

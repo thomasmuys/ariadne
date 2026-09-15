@@ -1,19 +1,23 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useRef, useState } from 'react';
+import type { Ref } from 'react';
 
 function WorkspaceLink({
   current,
   onNavigate,
+  anchorRef,
 }: {
   readonly current: boolean;
   readonly onNavigate?: () => void;
+  readonly anchorRef?: Ref<HTMLAnchorElement>;
 }) {
   return (
     <a
       href="#/"
       aria-current={current ? 'page' : undefined}
       onClick={onNavigate}
+      ref={anchorRef}
     >
       Workspace
     </a>
@@ -145,12 +149,17 @@ export function Shell({
 }) {
   const [navigationOpen, setNavigationOpen] = useState(false);
   const navigationChanged = useRef(false);
+  const navigationTrigger = useRef<HTMLButtonElement>(null);
+  const desktopWorkspaceLink = useRef<HTMLAnchorElement>(null);
   return (
     <>
       <header className="shell-header">
         <span className="brand">Ariadne</span>
         <Dialog.Root open={navigationOpen} onOpenChange={setNavigationOpen}>
-          <Dialog.Trigger className="button-secondary navigation-trigger">
+          <Dialog.Trigger
+            className="button-secondary navigation-trigger"
+            ref={navigationTrigger}
+          >
             Open navigation
           </Dialog.Trigger>
           <Dialog.Portal>
@@ -159,6 +168,15 @@ export function Shell({
               className="dialog-content navigation-dialog"
               onCloseAutoFocus={(event) => {
                 if (navigationChanged.current) event.preventDefault();
+                else if (
+                  navigationTrigger.current &&
+                  getComputedStyle(navigationTrigger.current).display === 'none'
+                ) {
+                  // Resizing can hide the opener while its modal is active.
+                  // Restore to the desktop navigation that replaced it.
+                  event.preventDefault();
+                  desktopWorkspaceLink.current?.focus();
+                }
                 navigationChanged.current = false;
               }}
             >
@@ -187,7 +205,10 @@ export function Shell({
       </header>
       <aside className="sidebar">
         <nav aria-label="Main">
-          <WorkspaceLink current={workspaceCurrent} />
+          <WorkspaceLink
+            current={workspaceCurrent}
+            anchorRef={desktopWorkspaceLink}
+          />
         </nav>
         <p className="sidebar-caption">A little room to think.</p>
       </aside>

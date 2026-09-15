@@ -314,6 +314,40 @@ export async function exerciseRenderer(
       await helpFocus(inspector);
     }
     await inspector.evaluate(
+      'globalThis.__smokeWindow.setContentSize(480,800); undefined',
+    );
+    await waitFor(inspector, 'innerWidth', 480);
+    await tabTo(inspector, '.navigation-trigger');
+    await key(inspector, 'Return');
+    await waitFor(inspector, dialogPresent, true);
+    await inspector.evaluate(
+      'globalThis.__smokeWindow.setContentSize(1120,800); undefined',
+    );
+    await waitFor(inspector, 'innerWidth', 1120);
+    await waitFor(
+      inspector,
+      'getComputedStyle(document.querySelector(".navigation-trigger")).display',
+      'none',
+    );
+    await key(inspector, 'Escape');
+    await waitFor(inspector, dialogPresent, false);
+    await waitFor(
+      inspector,
+      'document.activeElement?.matches(".sidebar nav a")',
+      true,
+    );
+    observations.navigationBreakpointDismissal = await layout(inspector);
+    await capture('navigation-breakpoint-dismissed.png', 'Workspace');
+    await key(inspector, 'Tab');
+    await waitFor(
+      inspector,
+      'document.activeElement?.getAttribute("href")',
+      '#/items/sample-01',
+    );
+    observations.navigationBreakpointNextTab = await layout(inspector);
+    await capture('navigation-breakpoint-next-tab.png', 'Workspace');
+    await tabTo(inspector, '.help-trigger');
+    await inspector.evaluate(
       'globalThis.__smokeWindow.setContentSize(1120,800); globalThis.__smokeWindow.webContents.setZoomFactor(2); undefined',
     );
     await waitFor(inspector, 'innerWidth', 560);
