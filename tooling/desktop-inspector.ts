@@ -65,7 +65,15 @@ export class DesktopInspector {
         request.reject(new Error(JSON.stringify(response)));
       } else request.resolve(response.result?.result?.value);
     });
-    socket.addEventListener('close', () => {
+    socket.addEventListener('close', (event: CloseEvent) => {
+      logs.push(
+        `Inspector socket closed: ${JSON.stringify({
+          time: Date.now(),
+          monotonicMs: performance.now(),
+          code: event.code,
+          wasClean: event.wasClean,
+        })}\n`,
+      );
       for (const request of this.pending.values())
         request.reject(new Error('Desktop inspector closed'));
       this.pending.clear();
@@ -187,6 +195,35 @@ export class DesktopInspector {
     );
   }
 
+  /** Share the caller's existing startup deadline; attaching can precede CJS startup. */
+  async initializeApplication(deadline: number): Promise<void> {
+    if (!Number.isFinite(deadline))
+      throw new Error('Invalid application startup deadline');
+    const remaining = (): number => {
+      if (this.process.exitCode !== null || this.process.signalCode !== null)
+        throw new Error('Desktop exited before application readiness');
+      const milliseconds = deadline - performance.now();
+      if (milliseconds <= 0)
+        throw new Error('Application startup deadline exceeded');
+      return Math.min(milliseconds, 20_000);
+    };
+    for (;;) {
+      const ready = await this.evaluate(
+        'Boolean(process.mainModule && typeof process.mainModule.require === "function")',
+        remaining(),
+      );
+      if (ready === true) break;
+      if (ready !== false)
+        throw new Error('Invalid application readiness response');
+      await delay(Math.min(50, remaining()));
+    }
+    // Only absence is transient. Module loading and inspector errors propagate.
+    await this.evaluate(
+      "globalThis.__smokeElectron = process.mainModule.require('electron'); undefined",
+      remaining(),
+    );
+  }
+
   /** Release the test transport so Node can finish a requested normal exit. */
   disconnect(): void {
     this.socket.close();
@@ -199,10 +236,12 @@ export class DesktopInspector {
       this.socket.close();
       return;
     }
-    try {
-      await this.evaluate('globalThis.__smokeElectron.app.quit(); undefined');
-    } catch (error) {
-      this.logs.push(`Inspector shutdown: ${String(error)}\n`);
+    if (this.socket.readyState === WebSocket.OPEN) {
+      try {
+        await this.evaluate('globalThis.__smokeElectron.app.quit(); undefined');
+      } catch (error) {
+        this.logs.push(`Inspector shutdown: ${String(error)}\n`);
+      }
     }
     this.socket.close();
     const deadline = Date.now() + 5_000;

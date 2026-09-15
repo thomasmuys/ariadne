@@ -14,30 +14,55 @@ export async function inspectInstalledWindow(options: {
 }): Promise<Record<string, unknown>> {
   const { executable, profile, cwd, version, evidence, label } = options;
   const logs: string[] = [];
+  const trace: Record<string, unknown>[] = [];
+  const record = (stage: string, details: Record<string, unknown> = {}) => {
+    trace.push({
+      stage,
+      time: Date.now(),
+      monotonicMs: performance.now(),
+      ...details,
+    });
+  };
   let inspector: DesktopInspector | undefined;
   try {
     inspector = await DesktopInspector.launch(executable, null, profile, logs, {
       cwd,
     });
     const desktop = inspector;
-    await desktop.evaluate(
-      "globalThis.__smokeElectron = process.mainModule.require('electron'); undefined",
-    );
-    const deadline = Date.now() + 20_000;
-    while (
-      !(await desktop.evaluate(
-        'globalThis.__smokeElectron.BrowserWindow.getAllWindows().some(window => !window.webContents.isLoading())',
-      ))
-    ) {
-      assert.ok(
-        Date.now() < deadline,
-        'Installed window did not finish loading',
-      );
-      await delay(50);
+    record('launched', { pid: desktop.process.pid });
+    console.log(`Installed window ${label} PID ${String(desktop.process.pid)}`);
+    desktop.process.on('exit', (code, signal) => {
+      record('child-exit', { code, signal });
+    });
+    desktop.process.on('close', (code, signal) => {
+      record('child-close', { code, signal });
+    });
+    // The existing window-startup allowance includes module readiness; it is
+    // not restarted after inspector attachment observes the module appear.
+    const deadline = performance.now() + 20_000;
+    await desktop.initializeApplication(deadline);
+    for (;;) {
+      const remaining = deadline - performance.now();
+      assert.ok(remaining > 0, 'Installed window did not finish loading');
+      if (
+        await desktop.evaluate(
+          'globalThis.__smokeElectron.BrowserWindow.getAllWindows().some(window => !window.webContents.isLoading())',
+          Math.min(20_000, remaining),
+        )
+      )
+        break;
+      await delay(Math.min(50, Math.max(0, deadline - performance.now())));
     }
     await desktop.evaluate(
       'globalThis.__smokeWindow = globalThis.__smokeElectron.BrowserWindow.getAllWindows()[0]; undefined',
     );
+    await desktop.evaluate(`
+      globalThis.__traceInstalledClose = (event) => console.log('ARIADNE_INSTALLED_LIFECYCLE '+JSON.stringify({event,time:Date.now(),monotonicMs:performance.now(),windows:globalThis.__smokeElectron.BrowserWindow.getAllWindows().map(window=>({id:window.id,visible:window.isVisible(),destroyed:window.isDestroyed()})),resources:process.getActiveResourcesInfo()}));
+      for (const event of ['window-all-closed','before-quit','will-quit','quit']) globalThis.__smokeElectron.app.prependListener(event,()=>globalThis.__traceInstalledClose(event));
+      process.on('exit',()=>globalThis.__traceInstalledClose('process-exit'));
+      globalThis.__smokeWindow.once('closed',()=>{ globalThis.__traceInstalledClose('window-closed'); console.log('ARIADNE_INSTALLED_WINDOW_CLOSED'); });
+      globalThis.__traceInstalledClose('before-renderer-assertions'); undefined
+    `);
     assert.equal(
       await desktop.renderer("document.querySelector('h1')?.textContent"),
       'Workspace',
@@ -56,6 +81,7 @@ export async function inspectInstalledWindow(options: {
     assert.equal(value.packaged, true);
     assert.equal(value.executable, executable);
     assert.equal(value.visible, true);
+    record('runtime-assertions-passed', value);
     const png = await desktop.evaluate(
       'globalThis.__smokeWindow.webContents.capturePage().then(image => image.toPNG().toString("base64"))',
     );
@@ -64,29 +90,53 @@ export async function inspectInstalledWindow(options: {
       join(evidence, `${label}.png`),
       Buffer.from(String(png), 'base64'),
     );
+    record('capture-written');
+    await desktop.evaluate(
+      "globalThis.__traceInstalledClose('before-close'); undefined",
+    );
     // Window close invokes the application's window-all-closed handler. An attached
     // Node inspector otherwise deliberately keeps a quitting process alive.
     const closeRequestedAt = Date.now();
-    const exitDeadline = closeRequestedAt + 10_000;
+    const exitDeadline = performance.now() + 10_000;
+    record('close-request');
     const closedMarker = 'ARIADNE_INSTALLED_WINDOW_CLOSED';
     await desktop.evaluate(
-      `globalThis.__smokeWindow.once('closed', () => console.log('${closedMarker}')); setTimeout(() => globalThis.__smokeWindow.close(), 0); undefined`,
-      Math.max(1, exitDeadline - Date.now()),
+      'setTimeout(() => globalThis.__smokeWindow.close(), 0); undefined',
+      Math.max(1, exitDeadline - performance.now()),
     );
-    while (!logs.join('').includes(closedMarker) && Date.now() < exitDeadline)
+    while (
+      !logs.join('').includes(closedMarker) &&
+      performance.now() < exitDeadline
+    )
       await delay(50);
     assert.ok(
       logs.join('').includes(closedMarker),
       'Installed window did not emit closed',
     );
     const closedObservedAt = Date.now();
+    record('closed-observed');
     desktop.disconnect();
+    record('disconnect-request');
     while (
       desktop.process.exitCode === null &&
       desktop.process.signalCode === null &&
-      Date.now() < exitDeadline
+      performance.now() < exitDeadline
     )
       await delay(50);
+    let pidExists: boolean | string = false;
+    if (desktop.process.pid !== undefined) {
+      try {
+        process.kill(desktop.process.pid, 0);
+        pidExists = true;
+      } catch (error) {
+        pidExists = String(error);
+      }
+    }
+    record('close-deadline-observation', {
+      exitCode: desktop.process.exitCode,
+      signalCode: desktop.process.signalCode,
+      pidExists,
+    });
     assert.equal(
       desktop.process.exitCode,
       0,
@@ -101,7 +151,13 @@ export async function inspectInstalledWindow(options: {
       exitedAt: Date.now(),
     };
   } finally {
+    record('cleanup-start');
     await inspector?.close();
+    record('cleanup-end');
     await writeFile(join(evidence, `${label}.log`), logs.join(''));
+    await writeFile(
+      join(evidence, `${label}-trace.json`),
+      JSON.stringify(trace, null, 2) + '\n',
+    );
   }
 }
