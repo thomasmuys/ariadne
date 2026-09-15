@@ -36,7 +36,10 @@ class FixtureProcessError extends Error {
     readonly stderr: string,
     options?: ErrorOptions,
   ) {
-    super(`${stage}: ${kind}; owned PID ${pid ?? 'unassigned'}`, options);
+    super(
+      `${stage}: ${kind}; owned PID ${String(pid ?? 'unassigned')}`,
+      options,
+    );
   }
 }
 
@@ -76,7 +79,7 @@ async function terminateOwnedTree(
         const killed = killer.kill('SIGKILL');
         reject(
           new Error(
-            `Tree termination command exceeded cleanup deadline; owned terminator PID=${killer.pid}, kill=${killed}`,
+            `Tree termination command exceeded cleanup deadline; owned terminator PID=${String(killer.pid)}, kill=${String(killed)}`,
           ),
         );
       },
@@ -94,7 +97,7 @@ async function terminateOwnedTree(
       else
         reject(
           new Error(
-            `Tree termination failed: status=${status}, signal=${signal}`,
+            `Tree termination failed: status=${String(status)}, signal=${String(signal)}`,
           ),
         );
     });
@@ -151,7 +154,7 @@ async function fixtureProcess(
   let stdout = '';
   let stderr = '';
   let bytes = 0;
-  let closed = false;
+  const lifecycle: { closed: boolean } = { closed: false };
   let ready = false;
   let failure: string | undefined;
   let transportError: Error | undefined;
@@ -212,7 +215,7 @@ async function fixtureProcess(
   child.on('error', onError);
   const completion = new Promise<Completion>((resolve) => {
     child.once('close', (status, signal) => {
-      closed = true;
+      lifecycle.closed = true;
       owned.delete(child);
       child.off('error', onError);
       resolve({ status, signal });
@@ -230,20 +233,20 @@ async function fixtureProcess(
 
     clearTimeout(timer);
     const error = new FixtureProcessError(
-      failure ?? 'transport failure',
+      failure,
       stage,
       child.pid,
       stdout,
       stderr,
       { cause: transportError },
     );
-    if (!closed) {
+    if (!lifecycle.closed) {
       let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
       const cleanupDeadline = performance.now() + 5_000;
       try {
         await Promise.race([
           (async (): Promise<void> => {
-            let terminationError: unknown;
+            let terminationError: Error | undefined;
             try {
               if (child.pid)
                 await (options.terminate ?? terminateOwnedTree)(
@@ -251,7 +254,12 @@ async function fixtureProcess(
                   cleanupDeadline,
                 );
             } catch (error) {
-              terminationError = error;
+              terminationError =
+                error instanceof Error
+                  ? error
+                  : new Error('Tree termination rejected with a non-Error', {
+                      cause: error,
+                    });
             }
             await completion;
             if (performance.now() >= cleanupDeadline)
@@ -295,7 +303,7 @@ async function fixtureProcess(
     child.stdout.destroy();
     child.stderr.destroy();
     // Destroyed pipes cannot clear unconfirmedTrees or prove descendant exit.
-    if (closed) child.off('error', onError);
+    if (lifecycle.closed) child.off('error', onError);
   }
 }
 
@@ -556,7 +564,7 @@ it.each([0, 7])(
       fixtureProcess(
         'late close',
         process.execPath,
-        ['-e', `process.exit(${status})`],
+        ['-e', `process.exit(${String(status)})`],
         {
           ...processOptions(),
           deadline: 30_000,
@@ -661,12 +669,12 @@ it('surfaces a cleanup failure with the original timeout and owned PID', async (
   const failure: unknown = await result.catch((error: unknown) => error);
   expect(failure).toMatchObject({
     kind: 'cleanup failure',
-    cause: expect.any(AggregateError),
   });
-  if (
-    !(failure instanceof FixtureProcessError) ||
-    !(failure.cause instanceof AggregateError)
-  )
+  expect(failure).toBeInstanceOf(FixtureProcessError);
+  if (!(failure instanceof FixtureProcessError))
+    throw new Error('Missing cleanup failure');
+  expect(failure.cause).toBeInstanceOf(AggregateError);
+  if (!(failure.cause instanceof AggregateError))
     throw new Error('Missing cleanup failure causes');
   expect(failure.cause.errors).toEqual([
     expect.objectContaining({ kind: 'command deadline after readiness' }),
