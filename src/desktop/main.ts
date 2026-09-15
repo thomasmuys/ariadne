@@ -1,14 +1,20 @@
 import { app } from 'electron';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { registerApplicationScheme, startDesktop } from './index.ts';
+import { handleSquirrelEvent, squirrelAction } from './squirrel-events.ts';
 import {
   executeNativeProbeCommand,
   parseNativeProbeCommand,
 } from './native-probe.ts';
 
 try {
-  const probe = parseNativeProbeCommand(process.argv);
-  if (probe) {
+  const squirrel = squirrelAction(process.platform, process.argv);
+  const probe = squirrel ? null : parseNativeProbeCommand(process.argv);
+  if (squirrel) {
+    handleSquirrelEvent(squirrel, process.execPath, (code) => {
+      app.exit(code);
+    });
+  } else if (probe) {
     executeNativeProbeCommand(
       probe,
       { packaged: app.isPackaged, appPath: app.getAppPath() },
@@ -16,6 +22,11 @@ try {
     );
     app.exit(0);
   } else {
+    if (process.platform === 'win32' && app.isPackaged) {
+      app.setAppUserModelId(
+        `com.squirrel.${app.getName()}.${basename(process.execPath, '.exe')}`,
+      );
+    }
     registerApplicationScheme();
     app.on('window-all-closed', () => {
       app.quit();
