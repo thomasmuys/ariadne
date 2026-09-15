@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { arch, cpus, release, totalmem } from 'node:os';
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { arch, cpus, release, tmpdir, totalmem } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inspect } from 'node:util';
@@ -10,11 +10,8 @@ import { DesktopEvidence, finalizeDesktopPhase } from './desktop-evidence.ts';
 import { waitForRecoveredFrames } from './desktop-readiness.ts';
 import { exerciseRenderer } from './renderer-acceptance.ts';
 
-const evidence = resolve(
-  '.quality-tmp/issue-7-runtime',
-  new Date().toISOString().replaceAll(':', '-'),
-);
-await mkdir(evidence, { recursive: true });
+// Profiles must remain outside source/install trees, including future data paths.
+const evidence = await mkdtemp(resolve(tmpdir(), 'AriadneDesktopSmoke-'));
 const results: Record<string, unknown>[] = [];
 const artifacts: Record<string, string> = {};
 const completion = new DesktopEvidence(
