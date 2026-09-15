@@ -83,7 +83,7 @@ function frozen(): Protocol {
   );
 }
 
-function review(agentId: string): Review {
+function review(agentId: string, round = 2): Review {
   return {
     agentId,
     baseSha,
@@ -93,6 +93,7 @@ function review(agentId: string): Review {
     checks: ['quality', 'issue acceptance'],
     limitations: [],
     blockingFindings: [],
+    round,
   };
 }
 
@@ -172,6 +173,7 @@ it('reuses the independent reviewer after repair while retaining verdicts across
   state = recordReview(state, 99, 'claim99', {
     ...review('review'),
     headSha: updated.headSha,
+    round: state.claims[0]?.reviewRound ?? -1,
   });
   expect(state.claims[0]?.reviews.slice(0, 2)).toEqual(
     prior.claims[0]?.reviews,
@@ -250,6 +252,63 @@ it('requires a renewed control decision after a same-revision reviewer correctio
     'incomplete',
     'pass',
   ]);
+});
+
+it('rejects omitted or stale rounds when the same reviewer rechecks unchanged SHAs', () => {
+  const prior = ready();
+  const corrected = {
+    ...candidate,
+    protectedPaths: [...candidate.protectedPaths, 'AGENTS.md'],
+  };
+  let state = setCandidate(prior, 99, 'claim99', corrected);
+  state = registerAgent(state, 99, 'claim99', {
+    id: 'review',
+    taskId: 'issue-task99',
+    model: 'gpt-6-astra',
+    effort: 'high',
+    role: 'review',
+  });
+  const unstamped = review('review');
+  delete unstamped.round;
+  expect(() => recordReview(state, 99, 'claim99', unstamped)).toThrow(
+    'Stale review',
+  );
+  expect(() => recordReview(state, 99, 'claim99', review('review'))).toThrow(
+    'Stale review',
+  );
+  const decision = {
+    candidate: corrected,
+    priorPolicy: 'accepted-policy-reference',
+    receiptPath: 'external-evidence/recheck.md',
+    coordinatorTaskId: 'coordinator',
+  };
+  expect(() =>
+    recordControlDecision(state, 99, 'claim99', decision, 'coordinator'),
+  ).toThrow('review');
+  expect(state.claims[0]?.reviews).toEqual(prior.claims[0]?.reviews);
+  const claim = state.claims[0];
+  if (!claim) throw new Error('Missing claim');
+  state = recordReview(state, 99, 'claim99', {
+    ...review('review', claim.reviewRound),
+    reportPath: 'external-evidence/recheck.md',
+  });
+  state = recordControlDecision(state, 99, 'claim99', decision, 'coordinator');
+  expect(
+    prepareMerge(
+      state,
+      99,
+      'claim99',
+      'corrected-merge',
+      {
+        ...observation(),
+        candidate: corrected,
+      },
+      1001,
+    ).claims[0]?.stage,
+  ).toBe('merging');
+  expect(parseProtocol(JSON.parse(JSON.stringify(state)) as unknown)).toEqual(
+    state,
+  );
 });
 
 it.each(['complete', 'archived'] as const)(

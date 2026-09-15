@@ -31,6 +31,7 @@ export interface Review {
   checks: string[];
   limitations: string[];
   blockingFindings: string[];
+  /** Required on new observations; optional only for legacy in-memory records. */
   round?: number;
 }
 
@@ -408,7 +409,7 @@ export function recordReview(
     requireCondition(
       review.baseSha === claim.candidate.baseSha &&
         review.headSha === claim.candidate.headSha &&
-        (review.round === undefined || review.round === claim.reviewRound),
+        review.round === claim.reviewRound,
       'Stale review',
     );
     requireCondition(
