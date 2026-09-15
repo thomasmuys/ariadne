@@ -9,6 +9,20 @@ export default defineConfig({
       exclude: ['**/*.d.ts', '**/*.test.ts'],
       reporter: ['text', 'json', 'json-summary', 'lcov', 'html'],
       reportsDirectory: 'coverage/quality',
+      thresholds: {
+        'tooling/database-scenarios.ts': {
+          lines: 100,
+          statements: 100,
+          branches: 100,
+          functions: 100,
+        },
+        'tooling/sqlite-fixture.ts': {
+          lines: 95,
+          statements: 95,
+          branches: 90,
+          functions: 100,
+        },
+      },
     },
   },
 });

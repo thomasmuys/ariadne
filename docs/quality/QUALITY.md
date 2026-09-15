@@ -19,6 +19,8 @@ The strict compiler checks source, tests, and TypeScript tooling. ESLint forbids
 
 ## Coverage policy
 
+Issue #11 adds the reusable [SQLite integration fixtures](SQLITE-FIXTURES.md), real failure/reopen regressions and measured per-file thresholds for the new helper tooling. These synthetic transaction/revision demonstrations are not product operations or an application coverage baseline. Feature issues must exercise their own application contracts with these fixtures.
+
 Issue #9 adds real disposable SQLite regression tests to the existing coverage run, using the Node-API binary shipped in the locked better-sqlite3 package without lifecycle scripts. The separate Windows x64 `npm run test:native` creates a minimal unpacked distribution and verifies native loading, process restart and failed-migration recovery; it is not the future Forge/installer CI gate. See [native evidence and limitations](NATIVE-SQLITE-EVIDENCE.md). The narrow Drizzle runtime adapter remains included in all source checks and coverage; its upstream generic type inference has not been adopted.
 
 The first report covers real **quality tooling**, explicitly including all `tooling/**/*.ts` whether tests import it or not. Future `src/**/*.{ts,tsx}` files automatically join the report, including files never imported by a test. Only declarations (no executable code) and colocated test files are excluded. Generated build outputs, dependencies, planning studies, test code, and synthetic gate fixtures are outside the source include set. Do not put hand-written production code outside `src` or hide it in a generated directory. Any future generated-source exclusion needs a named generator and review.
