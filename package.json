@@ -23,10 +23,12 @@
     "build:desktop": "vite build --config vite.desktop.config.ts && vite build --config vite.desktop.config.ts --mode preload",
     "desktop": "electron dist/desktop/main.cjs",
     "desktop:install": "node node_modules/electron/install.js",
-    "test:desktop": "node tooling/desktop-smoke.ts"
+    "test:desktop": "node tooling/desktop-smoke.ts",
+    "test:native": "node tooling/native-proof.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.13.4",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -45,6 +47,8 @@
   "dependencies": {
     "@radix-ui/react-dialog": "1.1.23",
     "@radix-ui/react-dropdown-menu": "2.1.24",
+    "better-sqlite3": "13.0.3",
+    "drizzle-orm": "0.45.2",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   }
