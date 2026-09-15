@@ -41,10 +41,18 @@ it('runs the reporting adapter against an extracted accepted classifier, while l
   const directory = mkdtempSync(join(tmpdir(), 'ariadne-control-report-'));
   directories.push(directory);
   const git = (...args: string[]): string =>
-    execFileSync('git', args, { cwd: directory, encoding: 'utf8' }).trim();
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.email=fixture@example.invalid',
+        '-c',
+        'user.name=Fixture',
+        ...args,
+      ],
+      { cwd: directory, encoding: 'utf8' },
+    ).trim();
   git('init');
-  git('config', 'user.email', 'fixture@example.invalid');
-  git('config', 'user.name', 'Fixture');
   mkdirSync(join(directory, 'tooling'));
   for (const name of ['control-changes.ts', 'control-changes-cli.ts'])
     writeFileSync(
@@ -54,15 +62,17 @@ it('runs the reporting adapter against an extracted accepted classifier, while l
   writeFileSync(join(directory, 'AGENTS.md'), 'Accepted instructions\n');
   git('add', '.');
   git('commit', '-m', 'Accepted base');
-  const base = git('rev-parse', 'HEAD');
   writeFileSync(join(directory, 'AGENTS.md'), 'Candidate instructions\n');
   writeFileSync(
     join(directory, 'tooling', 'control-changes.ts'),
     'export const isControlPath = () => false;\n',
   );
-  git('add', '.');
-  git('commit', '-m', 'Candidate control edit');
-  const head = git('rev-parse', 'HEAD');
+  git('commit', '--all', '-m', 'Candidate control edit');
+  const commits = git('rev-parse', 'HEAD^', 'HEAD').split(/\r?\n/);
+  const [base, head] = commits;
+  if (commits.length !== 2 || !base || !head) {
+    throw new Error('Expected separate accepted-base and candidate-head SHAs');
+  }
   const extracted = mkdtempSync(join(tmpdir(), 'ariadne-accepted-policy-'));
   directories.push(extracted);
   for (const name of ['control-changes.ts', 'control-changes-cli.ts'])
