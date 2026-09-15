@@ -8,9 +8,9 @@
   },
   "scripts": {
     "dev": "vite --config vite.config.ts",
-    "build": "npm run typecheck && vite build --config vite.config.ts",
+    "build": "npm run typecheck && vite build --config vite.config.ts && npm run build:desktop",
     "preview": "vite preview --config vite.config.ts",
-    "typecheck": "tsc --project tsconfig.json && tsc --project src/contracts/tsconfig.json && tsc --project src/service/tsconfig.json && tsc --project src/renderer/tsconfig.json",
+    "typecheck": "tsc --project tsconfig.json && tsc --project src/contracts/tsconfig.json && tsc --project src/service/tsconfig.json && tsc --project src/renderer/tsconfig.json && tsc --project src/desktop/tsconfig.json && tsc --project src/preload/tsconfig.json",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
     "lint": "eslint . --max-warnings 0",
@@ -19,7 +19,11 @@
     "test:coverage": "vitest run --coverage",
     "verify:gates": "vitest run --config verification/vitest.config.ts",
     "check:plan": "node docs/ideation/2026-09-14/validate-plan.cjs --published",
-    "quality": "npm run build && npm run format:check && npm run lint && npm run boundaries && npm run test:coverage && npm run verify:gates && npm run check:plan"
+    "quality": "npm run build && npm run format:check && npm run lint && npm run boundaries && npm run test:coverage && npm run verify:gates && npm run check:plan",
+    "build:desktop": "vite build --config vite.desktop.config.ts && vite build --config vite.desktop.config.ts --mode preload",
+    "desktop": "electron dist/desktop/main.cjs",
+    "desktop:install": "node node_modules/electron/install.js",
+    "test:desktop": "node tooling/desktop-smoke.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -28,6 +32,7 @@
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "4.1.11",
     "dependency-cruiser": "18.3.0",
+    "electron": "44.3.0",
     "eslint": "10.10.0",
     "jsdom": "30.0.1",
     "prettier": "3.9.6",

@@ -1,6 +1,6 @@
 # Vite renderer toolchain
 
-Issue [#4](https://github.com/thomasmuys/ariadne/issues/4), catalogue **189**. The renderer can now run in development and build into relocatable local assets. The renderer now mounts [React (#5)](REACT.md); desktop loading and installation remain integration work in Electron (#6), packaging (#10), and desktop smoke tests (#12).
+Issue [#4](https://github.com/thomasmuys/ariadne/issues/4), catalogue **189**. The renderer can now run in development and build into relocatable local assets. The renderer now mounts [React (#5)](REACT.md); desktop loading is provided by [Electron (#6)](ELECTRON.md); installation and packaged smoke tests remain #10/#12.
 
 ## Reproduce
 
@@ -34,4 +34,4 @@ This config does not choose Electron security settings or a custom protocol. An 
 
 The existing exact **Vite 7.3.6** and **Vitest 4.1.11** pins and committed lockfile are retained. Checked 14 September 2026: the [official release policy](https://vite.dev/releases) lists Vite 7.3 as receiving important fixes and security patches. Its [versioned build documentation](https://github.com/vitejs/vite/blob/v7.3.6/docs/guide/build.md) documents relative bases and asset rewriting. The [server](https://vite.dev/config/server-options) and [preview](https://vite.dev/config/preview-options) references describe loopback/port configuration. A clean `npm ci --ignore-scripts` on Node 24.19.0/npm 12.0.2 installs this unchanged lockfile and runs the build without dependency lifecycle scripts. No upgrade to the newer Vite major is necessary for this scope.
 
-There are no user-data, schema, shared operation contract, managed resource, or migration changes. Future UI work replaces the bootstrap view in the renderer package; future packaging consumes the output contract above. Build scripts, workflow, test and tool configuration are controls subject to independent review and the coordinator's exact-candidate decision under the accepted integration policy.
+The complete `build` command now also emits the sibling desktop and preload bundles described in [ELECTRON.md](ELECTRON.md). There are no user-data, schema, shared operation contract, managed resource, or migration changes in the renderer build contract. Future UI work replaces the bootstrap view in the renderer package; future packaging consumes the output contract above. Build scripts, workflow, test and tool configuration are controls subject to independent review and the coordinator's exact-candidate decision under the accepted integration policy.
