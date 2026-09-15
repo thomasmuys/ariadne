@@ -81,7 +81,7 @@ it('loads the actual Forge config with a narrow package allowlist and native reb
   const { createRequire } = await import('node:module');
   const require = createRequire(import.meta.url);
   vi.stubEnv('ARIADNE_INSTALLER_IDENTITY', undefined);
-  delete require.cache[require.resolve('../forge.config.cjs')];
+  Reflect.deleteProperty(require.cache, require.resolve('../forge.config.cjs'));
   const config: unknown = require('../forge.config.cjs');
   expect(config).toMatchObject({
     rebuildConfig: { onlyModules: [] },
@@ -149,8 +149,8 @@ it('refuses the operational controller identity even as an explicit installer ov
   const { createRequire } = await import('node:module');
   const require = createRequire(import.meta.url);
   vi.stubEnv('ARIADNE_INSTALLER_IDENTITY', 'AriadneDevelopment');
-  delete require.cache[require.resolve('../forge.config.cjs')];
-  expect(() => require('../forge.config.cjs')).toThrow(
-    'Invalid installer identity',
-  );
+  Reflect.deleteProperty(require.cache, require.resolve('../forge.config.cjs'));
+  expect(() => {
+    require('../forge.config.cjs');
+  }).toThrow('Invalid installer identity');
 });
