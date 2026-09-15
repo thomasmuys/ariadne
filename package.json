@@ -33,13 +33,17 @@
     "test:desktop": "node tooling/desktop-smoke.ts",
     "test:native": "node tooling/native-proof.ts",
     "package:windows": "npm run build && electron-forge make --platform=win32 --arch=x64",
-    "test:installer": "node tooling/windows-installer-proof.ts"
+    "test:installer": "node tooling/windows-installer-proof.ts",
+    "browser:install": "playwright install chromium",
+    "test:browser": "playwright test --config playwright.config.ts",
+    "test:packaged": "node tooling/packaged-smoke.ts"
   },
   "devDependencies": {
-    "@eslint/js": "10.0.1",
     "@electron-forge/cli": "7.11.2",
     "@electron-forge/maker-squirrel": "7.11.2",
     "@electron/node-gyp": "git+https://github.com/electron/node-gyp.git#06b29aafb7708acef8b3669835c8a7857ebc92d2",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "24.13.4",
     "@types/react": "19.3.0",

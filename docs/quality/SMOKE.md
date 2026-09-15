@@ -1,0 +1,48 @@
+# Browser and packaged desktop smoke
+
+Issue #12, catalogue **212** adds a repeatable smoke journey over the accepted synthetic, read-only workspace. It checks rendered startup, real Tab/Enter navigation, route heading focus, return-link focus, Radix dialog focus and Escape dismissal, and keyboard recovery through Retry. Both hosts run `tooling/smoke-scenario.ts`. This is a toolchain smoke foundation; it does not certify future editing, persistence, migration, or autosave operations.
+
+## Browser
+
+With Node 24.19.0 and npm 12.0.2:
+
+```text
+npm ci --ignore-scripts
+npm run browser:install
+npm run build
+npm run test:browser
+```
+
+The exact locked `@playwright/test` version selects Chromium. `browser:install` explicitly installs that browser; it does not enable dependency lifecycle scripts. Linux runners may additionally need Playwright's documented OS prerequisites. The test starts and stops its own production Vite preview at `127.0.0.1:4173`; an occupied port fails instead of reusing an unknown app. No development server, installed browser profile, or desktop bridge is used. One fresh isolated browser context runs with one worker and no retries.
+
+The runner writes `.quality-tmp/browser-smoke/result.json` and per-test artifacts: renderer SHA-256 manifest, observations (completed stages, browser version, console and request errors), intermediate screenshots, and a trace plus final screenshot on failure. Missing browser installation and server startup failures remain failed runs even when no page exists to capture. Playwright clears its output directory on the next run: copy the entire evidence directory before rerunning a failure. Open a retained trace with the locally installed `node_modules/.bin/playwright show-trace <absolute trace.zip>` command. Renderer console exceptions, failed requests and HTTP error responses fail the smoke.
+
+## Packaged Windows desktop
+
+Use an actual Forge package, either the unpacked application from `package:windows` or a separately installed proof distribution. The command accepts an absolute executable and its expected version:
+
+```text
+npm run desktop:install
+npm run package:windows
+npm run test:packaged -- "C:\absolute\checkout\out\AriadneDesktopDevelopment-win32-x64\AriadneDesktopDevelopment.exe" 0.0.0
+```
+
+`test:packaged` does not install, replace or uninstall anything. It creates a unique `AriadnePackagedSmoke-*` directory in the OS temporary directory with its own synthetic profile and unrelated working directory. It reuses the accepted installed-window inspector and graceful-close proof, checks `app.isPackaged`, runtime version, executable, profile path and visible window, then runs the same keyboard journey. The application receives only the existing `--user-data-dir` override and a loopback inspector argument supplied for this owned test process. Normal startup and the public preload contract are unchanged. The existing `test:desktop` harness also now places its profiles in unique external temporary directories.
+
+The printed evidence directory retains `candidate.json` (Git identity/status and complete distribution hashes), `result.json`, process log, timestamped lifecycle trace, screenshots and synthetic profile on success or failure. A failed assertion attempts a screenshot and records capture failure when the renderer is unavailable; diagnostic failure never changes the original result to a pass. Cleanup closes only the owned application. A successful run requires observed normal window close and exit code zero. These artifacts are local diagnostics, not authenticated merge authorization. Keep them outside Git and retain failure directories for inspection.
+
+This narrower smoke does not replace the accepted real install/replacement/native-data proof (`test:installer`) or renderer security/crash checks (`test:desktop`). #111 owns post-crash painted-frame readiness; #113 owns the separate protected test-timeout work. #13 owns adding runnable browser/package checks to mandatory CI. Existing required quality gates remain unchanged.
+
+## Electron automation choice and manual fallback
+
+[Playwright documents Electron automation as experimental](https://playwright.dev/docs/api/class-electron). Its launch also depends on enabled Node inspector arguments, and native dialogs are outside ordinary page control. The browser harness uses Playwright's browser runner; the packaged lane reuses the already accepted Electron inspector so it does not introduce a second Electron launch/control implementation. This choice changes no product API, schema, resource reference, module boundary or migration behavior. If a future Electron upgrade breaks inspector attachment, keep the automated failure and its artifacts; a manual observation must be recorded separately and must not turn a failed automated check green.
+
+For a practical fallback, use the same verified package and a **new absolute temporary profile outside the checkout and installation**. In PowerShell, substitute the real executable path:
+
+```powershell
+$smokeProfile = Join-Path ([System.IO.Path]::GetTempPath()) ('AriadneManualSmoke-' + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $smokeProfile
+& 'C:\absolute\package\AriadneDesktopDevelopment.exe' "--user-data-dir=$smokeProfile"
+```
+
+Record executable hash, package version, profile path, date and observer. Verify the visible Workspace; Tab to **A place to begin**, confirm visible focus and Enter navigation; use **Return to Workspace** and verify focus returns to the sample link. Tab to **Help**, Enter to the menu and **Keyboard guide**, check Tab/Shift+Tab stay in the dialog, then Escape returns focus to Help. Open **Open recovery example**, Tab to **Retry**, Enter and verify **Back on track** with the same item route. Close the window and confirm its owned process exits. Capture screenshots of focus, the dialog, recovery and any failure. Preserve the synthetic profile and diagnostics; never select existing personal content or the reserved `AriadneDevelopment` controller directory.
