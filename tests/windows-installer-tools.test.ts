@@ -38,12 +38,35 @@ it('copies and hashes shipped vendor tools, selects x64 without executing script
     'locked fixture 7z-x64.dll',
   );
   await prepareInstallerTools(source, destination, 'win32', 'x64');
+  await writeFile(
+    join(destination, 'Squirrel-Releasify.log'),
+    'prior make log',
+  );
+  await prepareInstallerTools(source, destination, 'win32', 'x64');
+  expect(
+    await readFile(join(destination, 'Squirrel-Releasify.log'), 'utf8'),
+  ).toBe('prior make log');
   await writeFile(join(destination, 'Squirrel.exe'), 'unexpected changed tool');
   await expect(
     prepareInstallerTools(source, destination, 'win32', 'x64'),
   ).rejects.toThrow('differs');
   expect(await readFile(join(destination, 'Squirrel.exe'), 'utf8')).toBe(
     'unexpected changed tool',
+  );
+});
+it('rejects unexpected output even when a legitimate Squirrel log is present', async () => {
+  const { source, destination } = await fixture();
+  await prepareInstallerTools(source, destination, 'win32', 'x64');
+  await writeFile(
+    join(destination, 'Squirrel-Releasify.log'),
+    'prior make log',
+  );
+  await writeFile(join(destination, 'unexpected.log'), 'not an allowed output');
+  await expect(
+    prepareInstallerTools(source, destination, 'win32', 'x64'),
+  ).rejects.toThrow('differs');
+  expect(await readFile(join(destination, 'unexpected.log'), 'utf8')).toBe(
+    'not an allowed output',
   );
 });
 it('rejects unsupported hosts and missing locked tools before creating output', async () => {

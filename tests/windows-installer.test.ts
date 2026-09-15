@@ -1,9 +1,11 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   handleSquirrelEvent,
   squirrelAction,
 } from '../src/desktop/squirrel-events.ts';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, resolve, win32 } from 'node:path';
+
+afterEach(() => vi.unstubAllEnvs());
 
 const execute = vi.hoisted(() => vi.fn());
 vi.mock('node:child_process', () => ({ execFile: execute }));
@@ -78,17 +80,19 @@ it('completes shortcut operations through the adjacent updater and propagates fa
 it('loads the actual Forge config with a narrow package allowlist and native rebuild disabled', async () => {
   const { createRequire } = await import('node:module');
   const require = createRequire(import.meta.url);
+  vi.stubEnv('ARIADNE_INSTALLER_IDENTITY', undefined);
+  delete require.cache[require.resolve('../forge.config.cjs')];
   const config: unknown = require('../forge.config.cjs');
   expect(config).toMatchObject({
     rebuildConfig: { onlyModules: [] },
     packagerConfig: {
-      name: 'AriadneDevelopment',
+      name: 'AriadneDesktopDevelopment',
       asar: { unpack: '**/*.node' },
     },
     makers: [
       {
         name: '@electron-forge/maker-squirrel',
-        config: { name: 'AriadneDevelopment', noMsi: true },
+        config: { name: 'AriadneDesktopDevelopment', noMsi: true },
       },
     ],
   });
@@ -102,6 +106,17 @@ it('loads the actual Forge config with a narrow package allowlist and native reb
     typeof packager.ignore !== 'function'
   )
     throw new Error('Missing package filter');
+  if (!('name' in packager) || typeof packager.name !== 'string')
+    throw new Error('Missing default installer identity');
+  // Squirrel derives the install directory from this actual default identity.
+  // Exercise Windows path semantics without touching the real controller root.
+  const local = 'C:\\Isolated test user\\AppData\\Local';
+  const installed = win32.join(local, packager.name);
+  const controller = win32.join(local, 'AriadneDevelopment', 'controller');
+  const userData = 'C:\\Isolated test user\\AppData\\Roaming\\Ariadne';
+  expect(installed).toBe(win32.join(local, 'AriadneDesktopDevelopment'));
+  for (const retained of [controller, userData])
+    expect(win32.relative(installed, retained).startsWith('..\\')).toBe(true);
   const ignore = packager.ignore as (path: string) => boolean;
   for (const path of [
     '',
@@ -128,4 +143,14 @@ it('loads the actual Forge config with a narrow package allowlist and native reb
     '/node_modules/better-sqlite3-other/index.js',
   ])
     expect(ignore(path), path).toBe(true);
+});
+
+it('refuses the operational controller identity even as an explicit installer override', async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  vi.stubEnv('ARIADNE_INSTALLER_IDENTITY', 'AriadneDevelopment');
+  delete require.cache[require.resolve('../forge.config.cjs')];
+  expect(() => require('../forge.config.cjs')).toThrow(
+    'Invalid installer identity',
+  );
 });

@@ -56,9 +56,11 @@ export async function prepareInstallerTools(
         constants.COPYFILE_EXCL,
       );
   }
-  const actual = (await hashTree(destination)).sort((a, b) =>
-    a.path.localeCompare(b.path),
-  );
+  // Releasify writes this regular log alongside its binaries. Keep the evidence,
+  // but compare every tool and reject every other unexpected output on reuse.
+  const actual = (await hashTree(destination))
+    .filter((file) => file.path !== 'Squirrel-Releasify.log')
+    .sort((a, b) => a.path.localeCompare(b.path));
   if (JSON.stringify(actual) !== JSON.stringify(expected))
     throw new Error(
       'Installer tool output differs from the locked shipped binaries; preserved for diagnosis',

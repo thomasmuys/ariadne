@@ -7,14 +7,20 @@ const {
   prepareInstallerTools,
 } = require('./tooling/windows-installer-tools.ts');
 
-const identity = process.env.ARIADNE_INSTALLER_IDENTITY ?? 'AriadneDevelopment';
+const identity =
+  process.env.ARIADNE_INSTALLER_IDENTITY ?? 'AriadneDesktopDevelopment';
 const version = process.env.ARIADNE_INSTALLER_VERSION ?? '0.0.0';
 const outDir = process.env.ARIADNE_INSTALLER_OUTPUT;
 const installerTools = join(
   outDir ?? join(__dirname, 'out'),
   'installer-tools',
 );
-if (!/^(AriadneDevelopment|AriadneInstallerProof[a-f0-9]{12})$/.test(identity))
+// AriadneDevelopment is reserved for controller state, never an install root.
+if (
+  !/^(AriadneDesktopDevelopment|AriadneInstallerProof[a-f0-9]{12})$/.test(
+    identity,
+  )
+)
   throw new Error('Invalid installer identity');
 if (!/^\d+\.\d+\.\d+$/.test(version))
   throw new Error('Invalid installer version');
