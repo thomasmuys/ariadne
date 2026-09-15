@@ -10,11 +10,11 @@ sqliteTest('intentional failure preserves actual Vitest diagnostics', ({ sqlite 
   expect('deliberate fixture failure').toBe('success');
 });
 
-sqliteTest('passing fixture is removed after final outcomes', ({ sqlite }) => {
+sqliteTest('a passing fixture in a failed file is retained conservatively', ({ sqlite }) => {
   sqlite.open().exec('CREATE TABLE passed_state (id INTEGER)');
   console.log(`ARIADNE_PASSED_FIXTURE=${sqlite.root}`);
   const reportDirectory = process.env.ARIADNE_LIFECYCLE_REPORT_DIRECTORY;
-  if (reportDirectory) writeFileSync(join(reportDirectory, 'passed.txt'), sqlite.root);
+  if (reportDirectory) writeFileSync(join(reportDirectory, 'passing-in-failed-file.txt'), sqlite.root);
 });
 
 sqliteTest('onTestFinished failure retains a passing body', ({ sqlite, onTestFinished }) => {

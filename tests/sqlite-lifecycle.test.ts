@@ -82,6 +82,34 @@ test('a real failing Vitest test retains database/resources and its original ass
     'utf8',
   );
   expect(existsSync(passed)).toBe(false);
+  const passingInFailedFile = readFileSync(
+    join(sqlite.resourcesDirectory, 'passing-in-failed-file.txt'),
+    'utf8',
+  );
+  expect(existsSync(join(passingInFailedFile, 'failure.json'))).toBe(true);
+  const aroundAll = readFileSync(
+    join(sqlite.resourcesDirectory, 'aroundAll.txt'),
+    'utf8',
+  );
+  expect(output).toContain(
+    'independent control review inner aroundAll failure',
+  );
+  expect(output).not.toContain('fixture disappeared before aroundAll failure');
+  expect(existsSync(join(aroundAll, 'failure.json'))).toBe(true);
+  expect(readFileSync(join(aroundAll, 'resources/resource.txt'), 'utf8')).toBe(
+    'needed after aroundAll failure',
+  );
+  const aroundDatabase = new Database(join(aroundAll, 'integration.sqlite'), {
+    readonly: true,
+    fileMustExist: true,
+  });
+  try {
+    expect(
+      aroundDatabase.prepare('SELECT * FROM around_all_state').get(),
+    ).toEqual({ body: 'needed after aroundAll failure' });
+  } finally {
+    aroundDatabase.close();
+  }
   const path = /ARIADNE_FAILED_FIXTURE=([^\r\n]+)/.exec(output)?.[1];
   expect(path).toBeDefined();
   if (!path) throw new Error('Child did not report its failed fixture');
