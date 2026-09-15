@@ -12,6 +12,7 @@ import {
   parseRoute,
   subscribeToRoute,
 } from './routes.ts';
+import { Shell } from './shell.tsx';
 import { recoveryId, welcomeId } from './sample-workspace.ts';
 import type { ItemReader, ItemView } from './sample-workspace.ts';
 
@@ -103,17 +104,7 @@ export function App({ reader }: { readonly reader: ItemReader }) {
       >
         Skip to content
       </a>
-      <header>
-        <span className="brand">Ariadne</span>
-        <nav aria-label="Main">
-          <a
-            href="#/"
-            aria-current={route.kind === 'workspace' ? 'page' : undefined}
-          >
-            Workspace
-          </a>
-        </nav>
-      </header>
+      <Shell workspaceCurrent={route.kind === 'workspace'} />
       <main id="content" tabIndex={-1}>
         <ErrorBoundary key={hash}>
           {route.kind === 'workspace' ? (

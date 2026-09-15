@@ -137,13 +137,17 @@ export class DesktopInspector {
     return new DesktopInspector(child, socket, logs);
   }
 
-  async evaluate(expression: string): Promise<unknown> {
+  async evaluate(expression: string, timeoutMs = 20_000): Promise<unknown> {
+    if (timeoutMs <= 0 || timeoutMs > 20_000)
+      throw new Error(
+        'Inspector timeout must be within the existing 20 seconds',
+      );
     const id = ++this.sequence;
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`Inspector timed out: ${expression.slice(0, 100)}`));
-      }, 20_000);
+      }, timeoutMs);
       this.pending.set(id, {
         resolve: (value) => {
           clearTimeout(timer);
@@ -164,9 +168,10 @@ export class DesktopInspector {
     });
   }
 
-  renderer(expression: string): Promise<unknown> {
+  renderer(expression: string, timeoutMs = 20_000): Promise<unknown> {
     return this.evaluate(
       `globalThis.__smokeWindow.webContents.executeJavaScript(${JSON.stringify(expression)}, true)`,
+      timeoutMs,
     );
   }
 
