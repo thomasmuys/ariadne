@@ -74,15 +74,29 @@ export class DesktopInspector {
 
   static async launch(
     executable: string,
-    entry: string,
+    entry: string | null,
     profile: string,
     logs: string[],
+    options: { readonly cwd?: string } = {},
   ): Promise<DesktopInspector> {
+    const env = { ...process.env };
+    delete env.NODE_PATH;
+    delete env.NODE_OPTIONS;
+    delete env.ELECTRON_RUN_AS_NODE;
     const child = spawn(
       executable,
-      ['--inspect=127.0.0.1:0', `--user-data-dir=${profile}`, entry],
+      [
+        '--inspect=127.0.0.1:0',
+        `--user-data-dir=${profile}`,
+        ...(entry ? [entry] : []),
+      ],
       // This is the visible application under test, not a background console.
-      { windowsHide: false, stdio: ['ignore', 'pipe', 'pipe'] },
+      {
+        windowsHide: false,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env,
+        ...options,
+      },
     );
     let url: string | undefined;
     let launchError: Error | undefined;
@@ -137,13 +151,15 @@ export class DesktopInspector {
     return new DesktopInspector(child, socket, logs);
   }
 
-  async evaluate(expression: string): Promise<unknown> {
+  async evaluate(expression: string, timeoutMs = 20_000): Promise<unknown> {
+    if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 20_000)
+      throw new Error('Inspector deadline must be within 20 seconds');
     const id = ++this.sequence;
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`Inspector timed out: ${expression.slice(0, 100)}`));
-      }, 20_000);
+      }, timeoutMs);
       this.pending.set(id, {
         resolve: (value) => {
           clearTimeout(timer);
@@ -164,10 +180,16 @@ export class DesktopInspector {
     });
   }
 
-  renderer(expression: string): Promise<unknown> {
+  renderer(expression: string, timeoutMs = 20_000): Promise<unknown> {
     return this.evaluate(
       `globalThis.__smokeWindow.webContents.executeJavaScript(${JSON.stringify(expression)}, true)`,
+      timeoutMs,
     );
+  }
+
+  /** Release the test transport so Node can finish a requested normal exit. */
+  disconnect(): void {
+    this.socket.close();
   }
 
   async close(): Promise<void> {
