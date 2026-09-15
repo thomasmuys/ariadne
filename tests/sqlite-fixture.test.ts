@@ -197,12 +197,15 @@ test('rejects a replaced fixture root even when its ownership marker was copied'
 });
 
 let automaticallyCleaned: string | undefined;
+let automaticallyClosed: Database.Database | undefined;
 sqliteTest('provides Vitest-scoped fixture teardown', ({ sqlite }) => {
   automaticallyCleaned = sqlite.root;
-  sqlite.open().exec('CREATE TABLE automatically_closed (id INTEGER)');
+  automaticallyClosed = sqlite.open();
+  automaticallyClosed.exec('CREATE TABLE automatically_closed (id INTEGER)');
 });
 afterAll(() => {
   expect(automaticallyCleaned).toBeDefined();
-  if (automaticallyCleaned)
-    expect(existsSync(automaticallyCleaned)).toBe(false);
+  expect(automaticallyClosed?.open).toBe(false);
+  // Directory decisions wait for final test outcomes; the child regression verifies removal.
+  if (automaticallyCleaned) expect(existsSync(automaticallyCleaned)).toBe(true);
 });

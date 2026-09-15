@@ -2,9 +2,12 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
-import { expect, test } from 'vitest';
+import { expect } from 'vitest';
+import { sqliteTest as test } from './fixtures/sqlite.ts';
 
-test('a real failing Vitest test retains database/resources and its original assertion', () => {
+test('a real failing Vitest test retains database/resources and its original assertion', ({
+  sqlite,
+}) => {
   const result = spawnSync(
     process.execPath,
     [
@@ -18,7 +21,11 @@ test('a real failing Vitest test retains database/resources and its original ass
       encoding: 'utf8',
       windowsHide: true,
       timeout: 30_000,
-      env: { ...process.env, NO_COLOR: '1' },
+      env: {
+        ...process.env,
+        NO_COLOR: '1',
+        ARIADNE_LIFECYCLE_REPORT_DIRECTORY: sqlite.resourcesDirectory,
+      },
     },
   );
   expect(result.error).toBeUndefined();
@@ -26,7 +33,55 @@ test('a real failing Vitest test retains database/resources and its original ass
   const output = result.stdout + result.stderr;
   expect(output).toContain('deliberate fixture failure');
   expect(output).toContain('SQLite failure files retained at');
-  expect(output).not.toContain('SQLite fixture or teardown failed');
+  for (const phase of ['LATE', 'AFTER', 'AROUND']) {
+    const root = new RegExp(`ARIADNE_${phase}_FIXTURE=([^\\r\\n]+)`).exec(
+      output,
+    )?.[1];
+    if (!root) throw new Error(`Missing ${phase} fixture diagnostics`);
+    expect(existsSync(join(root, 'failure.json'))).toBe(true);
+    const reopened = new Database(join(root, 'integration.sqlite'), {
+      readonly: true,
+      fileMustExist: true,
+    });
+    try {
+      expect(
+        reopened
+          .prepare("SELECT name FROM sqlite_schema WHERE name = 'late_failure'")
+          .get(),
+      ).toEqual({ name: 'late_failure' });
+    } finally {
+      reopened.close();
+    }
+  }
+  expect(output).toContain('deliberate onTestFinished failure');
+  expect(output).toContain('deliberate afterEach failure');
+  expect(output).toContain('deliberate aroundEach failure');
+  for (const phase of ['afterAll', 'close']) {
+    expect(output).toContain(`deliberate ${phase} failure`);
+    const root = readFileSync(
+      join(sqlite.resourcesDirectory, `${phase}.txt`),
+      'utf8',
+    );
+    expect(existsSync(join(root, 'failure.json'))).toBe(true);
+    const reopened = new Database(join(root, 'integration.sqlite'), {
+      readonly: true,
+      fileMustExist: true,
+    });
+    try {
+      expect(
+        reopened
+          .prepare("SELECT name FROM sqlite_schema WHERE name = 'late_failure'")
+          .get(),
+      ).toEqual({ name: 'late_failure' });
+    } finally {
+      reopened.close();
+    }
+  }
+  const passed = readFileSync(
+    join(sqlite.resourcesDirectory, 'passed.txt'),
+    'utf8',
+  );
+  expect(existsSync(passed)).toBe(false);
   const path = /ARIADNE_FAILED_FIXTURE=([^\r\n]+)/.exec(output)?.[1];
   expect(path).toBeDefined();
   if (!path) throw new Error('Child did not report its failed fixture');

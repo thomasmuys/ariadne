@@ -77,7 +77,9 @@ export function createSqliteFixture(): SqliteFixture {
       }
     }
     if (errors.length)
-      throw new AggregateError(errors, `Cannot close fixture: ${root}`);
+      throw new AggregateError(errors, `Cannot close fixture: ${root}`, {
+        cause: errors[0],
+      });
   }
 
   function open(options: { readonly?: boolean } = {}): Database.Database {
