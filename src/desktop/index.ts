@@ -83,6 +83,22 @@ export async function createDesktopWindow(
   });
   window.removeMenu();
   const contents = window.webContents;
+  contents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      title: 'Discard this session?',
+      message: 'Unsaved work is still in this session.',
+      detail:
+        'Leaving will discard local edits and recoverable local copies. Keep editing to preserve them in this session.',
+      buttons: ['Keep editing', 'Discard session'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    // Electron requires this explicit override to allow a blocked unload.
+    // Escape, dialog dismissal and the default choice all retain the session.
+    if (choice === 1) event.preventDefault();
+  });
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', (event) => {
     event.preventDefault();

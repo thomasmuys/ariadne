@@ -2,6 +2,11 @@
 
 Issue [#5](https://github.com/thomasmuys/ariadne/issues/5), catalogue **188**. React mounts a minimal read-only workspace with stable item links, loading, unavailable-item and recoverable error states. This is a renderer enabler; real content operations, editing, desktop loading and packaging retain their later issue gates.
 
+Issue #8 adds a separate [session-only editor sample](EDITOR.md) at
+`#/items/editor-proof`. The two original read-only samples remain unchanged.
+The editor stays mounted across local navigation and guards reload/close with
+unsaved work; durable writes and crash recovery still require their later gates.
+
 ## Run and exercise
 
 Use Node **24.19.0**, npm **12.0.2**, `npm ci --ignore-scripts`, then `npm run dev`. Open `http://127.0.0.1:5173/`. Production uses the existing `npm run build` and `npm run preview` commands and relative `dist/renderer` assets described in [VITE.md](VITE.md).
