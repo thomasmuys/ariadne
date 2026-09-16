@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { waitForRecoveredFrames } from '../tooling/desktop-readiness.ts';
 
@@ -32,6 +33,97 @@ afterEach(() => {
 });
 
 describe('recovered frame readiness', () => {
+  it('executes the renderer probe across hidden, visible, and hidden-again transitions', async () => {
+    let now = 1000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const listeners = new Map<string, () => void>();
+    const frames = new Map<number, () => void>();
+    let sequence = 0;
+    let cleanup: (() => void) | undefined;
+    const document = {
+      visibilityState: 'hidden',
+      querySelector: () => ({ textContent: 'Workspace' }),
+      addEventListener: (name: string, listener: () => void) => {
+        listeners.set(name, listener);
+      },
+      removeEventListener: (name: string) => {
+        listeners.delete(name);
+      },
+    };
+    const renderer = {
+      document,
+      Date,
+      requestAnimationFrame: (callback: () => void) => {
+        frames.set(++sequence, callback);
+        return sequence;
+      },
+      cancelAnimationFrame: (id: number) => {
+        frames.delete(id);
+      },
+      setTimeout: (callback: () => void) => {
+        cleanup = callback;
+        return 1;
+      },
+      clearTimeout: () => {},
+    };
+    const evaluateRenderer = (expression: string): Promise<unknown> =>
+      Promise.resolve(runInNewContext(expression, renderer));
+    const main = {
+      Date,
+      __smokeWindow: {
+        isVisible: () => true,
+        isFocused: () => false,
+        isMinimized: () => false,
+        webContents: {
+          getOSProcessId: () => 42,
+          isCrashed: () => false,
+          isLoading: () => false,
+          executeJavaScript: evaluateRenderer,
+        },
+      },
+    };
+    const tick = () => {
+      const pending = [...frames.values()];
+      frames.clear();
+      now += 10;
+      for (const callback of pending) callback();
+    };
+    let polls = 0;
+    const desktop = {
+      renderer: evaluateRenderer,
+      evaluate: async (expression: string): Promise<unknown> => {
+        if (polls++ === 0) {
+          expect(frames.size).toBe(0);
+        } else {
+          document.visibilityState = 'visible';
+          listeners.get('visibilitychange')?.();
+          tick();
+          document.visibilityState = 'hidden';
+          listeners.get('visibilitychange')?.();
+          expect(frames.size).toBe(0);
+          document.visibilityState = 'visible';
+          listeners.get('visibilitychange')?.();
+          tick();
+          tick();
+        }
+        const result: unknown = await runInNewContext(expression, main);
+        return result;
+      },
+    };
+    const observations: Record<string, unknown> = {};
+    await waitForRecoveredFrames(desktop, 42, 1500, observations);
+    expect(observations.status).toBe('ready');
+    expect(observations.samples).toMatchObject([
+      { renderer: { visibility: 'hidden', frames: [] } },
+      { renderer: { visibility: 'visible', frames: [1020, 1030] } },
+    ]);
+    expect(listeners.size).toBe(0);
+    expect(frames.size).toBe(0);
+    expect(cleanup).toBeTypeOf('function');
+    cleanup?.();
+    expect(listeners.size).toBe(0);
+  });
+
   it('records observed visible frame timestamps on the same PID without awaiting a frame promise', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(1025);
     const desktop = inspector();
@@ -67,7 +159,7 @@ describe('recovered frame readiness', () => {
     { label: 'one frame callback', state: sample('visible', [1010]) },
   ])(
     'retains $label observations and fails at the original deadline',
-    async ({ state }) => {
+    async ({ label, state }) => {
       let now = 1025;
       vi.spyOn(Date, 'now').mockImplementation(() => now);
       const desktop = inspector(state);
@@ -78,7 +170,9 @@ describe('recovered frame readiness', () => {
       const observations: Record<string, unknown> = {};
       await expect(
         waitForRecoveredFrames(desktop, 42, 1500, observations),
-      ).rejects.toThrow(/recovery deadline/);
+      ).rejects.toThrow(
+        label === 'hidden document' ? /occluded/ : /recovery deadline/,
+      );
       expect(observations.samples).toEqual([state]);
       expect(observations.status).toBe('failed');
       expect(desktop.evaluate).toHaveBeenCalledTimes(1);

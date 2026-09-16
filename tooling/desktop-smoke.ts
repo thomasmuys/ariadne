@@ -36,6 +36,7 @@ const completion = new DesktopEvidence(
     'recovery.png',
     'recovered.png',
     'crash-recovered.png',
+    'crash-recovered-keyboard.png',
   ],
   ['launch-1', 'launch-2', 'launch-3'],
 );
@@ -111,6 +112,9 @@ async function exercise(
 ): Promise<Record<string, unknown>> {
   await inspector.evaluate(
     `globalThis.__smokeLifecycle = []; globalThis.__smokeWindow.webContents.on('did-fail-load', (_event,errorCode,errorDescription,url,isMainFrame,processId,routingId) => globalThis.__smokeLifecycle.push({event:'did-fail-load',at:Date.now(),errorCode,errorDescription,url,isMainFrame,processId,routingId})); globalThis.__smokeWindow.webContents.on('render-process-gone', (_event,details) => globalThis.__smokeLifecycle.push({event:'render-process-gone',at:Date.now(),...details})); globalThis.__smokeWindow.webContents.on('did-finish-load', () => globalThis.__smokeLifecycle.push({event:'did-finish-load',at:Date.now(),pid:globalThis.__smokeWindow.webContents.getOSProcessId(),url:globalThis.__smokeWindow.webContents.getURL()})); undefined`,
+  );
+  await inspector.evaluate(
+    `for (const event of ['focus','blur','show','hide','minimize','restore']) globalThis.__smokeWindow.on(event, () => globalThis.__smokeLifecycle.push({event,at:Date.now(),visible:globalThis.__smokeWindow.isVisible(),focused:globalThis.__smokeWindow.isFocused(),minimized:globalThis.__smokeWindow.isMinimized()})); undefined`,
   );
   const bridge = await inspector.renderer(`(async () => ({
     info: await window.ariadne.getShellInfo(),
@@ -262,6 +266,9 @@ async function exercise(
 
   // Only the dialog choice is automated through the inspector. The production
   // renderer-gone handler, retry load, preload and React boot all execute normally.
+  evidenceDetails.beforeCrash = await inspector.evaluate(
+    `(async () => ({at:Date.now(),pid:globalThis.__smokeWindow.webContents.getOSProcessId(),visible:globalThis.__smokeWindow.isVisible(),focused:globalThis.__smokeWindow.isFocused(),minimized:globalThis.__smokeWindow.isMinimized(),renderer:await globalThis.__smokeWindow.webContents.executeJavaScript('({visibility:document.visibilityState,heading:document.querySelector("h1")?.textContent})')}))()`,
+  );
   await inspector.evaluate(
     `globalThis.__smokeDialogs = []; globalThis.__smokeCrashAt = Date.now(); globalThis.__smokeBeforeCrashPid = globalThis.__smokeWindow.webContents.getOSProcessId(); globalThis.__smokeElectron.dialog.showMessageBox = async (...args) => { globalThis.__smokeDialogs.push({at:Date.now(),options:args.at(-1)}); return {response:0,checkboxChecked:false}; }; globalThis.__smokeWindow.webContents.forcefullyCrashRenderer(); undefined`,
   );
@@ -299,6 +306,52 @@ async function exercise(
       pid: recoveredPid,
       deadline: recoveryDeadline,
     });
+    // Exercise the replacement's own input handling without focusing/showing it.
+    // A painted heading alone does not establish that recovery is usable.
+    for (let tab = 0; tab < 20; tab += 1) {
+      if (
+        (await inspector.renderer(
+          'document.activeElement?.getAttribute("href")',
+        )) === '#/items/sample-01'
+      )
+        break;
+      await inspector.evaluate(
+        `globalThis.__smokeWindow.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab'}); globalThis.__smokeWindow.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab'}); undefined`,
+      );
+      await delay(40);
+    }
+    assert.equal(
+      await inspector.renderer('document.activeElement?.getAttribute("href")'),
+      '#/items/sample-01',
+    );
+    await inspector.evaluate(
+      `globalThis.__smokeWindow.webContents.sendInputEvent({type:'keyDown',keyCode:'Return'}); globalThis.__smokeWindow.webContents.sendInputEvent({type:'char',keyCode:'Return'}); globalThis.__smokeWindow.webContents.sendInputEvent({type:'keyUp',keyCode:'Return'}); undefined`,
+    );
+    await eventually(
+      () => inspector.renderer(`document.querySelector('h1')?.textContent`),
+      'A place to begin',
+    );
+    assert.equal(
+      await inspector.renderer('location.hash'),
+      '#/items/sample-01',
+    );
+    assert.equal(
+      await inspector.renderer('document.activeElement?.tagName'),
+      'H1',
+    );
+    assert.equal(
+      await inspector.evaluate(
+        'globalThis.__smokeWindow.webContents.getOSProcessId()',
+      ),
+      recoveredPid,
+    );
+    await screenshot(
+      inspector,
+      'crash-recovered-keyboard.png',
+      'A place to begin',
+    );
+    evidenceDetails.recoveredKeyboard =
+      'Tab/Enter opens the welcome item on the replacement PID without window activation';
   } finally {
     evidenceDetails.rendererCrash = await inspector.evaluate(
       `({crashAt:globalThis.__smokeCrashAt,beforePid:globalThis.__smokeBeforeCrashPid,afterPid:globalThis.__smokeWindow.webContents.getOSProcessId(),isCrashed:globalThis.__smokeWindow.webContents.isCrashed(),isLoadingMainFrame:globalThis.__smokeWindow.webContents.isLoadingMainFrame(),url:globalThis.__smokeWindow.webContents.getURL(),dialogs:globalThis.__smokeDialogs,lifecycle:globalThis.__smokeLifecycle,retryChoice:'Inspector supplied Retry; native dialog interaction is not measured'})`,
@@ -313,6 +366,8 @@ async function exercise(
     navigation,
     downloads,
     rendererCrash: evidenceDetails.rendererCrash,
+    beforeCrash: evidenceDetails.beforeCrash,
+    recoveredKeyboard: evidenceDetails.recoveredKeyboard,
     keyboardRecovery:
       'Enter opens example; Tab focuses Retry; Enter restores sample',
   };
