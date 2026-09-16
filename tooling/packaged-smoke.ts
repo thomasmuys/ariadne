@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { inspect } from 'node:util';
 import { hashTree } from './native-package.ts';
 import { inspectInstalledWindow } from './windows-installed-window.ts';
+import { runBackgroundSmoke } from './background-acceptance.ts';
 
 if (process.platform !== 'win32' || process.arch !== 'x64')
   throw new Error('Packaged smoke requires Windows x64');
@@ -60,6 +61,8 @@ try {
     smoke: true,
   });
   assert.equal(result.gracefulWindowClose, true);
+  // The actual Forge executable must locate and run its packaged worker too.
+  await runBackgroundSmoke(executable, null, evidence);
   await writeFile(
     join(evidence, 'result.json'),
     JSON.stringify({ status: 'passed', result }, null, 2) + '\n',

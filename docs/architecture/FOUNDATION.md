@@ -8,6 +8,7 @@ The per-user storage root and separation of database, managed resources, cache, 
 
 The renderer's semantic theme tokens, responsive shell and Radix interaction ownership are described in [UI-FOUNDATION.md](UI-FOUNDATION.md).
 The bounded Tiptap/ProseMirror editor, session-only drafts and pending incoming-revision policy are described in [EDITOR.md](EDITOR.md).
+The main-owned bounded Node worker, cancellation, shutdown and failure semantics are described in [BACKGROUND-SERVICE.md](BACKGROUND-SERVICE.md).
 
 Use one local application with clear internal modules, rather than distributed services. Separate processes only where desktop security, isolation, or blocking work requires them. Do not create a generic plugin framework, an event-sourcing platform, or dozens of empty packages before a feature needs them.
 
