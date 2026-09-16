@@ -4,6 +4,8 @@ Status: implementation direction for the First release. B01 adds the runnable qu
 
 ## Structure
 
+The per-user storage root and separation of database, managed resources, cache, logs and local credentials are defined in [PERSONAL-DATA.md](PERSONAL-DATA.md). Application source and installation files remain independent of personal content.
+
 The renderer's semantic theme tokens, responsive shell and Radix interaction ownership are described in [UI-FOUNDATION.md](UI-FOUNDATION.md).
 The bounded Tiptap/ProseMirror editor, session-only drafts and pending incoming-revision policy are described in [EDITOR.md](EDITOR.md).
 
