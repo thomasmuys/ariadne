@@ -96,9 +96,9 @@ export async function inspectInstalledWindow(options: {
     // not restarted after inspector attachment observes the module appear.
     const deadline = performance.now() + 20_000;
     await desktop.initializeApplication(deadline);
-    await waitForInstalledWindow(desktop, deadline, (state) =>
-      record('startup-window', { deadline, ...state }),
-    );
+    await waitForInstalledWindow(desktop, deadline, (state) => {
+      record('startup-window', { deadline, ...state });
+    });
     await desktop.evaluate(`
       globalThis.__traceInstalledClose = (event) => console.log('ARIADNE_INSTALLED_LIFECYCLE '+JSON.stringify({event,time:Date.now(),monotonicMs:performance.now(),windows:globalThis.__smokeElectron.BrowserWindow.getAllWindows().map(window=>({id:window.id,visible:window.isVisible(),destroyed:window.isDestroyed()})),resources:process.getActiveResourcesInfo()}));
       for (const event of ['window-all-closed','before-quit','will-quit','quit']) globalThis.__smokeElectron.app.prependListener(event,()=>globalThis.__traceInstalledClose(event));

@@ -28,7 +28,7 @@ function fixture() {
   const timeouts: number[] = [];
   const desktop = {
     process: new ChildProcess(),
-    evaluate: vi.fn((expression: string, timeout = 20_000) => {
+    evaluate: vi.fn((expression: string, timeout: number = 20_000) => {
       timeouts.push(timeout);
       // Execute the real inspector expression, including native visibility and
       // selected-window binding. The simulated window has no show/focus method.
