@@ -6,6 +6,54 @@ import { DesktopInspector } from './desktop-inspector.ts';
 import { DesktopEvidence, finalizeDesktopPhase } from './desktop-evidence.ts';
 import { desktopSmokePage, runSmokeScenario } from './smoke-scenario.ts';
 
+/** Loading can finish before ready-to-show; observe the application's own show. */
+export async function waitForInstalledWindow(
+  desktop: Pick<DesktopInspector, 'evaluate' | 'process'>,
+  deadline: number,
+  observe: (state: Record<string, unknown>) => void,
+): Promise<void> {
+  assert.ok(Number.isFinite(deadline), 'Invalid installed startup deadline');
+  const remaining = (): number => {
+    assert.ok(
+      desktop.process.exitCode === null && desktop.process.signalCode === null,
+      'Installed process exited before its window became visible',
+    );
+    const duration = deadline - performance.now();
+    assert.ok(
+      duration > 0,
+      'Installed window did not become visible and finish loading within the startup deadline',
+    );
+    return Math.min(20_000, duration);
+  };
+  for (;;) {
+    const result = await desktop.evaluate(
+      `(() => {
+        globalThis.__smokeWindow ??= globalThis.__smokeElectron.BrowserWindow.getAllWindows()[0];
+        const window = globalThis.__smokeWindow;
+        if (!window) return {present:false};
+        if (window.isDestroyed()) return {present:true,id:window.id,destroyed:true};
+        return {present:true,id:window.id,destroyed:false,visible:window.isVisible(),loading:window.webContents.isLoading(),crashed:window.webContents.isCrashed()};
+      })()`,
+      remaining(),
+    );
+    assert.ok(result && typeof result === 'object');
+    const state = result as Record<string, unknown>;
+    observe(state);
+    // A successful response arriving after the shared deadline is still late.
+    remaining();
+    assert.equal(typeof state.present, 'boolean');
+    if (state.present) {
+      assert.equal(typeof state.id, 'number');
+      assert.equal(state.destroyed, false, 'Installed window was destroyed');
+      assert.equal(state.crashed, false, 'Installed renderer crashed');
+      assert.equal(typeof state.visible, 'boolean');
+      assert.equal(typeof state.loading, 'boolean');
+      if (state.visible && !state.loading) return;
+    }
+    await delay(Math.min(50, remaining()));
+  }
+}
+
 export async function inspectInstalledWindow(options: {
   readonly executable: string;
   readonly profile: string;
@@ -48,20 +96,8 @@ export async function inspectInstalledWindow(options: {
     // not restarted after inspector attachment observes the module appear.
     const deadline = performance.now() + 20_000;
     await desktop.initializeApplication(deadline);
-    for (;;) {
-      const remaining = deadline - performance.now();
-      assert.ok(remaining > 0, 'Installed window did not finish loading');
-      if (
-        await desktop.evaluate(
-          'globalThis.__smokeElectron.BrowserWindow.getAllWindows().some(window => !window.webContents.isLoading())',
-          Math.min(20_000, remaining),
-        )
-      )
-        break;
-      await delay(Math.min(50, Math.max(0, deadline - performance.now())));
-    }
-    await desktop.evaluate(
-      'globalThis.__smokeWindow = globalThis.__smokeElectron.BrowserWindow.getAllWindows()[0]; undefined',
+    await waitForInstalledWindow(desktop, deadline, (state) =>
+      record('startup-window', { deadline, ...state }),
     );
     await desktop.evaluate(`
       globalThis.__traceInstalledClose = (event) => console.log('ARIADNE_INSTALLED_LIFECYCLE '+JSON.stringify({event,time:Date.now(),monotonicMs:performance.now(),windows:globalThis.__smokeElectron.BrowserWindow.getAllWindows().map(window=>({id:window.id,visible:window.isVisible(),destroyed:window.isDestroyed()})),resources:process.getActiveResourcesInfo()}));
