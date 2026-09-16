@@ -1,3 +1,4 @@
+import { SqliteStore } from '../src/service/infrastructure/sqlite-store.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -53,6 +54,13 @@ export async function runBackgroundSmoke(
       assert.ok(Date.now() < deadline);
       await delay(50);
     }
+    observations.primaryStorage = await inspector.evaluate(
+      `globalThis.__service.submit({kind:'storage-status'}).result`,
+    );
+    assert.deepEqual(observations.primaryStorage, {
+      ok: true,
+      value: { schemaVersion: 1, foreignKeys: true },
+    });
     // The real worker owns the existing disposable SQLite feasibility operation.
     const native = await inspector.evaluate(
       `globalThis.__service.submit({kind:'native-probe',options:{phase:'create',directory:${JSON.stringify(resolve(evidence, 'native'))},migrationsDirectory:${JSON.stringify(resolve('fixtures/native-sqlite'))}}}).result`,
@@ -139,6 +147,13 @@ export async function runBackgroundSmoke(
     assert.ok(
       JSON.stringify(observations.workerLoss).includes('worker-failed'),
     );
+    observations.recoveredPrimaryStorage = await inspector.evaluate(
+      `globalThis.__service.submit({kind:'storage-status'}).result`,
+    );
+    assert.deepEqual(
+      observations.recoveredPrimaryStorage,
+      observations.primaryStorage,
+    );
     observations.recovered = await inspector.evaluate(
       `globalThis.__service.submit({kind:'checksum',text:'recovered',rounds:1}).result`,
     );
@@ -160,6 +175,21 @@ export async function runBackgroundSmoke(
     }
     assert.equal(inspector.process.exitCode, 0);
     observations.normalExit = 0;
+    // Inspect the exact production file after its owning process exits. This
+    // uses the primary-store adapter, not the disposable native-probe schema.
+    const primaryPath = resolve(evidence, 'profile/database/ariadne.sqlite');
+    const primaryBefore = await readFile(primaryPath);
+    const primary = new SqliteStore(primaryPath);
+    try {
+      observations.reopenedPrimaryStorage = primary.status();
+      assert.deepEqual(
+        primary.read((session) => session.all('SELECT * FROM ariadne_schema')),
+        [{ singleton: 1, version: 1 }],
+      );
+    } finally {
+      primary.close();
+    }
+    assert.deepEqual(await readFile(primaryPath), primaryBefore);
     observations.passed = true;
   } catch (error) {
     observations.failure = String(error);
