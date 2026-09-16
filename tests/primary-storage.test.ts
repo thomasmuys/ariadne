@@ -161,6 +161,7 @@ test('rejects connection failures, malformed files, unrelated schemas and incomp
 
 for (const kind of [
   'unrelated',
+  'similar-internal-name',
   'future',
   'wrong-owner',
   'missing-row',
@@ -168,11 +169,16 @@ for (const kind of [
   'extra-row',
 ])
   test('preserves rejected database bytes: ' + kind, ({ sqlite }) => {
-    if (kind !== 'unrelated') new SqliteStore(sqlite.databasePath).close();
+    if (kind !== 'unrelated' && kind !== 'similar-internal-name')
+      new SqliteStore(sqlite.databasePath).close();
     const raw = sqlite.open();
     if (kind === 'unrelated')
       raw.exec(
         "CREATE TABLE retained (body TEXT); INSERT INTO retained VALUES ('original');",
+      );
+    if (kind === 'similar-internal-name')
+      raw.exec(
+        "CREATE TABLE sqliteBackup (body TEXT); INSERT INTO sqliteBackup VALUES ('original');",
       );
     if (kind === 'future') raw.pragma('user_version = 2');
     if (kind === 'wrong-owner') raw.pragma('application_id = 5');

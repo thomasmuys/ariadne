@@ -35,7 +35,7 @@ export class SqliteStore {
         const owner = database.pragma('application_id', { simple: true });
         const objects = database
           .prepare(
-            "SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%'",
+            "SELECT name FROM sqlite_schema WHERE substr(lower(name), 1, 7) <> 'sqlite_'",
           )
           .all();
         if (version === 0 && owner === 0 && objects.length === 0) {
