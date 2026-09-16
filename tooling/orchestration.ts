@@ -15,7 +15,8 @@ export interface Agent {
   id: string;
   taskId: string;
   model: 'gpt-6-astra';
-  effort: 'high' | 'xhigh';
+  /** Recorded settings include historical agents, not just future dispatch defaults. */
+  effort: 'low' | 'medium' | 'high' | 'xhigh';
   role: 'work' | 'review' | 'control-review';
   baseSha?: string;
   headSha?: string;
@@ -309,7 +310,7 @@ export function registerAgent(
     );
     requireCondition(
       ['gpt-6-astra'].includes(agent.model) &&
-        ['high', 'xhigh'].includes(agent.effort) &&
+        ['low', 'medium', 'high', 'xhigh'].includes(agent.effort) &&
         agent.id.length > 0,
       'Unsupported agent configuration',
     );

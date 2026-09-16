@@ -16,20 +16,28 @@
   "models": {
     "orchestrator": {
       "model": "gpt-6-astra",
-      "reasoningEffort": "high"
+      "reasoningEffort": "medium"
     },
     "implementation": {
       "model": "gpt-6-astra",
-      "reasoningEffort": "high"
+      "reasoningEffort": "medium"
     },
     "review": {
       "model": "gpt-6-astra",
-      "reasoningEffort": "high"
+      "reasoningEffort": "medium"
     },
     "architecture": {
       "model": "gpt-6-astra",
-      "reasoningEffort": "xhigh"
+      "reasoningEffort": "medium"
     },
+    "repair": {
+      "model": "gpt-6-astra",
+      "reasoningEffort": "medium"
+    },
+    "futureDispatchEfforts": ["low", "medium"],
+    "lowForStraightforwardBoundedWork": true,
+    "higherEffortRequiresNewExplicitUserRequest": true,
+    "preserveExistingRunningTaskSettingsAndHistoricalRecords": true,
     "allowSilentFallback": false,
     "configurationIsRuntimeAttestation": false
   },
