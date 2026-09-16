@@ -15,7 +15,7 @@ npm run desktop
 
 `desktop:install` explicitly runs only the pinned Electron package's `install.js`. It downloads the platform binary and verifies the shipped checksums; the initial install still disables all dependency lifecycle scripts. Do not use a blanket rebuild or enable every package's scripts. The Electron distribution is a development dependency, not an installer. CI quality compilation needs its types but does not download or launch the binary.
 
-`build` checks every strict compiler environment, builds the renderer, then emits `dist/desktop/main.cjs` and a single sandbox-compatible `dist/preload/index.cjs`. `build:desktop` rebuilds only those two bundles; it does not substitute for the checked complete build. `desktop` launches the existing build. Keep all three `dist` subdirectories together when relocating. No development HTTP listener, remote fonts, backend, personal workspace, or Vite server is required. Browser-only `dev` and `preview` remain available and receive no desktop bridge.
+`build` checks every strict compiler environment, builds the renderer, then emits `dist/desktop/main.cjs`, a single sandbox-compatible `dist/preload/index.cjs`, and `dist/service/worker.cjs`. `build:desktop` rebuilds these three bundles; it does not substitute for the checked complete build. `desktop` launches the existing build. Keep all four `dist` subdirectories together when relocating. See [background service](BACKGROUND-SERVICE.md) for the worker lifecycle. No development HTTP listener, remote fonts, backend, personal workspace, or Vite server is required. Browser-only `dev` and `preview` remain available and receive no desktop bridge.
 
 On Windows, after the binary install and full build:
 

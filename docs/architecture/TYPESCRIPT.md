@@ -13,11 +13,11 @@ npm run boundaries
 npm run quality
 ```
 
-`package-lock.json` fixes the dependency graph. The accepted TypeScript **5.9.3** pin remains compatible with the existing typed lint tooling; no dependency upgrade is needed for this scope. Commands use local installed tools and do not fetch compiler versions dynamically. `typecheck` emits no JavaScript or declarations and requires no generated output from an earlier checkout. The renderer build now uses Vite; see [build commands and local assets](VITE.md). There is no desktop packaging command yet.
+`package-lock.json` fixes the dependency graph. The accepted TypeScript **5.9.3** pin remains compatible with the existing typed lint tooling; no dependency upgrade is needed for this scope. Commands use local installed tools and do not fetch compiler versions dynamically. `typecheck` emits no JavaScript or declarations and requires no generated output from an earlier checkout. The renderer build now uses Vite; see [build commands and local assets](VITE.md). For desktop packaging, see [the Windows installer guide](WINDOWS-INSTALLER.md).
 
 ## Source packages
 
-These are three internal logical packages in one npm package, not independently published artifacts or deployment units. Each has a public `index.ts` and an editor-discoverable `tsconfig.json`. The service and contracts entrypoints remain empty until an assigned feature introduces actual contracts and behavior; Vite now loads the renderer entrypoint; synthetic examples live only in verification fixtures.
+These are three internal logical packages in one npm package, not independently published artifacts or deployment units. Each has a public `index.ts` and an editor-discoverable `tsconfig.json`. Service now exports native feasibility and background operations; contracts exports the bounded desktop metadata bridge. These are not final product persistence contracts. Vite loads the renderer entrypoint.
 
 | Source root     | Compiler environment                                         | Allowed source dependencies                     | Responsibility                                                                                                |
 | --------------- | ------------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
