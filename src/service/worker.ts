@@ -1,9 +1,18 @@
 import { createHash } from 'node:crypto';
-import { parentPort } from 'node:worker_threads';
+import { parentPort, workerData } from 'node:worker_threads';
 import { jobFailure } from './background-contract.ts';
 import type { BackgroundJob, JobResult } from './background-contract.ts';
 import { runNativeProbe } from './infrastructure/native-probe.ts';
+import { SqliteStore } from './infrastructure/sqlite-store.ts';
 
+const configuration: unknown = workerData;
+const store =
+  typeof configuration === 'object' &&
+  configuration !== null &&
+  'databasePath' in configuration &&
+  typeof configuration.databasePath === 'string'
+    ? new SqliteStore(configuration.databasePath)
+    : undefined;
 const port = parentPort;
 if (!port) throw new Error('The service must run in its owned worker');
 port.on(
@@ -19,6 +28,7 @@ port.on(
         },
   ) => {
     if (message.kind === 'shutdown') {
+      store?.close();
       port.close();
       return;
     }
@@ -26,7 +36,10 @@ port.on(
     let result: JobResult;
     try {
       if (Atomics.load(flag, 0)) result = jobFailure('cancelled');
-      else if (message.job.kind === 'native-probe') {
+      else if (message.job.kind === 'storage-status') {
+        if (!store) throw new Error('The primary store is not configured');
+        result = { ok: true, value: store.status() };
+      } else if (message.job.kind === 'native-probe') {
         // Native transactions finish and close their connection before cancellation
         // can take effect. Never report a completed write as cancelled.
         result = { ok: true, value: runNativeProbe(message.job.options) };
