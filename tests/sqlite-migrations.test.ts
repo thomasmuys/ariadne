@@ -65,17 +65,46 @@ test('upgrades the immutable released fixture once, retaining a consistent prior
   store = new SqliteStore(sqlite.databasePath);
   store.close();
   expect(backups(sqlite.root)).toEqual(paths);
+});
 
-  // Recover into a fresh directory; never replace the original or intervening work.
+test('recovers a prior-format snapshot into a separate profile without replacing intervening original data', ({
+  sqlite,
+}) => {
+  // The producer case above verifies that an actual generated backup has this
+  // exact released format and content. Independently exercise its recovery
+  // consumer, with one snapshot upgrade rather than a second producer cycle.
+  const raw = sqlite.open();
+  raw.exec(prior);
+  raw.close();
+  const snapshot = join(sqlite.root, 'selected-prior-snapshot.sqlite');
+  copyFileSync(sqlite.databasePath, snapshot);
+  const priorState = inspect(snapshot);
+  const snapshotBytes = readFileSync(snapshot);
+  const original = sqlite.open();
+  original.exec(
+    "INSERT INTO retained_content VALUES ('later-work', 'must remain in original')",
+  );
+  original.close();
+  const originalBytes = readFileSync(sqlite.databasePath);
+  const originalState = inspect(sqlite.databasePath);
+
   const recoveredDirectory = join(sqlite.root, 'recovered');
   mkdirSync(recoveredDirectory);
   const recovered = join(recoveredDirectory, 'ariadne.sqlite');
-  copyFileSync(firstBackup(sqlite.root), recovered);
+  copyFileSync(snapshot, recovered);
   const restored = new SqliteStore(recovered);
   restored.close();
-  expect(inspect(recovered)).toEqual(inspect(sqlite.databasePath));
+  expect(inspect(recovered)).toEqual({
+    ...priorState,
+    version: 2,
+    metadata: [{ singleton: 1, version: 2 }],
+  });
+  expect(inspect(firstBackup(recoveredDirectory))).toEqual(priorState);
+  expect(readFileSync(snapshot)).toEqual(snapshotBytes);
+  expect(readFileSync(sqlite.databasePath)).toEqual(originalBytes);
+  expect(inspect(sqlite.databasePath)).toEqual(originalState);
+  expect(originalState.rows).toHaveLength(2);
 });
-
 test('failed upgrade rolls back schema and both version markers, preserves backup, and retries the same file after repair', ({
   sqlite,
 }) => {
