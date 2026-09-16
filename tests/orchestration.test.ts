@@ -16,6 +16,7 @@ import {
   requiredChecks,
   resolveInterruption,
   setCandidate,
+  type Agent,
   type Candidate,
   type Check,
   type Observation,
@@ -139,6 +140,60 @@ function merged(): Protocol {
     mergeSha,
   });
 }
+
+it.each(['low', 'medium'] as const)(
+  'registers %s contributors and independent reviewers for the exact candidate',
+  (effort) => {
+    const worker: Agent = {
+      id: 'new-worker',
+      taskId: 'issue-task99',
+      model: 'gpt-6-astra',
+      effort,
+      role: 'work',
+    };
+    const contributed = registerAgent(active(), 99, 'claim99', worker);
+    const state = registerAgent(
+      setCandidate(contributed, 99, 'claim99', candidate),
+      99,
+      'claim99',
+      { ...worker, id: 'new-reviewer', role: 'review' },
+    );
+    expect(state.claims[0]?.agents).toEqual([
+      worker,
+      {
+        ...worker,
+        id: 'new-reviewer',
+        role: 'review',
+        baseSha,
+        headSha,
+        reviewRound: state.claims[0]?.reviewRound,
+      },
+    ]);
+    expect(() =>
+      registerAgent(state, 99, 'claim99', { ...worker, role: 'review' }),
+    ).toThrow('independent');
+  },
+);
+
+it.each([
+  { model: 'other-model', effort: 'medium' },
+  { model: 'gpt-6-astra', effort: 'max' },
+  { model: 'gpt-6-astra', effort: '' },
+  { model: 'gpt-6-astra', effort: null },
+])('rejects invalid registration settings %j without mutation', (settings) => {
+  const state = active();
+  const before = structuredClone(state);
+  const untrusted = {
+    id: 'invalid-worker',
+    taskId: 'issue-task99',
+    role: 'work',
+    ...settings,
+  };
+  expect(() => registerAgent(state, 99, 'claim99', untrusted as Agent)).toThrow(
+    'Unsupported agent configuration',
+  );
+  expect(state).toEqual(before);
+});
 
 it('admits a protected candidate with one complete independent review and coordinator decision', () => {
   expect(ready().claims[0]?.reviews).toHaveLength(1);

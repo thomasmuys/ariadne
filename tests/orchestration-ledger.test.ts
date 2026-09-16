@@ -14,7 +14,12 @@ import {
   readLedger,
   saveProtocol,
 } from '../tooling/orchestration-ledger.ts';
-import { claimIssue, newProtocol } from '../tooling/orchestration.ts';
+import {
+  claimIssue,
+  newProtocol,
+  reconcileTask,
+  registerAgent,
+} from '../tooling/orchestration.ts';
 
 const temporaryDirectories: string[] = [];
 afterEach(() => {
@@ -89,6 +94,73 @@ it('rejects duplicate heartbeat updates and preserves the winning receipt', () =
   ).toThrow('changed');
   expect(readFileSync(file, 'utf8')).toBe(winning);
 });
+
+it.each(['low', 'medium', 'high', 'xhigh'] as const)(
+  'round-trips %s agent settings through the external ledger without rewriting history',
+  (effort) => {
+    const file = fixture();
+    const before = readLedger(file);
+    const state = registerAgent(
+      reconcileTask(
+        importPendingClaims(before.document),
+        99,
+        'existing99',
+        'client-existing',
+        ['task99'],
+      ),
+      99,
+      'existing99',
+      {
+        id: 'worker99',
+        taskId: 'task99',
+        model: 'gpt-6-astra',
+        effort,
+        role: 'work',
+      },
+    );
+    saveProtocol(file, before.digest, state, 'Record observed agent settings');
+    const after = readLedger(file);
+    expect(parseProtocol(after.document['orchestration'])).toEqual(state);
+    for (const [key, value] of Object.entries(before.document))
+      expect(after.document[key]).toEqual(value);
+  },
+);
+
+it.each([
+  { model: 'other-model', effort: 'low' },
+  { model: 'gpt-6-astra', effort: 'max' },
+  { model: 'gpt-6-astra', effort: '' },
+  { model: 'gpt-6-astra', effort: null },
+])(
+  'rejects invalid persisted settings %j without changing the ledger',
+  (settings) => {
+    const file = fixture();
+    const before = readLedger(file);
+    const state = importPendingClaims(before.document);
+    const claim = state.claims[0];
+    if (!claim) throw new Error('Missing claim');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...before.document,
+        orchestration: {
+          ...state,
+          claims: [
+            {
+              ...claim,
+              agents: [
+                { id: 'worker99', taskId: 'task99', role: 'work', ...settings },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const corrupted = readFileSync(file, 'utf8');
+    expect(() => readLedger(file)).toThrow('Malformed');
+    expect(readFileSync(file, 'utf8')).toBe(corrupted);
+  },
+);
 
 it('does not steal a crashed coordinator lock or discard an uncertain external action', () => {
   const file = fixture();
