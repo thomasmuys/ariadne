@@ -20,7 +20,10 @@ UI, agents or other untrusted callers.
 Each connection enables and verifies foreign keys before any operation. A
 synchronous `transaction` callback owns the complete commit/rollback boundary.
 Thrown errors and commit-time constraint failures roll back the whole unit.
-Nested transactions and asynchronous callback results are rejected. Session
+If SQLite automatically rolls back (including a ROLLBACK conflict policy), the
+session rejects further operations and the callback cannot report success, even
+if it catches the original error. Nested transactions and asynchronous callback
+results are rejected. Session
 access expires on callback return, including failure; closing a connection during
 an active transaction is rejected. `close` is idempotent, and access after close
 fails. Read sessions allow read-only SELECT/WITH statements; writes accept a

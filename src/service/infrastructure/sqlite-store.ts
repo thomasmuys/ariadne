@@ -96,6 +96,7 @@ export class SqliteStore {
       return this.database.transaction(() => {
         const value = operation(scope.access);
         assertSynchronous(value);
+        this.assertTransaction();
         return value;
       })();
     } finally {
@@ -115,6 +116,11 @@ export class SqliteStore {
       throw new Error('The database connection is closed');
   }
 
+  private assertTransaction(): void {
+    if (!this.database.inTransaction)
+      throw new Error('The database transaction has ended');
+  }
+
   private session(writable: boolean): {
     access: SqliteWriteSession;
     release(): void;
@@ -123,6 +129,8 @@ export class SqliteStore {
     const prepare = (sql: string, write: boolean) => {
       this.assertOpen();
       if (!active) throw new Error('The database session has expired');
+      // SQLite can roll back automatically even when the callback catches its error.
+      if (writable) this.assertTransaction();
       // No transaction control, PRAGMA, ATTACH, extension loading or arbitrary
       // multi-statement exec capability is handed to a repository.
       if (

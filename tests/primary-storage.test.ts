@@ -85,6 +85,71 @@ test('commits related writes, rolls back partial writes and deferred commit fail
   }
 });
 
+for (const policy of ['statement', 'schema']) {
+  for (const outcome of ['return', 'throw']) {
+    test(`rejects continuation after ${policy} rollback conflict and callback ${outcome}`, ({
+      sqlite,
+    }) => {
+      let store = new SqliteStore(sqlite.databasePath);
+      try {
+        store.transaction((session) => {
+          session.run(
+            `CREATE TABLE records (id INTEGER PRIMARY KEY${policy === 'schema' ? ' ON CONFLICT ROLLBACK' : ''}, body TEXT)`,
+          );
+          session.run('INSERT INTO records VALUES (0, ?)', ['retained']);
+        });
+        expect(() =>
+          store.transaction((session) => {
+            session.run('INSERT INTO records VALUES (1, ?)', ['rolled back']);
+            expect(() =>
+              session.run(
+                `INSERT ${policy === 'statement' ? 'OR ROLLBACK ' : ''}INTO records VALUES (1, ?)`,
+                ['duplicate'],
+              ),
+            ).toThrow(/UNIQUE/);
+            expect(() =>
+              session.run('INSERT INTO records VALUES (2, ?)', [
+                'must not autocommit',
+              ]),
+            ).toThrow('transaction has ended');
+            expect(() => session.get('SELECT * FROM records')).toThrow(
+              'transaction has ended',
+            );
+            expect(() => session.all('SELECT * FROM records')).toThrow(
+              'transaction has ended',
+            );
+            if (outcome === 'throw') throw new Error('later domain failure');
+            return 'must not report success';
+          }),
+        ).toThrow(
+          outcome === 'throw'
+            ? 'later domain failure'
+            : 'transaction has ended',
+        );
+        store.close();
+        store = new SqliteStore(sqlite.databasePath);
+        expect(
+          store.read((session) => session.all('SELECT * FROM records')),
+        ).toEqual([{ id: 0, body: 'retained' }]);
+        store.transaction((session) =>
+          session.run('INSERT INTO records VALUES (3, ?)', ['recovered']),
+        );
+        store.close();
+        store = new SqliteStore(sqlite.databasePath);
+        expect(
+          store.read((session) =>
+            session.all('SELECT * FROM records ORDER BY id'),
+          ),
+        ).toEqual([
+          { id: 0, body: 'retained' },
+          { id: 3, body: 'recovered' },
+        ]);
+      } finally {
+        store.close();
+      }
+    });
+  }
+}
 test('scopes access, rejects asynchronous and nested transactions, and keeps read access read-only', ({
   sqlite,
 }) => {
