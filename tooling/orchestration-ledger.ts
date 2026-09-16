@@ -66,7 +66,7 @@ const agentShape = shape(
     id: text,
     taskId: text,
     model: choice('gpt-6-astra'),
-    effort: choice('high', 'xhigh'),
+    effort: choice('low', 'medium', 'high', 'xhigh'),
     role: choice('work', 'review', 'control-review'),
   },
   { baseSha: commit, headSha: commit, reviewRound: integer },
