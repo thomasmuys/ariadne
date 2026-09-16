@@ -8,6 +8,8 @@ sanitized recovery message; it never substitutes an empty database or resets
 content. The editor remains session-only until its owning persistence features
 arrive.
 
+The current supported formats, upgrade transaction, pre-upgrade backup and recovery steps are documented in [schema upgrades](SCHEMA-UPGRADES.md). The version-1 decision below records the original released baseline; current format is version 2.
+
 ## Transaction and lifetime contract
 
 `src/service/infrastructure/sqlite-store.ts` is an infrastructure boundary for
@@ -64,12 +66,12 @@ format and one production file, with no user-content or Life Atlas migration.
 Feature schemas, current records, history and review state must use this same
 transactional store as their operations arrive. Future ORM adoption can replace
 repository implementations without changing the file; it requires independent
-strict-type verification. #17 owns ordered upgrades, supported prior-format
-fixtures, pre-upgrade backup and recovery. It must update both version markers
+strict-type verification. #17 implements ordered upgrades, supported prior-format
+fixtures, pre-upgrade backup and recovery. It updates both version markers
 atomically. #18 owns WAL, supported filesystem policy, bounded busy retries,
 write-queue guarantees and interrupted-write/checkpoint evidence. Until then,
 SQLite's default rollback journal is retained and lock conflicts fail immediately
-(`timeout: 0`); no automatic retry is made. This issue does not claim #17/#18
+(`timeout: 0`); no automatic retry is made. The original #16 evidence does not claim #17/#18
 acceptance or establish power-loss durability evidence.
 
 ## Verification
