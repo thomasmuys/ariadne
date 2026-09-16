@@ -1,0 +1,91 @@
+# Safe schema upgrades (catalogue A01 / #17)
+
+## ADR: reserve, back up, then migrate
+
+**Context.** Released format 1 stores the ARIA application identifier and the
+single `ariadne_schema` row. Existing files must survive a failed application
+upgrade. Feature schemas and durable user content arrive in later issues.
+
+**Decision.** The primary store supports versions 1 through 2. Empty files with
+zero identifiers and no application objects are initialized through version 1
+and then the ordered migrations. Format 2 adds `ariadne_migrations`, recording
+the version and immutable migration name. Each released step is append-only;
+future changes add the next integer version and a retained prior-format fixture.
+The metadata row, SQLite `user_version`, migration history and schema changes
+commit in one transaction. The application identifier remains `0x41524941`.
+
+Before an existing supported database changes, the connection takes a
+`BEGIN IMMEDIATE` write reservation and revalidates its format. A separate
+read-only connection executes `VACUUM INTO` into a newly allocated
+`database/pre-upgrade-v<version>-<unique>/ariadne.sqlite`. This is a consistent
+SQLite snapshot, including committed WAL content. The reservation prevents any
+other writer committing between the snapshot and the upgrade. The backup is
+reopened read-only, its prior version and integrity are verified, and its file
+is flushed before the first migration write. Backup creation or verification
+failure prevents the upgrade. Failed or incomplete backup directories remain
+available for diagnosis; only a successfully verified snapshot is a recovery
+candidate. Startup never overwrites an older backup.
+
+SQLite documents the snapshot semantics in [VACUUM INTO](https://www.sqlite.org/lang_vacuum.html)
+and the write reservation in [transactions](https://www.sqlite.org/lang_transaction.html).
+The backup is logically consistent, not byte-identical: VACUUM can compact pages
+and change implicit rowids. Durable application identities must use explicit
+primary keys, as required by the architecture. This backup is the database only;
+managed resource originals remain in place. Portable backups with a resource
+manifest belong to #73.
+
+**Alternatives.** Copying the main file alone can omit committed WAL pages.
+Backing up before reserving the writer permits a gap with unprotected committed
+writes. The driver's asynchronous backup API would require changing the current
+synchronous store lifecycle; SQLite's synchronous snapshot operation preserves
+that boundary. A reset or automatic restore could discard valid data and is
+never a recovery strategy.
+
+**Consequences.** Upgrades temporarily reserve the sole writer and require room
+for a complete snapshot. Lock conflicts fail immediately under the existing
+policy; #18 owns bounded retries and WAL policy. Backups are retained without
+automatic pruning. File flush and transactional rollback do not claim a full
+power-loss/filesystem durability qualification. Neither Life Atlas nor editor
+session content is migrated by this issue.
+
+## Failure and recovery
+
+An invalid owner, unsupported old/future version, inconsistent metadata or
+migration history fails startup before migration. A future database must be
+opened with a compatible application version; never lower its version markers.
+A migration error rolls back every step and both version markers. Ariadne does
+not open a replacement empty file or show the editor as if storage succeeded.
+The startup message explains that existing data was not reset and that completed
+pre-upgrade backups are retained beside the database.
+
+1. Close Ariadne and other processes using the profile. Preserve the entire
+   profile and any database journal/WAL companions before any manual repair.
+2. Restore filesystem access if that was the cause. For an upgrade defect, use
+   a reviewed corrected application and retry the same original file. A failed
+   transactional upgrade leaves its prior format available for this retry.
+3. If recovery from a verified snapshot is necessary, copy that snapshot into
+   a **new recovery profile's** database directory. Keep the original profile
+   untouched, including intervening changes and resource originals. Check the
+   snapshot's SQLite integrity and supported version before opening the recovery
+   profile with a compatible application. Never replace the original in place
+   while Ariadne is running or silently select an older backup.
+4. Compare the recovered content before making that profile the working copy.
+   Keep the original until the user has verified recovery. Rich recovery UI,
+   automated restore and portable resource manifests remain separate work.
+
+## Evidence contract
+
+`fixtures/primary-sqlite/version-1.sql` is a frozen SQL fixture of the released
+format plus synthetic retained content. It is materialized as a real SQLite file
+independently of today's migration code. Do not regenerate it from the current
+store. `tests/sqlite-migrations.test.ts` covers upgrade/reopen, the verified old
+snapshot, recovery into a separate directory, mid-upgrade failure and same-file
+retry, backup I/O failure, future version byte preservation, invalid migration
+history, write contention and WAL snapshot consistency under a competing writer.
+The original transaction/lifecycle regression suite remains required.
+
+The existing background and Forge packaged smoke now seeds that prior-format
+fixture before launching the actual production worker. It verifies version 2
+readiness, worker recovery, normal exit, preserved content and a single intact
+version-1 backup after reopen. Fresh-file bootstrap remains covered by the
+primary-store tests and the ordinary packaged-window launch.

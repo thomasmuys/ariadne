@@ -1,8 +1,11 @@
 import Database from 'better-sqlite3';
 import { isAbsolute } from 'node:path';
 
-const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 1;
+import {
+  prepareSqliteSchema,
+  sqliteSchemaVersion,
+} from './sqlite-migrations.ts';
+export { sqliteSchemaVersion } from './sqlite-migrations.ts';
 export type SqliteValue = string | number | bigint | Buffer | null;
 export interface SqliteReadSession {
   get(sql: string, parameters?: readonly SqliteValue[]): unknown;
@@ -30,37 +33,7 @@ export class SqliteStore {
       database.pragma('foreign_keys = ON');
       if (database.pragma('foreign_keys', { simple: true }) !== 1)
         throw new Error('SQLite foreign-key enforcement is unavailable');
-      database.transaction(() => {
-        const version = database.pragma('user_version', { simple: true });
-        const owner = database.pragma('application_id', { simple: true });
-        const objects = database
-          .prepare(
-            "SELECT name FROM sqlite_schema WHERE substr(lower(name), 1, 7) <> 'sqlite_'",
-          )
-          .all();
-        if (version === 0 && owner === 0 && objects.length === 0) {
-          database.exec(`
-            CREATE TABLE ariadne_schema (
-              singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-              version INTEGER NOT NULL CHECK (version >= 1)
-            ) STRICT;
-            INSERT INTO ariadne_schema VALUES (1, ${String(sqliteSchemaVersion)});
-            PRAGMA application_id = ${String(applicationId)};
-            PRAGMA user_version = ${String(sqliteSchemaVersion)};
-          `);
-        } else if (owner !== applicationId || version !== sqliteSchemaVersion) {
-          throw new Error('The database format is not supported');
-        }
-        const metadata: unknown = database
-          .prepare('SELECT singleton, version FROM ariadne_schema')
-          .all();
-        if (
-          !Array.isArray(metadata) ||
-          metadata.length !== 1 ||
-          !isMetadata(metadata[0])
-        )
-          throw new Error('The database schema metadata is invalid');
-      })();
+      prepareSqliteSchema(database, path);
     } catch (error) {
       database.close();
       throw error;
@@ -159,17 +132,6 @@ export class SqliteStore {
       },
     };
   }
-}
-
-function isMetadata(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'singleton' in value &&
-    value.singleton === 1 &&
-    'version' in value &&
-    value.version === sqliteSchemaVersion
-  );
 }
 
 function assertSynchronous(value: unknown): void {

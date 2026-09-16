@@ -75,7 +75,7 @@ try {
           await app.whenReady();
           dialog.showErrorBox(
             'Ariadne could not open its data',
-            'The database is unavailable, damaged, or uses an unsupported format. Close Ariadne and restore access or use a compatible application version. The database has not been reset.',
+            'The database is unavailable, damaged, or could not be upgraded. Close Ariadne and restore access or use a compatible application version. Existing data has not been reset. Any completed pre-upgrade backup is retained beside the database in a pre-upgrade folder.',
           );
           app.quit();
         }
