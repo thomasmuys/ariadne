@@ -1,0 +1,151 @@
+import Database from 'better-sqlite3';
+import { closeSync, fsyncSync, mkdtempSync, openSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+const applicationId = 0x41524941;
+export const sqliteSchemaVersion = 2;
+export const oldestSupportedSqliteSchemaVersion = 1;
+
+// Append migrations; never edit a released step. These statements are trusted
+// application infrastructure, not a SQL capability exposed to callers.
+const migrations = [
+  {
+    version: 2,
+    name: 'record-schema-migrations',
+    statements: [
+      `CREATE TABLE ariadne_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL
+      ) STRICT`,
+    ],
+  },
+] as const;
+
+function versionOf(database: Database.Database): number {
+  const version = database.pragma('user_version', { simple: true });
+  const owner = database.pragma('application_id', { simple: true });
+  const objects = database
+    .prepare(
+      "SELECT name FROM sqlite_schema WHERE substr(lower(name), 1, 7) <> 'sqlite_'",
+    )
+    .all();
+  if (version === 0 && owner === 0 && objects.length === 0) return 0;
+  if (
+    owner !== applicationId ||
+    typeof version !== 'number' ||
+    !Number.isInteger(version) ||
+    version < oldestSupportedSqliteSchemaVersion ||
+    version > sqliteSchemaVersion
+  )
+    throw new Error(
+      'The database format is not supported; use a compatible application version',
+    );
+  const rows = database
+    .prepare('SELECT singleton, version FROM ariadne_schema')
+    .all();
+  const row: unknown = rows[0];
+  if (
+    rows.length !== 1 ||
+    typeof row !== 'object' ||
+    row === null ||
+    !('singleton' in row) ||
+    row.singleton !== 1 ||
+    !('version' in row) ||
+    row.version !== version
+  )
+    throw new Error('The database schema metadata is invalid');
+  if (version >= 2) {
+    const history = database
+      .prepare('SELECT version, name FROM ariadne_migrations ORDER BY version')
+      .all();
+    const expected = migrations
+      .filter((migration) => migration.version <= version)
+      .map(({ version, name }) => ({ version, name }));
+    if (JSON.stringify(history) !== JSON.stringify(expected))
+      throw new Error('The database migration history is invalid');
+  }
+  return version;
+}
+
+/** Holds a write reservation on the source while a second connection creates
+ * a consistent SQLite snapshot. No writer can commit between backup and upgrade. */
+function backup(databasePath: string, version: number): void {
+  const directory = mkdtempSync(
+    join(dirname(databasePath), `pre-upgrade-v${String(version)}-`),
+  );
+  const target = join(directory, 'ariadne.sqlite');
+  const reader = new Database(databasePath, {
+    readonly: true,
+    fileMustExist: true,
+    timeout: 0,
+  });
+  try {
+    reader.prepare('VACUUM INTO ?').run(target);
+  } finally {
+    reader.close();
+  }
+  const snapshot = new Database(target, {
+    readonly: true,
+    fileMustExist: true,
+  });
+  try {
+    if (
+      versionOf(snapshot) !== version ||
+      snapshot.pragma('integrity_check', { simple: true }) !== 'ok'
+    )
+      throw new Error('Pre-upgrade backup verification failed');
+  } finally {
+    snapshot.close();
+  }
+  // Do not begin schema writes until the verified snapshot has reached storage.
+  const file = openSync(target, 'r+');
+  try {
+    fsyncSync(file);
+  } finally {
+    closeSync(file);
+  }
+}
+
+export function prepareSqliteSchema(
+  database: Database.Database,
+  databasePath: string,
+): void {
+  // Reject unsupported/invalid existing files before taking a write reservation.
+  versionOf(database);
+  database
+    .transaction(() => {
+      let version = versionOf(database);
+      if (version === sqliteSchemaVersion) return;
+      if (version > 0) backup(databasePath, version);
+      else {
+        database.exec(`
+        CREATE TABLE ariadne_schema (
+          singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+          version INTEGER NOT NULL CHECK (version >= 1)
+        ) STRICT;
+        INSERT INTO ariadne_schema VALUES (1, 1);
+        PRAGMA application_id = ${String(applicationId)};
+        PRAGMA user_version = 1;
+      `);
+        version = 1;
+      }
+      for (const migration of migrations) {
+        if (migration.version <= version) continue;
+        if (migration.version !== version + 1)
+          throw new Error('Database migration sequence has a gap');
+        for (const statement of migration.statements)
+          database.prepare(statement).run();
+        database
+          .prepare('INSERT INTO ariadne_migrations VALUES (?, ?)')
+          .run(migration.version, migration.name);
+        database
+          .prepare('UPDATE ariadne_schema SET version = ? WHERE singleton = 1')
+          .run(migration.version);
+        database.pragma(`user_version = ${String(migration.version)}`);
+        version = migration.version;
+      }
+      if (versionOf(database) !== sqliteSchemaVersion)
+        throw new Error('Database upgrade is incomplete');
+    })
+    .immediate();
+}

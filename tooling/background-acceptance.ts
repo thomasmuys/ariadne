@@ -1,7 +1,8 @@
+import Database from 'better-sqlite3';
 import { SqliteStore } from '../src/service/infrastructure/sqlite-store.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DesktopInspector } from './desktop-inspector.ts';
@@ -15,6 +16,24 @@ export async function runBackgroundSmoke(
   const observations: Record<string, unknown> = { evidence };
   let desktop: DesktopInspector | undefined;
   try {
+    // Rehearse the released format with the real production worker, including
+    // the Forge executable. This profile is newly owned external evidence.
+    const databaseDirectory = resolve(evidence, 'profile/database');
+    await mkdir(databaseDirectory, { recursive: true });
+    const priorPath = resolve(databaseDirectory, 'ariadne.sqlite');
+    await writeFile(priorPath, '', { flag: 'wx' });
+    const prior = new Database(priorPath);
+    try {
+      prior.exec(
+        await readFile(
+          resolve('fixtures/primary-sqlite/version-1.sql'),
+          'utf8',
+        ),
+      );
+    } finally {
+      prior.close();
+    }
+    observations.priorPrimarySchemaVersion = 1;
     const inspector = await DesktopInspector.launch(
       executable,
       entry,
@@ -59,7 +78,7 @@ export async function runBackgroundSmoke(
     );
     assert.deepEqual(observations.primaryStorage, {
       ok: true,
-      value: { schemaVersion: 1, foreignKeys: true },
+      value: { schemaVersion: 2, foreignKeys: true },
     });
     // The real worker owns the existing disposable SQLite feasibility operation.
     const native = await inspector.evaluate(
@@ -184,12 +203,54 @@ export async function runBackgroundSmoke(
       observations.reopenedPrimaryStorage = primary.status();
       assert.deepEqual(
         primary.read((session) => session.all('SELECT * FROM ariadne_schema')),
-        [{ singleton: 1, version: 1 }],
+        [{ singleton: 1, version: 2 }],
       );
     } finally {
       primary.close();
     }
     assert.deepEqual(await readFile(primaryPath), primaryBefore);
+    const backupDirectories = (await readdir(databaseDirectory)).filter(
+      (name) => name.startsWith('pre-upgrade-v1-'),
+    );
+    assert.equal(backupDirectories.length, 1);
+    const backupDirectory = backupDirectories[0];
+    assert.ok(backupDirectory);
+    const backupPath = resolve(
+      databaseDirectory,
+      backupDirectory,
+      'ariadne.sqlite',
+    );
+    const backup = new Database(backupPath, {
+      readonly: true,
+      fileMustExist: true,
+    });
+    try {
+      assert.equal(backup.pragma('user_version', { simple: true }), 1);
+      assert.equal(backup.pragma('integrity_check', { simple: true }), 'ok');
+      assert.deepEqual(backup.prepare('SELECT * FROM retained_content').all(), [
+        { id: 'stable-one', body: 'retained prior-format content' },
+      ]);
+      observations.preUpgradeBackup = {
+        schemaVersion: 1,
+        retainedContent: true,
+        integrity: 'ok',
+      };
+    } finally {
+      backup.close();
+    }
+    const upgraded = new Database(primaryPath, {
+      readonly: true,
+      fileMustExist: true,
+    });
+    try {
+      assert.deepEqual(
+        upgraded.prepare('SELECT * FROM retained_content').all(),
+        [{ id: 'stable-one', body: 'retained prior-format content' }],
+      );
+      observations.upgradePreservedContent = true;
+    } finally {
+      upgraded.close();
+    }
     observations.passed = true;
   } catch (error) {
     observations.failure = String(error);
