@@ -8,12 +8,12 @@ remain sandboxed and expose only bootstrap metadata. The worker is bundled at
 `dist/service/worker.cjs`, including in Forge distributions. No worker code or
 database dependency is added to the renderer.
 
-The internal application boundary currently hosts a bounded checksum workload
-and the existing disposable SQLite feasibility operation. It does not create a
-production database, import content, or change personal-data paths. Product
-operations will extend this typed boundary through their owning service modules;
-no arbitrary code, SQL, filesystem path, or job submission API is exposed to the
-renderer. The native-probe paths are supplied only by trusted desktop composition
+The internal application boundary hosts primary-store readiness, a bounded
+checksum workload and the existing disposable SQLite feasibility operation.
+Primary storage opens before the desktop window; see [SQLite storage](SQLITE-STORAGE.md).
+Product operations extend this typed boundary through their owning service
+modules. No arbitrary code, SQL, filesystem path, or job submission API is
+exposed to the renderer. Paths are supplied only by trusted desktop composition
 or test tooling, never content. The original native feasibility CLI is retained.
 
 ## Lifecycle and failure semantics
@@ -23,8 +23,9 @@ invalid CPU payloads, cancellation, operation failure, worker loss, and shutdown
 have stable error codes and sanitized messages. CPU input is capped at one MiB of
 UTF-16 code units and ten million rounds. Cancelling a waiting job removes it;
 running CPU work observes an atomic shared flag without needing its blocked event
-loop. Synchronous SQLite work completes its existing transaction and closes its
-connection before returning. Cancellation cannot promise to undo a committed
+loop. Synchronous SQLite work completes its transaction before returning. The
+primary connection remains worker-owned until shutdown; disposable probes close
+their separate connections per operation. Cancellation cannot undo a committed
 operation and does not relabel a completed database operation as cancelled.
 
 An uncaught worker error or exit settles all outstanding requests as uncertain
@@ -45,9 +46,9 @@ off both renderer and main event loops. It shares the main OS process: a native
 process crash can still end the application. A utility process would add stronger
 native-fault isolation and IPC complexity; adopt it behind this service boundary
 if real native-fault requirements justify that cost. No personal-data migration
-is required to change this execution host. This decision does not establish
-production SQLite schema, WAL/write policy, durable retries, or transaction rules
-for future features (#16–18 and their successors).
+is required to change this execution host. The primary connection and transaction
+contract are defined in #16; WAL/write policy and durable retry requirements
+remain downstream (#18 and its successors).
 
 ## Verification
 

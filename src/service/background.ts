@@ -27,7 +27,10 @@ export class BackgroundService {
   private shutdownPromise: Promise<void> | undefined;
   private stopped: (() => void) | undefined;
   private retiring: Promise<void> = Promise.resolve();
-  constructor(private readonly entry: string | URL) {}
+  constructor(
+    private readonly entry: string | URL,
+    private readonly databasePath?: string,
+  ) {}
 
   submit(job: BackgroundJob): JobHandle {
     const rejected = (code: JobErrorCode): JobHandle => ({
@@ -73,7 +76,9 @@ export class BackgroundService {
     if (this.closing || this.active || !this.waiting.length) return;
     if (!this.worker) {
       try {
-        const worker = new Worker(this.entry);
+        const worker = new Worker(this.entry, {
+          workerData: { databasePath: this.databasePath },
+        });
         this.worker = worker;
         worker.on('message', (message: { id: number; result: JobResult }) => {
           if (this.worker !== worker || message.id !== this.active?.id) return;

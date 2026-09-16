@@ -1,5 +1,5 @@
 import { app, dialog } from 'electron';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { registerApplicationScheme, startDesktop } from './index.ts';
 import { configurePersonalData } from './personal-data.ts';
 import { BackgroundService } from '../service/index.ts';
@@ -11,9 +11,7 @@ import {
 
 // Owned by the main process, never exposed through preload. The worker opens
 // service resources; the renderer has no Node or database capability.
-export const backgroundService = new BackgroundService(
-  resolve(__dirname, '../service/worker.cjs'),
-);
+export let backgroundService: BackgroundService;
 
 try {
   const squirrel = squirrelAction(process.platform, process.argv);
@@ -31,12 +29,16 @@ try {
     app.exit(0);
   } else {
     try {
-      configurePersonalData(app, [
+      const paths = configurePersonalData(app, [
         resolve(__dirname, '../..'),
         app.isPackaged
           ? resolve(dirname(process.execPath), '..')
           : dirname(process.execPath),
       ]);
+      backgroundService = new BackgroundService(
+        resolve(__dirname, '../service/worker.cjs'),
+        join(paths.database, 'ariadne.sqlite'),
+      );
     } catch {
       dialog.showErrorBox(
         'Ariadne could not start',
@@ -64,7 +66,20 @@ try {
     app.on('window-all-closed', () => {
       app.quit();
     });
-    void startDesktop(resolve(__dirname, '..'));
+    void backgroundService
+      .submit({ kind: 'storage-status' })
+      .result.then(async (result) => {
+        if (result.ok) {
+          await startDesktop(resolve(__dirname, '..'));
+        } else {
+          await app.whenReady();
+          dialog.showErrorBox(
+            'Ariadne could not open its data',
+            'The database is unavailable, damaged, or uses an unsupported format. Close Ariadne and restore access or use a compatible application version. The database has not been reset.',
+          );
+          app.quit();
+        }
+      });
   }
 } catch (error) {
   console.error(error);

@@ -1,3 +1,4 @@
+import type { StoreStatus } from './infrastructure/sqlite-store.ts';
 import type {
   NativeProbeEvidence,
   NativeProbeOptions,
@@ -10,8 +11,9 @@ export type BackgroundJob =
       readonly text: string;
       readonly rounds: number;
     }
-  | { readonly kind: 'native-probe'; readonly options: NativeProbeOptions };
-export type JobValue = string | NativeProbeEvidence;
+  | { readonly kind: 'native-probe'; readonly options: NativeProbeOptions }
+  | { readonly kind: 'storage-status' };
+export type JobValue = string | NativeProbeEvidence | StoreStatus;
 export type JobErrorCode =
   | 'invalid-job'
   | 'queue-full'
