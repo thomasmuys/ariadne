@@ -30,7 +30,16 @@ it('retains the original runtime mismatch, failure capture, trace and log even w
         ? png.toString('base64')
         : expression.includes('getVersion')
           ? { version: '9.9.9' }
-          : true,
+          : expression.includes('getAllWindows()[0]')
+            ? {
+                present: true,
+                id: 1,
+                destroyed: false,
+                visible: true,
+                loading: false,
+                crashed: false,
+              }
+            : true,
     ),
   );
   const close = vi
