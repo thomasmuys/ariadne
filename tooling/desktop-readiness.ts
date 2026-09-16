@@ -56,7 +56,10 @@ export async function waitForRecoveredFrames(
     const duration = deadline - Date.now();
     assert.ok(
       duration > 0,
-      'Recovered renderer did not present two visible frames within the recovery deadline',
+      'Recovered renderer did not present two visible frames within the recovery deadline' +
+        (samples.at(-1)?.renderer.visibility === 'hidden'
+          ? '. The document remained hidden; check whether the test window is occluded. Native visibility or focus does not prove painting.'
+          : ''),
     );
     return Math.min(duration, 20_000);
   };
