@@ -31,7 +31,7 @@ npm run test:packaged -- "C:\absolute\checkout\out\AriadneDesktopDevelopment-win
 
 The printed evidence directory retains `candidate.json` (Git identity/status and complete distribution hashes), `result.json`, process log, timestamped lifecycle trace, screenshots and synthetic profile on success or failure. A failed assertion attempts a screenshot and records capture failure when the renderer is unavailable; diagnostic failure never changes the original result to a pass. Cleanup closes only the owned application. A successful run requires observed normal window close and exit code zero. These artifacts are local diagnostics, not authenticated merge authorization. Keep them outside Git and retain failure directories for inspection.
 
-This narrower smoke does not replace the accepted real install/replacement/native-data proof (`test:installer`) or renderer security/crash checks (`test:desktop`). #111 owns post-crash painted-frame readiness; #113 owns the separate protected test-timeout work. #13 owns adding runnable browser/package checks to mandatory CI. Existing required quality gates remain unchanged.
+This narrower smoke does not replace the accepted real install/replacement/native-data proof (`test:installer`) or renderer security/crash checks (`test:desktop`). #111 owns post-crash painted-frame readiness; #113 owns the separate protected test-timeout work. #13 runs browser smoke on both hosted quality runners and Forge package smoke on Windows as mandatory steps. See [CI checks and diagnostics](CI.md); existing required job names and aggregate semantics remain unchanged.
 
 ## Electron automation choice and manual fallback
 

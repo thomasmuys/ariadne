@@ -16,7 +16,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # Includes browser installation and the Windows Forge maker. Individual
+    # smoke/package steps are bounded below; existing test deadlines remain.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -33,6 +35,64 @@ jobs:
       - run: npm run test:coverage
       - run: npm run verify:gates
       - run: npm run check:plan
+      - name: Install locked Chromium and host prerequisites
+        timeout-minutes: 5
+        run: npm run browser:install -- --with-deps
+      - name: Smoke test production browser build
+        id: browser-smoke
+        timeout-minutes: 3
+        run: npm run test:browser
+      - name: Install locked Electron binary
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        run: npm run desktop:install
+      - name: Make Windows Forge distribution
+        id: windows-package
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        shell: pwsh
+        env:
+          ARIADNE_INSTALLER_OUTPUT: ${{ runner.temp }}/ariadne-forge
+        run: |
+          npm run package:windows 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/windows-package.log"
+          exit $LASTEXITCODE
+      - name: Smoke test packaged Windows application
+        id: packaged-smoke
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $smokeTemp = Join-Path $env:RUNNER_TEMP 'ariadne-package-smoke'
+          New-Item -ItemType Directory -Path $smokeTemp | Out-Null
+          $env:TEMP = $smokeTemp
+          $env:TMP = $smokeTemp
+          $executable = Join-Path $env:RUNNER_TEMP 'ariadne-forge/AriadneDesktopDevelopment-win32-x64/AriadneDesktopDevelopment.exe'
+          npm run test:packaged -- $executable 0.0.0 2>&1 | Tee-Object -FilePath "$smokeTemp/command.log"
+          exit $LASTEXITCODE
+      - name: Retain browser smoke diagnostics
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && steps.browser-smoke.outcome != 'skipped'
+        with:
+          name: browser-smoke-${{ matrix.os }}
+          path: .quality-tmp/browser-smoke/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain Windows package and smoke diagnostics
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && runner.os == 'Windows' && steps.windows-package.outcome != 'skipped'
+        with:
+          name: windows-package-smoke
+          # Keep bounded diagnostic files, not installers, dependency trees,
+          # browser caches or the temporary synthetic desktop profile.
+          path: |
+            ${{ runner.temp }}/windows-package.log
+            ${{ runner.temp }}/ariadne-forge/installer-tools/Squirrel-Releasify.log
+            ${{ runner.temp }}/ariadne-package-smoke/command.log
+            ${{ runner.temp }}/ariadne-package-smoke/AriadnePackagedSmoke-*/*.json
+            ${{ runner.temp }}/ariadne-package-smoke/AriadnePackagedSmoke-*/*.log
+            ${{ runner.temp }}/ariadne-package-smoke/AriadnePackagedSmoke-*/*.png
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
