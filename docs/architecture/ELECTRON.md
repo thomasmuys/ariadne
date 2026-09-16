@@ -51,6 +51,16 @@ The only public bridge is `window.ariadne.getShellInfo()`, returning `{ apiVersi
 
 ## Primary references
 
+Issue #8 adds the session-only editor's unsaved-close protection. When its
+`beforeunload` guard blocks unloading for a draft, composition or recoverable copy,
+the owning window handles Electron's `will-prevent-unload` with a synchronous
+native confirmation. **Keep editing** is both the default and cancel choice;
+only explicit **Discard session** overrides that pending unload. The renderer
+does not gain a quit/force-close IPC capability. This covers normal close and
+reload; it does not promise recovery after process termination or a crash.
+See the [Electron event contract](https://www.electronjs.org/docs/latest/api/web-contents#event-will-prevent-unload)
+and [editor decision](EDITOR.md).
+
 Issue #9 adds a separate [native SQLite feasibility command](NATIVE-SQLITE.md), `npm run test:native`, which packages this shell as an unpacked Windows distribution and invokes fixed local probe phases. The renderer and preload bridge remain unchanged. The main entry recognizes only the explicit local probe arguments; ordinary startup opens the shell. Its disposable migration evidence does not adopt a final domain schema or certify Forge/ASAR/installer behavior.
 
 Verified 15 September 2026: [44.3.0 release and bundled engines](https://releases.electronjs.org/release/v44.3.0), [supported release policy](https://www.electronjs.org/docs/latest/tutorial/electron-timelines), [security checklist](https://www.electronjs.org/docs/latest/tutorial/security), [sandbox behavior](https://www.electronjs.org/docs/latest/tutorial/sandbox), [sandbox preload/ESM limitations](https://www.electronjs.org/docs/latest/tutorial/esm), [protocol/session registration](https://www.electronjs.org/docs/latest/api/protocol), [permissions and sessions](https://www.electronjs.org/docs/latest/api/session), [web preferences](https://www.electronjs.org/docs/latest/api/structures/web-preferences), and [webContents navigation](https://www.electronjs.org/docs/latest/api/web-contents). In particular, navigation tests must originate in the renderer: main-process `loadURL` does not exercise renderer navigation events.

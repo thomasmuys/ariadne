@@ -42,7 +42,7 @@ The proof stores a disposable SQLite database and a synthetic immutable resource
 
 `candidate.json` records Git head/tree/status, lock hash, host runtime, install identity and native input hash. Each maker/Setup/native process has bounded execution and a retained process report; each window launch has a log and screenshot. Artifact manifests hash every generated distribution file. `result.json` records a pass only after every assertion succeeds; failure preserves all earlier observations. A loopback inspector is supplied by the harness solely to control its owned installed process; the application has no testing IPC bridge or normal inspector listener.
 
-Runtime results and retained failures are recorded in [installer evidence](../quality/WINDOWS-INSTALLER-EVIDENCE.md). The existing portable quality/coverage gates remain unchanged; this Windows installation command is not yet a required CI job and cannot authorize merging.
+Runtime results and retained failures are recorded in [installer evidence](../quality/WINDOWS-INSTALLER-EVIDENCE.md). #13 adds mandatory Forge make and smoke of its unpacked application to the existing Windows quality job; see [CI checks and diagnostics](../quality/CI.md). The separate full installation/replacement proof is not repeated in PR CI. Neither runtime evidence nor successful CI authorizes merging without the coordinator's exact-candidate checks.
 
 ## Sources
 

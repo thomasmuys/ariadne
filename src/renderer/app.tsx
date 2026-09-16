@@ -15,6 +15,7 @@ import {
 import { Shell } from './shell.tsx';
 import { recoveryId, welcomeId } from './sample-workspace.ts';
 import type { ItemReader, ItemView } from './sample-workspace.ts';
+import { EditorProof, editorProofId } from './editor/proof.tsx';
 
 type ReadState =
   | { readonly kind: 'loading' }
@@ -91,6 +92,7 @@ export function App({ reader }: { readonly reader: ItemReader }) {
     currentNavigation,
   );
   const route = parseRoute(hash);
+  const editorActive = route.kind === 'item' && route.itemId === editorProofId;
 
   return (
     <>
@@ -116,10 +118,22 @@ export function App({ reader }: { readonly reader: ItemReader }) {
               </p>
               <section aria-labelledby="sample-heading">
                 <h2 id="sample-heading">Explore a sample</h2>
-                <p>
-                  These read-only examples do not use or save personal content.
-                </p>
+                <p>These examples do not use or save personal content.</p>
                 <ul>
+                  <li>
+                    <a
+                      href={itemHref(editorProofId)}
+                      onClick={() => {
+                        rememberItemOrigin(itemHref(editorProofId));
+                      }}
+                    >
+                      Try the editor sample
+                    </a>
+                    <p>
+                      Write, paste, and explore tables with disposable sample
+                      text.
+                    </p>
+                  </li>
                   <li>
                     <a
                       href={itemHref(welcomeId)}
@@ -147,7 +161,7 @@ export function App({ reader }: { readonly reader: ItemReader }) {
                 </ul>
               </section>
             </>
-          ) : route.kind === 'item' ? (
+          ) : editorActive ? null : route.kind === 'item' ? (
             <ItemPage
               key={route.itemId}
               itemId={route.itemId}
@@ -157,6 +171,7 @@ export function App({ reader }: { readonly reader: ItemReader }) {
             <Unavailable />
           )}
         </ErrorBoundary>
+        <EditorProof active={editorActive} />
       </main>
     </>
   );
