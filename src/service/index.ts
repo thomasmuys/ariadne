@@ -1,5 +1,7 @@
 // Internal desktop feasibility operation. Product operations arrive with their features.
 export { runNativeProbe } from './infrastructure/native-probe.ts';
+export { BackgroundService } from './background.ts';
+export type { BackgroundJob, JobHandle, JobResult } from './background.ts';
 export type {
   NativeProbeEvidence,
   NativeProbeOptions,

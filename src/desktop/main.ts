@@ -2,11 +2,18 @@ import { app, dialog } from 'electron';
 import { basename, dirname, resolve } from 'node:path';
 import { registerApplicationScheme, startDesktop } from './index.ts';
 import { configurePersonalData } from './personal-data.ts';
+import { BackgroundService } from '../service/index.ts';
 import { handleSquirrelEvent, squirrelAction } from './squirrel-events.ts';
 import {
   executeNativeProbeCommand,
   parseNativeProbeCommand,
 } from './native-probe.ts';
+
+// Owned by the main process, never exposed through preload. The worker opens
+// service resources; the renderer has no Node or database capability.
+export const backgroundService = new BackgroundService(
+  resolve(__dirname, '../service/worker.cjs'),
+);
 
 try {
   const squirrel = squirrelAction(process.platform, process.argv);
@@ -43,6 +50,17 @@ try {
       );
     }
     registerApplicationScheme();
+    let serviceStopped = false;
+    app.on('will-quit', (event) => {
+      // This event follows window unload (including its unsaved confirmation).
+      // before-quit is too early: the editor can still cancel it.
+      if (serviceStopped) return;
+      event.preventDefault();
+      void backgroundService.shutdown().then(() => {
+        serviceStopped = true;
+        app.quit();
+      });
+    });
     app.on('window-all-closed', () => {
       app.quit();
     });

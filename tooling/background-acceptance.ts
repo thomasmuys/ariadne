@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { DesktopInspector } from './desktop-inspector.ts';
+
+export async function runBackgroundSmoke(
+  executable: string,
+  entry: string | null,
+  evidence: string,
+): Promise<void> {
+  const logs: string[] = [];
+  const observations: Record<string, unknown> = { evidence };
+  let desktop: DesktopInspector | undefined;
+  try {
+    const inspector = await DesktopInspector.launch(
+      executable,
+      entry,
+      resolve(evidence, 'profile'),
+      logs,
+    );
+    desktop = inspector;
+    await inspector.initializeApplication(performance.now() + 20_000);
+    const deadline = Date.now() + 20_000;
+    while (
+      (await inspector.evaluate(
+        `globalThis.__smokeElectron.BrowserWindow.getAllWindows().length`,
+      )) !== 1
+    ) {
+      assert.ok(Date.now() < deadline);
+      await delay(50);
+    }
+    await inspector.evaluate(
+      `globalThis.__smokeWindow = globalThis.__smokeElectron.BrowserWindow.getAllWindows()[0]; globalThis.__service = process.mainModule.require(${entry ? JSON.stringify(entry) : "globalThis.__smokeElectron.app.getAppPath() + '/dist/desktop/main.cjs'"}).backgroundService; undefined`,
+    );
+    while (
+      (await inspector.renderer(
+        `Boolean(document.querySelector('a[href="#/items/editor-proof"]'))`,
+      )) !== true
+    ) {
+      assert.ok(Date.now() < deadline);
+      await delay(50);
+    }
+    await inspector.renderer(
+      `document.querySelector('a[href="#/items/editor-proof"]').click(); undefined`,
+    );
+    while (
+      (await inspector.renderer(
+        `Boolean(document.querySelector('[contenteditable="true"]'))`,
+      )) !== true
+    ) {
+      assert.ok(Date.now() < deadline);
+      await delay(50);
+    }
+    // The real worker owns the existing disposable SQLite feasibility operation.
+    const native = await inspector.evaluate(
+      `globalThis.__service.submit({kind:'native-probe',options:{phase:'create',directory:${JSON.stringify(resolve(evidence, 'native'))},migrationsDirectory:${JSON.stringify(resolve('fixtures/native-sqlite'))}}}).result`,
+    );
+    observations.native = native;
+    assert.ok(
+      native &&
+        typeof native === 'object' &&
+        'ok' in native &&
+        native.ok === true,
+    );
+    await inspector.evaluate(
+      `globalThis.__busy = globalThis.__service.submit({kind:'checksum',text:'synthetic background workload',rounds:10000000}); globalThis.__done = false; globalThis.__busy.result.then(value => {globalThis.__done = true; globalThis.__result = value;}); undefined`,
+    );
+    await inspector.evaluate(`globalThis.__smokeWindow.focus(); undefined`);
+    await inspector.renderer(
+      `new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`,
+    );
+    await inspector.renderer(
+      `document.querySelector('[contenteditable="true"]').focus(); undefined`,
+    );
+    assert.equal(
+      await inspector.renderer(
+        `document.activeElement?.getAttribute('contenteditable')`,
+      ),
+      'true',
+    );
+    observations.beforeTyping = await inspector.renderer(
+      `({active:document.activeElement?.outerHTML,selection:String(window.getSelection()),text:document.querySelector('[contenteditable="true"]').textContent})`,
+    );
+    const latencies: number[] = [];
+    for (const keyCode of ['W', 'o', 'r', 'k', 'e', 'r']) {
+      assert.equal(await inspector.evaluate('globalThis.__done'), false);
+      const start = performance.now();
+      await inspector.evaluate(
+        `globalThis.__smokeWindow.focus(); for (const type of ['keyDown','char','keyUp']) globalThis.__smokeWindow.webContents.sendInputEvent({type,keyCode:${JSON.stringify(keyCode)}}); undefined`,
+      );
+      while (
+        (await inspector.renderer(
+          `document.querySelector('[contenteditable="true"]').textContent.includes(${JSON.stringify('Worker'.slice(0, latencies.length + 1))})`,
+        )) !== true
+      ) {
+        observations.lastTypingState = await inspector.renderer(
+          `({active:document.activeElement?.outerHTML,text:document.querySelector('[contenteditable="true"]').textContent})`,
+        );
+        assert.ok(
+          performance.now() - start < 1_000,
+          'Typed character was not rendered within one second',
+        );
+        await delay(10);
+      }
+      latencies.push(performance.now() - start);
+    }
+    observations.typingRoundTripMs = latencies;
+    assert.ok(
+      Math.max(...latencies) < 1_000,
+      'Typing must remain responsive while the actual worker is busy',
+    );
+    await inspector.evaluate('globalThis.__busy.cancel(); undefined');
+    observations.cancelled = await inspector.evaluate(
+      'globalThis.__busy.result',
+    );
+    assert.deepEqual(observations.cancelled, {
+      ok: false,
+      error: { code: 'cancelled', message: 'The operation was cancelled.' },
+    });
+    // Inspector supplies the native dialog choice; the production unload guard runs.
+    await inspector.evaluate(
+      `globalThis.__dialogs=[]; globalThis.__smokeElectron.dialog.showMessageBoxSync = (_window, options) => { globalThis.__dialogs.push(options); return 0; }; globalThis.__smokeWindow.close(); undefined`,
+    );
+    await delay(200);
+    assert.equal(
+      await inspector.evaluate('globalThis.__smokeWindow.isDestroyed()'),
+      false,
+    );
+    assert.equal(await inspector.evaluate('globalThis.__dialogs.length'), 1);
+    observations.unsavedGuard = 'Keep editing retained the editor and service';
+    await inspector.evaluate(
+      `globalThis.__lost = globalThis.__service.submit({kind:'checksum',text:'crash test',rounds:10000000}); globalThis.__service.worker.terminate(); undefined`,
+    );
+    observations.workerLoss = await inspector.evaluate(
+      'globalThis.__lost.result',
+    );
+    assert.ok(
+      JSON.stringify(observations.workerLoss).includes('worker-failed'),
+    );
+    observations.recovered = await inspector.evaluate(
+      `globalThis.__service.submit({kind:'checksum',text:'recovered',rounds:1}).result`,
+    );
+    assert.ok(JSON.stringify(observations.recovered).includes('"ok":true'));
+    assert.equal(
+      await inspector.renderer(
+        `document.querySelector('[contenteditable="true"]').textContent.includes('Worker')`,
+      ),
+      true,
+    );
+    await inspector.evaluate(
+      `globalThis.__smokeElectron.dialog.showMessageBoxSync = () => 1; globalThis.__smokeWindow.close(); undefined`,
+    );
+    inspector.disconnect();
+    const exitDeadline = Date.now() + 10_000;
+    while (inspector.process.exitCode === null) {
+      assert.ok(Date.now() < exitDeadline);
+      await delay(50);
+    }
+    assert.equal(inspector.process.exitCode, 0);
+    observations.normalExit = 0;
+    observations.passed = true;
+  } catch (error) {
+    observations.failure = String(error);
+    throw error;
+  } finally {
+    await desktop?.close();
+    const artifacts: Record<string, string> = {};
+    for (const path of [
+      'dist/desktop/main.cjs',
+      'dist/service/worker.cjs',
+      'dist/preload/index.cjs',
+    ])
+      artifacts[path] = createHash('sha256')
+        .update(await readFile(path))
+        .digest('hex');
+    await writeFile(
+      resolve(evidence, 'results.json'),
+      JSON.stringify({ ...observations, artifacts }, null, 2),
+    );
+    await writeFile(resolve(evidence, 'desktop.log'), logs.join(''));
+    console.log(`Background service evidence: ${evidence}`);
+  }
+}
