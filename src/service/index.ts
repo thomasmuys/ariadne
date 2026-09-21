@@ -7,3 +7,5 @@ export type {
   NativeProbeOptions,
   NativeProbePhase,
 } from './infrastructure/native-probe.ts';
+export { createAppearanceOperations } from './appearance.ts';
+export type { AppearancePersistence } from './appearance.ts';

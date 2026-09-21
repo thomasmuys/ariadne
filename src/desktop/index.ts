@@ -1,3 +1,5 @@
+import { AppearanceStore } from './appearance-store.ts';
+import { createAppearanceOperations } from '../service/index.ts';
 import {
   app,
   BrowserWindow,
@@ -7,7 +9,11 @@ import {
   session,
 } from 'electron';
 import { join } from 'node:path';
-import { shellInfoChannel } from '../contracts/index.ts';
+import {
+  shellInfoChannel,
+  appearanceReadChannel,
+  appearanceWriteChannel,
+} from '../contracts/index.ts';
 import type { ShellInfo } from '../contracts/index.ts';
 import { readApplicationAssets, respondWithAsset } from './assets.ts';
 import { assetKey, entryUrl, validateShellRequest } from './security.ts';
@@ -120,7 +126,21 @@ export async function createDesktopWindow(
     validateShellRequest(event, contents, args);
     return { apiVersion: 1, platform: 'desktop' };
   });
+  const appearance = createAppearanceOperations(
+    new AppearanceStore(app.getPath('userData')),
+  );
+  ipcMain.handle(appearanceReadChannel, (event, ...args: unknown[]) => {
+    validateShellRequest(event, contents, args);
+    return appearance.read();
+  });
+  ipcMain.handle(appearanceWriteChannel, (event, ...args: unknown[]) => {
+    validateShellRequest(event, contents, []);
+    if (args.length !== 1) throw new Error('Invalid appearance request');
+    appearance.write(args[0]);
+  });
   window.on('closed', () => {
+    ipcMain.removeHandler(appearanceReadChannel);
+    ipcMain.removeHandler(appearanceWriteChannel);
     ipcMain.removeHandler(shellInfoChannel);
     isolatedSession.protocol.unhandle('ariadne');
   });
