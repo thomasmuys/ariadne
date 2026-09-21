@@ -325,3 +325,50 @@ article details summary {
   cursor: pointer;
   padding-block: var(--space-2);
 }
+
+.appearance-dialog fieldset {
+  border: 0;
+  margin: var(--space-4) 0;
+  padding: 0;
+  min-width: 0;
+}
+.appearance-dialog legend {
+  font-weight: var(--weight-medium);
+}
+.appearance-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--density-control-min);
+  padding: var(--density-control-block) var(--space-2);
+  cursor: pointer;
+}
+.appearance-choice input {
+  accent-color: var(--color-accent);
+  width: 1.1em;
+  height: 1.1em;
+  flex-shrink: 0;
+}
+
+@media (max-height: 28rem) {
+  .appearance-dialog {
+    max-height: calc(100dvh - var(--space-4));
+    padding: var(--space-2);
+  }
+  .appearance-dialog h2 {
+    font-size: var(--text-interface);
+    margin-bottom: var(--space-1);
+  }
+  .appearance-dialog .dialog-actions {
+    margin-top: var(--space-1);
+    padding: var(--space-1);
+  }
+}
+@media (max-height: 20rem) {
+  .appearance-dialog {
+    padding: var(--space-1);
+  }
+  .appearance-dialog .dialog-actions {
+    padding: 0;
+  }
+}

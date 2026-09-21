@@ -1,5 +1,5 @@
 /* Provisional warm theme. Keep semantic tokens on :root so portals inherit
-   the same presentation as the shell. Density controls arrive with #40. */
+   the same presentation as the shell and Appearance controls. */
 :root {
   --color-canvas: #f7f7f2;
   --color-surface: #ffffff;
@@ -36,7 +36,7 @@
   --focus-width: 3px;
   --focus-offset: 4px;
 
-  /* Comfortable default: future density changes use these aliases and retain
+  /* Comfortable default: density changes use these aliases and retain
      text scaling and a usable target size rather than shrinking typography. */
   --density-control-min: 2.5rem;
   --density-control-block: var(--space-2);
@@ -50,4 +50,18 @@
   --layer-menu: 10;
   --layer-modal: 20;
   --layer-skip: 30;
+}
+
+:root[data-density='compact'] {
+  --density-control-min: 2rem;
+  --density-control-block: var(--space-1);
+  --density-control-inline: var(--space-3);
+  --density-row-gap: var(--space-2);
+  --density-panel-inset: var(--space-4);
+}
+:root[data-text-size='large'] {
+  font-size: 125%;
+}
+:root[data-text-size='extra-large'] {
+  font-size: 150%;
 }

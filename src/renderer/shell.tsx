@@ -1,3 +1,4 @@
+import { AppearanceControls } from './appearance-controls.tsx';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useRef, useState } from 'react';
@@ -202,6 +203,7 @@ export function Shell({
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>
+        <AppearanceControls />
         <HelpMenu />
       </header>
       <aside className="sidebar">
