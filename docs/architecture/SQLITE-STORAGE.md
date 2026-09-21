@@ -68,11 +68,7 @@ transactional store as their operations arrive. Future ORM adoption can replace
 repository implementations without changing the file; it requires independent
 strict-type verification. #17 implements ordered upgrades, supported prior-format
 fixtures, pre-upgrade backup and recovery. It updates both version markers
-atomically. #18 owns WAL, supported filesystem policy, bounded busy retries,
-write-queue guarantees and interrupted-write/checkpoint evidence. Until then,
-SQLite's default rollback journal is retained and lock conflicts fail immediately
-(`timeout: 0`); no automatic retry is made. The original #16 evidence does not claim #17/#18
-acceptance or establish power-loss durability evidence.
+atomically. #18 adds [WAL and serialized writes](SQLITE-WAL.md), including supported local storage, bounded busy handling, queue admission, checkpoint results, and interrupted-process recovery evidence. No power-loss durability qualification is claimed.
 
 ## Verification
 
