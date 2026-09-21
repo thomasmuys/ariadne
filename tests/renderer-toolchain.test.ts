@@ -90,9 +90,15 @@ it('builds the real renderer reproducibly and relocates every HTML asset', () =>
   runBuild(output);
   expect(readdirSync(output)).not.toContain('obsolete.js');
   expect(readdirSync(join(output, 'assets')).sort()).toEqual(filenames);
-  expect(
-    filenames.map((name) => readFileSync(join(output, 'assets', name))),
-  ).toEqual(first);
+  // Native byte equality avoids traversing large bundles as generic objects.
+  for (const [index, name] of filenames.entries()) {
+    const previous = first[index];
+    if (!previous) throw new Error('Missing first build asset');
+    expect(
+      readFileSync(join(output, 'assets', name)).equals(previous),
+      name,
+    ).toBe(true);
+  }
   for (const path of references)
     expect(readFileSync(path).length).toBeGreaterThan(0);
 }, 20000);
