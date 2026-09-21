@@ -42,8 +42,7 @@ that boundary. A reset or automatic restore could discard valid data and is
 never a recovery strategy.
 
 **Consequences.** Upgrades temporarily reserve the sole writer and require room
-for a complete snapshot. Lock conflicts fail immediately under the existing
-policy; #18 owns bounded retries and WAL policy. Backups are retained without
+for a complete snapshot. Lock conflicts use the bounded busy policy in [WAL and serialized writes](SQLITE-WAL.md); migration callbacks are never replayed. Backups are retained without
 automatic pruning. File flush and transactional rollback do not claim a full
 power-loss/filesystem durability qualification. Neither Life Atlas nor editor
 session content is migrated by this issue.

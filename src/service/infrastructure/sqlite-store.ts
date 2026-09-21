@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
-import { isAbsolute } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { dirname, isAbsolute } from 'node:path';
 
 import {
   prepareSqliteSchema,
@@ -14,6 +15,17 @@ export interface SqliteReadSession {
 export interface SqliteWriteSession extends SqliteReadSession {
   run(sql: string, parameters?: readonly SqliteValue[]): Database.RunResult;
 }
+export const sqliteBusyTimeoutMs = 250;
+export const sqliteWriteQueueLimit = 8;
+export interface CheckpointResult {
+  readonly busy: number;
+  readonly log: number;
+  readonly checkpointed: number;
+}
+interface PendingWrite {
+  run(): void;
+  reject(error: Error): void;
+}
 export interface StoreStatus {
   readonly schemaVersion: number;
   readonly foreignKeys: true;
@@ -24,16 +36,31 @@ export interface StoreStatus {
 export class SqliteStore {
   private readonly database: Database.Database;
   private transactionActive = false;
+  private readonly waiting: PendingWrite[] = [];
 
   constructor(path: string) {
     if (!isAbsolute(path)) throw new Error('Database path must be absolute');
-    const database = new Database(path, { timeout: 0 });
+    // Resolve parent junctions before opening. UNC/network profiles cannot provide
+    // WAL's same-host shared-memory guarantee. Mapped/cloud drives are unsupported.
+    if (/^[\\/]{2}/.test(path) || /^[\\/]{2}/.test(realpathSync(dirname(path))))
+      throw new Error('The database requires supported local storage');
+    const database = new Database(path, { timeout: sqliteBusyTimeoutMs });
     this.database = database;
     try {
       database.pragma('foreign_keys = ON');
       if (database.pragma('foreign_keys', { simple: true }) !== 1)
         throw new Error('SQLite foreign-key enforcement is unavailable');
+      // Validation and the protected pre-upgrade snapshot precede journal changes.
       prepareSqliteSchema(database, path);
+      if (database.pragma('journal_mode = WAL', { simple: true }) !== 'wal')
+        throw new Error('SQLite WAL is unavailable on this storage');
+      database.pragma('synchronous = FULL');
+      database.pragma('wal_autocheckpoint = 1000');
+      if (
+        database.pragma('synchronous', { simple: true }) !== 2 ||
+        database.pragma('wal_autocheckpoint', { simple: true }) !== 1000
+      )
+        throw new Error('SQLite durability configuration is unavailable');
     } catch (error) {
       database.close();
       throw error;
@@ -63,25 +90,108 @@ export class SqliteStore {
     this.assertOpen();
     if (this.transactionActive)
       throw new Error('Nested transactions are not supported');
+    if (this.waiting.length > 0)
+      throw new Error('Writes must not bypass the pending write queue');
+    return this.executeTransaction(operation);
+  }
+
+  private executeTransaction<T>(
+    operation: (session: SqliteWriteSession) => T,
+  ): T {
     this.transactionActive = true;
     const scope = this.session(true);
     try {
-      return this.database.transaction(() => {
-        const value = operation(scope.access);
-        assertSynchronous(value);
-        this.assertTransaction();
-        return value;
-      })();
+      return this.database
+        .transaction(() => {
+          const value = operation(scope.access);
+          assertSynchronous(value);
+          this.assertTransaction();
+          return value;
+        })
+        .immediate();
     } finally {
       scope.release();
       this.transactionActive = false;
     }
   }
 
-  close(): void {
+  /** FIFO admission, bounded waiting, and exactly one callback invocation.
+   * SQLite waits only for the writer reservation; callbacks are never replayed. */
+  write<T>(operation: (session: SqliteWriteSession) => T): Promise<T> {
+    try {
+      this.assertOpen();
+      if (this.transactionActive)
+        throw new Error('Nested transactions are not supported');
+      if (this.waiting.length >= sqliteWriteQueueLimit)
+        throw new Error('The database write queue is full');
+    } catch (error) {
+      return Promise.reject(writeFailure(error));
+    }
+    return new Promise<T>((resolve, reject) => {
+      this.waiting.push({
+        run: () => {
+          try {
+            resolve(this.executeTransaction(operation));
+          } catch (error) {
+            reject(writeFailure(error));
+          }
+        },
+        reject,
+      });
+      if (this.waiting.length === 1)
+        queueMicrotask(() => {
+          this.pump();
+        });
+    });
+  }
+
+  private pump(): void {
+    const pending = this.waiting.shift();
+    if (!pending) return;
+    pending.run();
+    if (this.waiting.length > 0)
+      queueMicrotask(() => {
+        this.pump();
+      });
+  }
+
+  /** Passive checkpoints never wait for readers. Truncation has the bounded busy
+   * timeout and can report busy; retained WAL remains part of the database. */
+  checkpoint(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): CheckpointResult {
+    this.assertOpen();
+    if (this.transactionActive)
+      throw new Error('Cannot checkpoint an active transaction');
+    const rows = this.database.pragma(`wal_checkpoint(${mode})`);
+    const result: unknown = Array.isArray(rows) ? rows[0] : undefined;
+    if (
+      typeof result !== 'object' ||
+      result === null ||
+      !('busy' in result) ||
+      typeof result.busy !== 'number' ||
+      !('log' in result) ||
+      typeof result.log !== 'number' ||
+      !('checkpointed' in result) ||
+      typeof result.checkpointed !== 'number'
+    )
+      throw new Error('SQLite returned an invalid checkpoint result');
+    return {
+      busy: result.busy,
+      log: result.log,
+      checkpointed: result.checkpointed,
+    };
+  }
+
+  close(): CheckpointResult | undefined {
     if (this.transactionActive)
       throw new Error('Cannot close an active transaction');
-    if (this.database.open) this.database.close();
+    if (!this.database.open) return;
+    for (const pending of this.waiting.splice(0))
+      pending.reject(new Error('The database is shutting down'));
+    try {
+      return this.checkpoint('TRUNCATE');
+    } finally {
+      this.database.close();
+    }
   }
 
   private assertOpen(): void {
@@ -142,4 +252,10 @@ function assertSynchronous(value: unknown): void {
     typeof value.then === 'function'
   )
     throw new Error('Database callbacks must be synchronous');
+}
+
+function writeFailure(error: unknown): Error {
+  return error instanceof Error
+    ? error
+    : new Error('Database write failed', { cause: error });
 }
