@@ -18,7 +18,7 @@ const fakes = vi.hoisted(() => {
 });
 
 vi.mock('electron', () => ({
-  app: {},
+  app: { getPath: () => '/synthetic-profile' },
   BrowserWindow: class {
     webContents = {
       on: fakes.on,

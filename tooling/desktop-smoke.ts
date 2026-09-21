@@ -125,7 +125,7 @@ async function exercise(
   evidenceDetails.bridge = bridge;
   assert.deepEqual(bridge, {
     info: { apiVersion: 1, platform: 'desktop' },
-    keys: ['getShellInfo'],
+    keys: ['getShellInfo', 'getAppearance', 'setAppearance'],
     extraRejected: true,
     globals: ['undefined', 'undefined', 'undefined', 'undefined', 'undefined'],
   });
