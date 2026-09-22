@@ -1,9 +1,10 @@
 import Database from 'better-sqlite3';
 import { closeSync, fsyncSync, mkdtempSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { documentFromPlainText } from '../modules/content/index.ts';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 3;
+export const sqliteSchemaVersion = 4;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -46,7 +47,37 @@ const migrations = [
         BEGIN SELECT RAISE(ABORT, 'Content item identity is immutable'); END`,
     ],
   },
+  {
+    version: 4,
+    name: 'versioned-editor-documents',
+    statements: [],
+  },
 ] as const;
+
+function migrateNotes(database: Database.Database): void {
+  const rows = database
+    .prepare(
+      "SELECT id, payload_json FROM content_items WHERE type = 'note' AND payload_version = 1",
+    )
+    .all() as { id: string; payload_json: string }[];
+  const update = database.prepare(
+    'UPDATE content_items SET payload_version = 2, payload_json = ? WHERE id = ? AND payload_version = 1',
+  );
+  for (const row of rows) {
+    const value: unknown = JSON.parse(row.payload_json);
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      Array.isArray(value) ||
+      Object.keys(value).length !== 1 ||
+      !Object.hasOwn(value, 'text') ||
+      typeof (value as { text?: unknown }).text !== 'string'
+    )
+      throw new Error(`Cannot migrate invalid version 1 note ${row.id}`);
+    const text = (value as { text: string }).text;
+    update.run(JSON.stringify({ editor: documentFromPlainText(text) }), row.id);
+  }
+}
 
 function versionOf(database: Database.Database): number {
   const version = database.pragma('user_version', { simple: true });
@@ -162,6 +193,7 @@ export function prepareSqliteSchema(
           throw new Error('Database migration sequence has a gap');
         for (const statement of migration.statements)
           database.prepare(statement).run();
+        if (migration.version === 4) migrateNotes(database);
         database
           .prepare('INSERT INTO ariadne_migrations VALUES (?, ?)')
           .run(migration.version, migration.name);
