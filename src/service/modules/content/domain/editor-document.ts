@@ -17,6 +17,17 @@ export interface EditorDocument {
   readonly document: EditorNode;
 }
 
+declare const anchorIdBrand: unique symbol;
+export type AnchorId = string & { readonly [anchorIdBrand]: true };
+
+export function parseAnchorId(value: unknown): AnchorId {
+  try {
+    return parseItemId(value) as string as AnchorId;
+  } catch {
+    throw new Error('Invalid editor anchor ID');
+  }
+}
+
 export class UnsupportedEditorNode extends Error {}
 
 function object(value: unknown): Record<string, unknown> {
@@ -83,6 +94,7 @@ function validateNode(value: unknown): EditorNode {
       'tableCell',
       'tableHeader',
       'itemReference',
+      'anchor',
     ].includes(type)
   )
     throw new UnsupportedEditorNode(`Unsupported editor node: ${type}`);
@@ -104,11 +116,25 @@ function validateNode(value: unknown): EditorNode {
   if (node.text !== undefined || node.marks !== undefined)
     throw new Error('Invalid editor node fields');
   if (type === 'itemReference') {
-    const details = attrs(node.attrs, ['itemId', 'label']);
+    const details = attrs(node.attrs, ['itemId', 'anchorId', 'label']);
     if (node.content !== undefined || typeof details.label !== 'string')
       throw new Error('Invalid item reference');
     const itemId: ItemId = parseItemId(details.itemId);
-    return { type, attrs: { itemId, label: details.label } };
+    return {
+      type,
+      attrs: {
+        itemId,
+        ...(details.anchorId === undefined
+          ? {}
+          : { anchorId: parseAnchorId(details.anchorId) }),
+        label: details.label,
+      },
+    };
+  }
+  if (type === 'anchor') {
+    const details = attrs(node.attrs, ['anchorId']);
+    if (node.content !== undefined) throw new Error('Invalid editor anchor');
+    return { type, attrs: { anchorId: parseAnchorId(details.anchorId) } };
   }
   if (type === 'hardBreak' || type === 'horizontalRule') {
     if (node.content !== undefined || Object.keys(attrs(node.attrs, [])).length)
@@ -161,7 +187,7 @@ function validateNode(value: unknown): EditorNode {
       throw new Error('Invalid table alignment');
   }
   const content = children(node.content);
-  const inline = ['text', 'hardBreak', 'itemReference'];
+  const inline = ['text', 'hardBreak', 'itemReference', 'anchor'];
   const block = [
     'paragraph',
     'heading',
@@ -192,6 +218,20 @@ function validateNode(value: unknown): EditorNode {
     throw new Error('Invalid editor node structure');
   if (type === 'doc' && content.length === 0)
     throw new Error('Editor document needs a block');
+  if (
+    ([
+      'bulletList',
+      'orderedList',
+      'table',
+      'tableRow',
+      'blockquote',
+      'tableCell',
+      'tableHeader',
+    ].includes(type) &&
+      content.length === 0) ||
+    (type === 'listItem' && content[0]?.type !== 'paragraph')
+  )
+    throw new Error('Invalid editor node structure');
   return {
     type,
     ...(Object.keys(details).length ? { attrs: details } : {}),
@@ -207,6 +247,16 @@ export function parseEditorDocument(value: unknown): EditorDocument {
   const document = validateNode(envelope.document);
   if (document.type !== 'doc')
     throw new Error('Editor document root must be doc');
+  const anchorIds = new Set<string>();
+  function checkAnchors(node: EditorNode): void {
+    if (node.type === 'anchor') {
+      const id = node.attrs?.anchorId as AnchorId;
+      if (anchorIds.has(id)) throw new Error('Duplicate editor anchor ID');
+      anchorIds.add(id);
+    }
+    for (const child of node.content ?? []) checkAnchors(child);
+  }
+  checkAnchors(document);
   return { formatVersion: 1, document };
 }
 
@@ -215,6 +265,7 @@ export function plainText(document: EditorDocument): string {
   function visit(node: EditorNode): string {
     if (node.type === 'text') return node.text ?? '';
     if (node.type === 'hardBreak') return '\n';
+    if (node.type === 'anchor') return '';
     if (node.type === 'itemReference')
       return typeof node.attrs?.label === 'string' ? node.attrs.label : '';
     const parts = (node.content ?? []).map(visit);

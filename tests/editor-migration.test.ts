@@ -5,6 +5,8 @@ import { expect } from 'vitest';
 import { sqliteTest as test } from './fixtures/sqlite.ts';
 import { SqliteStore } from '../src/service/infrastructure/sqlite-store.ts';
 import {
+  encodeContentItem,
+  parseEditorDocument,
   parseItemId,
   plainText,
 } from '../src/service/modules/content/index.ts';
@@ -15,6 +17,7 @@ const prior = readFileSync(
   'utf8',
 );
 const id = parseItemId('87ef915e-06fc-4d13-8f50-4c66b724ce74');
+const target = parseItemId('a91fc68e-bd27-4f55-915b-598f4f92aa17');
 function seed(path: string) {
   const database = new Database(path);
   database.exec(prior);
@@ -27,6 +30,92 @@ function backup(root: string) {
   if (!folder) throw new Error('Missing v3 backup');
   return join(root, folder, 'ariadne.sqlite');
 }
+
+test('saves and reopens a structured note with formatting, table and stable item reference', async ({
+  sqlite,
+}) => {
+  const editor = parseEditorDocument({
+    formatVersion: 1,
+    document: {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Bold', marks: [{ type: 'bold' }] },
+            { type: 'text', text: ' ' },
+            {
+              type: 'itemReference',
+              attrs: { itemId: target, label: 'Target' },
+            },
+          ],
+        },
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                {
+                  type: 'tableCell',
+                  content: [
+                    {
+                      type: 'paragraph',
+                      content: [{ type: 'text', text: 'Cell' }],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+  const record = encodeContentItem({
+    id,
+    title: 'Structured',
+    createdAt: '2026-09-21T10:00:00.000Z',
+    updatedAt: '2026-09-21T10:00:00.000Z',
+    type: 'note',
+    payloadVersion: 2,
+    payload: { editor },
+  });
+  let store = new SqliteStore(sqlite.databasePath);
+  await store.write((session) =>
+    session.run(
+      'INSERT INTO content_items (id, title, created_at, updated_at, type, payload_version, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [
+        record.id,
+        record.title,
+        record.createdAt,
+        record.updatedAt,
+        record.type,
+        record.payloadVersion,
+        record.payloadJson,
+      ],
+    ),
+  );
+  store.close();
+  store = new SqliteStore(sqlite.databasePath);
+  const read = store.read((session) =>
+    new SqliteContentReader(session).find(id),
+  );
+  expect(read?.status).toBe('ready');
+  if (read?.status !== 'ready' || read.item.type !== 'note')
+    throw new Error('Missing saved note');
+  expect(read.item.payload.editor).toEqual(editor);
+  expect(
+    read.item.payload.editor.document.content?.[0]?.content?.[2]?.attrs?.itemId,
+  ).toBe(target);
+  expect(plainText(read.item.payload.editor)).toBe('Bold Target\nCell');
+  expect(
+    store.read((session) =>
+      session.get('SELECT payload_json FROM content_items WHERE id = ?', [id]),
+    ),
+  ).toEqual({ payload_json: record.payloadJson });
+  store.close();
+});
 
 test('upgrades released v3 notes to structured JSON, retains unknown rows and survives restart', ({
   sqlite,

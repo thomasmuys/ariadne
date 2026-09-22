@@ -20,9 +20,11 @@ export {
   plainText,
   exportEditorDocument,
   documentFromPlainText,
+  parseAnchorId,
 } from './domain/editor-document.ts';
 export type {
   EditorDocument,
   EditorNode,
   EditorMark,
+  AnchorId,
 } from './domain/editor-document.ts';
