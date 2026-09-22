@@ -49,9 +49,10 @@ test('upgrades the immutable released fixture once, retaining a consistent prior
   raw.close();
   const before = inspect(sqlite.databasePath);
   let store = new SqliteStore(sqlite.databasePath);
-  expect(store.status()).toEqual({ schemaVersion: 2, foreignKeys: true });
+  expect(store.status()).toEqual({ schemaVersion: 3, foreignKeys: true });
   expect(store.read((s) => s.all('SELECT * FROM ariadne_migrations'))).toEqual([
     { version: 2, name: 'record-schema-migrations' },
+    { version: 3, name: 'stable-typed-content' },
   ]);
   store.close();
   const paths = backups(sqlite.root);
@@ -59,8 +60,8 @@ test('upgrades the immutable released fixture once, retaining a consistent prior
   expect(inspect(firstBackup(sqlite.root))).toEqual(before);
   expect(inspect(sqlite.databasePath)).toEqual({
     ...before,
-    version: 2,
-    metadata: [{ singleton: 1, version: 2 }],
+    version: 3,
+    metadata: [{ singleton: 1, version: 3 }],
   });
   store = new SqliteStore(sqlite.databasePath);
   store.close();
@@ -96,8 +97,8 @@ test('recovers a prior-format snapshot into a separate profile without replacing
   restored.close();
   expect(inspect(recovered)).toEqual({
     ...priorState,
-    version: 2,
-    metadata: [{ singleton: 1, version: 2 }],
+    version: 3,
+    metadata: [{ singleton: 1, version: 3 }],
   });
   expect(inspect(firstBackup(recoveredDirectory))).toEqual(priorState);
   expect(readFileSync(snapshot)).toEqual(snapshotBytes);
@@ -135,7 +136,7 @@ test('failed upgrade rolls back schema and both version markers, preserves backu
   repair.close();
   new SqliteStore(sqlite.databasePath).close();
   expect(inspect(sqlite.databasePath).rows).toEqual(before.rows);
-  expect(inspect(sqlite.databasePath).version).toBe(2);
+  expect(inspect(sqlite.databasePath).version).toBe(3);
   expect(backups(sqlite.root)).toHaveLength(2);
 });
 
@@ -161,7 +162,7 @@ test('backup storage failure prevents all upgrade writes and permits a later ret
   expect(readFileSync(sqlite.databasePath)).toEqual(before);
   expect(inspect(sqlite.databasePath).version).toBe(1);
   new SqliteStore(sqlite.databasePath).close();
-  expect(inspect(sqlite.databasePath).version).toBe(2);
+  expect(inspect(sqlite.databasePath).version).toBe(3);
 });
 
 test('future schemas are rejected untouched with no backup or reset', ({
@@ -169,7 +170,7 @@ test('future schemas are rejected untouched with no backup or reset', ({
 }) => {
   const raw = sqlite.open();
   raw.exec(prior);
-  raw.exec('UPDATE ariadne_schema SET version = 3; PRAGMA user_version = 3');
+  raw.exec('UPDATE ariadne_schema SET version = 4; PRAGMA user_version = 4');
   raw.close();
   const before = readFileSync(sqlite.databasePath);
   expect(() => new SqliteStore(sqlite.databasePath)).toThrow(
@@ -196,7 +197,7 @@ test('write contention prevents backup and migration; releasing the writer allow
     raw.close();
   }
   new SqliteStore(sqlite.databasePath).close();
-  expect(inspect(sqlite.databasePath).version).toBe(2);
+  expect(inspect(sqlite.databasePath).version).toBe(3);
 });
 
 test('backs up committed WAL contents while excluding a competing write during the snapshot', ({

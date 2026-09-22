@@ -4,6 +4,8 @@ Status: implementation direction for the First release. B01 adds the runnable qu
 
 The production connection lifecycle, transaction boundary and initial durable format are described in [SQLite storage](SQLITE-STORAGE.md). Supported versions, consistent pre-upgrade backups and recovery are defined in [schema upgrades](SCHEMA-UPGRADES.md). Writer admission, supported local storage and checkpoint policy are defined in [WAL and serialized writes](SQLITE-WAL.md).
 
+The stable identity and typed payload foundation is described in [Content](CONTENT.md).
+
 ## Structure
 
 The per-user storage root and separation of database, managed resources, cache, logs and local credentials are defined in [PERSONAL-DATA.md](PERSONAL-DATA.md). Application source and installation files remain independent of personal content.
