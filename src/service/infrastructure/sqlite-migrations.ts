@@ -3,7 +3,7 @@ import { closeSync, fsyncSync, mkdtempSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 2;
+export const sqliteSchemaVersion = 3;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -17,6 +17,33 @@ const migrations = [
         version INTEGER PRIMARY KEY,
         name TEXT NOT NULL
       ) STRICT`,
+    ],
+  },
+  {
+    version: 3,
+    name: 'stable-typed-content',
+    statements: [
+      `CREATE TABLE content_items (
+        id TEXT PRIMARY KEY NOT NULL CHECK (
+          length(id) = 36 AND substr(id, 9, 1) = '-' AND
+          substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND
+          substr(id, 24, 1) = '-' AND substr(id, 15, 1) = '4' AND
+          substr(id, 20, 1) IN ('8', '9', 'a', 'b') AND
+          length(replace(id, '-', '')) = 32 AND
+          replace(id, '-', '') NOT GLOB '*[^0-9a-f]*'
+        ),
+        title TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL CHECK (updated_at >= created_at),
+        type TEXT NOT NULL CHECK (length(type) > 0),
+        payload_version INTEGER NOT NULL CHECK (payload_version >= 1),
+        payload_json TEXT NOT NULL CHECK (
+          json_valid(payload_json) AND json_type(payload_json) = 'object'
+        )
+      ) STRICT`,
+      `CREATE TRIGGER content_identity_is_immutable
+        BEFORE UPDATE OF id ON content_items WHEN NEW.id <> OLD.id
+        BEGIN SELECT RAISE(ABORT, 'Content item identity is immutable'); END`,
     ],
   },
 ] as const;

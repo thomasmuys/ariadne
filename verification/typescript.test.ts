@@ -278,3 +278,67 @@ it.each([
     expect(result.output).toContain(rule);
   });
 });
+
+it.each([
+  [
+    'service/consumer.ts',
+    'modules/content/domain/identity.ts',
+    'content-internals-private',
+  ],
+  [
+    'service/consumer.ts',
+    'modules/content/infrastructure/index.ts',
+    'content-infrastructure-composition-only',
+  ],
+])(
+  'protects content ownership from %s importing %s',
+  (consumer, target, rule) => {
+    fixture((root) => {
+      write(
+        root,
+        `src/service/${target}`,
+        'export interface Value { readonly text: string; }',
+      );
+      write(
+        root,
+        `src/${consumer}`,
+        `export type { Value } from "./${target}";`,
+      );
+      const result = cruise(root);
+      expect(result.status, result.output).toBeGreaterThan(0);
+      expect(result.output).toContain(rule);
+    });
+  },
+);
+
+it('allows the content contract and composition-owned persistence entrypoint', () => {
+  fixture((root) => {
+    write(
+      root,
+      'src/service/modules/content/domain/identity.ts',
+      'export interface ItemId { readonly value: string; }',
+    );
+    write(
+      root,
+      'src/service/modules/content/index.ts',
+      'export type { ItemId } from "./domain/identity.ts";',
+    );
+    write(
+      root,
+      'src/service/modules/content/infrastructure/index.ts',
+      'export const reader = 1;',
+    );
+    write(
+      root,
+      'src/service/consumer.ts',
+      'export type { ItemId } from "./modules/content/index.ts";',
+    );
+    write(
+      root,
+      'src/service/index.ts',
+      'export { reader } from "./modules/content/infrastructure/index.ts";',
+    );
+    const result = cruise(root);
+    expect(result.status, result.output).toBe(0);
+  });
+});

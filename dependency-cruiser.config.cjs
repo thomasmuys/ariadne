@@ -47,6 +47,26 @@ module.exports = {
       from: { path: '(^|/)src/(renderer|service)/' },
       to: { path: 'node_modules/electron/' },
     },
+    {
+      name: 'content-internals-private',
+      severity: 'error',
+      from: { path: '(^|/)src/', pathNot: '(^|/)src/service/modules/content/' },
+      to: {
+        path: '(^|/)src/service/modules/content/',
+        pathNot:
+          '(^|/)src/service/modules/content/index\\.ts$|(^|/)src/service/modules/content/infrastructure/index\\.ts$',
+      },
+    },
+    {
+      name: 'content-infrastructure-composition-only',
+      severity: 'error',
+      from: {
+        path: '(^|/)src/',
+        pathNot:
+          '(^|/)src/service/(index\\.ts$|infrastructure/|modules/content/infrastructure/)',
+      },
+      to: { path: '(^|/)src/service/modules/content/infrastructure/' },
+    },
     { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'no-unresolved',
