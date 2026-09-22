@@ -23,7 +23,7 @@
     "lint": "eslint . --max-warnings 0",
     "boundaries": "node tooling/check-boundaries.ts",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --maxWorkers=1",
     "verify:gates": "vitest run --config verification/vitest.config.ts",
     "check:plan": "node docs/ideation/2026-09-14/validate-plan.cjs --published",
     "quality": "npm run build && npm run format:check && npm run lint && npm run boundaries && npm run test:coverage && npm run verify:gates && npm run check:plan",
