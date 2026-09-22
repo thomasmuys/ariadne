@@ -1,7 +1,12 @@
 import { parseItemId, type ItemId } from './identity.ts';
+import {
+  parseEditorDocument,
+  UnsupportedEditorNode,
+  type EditorDocument,
+} from './editor-document.ts';
 
 export interface Payloads {
-  readonly note: { readonly text: string };
+  readonly note: { readonly editor: EditorDocument };
   readonly project: { readonly description: string };
   readonly game: { readonly description: string };
   readonly task: {
@@ -23,13 +28,19 @@ export interface CommonContent {
   readonly createdAt: string;
   readonly updatedAt: string;
 }
-export type ContentItem = {
-  [K in ContentType]: CommonContent & {
-    readonly type: K;
-    readonly payloadVersion: 1;
-    readonly payload: Payloads[K];
-  };
-}[ContentType];
+export type ContentItem =
+  | {
+      [K in Exclude<ContentType, 'note'>]: CommonContent & {
+        readonly type: K;
+        readonly payloadVersion: 1;
+        readonly payload: Payloads[K];
+      };
+    }[Exclude<ContentType, 'note'>]
+  | (CommonContent & {
+      readonly type: 'note';
+      readonly payloadVersion: 2;
+      readonly payload: Payloads['note'];
+    });
 /** Exact persisted envelope. Decoding never rewrites this value. */
 export interface ContentRecord {
   readonly id: string;
@@ -98,15 +109,11 @@ function sourceUrl(value: unknown): asserts value is string {
 }
 function decodePayload(
   common: CommonContent,
-  type: ContentType,
+  type: Exclude<ContentType, 'note'>,
   value: unknown,
 ): ContentItem {
   const base = { ...common, payloadVersion: 1 as const };
   switch (type) {
-    case 'note':
-      fields(value, ['text']);
-      text(value.text);
-      return { ...base, type, payload: { text: value.text } };
     case 'source':
       fields(value, ['url']);
       sourceUrl(value.url);
@@ -145,7 +152,10 @@ function decodePayload(
   }
 }
 export function decodeContentRecord(record: ContentRecord): ContentRead {
-  if (!isType(record.type) || record.payloadVersion !== 1)
+  if (
+    !isType(record.type) ||
+    record.payloadVersion !== (record.type === 'note' ? 2 : 1)
+  )
     return {
       status: 'unsupported',
       record,
@@ -159,22 +169,32 @@ export function decodeContentRecord(record: ContentRecord): ContentRead {
     if (record.updatedAt < record.createdAt)
       throw new Error('Content update precedes creation');
     const value: unknown = JSON.parse(record.payloadJson);
+    const common = {
+      id,
+      title: record.title,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+    };
+    if (record.type === 'note') {
+      fields(value, ['editor']);
+      return {
+        status: 'ready',
+        item: {
+          ...common,
+          type: 'note',
+          payloadVersion: 2,
+          payload: { editor: parseEditorDocument(value.editor) },
+        },
+      };
+    }
     return {
       status: 'ready',
-      item: decodePayload(
-        {
-          id,
-          title: record.title,
-          createdAt: record.createdAt,
-          updatedAt: record.updatedAt,
-        },
-        record.type,
-        value,
-      ),
+      item: decodePayload(common, record.type, value),
     };
   } catch (error) {
     return {
-      status: 'invalid',
+      status:
+        error instanceof UnsupportedEditorNode ? 'unsupported' : 'invalid',
       record,
       reason: error instanceof Error ? error.message : 'Invalid content record',
     };

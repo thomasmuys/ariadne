@@ -25,7 +25,7 @@ test('commits related writes, rolls back partial writes and deferred commit fail
   let store = new SqliteStore(sqlite.databasePath);
   try {
     schema(store);
-    expect(store.status()).toEqual({ schemaVersion: 3, foreignKeys: true });
+    expect(store.status()).toEqual({ schemaVersion: 4, foreignKeys: true });
     store.transaction((session) => {
       session.run('INSERT INTO current VALUES (?, ?)', ['one', 'accepted']);
       session.run('INSERT INTO revisions VALUES (?, ?, ?)', [
@@ -245,10 +245,10 @@ for (const kind of [
       raw.exec(
         "CREATE TABLE sqliteBackup (body TEXT); INSERT INTO sqliteBackup VALUES ('original');",
       );
-    if (kind === 'future') raw.pragma('user_version = 4');
+    if (kind === 'future') raw.pragma('user_version = 5');
     if (kind === 'wrong-owner') raw.pragma('application_id = 5');
     if (kind === 'missing-row') raw.exec('DELETE FROM ariadne_schema');
-    if (kind === 'wrong-row') raw.exec('UPDATE ariadne_schema SET version = 4');
+    if (kind === 'wrong-row') raw.exec('UPDATE ariadne_schema SET version = 3');
     if (kind === 'extra-row')
       raw.exec(
         'DROP TABLE ariadne_schema; CREATE TABLE ariadne_schema(singleton, version); INSERT INTO ariadne_schema VALUES (1, 1), (2, 1)',
@@ -318,16 +318,16 @@ test('owned worker opens, reports and closes primary storage; a new worker reope
     try {
       expect(await service.submit({ kind: 'storage-status' }).result).toEqual({
         ok: true,
-        value: { schemaVersion: 3, foreignKeys: true },
+        value: { schemaVersion: 4, foreignKeys: true },
       });
     } finally {
       await service.shutdown();
     }
   }
   const raw = sqlite.open();
-  expect(raw.pragma('user_version', { simple: true })).toBe(3);
+  expect(raw.pragma('user_version', { simple: true })).toBe(4);
   expect(raw.prepare('SELECT * FROM ariadne_schema').all()).toEqual([
-    { singleton: 1, version: 3 },
+    { singleton: 1, version: 4 },
   ]);
 });
 
