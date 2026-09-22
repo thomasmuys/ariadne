@@ -1,4 +1,4 @@
-# Content identity and typed records (#19 / #20)
+# Content identity and typed records (#19 / #20 / #25)
 
 The public contract is `src/service/modules/content/index.ts`. Content owns item
 IDs, common navigation fields, versioned payload envelopes, validation, and the
@@ -28,7 +28,7 @@ identity or uniqueness keys. Updated time cannot precede created time.
 
 | Type       | Version 1 payload                                                | Current format owner | Later behavior owner                 |
 | ---------- | ---------------------------------------------------------------- | -------------------- | ------------------------------------ |
-| note       | `text: string`                                                   | Content              | Writing / versioned editor (#25)     |
+| note       | v2 `{ editor: { formatVersion: 1, document } }`                  | Content              | Rich writing UI (#42)                |
 | project    | `description: string`                                            | Content              | Projects and collections             |
 | game       | `description: string`                                            | Content              | Game detail / catalog provenance     |
 | task       | `description: string`, `status: open or done`                    | Content              | Tasks (#62)                          |
@@ -43,7 +43,8 @@ metadata. URLs are retained as provided, with credentials and whitespace rejecte
 No fetch, capture, provider lookup, resource import, or lifecycle transition is
 implied. Project membership is absent from identity and payloads; #21–#23 own the
 actual relationships. Media records carry no invented resource references; #24
-introduces those separately. Plain note text is not the session editor JSON.
+introduces those separately. Note documents are application-owned; the synthetic
+editor sample alone does not persist content.
 
 ## Persistence, compatibility, and removal
 
@@ -56,6 +57,16 @@ or `invalid`. Both failures carry the exact raw envelope and payload JSON; reads
 never repair, normalize, rewrite, or delete it. Encoding rejects unknown fields
 and invalid known payloads before future persistence operations can use them.
 
+Schema 4 appends `versioned-editor-documents`. Its single transaction converts
+only version 1 note `{text}` payloads to version 2 note envelopes. Line breaks
+become paragraph boundaries, including empty lines; plain-text extraction
+reproduces the original text. An invalid v1 note aborts the entire upgrade,
+leaving the old file and its pre-upgrade backup intact for repair and retry.
+Future versions, other types and their raw JSON are untouched. The version 3
+fixture is a prior-format database independent of the current migration code.
+See [editor format](EDITOR-FORMAT.md) and
+[the decision](../adr/0002-versioned-editor-document.md).
+
 `ContentReader` is an internal persistence port, not a UI/agent authorization API.
 There are no production content write methods, IPC handlers, HTTP/MCP routes, or
 UI connections in this increment. #27/#28 must compose shared authorization,
@@ -63,8 +74,8 @@ revision/idempotency rules and atomic history using the existing store transacti
 boundary before exposing writes. Test-only seeding is explicit SQL through that
 store and does not become a second application API.
 
-The v1 fixture remains unchanged; the new v2 fixture independently records the
-released metadata/ledger with synthetic retained data. Both upgrade to v3. Tests
+The v1 fixture remains unchanged; the v2 fixture independently records the
+released metadata/ledger with synthetic retained data. Both upgrade to v4. Tests
 exercise backup verification, failed migration rollback, same-file retry, and
 recovery into a separate profile. Every later schema/payload change needs an
 explicit version and retained prior fixture. Removing presentation must preserve

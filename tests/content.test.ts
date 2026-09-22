@@ -10,6 +10,7 @@ import {
   type ContentItem,
   type ContentRecord,
   type ItemId,
+  documentFromPlainText,
 } from '../src/service/modules/content/index.ts';
 import { newItemId } from '../src/service/modules/content/infrastructure/index.ts';
 
@@ -22,7 +23,12 @@ const common = {
   payloadVersion: 1 as const,
 };
 export const items: readonly ContentItem[] = [
-  { ...common, type: 'note', payload: { text: 'Initial text' } },
+  {
+    ...common,
+    type: 'note',
+    payloadVersion: 2,
+    payload: { editor: documentFromPlainText('Initial text') },
+  },
   { ...common, type: 'project', payload: { description: 'Project context' } },
   { ...common, type: 'game', payload: { description: 'Game context' } },
   {
@@ -89,7 +95,7 @@ test('durable links have one exact encoding and survive display/organization cha
 });
 
 test.each(items)(
-  'round trips the version 1 $type payload with shared navigation fields',
+  'round trips the $type payload with shared navigation fields',
   (item) => {
     expect(decodeContentRecord(encodeContentItem(item))).toEqual({
       status: 'ready',

@@ -67,9 +67,9 @@ this bounded single-writer/incoming-revision proof.
 **Consequences and migration.** Adopt this stack for subsequent writing work,
 subject to the evidence limitations below. No database schema, durable document
 format, public operation contract or managed resource references change. The
-sample JSON is fixture data, not a production serialization promise. The writing
-module must define a versioned application document envelope, validate unsupported
-nodes and exercise prior-format fixtures before any durable records exist.
+sample JSON is fixture data, not a production serialization promise. Issue #25
+subsequently defined the [versioned application document](EDITOR-FORMAT.md),
+unknown-node policy and prior-format migration independently of this proof UI.
 Replacing Tiptap later requires a schema/document conversion and new keyboard,
 paste, composition and history evidence; it is not a free dependency swap.
 Removing this proof removes only synthetic fixtures. Life Atlas remains untouched.
