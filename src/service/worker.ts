@@ -4,6 +4,7 @@ import { jobFailure } from './background-contract.ts';
 import type { BackgroundJob, JobResult } from './background-contract.ts';
 import { runNativeProbe } from './infrastructure/native-probe.ts';
 import { SqliteStore } from './infrastructure/sqlite-store.ts';
+import { createLocalNoteOperations } from './infrastructure/note-composition.ts';
 
 const configuration: unknown = workerData;
 const store =
@@ -13,6 +14,7 @@ const store =
   typeof configuration.databasePath === 'string'
     ? new SqliteStore(configuration.databasePath)
     : undefined;
+const notes = store ? createLocalNoteOperations(store) : undefined;
 const port = parentPort;
 if (!port) throw new Error('The service must run in its owned worker');
 port.on(
@@ -39,6 +41,18 @@ port.on(
       else if (message.job.kind === 'storage-status') {
         if (!store) throw new Error('The primary store is not configured');
         result = { ok: true, value: store.status() };
+      } else if (message.job.kind === 'note-command') {
+        if (!notes) throw new Error('The note store is not configured');
+        result = { ok: true, value: notes.execute(message.job.command) };
+      } else if (message.job.kind === 'note-read') {
+        if (!notes) throw new Error('The note store is not configured');
+        result = { ok: true, value: notes.read(message.job.itemId) };
+      } else if (message.job.kind === 'note-list') {
+        if (!notes) throw new Error('The note store is not configured');
+        result = { ok: true, value: notes.list() };
+      } else if (message.job.kind === 'note-notifications') {
+        if (!notes) throw new Error('The note store is not configured');
+        result = { ok: true, value: notes.notifications(message.job.after) };
       } else if (message.job.kind === 'native-probe') {
         // Native transactions finish and close their connection before cancellation
         // can take effect. Never report a completed write as cancelled.

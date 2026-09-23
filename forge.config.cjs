@@ -43,7 +43,7 @@ module.exports = {
     ignore: (path) => {
       if (!path) return false;
       const normalized = path.replaceAll('\\', '/');
-      return !/^\/(package\.json$|dist(?:\/|$)|fixtures(?:$|\/native-sqlite(?:\/|$))|node_modules(?:$|\/(?:better-sqlite3|drizzle-orm|node-addon-api)(?:\/|$)))/.test(
+      return !/^\/(package\.json$|dist(?:\/|$)|fixtures(?:$|\/native-sqlite(?:\/|$))|node_modules(?:$|\/(?:better-sqlite3|drizzle-orm|node-addon-api|zod)(?:\/|$)))/.test(
         normalized,
       );
     },

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { getSchema } from '@tiptap/core';
+import { EditorState } from '@tiptap/pm/state';
 import {
   decodeContentRecord,
   documentFromPlainText,
@@ -11,7 +12,10 @@ import {
   exportEditorDocument,
   type ContentRecord,
 } from '../src/service/modules/content/index.ts';
-import { editorExtensions } from '../src/renderer/editor/schema.ts';
+import {
+  documentJSON,
+  editorExtensions,
+} from '../src/renderer/editor/schema.ts';
 
 const id = parseItemId('87ef915e-06fc-4d13-8f50-4c66b724ce74');
 const target = parseItemId('a91fc68e-bd27-4f55-915b-598f4f92aa17');
@@ -101,6 +105,32 @@ test('versioned editor JSON round trips through the content codec and real Tipta
   expect(
     parseEditorDocument({ formatVersion: 1, document: emitted }).document.type,
   ).toBe('doc');
+});
+
+test('accepts a paragraph cleared by ProseMirror without accepting empty structural nodes', () => {
+  const schema = getSchema(editorExtensions());
+  const typed = schema.nodeFromJSON({
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] },
+    ],
+  });
+  const state = EditorState.create({ doc: typed });
+  const cleared = documentJSON(state.apply(state.tr.delete(1, 6)).doc);
+  expect(cleared).toEqual({
+    type: 'doc',
+    content: [{ type: 'paragraph' }],
+  });
+  expect(parseEditorDocument({ formatVersion: 1, document: cleared })).toEqual({
+    formatVersion: 1,
+    document: { type: 'doc', content: [{ type: 'paragraph', content: [] }] },
+  });
+  expect(() =>
+    parseEditorDocument({
+      formatVersion: 1,
+      document: { type: 'doc', content: [{ type: 'bulletList' }] },
+    }),
+  ).toThrow('Invalid editor node content');
 });
 
 test('references and anchors retain stable IDs and text extraction is deterministic', () => {

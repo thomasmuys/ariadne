@@ -28,3 +28,19 @@ export type {
   EditorMark,
   AnchorId,
 } from './domain/editor-document.ts';
+export { createNoteOperations } from './application/note-operations.ts';
+export { noteCommandSchema } from './application/note-contract.ts';
+export type {
+  NoteAuthority,
+  NotePersistence,
+  NoteTransaction,
+} from './application/note-operations.ts';
+export type {
+  NoteCommand,
+  NoteSnapshot,
+  NoteListEntry,
+  NoteRead,
+  NoteWrite,
+  NoteNotification,
+} from './application/note-contract.ts';
+export { parseNoteDocument } from './domain/note-document.ts';

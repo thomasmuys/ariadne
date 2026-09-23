@@ -78,7 +78,7 @@ export async function runBackgroundSmoke(
     );
     assert.deepEqual(observations.primaryStorage, {
       ok: true,
-      value: { schemaVersion: 4, foreignKeys: true },
+      value: { schemaVersion: 5, foreignKeys: true },
     });
     // The real worker owns the existing disposable SQLite feasibility operation.
     const native = await inspector.evaluate(
@@ -203,7 +203,7 @@ export async function runBackgroundSmoke(
       observations.reopenedPrimaryStorage = primary.status();
       assert.deepEqual(
         primary.read((session) => session.all('SELECT * FROM ariadne_schema')),
-        [{ singleton: 1, version: 4 }],
+        [{ singleton: 1, version: 5 }],
       );
     } finally {
       primary.close();

@@ -1,5 +1,6 @@
 import { AppearanceStore } from './appearance-store.ts';
 import { createAppearanceOperations } from '../service/index.ts';
+import type { BackgroundService } from '../service/index.ts';
 import {
   app,
   BrowserWindow,
@@ -13,6 +14,15 @@ import {
   shellInfoChannel,
   appearanceReadChannel,
   appearanceWriteChannel,
+  noteCommandChannel,
+  noteReadChannel,
+  noteListChannel,
+  noteNotificationsChannel,
+  noteChangedChannel,
+  isNoteWrite,
+  isNoteRead,
+  isNoteChange,
+  isNoteListEntry,
 } from '../contracts/index.ts';
 import type { ShellInfo } from '../contracts/index.ts';
 import { readApplicationAssets, respondWithAsset } from './assets.ts';
@@ -34,6 +44,7 @@ export function registerApplicationScheme(): void {
 
 export async function createDesktopWindow(
   distribution: string,
+  background?: BackgroundService,
 ): Promise<BrowserWindow> {
   const assets = await readApplicationAssets(join(distribution, 'renderer'));
   const isolatedSession = session.fromPartition('ariadne-shell', {
@@ -138,10 +149,81 @@ export async function createDesktopWindow(
     if (args.length !== 1) throw new Error('Invalid appearance request');
     appearance.write(args[0]);
   });
+  if (background) {
+    ipcMain.handle(noteCommandChannel, async (event, ...args: unknown[]) => {
+      validateShellRequest(event, contents, []);
+      if (args.length !== 1) throw new Error('Invalid note command');
+      const response = await background.submit({
+        kind: 'note-command',
+        command: args[0],
+      }).result;
+      if (!response.ok)
+        return { status: 'retryable', reason: response.error.message };
+      if (!isNoteWrite(response.value))
+        throw new Error('Invalid note response');
+      if (response.value.status === 'saved')
+        contents.send(noteChangedChannel, {
+          sequence: response.value.sequence,
+          itemId: response.value.note.itemId,
+          revision: response.value.note.revision,
+        });
+      return response.value;
+    });
+    ipcMain.handle(noteReadChannel, async (event, ...args: unknown[]) => {
+      validateShellRequest(event, contents, []);
+      if (args.length !== 1 || typeof args[0] !== 'string')
+        throw new Error('Invalid note read');
+      const response = await background.submit({
+        kind: 'note-read',
+        itemId: args[0],
+      }).result;
+      if (!response.ok || !isNoteRead(response.value))
+        throw new Error('Note read failed');
+      return response.value;
+    });
+    ipcMain.handle(noteListChannel, async (event, ...args: unknown[]) => {
+      validateShellRequest(event, contents, args);
+      const response = await background.submit({ kind: 'note-list' }).result;
+      if (
+        !response.ok ||
+        !Array.isArray(response.value) ||
+        !response.value.every(isNoteListEntry)
+      )
+        throw new Error('Note list failed');
+      return response.value;
+    });
+    ipcMain.handle(
+      noteNotificationsChannel,
+      async (event, ...args: unknown[]) => {
+        validateShellRequest(event, contents, []);
+        if (
+          args.length !== 1 ||
+          !Number.isSafeInteger(args[0]) ||
+          (args[0] as number) < 0
+        )
+          throw new Error('Invalid notification sequence');
+        const response = await background.submit({
+          kind: 'note-notifications',
+          after: args[0] as number,
+        }).result;
+        if (
+          !response.ok ||
+          !Array.isArray(response.value) ||
+          !response.value.every(isNoteChange)
+        )
+          throw new Error('Note notifications failed');
+        return response.value;
+      },
+    );
+  }
   window.on('closed', () => {
     ipcMain.removeHandler(appearanceReadChannel);
     ipcMain.removeHandler(appearanceWriteChannel);
     ipcMain.removeHandler(shellInfoChannel);
+    ipcMain.removeHandler(noteCommandChannel);
+    ipcMain.removeHandler(noteReadChannel);
+    ipcMain.removeHandler(noteListChannel);
+    ipcMain.removeHandler(noteNotificationsChannel);
     isolatedSession.protocol.unhandle('ariadne');
   });
   let recovering = false;
@@ -182,10 +264,11 @@ export async function createDesktopWindow(
 
 export async function startDesktop(
   distribution: string,
+  background?: BackgroundService,
 ): Promise<BrowserWindow | null> {
   await app.whenReady();
   try {
-    return await createDesktopWindow(distribution);
+    return await createDesktopWindow(distribution, background);
   } catch {
     const { response } = await dialog.showMessageBox({
       type: 'error',
@@ -197,7 +280,7 @@ export async function startDesktop(
       defaultId: 0,
       cancelId: 1,
     });
-    if (response === 0) return startDesktop(distribution);
+    if (response === 0) return startDesktop(distribution, background);
     app.quit();
     return null;
   }

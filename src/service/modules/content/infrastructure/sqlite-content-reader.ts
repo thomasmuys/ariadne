@@ -4,7 +4,10 @@ import { decodeContentRecord } from '../domain/content.ts';
 import { parseItemId, type ItemId } from '../domain/identity.ts';
 /** Bound to a store read/transaction session; owns no independent connection. */
 export class SqliteContentReader implements ContentReader {
-  constructor(private readonly session: SqliteReadSession) {}
+  private readonly session: SqliteReadSession;
+  constructor(session: SqliteReadSession) {
+    this.session = session;
+  }
   find(id: ItemId) {
     const row = this.session.get(
       `SELECT id, title, created_at, updated_at,

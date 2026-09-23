@@ -33,6 +33,14 @@ Installed-window startup observes the same selected native window until it is bo
 
 The printed evidence directory retains `candidate.json` (Git identity/status and complete distribution hashes), `result.json`, process log, timestamped lifecycle trace, screenshots and synthetic profile on success or failure. A failed assertion attempts a screenshot and records capture failure when the renderer is unavailable; diagnostic failure never changes the original result to a pass. Cleanup closes only the owned application. A successful run requires observed normal window close and exit code zero. These artifacts are local diagnostics, not authenticated merge authorization. Keep them outside Git and retain failure directories for inspection.
 
+The #279 packaged lane now also creates a note with keyboard input, saves its
+title and body, closes the real executable, relaunches it with the same
+synthetic profile, and reopens the stable item ID. It inspects the closed
+profile's accepted row and revision count, then uses a second supported note
+command to produce a stale save and captures the still-visible local draft.
+`note-result.json`, `note-process.log`, `note-saved.png` and
+`note-stale-draft.png` are retained beside the existing artifacts.
+
 This narrower smoke does not replace the accepted real install/replacement/native-data proof (`test:installer`) or renderer security/crash checks (`test:desktop`). #111 owns post-crash painted-frame readiness; #113 owns the separate protected test-timeout work. #13 runs browser smoke on both hosted quality runners and Forge package smoke on Windows as mandatory steps. See [CI checks and diagnostics](CI.md); existing required job names and aggregate semantics remain unchanged.
 
 The desktop crash check requires a replacement process, the Workspace heading and
