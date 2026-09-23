@@ -1,0 +1,165 @@
+import { noteCommandSchema } from './note-contract.ts';
+import type {
+  NoteCommand,
+  NoteListEntry,
+  NoteNotification,
+  NoteRead,
+  NoteSnapshot,
+  NoteWrite,
+} from './note-contract.ts';
+import { parseItemId } from '../domain/identity.ts';
+
+export interface NoteReceipt {
+  readonly fingerprint: string;
+  readonly result: Extract<
+    NoteWrite,
+    { readonly status: 'saved' | 'replayed' }
+  >;
+}
+export interface NoteTransaction {
+  receipt(actor: string, key: string): NoteReceipt | undefined;
+  read(id: string): NoteRead;
+  revision(id: string, revision: number): NoteSnapshot | null;
+  commit(
+    note: NoteSnapshot,
+    baseRevision: number,
+    actor: string,
+    changeSetId: string,
+    key: string,
+    fingerprint: string,
+  ): Extract<NoteWrite, { readonly status: 'saved' }>;
+}
+export interface NotePersistence {
+  read(id: string): NoteRead;
+  list(): readonly NoteListEntry[];
+  notifications(after: number): readonly NoteNotification[];
+  write<T>(action: (transaction: NoteTransaction) => T): T;
+}
+
+export interface NoteAuthority {
+  readonly actor: string;
+  now(): string;
+  uuid(): string;
+  fingerprint(value: string): string;
+}
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (typeof value === 'object' && value !== null)
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, entry]) => [key, canonical(entry)]),
+    );
+  return value;
+}
+
+export function createNoteOperations(
+  persistence: NotePersistence,
+  authority: NoteAuthority,
+) {
+  return {
+    read(id: string): NoteRead {
+      let parsed: ReturnType<typeof parseItemId>;
+      try {
+        parsed = parseItemId(id);
+      } catch {
+        return { status: 'missing' };
+      }
+      try {
+        return persistence.read(parsed);
+      } catch {
+        return {
+          status: 'retryable',
+          reason: 'The note could not be read. Retry opening it.',
+        };
+      }
+    },
+    list(): readonly NoteListEntry[] {
+      return persistence.list();
+    },
+    notifications(after: number): readonly NoteNotification[] {
+      if (!Number.isSafeInteger(after) || after < 0)
+        throw new Error('Invalid notification sequence');
+      return persistence.notifications(after);
+    },
+    execute(input: unknown): NoteWrite {
+      const parsed = noteCommandSchema.safeParse(input);
+      if (!parsed.success)
+        return {
+          status: 'invalid',
+          reason: parsed.error.issues[0]?.message ?? 'Invalid note command',
+        };
+      const command: NoteCommand = parsed.data;
+      const fingerprint = authority.fingerprint(
+        JSON.stringify(canonical(command)),
+      );
+      try {
+        return persistence.write((transaction) => {
+          const prior = transaction.receipt(
+            authority.actor,
+            command.idempotencyKey,
+          );
+          if (prior) {
+            if (prior.fingerprint !== fingerprint)
+              return {
+                status: 'invalid',
+                reason: 'This retry key belongs to a different note command',
+              };
+            return { ...prior.result, status: 'replayed' };
+          }
+          const current =
+            command.kind === 'save'
+              ? transaction.read(command.itemId)
+              : { status: 'missing' as const };
+          if (current.status === 'unsupported') return current;
+          if (command.kind === 'save' && current.status === 'missing')
+            return { status: 'missing', reason: 'This note no longer exists' };
+          if (
+            current.status === 'ready' &&
+            current.note.revision !== command.expectedRevision
+          )
+            return {
+              status: 'conflict',
+              base: transaction.revision(
+                current.note.itemId,
+                command.expectedRevision,
+              ),
+              current: current.note,
+            };
+          const now = authority.now();
+          const note: NoteSnapshot = {
+            itemId:
+              command.kind === 'create' ? authority.uuid() : command.itemId,
+            title: command.title,
+            editor: command.editor,
+            revision: command.expectedRevision + 1,
+            createdAt:
+              current.status === 'ready' ? current.note.createdAt : now,
+            updatedAt: now,
+          };
+          return transaction.commit(
+            note,
+            command.expectedRevision,
+            authority.actor,
+            authority.uuid(),
+            command.idempotencyKey,
+            fingerprint,
+          );
+        });
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          /database is locked|database is busy|write queue is full/i.test(
+            error.message,
+          )
+        )
+          return {
+            status: 'retryable',
+            reason: 'The note store is busy. Retry with the same key.',
+          };
+        throw error;
+      }
+    },
+  };
+}

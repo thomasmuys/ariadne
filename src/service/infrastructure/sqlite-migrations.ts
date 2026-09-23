@@ -1,10 +1,14 @@
 import Database from 'better-sqlite3';
 import { closeSync, fsyncSync, mkdtempSync, openSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { documentFromPlainText } from '../modules/content/index.ts';
+import {
+  decodeContentRecord,
+  documentFromPlainText,
+  parseNoteDocument,
+} from '../modules/content/index.ts';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 4;
+export const sqliteSchemaVersion = 5;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -52,7 +56,101 @@ const migrations = [
     name: 'versioned-editor-documents',
     statements: [],
   },
+  {
+    version: 5,
+    name: 'durable-note-revisions',
+    statements: [
+      `CREATE TABLE note_heads (
+        item_id TEXT PRIMARY KEY REFERENCES content_items(id),
+        current_revision INTEGER NOT NULL CHECK (current_revision >= 1)
+      ) STRICT`,
+      `CREATE TABLE note_change_sets (
+        id TEXT PRIMARY KEY,
+        item_id TEXT NOT NULL REFERENCES content_items(id),
+        actor TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        base_revision INTEGER NOT NULL CHECK (base_revision >= 0),
+        accepted_revision INTEGER NOT NULL CHECK (accepted_revision = base_revision + 1),
+        UNIQUE (item_id, accepted_revision)
+      ) STRICT`,
+      `CREATE TABLE note_revisions (
+        item_id TEXT NOT NULL REFERENCES content_items(id),
+        revision INTEGER NOT NULL CHECK (revision >= 1),
+        title TEXT NOT NULL,
+        payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+        actor TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        change_set_id TEXT NOT NULL UNIQUE REFERENCES note_change_sets(id),
+        PRIMARY KEY (item_id, revision)
+      ) STRICT`,
+      `CREATE TABLE note_receipts (
+        actor TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        fingerprint TEXT NOT NULL,
+        result_json TEXT NOT NULL CHECK (json_valid(result_json)),
+        PRIMARY KEY (actor, idempotency_key)
+      ) STRICT`,
+      `CREATE TABLE note_outbox (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id TEXT NOT NULL REFERENCES content_items(id),
+        revision INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (item_id, revision) REFERENCES note_revisions(item_id, revision)
+      ) STRICT`,
+    ],
+  },
 ] as const;
+
+function baselineNotes(database: Database.Database): void {
+  const rows = database
+    .prepare(
+      "SELECT id, title, created_at, updated_at, type, payload_version, payload_json FROM content_items WHERE type = 'note'",
+    )
+    .all() as {
+    id: string;
+    title: string;
+    created_at: string;
+    updated_at: string;
+    type: string;
+    payload_version: number;
+    payload_json: string;
+  }[];
+  const head = database.prepare('INSERT INTO note_heads VALUES (?, 1)');
+  const change = database.prepare(
+    'INSERT INTO note_change_sets VALUES (?, ?, ?, ?, 0, 1)',
+  );
+  const revision = database.prepare(
+    'INSERT INTO note_revisions VALUES (?, 1, ?, ?, ?, ?, ?)',
+  );
+  for (const row of rows) {
+    const decoded = decodeContentRecord({
+      id: row.id,
+      title: row.title,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      type: row.type,
+      payloadVersion: row.payload_version,
+      payloadJson: row.payload_json,
+    });
+    if (decoded.status !== 'ready' || decoded.item.type !== 'note') continue;
+    try {
+      parseNoteDocument(decoded.item.payload.editor);
+    } catch {
+      continue;
+    }
+    const changeId = `baseline:${row.id}`;
+    head.run(row.id);
+    change.run(changeId, row.id, 'system:migration', row.updated_at);
+    revision.run(
+      row.id,
+      row.title,
+      row.payload_json,
+      'system:migration',
+      row.updated_at,
+      changeId,
+    );
+  }
+}
 
 function migrateNotes(database: Database.Database): void {
   const rows = database
@@ -194,6 +292,7 @@ export function prepareSqliteSchema(
         for (const statement of migration.statements)
           database.prepare(statement).run();
         if (migration.version === 4) migrateNotes(database);
+        if (migration.version === 5) baselineNotes(database);
         database
           .prepare('INSERT INTO ariadne_migrations VALUES (?, ?)')
           .run(migration.version, migration.name);

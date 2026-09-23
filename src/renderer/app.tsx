@@ -16,6 +16,8 @@ import { Shell } from './shell.tsx';
 import { recoveryId, welcomeId } from './sample-workspace.ts';
 import type { ItemReader, ItemView } from './sample-workspace.ts';
 import { EditorProof, editorProofId } from './editor/proof.tsx';
+import { NoteEditor, NoteUnloadGuard } from './editor/note.tsx';
+import { NoteList } from './editor/note-list.tsx';
 
 type ReadState =
   | { readonly kind: 'loading' }
@@ -96,6 +98,7 @@ export function App({ reader }: { readonly reader: ItemReader }) {
 
   return (
     <>
+      <NoteUnloadGuard />
       <a
         className="skip-link"
         href="#content"
@@ -116,6 +119,7 @@ export function App({ reader }: { readonly reader: ItemReader }) {
               <p className="writing">
                 A quiet place for your notes and projects.
               </p>
+              <NoteList />
               <section aria-labelledby="sample-heading">
                 <h2 id="sample-heading">Explore a sample</h2>
                 <p>These examples do not use or save personal content.</p>
@@ -161,7 +165,13 @@ export function App({ reader }: { readonly reader: ItemReader }) {
                 </ul>
               </section>
             </>
-          ) : editorActive ? null : route.kind === 'item' ? (
+          ) : editorActive ? null : route.kind === 'item' &&
+            window.ariadne &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+              route.itemId,
+            ) ? (
+            <NoteEditor key={route.itemId} itemId={route.itemId} />
+          ) : route.kind === 'item' ? (
             <ItemPage
               key={route.itemId}
               itemId={route.itemId}

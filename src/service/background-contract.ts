@@ -1,5 +1,11 @@
 import type { StoreStatus } from './infrastructure/sqlite-store.ts';
 import type {
+  NoteRead,
+  NoteWrite,
+  NoteListEntry,
+  NoteNotification,
+} from './modules/content/index.ts';
+import type {
   NativeProbeEvidence,
   NativeProbeOptions,
 } from './infrastructure/native-probe.ts';
@@ -12,8 +18,19 @@ export type BackgroundJob =
       readonly rounds: number;
     }
   | { readonly kind: 'native-probe'; readonly options: NativeProbeOptions }
-  | { readonly kind: 'storage-status' };
-export type JobValue = string | NativeProbeEvidence | StoreStatus;
+  | { readonly kind: 'storage-status' }
+  | { readonly kind: 'note-command'; readonly command: unknown }
+  | { readonly kind: 'note-read'; readonly itemId: string }
+  | { readonly kind: 'note-list' }
+  | { readonly kind: 'note-notifications'; readonly after: number };
+export type JobValue =
+  | string
+  | NativeProbeEvidence
+  | StoreStatus
+  | NoteRead
+  | NoteWrite
+  | readonly NoteListEntry[]
+  | readonly NoteNotification[];
 export type JobErrorCode =
   | 'invalid-job'
   | 'queue-full'

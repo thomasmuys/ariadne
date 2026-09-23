@@ -280,6 +280,9 @@ button[aria-pressed='true'] {
   background: var(--color-surface);
   scrollbar-gutter: stable;
 }
+.note-title-field {
+  margin-block-end: var(--space-4);
+}
 .note-editor > :first-child {
   margin-top: 0;
 }
