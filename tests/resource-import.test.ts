@@ -16,7 +16,16 @@ import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { expect } from 'vitest';
 import { SqliteStore } from '../src/service/infrastructure/sqlite-store.ts';
+import { createLocalResourceOperations } from '../src/service/infrastructure/resource-composition.ts';
 import {
+  createApplicationService,
+  localOwner,
+  localOwnerAuthorization,
+  type Authorization,
+} from '../src/service/application.ts';
+import {
+  allocateResourceId,
+  allocateStageId,
   createResourceOperations,
   type ImportManagedCommand,
   type ManagedObjects,
@@ -495,6 +504,139 @@ test('recovers a staged import and a published import across process restarts', 
     store.close();
   }
 });
+
+for (const state of ['staged', 'published'] as const) {
+  test(`recovers a pre-revision-command ${state} import without its source`, ({
+    sqlite,
+  }) => {
+    // This row has the schema-11 command fingerprint, independently of the
+    // current import operation. No migration changes an intent's identity.
+    new SqliteStore(sqlite.databasePath).close();
+    const sourcePath = join(sqlite.root, 'legacy-source.txt');
+    writeFileSync(sourcePath, bytes);
+    const legacyCommand = {
+      kind: 'import-managed',
+      sourcePath,
+      originalName: 'legacy-source.txt',
+      mediaType: 'text/plain',
+      idempotencyKey: `legacy-${state}`,
+    } as const;
+    const legacyFingerprint = createHash('sha256')
+      .update(JSON.stringify(legacyCommand))
+      .digest('hex');
+    const resourceId = allocateResourceId(randomUUID);
+    const stageId = allocateStageId(randomUUID);
+    const objects = new ManagedObjectStore(sqlite.resourcesDirectory);
+    const staged = objects.stage(sourcePath, stageId);
+    if (state === 'published')
+      objects.publish(stageId, staged.sha256, staged.byteLength);
+    const raw = sqlite.open();
+    raw
+      .prepare(
+        `INSERT INTO resource_import_intents
+         (actor,idempotency_key,fingerprint,resource_id,stage_id,hash,
+          byte_length,original_name,media_type,created_at,
+          actor_identity,authorship_kind,external_session_id)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .run(
+        localOwner.id,
+        legacyCommand.idempotencyKey,
+        legacyFingerprint,
+        resourceId,
+        stageId,
+        staged.sha256,
+        staged.byteLength,
+        legacyCommand.originalName,
+        legacyCommand.mediaType,
+        '2026-09-23T10:00:00.000Z',
+        localOwner.id,
+        'human',
+        null,
+      );
+    raw.close();
+    rmSync(sourcePath);
+
+    const store = new SqliteStore(sqlite.databasePath);
+    try {
+      const command = { ...legacyCommand, expectedRevision: 0 };
+      let checks = 0;
+      const revoked: Authorization = {
+        allows: (_actor, access) =>
+          access.operation !== 'resource:import' || ++checks === 1,
+      };
+      const denied = createApplicationService(localOwner, revoked, {
+        resources: createLocalResourceOperations(
+          store,
+          sqlite.resourcesDirectory,
+          localOwner,
+          revoked,
+        ),
+      });
+      expect(() => denied.resources?.importManaged(command)).toThrow(
+        'Operation is not authorized',
+      );
+      expect(checks).toBe(2);
+      expect(
+        store.read((session) =>
+          session.get('SELECT fingerprint,hash FROM resource_import_intents'),
+        ),
+      ).toEqual({ fingerprint: legacyFingerprint, hash: staged.sha256 });
+
+      const app = createApplicationService(
+        localOwner,
+        localOwnerAuthorization,
+        {
+          resources: createLocalResourceOperations(
+            store,
+            sqlite.resourcesDirectory,
+            localOwner,
+            localOwnerAuthorization,
+          ),
+        },
+      );
+      const imported = app.resources?.importManaged(command);
+      if (imported?.status !== 'imported')
+        throw new Error(
+          `Legacy import did not recover: ${String(imported?.status)}`,
+        );
+      expect(imported.resource.id).toBe(resourceId);
+      expect(imported.resource.sha256).toBe(staged.sha256);
+      expect(app.resources?.resolve(resourceId).status).toBe('ready');
+      expect(app.resources?.importManaged(command)).toEqual({
+        ...imported,
+        status: 'replayed',
+      });
+      expect(
+        app.resources?.importManaged({
+          ...command,
+          originalName: 'changed.txt',
+        }),
+      ).toMatchObject({ status: 'invalid' });
+      expect(
+        store.read((session) => ({
+          receipt: session.get('SELECT fingerprint FROM resource_receipts'),
+          intents: session.get(
+            'SELECT count(*) AS count FROM resource_import_intents',
+          ),
+          resources: session.get('SELECT count(*) AS count FROM resources'),
+          revisions: session.get(
+            'SELECT count(*) AS count FROM resource_revisions',
+          ),
+          outbox: session.get('SELECT count(*) AS count FROM resource_outbox'),
+        })),
+      ).toEqual({
+        receipt: { fingerprint: legacyFingerprint },
+        intents: { count: 0 },
+        resources: { count: 1 },
+        revisions: { count: 1 },
+        outbox: { count: 1 },
+      });
+    } finally {
+      store.close();
+    }
+  });
+}
 
 test('a bound intent never restages changed source when its object and stage are missing', ({
   sqlite,

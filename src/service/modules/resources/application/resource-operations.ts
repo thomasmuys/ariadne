@@ -172,7 +172,17 @@ export function createResourceOperations(
             },
           ],
         };
-      const fingerprint = authority.fingerprint(JSON.stringify(command));
+      // Revision zero is the only admitted import revision. Keep the pre-#30
+      // command identity so pending intents and receipts survive the upgrade.
+      const fingerprint = authority.fingerprint(
+        JSON.stringify({
+          kind: command.kind,
+          sourcePath: command.sourcePath,
+          originalName: command.originalName,
+          mediaType: command.mediaType,
+          idempotencyKey: command.idempotencyKey,
+        }),
+      );
       let admission: Admission;
       try {
         admission = persistence.write((transaction): Admission => {

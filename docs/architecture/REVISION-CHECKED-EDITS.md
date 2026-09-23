@@ -7,6 +7,10 @@ caller-observed revision of their stable item or pair. Resource import allocates
 a new server-owned ID; its revision-0 command creates an immutable original and
 does not update an existing resource. Appearance preferences are local settings,
 outside the accepted content revision/history contract.
+The constant revision-0 field is excluded from the resource import retry
+fingerprint, preserving the earlier command identity for pending schema-11
+intents and receipts. A bound import can therefore finish after an application
+upgrade even when its original source file is gone.
 
 Each owning operation rechecks authorization and the expected revision inside
 its SQLite `IMMEDIATE` write transaction. A stale note save returns the requested
