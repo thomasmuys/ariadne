@@ -1,16 +1,17 @@
 export type Route =
   | { readonly kind: 'workspace' }
   | { readonly kind: 'item'; readonly itemId: string }
+  | { readonly kind: 'container'; readonly containerId: string }
   | { readonly kind: 'unavailable' };
 
 // The fragment keeps the entry document unchanged for local desktop assets.
 export function parseRoute(hash: string): Route {
   if (hash === '' || hash === '#' || hash === '#/')
     return { kind: 'workspace' };
-  const match = /^#\/items\/([^/]+)$/.exec(hash);
-  if (!match?.[1]) return { kind: 'unavailable' };
+  const match = /^#\/(items|containers)\/([^/]+)$/.exec(hash);
+  if (!match?.[2]) return { kind: 'unavailable' };
   try {
-    const itemId = decodeURIComponent(match[1]);
+    const itemId = decodeURIComponent(match[2]);
     if (
       !itemId ||
       Array.from(itemId).some(
@@ -19,13 +20,18 @@ export function parseRoute(hash: string): Route {
       )
     )
       return { kind: 'unavailable' };
-    return { kind: 'item', itemId };
+    return match[1] === 'items'
+      ? { kind: 'item', itemId }
+      : { kind: 'container', containerId: itemId };
   } catch {
     return { kind: 'unavailable' };
   }
 }
 export function itemHref(itemId: string): string {
   return `#/items/${encodeURIComponent(itemId)}`;
+}
+export function containerHref(containerId: string): string {
+  return `#/containers/${encodeURIComponent(containerId)}`;
 }
 
 const returnKey = 'ariadne.renderer.returnHref.v1';

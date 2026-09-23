@@ -12,6 +12,14 @@ import type {
   ResourceResolution,
   ResourceWrite,
 } from './modules/resources/index.ts';
+import type {
+  ContainerRead,
+  ContainerView,
+  ContainerWrite,
+  MembershipEntry,
+  MembershipView,
+  MembershipWrite,
+} from '../contracts/index.ts';
 
 export interface Actor {
   readonly id: string;
@@ -26,13 +34,24 @@ export type Access =
         | 'note:create'
         | 'note:list'
         | 'note:notifications'
+        | 'container:create'
+        | 'container:list'
         | 'resource:import'
         | 'resource:notifications'
         | 'appearance:read'
         | 'appearance:write';
     }
   | { readonly operation: 'note:read' | 'note:write'; readonly itemId: string }
-  | { readonly operation: 'resource:read'; readonly resourceId: string };
+  | { readonly operation: 'resource:read'; readonly resourceId: string }
+  | {
+      readonly operation: 'container:read' | 'container:write' | 'item:read';
+      readonly itemId: string;
+    }
+  | {
+      readonly operation: 'membership:read' | 'membership:write';
+      readonly containerId: string;
+      readonly memberId: string;
+    };
 
 /** A synchronous decision can be checked again inside an owning write transaction. */
 export interface Authorization {
@@ -65,11 +84,23 @@ export interface AppearanceOperations {
   read(): AppearancePreferences;
   write(input: unknown): void;
 }
+export interface ContainerOperations {
+  execute(input: unknown): ContainerWrite;
+  read(id: string): ContainerRead;
+  list(): readonly ContainerView[];
+}
+export interface MembershipOperations {
+  execute(input: unknown): MembershipWrite;
+  read(containerId: string, memberId: string): MembershipView;
+  list(containerId: string): readonly MembershipEntry[];
+}
 
 export interface ApplicationOperations {
   readonly notes?: NoteOperations;
   readonly resources?: ResourceOperations;
   readonly appearance?: AppearanceOperations;
+  readonly containers?: ContainerOperations;
+  readonly memberships?: MembershipOperations;
 }
 
 /** One callable contract for current adapters. Feature modules retain their writes. */
@@ -83,6 +114,8 @@ export function createApplicationService(
   const notes = operations.notes;
   const resources = operations.resources;
   const appearance = operations.appearance;
+  const containers = operations.containers;
+  const memberships = operations.memberships;
   const assert = (access: Access): void => {
     if (!authorization.allows(actor, access))
       throw new AuthorizationDeniedError();
@@ -90,6 +123,85 @@ export function createApplicationService(
   const visible = (id: string): boolean =>
     authorization.allows(actor, { operation: 'note:read', itemId: id });
   return {
+    containers: containers && {
+      execute(input: unknown): ContainerWrite {
+        assert({ operation: 'container:create' });
+        return containers.execute(input);
+      },
+      read(id: string): ContainerRead {
+        if (
+          !authorization.allows(actor, {
+            operation: 'container:read',
+            itemId: id,
+          })
+        )
+          return { status: 'missing' };
+        return containers.read(id);
+      },
+      list(): readonly ContainerView[] {
+        assert({ operation: 'container:list' });
+        return containers.list().filter((entry) =>
+          authorization.allows(actor, {
+            operation: 'container:read',
+            itemId: entry.itemId,
+          }),
+        );
+      },
+    },
+    memberships: memberships && {
+      execute(input: unknown): MembershipWrite {
+        if (
+          typeof input === 'object' &&
+          input !== null &&
+          'containerId' in input &&
+          typeof input.containerId === 'string' &&
+          'memberId' in input &&
+          typeof input.memberId === 'string'
+        ) {
+          assert({ operation: 'container:read', itemId: input.containerId });
+          assert({ operation: 'item:read', itemId: input.memberId });
+          assert({ operation: 'note:read', itemId: input.memberId });
+          assert({
+            operation: 'membership:read',
+            containerId: input.containerId,
+            memberId: input.memberId,
+          });
+          assert({
+            operation: 'membership:write',
+            containerId: input.containerId,
+            memberId: input.memberId,
+          });
+        }
+        return memberships.execute(input);
+      },
+      read(containerId: string, memberId: string): MembershipView {
+        assert({ operation: 'container:read', itemId: containerId });
+        assert({ operation: 'item:read', itemId: memberId });
+        assert({ operation: 'note:read', itemId: memberId });
+        assert({ operation: 'membership:read', containerId, memberId });
+        return memberships.read(containerId, memberId);
+      },
+      list(containerId: string): readonly MembershipEntry[] {
+        assert({ operation: 'container:read', itemId: containerId });
+        return memberships.list(containerId).filter(
+          (entry) =>
+            authorization.allows(actor, {
+              operation: 'item:read',
+              itemId: entry.membership.memberId,
+            }) &&
+            authorization.allows(actor, {
+              operation: 'membership:read',
+              containerId,
+              memberId: entry.membership.memberId,
+            }) &&
+            (entry.type !== 'note' ||
+              authorization.allows(actor, {
+                operation: 'note:read',
+                itemId: entry.membership.memberId,
+              })),
+        );
+      },
+    },
     notes: notes && {
       execute(input: unknown): NoteWrite {
         if (

@@ -85,10 +85,15 @@ const directions: readonly Direction[] = [
 /** Index-ordered, finite adjacency pages. Construct inside `readSnapshot`.
  * Restricted calls filter authorized IDs in SQL before LIMIT. */
 export class SqliteRelationshipReader implements RelationshipReader {
+  private readonly session: SqliteSnapshotSession;
+  private readonly authorized: readonly ItemId[] | null;
   private constructor(
-    private readonly session: SqliteSnapshotSession,
-    private readonly authorized: readonly ItemId[] | null,
-  ) {}
+    session: SqliteSnapshotSession,
+    authorized: readonly ItemId[] | null,
+  ) {
+    this.session = session;
+    this.authorized = authorized;
+  }
 
   static forLocalOwner(
     session: SqliteSnapshotSession,

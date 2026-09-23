@@ -6,6 +6,7 @@ import { runNativeProbe } from './infrastructure/native-probe.ts';
 import { SqliteStore } from './infrastructure/sqlite-store.ts';
 import { createLocalNoteOperations } from './infrastructure/note-composition.ts';
 import { createLocalResourceOperations } from './infrastructure/resource-composition.ts';
+import { createLocalWorkspaceOperations } from './infrastructure/workspace-composition.ts';
 import {
   ApplicationAuthorizationError,
   createApplicationService,
@@ -37,9 +38,13 @@ const resources =
         localOwnerAuthorization,
       )
     : undefined;
+const workspace = store
+  ? createLocalWorkspaceOperations(store, localOwner, localOwnerAuthorization)
+  : undefined;
 const application = notes
   ? createApplicationService(localOwner, localOwnerAuthorization, {
       notes,
+      ...workspace,
       ...(resources ? { resources } : {}),
     })
   : undefined;
@@ -86,6 +91,48 @@ port.on('message', (input: unknown) => {
       result = {
         ok: true,
         value: application.notes.notifications(message.job.after),
+      };
+    } else if (message.job.kind === 'container-command') {
+      if (!application?.containers)
+        throw new Error('The workspace is not configured');
+      result = {
+        ok: true,
+        value: application.containers.execute(message.job.command),
+      };
+    } else if (message.job.kind === 'container-read') {
+      if (!application?.containers)
+        throw new Error('The workspace is not configured');
+      result = {
+        ok: true,
+        value: application.containers.read(message.job.itemId),
+      };
+    } else if (message.job.kind === 'container-list') {
+      if (!application?.containers)
+        throw new Error('The workspace is not configured');
+      result = { ok: true, value: application.containers.list() };
+    } else if (message.job.kind === 'membership-command') {
+      if (!application?.memberships)
+        throw new Error('The workspace is not configured');
+      result = {
+        ok: true,
+        value: application.memberships.execute(message.job.command),
+      };
+    } else if (message.job.kind === 'membership-read') {
+      if (!application?.memberships)
+        throw new Error('The workspace is not configured');
+      result = {
+        ok: true,
+        value: application.memberships.read(
+          message.job.containerId,
+          message.job.memberId,
+        ),
+      };
+    } else if (message.job.kind === 'membership-list') {
+      if (!application?.memberships)
+        throw new Error('The workspace is not configured');
+      result = {
+        ok: true,
+        value: application.memberships.list(message.job.containerId),
       };
     } else if (message.job.kind === 'resource-import') {
       if (!application?.resources)

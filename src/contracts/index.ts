@@ -9,6 +9,17 @@ import type {
   NoteListEntry,
   NoteChange,
 } from './note.ts';
+import type {
+  ContainerCommand,
+  ContainerRead,
+  ContainerView,
+  ContainerWrite,
+  MembershipCommand,
+  MembershipEntry,
+  MembershipView,
+  MembershipWrite,
+  WorkspaceChange,
+} from './workspace.ts';
 // Public environment-neutral contracts. Export feature contracts when introduced.
 /** Bootstrap metadata only. No content, paths, environment, or general IPC. */
 export interface ShellInfo {
@@ -25,6 +36,16 @@ export interface DesktopBridge {
   listNotes(): Promise<readonly NoteListEntry[]>;
   noteChanges(after: number): Promise<readonly NoteChange[]>;
   onNoteChange(listener: (change: NoteChange) => void): () => void;
+  executeContainer(command: ContainerCommand): Promise<ContainerWrite>;
+  listContainers(): Promise<readonly ContainerView[]>;
+  readContainer(itemId: string): Promise<ContainerRead>;
+  executeMembership(command: MembershipCommand): Promise<MembershipWrite>;
+  listMembers(containerId: string): Promise<readonly MembershipEntry[]>;
+  readMembership(
+    containerId: string,
+    memberId: string,
+  ): Promise<MembershipView>;
+  onWorkspaceChange(listener: (change: WorkspaceChange) => void): () => void;
 }
 
 export const shellInfoChannel = 'ariadne:shell-info:v1';
@@ -68,6 +89,36 @@ export {
   noteListResultSchema,
   noteChangesResultSchema,
 } from './note.ts';
+export {
+  containerCommandSchema,
+  containerViewSchema,
+  containerWriteSchema,
+  containerReadSchema,
+  containerListSchema,
+  membershipCommandSchema,
+  membershipWriteSchema,
+  membershipListSchema,
+  membershipReadSchema,
+  workspaceChangeSchema,
+  workspaceChangedChannel,
+  containerCommandChannel,
+  containerListChannel,
+  containerReadChannel,
+  membershipCommandChannel,
+  membershipListChannel,
+  membershipReadChannel,
+} from './workspace.ts';
+export type {
+  ContainerCommand,
+  ContainerRead,
+  ContainerView,
+  ContainerWrite,
+  MembershipCommand,
+  MembershipEntry,
+  MembershipView,
+  MembershipWrite,
+  WorkspaceChange,
+} from './workspace.ts';
 export {
   validationIssues,
   uuidV4Schema,

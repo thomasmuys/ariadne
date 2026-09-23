@@ -1,0 +1,68 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { AuthorizationDeniedError } from '../../contracts/index.ts';
+import type { Actor, Authorization } from '../application.ts';
+import { createContainerOperations } from '../modules/content/index.ts';
+import { SqliteContainerRepository } from '../modules/content/infrastructure/index.ts';
+import { createMembershipOperations } from '../modules/relationships/index.ts';
+import { SqliteMembershipRepository } from '../modules/relationships/infrastructure/index.ts';
+import type { SqliteStore } from './sqlite-store.ts';
+
+export function createLocalWorkspaceOperations(
+  store: SqliteStore,
+  actor: Actor,
+  authorization: Authorization,
+) {
+  const now = () => new Date().toISOString();
+  const fingerprint = (value: string) =>
+    createHash('sha256').update(value).digest('hex');
+  const containers = createContainerOperations(
+    new SqliteContainerRepository(store),
+    {
+      actor: actor.id,
+      now,
+      uuid: randomUUID,
+      fingerprint,
+      authorizeCreate: () => {
+        if (!authorization.allows(actor, { operation: 'container:create' }))
+          throw new AuthorizationDeniedError();
+      },
+    },
+  );
+  const memberships = createMembershipOperations(
+    new SqliteMembershipRepository(store),
+    {
+      actor: actor.id,
+      now,
+      uuid: randomUUID,
+      fingerprint,
+      authorize: (command) => {
+        if (
+          !authorization.allows(actor, {
+            operation: 'container:read',
+            itemId: command.containerId,
+          }) ||
+          !authorization.allows(actor, {
+            operation: 'item:read',
+            itemId: command.memberId,
+          }) ||
+          !authorization.allows(actor, {
+            operation: 'note:read',
+            itemId: command.memberId,
+          }) ||
+          !authorization.allows(actor, {
+            operation: 'membership:read',
+            containerId: command.containerId,
+            memberId: command.memberId,
+          }) ||
+          !authorization.allows(actor, {
+            operation: 'membership:write',
+            containerId: command.containerId,
+            memberId: command.memberId,
+          })
+        )
+          throw new AuthorizationDeniedError();
+      },
+    },
+  );
+  return { containers, memberships };
+}

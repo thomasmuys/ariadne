@@ -31,6 +31,7 @@
     "desktop": "electron dist/desktop/main.cjs",
     "desktop:install": "node node_modules/electron/install.js",
     "test:desktop": "node tooling/desktop-smoke.ts",
+    "test:membership-desktop": "node tooling/shared-membership-smoke.ts",
     "test:background": "node tooling/background-smoke.ts",
     "test:native": "node tooling/native-proof.ts",
     "package:windows": "npm run build && electron-forge make --platform=win32 --arch=x64",

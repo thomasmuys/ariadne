@@ -61,7 +61,7 @@ test('upgrades a frozen v6 library and keeps its notes and relationships in the 
 
   const store = new SqliteStore(sqlite.databasePath);
   try {
-    expect(store.status()).toEqual({ schemaVersion: 8, foreignKeys: true });
+    expect(store.status()).toEqual({ schemaVersion: 9, foreignKeys: true });
     expect(
       store.read((session) =>
         session.get('SELECT name FROM ariadne_migrations WHERE version = 7'),
@@ -77,12 +77,13 @@ test('upgrades a frozen v6 library and keeps its notes and relationships in the 
   const after = inspectPrior(sqlite.databasePath);
   expect(after).toEqual({
     ...prior,
-    version: 8,
-    metadata: [{ singleton: 1, version: 8 }],
+    version: 9,
+    metadata: [{ singleton: 1, version: 9 }],
     migrations: [
       ...prior.migrations,
       { version: 7, name: 'immutable-resource-originals' },
       { version: 8, name: 'append-only-accepted-history' },
+      { version: 9, name: 'durable-containers-and-memberships' },
     ],
   });
   const paths = backups(sqlite.root);
@@ -122,7 +123,7 @@ test('a failed v7 migration rolls back and retries the same v6 file after repair
   repair.exec('DROP TRIGGER reject_resource_upgrade');
   repair.close();
   new SqliteStore(sqlite.databasePath).close();
-  expect(inspectPrior(sqlite.databasePath).version).toBe(8);
+  expect(inspectPrior(sqlite.databasePath).version).toBe(9);
   expect(backups(sqlite.root)).toHaveLength(2);
 });
 

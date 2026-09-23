@@ -18,3 +18,11 @@ synthetic notes, a link, and a project membership. Resource migration tests
 materialize it independently of the current migration code, verify a retained
 version-6 backup, and exercise rollback and same-file retry after an injected
 version-7 failure. Existing fixture files remain unchanged.
+
+`version-8.sql` freezes the released append-only history format before
+container and membership history. It retains the synthetic project membership,
+note and resource revisions, receipts, outbox rows, and pending import intent.
+Membership migration tests materialize this SQL independently of the current
+migration code, verify the original in the pre-upgrade backup, and exercise
+rollback and retry after an injected version-9 failure. This fixture must
+remain unchanged when future schemas are added.

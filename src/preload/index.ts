@@ -21,9 +21,26 @@ import {
   noteReadInputSchema,
   noteChangesInputSchema,
   validationIssues,
+  containerCommandChannel,
+  containerListChannel,
+  containerReadChannel,
+  membershipCommandChannel,
+  membershipListChannel,
+  membershipReadChannel,
+  workspaceChangedChannel,
+  containerCommandSchema,
+  containerWriteSchema,
+  containerReadSchema,
+  containerListSchema,
+  membershipCommandSchema,
+  membershipWriteSchema,
+  membershipReadSchema,
+  membershipListSchema,
+  workspaceChangeSchema,
+  uuidV4Schema,
 } from '../contracts/index.ts';
 import type { DesktopBridge } from '../contracts/index.ts';
-import type { NoteChange } from '../contracts/index.ts';
+import type { NoteChange, WorkspaceChange } from '../contracts/index.ts';
 
 // Sandboxed preloads have limited Electron access. Never expose that object,
 // events, arbitrary channels, paths, or an unvalidated main-process result.
@@ -131,6 +148,82 @@ if (
       return () => {
         ipcRenderer.removeListener(noteChangedChannel, receive);
       };
+    },
+    async executeContainer(...args: unknown[]) {
+      const admitted =
+        args.length === 1 ? containerCommandSchema.safeParse(args[0]) : null;
+      if (!admitted?.success)
+        return {
+          status: 'invalid' as const,
+          reason: 'Invalid container command',
+        };
+      const result: unknown = await ipcRenderer.invoke(
+        containerCommandChannel,
+        admitted.data,
+      );
+      return containerWriteSchema.parse(result);
+    },
+    async listContainers(...args: unknown[]) {
+      if (args.length !== 0) throw new Error('Invalid container list request');
+      const result: unknown = await ipcRenderer.invoke(containerListChannel);
+      return containerListSchema.parse(result);
+    },
+    async readContainer(...args: unknown[]) {
+      const admitted =
+        args.length === 1 ? uuidV4Schema.safeParse(args[0]) : null;
+      if (!admitted?.success) return { status: 'missing' as const };
+      const result: unknown = await ipcRenderer.invoke(
+        containerReadChannel,
+        admitted.data,
+      );
+      return containerReadSchema.parse(result);
+    },
+    async executeMembership(...args: unknown[]) {
+      const admitted =
+        args.length === 1 ? membershipCommandSchema.safeParse(args[0]) : null;
+      if (!admitted?.success)
+        return {
+          status: 'invalid' as const,
+          reason: 'Invalid membership command',
+        };
+      const result: unknown = await ipcRenderer.invoke(
+        membershipCommandChannel,
+        admitted.data,
+      );
+      return membershipWriteSchema.parse(result);
+    },
+    async listMembers(...args: unknown[]) {
+      const admitted =
+        args.length === 1 ? uuidV4Schema.safeParse(args[0]) : null;
+      if (!admitted?.success) throw new Error('Invalid container ID');
+      const result: unknown = await ipcRenderer.invoke(
+        membershipListChannel,
+        admitted.data,
+      );
+      return membershipListSchema.parse(result);
+    },
+    async readMembership(...args: unknown[]) {
+      const container =
+        args.length === 2 ? uuidV4Schema.safeParse(args[0]) : null;
+      const member = args.length === 2 ? uuidV4Schema.safeParse(args[1]) : null;
+      if (!container?.success || !member?.success)
+        throw new Error('Invalid membership IDs');
+      const result: unknown = await ipcRenderer.invoke(
+        membershipReadChannel,
+        container.data,
+        member.data,
+      );
+      return membershipReadSchema.parse(result);
+    },
+    onWorkspaceChange(listener: (change: WorkspaceChange) => void) {
+      if (typeof listener !== 'function')
+        throw new Error('Invalid workspace listener');
+      const receive = (_event: Electron.IpcRendererEvent, value: unknown) => {
+        const admitted = workspaceChangeSchema.safeParse(value);
+        if (admitted.success) listener(admitted.data);
+      };
+      ipcRenderer.on(workspaceChangedChannel, receive);
+      return () => ipcRenderer.removeListener(workspaceChangedChannel, receive);
     },
   });
   contextBridge.exposeInMainWorld('ariadne', bridge);

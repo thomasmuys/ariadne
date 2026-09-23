@@ -29,6 +29,12 @@ export type {
   AnchorId,
 } from './domain/editor-document.ts';
 export { createNoteOperations } from './application/note-operations.ts';
+export { createContainerOperations } from './application/container-operations.ts';
+export type {
+  ContainerAuthority,
+  ContainerPersistence,
+  ContainerTransaction,
+} from './application/container-operations.ts';
 export { noteCommandSchema } from './application/note-contract.ts';
 export type {
   NoteAuthority,

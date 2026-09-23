@@ -36,10 +36,15 @@ is authorized.
 
 `modules/relationships/infrastructure/index.ts` provides a writer bound to the
 caller's existing SQLite write transaction. It owns link and membership SQL and
-cannot commit independently. Future application operations must compose this
-writer with authorization, revisions, idempotency, history and notifications before
-offering mutations to UI or agents. There is no current UI, IPC, HTTP or MCP
-mutation path. No resource originals or resource references are introduced.
+cannot commit independently. The membership application operation composes this
+writer with authorization, expected-revision checks, idempotency, accepted
+change sets, and outbox insertion. Adding or removing one pair commits all of
+these together. A removal deletes the current `item_memberships` row but keeps
+the `membership_heads` row with `attached = 0`; reattaching increments its
+revision. The pair remains the identity throughout, so a member appears at
+most once in a container. Reads and writes use the same application rules for
+local UI and future agent transports. No resource originals or resource
+references are introduced.
 
 Schema 6 is additive. The frozen `fixtures/primary-sqlite/version-5.sql` records
 the released prior format independently of current migration code. Upgrade takes
@@ -49,3 +54,12 @@ tables and user relations until a separate export/retention migration is designe
 `tests/relationships.test.ts` exercises real SQLite integrity, indexes, restart,
 scoping, pagination, cycles, bounded high-degree reads, concurrent snapshot
 consistency and v5 failure/retry.
+
+Schema 9 adds membership heads, accepted change sets, idempotency receipts,
+and an outbox. A frozen version 8 fixture proves existing pairs become
+revision-1 attached heads while current membership rows stay unchanged. Its
+verified backup and transactional upgrade support same-file retry after an
+injected failure. Existing container content receives no fabricated creation
+history; new project and collection creation writes one revision-1 snapshot and
+change set. A future removal of membership operations must retain these rows
+until a separate history and retention migration is designed.

@@ -8,7 +8,7 @@ import {
 } from '../modules/content/index.ts';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 8;
+export const sqliteSchemaVersion = 9;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -303,6 +303,140 @@ const migrations = [
       `CREATE TRIGGER resource_change_set_delete_rejected
         BEFORE DELETE ON resource_change_sets
         BEGIN SELECT RAISE(ABORT, 'Resource change set is immutable'); END`,
+    ],
+  },
+  {
+    version: 9,
+    name: 'durable-containers-and-memberships',
+    statements: [
+      `CREATE TABLE container_change_sets (
+        id TEXT PRIMARY KEY NOT NULL,
+        item_id TEXT NOT NULL REFERENCES content_items(id),
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        occurred_at TEXT NOT NULL,
+        UNIQUE (item_id),
+        UNIQUE (id, item_id)
+      ) STRICT`,
+      `CREATE TABLE container_revisions (
+        item_id TEXT NOT NULL REFERENCES content_items(id),
+        revision INTEGER NOT NULL CHECK (revision = 1),
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('project', 'collection')),
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        created_at TEXT NOT NULL,
+        change_set_id TEXT NOT NULL UNIQUE,
+        PRIMARY KEY (item_id, revision),
+        FOREIGN KEY (change_set_id, item_id)
+          REFERENCES container_change_sets(id, item_id)
+      ) STRICT`,
+      `CREATE TABLE container_receipts (
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) > 0),
+        fingerprint TEXT NOT NULL CHECK (length(fingerprint) > 0),
+        result_json TEXT NOT NULL CHECK (
+          json_valid(result_json) AND json_type(result_json) = 'object'
+        ),
+        PRIMARY KEY (actor, idempotency_key)
+      ) STRICT`,
+      `CREATE TABLE container_outbox (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id TEXT NOT NULL REFERENCES content_items(id),
+        created_at TEXT NOT NULL
+      ) STRICT`,
+      `CREATE TABLE membership_heads (
+        container_id TEXT NOT NULL REFERENCES content_items(id),
+        member_id TEXT NOT NULL REFERENCES content_items(id),
+        current_revision INTEGER NOT NULL CHECK (current_revision >= 1),
+        attached INTEGER NOT NULL CHECK (attached IN (0, 1)),
+        PRIMARY KEY (container_id, member_id)
+      ) STRICT`,
+      `CREATE TABLE membership_change_sets (
+        id TEXT PRIMARY KEY NOT NULL,
+        container_id TEXT NOT NULL REFERENCES content_items(id),
+        member_id TEXT NOT NULL REFERENCES content_items(id),
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        occurred_at TEXT NOT NULL,
+        base_revision INTEGER NOT NULL CHECK (base_revision >= 0),
+        accepted_revision INTEGER NOT NULL CHECK (
+          accepted_revision = base_revision + 1
+        ),
+        attached INTEGER NOT NULL CHECK (attached IN (0, 1)),
+        UNIQUE (container_id, member_id, accepted_revision)
+      ) STRICT`,
+      `CREATE TABLE membership_receipts (
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) > 0),
+        fingerprint TEXT NOT NULL CHECK (length(fingerprint) > 0),
+        result_json TEXT NOT NULL CHECK (
+          json_valid(result_json) AND json_type(result_json) = 'object'
+        ),
+        PRIMARY KEY (actor, idempotency_key)
+      ) STRICT`,
+      `CREATE TABLE membership_outbox (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+        container_id TEXT NOT NULL,
+        member_id TEXT NOT NULL,
+        revision INTEGER NOT NULL CHECK (revision >= 1),
+        attached INTEGER NOT NULL CHECK (attached IN (0, 1)),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (container_id, member_id, revision)
+          REFERENCES membership_change_sets(
+            container_id, member_id, accepted_revision
+          )
+      ) STRICT`,
+      `INSERT INTO membership_change_sets
+        (id, container_id, member_id, actor, occurred_at,
+         base_revision, accepted_revision, attached)
+        SELECT 'baseline:' || m.container_id || ':' || m.member_id,
+          m.container_id, m.member_id, 'migration:v8', c.updated_at,
+          0, 1, 1
+        FROM item_memberships m
+        JOIN content_items c ON c.id = m.container_id`,
+      `INSERT INTO membership_heads
+        (container_id, member_id, current_revision, attached)
+        SELECT container_id, member_id, 1, 1 FROM item_memberships`,
+      `CREATE TRIGGER container_revision_replace_rejected
+        BEFORE INSERT ON container_revisions
+        WHEN EXISTS (
+          SELECT 1 FROM container_revisions WHERE
+            item_id = NEW.item_id OR change_set_id = NEW.change_set_id
+        )
+        BEGIN SELECT RAISE(ABORT, 'Container revision is immutable'); END`,
+      `CREATE TRIGGER container_revision_update_rejected
+        BEFORE UPDATE ON container_revisions
+        BEGIN SELECT RAISE(ABORT, 'Container revision is immutable'); END`,
+      `CREATE TRIGGER container_revision_delete_rejected
+        BEFORE DELETE ON container_revisions
+        BEGIN SELECT RAISE(ABORT, 'Container revision is immutable'); END`,
+      `CREATE TRIGGER container_change_set_replace_rejected
+        BEFORE INSERT ON container_change_sets
+        WHEN EXISTS (
+          SELECT 1 FROM container_change_sets WHERE
+            id = NEW.id OR item_id = NEW.item_id
+        )
+        BEGIN SELECT RAISE(ABORT, 'Container change set is immutable'); END`,
+      `CREATE TRIGGER container_change_set_update_rejected
+        BEFORE UPDATE ON container_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Container change set is immutable'); END`,
+      `CREATE TRIGGER container_change_set_delete_rejected
+        BEFORE DELETE ON container_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Container change set is immutable'); END`,
+      `CREATE TRIGGER membership_change_set_replace_rejected
+        BEFORE INSERT ON membership_change_sets
+        WHEN EXISTS (
+          SELECT 1 FROM membership_change_sets WHERE
+            id = NEW.id OR
+            (container_id = NEW.container_id AND member_id = NEW.member_id
+              AND accepted_revision = NEW.accepted_revision)
+        )
+        BEGIN SELECT RAISE(ABORT, 'Membership change set is immutable'); END`,
+      `CREATE TRIGGER membership_change_set_update_rejected
+        BEFORE UPDATE ON membership_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Membership change set is immutable'); END`,
+      `CREATE TRIGGER membership_change_set_delete_rejected
+        BEFORE DELETE ON membership_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Membership change set is immutable'); END`,
     ],
   },
 ] as const;

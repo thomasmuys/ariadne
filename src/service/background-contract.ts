@@ -6,6 +6,23 @@ import {
   noteWriteResultSchema,
   noteListResultSchema,
   noteChangesResultSchema,
+  containerCommandSchema,
+  containerReadSchema,
+  containerWriteSchema,
+  containerListSchema,
+  membershipCommandSchema,
+  membershipReadSchema,
+  membershipWriteSchema,
+  membershipListSchema,
+  uuidV4Schema,
+} from '../contracts/index.ts';
+import type {
+  ContainerRead,
+  ContainerView,
+  ContainerWrite,
+  MembershipEntry,
+  MembershipView,
+  MembershipWrite,
 } from '../contracts/index.ts';
 import {
   importManagedCommandSchema,
@@ -46,6 +63,16 @@ export type BackgroundJob =
   | { readonly kind: 'note-read'; readonly itemId: string }
   | { readonly kind: 'note-list' }
   | { readonly kind: 'note-notifications'; readonly after: number }
+  | { readonly kind: 'container-command'; readonly command: unknown }
+  | { readonly kind: 'container-read'; readonly itemId: string }
+  | { readonly kind: 'container-list' }
+  | { readonly kind: 'membership-command'; readonly command: unknown }
+  | {
+      readonly kind: 'membership-read';
+      readonly containerId: string;
+      readonly memberId: string;
+    }
+  | { readonly kind: 'membership-list'; readonly containerId: string }
   | { readonly kind: 'resource-import'; readonly command: unknown }
   | { readonly kind: 'resource-read'; readonly resourceId: string }
   | { readonly kind: 'resource-resolve'; readonly resourceId: string }
@@ -58,6 +85,12 @@ export type JobValue =
   | NoteWrite
   | readonly NoteListEntry[]
   | readonly NoteNotification[]
+  | ContainerRead
+  | ContainerWrite
+  | readonly ContainerView[]
+  | MembershipView
+  | MembershipWrite
+  | readonly MembershipEntry[]
   | ResourceRead
   | ResourceResolution
   | ResourceWrite
@@ -133,6 +166,25 @@ export const backgroundJobSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('note-list') }),
   z.strictObject({ kind: z.literal('note-notifications'), after: sequence }),
   z.strictObject({
+    kind: z.literal('container-command'),
+    command: containerCommandSchema,
+  }),
+  z.strictObject({ kind: z.literal('container-read'), itemId: uuidV4Schema }),
+  z.strictObject({ kind: z.literal('container-list') }),
+  z.strictObject({
+    kind: z.literal('membership-command'),
+    command: membershipCommandSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('membership-read'),
+    containerId: uuidV4Schema,
+    memberId: uuidV4Schema,
+  }),
+  z.strictObject({
+    kind: z.literal('membership-list'),
+    containerId: uuidV4Schema,
+  }),
+  z.strictObject({
     kind: z.literal('resource-import'),
     command: importManagedCommandSchema,
   }),
@@ -187,6 +239,12 @@ const resultSchemas = {
   'note-read': noteReadResultSchema,
   'note-list': noteListResultSchema,
   'note-notifications': noteChangesResultSchema,
+  'container-command': containerWriteSchema,
+  'container-read': containerReadSchema,
+  'container-list': containerListSchema,
+  'membership-command': membershipWriteSchema,
+  'membership-read': membershipReadSchema,
+  'membership-list': membershipListSchema,
   'resource-import': resourceWriteSchema,
   'resource-read': resourceReadSchema,
   'resource-resolve': resourceResolutionSchema,

@@ -4,7 +4,10 @@ import { parseItemId, type ItemId } from '../../content/index.ts';
 /** Relationship-owned writes, bound to a caller's shared transaction. Only an
  * authorized application operation may construct this adapter and commit it. */
 export class SqliteRelationshipWriter {
-  constructor(private readonly session: SqliteWriteSession) {}
+  private readonly session: SqliteWriteSession;
+  constructor(session: SqliteWriteSession) {
+    this.session = session;
+  }
 
   addLink(sourceId: ItemId, targetId: ItemId): void {
     this.session.run(

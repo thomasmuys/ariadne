@@ -26,6 +26,22 @@ import {
   noteCommandInputSchema,
   noteReadInputSchema,
   noteChangesInputSchema,
+  containerCommandChannel,
+  containerListChannel,
+  containerReadChannel,
+  membershipCommandChannel,
+  membershipListChannel,
+  membershipReadChannel,
+  workspaceChangedChannel,
+  containerCommandSchema,
+  containerWriteSchema,
+  containerReadSchema,
+  containerListSchema,
+  membershipCommandSchema,
+  membershipWriteSchema,
+  membershipReadSchema,
+  membershipListSchema,
+  uuidV4Schema,
   validationIssues,
   isAppearancePreferences,
   appearancePreferencesSchema,
@@ -252,6 +268,106 @@ export async function createDesktopWindow(
         return response.value;
       },
     );
+    ipcMain.handle(
+      containerCommandChannel,
+      async (event, ...args: unknown[]) => {
+        validateShellRequest(event, contents, []);
+        const admitted =
+          args.length === 1 ? containerCommandSchema.safeParse(args[0]) : null;
+        if (!admitted?.success)
+          return { status: 'invalid', reason: 'Invalid container command' };
+        const response = await background.submit({
+          kind: 'container-command',
+          command: admitted.data,
+        }).result;
+        if (!response.ok)
+          return {
+            status:
+              response.error.code === 'forbidden' ? 'invalid' : 'retryable',
+            reason: response.error.message,
+          };
+        const result = containerWriteSchema.parse(response.value);
+        if (result.status === 'saved')
+          contents.send(workspaceChangedChannel, {
+            sequence: result.sequence,
+            containerId: result.container.itemId,
+          });
+        return result;
+      },
+    );
+    ipcMain.handle(containerListChannel, async (event, ...args: unknown[]) => {
+      validateShellRequest(event, contents, args);
+      const response = await background.submit({ kind: 'container-list' })
+        .result;
+      if (!response.ok) throw new Error('Container list failed');
+      return containerListSchema.parse(response.value);
+    });
+    ipcMain.handle(containerReadChannel, async (event, ...args: unknown[]) => {
+      validateShellRequest(event, contents, []);
+      const admitted =
+        args.length === 1 ? uuidV4Schema.safeParse(args[0]) : null;
+      if (!admitted?.success) return { status: 'missing' };
+      const response = await background.submit({
+        kind: 'container-read',
+        itemId: admitted.data,
+      }).result;
+      if (!response.ok) throw new Error('Container read failed');
+      return containerReadSchema.parse(response.value);
+    });
+    ipcMain.handle(
+      membershipCommandChannel,
+      async (event, ...args: unknown[]) => {
+        validateShellRequest(event, contents, []);
+        const admitted =
+          args.length === 1 ? membershipCommandSchema.safeParse(args[0]) : null;
+        if (!admitted?.success)
+          return { status: 'invalid', reason: 'Invalid membership command' };
+        const response = await background.submit({
+          kind: 'membership-command',
+          command: admitted.data,
+        }).result;
+        if (!response.ok)
+          return {
+            status:
+              response.error.code === 'forbidden' ? 'invalid' : 'retryable',
+            reason: response.error.message,
+          };
+        const result = membershipWriteSchema.parse(response.value);
+        if (result.status === 'saved')
+          contents.send(workspaceChangedChannel, {
+            sequence: result.sequence,
+            containerId: result.membership.containerId,
+          });
+        return result;
+      },
+    );
+    ipcMain.handle(membershipListChannel, async (event, ...args: unknown[]) => {
+      validateShellRequest(event, contents, []);
+      const admitted =
+        args.length === 1 ? uuidV4Schema.safeParse(args[0]) : null;
+      if (!admitted?.success) throw new Error('Invalid container ID');
+      const response = await background.submit({
+        kind: 'membership-list',
+        containerId: admitted.data,
+      }).result;
+      if (!response.ok) throw new Error('Membership list failed');
+      return membershipListSchema.parse(response.value);
+    });
+    ipcMain.handle(membershipReadChannel, async (event, ...args: unknown[]) => {
+      validateShellRequest(event, contents, []);
+      const admitted =
+        args.length === 2 ? uuidV4Schema.safeParse(args[0]) : null;
+      const member = args.length === 2 ? uuidV4Schema.safeParse(args[1]) : null;
+      if (!admitted?.success || !member?.success)
+        throw new Error('Invalid membership IDs');
+      const response = await background.submit({
+        kind: 'membership-read',
+        containerId: admitted.data,
+        memberId: member.data,
+      }).result;
+      if (!response.ok) throw new Error('Membership read failed');
+      return membershipReadSchema.parse(response.value);
+    });
   }
   window.on('closed', () => {
     ipcMain.removeHandler(appearanceReadChannel);
@@ -261,6 +377,12 @@ export async function createDesktopWindow(
     ipcMain.removeHandler(noteReadChannel);
     ipcMain.removeHandler(noteListChannel);
     ipcMain.removeHandler(noteNotificationsChannel);
+    ipcMain.removeHandler(containerCommandChannel);
+    ipcMain.removeHandler(containerListChannel);
+    ipcMain.removeHandler(containerReadChannel);
+    ipcMain.removeHandler(membershipCommandChannel);
+    ipcMain.removeHandler(membershipListChannel);
+    ipcMain.removeHandler(membershipReadChannel);
     isolatedSession.protocol.unhandle('ariadne');
   });
   let recovering = false;

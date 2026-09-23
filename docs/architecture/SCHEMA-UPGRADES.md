@@ -6,7 +6,7 @@
 single `ariadne_schema` row. Existing files must survive a failed application
 upgrade. Feature schemas and durable user content arrive in later issues.
 
-**Decision.** The primary store supports versions 1 through 8. Empty files with
+**Decision.** The primary store supports versions 1 through 9. Empty files with
 zero identifiers and no application objects are initialized through version 1
 and then the ordered migrations. Format 2 adds `ariadne_migrations`, recording
 the version and immutable migration name. Each released step is append-only;
@@ -26,6 +26,13 @@ guards to note/resource revisions and change sets, including insert conflicts
 that would otherwise replace a historical row. It preserves their full
 snapshot rows, receipts, outbox entries, pending resource intents and references
 to originals.
+Format 9 adds [durable container creation and membership history](../adr/0009-durable-container-memberships.md).
+Existing membership pairs receive a deterministic revision-1 accepted change
+set with actor `migration:v8`; existing project and collection content remains
+intact without invented creation history. New container creation and membership
+changes commit their current state, accepted history, receipt, and outbox entry
+in one transaction. Detached memberships retain their head as a tombstone so a
+later add advances the same pair's revision.
 Each new format keeps a frozen prior-format fixture for upgrade tests. The
 version 6 fixture contains synthetic notes, a link, and a membership, proving
 the additive resource migration retains existing user relationships. The frozen
@@ -33,6 +40,9 @@ version 7 fixture also contains accepted note/resource history, two resource
 originals, receipts, outbox entries and a pending import intent. Its upgrade
 test checks all retained rows and the verified prior-format backup; injected
 failure checks rollback and same-file retry.
+The frozen version 8 fixture includes that accepted history and a project
+membership. Its v9 upgrade test checks the backfilled membership, verified
+backup, append-only guards, rollback, and retry on the same file.
 
 Before an existing supported database changes, the connection takes a
 `BEGIN IMMEDIATE` write reservation and revalidates its format. A separate

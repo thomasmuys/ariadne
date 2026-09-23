@@ -380,7 +380,7 @@ sqliteTest(
     raw.exec(prior);
     raw.close();
     let store = new SqliteStore(sqlite.databasePath);
-    expect(store.status().schemaVersion).toBe(8);
+    expect(store.status().schemaVersion).toBe(9);
     const rows = operations(store).list();
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
@@ -455,7 +455,7 @@ sqliteTest(
     repair.exec('DROP TABLE note_heads');
     repair.close();
     const store = new SqliteStore(sqlite.databasePath);
-    expect(store.status().schemaVersion).toBe(8);
+    expect(store.status().schemaVersion).toBe(9);
     store.close();
     const destination = join(sqlite.root, 'recovered');
     mkdirSync(destination);
@@ -465,7 +465,7 @@ sqliteTest(
     restored.exec('DROP TABLE note_heads');
     restored.close();
     const recovered = new SqliteStore(restoredPath);
-    expect(recovered.status().schemaVersion).toBe(8);
+    expect(recovered.status().schemaVersion).toBe(9);
     recovered.close();
   },
 );

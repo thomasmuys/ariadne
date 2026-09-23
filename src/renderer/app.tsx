@@ -18,6 +18,7 @@ import type { ItemReader, ItemView } from './sample-workspace.ts';
 import { EditorProof, editorProofId } from './editor/proof.tsx';
 import { NoteEditor, NoteUnloadGuard } from './editor/note.tsx';
 import { NoteList } from './editor/note-list.tsx';
+import { ContainerList, ContainerPage } from './containers.tsx';
 
 type ReadState =
   | { readonly kind: 'loading'; readonly focus: boolean }
@@ -123,6 +124,7 @@ export function App({ reader }: { readonly reader: ItemReader }) {
                 A quiet place for your notes and projects.
               </p>
               <NoteList />
+              <ContainerList />
               <section aria-labelledby="sample-heading">
                 <h2 id="sample-heading">Explore a sample</h2>
                 <p>These examples do not use or save personal content.</p>
@@ -168,6 +170,11 @@ export function App({ reader }: { readonly reader: ItemReader }) {
                 </ul>
               </section>
             </>
+          ) : route.kind === 'container' ? (
+            <ContainerPage
+              key={route.containerId}
+              containerId={route.containerId}
+            />
           ) : editorActive ? null : route.kind === 'item' &&
             window.ariadne &&
             /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(

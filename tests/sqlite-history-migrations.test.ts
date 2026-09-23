@@ -78,16 +78,17 @@ test('v7 upgrade retains current state, accepted history, receipts, outbox and p
   expect(prior.foreignKeys).toEqual([]);
 
   const store = new SqliteStore(sqlite.databasePath);
-  expect(store.status()).toEqual({ schemaVersion: 8, foreignKeys: true });
+  expect(store.status()).toEqual({ schemaVersion: 9, foreignKeys: true });
   store.close();
   const after = inspect(sqlite.databasePath);
   expect(after).toEqual({
     ...prior,
-    version: 8,
-    metadata: [{ singleton: 1, version: 8 }],
+    version: 9,
+    metadata: [{ singleton: 1, version: 9 }],
     migrations: [
       ...prior.migrations,
       { version: 8, name: 'append-only-accepted-history' },
+      { version: 9, name: 'durable-containers-and-memberships' },
     ],
   });
   expect(backups(sqlite.root)).toHaveLength(1);
@@ -127,7 +128,7 @@ test('failed v8 migration preserves the v7 file and backup, then retries the sam
   repair.exec('DROP TRIGGER reject_history_upgrade');
   repair.close();
   new SqliteStore(sqlite.databasePath).close();
-  expect(inspect(sqlite.databasePath).version).toBe(8);
+  expect(inspect(sqlite.databasePath).version).toBe(9);
   expect(backups(sqlite.root)).toHaveLength(2);
 });
 
