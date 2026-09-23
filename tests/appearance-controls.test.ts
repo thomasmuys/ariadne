@@ -3,7 +3,11 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { AppearanceControls } from '../src/renderer/appearance-controls.tsx';
-import { defaultAppearance } from '../src/contracts/index.ts';
+import {
+  AppearanceValidationError,
+  defaultAppearance,
+} from '../src/contracts/index.ts';
+import { writeAppearance } from '../src/renderer/appearance.ts';
 
 it('keeps a failed selection usable and retries saving through the bridge', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -62,5 +66,37 @@ it('keeps a failed selection usable and retries saving through the bridge', asyn
     delete document.documentElement.dataset.density;
     delete document.documentElement.dataset.textSize;
     vi.unstubAllGlobals();
+  }
+});
+
+it('maps a structured bridge validation result to a local save error', async () => {
+  const fieldErrors = [
+    {
+      code: 'format' as const,
+      path: 'density',
+      message: 'This field has an invalid format.',
+    },
+  ];
+  Object.defineProperty(window, 'ariadne', {
+    configurable: true,
+    value: {
+      setAppearance: () =>
+        Promise.resolve({
+          status: 'invalid',
+          reason: 'Invalid appearance request',
+          fieldErrors,
+        }),
+    },
+  });
+  try {
+    await expect(writeAppearance(defaultAppearance)).rejects.toMatchObject({
+      name: 'AppearanceValidationError',
+      fieldErrors,
+    });
+    await expect(writeAppearance(defaultAppearance)).rejects.toBeInstanceOf(
+      AppearanceValidationError,
+    );
+  } finally {
+    Reflect.deleteProperty(window, 'ariadne');
   }
 });

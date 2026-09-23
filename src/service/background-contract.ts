@@ -1,3 +1,20 @@
+import { z } from 'zod';
+import {
+  noteCommandInputSchema,
+  noteReadInputSchema,
+  noteReadResultSchema,
+  noteWriteResultSchema,
+  noteListResultSchema,
+  noteChangesResultSchema,
+} from '../contracts/index.ts';
+import {
+  importManagedCommandSchema,
+  resourceReadSchema,
+  resourceWriteSchema,
+  resourceResolutionSchema,
+  resourceNotificationsSchema,
+  resourceIdSchema,
+} from './modules/resources/index.ts';
 import type { StoreStatus } from './infrastructure/sqlite-store.ts';
 import type {
   NoteRead,
@@ -79,4 +96,130 @@ export function jobFailure(code: JobErrorCode): JobResult {
       }[code],
     },
   };
+}
+const sequence = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const requestId = sequence.min(1);
+const path = z
+  .string()
+  .min(1)
+  .max(32_768)
+  .refine((value) => !value.includes('\0'));
+const phase = z.enum(['create', 'reopen', 'fail', 'recover']);
+export const backgroundJobSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('checksum'),
+    text: z.string().max(1_048_576),
+    rounds: z.number().int().min(1).max(10_000_000),
+  }),
+  z.strictObject({
+    kind: z.literal('native-probe'),
+    options: z.strictObject({
+      directory: path,
+      migrationsDirectory: path,
+      phase,
+    }),
+  }),
+  z.strictObject({ kind: z.literal('storage-status') }),
+  z.strictObject({
+    kind: z.literal('note-command'),
+    command: noteCommandInputSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('note-read'),
+    itemId: noteReadInputSchema,
+  }),
+  z.strictObject({ kind: z.literal('note-list') }),
+  z.strictObject({ kind: z.literal('note-notifications'), after: sequence }),
+  z.strictObject({
+    kind: z.literal('resource-import'),
+    command: importManagedCommandSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('resource-read'),
+    resourceId: resourceIdSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('resource-resolve'),
+    resourceId: resourceIdSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('resource-notifications'),
+    after: sequence,
+  }),
+]);
+export const workerMessageSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('shutdown') }),
+  z.strictObject({
+    kind: z.literal('run'),
+    id: requestId,
+    job: backgroundJobSchema,
+    cancellation: z
+      .instanceof(SharedArrayBuffer)
+      .refine((value) => value.byteLength === 4),
+  }),
+]);
+const nativeProbeEvidenceSchema = z.strictObject({
+  phase,
+  databasePath: path,
+  priorFormatPath: path,
+  sqliteVersion: z.string().min(1).max(100),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
+  migrationCount: sequence,
+  row: z.strictObject({
+    id: z.string(),
+    payload: z.string(),
+    note: z.string().nullable(),
+  }),
+  integrityCheck: z.literal('ok'),
+  rollbackVerified: z.boolean(),
+  expectedMigrationError: z.string().nullable(),
+});
+const resultSchemas = {
+  checksum: z.string().regex(/^[a-f0-9]{64}$/),
+  'native-probe': nativeProbeEvidenceSchema,
+  'storage-status': z.strictObject({
+    schemaVersion: sequence.min(1),
+    foreignKeys: z.literal(true),
+  }),
+  'note-command': noteWriteResultSchema,
+  'note-read': noteReadResultSchema,
+  'note-list': noteListResultSchema,
+  'note-notifications': noteChangesResultSchema,
+  'resource-import': resourceWriteSchema,
+  'resource-read': resourceReadSchema,
+  'resource-resolve': resourceResolutionSchema,
+  'resource-notifications': resourceNotificationsSchema,
+} satisfies Record<BackgroundJob['kind'], z.ZodType>;
+const resultEnvelopeSchema = z.strictObject({
+  id: requestId,
+  result: z.discriminatedUnion('ok', [
+    z.strictObject({ ok: z.literal(true), value: z.unknown() }),
+    z.strictObject({
+      ok: z.literal(false),
+      error: z.strictObject({
+        code: z.enum([
+          'invalid-job',
+          'queue-full',
+          'cancelled',
+          'operation-failed',
+          'worker-failed',
+          'shutting-down',
+        ]),
+        message: z.string().max(500),
+      }),
+    }),
+  ]),
+});
+/** Invalid or mismatched replies settle the active work as worker failure. */
+export function parseWorkerReply(
+  value: unknown,
+  id: number,
+  kind: BackgroundJob['kind'],
+): JobResult | undefined {
+  const envelope = resultEnvelopeSchema.safeParse(value);
+  if (!envelope.success || envelope.data.id !== id) return undefined;
+  const result = envelope.data.result;
+  if (!result.ok) return jobFailure(result.error.code);
+  const parsed = resultSchemas[kind].safeParse(result.value);
+  return parsed.success ? { ok: true, value: parsed.data } : undefined;
 }

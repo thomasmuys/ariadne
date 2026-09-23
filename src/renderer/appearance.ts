@@ -1,4 +1,5 @@
 import {
+  AppearanceValidationError,
   defaultAppearance,
   isAppearancePreferences,
 } from '../contracts/index.ts';
@@ -16,7 +17,11 @@ export async function readAppearance(): Promise<AppearancePreferences> {
 export async function writeAppearance(
   value: AppearancePreferences,
 ): Promise<void> {
-  if (window.ariadne) return window.ariadne.setAppearance(value);
+  if (window.ariadne) {
+    const result = await window.ariadne.setAppearance(value);
+    if (result) throw new AppearanceValidationError(result.fieldErrors);
+    return;
+  }
   const previous = window.localStorage.getItem(key);
   if (previous !== null) {
     let supported = false;

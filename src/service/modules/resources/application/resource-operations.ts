@@ -1,9 +1,12 @@
+import { allocateResourceId, allocateStageId } from '../domain/identity.ts';
 import {
-  allocateResourceId,
-  allocateStageId,
-  parseResourceId,
-} from '../domain/identity.ts';
-import { parseImportManagedCommand } from './resource-contract.ts';
+  importManagedCommandSchema,
+  resourceIdSchema,
+  resourceSequenceSchema,
+  resourceReadSchema,
+  resourceNotificationsSchema,
+} from './resource-contract.ts';
+import { validationIssues } from '../../../../contracts/index.ts';
 import type {
   ResourceRead,
   ResourceOpen,
@@ -38,15 +41,19 @@ export function createResourceOperations(
   objects: ManagedObjects,
   authority: ResourceAuthority,
 ) {
-  const read = (id: string): ResourceRead => {
-    let parsed;
+  const read = (id: unknown): ResourceRead => {
+    const parsed = resourceIdSchema.safeParse(id);
+    if (!parsed.success)
+      return {
+        status: 'invalid',
+        reason: 'Invalid resource ID',
+        fieldErrors: validationIssues(parsed.error).map((issue) => ({
+          ...issue,
+          path: 'resourceId',
+        })),
+      };
     try {
-      parsed = parseResourceId(id);
-    } catch {
-      return { status: 'missing' };
-    }
-    try {
-      return persistence.read(parsed);
+      return resourceReadSchema.parse(persistence.read(parsed.data));
     } catch {
       return {
         status: 'retryable',
@@ -56,9 +63,10 @@ export function createResourceOperations(
   };
   return {
     read,
-    resolve(id: string): ResourceResolution {
+    resolve(id: unknown): ResourceResolution {
       const metadata = read(id);
       if (metadata.status === 'missing') return { status: 'missing-resource' };
+      if (metadata.status === 'invalid') return metadata;
       if (metadata.status !== 'ready')
         return {
           status: 'retryable',
@@ -86,9 +94,10 @@ export function createResourceOperations(
         };
       }
     },
-    open(id: string): ResourceOpen {
+    open(id: unknown): ResourceOpen {
       const metadata = read(id);
       if (metadata.status === 'missing') return { status: 'missing-resource' };
+      if (metadata.status === 'invalid') return metadata;
       if (metadata.status !== 'ready')
         return {
           status: 'retryable',
@@ -122,26 +131,40 @@ export function createResourceOperations(
         };
       }
     },
-    notifications(after: number) {
-      if (!Number.isSafeInteger(after) || after < 0)
-        throw new Error('Invalid resource notification sequence');
-      return persistence.notifications(after);
+    notifications(after: unknown) {
+      const sequence = resourceSequenceSchema.parse(after);
+      return resourceNotificationsSchema.parse(
+        persistence.notifications(sequence),
+      );
     },
     importManaged(input: unknown): ResourceWrite {
-      let command;
-      try {
-        command = parseImportManagedCommand(input);
-      } catch (error) {
+      const parsed = importManagedCommandSchema.safeParse(input);
+      if (!parsed.success)
         return {
           status: 'invalid',
-          reason:
-            error instanceof Error ? error.message : 'Invalid resource import',
+          reason: 'Invalid resource import command',
+          fieldErrors: validationIssues(parsed.error).map((issue, index) =>
+            parsed.error.issues[index]?.code === 'custom'
+              ? {
+                  ...issue,
+                  code: 'format' as const,
+                  message: 'This field has an invalid format.',
+                }
+              : issue,
+          ),
         };
-      }
+      const command = parsed.data;
       if (!objects.isAbsoluteSourcePath(command.sourcePath))
         return {
           status: 'invalid',
           reason: 'Import source path must be absolute',
+          fieldErrors: [
+            {
+              code: 'format',
+              path: 'sourcePath',
+              message: 'This field has an invalid format.',
+            },
+          ],
         };
       const fingerprint = authority.fingerprint(JSON.stringify(command));
       let admission: Admission;

@@ -338,7 +338,13 @@ export async function exerciseRenderer(
     );
     observations.navigationBreakpointDismissal = await layout(inspector);
     await capture('navigation-breakpoint-dismissed.png', 'Workspace');
-    // The editor proof is the first workspace link; the welcome sample follows.
+    // The note-creation button precedes the editor and welcome samples.
+    await key(inspector, 'Tab');
+    await waitFor(
+      inspector,
+      'document.activeElement?.textContent?.trim()',
+      'New note',
+    );
     await key(inspector, 'Tab');
     await waitFor(
       inspector,

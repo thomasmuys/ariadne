@@ -12,7 +12,10 @@ import { join } from 'node:path';
 import { AppearanceStore } from '../src/desktop/appearance-store.ts';
 import { createAppearanceOperations } from '../src/service/index.ts';
 import {
+  AppearanceValidationError,
+  appearanceWriteResultSchema,
   defaultAppearance,
+  invalidAppearance,
   isAppearancePreferences,
 } from '../src/contracts/index.ts';
 
@@ -70,9 +73,17 @@ describe('appearance persistence', () => {
         { ...defaultAppearance, extra: true },
       ]) {
         expect(isAppearancePreferences(value)).toBe(false);
-        expect(() => {
+        try {
           operations.write(value);
-        }).toThrow();
+          throw new Error('Expected appearance validation to reject');
+        } catch (error) {
+          expect(error).toBeInstanceOf(AppearanceValidationError);
+          if (error instanceof AppearanceValidationError) {
+            expect(error.fieldErrors.length).toBeGreaterThan(0);
+            expect(JSON.stringify(error.fieldErrors)).not.toContain('tiny');
+          }
+        }
+        expect(readdirSync(root)).toEqual([]);
       }
       mkdirSync(join(root, 'appearance.json'));
       expect(() => operations.read()).toThrow();
@@ -82,4 +93,27 @@ describe('appearance persistence', () => {
       expect(readdirSync(root)).toEqual(['appearance.json']);
     });
   });
+});
+
+it('returns a strict structured invalid appearance IPC result', () => {
+  const invalid = invalidAppearance({
+    version: 1,
+    density: 'secret-density',
+    textSize: 'standard',
+    extra: 'C:/private',
+  });
+  if (!invalid) throw new Error('Expected invalid appearance');
+  expect(invalid.status).toBe('invalid');
+  expect(
+    invalid.fieldErrors.some(
+      (issue) => issue.path === 'density' && issue.code === 'format',
+    ),
+  ).toBe(true);
+  expect(JSON.stringify(invalid)).not.toMatch(/secret-density|private/);
+  expect(appearanceWriteResultSchema.safeParse(invalid).success).toBe(true);
+  expect(appearanceWriteResultSchema.safeParse(undefined).success).toBe(true);
+  expect(
+    appearanceWriteResultSchema.safeParse({ status: 'saved', extra: true })
+      .success,
+  ).toBe(false);
 });

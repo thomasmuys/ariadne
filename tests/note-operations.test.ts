@@ -261,8 +261,113 @@ test('a storage read error remains visible instead of appearing as a missing not
     fingerprint: (value) => value,
   });
   expect(notes.read(randomUUID())).toMatchObject({ status: 'retryable' });
-  expect(notes.read('invalid')).toEqual({ status: 'missing' });
+  expect(notes.read('invalid')).toMatchObject({
+    status: 'invalid',
+    fieldErrors: [{ path: 'itemId' }],
+  });
 });
+
+sqliteTest(
+  'rejects malformed, oversized, deep, and cyclic note commands before any durable effect',
+  ({ sqlite }) => {
+    const store = new SqliteStore(sqlite.databasePath);
+    const notes = operations(store);
+    const before = counts(store);
+    const basic = {
+      kind: 'create',
+      expectedRevision: 0,
+      idempotencyKey: 'adversarial',
+      title: 'Safe',
+      editor: documentFromPlainText('Safe'),
+    };
+    let deep: Record<string, unknown> = { type: 'text', text: 'x' };
+    for (let index = 0; index < 100; index++)
+      deep = { type: 'paragraph', content: [deep] };
+    const cyclic: Record<string, unknown> = { type: 'doc' };
+    cyclic.content = [cyclic];
+    for (const invalid of [
+      { ...basic, itemId: randomUUID() },
+      { ...basic, idempotencyKey: 'secret/path' },
+      { ...basic, title: 'x'.repeat(201) },
+      { ...basic, editor: documentFromPlainText('x'.repeat(2_000_001)) },
+      { ...basic, editor: { formatVersion: 1, document: deep } },
+      { ...basic, editor: { formatVersion: 1, document: cyclic } },
+      { ...basic, kind: 'save', itemId: 'bad', expectedRevision: 1 },
+    ]) {
+      const result = notes.execute(invalid);
+      expect(result).toMatchObject({
+        status: 'invalid',
+        reason: 'Invalid note command',
+      });
+      if (result.status === 'invalid') {
+        expect(result.fieldErrors?.length).toBeGreaterThan(0);
+        expect(JSON.stringify(result.fieldErrors)).not.toContain('secret/path');
+      }
+      expect(counts(store)).toEqual(before);
+    }
+    store.close();
+  },
+);
+
+sqliteTest(
+  'keeps an unsupported raw editor record readable as a bounded status beside ready notes',
+  async ({ sqlite }) => {
+    const store = new SqliteStore(sqlite.databasePath);
+    const old = create(store, 'old');
+    const ready = create(store, 'ready');
+    const raw = JSON.stringify({
+      editor: {
+        formatVersion: 1,
+        document: {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [{ type: 'future-' + 'x'.repeat(600) }],
+            },
+          ],
+        },
+      },
+    });
+    await store.write((session) =>
+      session.run('UPDATE content_items SET payload_json = ? WHERE id = ?', [
+        raw,
+        old.note.itemId,
+      ]),
+    );
+    const before = store.read((session) =>
+      session.get('SELECT payload_json FROM content_items WHERE id = ?', [
+        old.note.itemId,
+      ]),
+    );
+    expect(before).toEqual({ payload_json: raw });
+    const unsupported = operations(store).read(old.note.itemId);
+    expect(unsupported).toMatchObject({ status: 'unsupported' });
+    if (unsupported.status === 'unsupported')
+      expect(unsupported.reason.length).toBeLessThan(512);
+    const listed = operations(store).list();
+    expect(
+      listed.some(
+        (entry) =>
+          entry.status === 'unsupported' && entry.itemId === old.note.itemId,
+      ),
+    ).toBe(true);
+    expect(
+      listed.some(
+        (entry) =>
+          entry.status === 'ready' && entry.note.itemId === ready.note.itemId,
+      ),
+    ).toBe(true);
+    expect(
+      store.read((session) =>
+        session.get('SELECT payload_json FROM content_items WHERE id = ?', [
+          old.note.itemId,
+        ]),
+      ),
+    ).toEqual(before);
+    store.close();
+  },
+);
 
 const prior = readFileSync(
   resolve('fixtures/primary-sqlite/version-4.sql'),
