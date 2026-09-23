@@ -67,6 +67,29 @@ module.exports = {
       },
       to: { path: '(^|/)src/service/modules/content/infrastructure/' },
     },
+    {
+      name: 'relationships-internals-private',
+      severity: 'error',
+      from: {
+        path: '(^|/)src/',
+        pathNot: '(^|/)src/service/modules/relationships/',
+      },
+      to: {
+        path: '(^|/)src/service/modules/relationships/',
+        pathNot:
+          '(^|/)src/service/modules/relationships/index\\.ts$|(^|/)src/service/modules/relationships/infrastructure/index\\.ts$',
+      },
+    },
+    {
+      name: 'relationships-infrastructure-composition-only',
+      severity: 'error',
+      from: {
+        path: '(^|/)src/',
+        pathNot:
+          '(^|/)src/service/(index\\.ts$|infrastructure/|modules/relationships/infrastructure/)',
+      },
+      to: { path: '(^|/)src/service/modules/relationships/infrastructure/' },
+    },
     { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'no-unresolved',

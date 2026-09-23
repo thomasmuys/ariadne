@@ -12,6 +12,10 @@ export interface SqliteReadSession {
   get(sql: string, parameters?: readonly SqliteValue[]): unknown;
   all(sql: string, parameters?: readonly SqliteValue[]): unknown[];
 }
+declare const sqliteSnapshotSession: unique symbol;
+export interface SqliteSnapshotSession extends SqliteReadSession {
+  readonly [sqliteSnapshotSession]: true;
+}
 export interface SqliteWriteSession extends SqliteReadSession {
   run(sql: string, parameters?: readonly SqliteValue[]): Database.RunResult;
 }
@@ -84,11 +88,35 @@ export class SqliteStore {
     }
   }
 
+  /** Holds one deferred SQLite read snapshot across multiple paginated SELECTs.
+   * A competing WAL writer may commit, but this callback keeps its first view. */
+  readSnapshot<T>(operation: (session: SqliteSnapshotSession) => T): T {
+    this.assertOpen();
+    if (this.database.inTransaction)
+      throw new Error('Nested transactions are not supported');
+    return this.database
+      .transaction(() => {
+        const scope = this.session(false);
+        try {
+          // Only this method can issue the branded handle while the read
+          // transaction is active; session() also serves write transactions.
+          const value = operation(
+            scope.access as unknown as SqliteSnapshotSession,
+          );
+          assertSynchronous(value);
+          return value;
+        } finally {
+          scope.release();
+        }
+      })
+      .deferred();
+  }
+
   /** All writes in the callback commit together. Throwing rolls back all of them.
    * Async work and nested transactions are rejected; session handles expire. */
   transaction<T>(operation: (session: SqliteWriteSession) => T): T {
     this.assertOpen();
-    if (this.transactionActive)
+    if (this.transactionActive || this.database.inTransaction)
       throw new Error('Nested transactions are not supported');
     if (this.waiting.length > 0)
       throw new Error('Writes must not bypass the pending write queue');
@@ -120,7 +148,7 @@ export class SqliteStore {
   write<T>(operation: (session: SqliteWriteSession) => T): Promise<T> {
     try {
       this.assertOpen();
-      if (this.transactionActive)
+      if (this.transactionActive || this.database.inTransaction)
         throw new Error('Nested transactions are not supported');
       if (this.waiting.length >= sqliteWriteQueueLimit)
         throw new Error('The database write queue is full');
@@ -159,7 +187,7 @@ export class SqliteStore {
    * timeout and can report busy; retained WAL remains part of the database. */
   checkpoint(mode: 'PASSIVE' | 'TRUNCATE' = 'PASSIVE'): CheckpointResult {
     this.assertOpen();
-    if (this.transactionActive)
+    if (this.transactionActive || this.database.inTransaction)
       throw new Error('Cannot checkpoint an active transaction');
     const rows = this.database.pragma(`wal_checkpoint(${mode})`);
     const result: unknown = Array.isArray(rows) ? rows[0] : undefined;
@@ -182,7 +210,7 @@ export class SqliteStore {
   }
 
   close(): CheckpointResult | undefined {
-    if (this.transactionActive)
+    if (this.transactionActive || this.database.inTransaction)
       throw new Error('Cannot close an active transaction');
     if (!this.database.open) return;
     for (const pending of this.waiting.splice(0))

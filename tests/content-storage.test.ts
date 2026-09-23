@@ -202,7 +202,7 @@ test('upgrades released v2 fixture with retained data and a recoverable untouche
   raw.exec(prior);
   raw.close();
   const store = new SqliteStore(sqlite.databasePath);
-  expect(store.status().schemaVersion).toBe(5);
+  expect(store.status().schemaVersion).toBe(6);
   expect(store.read((s) => s.all('SELECT * FROM retained_content'))).toEqual([
     { id: 'stable-two', body: 'retained version two content' },
   ]);
@@ -261,7 +261,7 @@ test('failed v2 to v3 upgrade preserves the old file and backup, then repairs on
   repair.close();
   new SqliteStore(sqlite.databasePath).close();
   const reopened = sqlite.open();
-  expect(reopened.pragma('user_version', { simple: true })).toBe(5);
+  expect(reopened.pragma('user_version', { simple: true })).toBe(6);
   expect(reopened.prepare('SELECT * FROM retained_content').all()).toHaveLength(
     1,
   );

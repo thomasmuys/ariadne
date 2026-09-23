@@ -8,7 +8,7 @@ import {
 } from '../modules/content/index.ts';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 5;
+export const sqliteSchemaVersion = 6;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -97,6 +97,44 @@ const migrations = [
         created_at TEXT NOT NULL,
         FOREIGN KEY (item_id, revision) REFERENCES note_revisions(item_id, revision)
       ) STRICT`,
+    ],
+  },
+  {
+    version: 6,
+    name: 'relational-relationships',
+    statements: [
+      `CREATE TABLE item_links (
+        source_id TEXT NOT NULL REFERENCES content_items(id),
+        target_id TEXT NOT NULL REFERENCES content_items(id),
+        PRIMARY KEY (source_id, target_id)
+      ) STRICT`,
+      `CREATE INDEX item_links_reverse ON item_links(target_id, source_id)`,
+      `CREATE TABLE item_memberships (
+        container_id TEXT NOT NULL REFERENCES content_items(id),
+        member_id TEXT NOT NULL REFERENCES content_items(id),
+        CHECK (container_id <> member_id),
+        PRIMARY KEY (container_id, member_id)
+      ) STRICT`,
+      `CREATE INDEX item_memberships_reverse ON item_memberships(member_id, container_id)`,
+      `CREATE TRIGGER membership_container_insert
+        BEFORE INSERT ON item_memberships
+        WHEN NOT EXISTS (
+          SELECT 1 FROM content_items
+          WHERE id = NEW.container_id AND type IN ('project', 'collection')
+        )
+        BEGIN SELECT RAISE(ABORT, 'Membership requires a project or collection'); END`,
+      `CREATE TRIGGER membership_container_update
+        BEFORE UPDATE OF container_id ON item_memberships
+        WHEN NOT EXISTS (
+          SELECT 1 FROM content_items
+          WHERE id = NEW.container_id AND type IN ('project', 'collection')
+        )
+        BEGIN SELECT RAISE(ABORT, 'Membership requires a project or collection'); END`,
+      `CREATE TRIGGER membership_container_type_guard
+        BEFORE UPDATE OF type ON content_items
+        WHEN NEW.type NOT IN ('project', 'collection') AND
+          EXISTS (SELECT 1 FROM item_memberships WHERE container_id = OLD.id)
+        BEGIN SELECT RAISE(ABORT, 'Container has memberships'); END`,
     ],
   },
 ] as const;
