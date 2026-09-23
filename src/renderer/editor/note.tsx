@@ -56,6 +56,7 @@ function Surface({
         role: 'textbox',
         'aria-label': 'Note editor',
         'aria-multiline': 'true',
+        'aria-describedby': 'note-editor-help',
       },
     },
     onUpdate: ({ editor: current }) => {
@@ -78,6 +79,9 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
   const [document, setDocument] = useState<EditorDocument | null>(null);
   const [generation, setGeneration] = useState(0);
   const [status, setStatus] = useState('Loading note…');
+  const [loadFailure, setLoadFailure] = useState<
+    'unavailable' | 'error' | null
+  >(null);
   const [pending, setPending] = useState<NoteView | null>(null);
   const [localCopies, setLocalCopies] = useState<readonly Draft[]>([]);
   const [retry, setRetry] = useState<NoteCommandInput | null>(null);
@@ -89,9 +93,14 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
   const editor = useRef<ReturnType<typeof useEditor>>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const focusedInitially = useRef(false);
+  const focusTitleAfterReplacement = useRef(false);
   useEffect(() => {
-    if (loaded && !focusedInitially.current) {
+    if (
+      loaded &&
+      (!focusedInitially.current || focusTitleAfterReplacement.current)
+    ) {
       focusedInitially.current = true;
+      focusTitleAfterReplacement.current = false;
       titleInput.current?.focus();
     }
   }, [loaded, generation]);
@@ -99,6 +108,7 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
     if (!bridge) return;
     const result = await bridge.readNote(itemId);
     if (result.status !== 'ready') {
+      setLoadFailure(result.status === 'retryable' ? 'error' : 'unavailable');
       setStatus(
         result.status === 'missing'
           ? 'This note was not found.'
@@ -106,6 +116,7 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
       );
       return;
     }
+    setLoadFailure(null);
     const cached = drafts.get(itemId);
     setRetry(pendingRequests.get(itemId) ?? null);
     setLocalCopies(copies.get(itemId) ?? []);
@@ -132,6 +143,7 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
   }, [bridge, itemId]);
   const refresh = useCallback(() => {
     void readCurrent().catch(() => {
+      setLoadFailure('error');
       setStatus('Could not open this note. Retry.');
     });
   }, [readCurrent]);
@@ -287,9 +299,31 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
   if (!loaded || !document)
     return (
       <article>
-        <PageHeading>Note</PageHeading>
-        <p role="status">{status}</p>
-        <button onClick={() => void readCurrent()}>Retry opening</button>
+        <PageHeading key={loadFailure ?? 'loading'}>
+          {loadFailure === 'unavailable'
+            ? 'Note unavailable'
+            : loadFailure === 'error'
+              ? 'Could not open note'
+              : 'Note'}
+        </PageHeading>
+        <p role={loadFailure ? 'alert' : 'status'}>{status}</p>
+        {loadFailure === 'error' && (
+          <button
+            type="button"
+            onClick={() => {
+              setLoadFailure(null);
+              setStatus('Loading note…');
+              refresh();
+            }}
+          >
+            Retry opening
+          </button>
+        )}
+        {loadFailure && (
+          <p>
+            <a href="#/">Return to Workspace</a>
+          </p>
+        )}
       </article>
     );
   return (
@@ -313,6 +347,12 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
             liveDraft.current = updated;
             drafts.set(itemId, updated);
           }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              editor.current?.commands.focus('start');
+            }
+          }}
         />
       </div>
       <Surface
@@ -332,6 +372,10 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
           drafts.set(itemId, updated);
         }}
       />
+      <p id="note-editor-help">
+        Enter from the title moves into the editor. Ctrl+S saves this note.
+        Ctrl+Z and Ctrl+Shift+Z undo and redo editor changes.
+      </p>
       <p role="status">
         {dirty ? 'Unsaved changes · ' : ''}
         {status}
@@ -398,9 +442,9 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
               drafts.delete(itemId);
               setPending(null);
               setRetry(null);
+              focusTitleAfterReplacement.current = true;
               setGeneration((value) => value + 1);
               setStatus('Opened revision ' + String(pending.revision));
-              queueMicrotask(() => titleInput.current?.focus());
             }}
           >
             Open newer revision
@@ -427,6 +471,7 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
                 );
                 copies.set(itemId, remaining);
                 setLocalCopies(remaining);
+                focusTitleAfterReplacement.current = true;
                 setGeneration((value) => value + 1);
               }}
             >

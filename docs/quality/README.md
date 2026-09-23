@@ -1,6 +1,6 @@
 # Quality guide
 
-Use [QUALITY.md](QUALITY.md) for commands, boundaries, coverage and ownership; [CI.md](CI.md) for hosted checks and diagnostics; [SMOKE.md](SMOKE.md) for browser and packaged checks; [SQLITE-FIXTURES.md](SQLITE-FIXTURES.md) for temporary database fixtures and failure handling.
+Use [QUALITY.md](QUALITY.md) for commands, boundaries, coverage and ownership; [CI.md](CI.md) for hosted checks and diagnostics; [SMOKE.md](SMOKE.md) for browser and packaged checks; [ACCESSIBILITY.md](ACCESSIBILITY.md) for the screen checklist; [SQLITE-FIXTURES.md](SQLITE-FIXTURES.md) for temporary database fixtures and failure handling.
 
 ## Dated evidence
 

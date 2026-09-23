@@ -22,6 +22,8 @@ function Toolbar({ editor }: { readonly editor: Editor }) {
       undo: current.can().undo(),
       redo: current.can().redo(),
       table: current.isActive('table'),
+      heading: current.isActive('heading', { level: 2 }),
+      bulletList: current.isActive('bulletList'),
     }),
   });
   return (
@@ -45,13 +47,15 @@ function Toolbar({ editor }: { readonly editor: Editor }) {
       <button
         type="button"
         className="button-secondary"
+        aria-pressed={state.heading}
         onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
       >
-        Heading
+        Heading 2
       </button>
       <button
         type="button"
         className="button-secondary"
+        aria-pressed={state.bulletList}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
       >
         Bullet list
