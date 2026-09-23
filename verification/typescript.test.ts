@@ -290,8 +290,18 @@ it.each([
     'modules/content/infrastructure/index.ts',
     'content-infrastructure-composition-only',
   ],
+  [
+    'service/consumer.ts',
+    'modules/relationships/application/neighborhood.ts',
+    'relationships-internals-private',
+  ],
+  [
+    'service/consumer.ts',
+    'modules/relationships/infrastructure/index.ts',
+    'relationships-infrastructure-composition-only',
+  ],
 ])(
-  'protects content ownership from %s importing %s',
+  'protects module ownership from %s importing %s',
   (consumer, target, rule) => {
     fixture((root) => {
       write(

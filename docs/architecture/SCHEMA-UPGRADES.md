@@ -6,13 +6,16 @@
 single `ariadne_schema` row. Existing files must survive a failed application
 upgrade. Feature schemas and durable user content arrive in later issues.
 
-**Decision.** The primary store supports versions 1 through 3. Empty files with
+**Decision.** The primary store supports versions 1 through 6. Empty files with
 zero identifiers and no application objects are initialized through version 1
 and then the ordered migrations. Format 2 adds `ariadne_migrations`, recording
 the version and immutable migration name. Each released step is append-only;
 future changes add the next integer version and a retained prior-format fixture. Format 3 adds the [content identity and typed envelope](CONTENT.md), preserving the released v1/v2 migration steps and fixtures.
 The metadata row, SQLite `user_version`, migration history and schema changes
 commit in one transaction. The application identifier remains `0x41524941`.
+Formats 4 and 5 add versioned note documents and durable note revisions;
+format 6 adds [separate indexed links and memberships](RELATIONSHIPS.md).
+Each new format keeps a frozen prior-format fixture for upgrade tests.
 
 Before an existing supported database changes, the connection takes a
 `BEGIN IMMEDIATE` write reservation and revalidates its format. A separate

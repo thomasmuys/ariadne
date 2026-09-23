@@ -6,6 +6,7 @@ The production connection lifecycle, transaction boundary and initial durable fo
 
 The stable identity and typed payload foundation is described in [Content](CONTENT.md). The application-owned note document and export boundary are described in [Editor format](EDITOR-FORMAT.md).
 The first accepted desktop note operation, its schema 5 transaction and draft protection are described in [Durable note preview](NOTE-PREVIEW.md) and [ADR 0003](../adr/0003-durable-note-preview.md).
+Separate schema 6 links and memberships, their bounded read contract and transaction-bound writes are described in [Relational relationships](RELATIONSHIPS.md) and [ADR 0004](../adr/0004-relational-relationships.md).
 
 ## Structure
 
