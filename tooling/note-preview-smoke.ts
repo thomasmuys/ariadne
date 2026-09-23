@@ -222,6 +222,111 @@ export async function runNotePreviewSmoke(options: {
     );
     await stop(desktop);
     desktop = undefined;
+    desktop = await launch(
+      options.executable,
+      options.profile,
+      options.cwd,
+      logs,
+    );
+    const clearing = desktopSmokePage(desktop);
+    await smokeWait(
+      clearing,
+      "document.querySelector('h1')?.textContent",
+      'Workspace',
+    );
+    await tabTo(
+      desktop,
+      'main section[aria-labelledby="notes-heading"] > button',
+    );
+    await key(desktop, 'Return');
+    await smokeWait(
+      clearing,
+      "document.querySelector('h1')?.textContent",
+      'Note',
+    );
+    const clearedHash = await desktop.renderer('location.hash');
+    assert.equal(typeof clearedHash, 'string');
+    const clearedItemId = decodeURIComponent(
+      String(clearedHash).slice('#/items/'.length),
+    );
+    await tabTo(desktop, '[role="textbox"][aria-label="Note editor"]');
+    await type(desktop, 'Clear this body');
+    await key(desktop, 'S', ['control']);
+    await smokeWait(
+      clearing,
+      "document.querySelector('p[role=\"status\"]')?.textContent?.includes('Saved · revision 2')",
+      true,
+    );
+    await key(desktop, 'A', ['control']);
+    await key(desktop, 'Backspace');
+    await smokeWait(
+      clearing,
+      'document.querySelector(\'[aria-label="Note editor"]\')?.textContent',
+      '',
+    );
+    await key(desktop, 'S', ['control']);
+    await smokeWait(
+      clearing,
+      "document.querySelector('p[role=\"status\"]')?.textContent?.includes('Saved · revision 3')",
+      true,
+    );
+    await stop(desktop);
+    desktop = undefined;
+    const clearedDatabase = new Database(
+      join(options.profile, 'database', 'ariadne.sqlite'),
+      { readonly: true, fileMustExist: true },
+    );
+    const cleared = clearedDatabase
+      .prepare(
+        `SELECT c.payload_json, h.current_revision,
+       (SELECT count(*) FROM note_revisions WHERE item_id = c.id) AS revisions
+       FROM content_items c JOIN note_heads h ON h.item_id = c.id WHERE c.id = ?`,
+      )
+      .get(clearedItemId);
+    clearedDatabase.close();
+    assert.ok(cleared && typeof cleared === 'object');
+    assert.equal((cleared as { current_revision: number }).current_revision, 3);
+    assert.equal((cleared as { revisions: number }).revisions, 3);
+    assert.deepEqual(
+      JSON.parse((cleared as { payload_json: string }).payload_json),
+      {
+        editor: {
+          formatVersion: 1,
+          document: {
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [] }],
+          },
+        },
+      },
+    );
+    desktop = await launch(
+      options.executable,
+      options.profile,
+      options.cwd,
+      logs,
+    );
+    const clearedReopened = desktopSmokePage(desktop);
+    await smokeWait(
+      clearedReopened,
+      "document.querySelector('h1')?.textContent",
+      'Workspace',
+    );
+    await tabTo(desktop, `a[href="#/items/${clearedItemId}"]`);
+    await key(desktop, 'Return');
+    await smokeWait(
+      clearedReopened,
+      "document.querySelector('p[role=\"status\"]')?.textContent?.includes('Saved · revision 3')",
+      true,
+    );
+    assert.equal(
+      await desktop.renderer(
+        'document.querySelector(\'[aria-label="Note editor"]\')?.textContent',
+      ),
+      '',
+    );
+    await capture(desktop, join(options.evidence, 'note-cleared-reopened.png'));
+    await stop(desktop);
+    desktop = undefined;
     await writeFile(
       join(options.evidence, 'note-result.json'),
       JSON.stringify(
@@ -231,6 +336,9 @@ export async function runNotePreviewSmoke(options: {
           reopened: true,
           staleDraftRetained: true,
           conflictFocus,
+          clearedItemId,
+          cleared,
+          clearedReopened: true,
         },
         null,
         2,
@@ -242,6 +350,9 @@ export async function runNotePreviewSmoke(options: {
       reopened: true,
       staleDraftRetained: true,
       conflictFocus,
+      clearedItemId,
+      cleared,
+      clearedReopened: true,
     };
   } finally {
     await desktop?.close();

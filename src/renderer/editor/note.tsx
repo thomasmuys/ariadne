@@ -17,6 +17,7 @@ interface Draft {
 const drafts = new Map<string, Draft>();
 const copies = new Map<string, readonly Draft[]>();
 const pendingRequests = new Map<string, NoteCommandInput>();
+const activeEditors = new Map<string, Set<() => void>>();
 
 export function NoteUnloadGuard() {
   useEffect(() => {
@@ -129,11 +130,24 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
         : 'Saved · revision ' + String(result.note.revision),
     );
   }, [bridge, itemId]);
-  useEffect(() => {
+  const refresh = useCallback(() => {
     void readCurrent().catch(() => {
       setStatus('Could not open this note. Retry.');
     });
   }, [readCurrent]);
+  useEffect(() => {
+    let readers = activeEditors.get(itemId);
+    if (!readers) {
+      readers = new Set();
+      activeEditors.set(itemId, readers);
+    }
+    readers.add(refresh);
+    refresh();
+    return () => {
+      readers.delete(refresh);
+      if (readers.size === 0) activeEditors.delete(itemId);
+    };
+  }, [itemId, refresh]);
   const dirty =
     loaded !== null &&
     document !== null &&
@@ -188,10 +202,17 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
       if (!bridge || !loaded || !document || savingRef.current) return;
       savingRef.current = true;
       setSaving(true);
-      const command: NoteCommandInput = existing ?? {
+      const activeRetry =
+        existing && pendingRequests.get(itemId) === existing
+          ? existing
+          : undefined;
+      const command: NoteCommandInput = activeRetry ?? {
         kind: 'save',
         itemId,
-        expectedRevision: loaded.revision,
+        expectedRevision:
+          drafts.get(itemId)?.base.revision ??
+          liveDraft.current?.base.revision ??
+          loaded.revision,
         idempotencyKey: crypto.randomUUID(),
         title,
         editor: document,
@@ -205,47 +226,42 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
           accepted.current = result.note;
           setLoaded(result.note);
           setRetry(null);
-          pendingRequests.delete(itemId);
+          if (pendingRequests.get(itemId) === command)
+            pendingRequests.delete(itemId);
           setPending((value) =>
             value && value.revision > result.note.revision ? value : null,
           );
           setStatus('Saved · revision ' + String(result.note.revision));
-          const current = liveDraft.current ?? {
-            base: loaded,
-            title,
-            editor: document,
-          };
-          if (
-            current.title === command.title &&
-            JSON.stringify(current.editor) === JSON.stringify(command.editor)
-          ) {
-            liveDraft.current = {
-              base: result.note,
-              title: result.note.title,
-              editor: result.note.editor,
-            };
-            drafts.delete(itemId);
-          } else {
-            const retained = {
-              base: result.note,
-              title: current.title,
-              editor: current.editor,
-            };
-            liveDraft.current = retained;
-            drafts.set(itemId, retained);
+          const current = drafts.get(itemId);
+          if (current?.base.revision === command.expectedRevision) {
+            const retained = { ...current, base: result.note };
+            if (
+              current.title === command.title &&
+              JSON.stringify(current.editor) === JSON.stringify(command.editor)
+            )
+              drafts.delete(itemId);
+            else drafts.set(itemId, retained);
+            if (liveDraft.current === current) liveDraft.current = retained;
           }
+          if (liveDraft.current?.base.revision === command.expectedRevision)
+            liveDraft.current = { ...liveDraft.current, base: result.note };
         } else if (result.status === 'conflict') {
           setPending(result.current);
           setRetry(null);
-          pendingRequests.delete(itemId);
+          if (pendingRequests.get(itemId) === command)
+            pendingRequests.delete(itemId);
           setStatus('A newer revision was saved. Your draft is still here.');
         } else {
           if (result.status !== 'retryable') {
             setRetry(null);
-            pendingRequests.delete(itemId);
+            if (pendingRequests.get(itemId) === command)
+              pendingRequests.delete(itemId);
           }
           setStatus(result.reason);
         }
+        if (result.status !== 'retryable')
+          for (const reader of activeEditors.get(itemId) ?? [])
+            if (reader !== refresh) reader();
       } catch {
         setStatus('Save status is uncertain. Retry with the same request.');
       } finally {
@@ -253,7 +269,7 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
         setSaving(false);
       }
     },
-    [bridge, loaded, document, itemId, title],
+    [bridge, loaded, document, itemId, title, refresh],
   );
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {

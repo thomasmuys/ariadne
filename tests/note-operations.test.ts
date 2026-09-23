@@ -90,6 +90,32 @@ sqliteTest(
   },
 );
 
+sqliteTest('saves and reopens an emptied note body', ({ sqlite }) => {
+  const store = new SqliteStore(sqlite.databasePath);
+  const first = create(store);
+  const cleared = {
+    formatVersion: 1,
+    document: { type: 'doc', content: [{ type: 'paragraph' }] },
+  } as const;
+  const second = saved(
+    operations(store).execute({
+      kind: 'save',
+      itemId: first.note.itemId,
+      expectedRevision: 1,
+      idempotencyKey: 'clear-body',
+      title: 'First',
+      editor: cleared,
+    }),
+  );
+  expect(second.note.revision).toBe(2);
+  expect(second.note.editor.document.content?.[0]?.content).toEqual([]);
+  expect(operations(store).read(first.note.itemId)).toEqual({
+    status: 'ready',
+    note: second.note,
+  });
+  store.close();
+});
+
 sqliteTest(
   'scopes retry keys and rejects changed bodies before accepting a stale writer',
   ({ sqlite }) => {

@@ -260,6 +260,46 @@ it('keeps edits typed during an in-flight save and blocks a second save until th
   });
 });
 
+it('keeps a newer remounted draft when an earlier save replies after navigation', async () => {
+  await mount();
+  await rename('First edit');
+  deferWrite = true;
+  await click('Save note');
+  const first = commands[0];
+  if (!first || first.kind !== 'save') throw new Error('Missing first save');
+  await act(async () => {
+    root.render(null);
+    await Promise.resolve();
+  });
+  await mount();
+  await rename('Later draft');
+  current = { ...note(2, 'First edit'), editor: first.editor };
+  await act(async () => {
+    resolveWrite?.({ status: 'saved', note: current, sequence: 2 });
+    await Promise.resolve();
+  });
+  expect(container.querySelector<HTMLInputElement>('#note-title')?.value).toBe(
+    'Later draft',
+  );
+  expect(container.textContent).toContain('based on revision 2');
+  expect(container.textContent).toContain('Save note');
+  await act(async () => {
+    root.render(null);
+    await Promise.resolve();
+  });
+  await mount();
+  expect(container.querySelector<HTMLInputElement>('#note-title')?.value).toBe(
+    'Later draft',
+  );
+  deferWrite = false;
+  await click('Save note');
+  expect(commands[1]).toMatchObject({
+    kind: 'save',
+    expectedRevision: 2,
+    title: 'Later draft',
+  });
+});
+
 it('shows a retryable update error when a postcommit notification reread fails', async () => {
   await mount();
   failReadOnce = true;
