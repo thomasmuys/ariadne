@@ -131,7 +131,96 @@ test('failed v8 migration preserves the v7 file and backup, then retries the sam
   expect(backups(sqlite.root)).toHaveLength(2);
 });
 
-test('accepted revisions and change sets reject both mutation and deletion', ({
+test('accepted history rejects update, delete and alternate-key replacement', ({
+  sqlite,
+}) => {
+  const raw = sqlite.open();
+  raw.exec(version7);
+  raw.close();
+  const store = new SqliteStore(sqlite.databasePath);
+  try {
+    const cases = [
+      [
+        'note_revisions',
+        'Note revision',
+        `INSERT OR REPLACE INTO note_revisions
+          SELECT item_id, revision + 10, title, payload_json, actor,
+            created_at, change_set_id
+          FROM note_revisions WHERE revision = 1`,
+      ],
+      [
+        'note_change_sets',
+        'Note change set',
+        `INSERT OR REPLACE INTO note_change_sets
+          SELECT id || ':other', item_id, actor, occurred_at,
+            base_revision, accepted_revision
+          FROM note_change_sets WHERE accepted_revision = 1`,
+      ],
+      [
+        'resource_revisions',
+        'Resource revision',
+        `INSERT OR REPLACE INTO resource_revisions
+          SELECT resource_id, revision + 10, original_name, media_type,
+            hash, byte_length, actor, created_at, change_set_id
+          FROM resource_revisions WHERE revision = 1`,
+      ],
+      [
+        'resource_change_sets',
+        'Resource change set',
+        `INSERT OR REPLACE INTO resource_change_sets
+          SELECT id || ':other', resource_id, actor, created_at,
+            base_revision, new_revision
+          FROM resource_change_sets WHERE new_revision = 1`,
+      ],
+    ] as const;
+    for (const [table, label, alternateUniqueConflict] of cases) {
+      expect(() =>
+        store.transaction((session) =>
+          session.run(`UPDATE ${table} SET actor = actor`),
+        ),
+      ).toThrow(`${label} is immutable`);
+      expect(() =>
+        store.transaction((session) => session.run(alternateUniqueConflict)),
+      ).toThrow(`${label} is immutable`);
+      expect(() =>
+        store.transaction((session) => session.run(`DELETE FROM ${table}`)),
+      ).toThrow(`${label} is immutable`);
+    }
+    const oldHash = 'a'.repeat(64);
+    expect(() =>
+      store.transaction((session) =>
+        session.run('DELETE FROM resource_objects WHERE hash = ?', [oldHash]),
+      ),
+    ).toThrow(/FOREIGN KEY/);
+  } finally {
+    store.close();
+  }
+});
+
+test('a rejected replacement rolls back the surrounding current-state write', ({
+  sqlite,
+}) => {
+  const raw = sqlite.open();
+  raw.exec(version7);
+  raw.close();
+  const store = new SqliteStore(sqlite.databasePath);
+  const prior = inspect(sqlite.databasePath).rows;
+  expect(() => {
+    store.transaction((session) => {
+      session.run(
+        "UPDATE content_items SET title = 'Uncommitted' WHERE id = ?",
+        ['87ef915e-06fc-4d13-8f50-4c66b724ce74'],
+      );
+      session.run(
+        'INSERT OR REPLACE INTO note_revisions SELECT * FROM note_revisions WHERE revision = 1',
+      );
+    });
+  }).toThrow('Note revision is immutable');
+  store.close();
+  expect(inspect(sqlite.databasePath).rows).toEqual(prior);
+});
+
+test('accepted history cannot be replaced through an INSERT conflict', ({
   sqlite,
 }) => {
   const raw = sqlite.open();
@@ -146,21 +235,20 @@ test('accepted revisions and change sets reject both mutation and deletion', ({
       ['resource_change_sets', 'Resource change set'],
     ] as const;
     for (const [table, label] of cases) {
-      expect(() =>
-        store.transaction((session) =>
-          session.run(`UPDATE ${table} SET actor = actor`),
+      const before = store.read((session) =>
+        session.all(`SELECT * FROM ${table} ORDER BY rowid`),
+      );
+      expect(() => {
+        store.transaction((session) => {
+          session.run(`INSERT OR REPLACE INTO ${table} SELECT * FROM ${table}`);
+        });
+      }).toThrow(`${label} is immutable`);
+      expect(
+        store.read((session) =>
+          session.all(`SELECT * FROM ${table} ORDER BY rowid`),
         ),
-      ).toThrow(`${label} is immutable`);
-      expect(() =>
-        store.transaction((session) => session.run(`DELETE FROM ${table}`)),
-      ).toThrow(`${label} is immutable`);
+      ).toEqual(before);
     }
-    const oldHash = 'a'.repeat(64);
-    expect(() =>
-      store.transaction((session) =>
-        session.run('DELETE FROM resource_objects WHERE hash = ?', [oldHash]),
-      ),
-    ).toThrow(/FOREIGN KEY/);
   } finally {
     store.close();
   }

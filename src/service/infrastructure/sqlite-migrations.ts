@@ -250,21 +250,53 @@ const migrations = [
     version: 8,
     name: 'append-only-accepted-history',
     statements: [
+      `CREATE TRIGGER note_revision_replace_rejected
+        BEFORE INSERT ON note_revisions
+        WHEN EXISTS (
+          SELECT 1 FROM note_revisions WHERE
+            (item_id = NEW.item_id AND revision = NEW.revision) OR
+            change_set_id = NEW.change_set_id
+        )
+        BEGIN SELECT RAISE(ABORT, 'Note revision is immutable'); END`,
       `CREATE TRIGGER note_revision_update_rejected
         BEFORE UPDATE ON note_revisions
         BEGIN SELECT RAISE(ABORT, 'Note revision is immutable'); END`,
       `CREATE TRIGGER note_revision_delete_rejected
         BEFORE DELETE ON note_revisions
         BEGIN SELECT RAISE(ABORT, 'Note revision is immutable'); END`,
+      `CREATE TRIGGER note_change_set_replace_rejected
+        BEFORE INSERT ON note_change_sets
+        WHEN EXISTS (
+          SELECT 1 FROM note_change_sets WHERE
+            id = NEW.id OR
+            (item_id = NEW.item_id AND accepted_revision = NEW.accepted_revision)
+        )
+        BEGIN SELECT RAISE(ABORT, 'Note change set is immutable'); END`,
       `CREATE TRIGGER note_change_set_update_rejected
         BEFORE UPDATE ON note_change_sets
         BEGIN SELECT RAISE(ABORT, 'Note change set is immutable'); END`,
       `CREATE TRIGGER note_change_set_delete_rejected
         BEFORE DELETE ON note_change_sets
         BEGIN SELECT RAISE(ABORT, 'Note change set is immutable'); END`,
+      `CREATE TRIGGER resource_revision_replace_rejected
+        BEFORE INSERT ON resource_revisions
+        WHEN EXISTS (
+          SELECT 1 FROM resource_revisions WHERE
+            (resource_id = NEW.resource_id AND revision = NEW.revision) OR
+            change_set_id = NEW.change_set_id
+        )
+        BEGIN SELECT RAISE(ABORT, 'Resource revision is immutable'); END`,
       `CREATE TRIGGER resource_revision_delete_rejected
         BEFORE DELETE ON resource_revisions
         BEGIN SELECT RAISE(ABORT, 'Resource revision is immutable'); END`,
+      `CREATE TRIGGER resource_change_set_replace_rejected
+        BEFORE INSERT ON resource_change_sets
+        WHEN EXISTS (
+          SELECT 1 FROM resource_change_sets WHERE
+            id = NEW.id OR
+            (resource_id = NEW.resource_id AND new_revision = NEW.new_revision)
+        )
+        BEGIN SELECT RAISE(ABORT, 'Resource change set is immutable'); END`,
       `CREATE TRIGGER resource_change_set_update_rejected
         BEFORE UPDATE ON resource_change_sets
         BEGIN SELECT RAISE(ABORT, 'Resource change set is immutable'); END`,
