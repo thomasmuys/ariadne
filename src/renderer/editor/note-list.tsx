@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NoteCommandInput, NoteListEntry } from '../../contracts/index.ts';
-import { itemHref } from '../routes.ts';
+import { itemHref, rememberItemOrigin } from '../routes.ts';
 
 const emptyNote = {
   formatVersion: 1 as const,
@@ -12,6 +12,13 @@ export function NoteList() {
   const [notes, setNotes] = useState<readonly NoteListEntry[]>([]);
   const [status, setStatus] = useState('Loading notes…');
   const [creating, setCreating] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [retryingLoad, setRetryingLoad] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const notesHeading = useRef<HTMLHeadingElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  const retryInFlight = useRef(false);
+  const restoreAfterRetry = useRef(false);
   const retry = useRef<NoteCommandInput | null>(null);
   useEffect(() => {
     if (!bridge) return;
@@ -20,12 +27,24 @@ export function NoteList() {
       void bridge.listNotes().then(
         (result) => {
           if (active) {
+            if (retryInFlight.current) {
+              restoreAfterRetry.current =
+                document.activeElement === retryButton.current;
+              retryInFlight.current = false;
+            }
             setNotes(result);
             setStatus('');
+            setLoadError(false);
+            setRetryingLoad(false);
           }
         },
         () => {
-          if (active) setStatus('Could not load notes. Retry.');
+          if (active) {
+            retryInFlight.current = false;
+            setStatus('Could not load notes.');
+            setLoadError(true);
+            setRetryingLoad(false);
+          }
         },
       );
     load();
@@ -36,7 +55,13 @@ export function NoteList() {
       unsubscribe();
       window.removeEventListener('focus', load);
     };
-  }, [bridge]);
+  }, [bridge, loadAttempt]);
+  useEffect(() => {
+    if (restoreAfterRetry.current && !loadError && !retryingLoad) {
+      restoreAfterRetry.current = false;
+      notesHeading.current?.focus();
+    }
+  }, [loadError, retryingLoad]);
   if (!bridge) return null;
   const createNote = async () => {
     setCreating(true);
@@ -53,6 +78,7 @@ export function NoteList() {
       const result = await bridge.executeNote(command);
       if (result.status === 'saved' || result.status === 'replayed') {
         retry.current = null;
+        rememberItemOrigin(itemHref(result.note.itemId));
         window.location.hash = itemHref(result.note.itemId);
       } else {
         if (result.status !== 'retryable') retry.current = null;
@@ -70,7 +96,9 @@ export function NoteList() {
   };
   return (
     <section aria-labelledby="notes-heading">
-      <h2 id="notes-heading">Your notes</h2>
+      <h2 id="notes-heading" ref={notesHeading} tabIndex={-1}>
+        Your notes
+      </h2>
       <button
         type="button"
         disabled={creating}
@@ -81,6 +109,23 @@ export function NoteList() {
         {retry.current ? 'Retry creating note' : 'New note'}
       </button>
       {status && <p role="status">{status}</p>}
+      {loadError && (
+        <button
+          type="button"
+          className="button-secondary"
+          ref={retryButton}
+          aria-disabled={retryingLoad}
+          onClick={() => {
+            if (retryingLoad) return;
+            retryInFlight.current = true;
+            setStatus('Loading notes…');
+            setRetryingLoad(true);
+            setLoadAttempt((value) => value + 1);
+          }}
+        >
+          {retryingLoad ? 'Loading notes…' : 'Retry loading notes'}
+        </button>
+      )}
       {notes.length === 0 && !status && (
         <p>No notes yet. Create one to begin writing.</p>
       )}
@@ -88,7 +133,14 @@ export function NoteList() {
         {notes.map((entry) =>
           entry.status === 'ready' ? (
             <li key={entry.note.itemId}>
-              <a href={itemHref(entry.note.itemId)}>{entry.note.title}</a>
+              <a
+                href={itemHref(entry.note.itemId)}
+                onClick={() => {
+                  rememberItemOrigin(itemHref(entry.note.itemId));
+                }}
+              >
+                {entry.note.title}
+              </a>
               <span> · revision {entry.note.revision}</span>
             </li>
           ) : (

@@ -180,9 +180,15 @@ it('restoring a local draft after opening a newer revision keeps the older base'
   expect(container.querySelector<HTMLInputElement>('#note-title')?.value).toBe(
     'Remote revision',
   );
+  expect(document.activeElement).toBe(
+    container.querySelector<HTMLInputElement>('#note-title'),
+  );
   await click('Restore local draft');
   expect(container.querySelector<HTMLInputElement>('#note-title')?.value).toBe(
     'My local draft',
+  );
+  expect(document.activeElement).toBe(
+    container.querySelector<HTMLInputElement>('#note-title'),
   );
   await click('Save note');
   expect(commands[0]).toMatchObject({

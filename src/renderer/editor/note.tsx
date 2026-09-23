@@ -56,6 +56,7 @@ function Surface({
         role: 'textbox',
         'aria-label': 'Note editor',
         'aria-multiline': 'true',
+        'aria-describedby': 'note-editor-help',
       },
     },
     onUpdate: ({ editor: current }) => {
@@ -89,9 +90,14 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
   const editor = useRef<ReturnType<typeof useEditor>>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const focusedInitially = useRef(false);
+  const focusTitleAfterReplacement = useRef(false);
   useEffect(() => {
-    if (loaded && !focusedInitially.current) {
+    if (
+      loaded &&
+      (!focusedInitially.current || focusTitleAfterReplacement.current)
+    ) {
       focusedInitially.current = true;
+      focusTitleAfterReplacement.current = false;
       titleInput.current?.focus();
     }
   }, [loaded, generation]);
@@ -289,7 +295,17 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
       <article>
         <PageHeading>Note</PageHeading>
         <p role="status">{status}</p>
-        <button onClick={() => void readCurrent()}>Retry opening</button>
+        {status !== 'Loading note…' && (
+          <button
+            type="button"
+            onClick={() => {
+              setStatus('Loading note…');
+              refresh();
+            }}
+          >
+            Retry opening
+          </button>
+        )}
       </article>
     );
   return (
@@ -313,6 +329,12 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
             liveDraft.current = updated;
             drafts.set(itemId, updated);
           }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              editor.current?.commands.focus('start');
+            }
+          }}
         />
       </div>
       <Surface
@@ -332,6 +354,10 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
           drafts.set(itemId, updated);
         }}
       />
+      <p id="note-editor-help">
+        Enter from the title moves into the editor. Ctrl+S saves this note.
+        Ctrl+Z and Ctrl+Shift+Z undo and redo editor changes.
+      </p>
       <p role="status">
         {dirty ? 'Unsaved changes · ' : ''}
         {status}
@@ -398,9 +424,9 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
               drafts.delete(itemId);
               setPending(null);
               setRetry(null);
+              focusTitleAfterReplacement.current = true;
               setGeneration((value) => value + 1);
               setStatus('Opened revision ' + String(pending.revision));
-              queueMicrotask(() => titleInput.current?.focus());
             }}
           >
             Open newer revision
@@ -427,6 +453,7 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
                 );
                 copies.set(itemId, remaining);
                 setLocalCopies(remaining);
+                focusTitleAfterReplacement.current = true;
                 setGeneration((value) => value + 1);
               }}
             >
