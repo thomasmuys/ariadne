@@ -3,6 +3,9 @@ import {
   isShellInfo,
   shellInfoChannel,
   isAppearancePreferences,
+  appearancePreferencesSchema,
+  appearanceWriteResultSchema,
+  invalidAppearance,
   appearanceReadChannel,
   appearanceWriteChannel,
   noteCommandChannel,
@@ -14,6 +17,10 @@ import {
   isNoteWrite,
   isNoteChange,
   isNoteListEntry,
+  noteCommandInputSchema,
+  noteReadInputSchema,
+  noteChangesInputSchema,
+  validationIssues,
 } from '../contracts/index.ts';
 import type { DesktopBridge } from '../contracts/index.ts';
 import type { NoteChange } from '../contracts/index.ts';
@@ -39,26 +46,56 @@ if (
       return result;
     },
     async setAppearance(...args: unknown[]) {
-      if (args.length !== 1 || !isAppearancePreferences(args[0]))
-        throw new Error('Invalid appearance request');
-      await ipcRenderer.invoke(appearanceWriteChannel, args[0]);
+      const invalid = invalidAppearance(
+        args.length === 1 ? args[0] : undefined,
+      );
+      if (invalid) return invalid;
+      const admitted = appearancePreferencesSchema.parse(args[0]);
+      const result: unknown = await ipcRenderer.invoke(
+        appearanceWriteChannel,
+        admitted,
+      );
+      const response = appearanceWriteResultSchema.safeParse(result);
+      if (!response.success) throw new Error('Invalid appearance response');
+      if (response.data) return response.data;
     },
     async executeNote(...args: unknown[]) {
-      if (args.length !== 1 || typeof args[0] !== 'object' || args[0] === null)
-        throw new Error('Invalid note command');
+      const admitted =
+        args.length === 1 ? noteCommandInputSchema.safeParse(args[0]) : null;
+      if (!admitted || !admitted.success)
+        return {
+          status: 'invalid' as const,
+          reason: 'Invalid note command',
+          ...(admitted
+            ? { fieldErrors: validationIssues(admitted.error) }
+            : {}),
+        };
       const result: unknown = await ipcRenderer.invoke(
         noteCommandChannel,
-        args[0],
+        admitted.data,
       );
       if (!isNoteWrite(result)) throw new Error('Invalid note response');
       return result;
     },
     async readNote(...args: unknown[]) {
-      if (args.length !== 1 || typeof args[0] !== 'string')
-        throw new Error('Invalid note read');
+      const admitted =
+        args.length === 1 ? noteReadInputSchema.safeParse(args[0]) : null;
+      if (!admitted || !admitted.success)
+        return {
+          status: 'invalid' as const,
+          reason: 'Invalid note ID',
+          ...(admitted
+            ? {
+                fieldErrors: validationIssues(admitted.error).map((issue) => ({
+                  ...issue,
+                  path: 'itemId',
+                })),
+              }
+            : {}),
+        };
       const result: unknown = await ipcRenderer.invoke(
         noteReadChannel,
-        args[0],
+        admitted.data,
       );
       if (!isNoteRead(result)) throw new Error('Invalid note response');
       return result;
@@ -73,8 +110,7 @@ if (
     async noteChanges(...args: unknown[]) {
       if (
         args.length !== 1 ||
-        !Number.isSafeInteger(args[0]) ||
-        (args[0] as number) < 0
+        !noteChangesInputSchema.safeParse(args[0]).success
       )
         throw new Error('Invalid notification sequence');
       const result: unknown = await ipcRenderer.invoke(

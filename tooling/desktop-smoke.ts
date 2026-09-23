@@ -125,9 +125,38 @@ async function exercise(
   evidenceDetails.bridge = bridge;
   assert.deepEqual(bridge, {
     info: { apiVersion: 1, platform: 'desktop' },
-    keys: ['getShellInfo', 'getAppearance', 'setAppearance'],
+    keys: [
+      'getShellInfo',
+      'getAppearance',
+      'setAppearance',
+      'executeNote',
+      'readNote',
+      'listNotes',
+      'noteChanges',
+      'onNoteChange',
+    ],
     extraRejected: true,
     globals: ['undefined', 'undefined', 'undefined', 'undefined', 'undefined'],
+  });
+  const invalidAppearance = await inspector.renderer(
+    `window.ariadne.setAppearance({version:1,density:'private-density',textSize:'standard'})`,
+  );
+  evidenceDetails.invalidAppearance = invalidAppearance;
+  assert.deepEqual(invalidAppearance, {
+    status: 'invalid',
+    reason: 'Invalid appearance request',
+    fieldErrors: [
+      {
+        code: 'format',
+        path: 'density',
+        message: 'This field has an invalid format.',
+      },
+    ],
+  });
+  assert.deepEqual(await inspector.renderer('window.ariadne.getAppearance()'), {
+    version: 1,
+    density: 'comfortable',
+    textSize: 'standard',
   });
   await screenshot(inspector, 'workspace.png', 'Workspace');
   const rendererEvidence: Record<string, unknown> = {};

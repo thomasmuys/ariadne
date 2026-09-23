@@ -112,6 +112,44 @@ function recordingObjects(
   };
 }
 
+test('rejects malformed resource commands and IDs before durable or object work', ({
+  sqlite,
+}) => {
+  const store = new SqliteStore(sqlite.databasePath);
+  try {
+    const operations = createResourceOperations(
+      new SqliteResourceRepository(store),
+      new ManagedObjectStore(sqlite.resourcesDirectory),
+      authority(),
+    );
+    const invalid = operations.importManaged({
+      ...command(join(sqlite.root, 'source.txt'), 'invalid-shape'),
+      sourcePath: `${sqlite.root}\\..\\outside.txt`,
+    });
+    expect(invalid).toMatchObject({
+      status: 'invalid',
+      fieldErrors: [{ path: 'sourcePath' }],
+    });
+    expect(operations.read('../bad')).toMatchObject({
+      status: 'invalid',
+      fieldErrors: [{ path: 'resourceId' }],
+    });
+    expect(operations.resolve('../bad').status).toBe('invalid');
+    expect(operations.open('../bad').status).toBe('invalid');
+    expect(operations.read('00000000-0000-4000-8000-000000000000')).toEqual({
+      status: 'missing',
+    });
+    expect(
+      store.read((session) =>
+        session.get('SELECT count(*) AS count FROM resource_import_intents'),
+      ),
+    ).toEqual({ count: 0 });
+    expect(readdirSync(join(sqlite.resourcesDirectory, 'staging'))).toEqual([]);
+  } finally {
+    store.close();
+  }
+});
+
 test('imports two resource identities backed by one immutable object and replays after source loss', ({
   sqlite,
 }) => {

@@ -1,4 +1,8 @@
 import { noteCommandSchema } from './note-contract.ts';
+import {
+  noteReadInputSchema,
+  validationIssues,
+} from '../../../../contracts/index.ts';
 import type {
   NoteCommand,
   NoteListEntry,
@@ -60,11 +64,21 @@ export function createNoteOperations(
 ) {
   return {
     read(id: string): NoteRead {
+      const admitted = noteReadInputSchema.safeParse(id);
+      if (!admitted.success)
+        return {
+          status: 'invalid',
+          reason: 'Invalid note ID',
+          fieldErrors: validationIssues(admitted.error).map((issue) => ({
+            ...issue,
+            path: 'itemId',
+          })),
+        };
       let parsed: ReturnType<typeof parseItemId>;
       try {
         parsed = parseItemId(id);
       } catch {
-        return { status: 'missing' };
+        return { status: 'invalid', reason: 'Invalid note ID' };
       }
       try {
         return persistence.read(parsed);
@@ -88,7 +102,8 @@ export function createNoteOperations(
       if (!parsed.success)
         return {
           status: 'invalid',
-          reason: parsed.error.issues[0]?.message ?? 'Invalid note command',
+          reason: 'Invalid note command',
+          fieldErrors: validationIssues(parsed.error),
         };
       const command: NoteCommand = parsed.data;
       const fingerprint = authority.fingerprint(

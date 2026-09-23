@@ -86,7 +86,7 @@ test('native notes recover, save, and restore focus with the keyboard', async ({
         getAppearance: () => Promise.resolve(appearance),
         setAppearance: (value) => {
           appearance = value;
-          return Promise.resolve();
+          return Promise.resolve(undefined);
         },
         listNotes: async () => {
           listCalls += 1;
