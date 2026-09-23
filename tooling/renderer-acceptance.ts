@@ -345,6 +345,15 @@ export async function exerciseRenderer(
       'document.activeElement?.textContent?.trim()',
       'New note',
     );
+    for (const tag of ['SELECT', 'INPUT', 'TEXTAREA', 'BUTTON']) {
+      await key(inspector, 'Tab');
+      await waitFor(inspector, 'document.activeElement?.tagName', tag);
+    }
+    await waitFor(
+      inspector,
+      'document.activeElement?.textContent?.trim()',
+      'Create',
+    );
     await key(inspector, 'Tab');
     await waitFor(
       inspector,
