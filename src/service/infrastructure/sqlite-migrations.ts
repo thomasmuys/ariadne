@@ -8,7 +8,7 @@ import {
 } from '../modules/content/index.ts';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 6;
+export const sqliteSchemaVersion = 7;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -135,6 +135,115 @@ const migrations = [
         WHEN NEW.type NOT IN ('project', 'collection') AND
           EXISTS (SELECT 1 FROM item_memberships WHERE container_id = OLD.id)
         BEGIN SELECT RAISE(ABORT, 'Container has memberships'); END`,
+    ],
+  },
+  {
+    version: 7,
+    name: 'immutable-resource-originals',
+    statements: [
+      `CREATE TABLE resource_objects (
+        hash TEXT PRIMARY KEY NOT NULL CHECK (
+          length(hash) = 64 AND hash NOT GLOB '*[^0-9a-f]*'
+        ),
+        byte_length INTEGER NOT NULL CHECK (byte_length >= 0),
+        created_at TEXT NOT NULL,
+        UNIQUE (hash, byte_length)
+      ) STRICT`,
+      `CREATE TRIGGER resource_object_metadata_is_immutable
+        BEFORE UPDATE ON resource_objects
+        BEGIN SELECT RAISE(ABORT, 'Resource object metadata is immutable'); END`,
+      `CREATE TABLE resources (
+        id TEXT PRIMARY KEY NOT NULL CHECK (
+          length(id) = 36 AND substr(id, 9, 1) = '-' AND
+          substr(id, 14, 1) = '-' AND substr(id, 19, 1) = '-' AND
+          substr(id, 24, 1) = '-' AND substr(id, 15, 1) = '4' AND
+          substr(id, 20, 1) IN ('8', '9', 'a', 'b') AND
+          length(replace(id, '-', '')) = 32 AND
+          replace(id, '-', '') NOT GLOB '*[^0-9a-f]*'
+        ),
+        original_name TEXT NOT NULL CHECK (length(original_name) > 0),
+        media_type TEXT NOT NULL CHECK (length(media_type) > 0),
+        hash TEXT NOT NULL,
+        byte_length INTEGER NOT NULL CHECK (byte_length >= 0),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL CHECK (updated_at >= created_at),
+        current_revision INTEGER NOT NULL CHECK (current_revision >= 1),
+        FOREIGN KEY (hash, byte_length)
+          REFERENCES resource_objects(hash, byte_length),
+        FOREIGN KEY (id, current_revision)
+          REFERENCES resource_revisions(resource_id, revision)
+          DEFERRABLE INITIALLY DEFERRED
+      ) STRICT`,
+      `CREATE INDEX resources_object ON resources(hash)`,
+      `CREATE TRIGGER resource_identity_is_immutable
+        BEFORE UPDATE OF id ON resources WHEN NEW.id <> OLD.id
+        BEGIN SELECT RAISE(ABORT, 'Resource identity is immutable'); END`,
+      `CREATE TABLE resource_change_sets (
+        id TEXT PRIMARY KEY NOT NULL,
+        resource_id TEXT NOT NULL REFERENCES resources(id),
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        created_at TEXT NOT NULL,
+        base_revision INTEGER NOT NULL CHECK (base_revision >= 0),
+        new_revision INTEGER NOT NULL CHECK (
+          new_revision = base_revision + 1
+        ),
+        UNIQUE (resource_id, new_revision),
+        UNIQUE (id, resource_id, new_revision)
+      ) STRICT`,
+      `CREATE TABLE resource_revisions (
+        resource_id TEXT NOT NULL REFERENCES resources(id),
+        revision INTEGER NOT NULL CHECK (revision >= 1),
+        original_name TEXT NOT NULL CHECK (length(original_name) > 0),
+        media_type TEXT NOT NULL CHECK (length(media_type) > 0),
+        hash TEXT NOT NULL,
+        byte_length INTEGER NOT NULL CHECK (byte_length >= 0),
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        created_at TEXT NOT NULL,
+        change_set_id TEXT NOT NULL UNIQUE,
+        PRIMARY KEY (resource_id, revision),
+        FOREIGN KEY (hash, byte_length)
+          REFERENCES resource_objects(hash, byte_length),
+        FOREIGN KEY (change_set_id, resource_id, revision)
+          REFERENCES resource_change_sets(id, resource_id, new_revision)
+      ) STRICT`,
+      `CREATE INDEX resource_revisions_object ON resource_revisions(hash)`,
+      `CREATE TRIGGER resource_revision_is_immutable
+        BEFORE UPDATE ON resource_revisions
+        BEGIN SELECT RAISE(ABORT, 'Resource revision is immutable'); END`,
+      `CREATE TABLE resource_receipts (
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) > 0),
+        fingerprint TEXT NOT NULL CHECK (length(fingerprint) > 0),
+        result_json TEXT NOT NULL CHECK (
+          json_valid(result_json) AND json_type(result_json) = 'object'
+        ),
+        PRIMARY KEY (actor, idempotency_key)
+      ) STRICT`,
+      `CREATE TABLE resource_outbox (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+        resource_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (resource_id, revision)
+          REFERENCES resource_revisions(resource_id, revision)
+      ) STRICT`,
+      `CREATE TABLE resource_import_intents (
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        idempotency_key TEXT NOT NULL CHECK (length(idempotency_key) > 0),
+        fingerprint TEXT NOT NULL CHECK (length(fingerprint) > 0),
+        resource_id TEXT NOT NULL UNIQUE,
+        stage_id TEXT NOT NULL UNIQUE CHECK (length(stage_id) > 0),
+        hash TEXT CHECK (
+          hash IS NULL OR
+          (length(hash) = 64 AND hash NOT GLOB '*[^0-9a-f]*')
+        ),
+        byte_length INTEGER CHECK (byte_length >= 0),
+        original_name TEXT NOT NULL CHECK (length(original_name) > 0),
+        media_type TEXT NOT NULL CHECK (length(media_type) > 0),
+        created_at TEXT NOT NULL,
+        CHECK ((hash IS NULL) = (byte_length IS NULL)),
+        PRIMARY KEY (actor, idempotency_key)
+      ) STRICT`,
     ],
   },
 ] as const;

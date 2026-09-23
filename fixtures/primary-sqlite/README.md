@@ -12,3 +12,9 @@ data, not an adopted product feature schema.
 independently written synthetic retained content. It must also remain unchanged
 when subsequent schemas are added. Content tests exercise the v2-to-v3 upgrade,
 failed migration rollback and recovery from its backup into a separate profile.
+
+`version-6.sql` freezes the format before managed resources. It includes
+synthetic notes, a link, and a project membership. Resource migration tests
+materialize it independently of the current migration code, verify a retained
+version-6 backup, and exercise rollback and same-file retry after an injected
+version-7 failure. Existing fixture files remain unchanged.
