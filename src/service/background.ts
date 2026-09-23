@@ -30,6 +30,7 @@ export class BackgroundService {
   constructor(
     private readonly entry: string | URL,
     private readonly databasePath?: string,
+    private readonly resourcesRoot?: string,
   ) {}
 
   submit(job: BackgroundJob): JobHandle {
@@ -77,7 +78,10 @@ export class BackgroundService {
     if (!this.worker) {
       try {
         const worker = new Worker(this.entry, {
-          workerData: { databasePath: this.databasePath },
+          workerData: {
+            databasePath: this.databasePath,
+            resourcesRoot: this.resourcesRoot,
+          },
         });
         this.worker = worker;
         worker.on('message', (message: { id: number; result: JobResult }) => {
