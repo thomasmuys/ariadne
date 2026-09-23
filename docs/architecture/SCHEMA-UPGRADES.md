@@ -22,7 +22,8 @@ rejects deletion of still-referenced originals. The managed files remain
 outside SQLite; interrupted imports retain their intent for a later retry
 through the resource application operation.
 Format 8 adds [append-only accepted history](../adr/0008-append-only-accepted-history.md)
-guards to note/resource revisions and change sets. It preserves their full
+guards to note/resource revisions and change sets, including insert conflicts
+that would otherwise replace a historical row. It preserves their full
 snapshot rows, receipts, outbox entries, pending resource intents and references
 to originals.
 Each new format keeps a frozen prior-format fixture for upgrade tests. The

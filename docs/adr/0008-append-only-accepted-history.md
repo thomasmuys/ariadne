@@ -11,7 +11,10 @@ updates alone had an immutability trigger.
 
 Keep full snapshots at each accepted per-record revision and one accepted change
 set for each current note or resource operation. Schema 8 rejects updates and
-deletes on both revision tables and both change-set tables. Existing resource
+deletes on both revision tables and both change-set tables. Insert guards also
+reject conflicts with any accepted primary or unique key: SQLite can otherwise
+delete and replace a row through `INSERT OR REPLACE` without firing a delete
+trigger when recursive triggers are off. Existing resource
 object foreign keys continue to retain originals referenced by current state or
 any retained revision. Pending import intents remain separate from acceptance;
 proposal lifecycle is separate work.
