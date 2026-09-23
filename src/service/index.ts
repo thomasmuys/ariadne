@@ -10,4 +10,5 @@ export type {
 export { createLocalAppearanceService } from './appearance.ts';
 export type { AppearancePersistence } from './appearance.ts';
 export { ApplicationAuthorizationError } from './application.ts';
-export type { ApplicationService } from './application.ts';
+export type { Actor, ApplicationService } from './application.ts';
+export type { Authorship, ChangeAttribution } from './attribution.ts';

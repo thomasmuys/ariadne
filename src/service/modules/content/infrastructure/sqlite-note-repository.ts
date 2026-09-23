@@ -17,6 +17,7 @@ import type {
   NoteReceipt,
   NoteTransaction,
 } from '../application/note-operations.ts';
+import type { Authorship } from '../../../attribution.ts';
 
 interface ContentRow {
   id: string;
@@ -189,6 +190,7 @@ class Transaction implements NoteTransaction {
     changeSetId: string,
     key: string,
     fingerprint: string,
+    authorship: Authorship,
   ): Extract<NoteWrite, { readonly status: 'saved' }> {
     const payload = JSON.stringify({ editor: note.editor });
     if (baseRevision === 0) {
@@ -213,14 +215,19 @@ class Transaction implements NoteTransaction {
       if (head.changes !== 1)
         throw new Error('Note revision changed during save');
     }
-    this.session.run('INSERT INTO note_change_sets VALUES (?, ?, ?, ?, ?, ?)', [
-      changeSetId,
-      note.itemId,
-      actor,
-      note.updatedAt,
-      baseRevision,
-      note.revision,
-    ]);
+    this.session.run(
+      'INSERT INTO note_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,authorship_kind,external_session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        changeSetId,
+        note.itemId,
+        authorship.identity,
+        note.updatedAt,
+        baseRevision,
+        note.revision,
+        authorship.kind,
+        authorship.externalSessionId,
+      ],
+    );
     this.session.run(
       'INSERT INTO note_revisions VALUES (?, ?, ?, ?, ?, ?, ?)',
       [
@@ -228,7 +235,7 @@ class Transaction implements NoteTransaction {
         note.revision,
         note.title,
         payload,
-        actor,
+        authorship.identity,
         note.updatedAt,
         changeSetId,
       ],

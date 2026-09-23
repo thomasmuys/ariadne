@@ -115,7 +115,8 @@ class Transaction implements ResourceTransaction {
   ): ResourceImportIntent | undefined {
     const row = this.session.get(
       `SELECT actor, idempotency_key, fingerprint, resource_id, stage_id,
-        hash, byte_length, original_name, media_type, created_at
+        hash, byte_length, original_name, media_type, created_at,
+        actor_identity, authorship_kind, external_session_id
        FROM resource_import_intents WHERE actor = ? AND idempotency_key = ?`,
       [actor, idempotencyKey],
     );
@@ -127,6 +128,19 @@ class Transaction implements ResourceTransaction {
       throw new Error('Invalid resource import intent');
     return {
       actor: requiredString(fields.actor),
+      authorship: {
+        kind: requiredString(
+          fields.authorship_kind,
+        ) as ResourceImportIntent['authorship']['kind'],
+        identity:
+          fields.actor_identity === null
+            ? requiredString(fields.actor)
+            : requiredString(fields.actor_identity),
+        externalSessionId:
+          fields.external_session_id === null
+            ? null
+            : requiredString(fields.external_session_id),
+      },
       idempotencyKey: requiredString(fields.idempotency_key),
       fingerprint: requiredString(fields.fingerprint),
       id: parseResourceId(fields.resource_id),
@@ -143,8 +157,9 @@ class Transaction implements ResourceTransaction {
     this.session.run(
       `INSERT INTO resource_import_intents
        (actor, idempotency_key, fingerprint, resource_id, stage_id, hash,
-        byte_length, original_name, media_type, created_at)
-       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`,
+        byte_length, original_name, media_type, created_at,
+        actor_identity, authorship_kind, external_session_id)
+       VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
       [
         intent.actor,
         intent.idempotencyKey,
@@ -154,6 +169,9 @@ class Transaction implements ResourceTransaction {
         intent.originalName,
         intent.mediaType,
         intent.createdAt,
+        intent.authorship.identity,
+        intent.authorship.kind,
+        intent.authorship.externalSessionId,
       ],
     );
   }
@@ -235,9 +253,16 @@ class Transaction implements ResourceTransaction {
     );
     this.session.run(
       `INSERT INTO resource_change_sets
-       (id, resource_id, actor, created_at, base_revision, new_revision)
-       VALUES (?, ?, ?, ?, 0, 1)`,
-      [changeSetId, resource.id, actor, acceptedAt],
+       (id, resource_id, actor, created_at, base_revision, new_revision, authorship_kind, external_session_id)
+       VALUES (?, ?, ?, ?, 0, 1, ?, ?)`,
+      [
+        changeSetId,
+        resource.id,
+        intent.authorship.identity,
+        acceptedAt,
+        intent.authorship.kind,
+        intent.authorship.externalSessionId,
+      ],
     );
     this.session.run(
       `INSERT INTO resource_revisions
@@ -250,7 +275,7 @@ class Transaction implements ResourceTransaction {
         resource.mediaType,
         resource.sha256,
         resource.byteLength,
-        actor,
+        intent.authorship.identity,
         acceptedAt,
         changeSetId,
       ],

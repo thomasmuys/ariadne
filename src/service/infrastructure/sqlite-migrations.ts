@@ -8,7 +8,7 @@ import {
 } from '../modules/content/index.ts';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 10;
+export const sqliteSchemaVersion = 11;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -493,6 +493,25 @@ const migrations = [
         BEGIN SELECT RAISE(ABORT, 'Container lifecycle change set is immutable'); END`,
       `CREATE TRIGGER lifecycle_change_set_delete_rejected BEFORE DELETE ON container_lifecycle_change_sets
         BEGIN SELECT RAISE(ABORT, 'Container lifecycle change set is immutable'); END`,
+    ],
+  },
+  {
+    version: 11,
+    name: 'accepted-change-attribution',
+    statements: [
+      ...[
+        'note_change_sets',
+        'resource_change_sets',
+        'container_change_sets',
+        'container_lifecycle_change_sets',
+        'membership_change_sets',
+      ].flatMap((table) => [
+        `ALTER TABLE ${table} ADD COLUMN authorship_kind TEXT NOT NULL DEFAULT 'unknown' CHECK (authorship_kind IN ('unknown', 'human', 'agent'))`,
+        `ALTER TABLE ${table} ADD COLUMN external_session_id TEXT CHECK (external_session_id IS NULL OR length(external_session_id) > 0)`,
+      ]),
+      `ALTER TABLE resource_import_intents ADD COLUMN actor_identity TEXT`,
+      `ALTER TABLE resource_import_intents ADD COLUMN authorship_kind TEXT NOT NULL DEFAULT 'unknown' CHECK (authorship_kind IN ('unknown', 'human', 'agent'))`,
+      `ALTER TABLE resource_import_intents ADD COLUMN external_session_id TEXT CHECK (external_session_id IS NULL OR length(external_session_id) > 0)`,
     ],
   },
 ] as const;

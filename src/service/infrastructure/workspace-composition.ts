@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { AuthorizationDeniedError } from '../../contracts/index.ts';
 import type { Actor, Authorization } from '../application.ts';
+import { authorshipOf, receiptActorKey } from '../attribution.ts';
 import { createContainerOperations } from '../modules/content/index.ts';
 import { SqliteContainerRepository } from '../modules/content/infrastructure/index.ts';
 import { createMembershipOperations } from '../modules/relationships/index.ts';
@@ -18,7 +19,8 @@ export function createLocalWorkspaceOperations(
   const containers = createContainerOperations(
     new SqliteContainerRepository(store),
     {
-      actor: actor.id,
+      actor: receiptActorKey(actor),
+      authorship: authorshipOf(actor),
       now,
       uuid: randomUUID,
       fingerprint,
@@ -44,7 +46,8 @@ export function createLocalWorkspaceOperations(
   const memberships = createMembershipOperations(
     new SqliteMembershipRepository(store),
     {
-      actor: actor.id,
+      actor: receiptActorKey(actor),
+      authorship: authorshipOf(actor),
       now,
       uuid: randomUUID,
       fingerprint,

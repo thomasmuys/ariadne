@@ -40,7 +40,11 @@ function inspect(path: string) {
       rows: Object.fromEntries(
         retainedTables.map((table) => [
           table,
-          database.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all(),
+          database
+            .prepare(
+              `SELECT ${table === 'note_change_sets' ? 'id,item_id,actor,occurred_at,base_revision,accepted_revision' : table === 'resource_change_sets' ? 'id,resource_id,actor,created_at,base_revision,new_revision' : table === 'resource_import_intents' ? 'actor,idempotency_key,fingerprint,resource_id,stage_id,hash,byte_length,original_name,media_type,created_at' : '*'} FROM ${table} ORDER BY rowid`,
+            )
+            .all(),
         ]),
       ),
       integrity: database.pragma('integrity_check', { simple: true }),
@@ -78,18 +82,19 @@ test('v7 upgrade retains current state, accepted history, receipts, outbox and p
   expect(prior.foreignKeys).toEqual([]);
 
   const store = new SqliteStore(sqlite.databasePath);
-  expect(store.status()).toEqual({ schemaVersion: 10, foreignKeys: true });
+  expect(store.status()).toEqual({ schemaVersion: 11, foreignKeys: true });
   store.close();
   const after = inspect(sqlite.databasePath);
   expect(after).toEqual({
     ...prior,
-    version: 10,
-    metadata: [{ singleton: 1, version: 10 }],
+    version: 11,
+    metadata: [{ singleton: 1, version: 11 }],
     migrations: [
       ...prior.migrations,
       { version: 8, name: 'append-only-accepted-history' },
       { version: 9, name: 'durable-containers-and-memberships' },
       { version: 10, name: 'recoverable-container-lifecycle' },
+      { version: 11, name: 'accepted-change-attribution' },
     ],
   });
   expect(backups(sqlite.root)).toHaveLength(1);
@@ -129,7 +134,7 @@ test('failed v8 migration preserves the v7 file and backup, then retries the sam
   repair.exec('DROP TRIGGER reject_history_upgrade');
   repair.close();
   new SqliteStore(sqlite.databasePath).close();
-  expect(inspect(sqlite.databasePath).version).toBe(10);
+  expect(inspect(sqlite.databasePath).version).toBe(11);
   expect(backups(sqlite.root)).toHaveLength(2);
 });
 
@@ -153,7 +158,7 @@ test('accepted history rejects update, delete and alternate-key replacement', ({
       [
         'note_change_sets',
         'Note change set',
-        `INSERT OR REPLACE INTO note_change_sets
+        `INSERT OR REPLACE INTO note_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision)
           SELECT id || ':other', item_id, actor, occurred_at,
             base_revision, accepted_revision
           FROM note_change_sets WHERE accepted_revision = 1`,
@@ -169,7 +174,7 @@ test('accepted history rejects update, delete and alternate-key replacement', ({
       [
         'resource_change_sets',
         'Resource change set',
-        `INSERT OR REPLACE INTO resource_change_sets
+        `INSERT OR REPLACE INTO resource_change_sets (id,resource_id,actor,created_at,base_revision,new_revision)
           SELECT id || ':other', resource_id, actor, created_at,
             base_revision, new_revision
           FROM resource_change_sets WHERE new_revision = 1`,
@@ -271,7 +276,7 @@ test('a failed accepted write leaves current, history, receipt and outbox togeth
         ['87ef915e-06fc-4d13-8f50-4c66b724ce74'],
       );
       session.run(
-        `INSERT INTO note_change_sets VALUES
+        `INSERT INTO note_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision) VALUES
           ('note:next', '87ef915e-06fc-4d13-8f50-4c66b724ce74',
            'local:owner', '2026-09-22T14:00:00.000Z', 2, 3)`,
       );

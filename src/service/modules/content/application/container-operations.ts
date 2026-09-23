@@ -5,6 +5,7 @@ import type {
   ContainerView,
   ContainerWrite,
 } from '../../../../contracts/index.ts';
+import type { Authorship } from '../../../attribution.ts';
 
 export interface ContainerTransaction {
   current(
@@ -25,6 +26,7 @@ export interface ContainerTransaction {
     changeSetId: string,
     key: string,
     fingerprint: string,
+    authorship: Authorship,
   ): Extract<ContainerWrite, { status: 'saved' }>;
   changeLifecycle(
     container: ContainerView,
@@ -34,6 +36,7 @@ export interface ContainerTransaction {
     occurredAt: string,
     key: string,
     fingerprint: string,
+    authorship: Authorship,
   ): Extract<ContainerWrite, { status: 'saved' }>;
 }
 export interface ContainerPersistence {
@@ -43,6 +46,7 @@ export interface ContainerPersistence {
 }
 export interface ContainerAuthority {
   readonly actor: string;
+  readonly authorship: Authorship;
   authorizeCreate(command: ContainerCommand): void;
   authorizeWrite(id: string): void;
   now(): string;
@@ -97,6 +101,7 @@ export function createContainerOperations(
               authority.uuid(),
               command.idempotencyKey,
               fingerprint,
+              authority.authorship,
             );
           }
           const current = transaction.current(command.itemId);
@@ -123,6 +128,7 @@ export function createContainerOperations(
             authority.now(),
             command.idempotencyKey,
             fingerprint,
+            authority.authorship,
           );
         });
       } catch (error) {

@@ -122,7 +122,7 @@ test('upgrades released v3 notes to structured JSON, retains unknown rows and su
 }) => {
   seed(sqlite.databasePath);
   let store = new SqliteStore(sqlite.databasePath);
-  expect(store.status().schemaVersion).toBe(10);
+  expect(store.status().schemaVersion).toBe(11);
   const read = store.read((session) =>
     new SqliteContentReader(session).find(id),
   );

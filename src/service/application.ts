@@ -24,6 +24,9 @@ import type {
 export interface Actor {
   readonly id: string;
   readonly kind: 'local-owner' | 'external';
+  /** Trusted authentication context, independent of the principal kind. */
+  readonly authorship: 'human' | 'agent';
+  readonly externalSessionId: string | null;
 }
 
 /** Notification permissions grant the complete global feed, including all IDs
@@ -63,6 +66,8 @@ export { AuthorizationDeniedError as ApplicationAuthorizationError };
 export const localOwner: Actor = Object.freeze({
   id: 'local:owner',
   kind: 'local-owner',
+  authorship: 'human',
+  externalSessionId: null,
 });
 export const localOwnerAuthorization: Authorization = {
   allows: (actor) => actor.kind === 'local-owner' && actor.id === localOwner.id,
@@ -109,7 +114,12 @@ export function createApplicationService(
   authorization: Authorization,
   operations: ApplicationOperations,
 ) {
-  if (actor.kind !== 'local-owner' || actor.id !== localOwner.id)
+  if (
+    actor.kind !== 'local-owner' ||
+    actor.id !== localOwner.id ||
+    actor.authorship !== 'human' ||
+    actor.externalSessionId !== null
+  )
     throw new AuthorizationDeniedError();
   const notes = operations.notes;
   const resources = operations.resources;

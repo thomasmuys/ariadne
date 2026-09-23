@@ -14,6 +14,7 @@ import type {
   ContainerPersistence,
   ContainerTransaction,
 } from '../application/container-operations.ts';
+import type { Authorship } from '../../../attribution.ts';
 
 function view(value: unknown): ContainerView {
   if (typeof value !== 'object' || value === null)
@@ -113,6 +114,7 @@ class Transaction implements ContainerTransaction {
     changeSetId: string,
     key: string,
     fingerprint: string,
+    authorship: Authorship,
   ): Extract<ContainerWrite, { status: 'saved' }> {
     const item = encodeContentItem({
       id: parseItemId(container.itemId),
@@ -136,8 +138,15 @@ class Transaction implements ContainerTransaction {
       ],
     );
     this.session.run(
-      'INSERT INTO container_change_sets (id,item_id,actor,occurred_at) VALUES (?,?,?,?)',
-      [changeSetId, item.id, actor, container.createdAt],
+      'INSERT INTO container_change_sets (id,item_id,actor,occurred_at,authorship_kind,external_session_id) VALUES (?,?,?,?,?,?)',
+      [
+        changeSetId,
+        item.id,
+        authorship.identity,
+        container.createdAt,
+        authorship.kind,
+        authorship.externalSessionId,
+      ],
     );
     this.session.run(
       'INSERT INTO container_revisions (item_id,revision,title,description,type,actor,created_at,change_set_id) VALUES (?,1,?,?,?,?,?,?)',
@@ -146,7 +155,7 @@ class Transaction implements ContainerTransaction {
         container.title,
         container.description,
         container.type,
-        actor,
+        authorship.identity,
         container.createdAt,
         changeSetId,
       ],
@@ -156,8 +165,15 @@ class Transaction implements ContainerTransaction {
       [item.id],
     );
     this.session.run(
-      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active) VALUES (?,?,?,?,0,1,1)',
-      [`initial:${changeSetId}`, item.id, actor, container.createdAt],
+      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active,authorship_kind,external_session_id) VALUES (?,?,?,?,0,1,1,?,?)',
+      [
+        `initial:${changeSetId}`,
+        item.id,
+        authorship.identity,
+        container.createdAt,
+        authorship.kind,
+        authorship.externalSessionId,
+      ],
     );
     this.session.run(
       'INSERT INTO container_lifecycle_revisions (item_id,revision,active,change_set_id) VALUES (?,1,1,?)',
@@ -186,6 +202,7 @@ class Transaction implements ContainerTransaction {
     occurredAt: string,
     key: string,
     fingerprint: string,
+    authorship: Authorship,
   ): Extract<ContainerWrite, { status: 'saved' }> {
     const changed = this.session.run(
       'UPDATE container_lifecycle_heads SET current_revision=?,active=? WHERE item_id=? AND current_revision=?',
@@ -199,15 +216,17 @@ class Transaction implements ContainerTransaction {
     if (changed.changes !== 1)
       throw new Error('Container revision changed during save');
     this.session.run(
-      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active) VALUES (?,?,?,?,?,?,?)',
+      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active,authorship_kind,external_session_id) VALUES (?,?,?,?,?,?,?,?,?)',
       [
         changeSetId,
         container.itemId,
-        actor,
+        authorship.identity,
         occurredAt,
         container.revision - 1,
         container.revision,
         Number(active),
+        authorship.kind,
+        authorship.externalSessionId,
       ],
     );
     this.session.run(

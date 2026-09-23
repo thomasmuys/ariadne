@@ -21,9 +21,11 @@ import type {
   ResourceImportIntent,
   ResourcePersistence,
 } from './resource-ports.ts';
+import type { Authorship } from '../../../attribution.ts';
 
 export interface ResourceAuthority {
   readonly actor: string;
+  readonly authorship: Authorship;
   authorizeImport?(): void;
   now(): string;
   uuid(): string;
@@ -223,6 +225,7 @@ export function createResourceOperations(
             id: allocateResourceId(() => authority.uuid()),
             stageId: allocateStageId(() => authority.uuid()),
             actor: authority.actor,
+            authorship: authority.authorship,
             idempotencyKey: command.idempotencyKey,
             fingerprint,
             originalName: command.originalName,

@@ -83,7 +83,12 @@ test('denied and changed write decisions leave no note current, history, receipt
     expect(count(store, table)).toBe(0);
   expect(() =>
     createApplicationService(
-      { id: 'external', kind: 'local-owner' },
+      {
+        id: 'external',
+        kind: 'local-owner',
+        authorship: 'human',
+        externalSessionId: null,
+      },
       localOwnerAuthorization,
       {},
     ),

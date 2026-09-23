@@ -18,6 +18,11 @@ import { SqliteNoteRepository } from '../src/service/modules/content/infrastruct
 function operations(store: SqliteStore) {
   return createNoteOperations(new SqliteNoteRepository(store), {
     actor: 'local:owner',
+    authorship: {
+      kind: 'human',
+      identity: 'local:owner',
+      externalSessionId: null,
+    },
     now: () => '2026-09-22T10:00:00.000Z',
     uuid: randomUUID,
     fingerprint: (value) => createHash('sha256').update(value).digest('hex'),
@@ -256,6 +261,11 @@ test('a storage read error remains visible instead of appearing as a missing not
   } as unknown as NotePersistence;
   const notes = createNoteOperations(persistence, {
     actor: 'local:owner',
+    authorship: {
+      kind: 'human',
+      identity: 'local:owner',
+      externalSessionId: null,
+    },
     now: () => '',
     uuid: randomUUID,
     fingerprint: (value) => value,
@@ -380,7 +390,7 @@ sqliteTest(
     raw.exec(prior);
     raw.close();
     let store = new SqliteStore(sqlite.databasePath);
-    expect(store.status().schemaVersion).toBe(10);
+    expect(store.status().schemaVersion).toBe(11);
     const rows = operations(store).list();
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
@@ -455,7 +465,7 @@ sqliteTest(
     repair.exec('DROP TABLE note_heads');
     repair.close();
     const store = new SqliteStore(sqlite.databasePath);
-    expect(store.status().schemaVersion).toBe(10);
+    expect(store.status().schemaVersion).toBe(11);
     store.close();
     const destination = join(sqlite.root, 'recovered');
     mkdirSync(destination);
@@ -465,7 +475,7 @@ sqliteTest(
     restored.exec('DROP TABLE note_heads');
     restored.close();
     const recovered = new SqliteStore(restoredPath);
-    expect(recovered.status().schemaVersion).toBe(10);
+    expect(recovered.status().schemaVersion).toBe(11);
     recovered.close();
   },
 );

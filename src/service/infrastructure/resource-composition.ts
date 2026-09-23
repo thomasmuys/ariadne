@@ -6,6 +6,7 @@ import {
 } from '../modules/resources/infrastructure/index.ts';
 import type { SqliteStore } from './sqlite-store.ts';
 import type { Actor, Authorization } from '../application.ts';
+import { authorshipOf, receiptActorKey } from '../attribution.ts';
 import { AuthorizationDeniedError } from '../../contracts/index.ts';
 
 /** Main supplies the trusted personal-data resources root to its worker. */
@@ -19,7 +20,8 @@ export function createLocalResourceOperations(
     new SqliteResourceRepository(store),
     new ManagedObjectStore(resourcesRoot),
     {
-      actor: actor.id,
+      actor: receiptActorKey(actor),
+      authorship: authorshipOf(actor),
       authorizeImport: () => {
         if (!authorization.allows(actor, { operation: 'resource:import' }))
           throw new AuthorizationDeniedError();

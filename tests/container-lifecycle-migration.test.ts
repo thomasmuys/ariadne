@@ -41,7 +41,7 @@ sqliteTest(
     const before = snapshot(sqlite.databasePath);
     expect(before.version).toBe(9);
     const store = new SqliteStore(sqlite.databasePath);
-    expect(store.status().schemaVersion).toBe(10);
+    expect(store.status().schemaVersion).toBe(11);
     const heads = store.read((session) =>
       session.all(
         'SELECT item_id,current_revision,active FROM container_lifecycle_heads ORDER BY item_id',
@@ -59,7 +59,7 @@ sqliteTest(
     ).toBe(true);
     store.close();
     const after = snapshot(sqlite.databasePath);
-    expect(after).toEqual({ ...before, version: 10 });
+    expect(after).toEqual({ ...before, version: 11 });
     const backups = readdirSync(sqlite.root).filter((name) =>
       name.startsWith('pre-upgrade-v9-'),
     );
@@ -92,8 +92,8 @@ sqliteTest(
     repair.exec('DROP TRIGGER reject_lifecycle_upgrade');
     repair.close();
     const recovered = new SqliteStore(sqlite.databasePath);
-    expect(recovered.status().schemaVersion).toBe(10);
+    expect(recovered.status().schemaVersion).toBe(11);
     recovered.close();
-    expect(snapshot(sqlite.databasePath)).toEqual({ ...before, version: 10 });
+    expect(snapshot(sqlite.databasePath)).toEqual({ ...before, version: 11 });
   },
 );

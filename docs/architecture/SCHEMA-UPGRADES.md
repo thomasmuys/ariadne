@@ -6,7 +6,7 @@
 single `ariadne_schema` row. Existing files must survive a failed application
 upgrade. Feature schemas and durable user content arrive in later issues.
 
-**Decision.** The primary store supports versions 1 through 9. Empty files with
+**Decision.** The primary store supports versions 1 through 11. Empty files with
 zero identifiers and no application objects are initialized through version 1
 and then the ordered migrations. Format 2 adds `ariadne_migrations`, recording
 the version and immutable migration name. Each released step is append-only;
@@ -37,6 +37,12 @@ Format 10 adds [recoverable project deletion](../adr/0010-recoverable-project-de
 It backfills active lifecycle revision 1 for existing containers and retains
 schema 9 creation and membership history. A frozen schema 9 fixture verifies
 the backup, rollback after an injected version 10 failure, and same-file retry.
+Format 11 adds [trusted accepted-change attribution](../adr/0011-trusted-change-attribution.md)
+to note, resource, container, lifecycle, and membership change sets and to
+pending resource import intents. Earlier rows retain their original actor and
+time and receive an explicit `unknown` authorship class. The frozen schema 10
+fixture includes accepted rows in all five families and verifies backup,
+rollback after an injected version 11 failure, and same-file retry.
 Each new format keeps a frozen prior-format fixture for upgrade tests. The
 version 6 fixture contains synthetic notes, a link, and a membership, proving
 the additive resource migration retains existing user relationships. The frozen

@@ -61,7 +61,7 @@ test('upgrades a frozen v6 library and keeps its notes and relationships in the 
 
   const store = new SqliteStore(sqlite.databasePath);
   try {
-    expect(store.status()).toEqual({ schemaVersion: 10, foreignKeys: true });
+    expect(store.status()).toEqual({ schemaVersion: 11, foreignKeys: true });
     expect(
       store.read((session) =>
         session.get('SELECT name FROM ariadne_migrations WHERE version = 7'),
@@ -77,14 +77,15 @@ test('upgrades a frozen v6 library and keeps its notes and relationships in the 
   const after = inspectPrior(sqlite.databasePath);
   expect(after).toEqual({
     ...prior,
-    version: 10,
-    metadata: [{ singleton: 1, version: 10 }],
+    version: 11,
+    metadata: [{ singleton: 1, version: 11 }],
     migrations: [
       ...prior.migrations,
       { version: 7, name: 'immutable-resource-originals' },
       { version: 8, name: 'append-only-accepted-history' },
       { version: 9, name: 'durable-containers-and-memberships' },
       { version: 10, name: 'recoverable-container-lifecycle' },
+      { version: 11, name: 'accepted-change-attribution' },
     ],
   });
   const paths = backups(sqlite.root);
@@ -124,7 +125,7 @@ test('a failed v7 migration rolls back and retries the same v6 file after repair
   repair.exec('DROP TRIGGER reject_resource_upgrade');
   repair.close();
   new SqliteStore(sqlite.databasePath).close();
-  expect(inspectPrior(sqlite.databasePath).version).toBe(10);
+  expect(inspectPrior(sqlite.databasePath).version).toBe(11);
   expect(backups(sqlite.root)).toHaveLength(2);
 });
 
@@ -153,7 +154,7 @@ test('current and retained resource revisions protect immutable original metadat
         1,
       ]);
       session.run(
-        'INSERT INTO resource_change_sets VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO resource_change_sets (id,resource_id,actor,created_at,base_revision,new_revision) VALUES (?, ?, ?, ?, ?, ?)',
         [
           'resource:create',
           resourceId,
@@ -185,7 +186,7 @@ test('current and retained resource revisions protect immutable original metadat
         '2026-09-23T11:00:00.000Z',
       ]);
       session.run(
-        'INSERT INTO resource_change_sets VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO resource_change_sets (id,resource_id,actor,created_at,base_revision,new_revision) VALUES (?, ?, ?, ?, ?, ?)',
         [
           'resource:replace',
           resourceId,

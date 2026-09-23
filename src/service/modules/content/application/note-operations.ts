@@ -12,6 +12,7 @@ import type {
   NoteWrite,
 } from './note-contract.ts';
 import { parseItemId } from '../domain/identity.ts';
+import type { Authorship } from '../../../attribution.ts';
 
 export interface NoteReceipt {
   readonly fingerprint: string;
@@ -31,6 +32,7 @@ export interface NoteTransaction {
     changeSetId: string,
     key: string,
     fingerprint: string,
+    authorship: Authorship,
   ): Extract<NoteWrite, { readonly status: 'saved' }>;
 }
 export interface NotePersistence {
@@ -42,6 +44,7 @@ export interface NotePersistence {
 
 export interface NoteAuthority {
   readonly actor: string;
+  readonly authorship: Authorship;
   authorizeWrite?(command: NoteCommand): void;
   now(): string;
   uuid(): string;
@@ -162,6 +165,7 @@ export function createNoteOperations(
             authority.uuid(),
             command.idempotencyKey,
             fingerprint,
+            authority.authorship,
           );
         });
       } catch (error) {

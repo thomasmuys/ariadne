@@ -14,6 +14,7 @@ import type {
 } from '../application/membership-operations.ts';
 import { SqliteRelationshipWriter } from './sqlite-relationship-writer.ts';
 import { parseItemId } from '../../content/index.ts';
+import type { Authorship } from '../../../attribution.ts';
 
 function rowObject(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null)
@@ -97,6 +98,7 @@ class Transaction implements MembershipTransaction {
     occurredAt: string,
     key: string,
     fingerprint: string,
+    authorship: Authorship,
   ): Extract<MembershipWrite, { status: 'saved' }> {
     const { containerId, memberId, revision, attached } = membership;
     const writer = new SqliteRelationshipWriter(this.session);
@@ -120,16 +122,18 @@ class Transaction implements MembershipTransaction {
         throw new Error('Membership revision changed during save');
     }
     this.session.run(
-      'INSERT INTO membership_change_sets (id,container_id,member_id,actor,occurred_at,base_revision,accepted_revision,attached) VALUES (?,?,?,?,?,?,?,?)',
+      'INSERT INTO membership_change_sets (id,container_id,member_id,actor,occurred_at,base_revision,accepted_revision,attached,authorship_kind,external_session_id) VALUES (?,?,?,?,?,?,?,?,?,?)',
       [
         changeSetId,
         containerId,
         memberId,
-        actor,
+        authorship.identity,
         occurredAt,
         revision - 1,
         revision,
         Number(attached),
+        authorship.kind,
+        authorship.externalSessionId,
       ],
     );
     const notification = this.session.run(

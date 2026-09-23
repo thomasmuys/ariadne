@@ -5,6 +5,7 @@ import type {
   MembershipView,
   MembershipWrite,
 } from '../../../../contracts/index.ts';
+import type { Authorship } from '../../../attribution.ts';
 
 export interface MembershipTransaction {
   receipt(
@@ -25,6 +26,7 @@ export interface MembershipTransaction {
     occurredAt: string,
     key: string,
     fingerprint: string,
+    authorship: Authorship,
   ): Extract<MembershipWrite, { status: 'saved' }>;
 }
 export interface MembershipPersistence {
@@ -34,6 +36,7 @@ export interface MembershipPersistence {
 }
 export interface MembershipAuthority {
   readonly actor: string;
+  readonly authorship: Authorship;
   authorize(command: MembershipCommand): void;
   now(): string;
   uuid(): string;
@@ -107,6 +110,7 @@ export function createMembershipOperations(
             authority.now(),
             command.idempotencyKey,
             fingerprint,
+            authority.authorship,
           );
         });
       } catch (error) {

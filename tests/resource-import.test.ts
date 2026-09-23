@@ -50,6 +50,11 @@ function accepted(result: ResourceWrite): ResourceImported {
 function authority() {
   return {
     actor: 'test-user',
+    authorship: {
+      kind: 'human' as const,
+      identity: 'test-user',
+      externalSessionId: null,
+    },
     now: () => '2026-09-23T10:00:00.000Z',
     uuid: randomUUID,
     fingerprint: (value: string) =>
@@ -837,6 +842,7 @@ test('parallel equal-byte imports publish one object without replacing it', asyn
         objects,
         {
           actor: 'parallel-user',
+          authorship: { kind: 'human', identity: 'parallel-user', externalSessionId: null },
           now: () => '2026-09-23T10:00:00.000Z',
           uuid: randomUUID,
           fingerprint: (value) => createHash('sha256').update(value).digest('hex'),

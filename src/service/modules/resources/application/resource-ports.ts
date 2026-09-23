@@ -5,12 +5,14 @@ import type {
   ResourceRead,
   ResourceReader,
 } from './resource-contract.ts';
+import type { StoredAuthorship } from '../../../attribution.ts';
 
 /** Durable intent enables same-key retry after a process interruption. */
 export interface ResourceImportIntent {
   readonly id: ResourceId;
   readonly stageId: StageId;
   readonly actor: string;
+  readonly authorship: StoredAuthorship;
   readonly idempotencyKey: string;
   readonly fingerprint: string;
   readonly originalName: string;

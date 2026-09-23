@@ -58,7 +58,7 @@ test('upgrades the frozen v8 file with a deterministic membership baseline', ({
   expect(prior.foreignKeys).toEqual([]);
 
   const store = new SqliteStore(sqlite.databasePath);
-  expect(store.status()).toEqual({ schemaVersion: 10, foreignKeys: true });
+  expect(store.status()).toEqual({ schemaVersion: 11, foreignKeys: true });
   expect(
     store.read((session) => session.all('SELECT * FROM membership_heads')),
   ).toEqual([
@@ -71,7 +71,9 @@ test('upgrades the frozen v8 file with a deterministic membership baseline', ({
   ]);
   expect(
     store.read((session) =>
-      session.all('SELECT * FROM membership_change_sets'),
+      session.all(
+        'SELECT id,container_id,member_id,actor,occurred_at,base_revision,accepted_revision,attached FROM membership_change_sets',
+      ),
     ),
   ).toEqual([
     {
@@ -92,8 +94,8 @@ test('upgrades the frozen v8 file with a deterministic membership baseline', ({
 
   expect(inspect(sqlite.databasePath)).toEqual({
     ...prior,
-    version: 10,
-    metadata: { version: 10 },
+    version: 11,
+    metadata: { version: 11 },
   });
   expect(backups(sqlite.root)).toHaveLength(1);
   expect(inspect(firstBackup(sqlite.root))).toEqual(prior);
@@ -130,7 +132,7 @@ test('failed v9 upgrade rolls back baseline, schema and markers, then retries', 
   repair.close();
 
   new SqliteStore(sqlite.databasePath).close();
-  expect(inspect(sqlite.databasePath).version).toBe(10);
+  expect(inspect(sqlite.databasePath).version).toBe(11);
   expect(backups(sqlite.root)).toHaveLength(2);
 });
 
@@ -155,7 +157,7 @@ test('accepted membership history rejects update, delete and replacement', ({
     expect(() =>
       store.transaction((session) =>
         session.run(
-          `INSERT OR REPLACE INTO membership_change_sets
+          `INSERT OR REPLACE INTO membership_change_sets (id,container_id,member_id,actor,occurred_at,base_revision,accepted_revision,attached)
            SELECT id || ':other', container_id, member_id, actor,
              occurred_at, base_revision, accepted_revision, attached
            FROM membership_change_sets`,

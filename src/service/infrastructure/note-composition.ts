@@ -3,6 +3,7 @@ import { createNoteOperations } from '../modules/content/index.ts';
 import { SqliteNoteRepository } from '../modules/content/infrastructure/index.ts';
 import type { SqliteStore } from './sqlite-store.ts';
 import type { Actor, Authorization } from '../application.ts';
+import { authorshipOf, receiptActorKey } from '../attribution.ts';
 import { AuthorizationDeniedError } from '../../contracts/index.ts';
 
 /** Worker composition keeps trusted local identity and infrastructure private. */
@@ -12,7 +13,8 @@ export function createLocalNoteOperations(
   authorization: Authorization,
 ) {
   return createNoteOperations(new SqliteNoteRepository(store), {
-    actor: actor.id,
+    actor: receiptActorKey(actor),
+    authorship: authorshipOf(actor),
     authorizeWrite: (command) => {
       const access =
         command.kind === 'create'

@@ -32,6 +32,11 @@ function operations(
 ) {
   const notes = createNoteOperations(new SqliteNoteRepository(store), {
     actor: localOwner.id,
+    authorship: {
+      kind: 'human',
+      identity: localOwner.id,
+      externalSessionId: null,
+    },
     now,
     uuid: randomUUID,
     fingerprint,
@@ -51,6 +56,11 @@ function operations(
     new SqliteContainerRepository(store),
     {
       actor: localOwner.id,
+      authorship: {
+        kind: 'human',
+        identity: localOwner.id,
+        externalSessionId: null,
+      },
       now,
       uuid: randomUUID,
       fingerprint,
@@ -75,6 +85,11 @@ function operations(
     new SqliteMembershipRepository(store),
     {
       actor: localOwner.id,
+      authorship: {
+        kind: 'human',
+        identity: localOwner.id,
+        externalSessionId: null,
+      },
       now,
       uuid: randomUUID,
       fingerprint,
