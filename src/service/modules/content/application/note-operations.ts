@@ -42,6 +42,7 @@ export interface NotePersistence {
 
 export interface NoteAuthority {
   readonly actor: string;
+  authorizeWrite?(command: NoteCommand): void;
   now(): string;
   uuid(): string;
   fingerprint(value: string): string;
@@ -111,6 +112,7 @@ export function createNoteOperations(
       );
       try {
         return persistence.write((transaction) => {
+          authority.authorizeWrite?.(command);
           const prior = transaction.receipt(
             authority.actor,
             command.idempotencyKey,

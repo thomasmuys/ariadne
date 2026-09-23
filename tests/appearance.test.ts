@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AppearanceStore } from '../src/desktop/appearance-store.ts';
-import { createAppearanceOperations } from '../src/service/index.ts';
+import { createAppearanceOperations } from '../src/service/appearance.ts';
 import {
   AppearanceValidationError,
   appearanceWriteResultSchema,

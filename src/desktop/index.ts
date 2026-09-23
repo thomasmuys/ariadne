@@ -1,5 +1,5 @@
 import { AppearanceStore } from './appearance-store.ts';
-import { createAppearanceOperations } from '../service/index.ts';
+import { createLocalAppearanceService } from '../service/index.ts';
 import type { BackgroundService } from '../service/index.ts';
 import {
   app,
@@ -144,9 +144,11 @@ export async function createDesktopWindow(
     validateShellRequest(event, contents, args);
     return { apiVersion: 1, platform: 'desktop' };
   });
-  const appearance = createAppearanceOperations(
+  const application = createLocalAppearanceService(
     new AppearanceStore(app.getPath('userData')),
   );
+  const appearance = application.appearance;
+  if (!appearance) throw new Error('Appearance service is unavailable');
   ipcMain.handle(appearanceReadChannel, (event, ...args: unknown[]) => {
     validateShellRequest(event, contents, args);
     const value = appearance.read();
@@ -178,6 +180,8 @@ export async function createDesktopWindow(
         kind: 'note-command',
         command: admitted.data,
       }).result;
+      if (!response.ok && response.error.code === 'forbidden')
+        return { status: 'invalid', reason: response.error.message };
       if (!response.ok)
         return { status: 'retryable', reason: response.error.message };
       if (!isNoteWrite(response.value))

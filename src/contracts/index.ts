@@ -85,3 +85,4 @@ export type {
   EditorDocument,
 } from './note.ts';
 import { z } from 'zod';
+export { AuthorizationDeniedError } from './authorization.ts';

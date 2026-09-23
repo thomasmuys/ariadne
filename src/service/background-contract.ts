@@ -64,6 +64,7 @@ export type JobValue =
   | readonly ResourceNotification[];
 export type JobErrorCode =
   | 'invalid-job'
+  | 'forbidden'
   | 'queue-full'
   | 'cancelled'
   | 'operation-failed'
@@ -86,6 +87,7 @@ export function jobFailure(code: JobErrorCode): JobResult {
       code,
       message: {
         'invalid-job': 'The background request is invalid.',
+        forbidden: 'The operation is not authorized.',
         'queue-full': 'Background work is busy. Try again later.',
         cancelled: 'The operation was cancelled.',
         'operation-failed':
@@ -199,6 +201,7 @@ const resultEnvelopeSchema = z.strictObject({
       error: z.strictObject({
         code: z.enum([
           'invalid-job',
+          'forbidden',
           'queue-full',
           'cancelled',
           'operation-failed',

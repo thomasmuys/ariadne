@@ -6,7 +6,10 @@ import {
   resourceReadSchema,
   resourceNotificationsSchema,
 } from './resource-contract.ts';
-import { validationIssues } from '../../../../contracts/index.ts';
+import {
+  AuthorizationDeniedError,
+  validationIssues,
+} from '../../../../contracts/index.ts';
 import type {
   ResourceRead,
   ResourceOpen,
@@ -21,6 +24,7 @@ import type {
 
 export interface ResourceAuthority {
   readonly actor: string;
+  authorizeImport?(): void;
   now(): string;
   uuid(): string;
   fingerprint(value: string): string;
@@ -170,6 +174,7 @@ export function createResourceOperations(
       let admission: Admission;
       try {
         admission = persistence.write((transaction): Admission => {
+          authority.authorizeImport?.();
           const receipt = transaction.receipt(
             authority.actor,
             command.idempotencyKey,
@@ -229,7 +234,8 @@ export function createResourceOperations(
           transaction.createIntent(intent);
           return { status: 'intent', intent };
         });
-      } catch {
+      } catch (error) {
+        if (error instanceof AuthorizationDeniedError) throw error;
         return retryable(
           'The resource import could not begin. Retry with the same key.',
         );
@@ -247,6 +253,7 @@ export function createResourceOperations(
         }
         try {
           persistence.write((transaction) => {
+            authority.authorizeImport?.();
             transaction.bindObject(
               authority.actor,
               command.idempotencyKey,
@@ -260,7 +267,8 @@ export function createResourceOperations(
             sha256: staged.sha256,
             byteLength: staged.byteLength,
           };
-        } catch {
+        } catch (error) {
+          if (error instanceof AuthorizationDeniedError) throw error;
           return retryable(
             'The staged import could not be recorded. Retry with the same key.',
           );
@@ -301,6 +309,7 @@ export function createResourceOperations(
       }
       try {
         return persistence.write((transaction): ResourceWrite => {
+          authority.authorizeImport?.();
           const receipt = transaction.receipt(
             authority.actor,
             command.idempotencyKey,
@@ -331,7 +340,8 @@ export function createResourceOperations(
             authority.now(),
           );
         });
-      } catch {
+      } catch (error) {
+        if (error instanceof AuthorizationDeniedError) throw error;
         return retryable(
           'The resource was not accepted. Retry with the same key.',
         );

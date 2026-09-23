@@ -7,8 +7,10 @@ the personal-use gate [#82](https://github.com/thomasmuys/ariadne/issues/82).
 The renderer presents notes through the narrow `DesktopBridge` methods in
 `src/contracts/note.ts`. The sandboxed preload validates responses and exposes
 no path, SQL or general IPC. The desktop main process accepts calls only from
-its owner frame. The worker creates a trusted `local:owner` actor and calls the
-content module's public note operation; adapters do not write tables.
+its owner frame. The worker composes a trusted `local:owner` actor and dispatches
+through the public application service, which calls the content module's note
+operation; adapters do not write tables. The service checks authorization before
+reads and again inside the owning write transaction.
 
 The command is either `create` with expected revision 0 or `save` with an item
 ID and positive expected revision. Both carry a retry key, title and editor

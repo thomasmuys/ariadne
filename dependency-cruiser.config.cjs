@@ -113,6 +113,31 @@ module.exports = {
       },
       to: { path: '(^|/)src/service/modules/resources/infrastructure/' },
     },
+    {
+      name: 'worker-dispatch-through-application-service',
+      severity: 'error',
+      from: { path: '(^|/)src/service/worker\\.ts$' },
+      to: { path: '(^|/)src/service/modules/' },
+    },
+    {
+      name: 'application-construction-trusted-only',
+      severity: 'error',
+      from: {
+        path: '(^|/)src/',
+        pathNot:
+          '(^|/)src/service/(application\\.ts$|index\\.ts$|worker\\.ts$|appearance\\.ts$|infrastructure/)',
+      },
+      to: { path: '(^|/)src/service/application\\.ts$' },
+    },
+    {
+      name: 'transport-uses-public-service',
+      severity: 'error',
+      from: { path: '(^|/)src/(desktop|preload|renderer)/' },
+      to: {
+        path: '(^|/)src/service/',
+        pathNot: '(^|/)src/service/index\\.ts$',
+      },
+    },
     { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'no-unresolved',
