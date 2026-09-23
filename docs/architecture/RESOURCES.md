@@ -64,7 +64,9 @@ Schema 7 adds `resource_objects`, `resources`, `resource_revisions`,
 metadata. Resource revisions reference the object pair by foreign key, and the
 current resource points to its retained revision. These constraints keep
 originals needed by current or retained resource history reachable. There is no
-garbage collector or permanent-delete operation. An interrupted import may leave
+garbage collector or permanent-delete operation. Schema 8 makes accepted
+resource revisions and change sets append-only through update and delete
+guards. An interrupted import may leave
 a partial stage or a published but uncataloged original, which remains in place
 until a later, retention-aware cleanup policy is implemented.
 

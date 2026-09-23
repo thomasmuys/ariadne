@@ -78,7 +78,7 @@ export async function runBackgroundSmoke(
     );
     assert.deepEqual(observations.primaryStorage, {
       ok: true,
-      value: { schemaVersion: 7, foreignKeys: true },
+      value: { schemaVersion: 8, foreignKeys: true },
     });
     // The packaged worker imports synthetic bytes through its trusted main-owned
     // resources root. The renderer receives neither a source path nor object path.
@@ -296,7 +296,7 @@ export async function runBackgroundSmoke(
       observations.reopenedPrimaryStorage = primary.status();
       assert.deepEqual(
         primary.read((session) => session.all('SELECT * FROM ariadne_schema')),
-        [{ singleton: 1, version: 7 }],
+        [{ singleton: 1, version: 8 }],
       );
     } finally {
       primary.close();

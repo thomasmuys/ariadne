@@ -8,7 +8,7 @@ import {
 } from '../modules/content/index.ts';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 7;
+export const sqliteSchemaVersion = 8;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -244,6 +244,33 @@ const migrations = [
         CHECK ((hash IS NULL) = (byte_length IS NULL)),
         PRIMARY KEY (actor, idempotency_key)
       ) STRICT`,
+    ],
+  },
+  {
+    version: 8,
+    name: 'append-only-accepted-history',
+    statements: [
+      `CREATE TRIGGER note_revision_update_rejected
+        BEFORE UPDATE ON note_revisions
+        BEGIN SELECT RAISE(ABORT, 'Note revision is immutable'); END`,
+      `CREATE TRIGGER note_revision_delete_rejected
+        BEFORE DELETE ON note_revisions
+        BEGIN SELECT RAISE(ABORT, 'Note revision is immutable'); END`,
+      `CREATE TRIGGER note_change_set_update_rejected
+        BEFORE UPDATE ON note_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Note change set is immutable'); END`,
+      `CREATE TRIGGER note_change_set_delete_rejected
+        BEFORE DELETE ON note_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Note change set is immutable'); END`,
+      `CREATE TRIGGER resource_revision_delete_rejected
+        BEFORE DELETE ON resource_revisions
+        BEGIN SELECT RAISE(ABORT, 'Resource revision is immutable'); END`,
+      `CREATE TRIGGER resource_change_set_update_rejected
+        BEFORE UPDATE ON resource_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Resource change set is immutable'); END`,
+      `CREATE TRIGGER resource_change_set_delete_rejected
+        BEFORE DELETE ON resource_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Resource change set is immutable'); END`,
     ],
   },
 ] as const;
