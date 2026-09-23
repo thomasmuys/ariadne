@@ -1,4 +1,11 @@
 import type { AppearancePreferences } from './appearance.ts';
+import type {
+  NoteCommandInput,
+  NoteReadResult,
+  NoteWriteResult,
+  NoteListEntry,
+  NoteChange,
+} from './note.ts';
 // Public environment-neutral contracts. Export feature contracts when introduced.
 /** Bootstrap metadata only. No content, paths, environment, or general IPC. */
 export interface ShellInfo {
@@ -10,6 +17,11 @@ export interface DesktopBridge {
   getShellInfo(): Promise<ShellInfo>;
   getAppearance(): Promise<AppearancePreferences>;
   setAppearance(value: AppearancePreferences): Promise<void>;
+  executeNote(command: NoteCommandInput): Promise<NoteWriteResult>;
+  readNote(itemId: string): Promise<NoteReadResult>;
+  listNotes(): Promise<readonly NoteListEntry[]>;
+  noteChanges(after: number): Promise<readonly NoteChange[]>;
+  onNoteChange(listener: (change: NoteChange) => void): () => void;
 }
 
 export const shellInfoChannel = 'ariadne:shell-info:v1';
@@ -32,3 +44,23 @@ export {
   appearanceWriteChannel,
 } from './appearance.ts';
 export type { AppearancePreferences } from './appearance.ts';
+export {
+  noteCommandChannel,
+  noteReadChannel,
+  noteListChannel,
+  noteNotificationsChannel,
+  noteChangedChannel,
+  isNoteRead,
+  isNoteWrite,
+  isNoteChange,
+  isNoteListEntry,
+} from './note.ts';
+export type {
+  NoteCommandInput,
+  NoteReadResult,
+  NoteWriteResult,
+  NoteView,
+  NoteListEntry,
+  NoteChange,
+  EditorDocument,
+} from './note.ts';

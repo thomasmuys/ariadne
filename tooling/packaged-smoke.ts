@@ -7,6 +7,7 @@ import { inspect } from 'node:util';
 import { hashTree } from './native-package.ts';
 import { inspectInstalledWindow } from './windows-installed-window.ts';
 import { runBackgroundSmoke } from './background-acceptance.ts';
+import { runNotePreviewSmoke } from './note-preview-smoke.ts';
 
 if (process.platform !== 'win32' || process.arch !== 'x64')
   throw new Error('Packaged smoke requires Windows x64');
@@ -63,9 +64,15 @@ try {
   assert.equal(result.gracefulWindowClose, true);
   // The actual Forge executable must locate and run its packaged worker too.
   await runBackgroundSmoke(executable, null, evidence);
+  const note = await runNotePreviewSmoke({
+    executable,
+    profile,
+    cwd,
+    evidence,
+  });
   await writeFile(
     join(evidence, 'result.json'),
-    JSON.stringify({ status: 'passed', result }, null, 2) + '\n',
+    JSON.stringify({ status: 'passed', result, note }, null, 2) + '\n',
   );
   console.log(`Packaged smoke passed. Evidence: ${evidence}`);
 } catch (error) {

@@ -70,7 +70,7 @@ try {
       .submit({ kind: 'storage-status' })
       .result.then(async (result) => {
         if (result.ok) {
-          await startDesktop(resolve(__dirname, '..'));
+          await startDesktop(resolve(__dirname, '..'), backgroundService);
         } else {
           await app.whenReady();
           dialog.showErrorBox(

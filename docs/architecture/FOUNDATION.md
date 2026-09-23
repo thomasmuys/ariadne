@@ -5,6 +5,7 @@ Status: implementation direction for the First release. B01 adds the runnable qu
 The production connection lifecycle, transaction boundary and initial durable format are described in [SQLite storage](SQLITE-STORAGE.md). Supported versions, consistent pre-upgrade backups and recovery are defined in [schema upgrades](SCHEMA-UPGRADES.md). Writer admission, supported local storage and checkpoint policy are defined in [WAL and serialized writes](SQLITE-WAL.md).
 
 The stable identity and typed payload foundation is described in [Content](CONTENT.md). The application-owned note document and export boundary are described in [Editor format](EDITOR-FORMAT.md).
+The first accepted desktop note operation, its schema 5 transaction and draft protection are described in [Durable note preview](NOTE-PREVIEW.md) and [ADR 0003](../adr/0003-durable-note-preview.md).
 
 ## Structure
 

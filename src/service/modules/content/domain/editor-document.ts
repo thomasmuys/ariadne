@@ -186,7 +186,12 @@ function validateNode(value: unknown): EditorNode {
     )
       throw new Error('Invalid table alignment');
   }
-  const content = children(node.content);
+  // ProseMirror omits `content` when an editable text block is cleared.
+  const content =
+    node.content === undefined &&
+    (type === 'paragraph' || type === 'heading' || type === 'codeBlock')
+      ? []
+      : children(node.content);
   const inline = ['text', 'hardBreak', 'itemReference', 'anchor'];
   const block = [
     'paragraph',
