@@ -65,6 +65,7 @@ function safeSourcePath(value: string): boolean {
 /** Internal trusted-path command. Do not expose sourcePath over renderer IPC. */
 export const importManagedCommandSchema = z.strictObject({
   kind: z.literal('import-managed'),
+  expectedRevision: z.literal(0),
   sourcePath: z.string().min(1).max(32767).refine(safeSourcePath),
   originalName: z
     .string()

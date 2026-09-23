@@ -200,8 +200,23 @@ sqliteTest(
     });
     expect(
       app.containers.execute({ ...deletion, idempotencyKey: 'stale' }),
-    ).toMatchObject({ status: 'conflict', currentRevision: 2 });
+    ).toEqual({
+      status: 'conflict',
+      base: { container: first, active: true },
+      current: {
+        container: { ...first, revision: 2 },
+        active: false,
+      },
+      currentRevision: 2,
+    });
     expect(app.containers.read(first.itemId)).toEqual({ status: 'missing' });
+    expect(
+      app.containers.execute({
+        ...deletion,
+        expectedRevision: 99,
+        idempotencyKey: 'unknown-base',
+      }),
+    ).toMatchObject({ status: 'conflict', base: null });
     expect(app.containers.list().map((entry) => entry.itemId)).toEqual([
       second.itemId,
     ]);
@@ -382,7 +397,16 @@ sqliteTest(
     ).toMatchObject({ status: 'invalid' });
     expect(
       app.memberships.execute({ ...projectCommand, idempotencyKey: 'stale' }),
-    ).toMatchObject({ status: 'conflict' });
+    ).toEqual({
+      status: 'conflict',
+      base: {
+        containerId: project.itemId,
+        memberId: note.itemId,
+        revision: 0,
+        attached: false,
+      },
+      current: attached.membership,
+    });
     expect(
       app.memberships.execute({
         ...projectCommand,
@@ -428,6 +452,16 @@ sqliteTest(
     expect(app.memberships.read(project.itemId, note.itemId)).toMatchObject({
       revision: 2,
       attached: false,
+    });
+    expect(
+      app.memberships.execute({
+        ...detach,
+        idempotencyKey: 'historical-base',
+      }),
+    ).toEqual({
+      status: 'conflict',
+      base: attached.membership,
+      current: detached.membership,
     });
     const denyReplay: Authorization = {
       allows: (_actor, access) => access.operation !== 'membership:write',

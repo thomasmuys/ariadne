@@ -18,6 +18,11 @@ export interface MembershipTransaction {
       }
     | undefined;
   current(containerId: string, memberId: string): MembershipView;
+  revision(
+    containerId: string,
+    memberId: string,
+    revision: number,
+  ): MembershipView | null;
   endpointsExist(containerId: string, memberId: string): boolean;
   commit(
     membership: MembershipView,
@@ -89,7 +94,15 @@ export function createMembershipOperations(
             command.memberId,
           );
           if (current.revision !== command.expectedRevision)
-            return { status: 'conflict', current };
+            return {
+              status: 'conflict',
+              base: transaction.revision(
+                command.containerId,
+                command.memberId,
+                command.expectedRevision,
+              ),
+              current,
+            };
           const attached = command.kind === 'add';
           if (current.attached === attached)
             return {

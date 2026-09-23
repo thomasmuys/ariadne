@@ -92,6 +92,7 @@ export {
 export {
   containerCommandSchema,
   containerViewSchema,
+  containerLifecycleViewSchema,
   containerWriteSchema,
   containerReadSchema,
   containerListSchema,
@@ -112,6 +113,7 @@ export type {
   ContainerCommand,
   ContainerRead,
   ContainerView,
+  ContainerLifecycleView,
   ContainerWrite,
   MembershipCommand,
   MembershipEntry,

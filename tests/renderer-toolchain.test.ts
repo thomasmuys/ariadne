@@ -101,7 +101,9 @@ it('builds the real renderer reproducibly and relocates every HTML asset', () =>
   }
   for (const path of references)
     expect(readFileSync(path).length).toBeGreaterThan(0);
-}, 20000);
+  // Two sequential builds can each use their 15-second limit before relocation
+  // and byte comparison; keep the per-build deadlines and give the whole proof room.
+}, 35000);
 
 it('keeps HTML, CSS, JavaScript assets and dynamic chunks relative after relocation', () => {
   const directory = temporaryDirectory();

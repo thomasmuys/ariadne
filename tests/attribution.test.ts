@@ -235,6 +235,7 @@ test('resource import retains the initiating trusted session through a restart a
   const source = join(sqlite.root, 'later.txt');
   const command = {
     kind: 'import-managed',
+    expectedRevision: 0,
     sourcePath: source,
     originalName: 'later.txt',
     mediaType: 'text/plain',

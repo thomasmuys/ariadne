@@ -1,4 +1,5 @@
 import type {
+  ContainerLifecycleView,
   ContainerRead,
   ContainerView,
   ContainerWrite,
@@ -88,6 +89,44 @@ class Transaction implements ContainerTransaction {
     )
       throw new Error('Invalid stored container lifecycle');
     return { container: view(row), active: row.active === 1 };
+  }
+  revision(id: string, revision: number): ContainerLifecycleView | null {
+    const current = this.current(id);
+    if (!current) return null;
+    const value = this.session.get(
+      `SELECT l.active,r.title,r.description,r.type,r.created_at
+       FROM container_lifecycle_revisions l
+       LEFT JOIN container_revisions r ON r.item_id=l.item_id
+         AND r.revision=(SELECT MAX(revision) FROM container_revisions
+           WHERE item_id=l.item_id AND revision<=l.revision)
+       WHERE l.item_id=? AND l.revision=?`,
+      [id, revision],
+    );
+    if (value === undefined) return null;
+    if (typeof value !== 'object' || value === null)
+      throw new Error('Invalid stored container lifecycle revision');
+    const row = value as Record<string, unknown>;
+    if (
+      (row.active !== 0 && row.active !== 1) ||
+      (row.title !== null && typeof row.title !== 'string') ||
+      (row.description !== null && typeof row.description !== 'string') ||
+      (row.type !== null &&
+        row.type !== 'project' &&
+        row.type !== 'collection') ||
+      (row.created_at !== null && typeof row.created_at !== 'string')
+    )
+      throw new Error('Invalid stored container lifecycle revision');
+    return {
+      container: {
+        itemId: id,
+        type: row.type ?? current.container.type,
+        title: row.title ?? current.container.title,
+        description: row.description ?? current.container.description,
+        revision,
+        createdAt: row.created_at ?? current.container.createdAt,
+      },
+      active: row.active === 1,
+    };
   }
   receipt(actor: string, key: string) {
     const row = this.session.get(

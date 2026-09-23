@@ -45,6 +45,13 @@ export const containerReadSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('missing') }),
 ]);
 export type ContainerRead = z.output<typeof containerReadSchema>;
+export const containerLifecycleViewSchema = z.strictObject({
+  container: containerViewSchema,
+  active: z.boolean(),
+});
+export type ContainerLifecycleView = z.output<
+  typeof containerLifecycleViewSchema
+>;
 export const containerWriteSchema = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('saved'),
@@ -60,6 +67,8 @@ export const containerWriteSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('missing'), reason: z.string().min(1) }),
   z.strictObject({
     status: z.literal('conflict'),
+    base: containerLifecycleViewSchema.nullable(),
+    current: containerLifecycleViewSchema,
     currentRevision: sequenceSchema.positive(),
   }),
   z.strictObject({ status: z.literal('retryable'), reason: z.string().min(1) }),
@@ -94,6 +103,7 @@ export const membershipWriteSchema = z.discriminatedUnion('status', [
   }),
   z.strictObject({
     status: z.literal('conflict'),
+    base: membershipViewSchema.nullable(),
     current: membershipViewSchema,
   }),
   z.strictObject({ status: z.literal('missing'), reason: z.string().min(1) }),

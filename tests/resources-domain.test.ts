@@ -88,6 +88,7 @@ test('resource metadata retains original identity while rejecting altered object
 test('internal import command validates metadata without exposing a managed path', () => {
   const command = {
     kind: 'import-managed',
+    expectedRevision: 0,
     sourcePath: 'C:\\Sources\\reference.png',
     originalName: 'reference.png',
     mediaType: 'image/png',

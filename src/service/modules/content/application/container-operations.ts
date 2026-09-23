@@ -1,6 +1,7 @@
 import { containerCommandSchema } from '../../../../contracts/index.ts';
 import type {
   ContainerCommand,
+  ContainerLifecycleView,
   ContainerRead,
   ContainerView,
   ContainerWrite,
@@ -8,9 +9,8 @@ import type {
 import type { Authorship } from '../../../attribution.ts';
 
 export interface ContainerTransaction {
-  current(
-    id: string,
-  ): { container: ContainerView; active: boolean } | undefined;
+  current(id: string): ContainerLifecycleView | undefined;
+  revision(id: string, revision: number): ContainerLifecycleView | null;
   receipt(
     actor: string,
     key: string,
@@ -110,6 +110,11 @@ export function createContainerOperations(
           if (current.container.revision !== command.expectedRevision)
             return {
               status: 'conflict',
+              base: transaction.revision(
+                command.itemId,
+                command.expectedRevision,
+              ),
+              current,
               currentRevision: current.container.revision,
             };
           const active = command.kind === 'restore';

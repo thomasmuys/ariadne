@@ -12,8 +12,8 @@ key encodings.
 
 ## Import and recovery
 
-The trusted desktop worker receives an internal command with an absolute source
-path and an idempotency key. The source path is never part of the renderer
+The trusted desktop worker receives an internal create command with expected
+revision 0, an absolute source path, and an idempotency key. The source path is never part of the renderer
 contract or returned in a resource read. The worker's managed-object store uses
 the configured per-user `resources/` root, rejects linked resource directories
 and linked/nonregular import sources, and creates staging files exclusively. It

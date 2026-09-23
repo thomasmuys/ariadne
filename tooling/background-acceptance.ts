@@ -92,6 +92,7 @@ export async function runBackgroundSmoke(
     await writeFile(resourceSource, resourceBytes, { flag: 'wx' });
     const resourceCommand = {
       kind: 'import-managed',
+      expectedRevision: 0,
       sourcePath: resourceSource,
       originalName: 'synthetic-original.bin',
       mediaType: 'application/octet-stream',

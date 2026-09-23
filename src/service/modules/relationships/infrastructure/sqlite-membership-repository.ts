@@ -84,6 +84,28 @@ class Transaction implements MembershipTransaction {
   current(containerId: string, memberId: string): MembershipView {
     return current(this.session, containerId, memberId);
   }
+  revision(
+    containerId: string,
+    memberId: string,
+    revision: number,
+  ): MembershipView | null {
+    if (revision === 0)
+      return { containerId, memberId, revision: 0, attached: false };
+    const value = this.session.get(
+      'SELECT attached FROM membership_change_sets WHERE container_id=? AND member_id=? AND accepted_revision=?',
+      [containerId, memberId, revision],
+    );
+    if (value === undefined) return null;
+    const row = rowObject(value);
+    if (row.attached !== 0 && row.attached !== 1)
+      throw new Error('Invalid stored membership revision');
+    return {
+      containerId,
+      memberId,
+      revision,
+      attached: row.attached === 1,
+    };
+  }
   endpointsExist(containerId: string, memberId: string): boolean {
     const value = this.session.get(
       "SELECT 1 AS yes FROM content_items c JOIN container_lifecycle_heads h ON h.item_id=c.id, content_items m WHERE c.id = ? AND c.type IN ('project','collection') AND h.active=1 AND m.id = ? AND NOT EXISTS (SELECT 1 FROM container_lifecycle_heads mh WHERE mh.item_id=m.id AND mh.active=0)",

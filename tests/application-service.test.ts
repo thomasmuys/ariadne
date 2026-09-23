@@ -206,6 +206,7 @@ test('resource authorization is checked before durable intent and original stagi
   expect(() =>
     app.resources?.importManaged({
       kind: 'import-managed',
+      expectedRevision: 0,
       sourcePath,
       originalName: 'source.txt',
       mediaType: 'text/plain',
@@ -235,6 +236,7 @@ test('revoked import cannot accept metadata and a same-key authorized retry fini
   const app = service(store, authorization, root);
   const command = {
     kind: 'import-managed',
+    expectedRevision: 0,
     sourcePath,
     originalName: 'source.txt',
     mediaType: 'text/plain',

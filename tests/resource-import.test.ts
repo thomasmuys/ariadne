@@ -34,6 +34,7 @@ const bytes = Buffer.from('An immutable original with a stable identity.');
 function command(sourcePath: string, key: string): ImportManagedCommand {
   return {
     kind: 'import-managed',
+    expectedRevision: 0,
     sourcePath,
     originalName: 'reference.txt',
     mediaType: 'text/plain',
@@ -135,6 +136,17 @@ test('rejects malformed resource commands and IDs before durable or object work'
       status: 'invalid',
       fieldErrors: [{ path: 'sourcePath' }],
     });
+    for (const expectedRevision of [undefined, 1]) {
+      expect(
+        operations.importManaged({
+          ...command(join(sqlite.root, 'source.txt'), 'invalid-revision'),
+          expectedRevision,
+        }),
+      ).toMatchObject({
+        status: 'invalid',
+        fieldErrors: [{ path: 'expectedRevision' }],
+      });
+    }
     expect(operations.read('../bad')).toMatchObject({
       status: 'invalid',
       fieldErrors: [{ path: 'resourceId' }],
@@ -852,6 +864,7 @@ test('parallel equal-byte imports publish one object without replacing it', asyn
       await new Promise((resolve) => parentPort.once('message', resolve));
       const result = operations.importManaged({
         kind: 'import-managed',
+        expectedRevision: 0,
         sourcePath: workerData.source,
         originalName: 'reference.txt',
         mediaType: 'text/plain',

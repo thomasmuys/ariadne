@@ -12,6 +12,7 @@ Strict operation admission and response validation for the implemented desktop, 
 The callable local application-service contract, authorization checks, and current transaction seam are described in [ADR 0007](../adr/0007-local-application-service.md). Worker and desktop appearance dispatch use this contract; feature modules continue to own writes.
 Recoverable project deletion and schema 10 lifecycle history are described in [ADR 0010](../adr/0010-recoverable-project-deletion.md). Canonical notes and memberships remain available when a project is deleted.
 Schema 11 accepted-change attribution and the trusted actor boundary are described in [ADR 0011](../adr/0011-trusted-change-attribution.md). External authentication remains assigned to #83.
+Expected-revision checks and historical conflict responses for accepted edits are described in [Revision-checked accepted edits](REVISION-CHECKED-EDITS.md).
 
 ## Structure
 

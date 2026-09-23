@@ -3,6 +3,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect } from 'vitest';
 import { SqliteStore } from '../src/service/infrastructure/sqlite-store.ts';
+import { createLocalWorkspaceOperations } from '../src/service/infrastructure/workspace-composition.ts';
+import {
+  createApplicationService,
+  localOwner,
+  localOwnerAuthorization,
+} from '../src/service/application.ts';
 import { sqliteTest } from './fixtures/sqlite.ts';
 
 const frozen = readFileSync(
@@ -95,5 +101,61 @@ sqliteTest(
     expect(recovered.status().schemaVersion).toBe(11);
     recovered.close();
     expect(snapshot(sqlite.databasePath)).toEqual({ ...before, version: 11 });
+  },
+);
+
+sqliteTest(
+  'upgraded legacy project exposes its retained lifecycle base on a stale delete',
+  ({ sqlite }) => {
+    const raw = sqlite.open();
+    raw.exec(frozen);
+    raw
+      .prepare('UPDATE content_items SET payload_json=? WHERE id=?')
+      .run(
+        JSON.stringify({ description: 'Legacy project' }),
+        '196d4838-0e04-4de1-9811-42e96b5107e8',
+      );
+    raw.close();
+    const store = new SqliteStore(sqlite.databasePath);
+    try {
+      const app = createApplicationService(
+        localOwner,
+        localOwnerAuthorization,
+        createLocalWorkspaceOperations(
+          store,
+          localOwner,
+          localOwnerAuthorization,
+        ),
+      );
+      const id = '196d4838-0e04-4de1-9811-42e96b5107e8';
+      const base = app.containers?.read(id);
+      if (base?.status !== 'ready')
+        throw new Error('Legacy project unavailable');
+      const deleted = app.containers?.execute({
+        kind: 'delete',
+        itemId: id,
+        expectedRevision: 1,
+        idempotencyKey: 'legacy-delete',
+      });
+      expect(deleted?.status).toBe('saved');
+      expect(
+        app.containers?.execute({
+          kind: 'delete',
+          itemId: id,
+          expectedRevision: 1,
+          idempotencyKey: 'legacy-stale',
+        }),
+      ).toEqual({
+        status: 'conflict',
+        base: { container: base.container, active: true },
+        current: {
+          container: { ...base.container, revision: 2 },
+          active: false,
+        },
+        currentRevision: 2,
+      });
+    } finally {
+      store.close();
+    }
   },
 );
