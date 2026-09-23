@@ -125,6 +125,7 @@ button {
 :focus-visible {
   outline: var(--focus-width) solid var(--color-focus);
   outline-offset: var(--focus-offset);
+  scroll-margin-block: var(--space-4);
 }
 h1:focus,
 main:focus {
@@ -282,6 +283,23 @@ button[aria-pressed='true'] {
 }
 .note-title-field {
   margin-block-end: var(--space-4);
+}
+.note-title-field label {
+  display: block;
+  margin-block-end: var(--space-2);
+}
+.note-title-field input {
+  display: block;
+  width: 100%;
+  max-width: var(--layout-writing);
+  min-width: 0;
+  min-height: var(--density-control-min);
+  padding: var(--density-control-block) var(--density-control-inline);
+  font: inherit;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-control-border);
+  border-radius: var(--radius-control);
 }
 .note-editor > :first-child {
   margin-top: 0;

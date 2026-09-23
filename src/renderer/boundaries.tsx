@@ -10,12 +10,36 @@ export function PageHeading({
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    const link = returnHref
-      ? Array.from(document.querySelectorAll<HTMLAnchorElement>('main a')).find(
-          (candidate) => candidate.getAttribute('href') === returnHref,
-        )
-      : undefined;
-    (link ?? heading.current)?.focus();
+    const currentHeading = heading.current;
+    const main = currentHeading?.closest('main');
+    const returnLink = () =>
+      returnHref && main
+        ? Array.from(main.querySelectorAll<HTMLAnchorElement>('a[href]')).find(
+            (candidate) => candidate.getAttribute('href') === returnHref,
+          )
+        : undefined;
+    const link = returnLink();
+    (link ?? currentHeading)?.focus();
+    if (!returnHref || link || !main || !currentHeading) return;
+
+    // A personal note row can arrive after the Workspace heading. Restore to
+    // that row only while the user is still waiting on the heading; a later
+    // list refresh must not pull focus away from their next action or caret.
+    const observer = new MutationObserver(() => {
+      if (document.activeElement !== currentHeading) {
+        observer.disconnect();
+        return;
+      }
+      const loadedLink = returnLink();
+      if (loadedLink) {
+        observer.disconnect();
+        loadedLink.focus();
+      }
+    });
+    observer.observe(main, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+    };
   }, [returnHref]);
   return (
     <h1 ref={heading} tabIndex={-1}>
@@ -24,9 +48,24 @@ export function PageHeading({
   );
 }
 
-export function LoadingBoundary({ label }: { readonly label: string }) {
+export function LoadingBoundary({
+  label,
+  focusOnMount = false,
+}: {
+  readonly label: string;
+  readonly focusOnMount?: boolean;
+}) {
+  const status = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (focusOnMount) status.current?.focus();
+  }, [focusOnMount]);
   return (
-    <p role="status" aria-live="polite">
+    <p
+      ref={status}
+      role="status"
+      aria-live="polite"
+      tabIndex={focusOnMount ? -1 : undefined}
+    >
       {label}
     </p>
   );
