@@ -26,3 +26,8 @@ Membership migration tests materialize this SQL independently of the current
 migration code, verify the original in the pre-upgrade backup, and exercise
 rollback and retry after an injected version-9 failure. This fixture must
 remain unchanged when future schemas are added.
+
+`version-9.sql` freezes the container and membership format before recoverable
+project deletion. Lifecycle migration tests materialize it independently of the
+current migration code, verify a retained version-9 backup, and exercise
+rollback and same-file retry after an injected version-10 failure.

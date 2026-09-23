@@ -33,6 +33,10 @@ intact without invented creation history. New container creation and membership
 changes commit their current state, accepted history, receipt, and outbox entry
 in one transaction. Detached memberships retain their head as a tombstone so a
 later add advances the same pair's revision.
+Format 10 adds [recoverable project deletion](../adr/0010-recoverable-project-deletion.md).
+It backfills active lifecycle revision 1 for existing containers and retains
+schema 9 creation and membership history. A frozen schema 9 fixture verifies
+the backup, rollback after an injected version 10 failure, and same-file retry.
 Each new format keeps a frozen prior-format fixture for upgrade tests. The
 version 6 fixture contains synthetic notes, a link, and a membership, proving
 the additive resource migration retains existing user relationships. The frozen

@@ -8,7 +8,7 @@ import {
 } from '../modules/content/index.ts';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 9;
+export const sqliteSchemaVersion = 10;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -437,6 +437,62 @@ const migrations = [
       `CREATE TRIGGER membership_change_set_delete_rejected
         BEFORE DELETE ON membership_change_sets
         BEGIN SELECT RAISE(ABORT, 'Membership change set is immutable'); END`,
+    ],
+  },
+  {
+    version: 10,
+    name: 'recoverable-container-lifecycle',
+    statements: [
+      `CREATE TABLE container_lifecycle_heads (
+        item_id TEXT PRIMARY KEY NOT NULL REFERENCES content_items(id),
+        current_revision INTEGER NOT NULL CHECK (current_revision >= 1),
+        active INTEGER NOT NULL CHECK (active IN (0, 1))
+      ) STRICT`,
+      `CREATE TABLE container_lifecycle_change_sets (
+        id TEXT PRIMARY KEY NOT NULL,
+        item_id TEXT NOT NULL REFERENCES content_items(id),
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        occurred_at TEXT NOT NULL,
+        base_revision INTEGER NOT NULL CHECK (base_revision >= 0),
+        accepted_revision INTEGER NOT NULL CHECK (accepted_revision = base_revision + 1),
+        active INTEGER NOT NULL CHECK (active IN (0, 1)),
+        UNIQUE (item_id, accepted_revision),
+        UNIQUE (id, item_id, accepted_revision)
+      ) STRICT`,
+      `CREATE TABLE container_lifecycle_revisions (
+        item_id TEXT NOT NULL,
+        revision INTEGER NOT NULL CHECK (revision >= 1),
+        active INTEGER NOT NULL CHECK (active IN (0, 1)),
+        change_set_id TEXT NOT NULL UNIQUE,
+        PRIMARY KEY (item_id, revision),
+        FOREIGN KEY (change_set_id, item_id, revision)
+          REFERENCES container_lifecycle_change_sets(id, item_id, accepted_revision)
+      ) STRICT`,
+      `INSERT INTO container_lifecycle_heads (item_id,current_revision,active)
+        SELECT id,1,1 FROM content_items WHERE type IN ('project','collection')`,
+      `INSERT INTO container_lifecycle_change_sets
+        (id,item_id,actor,occurred_at,base_revision,accepted_revision,active)
+        SELECT 'baseline:' || id,id,'migration:v10',created_at,0,1,1
+        FROM content_items WHERE type IN ('project','collection')`,
+      `INSERT INTO container_lifecycle_revisions (item_id,revision,active,change_set_id)
+        SELECT id,1,1,'baseline:' || id FROM content_items
+        WHERE type IN ('project','collection')`,
+      `CREATE TRIGGER lifecycle_revision_update_rejected BEFORE UPDATE ON container_lifecycle_revisions
+        BEGIN SELECT RAISE(ABORT, 'Container lifecycle revision is immutable'); END`,
+      `CREATE TRIGGER lifecycle_revision_delete_rejected BEFORE DELETE ON container_lifecycle_revisions
+        BEGIN SELECT RAISE(ABORT, 'Container lifecycle revision is immutable'); END`,
+      `CREATE TRIGGER lifecycle_revision_replace_rejected BEFORE INSERT ON container_lifecycle_revisions
+        WHEN EXISTS (SELECT 1 FROM container_lifecycle_revisions WHERE
+          (item_id=NEW.item_id AND revision=NEW.revision) OR change_set_id=NEW.change_set_id)
+        BEGIN SELECT RAISE(ABORT, 'Container lifecycle revision is immutable'); END`,
+      `CREATE TRIGGER lifecycle_change_set_replace_rejected BEFORE INSERT ON container_lifecycle_change_sets
+        WHEN EXISTS (SELECT 1 FROM container_lifecycle_change_sets WHERE
+          id=NEW.id OR (item_id=NEW.item_id AND accepted_revision=NEW.accepted_revision))
+        BEGIN SELECT RAISE(ABORT, 'Container lifecycle change set is immutable'); END`,
+      `CREATE TRIGGER lifecycle_change_set_update_rejected BEFORE UPDATE ON container_lifecycle_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Container lifecycle change set is immutable'); END`,
+      `CREATE TRIGGER lifecycle_change_set_delete_rejected BEFORE DELETE ON container_lifecycle_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Container lifecycle change set is immutable'); END`,
     ],
   },
 ] as const;

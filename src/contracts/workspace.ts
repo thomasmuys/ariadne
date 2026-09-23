@@ -9,7 +9,7 @@ const key = z
 const title = z.string().trim().min(1).max(200);
 const description = z.string().max(10_000);
 export const containerKindSchema = z.enum(['project', 'collection']);
-export const containerCommandSchema = z.strictObject({
+const createContainerSchema = z.strictObject({
   kind: z.literal('create'),
   containerType: containerKindSchema,
   title,
@@ -17,6 +17,16 @@ export const containerCommandSchema = z.strictObject({
   expectedRevision: z.literal(0),
   idempotencyKey: key,
 });
+const lifecycleContainerSchema = z.strictObject({
+  kind: z.enum(['delete', 'restore']),
+  itemId: uuidV4Schema,
+  expectedRevision: sequenceSchema.positive(),
+  idempotencyKey: key,
+});
+export const containerCommandSchema = z.discriminatedUnion('kind', [
+  createContainerSchema,
+  lifecycleContainerSchema,
+]);
 export type ContainerCommand = z.output<typeof containerCommandSchema>;
 export const containerViewSchema = z.strictObject({
   itemId: uuidV4Schema,
@@ -47,6 +57,11 @@ export const containerWriteSchema = z.discriminatedUnion('status', [
     sequence: sequenceSchema.positive(),
   }),
   z.strictObject({ status: z.literal('invalid'), reason: z.string().min(1) }),
+  z.strictObject({ status: z.literal('missing'), reason: z.string().min(1) }),
+  z.strictObject({
+    status: z.literal('conflict'),
+    currentRevision: sequenceSchema.positive(),
+  }),
   z.strictObject({ status: z.literal('retryable'), reason: z.string().min(1) }),
 ]);
 export type ContainerWrite = z.output<typeof containerWriteSchema>;

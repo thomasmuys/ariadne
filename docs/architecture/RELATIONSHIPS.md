@@ -9,6 +9,9 @@ and can exist outside all containers. Removing a membership leaves the item; del
 an item with a referenced link or membership is rejected by foreign keys. Container
 type triggers reject non-project/collection membership and prevent changing a used
 container to an ineligible type. Neither relation claims ownership or implies trash.
+Deleting an active project hides its memberships from reads and traversal while
+retaining the canonical item, pair history, and other memberships for recovery.
+Restoring the same project ID exposes its preserved memberships again.
 
 `modules/relationships/index.ts` exports the relationship model and a scoped,
 bounded neighborhood operation. Breadth-first traversal is deterministic and

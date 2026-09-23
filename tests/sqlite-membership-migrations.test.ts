@@ -58,7 +58,7 @@ test('upgrades the frozen v8 file with a deterministic membership baseline', ({
   expect(prior.foreignKeys).toEqual([]);
 
   const store = new SqliteStore(sqlite.databasePath);
-  expect(store.status()).toEqual({ schemaVersion: 9, foreignKeys: true });
+  expect(store.status()).toEqual({ schemaVersion: 10, foreignKeys: true });
   expect(
     store.read((session) => session.all('SELECT * FROM membership_heads')),
   ).toEqual([
@@ -92,8 +92,8 @@ test('upgrades the frozen v8 file with a deterministic membership baseline', ({
 
   expect(inspect(sqlite.databasePath)).toEqual({
     ...prior,
-    version: 9,
-    metadata: { version: 9 },
+    version: 10,
+    metadata: { version: 10 },
   });
   expect(backups(sqlite.root)).toHaveLength(1);
   expect(inspect(firstBackup(sqlite.root))).toEqual(prior);
@@ -130,7 +130,7 @@ test('failed v9 upgrade rolls back baseline, schema and markers, then retries', 
   repair.close();
 
   new SqliteStore(sqlite.databasePath).close();
-  expect(inspect(sqlite.databasePath).version).toBe(9);
+  expect(inspect(sqlite.databasePath).version).toBe(10);
   expect(backups(sqlite.root)).toHaveLength(2);
 });
 

@@ -10,6 +10,7 @@ Separate schema 6 links and memberships, their bounded read contract and transac
 Schema 7 managed resource originals, recoverable import intents and retained-object rules are described in [Resources](RESOURCES.md) and [ADR 0005](../adr/0005-immutable-managed-resources.md).
 Strict operation admission and response validation for the implemented desktop, worker, and internal resource paths are described in [ADR 0006](../adr/0006-validated-operation-boundaries.md). Neutral `src/contracts` imports only Zod from external packages; domain modules remain independent of it.
 The callable local application-service contract, authorization checks, and current transaction seam are described in [ADR 0007](../adr/0007-local-application-service.md). Worker and desktop appearance dispatch use this contract; feature modules continue to own writes.
+Recoverable project deletion and schema 10 lifecycle history are described in [ADR 0010](../adr/0010-recoverable-project-deletion.md). Canonical notes and memberships remain available when a project is deleted.
 
 ## Structure
 

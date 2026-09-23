@@ -125,7 +125,17 @@ export function createApplicationService(
   return {
     containers: containers && {
       execute(input: unknown): ContainerWrite {
-        assert({ operation: 'container:create' });
+        if (
+          typeof input === 'object' &&
+          input !== null &&
+          'kind' in input &&
+          input.kind !== 'create' &&
+          'itemId' in input &&
+          typeof input.itemId === 'string'
+        ) {
+          assert({ operation: 'container:read', itemId: input.itemId });
+          assert({ operation: 'container:write', itemId: input.itemId });
+        } else assert({ operation: 'container:create' });
         return containers.execute(input);
       },
       read(id: string): ContainerRead {

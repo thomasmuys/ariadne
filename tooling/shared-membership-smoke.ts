@@ -127,13 +127,20 @@ try {
   );
   await command(
     desktop,
-    `window.ariadne.executeMembership(${JSON.stringify({
-      kind: 'remove',
-      containerId: project.container.itemId,
-      memberId: noteId,
+    `window.ariadne.executeContainer(${JSON.stringify({
+      kind: 'delete',
+      itemId: project.container.itemId,
       expectedRevision: 1,
-      idempotencyKey: 'detach',
+      idempotencyKey: 'delete-project',
     })})`,
+  );
+  assert.equal(
+    (
+      (await desktop.renderer(
+        `window.ariadne.readContainer('${project.container.itemId}')`,
+      )) as { status: string }
+    ).status,
+    'missing',
   );
   assert.deepEqual(
     await desktop.renderer(
@@ -151,6 +158,14 @@ try {
   );
   await desktop.close();
   desktop = await launch();
+  assert.equal(
+    (
+      (await desktop.renderer(
+        `window.ariadne.readContainer('${project.container.itemId}')`,
+      )) as { status: string }
+    ).status,
+    'missing',
+  );
   assert.deepEqual(
     await desktop.renderer(
       `window.ariadne.listMembers('${project.container.itemId}')`,

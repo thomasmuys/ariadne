@@ -13,6 +13,7 @@ test('keyboard creation and membership keep one canonical note link', async ({
   await page.addInitScript(
     ({ containerId, noteId }) => {
       let container: ContainerView | null = null;
+      let active = true;
       let membership: MembershipView = {
         containerId,
         memberId: noteId,
@@ -50,22 +51,28 @@ test('keyboard creation and membership keep one canonical note link', async ({
             },
           ]),
         onNoteChange: () => () => {},
-        listContainers: () => Promise.resolve(container ? [container] : []),
+        listContainers: () =>
+          Promise.resolve(container && active ? [container] : []),
         readContainer: (id) =>
           Promise.resolve(
-            id === containerId && container
+            id === containerId && container && active
               ? { status: 'ready', container }
               : { status: 'missing' },
           ),
         executeContainer: (command) => {
-          container = {
-            itemId: containerId,
-            type: command.containerType,
-            title: command.title,
-            description: command.description,
-            revision: 1,
-            createdAt: timestamp,
-          };
+          if (command.kind === 'create') {
+            container = {
+              itemId: containerId,
+              type: command.containerType,
+              title: command.title,
+              description: command.description,
+              revision: 1,
+              createdAt: timestamp,
+            };
+          } else if (command.kind === 'delete' && container) {
+            active = false;
+            container = { ...container, revision: 2 };
+          } else throw new Error('Unsupported test command');
           sequence += 1;
           const result = { status: 'saved' as const, container, sequence };
           listeners.forEach((listener) => {
@@ -130,4 +137,31 @@ test('keyboard creation and membership keep one canonical note link', async ({
   await page.getByRole('button', { name: 'Remove from project' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByText('No items in this project yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete project…' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByText('Its notes remain in the workspace and in other projects.'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Confirm delete' }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Delete project…' }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Confirm delete' }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'Workspace', level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Workspace', level: 1 }),
+  ).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Research' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Shared note' })).toBeVisible();
 });

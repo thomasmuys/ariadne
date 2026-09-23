@@ -25,6 +25,12 @@ function current(
   containerId: string,
   memberId: string,
 ): MembershipView {
+  const visible = session.get(
+    'SELECT 1 AS yes FROM container_lifecycle_heads h WHERE h.item_id=? AND h.active=1',
+    [containerId],
+  );
+  if (visible === undefined)
+    return { containerId, memberId, revision: 0, attached: false };
   const value = session.get(
     'SELECT current_revision, attached FROM membership_heads WHERE container_id = ? AND member_id = ?',
     [containerId, memberId],
@@ -79,7 +85,7 @@ class Transaction implements MembershipTransaction {
   }
   endpointsExist(containerId: string, memberId: string): boolean {
     const value = this.session.get(
-      "SELECT 1 AS yes FROM content_items c, content_items m WHERE c.id = ? AND c.type IN ('project','collection') AND m.id = ?",
+      "SELECT 1 AS yes FROM content_items c JOIN container_lifecycle_heads h ON h.item_id=c.id, content_items m WHERE c.id = ? AND c.type IN ('project','collection') AND h.active=1 AND m.id = ? AND NOT EXISTS (SELECT 1 FROM container_lifecycle_heads mh WHERE mh.item_id=m.id AND mh.active=0)",
       [containerId, memberId],
     );
     return value !== undefined;
@@ -156,7 +162,7 @@ export class SqliteMembershipRepository implements MembershipPersistence {
     return this.store.read((session) =>
       session
         .all(
-          'SELECT h.container_id,h.member_id,h.current_revision,h.attached,c.title,c.type FROM membership_heads h JOIN content_items c ON c.id = h.member_id WHERE h.container_id = ? AND h.attached = 1 ORDER BY c.title,c.id',
+          'SELECT h.container_id,h.member_id,h.current_revision,h.attached,c.title,c.type FROM membership_heads h JOIN content_items c ON c.id = h.member_id JOIN container_lifecycle_heads ch ON ch.item_id=h.container_id WHERE h.container_id = ? AND h.attached = 1 AND ch.active=1 AND NOT EXISTS (SELECT 1 FROM container_lifecycle_heads mh WHERE mh.item_id=c.id AND mh.active=0) ORDER BY c.title,c.id',
           [containerId],
         )
         .map((value) => {

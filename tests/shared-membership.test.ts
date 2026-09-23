@@ -14,6 +14,8 @@ import {
 } from '../src/service/modules/content/infrastructure/index.ts';
 import { createMembershipOperations } from '../src/service/modules/relationships/index.ts';
 import { SqliteMembershipRepository } from '../src/service/modules/relationships/infrastructure/index.ts';
+import { SqliteRelationshipReader } from '../src/service/modules/relationships/infrastructure/index.ts';
+import { parseItemId } from '../src/service/modules/content/index.ts';
 import {
   createApplicationService,
   localOwner,
@@ -55,6 +57,15 @@ function operations(
       authorizeCreate: () => {
         if (
           !authorization.allows(localOwner, { operation: 'container:create' })
+        )
+          throw new Error('denied');
+      },
+      authorizeWrite: (id) => {
+        if (
+          !authorization.allows(localOwner, {
+            operation: 'container:write',
+            itemId: id,
+          })
         )
           throw new Error('denied');
       },
@@ -131,6 +142,182 @@ function createNote(app: ReturnType<typeof operations>) {
     }),
   ).note;
 }
+sqliteTest(
+  'deleting one project preserves a standalone reusable note and other memberships across restart',
+  ({ sqlite }) => {
+    let store = new SqliteStore(sqlite.databasePath);
+    let app = operations(store);
+    const standalone = createNote(app);
+    expect(app.notes.read(standalone.itemId)).toMatchObject({
+      status: 'ready',
+    });
+    const first = createContainer(app, 'First', 'project');
+    const second = createContainer(app, 'Second', 'project');
+    for (const containerId of [first.itemId, second.itemId])
+      saved(
+        app.memberships.execute({
+          kind: 'add',
+          containerId,
+          memberId: standalone.itemId,
+          expectedRevision: 0,
+          idempotencyKey: randomUUID(),
+        }),
+      );
+    const deletion = {
+      kind: 'delete',
+      itemId: first.itemId,
+      expectedRevision: 1,
+      idempotencyKey: 'delete-first',
+    };
+    const denyDeletion: Authorization = {
+      allows: (_actor, access) => access.operation !== 'container:write',
+    };
+    expect(() =>
+      operations(store, denyDeletion).containers.execute(deletion),
+    ).toThrow();
+    expect(app.containers.read(first.itemId)).toMatchObject({
+      status: 'ready',
+    });
+    const deleted = saved(app.containers.execute(deletion));
+    expect(app.containers.execute(deletion)).toEqual({
+      ...deleted,
+      status: 'replayed',
+    });
+    expect(
+      app.containers.execute({ ...deletion, idempotencyKey: 'stale' }),
+    ).toMatchObject({ status: 'conflict', currentRevision: 2 });
+    expect(app.containers.read(first.itemId)).toEqual({ status: 'missing' });
+    expect(app.containers.list().map((entry) => entry.itemId)).toEqual([
+      second.itemId,
+    ]);
+    expect(app.memberships.list(first.itemId)).toEqual([]);
+    expect(app.memberships.read(first.itemId, standalone.itemId)).toMatchObject(
+      { revision: 0, attached: false },
+    );
+    expect(
+      app.memberships.execute({
+        kind: 'remove',
+        containerId: first.itemId,
+        memberId: standalone.itemId,
+        expectedRevision: 1,
+        idempotencyKey: 'denied-deleted',
+      }),
+    ).toMatchObject({ status: 'missing' });
+    expect(app.memberships.list(second.itemId)[0]?.membership.memberId).toBe(
+      standalone.itemId,
+    );
+    store.readSnapshot((session) => {
+      const graph = SqliteRelationshipReader.forLocalOwner(session);
+      expect(graph.canReadItem(parseItemId(first.itemId))).toBe(false);
+      expect(
+        graph
+          .adjacent(parseItemId(standalone.itemId), null, 64)
+          .entries.map((entry) => entry.relation),
+      ).toEqual([
+        {
+          kind: 'membership',
+          containerId: second.itemId,
+          memberId: standalone.itemId,
+        },
+      ]);
+    });
+    store.close();
+    store = new SqliteStore(sqlite.databasePath);
+    app = operations(store);
+    expect(app.notes.read(standalone.itemId)).toMatchObject({
+      status: 'ready',
+    });
+    expect(app.memberships.list(second.itemId)[0]?.membership.memberId).toBe(
+      standalone.itemId,
+    );
+    expect(app.containers.read(first.itemId)).toEqual({ status: 'missing' });
+    saved(
+      app.containers.execute({
+        kind: 'restore',
+        itemId: first.itemId,
+        expectedRevision: 2,
+        idempotencyKey: 'restore-first',
+      }),
+    );
+    expect(app.memberships.list(first.itemId)[0]?.membership.memberId).toBe(
+      standalone.itemId,
+    );
+    expect(app.containers.read(first.itemId)).toMatchObject({
+      status: 'ready',
+      container: { revision: 3 },
+    });
+    expect(
+      store.read((session) =>
+        session.all(
+          'SELECT revision,active FROM container_lifecycle_revisions WHERE item_id=? ORDER BY revision',
+          [first.itemId],
+        ),
+      ),
+    ).toEqual([
+      { revision: 1, active: 1 },
+      { revision: 2, active: 0 },
+      { revision: 3, active: 1 },
+    ]);
+    store.close();
+  },
+);
+sqliteTest(
+  'failed deletion outbox append rolls back lifecycle and retry receipt together',
+  ({ sqlite }) => {
+    const store = new SqliteStore(sqlite.databasePath);
+    const app = operations(store);
+    const project = createContainer(app, 'Recoverable', 'project');
+    const deletion = {
+      kind: 'delete',
+      itemId: project.itemId,
+      expectedRevision: 1,
+      idempotencyKey: 'rollback-delete',
+    };
+    const snapshot = () =>
+      store.read((session) => ({
+        head: session.get(
+          'SELECT * FROM container_lifecycle_heads WHERE item_id=?',
+          [project.itemId],
+        ),
+        revisions: session.all(
+          'SELECT * FROM container_lifecycle_revisions WHERE item_id=? ORDER BY revision',
+          [project.itemId],
+        ),
+        changeSets: session.all(
+          'SELECT * FROM container_lifecycle_change_sets WHERE item_id=? ORDER BY accepted_revision',
+          [project.itemId],
+        ),
+        receipt: session.get(
+          'SELECT * FROM container_receipts WHERE actor=? AND idempotency_key=?',
+          [localOwner.id, deletion.idempotencyKey],
+        ),
+        outbox: session.all(
+          'SELECT * FROM container_outbox WHERE item_id=? ORDER BY sequence',
+          [project.itemId],
+        ),
+      }));
+    const before = snapshot();
+    const raw = sqlite.open();
+    raw.exec(`CREATE TRIGGER reject_project_delete_outbox
+      BEFORE INSERT ON container_outbox BEGIN SELECT RAISE(ABORT, 'injected outbox failure'); END`);
+    raw.close();
+    expect(() => app.containers.execute(deletion)).toThrow(
+      'injected outbox failure',
+    );
+    expect(snapshot()).toEqual(before);
+    expect(app.containers.read(project.itemId)).toMatchObject({
+      status: 'ready',
+      container: { revision: 1 },
+    });
+    const repair = sqlite.open();
+    repair.exec('DROP TRIGGER reject_project_delete_outbox');
+    repair.close();
+    saved(app.containers.execute(deletion));
+    expect(app.containers.read(project.itemId)).toEqual({ status: 'missing' });
+    expect(snapshot().revisions).toHaveLength(2);
+    store.close();
+  },
+);
 sqliteTest(
   'one canonical note is edited in two contexts and survives detaching from one after restart',
   ({ sqlite }) => {

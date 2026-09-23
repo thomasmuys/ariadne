@@ -25,6 +25,7 @@ function view(value: unknown): ContainerView {
     typeof row.created_at !== 'string' ||
     typeof row.updated_at !== 'string' ||
     typeof row.type !== 'string' ||
+    typeof row.current_revision !== 'number' ||
     typeof row.payload_version !== 'number' ||
     typeof row.payload_json !== 'string'
   )
@@ -48,12 +49,12 @@ function view(value: unknown): ContainerView {
     type: decoded.item.type,
     title: decoded.item.title,
     description: decoded.item.payload.description,
-    revision: 1,
+    revision: row.current_revision,
     createdAt: decoded.item.createdAt,
   };
 }
 const select =
-  "SELECT id, title, created_at, updated_at, type, payload_version, payload_json FROM content_items WHERE type IN ('project', 'collection')";
+  "SELECT c.id, c.title, c.created_at, c.updated_at, c.type, c.payload_version, c.payload_json, h.current_revision FROM content_items c JOIN container_lifecycle_heads h ON h.item_id = c.id WHERE c.type IN ('project', 'collection') AND h.active = 1";
 function read(session: SqliteReadSession, id: string): ContainerRead {
   const row = session.get(`${select} AND id = ?`, [id]);
   return row === undefined
@@ -71,6 +72,21 @@ class Transaction implements ContainerTransaction {
   private readonly session: SqliteWriteSession;
   constructor(session: SqliteWriteSession) {
     this.session = session;
+  }
+  current(id: string) {
+    const row = this.session.get(
+      "SELECT c.id,c.title,c.created_at,c.updated_at,c.type,c.payload_version,c.payload_json,h.current_revision,h.active FROM content_items c JOIN container_lifecycle_heads h ON h.item_id=c.id WHERE c.id=? AND c.type IN ('project','collection')",
+      [id],
+    );
+    if (row === undefined) return undefined;
+    if (
+      typeof row !== 'object' ||
+      row === null ||
+      !('active' in row) ||
+      (row.active !== 0 && row.active !== 1)
+    )
+      throw new Error('Invalid stored container lifecycle');
+    return { container: view(row), active: row.active === 1 };
   }
   receipt(actor: string, key: string) {
     const row = this.session.get(
@@ -135,9 +151,72 @@ class Transaction implements ContainerTransaction {
         changeSetId,
       ],
     );
+    this.session.run(
+      'INSERT INTO container_lifecycle_heads (item_id,current_revision,active) VALUES (?,1,1)',
+      [item.id],
+    );
+    this.session.run(
+      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active) VALUES (?,?,?,?,0,1,1)',
+      [`initial:${changeSetId}`, item.id, actor, container.createdAt],
+    );
+    this.session.run(
+      'INSERT INTO container_lifecycle_revisions (item_id,revision,active,change_set_id) VALUES (?,1,1,?)',
+      [item.id, `initial:${changeSetId}`],
+    );
     const notification = this.session.run(
       'INSERT INTO container_outbox (item_id,created_at) VALUES (?,?)',
       [item.id, container.createdAt],
+    );
+    const result: Extract<ContainerWrite, { status: 'saved' }> = {
+      status: 'saved',
+      container,
+      sequence: Number(notification.lastInsertRowid),
+    };
+    this.session.run(
+      'INSERT INTO container_receipts (actor,idempotency_key,fingerprint,result_json) VALUES (?,?,?,?)',
+      [actor, key, fingerprint, JSON.stringify(result)],
+    );
+    return result;
+  }
+  changeLifecycle(
+    container: ContainerView,
+    active: boolean,
+    actor: string,
+    changeSetId: string,
+    occurredAt: string,
+    key: string,
+    fingerprint: string,
+  ): Extract<ContainerWrite, { status: 'saved' }> {
+    const changed = this.session.run(
+      'UPDATE container_lifecycle_heads SET current_revision=?,active=? WHERE item_id=? AND current_revision=?',
+      [
+        container.revision,
+        Number(active),
+        container.itemId,
+        container.revision - 1,
+      ],
+    );
+    if (changed.changes !== 1)
+      throw new Error('Container revision changed during save');
+    this.session.run(
+      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active) VALUES (?,?,?,?,?,?,?)',
+      [
+        changeSetId,
+        container.itemId,
+        actor,
+        occurredAt,
+        container.revision - 1,
+        container.revision,
+        Number(active),
+      ],
+    );
+    this.session.run(
+      'INSERT INTO container_lifecycle_revisions (item_id,revision,active,change_set_id) VALUES (?,?,?,?)',
+      [container.itemId, container.revision, Number(active), changeSetId],
+    );
+    const notification = this.session.run(
+      'INSERT INTO container_outbox (item_id,created_at) VALUES (?,?)',
+      [container.itemId, occurredAt],
     );
     const result: Extract<ContainerWrite, { status: 'saved' }> = {
       status: 'saved',

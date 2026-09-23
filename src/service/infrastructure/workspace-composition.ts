@@ -26,6 +26,19 @@ export function createLocalWorkspaceOperations(
         if (!authorization.allows(actor, { operation: 'container:create' }))
           throw new AuthorizationDeniedError();
       },
+      authorizeWrite: (id) => {
+        if (
+          !authorization.allows(actor, {
+            operation: 'container:read',
+            itemId: id,
+          }) ||
+          !authorization.allows(actor, {
+            operation: 'container:write',
+            itemId: id,
+          })
+        )
+          throw new AuthorizationDeniedError();
+      },
     },
   );
   const memberships = createMembershipOperations(

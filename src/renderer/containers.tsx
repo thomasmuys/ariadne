@@ -93,7 +93,11 @@ export function ContainerList() {
         heading.current?.focus();
       } else {
         if (result.status !== 'retryable') pending.current = null;
-        setMessage(result.reason);
+        setMessage(
+          result.status === 'conflict'
+            ? 'Project changed. Try again.'
+            : result.reason,
+        );
       }
     } catch {
       setMessage('Could not create the container. Retry.');
@@ -206,8 +210,22 @@ export function ContainerPage({
   const [selected, setSelected] = useState('');
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const pending = useRef<MembershipCommand | null>(null);
+  const pendingDelete = useRef<ContainerCommand | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const confirmationWasOpen = useRef(false);
+  useEffect(() => {
+    if (confirmDelete) {
+      confirmationWasOpen.current = true;
+      confirmButton.current?.focus();
+    } else if (confirmationWasOpen.current) {
+      confirmationWasOpen.current = false;
+      deleteButton.current?.focus();
+    }
+  }, [confirmDelete]);
   useEffect(() => {
     if (
       state === 'ready' &&
@@ -275,7 +293,8 @@ export function ContainerPage({
     !bridge.executeMembership
   )
     return <p>This workspace is unavailable.</p>;
-  const { readMembership, executeMembership, listMembers } = bridge;
+  const { readMembership, executeMembership, listMembers, readContainer } =
+    bridge;
   if (state === 'loading')
     return <LoadingBoundary label="Loading container…" />;
   if (state === 'missing')
@@ -338,6 +357,44 @@ export function ContainerPage({
       }
     } catch {
       setMessage('Could not change membership. Retry.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const deleteProject = async () => {
+    if (
+      saving ||
+      !container ||
+      container.type !== 'project' ||
+      !bridge.executeContainer
+    )
+      return;
+    const command: ContainerCommand = pendingDelete.current ?? {
+      kind: 'delete',
+      itemId: container.itemId,
+      expectedRevision: container.revision,
+      idempotencyKey: crypto.randomUUID(),
+    };
+    pendingDelete.current = command;
+    setSaving(true);
+    setMessage('Deleting project…');
+    try {
+      const result = await bridge.executeContainer(command);
+      if (result.status === 'saved' || result.status === 'replayed') {
+        pendingDelete.current = null;
+        window.location.hash = '#/';
+        document.getElementById('content')?.focus();
+        return;
+      }
+      if (result.status !== 'retryable') pendingDelete.current = null;
+      if (result.status === 'conflict') {
+        setMessage('Project changed. Review it and try again.');
+        const refreshed = await readContainer(containerId);
+        if (refreshed.status === 'ready') setContainer(refreshed.container);
+        else setState('missing');
+      } else setMessage(result.reason);
+    } catch {
+      setMessage('Could not delete the project. Retry.');
     } finally {
       setSaving(false);
     }
@@ -423,6 +480,55 @@ export function ContainerPage({
         )}
       </form>
       {message && <p role="status">{message}</p>}
+      {container?.type === 'project' && bridge.executeContainer && (
+        <section aria-labelledby="delete-project-heading">
+          <h2 id="delete-project-heading">Delete project</h2>
+          <p>
+            Its notes remain in the workspace and in other projects. This
+            project can be restored.
+          </p>
+          {confirmDelete ? (
+            <div>
+              <p>Delete {container.title}?</p>
+              <button
+                type="button"
+                ref={confirmButton}
+                disabled={saving}
+                onClick={() => {
+                  void deleteProject();
+                }}
+              >
+                {saving
+                  ? 'Deleting…'
+                  : pendingDelete.current
+                    ? 'Retry deletion'
+                    : 'Confirm delete'}
+              </button>{' '}
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setConfirmDelete(false);
+                  pendingDelete.current = null;
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              ref={deleteButton}
+              disabled={saving}
+              onClick={() => {
+                setConfirmDelete(true);
+              }}
+            >
+              Delete project…
+            </button>
+          )}
+        </section>
+      )}
     </article>
   );
 }
