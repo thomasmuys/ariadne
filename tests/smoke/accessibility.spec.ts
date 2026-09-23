@@ -33,6 +33,33 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   ).toBe(true);
 }
 
+async function expectReachableAction(
+  page: Page,
+  action: Locator,
+): Promise<void> {
+  await expectNoHorizontalOverflow(page);
+  await tabTo(page, action);
+  await expectVisibleKeyboardFocus(action);
+  const box = await action.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+  if (!viewport) return;
+  const focusClearance = await action.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+  });
+  expect(box.x - focusClearance).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width + focusClearance).toBeLessThanOrEqual(
+    viewport.width,
+  );
+  expect(box.y - focusClearance).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height + focusClearance).toBeLessThanOrEqual(
+    viewport.height,
+  );
+}
+
 test('keyboard and accessible names carry the sample routes and recovery', async ({
   page,
 }) => {
@@ -138,7 +165,7 @@ test('unavailable item has a keyboard route back to Workspace', async ({
   ).toBeFocused();
 });
 
-test('150% text reflows at 320px with keyboard navigation and focus return', async ({
+test('scaled narrow and short layouts keep sample recovery reachable', async ({
   page,
 }) => {
   await page.goto('/');
@@ -212,4 +239,48 @@ test('150% text reflows at 320px with keyboard navigation and focus return', asy
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(320);
   }
+
+  const returnLink = main.getByRole('link', { name: 'Return to Workspace' });
+  await expectReachableAction(page, returnLink);
+  await page.keyboard.press('Enter');
+  const recoveryLink = main.getByRole('link', {
+    name: 'Open recovery example',
+  });
+  await expectReachableAction(page, recoveryLink);
+  await page.keyboard.press('Enter');
+  await expect(
+    main.getByRole('heading', {
+      name: 'This page could not be loaded',
+      level: 1,
+    }),
+  ).toBeFocused();
+  const retry = main.getByRole('button', { name: 'Retry' });
+  await expectReachableAction(page, retry);
+  await page.keyboard.press('Enter');
+  await expect(
+    main.getByRole('heading', { name: 'Back on track', level: 1 }),
+  ).toBeFocused();
+  await expectReachableAction(page, returnLink);
+  await page.keyboard.press('Enter');
+  await expect(recoveryLink).toBeFocused();
+
+  await tabTo(page, appearance);
+  await page.keyboard.press('Enter');
+  await expect(
+    dialog.getByRole('radio', { name: 'Comfortable' }),
+  ).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.getByRole('radio', { name: 'Compact' })).toBeChecked();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowUp');
+  await expect(
+    dialog.getByRole('radio', { name: 'Large (125%)' }),
+  ).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(appearance).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 400 });
+  await expectReachableAction(page, recoveryLink);
+  await page.keyboard.press('Enter');
+  await expectNoHorizontalOverflow(page);
+  await expectReachableAction(page, returnLink);
 });

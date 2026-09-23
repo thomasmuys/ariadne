@@ -39,6 +39,7 @@ let deferWrite: boolean;
 let resolveWrite: ((result: NoteWriteResult) => void) | null;
 let notify: ((change: NoteChange) => void) | null;
 let failReadOnce: boolean;
+let readMissing: boolean;
 let deferRead: boolean;
 let resolveRead: (() => void) | null;
 beforeEach(() => {
@@ -51,10 +52,12 @@ beforeEach(() => {
   resolveWrite = null;
   notify = null;
   failReadOnce = false;
+  readMissing = false;
   deferRead = false;
   resolveRead = null;
   const bridge = {
     readNote: () => {
+      if (readMissing) return Promise.resolve({ status: 'missing' as const });
       if (failReadOnce) {
         failReadOnce = false;
         return Promise.reject(new Error('Read failed'));
@@ -131,6 +134,42 @@ async function click(label: string) {
     await Promise.resolve();
   });
 }
+
+it('offers a focused unavailable heading and a workspace route for a missing note', async () => {
+  readMissing = true;
+  await mount();
+  const heading = container.querySelector('h1');
+  expect(heading?.textContent).toBe('Note unavailable');
+  expect(document.activeElement).toBe(heading);
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    'This note was not found.',
+  );
+  expect(
+    container.querySelector<HTMLAnchorElement>('a[href="#/"]')?.textContent,
+  ).toBe('Return to Workspace');
+  expect(container.querySelector('button')).toBeNull();
+});
+
+it('offers a focused error and retry, then focuses the recovered note title', async () => {
+  failReadOnce = true;
+  await mount();
+  const heading = container.querySelector('h1');
+  expect(heading?.textContent).toBe('Could not open note');
+  expect(document.activeElement).toBe(heading);
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+    'Could not open this note.',
+  );
+  expect(
+    container.querySelector<HTMLAnchorElement>('a[href="#/"]')?.textContent,
+  ).toBe('Return to Workspace');
+  await click('Retry opening');
+  expect(container.querySelector<HTMLInputElement>('#note-title')?.value).toBe(
+    'Original',
+  );
+  expect(document.activeElement).toBe(
+    container.querySelector<HTMLInputElement>('#note-title'),
+  );
+});
 
 it('keeps the original expected revision for a cached draft after navigation and a remote save', async () => {
   await mount();

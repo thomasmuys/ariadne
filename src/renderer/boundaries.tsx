@@ -48,9 +48,24 @@ export function PageHeading({
   );
 }
 
-export function LoadingBoundary({ label }: { readonly label: string }) {
+export function LoadingBoundary({
+  label,
+  focusOnMount = false,
+}: {
+  readonly label: string;
+  readonly focusOnMount?: boolean;
+}) {
+  const status = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (focusOnMount) status.current?.focus();
+  }, [focusOnMount]);
   return (
-    <p role="status" aria-live="polite">
+    <p
+      ref={status}
+      role="status"
+      aria-live="polite"
+      tabIndex={focusOnMount ? -1 : undefined}
+    >
       {label}
     </p>
   );

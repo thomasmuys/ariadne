@@ -79,6 +79,9 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
   const [document, setDocument] = useState<EditorDocument | null>(null);
   const [generation, setGeneration] = useState(0);
   const [status, setStatus] = useState('Loading note…');
+  const [loadFailure, setLoadFailure] = useState<
+    'unavailable' | 'error' | null
+  >(null);
   const [pending, setPending] = useState<NoteView | null>(null);
   const [localCopies, setLocalCopies] = useState<readonly Draft[]>([]);
   const [retry, setRetry] = useState<NoteCommandInput | null>(null);
@@ -105,6 +108,7 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
     if (!bridge) return;
     const result = await bridge.readNote(itemId);
     if (result.status !== 'ready') {
+      setLoadFailure(result.status === 'retryable' ? 'error' : 'unavailable');
       setStatus(
         result.status === 'missing'
           ? 'This note was not found.'
@@ -112,6 +116,7 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
       );
       return;
     }
+    setLoadFailure(null);
     const cached = drafts.get(itemId);
     setRetry(pendingRequests.get(itemId) ?? null);
     setLocalCopies(copies.get(itemId) ?? []);
@@ -138,6 +143,7 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
   }, [bridge, itemId]);
   const refresh = useCallback(() => {
     void readCurrent().catch(() => {
+      setLoadFailure('error');
       setStatus('Could not open this note. Retry.');
     });
   }, [readCurrent]);
@@ -293,18 +299,30 @@ export function NoteEditor({ itemId }: { readonly itemId: string }) {
   if (!loaded || !document)
     return (
       <article>
-        <PageHeading>Note</PageHeading>
-        <p role="status">{status}</p>
-        {status !== 'Loading note…' && (
+        <PageHeading key={loadFailure ?? 'loading'}>
+          {loadFailure === 'unavailable'
+            ? 'Note unavailable'
+            : loadFailure === 'error'
+              ? 'Could not open note'
+              : 'Note'}
+        </PageHeading>
+        <p role={loadFailure ? 'alert' : 'status'}>{status}</p>
+        {loadFailure === 'error' && (
           <button
             type="button"
             onClick={() => {
+              setLoadFailure(null);
               setStatus('Loading note…');
               refresh();
             }}
           >
             Retry opening
           </button>
+        )}
+        {loadFailure && (
+          <p>
+            <a href="#/">Return to Workspace</a>
+          </p>
         )}
       </article>
     );

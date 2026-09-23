@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import type {
+  AppearancePreferences,
   DesktopBridge,
   NoteCommandInput,
   NoteView,
@@ -33,6 +34,26 @@ async function tabTo(page: Page, target: Locator): Promise<void> {
   throw new Error(`Tab did not reach ${target.toString()}`);
 }
 
+async function expectReflow(page: Page, action: Locator): Promise<void> {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await tabTo(page, action);
+  await expect(action).toBeFocused();
+  const box = await action.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) return;
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+  if (!viewport) return;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+}
+
 test('native notes recover, save, and restore focus with the keyboard', async ({
   page,
 }) => {
@@ -47,21 +68,26 @@ test('native notes recover, save, and restore focus with the keyboard', async ({
       let releaseHeldList: (() => void) | null = null;
       const commands: NoteCommandInput[] = [];
       const timestamp = '2026-01-01T00:00:00.000Z';
+      let appearance: AppearancePreferences = {
+        version: 1,
+        density: 'comfortable',
+        textSize: 'standard',
+      };
 
       const bridge: Pick<
         DesktopBridge,
         | 'getAppearance'
+        | 'setAppearance'
         | 'listNotes'
         | 'executeNote'
         | 'readNote'
         | 'onNoteChange'
       > = {
-        getAppearance: () =>
-          Promise.resolve({
-            version: 1,
-            density: 'comfortable',
-            textSize: 'standard',
-          }),
+        getAppearance: () => Promise.resolve(appearance),
+        setAppearance: (value) => {
+          appearance = value;
+          return Promise.resolve();
+        },
         listNotes: async () => {
           listCalls += 1;
           if (listUnavailable) throw new Error('Synthetic list failure');
@@ -135,6 +161,9 @@ test('native notes recover, save, and restore focus with the keyboard', async ({
   );
 
   await page.goto('/');
+  const standardBodySize = await page
+    .locator('body')
+    .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
   const main = page.getByRole('main');
   const workspaceHeading = main.getByRole('heading', {
     name: 'Workspace',
@@ -143,9 +172,24 @@ test('native notes recover, save, and restore focus with the keyboard', async ({
   await expect(workspaceHeading).toBeFocused();
   await expect(main.getByRole('status')).toContainText('Could not load notes.');
 
+  const appearanceButton = page.getByRole('button', { name: 'Appearance' });
+  await tabTo(page, appearanceButton);
+  await page.keyboard.press('Enter');
+  const appearanceDialog = page.getByRole('dialog', { name: 'Appearance' });
+  await expect(
+    appearanceDialog.getByRole('radio', { name: 'Comfortable' }),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(
+    appearanceDialog.getByRole('radio', { name: 'Extra large (150%)' }),
+  ).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(appearanceButton).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 800 });
   const retry = main.getByRole('button', { name: 'Retry loading notes' });
-  await tabTo(page, retry);
-  await expect(retry).toBeFocused();
+  await expectReflow(page, retry);
   await page.evaluate(() => {
     window.__noteHarness.recoverList();
   });
@@ -158,17 +202,25 @@ test('native notes recover, save, and restore focus with the keyboard', async ({
   ).toBeFocused();
 
   const create = main.getByRole('button', { name: 'New note' });
-  await tabTo(page, create);
+  await expectReflow(page, create);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`#/items/${itemId}$`));
   const title = main.getByRole('textbox', { name: 'Title' });
   await expect(title).toBeFocused();
+  expect(
+    await title.evaluate((element) =>
+      parseFloat(getComputedStyle(element).fontSize),
+    ),
+  ).toBe(standardBodySize * 1.5);
   await page.keyboard.press('Control+A');
   await page.keyboard.type('Keyboard note');
   await page.keyboard.press('Enter');
 
   const editor = main.getByRole('textbox', { name: 'Note editor' });
   await expect(editor).toBeFocused();
+  for (const name of ['Save note', 'Undo', 'Redo'])
+    await expectReflow(page, main.getByRole('button', { name, exact: true }));
+  await tabTo(page, editor);
   await page.keyboard.type('Saved with the keyboard.');
   await expect(main.getByRole('status')).toContainText('Unsaved changes');
   await page.keyboard.press('Control+S');
@@ -198,8 +250,33 @@ test('native notes recover, save, and restore focus with the keyboard', async ({
     'Saved with the keyboard.',
   );
 
+  await tabTo(page, appearanceButton);
+  await page.keyboard.press('Enter');
+  await expect(
+    appearanceDialog.getByRole('radio', { name: 'Comfortable' }),
+  ).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(
+    appearanceDialog.getByRole('radio', { name: 'Compact' }),
+  ).toBeChecked();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowUp');
+  await expect(
+    appearanceDialog.getByRole('radio', { name: 'Large (125%)' }),
+  ).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(appearanceButton).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 400 });
+  await expectReflow(page, title);
+  expect(
+    await title.evaluate((element) =>
+      parseFloat(getComputedStyle(element).fontSize),
+    ),
+  ).toBe(standardBodySize * 1.25);
+  await expectReflow(page, main.getByRole('button', { name: 'Save note' }));
+
   const returnLink = main.getByRole('link', { name: 'Return to Workspace' });
-  await tabTo(page, returnLink);
+  await expectReflow(page, returnLink);
   await page.evaluate(() => {
     window.__noteHarness.holdNextList();
   });

@@ -20,7 +20,7 @@ import { NoteEditor, NoteUnloadGuard } from './editor/note.tsx';
 import { NoteList } from './editor/note-list.tsx';
 
 type ReadState =
-  | { readonly kind: 'loading' }
+  | { readonly kind: 'loading'; readonly focus: boolean }
   | { readonly kind: 'failed' }
   | { readonly kind: 'loaded'; readonly item: ItemView | null };
 
@@ -41,7 +41,10 @@ function ItemPage({
   readonly itemId: string;
   readonly reader: ItemReader;
 }) {
-  const [state, setState] = useState<ReadState>({ kind: 'loading' });
+  const [state, setState] = useState<ReadState>({
+    kind: 'loading',
+    focus: false,
+  });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -67,12 +70,12 @@ function ItemPage({
   }, [itemId, reader, attempt]);
 
   if (state.kind === 'loading')
-    return <LoadingBoundary label="Loading item…" />;
+    return <LoadingBoundary label="Loading item…" focusOnMount={state.focus} />;
   if (state.kind === 'failed')
     return (
       <RecoveryNotice
         onRetry={() => {
-          setState({ kind: 'loading' });
+          setState({ kind: 'loading', focus: true });
           setAttempt(attempt + 1);
         }}
       />

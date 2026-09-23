@@ -251,6 +251,37 @@ it('recovers an actual sample read failure without changing the item URL', async
   expect(window.location.hash).toBe(itemHref(recoveryId));
   expect(document.activeElement).toBe(heading());
 });
+it('focuses the loading status while a retried item read remains pending', async () => {
+  let readCount = 0;
+  let releaseRetry: ((item: ItemView) => void) | undefined;
+  const reader: ItemReader = {
+    readItem: () => {
+      readCount += 1;
+      return readCount === 1
+        ? Promise.reject(new Error('Temporary read failure'))
+        : new Promise<ItemView>((resolve) => {
+            releaseRetry = resolve;
+          });
+    },
+  };
+  await mount(reader);
+  await navigate(itemHref(welcomeId));
+  expect(heading()?.textContent).toBe('This page could not be loaded');
+  await flush(() =>
+    container
+      .querySelector<HTMLButtonElement>(
+        'section[aria-labelledby="recovery-heading"] button',
+      )
+      ?.click(),
+  );
+  const loading = container.querySelector<HTMLElement>('[role="status"]');
+  expect(loading?.textContent).toBe('Loading item…');
+  expect(document.activeElement).toBe(loading);
+  expect(readCount).toBe(2);
+  await flush(() => releaseRetry?.(sample(welcomeId, 'Recovered after wait')));
+  expect(heading()?.textContent).toBe('Recovered after wait');
+  expect(document.activeElement).toBe(heading());
+});
 it('keeps the new item when a cancelled earlier read resolves late', async () => {
   let finishOld: ((item: ItemView) => void) | undefined;
   const reader: ItemReader = {
