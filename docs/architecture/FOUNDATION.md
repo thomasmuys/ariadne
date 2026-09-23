@@ -8,6 +8,7 @@ The stable identity and typed payload foundation is described in [Content](CONTE
 The first accepted desktop note operation, its schema 5 transaction and draft protection are described in [Durable note preview](NOTE-PREVIEW.md) and [ADR 0003](../adr/0003-durable-note-preview.md).
 Separate schema 6 links and memberships, their bounded read contract and transaction-bound writes are described in [Relational relationships](RELATIONSHIPS.md) and [ADR 0004](../adr/0004-relational-relationships.md).
 Schema 7 managed resource originals, recoverable import intents and retained-object rules are described in [Resources](RESOURCES.md) and [ADR 0005](../adr/0005-immutable-managed-resources.md).
+Strict operation admission and response validation for the implemented desktop, worker, and internal resource paths are described in [ADR 0006](../adr/0006-validated-operation-boundaries.md). Neutral `src/contracts` imports only Zod from external packages; domain modules remain independent of it.
 
 ## Structure
 

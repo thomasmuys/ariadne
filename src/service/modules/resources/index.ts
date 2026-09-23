@@ -20,7 +20,17 @@ export {
   parseResourceSnapshot,
 } from './domain/resource.ts';
 export type { ResourceSnapshot } from './domain/resource.ts';
-export { parseImportManagedCommand } from './application/resource-contract.ts';
+export {
+  parseImportManagedCommand,
+  importManagedCommandSchema,
+  resourceIdSchema,
+  resourceSequenceSchema,
+  resourceReadSchema,
+  resourceWriteSchema,
+  resourceResolutionSchema,
+  resourceNotificationSchema,
+  resourceNotificationsSchema,
+} from './application/resource-contract.ts';
 export type {
   ImportManagedCommand,
   ResourceImported,

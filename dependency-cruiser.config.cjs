@@ -8,7 +8,7 @@ module.exports = {
         to: {
           pathNot:
             boundary === 'contracts'
-              ? '(^|/)src/contracts/'
+              ? '(^|/)src/contracts/|node_modules/zod/'
               : boundary === 'desktop'
                 ? '(^|/)src/(desktop|contracts|service)/|node_modules/electron/'
                 : boundary === 'preload'

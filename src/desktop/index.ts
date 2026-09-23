@@ -23,6 +23,13 @@ import {
   isNoteRead,
   isNoteChange,
   isNoteListEntry,
+  noteCommandInputSchema,
+  noteReadInputSchema,
+  noteChangesInputSchema,
+  validationIssues,
+  isAppearancePreferences,
+  appearancePreferencesSchema,
+  invalidAppearance,
 } from '../contracts/index.ts';
 import type { ShellInfo } from '../contracts/index.ts';
 import { readApplicationAssets, respondWithAsset } from './assets.ts';
@@ -142,20 +149,34 @@ export async function createDesktopWindow(
   );
   ipcMain.handle(appearanceReadChannel, (event, ...args: unknown[]) => {
     validateShellRequest(event, contents, args);
-    return appearance.read();
+    const value = appearance.read();
+    if (!isAppearancePreferences(value))
+      throw new Error('Invalid appearance response');
+    return value;
   });
   ipcMain.handle(appearanceWriteChannel, (event, ...args: unknown[]) => {
     validateShellRequest(event, contents, []);
-    if (args.length !== 1) throw new Error('Invalid appearance request');
-    appearance.write(args[0]);
+    const invalid = invalidAppearance(args.length === 1 ? args[0] : undefined);
+    if (invalid) return invalid;
+    const parsed = appearancePreferencesSchema.parse(args[0]);
+    appearance.write(parsed);
   });
   if (background) {
     ipcMain.handle(noteCommandChannel, async (event, ...args: unknown[]) => {
       validateShellRequest(event, contents, []);
-      if (args.length !== 1) throw new Error('Invalid note command');
+      const admitted =
+        args.length === 1 ? noteCommandInputSchema.safeParse(args[0]) : null;
+      if (!admitted || !admitted.success)
+        return {
+          status: 'invalid',
+          reason: 'Invalid note command',
+          ...(admitted
+            ? { fieldErrors: validationIssues(admitted.error) }
+            : {}),
+        };
       const response = await background.submit({
         kind: 'note-command',
-        command: args[0],
+        command: admitted.data,
       }).result;
       if (!response.ok)
         return { status: 'retryable', reason: response.error.message };
@@ -171,11 +192,24 @@ export async function createDesktopWindow(
     });
     ipcMain.handle(noteReadChannel, async (event, ...args: unknown[]) => {
       validateShellRequest(event, contents, []);
-      if (args.length !== 1 || typeof args[0] !== 'string')
-        throw new Error('Invalid note read');
+      const admitted =
+        args.length === 1 ? noteReadInputSchema.safeParse(args[0]) : null;
+      if (!admitted || !admitted.success)
+        return {
+          status: 'invalid',
+          reason: 'Invalid note ID',
+          ...(admitted
+            ? {
+                fieldErrors: validationIssues(admitted.error).map((issue) => ({
+                  ...issue,
+                  path: 'itemId',
+                })),
+              }
+            : {}),
+        };
       const response = await background.submit({
         kind: 'note-read',
-        itemId: args[0],
+        itemId: admitted.data,
       }).result;
       if (!response.ok || !isNoteRead(response.value))
         throw new Error('Note read failed');
@@ -198,8 +232,7 @@ export async function createDesktopWindow(
         validateShellRequest(event, contents, []);
         if (
           args.length !== 1 ||
-          !Number.isSafeInteger(args[0]) ||
-          (args[0] as number) < 0
+          !noteChangesInputSchema.safeParse(args[0]).success
         )
           throw new Error('Invalid notification sequence');
         const response = await background.submit({

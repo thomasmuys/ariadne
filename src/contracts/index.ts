@@ -1,4 +1,7 @@
-import type { AppearancePreferences } from './appearance.ts';
+import type {
+  AppearancePreferences,
+  AppearanceWriteResult,
+} from './appearance.ts';
 import type {
   NoteCommandInput,
   NoteReadResult,
@@ -16,7 +19,7 @@ export interface ShellInfo {
 export interface DesktopBridge {
   getShellInfo(): Promise<ShellInfo>;
   getAppearance(): Promise<AppearancePreferences>;
-  setAppearance(value: AppearancePreferences): Promise<void>;
+  setAppearance(value: AppearancePreferences): Promise<AppearanceWriteResult>;
   executeNote(command: NoteCommandInput): Promise<NoteWriteResult>;
   readNote(itemId: string): Promise<NoteReadResult>;
   listNotes(): Promise<readonly NoteListEntry[]>;
@@ -26,24 +29,27 @@ export interface DesktopBridge {
 
 export const shellInfoChannel = 'ariadne:shell-info:v1';
 
+export const shellInfoSchema = z.strictObject({
+  apiVersion: z.literal(1),
+  platform: z.literal('desktop'),
+});
 export function isShellInfo(value: unknown): value is ShellInfo {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Object.keys(value).length === 2 &&
-    'apiVersion' in value &&
-    value.apiVersion === 1 &&
-    'platform' in value &&
-    value.platform === 'desktop'
-  );
+  return shellInfoSchema.safeParse(value).success;
 }
 export {
   defaultAppearance,
   isAppearancePreferences,
+  appearancePreferencesSchema,
+  appearanceWriteResultSchema,
+  invalidAppearance,
+  AppearanceValidationError,
   appearanceReadChannel,
   appearanceWriteChannel,
 } from './appearance.ts';
-export type { AppearancePreferences } from './appearance.ts';
+export type {
+  AppearancePreferences,
+  AppearanceWriteResult,
+} from './appearance.ts';
 export {
   noteCommandChannel,
   noteReadChannel,
@@ -54,7 +60,21 @@ export {
   isNoteWrite,
   isNoteChange,
   isNoteListEntry,
+  noteCommandInputSchema,
+  noteReadInputSchema,
+  noteChangesInputSchema,
+  noteReadResultSchema,
+  noteWriteResultSchema,
+  noteListResultSchema,
+  noteChangesResultSchema,
 } from './note.ts';
+export {
+  validationIssues,
+  uuidV4Schema,
+  sequenceSchema,
+  hasBoundedShape,
+} from './validation.ts';
+export type { ValidationIssue } from './validation.ts';
 export type {
   NoteCommandInput,
   NoteReadResult,
@@ -64,3 +84,4 @@ export type {
   NoteChange,
   EditorDocument,
 } from './note.ts';
+import { z } from 'zod';

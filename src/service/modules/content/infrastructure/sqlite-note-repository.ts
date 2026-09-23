@@ -69,14 +69,15 @@ function decode(row: ContentRow): NoteRead {
       reason:
         content.status === 'ready'
           ? 'Note history is unavailable'
-          : content.reason,
+          : 'This note uses an unsupported document format. Its stored record is preserved.',
     };
   try {
     parseNoteDocument(content.item.payload.editor);
-  } catch (error) {
+  } catch {
     return {
       status: 'unsupported',
-      reason: error instanceof Error ? error.message : 'Unsupported note',
+      reason:
+        'This note uses an unsupported document format. Its stored record is preserved.',
     };
   }
   return {

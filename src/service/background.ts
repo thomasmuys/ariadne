@@ -1,5 +1,9 @@
 import { Worker } from 'node:worker_threads';
-import { jobFailure } from './background-contract.ts';
+import {
+  backgroundJobSchema,
+  jobFailure,
+  parseWorkerReply,
+} from './background-contract.ts';
 import type {
   BackgroundJob,
   JobHandle,
@@ -33,21 +37,15 @@ export class BackgroundService {
     private readonly resourcesRoot?: string,
   ) {}
 
-  submit(job: BackgroundJob): JobHandle {
+  submit(input: unknown): JobHandle {
     const rejected = (code: JobErrorCode): JobHandle => ({
       result: Promise.resolve(jobFailure(code)),
       cancel() {},
     });
     if (this.closing) return rejected('shutting-down');
-    if (
-      job.kind === 'checksum' &&
-      (typeof job.text !== 'string' ||
-        job.text.length > 1_048_576 ||
-        !Number.isSafeInteger(job.rounds) ||
-        job.rounds < 1 ||
-        job.rounds > 10_000_000)
-    )
-      return rejected('invalid-job');
+    const parsed = backgroundJobSchema.safeParse(input);
+    if (!parsed.success) return rejected('invalid-job');
+    const job = parsed.data;
     if (this.waiting.length >= 8) return rejected('queue-full');
     let pending: Pending;
     const result = new Promise<JobResult>((resolve) => {
@@ -84,9 +82,17 @@ export class BackgroundService {
           },
         });
         this.worker = worker;
-        worker.on('message', (message: { id: number; result: JobResult }) => {
-          if (this.worker !== worker || message.id !== this.active?.id) return;
-          this.active.resolve(message.result);
+        worker.on('message', (message: unknown) => {
+          if (this.worker !== worker) return;
+          const active = this.active;
+          const result = active
+            ? parseWorkerReply(message, active.id, active.job.kind)
+            : undefined;
+          if (!active || !result) {
+            this.fail(worker);
+            return;
+          }
+          active.resolve(result);
           this.active = undefined;
           if (this.closing) worker.postMessage({ kind: 'shutdown' });
           else this.pump();

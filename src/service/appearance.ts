@@ -1,4 +1,8 @@
-import { isAppearancePreferences } from '../contracts/index.ts';
+import {
+  AppearanceValidationError,
+  appearancePreferencesSchema,
+  validationIssues,
+} from '../contracts/index.ts';
 import type { AppearancePreferences } from '../contracts/index.ts';
 export interface AppearancePersistence {
   read(): AppearancePreferences;
@@ -9,9 +13,10 @@ export function createAppearanceOperations(store: AppearancePersistence) {
   return {
     read: (): AppearancePreferences => store.read(),
     write(value: unknown): void {
-      if (!isAppearancePreferences(value))
-        throw new Error('Invalid appearance preferences');
-      store.write(value);
+      const parsed = appearancePreferencesSchema.safeParse(value);
+      if (!parsed.success)
+        throw new AppearanceValidationError(validationIssues(parsed.error));
+      store.write(parsed.data);
     },
   };
 }

@@ -9,6 +9,9 @@ import {
   parseResourceId,
   parseResourceSnapshot,
   parseSha256Digest,
+  resourceReadSchema,
+  resourceResolutionSchema,
+  resourceWriteSchema,
   type ResourceId,
   type StageId,
 } from '../src/service/modules/resources/index.ts';
@@ -91,12 +94,60 @@ test('internal import command validates metadata without exposing a managed path
     idempotencyKey: 'import-1',
   };
   expect(parseImportManagedCommand(command)).toEqual(command);
+  expect(
+    parseImportManagedCommand({
+      ...command,
+      sourcePath: '\\\\fileserver\\share\\reference.png',
+    }).sourcePath,
+  ).toBe('\\\\fileserver\\share\\reference.png');
   for (const bad of [
     { ...command, sourcePath: '' },
     { ...command, sourcePath: 'C:\\bad\0name' },
     { ...command, mediaType: 'image/png; charset=utf-8' },
     { ...command, idempotencyKey: 'bad key' },
+    { ...command, sourcePath: '\\\\?\\C:\\source.txt' },
+    { ...command, sourcePath: '\\\\fileserver\\share\\..\\reference.png' },
+    { ...command, sourcePath: '\\\\fileserver\\share' },
     { ...command, unexpected: true },
   ])
     expect(() => parseImportManagedCommand(bad)).toThrow();
+});
+
+test('resource result schemas reject unknown fields and malformed snapshots', () => {
+  expect(
+    resourceReadSchema.safeParse({ status: 'ready', resource: snapshot })
+      .success,
+  ).toBe(true);
+  expect(
+    resourceResolutionSchema.safeParse({
+      status: 'invalid',
+      reason: 'Invalid ID',
+      fieldErrors: [
+        {
+          code: 'format',
+          path: 'resourceId',
+          message: 'This field has an invalid format.',
+        },
+      ],
+    }).success,
+  ).toBe(true);
+  expect(
+    resourceWriteSchema.safeParse({
+      status: 'imported',
+      resource: snapshot,
+      sequence: 1,
+    }).success,
+  ).toBe(true);
+  for (const result of [
+    { status: 'ready', resource: { ...snapshot, objectKey: '../other' } },
+    { status: 'ready', resource: snapshot, sourcePath: 'C:\\private' },
+  ])
+    expect(resourceReadSchema.safeParse(result).success).toBe(false);
+  expect(
+    resourceWriteSchema.safeParse({
+      status: 'imported',
+      resource: snapshot,
+      sequence: 0,
+    }).success,
+  ).toBe(false);
 });
