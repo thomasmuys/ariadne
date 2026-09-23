@@ -4,6 +4,11 @@ import {
   validationIssues,
 } from '../contracts/index.ts';
 import type { AppearancePreferences } from '../contracts/index.ts';
+import {
+  createApplicationService,
+  localOwner,
+  localOwnerAuthorization,
+} from './application.ts';
 export interface AppearancePersistence {
   read(): AppearancePreferences;
   write(value: AppearancePreferences): void;
@@ -19,4 +24,16 @@ export function createAppearanceOperations(store: AppearancePersistence) {
       store.write(parsed.data);
     },
   };
+}
+
+/** Trusted local composition for the desktop appearance adapter. */
+export function createLocalAppearanceService(store: AppearancePersistence) {
+  const service = createApplicationService(
+    localOwner,
+    localOwnerAuthorization,
+    {
+      appearance: createAppearanceOperations(store),
+    },
+  );
+  return service;
 }

@@ -6,6 +6,12 @@ import { runNativeProbe } from './infrastructure/native-probe.ts';
 import { SqliteStore } from './infrastructure/sqlite-store.ts';
 import { createLocalNoteOperations } from './infrastructure/note-composition.ts';
 import { createLocalResourceOperations } from './infrastructure/resource-composition.ts';
+import {
+  ApplicationAuthorizationError,
+  createApplicationService,
+  localOwner,
+  localOwnerAuthorization,
+} from './application.ts';
 
 const configuration: unknown = workerData;
 const store =
@@ -15,15 +21,28 @@ const store =
   typeof configuration.databasePath === 'string'
     ? new SqliteStore(configuration.databasePath)
     : undefined;
-const notes = store ? createLocalNoteOperations(store) : undefined;
+const notes = store
+  ? createLocalNoteOperations(store, localOwner, localOwnerAuthorization)
+  : undefined;
 const resources =
   store &&
   typeof configuration === 'object' &&
   configuration !== null &&
   'resourcesRoot' in configuration &&
   typeof configuration.resourcesRoot === 'string'
-    ? createLocalResourceOperations(store, configuration.resourcesRoot)
+    ? createLocalResourceOperations(
+        store,
+        configuration.resourcesRoot,
+        localOwner,
+        localOwnerAuthorization,
+      )
     : undefined;
+const application = notes
+  ? createApplicationService(localOwner, localOwnerAuthorization, {
+      notes,
+      ...(resources ? { resources } : {}),
+    })
+  : undefined;
 const port = parentPort;
 if (!port) throw new Error('The service must run in its owned worker');
 port.on('message', (input: unknown) => {
@@ -47,34 +66,54 @@ port.on('message', (input: unknown) => {
       if (!store) throw new Error('The primary store is not configured');
       result = { ok: true, value: store.status() };
     } else if (message.job.kind === 'note-command') {
-      if (!notes) throw new Error('The note store is not configured');
-      result = { ok: true, value: notes.execute(message.job.command) };
-    } else if (message.job.kind === 'note-read') {
-      if (!notes) throw new Error('The note store is not configured');
-      result = { ok: true, value: notes.read(message.job.itemId) };
-    } else if (message.job.kind === 'note-list') {
-      if (!notes) throw new Error('The note store is not configured');
-      result = { ok: true, value: notes.list() };
-    } else if (message.job.kind === 'note-notifications') {
-      if (!notes) throw new Error('The note store is not configured');
-      result = { ok: true, value: notes.notifications(message.job.after) };
-    } else if (message.job.kind === 'resource-import') {
-      if (!resources) throw new Error('The resource store is not configured');
+      if (!application?.notes)
+        throw new Error('The note store is not configured');
       result = {
         ok: true,
-        value: resources.importManaged(message.job.command),
+        value: application.notes.execute(message.job.command),
+      };
+    } else if (message.job.kind === 'note-read') {
+      if (!application?.notes)
+        throw new Error('The note store is not configured');
+      result = { ok: true, value: application.notes.read(message.job.itemId) };
+    } else if (message.job.kind === 'note-list') {
+      if (!application?.notes)
+        throw new Error('The note store is not configured');
+      result = { ok: true, value: application.notes.list() };
+    } else if (message.job.kind === 'note-notifications') {
+      if (!application?.notes)
+        throw new Error('The note store is not configured');
+      result = {
+        ok: true,
+        value: application.notes.notifications(message.job.after),
+      };
+    } else if (message.job.kind === 'resource-import') {
+      if (!application?.resources)
+        throw new Error('The resource store is not configured');
+      result = {
+        ok: true,
+        value: application.resources.importManaged(message.job.command),
       };
     } else if (message.job.kind === 'resource-read') {
-      if (!resources) throw new Error('The resource store is not configured');
-      result = { ok: true, value: resources.read(message.job.resourceId) };
-    } else if (message.job.kind === 'resource-resolve') {
-      if (!resources) throw new Error('The resource store is not configured');
-      result = { ok: true, value: resources.resolve(message.job.resourceId) };
-    } else if (message.job.kind === 'resource-notifications') {
-      if (!resources) throw new Error('The resource store is not configured');
+      if (!application?.resources)
+        throw new Error('The resource store is not configured');
       result = {
         ok: true,
-        value: resources.notifications(message.job.after),
+        value: application.resources.read(message.job.resourceId),
+      };
+    } else if (message.job.kind === 'resource-resolve') {
+      if (!application?.resources)
+        throw new Error('The resource store is not configured');
+      result = {
+        ok: true,
+        value: application.resources.resolve(message.job.resourceId),
+      };
+    } else if (message.job.kind === 'resource-notifications') {
+      if (!application?.resources)
+        throw new Error('The resource store is not configured');
+      result = {
+        ok: true,
+        value: application.resources.notifications(message.job.after),
       };
     } else if (message.job.kind === 'native-probe') {
       // Native transactions finish and close their connection before cancellation
@@ -90,8 +129,12 @@ port.on('message', (input: unknown) => {
         ? jobFailure('cancelled')
         : { ok: true, value: digest };
     }
-  } catch {
-    result = jobFailure('operation-failed');
+  } catch (error) {
+    result = jobFailure(
+      error instanceof ApplicationAuthorizationError
+        ? 'forbidden'
+        : 'operation-failed',
+    );
   }
   port.postMessage({ id: message.id, result });
 });
