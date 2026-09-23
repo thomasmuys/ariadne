@@ -6,7 +6,7 @@
 single `ariadne_schema` row. Existing files must survive a failed application
 upgrade. Feature schemas and durable user content arrive in later issues.
 
-**Decision.** The primary store supports versions 1 through 7. Empty files with
+**Decision.** The primary store supports versions 1 through 8. Empty files with
 zero identifiers and no application objects are initialized through version 1
 and then the ordered migrations. Format 2 adds `ariadne_migrations`, recording
 the version and immutable migration name. Each released step is append-only;
@@ -21,9 +21,17 @@ an outbox. Current and retained revisions reference object rows so SQLite
 rejects deletion of still-referenced originals. The managed files remain
 outside SQLite; interrupted imports retain their intent for a later retry
 through the resource application operation.
+Format 8 adds [append-only accepted history](../adr/0008-append-only-accepted-history.md)
+guards to note/resource revisions and change sets. It preserves their full
+snapshot rows, receipts, outbox entries, pending resource intents and references
+to originals.
 Each new format keeps a frozen prior-format fixture for upgrade tests. The
 version 6 fixture contains synthetic notes, a link, and a membership, proving
-the additive resource migration retains existing user relationships.
+the additive resource migration retains existing user relationships. The frozen
+version 7 fixture also contains accepted note/resource history, two resource
+originals, receipts, outbox entries and a pending import intent. Its upgrade
+test checks all retained rows and the verified prior-format backup; injected
+failure checks rollback and same-file retry.
 
 Before an existing supported database changes, the connection takes a
 `BEGIN IMMEDIATE` write reservation and revalidates its format. A separate
