@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { SqliteStore } from '../src/service/infrastructure/sqlite-store.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DesktopInspector } from './desktop-inspector.ts';
@@ -78,8 +78,58 @@ export async function runBackgroundSmoke(
     );
     assert.deepEqual(observations.primaryStorage, {
       ok: true,
-      value: { schemaVersion: 6, foreignKeys: true },
+      value: { schemaVersion: 7, foreignKeys: true },
     });
+    // The packaged worker imports synthetic bytes through its trusted main-owned
+    // resources root. The renderer receives neither a source path nor object path.
+    const resourceSource = resolve(evidence, 'synthetic-original.bin');
+    const resourceBytes = Buffer.from(
+      'synthetic managed original for worker smoke',
+    );
+    const resourceHash = createHash('sha256')
+      .update(resourceBytes)
+      .digest('hex');
+    await writeFile(resourceSource, resourceBytes, { flag: 'wx' });
+    const resourceCommand = {
+      kind: 'import-managed',
+      sourcePath: resourceSource,
+      originalName: 'synthetic-original.bin',
+      mediaType: 'application/octet-stream',
+      idempotencyKey: 'packaged-worker-resource-1',
+    };
+    observations.resourceImport = await inspector.evaluate(
+      `globalThis.__resourceCommand=${JSON.stringify(resourceCommand)}; globalThis.__service.submit({kind:'resource-import',command:globalThis.__resourceCommand}).result`,
+    );
+    const importResult = observations.resourceImport;
+    assert.ok(
+      importResult &&
+        typeof importResult === 'object' &&
+        'ok' in importResult &&
+        importResult.ok === true &&
+        'value' in importResult &&
+        importResult.value &&
+        typeof importResult.value === 'object' &&
+        'status' in importResult.value &&
+        importResult.value.status === 'imported' &&
+        'resource' in importResult.value &&
+        importResult.value.resource &&
+        typeof importResult.value.resource === 'object' &&
+        'id' in importResult.value.resource &&
+        typeof importResult.value.resource.id === 'string',
+    );
+    const resourceId = importResult.value.resource.id;
+    assert.deepEqual(
+      await readFile(
+        resolve(
+          evidence,
+          'profile/resources/objects',
+          resourceHash.slice(0, 2),
+          resourceHash,
+        ),
+      ),
+      resourceBytes,
+    );
+    await unlink(resourceSource);
     // The real worker owns the existing disposable SQLite feasibility operation.
     const native = await inspector.evaluate(
       `globalThis.__service.submit({kind:'native-probe',options:{phase:'create',directory:${JSON.stringify(resolve(evidence, 'native'))},migrationsDirectory:${JSON.stringify(resolve('fixtures/native-sqlite'))}}}).result`,
@@ -173,6 +223,20 @@ export async function runBackgroundSmoke(
       observations.recoveredPrimaryStorage,
       observations.primaryStorage,
     );
+    observations.resourceReplay = await inspector.evaluate(
+      `globalThis.__service.submit({kind:'resource-import',command:globalThis.__resourceCommand}).result`,
+    );
+    assert.deepEqual(observations.resourceReplay, {
+      ok: true,
+      value: { ...importResult.value, status: 'replayed' },
+    });
+    observations.resourceResolution = await inspector.evaluate(
+      `globalThis.__service.submit({kind:'resource-resolve',resourceId:${JSON.stringify(resourceId)}}).result`,
+    );
+    assert.deepEqual(observations.resourceResolution, {
+      ok: true,
+      value: { status: 'ready', resource: importResult.value.resource },
+    });
     observations.recovered = await inspector.evaluate(
       `globalThis.__service.submit({kind:'checksum',text:'recovered',rounds:1}).result`,
     );
@@ -194,6 +258,35 @@ export async function runBackgroundSmoke(
     }
     assert.equal(inspector.process.exitCode, 0);
     observations.normalExit = 0;
+    // Relaunch the same synthetic profile through the actual application entry.
+    // The source is gone; the accepted resource still opens by its stable ID.
+    const reopened = await DesktopInspector.launch(
+      executable,
+      entry,
+      resolve(evidence, 'profile'),
+      logs,
+    );
+    desktop = reopened;
+    await reopened.initializeApplication(performance.now() + 20_000);
+    await reopened.evaluate(
+      `globalThis.__service = process.mainModule.require(${entry ? JSON.stringify(entry) : "globalThis.__smokeElectron.app.getAppPath() + '/dist/desktop/main.cjs'"}).backgroundService; undefined`,
+    );
+    observations.resourceAfterRelaunch = await reopened.evaluate(
+      `globalThis.__service.submit({kind:'resource-resolve',resourceId:${JSON.stringify(resourceId)}}).result`,
+    );
+    assert.deepEqual(observations.resourceAfterRelaunch, {
+      ok: true,
+      value: { status: 'ready', resource: importResult.value.resource },
+    });
+    await reopened.evaluate(`globalThis.__smokeElectron.app.quit(); undefined`);
+    reopened.disconnect();
+    const relaunchExitDeadline = Date.now() + 10_000;
+    while (reopened.process.exitCode === null) {
+      assert.ok(Date.now() < relaunchExitDeadline);
+      await delay(50);
+    }
+    assert.equal(reopened.process.exitCode, 0);
+    desktop = undefined;
     // Inspect the exact production file after its owning process exits. This
     // uses the primary-store adapter, not the disposable native-probe schema.
     const primaryPath = resolve(evidence, 'profile/database/ariadne.sqlite');
@@ -203,7 +296,7 @@ export async function runBackgroundSmoke(
       observations.reopenedPrimaryStorage = primary.status();
       assert.deepEqual(
         primary.read((session) => session.all('SELECT * FROM ariadne_schema')),
-        [{ singleton: 1, version: 6 }],
+        [{ singleton: 1, version: 7 }],
       );
     } finally {
       primary.close();

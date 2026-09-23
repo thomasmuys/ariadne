@@ -17,9 +17,15 @@ _Avoid_: Title key, path key
 and URL. A source record does not imply that the page has been captured locally.
 _Avoid_: Capture, downloaded original
 
-**Resource object**: An immutable managed original that content or retained
-history can reference. It is distinct from the identity of the referring item.
-_Avoid_: Item, attachment copy
+**Resource**: A catalog record with a stable resource ID and descriptive
+metadata. Its identity is independent of original name or context and is
+distinct from both a content item ID and the original's object key.
+_Avoid_: Item ID, filename key
+
+**Resource object**: An immutable managed original identified by a digest-derived
+object key. Several resource records can refer to the same bytes; current or
+retained resource history keeps the original needed for recovery.
+_Avoid_: Item, attachment copy, editable file
 
 **Provider identity**: An external provider's key for its own record. It is
 provenance or lookup information, not an Ariadne item's identity.

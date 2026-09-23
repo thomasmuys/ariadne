@@ -90,6 +90,29 @@ module.exports = {
       },
       to: { path: '(^|/)src/service/modules/relationships/infrastructure/' },
     },
+    {
+      name: 'resources-internals-private',
+      severity: 'error',
+      from: {
+        path: '(^|/)src/',
+        pathNot: '(^|/)src/service/modules/resources/',
+      },
+      to: {
+        path: '(^|/)src/service/modules/resources/',
+        pathNot:
+          '(^|/)src/service/modules/resources/index\\.ts$|(^|/)src/service/modules/resources/infrastructure/index\\.ts$',
+      },
+    },
+    {
+      name: 'resources-infrastructure-composition-only',
+      severity: 'error',
+      from: {
+        path: '(^|/)src/',
+        pathNot:
+          '(^|/)src/service/(index\\.ts$|infrastructure/|modules/resources/infrastructure/)',
+      },
+      to: { path: '(^|/)src/service/modules/resources/infrastructure/' },
+    },
     { name: 'no-cycles', severity: 'error', from: {}, to: { circular: true } },
     {
       name: 'no-unresolved',

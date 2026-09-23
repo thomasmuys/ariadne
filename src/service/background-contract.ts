@@ -6,6 +6,12 @@ import type {
   NoteNotification,
 } from './modules/content/index.ts';
 import type {
+  ResourceRead,
+  ResourceResolution,
+  ResourceWrite,
+  ResourceNotification,
+} from './modules/resources/index.ts';
+import type {
   NativeProbeEvidence,
   NativeProbeOptions,
 } from './infrastructure/native-probe.ts';
@@ -22,7 +28,11 @@ export type BackgroundJob =
   | { readonly kind: 'note-command'; readonly command: unknown }
   | { readonly kind: 'note-read'; readonly itemId: string }
   | { readonly kind: 'note-list' }
-  | { readonly kind: 'note-notifications'; readonly after: number };
+  | { readonly kind: 'note-notifications'; readonly after: number }
+  | { readonly kind: 'resource-import'; readonly command: unknown }
+  | { readonly kind: 'resource-read'; readonly resourceId: string }
+  | { readonly kind: 'resource-resolve'; readonly resourceId: string }
+  | { readonly kind: 'resource-notifications'; readonly after: number };
 export type JobValue =
   | string
   | NativeProbeEvidence
@@ -30,7 +40,11 @@ export type JobValue =
   | NoteRead
   | NoteWrite
   | readonly NoteListEntry[]
-  | readonly NoteNotification[];
+  | readonly NoteNotification[]
+  | ResourceRead
+  | ResourceResolution
+  | ResourceWrite
+  | readonly ResourceNotification[];
 export type JobErrorCode =
   | 'invalid-job'
   | 'queue-full'

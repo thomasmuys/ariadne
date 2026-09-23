@@ -509,7 +509,7 @@ test('upgrades frozen v5 file, rolls back a failed step, and retries the same fi
   failed.exec('DROP TABLE item_links');
   failed.close();
   const store = new SqliteStore(sqlite.databasePath);
-  expect(store.status().schemaVersion).toBe(6);
+  expect(store.status().schemaVersion).toBe(7);
   expect(
     store.read((session) =>
       session.get('SELECT title FROM content_items WHERE id = ?', [
@@ -519,7 +519,7 @@ test('upgrades frozen v5 file, rolls back a failed step, and retries the same fi
   ).toEqual({ title: 'Old note' });
   store.close();
   const reopened = new SqliteStore(sqlite.databasePath);
-  expect(reopened.status().schemaVersion).toBe(6);
+  expect(reopened.status().schemaVersion).toBe(7);
   reopened.close();
   const backup = readdirSync(sqlite.root).find((name) =>
     name.startsWith('pre-upgrade-v5-'),

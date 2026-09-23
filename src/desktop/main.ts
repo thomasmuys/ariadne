@@ -38,6 +38,7 @@ try {
       backgroundService = new BackgroundService(
         resolve(__dirname, '../service/worker.cjs'),
         join(paths.database, 'ariadne.sqlite'),
+        paths.resources,
       );
     } catch {
       dialog.showErrorBox(

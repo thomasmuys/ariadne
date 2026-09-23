@@ -5,6 +5,7 @@ import type { BackgroundJob, JobResult } from './background-contract.ts';
 import { runNativeProbe } from './infrastructure/native-probe.ts';
 import { SqliteStore } from './infrastructure/sqlite-store.ts';
 import { createLocalNoteOperations } from './infrastructure/note-composition.ts';
+import { createLocalResourceOperations } from './infrastructure/resource-composition.ts';
 
 const configuration: unknown = workerData;
 const store =
@@ -15,6 +16,14 @@ const store =
     ? new SqliteStore(configuration.databasePath)
     : undefined;
 const notes = store ? createLocalNoteOperations(store) : undefined;
+const resources =
+  store &&
+  typeof configuration === 'object' &&
+  configuration !== null &&
+  'resourcesRoot' in configuration &&
+  typeof configuration.resourcesRoot === 'string'
+    ? createLocalResourceOperations(store, configuration.resourcesRoot)
+    : undefined;
 const port = parentPort;
 if (!port) throw new Error('The service must run in its owned worker');
 port.on(
@@ -53,6 +62,24 @@ port.on(
       } else if (message.job.kind === 'note-notifications') {
         if (!notes) throw new Error('The note store is not configured');
         result = { ok: true, value: notes.notifications(message.job.after) };
+      } else if (message.job.kind === 'resource-import') {
+        if (!resources) throw new Error('The resource store is not configured');
+        result = {
+          ok: true,
+          value: resources.importManaged(message.job.command),
+        };
+      } else if (message.job.kind === 'resource-read') {
+        if (!resources) throw new Error('The resource store is not configured');
+        result = { ok: true, value: resources.read(message.job.resourceId) };
+      } else if (message.job.kind === 'resource-resolve') {
+        if (!resources) throw new Error('The resource store is not configured');
+        result = { ok: true, value: resources.resolve(message.job.resourceId) };
+      } else if (message.job.kind === 'resource-notifications') {
+        if (!resources) throw new Error('The resource store is not configured');
+        result = {
+          ok: true,
+          value: resources.notifications(message.job.after),
+        };
       } else if (message.job.kind === 'native-probe') {
         // Native transactions finish and close their connection before cancellation
         // can take effect. Never report a completed write as cancelled.
