@@ -15,8 +15,11 @@ export const RPC_SUBPROTOCOL = 'ariadne.v1';
 /** Environment variable a parent process uses to hand the host its token. */
 export const HOST_TOKEN_ENV = 'ARIADNE_HOST_TOKEN';
 
-/** File in the data folder where the running host keeps its token for local clients. */
-export const HOST_TOKEN_FILE = 'host.token';
+/**
+ * File in the data folder where the running host tells local clients how to
+ * reach it. Readable by the current user only.
+ */
+export const HOST_CONNECTION_FILE = 'host.json';
 
 const TOKEN_PREFIX = 'ariadne.token.';
 
@@ -26,6 +29,14 @@ const TOKEN_PREFIX = 'ariadne.token.';
  */
 export const HostToken = z.string().regex(/^[A-Za-z0-9_-]{32,256}$/);
 export type HostToken = z.infer<typeof HostToken>;
+
+/** Contents of `HOST_CONNECTION_FILE`. */
+export const HostConnectionInfo = z.object({
+  url: z.string().startsWith('ws://'),
+  token: HostToken,
+  pid: z.number().int().positive(),
+});
+export type HostConnectionInfo = z.infer<typeof HostConnectionInfo>;
 
 /**
  * Subprotocols a client passes when it opens the WebSocket. Browsers cannot

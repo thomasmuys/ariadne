@@ -1,9 +1,23 @@
 import { HostToken } from '@ariadne/contracts';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { createHostToken, tokensMatch, writeTokenFile } from './token.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createHostToken,
+  readConnectionFile,
+  removeConnectionFile,
+  tokensMatch,
+  writeConnectionFile,
+} from './token.ts';
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ariadne-token-'));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
 
 describe('host token', () => {
   it('creates distinct tokens that satisfy the contract', () => {
@@ -20,23 +34,23 @@ describe('host token', () => {
     expect(tokensMatch(createHostToken(), token)).toBe(false);
   });
 
-  it('writes the token file readable by the owner only', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ariadne-token-'));
-    try {
-      const path = join(dir, 'data', 'host.token');
-      const token = createHostToken();
-      writeTokenFile(path, token);
-      expect(readFileSync(path, 'utf8')).toBe(token);
-      if (process.platform !== 'win32') {
-        expect(statSync(path).mode & 0o777).toBe(0o600);
-      }
-    } finally {
-      rmSync(dir, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 100,
-      });
+  it('writes the connection file readable by the owner only', () => {
+    const path = join(dir, 'data', 'host.json');
+    const info = { url: 'ws://127.0.0.1:1', token: createHostToken(), pid: 1 };
+    writeConnectionFile(path, info);
+    expect(readConnectionFile(path)).toEqual(info);
+    if (process.platform !== 'win32') {
+      expect(statSync(path).mode & 0o777).toBe(0o600);
     }
+  });
+
+  it('removes the connection file only for its own token', () => {
+    const path = join(dir, 'host.json');
+    const mine = createHostToken();
+    writeConnectionFile(path, { url: 'ws://127.0.0.1:1', token: mine, pid: 1 });
+    removeConnectionFile(path, createHostToken());
+    expect(existsSync(path)).toBe(true);
+    removeConnectionFile(path, mine);
+    expect(existsSync(path)).toBe(false);
   });
 });

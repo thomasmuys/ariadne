@@ -1,9 +1,16 @@
-import { HOST_TOKEN_ENV, HOST_TOKEN_FILE, HostToken } from '@ariadne/contracts';
-import { rmSync } from 'node:fs';
+import {
+  HOST_CONNECTION_FILE,
+  HOST_TOKEN_ENV,
+  HostToken,
+} from '@ariadne/contracts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { startHost, type RunningHost } from './server.ts';
-import { createHostToken, writeTokenFile } from './token.ts';
+import {
+  createHostToken,
+  removeConnectionFile,
+  writeConnectionFile,
+} from './token.ts';
 
 /**
  * Starts the host as a standalone process and stops it cleanly on a signal.
@@ -12,7 +19,8 @@ import { createHostToken, writeTokenFile } from './token.ts';
  * message or when the parent goes away, since Windows has no SIGTERM.
  *
  * The connection token comes from `ARIADNE_HOST_TOKEN` (set by a parent) or is
- * generated, and is written to `<data dir>/host.token` for other local clients.
+ * generated. The URL and token are written to `<data dir>/host.json` for other
+ * local clients.
  */
 const dataDir = process.env.ARIADNE_DATA_DIR ?? join(homedir(), '.ariadne');
 const portSetting = process.env.ARIADNE_HOST_PORT;
@@ -25,26 +33,38 @@ if (
 }
 
 const tokenSetting = process.env[HOST_TOKEN_ENV];
-const token = tokenSetting ? HostToken.parse(tokenSetting) : createHostToken();
-const tokenFile = join(dataDir, HOST_TOKEN_FILE);
+// Keep the secret out of every process the host starts later.
+delete process.env[HOST_TOKEN_ENV];
+const parsedToken = HostToken.safeParse(tokenSetting);
+if (tokenSetting && !parsedToken.success) {
+  throw new Error(`${HOST_TOKEN_ENV} is not a valid host token`);
+}
+const token = parsedToken.success ? parsedToken.data : createHostToken();
+const connectionFile = join(dataDir, HOST_CONNECTION_FILE);
 
 let stopRequested = false;
 const running: { host?: RunningHost } = {};
-function stop(): void {
+function stop(exitCode = 0): void {
   if (stopRequested) return;
   stopRequested = true;
   // A stop during startup is picked up once startHost returns.
   if (running.host) {
-    void running.host.close().then(() => {
-      rmSync(tokenFile, { force: true });
-      process.exit(0);
+    void running.host.close().finally(() => {
+      try {
+        removeConnectionFile(connectionFile, token);
+      } catch (error) {
+        console.error('[host] could not remove the connection file', error);
+      }
+      process.exit(exitCode);
     });
   }
 }
 
 // Register before starting, so a parent that leaves during startup is not missed.
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, stop);
-process.on('disconnect', stop);
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => stop());
+}
+process.on('disconnect', () => stop());
 process.on('message', (message: unknown) => {
   if (
     typeof message === 'object' &&
@@ -62,11 +82,23 @@ const host = await startHost({
   ...(port === undefined ? {} : { port }),
 });
 running.host = host;
-writeTokenFile(tokenFile, token);
-console.log(`[host] listening on ${host.url}`);
+
 if (stopRequested) {
   stopRequested = false;
   stop();
-} else if (process.connected) {
-  process.send?.({ type: 'ready', url: host.url });
+} else {
+  try {
+    writeConnectionFile(connectionFile, {
+      url: host.url,
+      token,
+      pid: process.pid,
+    });
+  } catch (error) {
+    console.error('[host] could not write the connection file', error);
+    stop(1);
+  }
+  if (!stopRequested) {
+    console.log(`[host] listening on ${host.url}`);
+    if (process.connected) process.send?.({ type: 'ready', url: host.url });
+  }
 }

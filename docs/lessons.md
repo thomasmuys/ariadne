@@ -20,3 +20,5 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 ## Factory process
 
 - Worktree-isolated subagents are not permitted in this environment, so factory tasks run one after another in the main checkout. Order dependent tasks so the shared piece lands first. (2026-12-08)
+- Delete secrets passed through the environment right after reading them, or every child process inherits them. (PR #302 review)
+- A process that removes a shared file on shutdown must check the file is still its own; a successor may already have replaced it. (PR #302 review)
