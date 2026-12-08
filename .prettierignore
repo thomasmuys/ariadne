@@ -1,9 +1,2 @@
-node_modules/
-coverage/
-/dist/
-.quality-tmp/
-# Approved historical planning snapshots are preserved byte for byte.
+pnpm-lock.yaml
 docs/ideation/
-verification/fixtures/
-package-lock.json
-/out/

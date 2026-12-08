@@ -1,0 +1,16 @@
+{
+  "name": "@ariadne/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed contracts shared by the host and every client",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

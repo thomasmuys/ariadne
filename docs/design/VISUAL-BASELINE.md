@@ -4,7 +4,7 @@ Decision: 14 September 2026 · Catalogue **226** · [Issue #2](https://github.co
 
 Use **Studio navigation, Paper writing, Atlas item pages, Gallery media presentation, and Review changes** within one desktop workspace. This is a changeable implementation default, sufficient to begin #7 without another design approval round. Revisit it through observed daily-use friction; the studies are references, not production components or a commitment to all their features.
 
-This document specifies presentation and interaction. It implements no application screens, data contracts, or migrations. The [execution order](../ideation/2026-09-14/EXECUTION-ORDER.md) controls release scope and the [architecture foundation](../architecture/FOUNDATION.md) controls ownership, writes, and recovery.
+This document specifies presentation and interaction. It implements no application screens, data contracts, or migrations. The [vision](../vision.md) controls scope; earlier planning references are in the `v0-archive` tag.
 
 ## What to borrow
 
