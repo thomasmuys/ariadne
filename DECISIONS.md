@@ -1,0 +1,19 @@
+# Decisions
+
+Short, dated entries for choices that are hard to reverse. Newest first.
+
+## 2026-12-08: Fresh start (v2)
+
+The v0 foundation (Electron, React, Tiptap, SQLite, a 93-step plan and heavy process docs) is archived at the `v0-archive` tag. Ariadne restarts with the choices below. Background: the [vision and stack write-up](https://claude.ai/artifact/3X4knHsekxKSw4JAxmWJCk).
+
+- **Host plus clients.** A long-running host service owns data, AI and agents. The desktop app, a later phone or web client and outside agents all use the same API. This lets the UI update or restart without stopping agents, and lets other devices connect.
+- **Electron for the desktop client.** Real Chromium tabs on every OS for the browser features, and Node in-process for agent SDKs. Tauri was rejected for WebKit on macOS and Linux, unstable multi-webview, and a Rust backend.
+- **TypeScript everywhere, Node 24, pnpm workspace.**
+- **Tiptap editor, pages stored as Yjs documents in SQLite,** so offline multi-device sync stays possible later.
+- **SQLite for structured data,** with FTS5 for search and sqlite-vec for embeddings.
+- **Typed RPC over WebSocket with Zod contracts.** No Effect.
+- **Two AI layers:** the Vercel AI SDK for in-app model calls across providers, and agent harnesses (Claude Agent SDK, Codex app-server, ACP) for long-running work.
+- **An Ariadne MCP server** so any agent, from any provider, reads and writes the workspace the same way.
+- **Projects link folders anywhere on disk.** Ariadne never owns or copies project files.
+- **T3 Code is a reference, not a base.** Borrow ideas such as launcher updates with rollback and provider capability adapters; do not fork.
+- **Light process.** Typecheck, lint, format and tests in CI. No plan validators, evidence ledgers or gates.
