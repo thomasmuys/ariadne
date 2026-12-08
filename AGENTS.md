@@ -21,6 +21,7 @@ Node 24 and pnpm 10.
 - `pnpm install`
 - `pnpm check` runs typecheck, lint, format check and tests (the same as CI)
 - `pnpm test` runs the Vitest suites
+- `pnpm --filter @ariadne/desktop dev` builds and opens the desktop app, which starts a host if none is running
 
 ## Conventions
 

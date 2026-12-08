@@ -18,6 +18,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - After hand-editing dependency versions in a `package.json`, run `pnpm install` and commit the lockfile, and check with `pnpm install --frozen-lockfile` as CI does. (PR #300 CI)
 - Delete secrets passed through the environment right after reading them, or every child process inherits them. (PR #302 review)
 - A process that removes a shared file on shutdown must check the file is still its own; a successor may already have replaced it. (PR #302 review)
+- Never `pkill -f` a pattern that also appears in the running shell's own command line; it kills the shell. Use a script file or a `[x]` bracket in the pattern. (PR #294 build)
+- The desktop app runs the host on a plain Node 24 (`ARIADNE_NODE`), not inside Electron, so native modules like better-sqlite3 need no Electron rebuild. Packaging must ship that Node. (PR #294 build)
 
 ## Factory process
 
