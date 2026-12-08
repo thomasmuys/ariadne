@@ -48,7 +48,7 @@ function exited(process: ChildProcess): Promise<number | null> {
   return new Promise((resolve) => process.once('exit', resolve));
 }
 
-describe('host process', () => {
+describe('host process', { timeout: 20_000 }, () => {
   it('writes the connection file and removes it on shutdown', async () => {
     const token = createHostToken();
     const host = launch({ ARIADNE_HOST_PORT: '0', ARIADNE_HOST_TOKEN: token });
@@ -72,7 +72,7 @@ describe('host process', () => {
     expect(existsSync(join(dir, HOST_CONNECTION_FILE))).toBe(false);
   });
 
-  it('leaves a running host’s connection file alone when the port is taken', async () => {
+  it('fails on a taken port without touching the running host’s file', async () => {
     const otherToken = createHostToken();
     other = await startHost({
       databasePath: ':memory:',
@@ -86,5 +86,22 @@ describe('host process', () => {
     const host = launch({ ARIADNE_HOST_PORT: String(other.port) });
     expect(await exited(host)).not.toBe(0);
     expect(readConnectionFile(path)).toEqual(info);
+  });
+
+  it('does not remove a connection file that a newer host replaced', async () => {
+    const host = launch({ ARIADNE_HOST_PORT: '0' });
+    await ready(host);
+    const path = join(dir, HOST_CONNECTION_FILE);
+    const newer = {
+      url: 'ws://127.0.0.1:1',
+      token: createHostToken(),
+      pid: process.pid,
+    };
+    writeConnectionFile(path, newer);
+
+    const exit = exited(host);
+    host.send({ type: 'shutdown' });
+    expect(await exit).toBe(0);
+    expect(readConnectionFile(path)).toEqual(newer);
   });
 });

@@ -45,10 +45,34 @@ export function writeConnectionFile(
   try {
     writeFileSync(temporary, JSON.stringify(info), { mode: 0o600, flag: 'wx' });
     chmodSync(temporary, 0o600);
-    renameSync(temporary, path);
+    renameWithRetry(temporary, path);
   } catch (error) {
     rmSync(temporary, { force: true });
     throw error;
+  }
+}
+
+/**
+ * On Windows a rename fails while antivirus, the indexer or a reader briefly
+ * holds the target open, so retry a few times before giving up.
+ */
+function renameWithRetry(from: string, to: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const transient =
+        code === 'EPERM' || code === 'EACCES' || code === 'EBUSY';
+      if (!transient || attempt >= 4) throw error;
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        50 * (attempt + 1),
+      );
+    }
   }
 }
 
@@ -68,7 +92,9 @@ export function readConnectionFile(
 
 /**
  * Removes the connection file, but only if it still belongs to this token:
- * a newer host may already have replaced it.
+ * a newer host may already have replaced it. A host that renames its file in
+ * between the read and the removal is not covered; that window is tiny and the
+ * newer host can be restarted.
  */
 export function removeConnectionFile(path: string, token: HostToken): void {
   const current = readConnectionFile(path);
