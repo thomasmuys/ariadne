@@ -1,0 +1,16 @@
+{
+  "name": "@ariadne/host",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Background host service: data, AI, agents and the API every client uses",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "@ariadne/contracts": "workspace:*"
+  }
+}
