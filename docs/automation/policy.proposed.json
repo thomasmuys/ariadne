@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "status": "design-only",
+  "enforcementImplemented": false,
+  "dispatchEnabled": false,
+  "mergeEnabled": false,
+  "repository": "thomasmuys/ariadne",
+  "baseBranch": "main",
+  "models": {
+    "controller": { "model": "gpt-6-astra", "reasoningEffort": "high" },
+    "implementation": { "model": "gpt-6-astra", "reasoningEffort": "high" },
+    "review": { "model": "gpt-6-astra", "reasoningEffort": "xhigh" },
+    "architecture": { "model": "gpt-6-astra", "reasoningEffort": "xhigh" },
+    "allowSilentFallback": false
+  },
+  "limits": {
+    "maxImplementationTasks": 1,
+    "maxReviewTasks": 1,
+    "maxConcurrentMerges": 1,
+    "maxNewIssuesPerDay": 3,
+    "maxRepairCyclesPerIssue": 3,
+    "maxTransientRetries": 2,
+    "pollMinutes": 15,
+    "issueActiveHoursBeforeAttention": 4,
+    "pauseOnPostMergeFailure": true
+  },
+  "enrollment": {
+    "source": "docs/ideation/2026-09-14/execution-plan.json",
+    "mapping": "docs/ideation/2026-09-14/github-issues.json",
+    "explicitIssueAllowlistRequired": true,
+    "discoverNewIssuesAutomatically": false
+  },
+  "requiredGates": [
+    "verified-bootstrap",
+    "fresh-issue-and-dependency-state",
+    "unique-current-claim",
+    "required-ci",
+    "independent-astra-review",
+    "acceptance-evidence",
+    "current-head-and-base",
+    "trusted-control-policy",
+    "server-enforced-branch-protection"
+  ],
+  "proposedRequiredCheckNames": ["ariadne/ci", "ariadne/review", "ariadne/policy"],
+  "activationEvidence": null
+}

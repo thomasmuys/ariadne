@@ -1,0 +1,1866 @@
+{
+  "version": 2,
+  "date": "2026-09-14",
+  "repository": "thomasmuys/ariadne",
+  "counts": {
+    "First": 89,
+    "Next": 102,
+    "Explore": 42,
+    "additions": 3,
+    "bootstrap": 1,
+    "executionIssues": 93
+  },
+  "phases": [
+    [
+      "0",
+      "Establish quality and coverage gates before all other work"
+    ],
+    [
+      "1",
+      "Decide the visual baseline and prove the desktop toolchain"
+    ],
+    [
+      "2",
+      "Build durable content and shared write rules"
+    ],
+    [
+      "3",
+      "Make a dependable writing workspace"
+    ],
+    [
+      "4",
+      "Connect knowledge, projects, tasks, and resources"
+    ],
+    [
+      "5",
+      "Finish review, recovery, and the first usable slice"
+    ],
+    [
+      "6",
+      "Connect external agents through the same rules"
+    ],
+    [
+      "7",
+      "Validate the complete First release in daily use"
+    ]
+  ],
+  "decisions": [
+    "Quality bootstrap B01 / GitHub #94 is execution position 0 and blocks both previous roots. It includes its own minimal tooling; existing catalogue IDs and positions 1-92 are unchanged. GitHub enforcement availability is separate from completing runnable checks.",
+    "Preserve all 233 catalogue IDs and their original First/Next/Explore classification. First has 89 original items, Next 102, Explore 42; there are no unclassified items.",
+    "Add A01 safe upgrades, A02 CI, and A03 representative fixtures as First prerequisites. These complement existing testing/backup items rather than replacing them.",
+    "Create one issue for each original First item. Stack issues are enablers; connection/delivery issues are integration or usability gates. Closing an enabler does not close a downstream feature automatically.",
+    "Catalogue 218 mentions boards but 83/84 are Next. First proves shared state using project and all-task lists; board layouts and advanced global task views remain Next.",
+    "Catalogue 217 uses minimal source records and linked ordinary notes for findings/decisions. Rich source capture, evidence management, and specialized research UI remain Next 65/66.",
+    "Catalogue 1 initially restores the supported single-page workspace; richer tabs, tab groups, and split panes remain Next 4/5.",
+    "Use explicit link picking for First 19/216. Automatic name recognition, alias suggestions, and semantic search remain Next/Explore.",
+    "First 171 requires bounded rendering and measured responsiveness. Next 207 names an optional virtualization library, not a mandatory prerequisite for paginated lists.",
+    "Minimal safe handling of trashed targets and schema upgrades is necessary now; richer repair UX (40) and upgrade UX (175) remain Next.",
+    "The ordered queue is a safe single-person execution order. Only listed blockers are hard dependencies; unrelated lanes may proceed independently. Integration gates do not block their own component work.",
+    "First personal-use checkpoint 227 precedes the agent lane. External credentials/API exposure are implemented only with scoped authorization, review-first, safe retries, and stale-write protection already present.",
+    "No full migration, cloud sync, embedded chat, embedded web apps, advanced media interfaces, or automatic application of agent changes is added to First."
+  ],
+  "items": [
+    {
+      "title": "Establish quality and coverage gates before feature work",
+      "description": "Establish runnable quality and coverage checks before the existing First queue.",
+      "id": "B01",
+      "stage": "Bootstrap",
+      "kind": "prerequisite",
+      "group": "Added prerequisites",
+      "key": "B01",
+      "order": 0,
+      "phase": 0,
+      "dependencies": [],
+      "checks": [
+        "Establish the minimum reproducible TypeScript/test-tooling scaffold needed to run quality checks from a clean checkout, with a locked dependency set and documented commands. Reuse it in later scaffold issues; do not build product features here.",
+        "Run strict type checking, formatting verification, linting, and import-boundary/cycle checks locally and in pull-request CI. Add deliberate failing fixtures to prove these checks detect violations.",
+        "Configure the test runner and line/branch coverage reporting, including eligible source files never imported by tests. Define and justify exclusions; do not count generated code or synthetic gate-verification fixtures as application coverage.",
+        "Document a coverage rollout: collect reports from the first real tests, establish a meaningful baseline, then enforce reviewed thresholds with stronger expectations for critical domain/recovery code. Do not invent a coverage percentage for a nonexistent application or lower thresholds to silence failures.",
+        "Publish a stable ariadne/ci result that succeeds only when all checks required for the change actually succeed. Required missing, cancelled, skipped, or failed jobs must not produce a passing aggregate; test the failure behavior.",
+        "Publish and exercise ariadne/ci on disposable passing and failing PRs, including proof that the negative test produces a failed result. Configure and test GitHub merge enforcement only if the current account supports it; otherwise record enforcement as unavailable and track it as a separate unattended-merge activation requirement. Quality bootstrap can complete with verified checks, but must not claim that failed checks prevent merging on this account.",
+        "Document how database integration, browser/desktop smoke tests, and Windows packaging checks join the pipeline as those components become runnable. Keep PR builds isolated from merge/admin credentials and prevent PR changes from silently weakening their own check requirements.",
+        "Update AGENTS.md and the quality documentation with real commands, baseline policy, artifact locations, and verification evidence. Record the remaining independent-review/controller gates explicitly; completing CI bootstrap does not activate unattended merging."
+      ],
+      "issueTitle": "[Bootstrap B01] Establish quality and coverage gates before feature work"
+    },
+    {
+      "stage": "First",
+      "title": "Choose a visual mix",
+      "description": "Borrow the best parts of the five studies; avoid a long design-approval sequence.",
+      "id": 226,
+      "group": "Proposed route to something usable",
+      "kind": "delivery",
+      "key": "226",
+      "order": 1,
+      "phase": 1,
+      "dependencies": [
+        "B01"
+      ],
+      "checks": [
+        "Record a provisional mix: Studio navigation, Paper writing, Atlas item pages, Gallery media presentation, and Review changes.",
+        "Define initial screen routes, empty states, loading/error states, and focus behavior; link the existing five studies. No new approval round is required to start."
+      ],
+      "issueTitle": "[First 226] Choose a visual mix"
+    },
+    {
+      "stage": "First",
+      "title": "TypeScript",
+      "description": "Shared language for UI, application logic, and external interfaces. [Handbook](https://www.typescriptlang.org/docs/handbook/intro.html)",
+      "id": 187,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "187",
+      "order": 2,
+      "phase": 1,
+      "dependencies": [
+        "B01"
+      ],
+      "checks": [
+        "Establish strict TypeScript configuration and clear renderer, service, and shared-contract package boundaries.",
+        "A clean checkout can type-check using documented commands and a locked dependency set."
+      ],
+      "issueTitle": "[First 187] TypeScript"
+    },
+    {
+      "stage": "First",
+      "title": "Vite",
+      "description": "UI development and build tooling; no server-rendered web framework required. [Vite](https://vite.dev/guide/)",
+      "id": 189,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "189",
+      "order": 3,
+      "phase": 1,
+      "dependencies": [
+        "187"
+      ],
+      "checks": [
+        "Build and serve the renderer through Vite with reproducible development and production commands.",
+        "Production asset paths work inside the packaged desktop app; no hosted backend is required."
+      ],
+      "issueTitle": "[First 189] Vite"
+    },
+    {
+      "stage": "First",
+      "title": "React",
+      "description": "Component-based UI for editors, panels, tables, and galleries. [React](https://react.dev/learn)",
+      "id": 188,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "188",
+      "order": 4,
+      "phase": 1,
+      "dependencies": [
+        "189"
+      ],
+      "checks": [
+        "Mount the React application with routing by stable item ID and reusable loading/error boundaries.",
+        "Demonstrate a minimal screen and an error recovery path without embedding domain writes in components."
+      ],
+      "issueTitle": "[First 188] React"
+    },
+    {
+      "stage": "First",
+      "title": "Electron desktop shell",
+      "description": "Recommended starting candidate for web UI plus independent web panels; validate memory and packaging. [Electron](https://www.electronjs.org/docs/latest/tutorial/web-embeds/)",
+      "id": 186,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "186",
+      "order": 5,
+      "phase": 1,
+      "dependencies": [
+        "188"
+      ],
+      "checks": [
+        "Launch the Windows desktop shell with isolated renderer context, sandboxing where supported, and a minimal validated preload bridge.",
+        "Record startup/memory observations and navigation/open-external rules; personal data is unavailable to untrusted content."
+      ],
+      "issueTitle": "[First 186] Electron desktop shell"
+    },
+    {
+      "stage": "First",
+      "title": "Radix primitives and CSS tokens",
+      "description": "Accessible interaction foundations with an Ariadne-specific visual system. [Radix](https://www.radix-ui.com/primitives/docs/overview/introduction)",
+      "id": 190,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "190",
+      "order": 6,
+      "phase": 1,
+      "dependencies": [
+        "186",
+        "226"
+      ],
+      "checks": [
+        "Define Ariadne spacing, typography, color, focus, and density tokens with accessible Radix interaction primitives.",
+        "Demonstrate keyboard-operable menus/dialogs and readable contrast in the chosen initial theme."
+      ],
+      "issueTitle": "[First 190] Radix primitives and CSS tokens"
+    },
+    {
+      "stage": "First",
+      "title": "Tiptap on ProseMirror",
+      "description": "Editor candidate; validate long documents, IME, paste, and external updates. [Persistence](https://tiptap.dev/docs/editor/core-concepts/persistence)",
+      "id": 191,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "191",
+      "order": 7,
+      "phase": 1,
+      "dependencies": [
+        "190"
+      ],
+      "checks": [
+        "Exercise Tiptap/ProseMirror with long notes, tables, rich paste, IME, selection, undo/redo, and external document updates.",
+        "Record evidence and an editor decision, including behavior for a dirty local document receiving a newer revision."
+      ],
+      "issueTitle": "[First 191] Tiptap on ProseMirror"
+    },
+    {
+      "stage": "First",
+      "title": "Drizzle plus better-sqlite3 candidate",
+      "description": "Typed schema and migrations; verify native Electron packaging before committing. [Drizzle SQLite](https://orm.drizzle.team/docs/sqlite/get-started-sqlite)",
+      "id": 197,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "197",
+      "order": 8,
+      "phase": 1,
+      "dependencies": [
+        "186"
+      ],
+      "checks": [
+        "Prove Drizzle and better-sqlite3 can create, migrate, query, and reopen a real database in development and a packaged Windows build.",
+        "Document Electron/native ABI compatibility and the selected versions; this is a feasibility gate, not the final domain schema."
+      ],
+      "issueTitle": "[First 197] Drizzle plus better-sqlite3 candidate"
+    },
+    {
+      "stage": "First",
+      "title": "Electron Forge and locked dependencies",
+      "description": "Package an installable Windows app; add update distribution when needed. [Forge](https://www.electronforge.io/)",
+      "id": 213,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "213",
+      "order": 9,
+      "phase": 1,
+      "dependencies": [
+        "197"
+      ],
+      "checks": [
+        "Produce an installable Windows development build with Electron Forge and locked dependencies.",
+        "Install, launch, close, and relaunch it on a clean test profile; document unsigned-build limitations and preserve user data on app replacement."
+      ],
+      "issueTitle": "[First 213] Electron Forge and locked dependencies"
+    },
+    {
+      "stage": "First",
+      "title": "Vitest and database integration tests",
+      "description": "Test domain rules, conflict behavior, migrations, and recovery with real databases. [Vitest](https://vitest.dev/guide/)",
+      "id": 211,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "211",
+      "order": 10,
+      "phase": 1,
+      "dependencies": [
+        "197"
+      ],
+      "checks": [
+        "Provide Vitest and real temporary SQLite integration fixtures with isolated resource directories and deterministic cleanup.",
+        "Establish test helpers for transactions, stale writes, failure injection, and restart; feature-specific tests are added with their owning issues."
+      ],
+      "issueTitle": "[First 211] Vitest and database integration tests"
+    },
+    {
+      "stage": "First",
+      "title": "Browser and desktop smoke tests",
+      "description": "Use Playwright where suitable; its Electron automation is experimental. [Playwright Electron](https://playwright.dev/docs/api/class-electron)",
+      "id": 212,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "212",
+      "order": 11,
+      "phase": 1,
+      "dependencies": [
+        "213",
+        "190"
+      ],
+      "checks": [
+        "Add a browser smoke harness and a packaged-desktop launch smoke check with captured failure artifacts.",
+        "Verify window launch, navigation, and keyboard focus; document any manual fallback for experimental Electron automation."
+      ],
+      "issueTitle": "[First 212] Browser and desktop smoke tests"
+    },
+    {
+      "title": "Automated pull-request build and verification pipeline",
+      "description": "Run reproducible checks and a Windows package smoke test before changes reach daily-use builds.",
+      "id": "A02",
+      "stage": "First addition",
+      "kind": "prerequisite",
+      "group": "Added prerequisites",
+      "key": "A02",
+      "order": 12,
+      "phase": 1,
+      "dependencies": [
+        "211",
+        "212"
+      ],
+      "checks": [
+        "Run install, type-check, unit/database tests, renderer build, and Windows package smoke checks on pull requests in CI.",
+        "Keep jobs reproducible, use synthetic data only, and document the required green checks before merging; do not change repository rules without a separate decision."
+      ],
+      "issueTitle": "[First A02] Automated pull-request build and verification pipeline"
+    },
+    {
+      "stage": "First",
+      "title": "Separate code and personal data",
+      "description": "Application Git history does not become the user-content workflow.",
+      "id": 166,
+      "group": "Portability, migration, and ongoing usability",
+      "kind": "feature",
+      "key": "166",
+      "order": 13,
+      "phase": 2,
+      "dependencies": [
+        "213"
+      ],
+      "checks": [
+        "Choose and document a per-user application-data directory independent of source checkout and app installation.",
+        "Separate database, managed resources, cache, logs, and local credentials; a fresh Git checkout contains no personal content."
+      ],
+      "issueTitle": "[First 166] Separate code and personal data"
+    },
+    {
+      "stage": "First",
+      "title": "Node service with background workers",
+      "description": "Move database, imports, and CPU-heavy work away from the UI thread.",
+      "id": 194,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "194",
+      "order": 14,
+      "phase": 2,
+      "dependencies": [
+        "166"
+      ],
+      "checks": [
+        "Host domain/database work outside the renderer with explicit process ownership and a bounded job queue.",
+        "Show cancellation, structured errors, graceful shutdown, and worker failure recovery without blocking typing."
+      ],
+      "issueTitle": "[First 194] Node service with background workers"
+    },
+    {
+      "stage": "First",
+      "title": "SQLite primary storage",
+      "description": "Current records, relationships, revisions, and review state in one transactional store.",
+      "id": 195,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "195",
+      "order": 15,
+      "phase": 2,
+      "dependencies": [
+        "194"
+      ],
+      "checks": [
+        "Establish the transactional SQLite store, connection lifecycle, foreign-key enforcement, and schema-version metadata.",
+        "Verify commit, rollback, reopen, and connection failure behavior using a real database."
+      ],
+      "issueTitle": "[First 195] SQLite primary storage"
+    },
+    {
+      "title": "Safe schema upgrades and migration recovery",
+      "description": "Protect existing data as the application schema evolves; provide pre-upgrade backup and a tested failure path.",
+      "id": "A01",
+      "stage": "First addition",
+      "kind": "prerequisite",
+      "group": "Added prerequisites",
+      "key": "A01",
+      "order": 16,
+      "phase": 2,
+      "dependencies": [
+        "195",
+        "211"
+      ],
+      "checks": [
+        "Implement ordered, versioned database migrations with a pre-upgrade consistent backup and explicit supported-version checks.",
+        "Test a failed upgrade and a future schema version: retain the original data, provide a recovery path, and never silently reset the database."
+      ],
+      "issueTitle": "[First A01] Safe schema upgrades and migration recovery"
+    },
+    {
+      "stage": "First",
+      "title": "WAL and serialized writes",
+      "description": "Concurrent reading with an explicit write queue; use supported local storage. [SQLite WAL](https://www.sqlite.org/wal.html)",
+      "id": 196,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "196",
+      "order": 17,
+      "phase": 2,
+      "dependencies": [
+        "A01"
+      ],
+      "checks": [
+        "Enable WAL on supported local storage and serialize writes through a single owner with bounded busy handling.",
+        "Test concurrent reads, competing writes, shutdown/checkpoint behavior, and recovery after an interrupted write."
+      ],
+      "issueTitle": "[First 196] WAL and serialized writes"
+    },
+    {
+      "stage": "First",
+      "title": "Stable content identity",
+      "description": "Renaming or reorganizing an item does not break its links.",
+      "id": 29,
+      "group": "Shared identity and connections",
+      "kind": "feature",
+      "key": "29",
+      "order": 18,
+      "phase": 2,
+      "dependencies": [
+        "196"
+      ],
+      "checks": [
+        "Assign opaque stable IDs independent of titles, paths, projects, and source-provider IDs.",
+        "Test rename/reorganization and ID uniqueness; define durable internal link encoding."
+      ],
+      "issueTitle": "[First 29] Stable content identity"
+    },
+    {
+      "stage": "First",
+      "title": "Typed content",
+      "description": "Each type has suitable fields and behavior while sharing common navigation.",
+      "id": 31,
+      "group": "Shared identity and connections",
+      "kind": "feature",
+      "key": "31",
+      "order": 19,
+      "phase": 2,
+      "dependencies": [
+        "29"
+      ],
+      "checks": [
+        "Define common fields and versioned type-specific payloads for notes, projects, games, tasks, media, sources, and collections.",
+        "Support minimal title/URL source records for links now; richer source capture and research UI remain catalogue 66/65 in Next."
+      ],
+      "issueTitle": "[First 31] Typed content"
+    },
+    {
+      "stage": "First",
+      "title": "Content outside projects",
+      "description": "Notes, games, sources, and media can stand on their own.",
+      "id": 30,
+      "group": "Shared identity and connections",
+      "kind": "feature",
+      "key": "30",
+      "order": 20,
+      "phase": 2,
+      "dependencies": [
+        "31"
+      ],
+      "checks": [
+        "Allow valid items with no project membership and expose a way to retrieve them.",
+        "Deleting a project must not implicitly delete its reusable items; verify standalone creation and reopen."
+      ],
+      "issueTitle": "[First 30] Content outside projects"
+    },
+    {
+      "stage": "First",
+      "title": "Relational relationships first",
+      "description": "Index both link directions and offer bounded traversal; graph database remains an alternative.",
+      "id": 198,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "198",
+      "order": 21,
+      "phase": 2,
+      "dependencies": [
+        "30"
+      ],
+      "checks": [
+        "Store links and memberships relationally with integrity constraints and indexes in both directions.",
+        "Support bounded neighborhood reads and cycles without loading the entire graph."
+      ],
+      "issueTitle": "[First 198] Relational relationships first"
+    },
+    {
+      "stage": "First",
+      "title": "Shared records across contexts",
+      "description": "Reuse one item in many projects and views.",
+      "id": 33,
+      "group": "Shared identity and connections",
+      "kind": "feature",
+      "key": "33",
+      "order": 22,
+      "phase": 2,
+      "dependencies": [
+        "198"
+      ],
+      "checks": [
+        "Model project and collection memberships as references to one canonical item.",
+        "Test one item used in two contexts: updates are shared and removing one membership leaves the item intact."
+      ],
+      "issueTitle": "[First 33] Shared records across contexts"
+    },
+    {
+      "stage": "First",
+      "title": "Separate resource objects",
+      "description": "Stable resource IDs and immutable object keys; thumbnails are rebuildable.",
+      "id": 200,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "200",
+      "order": 23,
+      "phase": 2,
+      "dependencies": [
+        "31"
+      ],
+      "checks": [
+        "Store imported originals as immutable managed objects with stable resource IDs, hashes, and separate metadata.",
+        "Handle interrupted imports, deduplication, missing objects, and safe path resolution; do not garbage-collect objects referenced by retained history."
+      ],
+      "issueTitle": "[First 200] Separate resource objects"
+    },
+    {
+      "stage": "First",
+      "title": "Versioned editor JSON",
+      "description": "Store a documented structured format with migrations and export adapters.",
+      "id": 192,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "192",
+      "order": 24,
+      "phase": 2,
+      "dependencies": [
+        "191",
+        "31"
+      ],
+      "checks": [
+        "Define and version the editor JSON schema, including stable item references and plain-text extraction.",
+        "Test round-trip persistence, unsupported versions, and an example document migration; export adapters must not become the source of truth."
+      ],
+      "issueTitle": "[First 192] Versioned editor JSON"
+    },
+    {
+      "stage": "First",
+      "title": "Zod boundary validation",
+      "description": "Validate data entering from UI, imports, HTTP, and agents. [Zod](https://zod.dev/)",
+      "id": 203,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "203",
+      "order": 25,
+      "phase": 2,
+      "dependencies": [
+        "192",
+        "198",
+        "200"
+      ],
+      "checks": [
+        "Define Zod input/output schemas and structured validation errors for supported operations.",
+        "Reject malformed IDs, invalid type fields, excessive payloads, and unsafe paths consistently at each boundary."
+      ],
+      "issueTitle": "[First 203] Zod boundary validation"
+    },
+    {
+      "stage": "First",
+      "title": "One application-service layer",
+      "description": "Desktop UI, HTTP, and MCP share validation, permissions, revisions, and writes.",
+      "id": 193,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "193",
+      "order": 26,
+      "phase": 2,
+      "dependencies": [
+        "203"
+      ],
+      "checks": [
+        "Create one application-service contract for queries and commands used by UI, HTTP, and MCP adapters.",
+        "Centralize validation, authorization hooks, transactions, and domain errors; adapters cannot bypass it or write tables directly."
+      ],
+      "issueTitle": "[First 193] One application-service layer"
+    },
+    {
+      "stage": "First",
+      "title": "Mutable current state plus revisions",
+      "description": "Start with clear snapshots and change sets; optimize storage after measuring.",
+      "id": 202,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "202",
+      "order": 27,
+      "phase": 2,
+      "dependencies": [
+        "193"
+      ],
+      "checks": [
+        "Implement current records plus durable immutable revisions and change-set records in atomic transactions.",
+        "Define revision granularity, proposal state, and resource retention; rollback leaves no partial current/history divergence."
+      ],
+      "issueTitle": "[First 202] Mutable current state plus revisions"
+    },
+    {
+      "stage": "First",
+      "title": "Attribution",
+      "description": "Record human or agent authorship and an optional external-session reference.",
+      "id": 138,
+      "group": "External-agent integration",
+      "kind": "feature",
+      "key": "138",
+      "order": 28,
+      "phase": 2,
+      "dependencies": [
+        "202"
+      ],
+      "checks": [
+        "Record actor kind, actor identity, timestamp, and optional external-session reference on changes.",
+        "Derive trusted actor identity from the authenticated context rather than accepting spoofed authorship in a payload."
+      ],
+      "issueTitle": "[First 138] Attribution"
+    },
+    {
+      "stage": "First",
+      "title": "Revision-checked edits",
+      "description": "Reject stale writes with useful reconciliation information.",
+      "id": 136,
+      "group": "External-agent integration",
+      "kind": "feature",
+      "key": "136",
+      "order": 29,
+      "phase": 2,
+      "dependencies": [
+        "138"
+      ],
+      "checks": [
+        "Require expected revisions for mutations and perform the comparison atomically with commit.",
+        "A stale request returns structured current/base information without overwriting human work; test concurrent writers."
+      ],
+      "issueTitle": "[First 136] Revision-checked edits"
+    },
+    {
+      "stage": "First",
+      "title": "Grouped change sets",
+      "description": "Submit related note, task, tag, and link changes coherently.",
+      "id": 137,
+      "group": "External-agent integration",
+      "kind": "feature",
+      "key": "137",
+      "order": 30,
+      "phase": 2,
+      "dependencies": [
+        "136"
+      ],
+      "checks": [
+        "Apply related create/update/link/tag/task operations as one validated atomic change set.",
+        "Return stable result IDs and reject the complete set on any invalid operation or stale base; no partial writes."
+      ],
+      "issueTitle": "[First 137] Grouped change sets"
+    },
+    {
+      "stage": "First",
+      "title": "Safe retries",
+      "description": "Prevent duplicate creations when an agent repeats a request.",
+      "id": 141,
+      "group": "External-agent integration",
+      "kind": "feature",
+      "key": "141",
+      "order": 31,
+      "phase": 2,
+      "dependencies": [
+        "137"
+      ],
+      "checks": [
+        "Persist request idempotency keys scoped to client and operation with the original result.",
+        "A retry after a lost response returns the same created IDs; a reused key with a different payload is rejected."
+      ],
+      "issueTitle": "[First 141] Safe retries"
+    },
+    {
+      "stage": "First",
+      "title": "Durable note revisions",
+      "description": "Previous saved versions survive editor closure and app restart.",
+      "id": 146,
+      "group": "Review, durable history, and recovery",
+      "kind": "feature",
+      "key": "146",
+      "order": 32,
+      "phase": 2,
+      "dependencies": [
+        "141"
+      ],
+      "checks": [
+        "Save and retrieve note revisions across app restarts, with an explicit autosave checkpoint policy.",
+        "Keep editor undo separate from durable history and demonstrate recovery of a prior saved document."
+      ],
+      "issueTitle": "[First 146] Durable note revisions"
+    },
+    {
+      "stage": "First",
+      "title": "History beyond text",
+      "description": "Include changes to tasks, tags, relationships, and relevant item metadata.",
+      "id": 147,
+      "group": "Review, durable history, and recovery",
+      "kind": "feature",
+      "key": "147",
+      "order": 33,
+      "phase": 2,
+      "dependencies": [
+        "146"
+      ],
+      "checks": [
+        "Version task status, tags, links, memberships, and relevant metadata as well as note bodies.",
+        "Reconstruct before/after state for a multi-type change without losing linked identities or resource references."
+      ],
+      "issueTitle": "[First 147] History beyond text"
+    },
+    {
+      "stage": "First",
+      "title": "Review-first mode",
+      "description": "Hold proposed changes separately from accepted content.",
+      "id": 150,
+      "group": "Review, durable history, and recovery",
+      "kind": "feature",
+      "key": "150",
+      "order": 34,
+      "phase": 2,
+      "dependencies": [
+        "147"
+      ],
+      "checks": [
+        "Keep proposed agent changes separate from accepted records and ordinary search results.",
+        "Accept or reject a group explicitly; accepting revalidates every base revision and applies all changes atomically. Configurable autoapply remains Next."
+      ],
+      "issueTitle": "[First 150] Review-first mode"
+    },
+    {
+      "stage": "First",
+      "title": "Recoverable trash",
+      "description": "Distinguish removing a view membership from deleting a record or original.",
+      "id": 159,
+      "group": "Review, durable history, and recovery",
+      "kind": "feature",
+      "key": "159",
+      "order": 35,
+      "phase": 2,
+      "dependencies": [
+        "150"
+      ],
+      "checks": [
+        "Implement reversible item trash through the same revisioned operations; distinguish it from removing a membership.",
+        "Keep links/history intelligible for trashed targets and retain referenced originals; advanced link-repair UI remains Next."
+      ],
+      "issueTitle": "[First 159] Recoverable trash"
+    },
+    {
+      "title": "Representative sample workspace and scalable test fixtures",
+      "description": "Exercise shared knowledge, ambiguous identities, conflicts, resources, and realistic collection sizes before personal data is entrusted to the app.",
+      "id": "A03",
+      "stage": "First addition",
+      "kind": "prerequisite",
+      "group": "Added prerequisites",
+      "key": "A03",
+      "order": 36,
+      "phase": 2,
+      "dependencies": [
+        "159"
+      ],
+      "checks": [
+        "Provide deterministic seed fixtures covering standalone and shared items, duplicate names, source IDs, media, proposals, conflicts, and revisions.",
+        "Add a scalable synthetic catalog and an opt-in sample workspace command; never overwrite an existing workspace or import personal data into tests."
+      ],
+      "issueTitle": "[First A03] Representative sample workspace and scalable test fixtures"
+    },
+    {
+      "stage": "First",
+      "title": "An openable page for every item",
+      "description": "Catalog records are visible pages, without manually creating duplicate notes.",
+      "id": 32,
+      "group": "Shared identity and connections",
+      "kind": "feature",
+      "key": "32",
+      "order": 37,
+      "phase": 3,
+      "dependencies": [
+        "A03"
+      ],
+      "checks": [
+        "Open each supported item type by stable ID through a shared page route and type-specific fields.",
+        "A game or source record is directly visible without a duplicate note; show clear missing/trashed states."
+      ],
+      "issueTitle": "[First 32] An openable page for every item"
+    },
+    {
+      "stage": "First",
+      "title": "Compact navigation",
+      "description": "A resizable sidebar with stable app destinations and pinned, reordered projects.",
+      "id": 2,
+      "group": "Everyday workspace",
+      "kind": "feature",
+      "key": "2",
+      "order": 38,
+      "phase": 3,
+      "dependencies": [
+        "32"
+      ],
+      "checks": [
+        "Provide a resizable sidebar with stable library, projects, tasks, and changes destinations plus pinned/reordered projects.",
+        "Persist navigation preferences and make collapse, resizing, selection, and reordering keyboard-accessible."
+      ],
+      "issueTitle": "[First 2] Compact navigation"
+    },
+    {
+      "stage": "First",
+      "title": "Readable density controls",
+      "description": "Compact or comfortable spacing, adjustable text, and accessible contrast.",
+      "id": 9,
+      "group": "Everyday workspace",
+      "kind": "feature",
+      "key": "9",
+      "order": 39,
+      "phase": 3,
+      "dependencies": [
+        "2"
+      ],
+      "checks": [
+        "Offer compact/comfortable density and adjustable readable text using shared tokens.",
+        "Persist preferences and verify text scaling, contrast, and no clipped primary actions."
+      ],
+      "issueTitle": "[First 9] Readable density controls"
+    },
+    {
+      "stage": "First",
+      "title": "Keyboard and accessibility support",
+      "description": "Predictable focus, navigation, selection, screen-reader labels, and text scaling.",
+      "id": 11,
+      "group": "Everyday workspace",
+      "kind": "feature",
+      "key": "11",
+      "order": 40,
+      "phase": 3,
+      "dependencies": [
+        "9"
+      ],
+      "checks": [
+        "Verify the initial routes with keyboard-only navigation, predictable focus restoration, screen-reader labels, and text scaling.",
+        "Record an accessibility checklist that every later screen follows; this issue establishes the baseline rather than waiting for the entire app."
+      ],
+      "issueTitle": "[First 11] Keyboard and accessibility support"
+    },
+    {
+      "stage": "First",
+      "title": "Rich notes",
+      "description": "Headings, lists, emphasis, links, quotes, and simple tables.",
+      "id": 13,
+      "group": "Writing and thinking",
+      "kind": "feature",
+      "key": "13",
+      "order": 41,
+      "phase": 3,
+      "dependencies": [
+        "32"
+      ],
+      "checks": [
+        "Create and edit notes with headings, lists, emphasis, links, quotes, and simple tables using the versioned document format.",
+        "Open a saved note after restart and preserve supported structure without converting it to an unrelated record."
+      ],
+      "issueTitle": "[First 13] Rich notes"
+    },
+    {
+      "stage": "First",
+      "title": "Reliable editing",
+      "description": "Correct selection, paste, composition input, undo, and redo.",
+      "id": 14,
+      "group": "Writing and thinking",
+      "kind": "feature",
+      "key": "14",
+      "order": 42,
+      "phase": 3,
+      "dependencies": [
+        "13"
+      ],
+      "checks": [
+        "Validate selection, copy/paste, composition input, and undo/redo on realistic short and long notes.",
+        "Cover focus transitions and external revision arrival without silently replacing unsaved typing."
+      ],
+      "issueTitle": "[First 14] Reliable editing"
+    },
+    {
+      "stage": "First",
+      "title": "Autosave with visible state",
+      "description": "Show saving, saved, or failed; retain unsaved work on failure.",
+      "id": 15,
+      "group": "Writing and thinking",
+      "kind": "feature",
+      "key": "15",
+      "order": 43,
+      "phase": 3,
+      "dependencies": [
+        "14"
+      ],
+      "checks": [
+        "Autosave through shared revision-checked operations and expose saving, saved, and failed states.",
+        "Retain dirty content on disk-full/write failure, stale revision, and close/restart; demonstrate an explicit retry/recovery path."
+      ],
+      "issueTitle": "[First 15] Autosave with visible state"
+    },
+    {
+      "stage": "First",
+      "title": "Persistent workspace",
+      "description": "Reopen your pages, selected project, and panel layout after restart.",
+      "id": 1,
+      "group": "Everyday workspace",
+      "kind": "feature",
+      "key": "1",
+      "order": 44,
+      "phase": 3,
+      "dependencies": [
+        "15",
+        "2"
+      ],
+      "checks": [
+        "Persist the selected project, active/open page identities, and supported panel layout across restart.",
+        "Restore safely when an item was trashed or unavailable; First can restore a single active page, with tab groups reserved for Next."
+      ],
+      "issueTitle": "[First 1] Persistent workspace"
+    },
+    {
+      "stage": "First",
+      "title": "Continue where you left off",
+      "description": "Surface recent writing and useful project context.",
+      "id": 6,
+      "group": "Everyday workspace",
+      "kind": "feature",
+      "key": "6",
+      "order": 45,
+      "phase": 3,
+      "dependencies": [
+        "1"
+      ],
+      "checks": [
+        "Display recently edited/opened items and useful selected-project context from persisted activity.",
+        "Open the canonical item and exclude inaccessible or trashed content from ordinary recents."
+      ],
+      "issueTitle": "[First 6] Continue where you left off"
+    },
+    {
+      "stage": "First",
+      "title": "Simple ordinary links",
+      "description": "Connect items without selecting a relationship category.",
+      "id": 35,
+      "group": "Shared identity and connections",
+      "kind": "feature",
+      "key": "35",
+      "order": 46,
+      "phase": 4,
+      "dependencies": [
+        "15"
+      ],
+      "checks": [
+        "Create and remove ordinary item-to-item links through shared operations without mandatory relationship types.",
+        "Prevent duplicate identical edges and preserve links when target names or memberships change."
+      ],
+      "issueTitle": "[First 35] Simple ordinary links"
+    },
+    {
+      "stage": "First",
+      "title": "Preserved catalog provenance",
+      "description": "Keep original source IDs and metadata separate from your interpretation.",
+      "id": 62,
+      "group": "Game knowledge and research",
+      "kind": "feature",
+      "key": "62",
+      "order": 47,
+      "phase": 4,
+      "dependencies": [
+        "32"
+      ],
+      "checks": [
+        "Preserve original catalog provider IDs, URLs, and imported metadata separately from user-authored interpretation.",
+        "Demonstrate editing the overview without destroying source provenance; sample/manual ingestion is sufficient before full migration."
+      ],
+      "issueTitle": "[First 62] Preserved catalog provenance"
+    },
+    {
+      "stage": "First",
+      "title": "Exact identity lookup",
+      "description": "Resolve known catalog IDs, URLs, and application IDs reliably.",
+      "id": 48,
+      "group": "Search, suggestions, and discovery",
+      "kind": "feature",
+      "key": "48",
+      "order": 48,
+      "phase": 4,
+      "dependencies": [
+        "62"
+      ],
+      "checks": [
+        "Resolve Ariadne IDs, known provider IDs, and normalized known URLs through indexed exact lookup.",
+        "Define provider namespaces and normalization rules; ambiguity is returned explicitly rather than picking the first title match."
+      ],
+      "issueTitle": "[First 48] Exact identity lookup"
+    },
+    {
+      "stage": "First",
+      "title": "SQLite FTS5",
+      "description": "Full-text and prefix search; add explicit title/alias lookup for references. [FTS5](https://sqlite.org/fts5.html)",
+      "id": 199,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "199",
+      "order": 49,
+      "phase": 4,
+      "dependencies": [
+        "192"
+      ],
+      "checks": [
+        "Build rebuildable SQLite FTS5 indexes for accepted searchable content and explicit title lookup.",
+        "Update indexes transactionally or through a recoverable revision cursor; rebuild after restore and exclude pending/trashed content by default. Aliases remain Next."
+      ],
+      "issueTitle": "[First 199] SQLite FTS5"
+    },
+    {
+      "stage": "First",
+      "title": "Bounded results and accurate counts",
+      "description": "Page through large results; calculate totals through queries.",
+      "id": 56,
+      "group": "Search, suggestions, and discovery",
+      "kind": "feature",
+      "key": "56",
+      "order": 50,
+      "phase": 4,
+      "dependencies": [
+        "199",
+        "33"
+      ],
+      "checks": [
+        "Implement bounded stable pagination and database-derived totals with documented limits.",
+        "Test ties, empty results, filtered counts, and changes between pages without silently fetching every record."
+      ],
+      "issueTitle": "[First 56] Bounded results and accurate counts"
+    },
+    {
+      "stage": "First",
+      "title": "Global search",
+      "description": "Search across content types with snippets and clear item identities.",
+      "id": 45,
+      "group": "Search, suggestions, and discovery",
+      "kind": "feature",
+      "key": "45",
+      "order": 51,
+      "phase": 4,
+      "dependencies": [
+        "56",
+        "32"
+      ],
+      "checks": [
+        "Provide global text search with snippets, type markers, and links to canonical item pages.",
+        "Handle query cancellation, empty/error states, and ambiguous names; never present a truncated page length as the total."
+      ],
+      "issueTitle": "[First 45] Global search"
+    },
+    {
+      "stage": "First",
+      "title": "Type and project filters",
+      "description": "Narrow results without losing the query.",
+      "id": 46,
+      "group": "Search, suggestions, and discovery",
+      "kind": "feature",
+      "key": "46",
+      "order": 52,
+      "phase": 4,
+      "dependencies": [
+        "45"
+      ],
+      "checks": [
+        "Filter by content type and project membership while retaining query text and pagination semantics.",
+        "Verify standalone/shared items and exact filtered counts; changing filters resets incompatible page cursors."
+      ],
+      "issueTitle": "[First 46] Type and project filters"
+    },
+    {
+      "stage": "First",
+      "title": "Universal open command",
+      "description": "Jump to any item or action from a keyboard shortcut.",
+      "id": 3,
+      "group": "Everyday workspace",
+      "kind": "feature",
+      "key": "3",
+      "order": 53,
+      "phase": 4,
+      "dependencies": [
+        "46",
+        "11"
+      ],
+      "checks": [
+        "Open items or invoke supported actions from a keyboard command dialog using the shared search service.",
+        "Handle duplicate names with visible type/context and restore focus on cancel or successful navigation."
+      ],
+      "issueTitle": "[First 3] Universal open command"
+    },
+    {
+      "stage": "First",
+      "title": "Inline item links",
+      "description": "Link games, projects, tasks, media, and sources from prose.",
+      "id": 19,
+      "group": "Writing and thinking",
+      "kind": "feature",
+      "key": "19",
+      "order": 54,
+      "phase": 4,
+      "dependencies": [
+        "35",
+        "48",
+        "45"
+      ],
+      "checks": [
+        "Insert a stable item link into prose using an explicit search/resolve picker for every supported type.",
+        "Editing the display label or renaming the target does not break navigation; automatic while-typing suggestions remain Next."
+      ],
+      "issueTitle": "[First 19] Inline item links"
+    },
+    {
+      "stage": "First",
+      "title": "Backlinks",
+      "description": "See where an item is referenced and read the surrounding context.",
+      "id": 34,
+      "group": "Shared identity and connections",
+      "kind": "feature",
+      "key": "34",
+      "order": 55,
+      "phase": 4,
+      "dependencies": [
+        "19"
+      ],
+      "checks": [
+        "Display incoming references with their source item and useful surrounding text.",
+        "Update backlinks on edit/removal and avoid counting repeated occurrences as distinct source items without explanation."
+      ],
+      "issueTitle": "[First 34] Backlinks"
+    },
+    {
+      "stage": "First",
+      "title": "Game detail pages",
+      "description": "Combine catalog facts, editable overview, and connected research.",
+      "id": 61,
+      "group": "Game knowledge and research",
+      "kind": "feature",
+      "key": "61",
+      "order": 56,
+      "phase": 4,
+      "dependencies": [
+        "34"
+      ],
+      "checks": [
+        "Show one game page with source facts, editable overview, and connected notes/references.",
+        "Demonstrate Frostpunk referenced by multiple notes/projects without duplicate catalog pages."
+      ],
+      "issueTitle": "[First 61] Game detail pages"
+    },
+    {
+      "stage": "First",
+      "title": "Project overview",
+      "description": "Purpose, working notes, useful references, and immediate next actions.",
+      "id": 77,
+      "group": "Projects and lightweight work",
+      "kind": "feature",
+      "key": "77",
+      "order": 57,
+      "phase": 4,
+      "dependencies": [
+        "6",
+        "61"
+      ],
+      "checks": [
+        "Create a project overview with purpose, working notes, references, and a place for immediate actions.",
+        "Navigate between project-local context and shared knowledge while keeping identity and history intact."
+      ],
+      "issueTitle": "[First 77] Project overview"
+    },
+    {
+      "stage": "First",
+      "title": "Flexible project sections",
+      "description": "Organize ideation, design, research, tasks, or personal sections.",
+      "id": 78,
+      "group": "Projects and lightweight work",
+      "kind": "feature",
+      "key": "78",
+      "order": 58,
+      "phase": 4,
+      "dependencies": [
+        "77"
+      ],
+      "checks": [
+        "Create, rename, reorder, and remove optional project sections containing item references.",
+        "Moving an item between sections changes organization only; removing a section never deletes its content implicitly."
+      ],
+      "issueTitle": "[First 78] Flexible project sections"
+    },
+    {
+      "stage": "First",
+      "title": "Code repository references",
+      "description": "Link a Unity or other code project while keeping its files in its own repository.",
+      "id": 79,
+      "group": "Projects and lightweight work",
+      "kind": "feature",
+      "key": "79",
+      "order": 59,
+      "phase": 4,
+      "dependencies": [
+        "77"
+      ],
+      "checks": [
+        "Store repository URLs and optional local checkout references as project context.",
+        "Open references through validated desktop actions; app history never absorbs code files or automatically executes repository content."
+      ],
+      "issueTitle": "[First 79] Code repository references"
+    },
+    {
+      "stage": "First",
+      "title": "Project notes and shared references",
+      "description": "Keep local working context alongside reusable knowledge.",
+      "id": 80,
+      "group": "Projects and lightweight work",
+      "kind": "feature",
+      "key": "80",
+      "order": 60,
+      "phase": 4,
+      "dependencies": [
+        "78"
+      ],
+      "checks": [
+        "Create working notes in a project and attach existing notes/games/sources as shared references.",
+        "Reuse one reference in two projects while each project keeps its own explanation in ordinary notes."
+      ],
+      "issueTitle": "[First 80] Project notes and shared references"
+    },
+    {
+      "stage": "First",
+      "title": "Simple tasks",
+      "description": "Title, status, optional priority, and linked context.",
+      "id": 81,
+      "group": "Projects and lightweight work",
+      "kind": "feature",
+      "key": "81",
+      "order": 61,
+      "phase": 4,
+      "dependencies": [
+        "32"
+      ],
+      "checks": [
+        "Create and edit tasks with title, status, optional priority, and linked context through shared operations.",
+        "Allow tasks with no project and verify status/history across restart without mandatory dates or estimates."
+      ],
+      "issueTitle": "[First 81] Simple tasks"
+    },
+    {
+      "stage": "First",
+      "title": "Project task list",
+      "description": "A lightweight starting view without mandatory estimates or due dates.",
+      "id": 82,
+      "group": "Projects and lightweight work",
+      "kind": "feature",
+      "key": "82",
+      "order": 62,
+      "phase": 4,
+      "dependencies": [
+        "81",
+        "77"
+      ],
+      "checks": [
+        "Display and edit a project task list and a minimal all-tasks list using the same canonical records.",
+        "A shared task change appears in both lists; this supports First workflow 218 without pulling in Next board layouts or advanced global views."
+      ],
+      "issueTitle": "[First 82] Project task list"
+    },
+    {
+      "stage": "First",
+      "title": "Manual collections",
+      "description": "Choose a set of existing items without copying them.",
+      "id": 94,
+      "group": "Collections and reusable views",
+      "kind": "feature",
+      "key": "94",
+      "order": 63,
+      "phase": 4,
+      "dependencies": [
+        "80"
+      ],
+      "checks": [
+        "Create named manual collections that select existing items and render a simple list.",
+        "Add/remove membership without copying/deleting items and reopen the collection after restart."
+      ],
+      "issueTitle": "[First 94] Manual collections"
+    },
+    {
+      "stage": "First",
+      "title": "Optional tags across types",
+      "description": "Tag notes, games, media, and tasks; untagged content remains valid.",
+      "id": 96,
+      "group": "Collections and reusable views",
+      "kind": "feature",
+      "key": "96",
+      "order": 64,
+      "phase": 4,
+      "dependencies": [
+        "94"
+      ],
+      "checks": [
+        "Assign/remove optional tags on all supported item types through shared operations.",
+        "Allow untagged items and preserve tag history; advanced tag filters and taxonomies remain Next."
+      ],
+      "issueTitle": "[First 96] Optional tags across types"
+    },
+    {
+      "stage": "First",
+      "title": "Media item identity",
+      "description": "Originals and their metadata remain linkable beyond any one note.",
+      "id": 107,
+      "group": "Images, personal media, and reference boards",
+      "kind": "feature",
+      "key": "107",
+      "order": 65,
+      "phase": 4,
+      "dependencies": [
+        "32"
+      ],
+      "checks": [
+        "Import a managed original as an addressable media item with metadata and ordinary links.",
+        "Show basic file details/open-original behavior; verify repeated use does not duplicate bytes and missing resources are explained. Rich galleries/video tools remain Next."
+      ],
+      "issueTitle": "[First 107] Media item identity"
+    },
+    {
+      "stage": "First",
+      "title": "Revision-based change notifications",
+      "description": "Desktop IPC initially; expose a resumable notification interface when needed.",
+      "id": 206,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "206",
+      "order": 66,
+      "phase": 5,
+      "dependencies": [
+        "150"
+      ],
+      "checks": [
+        "Publish committed revision/change-set notifications over desktop IPC after transactions complete.",
+        "Use a durable sequence/cursor or snapshot resync on gaps/reconnect; proposal events are distinguishable from accepted changes."
+      ],
+      "issueTitle": "[First 206] Revision-based change notifications"
+    },
+    {
+      "stage": "First",
+      "title": "Live updates in open views",
+      "description": "Show accepted writes and separately identifiable proposals promptly.",
+      "id": 140,
+      "group": "External-agent integration",
+      "kind": "feature",
+      "key": "140",
+      "order": 67,
+      "phase": 5,
+      "dependencies": [
+        "206",
+        "82"
+      ],
+      "checks": [
+        "Refresh open item, search, task, and related-content views after accepted writes; show proposals separately.",
+        "Preserve dirty local edits and surface stale state; test reconnect/resync and two views of one item."
+      ],
+      "issueTitle": "[First 140] Live updates in open views"
+    },
+    {
+      "stage": "First",
+      "title": "Readable diffs",
+      "description": "Compare text and structured changes in a suitable presentation.",
+      "id": 149,
+      "group": "Review, durable history, and recovery",
+      "kind": "feature",
+      "key": "149",
+      "order": 68,
+      "phase": 5,
+      "dependencies": [
+        "13"
+      ],
+      "checks": [
+        "Render readable note and structured-field/link diffs with source/actor/base information.",
+        "Explain creates, deletes, and unsupported diff nodes with safe fallbacks; raw JSON alone is not the primary review experience."
+      ],
+      "issueTitle": "[First 149] Readable diffs"
+    },
+    {
+      "stage": "First",
+      "title": "Change-set inbox",
+      "description": "Inspect one coherent operation instead of many disconnected prompts.",
+      "id": 148,
+      "group": "Review, durable history, and recovery",
+      "kind": "feature",
+      "key": "148",
+      "order": 69,
+      "phase": 5,
+      "dependencies": [
+        "149",
+        "140"
+      ],
+      "checks": [
+        "Show grouped pending changes with affected items, attribution, and accept/reject actions.",
+        "Refresh review state after another view acts; rejected proposals never enter accepted content."
+      ],
+      "issueTitle": "[First 148] Change-set inbox"
+    },
+    {
+      "stage": "First",
+      "title": "Conflict presentation",
+      "description": "Show newer human changes when an agent used an older base revision.",
+      "id": 156,
+      "group": "Review, durable history, and recovery",
+      "kind": "feature",
+      "key": "156",
+      "order": 70,
+      "phase": 5,
+      "dependencies": [
+        "148"
+      ],
+      "checks": [
+        "Present the submitted base, current saved content, and proposed changes when revisions conflict.",
+        "Keep both human and agent work available and provide retry/rebase or discard paths; never silently force overwrite."
+      ],
+      "issueTitle": "[First 156] Conflict presentation"
+    },
+    {
+      "stage": "First",
+      "title": "Restore as a new revision",
+      "description": "Recover earlier content while preserving subsequent history.",
+      "id": 157,
+      "group": "Review, durable history, and recovery",
+      "kind": "feature",
+      "key": "157",
+      "order": 71,
+      "phase": 5,
+      "dependencies": [
+        "156"
+      ],
+      "checks": [
+        "Restore a chosen saved item state through a revision-checked operation that appends a new revision.",
+        "Preserve intervening history and validate restored links/resources; restoring an unavailable original reports the problem."
+      ],
+      "issueTitle": "[First 157] Restore as a new revision"
+    },
+    {
+      "stage": "First",
+      "title": "SQLite backup API plus resource manifest",
+      "description": "Create consistent manual backups; freeze the selected resource set and verify hashes. [Backup API](https://www.sqlite.org/backup.html)",
+      "id": 210,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "210",
+      "order": 72,
+      "phase": 5,
+      "dependencies": [
+        "157"
+      ],
+      "checks": [
+        "Use a consistent SQLite backup snapshot and derive an immutable resource manifest from that snapshot, including retained history.",
+        "Prevent resource collection during copy, verify hashes, and publish only complete backups; concurrent writes cannot produce a mismatched archive."
+      ],
+      "issueTitle": "[First 210] SQLite backup API plus resource manifest"
+    },
+    {
+      "stage": "First",
+      "title": "Manual portable backup",
+      "description": "Create a consistent database snapshot plus all managed resources it references.",
+      "id": 163,
+      "group": "Portability, migration, and ongoing usability",
+      "kind": "feature",
+      "key": "163",
+      "order": 73,
+      "phase": 5,
+      "dependencies": [
+        "210"
+      ],
+      "checks": [
+        "Expose manual backup destination, progress, cancellation, completion, and actionable failure states.",
+        "Include a portable versioned manifest/database/managed-resource set; explicitly list external references that were not copied."
+      ],
+      "issueTitle": "[First 163] Manual portable backup"
+    },
+    {
+      "stage": "First",
+      "title": "Restore verification",
+      "description": "Check contents and open restored data before relying on the backup.",
+      "id": 164,
+      "group": "Portability, migration, and ongoing usability",
+      "kind": "feature",
+      "key": "164",
+      "order": 74,
+      "phase": 5,
+      "dependencies": [
+        "163"
+      ],
+      "checks": [
+        "Verify manifest, hashes, schema compatibility, row/link/revision/resource counts, then open a restored copy in an isolated workspace.",
+        "Test corrupt/incomplete backups and interrupted restore without replacing the active data; activation requires successful validation."
+      ],
+      "issueTitle": "[First 164] Restore verification"
+    },
+    {
+      "stage": "First",
+      "title": "Responsive large collections",
+      "description": "Indexed queries, pagination, visible-item rendering, and background work.",
+      "id": 171,
+      "group": "Portability, migration, and ongoing usability",
+      "kind": "feature",
+      "key": "171",
+      "order": 75,
+      "phase": 5,
+      "dependencies": [
+        "140",
+        "107"
+      ],
+      "checks": [
+        "Measure search, list navigation, typing during background work, startup, and memory against a documented representative dataset.",
+        "Set explicit budgets and record results on the test machine; use indexed pagination/bounded rendering now, with the specific Next virtualizer optional."
+      ],
+      "issueTitle": "[First 171] Responsive large collections"
+    },
+    {
+      "stage": "First",
+      "title": "Ariadne improvement inbox",
+      "description": "Capture friction, missing features, and removal ideas during daily use.",
+      "id": 174,
+      "group": "Portability, migration, and ongoing usability",
+      "kind": "feature",
+      "key": "174",
+      "order": 76,
+      "phase": 5,
+      "dependencies": [
+        "82"
+      ],
+      "checks": [
+        "Provide an Ariadne improvement project or collection for friction, missing features, and removal ideas using existing notes/tasks.",
+        "Capture and revisit an improvement from the normal workspace without introducing a second issue database."
+      ],
+      "issueTitle": "[First 174] Ariadne improvement inbox"
+    },
+    {
+      "stage": "First",
+      "title": "Writing → references → knowledge",
+      "description": "A name resolves to an item; the item page gathers its notes, sources, and backlinks.",
+      "id": 216,
+      "group": "How the pieces connect",
+      "kind": "connection",
+      "key": "216",
+      "order": 77,
+      "phase": 5,
+      "dependencies": [
+        "80"
+      ],
+      "checks": [
+        "Demonstrate typing Frostpunk, explicitly resolving/linking its canonical item, opening its page, and following backlinks.",
+        "Repeat after rename/restart; automatic recognition and recommendation features remain Next."
+      ],
+      "issueTitle": "[First 216] Writing → references → knowledge"
+    },
+    {
+      "stage": "First",
+      "title": "Source → finding → project decision",
+      "description": "Preserve each step so a design choice can be traced to evidence.",
+      "id": 217,
+      "group": "How the pieces connect",
+      "kind": "connection",
+      "key": "217",
+      "order": 78,
+      "phase": 5,
+      "dependencies": [
+        "216"
+      ],
+      "checks": [
+        "Record a minimal source item and a finding/decision in ordinary notes, linked into a project.",
+        "Trace the decision back to the original URL/provenance and preserve the chain after editing; specialized findings/capture UI remains Next."
+      ],
+      "issueTitle": "[First 217] Source → finding → project decision"
+    },
+    {
+      "stage": "First",
+      "title": "Task → project board → global board",
+      "description": "Several views display one task with one current state.",
+      "id": 218,
+      "group": "How the pieces connect",
+      "kind": "connection",
+      "key": "218",
+      "order": 79,
+      "phase": 5,
+      "dependencies": [
+        "140"
+      ],
+      "checks": [
+        "Demonstrate one task in project and all-tasks lists, then change status and observe both views and history.",
+        "First validates shared task state with lists; project/global board presentation stays in Next items 83/84. Original catalogue title is retained for traceability."
+      ],
+      "issueTitle": "[First 218] Task → project board → global board"
+    },
+    {
+      "stage": "First",
+      "title": "Restore → new revision → live views",
+      "description": "Recovery preserves the timeline and updates every view of the restored item.",
+      "id": 222,
+      "group": "How the pieces connect",
+      "kind": "connection",
+      "key": "222",
+      "order": 80,
+      "phase": 5,
+      "dependencies": [
+        "157"
+      ],
+      "checks": [
+        "Restore an earlier item state and observe a new revision plus refreshed open views and search.",
+        "Check that later history remains available, stale editors are protected, and retained resources still resolve."
+      ],
+      "issueTitle": "[First 222] Restore → new revision → live views"
+    },
+    {
+      "stage": "First",
+      "title": "Build one durable vertical slice",
+      "description": "Installable shell, notes, project, catalog lookup, links, history, and manual backup/restore.",
+      "id": 227,
+      "group": "Proposed route to something usable",
+      "kind": "delivery",
+      "key": "227",
+      "order": 81,
+      "phase": 5,
+      "dependencies": [
+        "164",
+        "171",
+        "217",
+        "218",
+        "222",
+        "96",
+        "79",
+        "3",
+        "A02"
+      ],
+      "checks": [
+        "Install a fresh build and complete project creation, durable writing, catalog lookup, linking, history, and backup/verified restore.",
+        "Record packaged-app evidence and unresolved defects; this is the first personal-use checkpoint and does not require the external-agent lane to be complete."
+      ],
+      "issueTitle": "[First 227] Build one durable vertical slice"
+    },
+    {
+      "stage": "First",
+      "title": "Scoped local authentication",
+      "description": "Authenticate clients and apply scope rules even on the same computer.",
+      "id": 142,
+      "group": "External-agent integration",
+      "kind": "feature",
+      "key": "142",
+      "order": 82,
+      "phase": 6,
+      "dependencies": [
+        "150"
+      ],
+      "checks": [
+        "Issue/revoke local client credentials, enforce read/write/project scopes, and default external writes to review-first.",
+        "Apply authorization before search/count/traversal and at proposal acceptance; protect credentials and reject browser-origin abuse and untrusted requests."
+      ],
+      "issueTitle": "[First 142] Scoped local authentication"
+    },
+    {
+      "stage": "First",
+      "title": "Hono HTTP adapter and OpenAPI contract",
+      "description": "A small authenticated local API around shared operations. [Hono on Node](https://hono.dev/docs/getting-started/nodejs)",
+      "id": 204,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "204",
+      "order": 83,
+      "phase": 6,
+      "dependencies": [
+        "142"
+      ],
+      "checks": [
+        "Wrap shared operations in an authenticated loopback Hono API with documented OpenAPI request/response/error contracts.",
+        "Validate Origin/Host as appropriate, payload limits, revisions, and scopes; use operation IDs and idempotency keys consistently."
+      ],
+      "issueTitle": "[First 204] Hono HTTP adapter and OpenAPI contract"
+    },
+    {
+      "stage": "First",
+      "title": "Official MCP TypeScript SDK",
+      "description": "Expose application operations to external harnesses; confirm each client's compatibility. [MCP SDKs](https://modelcontextprotocol.io/docs/sdk)",
+      "id": 205,
+      "group": "Recommended technology and architecture",
+      "kind": "stack",
+      "key": "205",
+      "order": 84,
+      "phase": 6,
+      "dependencies": [
+        "204"
+      ],
+      "checks": [
+        "Expose supported operations via the official MCP TypeScript SDK with bounded tool schemas and authenticated client context.",
+        "Select and document transport/lifecycle behavior and confirm a real external harness can discover and invoke tools; no embedded model runtime."
+      ],
+      "issueTitle": "[First 205] Official MCP TypeScript SDK"
+    },
+    {
+      "stage": "First",
+      "title": "Supported read and write operations",
+      "description": "External agents use application rules rather than editing the database directly.",
+      "id": 133,
+      "group": "External-agent integration",
+      "kind": "feature",
+      "key": "133",
+      "order": 85,
+      "phase": 6,
+      "dependencies": [
+        "205"
+      ],
+      "checks": [
+        "Publish a documented supported operation set for create/read/update/link/task/proposal/review context.",
+        "Exercise representative reads and writes through the adapter; direct database edits are unnecessary and unsupported."
+      ],
+      "issueTitle": "[First 133] Supported read and write operations"
+    },
+    {
+      "stage": "First",
+      "title": "Search and identity resolution",
+      "description": "Agents can resolve names and inspect ambiguous candidates.",
+      "id": 134,
+      "group": "External-agent integration",
+      "kind": "feature",
+      "key": "134",
+      "order": 86,
+      "phase": 6,
+      "dependencies": [
+        "133",
+        "48",
+        "46"
+      ],
+      "checks": [
+        "Expose text search, exact identity resolution, typed candidates, and bounded pagination to agents.",
+        "Return ambiguity explicitly and enforce scopes before candidates, counts, and snippets are produced."
+      ],
+      "issueTitle": "[First 134] Search and identity resolution"
+    },
+    {
+      "stage": "First",
+      "title": "Bounded connected context",
+      "description": "Retrieve an item, relevant neighbors, sources, and revisions together.",
+      "id": 135,
+      "group": "External-agent integration",
+      "kind": "feature",
+      "key": "135",
+      "order": 87,
+      "phase": 6,
+      "dependencies": [
+        "134",
+        "34"
+      ],
+      "checks": [
+        "Return an item and bounded linked context with provenance and revision IDs under explicit item/depth/byte limits.",
+        "Handle cycles, truncation, missing targets, and mixed-scope links without leaking inaccessible content."
+      ],
+      "issueTitle": "[First 135] Bounded connected context"
+    },
+    {
+      "stage": "First",
+      "title": "Editor and agent → shared operations",
+      "description": "Both use the same identity, validation, revision, and history rules.",
+      "id": 220,
+      "group": "How the pieces connect",
+      "kind": "connection",
+      "key": "220",
+      "order": 88,
+      "phase": 6,
+      "dependencies": [
+        "135",
+        "227"
+      ],
+      "checks": [
+        "Perform equivalent UI and agent mutations and compare validation, history, identity, and error behavior.",
+        "Prove there is one write path with the same stale-write and scope rules; include task/link and note operations."
+      ],
+      "issueTitle": "[First 220] Editor and agent → shared operations"
+    },
+    {
+      "stage": "First",
+      "title": "Proposal → review → accepted revision",
+      "description": "Accepted changes update queries and views; pending changes remain distinguishable.",
+      "id": 221,
+      "group": "How the pieces connect",
+      "kind": "connection",
+      "key": "221",
+      "order": 89,
+      "phase": 6,
+      "dependencies": [
+        "220"
+      ],
+      "checks": [
+        "Submit a grouped agent proposal, inspect it in review, accept it, and observe new revisions and refreshed views.",
+        "Test rejection and a base revision changing between proposal and acceptance; neither can partially modify accepted content."
+      ],
+      "issueTitle": "[First 221] Proposal → review → accepted revision"
+    },
+    {
+      "stage": "First",
+      "title": "Connect one external harness",
+      "description": "Read linked context, propose a grouped change, inspect it, apply it, and handle a stale revision.",
+      "id": 228,
+      "group": "Proposed route to something usable",
+      "kind": "delivery",
+      "key": "228",
+      "order": 90,
+      "phase": 6,
+      "dependencies": [
+        "221"
+      ],
+      "checks": [
+        "Use one real external harness to resolve a game, read context, propose linked notes/tasks, review, and apply.",
+        "Demonstrate safe retry, stale revision handling, denied scope, attribution, and reconnect; record exact tested client configuration."
+      ],
+      "issueTitle": "[First 228] Connect one external harness"
+    },
+    {
+      "stage": "First",
+      "title": "Use it for one real game-design effort",
+      "description": "Capture friction in Ariadne while retaining the existing working data until migration is verified.",
+      "id": 229,
+      "group": "Proposed route to something usable",
+      "kind": "delivery",
+      "key": "229",
+      "order": 91,
+      "phase": 7,
+      "dependencies": [
+        "228",
+        "174"
+      ],
+      "checks": [
+        "Use Ariadne for a real game-design effort covering personal writing, shared references, lightweight tasks, external-agent changes, and recovery.",
+        "Capture observed friction and verify another backup/restore; retain Life Atlas until the separate full migration milestone is verified."
+      ],
+      "issueTitle": "[First 229] Use it for one real game-design effort"
+    },
+    {
+      "stage": "First",
+      "title": "Daily use → friction inbox → next increment",
+      "description": "Keep, improve, or remove features based on real use instead of expanding indefinitely.",
+      "id": 225,
+      "group": "How the pieces connect",
+      "kind": "connection",
+      "key": "225",
+      "order": 92,
+      "phase": 7,
+      "dependencies": [
+        "229"
+      ],
+      "checks": [
+        "Review the improvement inbox after real use and record keep/improve/remove decisions with supporting examples.",
+        "Confirm all First acceptance checks are complete and select the next small increment; do not automatically start all Next features."
+      ],
+      "issueTitle": "[First 225] Daily use → friction inbox → next increment"
+    }
+  ]
+}
