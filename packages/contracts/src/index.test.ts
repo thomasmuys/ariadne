@@ -15,4 +15,14 @@ describe('contracts', () => {
   it('rejects a response without a result or an error', () => {
     expect(RpcResponse.safeParse({ id: '1' }).success).toBe(false);
   });
+
+  it('rejects a response with both a result and an error', () => {
+    const both = {
+      type: 'response',
+      id: '1',
+      result: 1,
+      error: { code: 'internal_error', message: 'x' },
+    };
+    expect(RpcResponse.safeParse(both).success).toBe(false);
+  });
 });
