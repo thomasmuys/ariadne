@@ -1,4 +1,5 @@
 import {
+  hostSubprotocols,
   HealthResponse,
   PROTOCOL_VERSION,
   RpcResponse,
@@ -10,6 +11,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { startHost, type RunningHost } from './server.ts';
+import { createHostToken } from './token.ts';
 
 let dir: string;
 let host: RunningHost | undefined;
@@ -24,9 +26,17 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-function connect(url: string, origin?: string): Promise<WebSocket> {
+const TOKEN = createHostToken();
+
+function connect(
+  url: string,
+  {
+    origin,
+    protocols = hostSubprotocols(TOKEN),
+  }: { origin?: string; protocols?: string[] } = {},
+): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url, origin ? { origin } : {});
+    const socket = new WebSocket(url, protocols, origin ? { origin } : {});
     socket.once('open', () => resolve(socket));
     socket.once('error', reject);
   });
@@ -46,6 +56,7 @@ function call(socket: WebSocket, message: unknown): Promise<RpcResponse> {
 describe('host', () => {
   it('answers health over WebSocket on a fresh database', async () => {
     host = await startHost({
+      token: TOKEN,
       databasePath: join(dir, 'workspace.sqlite'),
       port: 0,
     });
@@ -64,7 +75,7 @@ describe('host', () => {
 
   it('runs migrations and closes the database on shutdown', async () => {
     const path = join(dir, 'workspace.sqlite');
-    host = await startHost({ databasePath: path, port: 0 });
+    host = await startHost({ token: TOKEN, databasePath: path, port: 0 });
     await host.close();
     host = undefined;
 
@@ -76,11 +87,11 @@ describe('host', () => {
     expect(tables.map((t) => t.name)).toContain('workspace_meta');
 
     // Starting again on the same file applies no migration twice.
-    host = await startHost({ databasePath: path, port: 0 });
+    host = await startHost({ token: TOKEN, databasePath: path, port: 0 });
   });
 
   it('returns errors for bad messages and keeps the connection open', async () => {
-    host = await startHost({ databasePath: ':memory:', port: 0 });
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const socket = await connect(host.url);
 
     expect(await call(socket, 'not json')).toMatchObject({
@@ -101,22 +112,25 @@ describe('host', () => {
   });
 
   it('refuses connections from web page origins', async () => {
-    host = await startHost({ databasePath: ':memory:', port: 0 });
-    await expect(connect(host.url, 'https://evil.example')).rejects.toThrow();
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    await expect(
+      connect(host.url, { origin: 'https://evil.example' }),
+    ).rejects.toThrow();
   });
 
   it('allows origins it was told to trust', async () => {
     host = await startHost({
+      token: TOKEN,
       databasePath: ':memory:',
       port: 0,
       allowedOrigins: ['app://ariadne'],
     });
-    const socket = await connect(host.url, 'app://ariadne');
+    const socket = await connect(host.url, { origin: 'app://ariadne' });
     socket.close();
   });
 
   it('closes open connections on shutdown', async () => {
-    host = await startHost({ databasePath: ':memory:', port: 0 });
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const socket = await connect(host.url);
     const closed = new Promise<number>((resolve) =>
       socket.once('close', (code) => resolve(code)),
@@ -127,7 +141,7 @@ describe('host', () => {
   });
 
   it('survives a client that sends an oversized message', async () => {
-    host = await startHost({ databasePath: ':memory:', port: 0 });
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const big = await connect(host.url);
     const closed = new Promise<number>((resolve) =>
       big.once('close', (code) => resolve(code)),
@@ -144,11 +158,35 @@ describe('host', () => {
   });
 
   it('refuses to start when the port is taken, before opening the database', async () => {
-    host = await startHost({ databasePath: ':memory:', port: 0 });
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const path = join(dir, 'second.sqlite');
     await expect(
-      startHost({ databasePath: path, port: host.port }),
+      startHost({ token: TOKEN, databasePath: path, port: host.port }),
     ).rejects.toThrow();
     expect(existsSync(path)).toBe(false);
+  });
+
+  it('refuses connections without the token or with a wrong one', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    await expect(connect(host.url, { protocols: [] })).rejects.toThrow(/401/);
+    await expect(
+      connect(host.url, { protocols: hostSubprotocols(createHostToken()) }),
+    ).rejects.toThrow(/401/);
+    await expect(
+      connect(host.url, { protocols: ['ariadne.v1'] }),
+    ).rejects.toThrow(/401/);
+  });
+
+  it('answers with the RPC subprotocol and never echoes the token', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const socket = await connect(host.url);
+    expect(socket.protocol).toBe('ariadne.v1');
+    socket.close();
+  });
+
+  it('refuses to start without a valid token', async () => {
+    await expect(
+      startHost({ token: 'short', databasePath: ':memory:', port: 0 }),
+    ).rejects.toThrow();
   });
 });

@@ -9,6 +9,55 @@ export const DEFAULT_HOST_PORT = 47700;
 /** Address a client on the same machine uses to reach the host. */
 export const DEFAULT_HOST_URL = `ws://127.0.0.1:${DEFAULT_HOST_PORT}`;
 
+/** WebSocket subprotocol every client asks for; the host answers with it. */
+export const RPC_SUBPROTOCOL = 'ariadne.v1';
+
+/** Environment variable a parent process uses to hand the host its token. */
+export const HOST_TOKEN_ENV = 'ARIADNE_HOST_TOKEN';
+
+/**
+ * File in the data folder where the running host tells local clients how to
+ * reach it. Readable by the current user only.
+ */
+export const HOST_CONNECTION_FILE = 'host.json';
+
+const TOKEN_PREFIX = 'ariadne.token.';
+
+/**
+ * Secret a client must present to connect. Base64url, so it is valid inside a
+ * `Sec-WebSocket-Protocol` header; at least 32 characters.
+ */
+export const HostToken = z.string().regex(/^[A-Za-z0-9_-]{32,256}$/);
+export type HostToken = z.infer<typeof HostToken>;
+
+/** Contents of `HOST_CONNECTION_FILE`. */
+export const HostConnectionInfo = z.object({
+  url: z.string().startsWith('ws://'),
+  token: HostToken,
+  pid: z.number().int().positive(),
+});
+export type HostConnectionInfo = z.infer<typeof HostConnectionInfo>;
+
+/**
+ * Subprotocols a client passes when it opens the WebSocket. Browsers cannot
+ * set headers on a WebSocket, so the token travels as a subprotocol.
+ */
+export function hostSubprotocols(token: HostToken): string[] {
+  return [RPC_SUBPROTOCOL, `${TOKEN_PREFIX}${token}`];
+}
+
+/** Reads the token back out of the subprotocols a client offered. */
+export function tokenFromSubprotocols(
+  protocols: Iterable<string>,
+): string | undefined {
+  for (const protocol of protocols) {
+    if (protocol.startsWith(TOKEN_PREFIX)) {
+      return protocol.slice(TOKEN_PREFIX.length);
+    }
+  }
+  return undefined;
+}
+
 /** Reply to the `health` call every client makes when it connects to the host. */
 export const HealthResponse = z.object({
   status: z.literal('ok'),
