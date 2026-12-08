@@ -100,10 +100,15 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         }, SHUTDOWN_GRACE_MS);
         await new Promise<void>((resolve) => wss.close(() => resolve()));
         clearTimeout(timer);
+        let graceTimer: NodeJS.Timeout | undefined;
         await Promise.race([
           Promise.allSettled(pending),
-          new Promise((resolve) => setTimeout(resolve, SHUTDOWN_GRACE_MS)),
+          new Promise((resolve) => {
+            graceTimer = setTimeout(resolve, SHUTDOWN_GRACE_MS);
+          }),
         ]);
+        clearTimeout(graceTimer);
+        // Calls still running after the grace period will see a closed database.
         database.close();
       })();
       return closing;

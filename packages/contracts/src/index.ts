@@ -42,16 +42,20 @@ export type RpcErrorCode = z.infer<typeof RpcErrorCode>;
  * `id` is null only when the request was too broken to read its id.
  */
 export const RpcResponse = z.union([
-  z.object({
-    type: z.literal('response'),
-    id: z.string().min(1),
-    result: z.unknown(),
-  }),
-  z.object({
-    type: z.literal('response'),
-    id: z.string().min(1).nullable(),
-    error: z.object({ code: RpcErrorCode, message: z.string() }),
-  }),
+  z
+    .object({
+      type: z.literal('response'),
+      id: z.string().min(1),
+      result: z.unknown(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('response'),
+      id: z.string().min(1).nullable(),
+      error: z.object({ code: RpcErrorCode, message: z.string() }),
+    })
+    .strict(),
 ]);
 export type RpcResponse = z.infer<typeof RpcResponse>;
 

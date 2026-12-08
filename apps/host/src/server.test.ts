@@ -133,7 +133,8 @@ describe('host', () => {
       big.once('close', (code) => resolve(code)),
     );
     big.send('x'.repeat(2 * 1024 * 1024));
-    expect(await closed).toBe(1009);
+    // 1009 (message too big), or 1006 where Windows resets the connection.
+    expect([1006, 1009]).toContain(await closed);
 
     const socket = await connect(host.url);
     expect(await call(socket, { id: '1', method: 'health' })).toHaveProperty(

@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { startHost } from './server.ts';
+import { startHost, type RunningHost } from './server.ts';
 
 /**
  * Starts the host as a standalone process and stops it cleanly on a signal.
@@ -18,20 +18,16 @@ if (
   throw new Error(`ARIADNE_HOST_PORT is not a valid port: ${portSetting}`);
 }
 
-const host = await startHost({
-  databasePath: join(dataDir, 'workspace.sqlite'),
-  ...(port === undefined ? {} : { port }),
-});
-console.log(`[host] listening on ${host.url}`);
-process.send?.({ type: 'ready', url: host.url });
-
-let stopping = false;
+let stopRequested = false;
+const running: { host?: RunningHost } = {};
 function stop(): void {
-  if (stopping) return;
-  stopping = true;
-  void host.close().then(() => process.exit(0));
+  if (stopRequested) return;
+  stopRequested = true;
+  // A stop during startup is picked up once startHost returns.
+  if (running.host) void running.host.close().then(() => process.exit(0));
 }
 
+// Register before starting, so a parent that leaves during startup is not missed.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, stop);
 process.on('disconnect', stop);
 process.on('message', (message: unknown) => {
@@ -44,3 +40,16 @@ process.on('message', (message: unknown) => {
     stop();
   }
 });
+
+const host = await startHost({
+  databasePath: join(dataDir, 'workspace.sqlite'),
+  ...(port === undefined ? {} : { port }),
+});
+running.host = host;
+console.log(`[host] listening on ${host.url}`);
+if (stopRequested) {
+  stopRequested = false;
+  stop();
+} else if (process.connected) {
+  process.send?.({ type: 'ready', url: host.url });
+}
