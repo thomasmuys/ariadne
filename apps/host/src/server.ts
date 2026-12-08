@@ -1,9 +1,16 @@
-import { DEFAULT_HOST_PORT } from '@ariadne/contracts';
+import {
+  DEFAULT_HOST_PORT,
+  HostToken,
+  RPC_SUBPROTOCOL,
+  tokenFromSubprotocols,
+} from '@ariadne/contracts';
+import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
+import { tokensMatch } from './token.ts';
 
 /** Largest message a client may send, in bytes. */
 const MAX_MESSAGE_BYTES = 1024 * 1024;
@@ -14,6 +21,11 @@ const SHUTDOWN_GRACE_MS = 1000;
 export interface HostOptions {
   /** Path of the workspace SQLite file, or `:memory:`. */
   databasePath: string;
+  /**
+   * Secret every client must present (see `hostSubprotocols`). Any local
+   * process can reach 127.0.0.1, so the host never runs without one.
+   */
+  token: HostToken;
   /** Port to listen on. 0 picks a free port. Defaults to `DEFAULT_HOST_PORT`. */
   port?: number;
   /**
@@ -41,8 +53,11 @@ export interface RunningHost {
  */
 export async function startHost(options: HostOptions): Promise<RunningHost> {
   const startedAt = new Date();
+  const token = HostToken.parse(options.token);
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
-  const wss = await listen(options.port ?? DEFAULT_HOST_PORT, allowedOrigins);
+  const wss = await listen(options.port ?? DEFAULT_HOST_PORT, (request) =>
+    isAllowed(request, token, allowedOrigins),
+  );
 
   let database: OpenedDatabase;
   try {
@@ -116,17 +131,37 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   };
 }
 
+/** A connection must come from an allowed origin (or none) and carry the token. */
+function isAllowed(
+  request: IncomingMessage,
+  token: string,
+  allowedOrigins: ReadonlySet<string>,
+): boolean {
+  const origin = request.headers.origin;
+  if (origin !== undefined && !allowedOrigins.has(origin)) return false;
+  const offered = (request.headers['sec-websocket-protocol'] ?? '')
+    .split(',')
+    .map((protocol) => protocol.trim());
+  return (
+    offered.includes(RPC_SUBPROTOCOL) &&
+    tokensMatch(tokenFromSubprotocols(offered), token)
+  );
+}
+
 function listen(
   port: number,
-  allowedOrigins: ReadonlySet<string>,
+  allow: (request: IncomingMessage) => boolean,
 ): Promise<WebSocketServer> {
   return new Promise((resolve, reject) => {
     const wss = new WebSocketServer({
       host: '127.0.0.1',
       port,
       maxPayload: MAX_MESSAGE_BYTES,
-      verifyClient: ({ origin }: { origin?: string }) =>
-        origin === undefined || allowedOrigins.has(origin),
+      verifyClient: ({ req }: { req: IncomingMessage }, done) =>
+        allow(req) ? done(true) : done(false, 401, 'Unauthorized'),
+      // Answer with the RPC protocol, never echo the token back.
+      handleProtocols: (protocols) =>
+        protocols.has(RPC_SUBPROTOCOL) ? RPC_SUBPROTOCOL : false,
     });
     wss.once('listening', () => {
       wss.off('error', reject);

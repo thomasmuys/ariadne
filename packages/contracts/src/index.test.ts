@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { HealthResponse, PROTOCOL_VERSION, RpcResponse } from './index.ts';
+import {
+  HealthResponse,
+  hostSubprotocols,
+  PROTOCOL_VERSION,
+  RpcResponse,
+  tokenFromSubprotocols,
+} from './index.ts';
 
 describe('contracts', () => {
   it('accepts a valid health response', () => {
@@ -24,5 +30,13 @@ describe('contracts', () => {
       error: { code: 'internal_error', message: 'x' },
     };
     expect(RpcResponse.safeParse(both).success).toBe(false);
+  });
+
+  it('round-trips the token through subprotocols', () => {
+    const token = 'a'.repeat(43);
+    const protocols = hostSubprotocols(token);
+    expect(protocols[0]).toBe('ariadne.v1');
+    expect(tokenFromSubprotocols(protocols)).toBe(token);
+    expect(tokenFromSubprotocols(['ariadne.v1'])).toBeUndefined();
   });
 });
