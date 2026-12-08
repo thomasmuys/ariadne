@@ -13,6 +13,7 @@ import type {
 } from './note-contract.ts';
 import { parseItemId } from '../domain/identity.ts';
 import type { Authorship } from '../../../attribution.ts';
+import type { GroupStep } from '../../../../contracts/grouped.ts';
 
 export interface NoteReceipt {
   readonly fingerprint: string;
@@ -33,6 +34,7 @@ export interface NoteTransaction {
     key: string,
     fingerprint: string,
     authorship: Authorship,
+    group?: GroupStep,
   ): Extract<NoteWrite, { readonly status: 'saved' }>;
 }
 export interface NotePersistence {
@@ -66,7 +68,55 @@ export function createNoteOperations(
   persistence: NotePersistence,
   authority: NoteAuthority,
 ) {
+  const executeInTransaction = (
+    input: unknown,
+    transaction: NoteTransaction,
+    group?: GroupStep,
+  ): NoteWrite => {
+    const parsed = noteCommandSchema.safeParse(input);
+    if (!parsed.success)
+      return {
+        status: 'invalid',
+        reason: 'Invalid note command',
+        fieldErrors: validationIssues(parsed.error),
+      };
+    const command: NoteCommand = parsed.data;
+    const fingerprint = authority.fingerprint(JSON.stringify(canonical(command)));
+    authority.authorizeWrite?.(command);
+    const prior = transaction.receipt(authority.actor, command.idempotencyKey);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint)
+        return { status: 'invalid', reason: 'This retry key belongs to a different note command' };
+      return { ...prior.result, status: 'replayed' };
+    }
+    const current = command.kind === 'save'
+      ? transaction.read(command.itemId)
+      : { status: 'missing' as const };
+    if (current.status === 'unsupported') return current;
+    if (command.kind === 'save' && current.status === 'missing')
+      return { status: 'missing', reason: 'This note no longer exists' };
+    if (current.status === 'ready' && current.note.revision !== command.expectedRevision)
+      return {
+        status: 'conflict',
+        base: transaction.revision(current.note.itemId, command.expectedRevision),
+        current: current.note,
+      };
+    const now = authority.now();
+    const note: NoteSnapshot = {
+      itemId: command.kind === 'create' ? authority.uuid() : command.itemId,
+      title: command.title,
+      editor: command.editor,
+      revision: command.expectedRevision + 1,
+      createdAt: current.status === 'ready' ? current.note.createdAt : now,
+      updatedAt: now,
+    };
+    return transaction.commit(
+      note, command.expectedRevision, authority.actor, authority.uuid(),
+      command.idempotencyKey, fingerprint, authority.authorship, group,
+    );
+  };
   return {
+    executeInTransaction,
     read(id: string): NoteRead {
       const admitted = noteReadInputSchema.safeParse(id);
       if (!admitted.success)
@@ -102,72 +152,8 @@ export function createNoteOperations(
       return persistence.notifications(after);
     },
     execute(input: unknown): NoteWrite {
-      const parsed = noteCommandSchema.safeParse(input);
-      if (!parsed.success)
-        return {
-          status: 'invalid',
-          reason: 'Invalid note command',
-          fieldErrors: validationIssues(parsed.error),
-        };
-      const command: NoteCommand = parsed.data;
-      const fingerprint = authority.fingerprint(
-        JSON.stringify(canonical(command)),
-      );
       try {
-        return persistence.write((transaction) => {
-          authority.authorizeWrite?.(command);
-          const prior = transaction.receipt(
-            authority.actor,
-            command.idempotencyKey,
-          );
-          if (prior) {
-            if (prior.fingerprint !== fingerprint)
-              return {
-                status: 'invalid',
-                reason: 'This retry key belongs to a different note command',
-              };
-            return { ...prior.result, status: 'replayed' };
-          }
-          const current =
-            command.kind === 'save'
-              ? transaction.read(command.itemId)
-              : { status: 'missing' as const };
-          if (current.status === 'unsupported') return current;
-          if (command.kind === 'save' && current.status === 'missing')
-            return { status: 'missing', reason: 'This note no longer exists' };
-          if (
-            current.status === 'ready' &&
-            current.note.revision !== command.expectedRevision
-          )
-            return {
-              status: 'conflict',
-              base: transaction.revision(
-                current.note.itemId,
-                command.expectedRevision,
-              ),
-              current: current.note,
-            };
-          const now = authority.now();
-          const note: NoteSnapshot = {
-            itemId:
-              command.kind === 'create' ? authority.uuid() : command.itemId,
-            title: command.title,
-            editor: command.editor,
-            revision: command.expectedRevision + 1,
-            createdAt:
-              current.status === 'ready' ? current.note.createdAt : now,
-            updatedAt: now,
-          };
-          return transaction.commit(
-            note,
-            command.expectedRevision,
-            authority.actor,
-            authority.uuid(),
-            command.idempotencyKey,
-            fingerprint,
-            authority.authorship,
-          );
-        });
+        return persistence.write((transaction) => executeInTransaction(input, transaction));
       } catch (error) {
         if (
           error instanceof Error &&

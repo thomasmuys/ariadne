@@ -18,6 +18,7 @@ import type {
   NoteTransaction,
 } from '../application/note-operations.ts';
 import type { Authorship } from '../../../attribution.ts';
+import type { GroupStep } from '../../../../contracts/grouped.ts';
 
 interface ContentRow {
   id: string;
@@ -191,6 +192,7 @@ class Transaction implements NoteTransaction {
     key: string,
     fingerprint: string,
     authorship: Authorship,
+    group?: GroupStep,
   ): Extract<NoteWrite, { readonly status: 'saved' }> {
     const payload = JSON.stringify({ editor: note.editor });
     if (baseRevision === 0) {
@@ -216,7 +218,7 @@ class Transaction implements NoteTransaction {
         throw new Error('Note revision changed during save');
     }
     this.session.run(
-      'INSERT INTO note_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,authorship_kind,external_session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO note_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,authorship_kind,external_session_id,group_id,group_step) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         changeSetId,
         note.itemId,
@@ -226,6 +228,8 @@ class Transaction implements NoteTransaction {
         note.revision,
         authorship.kind,
         authorship.externalSessionId,
+        group?.id ?? null,
+        group?.step ?? null,
       ],
     );
     this.session.run(
@@ -263,6 +267,9 @@ export class SqliteNoteRepository implements NotePersistence {
   private readonly store: SqliteStore;
   constructor(store: SqliteStore) {
     this.store = store;
+  }
+  bind(session: SqliteWriteSession): NoteTransaction {
+    return new Transaction(session);
   }
   read(id: string): NoteRead {
     return this.store.read((session) => read(session, id));

@@ -6,6 +6,7 @@ import type {
   MembershipWrite,
 } from '../../../../contracts/index.ts';
 import type { Authorship } from '../../../attribution.ts';
+import type { GroupStep } from '../../../../contracts/grouped.ts';
 
 export interface MembershipTransaction {
   receipt(
@@ -32,6 +33,7 @@ export interface MembershipTransaction {
     key: string,
     fingerprint: string,
     authorship: Authorship,
+    group?: GroupStep,
   ): Extract<MembershipWrite, { status: 'saved' }>;
 }
 export interface MembershipPersistence {
@@ -51,7 +53,43 @@ export function createMembershipOperations(
   persistence: MembershipPersistence,
   authority: MembershipAuthority,
 ) {
+  const executeInTransaction = (
+    input: unknown,
+    transaction: MembershipTransaction,
+    group?: GroupStep,
+  ): MembershipWrite => {
+    const admitted = membershipCommandSchema.safeParse(input);
+    if (!admitted.success || admitted.data.containerId === admitted.data.memberId)
+      return { status: 'invalid', reason: 'Invalid membership command' };
+    const command = admitted.data;
+    const fingerprint = authority.fingerprint(JSON.stringify(command));
+    authority.authorize(command);
+    const prior = transaction.receipt(authority.actor, command.idempotencyKey);
+    if (prior)
+      return prior.fingerprint === fingerprint
+        ? { ...prior.result, status: 'replayed' }
+        : { status: 'invalid', reason: 'This retry key belongs to a different membership command' };
+    if (!transaction.endpointsExist(command.containerId, command.memberId))
+      return { status: 'missing', reason: 'The container or item is unavailable' };
+    const current = transaction.current(command.containerId, command.memberId);
+    if (current.revision !== command.expectedRevision)
+      return {
+        status: 'conflict',
+        base: transaction.revision(command.containerId, command.memberId, command.expectedRevision),
+        current,
+      };
+    const attached = command.kind === 'add';
+    if (current.attached === attached)
+      return { status: 'invalid', reason: attached ? 'Item is already in this container' : 'Item is not in this container' };
+    return transaction.commit(
+      { containerId: command.containerId, memberId: command.memberId,
+        revision: current.revision + 1, attached },
+      authority.actor, authority.uuid(), authority.now(),
+      command.idempotencyKey, fingerprint, authority.authorship, group,
+    );
+  };
   return {
+    executeInTransaction,
     read(containerId: string, memberId: string): MembershipView {
       return persistence.read(containerId, memberId);
     },
@@ -59,73 +97,8 @@ export function createMembershipOperations(
       return persistence.list(containerId);
     },
     execute(input: unknown): MembershipWrite {
-      const admitted = membershipCommandSchema.safeParse(input);
-      if (
-        !admitted.success ||
-        admitted.data.containerId === admitted.data.memberId
-      )
-        return { status: 'invalid', reason: 'Invalid membership command' };
-      const command = admitted.data;
-      const fingerprint = authority.fingerprint(JSON.stringify(command));
       try {
-        return persistence.write((transaction) => {
-          authority.authorize(command);
-          const prior = transaction.receipt(
-            authority.actor,
-            command.idempotencyKey,
-          );
-          if (prior)
-            return prior.fingerprint === fingerprint
-              ? { ...prior.result, status: 'replayed' }
-              : {
-                  status: 'invalid',
-                  reason:
-                    'This retry key belongs to a different membership command',
-                };
-          if (
-            !transaction.endpointsExist(command.containerId, command.memberId)
-          )
-            return {
-              status: 'missing',
-              reason: 'The container or item is unavailable',
-            };
-          const current = transaction.current(
-            command.containerId,
-            command.memberId,
-          );
-          if (current.revision !== command.expectedRevision)
-            return {
-              status: 'conflict',
-              base: transaction.revision(
-                command.containerId,
-                command.memberId,
-                command.expectedRevision,
-              ),
-              current,
-            };
-          const attached = command.kind === 'add';
-          if (current.attached === attached)
-            return {
-              status: 'invalid',
-              reason: attached
-                ? 'Item is already in this container'
-                : 'Item is not in this container',
-            };
-          return transaction.commit(
-            {
-              containerId: command.containerId,
-              memberId: command.memberId,
-              revision: current.revision + 1,
-              attached,
-            },
-            authority.actor,
-            authority.uuid(),
-            authority.now(),
-            command.idempotencyKey,
-            fingerprint,
-            authority.authorship,
-          );
-        });
+        return persistence.write((transaction) => executeInTransaction(input, transaction));
       } catch (error) {
         if (
           error instanceof Error &&

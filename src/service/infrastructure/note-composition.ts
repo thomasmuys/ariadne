@@ -11,8 +11,9 @@ export function createLocalNoteOperations(
   store: SqliteStore,
   actor: Actor,
   authorization: Authorization,
+  repository = new SqliteNoteRepository(store),
 ) {
-  return createNoteOperations(new SqliteNoteRepository(store), {
+  return createNoteOperations(repository, {
     actor: receiptActorKey(actor),
     authorship: authorshipOf(actor),
     authorizeWrite: (command) => {

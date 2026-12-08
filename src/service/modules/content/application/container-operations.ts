@@ -7,6 +7,7 @@ import type {
   ContainerWrite,
 } from '../../../../contracts/index.ts';
 import type { Authorship } from '../../../attribution.ts';
+import type { GroupStep } from '../../../../contracts/grouped.ts';
 
 export interface ContainerTransaction {
   current(id: string): ContainerLifecycleView | undefined;
@@ -27,6 +28,7 @@ export interface ContainerTransaction {
     key: string,
     fingerprint: string,
     authorship: Authorship,
+    group?: GroupStep,
   ): Extract<ContainerWrite, { status: 'saved' }>;
   changeLifecycle(
     container: ContainerView,
@@ -37,6 +39,7 @@ export interface ContainerTransaction {
     key: string,
     fingerprint: string,
     authorship: Authorship,
+    group?: GroupStep,
   ): Extract<ContainerWrite, { status: 'saved' }>;
 }
 export interface ContainerPersistence {
@@ -57,7 +60,52 @@ export function createContainerOperations(
   persistence: ContainerPersistence,
   authority: ContainerAuthority,
 ) {
+  const executeInTransaction = (
+    input: unknown,
+    transaction: ContainerTransaction,
+    group?: GroupStep,
+  ): ContainerWrite => {
+    const admitted = containerCommandSchema.safeParse(input);
+    if (!admitted.success)
+      return { status: 'invalid', reason: 'Invalid container command' };
+    const command = admitted.data;
+    const fingerprint = authority.fingerprint(JSON.stringify(command));
+    if (command.kind === 'create') authority.authorizeCreate(command);
+    else authority.authorizeWrite(command.itemId);
+    const prior = transaction.receipt(authority.actor, command.idempotencyKey);
+    if (prior)
+      return prior.fingerprint === fingerprint
+        ? { ...prior.result, status: 'replayed' }
+        : { status: 'invalid', reason: 'This retry key belongs to a different container command' };
+    if (command.kind === 'create') {
+      const container: ContainerView = {
+        itemId: authority.uuid(), type: command.containerType,
+        title: command.title, description: command.description,
+        revision: 1, createdAt: authority.now(),
+      };
+      return transaction.create(container, authority.actor, authority.uuid(),
+        command.idempotencyKey, fingerprint, authority.authorship, group);
+    }
+    const current = transaction.current(command.itemId);
+    if (!current || current.container.type !== 'project')
+      return { status: 'missing', reason: 'Project unavailable' };
+    if (current.container.revision !== command.expectedRevision)
+      return {
+        status: 'conflict',
+        base: transaction.revision(command.itemId, command.expectedRevision),
+        current, currentRevision: current.container.revision,
+      };
+    const active = command.kind === 'restore';
+    if (current.active === active)
+      return { status: 'invalid', reason: active ? 'Project is already active' : 'Project is already deleted' };
+    return transaction.changeLifecycle(
+      { ...current.container, revision: current.container.revision + 1 },
+      active, authority.actor, authority.uuid(), authority.now(),
+      command.idempotencyKey, fingerprint, authority.authorship, group,
+    );
+  };
   return {
+    executeInTransaction,
     read(id: string): ContainerRead {
       return persistence.read(id);
     },
@@ -65,77 +113,8 @@ export function createContainerOperations(
       return persistence.list();
     },
     execute(input: unknown): ContainerWrite {
-      const admitted = containerCommandSchema.safeParse(input);
-      if (!admitted.success)
-        return { status: 'invalid', reason: 'Invalid container command' };
-      const command = admitted.data;
-      const fingerprint = authority.fingerprint(JSON.stringify(command));
       try {
-        return persistence.write((transaction) => {
-          if (command.kind === 'create') authority.authorizeCreate(command);
-          else authority.authorizeWrite(command.itemId);
-          const prior = transaction.receipt(
-            authority.actor,
-            command.idempotencyKey,
-          );
-          if (prior)
-            return prior.fingerprint === fingerprint
-              ? { ...prior.result, status: 'replayed' }
-              : {
-                  status: 'invalid',
-                  reason:
-                    'This retry key belongs to a different container command',
-                };
-          if (command.kind === 'create') {
-            const container: ContainerView = {
-              itemId: authority.uuid(),
-              type: command.containerType,
-              title: command.title,
-              description: command.description,
-              revision: 1,
-              createdAt: authority.now(),
-            };
-            return transaction.create(
-              container,
-              authority.actor,
-              authority.uuid(),
-              command.idempotencyKey,
-              fingerprint,
-              authority.authorship,
-            );
-          }
-          const current = transaction.current(command.itemId);
-          if (!current || current.container.type !== 'project')
-            return { status: 'missing', reason: 'Project unavailable' };
-          if (current.container.revision !== command.expectedRevision)
-            return {
-              status: 'conflict',
-              base: transaction.revision(
-                command.itemId,
-                command.expectedRevision,
-              ),
-              current,
-              currentRevision: current.container.revision,
-            };
-          const active = command.kind === 'restore';
-          if (current.active === active)
-            return {
-              status: 'invalid',
-              reason: active
-                ? 'Project is already active'
-                : 'Project is already deleted',
-            };
-          return transaction.changeLifecycle(
-            { ...current.container, revision: current.container.revision + 1 },
-            active,
-            authority.actor,
-            authority.uuid(),
-            authority.now(),
-            command.idempotencyKey,
-            fingerprint,
-            authority.authorship,
-          );
-        });
+        return persistence.write((transaction) => executeInTransaction(input, transaction));
       } catch (error) {
         if (
           error instanceof Error &&

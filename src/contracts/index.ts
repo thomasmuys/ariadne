@@ -20,6 +20,7 @@ import type {
   MembershipWrite,
   WorkspaceChange,
 } from './workspace.ts';
+import type { GroupedCommand, GroupedWrite } from './grouped.ts';
 // Public environment-neutral contracts. Export feature contracts when introduced.
 /** Bootstrap metadata only. No content, paths, environment, or general IPC. */
 export interface ShellInfo {
@@ -46,6 +47,7 @@ export interface DesktopBridge {
     memberId: string,
   ): Promise<MembershipView>;
   onWorkspaceChange(listener: (change: WorkspaceChange) => void): () => void;
+  executeGroup(command: GroupedCommand): Promise<GroupedWrite>;
 }
 
 export const shellInfoChannel = 'ariadne:shell-info:v1';
@@ -89,6 +91,19 @@ export {
   noteListResultSchema,
   noteChangesResultSchema,
 } from './note.ts';
+export {
+  groupedCommandSchema,
+  groupedWriteSchema,
+  groupedCommandChannel,
+  groupReferenceSchema,
+} from './grouped.ts';
+export type {
+  GroupedCommand,
+  GroupedWrite,
+  GroupedStepResult,
+  GroupReference,
+  GroupStep,
+} from './grouped.ts';
 export {
   containerCommandSchema,
   containerViewSchema,

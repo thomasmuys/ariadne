@@ -8,7 +8,7 @@ import {
 } from '../modules/content/index.ts';
 
 const applicationId = 0x41524941;
-export const sqliteSchemaVersion = 11;
+export const sqliteSchemaVersion = 12;
 export const oldestSupportedSqliteSchemaVersion = 1;
 
 // Append migrations; never edit a released step. These statements are trusted
@@ -512,6 +512,36 @@ const migrations = [
       `ALTER TABLE resource_import_intents ADD COLUMN actor_identity TEXT`,
       `ALTER TABLE resource_import_intents ADD COLUMN authorship_kind TEXT NOT NULL DEFAULT 'unknown' CHECK (authorship_kind IN ('unknown', 'human', 'agent'))`,
       `ALTER TABLE resource_import_intents ADD COLUMN external_session_id TEXT CHECK (external_session_id IS NULL OR length(external_session_id) > 0)`,
+    ],
+  },
+  {
+    version: 12,
+    name: 'atomic-grouped-change-sets',
+    statements: [
+      `CREATE TABLE grouped_change_sets (
+        id TEXT PRIMARY KEY NOT NULL,
+        actor TEXT NOT NULL CHECK (length(actor) > 0),
+        occurred_at TEXT NOT NULL,
+        step_count INTEGER NOT NULL CHECK (step_count BETWEEN 1 AND 32),
+        authorship_kind TEXT NOT NULL CHECK (authorship_kind IN ('human','agent')),
+        external_session_id TEXT CHECK (external_session_id IS NULL OR length(external_session_id) > 0)
+      ) STRICT`,
+      ...[
+        'note_change_sets',
+        'container_change_sets',
+        'container_lifecycle_change_sets',
+        'membership_change_sets',
+      ].flatMap((table) => [
+        `ALTER TABLE ${table} ADD COLUMN group_id TEXT REFERENCES grouped_change_sets(id)`,
+        `ALTER TABLE ${table} ADD COLUMN group_step INTEGER CHECK (group_step BETWEEN 1 AND 32)`,
+        `CREATE TRIGGER ${table}_group_pair BEFORE INSERT ON ${table}
+          WHEN (NEW.group_id IS NULL) <> (NEW.group_step IS NULL)
+          BEGIN SELECT RAISE(ABORT, 'Incomplete group membership'); END`,
+      ]),
+      `CREATE TRIGGER grouped_change_set_update_rejected BEFORE UPDATE ON grouped_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Grouped change set is immutable'); END`,
+      `CREATE TRIGGER grouped_change_set_delete_rejected BEFORE DELETE ON grouped_change_sets
+        BEGIN SELECT RAISE(ABORT, 'Grouped change set is immutable'); END`,
     ],
   },
 ] as const;

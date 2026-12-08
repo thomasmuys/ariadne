@@ -9,6 +9,9 @@ import {
   appearanceReadChannel,
   appearanceWriteChannel,
   noteCommandChannel,
+  groupedCommandChannel,
+  groupedCommandSchema,
+  groupedWriteSchema,
   noteReadChannel,
   noteListChannel,
   noteNotificationsChannel,
@@ -49,6 +52,13 @@ if (
   location.href.split('#')[0] === 'ariadne://app/index.html'
 ) {
   const bridge: DesktopBridge = Object.freeze({
+    async executeGroup(...args: unknown[]) {
+      const admitted = args.length === 1 ? groupedCommandSchema.safeParse(args[0]) : null;
+      if (!admitted?.success)
+        return { status: 'rejected' as const, stepId: null, reason: 'Invalid grouped change set' };
+      const result: unknown = await ipcRenderer.invoke(groupedCommandChannel, admitted.data);
+      return groupedWriteSchema.parse(result);
+    },
     async getShellInfo(...args: unknown[]) {
       if (args.length !== 0) throw new Error('Invalid shell-info request');
       const result: unknown = await ipcRenderer.invoke(shellInfoChannel);

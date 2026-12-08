@@ -12,12 +12,16 @@ export function createLocalWorkspaceOperations(
   store: SqliteStore,
   actor: Actor,
   authorization: Authorization,
+  repositories = {
+    containers: new SqliteContainerRepository(store),
+    memberships: new SqliteMembershipRepository(store),
+  },
 ) {
   const now = () => new Date().toISOString();
   const fingerprint = (value: string) =>
     createHash('sha256').update(value).digest('hex');
   const containers = createContainerOperations(
-    new SqliteContainerRepository(store),
+    repositories.containers,
     {
       actor: receiptActorKey(actor),
       authorship: authorshipOf(actor),
@@ -44,7 +48,7 @@ export function createLocalWorkspaceOperations(
     },
   );
   const memberships = createMembershipOperations(
-    new SqliteMembershipRepository(store),
+    repositories.memberships,
     {
       actor: receiptActorKey(actor),
       authorship: authorshipOf(actor),

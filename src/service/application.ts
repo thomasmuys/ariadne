@@ -1,4 +1,5 @@
 import type { AppearancePreferences } from '../contracts/index.ts';
+import type { GroupedWrite } from '../contracts/grouped.ts';
 import { AuthorizationDeniedError } from '../contracts/index.ts';
 import type {
   NoteListEntry,
@@ -101,6 +102,7 @@ export interface MembershipOperations {
 }
 
 export interface ApplicationOperations {
+  readonly groups?: { execute(input: unknown): GroupedWrite };
   readonly notes?: NoteOperations;
   readonly resources?: ResourceOperations;
   readonly appearance?: AppearanceOperations;
@@ -122,6 +124,7 @@ export function createApplicationService(
   )
     throw new AuthorizationDeniedError();
   const notes = operations.notes;
+  const groups = operations.groups;
   const resources = operations.resources;
   const appearance = operations.appearance;
   const containers = operations.containers;
@@ -133,6 +136,11 @@ export function createApplicationService(
   const visible = (id: string): boolean =>
     authorization.allows(actor, { operation: 'note:read', itemId: id });
   return {
+    groups: groups && {
+      execute(input: unknown): GroupedWrite {
+        return groups.execute(input);
+      },
+    },
     containers: containers && {
       execute(input: unknown): ContainerWrite {
         if (

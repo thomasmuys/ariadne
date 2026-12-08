@@ -15,8 +15,11 @@ import {
   membershipWriteSchema,
   membershipListSchema,
   uuidV4Schema,
+  groupedCommandSchema,
+  groupedWriteSchema,
 } from '../contracts/index.ts';
 import type {
+  GroupedWrite,
   ContainerRead,
   ContainerView,
   ContainerWrite,
@@ -60,6 +63,7 @@ export type BackgroundJob =
   | { readonly kind: 'native-probe'; readonly options: NativeProbeOptions }
   | { readonly kind: 'storage-status' }
   | { readonly kind: 'note-command'; readonly command: unknown }
+  | { readonly kind: 'grouped-command'; readonly command: unknown }
   | { readonly kind: 'note-read'; readonly itemId: string }
   | { readonly kind: 'note-list' }
   | { readonly kind: 'note-notifications'; readonly after: number }
@@ -83,6 +87,7 @@ export type JobValue =
   | StoreStatus
   | NoteRead
   | NoteWrite
+  | GroupedWrite
   | readonly NoteListEntry[]
   | readonly NoteNotification[]
   | ContainerRead
@@ -158,6 +163,10 @@ export const backgroundJobSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('note-command'),
     command: noteCommandInputSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('grouped-command'),
+    command: groupedCommandSchema,
   }),
   z.strictObject({
     kind: z.literal('note-read'),
@@ -236,6 +245,7 @@ const resultSchemas = {
     foreignKeys: z.literal(true),
   }),
   'note-command': noteWriteResultSchema,
+  'grouped-command': groupedWriteSchema,
   'note-read': noteReadResultSchema,
   'note-list': noteListResultSchema,
   'note-notifications': noteChangesResultSchema,

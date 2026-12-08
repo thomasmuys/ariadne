@@ -15,6 +15,9 @@ import {
   appearanceReadChannel,
   appearanceWriteChannel,
   noteCommandChannel,
+  groupedCommandChannel,
+  groupedCommandSchema,
+  groupedWriteSchema,
   noteReadChannel,
   noteListChannel,
   noteNotificationsChannel,
@@ -180,6 +183,34 @@ export async function createDesktopWindow(
     appearance.write(parsed);
   });
   if (background) {
+    ipcMain.handle(groupedCommandChannel, async (event, ...args: unknown[]) => {
+      validateShellRequest(event, contents, []);
+      const admitted = args.length === 1 ? groupedCommandSchema.safeParse(args[0]) : null;
+      if (!admitted?.success)
+        return { status: 'rejected', stepId: null, reason: 'Invalid grouped change set' };
+      const response = await background.submit({ kind: 'grouped-command', command: admitted.data }).result;
+      if (!response.ok)
+        return { status: 'rejected', stepId: null, reason: response.error.message };
+      const result = groupedWriteSchema.parse(response.value);
+      if (result.status === 'saved') {
+        for (const step of result.steps) {
+          if (step.kind === 'note')
+            contents.send(noteChangedChannel, {
+              sequence: step.result.sequence,
+              itemId: step.result.note.itemId,
+              revision: step.result.note.revision,
+            });
+          else
+            contents.send(workspaceChangedChannel, {
+              sequence: step.result.sequence,
+              containerId: step.kind === 'container'
+                ? step.result.container.itemId
+                : step.result.membership.containerId,
+            });
+        }
+      }
+      return result;
+    });
     ipcMain.handle(noteCommandChannel, async (event, ...args: unknown[]) => {
       validateShellRequest(event, contents, []);
       const admitted =
@@ -374,6 +405,7 @@ export async function createDesktopWindow(
     ipcMain.removeHandler(appearanceWriteChannel);
     ipcMain.removeHandler(shellInfoChannel);
     ipcMain.removeHandler(noteCommandChannel);
+    ipcMain.removeHandler(groupedCommandChannel);
     ipcMain.removeHandler(noteReadChannel);
     ipcMain.removeHandler(noteListChannel);
     ipcMain.removeHandler(noteNotificationsChannel);

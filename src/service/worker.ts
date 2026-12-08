@@ -7,6 +7,7 @@ import { SqliteStore } from './infrastructure/sqlite-store.ts';
 import { createLocalNoteOperations } from './infrastructure/note-composition.ts';
 import { createLocalResourceOperations } from './infrastructure/resource-composition.ts';
 import { createLocalWorkspaceOperations } from './infrastructure/workspace-composition.ts';
+import { createLocalGroupedOperations } from './infrastructure/grouped-composition.ts';
 import {
   ApplicationAuthorizationError,
   createApplicationService,
@@ -41,9 +42,13 @@ const resources =
 const workspace = store
   ? createLocalWorkspaceOperations(store, localOwner, localOwnerAuthorization)
   : undefined;
+const groups = store
+  ? createLocalGroupedOperations(store, localOwner, localOwnerAuthorization)
+  : undefined;
 const application = notes
   ? createApplicationService(localOwner, localOwnerAuthorization, {
       notes,
+      ...(groups ? { groups } : {}),
       ...workspace,
       ...(resources ? { resources } : {}),
     })
@@ -77,6 +82,10 @@ port.on('message', (input: unknown) => {
         ok: true,
         value: application.notes.execute(message.job.command),
       };
+    } else if (message.job.kind === 'grouped-command') {
+      if (!application?.groups)
+        throw new Error('The workspace is not configured');
+      result = { ok: true, value: application.groups.execute(message.job.command) };
     } else if (message.job.kind === 'note-read') {
       if (!application?.notes)
         throw new Error('The note store is not configured');

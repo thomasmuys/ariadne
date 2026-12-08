@@ -16,6 +16,7 @@ import type {
   ContainerTransaction,
 } from '../application/container-operations.ts';
 import type { Authorship } from '../../../attribution.ts';
+import type { GroupStep } from '../../../../contracts/grouped.ts';
 
 function view(value: unknown): ContainerView {
   if (typeof value !== 'object' || value === null)
@@ -154,6 +155,7 @@ class Transaction implements ContainerTransaction {
     key: string,
     fingerprint: string,
     authorship: Authorship,
+    group?: GroupStep,
   ): Extract<ContainerWrite, { status: 'saved' }> {
     const item = encodeContentItem({
       id: parseItemId(container.itemId),
@@ -177,7 +179,7 @@ class Transaction implements ContainerTransaction {
       ],
     );
     this.session.run(
-      'INSERT INTO container_change_sets (id,item_id,actor,occurred_at,authorship_kind,external_session_id) VALUES (?,?,?,?,?,?)',
+      'INSERT INTO container_change_sets (id,item_id,actor,occurred_at,authorship_kind,external_session_id,group_id,group_step) VALUES (?,?,?,?,?,?,?,?)',
       [
         changeSetId,
         item.id,
@@ -185,6 +187,8 @@ class Transaction implements ContainerTransaction {
         container.createdAt,
         authorship.kind,
         authorship.externalSessionId,
+        group?.id ?? null,
+        group?.step ?? null,
       ],
     );
     this.session.run(
@@ -204,7 +208,7 @@ class Transaction implements ContainerTransaction {
       [item.id],
     );
     this.session.run(
-      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active,authorship_kind,external_session_id) VALUES (?,?,?,?,0,1,1,?,?)',
+      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active,authorship_kind,external_session_id,group_id,group_step) VALUES (?,?,?,?,0,1,1,?,?,?,?)',
       [
         `initial:${changeSetId}`,
         item.id,
@@ -212,6 +216,8 @@ class Transaction implements ContainerTransaction {
         container.createdAt,
         authorship.kind,
         authorship.externalSessionId,
+        group?.id ?? null,
+        group?.step ?? null,
       ],
     );
     this.session.run(
@@ -242,6 +248,7 @@ class Transaction implements ContainerTransaction {
     key: string,
     fingerprint: string,
     authorship: Authorship,
+    group?: GroupStep,
   ): Extract<ContainerWrite, { status: 'saved' }> {
     const changed = this.session.run(
       'UPDATE container_lifecycle_heads SET current_revision=?,active=? WHERE item_id=? AND current_revision=?',
@@ -255,7 +262,7 @@ class Transaction implements ContainerTransaction {
     if (changed.changes !== 1)
       throw new Error('Container revision changed during save');
     this.session.run(
-      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active,authorship_kind,external_session_id) VALUES (?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO container_lifecycle_change_sets (id,item_id,actor,occurred_at,base_revision,accepted_revision,active,authorship_kind,external_session_id,group_id,group_step) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
       [
         changeSetId,
         container.itemId,
@@ -266,6 +273,8 @@ class Transaction implements ContainerTransaction {
         Number(active),
         authorship.kind,
         authorship.externalSessionId,
+        group?.id ?? null,
+        group?.step ?? null,
       ],
     );
     this.session.run(
@@ -292,6 +301,9 @@ export class SqliteContainerRepository implements ContainerPersistence {
   private readonly store: SqliteStore;
   constructor(store: SqliteStore) {
     this.store = store;
+  }
+  bind(session: SqliteWriteSession): ContainerTransaction {
+    return new Transaction(session);
   }
   read(id: string): ContainerRead {
     return this.store.read((session) => read(session, id));

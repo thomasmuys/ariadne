@@ -15,6 +15,7 @@ import type {
 import { SqliteRelationshipWriter } from './sqlite-relationship-writer.ts';
 import { parseItemId } from '../../content/index.ts';
 import type { Authorship } from '../../../attribution.ts';
+import type { GroupStep } from '../../../../contracts/grouped.ts';
 
 function rowObject(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null)
@@ -121,6 +122,7 @@ class Transaction implements MembershipTransaction {
     key: string,
     fingerprint: string,
     authorship: Authorship,
+    group?: GroupStep,
   ): Extract<MembershipWrite, { status: 'saved' }> {
     const { containerId, memberId, revision, attached } = membership;
     const writer = new SqliteRelationshipWriter(this.session);
@@ -144,7 +146,7 @@ class Transaction implements MembershipTransaction {
         throw new Error('Membership revision changed during save');
     }
     this.session.run(
-      'INSERT INTO membership_change_sets (id,container_id,member_id,actor,occurred_at,base_revision,accepted_revision,attached,authorship_kind,external_session_id) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO membership_change_sets (id,container_id,member_id,actor,occurred_at,base_revision,accepted_revision,attached,authorship_kind,external_session_id,group_id,group_step) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
       [
         changeSetId,
         containerId,
@@ -156,6 +158,8 @@ class Transaction implements MembershipTransaction {
         Number(attached),
         authorship.kind,
         authorship.externalSessionId,
+        group?.id ?? null,
+        group?.step ?? null,
       ],
     );
     const notification = this.session.run(
@@ -178,6 +182,9 @@ export class SqliteMembershipRepository implements MembershipPersistence {
   private readonly store: SqliteStore;
   constructor(store: SqliteStore) {
     this.store = store;
+  }
+  bind(session: SqliteWriteSession): MembershipTransaction {
+    return new Transaction(session);
   }
   read(containerId: string, memberId: string): MembershipView {
     return this.store.read((session) =>
