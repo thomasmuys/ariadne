@@ -42,23 +42,23 @@ importers:
         specifier: workspace:*
         version: link:../../packages/contracts
       better-sqlite3:
-        specifier: ^13.2.0
+        specifier: 13.2.0
         version: 13.2.0
       drizzle-orm:
-        specifier: ^0.45.4
+        specifier: 0.45.4
         version: 0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)
       ws:
-        specifier: ^8.23.1
+        specifier: 8.23.1
         version: 8.23.1
     devDependencies:
       '@types/better-sqlite3':
-        specifier: ^9.6.0
+        specifier: 9.6.0
         version: 9.6.0
       '@types/ws':
-        specifier: ^8.18.2
+        specifier: 8.18.2
         version: 8.18.2
       drizzle-kit:
-        specifier: ^0.31.11
+        specifier: 0.31.11
         version: 0.31.11
 
   packages/contracts:
