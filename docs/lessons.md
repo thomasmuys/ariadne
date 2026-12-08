@@ -16,9 +16,9 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Register IPC and signal handlers before any `await` in a process entry point; a parent can leave or ask to stop during startup. (PR #300 review)
 - Tests that close a connection mid-write can see 1006 instead of the expected close code on Windows; assert on what matters (the host survives). (PR #300 review)
 - After hand-editing dependency versions in a `package.json`, run `pnpm install` and commit the lockfile, and check with `pnpm install --frozen-lockfile` as CI does. (PR #300 CI)
+- Delete secrets passed through the environment right after reading them, or every child process inherits them. (PR #302 review)
+- A process that removes a shared file on shutdown must check the file is still its own; a successor may already have replaced it. (PR #302 review)
 
 ## Factory process
 
 - Worktree-isolated subagents are not permitted in this environment, so factory tasks run one after another in the main checkout. Order dependent tasks so the shared piece lands first. (2026-12-08)
-- Delete secrets passed through the environment right after reading them, or every child process inherits them. (PR #302 review)
-- A process that removes a shared file on shutdown must check the file is still its own; a successor may already have replaced it. (PR #302 review)
