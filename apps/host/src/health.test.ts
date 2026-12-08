@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { health } from './index.ts';
+import { health } from './health.ts';
 
 describe('host health', () => {
   it('reports ok with the protocol version', () => {

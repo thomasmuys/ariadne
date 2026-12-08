@@ -1,0 +1,127 @@
+import {
+  HealthResponse,
+  PROTOCOL_VERSION,
+  RpcResponse,
+} from '@ariadne/contracts';
+import Database from 'better-sqlite3';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { startHost, type RunningHost } from './server.ts';
+
+let dir: string;
+let host: RunningHost | undefined;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ariadne-host-'));
+});
+
+afterEach(async () => {
+  await host?.close();
+  host = undefined;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function connect(url: string, origin?: string): Promise<WebSocket> {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(url, origin ? { origin } : {});
+    socket.once('open', () => resolve(socket));
+    socket.once('error', reject);
+  });
+}
+
+function call(socket: WebSocket, message: unknown): Promise<RpcResponse> {
+  return new Promise((resolve) => {
+    socket.once('message', (data) =>
+      resolve(RpcResponse.parse(JSON.parse(data.toString()))),
+    );
+    socket.send(
+      typeof message === 'string' ? message : JSON.stringify(message),
+    );
+  });
+}
+
+describe('host', () => {
+  it('answers health over WebSocket on a fresh database', async () => {
+    host = await startHost({
+      databasePath: join(dir, 'workspace.sqlite'),
+      port: 0,
+    });
+    const socket = await connect(host.url);
+
+    const response = await call(socket, { id: '1', method: 'health' });
+
+    expect(response.id).toBe('1');
+    expect('result' in response).toBe(true);
+    const result = HealthResponse.parse(
+      'result' in response ? response.result : null,
+    );
+    expect(result.protocolVersion).toBe(PROTOCOL_VERSION);
+    socket.close();
+  });
+
+  it('runs migrations and closes the database on shutdown', async () => {
+    const path = join(dir, 'workspace.sqlite');
+    host = await startHost({ databasePath: path, port: 0 });
+    await host.close();
+    host = undefined;
+
+    const sqlite = new Database(path);
+    const tables = sqlite
+      .prepare("select name from sqlite_master where type = 'table'")
+      .all() as { name: string }[];
+    sqlite.close();
+    expect(tables.map((t) => t.name)).toContain('workspace_meta');
+
+    // Starting again on the same file applies no migration twice.
+    host = await startHost({ databasePath: path, port: 0 });
+  });
+
+  it('returns errors for bad messages and keeps the connection open', async () => {
+    host = await startHost({ databasePath: ':memory:', port: 0 });
+    const socket = await connect(host.url);
+
+    expect(await call(socket, 'not json')).toMatchObject({
+      error: { code: 'parse_error' },
+    });
+    expect(await call(socket, { id: '2', method: 'nope' })).toMatchObject({
+      id: '2',
+      error: { code: 'method_not_found' },
+    });
+    expect(
+      await call(socket, { id: '3', method: 'health', params: { extra: 1 } }),
+    ).toMatchObject({ id: '3', error: { code: 'invalid_params' } });
+    expect(await call(socket, { id: '4', method: 'health' })).toHaveProperty(
+      'result',
+    );
+    socket.close();
+  });
+
+  it('refuses connections from web page origins', async () => {
+    host = await startHost({ databasePath: ':memory:', port: 0 });
+    await expect(connect(host.url, 'https://evil.example')).rejects.toThrow();
+  });
+
+  it('allows origins it was told to trust', async () => {
+    host = await startHost({
+      databasePath: ':memory:',
+      port: 0,
+      allowedOrigins: ['app://ariadne'],
+    });
+    const socket = await connect(host.url, 'app://ariadne');
+    socket.close();
+  });
+
+  it('closes open connections on shutdown', async () => {
+    host = await startHost({ databasePath: ':memory:', port: 0 });
+    const socket = await connect(host.url);
+    const closed = new Promise<number>((resolve) =>
+      socket.once('close', (code) => resolve(code)),
+    );
+    await host.close();
+    host = undefined;
+    expect(await closed).toBe(1001);
+  });
+});
