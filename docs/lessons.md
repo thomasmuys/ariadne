@@ -6,3 +6,10 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 
 - The repo needs Node 24 (`engines` and `.node-version`); pnpm refuses to install on older Node. If the machine has an older default, use a local Node 24 binary on `PATH` rather than bypassing `engines`.
 - `better-sqlite3` ships prebuilt binaries for Linux, macOS and Windows, so no native build step is needed for Node. Electron will need its own rebuild.
+
+## Host and sockets
+
+- Every `ws` socket needs an `'error'` listener. Without one, a single oversized or malformed frame from any client crashes the whole host. (PR #300 review)
+- Bind the host's port before opening the database, so the port works as a single-instance lock and a second host never migrates a live database. (PR #300 review)
+- Windows has no SIGTERM for child processes: a host started by the desktop app must also stop on IPC `disconnect` or a `shutdown` message. (PR #300 review)
+- Put a `type` discriminator on wire messages from the start; adding one after clients ship is painful. (PR #300 review)

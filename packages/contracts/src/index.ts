@@ -26,16 +26,6 @@ export const RpcRequest = z.object({
 });
 export type RpcRequest = z.infer<typeof RpcRequest>;
 
-/** The host's answer to one request: a result or an error, never both. */
-export const RpcResponse = z.union([
-  z.object({ id: z.string().min(1), result: z.unknown() }),
-  z.object({
-    id: z.string().min(1),
-    error: z.object({ code: z.string().min(1), message: z.string() }),
-  }),
-]);
-export type RpcResponse = z.infer<typeof RpcResponse>;
-
 /** Error codes the host puts in `RpcResponse.error.code`. */
 export const RpcErrorCode = z.enum([
   'parse_error',
@@ -47,16 +37,40 @@ export const RpcErrorCode = z.enum([
 export type RpcErrorCode = z.infer<typeof RpcErrorCode>;
 
 /**
+ * The host's answer to one request: a result or an error, never both.
+ * `type` leaves room for host-pushed messages (events) on the same connection.
+ * `id` is null only when the request was too broken to read its id.
+ */
+export const RpcResponse = z.union([
+  z.object({
+    type: z.literal('response'),
+    id: z.string().min(1),
+    result: z.unknown(),
+  }),
+  z.object({
+    type: z.literal('response'),
+    id: z.string().min(1).nullable(),
+    error: z.object({ code: RpcErrorCode, message: z.string() }),
+  }),
+]);
+export type RpcResponse = z.infer<typeof RpcResponse>;
+
+/** Params for methods that take none. Generic clients often send `{}` or `null`. */
+const NoParams = z
+  .union([z.undefined(), z.null(), z.object({}).strict()])
+  .transform(() => undefined);
+
+/**
  * Every method the host serves, with the schema of its params and its result.
  * Both sides validate against these at the boundary.
  */
 export const RpcMethods = {
-  health: { params: z.undefined(), result: HealthResponse },
+  health: { params: NoParams, result: HealthResponse },
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
-export type RpcParams<M extends RpcMethodName> = z.infer<
+export type RpcParams<M extends RpcMethodName> = z.output<
   (typeof RpcMethods)[M]['params']
 >;
-export type RpcResult<M extends RpcMethodName> = z.infer<
+export type RpcResult<M extends RpcMethodName> = z.output<
   (typeof RpcMethods)[M]['result']
 >;

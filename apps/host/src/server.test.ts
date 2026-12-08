@@ -4,7 +4,7 @@ import {
   RpcResponse,
 } from '@ariadne/contracts';
 import Database from 'better-sqlite3';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ beforeEach(() => {
 afterEach(async () => {
   await host?.close();
   host = undefined;
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 function connect(url: string, origin?: string): Promise<WebSocket> {
@@ -84,6 +84,7 @@ describe('host', () => {
     const socket = await connect(host.url);
 
     expect(await call(socket, 'not json')).toMatchObject({
+      id: null,
       error: { code: 'parse_error' },
     });
     expect(await call(socket, { id: '2', method: 'nope' })).toMatchObject({
@@ -123,5 +124,30 @@ describe('host', () => {
     await host.close();
     host = undefined;
     expect(await closed).toBe(1001);
+  });
+
+  it('survives a client that sends an oversized message', async () => {
+    host = await startHost({ databasePath: ':memory:', port: 0 });
+    const big = await connect(host.url);
+    const closed = new Promise<number>((resolve) =>
+      big.once('close', (code) => resolve(code)),
+    );
+    big.send('x'.repeat(2 * 1024 * 1024));
+    expect(await closed).toBe(1009);
+
+    const socket = await connect(host.url);
+    expect(await call(socket, { id: '1', method: 'health' })).toHaveProperty(
+      'result',
+    );
+    socket.close();
+  });
+
+  it('refuses to start when the port is taken, before opening the database', async () => {
+    host = await startHost({ databasePath: ':memory:', port: 0 });
+    const path = join(dir, 'second.sqlite');
+    await expect(
+      startHost({ databasePath: path, port: host.port }),
+    ).rejects.toThrow();
+    expect(existsSync(path)).toBe(false);
   });
 });

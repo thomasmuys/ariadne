@@ -15,8 +15,12 @@ export type RpcHandlers = {
   ) => RpcResult<M> | Promise<RpcResult<M>>;
 };
 
-function failure(id: string, code: RpcErrorCode, message: string): RpcResponse {
-  return { id, error: { code, message } };
+function failure(
+  id: string | null,
+  code: RpcErrorCode,
+  message: string,
+): RpcResponse {
+  return { type: 'response', id, error: { code, message } };
 }
 
 function isMethod(name: string): name is RpcMethodName {
@@ -35,7 +39,7 @@ export async function handleRpcMessage(
   try {
     json = JSON.parse(raw);
   } catch {
-    return failure('unknown', 'parse_error', 'Message is not valid JSON');
+    return failure(null, 'parse_error', 'Message is not valid JSON');
   }
 
   const request = RpcRequest.safeParse(json);
@@ -47,7 +51,7 @@ export async function handleRpcMessage(
       typeof json.id === 'string' &&
       json.id.length > 0
         ? json.id
-        : 'unknown';
+        : null;
     return failure(id, 'invalid_request', 'Message is not a valid RPC request');
   }
 
@@ -64,7 +68,7 @@ export async function handleRpcMessage(
 
   try {
     const result = await handlers[method](parsedParams.data);
-    return { id, result: spec.result.parse(result) };
+    return { type: 'response', id, result: spec.result.parse(result) };
   } catch (error) {
     console.error(`[host] ${method} failed`, error);
     return failure(id, 'internal_error', `${method} failed`);

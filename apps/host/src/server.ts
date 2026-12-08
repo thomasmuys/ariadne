@@ -1,12 +1,15 @@
 import { DEFAULT_HOST_PORT } from '@ariadne/contracts';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { openDatabase } from './db/index.ts';
+import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 
 /** Largest message a client may send, in bytes. */
 const MAX_MESSAGE_BYTES = 1024 * 1024;
+
+/** How long shutdown waits for clients and in-flight calls before forcing. */
+const SHUTDOWN_GRACE_MS = 1000;
 
 export interface HostOptions {
   /** Path of the workspace SQLite file, or `:memory:`. */
@@ -19,6 +22,8 @@ export interface HostOptions {
    * Clients that send no `Origin` (Node, Electron main) are always allowed.
    */
   allowedOrigins?: readonly string[];
+  /** Folder with the SQL migrations. Defaults to the one next to the source. */
+  migrationsFolder?: string;
 }
 
 export interface RunningHost {
@@ -29,35 +34,53 @@ export interface RunningHost {
   close(): Promise<void>;
 }
 
-/** Opens the database, runs migrations and starts the RPC server on localhost. */
+/**
+ * Starts the RPC server on localhost, then opens the database and runs migrations.
+ * Binding first makes the port a single-instance lock: a second host on the
+ * same port fails before it touches the database.
+ */
 export async function startHost(options: HostOptions): Promise<RunningHost> {
   const startedAt = new Date();
-  const database = openDatabase(options.databasePath);
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
+  const wss = await listen(options.port ?? DEFAULT_HOST_PORT, allowedOrigins);
+
+  let database: OpenedDatabase;
+  try {
+    database = openDatabase(
+      options.databasePath,
+      options.migrationsFolder === undefined
+        ? {}
+        : { migrationsFolder: options.migrationsFolder },
+    );
+  } catch (error) {
+    await new Promise<void>((resolve) => wss.close(() => resolve()));
+    throw error;
+  }
 
   const handlers: RpcHandlers = {
     health: () => health(startedAt),
   };
+  const pending = new Set<Promise<void>>();
 
-  let wss: WebSocketServer;
-  try {
-    wss = await listen(options.port ?? DEFAULT_HOST_PORT, allowedOrigins);
-  } catch (error) {
-    database.close();
-    throw error;
-  }
-
+  wss.on('error', (error) => console.error('[host] server error', error));
   wss.on('connection', (socket: WebSocket) => {
+    socket.on('error', (error) =>
+      console.warn('[host] connection error', error.message),
+    );
     socket.on('message', (data, isBinary) => {
       if (isBinary) {
         socket.close(1003, 'Binary messages are not supported');
         return;
       }
-      void handleRpcMessage(data.toString(), handlers).then((response) => {
-        if (socket.readyState === socket.OPEN) {
-          socket.send(JSON.stringify(response));
-        }
-      });
+      const call = handleRpcMessage(data.toString(), handlers).then(
+        (response) => {
+          if (socket.readyState === socket.OPEN) {
+            socket.send(JSON.stringify(response));
+          }
+        },
+      );
+      pending.add(call);
+      void call.finally(() => pending.delete(call));
     });
   });
 
@@ -68,18 +91,21 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     url: `ws://127.0.0.1:${port}`,
     port,
     close() {
-      closing ??= new Promise<void>((resolve) => {
-        for (const client of wss.clients)
+      closing ??= (async () => {
+        for (const client of wss.clients) {
           client.close(1001, 'Host shutting down');
+        }
         const timer = setTimeout(() => {
           for (const client of wss.clients) client.terminate();
-        }, 1000);
-        wss.close(() => {
-          clearTimeout(timer);
-          database.close();
-          resolve();
-        });
-      });
+        }, SHUTDOWN_GRACE_MS);
+        await new Promise<void>((resolve) => wss.close(() => resolve()));
+        clearTimeout(timer);
+        await Promise.race([
+          Promise.allSettled(pending),
+          new Promise((resolve) => setTimeout(resolve, SHUTDOWN_GRACE_MS)),
+        ]);
+        database.close();
+      })();
       return closing;
     },
   };
