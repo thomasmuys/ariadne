@@ -29,3 +29,4 @@ Node 24 and pnpm 10.
 - Tests sit next to the code as `*.test.ts`.
 - Small pull requests, one task each. Branch names describe the work, for example `host/rpc-skeleton`.
 - Record a choice that is hard to reverse as a short dated entry in `DECISIONS.md`.
+- Read [docs/lessons.md](docs/lessons.md) before starting a task, and add to it when a review, CI failure or revert teaches something. Move a lesson here once it keeps coming up.

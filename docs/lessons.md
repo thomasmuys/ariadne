@@ -1,0 +1,18 @@
+# Lessons
+
+What we learned from reviews, CI failures and reverts. Read this before starting work; promote anything that keeps coming up to `AGENTS.md`.
+
+## Environment
+
+- The repo needs Node 24 (`engines` and `.node-version`); pnpm refuses to install on older Node. If the machine has an older default, use a local Node 24 binary on `PATH` rather than bypassing `engines`.
+- `better-sqlite3` ships prebuilt binaries for Linux, macOS and Windows, so no native build step is needed for Node. Electron will need its own rebuild.
+
+## Host and sockets
+
+- Every `ws` socket needs an `'error'` listener. Without one, a single oversized or malformed frame from any client crashes the whole host. (PR #300 review)
+- Bind the host's port before opening the database, so the port works as a single-instance lock and a second host never migrates a live database. (PR #300 review)
+- Windows has no SIGTERM for child processes: a host started by the desktop app must also stop on IPC `disconnect` or a `shutdown` message. (PR #300 review)
+- Put a `type` discriminator on wire messages from the start; adding one after clients ship is painful. (PR #300 review)
+- Register IPC and signal handlers before any `await` in a process entry point; a parent can leave or ask to stop during startup. (PR #300 review)
+- Tests that close a connection mid-write can see 1006 instead of the expected close code on Windows; assert on what matters (the host survives). (PR #300 review)
+- After hand-editing dependency versions in a `package.json`, run `pnpm install` and commit the lockfile, and check with `pnpm install --frozen-lockfile` as CI does. (PR #300 CI)
