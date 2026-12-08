@@ -25,16 +25,25 @@ export interface HostLauncherOptions {
   readyTimeoutMs?: number;
 }
 
+/** After this many starts in a row that never reached ready, stop forking for a while. */
+const MAX_FAILED_STARTS = 3;
+const FAILED_START_COOLDOWN_MS = 30_000;
+
 /**
  * Finds a running host through `host.json`, or starts one as a child process.
- * If the child exits unexpectedly it is started again with the same token, so
- * a connected client only sees a short reconnect.
+ * If our child exits, the client's next reconnect calls `endpoint()` again,
+ * which starts a new child with the same token, so the client only sees a
+ * short reconnect.
  */
 export class HostLauncher {
   #options: HostLauncherOptions;
   #child: ChildProcess | undefined;
   #token: HostToken = randomBytes(32).toString('base64url');
   #starting: Promise<HostEndpoint> | undefined;
+  #childEndpoint: HostEndpoint | undefined;
+  #failedStarts = 0;
+  #lastStartError: Error | undefined;
+  #lastFailureAt = 0;
   #stopped = false;
 
   constructor(options: HostLauncherOptions) {
@@ -43,7 +52,12 @@ export class HostLauncher {
 
   /** True while the host we started is running. */
   get ownsHost(): boolean {
-    return this.#child !== undefined && this.#child.exitCode === null;
+    const child = this.#child;
+    return (
+      child !== undefined &&
+      child.exitCode === null &&
+      child.signalCode === null
+    );
   }
 
   /**
@@ -52,13 +66,43 @@ export class HostLauncher {
    */
   endpoint = async (): Promise<HostEndpoint> => {
     if (this.#stopped) throw new Error('Launcher stopped');
+    // Our own child is still running: never start a second one.
+    if (this.ownsHost && this.#childEndpoint) return this.#childEndpoint;
+    if (this.#starting) return this.#starting;
+
     const existing = readConnectionInfo(this.#options.dataDir);
     if (existing && (await canConnect(existing))) {
       return { url: existing.url, token: existing.token };
     }
-    this.#starting ??= this.#start().finally(() => {
-      this.#starting = undefined;
-    });
+    if (this.#stopped) throw new Error('Launcher stopped');
+    if (this.ownsHost && this.#childEndpoint) return this.#childEndpoint;
+
+    if (
+      this.#failedStarts >= MAX_FAILED_STARTS &&
+      Date.now() - this.#lastFailureAt < FAILED_START_COOLDOWN_MS
+    ) {
+      throw new Error(
+        `The host failed to start ${this.#failedStarts} times: ${this.#lastStartError?.message ?? 'unknown error'}`,
+      );
+    }
+
+    this.#starting ??= this.#start()
+      .then(
+        (endpoint) => {
+          this.#failedStarts = 0;
+          return endpoint;
+        },
+        (error: unknown) => {
+          this.#failedStarts += 1;
+          this.#lastFailureAt = Date.now();
+          this.#lastStartError =
+            error instanceof Error ? error : new Error(String(error));
+          throw this.#lastStartError;
+        },
+      )
+      .finally(() => {
+        this.#starting = undefined;
+      });
     return this.#starting;
   };
 
@@ -67,7 +111,8 @@ export class HostLauncher {
     this.#stopped = true;
     const child = this.#child;
     this.#child = undefined;
-    if (!child || child.exitCode !== null) return;
+    this.#childEndpoint = undefined;
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
     const exited = new Promise<void>((resolve) =>
       child.once('exit', () => resolve()),
     );
@@ -78,6 +123,7 @@ export class HostLauncher {
   }
 
   #start(): Promise<HostEndpoint> {
+    if (this.#stopped) return Promise.reject(new Error('Launcher stopped'));
     const {
       dataDir,
       hostEntry,
@@ -107,8 +153,11 @@ export class HostLauncher {
       child.once('message', (message) => {
         clearTimeout(timer);
         const url = (message as { type?: string; url?: unknown }).url;
-        if (typeof url === 'string') resolve({ url, token: this.#token });
-        else reject(new Error('The host sent an unexpected first message'));
+        if (typeof url === 'string') {
+          const endpoint = { url, token: this.#token };
+          if (this.#child === child) this.#childEndpoint = endpoint;
+          resolve(endpoint);
+        } else reject(new Error('The host sent an unexpected first message'));
       });
       child.once('error', (error) => {
         clearTimeout(timer);
@@ -116,7 +165,10 @@ export class HostLauncher {
       });
       child.once('exit', (code) => {
         clearTimeout(timer);
-        if (this.#child === child) this.#child = undefined;
+        if (this.#child === child) {
+          this.#child = undefined;
+          this.#childEndpoint = undefined;
+        }
         reject(new Error(`The host exited with code ${code}`));
       });
     });

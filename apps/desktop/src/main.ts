@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, session } from 'electron';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { HostClient } from './host-client.ts';
 import { HostLauncher } from './host-launcher.ts';
 import { GET_HOST_STATE_CHANNEL, HOST_STATE_CHANNEL } from './ipc.ts';
@@ -39,10 +40,33 @@ function createWindow(): void {
   void window.loadFile(join(import.meta.dirname, 'index.html'));
 }
 
-ipcMain.handle(GET_HOST_STATE_CHANNEL, () => client.state);
+/** Only our own bundled page may ask the main process for anything. */
+function isOwnPage(frameUrl: string | undefined): boolean {
+  return (
+    frameUrl !== undefined &&
+    frameUrl === pathToFileURL(join(import.meta.dirname, 'index.html')).href
+  );
+}
+
+ipcMain.handle(GET_HOST_STATE_CHANNEL, (event) => {
+  if (!isOwnPage(event.senderFrame?.url)) throw new Error('Not allowed');
+  return client.state;
+});
 client.onState((state) => {
   for (const window of BrowserWindow.getAllWindows()) {
     window.webContents.send(HOST_STATE_CHANNEL, state);
+  }
+});
+
+// One app instance per user: a second launch focuses the first window.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0);
+}
+app.on('second-instance', () => {
+  const [window] = BrowserWindow.getAllWindows();
+  if (window) {
+    if (window.isMinimized()) window.restore();
+    window.focus();
   }
 });
 

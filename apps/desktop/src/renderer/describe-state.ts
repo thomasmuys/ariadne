@@ -15,7 +15,9 @@ export function describeHostState(state: HostConnectionState): {
       };
     case 'reconnecting':
       return {
-        label: `Host unavailable, retrying in ${Math.ceil(state.retryInMs / 1000)} s (attempt ${state.attempt})`,
+        label:
+          `Host unavailable, retrying in ${Math.ceil(state.retryInMs / 1000)} s (attempt ${state.attempt})` +
+          (state.reason ? `: ${state.reason}` : ''),
         tone: 'pending',
       };
     case 'stopped':

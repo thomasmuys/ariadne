@@ -3,6 +3,7 @@ import { startHost, type RunningHost } from '@ariadne/host';
 import { createHostToken, writeConnectionFile } from '@ariadne/host/token';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -79,5 +80,38 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
     const l = makeLauncher();
     const [a, b] = await Promise.all([l.endpoint(), l.endpoint()]);
     expect(a).toEqual(b);
+  });
+
+  it('stops forking after repeated failed starts and says why', async () => {
+    // Something that is not a host holds the port, so every start fails.
+    const blocker = createServer();
+    await new Promise<void>((resolve) =>
+      blocker.listen(0, '127.0.0.1', resolve),
+    );
+    const port = (blocker.address() as AddressInfo).port;
+    try {
+      launcher = new HostLauncher({
+        dataDir: dir,
+        hostEntry,
+        nodePath: process.execPath,
+        port,
+      });
+      for (let i = 0; i < 3; i++) {
+        await expect(launcher.endpoint()).rejects.toThrow(/exited/);
+      }
+      await expect(launcher.endpoint()).rejects.toThrow(
+        /failed to start 3 times/,
+      );
+      expect(launcher.ownsHost).toBe(false);
+    } finally {
+      await new Promise((resolve) => blocker.close(resolve));
+    }
+  });
+
+  it('returns its running child without checking or forking again', async () => {
+    const l = makeLauncher();
+    const first = await l.endpoint();
+    rmSync(join(dir, HOST_CONNECTION_FILE));
+    expect(await l.endpoint()).toEqual(first);
   });
 });

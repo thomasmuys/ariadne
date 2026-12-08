@@ -60,22 +60,40 @@ describe('HostClient', { timeout: 20_000 }, () => {
     expect(states).toContain('reconnecting');
   });
 
-  it('keeps retrying with a capped delay while the host is away', async () => {
+  it('keeps retrying with a capped delay and reports why', async () => {
     client = new HostClient({
-      endpoint: async () => ({
-        url: 'ws://127.0.0.1:9',
-        token: createHostToken(),
-      }),
-      initialRetryMs: 10,
-      maxRetryMs: 40,
+      endpoint: () => Promise.reject(new Error('host is down')),
+      initialRetryMs: 5,
+      maxRetryMs: 20,
     });
     const delays: number[] = [];
-    client.onState((state) => {
-      if (state.status === 'reconnecting') delays.push(state.retryInMs);
+    const reasons = new Set<string | undefined>();
+    const fourRetries = new Promise<void>((resolve) => {
+      client?.onState((state) => {
+        if (state.status !== 'reconnecting') return;
+        delays.push(state.retryInMs);
+        reasons.add(state.reason);
+        if (delays.length === 4) resolve();
+      });
     });
     client.start();
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(delays.slice(0, 4)).toEqual([10, 20, 40, 40]);
+    await fourRetries;
+    expect(delays).toEqual([5, 10, 20, 20]);
+    expect([...reasons]).toEqual(['host is down']);
+  });
+
+  it('keeps retrying when the endpoint is not a valid address', async () => {
+    client = new HostClient({
+      endpoint: async () => ({ url: 'not a url', token: createHostToken() }),
+      initialRetryMs: 5,
+      maxRetryMs: 10,
+    });
+    client.start();
+    const state = await waitFor(client, 'reconnecting');
+    expect(state).toMatchObject({ attempt: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(client.state).toMatchObject({ status: 'reconnecting' });
+    expect((client.state as { attempt: number }).attempt).toBeGreaterThan(1);
   });
 
   it('does not connect with the wrong token', async () => {

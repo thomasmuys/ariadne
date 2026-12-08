@@ -19,7 +19,13 @@ export interface HostEndpoint {
 export type HostConnectionState =
   | { status: 'connecting' }
   | { status: 'connected'; health: HealthResponse }
-  | { status: 'reconnecting'; attempt: number; retryInMs: number }
+  | {
+      status: 'reconnecting';
+      attempt: number;
+      retryInMs: number;
+      /** Why the last attempt failed, when known. */
+      reason?: string;
+    }
   | { status: 'stopped' };
 
 export interface HostClientOptions {
@@ -33,6 +39,8 @@ export interface HostClientOptions {
   maxRetryMs?: number;
   /** How long a call waits for its answer. */
   callTimeoutMs?: number;
+  /** How often to ping the host; a missed pong drops the connection. */
+  heartbeatMs?: number;
 }
 
 interface PendingCall {
@@ -56,6 +64,7 @@ export class HostClient {
   #nextId = 1;
   #attempt = 0;
   #retryTimer: NodeJS.Timeout | undefined;
+  #heartbeat: NodeJS.Timeout | undefined;
   #stopped = false;
 
   constructor(options: HostClientOptions) {
@@ -63,6 +72,7 @@ export class HostClient {
       initialRetryMs: 250,
       maxRetryMs: 5000,
       callTimeoutMs: 10_000,
+      heartbeatMs: 20_000,
       ...options,
     };
   }
@@ -86,6 +96,7 @@ export class HostClient {
   stop(): void {
     this.#stopped = true;
     clearTimeout(this.#retryTimer);
+    clearInterval(this.#heartbeat);
     this.#socket?.close(1000, 'Client stopped');
     this.#socket = undefined;
     this.#failPending(new Error('Client stopped'));
@@ -119,36 +130,60 @@ export class HostClient {
     let endpoint: HostEndpoint;
     try {
       endpoint = await this.#options.endpoint();
-    } catch {
-      this.#scheduleRetry();
+    } catch (error) {
+      this.#scheduleRetry(errorMessage(error));
       return;
     }
     if (this.#stopped) return;
 
-    const socket = new WebSocket(
-      endpoint.url,
-      hostSubprotocols(endpoint.token),
-    );
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(endpoint.url, hostSubprotocols(endpoint.token));
+    } catch (error) {
+      this.#scheduleRetry(errorMessage(error));
+      return;
+    }
     this.#socket = socket;
+    let lastError: string | undefined;
+    let alive = true;
 
     socket.on('message', (data) => this.#onMessage(data.toString()));
-    socket.on('error', () => {
+    socket.on('pong', () => {
+      alive = true;
+    });
+    socket.on('error', (error) => {
       // 'close' follows and schedules the retry.
+      lastError = error.message;
     });
     socket.on('close', () => {
       if (this.#socket !== socket) return;
+      clearInterval(this.#heartbeat);
       this.#socket = undefined;
       this.#failPending(new Error('Connection to the host closed'));
-      this.#scheduleRetry();
+      this.#scheduleRetry(lastError);
     });
     socket.on('open', () => {
+      clearInterval(this.#heartbeat);
+      // A half-open socket (after sleep or a network change) never closes on
+      // its own: drop it when a ping goes unanswered.
+      this.#heartbeat = setInterval(() => {
+        if (!alive) {
+          socket.terminate();
+          return;
+        }
+        alive = false;
+        socket.ping();
+      }, this.#options.heartbeatMs);
       void this.call('health').then(
         (health) => {
           if (this.#socket !== socket) return;
           this.#attempt = 0;
           this.#setState({ status: 'connected', health });
         },
-        () => socket.terminate(),
+        (error: unknown) => {
+          lastError = errorMessage(error);
+          socket.terminate();
+        },
       );
     });
   }
@@ -174,7 +209,7 @@ export class HostClient {
     }
   }
 
-  #scheduleRetry(): void {
+  #scheduleRetry(reason?: string): void {
     if (this.#stopped) return;
     this.#attempt += 1;
     const retryInMs = Math.min(
@@ -185,6 +220,7 @@ export class HostClient {
       status: 'reconnecting',
       attempt: this.#attempt,
       retryInMs,
+      ...(reason === undefined ? {} : { reason }),
     });
     clearTimeout(this.#retryTimer);
     this.#retryTimer = setTimeout(() => void this.#connect(), retryInMs);
@@ -202,4 +238,8 @@ export class HostClient {
     this.#state = state;
     for (const listener of this.#listeners) listener(state);
   }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
