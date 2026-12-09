@@ -168,7 +168,13 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     projects: projectStore,
     tasks: taskStore,
     tracker: runs,
-    ...(options.runQuery ? { query: options.runQuery } : {}),
+    // A stand-in Claude Code needs no installed program.
+    ...(options.runQuery
+      ? {
+          query: options.runQuery,
+          findClaudePath: () => Promise.resolve('claude'),
+        }
+      : {}),
   });
   const send = (connection: Connection, event: HostEvent) => {
     if (connection.socket.readyState === connection.socket.OPEN)

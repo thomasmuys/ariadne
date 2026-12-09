@@ -1,0 +1,393 @@
+// @vitest-environment happy-dom
+import type {
+  AgentRun,
+  HostEvent,
+  Project,
+  RunEvent,
+  RunFile,
+} from '@ariadne/contracts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRunsView, RUN_KEY } from './runs-view.ts';
+
+const PROJECT = '00000000-0000-4000-8000-000000000001';
+const RUN = '00000000-0000-4000-8000-0000000000a1';
+const NEW_RUN = '00000000-0000-4000-8000-0000000000a2';
+const REQUEST = '00000000-0000-4000-8000-0000000000b1';
+
+const project: Project = {
+  id: PROJECT,
+  name: 'Game',
+  icon: null,
+  folders: [{ path: '/work/game', missing: false }],
+} as unknown as Project;
+
+let clock = 0;
+const at = () => new Date(Date.UTC(2026, 11, 9, 10, 0, clock++)).toISOString();
+
+function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
+  return {
+    id: RUN,
+    projectId: PROJECT,
+    taskId: null,
+    folder: '/work/game',
+    title: 'Make the player jump',
+    model: null,
+    permissionMode: 'acceptEdits',
+    status: 'running',
+    sessionId: 's1',
+    error: null,
+    costUsd: null,
+    pending: [],
+    createdAt: '2026-12-09T09:00:00.000Z',
+    updatedAt: at(),
+    endedAt: null,
+    ...fields,
+  };
+}
+
+function text(id: number, words: string): RunEvent {
+  return { id, runId: RUN, at: at(), kind: 'text', text: words };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function setup({
+  run = makeRun(),
+  events = [] as RunEvent[],
+  files = [] as RunFile[],
+  remembered = RUN as string | undefined,
+} = {}) {
+  document.body.innerHTML = '<section id="runs" hidden></section>';
+  localStorage.clear();
+  if (remembered) localStorage.setItem(RUN_KEY, remembered);
+  const root = document.querySelector<HTMLElement>('#runs')!;
+  const state = { run, events, files };
+  const calls: { method: string; params: unknown }[] = [];
+  const watched: string[][] = [];
+  const listeners = new Set<(event: HostEvent) => void>();
+  const gates: Record<string, Promise<void> | undefined> = {};
+  const api = {
+    call: vi.fn(async (method: string, params?: unknown) => {
+      calls.push({ method, params });
+      const p = params as Record<string, unknown>;
+      // What the host had when the call reached it.
+      const run = state.run;
+      const events = state.events;
+      await gates[method];
+      switch (method) {
+        case 'runs.list':
+          return [run];
+        case 'runs.get': {
+          const after = (p['after'] as number) ?? 0;
+          return {
+            run,
+            events: events.filter((e) => e.id > after),
+            more: false,
+            files: state.files,
+          };
+        }
+        case 'runs.reply':
+          state.run = makeRun({ ...state.run, status: 'running' });
+          return state.run;
+        case 'runs.stop':
+          state.run = makeRun({ ...state.run, status: 'stopped' });
+          return state.run;
+        case 'runs.answer':
+          return { answered: true };
+        case 'runs.start':
+          return makeRun({
+            id: NEW_RUN,
+            title: String(p['prompt']),
+            createdAt: '2026-12-09T11:00:00.000Z',
+          });
+        default:
+          throw new Error(`unexpected ${method}`);
+      }
+    }),
+    onHostEvent: (listener: (event: HostEvent) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    watchRuns: (ids: readonly string[]) => watched.push([...ids]),
+  };
+  const emit = (event: HostEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+  const errors: unknown[] = [];
+  const view = createRunsView({
+    root,
+    api: api as never,
+    projects: () => [project],
+    selectedProject: () => PROJECT,
+    editProjects: vi.fn(),
+    onNotice: vi.fn(),
+    onError: (error) => errors.push(error),
+  });
+  view.setConnected(true);
+  const q = <T extends Element = HTMLElement>(selector: string) =>
+    root.querySelector<T & HTMLElement>(selector)!;
+  return { root, view, api, calls, watched, emit, state, gates, errors, q };
+}
+
+describe('runs view', () => {
+  beforeEach(() => {
+    clock = 0;
+  });
+
+  it('opens the run it showed last and streams its events', async () => {
+    const t = setup({ events: [text(1, 'Looking at the player code')] });
+    await t.view.show();
+    await flush();
+    expect(t.watched.at(-1)).toEqual([RUN]);
+    expect(t.q('.run-title').textContent).toBe('Make the player jump');
+    expect(t.q('.run-status').textContent).toBe('Working');
+    expect(t.q('.runs-item').getAttribute('aria-current')).toBe('true');
+    expect(t.q('.run-timeline').textContent).toContain(
+      'Looking at the player code',
+    );
+
+    t.emit({
+      type: 'event',
+      event: 'run.events',
+      data: {
+        runId: RUN,
+        events: [
+          {
+            id: 2,
+            runId: RUN,
+            at: at(),
+            kind: 'tool',
+            toolUseId: 'tu1',
+            name: 'Bash',
+            input: '{"command":"pnpm test"}',
+          },
+          {
+            id: 3,
+            runId: RUN,
+            at: at(),
+            kind: 'toolResult',
+            toolUseId: 'tu1',
+            text: '3 passed',
+            isError: false,
+          },
+        ],
+        files: [{ path: 'src/player.ts', change: 'edited', at: at() }],
+      },
+    });
+    const tool = t.q<HTMLDetailsElement>('.run-tool');
+    expect(tool.querySelector('summary')!.textContent).toBe('Bash pnpm test');
+    expect(tool.querySelector('.run-output')!.textContent).toBe('3 passed');
+    expect(t.q('.run-files').textContent).toContain('src/player.ts');
+  });
+
+  it('loads again for events pushed while it was loading', async () => {
+    const t = setup({ events: [text(4, 'one')] });
+    let open!: () => void;
+    t.gates['runs.get'] = new Promise((resolve) => (open = resolve));
+    await t.view.show();
+    // The host already had more when this push came, and the load in flight
+    // was read before it: taking the push now would skip event 9.
+    t.state.events = [text(4, 'one'), text(9, 'two'), text(15, 'three')];
+    t.emit({
+      type: 'event',
+      event: 'run.events',
+      data: { runId: RUN, events: [text(15, 'three')], files: [] },
+    });
+    open();
+    await flush();
+    await flush();
+    const shown = [...t.root.querySelectorAll('.run-text p')].map(
+      (p) => p.textContent,
+    );
+    expect(shown).toEqual(['one', 'two', 'three']);
+    expect(
+      t.calls.filter((c) => c.method === 'runs.get').map((c) => c.params),
+    ).toEqual([
+      { id: RUN, after: 0 },
+      { id: RUN, after: 4 },
+    ]);
+  });
+
+  it('after a lost connection, loads what it missed before taking pushes', async () => {
+    const t = setup({ events: [text(4, 'one')] });
+    await t.view.show();
+    await flush();
+    t.view.setConnected(false);
+    // Claude Code wrote event 9 while the host could not tell anyone.
+    t.state.events = [text(4, 'one'), text(9, 'two'), text(15, 'three')];
+    t.view.setConnected(true);
+    // Main watches again at once; this push comes before the catch-up.
+    t.emit({
+      type: 'event',
+      event: 'run.events',
+      data: { runId: RUN, events: [text(15, 'three')], files: [] },
+    });
+    await flush();
+    await flush();
+    const shown = [...t.root.querySelectorAll('.run-text p')].map(
+      (p) => p.textContent,
+    );
+    expect(shown).toEqual(['one', 'two', 'three']);
+  });
+
+  it('moves the keyboard to the next request, never onto Allow', async () => {
+    const t = setup();
+    await t.view.show();
+    await flush();
+    const request = (id: string, command: string) => ({
+      requestId: id,
+      tool: 'Bash',
+      input: JSON.stringify({ command }),
+      at: at(),
+    });
+    const second = '00000000-0000-4000-8000-0000000000b2';
+    t.emit({
+      type: 'event',
+      event: 'runs.changed',
+      data: {
+        run: makeRun({
+          status: 'waiting',
+          pending: [request(REQUEST, 'ls'), request(second, 'rm -rf /')],
+        }),
+      },
+    });
+    t.q<HTMLButtonElement>('.run-allow').focus();
+    t.emit({
+      type: 'event',
+      event: 'runs.changed',
+      data: {
+        run: makeRun({
+          status: 'waiting',
+          pending: [request(second, 'rm -rf /')],
+        }),
+      },
+    });
+    expect(document.activeElement?.textContent).toBe(
+      'Claude wants to use Bash: rm -rf /',
+    );
+  });
+
+  it('answers a permission request and keeps a reply being typed', async () => {
+    const t = setup();
+    await t.view.show();
+    await flush();
+    const input = t.q<HTMLTextAreaElement>('.run-reply-input');
+    input.focus();
+    input.value = 'Also add a';
+    t.emit({
+      type: 'event',
+      event: 'runs.changed',
+      data: {
+        run: makeRun({
+          status: 'waiting',
+          pending: [
+            {
+              requestId: REQUEST,
+              tool: 'Bash',
+              input: '{"command":"rm -rf dist"}',
+              at: at(),
+            },
+          ],
+        }),
+      },
+    });
+    expect(t.q('.run-status').textContent).toBe('Needs your answer');
+    expect(t.q('.run-request h3').textContent).toBe(
+      'Claude wants to use Bash: rm -rf dist',
+    );
+    // The reply box is the same element, still focused, with its text.
+    expect(t.q('.run-reply-input')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('Also add a');
+
+    t.q<HTMLButtonElement>('.run-allow').click();
+    await flush();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'runs.answer',
+      params: { id: RUN, requestId: REQUEST, allow: true },
+    });
+  });
+
+  it('sends a reply, clears it, and stops the run', async () => {
+    const t = setup({ run: makeRun({ status: 'done' }) });
+    await t.view.show();
+    await flush();
+    expect(t.q('.run-stop').hidden).toBe(true);
+    const input = t.q<HTMLTextAreaElement>('.run-reply-input');
+    input.value = '  Now add a test  ';
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }),
+    );
+    await flush();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'runs.reply',
+      params: { id: RUN, text: 'Now add a test' },
+    });
+    expect(input.value).toBe('');
+    expect(t.q('.run-stop').hidden).toBe(false);
+
+    t.q<HTMLButtonElement>('.run-stop').click();
+    await flush();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'runs.stop',
+      params: { id: RUN },
+    });
+    expect(t.q('.run-status').textContent).toBe('Stopped');
+  });
+
+  it('keeps a newer change over a list that was asked for before it', async () => {
+    const t = setup();
+    let open!: () => void;
+    t.gates['runs.list'] = new Promise((resolve) => (open = resolve));
+    const shown = t.view.show();
+    await flush();
+    t.emit({
+      type: 'event',
+      event: 'runs.changed',
+      data: { run: makeRun({ status: 'done' }) },
+    });
+    // The list was read before the run finished; it lands after.
+    t.state.run = makeRun({
+      status: 'running',
+      updatedAt: '2026-12-09T08:00:00.000Z',
+    });
+    open();
+    await shown;
+    await flush();
+    expect(t.q('.runs-item .run-badge').textContent).toBe('Done');
+  });
+
+  it('starts a run in the project folder and shows it', async () => {
+    const t = setup({ remembered: '' });
+    await t.view.show();
+    await flush();
+    expect(t.q('.new-run-project').querySelectorAll('option')).toHaveLength(1);
+    // One folder: no folder to pick.
+    expect(t.q('.new-run-field:has(.new-run-folder)').hidden).toBe(true);
+    t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
+    t.q<HTMLFormElement>('.new-run').requestSubmit();
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
+      projectId: PROJECT,
+      prompt: 'Add a jump sound',
+      permissionMode: 'acceptEdits',
+    });
+    expect(localStorage.getItem(RUN_KEY)).toBe(NEW_RUN);
+    expect(t.watched.at(-1)).toEqual([NEW_RUN]);
+  });
+
+  it('stops following runs when hidden and ignores their events', async () => {
+    const t = setup({ events: [text(1, 'one')] });
+    await t.view.show();
+    await flush();
+    t.view.hide();
+    expect(t.watched.at(-1)).toEqual([]);
+    t.emit({
+      type: 'event',
+      event: 'run.events',
+      data: { runId: RUN, events: [text(2, 'two')], files: [] },
+    });
+    expect(t.root.querySelectorAll('.run-text')).toHaveLength(1);
+  });
+});

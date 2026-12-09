@@ -24,6 +24,8 @@ export const PICK_FOLDERS_CHANNEL = 'ariadne:pick-folders';
 export const OPEN_FOLDER_CHANNEL = 'ariadne:open-folder';
 /** A window tells main which pages it has open. */
 export const WATCH_PAGES_CHANNEL = 'ariadne:watch-pages';
+/** A window tells main which agent runs it shows. */
+export const WATCH_RUNS_CHANNEL = 'ariadne:watch-runs';
 /** Main passes on changes made elsewhere (`HostEvent`). */
 export const HOST_EVENT_CHANNEL = 'ariadne:host-event';
 /** The quick capture window is done and should hide. */
@@ -104,6 +106,14 @@ export const RENDERER_METHODS = [
   'comments.reply',
   'comments.resolve',
   'comments.delete',
+  // Agent runs. `runs.watch` stays in main: it replaces the list of the
+  // connection all windows share (see run-watch.ts).
+  'runs.list',
+  'runs.get',
+  'runs.start',
+  'runs.reply',
+  'runs.stop',
+  'runs.answer',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
@@ -153,6 +163,8 @@ export interface AriadneBridge {
   openFolder(path: string): Promise<void>;
   /** Asks to hear about changes to these pages made by other clients. */
   watchPages(ids: readonly string[]): void;
+  /** Asks for the events of these agent runs as they happen. */
+  watchRuns(ids: readonly string[]): void;
   /** Calls `listener` for changes made elsewhere. Returns an unsubscribe function. */
   onHostEvent(listener: (event: HostEvent) => void): () => void;
   /** Hides the quick capture window. Only that window may call it. */

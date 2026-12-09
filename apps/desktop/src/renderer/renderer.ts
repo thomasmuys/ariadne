@@ -19,6 +19,7 @@ import { createHistoryView } from './history-view.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar, withLocalTitle } from './page-sidebar.ts';
+import { createRunsView } from './runs-view.ts';
 import {
   createPalette,
   pageHit,
@@ -52,6 +53,7 @@ const editorElement = $('#editor');
 const searchButton = $<HTMLButtonElement>('#open-search');
 const aiButton = $<HTMLButtonElement>('#open-ai');
 const tasksButton = $<HTMLButtonElement>('#open-tasks');
+const runsButton = $<HTMLButtonElement>('#open-runs');
 const todayButton = $<HTMLButtonElement>('#open-today');
 const mainArea = $('main');
 const historyButton = $<HTMLButtonElement>('#open-history');
@@ -112,6 +114,8 @@ function showHostState(state: HostConnectionState): void {
   searchButton.disabled = !connected;
   aiButton.disabled = !connected;
   tasksButton.disabled = !connected;
+  runsButton.disabled = !connected && !runsView.visible;
+  runsView.setConnected(connected);
   todayButton.disabled = !connected;
   historyButton.disabled = !connected;
   projects.setConnected(connected);
@@ -131,7 +135,9 @@ function showHostState(state: HostConnectionState): void {
       tasksLoaded,
     ])
       .then(() =>
-        reconnected ? Promise.all([catchUp(), tasksView.catchUp()]) : undefined,
+        reconnected
+          ? Promise.all([catchUp(), tasksView.catchUp(), runsView.catchUp()])
+          : undefined,
       )
       .then(() => (tasksView.visible ? tasksView.refresh() : undefined))
       .catch(showError);
@@ -148,7 +154,8 @@ api.onHostEvent((event) => {
   if (event.event === 'projects.changed') {
     clearTimeout(projectsTimer);
     projectsTimer = setTimeout(() => {
-      if (shell.connected) run(projects.loadProjects());
+      if (shell.connected)
+        run(projects.loadProjects().then(() => runsView.projectsChanged()));
     }, 100);
     return;
   }
@@ -394,7 +401,10 @@ const commentsPanel = createCommentsPanel({
 commentsButton.addEventListener('click', () => {
   if (
     !commentsPanel.visible &&
-    (tasksView.visible || historyView.visible || projects.projectsVisible)
+    (tasksView.visible ||
+      historyView.visible ||
+      projects.projectsVisible ||
+      runsView.visible)
   )
     return;
   commentsPanel.toggle();
@@ -513,6 +523,7 @@ tasksView.setProject(shell.selectedProject);
  */
 function showTasks(taskId?: string): void {
   historyView.hide();
+  hideRuns();
   projects.hideProjects();
   commentsPanel.hide();
   projects.hideHome();
@@ -530,6 +541,7 @@ function showPages(next?: string): void {
   historyView.hide();
   projects.hideProjects();
   projects.hideHome();
+  hideRuns();
   if (!tasksView.visible) return;
   // Changes made in the task view don't come back as events: chips and the
   // daily note's lists need them.
@@ -620,4 +632,42 @@ const projects = createSidebarProjects(shell, {
   tasksView,
   movePage: (id, target) => sidebar.movePage(id, target),
   hideComments: () => commentsPanel.hide(),
+});
+
+// ── Claude Code runs ───────────────────────────────────────────────────────
+
+const runsView = createRunsView({
+  root: $('#runs'),
+  api,
+  projects: () => shell.projects,
+  selectedProject: () => shell.selectedProject,
+  editProjects: () => projects.showProjects(),
+  onNotice: showNotice,
+  onError: showError,
+});
+runsView.setConnected(shell.connected);
+// After the sidebar's own listener has switched the project.
+$('#project-switch').addEventListener('change', () => runsView.setProject());
+
+/** Shows Claude Code runs in place of the page; the page stays open behind. */
+function showRuns(): void {
+  if (!shell.connected) return;
+  showPages();
+  commentsPanel.hide();
+  mainArea.dataset.view = 'runs';
+  runsButton.setAttribute('aria-pressed', 'true');
+  run(runsView.show());
+}
+
+function hideRuns(): void {
+  if (!runsView.visible) return;
+  runsView.hide();
+  if (mainArea.dataset.view === 'runs') delete mainArea.dataset.view;
+  runsButton.setAttribute('aria-pressed', 'false');
+  runsButton.disabled = !shell.connected;
+}
+
+runsButton.addEventListener('click', () => {
+  if (runsView.visible) showPages();
+  else showRuns();
 });
