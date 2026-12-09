@@ -393,6 +393,51 @@ button.star[hidden] {
   color: #a33b2b;
 }
 
+#capture-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 4px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+#capture-shortcut[data-status='taken'] {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+#capture-shortcut > button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+#capture-shortcut .capture-recorder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+#capture-shortcut .capture-recorder input {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+#capture-shortcut .capture-error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: #a33b2b;
+}
+
 /* Page */
 
 main {
@@ -2772,7 +2817,8 @@ button.task-table-sort:focus-visible {
 
 /* Daily notes */
 
-#open-today {
+#open-today,
+#open-capture {
   display: flex;
   align-items: center;
   justify-content: space-between;

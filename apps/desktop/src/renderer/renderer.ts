@@ -60,6 +60,7 @@ import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createProjectsView } from './projects-view.ts';
 import { createTasksView } from './tasks-view.ts';
 import { createUpdatePanel } from './update-panel.ts';
+import { createCapturePanel, windowPlatform } from './capture-panel.ts';
 import {
   createTemplateMenu,
   templateChoices,
@@ -266,6 +267,12 @@ async function catchUp(): Promise<void> {
 api.onHostState(showHostState);
 void api.getHostState().then(showHostState);
 createUpdatePanel($('#update'), api);
+createCapturePanel({
+  button: $<HTMLButtonElement>('#open-capture'),
+  root: $('#capture-shortcut'),
+  api,
+  platform: windowPlatform(navigator.userAgent),
+});
 
 function showError(error: unknown): void {
   showNotice(error instanceof Error ? error.message : 'Something went wrong.');

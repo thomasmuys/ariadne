@@ -1,6 +1,10 @@
 import type { HostEvent, RpcInput, RpcResult } from '@ariadne/contracts';
 import type { HostConnectionState } from './host-client.ts';
 import type { UpdateState } from './update-state.ts';
+import type {
+  CaptureShortcutState,
+  SetCaptureShortcutResult,
+} from './capture-shortcut.ts';
 
 /** Channel on which the main process sends `HostConnectionState` to windows. */
 export const HOST_STATE_CHANNEL = 'ariadne:host-state';
@@ -21,6 +25,14 @@ export const WATCH_PAGES_CHANNEL = 'ariadne:watch-pages';
 export const HOST_EVENT_CHANNEL = 'ariadne:host-event';
 /** The quick capture window is done and should hide. */
 export const CLOSE_CAPTURE_CHANNEL = 'ariadne:close-capture';
+
+/** An app window opens the quick capture window. */
+export const OPEN_CAPTURE_CHANNEL = 'ariadne:open-capture';
+/** Main sends `CaptureShortcutState` to windows when the hotkey changes. */
+export const CAPTURE_SHORTCUT_CHANNEL = 'ariadne:capture-shortcut';
+export const GET_CAPTURE_SHORTCUT_CHANNEL = 'ariadne:get-capture-shortcut';
+/** A window picks another quick capture hotkey, or null to turn it off. */
+export const SET_CAPTURE_SHORTCUT_CHANNEL = 'ariadne:set-capture-shortcut';
 
 /** Main sends `UpdateState` to windows; undefined state means no updates here. */
 export const UPDATE_STATE_CHANNEL = 'ariadne:update-state';
@@ -134,6 +146,17 @@ export interface AriadneBridge {
   onHostEvent(listener: (event: HostEvent) => void): () => void;
   /** Hides the quick capture window. Only that window may call it. */
   closeCapture(): void;
+  /** Opens the quick capture window from inside the app. */
+  openCapture(): void;
+  /** The quick capture hotkey and whether Ariadne holds it. */
+  getCaptureShortcut(): Promise<CaptureShortcutState>;
+  onCaptureShortcut(
+    listener: (state: CaptureShortcutState) => void,
+  ): () => void;
+  /** Switches the hotkey, or turns it off with null; keeps the old one on failure. */
+  setCaptureShortcut(
+    accelerator: string | null,
+  ): Promise<SetCaptureShortcutResult>;
   /** The update flow's state, or undefined where this build cannot update. */
   getUpdateState(): Promise<UpdateState | undefined>;
   onUpdateState(listener: (state: UpdateState) => void): () => void;

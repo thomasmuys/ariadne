@@ -2,8 +2,16 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { HostEvent } from '@ariadne/contracts';
 import type { HostConnectionState } from './host-client.ts';
 import type { UpdateState } from './update-state.ts';
+import type {
+  CaptureShortcutState,
+  SetCaptureShortcutResult,
+} from './capture-shortcut.ts';
 import {
+  CAPTURE_SHORTCUT_CHANNEL,
   CLOSE_CAPTURE_CHANNEL,
+  GET_CAPTURE_SHORTCUT_CHANNEL,
+  OPEN_CAPTURE_CHANNEL,
+  SET_CAPTURE_SHORTCUT_CHANNEL,
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
@@ -46,6 +54,22 @@ const bridge: AriadneBridge = {
     return () => ipcRenderer.off(HOST_EVENT_CHANNEL, handler);
   },
   closeCapture: () => ipcRenderer.send(CLOSE_CAPTURE_CHANNEL),
+  openCapture: () => ipcRenderer.send(OPEN_CAPTURE_CHANNEL),
+  getCaptureShortcut: () =>
+    ipcRenderer.invoke(
+      GET_CAPTURE_SHORTCUT_CHANNEL,
+    ) as Promise<CaptureShortcutState>,
+  onCaptureShortcut(listener) {
+    const handler = (_event: unknown, state: CaptureShortcutState) =>
+      listener(state);
+    ipcRenderer.on(CAPTURE_SHORTCUT_CHANNEL, handler);
+    return () => ipcRenderer.off(CAPTURE_SHORTCUT_CHANNEL, handler);
+  },
+  setCaptureShortcut: (accelerator) =>
+    ipcRenderer.invoke(
+      SET_CAPTURE_SHORTCUT_CHANNEL,
+      accelerator,
+    ) as Promise<SetCaptureShortcutResult>,
   getUpdateState: () =>
     ipcRenderer.invoke(GET_UPDATE_STATE_CHANNEL) as Promise<
       UpdateState | undefined

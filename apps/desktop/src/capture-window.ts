@@ -1,44 +1,18 @@
-import {
-  app,
-  BrowserWindow,
-  globalShortcut,
-  screen,
-  type WebFrameMain,
-} from 'electron';
+import { app, BrowserWindow, screen, type WebFrameMain } from 'electron';
 import { join } from 'node:path';
-
-/** The hotkey that opens quick capture from any app. */
-export const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space';
-/** The hotkey in words, for messages. */
-export const CAPTURE_SHORTCUT_LABEL =
-  process.platform === 'darwin' ? 'Cmd+Shift+Space' : 'Ctrl+Shift+Space';
 
 const WIDTH = 560;
 const HEIGHT = 104;
 
 /**
- * The small always-on-top window that captures a note or a task from any app.
+ * The small always-on-top window that captures a note or a task from any app,
+ * opened by the global hotkey (`CaptureShortcut`) or the sidebar's button.
  * It is created on first use and then hidden, not closed, so it opens at once.
  * It hides when it loses focus and keeps what was typed until the app quits
  * or its last main window closes; a one-line box is not worth a prompt.
  */
 export class CaptureWindow {
   #window: BrowserWindow | null = null;
-
-  /** Registers the global hotkey. Returns false when another app holds it. */
-  register(): boolean {
-    const ok = globalShortcut.register(CAPTURE_SHORTCUT, () => this.toggle());
-    if (!ok) {
-      console.warn(`[capture] ${CAPTURE_SHORTCUT} is taken by another app`);
-    }
-    return ok;
-  }
-
-  unregister(): void {
-    if (globalShortcut.isRegistered(CAPTURE_SHORTCUT)) {
-      globalShortcut.unregister(CAPTURE_SHORTCUT);
-    }
-  }
 
   /** Whether `frame` is the capture window's page. */
   isFrame(frame: WebFrameMain | null): boolean {
