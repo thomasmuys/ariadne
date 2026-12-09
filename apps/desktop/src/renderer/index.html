@@ -15,8 +15,13 @@
         <span class="brand">Ariadne</span>
         <button id="new-page" type="button" disabled>New page</button>
       </header>
+      <button id="open-search" type="button" disabled>
+        Search <kbd>Ctrl K</kbd>
+      </button>
       <ul id="page-tree" role="tree" aria-label="Pages"></ul>
-      <p class="hint">Drag to reorder or nest. Alt + arrow keys work too.</p>
+      <p class="hint">
+        Drag to reorder or nest. Alt + arrow keys work too. Ctrl + K searches.
+      </p>
       <p id="host-status" data-tone="pending">Starting…</p>
       <p id="notice" role="status" hidden></p>
     </aside>
@@ -34,6 +39,26 @@
         <div id="editor"></div>
       </article>
     </main>
+    <div id="palette" hidden>
+      <div
+        class="palette-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search pages"
+      >
+        <input
+          id="palette-input"
+          role="combobox"
+          aria-expanded="false"
+          aria-controls="palette-results"
+          aria-autocomplete="list"
+          placeholder="Search pages"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <ul id="palette-results" role="listbox" aria-label="Pages"></ul>
+      </div>
+    </div>
     <script src="renderer.js"></script>
   </body>
 </html>
