@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_WATCHED_PAGES, PageWatch } from './page-watch.ts';
+
+const updated = (id: string) =>
+  ({
+    type: 'event',
+    event: 'page.updated',
+    data: { id, update: 'AA==' },
+  }) as const;
+const changed = { type: 'event', event: 'pages.changed', data: {} } as const;
+
+describe('PageWatch', () => {
+  it('reports when the union of watched pages changes', () => {
+    const watch = new PageWatch<string>();
+    expect(watch.set('a', ['p1', 'p2'])).toBe(true);
+    expect(watch.set('b', ['p2'])).toBe(false);
+    expect(watch.ids()).toEqual(['p1', 'p2']);
+    expect(watch.remove('a')).toBe(true);
+    expect(watch.ids()).toEqual(['p2']);
+    expect(watch.remove('b')).toBe(true);
+    expect(watch.remove('b')).toBe(false);
+  });
+
+  it('caps the watched pages at what the host accepts', () => {
+    const watch = new PageWatch<string>();
+    const ids = Array.from({ length: 150 }, (_, i) => `p${i}`);
+    watch.set('a', ids);
+    expect(watch.ids()).toHaveLength(MAX_WATCHED_PAGES);
+  });
+
+  it('sends page updates only to windows with that page open', () => {
+    const watch = new PageWatch<string>();
+    watch.set('a', ['p1']);
+    watch.set('b', ['p2']);
+    watch.set('c', ['p1']);
+    expect(watch.targets(updated('p1'))).toEqual(['a', 'c']);
+    expect(watch.targets(updated('p1'), 'a')).toEqual(['c']);
+    expect(watch.targets(changed, 'b')).toEqual(['a', 'c']);
+  });
+
+  it("turns one window's successful calls into events for the others", () => {
+    expect(
+      PageWatch.fromWindow('pages.update', { id: 'p1', update: 'AA==' }),
+    ).toEqual(updated('p1'));
+    expect(PageWatch.fromWindow('pages.rename', { id: 'p1' })).toEqual(changed);
+    expect(PageWatch.fromWindow('pages.load', { id: 'p1' })).toBeUndefined();
+  });
+});

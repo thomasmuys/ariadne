@@ -3,6 +3,7 @@ import { createHostToken } from '@ariadne/host/token';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
+import type { HostEvent } from '@ariadne/contracts';
 import { HostClient, type HostConnectionState } from './host-client.ts';
 
 let host: RunningHost | undefined;
@@ -161,5 +162,36 @@ describe('HostClient', { timeout: 20_000 }, () => {
     await waitFor(client, 'reconnecting');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(client.state.status).toBe('reconnecting');
+  });
+  it("passes on events the host pushes about other clients' changes", async () => {
+    const token = createHostToken();
+    host = await startHost({ databasePath: ':memory:', token, port: 0 });
+    const url = host.url;
+    client = new HostClient({ endpoint: async () => ({ url, token }) });
+    const other = new HostClient({ endpoint: async () => ({ url, token }) });
+    try {
+      const events: HostEvent[] = [];
+      client.onEvent((event) => events.push(event));
+      client.start();
+      other.start();
+      await waitFor(client, 'connected');
+      await waitFor(other, 'connected');
+
+      const page = await other.call('pages.create', { title: 'Shared' });
+      await client.call('pages.watch', { ids: [page.id] });
+      await other.call('pages.update', { id: page.id, update: 'AAA=' });
+      // An answer to our own call arrives after the earlier events.
+      await client.call('health');
+      expect(events).toEqual([
+        { type: 'event', event: 'pages.changed', data: {} },
+        {
+          type: 'event',
+          event: 'page.updated',
+          data: { id: page.id, update: 'AAA=' },
+        },
+      ]);
+    } finally {
+      other.stop();
+    }
   });
 });

@@ -9,9 +9,10 @@ import {
 } from '@ariadne/contracts';
 
 /** The implementation of every method in `RpcMethods`. */
-export type RpcHandlers = {
+export type RpcHandlers<Context = unknown> = {
   [M in RpcMethodName]: (
     params: RpcParams<M>,
+    context: Context,
   ) => RpcResult<M> | Promise<RpcResult<M>>;
 };
 
@@ -40,9 +41,10 @@ function isMethod(name: string): name is RpcMethodName {
  * Handles one raw message from a client and returns the response to send.
  * Never throws: every failure becomes an error response.
  */
-export async function handleRpcMessage(
+export async function handleRpcMessage<Context>(
   raw: string,
-  handlers: RpcHandlers,
+  handlers: RpcHandlers<Context>,
+  context: Context,
 ): Promise<RpcResponse> {
   let json: unknown;
   try {
@@ -77,8 +79,11 @@ export async function handleRpcMessage(
 
   try {
     // Each handler takes its own method's params; parsing above guarantees them.
-    const handler = handlers[method] as (params: unknown) => unknown;
-    const result = await handler(parsedParams.data);
+    const handler = handlers[method] as (
+      params: unknown,
+      context: Context,
+    ) => unknown;
+    const result = await handler(parsedParams.data, context);
     return { type: 'response', id, result: spec.result.parse(result) };
   } catch (error) {
     if (error instanceof RpcError)

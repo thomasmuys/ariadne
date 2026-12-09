@@ -41,6 +41,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A host that fetches URLs for the user must check the address inside the connection's own name lookup (a `lookup` option), not with a separate `dns.lookup` first, or DNS rebinding gets past it. Check literal IPs before connecting, on every redirect hop, and treat IPv4-mapped IPv6 (`::ffff:7f00:1`) as private. (PR #311 review)
 - Never run a lazy `[\s\S]*?` regex over a large untrusted page: an unclosed tag repeated thousands of times takes seconds and blocks the host. Use `indexOf` and cap the slice. (PR #311 review)
 - A test must never depend on a real outside address. Locally the sandbox refuses it at once; on CI the connection hangs until a timeout. (PR #311 CI)
+- Once the host pushes changes, anything that reacts to them can run in the middle of the user's own async work. A refresh that auto-opens a page must not run while an open is in progress, or it cancels the page the user just clicked. (PR #313 review)
+- Desktop windows share one host connection, so the host never tells one window about another's change. The main process has to pass those on itself. (PR #313)
 
 ## Factory process
 

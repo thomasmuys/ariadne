@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
-import { PageMethods } from './pages.ts';
+import { PageId, PageMethods } from './pages.ts';
 
 export * from './files.ts';
 export * from './links.ts';
@@ -116,6 +116,26 @@ export const RpcResponse = z.union([
     .strict(),
 ]);
 export type RpcResponse = z.infer<typeof RpcResponse>;
+
+/**
+ * Something the host tells a client without being asked, on the same
+ * connection as responses.
+ */
+export const HostEvent = z.discriminatedUnion('event', [
+  /** A Yjs update to a page the client watches, made by someone else. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('page.updated'),
+    data: z.object({ id: PageId, update: z.string() }),
+  }),
+  /** The page tree changed (created, renamed, moved or deleted pages). */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('pages.changed'),
+    data: z.object({}),
+  }),
+]);
+export type HostEvent = z.infer<typeof HostEvent>;
 
 /** Params for methods that take none. Generic clients often send `{}` or `null`. */
 const NoParams = z

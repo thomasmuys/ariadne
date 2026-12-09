@@ -2,6 +2,7 @@ import {
   MAX_FILE_BYTES,
   hostSubprotocols,
   HealthResponse,
+  HostEvent,
   PROTOCOL_VERSION,
   RpcResponse,
 } from '@ariadne/contracts';
@@ -268,6 +269,70 @@ describe('host', () => {
     expect(data.type).toBe('image/png');
     expect(Buffer.from(data.data, 'base64').equals(bytes)).toBe(true);
     socket.close();
+  });
+
+  it('tells other clients about page changes they watch', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const writer = await connect(host.url);
+    const reader = await connect(host.url);
+    const created = await call(writer, { id: '1', method: 'pages.create' });
+    const pageId = (created as { result: { id: string } }).result.id;
+    expect(
+      await call(reader, {
+        id: 'w',
+        method: 'pages.watch',
+        params: { ids: [pageId] },
+      }),
+    ).toMatchObject({ result: { watching: 1 } });
+
+    const seenByReader: unknown[] = [];
+    let answered: () => void = () => {};
+    reader.on('message', (data) => {
+      const message = JSON.parse(data.toString()) as { type: string };
+      if (message.type === 'event') seenByReader.push(HostEvent.parse(message));
+      else answered();
+    });
+    const seenByWriter: unknown[] = [];
+    writer.on('message', (data) => {
+      const message = JSON.parse(data.toString()) as { type: string };
+      if (message.type === 'event') seenByWriter.push(message);
+    });
+
+    const doc = new Y.Doc();
+    doc.getText('t').insert(0, 'hello');
+    const update = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64');
+    await call(writer, {
+      id: '2',
+      method: 'pages.update',
+      params: { id: pageId, update },
+    });
+    await call(writer, {
+      id: '3',
+      method: 'pages.rename',
+      params: { id: pageId, title: 'Renamed' },
+    });
+    // A page the reader does not watch: only the tree event reaches it.
+    const other = await call(writer, { id: '4', method: 'pages.create' });
+    const otherId = (other as { result: { id: string } }).result.id;
+    await call(writer, {
+      id: '5',
+      method: 'pages.update',
+      params: { id: otherId, update },
+    });
+    // The reader's own call is answered after every earlier event.
+    await new Promise<void>((resolve) => {
+      answered = resolve;
+      reader.send(JSON.stringify({ id: 'h', method: 'health' }));
+    });
+
+    expect(seenByReader).toEqual([
+      { type: 'event', event: 'page.updated', data: { id: pageId, update } },
+      { type: 'event', event: 'pages.changed', data: {} },
+      { type: 'event', event: 'pages.changed', data: {} },
+    ]);
+    expect(seenByWriter).toEqual([]);
+    writer.close();
+    reader.close();
   });
 });
 
