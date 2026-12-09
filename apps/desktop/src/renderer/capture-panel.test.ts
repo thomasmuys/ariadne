@@ -93,21 +93,27 @@ describe('capture panel', () => {
     expect(api.setCaptureShortcut).not.toHaveBeenCalled();
     const outside = vi.fn();
     document.addEventListener('keydown', outside);
-    keydown(input, { key: 'k', code: 'KeyK', ctrlKey: true, altKey: true });
+    keydown(input, {
+      key: 'K',
+      code: 'KeyK',
+      ctrlKey: true,
+      altKey: true,
+      shiftKey: true,
+    });
     document.removeEventListener('keydown', outside);
     // The app's own Ctrl shortcuts never see it.
     expect(outside).not.toHaveBeenCalled();
-    expect(api.setCaptureShortcut).toHaveBeenCalledWith('Control+Alt+K');
+    expect(api.setCaptureShortcut).toHaveBeenCalledWith('Control+Alt+Shift+K');
     answer({
       ok: true,
       state: {
-        accelerator: 'Control+Alt+K',
-        label: 'Ctrl+Alt+K',
+        accelerator: 'Control+Alt+Shift+K',
+        label: 'Ctrl+Alt+Shift+K',
         status: 'on',
       },
     });
     await tick();
-    expect(root.textContent).toContain('Quick capture: Ctrl+Alt+K');
+    expect(root.textContent).toContain('Quick capture: Ctrl+Alt+Shift+K');
     expect(document.activeElement).toBe(buttonNamed(root, 'Change'));
   });
 
@@ -116,17 +122,18 @@ describe('capture panel', () => {
     await tick();
     buttonNamed(root, 'Change').click();
     keydown(root.querySelector('input')!, {
-      key: 'n',
+      key: 'N',
       code: 'KeyN',
       ctrlKey: true,
-      altKey: true,
+      shiftKey: true,
     });
     answer({ ok: false, reason: 'taken', state: ON });
     await tick();
     expect(root.querySelector('[role="alert"]')!.textContent).toBe(
-      'Another app already uses Ctrl+Alt+N. Try another.',
+      'Another app already uses Ctrl+Shift+N. Try another.',
     );
-    expect(root.querySelector('input')).not.toBeNull();
+    // Focus stays in the recorder, so the user can press another at once.
+    expect(document.activeElement).toBe(root.querySelector('input'));
   });
 
   it('explains which keys work', async () => {
@@ -141,6 +148,22 @@ describe('capture panel', () => {
     expect(api.setCaptureShortcut).not.toHaveBeenCalled();
     expect(root.querySelector('[role="alert"]')!.textContent).toContain(
       'Hold Ctrl, Alt or the Windows key',
+    );
+  });
+
+  it('says why Ctrl+Alt with a letter is refused', async () => {
+    const { root, api } = setup(ON);
+    await tick();
+    buttonNamed(root, 'Change').click();
+    keydown(root.querySelector('input')!, {
+      key: 'e',
+      code: 'KeyE',
+      ctrlKey: true,
+      altKey: true,
+    });
+    expect(api.setCaptureShortcut).not.toHaveBeenCalled();
+    expect(root.querySelector('[role="alert"]')!.textContent).toContain(
+      'types characters on many keyboards',
     );
   });
 
@@ -168,11 +191,15 @@ describe('capture panel', () => {
     await tick();
     buttonNamed(root, 'Change').click();
     const input = root.querySelector('input')!;
-    push({ accelerator: 'Control+Alt+K', label: 'Ctrl+Alt+K', status: 'on' });
+    push({
+      accelerator: 'Control+Alt+Shift+K',
+      label: 'Ctrl+Alt+Shift+K',
+      status: 'on',
+    });
     expect(root.querySelector('input')).toBe(input);
     expect(document.activeElement).toBe(input);
     keydown(input, { key: 'Escape', code: 'Escape' });
-    expect(root.textContent).toContain('Quick capture: Ctrl+Alt+K');
+    expect(root.textContent).toContain('Quick capture: Ctrl+Alt+Shift+K');
   });
 
   it('keeps a pushed state over an older first answer', async () => {

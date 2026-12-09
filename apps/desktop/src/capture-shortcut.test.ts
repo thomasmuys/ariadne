@@ -4,6 +4,7 @@ import {
   defaultCaptureShortcut,
   isCaptureShortcut,
   likelyOwner,
+  takesAltGr,
   shortcutFromKeys,
   shortcutLabel,
   type HotkeyRegistry,
@@ -52,6 +53,32 @@ describe('isCaptureShortcut', () => {
   });
 });
 
+describe('takesAltGr', () => {
+  it('refuses Ctrl+Alt with a letter or digit outside macOS', () => {
+    expect(takesAltGr('Control+Alt+E', 'win32')).toBe(true);
+    expect(takesAltGr('Control+Alt+2', 'linux')).toBe(true);
+    expect(takesAltGr('Control+Alt+E', 'darwin')).toBe(false);
+    expect(takesAltGr('Control+Alt+Shift+E', 'win32')).toBe(false);
+    expect(takesAltGr('Control+Alt+Space', 'win32')).toBe(false);
+    expect(takesAltGr('Control+Alt+F5', 'win32')).toBe(false);
+  });
+
+  it('keeps such shortcuts from being recorded or set', () => {
+    expect(
+      shortcutFromKeys(
+        press({ key: 'e', code: 'KeyE', ctrlKey: true, altKey: true }),
+        'win32',
+      ),
+    ).toBeUndefined();
+    const { shortcut } = setup(undefined);
+    shortcut.start();
+    expect(shortcut.set('Control+Alt+E')).toMatchObject({
+      ok: false,
+      reason: 'invalid',
+    });
+  });
+});
+
 describe('likelyOwner', () => {
   it('names 1Password for its Quick Access default, and nothing else', () => {
     expect(likelyOwner('Control+Shift+Space', 'win32')).toBe(
@@ -86,7 +113,7 @@ describe('shortcutFromKeys', () => {
     expect(
       shortcutFromKeys(
         press({ key: 'n', code: 'KeyN', ctrlKey: true, altKey: true }),
-        'win32',
+        'darwin',
       ),
     ).toBe('Control+Alt+N');
     expect(
@@ -205,18 +232,18 @@ describe('CaptureShortcut', () => {
   });
 
   it('switches only once the new hotkey is registered', () => {
-    const { shortcut, store, held } = setup(undefined, ['Control+Alt+N']);
+    const { shortcut, store, held } = setup(undefined, ['Control+Shift+N']);
     shortcut.start();
-    const refused = shortcut.set('Control+Alt+N');
+    const refused = shortcut.set('Control+Shift+N');
     expect(refused).toMatchObject({ ok: false, reason: 'taken' });
     expect(refused.state.accelerator).toBe('Alt+Shift+Space');
     expect([...held]).toEqual(['Alt+Shift+Space']);
     expect(store.set).not.toHaveBeenCalled();
 
-    const done = shortcut.set('Control+Alt+K');
+    const done = shortcut.set('Control+Alt+Shift+K');
     expect(done).toMatchObject({ ok: true, state: { status: 'on' } });
-    expect([...held]).toEqual(['Control+Alt+K']);
-    expect(store.set).toHaveBeenCalledWith('Control+Alt+K');
+    expect([...held]).toEqual(['Control+Alt+Shift+K']);
+    expect(store.set).toHaveBeenCalledWith('Control+Alt+Shift+K');
   });
 
   it('leaves a taken hotkey for a free one', () => {
@@ -224,8 +251,8 @@ describe('CaptureShortcut', () => {
       'Control+Shift+Space',
     ]);
     shortcut.start();
-    expect(shortcut.set('Control+Alt+K').ok).toBe(true);
-    expect([...held]).toEqual(['Control+Alt+K']);
+    expect(shortcut.set('Control+Alt+Shift+K').ok).toBe(true);
+    expect([...held]).toEqual(['Control+Alt+Shift+K']);
   });
 
   it('tries a taken hotkey again when chosen again', () => {
@@ -272,7 +299,7 @@ describe('CaptureShortcut', () => {
     store.set.mockImplementation(() => {
       throw new Error('disk full');
     });
-    expect(() => shortcut.set('Control+Alt+K')).toThrow('disk full');
+    expect(() => shortcut.set('Control+Alt+Shift+K')).toThrow('disk full');
     expect([...held]).toEqual(['Alt+Shift+Space']);
     expect(shortcut.state().accelerator).toBe('Alt+Shift+Space');
   });

@@ -2,6 +2,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import {
   likelyOwner,
   shortcutFromKeys,
+  takesAltGr,
   shortcutLabel,
   type CaptureShortcutState,
 } from '../capture-shortcut.ts';
@@ -26,6 +27,11 @@ export interface CapturePanelOptions {
 
 const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']);
 
+function pick(event: KeyboardEvent) {
+  const { key, code, ctrlKey, altKey, shiftKey, metaKey } = event;
+  return { key, code, ctrlKey, altKey, shiftKey, metaKey };
+}
+
 /** The platform from the user agent: only macOS names its keys differently. */
 export function windowPlatform(userAgent: string): string {
   return /Macintosh|Mac OS X/.test(userAgent) ? 'darwin' : 'win32';
@@ -46,6 +52,8 @@ export function createCapturePanel({
   let state: CaptureShortcutState | undefined;
   /** Recording a new shortcut: what was said last, and whether a set runs. */
   let recording: { message: string; busy: boolean } | undefined;
+  /** Put focus back in the recorder at the next redraw (after a failed set). */
+  let refocus = false;
 
   button.addEventListener('click', () => api.openCapture());
 
@@ -109,6 +117,7 @@ export function createCapturePanel({
           return;
         }
         recording.busy = false;
+        refocus = true;
         recording.message =
           result.reason === 'taken' && accelerator
             ? `${takenBy(accelerator)} already uses ${shortcutLabel(accelerator, platform)}. Try another.`
@@ -118,6 +127,7 @@ export function createCapturePanel({
       .catch((error: unknown) => {
         if (!recording) return;
         recording.busy = false;
+        refocus = true;
         recording.message =
           error instanceof Error
             ? error.message.replace(
@@ -140,7 +150,8 @@ export function createCapturePanel({
       'aria-description',
       'Press a key with Ctrl, Alt or the Windows key held. Escape cancels.',
     );
-    input.disabled = recording?.busy ?? false;
+    // Not disabled while a set runs: that would drop focus to the page.
+    input.setAttribute('aria-busy', String(recording?.busy ?? false));
     input.addEventListener('keydown', (event) => {
       // Keys typed here belong to the recorder, not to the app's shortcuts.
       event.stopPropagation();
@@ -151,6 +162,7 @@ export function createCapturePanel({
         return;
       }
       if (MODIFIER_KEYS.has(event.key) || event.repeat) return;
+      if (recording?.busy) return;
       const accelerator = shortcutFromKeys(event, platform);
       if (accelerator) {
         input.value = shortcutLabel(accelerator, platform);
@@ -158,8 +170,12 @@ export function createCapturePanel({
         return;
       }
       if (recording) {
+        // Built without the AltGr check, to say why it was refused.
+        const asTyped = shortcutFromKeys(pick(event), 'darwin');
         recording.message =
-          'Hold Ctrl, Alt or the Windows key with a letter, a digit, Space or F1 to F12.';
+          asTyped && takesAltGr(asTyped, platform)
+            ? 'Ctrl+Alt with a letter or digit types characters on many keyboards. Add Shift, or try another.'
+            : 'Hold Ctrl, Alt or the Windows key with a letter, a digit, Space or F1 to F12.';
         render();
       }
     });
@@ -216,7 +232,11 @@ export function createCapturePanel({
       }
       return;
     }
-    const hadFocus = root.contains(document.activeElement);
+    const hadFocus =
+      root.contains(document.activeElement) ||
+      document.activeElement === document.body ||
+      refocus;
+    refocus = false;
     root.replaceChildren();
     if (!state) {
       root.hidden = true;

@@ -95,6 +95,23 @@ export function shortcutLabel(accelerator: string, platform: Platform): string {
     .join('+');
 }
 
+/**
+ * Whether `accelerator` would take typed characters from every app: outside
+ * macOS, AltGr reaches apps as Ctrl+Alt, so Ctrl+Alt with a letter or digit
+ * is how many layouts type €, @ or ł.
+ */
+export function takesAltGr(accelerator: string, platform: Platform): boolean {
+  if (platform === 'darwin') return false;
+  const parts = accelerator.split('+');
+  const key = parts.pop() ?? '';
+  return (
+    parts.length === 2 &&
+    parts.includes('Control') &&
+    parts.includes('Alt') &&
+    /^[A-Z0-9]$/.test(key)
+  );
+}
+
 /** The parts of a key press a shortcut is made from. */
 export interface KeyPress {
   key: string;
@@ -128,7 +145,9 @@ export function shortcutFromKeys(
   if (press.shiftKey) parts.push('Shift');
   if (press.metaKey) parts.push(platform === 'darwin' ? 'Command' : 'Super');
   const accelerator = [...parts, key].join('+');
-  return isCaptureShortcut(accelerator) ? accelerator : undefined;
+  return isCaptureShortcut(accelerator) && !takesAltGr(accelerator, platform)
+    ? accelerator
+    : undefined;
 }
 
 /** Where the chosen hotkey is kept (`CaptureShortcutStore` in main). */
@@ -170,7 +189,12 @@ export class CaptureShortcut {
     this.#run = options.run;
   }
 
-  /** Registers the stored shortcut, or the default when none is stored. */
+  /**
+   * Registers the stored shortcut, or the default when none is stored.
+   * Only Windows and X11 report a hotkey another app holds; on macOS and
+   * Wayland registering may succeed and the hotkey never fire, which is why
+   * the sidebar also has a button.
+   */
   start(): CaptureShortcutState {
     const stored = this.#store.get();
     this.#accelerator =
@@ -195,7 +219,11 @@ export class CaptureShortcut {
    * already in use tries to register it again, for when the other app quit.
    */
   set(accelerator: string | null): SetCaptureShortcutResult {
-    if (accelerator !== null && !isCaptureShortcut(accelerator)) {
+    if (
+      accelerator !== null &&
+      (!isCaptureShortcut(accelerator) ||
+        takesAltGr(accelerator, this.#platform))
+    ) {
       return { ok: false, reason: 'invalid', state: this.state() };
     }
     if (accelerator !== null && accelerator === this.#accelerator) {

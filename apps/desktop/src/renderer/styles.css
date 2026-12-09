@@ -403,6 +403,10 @@ button.star[hidden] {
   font-size: 12px;
 }
 
+#capture-shortcut[hidden] {
+  display: none;
+}
+
 #capture-shortcut[data-status='taken'] {
   padding: 6px 8px;
   border: 1px solid var(--border);
