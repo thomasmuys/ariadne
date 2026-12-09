@@ -57,6 +57,9 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Every `ws` socket, test sockets included, needs an `'error'` listener. On Windows a killed peer resets the connection, and an unhandled error fails the run. (PR #318 review)
 - Don't save an inline-edited field on `change` if the list can redraw while the user types. A redrawn `<input>` whose value was set in code never fires `change`, so the edit looks saved but is lost. Save on `blur` and Enter whenever the value differs from the stored one. (PR #356 review)
 - Only the user's own actions may switch views. A background refresh that opens a page must not pull the user out of another view they are in. (PR #356 review)
+- Hiding a field with a key (Escape) skips the save its `blur` would do, because the guard that checks what is open has already changed. Store the typed value before hiding. (PR #359 review)
+- Closing something that is still loading must cancel the load too, or it shows up later in a hidden view nobody looks at. (PR #359 review)
+- A search that merges two sources should still show one when the other fails. (PR #359 review)
 
 ## Factory process
 

@@ -14,7 +14,12 @@ import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
 import { prepareImage } from './images.ts';
 import { createAiPanel } from './ai-panel.ts';
-import { createPalette, recentPages } from './palette.ts';
+import {
+  createPalette,
+  pageHit,
+  recentPages,
+  withTaskHits,
+} from './palette.ts';
 import { createTasksView } from './tasks-view.ts';
 import {
   buildTree,
@@ -93,9 +98,11 @@ function showHostState(state: HostConnectionState): void {
     // First connection, or back after a host restart: retry saves, refresh.
     const reconnected = everConnected;
     everConnected = true;
-    void saveNow()
+    void saveAll()
       .then(refresh)
-      .then(() => (reconnected ? catchUp() : undefined))
+      .then(() =>
+        reconnected ? Promise.all([catchUp(), tasksView.catchUp()]) : undefined,
+      )
       .then(() => (tasksView.visible ? tasksView.refresh() : undefined))
       .catch(showError);
   }
@@ -638,8 +645,17 @@ function showSave(state: 'saved' | 'pending' | 'saving' | 'failed'): void {
   }[state];
 }
 
+/** Saves pages and task descriptions. Resolves false if anything failed. */
+async function saveAll(): Promise<boolean> {
+  const [pagesSaved, tasksSaved] = await Promise.all([
+    saveNow(),
+    tasksView.saveNow(),
+  ]);
+  return pagesSaved && tasksSaved;
+}
+
 newPageButton.addEventListener('click', () => run(createPage(null)));
-api.onFlushRequest(saveNow);
+api.onFlushRequest(saveAll);
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
@@ -647,12 +663,33 @@ const palette: ReturnType<typeof createPalette> = createPalette({
   root: $('#palette'),
   input: $<HTMLInputElement>('#palette-input'),
   list: $<HTMLUListElement>('#palette-results'),
-  search: (query) => api.call('pages.search', { query }),
+  search: async (query) => {
+    // One failing list must not hide the other.
+    const [found, tasks] = await Promise.allSettled([
+      api.call('pages.search', { query }),
+      api.call('tasks.list'),
+    ]);
+    if (found.status === 'rejected' && tasks.status === 'rejected') {
+      throw found.reason;
+    }
+    for (const failed of [found, tasks]) {
+      if (failed.status === 'rejected') showError(failed.reason);
+    }
+    return withTaskHits(
+      query,
+      tasks.status === 'fulfilled' ? tasks.value : [],
+      found.status === 'fulfilled' ? found.value.map(pageHit) : [],
+    );
+  },
   recent: () => recentPages(pages.map(withLocalTitle)),
-  open: (id) => {
-    focusedId = id;
+  open: (hit) => {
+    if (hit.kind === 'task') {
+      showTasks(hit.id);
+      return;
+    }
+    focusedId = hit.id;
     showPages();
-    run(openPage(id).then(() => current?.editor.commands.focus('end')));
+    run(openPage(hit.id).then(() => current?.editor.commands.focus('end')));
   },
   onError: showError,
 });
@@ -660,7 +697,7 @@ const palette: ReturnType<typeof createPalette> = createPalette({
 function openSearch(): void {
   if (!connected) return;
   // Send typed text first, so search sees the latest words.
-  void saveNow();
+  void saveAll();
   palette.show();
 }
 
@@ -782,13 +819,33 @@ const tasksView = createTasksView({
   root: $('#tasks'),
   api,
   onError: showError,
+  mountEditor: (element, doc) => {
+    const editor = createPageEditor({
+      element,
+      doc,
+      uploadImage,
+      onImageError: showError,
+      previewLink,
+    });
+    return {
+      destroy: () => {
+        editor.destroy();
+        element.replaceChildren();
+      },
+      focus: () => editor.commands.focus('end'),
+      applyAiUpdate: (update) => applyAiUpdate(editor, doc, update),
+    };
+  },
 });
 
-/** Shows the task list in place of the page; the page stays open behind it. */
-function showTasks(): void {
+/**
+ * Shows the task list in place of the page, or one task when `taskId` is
+ * given; the page stays open behind it.
+ */
+function showTasks(taskId?: string): void {
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
-  run(tasksView.show());
+  run(tasksView.show(taskId));
 }
 
 function showPages(): void {
