@@ -126,6 +126,25 @@ describe('MCP project tools', () => {
     expect((await call('find_project', { folder: 'src' })).isError).toBe(true);
   });
 
+  it('asks for the id when a folder is linked to two projects', async () => {
+    const { orbit, orbitFolder } = twoGames();
+    const twin = projects.create('Orbit remake', '', [orbitFolder]);
+    const found = (await call('find_project', { folder: orbitFolder })).text;
+    expect(found).toContain('linked to 2 projects');
+    expect(found).toContain(orbit.id);
+    expect(found).toContain(twin.id);
+    const listed = await call('list_tasks', { project: orbitFolder });
+    expect(listed.isError).toBe(true);
+    expect(listed.text).toContain('pass the id of the one you mean');
+  });
+
+  it('says a path that is not full is not a name either', async () => {
+    twoGames();
+    const result = await call('list_tasks', { project: '~/games/orbit' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain('is not a full path');
+  });
+
   it("lists only that game's tasks from the game's folder", async () => {
     const { orbitFolder } = twoGames();
     const listed = await call('list_tasks', {
@@ -230,6 +249,18 @@ describe('MCP project tools', () => {
     expect(tasks.list().find((t) => t.title === 'Add boss')?.projectId).toBe(
       orbit.id,
     );
+
+    const orbitPage = pages.list().find((p) => p.title === 'Orbit design')!;
+    const child = await call('create_page', {
+      title: 'Boss arena',
+      parent_id: orbitPage.id,
+      project: 'Orbit',
+    });
+    expect(child.isError).toBe(false);
+    expect(pages.list().find((p) => p.title === 'Boss arena')).toMatchObject({
+      parentId: orbitPage.id,
+      projectId: orbit.id,
+    });
 
     // A parent in another project would put the item there instead.
     const tidePage = pages.list().find((p) => p.title === 'Tide design')!;

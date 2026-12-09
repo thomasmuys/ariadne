@@ -35,13 +35,26 @@ export function findProject(
   if (!projects) throw new ProjectError('Projects are not available here.');
   const wanted = ref.trim();
   if (isAbsolute(wanted)) {
-    const project = projects.forFolder(wanted);
-    if (!project) {
+    const found = projects.forFolder(wanted);
+    if (found.length === 0) {
       throw new ProjectError(
         `No project links a folder that holds ${wanted}. Link the folder to a project in Ariadne first.`,
       );
     }
-    return project;
+    if (found.length > 1) {
+      throw new ProjectError(
+        `${wanted} is in a folder linked to ${found.length} projects (${found
+          .map((project) => `${project.name}, id: ${project.id}`)
+          .join('; ')}); pass the id of the one you mean.`,
+      );
+    }
+    return found[0]!;
+  }
+  // A path the host cannot place, such as ~/games, is not a name either.
+  if (/[\\/]/.test(wanted) || wanted.startsWith('~')) {
+    throw new ProjectError(
+      `“${wanted}” is not a full path. Give a full path, such as your working folder, or a project name or id.`,
+    );
   }
   const all = projects.list();
   const byId = all.find((project) => project.id === wanted);
@@ -66,15 +79,33 @@ export function registerProjectTools(
   pages: Pick<PageStore, 'list'>,
   tasks: Pick<TaskStore, 'list'>,
 ): void {
-  const describe = (project: Project) => {
-    const pageCount = pages
-      .list()
-      .filter((page) => page.projectId === project.id).length;
-    const open = tasks
-      .list()
-      .filter(
-        (task) => task.projectId === project.id && task.status !== 'done',
-      ).length;
+  /** Pages and open tasks per project id, counted in one pass each. */
+  const counts = () => {
+    const pageCounts = new Map<string, number>();
+    for (const page of pages.list()) {
+      if (page.projectId)
+        pageCounts.set(
+          page.projectId,
+          (pageCounts.get(page.projectId) ?? 0) + 1,
+        );
+    }
+    const openCounts = new Map<string, number>();
+    for (const task of tasks.list()) {
+      if (task.projectId && task.status !== 'done')
+        openCounts.set(
+          task.projectId,
+          (openCounts.get(task.projectId) ?? 0) + 1,
+        );
+    }
+    return { pageCounts, openCounts };
+  };
+
+  const describe = (
+    project: Project,
+    { pageCounts, openCounts } = counts(),
+  ) => {
+    const pageCount = pageCounts.get(project.id) ?? 0;
+    const open = openCounts.get(project.id) ?? 0;
     const counts = `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}, ${open} open ${open === 1 ? 'task' : 'tasks'}`;
     const folders =
       project.folders.length === 0
@@ -98,7 +129,8 @@ export function registerProjectTools(
     () => {
       const all = projects.list();
       if (all.length === 0) return text('There are no projects yet.');
-      return text(all.map(describe).join('\n'));
+      const known = counts();
+      return text(all.map((project) => describe(project, known)).join('\n'));
     },
   );
 
@@ -117,13 +149,19 @@ export function registerProjectTools(
       if (!isAbsolute(folder.trim())) {
         return failure('Give a full path, such as your working folder.');
       }
-      const project = projects.forFolder(folder);
-      if (!project) {
+      const found = projects.forFolder(folder);
+      if (found.length === 0) {
         return text(
           `No project links a folder that holds ${folder.trim()}. Link the folder to a project in Ariadne first.`,
         );
       }
-      return text(describe(project));
+      const known = counts();
+      const lines = found.map((project) => describe(project, known)).join('\n');
+      return text(
+        found.length === 1
+          ? lines
+          : `That folder is linked to ${found.length} projects; pass the id of the one you mean:\n${lines}`,
+      );
     },
   );
 }

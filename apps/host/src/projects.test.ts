@@ -255,6 +255,13 @@ describe('isInside', () => {
     ).toBe(true);
     expect(isInside('C:\\Games\\Orbit', 'C:\\', true, '\\')).toBe(true);
     expect(isInside('/Games/Orbit', '/games/orbit', false, '/')).toBe(false);
+    expect(
+      isInside('\\\\server\\share\\games', '\\\\server\\share\\', true, '\\'),
+    ).toBe(true);
+    // The same accented name, composed and decomposed.
+    expect(
+      isInside('/games/caf\u00e9/src', '/games/cafe\u0301', false, '/'),
+    ).toBe(true);
   });
 });
 
@@ -264,13 +271,24 @@ describe('ProjectStore.forFolder', () => {
     const inner = projects.create('Orbit', '', [join(folder, 'orbit')]);
     projects.create('Other', '', [join(folder, 'orbital')]);
 
-    expect(projects.forFolder(join(folder, 'orbit', 'src'))?.id).toBe(inner.id);
-    expect(projects.forFolder(join(folder, 'orbit'))?.id).toBe(inner.id);
-    expect(projects.forFolder(join(folder, 'notes'))?.id).toBe(outer.id);
+    expect(projects.forFolder(join(folder, 'orbit', 'src'))[0]?.id).toBe(
+      inner.id,
+    );
+    expect(projects.forFolder(join(folder, 'orbit'))[0]?.id).toBe(inner.id);
+    expect(projects.forFolder(join(folder, 'notes'))[0]?.id).toBe(outer.id);
     expect(
-      projects.forFolder(`${join(folder, 'orbit', 'src', '..')}/`)?.id,
+      projects.forFolder(`${join(folder, 'orbit', 'src', '..')}/`)[0]?.id,
     ).toBe(inner.id);
-    expect(projects.forFolder('/nowhere-at-all')).toBe(undefined);
+    expect(projects.forFolder('/nowhere-at-all')).toEqual([]);
     expect(() => projects.forFolder('relative/path')).toThrow(ProjectError);
+  });
+
+  it('returns every project that links the same folder, in switcher order', () => {
+    const a = projects.create('A', '', [join(folder, 'shared')]);
+    const b = projects.create('B', '', [join(folder, 'shared')]);
+    projects.create('Outer', '', [folder]);
+    expect(
+      projects.forFolder(join(folder, 'shared', 'src')).map((p) => p.id),
+    ).toEqual([a.id, b.id]);
   });
 });

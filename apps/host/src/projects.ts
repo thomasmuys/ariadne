@@ -76,8 +76,13 @@ export function isInside(
   ignoreCase = process.platform === 'win32' || process.platform === 'darwin',
   separator: string = sep,
 ): boolean {
-  const a = ignoreCase ? path.toLowerCase() : path;
-  const b = ignoreCase ? folder.toLowerCase() : folder;
+  // macOS often stores names decomposed (NFD); agents send them composed.
+  const a = ignoreCase
+    ? path.normalize('NFC').toLowerCase()
+    : path.normalize('NFC');
+  const b = ignoreCase
+    ? folder.normalize('NFC').toLowerCase()
+    : folder.normalize('NFC');
   if (a === b) return true;
   // A root such as `/` or `C:\` already ends with the separator.
   return a.startsWith(b.endsWith(separator) ? b : b + separator);
@@ -132,14 +137,13 @@ export class ProjectStore {
   }
 
   /**
-   * The project with a linked folder that holds `path`, such as an agent's
-   * working folder. When linked folders nest, the deepest one wins. Only
-   * compares paths: nothing on disk is read.
+   * The projects with a linked folder that holds `path`, such as an agent's
+   * working folder, in switcher order. When linked folders nest, only the
+   * deepest counts; more than one project means that folder is linked to
+   * several. Only compares paths: nothing on disk is read.
    */
-  forFolder(path: string): Project | undefined {
+  forFolder(path: string): Project[] {
     const target = normalizeFolder(path);
-    let best: { id: string; length: number } | undefined;
-    // In switcher order, so a folder linked to two projects picks the first.
     const rows = this.#db
       .select({
         projectId: projectFolders.projectId,
@@ -148,16 +152,15 @@ export class ProjectStore {
       .from(projectFolders)
       .innerJoin(projects, eq(projects.id, projectFolders.projectId))
       .orderBy(asc(projects.position))
-      .all();
-    for (const row of rows) {
-      if (
-        isInside(target, row.path) &&
-        (!best || row.path.length > best.length)
-      ) {
-        best = { id: row.projectId, length: row.path.length };
-      }
-    }
-    return best ? this.get(best.id) : undefined;
+      .all()
+      .filter((row) => isInside(target, row.path));
+    const deepest = Math.max(...rows.map((row) => row.path.length));
+    const ids = new Set(
+      rows
+        .filter((row) => row.path.length === deepest)
+        .map((row) => row.projectId),
+    );
+    return [...ids].map((id) => this.get(id));
   }
 
   create(

@@ -320,8 +320,13 @@ export function workspaceServer(
         limit?: number | undefined;
         project?: string | undefined;
       }) => {
-        const hits = pages.search(query, limit ?? 10, scope(project)?.id);
-        if (hits.length === 0) return text(`No pages match “${query}”.`);
+        const scoped = scope(project);
+        const hits = pages.search(query, limit ?? 10, scoped?.id);
+        if (hits.length === 0) {
+          return text(
+            `No pages${scoped ? ` in ${projectName(scoped)}` : ''} match “${query}”.`,
+          );
+        }
         return text(
           hits
             .map(
@@ -377,7 +382,7 @@ export function workspaceServer(
         const hits = await semantic.search(query, limit ?? 10, keep);
         if (hits.length === 0) {
           return text(
-            `Nothing close in meaning to “${query}”. The index may still be building.`,
+            `Nothing${project ? ` in ${projectName(project)}` : ''} close in meaning to “${query}”. The index may still be building.`,
           );
         }
         return text(meaningHitsText(hits));
