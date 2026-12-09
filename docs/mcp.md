@@ -1,6 +1,6 @@
 # Connecting agents over MCP
 
-While Ariadne is running, its host serves the workspace to agents over MCP at `http://127.0.0.1:47701/mcp`. Agents can list, search and read pages (as Markdown), create and rename pages, append Markdown and replace text. Their changes appear live in the app and can be undone there with Ctrl+Z.
+While Ariadne is running, its host serves the workspace to agents over MCP at `http://127.0.0.1:47701/mcp`. Agents can list, search and read pages (as Markdown), create and rename pages, append Markdown and replace text. They can also list, search, read and create tasks, rename them and move them between statuses. Their changes appear live in the app, and page edits can be undone there with Ctrl+Z.
 
 Only programs on this computer can reach it, and each one needs the token stored in `~/.ariadne/mcp-token` (`%USERPROFILE%\.ariadne\mcp-token` on Windows). The token stays the same across restarts. Delete the file and restart Ariadne to make a new one; agents then need the new token.
 
@@ -45,6 +45,8 @@ $env:ARIADNE_MCP_TOKEN = Get-Content $HOME\.ariadne\mcp-token
 
 Ask the agent: "Find my page about the launch in Ariadne and add a Risks section with two bullet points." The page updates in the open app.
 
+Or: "What are my open tasks in Ariadne? Mark the first one done." The task moves to Done in the open app.
+
 ## Tools
 
 | Tool              | What it does                                                    |
@@ -56,5 +58,12 @@ Ask the agent: "Find my page about the launch in Ariadne and add a Risks section
 | `append_to_page`  | Markdown added to the end of a page                             |
 | `replace_in_page` | One exact piece of text replaced, keeping its formatting        |
 | `rename_page`     | A new title                                                     |
+| `list_tasks`      | Open tasks (or one status, or all) with key, status and id      |
+| `search_tasks`    | Tasks matching a key or words in their title or description     |
+| `read_task`       | A task with its description as Markdown                         |
+| `create_task`     | A new task, optionally with a status and Markdown description   |
+| `update_task`     | A new title, or a move to another status or position            |
+
+Tools that take a task accept its key, such as `T-12`, or its id.
 
 `ARIADNE_MCP_PORT` changes the port. If the port is taken, Ariadne still starts, without MCP, and logs a warning. Another program on this computer could be the one holding the port, and an agent would then send it the token. If agents stop seeing your pages after a restart, check that Ariadne is the program listening on 47701.
