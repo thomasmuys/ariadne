@@ -8,6 +8,13 @@ export const MAX_PAGE_UPDATE_BASE64 = 4 * 1024 * 1024;
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
+/** The Yjs XML fragment that holds a page's content. */
+export const PAGE_CONTENT_FIELD = 'content';
+
+/** Marks the start and end of a matched word in a search snippet. */
+export const MATCH_START = '\u0002';
+export const MATCH_END = '\u0003';
+
 export const PageId = z.uuid();
 export type PageId = z.infer<typeof PageId>;
 
@@ -30,6 +37,18 @@ export type YjsUpdate = z.infer<typeof YjsUpdate>;
 
 /** A page's whole Yjs state from the host. Grows with the page, so no cap. */
 export const YjsState = z.string().regex(BASE64);
+
+/** One page found by a search. */
+export const PageSearchHit = z.object({
+  id: PageId,
+  title: PageTitle,
+  /**
+   * A short piece of the page's text around the match. Matched words sit
+   * between MATCH_START and MATCH_END; it is plain text, never HTML.
+   */
+  snippet: z.string(),
+});
+export type PageSearchHit = z.infer<typeof PageSearchHit>;
 
 export const PageMethods = {
   /** Every page, ordered by parent then position. */
@@ -76,5 +95,13 @@ export const PageMethods = {
   'pages.update': {
     params: z.object({ id: PageId, update: YjsUpdate }),
     result: z.object({ updatedAt: z.iso.datetime() }),
+  },
+  /** Pages whose title or text contain every word of `query`, best first. */
+  'pages.search': {
+    params: z.object({
+      query: z.string().max(500),
+      limit: z.number().int().min(1).max(50).default(20),
+    }),
+    result: z.array(PageSearchHit),
   },
 } as const;

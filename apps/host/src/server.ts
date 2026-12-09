@@ -88,6 +88,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'pages.update': ({ id, update }) => ({
       updatedAt: pageStore.applyUpdate(id, Buffer.from(update, 'base64')),
     }),
+    'pages.search': ({ query, limit }) => pageStore.search(query, limit),
   };
   const pending = new Set<Promise<void>>();
 

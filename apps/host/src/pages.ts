@@ -5,6 +5,7 @@ import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import { pageDocs, pages } from './db/schema.ts';
 import { RpcError } from './rpc.ts';
+import { PageSearch } from './search.ts';
 
 /** A request the client got wrong, such as a missing page or a cycle. */
 export class PageError extends RpcError {
@@ -32,9 +33,16 @@ const parentIs = (parentId: string | null) =>
 /** The page tree and page contents, stored in the workspace database. */
 export class PageStore {
   #db: WorkspaceDb;
+  #search: PageSearch;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
+    this.#search = new PageSearch(db);
+  }
+
+  /** Pages whose title or text contain every word of `query`, best first. */
+  search(query: string, limit = 20) {
+    return this.#search.search(query, limit);
   }
 
   list(): Page[] {
@@ -214,6 +222,7 @@ export class PageStore {
         .where(eq(pageDocs.pageId, id))
         .run();
       tx.update(pages).set({ updatedAt }).where(eq(pages.id, id)).run();
+      this.#search.indexBody(id, doc);
       doc.destroy();
       return updatedAt;
     });
