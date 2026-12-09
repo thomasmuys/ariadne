@@ -590,7 +590,7 @@ const historyView = createHistoryView({
     const editor = createPageEditor({
       element,
       doc,
-      label: () => label,
+      label,
       pageTitle: links.pageTitle,
       openPage: (target) => {
         // After the click is handled: leaving History destroys this editor.

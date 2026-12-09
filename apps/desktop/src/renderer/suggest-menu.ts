@@ -44,8 +44,11 @@ export function createChoiceMenu<C>(
   root.addEventListener('mousedown', (event) => event.preventDefault());
   // A long list scrolls, and a scrolling region must be reachable by
   // keyboard. Arrow keys in the editor move through it; while open, the
-  // editor takes Tab to choose, so this only matters if focus lands here.
+  // editor takes Tab to choose, so focus only lands here by Shift+Tab or a
+  // script. Then arrows scroll it and `aria-activedescendant` names the
+  // highlighted choice.
   root.tabIndex = 0;
+  const idPrefix = `${root.id || 'suggest'}-option-`;
   let query: SuggestQuery | undefined;
   let choices: C[] = [];
   let active = 0;
@@ -73,6 +76,7 @@ export function createChoiceMenu<C>(
         const item = document.createElement('li');
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(index === active));
+        item.id = `${idPrefix}${index}`;
         const { text, hint, className } = options.row(choice);
         item.textContent = text;
         if (hint) {
@@ -93,6 +97,9 @@ export function createChoiceMenu<C>(
       none.textContent = options.emptyText;
       root.append(none);
     }
+    if (choices.length > 0) {
+      root.setAttribute('aria-activedescendant', `${idPrefix}${active}`);
+    } else root.removeAttribute('aria-activedescendant');
     root.querySelector('[aria-selected="true"]')?.scrollIntoView?.({
       block: 'nearest',
     });

@@ -27,7 +27,11 @@ export interface HistoryViewOptions {
    * Shows a version read-only inside `element`, named `label` for screen
    * readers. Returns a cleanup.
    */
-  mountPreview(element: HTMLElement, doc: Y.Doc, label: string): () => void;
+  mountPreview(
+    element: HTMLElement,
+    doc: Y.Doc,
+    label: () => string,
+  ): () => void;
   /** A page's current title, for page links in a comparison. */
   pageTitle(id: string): string | undefined;
   /** Saves pending edits before a restore. Resolves false if that failed. */
@@ -197,14 +201,15 @@ export function createHistoryView({
     if (mode === 'preview') {
       const element = el('div', { className: 'history-preview' });
       body.append(element);
-      const when = selected
-        ? versionTime(selected.createdAt, new Date())
-        : 'an earlier version';
-      unmount = mountPreview(
-        element,
-        selectedDoc,
-        `${page.title.trim() || 'Untitled'} as of ${when}`,
-      );
+      const version = selected;
+      // Read when asked, so a rename meanwhile shows in the name.
+      const label = () => {
+        const title = current()?.title.trim() || 'Untitled';
+        return version
+          ? `${title} as of ${versionTime(version.createdAt, new Date())}`
+          : `${title}, earlier version`;
+      };
+      unmount = mountPreview(element, selectedDoc, label);
       return;
     }
     const lines = diffLines(

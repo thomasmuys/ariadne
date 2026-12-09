@@ -87,7 +87,7 @@ function setup({ saved = true } = {}) {
     mountPreview: (element, doc, label) => {
       const text = doc.getXmlFragment(PAGE_CONTENT_FIELD).toString();
       previews.push(text);
-      previewLabels.push(label);
+      previewLabels.push(label());
       element.textContent = text;
       return () => element.replaceChildren();
     },
