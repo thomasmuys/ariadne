@@ -129,6 +129,7 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
       dataDir: dir,
       hostEntry: hangingHost,
       nodePath: process.execPath,
+      probeTimeoutMs: 1000,
     });
     const l = launcher;
     const states: HostConnectionState[] = [];
@@ -137,7 +138,7 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
       heartbeatMs: 200,
       callTimeoutMs: 1000,
       initialRetryMs: 50,
-      onUnresponsive: (endpoint) => void l.reportUnresponsive(endpoint),
+      onUnresponsive: (endpoint) => l.reportUnresponsive(endpoint),
     });
     const connected = () =>
       new Promise<string>((resolve) => {
@@ -157,6 +158,8 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
     // Freeze the host from a second connection.
     const secondUp = connected();
     const socket = new WebSocket(first.url, hostSubprotocols(first.token));
+    // Killing the host resets this connection on Windows.
+    socket.on('error', () => {});
     await new Promise((resolve) => socket.once('open', resolve));
     socket.send(JSON.stringify({ id: 'x', method: 'hang' }));
 
@@ -172,12 +175,32 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
     );
   });
 
+  it('still quits when its host has hung', async () => {
+    launcher = new HostLauncher({
+      dataDir: dir,
+      hostEntry: hangingHost,
+      nodePath: process.execPath,
+    });
+    const { url, token } = await launcher.endpoint();
+    const socket = new WebSocket(url, hostSubprotocols(token));
+    socket.on('error', () => {});
+    await new Promise((resolve) => socket.once('open', resolve));
+    socket.send(JSON.stringify({ id: 'x', method: 'hang' }));
+    await launcher.stop();
+    expect(launcher.ownsHost).toBe(false);
+    socket.terminate();
+  });
+
   it('leaves a host it did not start alone', async () => {
     const token = createHostToken();
     external = await startHost({ databasePath: ':memory:', token, port: 0 });
     const l = makeLauncher();
+    // The launcher runs a host of its own, but not this one.
+    await l.endpoint();
+    expect(l.ownsHost).toBe(true);
     expect(await l.reportUnresponsive({ url: external.url, token })).toBe(
       false,
     );
+    expect(l.ownsHost).toBe(true);
   });
 });

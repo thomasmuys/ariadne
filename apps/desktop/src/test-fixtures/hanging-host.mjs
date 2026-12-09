@@ -36,3 +36,5 @@ process.on('message', (message) => {
   if (message?.type === 'shutdown') process.exit(0);
 });
 process.on('disconnect', () => process.exit(0));
+// Like the real host, which closes cleanly on SIGTERM; hung, it never does.
+process.on('SIGTERM', () => process.exit(0));

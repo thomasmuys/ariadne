@@ -45,9 +45,10 @@ export interface HostClientOptions {
   /**
    * Called when the host stops answering (a missed pong, a timed-out
    * `health` call or opening handshake), so whoever started it can replace
-   * it. The client reconnects either way.
+   * it. Resolve to true when the host is being restarted; the status line
+   * then says so. The client reconnects either way.
    */
-  onUnresponsive?: (endpoint: HostEndpoint) => void;
+  onUnresponsive?: (endpoint: HostEndpoint) => Promise<boolean> | void;
 }
 
 interface PendingCall {
@@ -185,12 +186,19 @@ export class HostClient {
       clearInterval(this.#heartbeat);
       this.#socket = undefined;
       this.#failPending(new Error('Connection to the host closed'));
-      if (hung && this.#options.onUnresponsive && !this.#stopped) {
-        // Before the retry, so the next endpoint() waits for the check.
-        this.#options.onUnresponsive(endpoint);
-        lastError = 'The host stopped answering; restarting it';
-      }
+      // Reported before the retry, so the next endpoint() waits for the check.
+      const restarting = hung
+        ? this.#options.onUnresponsive?.(endpoint)
+        : undefined;
       this.#scheduleRetry(lastError);
+      void Promise.resolve(restarting).then((restarted) => {
+        if (restarted === true && this.#state.status === 'reconnecting') {
+          this.#setState({
+            ...this.#state,
+            reason: 'The host stopped answering; restarting it',
+          });
+        }
+      });
     });
     socket.on('open', () => {
       clearTimeout(handshake);

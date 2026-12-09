@@ -227,7 +227,7 @@ function run(): void {
   const client = new HostClient({
     endpoint: launcher.endpoint,
     // Replaces a host this app started once it hangs.
-    onUnresponsive: (endpoint) => void launcher.reportUnresponsive(endpoint),
+    onUnresponsive: (endpoint) => launcher.reportUnresponsive(endpoint),
   });
 
   ipcMain.handle(GET_HOST_STATE_CHANNEL, (event) => {

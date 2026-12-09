@@ -25,14 +25,17 @@ export interface HostLauncherOptions {
   port?: number;
   /** How long to wait for a started host to report ready. */
   readyTimeoutMs?: number;
+  /** How long a host that seems hung gets to answer a fresh health call. */
+  probeTimeoutMs?: number;
 }
 
 /** After this many starts in a row that never reached ready, stop forking for a while. */
 const MAX_FAILED_STARTS = 3;
 const FAILED_START_COOLDOWN_MS = 30_000;
 
-/** How long a host that seems hung gets to answer a fresh health call. */
-const PROBE_TIMEOUT_MS = 5000;
+/** Restarts of a hung host within the window, after which we stop trying. */
+const MAX_HANG_RESTARTS = 3;
+const HANG_RESTART_WINDOW_MS = 10 * 60_000;
 
 /**
  * Finds a running host through `host.json`, or starts one as a child process.
@@ -51,6 +54,7 @@ export class HostLauncher {
   #lastFailureAt = 0;
   #stopped = false;
   #checking: Promise<boolean> | undefined;
+  #hangRestarts: number[] = [];
 
   constructor(options: HostLauncherOptions) {
     this.#options = options;
@@ -134,8 +138,23 @@ export class HostLauncher {
     this.#checking ??= (async () => {
       // A laptop waking from sleep misses pings too; only a host that still
       // does not answer is hung.
-      if (await answersHealth(endpoint, PROBE_TIMEOUT_MS)) return false;
+      // A busy host gets as long as any call would.
+      const probeMs = this.#options.probeTimeoutMs ?? 10_000;
+      if (await answersHealth(endpoint, probeMs)) return false;
       if (this.#child !== child) return false;
+      // A host that hangs again right after each start would otherwise be
+      // killed forever, losing work each time.
+      const now = Date.now();
+      this.#hangRestarts = this.#hangRestarts.filter(
+        (at) => now - at < HANG_RESTART_WINDOW_MS,
+      );
+      if (this.#hangRestarts.length >= MAX_HANG_RESTARTS) {
+        console.error(
+          `[launcher] the host hung ${MAX_HANG_RESTARTS} times in a row; not restarting it again`,
+        );
+        return false;
+      }
+      this.#hangRestarts.push(now);
       console.warn('[launcher] the host stopped answering; restarting it');
       this.#child = undefined;
       this.#childEndpoint = undefined;
@@ -158,9 +177,16 @@ export class HostLauncher {
       child.once('exit', () => resolve()),
     );
     if (child.connected) child.send({ type: 'shutdown' });
-    const timer = setTimeout(() => child.kill(), 5000);
-    await exited;
+    let timer: NodeJS.Timeout | undefined;
+    const graceful = await Promise.race([
+      exited.then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), 5000);
+      }),
+    ]);
     clearTimeout(timer);
+    // A hung host never reads the message and never runs its SIGTERM handler.
+    if (!graceful) await killAndWait(child);
   }
 
   #start(): Promise<HostEndpoint> {
@@ -244,6 +270,9 @@ async function killAndWait(child: ChildProcess): Promise<void> {
     }),
   ]);
   clearTimeout(timer);
+  if (child.exitCode === null && child.signalCode === null) {
+    console.error(`[launcher] host process ${child.pid} did not exit`);
+  }
 }
 
 /** Opens a new connection and checks that the host answers `health` in time. */
