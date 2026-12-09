@@ -119,6 +119,9 @@ async function refresh(): Promise<void> {
   for (const session of unsaved) {
     if (!pages.some((p) => p.id === session.id)) dropSession(session);
   }
+  for (const id of pendingRenames.keys()) {
+    if (!pages.some((p) => p.id === id)) pendingRenames.delete(id);
+  }
   empty.hidden = pages.length > 0;
 }
 
@@ -393,7 +396,9 @@ function createSession(
     {
       remoteOrigin: FROM_HOST,
       onIdle: () => {
-        if (current?.batcher === batcher) showSave('saved');
+        if (current?.batcher === batcher && !pendingRenames.has(id)) {
+          showSave('saved');
+        }
       },
       onError: () => {
         if (current?.batcher === batcher) showSave('failed');
@@ -415,6 +420,8 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 function scheduleRetry(): void {
   clearTimeout(retryTimer);
   retryTimer = setTimeout(() => {
+    // Offline, reconnecting runs the save instead.
+    if (!connected) return;
     void saveNow().then((ok) => {
       if (!ok) scheduleRetry();
     });
