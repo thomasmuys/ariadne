@@ -2,6 +2,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { describe, expect, it } from 'vitest';
+import { videoOnlyPaste } from './index.ts';
 import { embedSrc, parseVideoUrl, VideoEmbed } from './video.ts';
 
 describe('parseVideoUrl', () => {
@@ -69,5 +70,35 @@ describe('VideoEmbed', () => {
     expect(html).toContain('sandbox="allow-scripts');
     expect(html).not.toContain('evil');
     editor.destroy();
+  });
+});
+
+describe('videoOnlyPaste', () => {
+  const text = (value: string) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', value);
+    return data;
+  };
+
+  it('embeds a paste that is just one video link', () => {
+    expect(videoOnlyPaste(text(' https://youtu.be/dQw4w9WgXcQ\n'))?.id).toBe(
+      'dQw4w9WgXcQ',
+    );
+  });
+
+  it('keeps links inside other text, and other pastes, as they are', () => {
+    expect(videoOnlyPaste(text('watch https://youtu.be/dQw4w9WgXcQ'))).toBe(
+      undefined,
+    );
+    expect(videoOnlyPaste(text(''))).toBeUndefined();
+    expect(videoOnlyPaste(null)).toBeUndefined();
+  });
+});
+
+describe('embedSrc start', () => {
+  it('drops negative or broken start times', () => {
+    expect(
+      embedSrc({ provider: 'youtube', id: 'dQw4w9WgXcQ', start: -5 }),
+    ).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
   });
 });

@@ -133,7 +133,8 @@ export function createPageEditor({
     injectCSS: false,
     extensions: [
       // Yjs keeps its own history, so the starter kit's undo stack is off.
-      StarterKit.configure({ undoRedo: false }),
+      // Links open on Ctrl+click later; a plain click edits, as in any editor.
+      StarterKit.configure({ undoRedo: false, link: { openOnClick: false } }),
       Collaboration.configure({ document: doc, field: PAGE_FRAGMENT }),
       PageImage,
       VideoEmbed,
@@ -142,7 +143,8 @@ export function createPageEditor({
       attributes: { class: 'page-editor', spellcheck: 'true' },
       handlePaste: (view, event) => {
         // A pasted YouTube or Vimeo link becomes a player.
-        const video = videoOnlyPaste(event.clipboardData);
+        const inCode = view.state.selection.$from.parent.type.spec.code;
+        const video = inCode ? undefined : videoOnlyPaste(event.clipboardData);
         if (video) {
           const node = editor.schema.nodes.videoEmbed!.create({
             provider: video.provider,

@@ -15,7 +15,7 @@ const VIMEO_ID = /^\d{1,12}$/;
 function parseStart(value: string | null): number | null {
   if (!value) return null;
   const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(value);
-  if (!match || !value) return null;
+  if (!match) return null;
   const [, h = '0', m = '0', s = '0'] = match;
   const seconds = Number(h) * 3600 + Number(m) * 60 + Number(s);
   return seconds > 0 ? seconds : null;
@@ -62,7 +62,8 @@ export function parseVideoUrl(text: string): VideoRef | undefined {
 /** The player URL for a video. Built from checked parts only. */
 export function embedSrc(video: VideoRef): string | undefined {
   if (video.provider === 'youtube' && YOUTUBE_ID.test(video.id)) {
-    const start = video.start ? `?start=${Math.floor(video.start)}` : '';
+    const seconds = Math.floor(Number(video.start) || 0);
+    const start = seconds > 0 ? `?start=${seconds}` : '';
     return `https://www.youtube-nocookie.com/embed/${video.id}${start}`;
   }
   if (video.provider === 'vimeo' && VIMEO_ID.test(video.id)) {
@@ -91,7 +92,6 @@ export const VideoEmbed = Node.create({
   name: 'videoEmbed',
   group: 'block',
   atom: true,
-  draggable: true,
 
   addAttributes() {
     return {

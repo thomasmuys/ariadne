@@ -36,6 +36,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A search-as-you-type list must handle Enter before the latest results arrive: run the pending search and choose from its results, never from the list on screen. (PR #308 review)
 - A Tiptap node that renders a URL must allow-list its sources. A renderer loaded from `file:` treats every `file:` URL as `'self'` in its CSP, and on Windows a `file://host/` image leaks credentials over SMB. (PR #309 review)
 - Office apps put a picture next to the real content on the clipboard. Treat a paste as an image only when it carries no text. (PR #309 review)
+- Electron sends element fullscreen through the permission request handler. A handler that denies everything also breaks fullscreen in embedded players. (PR #310 review)
 
 ## Factory process
 
