@@ -1544,13 +1544,15 @@ body.ai-open {
 
 /* Tasks */
 
-#open-tasks {
+#open-tasks,
+#open-runs {
   margin: 0 4px 8px;
   color: var(--text-2);
   text-align: left;
 }
 
-#open-tasks[aria-pressed='true'] {
+#open-tasks[aria-pressed='true'],
+#open-runs[aria-pressed='true'] {
   background: var(--selected);
   color: var(--text);
 }
@@ -3449,4 +3451,391 @@ button.home-item:hover {
 
 .home-section .link-folder {
   margin-top: 8px;
+}
+
+/* Claude Code runs replace the page view; the page stays open behind them. */
+main[data-view='runs'] > #page,
+main[data-view='runs'] > #empty {
+  display: none;
+}
+
+#runs {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+#runs[hidden] {
+  display: none;
+}
+
+.runs-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.runs-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.runs-head h1:focus {
+  outline: none;
+}
+
+.runs-columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) 1fr;
+}
+
+.runs-side {
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.runs-list {
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+
+button.runs-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 6px 10px;
+  text-align: left;
+  background: none;
+  border-color: transparent;
+}
+
+button.runs-item:hover {
+  background: var(--surface);
+}
+
+button.runs-item[aria-current='true'] {
+  background: var(--selected);
+}
+
+.runs-item-title {
+  overflow-wrap: anywhere;
+}
+
+.runs-item-meta {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.runs-empty {
+  padding: 6px 10px;
+}
+
+.run-badge {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.run-badge.status-running {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.run-badge.status-waiting {
+  color: var(--priority-medium);
+  border-color: var(--status-pending);
+}
+
+.run-badge.status-failed {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.runs-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.run {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.run-head-text {
+  flex: 1 1 24ch;
+  min-width: 0;
+}
+
+.run-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.run-folder {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.run-stop[hidden] {
+  display: none;
+}
+
+.run-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 24px;
+}
+
+.run-error {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+  overflow-wrap: anywhere;
+}
+
+.run-error[hidden] {
+  display: none;
+}
+
+.run-timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run-event {
+  margin: 0 0 10px;
+}
+
+.run-event p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.run-who {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.run-user {
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--selected);
+}
+
+.run-note {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.run-result {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.run-result-error .run-who {
+  color: var(--danger);
+}
+
+.run-tool {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+
+.run-tool summary {
+  padding: 4px 10px;
+  cursor: pointer;
+  font-family: Consolas, 'Cascadia Mono', monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.run-tool-name {
+  font-weight: 600;
+}
+
+.run-tool-failed summary {
+  color: var(--danger);
+}
+
+.run pre {
+  margin: 0;
+  padding: 6px 10px;
+  max-height: 320px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  font-family: Consolas, 'Cascadia Mono', monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.run-output-error {
+  color: var(--danger);
+}
+
+.run-request {
+  margin: 0 0 12px;
+  border: 1px solid var(--status-pending);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.run-request h3 {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.run-request-actions {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+button.run-allow {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.run-files h3 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.run-files ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.run-files code {
+  overflow-wrap: anywhere;
+}
+
+.run-file-change {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.run-reply {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+}
+
+.run-reply-input,
+.new-run-prompt {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+
+.new-run {
+  max-width: 68ch;
+  padding: 24px;
+  overflow: auto;
+}
+
+.new-run h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.new-run .hint {
+  margin: 0 0 12px;
+}
+
+button.new-run-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.new-run-none[hidden],
+.new-run-field[hidden] {
+  display: none;
+}
+
+.new-run-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.new-run-field > span {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.new-run-field select {
+  max-width: 100%;
+  padding: 4px 6px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.new-run-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+button.new-run-start {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }

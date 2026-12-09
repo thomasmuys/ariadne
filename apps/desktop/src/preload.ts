@@ -27,6 +27,7 @@ import {
   UPDATE_STATE_CHANNEL,
   UPDATE_TOKEN_CHANNEL,
   WATCH_PAGES_CHANNEL,
+  WATCH_RUNS_CHANNEL,
   GET_THEME_CHANNEL,
   SET_THEME_CHANNEL,
   THEME_CHANNEL,
@@ -55,6 +56,7 @@ const bridge: AriadneBridge = {
   openFolder: (path) =>
     ipcRenderer.invoke(OPEN_FOLDER_CHANNEL, path) as Promise<void>,
   watchPages: (ids) => ipcRenderer.send(WATCH_PAGES_CHANNEL, [...ids]),
+  watchRuns: (ids) => ipcRenderer.send(WATCH_RUNS_CHANNEL, [...ids]),
   onHostEvent(listener) {
     const handler = (_event: unknown, event: HostEvent) => listener(event);
     ipcRenderer.on(HOST_EVENT_CHANNEL, handler);

@@ -20,6 +20,7 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { agentRuns } from './db/schema.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
+import { NO_CLAUDE_TEXT } from './claude-program.ts';
 import { Runs } from './runs.ts';
 import { TaskStore } from './tasks.ts';
 
@@ -135,13 +136,20 @@ let projectId: string;
 let tracker: Runs;
 let service: AgentRuns | undefined;
 
-function create(query: RunQuery, extra: { claudePath?: string } = {}) {
+function create(
+  query: RunQuery,
+  extra: {
+    claudePath?: string;
+    findClaudePath?: () => Promise<string | undefined>;
+  } = {},
+) {
   service = new AgentRuns({
     db: database.db,
     projects,
     tasks,
     tracker,
     query,
+    findClaudePath: () => Promise.resolve('/found/claude'),
     env: claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-secret' }),
     ...extra,
   });
@@ -580,6 +588,30 @@ describe('AgentRuns', () => {
     const run = await settled(runs, id);
     expect(run.status).toBe('failed');
     expect(run.error).toBe('Claude Code stopped: spawn claude ENOENT');
+  });
+
+  it('says how to install Claude Code when none is found, and finds it later', async () => {
+    const installed: { path?: string } = {};
+    const claude = fakeClaude(() => [assistant({ type: 'text', text: 'Hi' })]);
+    const runs = create(claude, {
+      findClaudePath: () => Promise.resolve(installed.path),
+    });
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Hi',
+      permissionMode: 'acceptEdits',
+    });
+    const run = await settled(runs, id);
+    expect(run.status).toBe('failed');
+    expect(run.error).toBe(NO_CLAUDE_TEXT);
+    expect(claude.calls).toHaveLength(0);
+    expect(tracker.active).toBe(false);
+
+    // Installed while Ariadne was open: the next reply finds it.
+    installed.path = '/home/me/.local/bin/claude';
+    await runs.reply(id, 'Try again');
+    expect(await settled(runs, id)).toMatchObject({ status: 'done' });
+    expect(claude.calls[0]!.pathToClaudeCodeExecutable).toBe(installed.path);
   });
 
   it('finishes well after an error Claude Code recovered from', async () => {

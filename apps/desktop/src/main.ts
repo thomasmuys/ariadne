@@ -16,6 +16,7 @@ import {
   FILE_URL_SCHEME,
   fileIdFromUrl,
   PageId,
+  RunId,
   RpcMethods,
   type HostEvent,
 } from '@ariadne/contracts';
@@ -59,12 +60,14 @@ import {
   UPDATE_STATE_CHANNEL,
   UPDATE_TOKEN_CHANNEL,
   WATCH_PAGES_CHANNEL,
+  WATCH_RUNS_CHANNEL,
   GET_THEME_CHANNEL,
   SET_THEME_CHANNEL,
   THEME_CHANNEL,
 } from './ipc.ts';
 import { ChatRoutes } from './chat-routes.ts';
 import { PageWatch } from './page-watch.ts';
+import { RunWatch } from './run-watch.ts';
 import { openLinkedFolder } from './open-folder.ts';
 import { isGitHubToken } from './update-token.ts';
 import { startUpdates, type Updates, type WatchdogRuntime } from './updates.ts';
@@ -187,6 +190,7 @@ function sendTheme(theme: ThemeSource): void {
 }
 
 const WatchedIds = PageId.array().max(1000);
+const WatchedRuns = RunId.array().max(1000);
 
 /** How the first window's start went; an update's trial waits on it. */
 const firstWindow = {
@@ -469,6 +473,30 @@ function run(): void {
         console.warn('[main] pages.watch failed', error),
       );
   };
+  // Runs each window shows, so their events reach those windows only.
+  const runWatch = new RunWatch<WebContents>();
+  const runWatchedContents = new WeakSet<WebContents>();
+  const sendRunWatch = () => {
+    if (client.state.status !== 'connected') return;
+    client
+      .call('runs.watch', { ids: runWatch.ids() })
+      .catch((error: unknown) =>
+        console.warn('[main] runs.watch failed', error),
+      );
+  };
+  ipcMain.on(WATCH_RUNS_CHANNEL, (event, ids: unknown) => {
+    if (!isOwnFrame(event.senderFrame)) return;
+    const parsed = WatchedRuns.safeParse(ids);
+    if (!parsed.success) return;
+    const contents = event.sender;
+    if (!runWatchedContents.has(contents)) {
+      runWatchedContents.add(contents);
+      contents.once('destroyed', () => {
+        if (runWatch.remove(contents)) sendRunWatch();
+      });
+    }
+    if (runWatch.set(contents, parsed.data)) sendRunWatch();
+  });
   const notify = (event: HostEvent, except?: WebContents) => {
     // Every window shows the tree and the tasks; page content goes only to
     // the windows that have that page open.
@@ -504,7 +532,10 @@ function run(): void {
       contents.send(HOST_EVENT_CHANNEL, event);
   };
   client.onEvent((event) => {
-    if (event.event === 'ai.delta' || event.event === 'ai.note') {
+    if (event.event === 'run.events') {
+      for (const contents of runWatch.targets(event.data.runId))
+        sendTo(contents, event);
+    } else if (event.event === 'ai.delta' || event.event === 'ai.note') {
       sendTo(chats.owner(event.data.chatId), event);
     } else if (event.event === 'ai.finished') {
       sendTo(chats.owner(event.data.chatId), event);
@@ -571,7 +602,10 @@ function run(): void {
   );
   client.onState((state) => {
     // A new connection starts watching nothing.
-    if (state.status === 'connected') sendWatch();
+    if (state.status === 'connected') {
+      sendWatch();
+      sendRunWatch();
+    }
     // Replies stop with the connection that carried them.
     if (state.status !== 'connected') {
       for (const [chatId, contents] of chats.drain()) {
