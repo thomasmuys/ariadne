@@ -68,7 +68,13 @@ export interface UpdateControllerOptions {
   cancelTrial?(): void;
   /** How long to wait for the app to quit into the installer. */
   installTimeoutMs?: number;
+  /** The clock, for tests. */
+  now?(): number;
 }
+
+type CheckAnswer =
+  | { result: Awaited<ReturnType<UpdaterLike['checkForUpdates']>> }
+  | { error: unknown };
 
 const DOWNLOAD_FAILED =
   'Could not download the update. Check your connection and try again.';
@@ -105,6 +111,10 @@ export class UpdateController {
   readonly #listeners = new Set<(state: UpdateState) => void>();
   /** Bumped when the feed changes, so an older check's answer is dropped. */
   #generation = 0;
+  /** The request to the feed on its way, shared by checks that overlap. */
+  #asking: ReturnType<UpdaterLike['checkForUpdates']> | undefined;
+  /** When the last request to the feed started. */
+  #lastAsked = -Infinity;
 
   constructor(options: UpdateControllerOptions) {
     this.#options = options;
@@ -144,59 +154,102 @@ export class UpdateController {
     )
       return;
     this.#generation++;
+    // A request on its way still asks the old feed.
+    this.#asking = undefined;
     this.#set({ current, status: 'idle', checked: false });
     await this.check();
   }
 
   /**
-   * Looks for a newer build. A quiet check (the timer) does not turn a
-   * network failure into an error the user sees.
+   * Looks for a newer build. A quiet check (the timer, focusing the window)
+   * runs in the background: the line only changes when the answer brings
+   * something new, and a network failure keeps what was there. A check while
+   * a build is offered or downloaded always runs in the background, and
+   * offers a newer build in its place. Nothing interrupts a download or an
+   * install.
    */
   async check({ quiet = false } = {}): Promise<void> {
-    const { status } = this.#state;
+    const before = this.#state;
+    const { status, current } = before;
     if (
       status === 'checking' ||
       status === 'downloading' ||
-      status === 'installing' ||
-      status === 'ready'
+      status === 'installing'
     ) {
       return;
     }
-    const before = this.#state;
+    const offered =
+      before.status === 'available' || before.status === 'ready'
+        ? before.version
+        : undefined;
+    if (!quiet && !offered) this.#set({ current, status: 'checking' });
+    // The answer only counts if nothing else changed the line meanwhile.
+    const shown = this.#state;
     const generation = this.#generation;
-    this.#set({ current: before.current, status: 'checking' });
+    let answer: CheckAnswer;
     try {
-      const result = await this.#options.updater.checkForUpdates();
-      if (generation !== this.#generation) return;
-      if (result?.isUpdateAvailable) {
-        this.#set({
-          current: before.current,
-          status: 'available',
-          version: result.updateInfo.version,
-        });
-      } else {
-        this.#set({ current: before.current, status: 'idle', checked: true });
-      }
+      answer = { result: await this.#ask() };
     } catch (error) {
-      if (generation !== this.#generation) return;
-      if (isAccessError(error, { during: 'check' })) {
-        this.#set({
-          current: before.current,
-          status: 'needs-token',
-          refused: this.#options.hasToken(),
-        });
-      } else if (quiet) {
-        // Offline for a moment: keep showing what was there.
-        this.#set(before);
-      } else {
-        this.#set({
-          current: before.current,
-          status: 'error',
-          message:
-            'Could not check for updates. Check your connection and try again.',
-        });
-      }
+      answer = { error };
     }
+    if (generation !== this.#generation || this.#state !== shown) return;
+    if ('result' in answer) {
+      const { result } = answer;
+      if (result?.isUpdateAvailable) {
+        const { version } = result.updateInfo;
+        // A newer build replaces the one offered, downloaded or not; the
+        // updater drops the older installer when it downloads this one.
+        if (offered && !isNewerVersion(version, offered)) return;
+        this.#setIfChanged({ current, status: 'available', version });
+      } else if (!offered) {
+        // Otherwise keep offering what was found before.
+        this.#setIfChanged({ current, status: 'idle', checked: true });
+      }
+      return;
+    }
+    // A build offered or downloaded stays on offer whatever went wrong; a
+    // refused token shows up when the user downloads.
+    if (offered) return;
+    const { error } = answer;
+    if (isAccessError(error, { during: 'check' })) {
+      this.#setIfChanged({
+        current,
+        status: 'needs-token',
+        refused: this.#options.hasToken(),
+      });
+    } else if (!quiet) {
+      // A quiet check keeps showing what was there: offline for a moment.
+      this.#set({
+        current,
+        status: 'error',
+        message:
+          'Could not check for updates. Check your connection and try again.',
+      });
+    }
+  }
+
+  /**
+   * A quiet check, unless one started less than `minAgeMs` ago. For checks
+   * on focus, which can come many times a minute.
+   */
+  async checkIfDue(minAgeMs: number): Promise<void> {
+    const now = this.#options.now?.() ?? Date.now();
+    if (now - this.#lastAsked < minAgeMs) return;
+    await this.check({ quiet: true });
+  }
+
+  /**
+   * Asks the feed, sharing a request already on its way: a quiet check and
+   * the user's click at the same moment make one request.
+   */
+  #ask(): ReturnType<UpdaterLike['checkForUpdates']> {
+    if (this.#asking) return this.#asking;
+    this.#lastAsked = this.#options.now?.() ?? Date.now();
+    const asking = this.#options.updater.checkForUpdates().finally(() => {
+      if (this.#asking === asking) this.#asking = undefined;
+    });
+    this.#asking = asking;
+    return asking;
   }
 
   /**
@@ -280,10 +333,32 @@ export class UpdateController {
     }
   }
 
+  /** Sets `state` unless the line already shows exactly that. */
+  #setIfChanged(state: UpdateState): void {
+    if (sameState(this.#state, state)) return;
+    this.#set(state);
+  }
+
   #set(state: UpdateState): void {
     this.#state = state;
     for (const listener of this.#listeners) listener(state);
   }
+}
+
+function sameState(a: UpdateState, b: UpdateState): boolean {
+  const keys = Object.keys(a) as (keyof UpdateState)[];
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => a[key] === b[key])
+  );
+}
+
+/**
+ * Whether `version` should replace `than` as the build on offer: newer, or
+ * different when either cannot be read as a release number.
+ */
+export function isNewerVersion(version: string, than: string): boolean {
+  return version !== than && !isOlderVersion(version, than);
 }
 
 /** "build 92" for CI builds (0.1.92), the plain version otherwise. */
