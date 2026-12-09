@@ -27,6 +27,8 @@ export const Page = z.object({
   title: PageTitle,
   /** Position among siblings, from 0. */
   position: z.number().int().nonnegative(),
+  /** New page offers it as a starting point. */
+  isTemplate: z.boolean(),
   updatedAt: z.iso.datetime(),
 });
 export type Page = z.infer<typeof Page>;
@@ -60,6 +62,29 @@ export type PageRef = z.infer<typeof PageRef>;
  */
 export const PAGE_LINK_PREFIX = 'ariadne:page/';
 
+/** Templates that come with Ariadne, offered by New page next to the user's own. */
+export const StarterTemplateId = z.enum([
+  'game-design-doc',
+  'meeting-notes',
+  'bug-report',
+]);
+export type StarterTemplateId = z.infer<typeof StarterTemplateId>;
+export const STARTER_TEMPLATES: readonly {
+  id: StarterTemplateId;
+  title: string;
+}[] = [
+  { id: 'game-design-doc', title: 'Game design doc' },
+  { id: 'meeting-notes', title: 'Meeting notes' },
+  { id: 'bug-report', title: 'Bug report' },
+];
+
+/** What a new page starts from: one of the user's template pages, or a starter. */
+export const TemplateRef = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('page'), id: PageId }),
+  z.object({ kind: z.literal('starter'), id: StarterTemplateId }),
+]);
+export type TemplateRef = z.infer<typeof TemplateRef>;
+
 export const PageMethods = {
   /** Every page, ordered by parent then position. */
   'pages.list': {
@@ -76,6 +101,23 @@ export const PageMethods = {
         title: PageTitle.default(''),
       })
       .prefault({}),
+    result: Page,
+  },
+  /**
+   * Creates a page with a copy of a template's title and content at the end
+   * of `parentId`. Each task mentioned in the template is copied as a new
+   * task, and the new page mentions the copies.
+   */
+  'pages.createFromTemplate': {
+    params: z.object({
+      template: TemplateRef,
+      parentId: PageId.nullable().default(null),
+    }),
+    result: z.object({ page: Page, tasksCreated: z.number().int() }),
+  },
+  /** Marks a page as a template, or makes it an ordinary page again. */
+  'pages.setTemplate': {
+    params: z.object({ id: PageId, isTemplate: z.boolean() }),
     result: Page,
   },
   'pages.rename': {

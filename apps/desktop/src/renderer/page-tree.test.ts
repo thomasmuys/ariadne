@@ -10,6 +10,7 @@ function page(id: string, parentId: string | null, position: number): Page {
     parentId,
     position,
     title: id,
+    isTemplate: false,
     updatedAt: new Date(n).toISOString(),
   };
 }

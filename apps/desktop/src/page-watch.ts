@@ -64,6 +64,7 @@ export class PageWatch<Window> {
         return { type: 'event', event: 'page.updated', data: { id, update } };
       }
       case 'pages.create':
+      case 'pages.setTemplate':
       case 'pages.rename':
       case 'pages.move':
       case 'pages.delete':

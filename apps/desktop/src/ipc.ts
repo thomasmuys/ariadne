@@ -23,6 +23,8 @@ export const CLOSE_CAPTURE_CHANNEL = 'ariadne:close-capture';
 export const RENDERER_METHODS = [
   'pages.list',
   'pages.create',
+  'pages.createFromTemplate',
+  'pages.setTemplate',
   'pages.rename',
   'pages.move',
   'pages.delete',

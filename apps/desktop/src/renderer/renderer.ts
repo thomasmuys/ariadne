@@ -44,6 +44,11 @@ import { createShortcuts } from './shortcuts.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksView } from './tasks-view.ts';
 import {
+  createTemplateMenu,
+  templateChoices,
+  type TemplateChoice,
+} from './template-menu.ts';
+import {
   buildTree,
   dropZone,
   keyboardMove,
@@ -68,6 +73,8 @@ const $ = <T extends HTMLElement>(selector: string) =>
 const status = $('#host-status');
 const tree = $<HTMLUListElement>('#page-tree');
 const newPageButton = $<HTMLButtonElement>('#new-page');
+const templateButton = $<HTMLButtonElement>('#new-from-template');
+const pageTemplateToggle = $<HTMLButtonElement>('#page-template');
 const empty = $('#empty');
 const notice = $('#notice');
 const pageView = $('#page');
@@ -115,6 +122,9 @@ function showHostState(state: HostConnectionState): void {
   const wasConnected = connected;
   connected = state.status === 'connected';
   newPageButton.disabled = !connected;
+  templateButton.disabled = !connected;
+  pageTemplateToggle.disabled = !connected || templateToggleBusy;
+  if (!connected) templateMenu.close();
   searchButton.disabled = !connected;
   aiButton.disabled = !connected;
   tasksButton.disabled = !connected;
@@ -279,6 +289,7 @@ function renderTree(): void {
   // Titles may have changed: link chips show the current ones.
   titles = new Map(pages.map((page) => [page.id, page.title]));
   if (current) refreshPageLinks(current.editor);
+  showTemplateToggle();
 }
 
 function renderNode(node: TreeNode): HTMLLIElement {
@@ -299,6 +310,12 @@ function renderNode(node: TreeNode): HTMLLIElement {
   label.className = 'label';
   label.textContent = node.page.title || 'Untitled';
   row.append(label);
+  if (node.page.isTemplate) {
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.textContent = 'Template';
+    row.append(badge);
+  }
 
   const add = iconButton('+', 'Add a page inside', () => run(createPage(id)));
   const remove = iconButton('×', 'Delete page', () =>
@@ -452,6 +469,63 @@ async function createPage(parentId: string | null): Promise<void> {
   showPages(page.id);
   await openPage(page.id);
   titleInput.focus();
+}
+
+/** Creates a page from a template at the top level and opens it. */
+async function createFromTemplate(choice: TemplateChoice): Promise<void> {
+  if (!choice.template) return createPage(null);
+  // The host copies what it has stored: send the template's last edits first.
+  if (choice.template.kind === 'page' && !(await saveAll())) {
+    throw new Error('Could not save the template; try again in a moment.');
+  }
+  const { page } = await api.call('pages.createFromTemplate', {
+    template: choice.template,
+  });
+  // The host's own change event may have listed it already.
+  if (!pages.some((p) => p.id === page.id)) pages.push(page);
+  focusedId = page.id;
+  renderTree();
+  empty.hidden = true;
+  showPages(page.id);
+  await openPage(page.id);
+  // The title is the template's: selected, so typing replaces it.
+  titleInput.focus();
+  titleInput.select();
+}
+
+/** Shows whether the open page is a template. */
+function showTemplateToggle(): void {
+  const page = current && pages.find((p) => p.id === current?.id);
+  pageTemplateToggle.setAttribute(
+    'aria-pressed',
+    String(page?.isTemplate === true),
+  );
+}
+
+let templateToggleBusy = false;
+
+async function toggleTemplate(): Promise<void> {
+  const page = current && pages.find((p) => p.id === current?.id);
+  if (!page || templateToggleBusy) return;
+  // One change at a time, so a double click can't send the same flip twice.
+  templateToggleBusy = true;
+  pageTemplateToggle.disabled = true;
+  let updated: Page;
+  try {
+    updated = await api.call('pages.setTemplate', {
+      id: page.id,
+      isTemplate: !page.isTemplate,
+    });
+  } finally {
+    templateToggleBusy = false;
+    pageTemplateToggle.disabled = !connected;
+  }
+  // Keep a title typed meanwhile; only the flag changed.
+  pages = pages.map((p) =>
+    p.id === updated.id ? { ...p, isTemplate: updated.isTemplate } : p,
+  );
+  renderTree();
+  showTemplateToggle();
 }
 
 async function movePage(id: string, target: MoveTarget): Promise<void> {
@@ -724,6 +798,13 @@ async function saveAll(): Promise<boolean> {
 }
 
 newPageButton.addEventListener('click', () => run(createPage(null)));
+const templateMenu = createTemplateMenu({
+  button: templateButton,
+  menu: $('#template-menu'),
+  choices: () => templateChoices(pages.map(withLocalTitle)),
+  choose: (choice) => run(createFromTemplate(choice)),
+});
+pageTemplateToggle.addEventListener('click', () => run(toggleTemplate()));
 api.onFlushRequest(saveAll);
 
 // ── Search ─────────────────────────────────────────────────────────────────
