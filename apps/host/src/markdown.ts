@@ -1,0 +1,396 @@
+import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
+import * as Y from 'yjs';
+
+/*
+ * Pages are Tiptap documents stored by y-prosemirror: each block is an
+ * XmlElement named after its node type, text is XmlText with marks as
+ * attributes ({ bold: {} }, { link: { href } }). Agents read and write
+ * Markdown, so these convert between the two for the common blocks.
+ */
+
+type Marks = Record<string, unknown>;
+
+interface Op {
+  insert?: unknown;
+  attributes?: Marks;
+}
+
+// ── Yjs → Markdown ─────────────────────────────────────────────────────────
+
+/** The page as Markdown. Blocks it cannot express become plain text. */
+export function toMarkdown(doc: Y.Doc): string {
+  return blocks(doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray())
+    .join('\n\n')
+    .trim();
+}
+
+function blocks(nodes: (Y.XmlElement | Y.XmlText | Y.XmlHook)[]): string[] {
+  const out: string[] = [];
+  for (const node of nodes) {
+    if (node instanceof Y.XmlElement) {
+      const text = block(node);
+      if (text !== undefined) out.push(text);
+    }
+  }
+  return out;
+}
+
+function block(node: Y.XmlElement): string | undefined {
+  const attr = (name: string) => node.getAttribute(name) as unknown;
+  switch (node.nodeName) {
+    case 'paragraph':
+      return escapeStart(inline(node));
+    case 'heading': {
+      const level = Math.min(Math.max(Number(attr('level')) || 1, 1), 6);
+      return `${'#'.repeat(level)} ${inline(node)}`;
+    }
+    case 'bulletList':
+    case 'orderedList': {
+      const start = Number(attr('start')) || 1;
+      return node
+        .toArray()
+        .filter((item): item is Y.XmlElement => item instanceof Y.XmlElement)
+        .map((item, i) => {
+          const marker =
+            node.nodeName === 'orderedList' ? `${start + i}.` : '-';
+          const body = blocks(item.toArray()).join('\n\n');
+          return `${marker} ${indent(body, ' '.repeat(marker.length + 1))}`;
+        })
+        .join('\n');
+    }
+    case 'blockquote':
+      return blocks(node.toArray())
+        .join('\n\n')
+        .split('\n')
+        .map((line) => (line ? `> ${line}` : '>'))
+        .join('\n');
+    case 'codeBlock': {
+      const language =
+        typeof attr('language') === 'string' ? attr('language') : '';
+      const code = node
+        .toArray()
+        .map((child) => (child instanceof Y.XmlText ? child.toString() : ''))
+        .join('');
+      const fence = code.includes('```') ? '~~~' : '```';
+      return `${fence}${String(language)}\n${code}\n${fence}`;
+    }
+    case 'horizontalRule':
+      return '---';
+    case 'image':
+      return `![${escape(String(attr('alt') ?? ''))}](${String(attr('src') ?? '')})`;
+    case 'videoEmbed':
+      return `[Video: ${String(attr('provider') ?? '')} ${String(attr('videoId') ?? '')}]`;
+    case 'linkCard': {
+      const url = String(attr('url') ?? '');
+      const title = String(attr('title') ?? '') || url;
+      return `[${escape(title)}](${url})`;
+    }
+    default: {
+      // Unknown containers: keep their text.
+      const inner = blocks(node.toArray());
+      return inner.length > 0 ? inner.join('\n\n') : inline(node) || undefined;
+    }
+  }
+}
+
+function indent(text: string, pad: string): string {
+  return text.replace(/\n/g, `\n${pad}`);
+}
+
+/** Characters that would start Markdown formatting in plain text. */
+function escape(text: string): string {
+  return text.replace(/([\\`*_~[\]])/g, '\\$1');
+}
+
+/** A paragraph that starts like a heading, list or quote must not read as one. */
+function escapeStart(text: string): string {
+  const marker = /^(#{1,6}\s|[-+>]|\d{1,9}[.)])/.exec(text);
+  if (!marker) return text;
+  const at = marker[0].search(/[#+>.)-]/);
+  return `${text.slice(0, at)}\\${text.slice(at)}`;
+}
+
+function inline(node: Y.XmlElement): string {
+  let out = '';
+  for (const child of node.toArray()) {
+    if (child instanceof Y.XmlText) {
+      for (const op of child.toDelta() as Op[]) {
+        if (typeof op.insert === 'string')
+          out += marked(op.insert, op.attributes ?? {});
+      }
+    } else if (
+      child instanceof Y.XmlElement &&
+      child.nodeName === 'hardBreak'
+    ) {
+      out += '\\\n';
+    }
+  }
+  return out;
+}
+
+function marked(text: string, marks: Marks): string {
+  if ('code' in marks) {
+    const fence = text.includes('`') ? '``' : '`';
+    return `${fence}${text}${fence}`;
+  }
+  // Keep spaces outside the markers, or Markdown ignores them. No regex:
+  // a long run of spaces would make one backtrack for seconds.
+  const start = text.length - text.trimStart().length;
+  const end = text.trimEnd().length;
+  if (end <= start) return text;
+  const lead = text.slice(0, start);
+  const core = text.slice(start, end);
+  const trail = text.slice(end);
+  let out = escape(core);
+  if ('bold' in marks) out = `**${out}**`;
+  if ('italic' in marks) out = `*${out}*`;
+  if ('strike' in marks) out = `~~${out}~~`;
+  const link = marks.link as { href?: unknown } | undefined;
+  if (link && typeof link.href === 'string') out = `[${out}](${link.href})`;
+  return `${lead}${out}${trail}`;
+}
+
+// ── Markdown → Yjs ─────────────────────────────────────────────────────────
+
+/** Most blocks one piece of Markdown may turn into. */
+const MAX_BLOCKS = 2000;
+/** Deepest quote nesting kept; deeper levels become plain text. */
+const MAX_DEPTH = 20;
+/** Longest paragraph that gets inline formatting; longer ones stay plain. */
+const MAX_FORMATTED = 5000;
+
+/** Markdown an agent sent that cannot be stored, in words for the agent. */
+export class MarkdownError extends Error {}
+
+const LINE_BREAK = /\r\n?|\n|\u2028|\u2029/;
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
+const HEADING = /^(#{1,6})[ \t]+(.*)$/;
+const ITEM = /^\s*([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
+const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
+const QUOTE = /^\s*>/;
+
+/** Whether a line starts a block other than a paragraph. */
+function startsBlock(line: string): boolean {
+  return (
+    FENCE.test(line) ||
+    HEADING.test(line) ||
+    ITEM.test(line) ||
+    QUOTE.test(line)
+  );
+}
+
+/**
+ * Turns Markdown into page blocks: headings, paragraphs, bullet and
+ * numbered lists, quotes, code blocks and rules, with bold, italic, strike,
+ * code, links and line breaks inside text. Anything else stays as text.
+ */
+export function fromMarkdown(markdown: string): Y.XmlElement[] {
+  const out = parseBlocks(markdown.split(LINE_BREAK), 0);
+  if (out.length > MAX_BLOCKS) {
+    throw new MarkdownError(
+      `That is ${out.length} blocks; send at most ${MAX_BLOCKS} at a time.`,
+    );
+  }
+  return out;
+}
+
+function parseBlocks(lines: string[], depth: number): Y.XmlElement[] {
+  const out: Y.XmlElement[] = [];
+  let i = 0;
+  while (i < lines.length && out.length <= MAX_BLOCKS) {
+    const line = lines[i]!;
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+    const fence = FENCE.exec(line);
+    if (fence) {
+      const marker = fence[1]!;
+      const closing = (candidate: string) => {
+        const trimmed = candidate.trim();
+        return (
+          trimmed.length >= marker.length &&
+          [...trimmed].every((char) => char === marker[0])
+        );
+      };
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !closing(lines[i]!)) {
+        code.push(lines[i]!);
+        i++;
+      }
+      i++;
+      const element = new Y.XmlElement('codeBlock');
+      const language = /^[\w+#.-]{1,40}/.exec(fence[2]!.trim())?.[0];
+      if (language) element.setAttribute('language', language);
+      if (code.length > 0) element.insert(0, [new Y.XmlText(code.join('\n'))]);
+      out.push(element);
+      continue;
+    }
+    const heading = HEADING.exec(line);
+    if (heading) {
+      const element = new Y.XmlElement('heading');
+      element.setAttribute('level', heading[1]!.length as unknown as string);
+      const content = closingHashes(heading[2]!);
+      if (content) element.insert(0, [text(content)]);
+      out.push(element);
+      i++;
+      continue;
+    }
+    if (RULE.test(line)) {
+      out.push(new Y.XmlElement('horizontalRule'));
+      i++;
+      continue;
+    }
+    if (QUOTE.test(line) && depth < MAX_DEPTH) {
+      const quoted: string[] = [];
+      while (i < lines.length && QUOTE.test(lines[i]!)) {
+        quoted.push(lines[i]!.replace(/^\s*>[ \t]?/, ''));
+        i++;
+      }
+      const element = new Y.XmlElement('blockquote');
+      const inner = parseBlocks(quoted, depth + 1);
+      element.insert(0, inner.length > 0 ? inner : [paragraph([])]);
+      out.push(element);
+      continue;
+    }
+    const first = ITEM.exec(line);
+    if (first) {
+      const ordered = /\d/.test(first[1]!);
+      const list = new Y.XmlElement(ordered ? 'orderedList' : 'bulletList');
+      const start = parseInt(first[1]!, 10);
+      if (ordered && start !== 1) {
+        list.setAttribute('start', start as unknown as string);
+      }
+      const items: Y.XmlElement[] = [];
+      while (i < lines.length) {
+        const match = ITEM.exec(lines[i]!);
+        if (!match || /\d/.test(match[1]!) !== ordered) break;
+        const listItem = new Y.XmlElement('listItem');
+        listItem.insert(0, [paragraph([match[2]!])]);
+        items.push(listItem);
+        i++;
+      }
+      list.insert(0, items);
+      out.push(list);
+      continue;
+    }
+    // A paragraph runs until a blank line or another block starts. It always
+    // takes at least this line, so the loop moves on whatever the line is.
+    const parts = [line];
+    i++;
+    while (i < lines.length && lines[i]!.trim() && !startsBlock(lines[i]!)) {
+      parts.push(lines[i]!);
+      i++;
+    }
+    out.push(paragraph(parts));
+  }
+  return out;
+}
+
+/** Drops the optional closing #s of a heading, without a regex. */
+function closingHashes(content: string): string {
+  const trimmed = content.trimEnd();
+  let end = trimmed.length;
+  while (end > 0 && trimmed[end - 1] === '#') end--;
+  if (end === trimmed.length) return trimmed;
+  if (end === 0) return '';
+  return /\s/.test(trimmed[end - 1]!)
+    ? trimmed.slice(0, end).trimEnd()
+    : trimmed;
+}
+
+/** A paragraph from its source lines. A line ending in \ or two spaces breaks. */
+function paragraph(lines: string[]): Y.XmlElement {
+  const element = new Y.XmlElement('paragraph');
+  const children: (Y.XmlText | Y.XmlElement)[] = [];
+  let current = '';
+  lines.forEach((raw, index) => {
+    const last = index === lines.length - 1;
+    const hard = !last && (/\\$/.test(raw.trimStart()) || / {2,}$/.test(raw));
+    const line = raw.trim().replace(/\\$/, last ? '\\' : '');
+    current += line;
+    if (hard) {
+      if (current) children.push(text(current));
+      children.push(new Y.XmlElement('hardBreak'));
+      current = '';
+    } else if (!last) {
+      current += ' ';
+    }
+  });
+  if (current.trim()) children.push(text(current.trim()));
+  if (children.length > 0) element.insert(0, children);
+  return element;
+}
+
+/** Only these links are kept; anything else stays as its text. */
+function safeHref(href: string): string | undefined {
+  try {
+    const { protocol } = new URL(href);
+    return ['http:', 'https:', 'mailto:'].includes(protocol) ? href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Inline Markdown as one text run with marks. */
+function text(markdown: string): Y.XmlText {
+  const run = new Y.XmlText();
+  const pieces: [string, Marks][] = [];
+  // Very long paragraphs skip formatting, which keeps parsing fast.
+  if (markdown.length > MAX_FORMATTED) pieces.push([markdown, {}]);
+  else parseInline(markdown, {}, pieces, 0);
+  // Inserting into a detached XmlText is queued until it joins a document.
+  let at = 0;
+  for (const [piece, marks] of pieces) {
+    if (!piece) continue;
+    run.insert(at, piece, marks);
+    at += piece.length;
+  }
+  return run;
+}
+
+/*
+ * Escapes, code, bold, strike, italic (underscores only between words) and
+ * links with balanced parentheses. Each alternative excludes its own closing
+ * character or is lazy up to it, and paragraphs are capped above, so a
+ * hostile paragraph cannot make this run long.
+ */
+const INLINE =
+  /\\([\\`*_~[\]()#>+\-.!])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[([^\]\n]{0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)/gu;
+
+/** Deepest nesting of marks inside marks. */
+const MAX_INLINE_DEPTH = 8;
+
+function parseInline(
+  source: string,
+  marks: Marks,
+  out: [string, Marks][],
+  depth: number,
+): void {
+  if (depth > MAX_INLINE_DEPTH) {
+    out.push([source, marks]);
+    return;
+  }
+  const nested = (inner: string, more: Marks) =>
+    parseInline(inner, { ...marks, ...more }, out, depth + 1);
+  let last = 0;
+  for (const match of source.matchAll(INLINE)) {
+    const index = match.index;
+    if (index > last) out.push([source.slice(last, index), marks]);
+    last = index + match[0].length;
+    const [, escaped, , code, bold, strike, italic, italic2, label, href] =
+      match;
+    if (escaped !== undefined) out.push([escaped, marks]);
+    else if (code !== undefined) out.push([code, { ...marks, code: {} }]);
+    else if (bold !== undefined) nested(bold, { bold: {} });
+    else if (strike !== undefined) nested(strike, { strike: {} });
+    else if (italic !== undefined || italic2 !== undefined)
+      nested(italic ?? italic2!, { italic: {} });
+    else if (label !== undefined && href !== undefined) {
+      const safe = safeHref(href);
+      nested(label, safe ? { link: { href: safe } } : {});
+    }
+  }
+  if (last < source.length) out.push([source.slice(last), marks]);
+}

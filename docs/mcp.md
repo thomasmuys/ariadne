@@ -1,0 +1,60 @@
+# Connecting agents over MCP
+
+While Ariadne is running, its host serves the workspace to agents over MCP at `http://127.0.0.1:47701/mcp`. Agents can list, search and read pages (as Markdown), create and rename pages, append Markdown and replace text. Their changes appear live in the app and can be undone there with Ctrl+Z.
+
+Only programs on this computer can reach it, and each one needs the token stored in `~/.ariadne/mcp-token` (`%USERPROFILE%\.ariadne\mcp-token` on Windows). The token stays the same across restarts. Delete the file and restart Ariadne to make a new one; agents then need the new token.
+
+## Claude Code
+
+macOS and Linux:
+
+```sh
+claude mcp add --scope user --transport http ariadne http://127.0.0.1:47701/mcp \
+  --header "Authorization: Bearer $(cat ~/.ariadne/mcp-token)"
+```
+
+`--scope user` makes Ariadne available in every project, not just the current folder.
+
+Windows (PowerShell):
+
+```powershell
+claude mcp add --scope user --transport http ariadne http://127.0.0.1:47701/mcp --header "Authorization: Bearer $(Get-Content $HOME\.ariadne\mcp-token)"
+```
+
+## Codex
+
+Add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.ariadne]
+url = "http://127.0.0.1:47701/mcp"
+bearer_token_env_var = "ARIADNE_MCP_TOKEN"
+```
+
+Then set the variable before starting Codex:
+
+```sh
+export ARIADNE_MCP_TOKEN="$(cat ~/.ariadne/mcp-token)"
+```
+
+```powershell
+$env:ARIADNE_MCP_TOKEN = Get-Content $HOME\.ariadne\mcp-token
+```
+
+## Try it
+
+Ask the agent: "Find my page about the launch in Ariadne and add a Risks section with two bullet points." The page updates in the open app.
+
+## Tools
+
+| Tool              | What it does                                                    |
+| ----------------- | --------------------------------------------------------------- |
+| `list_pages`      | The page tree with ids                                          |
+| `search_pages`    | Pages matching words in their title or text                     |
+| `read_page`       | A page as Markdown                                              |
+| `create_page`     | A new page, optionally inside another and with Markdown content |
+| `append_to_page`  | Markdown added to the end of a page                             |
+| `replace_in_page` | One exact piece of text replaced, keeping its formatting        |
+| `rename_page`     | A new title                                                     |
+
+`ARIADNE_MCP_PORT` changes the port. If the port is taken, Ariadne still starts, without MCP.

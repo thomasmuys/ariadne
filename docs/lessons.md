@@ -48,6 +48,9 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A reply that the user discards (new chat, closed panel) must be detached at once, not when its cancel is confirmed, or its late events land in the next conversation. (PR #315 review)
 - Any change the AI makes to a page must be undoable with Ctrl+Z. Apply it in the open editor with an origin the Yjs undo manager tracks, and call `stopCapturing()` around it so it does not merge with the user's typing. (PR #316 review)
 - Once the model has tools that change data, treat everything it reads (pages, pasted text, link cards) as untrusted, cap the edits per reply, and show the user every change it made. (PR #316 review)
+- Every loop in a hand-written parser must consume at least one line or character on each pass, whatever the input. A fallback branch that can match nothing turns into an endless loop on the first input it cannot read, and the host hangs. (PR #317 review)
+- JavaScript `split(/\n/)` and `$` in regexes do not treat U+2028 and U+2029 as line ends, but Markdown readers and some regexes do. Split on all of them, and never paste those characters into source: write them as `\u2028` escapes. (PR #317)
+- Agents should add Ariadne's MCP server with `claude mcp add --scope user`, or it only works in the folder where the command ran. (PR #317 review)
 
 ## Factory process
 
