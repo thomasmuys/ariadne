@@ -40,7 +40,6 @@ export class PageWatch<Window> {
     return [...all].slice(0, MAX_WATCHED_PAGES);
   }
 
-  /** The windows that should hear about `event`. */
   /**
    * The windows that watch pages and should get `event`. Events every window
    * needs, such as `pages.changed`, go to all windows instead (see main).

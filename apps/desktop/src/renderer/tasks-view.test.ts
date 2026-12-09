@@ -83,6 +83,7 @@ function setup(initial: Task[]) {
     )!;
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   return {
+    api,
     root,
     view,
     calls,
@@ -174,8 +175,9 @@ describe('tasks view', () => {
       .querySelector<HTMLInputElement>('.task-title')!;
     expect(document.activeElement).toBe(typed);
 
+    // The redrawn field never fires change; leaving it still saves.
     typed.value = 'New name';
-    typed.dispatchEvent(new Event('change'));
+    typed.blur();
     await vi.advanceTimersByTimeAsync(0);
     expect(t.calls.at(-1)).toMatchObject({
       method: 'tasks.rename',
@@ -205,7 +207,40 @@ describe('tasks view', () => {
     del.click();
     await t.settle();
     expect(t.rows('todo')).toEqual([]);
+    // Focus goes to the add field when no row is left.
+    expect(document.activeElement).toBe(t.root.querySelector('.new-task'));
     expect(t.errors).toEqual([]);
+  });
+
+  it('fetches the list again when a change of its own lands meanwhile', async () => {
+    const t = setup([task('Old', 'todo', 0)]);
+    await t.view.show();
+    const id = t.rowOf('Old').dataset.id!;
+    // Hold the next list until the rename has landed.
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const stale = [task('Old', 'todo', 0)].map((x) => ({ ...x, id }));
+    const realCall = t.api.call;
+    let first = true;
+    t.api.call = async (method: string, params?: unknown) => {
+      if (method === 'tasks.list' && first) {
+        first = false;
+        await gate;
+        return stale;
+      }
+      return realCall(method, params);
+    };
+    const refreshing = t.view.refresh();
+    const title = t
+      .rowOf('Old')
+      .querySelector<HTMLInputElement>('.task-title')!;
+    title.focus();
+    title.value = 'New';
+    title.blur();
+    await t.settle();
+    release();
+    await refreshing;
+    expect(t.rows('todo')).toEqual(['New']);
   });
 
   it('refreshes once for a burst of changes made elsewhere', async () => {

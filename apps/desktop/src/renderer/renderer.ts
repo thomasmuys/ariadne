@@ -253,6 +253,7 @@ function renderNode(node: TreeNode): HTMLLIElement {
   row.addEventListener('click', (event) => {
     if ((event.target as HTMLElement).closest('button')) return;
     focusedId = id;
+    showPages();
     run(openPage(id));
   });
   item.addEventListener('focus', () => (focusedId = id));
@@ -332,6 +333,7 @@ async function onItemKey(
       return focusItem(items.at(-1));
     case 'Enter':
       event.preventDefault();
+      showPages();
       return openPage(id);
     case 'Delete':
       event.preventDefault();
@@ -391,6 +393,7 @@ async function createPage(parentId: string | null): Promise<void> {
   focusedId = page.id;
   renderTree();
   empty.hidden = true;
+  showPages();
   await openPage(page.id);
   titleInput.focus();
 }
@@ -432,7 +435,6 @@ async function deletePage(button: HTMLButtonElement, id: string) {
 // ── Editor ─────────────────────────────────────────────────────────────────
 
 async function openPage(id: string): Promise<void> {
-  showPages();
   if (current?.id === id) return;
   opening += 1;
   try {
@@ -649,6 +651,7 @@ const palette: ReturnType<typeof createPalette> = createPalette({
   recent: () => recentPages(pages.map(withLocalTitle)),
   open: (id) => {
     focusedId = id;
+    showPages();
     run(openPage(id).then(() => current?.editor.commands.focus('end')));
   },
   onError: showError,

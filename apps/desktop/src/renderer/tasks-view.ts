@@ -55,6 +55,8 @@ export function createTasksView({
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   /** Counts lists asked for, so an older answer never replaces a newer one. */
   let requested = 0;
+  /** Counts changes this view made, to spot lists fetched before one landed. */
+  let changes = 0;
 
   const heading = document.createElement('h1');
   heading.textContent = 'Tasks';
@@ -77,6 +79,7 @@ export function createTasksView({
     add.value = '';
     run(
       api.call('tasks.create', { title }).then((task) => {
+        changes += 1;
         tasks = [...tasks.filter((t) => t.id !== task.id), task];
         render();
       }),
@@ -85,7 +88,13 @@ export function createTasksView({
 
   async function refresh(): Promise<void> {
     const ticket = ++requested;
-    const listed = await api.call('tasks.list');
+    let listed: Task[];
+    let before: number;
+    do {
+      before = changes;
+      listed = await api.call('tasks.list');
+      // A change of ours landed while the list was on its way: it may be stale.
+    } while (before !== changes && ticket === requested);
     if (ticket !== requested) return;
     tasks = listed;
     for (const id of typing.keys()) {
@@ -103,6 +112,7 @@ export function createTasksView({
 
   /** Applies tasks the host returned after a change. */
   function merge(changed: readonly Task[]): void {
+    changes += 1;
     const byId = new Map(changed.map((task) => [task.id, task]));
     tasks = tasks.map((task) => byId.get(task.id) ?? task);
     render();
@@ -114,14 +124,18 @@ export function createTasksView({
     run(api.call('tasks.move', { id: task.id, status, index }).then(merge));
   }
 
-  function rename(task: Task, title: string): void {
+  /** Stores the title typed for `id`, if it differs from the stored one. */
+  function commitTitle(id: string): void {
+    const title = typing.get(id);
+    const task = tasks.find((t) => t.id === id);
+    if (title === undefined || !task) return;
     if (title === task.title) {
-      typing.delete(task.id);
+      typing.delete(id);
       return;
     }
     run(
-      api.call('tasks.rename', { id: task.id, title }).then((renamed) => {
-        if (typing.get(task.id) === title) typing.delete(task.id);
+      api.call('tasks.rename', { id, title }).then((renamed) => {
+        if (typing.get(id) === title) typing.delete(id);
         merge([renamed]);
       }),
     );
@@ -141,9 +155,20 @@ export function createTasksView({
     }
     run(
       api.call('tasks.delete', { id: task.id }).then(() => {
+        changes += 1;
         typing.delete(task.id);
+        // Keep keyboard users in place: the next row, else the one before.
+        const column = groupByStatus(tasks)[task.status];
+        const at = column.findIndex((t) => t.id === task.id);
+        const neighbour = column[at + 1] ?? column[at - 1];
         tasks = tasks.filter((t) => t.id !== task.id);
         render();
+        const target = neighbour
+          ? root.querySelector<HTMLElement>(
+              `[data-focus-key="${CSS.escape(`${neighbour.id}:title`)}"]`,
+            )
+          : add;
+        target?.focus();
       }),
     );
   }
@@ -214,9 +239,12 @@ export function createTasksView({
     title.dataset.focusKey = `${task.id}:title`;
     title.setAttribute('aria-label', `${task.key} title`);
     title.addEventListener('input', () => typing.set(task.id, title.value));
-    title.addEventListener('change', () => {
+    // Commit on blur, not change: a row redrawn while typing gets a new
+    // input whose value was set in code, so change would never fire.
+    title.addEventListener('blur', () => {
+      if (!title.isConnected) return;
       typing.set(task.id, title.value);
-      rename(task, title.value);
+      commitTitle(task.id);
     });
     title.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.isComposing) title.blur();

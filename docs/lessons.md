@@ -55,6 +55,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Agents should add Ariadne's MCP server with `claude mcp add --scope user`, or it only works in the folder where the command ran. (PR #317 review)
 - A hung Node process still accepts TCP connections (the kernel does that), so a WebSocket to it sits in "connecting" forever. Give the opening handshake its own timeout. Before killing a process that missed pings, check it once more with a fresh call: a laptop waking from sleep misses pings too. Kill a hung process with SIGKILL, since its SIGTERM handler never runs; that includes the shutdown path on quit. Cap automatic restarts, or a host that hangs on every start is killed forever. (PR #318 review)
 - Every `ws` socket, test sockets included, needs an `'error'` listener. On Windows a killed peer resets the connection, and an unhandled error fails the run. (PR #318 review)
+- Don't save an inline-edited field on `change` if the list can redraw while the user types. A redrawn `<input>` whose value was set in code never fires `change`, so the edit looks saved but is lost. Save on `blur` and Enter whenever the value differs from the stored one. (PR #356 review)
+- Only the user's own actions may switch views. A background refresh that opens a page must not pull the user out of another view they are in. (PR #356 review)
 
 ## Factory process
 
