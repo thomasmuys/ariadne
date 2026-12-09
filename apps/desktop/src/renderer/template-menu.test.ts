@@ -84,7 +84,15 @@ describe('createTemplateMenu', () => {
     expect(menu.hidden).toBe(false);
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(items()[0]);
-    expect(menu.querySelectorAll('.menu-group')).toHaveLength(2);
+    const groups = [...menu.querySelectorAll('[role=group]')];
+    expect(
+      groups.map(
+        (group) =>
+          document.getElementById(group.getAttribute('aria-labelledby')!)
+            ?.textContent,
+      ),
+    ).toEqual(['Your templates', 'Starters']);
+    expect(groups[1]?.querySelectorAll('[role=menuitem]')).toHaveLength(3);
 
     items()
       .find((item) => item.textContent === 'Game design doc')!

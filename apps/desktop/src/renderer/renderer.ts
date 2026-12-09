@@ -123,6 +123,7 @@ function showHostState(state: HostConnectionState): void {
   connected = state.status === 'connected';
   newPageButton.disabled = !connected;
   templateButton.disabled = !connected;
+  pageTemplateToggle.disabled = !connected || templateToggleBusy;
   if (!connected) templateMenu.close();
   searchButton.disabled = !connected;
   aiButton.disabled = !connected;
@@ -473,6 +474,10 @@ async function createPage(parentId: string | null): Promise<void> {
 /** Creates a page from a template at the top level and opens it. */
 async function createFromTemplate(choice: TemplateChoice): Promise<void> {
   if (!choice.template) return createPage(null);
+  // The host copies what it has stored: send the template's last edits first.
+  if (choice.template.kind === 'page' && !(await saveAll())) {
+    throw new Error('Could not save the template; try again in a moment.');
+  }
   const { page } = await api.call('pages.createFromTemplate', {
     template: choice.template,
   });
@@ -497,13 +502,24 @@ function showTemplateToggle(): void {
   );
 }
 
+let templateToggleBusy = false;
+
 async function toggleTemplate(): Promise<void> {
   const page = current && pages.find((p) => p.id === current?.id);
-  if (!page) return;
-  const updated = await api.call('pages.setTemplate', {
-    id: page.id,
-    isTemplate: !page.isTemplate,
-  });
+  if (!page || templateToggleBusy) return;
+  // One change at a time, so a double click can't send the same flip twice.
+  templateToggleBusy = true;
+  pageTemplateToggle.disabled = true;
+  let updated: Page;
+  try {
+    updated = await api.call('pages.setTemplate', {
+      id: page.id,
+      isTemplate: !page.isTemplate,
+    });
+  } finally {
+    templateToggleBusy = false;
+    pageTemplateToggle.disabled = !connected;
+  }
   // Keep a title typed meanwhile; only the flag changed.
   pages = pages.map((p) =>
     p.id === updated.id ? { ...p, isTemplate: updated.isTemplate } : p,

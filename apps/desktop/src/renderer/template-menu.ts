@@ -77,13 +77,19 @@ export function createTemplateMenu({
     listed = choices();
     items = [];
     const children: HTMLElement[] = [];
+    // Items after a heading sit in a group named by it, for screen readers.
+    let group: HTMLElement | undefined;
     listed.forEach((choice, index) => {
       if (choice.group) {
+        group = document.createElement('div');
+        group.setAttribute('role', 'group');
         const heading = document.createElement('div');
         heading.className = 'menu-group';
-        heading.setAttribute('role', 'presentation');
+        heading.id = `template-group-${index}`;
         heading.textContent = choice.group;
-        children.push(heading);
+        group.setAttribute('aria-labelledby', heading.id);
+        group.append(heading);
+        children.push(group);
       }
       const item = document.createElement('div');
       item.setAttribute('role', 'menuitem');
@@ -92,7 +98,8 @@ export function createTemplateMenu({
       item.dataset.index = String(index);
       item.addEventListener('click', () => pick(index));
       items.push(item);
-      children.push(item);
+      if (group) group.append(item);
+      else children.push(item);
     });
     menu.replaceChildren(...children);
     menu.hidden = false;

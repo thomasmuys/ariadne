@@ -175,10 +175,15 @@ export class TemplateService {
     template: TemplateRef,
     parentId: string | null,
   ): { page: Page; tasksCreated: number } {
-    return this.#db.transaction(() =>
-      template.kind === 'starter'
-        ? this.#fromStarter(template.id, parentId)
-        : this.#fromPage(template.id, parentId),
+    // Clients hear about the page and tasks only once they are committed.
+    return this.#pages.hold(() =>
+      this.#tasks.hold(() =>
+        this.#db.transaction(() =>
+          template.kind === 'starter'
+            ? this.#fromStarter(template.id, parentId)
+            : this.#fromPage(template.id, parentId),
+        ),
+      ),
     );
   }
 

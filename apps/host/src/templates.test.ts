@@ -1,5 +1,5 @@
 import { PAGE_CONTENT_FIELD, STARTER_TEMPLATES } from '@ariadne/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown, toMarkdown } from './markdown.ts';
@@ -192,6 +192,35 @@ describe('TemplateService', () => {
     ).toThrow(PageError);
     expect(pages.list()).toHaveLength(1);
     expect(tasks.list()).toHaveLength(1);
+  });
+
+  it('rolls back half-made pages and tasks and tells no one', () => {
+    const task = tasks.create('A');
+    const template = pages.create(null, 'T');
+    write(template.id, 'x', [task.id]);
+    pages.setTemplate(template.id, true);
+    const heard: unknown[] = [];
+    pages.onChange((change) => heard.push(change));
+    tasks.onChange((change) => heard.push(change));
+    // Fails after the page and the task copy were created.
+    vi.spyOn(tasks, 'load').mockImplementation(() => {
+      throw new Error('disk on fire');
+    });
+    expect(() =>
+      templates.create({ kind: 'page', id: template.id }, null),
+    ).toThrow('disk on fire');
+    vi.restoreAllMocks();
+    expect(pages.list()).toHaveLength(1);
+    expect(tasks.list()).toHaveLength(1);
+    expect(heard).toEqual([]);
+  });
+
+  it('sends one tree and one task list change after it commits', () => {
+    const heard: string[] = [];
+    pages.onChange((change) => heard.push(`page ${change.kind}`));
+    tasks.onChange((change) => heard.push(`task ${change.kind}`));
+    templates.create({ kind: 'starter', id: 'bug-report' }, null);
+    expect(heard).toEqual(['task list', 'page tree', 'page update']);
   });
 
   it('creates each starter with its tasks', () => {

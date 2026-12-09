@@ -70,6 +70,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A window that only some features need (quick capture) gets its own short allow-list of host methods, kept as a pure function with a test, not inline in the IPC handler. (PR #362 review)
 - A global hotkey can already belong to another app. Tell the user when registering fails; a `console.warn` is invisible in the packaged app. (PR #362 review)
 - When a reused window shows kept text again, put the cursor at the end rather than selecting it, or the first keystroke replaces it. (PR #362 review)
+- A store that emits change events from inside its own transaction still emits too early when another service wraps several store calls in one outer transaction: a later failure rolls back what clients already heard about. Hold the events until the outer work returns (`PageStore.hold`). Copy a page from what the user sees: save pending edits before asking the host to copy. (PR #366 review)
 - Xvfb has no window manager, but `xdotool key` still triggers Electron global shortcuts there, so an end-to-end run can press the real hotkey (`sudo apt-get install xdotool`). (PR #362 build)
 - A view that refreshes on host events must also refresh after changes its own window makes: the host and main never echo a window's change back to it. (PR #363 review)
 - An optimistic toggle must survive an older answer that lands after the click. Keep pending changes with the request that sent them and apply them over any earlier answer, instead of writing a placeholder into the list. (PR #363 review)
