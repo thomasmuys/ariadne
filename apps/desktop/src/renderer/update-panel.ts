@@ -1,0 +1,192 @@
+import type { AriadneBridge } from '../ipc.ts';
+import { buildLabel, type UpdateState } from '../update-state.ts';
+
+type UpdateApi = Pick<
+  AriadneBridge,
+  | 'getUpdateState'
+  | 'onUpdateState'
+  | 'checkForUpdates'
+  | 'updateNow'
+  | 'setUpdateToken'
+  | 'openExternal'
+>;
+
+/** GitHub's page for a new fine-grained token. */
+export const NEW_TOKEN_URL =
+  'https://github.com/settings/personal-access-tokens/new';
+
+/**
+ * The sidebar's update line: which build runs, whether a newer one is out,
+ * and the one button that downloads, installs and restarts. Stays hidden in
+ * builds that cannot update (dev runs).
+ */
+export function createUpdatePanel(root: HTMLElement, api: UpdateApi): void {
+  let state: UpdateState | undefined;
+  let busy = false;
+  let stale = false;
+  root.addEventListener('focusout', () => {
+    if (stale) setTimeout(render);
+  });
+
+  const run = (action: () => Promise<void>) => {
+    busy = true;
+    render();
+    void action()
+      .catch((error: unknown) => {
+        showError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        busy = false;
+        render();
+      });
+  };
+
+  let tokenError = '';
+  const showError = (message: string) => {
+    // Electron prefixes errors thrown in main with where they came from.
+    tokenError = message.replace(
+      /^Error invoking remote method '[^']+': (Error: )?/,
+      '',
+    );
+  };
+
+  function button(label: string, onClick: () => void): HTMLButtonElement {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.textContent = label;
+    element.disabled = busy;
+    element.addEventListener('click', onClick);
+    return element;
+  }
+
+  function text(content: string): HTMLSpanElement {
+    const span = document.createElement('span');
+    span.textContent = content;
+    return span;
+  }
+
+  function tokenForm(refused: boolean): HTMLFormElement {
+    const form = document.createElement('form');
+    form.className = 'update-token';
+    const intro = document.createElement('p');
+    intro.textContent = refused
+      ? 'GitHub refused the update token. Paste a new one.'
+      : 'To get updates, Ariadne needs a GitHub token that can read the ariadne repository (Contents: read-only).';
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.autocomplete = 'off';
+    input.placeholder = 'github_pat_…';
+    input.setAttribute('aria-label', 'GitHub token for updates');
+    const save = document.createElement('button');
+    save.type = 'submit';
+    save.textContent = 'Save';
+    save.disabled = busy;
+    const create = button('Create one on GitHub', () => {
+      void api.openExternal(NEW_TOKEN_URL);
+    });
+    form.append(intro, input, save, create);
+    if (tokenError) {
+      const error = document.createElement('p');
+      error.className = 'update-error';
+      error.setAttribute('role', 'alert');
+      error.textContent = tokenError;
+      form.append(error);
+    }
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const token = input.value.trim();
+      if (!token) return;
+      tokenError = '';
+      run(() => api.setUpdateToken(token));
+    });
+    return form;
+  }
+
+  function render(): void {
+    // Never redraw under the user's typing; redraw once they leave the field.
+    if (
+      !busy &&
+      document.activeElement instanceof HTMLInputElement &&
+      root.contains(document.activeElement)
+    ) {
+      stale = true;
+      return;
+    }
+    stale = false;
+    root.replaceChildren();
+    if (!state) {
+      root.hidden = true;
+      return;
+    }
+    root.hidden = false;
+    root.dataset.status = state.status;
+    const current = buildLabel(state.current);
+    switch (state.status) {
+      case 'idle':
+        root.append(
+          text(
+            state.checked ? `Up to date (${current}).` : `Ariadne ${current}.`,
+          ),
+          button('Check for updates', () => run(api.checkForUpdates)),
+        );
+        break;
+      case 'checking':
+        root.append(text('Checking for updates…'));
+        break;
+      case 'needs-token':
+        root.append(tokenForm(state.refused));
+        break;
+      case 'available':
+        root.append(
+          text(`${capitalize(buildLabel(state.version))} is available.`),
+          button('Update now', () => run(api.updateNow)),
+        );
+        break;
+      case 'downloading': {
+        const progress = document.createElement('progress');
+        progress.max = 100;
+        progress.value = state.percent;
+        progress.setAttribute('aria-label', 'Download progress');
+        root.append(
+          text(`Downloading ${buildLabel(state.version)}… ${state.percent}%`),
+          progress,
+        );
+        break;
+      }
+      case 'installing':
+        root.append(
+          text(
+            `Installing ${buildLabel(state.version)}. Ariadne restarts in a moment.`,
+          ),
+        );
+        break;
+      case 'ready':
+        root.append(
+          text(`${capitalize(buildLabel(state.version))} is ready.`),
+          button('Restart to update', () => run(api.updateNow)),
+        );
+        break;
+      case 'error':
+        root.append(
+          text(state.message),
+          button('Try again', () => run(api.checkForUpdates)),
+        );
+        break;
+    }
+  }
+
+  api.onUpdateState((next) => {
+    state = next;
+    if (next.status !== 'needs-token') tokenError = '';
+    render();
+  });
+  void api.getUpdateState().then((initial) => {
+    // A pushed state may already be newer.
+    state ??= initial;
+    render();
+  });
+}
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}

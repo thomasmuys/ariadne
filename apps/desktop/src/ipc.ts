@@ -1,5 +1,6 @@
 import type { HostEvent, RpcInput, RpcResult } from '@ariadne/contracts';
 import type { HostConnectionState } from './host-client.ts';
+import type { UpdateState } from './update-state.ts';
 
 /** Channel on which the main process sends `HostConnectionState` to windows. */
 export const HOST_STATE_CHANNEL = 'ariadne:host-state';
@@ -18,6 +19,14 @@ export const WATCH_PAGES_CHANNEL = 'ariadne:watch-pages';
 export const HOST_EVENT_CHANNEL = 'ariadne:host-event';
 /** The quick capture window is done and should hide. */
 export const CLOSE_CAPTURE_CHANNEL = 'ariadne:close-capture';
+
+/** Main sends `UpdateState` to windows; undefined state means no updates here. */
+export const UPDATE_STATE_CHANNEL = 'ariadne:update-state';
+export const GET_UPDATE_STATE_CHANNEL = 'ariadne:get-update-state';
+/** A window asks to check for updates (`'check'`) or to update now (`'update'`). */
+export const UPDATE_ACTION_CHANNEL = 'ariadne:update-action';
+/** A window stores the GitHub token for updates. */
+export const UPDATE_TOKEN_CHANNEL = 'ariadne:update-token';
 
 /** Host methods a window may call. Everything else stays in the main process. */
 export const RENDERER_METHODS = [
@@ -107,4 +116,13 @@ export interface AriadneBridge {
   onHostEvent(listener: (event: HostEvent) => void): () => void;
   /** Hides the quick capture window. Only that window may call it. */
   closeCapture(): void;
+  /** The update flow's state, or undefined where this build cannot update. */
+  getUpdateState(): Promise<UpdateState | undefined>;
+  onUpdateState(listener: (state: UpdateState) => void): () => void;
+  /** Checks for a newer build now. */
+  checkForUpdates(): Promise<void>;
+  /** Downloads and installs the available build, then restarts. */
+  updateNow(): Promise<void>;
+  /** Stores the GitHub token updates need; rejects one that is not valid. */
+  setUpdateToken(token: string): Promise<void>;
 }

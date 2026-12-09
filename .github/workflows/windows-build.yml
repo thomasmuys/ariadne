@@ -41,6 +41,13 @@ jobs:
         run: |
           node build.mjs --package
           pnpm exec electron-builder --win nsis --publish never -c.extraMetadata.version=0.1.$BUILD
+      # The app updates itself from latest.yml, which names the newest installer.
+      - name: Check the update files
+        working-directory: apps/desktop/dist
+        run: |
+          grep -q "^version: 0.1.$BUILD" latest.yml
+          grep -q "Ariadne-Setup-0.1.$BUILD.exe" latest.yml
+          test -f win-unpacked/resources/app-update.yml
       - name: Check the packaged host starts
         working-directory: apps/desktop/dist/win-unpacked
         run: |
@@ -59,7 +66,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ariadne-windows-installer
-          path: apps/desktop/dist/Ariadne-Setup-0.1.${{ github.run_number }}.exe
+          path: |
+            apps/desktop/dist/Ariadne-Setup-0.1.${{ github.run_number }}.exe
+            apps/desktop/dist/latest.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -87,11 +96,19 @@ jobs:
         run: node .github/scripts/release-notes.mjs "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$BUILD" > notes.md
       - name: Publish prerelease
         run: |
-          # A re-run of the same workflow run reuses its build number.
-          gh release delete "build-$BUILD" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "build-$BUILD" "installer/Ariadne-Setup-0.1.$BUILD.exe" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Ariadne build $BUILD (${GITHUB_SHA::7})" --notes-file notes.md
+          files=("installer/Ariadne-Setup-0.1.$BUILD.exe" installer/latest.yml)
+          # A re-run of the same workflow run reuses its build number. Replace
+          # its files in place: re-creating the release would make it the
+          # newest one, and installed apps take the newest release as the
+          # latest build even when a later build exists.
+          if gh release view "build-$BUILD" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "build-$BUILD" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "build-$BUILD" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
+            gh release create "build-$BUILD" "${files[@]}" \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Ariadne build $BUILD (${GITHUB_SHA::7})" --notes-file notes.md
+          fi
       - name: Keep only the three newest builds
         run: |
           gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
