@@ -1,0 +1,157 @@
+import { fileUrl, type Page, type PageRef } from '@ariadne/contracts';
+import {
+  findLinkQuery,
+  insertPageLink,
+  type LinkCardDetails,
+  type LinkQuery,
+} from '@ariadne/editor';
+import { createLinkMenu, type LinkChoice } from './link-menu.ts';
+import { $, commandKey, type Shell } from './shell.ts';
+
+export interface PageLinks {
+  /** The `[[` menu that links to another page. */
+  readonly linkMenu: ReturnType<typeof createLinkMenu>;
+  /** A page's title as link chips show it, or undefined once it is deleted. */
+  pageTitle(id: string): string | undefined;
+  /** What a link card shows, fetched by the host. */
+  previewLink(url: string): Promise<LinkCardDetails | undefined>;
+  /** Fetches and shows the pages that link to the open page. */
+  loadBacklinks(): Promise<void>;
+  showBacklinks(backlinks: PageRef[]): void;
+}
+
+/**
+ * Links in the open page: web links and their cards, links to other pages
+ * made with `[[`, and the list of pages that link to the open one.
+ */
+export function createPageLinks(shell: Shell): PageLinks {
+  const { api, run } = shell;
+  const editorElement = $('#editor');
+  const empty = $('#empty');
+  const backlinksSection = $('#backlinks');
+  const backlinksList = $<HTMLUListElement>('#backlinks ul');
+
+  async function previewLink(url: string) {
+    try {
+      const preview = await api.call('links.preview', { url });
+      return {
+        url: preview.url,
+        title: preview.title,
+        description: preview.description,
+        siteName: preview.siteName,
+        image: preview.image ? fileUrl(preview.image) : '',
+      };
+    } catch {
+      return undefined; // The card keeps showing the plain address.
+    }
+  }
+
+  // Links open on Ctrl+click (Cmd on macOS). A link card also opens on a
+  // click once it is selected, so the first click only selects it (to move or
+  // delete it), and a plain click in text still places the cursor.
+  let cardWasSelected = false;
+  editorElement.addEventListener('mousedown', (event) => {
+    const card = (event.target as Element).closest('.link-card');
+    cardWasSelected = !!card?.classList.contains('ProseMirror-selectednode');
+  });
+  editorElement.addEventListener('click', (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>(
+      'a[href]',
+    );
+    if (!link) return;
+    event.preventDefault();
+    const mod = commandKey(event);
+    const isWeb = /^https?:$/.test(new URL(link.href).protocol);
+    if (isWeb && (mod || (link.matches('.link-card') && cardWasSelected))) {
+      api.openExternal(link.href).catch(shell.showError);
+    }
+  });
+
+  const linkMenu = createLinkMenu({
+    root: $('#link-menu'),
+    pages: () => shell.pages,
+    currentId: () => shell.current?.id,
+    choose: (choice, query) => run(linkTo(choice, query)),
+  });
+
+  /** Puts a chip for the chosen page where `[[query` was typed. */
+  async function linkTo(choice: LinkChoice, query: LinkQuery): Promise<void> {
+    const session = shell.current;
+    if (!session) return;
+    let page: Page;
+    if (choice.kind === 'page') {
+      page = choice.page;
+    } else {
+      page = await api.call('pages.create', {
+        parentId: null,
+        title: choice.title,
+      });
+      shell.pages.push(page);
+      shell.renderTree();
+      empty.hidden = true;
+    }
+    if (shell.current !== session) return;
+    const { editor } = session;
+    // Creating the page took a moment, and typing or another window may have
+    // moved the text: find the `[[` at the cursor again, or link at the cursor.
+    const { selection } = editor.state;
+    const { $from } = selection;
+    const again = $from.parent.isTextblock
+      ? findLinkQuery(
+          $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'),
+          $from.pos,
+        )
+      : undefined;
+    const range =
+      selection.empty && again?.query.startsWith(query.query)
+        ? again.range
+        : { from: selection.from, to: selection.to };
+    insertPageLink(editor, range, page);
+  }
+
+  let backlinksSequence = 0;
+
+  async function loadBacklinks(): Promise<void> {
+    const sequence = ++backlinksSequence;
+    const id = shell.current?.id;
+    if (!id) return showBacklinks([]);
+    // Offline: keep what is shown; reconnecting refreshes it.
+    if (!shell.connected) return;
+    let backlinks: PageRef[];
+    try {
+      ({ backlinks } = await api.call('pages.links', { id }));
+    } catch {
+      // Deleted meanwhile, or the host went away: keep what is shown.
+      return;
+    }
+    if (sequence !== backlinksSequence || shell.current?.id !== id) return;
+    showBacklinks(backlinks);
+  }
+
+  function showBacklinks(backlinks: PageRef[]): void {
+    backlinksSection.hidden = backlinks.length === 0;
+    backlinksList.replaceChildren(
+      ...backlinks.map(({ id, title }) => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent =
+          shell.pendingRenames.get(id) ?? (title || 'Untitled');
+        button.addEventListener('click', () => {
+          shell.focusedId = id;
+          run(shell.openPage(id));
+        });
+        item.append(button);
+        return item;
+      }),
+    );
+  }
+
+  return {
+    linkMenu,
+    pageTitle: (id) => shell.titles.get(id),
+    previewLink,
+    loadBacklinks,
+    showBacklinks,
+  };
+}
