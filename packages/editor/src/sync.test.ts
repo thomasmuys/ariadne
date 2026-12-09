@@ -99,4 +99,20 @@ describe('UpdateBatcher', () => {
     expect(batcher.dirty).toBe(true);
     batcher.destroy();
   });
+
+  it('reports idle only once everything is sent', async () => {
+    const doc = new Y.Doc();
+    const dirtyDuringSend: boolean[] = [];
+    const idle: boolean[] = [];
+    const batcher: UpdateBatcher = new UpdateBatcher(
+      doc,
+      async () => void dirtyDuringSend.push(batcher.dirty),
+      { delayMs: 1000, onIdle: () => idle.push(batcher.dirty) },
+    );
+    doc.getText('t').insert(0, 'a');
+    await batcher.flush();
+    expect(dirtyDuringSend).toEqual([true]);
+    expect(idle).toEqual([false]);
+    batcher.destroy();
+  });
 });

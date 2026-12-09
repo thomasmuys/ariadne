@@ -93,12 +93,12 @@ function flushWindow(window: BrowserWindow): Promise<boolean> {
 async function confirmDiscard(window?: BrowserWindow): Promise<boolean> {
   const options = {
     type: 'warning' as const,
-    buttons: ['Keep open', 'Quit anyway'],
+    buttons: ['Keep open', window ? 'Close anyway' : 'Quit anyway'],
     defaultId: 0,
     cancelId: 0,
     message: 'Some changes could not be saved',
     detail:
-      'Ariadne could not reach its background service. If you quit now, recent edits will be lost.',
+      "Recent edits have not reached Ariadne's background service yet. If you close now, they will be lost.",
   };
   const { response } =
     window && !window.isDestroyed()

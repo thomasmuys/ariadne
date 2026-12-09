@@ -30,6 +30,8 @@ export interface UpdateBatcherOptions {
   maxBytes?: number;
   /** Called when a send started by the timer fails. */
   onError?: (error: unknown) => void;
+  /** Called when a flush has sent everything and nothing is waiting. */
+  onIdle?: () => void;
 }
 
 /**
@@ -46,6 +48,7 @@ export class UpdateBatcher {
   #maxBytes: number;
   #doc: Y.Doc;
   #onUpdate: (update: Uint8Array, origin: unknown) => void;
+  #onIdle: (() => void) | undefined;
 
   constructor(
     doc: Y.Doc,
@@ -55,12 +58,14 @@ export class UpdateBatcher {
       remoteOrigin,
       maxBytes = 1024 * 1024,
       onError,
+      onIdle,
     }: UpdateBatcherOptions = {},
   ) {
     this.#doc = doc;
     this.#send = send;
     this.#delayMs = delayMs;
     this.#maxBytes = maxBytes;
+    this.#onIdle = onIdle;
     this.#onUpdate = (update, origin) => {
       if (remoteOrigin !== undefined && origin === remoteOrigin) return;
       this.#pending.push(update);
@@ -99,6 +104,7 @@ export class UpdateBatcher {
             this.#sending -= 1;
           }
         }
+        this.#onIdle?.();
       });
     return this.#inFlight;
   }

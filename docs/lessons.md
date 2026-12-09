@@ -30,6 +30,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A job with an explicit `permissions` block loses every scope it doesn't list. The release-notes step reads pull requests, so it needs `pull-requests: read` as well as `contents: write`. (PR #306 CI)
 - Tiptap injects a `<style>` tag unless `injectCSS: false`. Turn it off and ship the editor's core CSS in the stylesheet, so the CSP needs no `'unsafe-inline'`. (PR #307 review)
 - Keep a page's edits in memory until the host confirms them. Switching pages or losing the host must not drop the only copy. (PR #307 review)
+- A counter like `dirty` that is read inside the send callback still counts that send. Report "saved" from a hook that runs after the flush loop ends. (PR #307 review)
+- A server reply to an older call can carry stale fields. Merge only the fields that call changes (a move changes position, not title). (PR #307 end-to-end run)
 
 ## Factory process
 

@@ -94,8 +94,18 @@ function withLocalTitle(page: Page): Page {
   return title === undefined ? page : { ...page, title };
 }
 
+/** Counts renames the host has confirmed, to spot lists fetched before one. */
+let renameCount = 0;
+
 async function refresh(): Promise<void> {
-  pages = (await api.call('pages.list')).map(withLocalTitle);
+  let listed: Page[];
+  let before: number;
+  do {
+    before = renameCount;
+    listed = await api.call('pages.list');
+    // A rename landed while the list was on its way: it may be stale.
+  } while (before !== renameCount);
+  pages = listed.map(withLocalTitle);
   renderTree();
   if (!current) {
     const last = localStorage.getItem(LAST_PAGE_KEY);
@@ -103,7 +113,11 @@ async function refresh(): Promise<void> {
     const id = pages.some((p) => p.id === last) ? last : first;
     if (id) await openPage(id);
   } else if (!pages.some((p) => p.id === current?.id)) {
-    await closePage();
+    // Deleted elsewhere: there is nothing left to save its edits to.
+    await closePage(false);
+  }
+  for (const session of unsaved) {
+    if (!pages.some((p) => p.id === session.id)) dropSession(session);
   }
   empty.hidden = pages.length > 0;
 }
@@ -300,8 +314,12 @@ async function createPage(parentId: string | null): Promise<void> {
 
 async function movePage(id: string, target: MoveTarget): Promise<void> {
   const changed = await api.call('pages.move', { id, ...target });
-  const byId = new Map(changed.map((p) => [p.id, withLocalTitle(p)]));
-  pages = pages.map((p) => byId.get(p.id) ?? p);
+  // A move never changes titles, and a rename may have landed meanwhile.
+  const byId = new Map(changed.map((p) => [p.id, p]));
+  pages = pages.map((p) => {
+    const moved = byId.get(p.id);
+    return moved ? { ...moved, title: p.title } : p;
+  });
   focusedId = id;
   renderTree();
 }
@@ -334,23 +352,52 @@ async function openPage(id: string): Promise<void> {
   if (current?.id === id) return;
   const sequence = ++openSequence;
   await closePage();
-  const { state } = await api.call('pages.load', { id });
-  // Another open started while this one waited: let it win.
-  if (sequence !== openSequence || current) return;
+  // Edits the host hasn't taken yet stay in memory: reopen that copy.
+  const kept = [...unsaved].find((s) => s.id === id);
+  let doc: Y.Doc;
+  let batcher: UpdateBatcher;
+  if (kept) {
+    if (sequence !== openSequence || current) return;
+    unsaved.delete(kept);
+    ({ doc, batcher } = kept);
+  } else {
+    const { state } = await api.call('pages.load', { id });
+    // Another open started while this one waited: let it win.
+    if (sequence !== openSequence || current) return;
+    ({ doc, batcher } = createSession(id, state));
+  }
+  const editor = createPageEditor({ element: editorElement, doc });
+  current = { id, doc, editor, batcher };
 
+  const page = pages.find((p) => p.id === id);
+  titleInput.value = page?.title ?? '';
+  pageView.hidden = false;
+  localStorage.setItem(LAST_PAGE_KEY, id);
+  showSave(batcher.dirty ? 'pending' : 'saved');
+  renderTree();
+}
+
+/** Builds a page's document from host state, with autosave wired up. */
+function createSession(
+  id: string,
+  state: string,
+): { doc: Y.Doc; batcher: UpdateBatcher } {
   const doc = new Y.Doc();
   Y.applyUpdate(doc, fromBase64(state), FROM_HOST);
-  const batcher = new UpdateBatcher(
+  const batcher: UpdateBatcher = new UpdateBatcher(
     doc,
     async (update) => {
-      showSave('saving');
+      if (current?.batcher === batcher) showSave('saving');
       await api.call('pages.update', { id, update: toBase64(update) });
-      if (current?.batcher === batcher && !batcher.dirty) showSave('saved');
     },
     {
       remoteOrigin: FROM_HOST,
+      onIdle: () => {
+        if (current?.batcher === batcher) showSave('saved');
+      },
       onError: () => {
         if (current?.batcher === batcher) showSave('failed');
+        scheduleRetry();
       },
     },
   );
@@ -359,15 +406,19 @@ async function openPage(id: string): Promise<void> {
       showSave('pending');
     }
   });
-  const editor = createPageEditor({ element: editorElement, doc });
-  current = { id, doc, editor, batcher };
+  return { doc, batcher };
+}
 
-  const page = pages.find((p) => p.id === id);
-  titleInput.value = page?.title ?? '';
-  pageView.hidden = false;
-  localStorage.setItem(LAST_PAGE_KEY, id);
-  showSave('saved');
-  renderTree();
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Tries a failed save again after a pause, while the host stays connected. */
+function scheduleRetry(): void {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    void saveNow().then((ok) => {
+      if (!ok) scheduleRetry();
+    });
+  }, 5000);
 }
 
 /**
@@ -401,6 +452,7 @@ async function saveNow(): Promise<boolean> {
   const renames = [...pendingRenames];
   const work: Promise<unknown>[] = renames.map(async ([id, title]) => {
     await api.call('pages.rename', { id, title });
+    renameCount += 1;
     // Keep a newer title typed while this one was on its way.
     if (pendingRenames.get(id) === title) pendingRenames.delete(id);
   });
@@ -408,14 +460,19 @@ async function saveNow(): Promise<boolean> {
   for (const session of unsaved) {
     work.push(
       session.batcher.flush().then(() => {
-        if (!session.batcher.dirty) dropSession(session);
+        // Skip a session that was reopened while this flush ran.
+        if (unsaved.has(session) && !session.batcher.dirty) {
+          dropSession(session);
+        }
       }),
     );
   }
   const results = await Promise.allSettled(work);
   const ok = results.every((r) => r.status === 'fulfilled');
-  if (!ok) showSave('failed');
-  else if (
+  if (!ok) {
+    showSave('failed');
+    scheduleRetry();
+  } else if (
     current &&
     !current.batcher.dirty &&
     !pendingRenames.has(current.id)
