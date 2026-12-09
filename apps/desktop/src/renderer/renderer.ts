@@ -379,6 +379,7 @@ async function openPage(id: string): Promise<void> {
     doc,
     uploadImage,
     onImageError: showError,
+    previewLink,
   });
   current = { id, doc, editor, batcher };
 
@@ -584,3 +585,42 @@ async function uploadImage(file: File): Promise<string | undefined> {
     return undefined;
   }
 }
+
+// ── Links ──────────────────────────────────────────────────────────────────
+
+/** What a link card shows, fetched by the host. */
+async function previewLink(url: string) {
+  try {
+    const preview = await api.call('links.preview', { url });
+    return {
+      url: preview.url,
+      title: preview.title,
+      description: preview.description,
+      siteName: preview.siteName,
+      image: preview.image ? fileUrl(preview.image) : '',
+    };
+  } catch {
+    return undefined; // The card keeps showing the plain address.
+  }
+}
+
+// Links open on Ctrl+click (Cmd on macOS). A link card also opens on a
+// click once it is selected, so the first click only selects it (to move or
+// delete it), and a plain click in text still places the cursor.
+let cardWasSelected = false;
+editorElement.addEventListener('mousedown', (event) => {
+  const card = (event.target as Element).closest('.link-card');
+  cardWasSelected = !!card?.classList.contains('ProseMirror-selectednode');
+});
+editorElement.addEventListener('click', (event) => {
+  const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
+  if (!link) return;
+  event.preventDefault();
+  const mod = navigator.platform.startsWith('Mac')
+    ? event.metaKey
+    : event.ctrlKey;
+  const isWeb = /^https?:$/.test(new URL(link.href).protocol);
+  if (isWeb && (mod || (link.matches('.link-card') && cardWasSelected))) {
+    api.openExternal(link.href).catch(showError);
+  }
+});

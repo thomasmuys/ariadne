@@ -3,6 +3,7 @@ import type { HostConnectionState } from './host-client.ts';
 import {
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
+  OPEN_EXTERNAL_CHANNEL,
   GET_HOST_STATE_CHANNEL,
   HOST_STATE_CHANNEL,
   RPC_CHANNEL,
@@ -24,6 +25,8 @@ const bridge: AriadneBridge = {
   },
   call: (method, params) =>
     ipcRenderer.invoke(RPC_CHANNEL, method, params) as never,
+  openExternal: (url) =>
+    ipcRenderer.invoke(OPEN_EXTERNAL_CHANNEL, url) as Promise<void>,
   onFlushRequest(flush) {
     ipcRenderer.on(FLUSH_CHANNEL, () => {
       void flush()
