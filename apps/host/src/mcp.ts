@@ -24,6 +24,7 @@ import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
 import { registerTaskTools } from './mcp-tasks.ts';
 import { EditError, replaceText } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
+import { meaningHitsText, type MeaningSearch } from './semantic.ts';
 import type { TaskStore } from './tasks.ts';
 import { tokensMatch } from './token.ts';
 
@@ -60,6 +61,8 @@ export function mcpToken(file: string): string {
 export interface McpOptions {
   pages: PageStore;
   tasks: TaskStore;
+  /** Search by meaning, when the host has a model. */
+  semantic?: MeaningSearch | undefined;
   /** The token, or a function that reads it once the port is bound. */
   token: string | (() => string);
   port?: number;
@@ -78,6 +81,7 @@ export interface RunningMcp {
 export async function startMcp({
   pages,
   tasks,
+  semantic,
   token: tokenSource,
   port = DEFAULT_MCP_PORT,
 }: McpOptions): Promise<RunningMcp> {
@@ -113,7 +117,7 @@ export async function startMcp({
     const body = await readJson(req);
     if (body === undefined) return reply(res, 400, 'Bad request');
 
-    const mcp = workspaceServer(pages, tasks);
+    const mcp = workspaceServer(pages, tasks, semantic);
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,
@@ -179,7 +183,11 @@ const text = (value: string) => ({
 const failure = (message: string) => ({ ...text(message), isError: true });
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
-export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
+export function workspaceServer(
+  pages: PageStore,
+  tasks: TaskStore,
+  semantic?: MeaningSearch,
+): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
 
   const titleOf = (id: string) =>
@@ -272,6 +280,31 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
       );
     },
   );
+
+  if (semantic) {
+    server.registerTool(
+      'search_by_meaning',
+      {
+        title: 'Search by meaning',
+        description:
+          'Find pages and tasks about a topic even when they use other words or another language, such as “enemy spawning” finding a page about wave generation. Returns ids, titles and the passage that matched best. Use search_pages for exact words.',
+        inputSchema: {
+          query: z.string().min(1).max(500),
+          limit: z.number().int().min(1).max(50).optional(),
+        },
+        annotations: { readOnlyHint: true },
+      },
+      async ({ query, limit }) => {
+        const hits = await semantic.search(query, limit ?? 10);
+        if (hits.length === 0) {
+          return text(
+            `Nothing close in meaning to “${query}”. The index may still be building.`,
+          );
+        }
+        return text(meaningHitsText(hits));
+      },
+    );
+  }
 
   server.registerTool(
     'read_page',

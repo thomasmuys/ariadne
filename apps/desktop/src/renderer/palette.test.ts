@@ -10,7 +10,9 @@ import {
   MAX_TASK_HITS,
   pageHit,
   recentPages,
+  MAX_HITS,
   snippetParts,
+  withMeaningHits,
   withTaskHits,
 } from './palette.ts';
 
@@ -116,5 +118,71 @@ describe('matchTasks', () => {
       },
       page,
     ]);
+  });
+});
+
+describe('withMeaningHits', () => {
+  const words = pageHit({ id: 'p1', title: 'Waves', snippet: '' });
+
+  it('adds meaning matches after word matches, marked as related', () => {
+    expect(
+      withMeaningHits(
+        [words],
+        [
+          {
+            kind: 'page',
+            id: 'p2',
+            title: 'Combat',
+            snippet: 'Spawns',
+            score: 0.4,
+          },
+          {
+            kind: 'task',
+            id: 't1',
+            key: 'T-4',
+            title: 'Boss',
+            snippet: '',
+            score: 0.3,
+          },
+        ],
+      ),
+    ).toEqual([
+      words,
+      {
+        kind: 'page',
+        id: 'p2',
+        title: 'Combat',
+        snippet: 'Spawns',
+        related: true,
+      },
+      {
+        kind: 'task',
+        id: 't1',
+        key: 'T-4',
+        title: 'Boss',
+        snippet: '',
+        related: true,
+      },
+    ]);
+  });
+
+  it('leaves out what the words already found', () => {
+    expect(
+      withMeaningHits(
+        [words],
+        [{ kind: 'page', id: 'p1', title: 'Waves', snippet: 'x', score: 0.9 }],
+      ),
+    ).toEqual([words]);
+  });
+
+  it('keeps every word match but caps the related ones', () => {
+    const many = Array.from({ length: MAX_HITS }, (_, i) =>
+      pageHit({ id: `w${i}`, title: '', snippet: '' }),
+    );
+    const meaning = [
+      { kind: 'page' as const, id: 'm', title: '', snippet: '', score: 0.5 },
+    ];
+    expect(withMeaningHits(many, meaning)).toHaveLength(MAX_HITS);
+    expect(withMeaningHits([], meaning)).toHaveLength(1);
   });
 });

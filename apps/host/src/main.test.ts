@@ -31,7 +31,13 @@ afterEach(async () => {
 
 function launch(env: Record<string, string>): ChildProcess {
   child = fork(MAIN, {
-    env: { ...process.env, ARIADNE_DATA_DIR: dir, ...env },
+    // Tests never download the search model.
+    env: {
+      ...process.env,
+      ARIADNE_DATA_DIR: dir,
+      ARIADNE_SEMANTIC_SEARCH: 'off',
+      ...env,
+    },
     stdio: 'pipe',
   });
   return child;

@@ -49,20 +49,21 @@ Or: "What are my open tasks in Ariadne? Mark the first one done." The task moves
 
 ## Tools
 
-| Tool              | What it does                                                    |
-| ----------------- | --------------------------------------------------------------- |
-| `list_pages`      | The page tree with ids                                          |
-| `search_pages`    | Pages matching words in their title or text                     |
-| `read_page`       | A page as Markdown                                              |
-| `create_page`     | A new page, optionally inside another and with Markdown content |
-| `append_to_page`  | Markdown added to the end of a page                             |
-| `replace_in_page` | One exact piece of text replaced, keeping its formatting        |
-| `rename_page`     | A new title                                                     |
-| `list_tasks`      | Open tasks (or one status, or all) with key, status and id      |
-| `search_tasks`    | Tasks matching a key or words in their title or description     |
-| `read_task`       | A task with its description as Markdown                         |
-| `create_task`     | A new task, optionally with a status and Markdown description   |
-| `update_task`     | A new title, or a move to another status or position            |
+| Tool                | What it does                                                    |
+| ------------------- | --------------------------------------------------------------- |
+| `list_pages`        | The page tree with ids                                          |
+| `search_pages`      | Pages matching words in their title or text                     |
+| `search_by_meaning` | Pages and tasks about a topic, even in other words or languages |
+| `read_page`         | A page as Markdown                                              |
+| `create_page`       | A new page, optionally inside another and with Markdown content |
+| `append_to_page`    | Markdown added to the end of a page                             |
+| `replace_in_page`   | One exact piece of text replaced, keeping its formatting        |
+| `rename_page`       | A new title                                                     |
+| `list_tasks`        | Open tasks (or one status, or all) with key, status and id      |
+| `search_tasks`      | Tasks matching a key or words in their title or description     |
+| `read_task`         | A task with its description as Markdown                         |
+| `create_task`       | A new task, optionally with a status and Markdown description   |
+| `update_task`       | A new title, or a move to another status or position            |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
 

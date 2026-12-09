@@ -11,6 +11,7 @@ import {
 } from '@ariadne/contracts';
 import { APICallError, isStepCount, streamText, type LanguageModel } from 'ai';
 import { pageTools } from './ai-tools.ts';
+import type { MeaningSearch } from './semantic.ts';
 import { eq } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import { providerKeys } from './db/schema.ts';
@@ -85,6 +86,7 @@ export class AiService {
   #timeouts: ChatTimeouts;
   #pages: PageStore | undefined;
   #tasks: TaskStore | undefined;
+  #semantic: MeaningSearch | undefined;
 
   constructor({
     db,
@@ -92,6 +94,7 @@ export class AiService {
     timeouts = DEFAULT_TIMEOUTS,
     pages,
     tasks,
+    semantic,
   }: {
     db: WorkspaceDb;
     model?: ModelFactory;
@@ -100,10 +103,13 @@ export class AiService {
     pages?: PageStore;
     /** Lets the model create tasks from the open page. */
     tasks?: TaskStore;
+    /** Lets the model look for related pages and tasks. */
+    semantic?: MeaningSearch | undefined;
   }) {
     this.#db = db;
     this.#pages = pages;
     this.#tasks = tasks;
+    this.#semantic = semantic;
     this.#model = model;
     this.#timeouts = timeouts;
   }
@@ -200,6 +206,7 @@ export class AiService {
             (text) =>
               send({ type: 'event', event: 'ai.note', data: { chatId, text } }),
             this.#tasks,
+            this.#semantic,
           )
         : undefined;
     // Text from a later step starts a new paragraph.

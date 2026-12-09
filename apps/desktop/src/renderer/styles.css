@@ -1206,9 +1206,14 @@ kbd {
   font-weight: 600;
 }
 
-.palette-empty {
+.palette-empty,
+.palette-note {
   padding: 8px 10px;
   color: var(--text-2);
+}
+
+.palette-note {
+  font-size: 12px;
 }
 
 .page-editor img {
@@ -1822,6 +1827,20 @@ button.task-card-open:focus-visible {
   flex-direction: row;
   align-items: baseline;
   gap: 8px;
+}
+
+/* Found by meaning: the typed words may not be in it. */
+#palette-results li[data-related='true'] {
+  position: relative;
+  padding-right: 72px;
+}
+
+.hit-related {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  color: var(--text-2);
+  font-size: 11px;
 }
 
 .hit-key {

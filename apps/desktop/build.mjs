@@ -1,12 +1,27 @@
 // Bundles the Electron main process, preload and renderer into out/.
 // With --package, also bundles the host into out/host/ with its migrations and
-// the better-sqlite3 binary for this platform, ready for electron-builder.
+// the native parts for this platform (better-sqlite3, sqlite-vec and the
+// onnxruntime that runs the search model), ready for electron-builder.
 import { build } from 'esbuild';
-import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const out = 'out';
+
+/** The folder of package `name` as `require` sees it, whatever its exports. */
+function packageRoot(require, name) {
+  let dir = dirname(require.resolve(name));
+  while (!existsSync(join(dir, 'package.json'))) dir = dirname(dir);
+  return dir;
+}
 const packaging = process.argv.includes('--package');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -56,6 +71,15 @@ if (packaging) {
   const require = createRequire(import.meta.url);
   const hostMain = require.resolve('@ariadne/host/main');
   const hostRoot = join(dirname(hostMain), '..');
+  const hostRequire = createRequire(hostMain);
+  // transformers.js loads sharp for images only; the host never uses images.
+  const noSharp = `${out}/host-stubs/sharp.mjs`;
+  mkdirSync(dirname(noSharp), { recursive: true });
+  // It refuses to load without one, so the stub is a function that fails.
+  writeFileSync(
+    noSharp,
+    "export default function sharp() { throw new Error('No image support'); }\n",
+  );
   builds.push(
     build({
       entryPoints: [hostMain],
@@ -64,8 +88,16 @@ if (packaging) {
       platform: 'node',
       format: 'esm',
       target: 'node24',
-      // Native module: shipped next to the bundle instead.
-      external: ['better-sqlite3', 'bufferutil', 'utf-8-validate'],
+      // Native modules: shipped next to the bundle instead.
+      external: [
+        'better-sqlite3',
+        'onnxruntime-node',
+        // One copy, shared with onnxruntime-node, so their tensors match.
+        'onnxruntime-common',
+        'bufferutil',
+        'utf-8-validate',
+      ],
+      alias: { sharp: `./${noSharp}` },
       banner: {
         js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
       },
@@ -87,9 +119,51 @@ if (packaging) {
     join(sqliteRoot, 'prebuilds', binary),
     join(target, 'prebuilds', binary),
   );
+
+  // sqlite-vec finds its extension in the package for this platform. It
+  // ships none for some (Windows on Arm); the host then has no search by
+  // meaning but works otherwise.
+  const vecPackage = `sqlite-vec-${process.platform === 'win32' ? 'windows' : process.platform}-${process.arch}`;
+  const vecFile = `vec0.${{ win32: 'dll', darwin: 'dylib' }[process.platform] ?? 'so'}`;
+  let vecRoot;
+  try {
+    vecRoot = dirname(
+      createRequire(hostRequire.resolve('sqlite-vec')).resolve(
+        `${vecPackage}/${vecFile}`,
+      ),
+    );
+  } catch {
+    console.warn(`No ${vecPackage}: search by meaning is off in this build.`);
+  }
+  if (vecRoot) {
+    cpSync(vecRoot, `${out}/host/node_modules/${vecPackage}`, {
+      recursive: true,
+    });
+  }
+
+  // onnxruntime-node uses Node-API too; only this platform's binaries ship.
+  const transformersRequire = createRequire(
+    hostRequire.resolve('@huggingface/transformers'),
+  );
+  const ortRoot = packageRoot(transformersRequire, 'onnxruntime-node');
+  const ortTarget = `${out}/host/node_modules/onnxruntime-node`;
+  cpSync(join(ortRoot, 'dist'), join(ortTarget, 'dist'), { recursive: true });
+  copyFileSync(join(ortRoot, 'package.json'), join(ortTarget, 'package.json'));
+  const ortBinaries = join('bin', 'napi-v6', process.platform, process.arch);
+  cpSync(join(ortRoot, ortBinaries), join(ortTarget, ortBinaries), {
+    recursive: true,
+  });
+  const commonRoot = packageRoot(
+    createRequire(join(ortRoot, 'package.json')),
+    'onnxruntime-common',
+  );
+  cpSync(commonRoot, `${out}/host/node_modules/onnxruntime-common`, {
+    recursive: true,
+  });
 }
 
 await Promise.all(builds);
+rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 
 for (const file of [
   'index.html',
