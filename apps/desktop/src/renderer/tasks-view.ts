@@ -4,7 +4,13 @@ import {
   type Task,
   type TaskStatus,
 } from '@ariadne/contracts';
+import type * as Y from 'yjs';
 import type { AriadneBridge } from '../ipc.ts';
+import {
+  createTaskDescriptions,
+  type MountedEditor,
+  type SaveState,
+} from './task-descriptions.ts';
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   todo: 'To do',
@@ -28,16 +34,30 @@ export interface TasksViewOptions {
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   onError: (error: unknown) => void;
+  /** Shows a task's description in an editor inside `element`. */
+  mountEditor(element: HTMLElement, doc: Y.Doc): MountedEditor;
 }
 
 export interface TasksView {
-  /** Loads the tasks and shows the view. */
-  show(): Promise<void>;
+  /** Loads the tasks and shows the view, with `taskId` open if given. */
+  show(taskId?: string): Promise<void>;
+  /** Hides the view and closes the open task, saving its description. */
   hide(): void;
   readonly visible: boolean;
   /** Fetches the tasks again, for example after a reconnect. */
   refresh(): Promise<void>;
+  /** Sends pending description edits now. Resolves false if any failed. */
+  saveNow(): Promise<boolean>;
+  /** After a reconnect, merges in description changes made while away. */
+  catchUp(): Promise<void>;
 }
+
+const SAVE_LABELS: Record<SaveState, string> = {
+  saved: 'Saved',
+  pending: 'Editing…',
+  saving: 'Saving…',
+  failed: 'Not saved yet, will retry',
+};
 
 /**
  * The task list: one section per status, a field to add tasks, and per task
@@ -48,6 +68,7 @@ export function createTasksView({
   root,
   api,
   onError,
+  mountEditor,
 }: TasksViewOptions): TasksView {
   let tasks: Task[] = [];
   /** Titles typed but not stored yet, by task id; kept over refreshed ones. */
@@ -67,9 +88,53 @@ export function createTasksView({
   add.maxLength = 500;
   const sections = document.createElement('div');
   sections.className = 'task-sections';
-  root.replaceChildren(heading, add, sections);
+  const listPane = document.createElement('div');
+  listPane.className = 'task-list';
+  listPane.append(heading, add, sections);
+
+  // One open task: its title, status and description.
+  const detail = document.createElement('article');
+  detail.className = 'task-detail';
+  detail.hidden = true;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'task-back';
+  back.textContent = '← Tasks';
+  const detailKey = document.createElement('span');
+  detailKey.className = 'task-key';
+  const detailTitle = document.createElement('input');
+  detailTitle.className = 'task-detail-title';
+  detailTitle.placeholder = 'Untitled';
+  detailTitle.maxLength = 500;
+  detailTitle.dataset.focusKey = 'detail:title';
+  const detailStatus = statusSelect();
+  detailStatus.dataset.focusKey = 'detail:status';
+  const saveState = document.createElement('span');
+  saveState.className = 'save-state';
+  saveState.setAttribute('role', 'status');
+  const head = document.createElement('div');
+  head.className = 'task-detail-head';
+  head.append(back, detailKey, detailTitle, detailStatus, saveState);
+  const descriptionLabel = document.createElement('h2');
+  descriptionLabel.textContent = 'Description';
+  const editorHost = document.createElement('div');
+  editorHost.className = 'task-description';
+  detail.append(head, descriptionLabel, editorHost);
+  root.replaceChildren(listPane, detail);
 
   const run = (work: Promise<unknown>) => void work.catch(onError);
+
+  const descriptions = createTaskDescriptions({
+    api,
+    mountEditor: (doc) => mountEditor(editorHost, doc),
+    onSaveState: (state) => {
+      saveState.dataset.state = state;
+      saveState.textContent = SAVE_LABELS[state];
+    },
+    onError,
+  });
+  /** The task shown in the detail pane; set before its description loads. */
+  let openId: string | undefined;
 
   add.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing) return;
@@ -157,6 +222,7 @@ export function createTasksView({
       api.call('tasks.delete', { id: task.id }).then(() => {
         changes += 1;
         typing.delete(task.id);
+        descriptions.forget(task.id);
         // Keep keyboard users in place: the next row, else the one before.
         const column = groupByStatus(tasks)[task.status];
         const at = column.findIndex((t) => t.id === task.id);
@@ -173,7 +239,89 @@ export function createTasksView({
     );
   }
 
+  /** Shows a task's title, status and description in place of the list. */
+  async function openTask(id: string): Promise<void> {
+    openId = id;
+    listPane.hidden = true;
+    detail.hidden = false;
+    renderDetail();
+    try {
+      await descriptions.open(id);
+    } catch (error) {
+      if (openId === id) closeTask();
+      throw error;
+    }
+    if (openId === id && descriptions.openId === id) descriptions.focus();
+  }
+
+  /** Back to the list. The description is saved on its way out. */
+  function closeTask(): void {
+    const was = openId;
+    // Escape hides the title before its blur runs: store what was typed now.
+    if (was && document.activeElement === detailTitle) {
+      typing.set(was, detailTitle.value);
+      commitTitle(was);
+    }
+    openId = undefined;
+    detail.hidden = true;
+    listPane.hidden = false;
+    run(descriptions.close());
+    const row = was
+      ? root.querySelector<HTMLElement>(
+          `[data-focus-key="${CSS.escape(`${was}:open`)}"]`,
+        )
+      : undefined;
+    (row ?? add).focus();
+  }
+
+  back.addEventListener('click', closeTask);
+  detail.addEventListener('keydown', (event) => {
+    // Escape in the title or status goes back; in the text it stays put.
+    if (event.key === 'Escape' && !editorHost.contains(event.target as Node)) {
+      event.preventDefault();
+      closeTask();
+    }
+  });
+  detailTitle.addEventListener('input', () => {
+    if (openId) typing.set(openId, detailTitle.value);
+  });
+  detailTitle.addEventListener('blur', () => {
+    if (!openId) return;
+    typing.set(openId, detailTitle.value);
+    commitTitle(openId);
+  });
+  detailTitle.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      descriptions.focus();
+    }
+  });
+  detailStatus.addEventListener('change', () => {
+    const task = tasks.find((t) => t.id === openId);
+    if (task) move(task, detailStatus.value as TaskStatus);
+  });
+
+  function renderDetail(): void {
+    if (!openId) return;
+    const task = tasks.find((t) => t.id === openId);
+    if (!task) return;
+    detailKey.textContent = task.key;
+    detailTitle.setAttribute('aria-label', `${task.key} title`);
+    detailStatus.setAttribute('aria-label', `${task.key} status`);
+    // Never overwrite what the user is typing.
+    if (document.activeElement !== detailTitle) {
+      detailTitle.value = typing.get(task.id) ?? task.title;
+    }
+    detailStatus.value = task.status;
+  }
+
   function render(): void {
+    if (openId && !tasks.some((task) => task.id === openId)) {
+      // Deleted elsewhere: there is nothing left to save its text to.
+      descriptions.forget(openId);
+      closeTask();
+    }
+    renderDetail();
     // Keep the caret where it was if the user is typing in a row.
     const active = document.activeElement as HTMLElement | null;
     const focus = root.contains(active) ? active?.dataset.focusKey : undefined;
@@ -227,9 +375,14 @@ export function createTasksView({
       move(task, done.checked ? 'done' : 'todo'),
     );
 
-    const key = document.createElement('span');
-    key.className = 'task-key';
+    const key = document.createElement('button');
+    key.type = 'button';
+    key.className = 'task-key task-open';
     key.textContent = task.key;
+    key.title = 'Open task';
+    key.dataset.focusKey = `${task.id}:open`;
+    key.setAttribute('aria-label', `Open ${task.key}`);
+    key.addEventListener('click', () => run(openTask(task.id)));
 
     const title = document.createElement('input');
     title.className = 'task-title';
@@ -255,16 +408,10 @@ export function createTasksView({
       }
     });
 
-    const status = document.createElement('select');
+    const status = statusSelect();
+    status.value = task.status;
     status.dataset.focusKey = `${task.id}:status`;
     status.setAttribute('aria-label', `${task.key} status`);
-    for (const value of TASK_STATUSES) {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = STATUS_LABELS[value];
-      option.selected = value === task.status;
-      status.append(option);
-    }
     status.addEventListener('change', () =>
       move(task, status.value as TaskStatus),
     );
@@ -282,17 +429,35 @@ export function createTasksView({
   }
 
   return {
-    async show() {
+    async show(taskId) {
       root.hidden = false;
       await refresh();
-      add.focus();
+      if (taskId && tasks.some((task) => task.id === taskId)) {
+        await openTask(taskId);
+      } else if (!openId) {
+        add.focus();
+      }
     },
     hide() {
       root.hidden = true;
+      if (openId) closeTask();
     },
     get visible() {
       return !root.hidden;
     },
     refresh,
+    saveNow: () => descriptions.saveNow(),
+    catchUp: () => descriptions.catchUp(),
   };
+}
+
+function statusSelect(): HTMLSelectElement {
+  const select = document.createElement('select');
+  for (const value of TASK_STATUSES) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = STATUS_LABELS[value];
+    select.append(option);
+  }
+  return select;
 }

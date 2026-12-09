@@ -793,3 +793,94 @@ main[data-view='tasks'] > #empty {
 .task .icon[data-armed='true'] {
   visibility: visible;
 }
+
+/* A task's key opens it. */
+button.task-open {
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+button.task-open:hover,
+button.task-open:focus-visible {
+  border-color: var(--border);
+  color: var(--accent);
+  outline: none;
+}
+
+.task-list[hidden],
+.task-detail[hidden] {
+  display: none;
+}
+
+.task-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.task-back {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.task-detail-title {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  font:
+    600 28px Georgia,
+    serif;
+  color: var(--text);
+  background: transparent;
+}
+
+.task-detail-title:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.task-detail select {
+  font: inherit;
+  color: var(--text-2);
+}
+
+.task-detail .save-state {
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.task-detail .save-state[data-state='failed'] {
+  color: #a33b2b;
+}
+
+.task-detail h2 {
+  margin: 24px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.task-description .page-editor {
+  min-height: 30vh;
+  margin-top: 8px;
+}
+
+/* A task in the Ctrl+K results shows its key before its title. */
+#palette-results li[data-kind='task'] {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hit-key {
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

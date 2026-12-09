@@ -32,6 +32,8 @@ export const RENDERER_METHODS = [
   'tasks.rename',
   'tasks.move',
   'tasks.delete',
+  'tasks.load',
+  'tasks.update',
   'files.upload',
   'links.preview',
   'ai.providers',
