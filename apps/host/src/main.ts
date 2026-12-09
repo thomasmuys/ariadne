@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { LocalEmbedder } from './embeddings.ts';
 import { DEFAULT_MCP_PORT, mcpToken } from './mcp.ts';
+import { Runs } from './runs.ts';
 import { startHost, type RunningHost } from './server.ts';
 import {
   createHostToken,
@@ -19,6 +20,12 @@ import {
  * When started by a parent with an IPC channel (the desktop app), it also
  * reports `{ type: 'ready', url }`, and shuts down on a `{ type: 'shutdown' }`
  * message or when the parent goes away, since Windows has no SIGTERM.
+ *
+ * Before the app installs an update it sends `{ type: 'stop-when-idle' }`.
+ * The host answers `{ type: 'stopping-when-idle' }`, keeps running after the
+ * app has gone, and stops once no agent work is in progress (or after an
+ * hour at most, so an agent that never pauses cannot keep an old build
+ * running), so the next version's app can start a host on the new build.
  *
  * The connection token comes from `ARIADNE_HOST_TOKEN` (set by a parent) or is
  * generated. The URL and token are written to `<data dir>/host.json` for other
@@ -56,12 +63,20 @@ if (!(Number.isInteger(mcpPort) && mcpPort >= 0 && mcpPort <= 65535)) {
 
 // `off` turns search by meaning off, so the model is never downloaded.
 const semanticOff = process.env.ARIADNE_SEMANTIC_SEARCH === 'off';
+// How long an agent counts as at work after its last MCP call. For tests.
+const quietSetting = process.env.ARIADNE_AGENT_QUIET_MS;
+const quietMs = quietSetting ? Number(quietSetting) : undefined;
+if (quietMs !== undefined && !(Number.isInteger(quietMs) && quietMs >= 0)) {
+  throw new Error(`ARIADNE_AGENT_QUIET_MS is not valid: ${quietSetting}`);
+}
 
 const migrationsDir = process.env.ARIADNE_MIGRATIONS_DIR;
+const version = process.env.ARIADNE_HOST_VERSION || undefined;
 const tokenSetting = process.env[HOST_TOKEN_ENV];
 // Keep launch-only settings out of every process the host starts later:
 // ELECTRON_RUN_AS_NODE would make any Electron app it starts run as plain Node.
 delete process.env.ARIADNE_MIGRATIONS_DIR;
+delete process.env.ARIADNE_HOST_VERSION;
 delete process.env.ELECTRON_RUN_AS_NODE;
 // Keep the secret out of every process the host starts later.
 delete process.env[HOST_TOKEN_ENV];
@@ -72,7 +87,12 @@ if (tokenSetting && !parsedToken.success) {
 const token = parsedToken.success ? parsedToken.data : createHostToken();
 const connectionFile = join(dataDir, HOST_CONNECTION_FILE);
 
+/** The longest a handed-over host keeps waiting for agents to pause. */
+const MAX_HANDOVER_MS = 60 * 60_000;
+
 let stopRequested = false;
+/** Set once the app asked us to outlive it until agent work is done. */
+let stopWhenIdle = false;
 const running: { host?: RunningHost } = {};
 function stop(exitCode = 0): void {
   if (stopRequested) return;
@@ -94,16 +114,36 @@ function stop(exitCode = 0): void {
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => stop());
 }
-process.on('disconnect', () => stop());
+process.on('disconnect', () => {
+  if (!stopWhenIdle) stop();
+});
 process.on('message', (message: unknown) => {
-  if (
-    typeof message === 'object' &&
-    message !== null &&
-    'type' in message &&
-    message.type === 'shutdown'
-  ) {
-    stop();
+  const type =
+    typeof message === 'object' && message !== null && 'type' in message
+      ? message.type
+      : undefined;
+  if (type === 'shutdown') stop();
+  else if (type === 'stop-when-idle' && !stopWhenIdle) {
+    stopWhenIdle = true;
+    setTimeout(() => {
+      console.log('[host] agent work is still going; stopping for the update');
+      stop();
+    }, MAX_HANDOVER_MS).unref();
+    // The app's output pipes go away with it; a write must not crash us.
+    process.stdout.on('error', () => undefined);
+    process.stderr.on('error', () => undefined);
+    if (process.connected) process.send?.({ type: 'stopping-when-idle' });
+    void whenStarted.then((host) =>
+      host.runs.whenIdle().then(() => {
+        console.log('[host] agent work is done; stopping for the update');
+        stop();
+      }),
+    );
   }
+});
+let started!: (host: RunningHost) => void;
+const whenStarted = new Promise<RunningHost>((resolve) => {
+  started = resolve;
 });
 
 const host = await startHost({
@@ -118,8 +158,11 @@ const host = await startHost({
   ...(semanticOff
     ? {}
     : { embedder: new LocalEmbedder({ cacheDir: join(dataDir, 'models') }) }),
+  ...(version ? { version } : {}),
+  runs: new Runs(quietMs === undefined ? {} : { quietMs }),
 });
 running.host = host;
+started(host);
 
 if (stopRequested) {
   stopRequested = false;

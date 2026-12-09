@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildLabel,
   isAccessError,
+  isOlderVersion,
   UpdateController,
   type UpdateState,
 } from './update-state.ts';
@@ -251,5 +252,15 @@ describe('buildLabel', () => {
   it('names CI builds by number', () => {
     expect(buildLabel('0.1.92')).toBe('build 92');
     expect(buildLabel('1.2.3')).toBe('version 1.2.3');
+  });
+});
+
+describe('isOlderVersion', () => {
+  it('compares release builds and ignores dev hosts', () => {
+    expect(isOlderVersion('0.1.89', '0.1.92')).toBe(true);
+    expect(isOlderVersion('0.1.92', '0.1.92')).toBe(false);
+    expect(isOlderVersion('0.1.100', '0.1.92')).toBe(false);
+    expect(isOlderVersion('0.0.0', '0.1.92')).toBe(false);
+    expect(isOlderVersion('next', '0.1.92')).toBe(false);
   });
 });

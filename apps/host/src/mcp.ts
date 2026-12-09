@@ -25,6 +25,7 @@ import { registerTaskTools } from './mcp-tasks.ts';
 import { EditError, replaceText } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
 import { meaningHitsText, type MeaningSearch } from './semantic.ts';
+import type { Runs } from './runs.ts';
 import type { TaskStore } from './tasks.ts';
 import { tokensMatch } from './token.ts';
 
@@ -66,6 +67,8 @@ export interface McpOptions {
   /** The token, or a function that reads it once the port is bound. */
   token: string | (() => string);
   port?: number;
+  /** Counts agents' calls as work in progress, so updates wait for them. */
+  runs?: Runs;
 }
 
 export interface RunningMcp {
@@ -84,6 +87,7 @@ export async function startMcp({
   semantic,
   token: tokenSource,
   port = DEFAULT_MCP_PORT,
+  runs,
 }: McpOptions): Promise<RunningMcp> {
   let token = '';
   const server = createServer((req, res) => {
@@ -113,6 +117,9 @@ export async function startMcp({
     // Stateless: every call stands alone, so there is nothing to stream back
     // or close.
     if (req.method !== 'POST') return reply(res, 405, 'Method not allowed');
+    // An agent is at work from its first call until a while after its last.
+    const end = runs?.begin();
+    if (end) res.once('close', end);
 
     const body = await readJson(req);
     if (body === undefined) return reply(res, 400, 'Bad request');

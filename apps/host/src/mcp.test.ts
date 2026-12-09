@@ -18,6 +18,7 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown } from './markdown.ts';
 import { mcpToken, startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
+import { Runs } from './runs.ts';
 import { pageText } from './search.ts';
 import { TaskStore } from './tasks.ts';
 
@@ -60,6 +61,19 @@ async function call(name: string, args: Record<string, unknown> = {}) {
 }
 
 describe('MCP server', () => {
+  it('counts an agent at work while it calls, and refused calls not at all', async () => {
+    await mcp.close();
+    const runs = new Runs({ quietMs: 60_000 });
+    mcp = await startMcp({ pages, tasks, token: TOKEN, port: 0, runs });
+    await expect(connect('b'.repeat(43))).rejects.toThrow();
+    client = undefined;
+    expect(runs.active).toBe(false);
+
+    await connect();
+    await client!.listTools();
+    expect(runs.active).toBe(true);
+  });
+
   it('lets an agent find a page and append a section to it', async () => {
     const page = pages.create(null, 'Launch plan');
     const doc = new Y.Doc();
