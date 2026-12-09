@@ -1,7 +1,12 @@
-import { app, BrowserWindow, ipcMain, session } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  session,
+  type WebFrameMain,
+} from 'electron';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { HostClient } from './host-client.ts';
 import { HostLauncher } from './host-launcher.ts';
 import { GET_HOST_STATE_CHANNEL, HOST_STATE_CHANNEL } from './ipc.ts';
@@ -13,14 +18,8 @@ import { GET_HOST_STATE_CHANNEL, HOST_STATE_CHANNEL } from './ipc.ts';
  */
 const requireFromHere = createRequire(import.meta.url);
 
-const launcher = new HostLauncher({
-  dataDir:
-    process.env.ARIADNE_DATA_DIR ?? join(app.getPath('home'), '.ariadne'),
-  hostEntry: requireFromHere.resolve('@ariadne/host/main'),
-  // Dev runs the host on the system Node 24; packaged builds will ship one (#299).
-  nodePath: process.env.ARIADNE_NODE ?? 'node',
-});
-const client = new HostClient({ endpoint: launcher.endpoint });
+/** Windows this process created; only their main frames may use IPC. */
+const ownWindows = new Set<BrowserWindow>();
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -34,63 +33,86 @@ function createWindow(): void {
       nodeIntegration: false,
     },
   });
+  ownWindows.add(window);
+  window.on('closed', () => ownWindows.delete(window));
   // Links and new windows never open inside the app shell.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   void window.loadFile(join(import.meta.dirname, 'index.html'));
 }
 
-/** Only our own bundled page may ask the main process for anything. */
-function isOwnPage(frameUrl: string | undefined): boolean {
-  return (
-    frameUrl !== undefined &&
-    frameUrl === pathToFileURL(join(import.meta.dirname, 'index.html')).href
-  );
-}
-
-ipcMain.handle(GET_HOST_STATE_CHANNEL, (event) => {
-  if (!isOwnPage(event.senderFrame?.url)) throw new Error('Not allowed');
-  return client.state;
-});
-client.onState((state) => {
-  for (const window of BrowserWindow.getAllWindows()) {
-    window.webContents.send(HOST_STATE_CHANNEL, state);
+function isOwnFrame(frame: WebFrameMain | null): boolean {
+  if (!frame) return false;
+  for (const window of ownWindows) {
+    if (!window.isDestroyed() && window.webContents.mainFrame === frame) {
+      return true;
+    }
   }
-});
-
-// One app instance per user: a second launch focuses the first window.
-if (!app.requestSingleInstanceLock()) {
-  app.exit(0);
+  return false;
 }
-app.on('second-instance', () => {
-  const [window] = BrowserWindow.getAllWindows();
-  if (window) {
+
+function run(): void {
+  const launcher = new HostLauncher({
+    dataDir:
+      process.env.ARIADNE_DATA_DIR ?? join(app.getPath('home'), '.ariadne'),
+    hostEntry: requireFromHere.resolve('@ariadne/host/main'),
+    // Dev runs the host on the system Node 24; packaged builds will ship one (#299).
+    nodePath: process.env.ARIADNE_NODE ?? 'node',
+  });
+  const client = new HostClient({ endpoint: launcher.endpoint });
+
+  ipcMain.handle(GET_HOST_STATE_CHANNEL, (event) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    return client.state;
+  });
+  client.onState((state) => {
+    for (const window of ownWindows) {
+      if (!window.isDestroyed()) {
+        window.webContents.send(HOST_STATE_CHANNEL, state);
+      }
+    }
+  });
+
+  // A second launch focuses this instance instead.
+  app.on('second-instance', () => {
+    const [window] = ownWindows;
+    if (!window) {
+      if (app.isReady()) createWindow();
+      return;
+    }
     if (window.isMinimized()) window.restore();
     window.focus();
-  }
-});
-
-void app.whenReady().then(() => {
-  // The shell needs no device permissions yet.
-  session.defaultSession.setPermissionRequestHandler((_c, _p, callback) =>
-    callback(false),
-  );
-  client.start();
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
-});
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  void app.whenReady().then(() => {
+    // The shell needs no device permissions yet.
+    session.defaultSession.setPermissionRequestHandler((_c, _p, callback) =>
+      callback(false),
+    );
+    client.start();
+    createWindow();
+    app.on('activate', () => {
+      if (ownWindows.size === 0) createWindow();
+    });
+  });
 
-let quitting = false;
-app.on('before-quit', (event) => {
-  if (quitting) return;
-  quitting = true;
-  event.preventDefault();
-  client.stop();
-  void launcher.stop().finally(() => app.quit());
-});
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+
+  let quitting = false;
+  app.on('before-quit', (event) => {
+    if (quitting) return;
+    quitting = true;
+    event.preventDefault();
+    client.stop();
+    void launcher.stop().finally(() => app.quit());
+  });
+}
+
+// One app instance per user, so two instances never race to start a host.
+if (app.requestSingleInstanceLock()) {
+  run();
+} else {
+  app.quit();
+}

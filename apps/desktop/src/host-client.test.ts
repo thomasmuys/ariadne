@@ -1,6 +1,8 @@
 import { startHost, type RunningHost } from '@ariadne/host';
 import { createHostToken } from '@ariadne/host/token';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
+import { WebSocketServer } from 'ws';
 import { HostClient, type HostConnectionState } from './host-client.ts';
 
 let host: RunningHost | undefined;
@@ -88,12 +90,59 @@ describe('HostClient', { timeout: 20_000 }, () => {
       initialRetryMs: 5,
       maxRetryMs: 10,
     });
+    const secondAttempt = new Promise<void>((resolve) => {
+      client?.onState((state) => {
+        if (state.status === 'reconnecting' && state.attempt === 2) resolve();
+      });
+    });
     client.start();
-    const state = await waitFor(client, 'reconnecting');
-    expect(state).toMatchObject({ attempt: 1 });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await secondAttempt;
     expect(client.state).toMatchObject({ status: 'reconnecting' });
-    expect((client.state as { attempt: number }).attempt).toBeGreaterThan(1);
+  });
+
+  it('drops a connection whose host stops answering pings', async () => {
+    // A server that accepts the connection and answers health, but never pongs.
+    const server = new WebSocketServer({
+      host: '127.0.0.1',
+      port: 0,
+      autoPong: false,
+    });
+    await new Promise((resolve) => server.once('listening', resolve));
+    server.on('connection', (socket) => {
+      socket.on('message', (data) => {
+        const { id } = JSON.parse(data.toString()) as { id: string };
+        socket.send(
+          JSON.stringify({
+            type: 'response',
+            id,
+            result: {
+              status: 'ok',
+              protocolVersion: 1,
+              hostVersion: '0.0.0',
+              startedAt: '2026-12-08T20:00:00Z',
+            },
+          }),
+        );
+      });
+    });
+    const { port } = server.address() as AddressInfo;
+    try {
+      client = new HostClient({
+        endpoint: async () => ({
+          url: `ws://127.0.0.1:${port}`,
+          token: createHostToken(),
+        }),
+        heartbeatMs: 30,
+        initialRetryMs: 1000,
+      });
+      client.start();
+      await waitFor(client, 'connected');
+      await waitFor(client, 'reconnecting');
+    } finally {
+      client?.stop();
+      for (const socket of server.clients) socket.terminate();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it('does not connect with the wrong token', async () => {
