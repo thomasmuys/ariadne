@@ -1,0 +1,122 @@
+import { TaskTitle } from '@ariadne/contracts';
+import type { AriadneBridge } from '../ipc.ts';
+
+export type CaptureKind = 'note' | 'task';
+
+const LABELS: Record<CaptureKind, { kind: string; placeholder: string }> = {
+  note: { kind: 'Note', placeholder: 'Add a note to Inbox' },
+  task: { kind: 'Task', placeholder: 'Add a task' },
+};
+
+const MAX_TASK_TITLE = TaskTitle.maxLength ?? 500;
+
+/** Words for an error the user can act on. */
+function describe(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  // Electron wraps errors thrown in the main process.
+  return message.replace(
+    /^Error invoking remote method '[^']+': (Error: )?/,
+    '',
+  );
+}
+
+/**
+ * The quick capture box: one line of text, Enter saves it as a note in the
+ * Inbox, Tab switches to a task first, Escape closes. The text stays when
+ * saving fails, so nothing typed is lost.
+ */
+export function createCapture(
+  root: HTMLElement,
+  api: Pick<AriadneBridge, 'call' | 'closeCapture'>,
+) {
+  root.innerHTML = `
+    <form class="capture" autocomplete="off">
+      <button type="button" class="capture-kind" title="Switch between note and task (Tab)"></button>
+      <input class="capture-text" aria-label="Capture" spellcheck="true" maxlength="10000" />
+    </form>
+    <p class="capture-hint"><kbd>Enter</kbd> saves · <kbd>Tab</kbd> note or task · <kbd>Esc</kbd> closes</p>
+    <p class="capture-error" role="alert" hidden></p>`;
+  const form = root.querySelector('form')!;
+  const kindButton = root.querySelector<HTMLButtonElement>('.capture-kind')!;
+  const input = root.querySelector<HTMLInputElement>('.capture-text')!;
+  const errorLine = root.querySelector<HTMLElement>('.capture-error')!;
+  let kind: CaptureKind = 'note';
+  let saving = false;
+
+  const showError = (message: string | null) => {
+    errorLine.textContent = message ?? '';
+    errorLine.hidden = message === null;
+  };
+  const setKind = (next: CaptureKind) => {
+    kind = next;
+    kindButton.textContent = LABELS[kind].kind;
+    kindButton.dataset.kind = kind;
+    input.placeholder = LABELS[kind].placeholder;
+  };
+  const reset = () => {
+    input.value = '';
+    setKind('note');
+    showError(null);
+  };
+  const close = () => api.closeCapture();
+
+  const save = async () => {
+    if (saving) return;
+    const text = input.value.trim();
+    if (!text) return;
+    if (kind === 'task' && text.length > MAX_TASK_TITLE) {
+      showError(`A task title can be at most ${MAX_TASK_TITLE} characters.`);
+      return;
+    }
+    saving = true;
+    input.readOnly = true;
+    showError(null);
+    try {
+      if (kind === 'task') await api.call('tasks.create', { title: text });
+      else await api.call('inbox.add', { text });
+      reset();
+      close();
+    } catch (error) {
+      showError(`Not saved: ${describe(error)}`);
+    } finally {
+      saving = false;
+      input.readOnly = false;
+    }
+  };
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void save();
+  });
+  kindButton.addEventListener('click', () => {
+    setKind(kind === 'note' ? 'task' : 'note');
+    input.focus();
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      setKind(kind === 'note' ? 'task' : 'note');
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      // A deliberate cancel: start empty next time.
+      if (!saving) reset();
+      close();
+    }
+  });
+  setKind('note');
+
+  return {
+    /**
+     * Called each time the window shows: puts the cursor at the end of the
+     * box, so the first keystroke never replaces text kept from before.
+     */
+    focus() {
+      input.focus();
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+    },
+    get kind() {
+      return kind;
+    },
+  };
+}

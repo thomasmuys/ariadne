@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { HostEvent } from '@ariadne/contracts';
 import type { HostConnectionState } from './host-client.ts';
 import {
+  CLOSE_CAPTURE_CHANNEL,
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
@@ -36,6 +37,7 @@ const bridge: AriadneBridge = {
     ipcRenderer.on(HOST_EVENT_CHANNEL, handler);
     return () => ipcRenderer.off(HOST_EVENT_CHANNEL, handler);
   },
+  closeCapture: () => ipcRenderer.send(CLOSE_CAPTURE_CHANNEL),
   onFlushRequest(flush) {
     ipcRenderer.on(FLUSH_CHANNEL, () => {
       void flush()

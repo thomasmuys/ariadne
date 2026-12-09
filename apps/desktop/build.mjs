@@ -42,6 +42,14 @@ const builds = [
     format: 'iife',
     target: 'chrome130',
   }),
+  build({
+    entryPoints: ['src/renderer/capture-main.ts'],
+    outfile: `${out}/capture.js`,
+    bundle: true,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome130',
+  }),
 ];
 
 if (packaging) {
@@ -83,6 +91,11 @@ if (packaging) {
 
 await Promise.all(builds);
 
-for (const file of ['index.html', 'styles.css']) {
+for (const file of [
+  'index.html',
+  'styles.css',
+  'capture.html',
+  'capture.css',
+]) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }
