@@ -1,6 +1,6 @@
 # Lessons
 
-What we learned from reviews, CI failures and reverts. Read this before starting work; promote anything that keeps coming up to `AGENTS.md`. Add a lesson to the end of the section it fits.
+What we learned from reviews, CI failures and reverts. Read this before starting work; promote anything that keeps coming up to `AGENTS.md`. Add a lesson to the end of the section it fits. Git merges this file with the `union` driver, so after a rebase check it for duplicated or misplaced lines.
 
 ## Environment
 
@@ -70,6 +70,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A native date input fires `change` on every valid step while a year is typed (`0002`, `0020`, `0202`, `2026`). Wait a moment before saving it, ignore implausible years, and save at once on `blur` or Enter. (PR for #330 build)
 - A list of checkboxes the user ticks must keep its order when one is ticked. Sorting done items to the end moves the next row under the pointer, and a quick second click ticks the wrong one. Found by an end-to-end run that ticked one subtask and saw all four done. (PR for #333, app run)
 - A view grouped by a parent (board rows per epic) must build its groups from the items it shows, not from the parents that pass the filters, or a matching task under a filtered-out parent shows nowhere. A modal question must close when its view is hidden, and make the rest of the window `inert` while open. (PR #370 review)
+- A slow extra source in a search-as-you-type list (search by meaning) must not hold back the fast one: show the fast results, then add the slow ones under the same sequence check. (PR #375 review)
 
 ## Editor and Markdown
 
@@ -98,6 +99,11 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Agents should add Ariadne's MCP server with `claude mcp add --scope user`, or it only works in the folder where the command ran. (PR #317 review)
 - Anything the host writes for agents (Markdown, link formats) must read back the same: test `fromMarkdown(toMarkdown(x))` with awkward titles (brackets, line breaks). (PR #360 review)
 - Anything an AI tool creates outside the open editor (tasks) cannot be undone with Ctrl+Z, so give it its own, lower cap per reply. (PR #358 review)
+- Check an embedding model's score spread before picking a threshold. `multilingual-e5-small` scored related and unrelated text alike (0.74 to 0.85); `paraphrase-multilingual-MiniLM-L12-v2` separates them. (PR for #343 build)
+- Node's `fetch` ignores `HTTPS_PROXY` unless `NODE_USE_ENV_PROXY=1`. In the cloud sandbox, a model download also needs the Hugging Face hosts allowed, including the file CDN `us.aws.cdn.hf.co`. (PR for #343 build)
+- transformers.js 4.3 goes online on every load when given a `revision`, even with the files cached and `local_files_only`, so a pinned model cannot start offline. Test the offline start (no network, cache present) of anything that downloads. (PR #375 build)
+- Background work started from edits must wait for a pause per item, not only before the first pass: a pass loop that takes new work straight away re-embedded a page on every pause while typing. Reuse results for the parts that did not change. (PR #375 review)
+- Never free a native session (onnxruntime) while a call on it may still run; wait for calls in flight, without making shutdown wait for a download. (PR #375 review)
 
 ## Build, CI and end-to-end runs
 
@@ -116,20 +122,14 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - GitHub answers 404, not 401, for a private repository's releases without a token, both on `github.com` and the API. (#371 build)
 - An end-to-end run's `ARIADNE_DATA_DIR` holds the host's data but not the window's `localStorage` (layouts, filters, table columns): start Electron with `--user-data-dir=<fresh folder>` too, or settings from an earlier run change what a click does. Playwright's `fill` sets a date input; typed digits depend on the locale. (PR for #331, app run)
 - Bundling transformers.js: it imports `sharp` at the top and throws when the import is falsy, so a stub must export a function. Run the packaged host once (`ELECTRON_RUN_AS_NODE=1 electron out/host/main.mjs`) after adding a native or bundled dependency: only that run showed it. (PR for #343 build)
-- Check an embedding model's score spread before picking a threshold. `multilingual-e5-small` scored related and unrelated text alike (0.74 to 0.85); `paraphrase-multilingual-MiniLM-L12-v2` separates them. (PR for #343 build)
-- Node's `fetch` ignores `HTTPS_PROXY` unless `NODE_USE_ENV_PROXY=1`. In the cloud sandbox, a model download also needs the Hugging Face hosts allowed, including the file CDN `us.aws.cdn.hf.co`. (PR for #343 build)
-- transformers.js 4.3 goes online on every load when given a `revision`, even with the files cached and `local_files_only`, so a pinned model cannot start offline. Test the offline start (no network, cache present) of anything that downloads. (PR #375 build)
-- Background work started from edits must wait for a pause per item, not only before the first pass: a pass loop that takes new work straight away re-embedded a page on every pause while typing. Reuse results for the parts that did not change. (PR #375 review)
-- A slow extra source in a search-as-you-type list (search by meaning) must not hold back the fast one: show the fast results, then add the slow ones under the same sequence check. (PR #375 review)
-- Never free a native session (onnxruntime) while a call on it may still run; wait for calls in flight, without making shutdown wait for a download. (PR #375 review)
 - A packaged-build check that only starts the process misses lazily loaded native parts. Give the host a self-test mode that loads them and run it in the Windows build. (PR #375 review)
 
 ## Factory process
 
-- One thread building every feature in a row hid progress and let one stuck task block the rest. Each issue now gets its own thread, at most 3 at a time, and the hourly run only dispatches. (2026-12-09)
+- One thread building every feature in a row hid progress and let one stuck task block the rest. Each issue now gets its own thread, at most 2 at a time (now `maxParallel`, default 3), and the hourly run only dispatches. (2026-12-09)
 - Two feature threads can touch the same files (contracts, the RPC router, the sidebar). Rebase on `main` and run `pnpm check` again right before merging, and dispatch an issue only once its `Follows` prerequisites are closed. (2026-12-09)
 - Before opening a desktop PR, drive the real app once: build it, then run a Playwright `_electron` script under `xvfb-run` that clicks, types, quits and relaunches. It caught two save bugs in #295 that unit tests missed. (2026-12-09)
-- The factory sat idle for about 11 hours overnight once milestone 1 ran out, waiting for Thomas to pick the next one. A ranked backlog that Claude keeps at least 5 deep fixes that: never let the queue run dry. (Retrospective 2026-12-09)
+- The factory sat idle for about 11 hours overnight once milestone 1 ran out, waiting for Thomas to pick the next one. A ranked backlog fixes that, and the dispatcher adds 5 ideas whenever fewer than 5 unparked issues are left: never let the queue run dry. (Retrospective 2026-12-09)
 - A thread waited 36 minutes on a network approval card that had vanished when its session restarted, and Thomas only found out by asking. Build against a stand-in first and say what you are waiting for in a plain message, not only on a card. (#343, retrospective 2026-12-09)
 - The same-files rule held back the next issue in Thomas's order about ten times in one afternoon, mostly for the task view (`tasks-view.ts`, over 2,000 lines), `renderer.ts` or the editor's slash menu. Large shared files serialise the factory; split them by view. Every PR also appended to `docs/lessons.md`, which now merges with git's `union` driver (`.gitattributes`) so rebases don't conflict on it. (Retrospective 2026-12-09)
 - The dispatcher's scheduled prompt was a copy of `DISPATCHER-PROMPT.md` and had to be re-copied after every change. It now only points at that file. (Retrospective 2026-12-09)
