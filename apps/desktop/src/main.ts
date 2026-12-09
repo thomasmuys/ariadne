@@ -19,6 +19,7 @@ import {
   type HostEvent,
 } from '@ariadne/contracts';
 import { createRequire } from 'node:module';
+import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { HostClient, type HostConnectionState } from './host-client.ts';
 import { HostLauncher, type HostRuntime } from './host-launcher.ts';
@@ -48,6 +49,7 @@ import {
   mayCall,
   OPEN_EXTERNAL_CHANNEL,
   PICK_FOLDERS_CHANNEL,
+  OPEN_FOLDER_CHANNEL,
   RPC_CHANNEL,
   GET_UPDATE_STATE_CHANNEL,
   UPDATE_ACTION_CHANNEL,
@@ -57,6 +59,7 @@ import {
 } from './ipc.ts';
 import { ChatRoutes } from './chat-routes.ts';
 import { PageWatch } from './page-watch.ts';
+import { openLinkedFolder } from './open-folder.ts';
 import { isGitHubToken } from './update-token.ts';
 import { startUpdates, type Updates, type WatchdogRuntime } from './updates.ts';
 import { isOlderVersion } from './update-state.ts';
@@ -410,6 +413,14 @@ function run(): void {
       ? await dialog.showOpenDialog(window, options)
       : await dialog.showOpenDialog(options);
     return canceled ? [] : filePaths;
+  });
+  ipcMain.handle(OPEN_FOLDER_CHANNEL, async (event, path: unknown) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    await openLinkedFolder(path, {
+      listProjects: () => client.call('projects.list', undefined),
+      isDirectory: async (folder) => (await stat(folder)).isDirectory(),
+      openPath: (folder) => shell.openPath(folder),
+    });
   });
   // Pages each window has open, so changes reach the windows showing them.
   const watch = new PageWatch<WebContents>();
