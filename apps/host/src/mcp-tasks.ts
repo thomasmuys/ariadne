@@ -490,16 +490,22 @@ export function registerTaskTools(
           dueDate === undefined &&
           labels === undefined &&
           kind === undefined &&
-          parent === undefined
+          parent === undefined &&
+          subtasks === undefined
         )
           return failure(
             'Give a new title, status, index, priority, due date, labels, kind or parent.',
           );
         const task = findTask(tasks, ref);
+        // An epic sits at the top, so making one takes it out of its parent.
         const parentId =
-          parent === undefined || parent === null
-            ? parent
-            : findTask(tasks, parent).id;
+          parent === undefined
+            ? kind === 'epic' && task.parentId
+              ? null
+              : undefined
+            : parent === null
+              ? null
+              : findTask(tasks, parent).id;
         const done: string[] = [];
         const before = fieldsText(task, labelNames());
         const updated = setFields(task, {
@@ -535,11 +541,18 @@ export function registerTaskTools(
         const target = status ?? task.status;
         // Open tasks inside one that is about to be finished.
         const openBefore =
-          target === 'done' && task.status !== 'done'
+          target === 'done' && (task.status !== 'done' || subtasks === 'done')
             ? openInside(task, tasks.list())
             : [];
-        if (target !== task.status || index !== undefined) {
-          const end = tasks.list().filter((t) => t.status === target).length;
+        if (
+          target !== task.status ||
+          index !== undefined ||
+          (subtasks === 'done' && openBefore.length > 0)
+        ) {
+          const end =
+            target === task.status && index === undefined
+              ? task.position
+              : tasks.list().filter((t) => t.status === target).length;
           // Renaming and moving are separate changes, each told to the app.
           const moved = tasks.move(
             task.id,
@@ -550,15 +563,20 @@ export function registerTaskTools(
           );
           if (moved.length > 0) {
             const now = tasks.get(task.id);
-            done.push(
-              `moved to ${STATUS_LABEL[target]}${
-                index === undefined ? '' : `, position ${now.position + 1}`
-              }${
-                subtasks === 'done' && openBefore.length > 0
-                  ? ` with ${openBefore.map((t) => t.key).join(', ')}`
-                  : ''
-              }`,
-            );
+            const finished = openBefore.map((t) => t.key).join(', ');
+            if (target === task.status && index === undefined) {
+              // Already done: only what was open inside it moved.
+              done.push(`finished ${finished} inside it`);
+            } else
+              done.push(
+                `moved to ${STATUS_LABEL[target]}${
+                  index === undefined ? '' : `, position ${now.position + 1}`
+                }${
+                  subtasks === 'done' && openBefore.length > 0
+                    ? ` with ${openBefore.map((t) => t.key).join(', ')}`
+                    : ''
+                }`,
+              );
             if (subtasks !== 'done' && openBefore.length > 0) {
               done.push(
                 `still has open tasks inside: ${openBefore

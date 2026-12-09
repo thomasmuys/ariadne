@@ -309,6 +309,14 @@ describe('MCP server', () => {
       ).text,
     ).toBe('T-1 moved to Done with T-2, T-4.');
     expect(tasks.list().every((task) => task.status === 'done')).toBe(true);
+    // Finishing what was left open inside a task already done.
+    await call('update_task', { task: 'T-4', status: 'todo' });
+    expect(
+      (await call('update_task', { task: 'T-2', subtasks: 'done' })).text,
+    ).toBe('T-2 finished T-4 inside it.');
+    expect(
+      tasks.get(tasks.list().find((t) => t.key === 'T-4')!.id).status,
+    ).toBe('done');
     expect(
       (await call('update_task', { task: 'T-3', parent: 'T-2', kind: 'task' }))
         .text,
@@ -317,6 +325,9 @@ describe('MCP server', () => {
     expect(
       (await call('update_task', { task: 'T-4', parent: null })).text,
     ).toBe('T-4 was taken out of T-2.');
+    expect(
+      (await call('update_task', { task: 'T-2', kind: 'epic' })).text,
+    ).toBe('T-2 is now an epic and was taken out of T-1.');
   });
 
   it('reads task chips in pages and the pages that mention a task', async () => {

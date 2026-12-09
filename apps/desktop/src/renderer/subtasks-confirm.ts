@@ -51,10 +51,18 @@ export function createSubtasksConfirm(): SubtasksConfirm {
 
   let settle: ((choice: SubtasksOnDone | undefined) => void) | undefined;
 
+  /** The rest of the window, out of reach while the question is open. */
+  const background = () =>
+    [...(element.parentElement?.children ?? [])].filter(
+      (child): child is HTMLElement =>
+        child !== element && child instanceof HTMLElement,
+    );
+
   function close(choice: SubtasksOnDone | undefined): void {
     const done = settle;
     settle = undefined;
     element.hidden = true;
+    for (const child of background()) child.inert = false;
     done?.(choice);
   }
 
@@ -94,6 +102,7 @@ export function createSubtasksConfirm(): SubtasksConfirm {
       finish.textContent = open === 1 ? 'Finish it too' : 'Finish them too';
       leave.textContent = open === 1 ? 'Leave it open' : 'Leave them open';
       element.hidden = false;
+      for (const child of background()) child.inert = true;
       finish.focus();
       return new Promise((resolve) => {
         settle = resolve;

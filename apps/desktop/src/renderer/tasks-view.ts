@@ -711,7 +711,8 @@ export function createTasksView({
                 ? `${task.key} and ${open.length} open ${open.length === 1 ? 'task' : 'tasks'} inside moved to Done.`
                 : `${task.key} moved to Done; its subtasks stay open.`;
           } else announcer.textContent = `${task.key} was not moved.`;
-          if (from) focusKey(from);
+          // A newer question keeps the focus it was given.
+          if (from && !confirm.open) focusKey(from);
         });
       return false;
     }
@@ -1030,7 +1031,10 @@ export function createTasksView({
         const column = shownColumns(laneFor(task))[task.status];
         const at = column.findIndex((t) => t.id === task.id);
         const neighbour = column[at + 1] ?? column[at - 1];
-        tasks = tasks.filter((t) => t.id !== task.id);
+        // Its tasks move to the top, as the host does.
+        tasks = tasks
+          .filter((t) => t.id !== task.id)
+          .map((t) => (t.parentId === task.id ? { ...t, parentId: null } : t));
         render();
         const target = neighbour
           ? root.querySelector<HTMLElement>(
@@ -1471,10 +1475,15 @@ export function createTasksView({
    */
   function lanes(): string[] {
     const shown = visible();
-    const ids = shown.filter((t) => t.kind === 'epic').map((t) => t.id);
-    if (shown.some((t) => t.kind !== 'epic' && laneOf(tasks, t) === 'none')) {
-      ids.push('none');
-    }
+    // A task the filters let through keeps its row, even when the epic
+    // itself does not match them.
+    const wanted = new Set(
+      shown.map((t) => (t.kind === 'epic' ? t.id : laneOf(tasks, t))),
+    );
+    const ids = tasks
+      .filter((t) => t.kind === 'epic' && wanted.has(t.id))
+      .map((t) => t.id);
+    if (wanted.has('none')) ids.push('none');
     return ids;
   }
 
@@ -1873,6 +1882,8 @@ export function createTasksView({
     },
     hide() {
       root.hidden = true;
+      // A question about subtasks has nothing to come back to.
+      confirm.cancel();
       if (openId) closeTask();
     },
     get visible() {

@@ -98,6 +98,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A floating toolbar placed on edits also needs a `ResizeObserver`: folding, loading images and resizing move things without an edit. (PR #369 review)
 - A list of checkboxes the user ticks must keep its order when one is ticked. Sorting done items to the end moves the next row under the pointer, and a quick second click ticks the wrong one. Found by an end-to-end run that ticked one subtask and saw all four done. (PR for #333, app run)
 - drizzle-kit drops `ON DELETE` when it adds a column with a foreign key through `ALTER TABLE ADD`. Read every generated migration and fix it by hand. Never let it rebuild a table that others reference: the migrator runs in a transaction where `PRAGMA foreign_keys=OFF` does nothing, so dropping the old table cascades into its children. (PR for #333 build)
+- A view grouped by a parent (board rows per epic) must build its groups from the items it shows, not from the parents that pass the filters, or a matching task under a filtered-out parent shows nowhere. A modal question must close when its view is hidden, and make the rest of the window `inert` while open. (PR #370 review)
 
 ## Factory process
 

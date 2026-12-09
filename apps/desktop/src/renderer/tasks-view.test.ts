@@ -1706,4 +1706,58 @@ describe('epics and subtasks', () => {
       params: { status: 'doing' },
     });
   });
+
+  it('keeps the row of an epic the filters hide when its tasks still show', async () => {
+    const { all, epic, hit } = tree();
+    const t = setup(
+      all.map((x) =>
+        x.id === hit.id ? { ...x, priority: 'high' as const } : x,
+      ),
+      new Map([
+        [LAYOUT_KEY, 'board'],
+        [
+          'ariadne.tasks.filters',
+          JSON.stringify({ priority: 'high', group: 'epic' }),
+        ],
+      ]),
+    );
+    await t.view.show();
+    const lanes = [...t.root.querySelectorAll<HTMLElement>('.task-lane')];
+    expect(lanes.map((l) => l.dataset.lane)).toEqual([epic.id]);
+    expect(t.cards('todo')).toEqual(['Hit boxes']);
+  });
+
+  it('lifts the tasks of a deleted parent to the top at once', async () => {
+    const { all, hit, draw } = tree();
+    const t = setup(all);
+    await t.view.show();
+    const del = t
+      .rowOf('Hit boxes')
+      .querySelector<HTMLButtonElement>(`[aria-label="Delete ${hit.key}"]`)!;
+    del.click();
+    del.click();
+    await t.settle();
+    expect(t.rowOf('Draw boxes').querySelector('.task-parent')).toBeNull();
+    expect(t.errors).toEqual([]);
+    expect(draw.parentId).toBe(hit.id);
+  });
+
+  it('drops the subtasks question when the view is hidden', async () => {
+    const { all } = tree();
+    const t = setup(all);
+    await t.view.show();
+    const box = t
+      .rowOf('Hit boxes')
+      .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    const dialog = t.root.querySelector<HTMLElement>('.subtasks-confirm')!;
+    expect(dialog.hidden).toBe(false);
+    expect(t.root.querySelector<HTMLElement>('.task-list')!.inert).toBe(true);
+    t.view.hide();
+    await t.settle();
+    expect(dialog.hidden).toBe(true);
+    expect(t.root.querySelector<HTMLElement>('.task-list')!.inert).toBe(false);
+    expect(t.calls.some((c) => c.method === 'tasks.move')).toBe(false);
+  });
 });
