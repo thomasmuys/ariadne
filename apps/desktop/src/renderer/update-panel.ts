@@ -173,6 +173,13 @@ export function createUpdatePanel(root: HTMLElement, api: UpdateApi): void {
         );
         break;
     }
+    if (state.rolledBack) {
+      const note = document.createElement('p');
+      note.className = 'update-rolled-back';
+      note.setAttribute('role', 'status');
+      note.textContent = `${capitalize(buildLabel(state.rolledBack.version))} did not start (${state.rolledBack.reason}), so Ariadne went back to ${current}.`;
+      root.append(note);
+    }
     if (state.finishingOn) {
       const note = document.createElement('p');
       note.className = 'update-finishing';

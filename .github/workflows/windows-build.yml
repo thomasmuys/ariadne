@@ -48,6 +48,38 @@ jobs:
           grep -q "^version: 0.1.$BUILD" latest.yml
           grep -q "Ariadne-Setup-0.1.$BUILD.exe" latest.yml
           test -f win-unpacked/resources/app-update.yml
+      # Installs the build, breaks the install, then runs the rollback watchdog
+      # the way an update does (Electron in Node mode, from a copy of the app
+      # with a renamed executable) on a trial whose new build reported a
+      # failure. The watchdog must reinstall the build and say so.
+      - name: Check a failed update rolls back
+        working-directory: apps/desktop/dist
+        run: |
+          setup="$PWD/Ariadne-Setup-0.1.$BUILD.exe"
+          "$setup" /S
+          installed="$LOCALAPPDATA/Programs/ariadne"
+          test -f "$installed/ariadne.exe"
+          marker="$installed/resources/app/out/index.html"
+          test -f "$marker"
+          rm "$marker"
+          cp win-unpacked/ariadne.exe win-unpacked/ariadne-host.exe
+          trial="$RUNNER_TEMP/rollback/update-trial.json"
+          mkdir -p "$(dirname "$trial")"
+          node -e '
+            const [file, installer, from] = process.argv.slice(1);
+            require("fs").writeFileSync(file, JSON.stringify({
+              from, to: "0.1.999999", installer, startedAt: Date.now(),
+              state: "bad", reason: "the CI check broke it",
+            }));' "$trial" "$(cygpath -w "$setup")" "0.1.$BUILD"
+          ELECTRON_RUN_AS_NODE=1 timeout 300 win-unpacked/ariadne-host.exe \
+            win-unpacked/resources/app/out/rollback-watchdog.mjs "$(cygpath -w "$trial")"
+          cat "$trial.log" || true
+          grep -q '"state":"rolled-back"' "$trial"
+          test -f "$marker"
+          echo "The watchdog reinstalled the build."
+          # The installer started the app again; stop it.
+          taskkill //IM ariadne.exe //F || true
+          taskkill //IM ariadne-host.exe //F || true
       - name: Check the packaged host starts
         working-directory: apps/desktop/dist/win-unpacked
         run: |

@@ -76,6 +76,24 @@ describe('update panel', () => {
     );
   });
 
+  it('says when an update did not start and the app went back', async () => {
+    const { root, push } = setup(undefined);
+    push({
+      current: '0.1.89',
+      rolledBack: {
+        version: '0.1.92',
+        reason: 'it closed before it was ready',
+      },
+      status: 'available',
+      version: '0.1.92',
+    });
+    const note = root.querySelector('.update-rolled-back')!;
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.textContent).toBe(
+      'Build 92 did not start (it closed before it was ready), so Ariadne went back to build 89.',
+    );
+  });
+
   it('takes a token and shows why one was refused', async () => {
     const { root, api, push } = setup(undefined);
     push({ current: '0.1.89', status: 'needs-token', refused: false });
