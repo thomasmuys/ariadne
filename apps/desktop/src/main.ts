@@ -51,13 +51,37 @@ function isOwnFrame(frame: WebFrameMain | null): boolean {
   return false;
 }
 
+/**
+ * How to run the host. It always runs as its own process, on the Node 24 that
+ * ships inside Electron (`ELECTRON_RUN_AS_NODE`), unless `ARIADNE_NODE` names
+ * another Node. Packaged builds use the bundled host next to the app.
+ */
+function hostRuntime(): {
+  hostEntry: string;
+  nodePath: string;
+  env: Record<string, string>;
+} {
+  const packagedHost = join(import.meta.dirname, 'host');
+  const hostEntry = app.isPackaged
+    ? join(packagedHost, 'main.mjs')
+    : requireFromHere.resolve('@ariadne/host/main');
+  const env: Record<string, string> = app.isPackaged
+    ? { ARIADNE_MIGRATIONS_DIR: join(packagedHost, 'drizzle') }
+    : {};
+  const node = process.env.ARIADNE_NODE;
+  if (node) return { hostEntry, nodePath: node, env };
+  return {
+    hostEntry,
+    nodePath: process.execPath,
+    env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
+  };
+}
+
 function run(): void {
   const launcher = new HostLauncher({
     dataDir:
       process.env.ARIADNE_DATA_DIR ?? join(app.getPath('home'), '.ariadne'),
-    hostEntry: requireFromHere.resolve('@ariadne/host/main'),
-    // Dev runs the host on the system Node 24; packaged builds will ship one (#299).
-    nodePath: process.env.ARIADNE_NODE ?? 'node',
+    ...hostRuntime(),
   });
   const client = new HostClient({ endpoint: launcher.endpoint });
 

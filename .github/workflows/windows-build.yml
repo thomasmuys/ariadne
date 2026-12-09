@@ -1,0 +1,99 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  # Pull requests that touch packaging only build, to catch breakage before merge.
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - apps/host/**
+      - pnpm-lock.yaml
+      - .github/workflows/windows-build.yml
+      - .github/scripts/**
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-build-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  BUILD: ${{ github.run_number }}
+jobs:
+  build:
+    name: Build installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Package the installer
+        working-directory: apps/desktop
+        run: |
+          node build.mjs --package
+          pnpm exec electron-builder --win nsis --publish never -c.extraMetadata.version=0.1.$BUILD
+      - name: Check the packaged host starts
+        working-directory: apps/desktop/dist/win-unpacked
+        run: |
+          data="$RUNNER_TEMP/ariadne-smoke"
+          host=resources/app/out/host
+          ELECTRON_RUN_AS_NODE=1 ARIADNE_DATA_DIR="$data" ARIADNE_HOST_PORT=0 \
+            ARIADNE_MIGRATIONS_DIR="$host/drizzle" ./ariadne.exe "$host/main.mjs" &
+          pid=$!
+          for _ in $(seq 1 30); do
+            [ -f "$data/host.json" ] && break
+            sleep 1
+          done
+          kill "$pid" || true
+          test -f "$data/workspace.sqlite"
+          echo "Packaged host started and wrote its database."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ariadne-windows-installer
+          path: apps/desktop/dist/Ariadne-Setup-0.1.${{ github.run_number }}.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish prerelease
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ariadne-windows-installer
+          path: installer
+      - name: Write release notes
+        run: node .github/scripts/release-notes.mjs "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$BUILD" > notes.md
+      - name: Publish prerelease
+        run: |
+          # A re-run of the same workflow run reuses its build number.
+          gh release delete "build-$BUILD" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "build-$BUILD" "installer/Ariadne-Setup-0.1.$BUILD.exe" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Ariadne build $BUILD (${GITHUB_SHA::7})" --notes-file notes.md
+      - name: Keep only the three newest builds
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("build-"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' |
+          while read -r tag; do
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          done

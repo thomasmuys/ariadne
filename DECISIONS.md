@@ -2,9 +2,9 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
-## 2026-12-08: The host runs on Node, not inside Electron
+## 2026-12-09: The host runs as its own process on Electron's Node
 
-The desktop app starts the host as a separate Node 24 process instead of using Electron's built-in Node. Native modules such as better-sqlite3 then need no Electron-specific rebuild, the host can outlive or restart independently of the window, and it runs the same way when no desktop app is open. Packaged builds will ship a Node runtime next to the app (#299).
+The desktop app starts the host as a separate process, never inside the Electron main process, so the host can outlive or restart independently of the window. It runs on the Node 24 that ships inside Electron (`ELECTRON_RUN_AS_NODE=1`), so no separate Node runtime is shipped. better-sqlite3 uses Node-API, so the same prebuilt binary loads in plain Node and in Electron without a rebuild. Packaged builds bundle the host into `out/host/` with its migrations and the SQLite binary, outside any asar archive. `ARIADNE_NODE` can point the host at another Node for debugging.
 
 ## 2026-12-08: Fresh start (v2)
 

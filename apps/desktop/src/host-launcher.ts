@@ -17,8 +17,10 @@ export interface HostLauncherOptions {
   dataDir: string;
   /** Path of the host's entry point (`apps/host/src/main.ts`). */
   hostEntry: string;
-  /** Node binary that runs the host. The host needs Node 24, not Electron. */
+  /** Binary that runs the host: Node 24, or Electron itself in Node mode. */
   nodePath: string;
+  /** Extra environment for the host, such as `ELECTRON_RUN_AS_NODE`. */
+  env?: Record<string, string>;
   /** Port for a host we start. Defaults to the host's own default. */
   port?: number;
   /** How long to wait for a started host to report ready. */
@@ -137,6 +139,7 @@ export class HostLauncher {
       execArgv: [],
       env: {
         ...process.env,
+        ...this.#options.env,
         ARIADNE_DATA_DIR: dataDir,
         [HOST_TOKEN_ENV]: this.#token,
         ...(port === undefined ? {} : { ARIADNE_HOST_PORT: String(port) }),
