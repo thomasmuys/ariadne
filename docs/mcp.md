@@ -47,6 +47,8 @@ Ask the agent: "Find my page about the launch in Ariadne and add a Risks section
 
 Or: "What are my open tasks in Ariadne? Mark the first one done." The task moves to Done in the open app.
 
+Or, from an agent started in a game's folder that is linked to a project: "Which Ariadne project am I in? List its open tasks." It finds the project with `find_project` and lists only that game's tasks.
+
 Or leave a note for an agent: select text on a page, choose **Comment**, and write your question. Then ask the agent: "Answer my comments in Ariadne." It reads them with `list_comments` and answers in the thread; you resolve the thread when you are happy.
 
 ## Tools
@@ -70,8 +72,12 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `add_comment`       | A comment on one exact passage of a page                        |
 | `reply_to_comment`  | A reply in a comment thread                                     |
 | `resolve_comment`   | A thread resolved, or reopened                                  |
+| `list_projects`     | Projects with ids, linked folders, and page and task counts     |
+| `find_project`      | The project whose linked folder holds a path                    |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
+
+`list_pages`, `search_pages`, `search_by_meaning`, `create_page`, `list_tasks`, `search_tasks` and `create_task` take an optional `project`: its name, its id, or a full path inside one of its linked folders, such as the agent's working folder. With it, an agent sees and creates only that project's pages and tasks. Without it, they work on the whole workspace.
 
 Pages read and write GitHub-flavoured Markdown. Besides headings, lists, to-dos, quotes, code blocks and links:
 

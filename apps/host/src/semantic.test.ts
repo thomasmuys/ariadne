@@ -136,6 +136,23 @@ describe('SemanticIndex', () => {
     });
   });
 
+  it('returns only the items a filter keeps', async () => {
+    const mine = pages.create(null, 'Wave design');
+    setText(pages, mine.id, 'Waves of monsters');
+    const other = pages.create(null, 'Enemy spawning');
+    setText(pages, other.id, 'Enemy spawning rules');
+    start();
+    await index.idle();
+
+    expect(await index.search('enemy spawning', 1)).toHaveLength(1);
+    const hits = await index.search(
+      'enemy spawning',
+      1,
+      (kind, id) => kind === 'page' && id === mine.id,
+    );
+    expect(hits.map((hit) => hit.id)).toEqual([mine.id]);
+  });
+
   it('finds tasks with their key', async () => {
     const task = tasks.create('Gather receipts');
     start();

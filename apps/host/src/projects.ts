@@ -2,7 +2,7 @@ import { MAX_PROJECT_FOLDERS, type Project } from '@ariadne/contracts';
 import { and, asc, eq, inArray, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, resolve, sep } from 'node:path';
 import type { WorkspaceDb } from './db/index.ts';
 import { projectFolders, projects } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
@@ -66,6 +66,28 @@ export function normalizeFolder(path: string): string {
   return resolve(trimmed);
 }
 
+/**
+ * True when `path` is `folder` or lies inside it. Both are normalized. Case
+ * is ignored on Windows and macOS, whose file systems usually ignore it too.
+ */
+export function isInside(
+  path: string,
+  folder: string,
+  ignoreCase = process.platform === 'win32' || process.platform === 'darwin',
+  separator: string = sep,
+): boolean {
+  // macOS often stores names decomposed (NFD); agents send them composed.
+  const a = ignoreCase
+    ? path.normalize('NFC').toLowerCase()
+    : path.normalize('NFC');
+  const b = ignoreCase
+    ? folder.normalize('NFC').toLowerCase()
+    : folder.normalize('NFC');
+  if (a === b) return true;
+  // A root such as `/` or `C:\` already ends with the separator.
+  return a.startsWith(b.endsWith(separator) ? b : b + separator);
+}
+
 /** Projects and their linked folders, stored in the workspace database. */
 export class ProjectStore {
   #db: WorkspaceDb;
@@ -112,6 +134,33 @@ export class ProjectStore {
 
   get(id: string): Project {
     return this.#toProject(this.#require(id));
+  }
+
+  /**
+   * The projects with a linked folder that holds `path`, such as an agent's
+   * working folder, in switcher order. When linked folders nest, only the
+   * deepest counts; more than one project means that folder is linked to
+   * several. Only compares paths: nothing on disk is read.
+   */
+  forFolder(path: string): Project[] {
+    const target = normalizeFolder(path);
+    const rows = this.#db
+      .select({
+        projectId: projectFolders.projectId,
+        path: projectFolders.path,
+      })
+      .from(projectFolders)
+      .innerJoin(projects, eq(projects.id, projectFolders.projectId))
+      .orderBy(asc(projects.position))
+      .all()
+      .filter((row) => isInside(target, row.path));
+    const deepest = Math.max(...rows.map((row) => row.path.length));
+    const ids = new Set(
+      rows
+        .filter((row) => row.path.length === deepest)
+        .map((row) => row.projectId),
+    );
+    return [...ids].map((id) => this.get(id));
   }
 
   create(

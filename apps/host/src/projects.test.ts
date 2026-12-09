@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { PageStore } from './pages.ts';
-import { ProjectError, ProjectStore } from './projects.ts';
+import { isInside, ProjectError, ProjectStore } from './projects.ts';
 import { TaskStore } from './tasks.ts';
 import { TemplateService } from './templates.ts';
 
@@ -235,5 +235,60 @@ describe('ProjectStore', () => {
     expect(page.projectId).toBe(a.id);
     expect(tasksCreated).toBeGreaterThan(0);
     expect(tasks.list().every((t) => t.projectId === a.id)).toBe(true);
+  });
+});
+
+describe('isInside', () => {
+  it('matches the folder itself and anything under it, not a neighbour', () => {
+    expect(isInside('/games/orbit', '/games/orbit', false, '/')).toBe(true);
+    expect(isInside('/games/orbit/src/a.ts', '/games/orbit', false, '/')).toBe(
+      true,
+    );
+    expect(isInside('/games/orbital', '/games/orbit', false, '/')).toBe(false);
+    expect(isInside('/games', '/games/orbit', false, '/')).toBe(false);
+    expect(isInside('/anything', '/', false, '/')).toBe(true);
+  });
+
+  it('ignores case where the file system does', () => {
+    expect(
+      isInside('C:\\Games\\Orbit\\src', 'c:\\games\\orbit', true, '\\'),
+    ).toBe(true);
+    expect(isInside('C:\\Games\\Orbit', 'C:\\', true, '\\')).toBe(true);
+    expect(isInside('/Games/Orbit', '/games/orbit', false, '/')).toBe(false);
+    expect(
+      isInside('\\\\server\\share\\games', '\\\\server\\share\\', true, '\\'),
+    ).toBe(true);
+    // The same accented name, composed and decomposed.
+    expect(
+      isInside('/games/caf\u00e9/src', '/games/cafe\u0301', false, '/'),
+    ).toBe(true);
+  });
+});
+
+describe('ProjectStore.forFolder', () => {
+  it('finds the project whose linked folder holds a path, the deepest first', () => {
+    const outer = projects.create('Studio', '', [folder]);
+    const inner = projects.create('Orbit', '', [join(folder, 'orbit')]);
+    projects.create('Other', '', [join(folder, 'orbital')]);
+
+    expect(projects.forFolder(join(folder, 'orbit', 'src'))[0]?.id).toBe(
+      inner.id,
+    );
+    expect(projects.forFolder(join(folder, 'orbit'))[0]?.id).toBe(inner.id);
+    expect(projects.forFolder(join(folder, 'notes'))[0]?.id).toBe(outer.id);
+    expect(
+      projects.forFolder(`${join(folder, 'orbit', 'src', '..')}/`)[0]?.id,
+    ).toBe(inner.id);
+    expect(projects.forFolder('/nowhere-at-all')).toEqual([]);
+    expect(() => projects.forFolder('relative/path')).toThrow(ProjectError);
+  });
+
+  it('returns every project that links the same folder, in switcher order', () => {
+    const a = projects.create('A', '', [join(folder, 'shared')]);
+    const b = projects.create('B', '', [join(folder, 'shared')]);
+    projects.create('Outer', '', [folder]);
+    expect(
+      projects.forFolder(join(folder, 'shared', 'src')).map((p) => p.id),
+    ).toEqual([a.id, b.id]);
   });
 });

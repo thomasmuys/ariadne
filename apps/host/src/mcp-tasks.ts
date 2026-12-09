@@ -16,6 +16,7 @@ import {
   TaskPriority,
   TaskStatus,
   TaskTitle,
+  type Project,
   type Task,
 } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -28,6 +29,8 @@ import {
   pageLinkMarkdown,
   toMarkdown,
 } from './markdown.ts';
+import { ProjectRef, projectName } from './mcp-projects.ts';
+import { ProjectError } from './projects.ts';
 import { pageText } from './search.ts';
 import type { PageStore } from './pages.ts';
 import { TaskError, type TaskStore } from './tasks.ts';
@@ -136,6 +139,11 @@ export function registerTaskTools(
   server: McpServer,
   tasks: TaskStore,
   pages: Pick<PageStore, 'taskMentions'>,
+  /** The project an agent named; undefined means the whole workspace. */
+  scope: (ref: string | undefined) => Project | undefined = (ref) => {
+    if (ref === undefined) return undefined;
+    throw new ProjectError('Projects are not available here.');
+  },
 ): void {
   const guard =
     <A>(run: (args: A) => ReturnType<typeof text>) =>
@@ -143,7 +151,11 @@ export function registerTaskTools(
       try {
         return run(args);
       } catch (error) {
-        if (error instanceof TaskError || error instanceof MarkdownError) {
+        if (
+          error instanceof TaskError ||
+          error instanceof MarkdownError ||
+          error instanceof ProjectError
+        ) {
           return failure(error.message);
         }
         throw error;
@@ -188,7 +200,7 @@ export function registerTaskTools(
     {
       title: 'List tasks',
       description:
-        'List tasks with their key, status, priority, due date, labels, parent, subtask progress and id, in board order. Epics are marked. By default only open tasks (to do and doing). Filter by priority, due date, label, or by the epic or task they sit in.',
+        'List tasks with their key, status, priority, due date, labels, parent, subtask progress and id, in board order. Epics are marked. By default only open tasks (to do and doing). Filter by project, priority, due date, label, or by the epic or task they sit in.',
       inputSchema: {
         status: z
           .enum(['open', 'all', ...TaskStatus.options])
@@ -214,6 +226,7 @@ export function registerTaskTools(
         inside: TaskRef.optional().describe(
           'Only tasks inside this epic or task (key or id), at any depth',
         ),
+        project: ProjectRef.optional(),
       },
       annotations: { readOnlyHint: true },
     },
@@ -224,13 +237,16 @@ export function registerTaskTools(
         due = 'any',
         label,
         inside,
+        project: ref,
       }: {
         status?: 'open' | 'all' | TaskStatus | undefined;
         priority?: (typeof PRIORITY_FILTERS)[number] | undefined;
         due?: (typeof DUE_FILTERS)[number] | undefined;
         label?: string | undefined;
         inside?: string | undefined;
+        project?: string | undefined;
       }) => {
+        const project = scope(ref);
         const names = labelNames();
         const all = tasks.list();
         const within = inside
@@ -249,6 +265,7 @@ export function registerTaskTools(
           due !== 'any' ||
           labelId !== undefined ||
           within !== undefined;
+        const where = project ? ` in ${projectName(project)}` : '';
         const shown = all.filter(
           (task) =>
             (status === 'all'
@@ -259,20 +276,27 @@ export function registerTaskTools(
             matchesPriority(task.priority, priority) &&
             matchesDue(task, due, today) &&
             (labelId === undefined || task.labels.includes(labelId)) &&
-            (within === undefined || within.has(task.id)),
+            (within === undefined || within.has(task.id)) &&
+            (!project || task.projectId === project.id),
         );
         if (shown.length === 0) {
-          if (filtered) return text('No tasks match those filters.');
+          if (filtered) return text(`No tasks${where} match those filters.`);
           return text(
             status === 'all'
-              ? 'There are no tasks yet.'
-              : `No ${status} tasks.`,
+              ? `There are no tasks${where} yet.`
+              : `No ${status} tasks${where}.`,
           );
         }
         const lines = shown.map((task) => line(task, names, all)).join('\n');
         // Due dates mean little to an agent that does not know the day.
         const dated = due !== 'any' || shown.some((task) => task.dueDate);
-        return text(dated ? `Today is ${today}.\n${lines}` : lines);
+        const heading = [
+          dated ? `Today is ${today}.` : '',
+          project ? `Tasks in ${projectName(project)}:` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        return text(heading ? `${heading}\n${lines}` : lines);
       },
     ),
   );
@@ -282,43 +306,60 @@ export function registerTaskTools(
     {
       title: 'Search tasks',
       description:
-        'Find tasks by key (T-12) or by words in their title or description. Every word must match.',
+        'Find tasks by key (T-12) or by words in their title or description. Every word must match. Give a project to search only its tasks.',
       inputSchema: {
         query: z.string().min(1).max(200),
         limit: z.number().int().min(1).max(50).optional(),
+        project: ProjectRef.optional(),
       },
       annotations: { readOnlyHint: true },
     },
-    ({ query, limit = 10 }) => {
-      // A key finds exactly that task, not T-10 to T-19 as well.
-      if (/^\s*t-\d+\s*$/i.test(query)) {
-        try {
-          return text(line(findTask(tasks, query), labelNames(), tasks.list()));
-        } catch (error) {
-          if (error instanceof TaskError) {
-            return text(`No tasks match “${query}”.`);
+    guard(
+      ({
+        query,
+        limit = 10,
+        project: ref,
+      }: {
+        query: string;
+        limit?: number | undefined;
+        project?: string | undefined;
+      }) => {
+        const project = scope(ref);
+        const inScope = (task: Task) =>
+          !project || task.projectId === project.id;
+        const none = `No tasks${project ? ` in ${projectName(project)}` : ''} match “${query}”.`;
+        // A key finds exactly that task, not T-10 to T-19 as well.
+        if (/^\s*t-\d+\s*$/i.test(query)) {
+          let found: Task;
+          try {
+            found = findTask(tasks, query);
+          } catch (error) {
+            if (error instanceof TaskError) return text(none);
+            throw error;
           }
-          throw error;
+          if (!inScope(found)) return text(none);
+          return text(line(found, labelNames(), tasks.list()));
         }
-      }
-      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-      const hits: Task[] = [];
-      const all = tasks.list();
-      for (const task of all) {
-        // Descriptions are read only when the key and title are not enough.
-        const short = `${task.key} ${task.title}`.toLowerCase();
-        const rest = words.filter((word) => !short.includes(word));
-        if (rest.length > 0) {
-          const body = description(task.id, pageText).toLowerCase();
-          if (!rest.every((word) => body.includes(word))) continue;
+        const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+        const hits: Task[] = [];
+        const all = tasks.list();
+        for (const task of all) {
+          if (!inScope(task)) continue;
+          // Descriptions are read only when the key and title are not enough.
+          const short = `${task.key} ${task.title}`.toLowerCase();
+          const rest = words.filter((word) => !short.includes(word));
+          if (rest.length > 0) {
+            const body = description(task.id, pageText).toLowerCase();
+            if (!rest.every((word) => body.includes(word))) continue;
+          }
+          hits.push(task);
+          if (hits.length >= limit) break;
         }
-        hits.push(task);
-        if (hits.length >= limit) break;
-      }
-      if (hits.length === 0) return text(`No tasks match “${query}”.`);
-      const names = labelNames();
-      return text(hits.map((task) => line(task, names, all)).join('\n'));
-    },
+        if (hits.length === 0) return text(none);
+        const names = labelNames();
+        return text(hits.map((task) => line(task, names, all)).join('\n'));
+      },
+    ),
   );
 
   server.registerTool(
@@ -362,7 +403,7 @@ export function registerTaskTools(
     {
       title: 'Create task',
       description:
-        'Create a task at the end of a status (to do by default), optionally with a Markdown description, a priority, a due date and labels. Make it an epic to group other tasks, or put it inside an epic or task with `parent`; the chain goes at most epic, task, subtask. Returns its key.',
+        "Create a task at the end of a status (to do by default), optionally with a Markdown description, a priority, a due date and labels. Make it an epic to group other tasks, or put it inside an epic or task with `parent`; the chain goes at most epic, task, subtask. Give a project to put it in that project; a task inside another joins the parent's project. Returns its key.",
       inputSchema: {
         title: Title,
         status: TaskStatus.optional(),
@@ -374,6 +415,7 @@ export function registerTaskTools(
         priority: TaskPriority.optional(),
         due_date: DueDateArg,
         labels: LabelsArg,
+        project: ProjectRef.optional(),
       },
     },
     guard(
@@ -386,11 +428,13 @@ export function registerTaskTools(
         priority,
         due_date: dueDate,
         labels,
+        project: ref,
       }: {
         title: string;
         status?: TaskStatus | undefined;
         kind?: TaskKind | undefined;
         parent?: string | undefined;
+        project?: string | undefined;
         description?: string | undefined;
         priority?: TaskPriority | undefined;
         due_date?: string | null | undefined;
@@ -398,7 +442,14 @@ export function registerTaskTools(
       }) => {
         // Convert first, so bad Markdown leaves no task behind.
         const blocks = markdown ? fromMarkdown(markdown) : [];
-        const parentId = parent ? findTask(tasks, parent).id : null;
+        const project = scope(ref);
+        const parentTask = parent ? findTask(tasks, parent) : undefined;
+        if (project && parentTask && parentTask.projectId !== project.id) {
+          return failure(
+            `${parentTask.key} is not in ${projectName(project)}. Leave out the project, or pick a parent inside it.`,
+          );
+        }
+        const parentId = parentTask?.id ?? null;
         const task = tasks.hold(() => {
           // Labels first: one that cannot be made leaves no task behind.
           const ids = labelIds(labels);
@@ -406,6 +457,7 @@ export function registerTaskTools(
             tasks.create(title, status ?? 'todo', AGENT_ORIGIN, {
               kind,
               parentId,
+              projectId: project?.id ?? null,
             }),
             { priority, dueDate, labels: ids },
           );
@@ -427,7 +479,9 @@ export function registerTaskTools(
         }
         const fields = fieldsText(task, labelNames(), tasks.list());
         return text(
-          `Created ${task.kind === 'epic' ? 'epic ' : ''}${task.key} “${task.title}” in ${STATUS_LABEL[task.status]}${
+          `Created ${task.kind === 'epic' ? 'epic ' : ''}${task.key} “${task.title}”${
+            project ? ` in ${projectName(project)},` : ''
+          } in ${STATUS_LABEL[task.status]}${
             fields ? `, ${fields}` : ''
           } (id: ${task.id}).`,
         );
