@@ -19,5 +19,8 @@
     "@tiptap/starter-kit": "3.35.2",
     "@tiptap/y-tiptap": "3.3.2",
     "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "happy-dom": "21.0.4"
   }
 }

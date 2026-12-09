@@ -1,29 +1,13 @@
-import { MAX_FILE_BYTES, type ImageType } from '@ariadne/contracts';
+import {
+  MAX_FILE_BYTES,
+  sniffImageType,
+  type ImageType,
+} from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
 import { createHash, randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from './db/index.ts';
 import { files } from './db/schema.ts';
 import { RpcError } from './rpc.ts';
-
-/** The image type the bytes actually are, from their first bytes. */
-export function sniffImageType(bytes: Uint8Array): ImageType | undefined {
-  const starts = (...sig: number[]) => sig.every((b, i) => bytes[i] === b);
-  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) {
-    return 'image/png';
-  }
-  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
-  if (starts(0x47, 0x49, 0x46, 0x38)) return 'image/gif';
-  if (
-    starts(0x52, 0x49, 0x46, 0x46) &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return 'image/webp';
-  }
-  return undefined;
-}
 
 /** Stored files, such as images pasted into pages. */
 export class FileStore {

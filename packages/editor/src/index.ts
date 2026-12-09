@@ -1,10 +1,14 @@
 import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { Editor } from '@tiptap/core';
-import type { Transaction } from '@tiptap/pm/state';
 import Collaboration from '@tiptap/extension-collaboration';
-import Image from '@tiptap/extension-image';
 import StarterKit from '@tiptap/starter-kit';
+import {
+  absolutePositionToRelativePosition,
+  relativePositionToAbsolutePosition,
+  ySyncPluginKey,
+} from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
+import { PageImage } from './image.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
 export const PAGE_FRAGMENT = PAGE_CONTENT_FIELD;
@@ -28,6 +32,24 @@ function imageFiles(list: FileList | null | undefined): File[] {
 }
 
 /**
+ * True when a paste is just an image. Office apps put a picture of the copied
+ * cells or text next to the real content: that paste must stay text.
+ */
+export function isImageOnlyPaste(data: DataTransfer | null): boolean {
+  if (!data || imageFiles(data.files).length === 0) return false;
+  if (data.getData('text/plain').trim()) return false;
+  const html = data.getData('text/html');
+  if (!html) return true;
+  // Only an <img> (as browsers add when copying an image) and no other text.
+  const text = html
+    .replace(/<img\b[^>]*>/gi, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .trim();
+  return text === '';
+}
+
+/**
  * Creates a Tiptap editor bound to a page's Yjs document. Every edit becomes a
  * Yjs update on `doc`, which the caller sends to the host.
  */
@@ -37,30 +59,55 @@ export function createPageEditor({
   uploadImage,
 }: PageEditorOptions): Editor {
   /**
-   * Uploads images one by one and inserts each at `at`. The position follows
-   * edits made while an upload runs, so typing meanwhile can't misplace it.
+   * Uploads images one by one and inserts each at `at`. The spot is kept as a
+   * Yjs position, so edits made meanwhile (typing, undo, another window)
+   * can't misplace it, and the user's cursor stays where it is.
    */
   const insertImages = async (files: File[], at: number): Promise<void> => {
-    let position = at;
-    const follow = ({ transaction }: { transaction: Transaction }) => {
-      position = transaction.mapping.map(position);
+    const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
+    const mapping = () =>
+      ySyncPluginKey.getState(editor.state)?.binding?.mapping;
+    const remember = (pos: number) => {
+      const map = mapping();
+      return map
+        ? absolutePositionToRelativePosition(pos, fragment, map)
+        : undefined;
     };
-    editor.on('transaction', follow);
+    let spot = remember(at);
+    for (const file of files) {
+      const src = await uploadImage?.(file);
+      if (!src || editor.isDestroyed) continue;
+      const map = mapping();
+      const found =
+        spot && map
+          ? relativePositionToAbsolutePosition(doc, fragment, spot, map)
+          : null;
+      const end = insertImageAt(found ?? editor.state.doc.content.size, src);
+      spot = remember(end);
+    }
+  };
+
+  /** Inserts an image block at or next to `pos`. Returns the position after it. */
+  const insertImageAt = (pos: number, src: string): number => {
+    const { state } = editor;
+    const node = state.schema.nodes.image!.create({ src, alt: '' });
+    const $pos = state.doc.resolve(Math.min(pos, state.doc.content.size));
+    // An image is a block: put it before or after the paragraph it lands in.
+    let at = $pos.pos;
+    if ($pos.parent.isTextblock) {
+      at =
+        $pos.parentOffset === 0 && $pos.parent.content.size > 0
+          ? $pos.before()
+          : $pos.after();
+    }
     try {
-      for (const file of files) {
-        const src = await uploadImage?.(file);
-        if (!src || editor.isDestroyed) continue;
-        position = Math.min(position, editor.state.doc.content.size);
-        editor
-          .chain()
-          .insertContentAt(position, { type: 'image', attrs: { src, alt: '' } })
-          .run();
-        // An image can't sit inside a paragraph, so Tiptap may place it after
-        // the block: continue from where it actually went.
-        position = editor.state.selection.to;
-      }
-    } finally {
-      editor.off('transaction', follow);
+      editor.view.dispatch(state.tr.insert(at, node));
+      return at + node.nodeSize;
+    } catch {
+      // Not allowed there (an odd nesting): add it at the end instead.
+      const end = state.doc.content.size;
+      editor.view.dispatch(state.tr.insert(end, node));
+      return end + node.nodeSize;
     }
   };
 
@@ -72,14 +119,15 @@ export function createPageEditor({
       // Yjs keeps its own history, so the starter kit's undo stack is off.
       StarterKit.configure({ undoRedo: false }),
       Collaboration.configure({ document: doc, field: PAGE_FRAGMENT }),
-      // Images come from uploads only; pasted HTML can't embed data: URLs.
-      Image.configure({ allowBase64: false }),
+      PageImage,
     ],
     editorProps: {
       attributes: { class: 'page-editor', spellcheck: 'true' },
       handlePaste: (view, event) => {
+        if (!uploadImage || !isImageOnlyPaste(event.clipboardData)) {
+          return false;
+        }
         const files = imageFiles(event.clipboardData?.files);
-        if (!uploadImage || files.length === 0) return false;
         void insertImages(files, view.state.selection.from);
         return true;
       },
@@ -99,5 +147,6 @@ export function createPageEditor({
   return editor;
 }
 
+export { PageImage } from './image.ts';
 export { fromBase64, toBase64, UpdateBatcher } from './sync.ts';
 export type { Editor } from '@tiptap/core';

@@ -1,6 +1,6 @@
 import {
-  IMAGE_TYPES,
   MAX_FILE_BYTES,
+  sniffImageType,
   type ImageType,
 } from '@ariadne/contracts';
 
@@ -20,9 +20,6 @@ export function fitWithin(
   };
 }
 
-const isStorable = (type: string): type is ImageType =>
-  (IMAGE_TYPES as readonly string[]).includes(type);
-
 /**
  * Makes an image ready to store: kept as it is when the host can take it,
  * otherwise re-encoded as WebP and shrunk to MAX_IMAGE_SIDE. Animated GIFs
@@ -31,20 +28,20 @@ const isStorable = (type: string): type is ImageType =>
 export async function prepareImage(
   file: File,
 ): Promise<{ type: ImageType; bytes: Uint8Array }> {
-  if (isStorable(file.type) && file.size <= MAX_FILE_BYTES) {
+  // Go by the bytes: a file's type comes from its name and can be wrong.
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const type = sniffImageType(head);
+  if (type && file.size <= MAX_FILE_BYTES) {
     const bitmap = await createImageBitmap(file).catch(() => undefined);
     const fits =
       bitmap && Math.max(bitmap.width, bitmap.height) <= MAX_IMAGE_SIDE * 1.6;
     bitmap?.close();
-    if (fits || file.type === 'image/gif') {
-      return {
-        type: file.type,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      };
+    if (fits || type === 'image/gif') {
+      return { type, bytes: new Uint8Array(await file.arrayBuffer()) };
     }
   }
-  if (file.type === 'image/gif') {
-    throw new Error('This GIF is larger than 5 MB.');
+  if (type === 'image/gif') {
+    throw new Error('GIFs larger than 5 MB are not supported yet.');
   }
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error('This image could not be read.');
