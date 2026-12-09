@@ -520,6 +520,24 @@ describe('host', () => {
     expect(await request(reader, 'tasks.mentions', { id: task })).toEqual([
       { id: page, title: 'Plan' },
     ]);
+    // A description as Markdown, with chips by their current titles.
+    const description = new Y.Doc();
+    const line = new Y.XmlElement('paragraph');
+    const text = new Y.XmlText();
+    text.insert(0, 'See ');
+    const link = new Y.XmlElement('pageLink');
+    link.setAttribute('pageId', page);
+    line.insert(0, [text, link]);
+    description.getXmlFragment('content').insert(0, [line]);
+    await request(writer, 'tasks.update', {
+      id: task,
+      update: Buffer.from(Y.encodeStateAsUpdate(description)).toString(
+        'base64',
+      ),
+    });
+    expect(await request(reader, 'tasks.markdown', { id: task })).toEqual({
+      markdown: `See [Plan](ariadne:page/${page})`,
+    });
     const expected = {
       type: 'event',
       event: 'taskMentions.changed',

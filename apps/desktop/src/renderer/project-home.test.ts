@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
-import type { Page, Project, Task } from '@ariadne/contracts';
+import type { AgentRun, Page, Project, Task } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { createProjectHome, openTasksOf } from './project-home.ts';
+import {
+  createProjectHome,
+  HOME_RUNS,
+  openTasksOf,
+  type ProjectHomeRuns,
+} from './project-home.ts';
 
 const P1 = '00000000-0000-4000-a000-000000000001';
 const P2 = '00000000-0000-4000-a000-000000000002';
@@ -62,7 +67,7 @@ const task = (
   updatedAt: NOW,
 });
 
-function setup() {
+function setup(runs?: ProjectHomeRuns) {
   document.body.innerHTML = '<section id="home" hidden></section>';
   const root = document.querySelector<HTMLElement>('#home')!;
   const top = page('Design', P1, null, 0);
@@ -101,6 +106,7 @@ function setup() {
     openTask,
     openFolder,
     editProjects,
+    ...(runs ? { runs } : {}),
     onError: (error) => errors.push(error),
   });
   const texts = (selector: string) =>
@@ -223,5 +229,74 @@ describe('project home', () => {
     home.show();
     home.hide();
     expect(home.visible).toBe(false);
+  });
+});
+
+describe('Claude Code runs on the project home', () => {
+  const run = (i: number): AgentRun => ({
+    id: `00000000-0000-4000-a000-${String(900 + i).padStart(12, '0')}`,
+    projectId: P1,
+    taskId: null,
+    folder: '/work/game',
+    title: `Run ${i}`,
+    model: null,
+    permissionMode: 'acceptEdits',
+    status: 'done',
+    sessionId: null,
+    error: null,
+    costUsd: null,
+    pending: [],
+    createdAt: new Date(Date.UTC(2026, 11, 9, 10, i)).toISOString(),
+    updatedAt: new Date(Date.UTC(2026, 11, 9, 10, i)).toISOString(),
+    endedAt: null,
+  });
+
+  function withRuns(list: AgentRun[]) {
+    const calls: unknown[] = [];
+    const runs = {
+      api: {
+        call: vi.fn(async (_method: string, params: unknown) => {
+          calls.push(params);
+          return list;
+        }),
+        onHostEvent: () => () => {},
+      } as never,
+      start: vi.fn(),
+      open: vi.fn(),
+      showAll: vi.fn(),
+    };
+    return { runs, calls, ...setup(runs) };
+  }
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('lists the latest runs and starts, opens and shows all', async () => {
+    const list = Array.from({ length: HOME_RUNS + 2 }, (_, i) => run(i));
+    const t = withRuns(list);
+    t.home.show();
+    await settle();
+    expect(t.calls).toEqual([{ projectId: P1 }]);
+    const titles = t.texts('.run-link-title');
+    expect(titles).toHaveLength(HOME_RUNS);
+    expect(titles[0]).toBe(`Run ${HOME_RUNS + 1}`);
+    t.root.querySelector<HTMLElement>('.run-link')!.click();
+    expect(t.runs.open).toHaveBeenCalledWith(list.at(-1)!.id);
+    t.root.querySelector<HTMLButtonElement>('.home-run-start')!.click();
+    expect(t.runs.start).toHaveBeenCalledWith(P1);
+    t.root.querySelector<HTMLButtonElement>('.home-runs-all')!.click();
+    expect(t.runs.showAll).toHaveBeenCalled();
+    // A redraw keeps the list without asking the host again.
+    t.home.render();
+    expect(t.texts('.run-link-title')).toHaveLength(HOME_RUNS);
+    expect(t.calls).toHaveLength(1);
+  });
+
+  it('cannot start a run without a linked folder', () => {
+    const t = withRuns([]);
+    t.state.project = project(P1, 'Game');
+    t.home.show();
+    expect(
+      t.root.querySelector<HTMLButtonElement>('.home-run-start')!.disabled,
+    ).toBe(true);
   });
 });

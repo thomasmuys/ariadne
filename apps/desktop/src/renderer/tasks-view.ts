@@ -60,6 +60,10 @@ export interface TasksViewOptions {
   onTasksChanged?(): void;
   /** Opens a page that mentions the open task. */
   openPage?: (id: string) => void;
+  /** Opens the new run form for a task; the open task lists its runs. */
+  startRun?: (task: Task) => void;
+  /** Opens one of the open task's runs. */
+  openRun?: (id: string) => void;
   /** Called with the tasks whenever the view's copy of them changes. */
   onTasks?: (tasks: readonly Task[]) => void;
   /** Today as `YYYY-MM-DD`; for tests. */
@@ -104,6 +108,8 @@ export function createTasksView({
   onTaskShown,
   onTasksChanged,
   openPage = () => {},
+  startRun,
+  openRun,
   onTasks = () => {},
   today = () => localDay(),
   projects = () => [],
@@ -243,6 +249,8 @@ export function createTasksView({
     starButton,
     onTaskShown,
     openPage,
+    startRun,
+    openRun,
     showList: (shown) => {
       listPane.hidden = !shown;
     },
@@ -636,7 +644,12 @@ export function createTasksView({
       if (context.openId) await detail.loadMentions();
     },
     saveNow: () => detail.descriptions.saveNow(),
-    catchUp: () => detail.descriptions.catchUp(),
+    catchUp: async () => {
+      await Promise.all([
+        detail.descriptions.catchUp(),
+        detail.loadRuns().catch(() => {}),
+      ]);
+    },
     setProject(id) {
       if (id === context.project) return;
       context.project = id;

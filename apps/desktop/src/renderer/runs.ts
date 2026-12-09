@@ -1,9 +1,10 @@
-import type {
-  AgentRun,
-  RunEvent,
-  RunFile,
-  RunPermissionMode,
-  RunStatus,
+import {
+  MAX_RUN_PROMPT_CHARS,
+  type AgentRun,
+  type RunEvent,
+  type RunFile,
+  type RunPermissionMode,
+  type RunStatus,
 } from '@ariadne/contracts';
 
 /** Words for a run's status, as the list and the run's header show it. */
@@ -168,4 +169,17 @@ export function runTime(iso: string, now = new Date()): string {
   return date.toDateString() === now.toDateString()
     ? date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
     : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/**
+ * The prompt a run started from a task begins with: the task's key and
+ * title, then its description as Markdown, cut to the longest prompt.
+ */
+export function taskPrompt(
+  task: { key: string; title: string },
+  description = '',
+): string {
+  const head = `Work on task ${task.key}: ${task.title.trim() || 'Untitled'}`;
+  const body = description.trim();
+  return (body ? `${head}\n\n${body}` : head).slice(0, MAX_RUN_PROMPT_CHARS);
 }
