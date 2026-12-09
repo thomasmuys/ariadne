@@ -62,6 +62,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A search that merges two sources should still show one when the other fails. (PR #359 review)
 - A search that takes short handles like `T-1` must match the whole handle, not a substring, or it also finds `T-10` to `T-19`. Report what a store call actually changed (its return value), not what was asked: a move to where a task already is changes nothing. (PR #358 review)
 - Anything an AI tool creates outside the open editor (tasks) cannot be undone with Ctrl+Z, so give it its own, lower cap per reply. (PR #358 review)
+- A view that holds off redraws during a drag must end the drag from more than the card's own `dragend`: listen on the document too, or one lost event freezes the view. On drop, aim at the card the marker showed (by id), since the cards on screen can be older than the data. (PR #361 review)
+- An optimistic move that the host refuses must be undone and said out loud, not only reloaded quietly: screen reader users already heard it succeed. (PR #361 review)
 
 ## Factory process
 

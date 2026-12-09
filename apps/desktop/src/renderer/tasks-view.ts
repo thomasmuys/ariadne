@@ -18,6 +18,10 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   done: 'Done',
 };
 
+/** How the tasks are laid out: one list of sections, or one column per status. */
+export type TasksLayout = 'list' | 'board';
+export const LAYOUT_KEY = 'ariadne.tasks.layout';
+
 /** Tasks per status, each in position order. */
 export function groupByStatus(
   tasks: readonly Task[],
@@ -30,12 +34,50 @@ export function groupByStatus(
   return columns;
 }
 
+/**
+ * The tasks after moving `id` to `index` within `status`, numbered the way
+ * the host numbers them: the index counts the other tasks in that status, and
+ * the column the task left closes its gap.
+ */
+export function planMove(
+  tasks: readonly Task[],
+  id: string,
+  status: TaskStatus,
+  index: number,
+): Task[] {
+  const moved = tasks.find((task) => task.id === id);
+  if (!moved) return [...tasks];
+  const columns = groupByStatus(tasks.filter((task) => task.id !== id));
+  const target = columns[status];
+  target.splice(Math.min(index, target.length), 0, { ...moved, status });
+  const placed = new Map<string, Task>();
+  for (const column of TASK_STATUSES) {
+    columns[column].forEach((task, position) => {
+      const same = task.position === position && task.status === column;
+      placed.set(task.id, same ? task : { ...task, status: column, position });
+    });
+  }
+  return tasks.map((task) => placed.get(task.id) ?? task);
+}
+
+/**
+ * Where a card dropped at height `y` lands, given the vertical middles of the
+ * other cards in that column, top to bottom.
+ */
+export function dropIndex(middles: readonly number[], y: number): number {
+  let index = 0;
+  while (index < middles.length && (middles[index] ?? 0) < y) index += 1;
+  return index;
+}
+
 export interface TasksViewOptions {
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   onError: (error: unknown) => void;
   /** Shows a task's description in an editor inside `element`. */
   mountEditor(element: HTMLElement, doc: Y.Doc): MountedEditor;
+  /** Remembers the list or board choice. Defaults to `localStorage`. */
+  storage?: Pick<Storage, 'getItem' | 'setItem'>;
 }
 
 export interface TasksView {
@@ -60,15 +102,18 @@ const SAVE_LABELS: Record<SaveState, string> = {
 };
 
 /**
- * The task list: one section per status, a field to add tasks, and per task
- * a checkbox to finish or reopen it, its title (edited in place), a status
- * menu and a delete button that asks twice.
+ * The tasks, as a list or a board. The list has one section per status and
+ * per task a checkbox to finish or reopen it, its title (edited in place), a
+ * status menu and a delete button that asks twice. The board has one column
+ * per status with cards that move by dragging or with Alt and the arrow keys.
+ * Both share a field to add tasks; the choice between them is remembered.
  */
 export function createTasksView({
   root,
   api,
   onError,
   mountEditor,
+  storage = localStorage,
 }: TasksViewOptions): TasksView {
   let tasks: Task[] = [];
   /** Titles typed but not stored yet, by task id; kept over refreshed ones. */
@@ -79,8 +124,37 @@ export function createTasksView({
   /** Counts changes this view made, to spot lists fetched before one landed. */
   let changes = 0;
 
+  let layout: TasksLayout = 'list';
+  try {
+    if (storage.getItem(LAYOUT_KEY) === 'board') layout = 'board';
+  } catch {
+    // Storage unavailable: start on the list.
+  }
+  /** The card being dragged, if any. */
+  let dragging: string | undefined;
+  /** A redraw asked for mid-drag; it waits so the dragged card stays put. */
+  let renderLater = false;
+  /** Moves sent and not answered yet; only the last answer is applied. */
+  let movesInFlight = 0;
+
   const heading = document.createElement('h1');
   heading.textContent = 'Tasks';
+  const layoutSwitch = document.createElement('div');
+  layoutSwitch.className = 'task-layouts';
+  layoutSwitch.setAttribute('role', 'group');
+  layoutSwitch.setAttribute('aria-label', 'Layout');
+  const layoutButtons = (['list', 'board'] as const).map((value) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.layout = value;
+    button.textContent = value === 'list' ? 'List' : 'Board';
+    button.addEventListener('click', () => setLayout(value));
+    return button;
+  });
+  layoutSwitch.append(...layoutButtons);
+  const top = document.createElement('div');
+  top.className = 'task-top';
+  top.append(heading, layoutSwitch);
   const add = document.createElement('input');
   add.className = 'new-task';
   add.placeholder = 'Add a task and press Enter';
@@ -88,9 +162,29 @@ export function createTasksView({
   add.maxLength = 500;
   const sections = document.createElement('div');
   sections.className = 'task-sections';
+  const board = document.createElement('div');
+  board.className = 'task-board';
+  const hint = document.createElement('p');
+  hint.id = 'task-board-hint';
+  hint.className = 'task-board-hint';
+  hint.textContent =
+    'Drag cards to move them, or press Alt and an arrow key on a selected card.';
+  // Says where a card went after a keyboard move.
+  const announcer = document.createElement('div');
+  announcer.className = 'visually-hidden';
+  announcer.setAttribute('role', 'status');
   const listPane = document.createElement('div');
   listPane.className = 'task-list';
-  listPane.append(heading, add, sections);
+  listPane.append(top, add, sections, hint, board, announcer);
+
+  // A drag the card never hears the end of (its element went away, or the
+  // system cancelled it) must not leave the view frozen.
+  const stray = () => {
+    if (dragging) endDrag();
+  };
+  document.addEventListener('dragend', stray, true);
+  document.addEventListener('drop', () => setTimeout(stray, 0), true);
+  document.addEventListener('pointerdown', stray, true);
 
   // One open task: its title, status and description.
   const detail = document.createElement('article');
@@ -183,10 +277,99 @@ export function createTasksView({
     render();
   }
 
-  function move(task: Task, status: TaskStatus): void {
-    if (task.status === status) return;
-    const index = tasks.filter((t) => t.status === status).length;
-    run(api.call('tasks.move', { id: task.id, status, index }).then(merge));
+  /**
+   * Moves a task to `index` within `status` (the end if left out). The view
+   * shows the move at once; the host's answer, or a fresh list if it fails,
+   * settles it.
+   */
+  function move(id: string, status: TaskStatus, index?: number): void {
+    const task = tasks.find((t) => t.id === id);
+    if (!task) return;
+    const others = groupByStatus(tasks)[status].filter((t) => t.id !== id);
+    const at = Math.min(index ?? others.length, others.length);
+    const now = groupByStatus(tasks)[task.status].indexOf(task);
+    if (task.status === status && (index === undefined || now === at)) return;
+    changes += 1;
+    tasks = planMove(tasks, id, status, at);
+    render();
+    movesInFlight += 1;
+    api.call('tasks.move', { id, status, index: at }).then(
+      (changed) => {
+        movesInFlight -= 1;
+        // A later move is already on screen; its own answer comes next.
+        if (movesInFlight === 0) merge(changed);
+        else changes += 1;
+      },
+      (error: unknown) => {
+        movesInFlight -= 1;
+        announcer.textContent = `Could not move ${task.key}.`;
+        onError(error);
+        run(refresh());
+      },
+    );
+  }
+
+  /** Moves a card with Alt and an arrow key, and says where it went. */
+  function nudge(task: Task, key: string): boolean {
+    const columns = groupByStatus(tasks);
+    const index = columns[task.status].findIndex((t) => t.id === task.id);
+    const column = TASK_STATUSES.indexOf(task.status);
+    let status = task.status;
+    let to: number;
+    if (key === 'ArrowUp') to = index - 1;
+    else if (key === 'ArrowDown') to = index + 1;
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const next = TASK_STATUSES[column + (key === 'ArrowLeft' ? -1 : 1)];
+      if (!next) return true;
+      status = next;
+      to = Math.min(index, columns[next].length);
+    } else return false;
+    if (status === task.status && (to < 0 || to >= columns[status].length)) {
+      return true;
+    }
+    move(task.id, status, to);
+    const count = groupByStatus(tasks)[status].length;
+    announcer.textContent = `${task.key} moved to ${STATUS_LABELS[status]}, ${to + 1} of ${count}.`;
+    return true;
+  }
+
+  /** Puts focus on another card with a plain arrow key. */
+  function step(task: Task, key: string): boolean {
+    const columns = groupByStatus(tasks);
+    const index = columns[task.status].findIndex((t) => t.id === task.id);
+    const column = TASK_STATUSES.indexOf(task.status);
+    let target: Task | undefined;
+    if (key === 'ArrowUp') target = columns[task.status][index - 1];
+    else if (key === 'ArrowDown') target = columns[task.status][index + 1];
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      // The nearest card in the next column that has any.
+      const delta = key === 'ArrowLeft' ? -1 : 1;
+      for (let c = column + delta; !target && TASK_STATUSES[c]; c += delta) {
+        const cards = columns[TASK_STATUSES[c] as TaskStatus];
+        target = cards[Math.min(index, cards.length - 1)];
+      }
+    } else return false;
+    // Nothing there: let the key scroll the page as usual.
+    if (!target) return false;
+    focusKey(`${target.id}:open`);
+    return true;
+  }
+
+  function focusKey(key: string): void {
+    root
+      .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)
+      ?.focus();
+  }
+
+  function setLayout(value: TasksLayout): void {
+    if (layout === value) return;
+    layout = value;
+    try {
+      storage.setItem(LAYOUT_KEY, value);
+    } catch {
+      // Not remembered, but the switch still works.
+    }
+    render();
   }
 
   /** Stores the title typed for `id`, if it differs from the stored one. */
@@ -298,7 +481,7 @@ export function createTasksView({
   });
   detailStatus.addEventListener('change', () => {
     const task = tasks.find((t) => t.id === openId);
-    if (task) move(task, detailStatus.value as TaskStatus);
+    if (task) move(task.id, detailStatus.value as TaskStatus);
   });
 
   function renderDetail(): void {
@@ -316,6 +499,11 @@ export function createTasksView({
   }
 
   function render(): void {
+    if (dragging) {
+      renderLater = true;
+      return;
+    }
+    renderLater = false;
     if (openId && !tasks.some((task) => task.id === openId)) {
       // Deleted elsewhere: there is nothing left to save its text to.
       descriptions.forget(openId);
@@ -330,21 +518,26 @@ export function createTasksView({
         ? [active.selectionStart, active.selectionEnd]
         : undefined;
 
+    root.dataset.layout = layout;
+    for (const button of layoutButtons) {
+      button.setAttribute(
+        'aria-pressed',
+        String(button.dataset.layout === layout),
+      );
+    }
+    sections.hidden = layout !== 'list';
+    hint.hidden = layout !== 'board';
+    board.hidden = layout !== 'board';
     const columns = groupByStatus(tasks);
     sections.replaceChildren(
-      ...TASK_STATUSES.map((status) => {
-        const section = document.createElement('section');
-        section.className = 'task-status';
-        section.dataset.status = status;
-        const title = document.createElement('h2');
-        title.id = `tasks-${status}`;
-        title.textContent = `${STATUS_LABELS[status]} (${columns[status].length})`;
-        const list = document.createElement('ul');
-        list.setAttribute('aria-labelledby', title.id);
-        list.append(...columns[status].map(row));
-        section.append(title, list);
-        return section;
-      }),
+      ...(layout === 'list'
+        ? TASK_STATUSES.map((s) => section(s, columns[s]))
+        : []),
+    );
+    board.replaceChildren(
+      ...(layout === 'board'
+        ? TASK_STATUSES.map((s) => boardColumn(s, columns[s]))
+        : []),
     );
 
     if (focus) {
@@ -356,6 +549,140 @@ export function createTasksView({
         target.setSelectionRange(selection[0] ?? null, selection[1] ?? null);
       }
     }
+  }
+
+  function section(status: TaskStatus, rows: Task[]): HTMLElement {
+    const section = document.createElement('section');
+    section.className = 'task-status';
+    section.dataset.status = status;
+    const title = document.createElement('h2');
+    title.id = `tasks-${status}`;
+    title.textContent = `${STATUS_LABELS[status]} (${rows.length})`;
+    const list = document.createElement('ul');
+    list.setAttribute('aria-labelledby', title.id);
+    list.append(...rows.map(row));
+    section.append(title, list);
+    return section;
+  }
+
+  function boardColumn(status: TaskStatus, cards: Task[]): HTMLElement {
+    const column = document.createElement('section');
+    column.className = 'task-column';
+    column.dataset.status = status;
+    const title = document.createElement('h2');
+    title.id = `board-${status}`;
+    title.textContent = `${STATUS_LABELS[status]} (${cards.length})`;
+    const list = document.createElement('ul');
+    list.setAttribute('aria-labelledby', title.id);
+    list.append(...cards.map(card));
+    column.append(title, list);
+
+    const marker = document.createElement('li');
+    marker.className = 'drop-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    /** Where the dragged card would land at height `y`. */
+    const indexAt = (y: number) => {
+      const others = [
+        ...list.querySelectorAll<HTMLElement>('li.task-card'),
+      ].filter((li) => li.dataset.id !== dragging);
+      const index = dropIndex(
+        others.map((li) => {
+          const box = li.getBoundingClientRect();
+          return box.top + box.height / 2;
+        }),
+        y,
+      );
+      return { index, before: others[index] };
+    };
+    column.addEventListener('dragover', (event) => {
+      if (!dragging) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      for (const other of root.querySelectorAll('.drop-marker')) {
+        if (other !== marker) other.remove();
+      }
+      const { before } = indexAt(event.clientY);
+      if (before) list.insertBefore(marker, before);
+      else list.append(marker);
+    });
+    column.addEventListener('dragleave', (event) => {
+      // Crossing into a card inside the column keeps the marker.
+      const to = event.relatedTarget as Node | null;
+      if (to && !column.contains(to)) marker.remove();
+    });
+    column.addEventListener('drop', (event) => {
+      if (!dragging) return;
+      event.preventDefault();
+      const id = dragging;
+      // The cards on screen may be older than `tasks` (redraws wait for the
+      // drop), so land before the card the marker showed, wherever it is now.
+      const beforeId = indexAt(event.clientY).before?.dataset.id;
+      endDrag();
+      const others = groupByStatus(tasks)[status].filter((t) => t.id !== id);
+      const at = others.findIndex((t) => t.id === beforeId);
+      move(id, status, at < 0 ? others.length : at);
+    });
+    return column;
+  }
+
+  /** Ends a drag and draws anything that changed while it went on. */
+  function endDrag(): void {
+    dragging = undefined;
+    for (const marker of root.querySelectorAll('.drop-marker')) marker.remove();
+    for (const li of root.querySelectorAll('.task-card.dragging')) {
+      li.classList.remove('dragging');
+    }
+    if (renderLater) render();
+  }
+
+  function card(task: Task): HTMLLIElement {
+    const item = document.createElement('li');
+    item.className = 'task-card';
+    item.dataset.id = task.id;
+    item.draggable = true;
+    item.addEventListener('dragstart', (event) => {
+      dragging = task.id;
+      item.classList.add('dragging');
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', `${task.key} ${task.title}`);
+      }
+    });
+    item.addEventListener('dragend', () => {
+      if (dragging) endDrag();
+    });
+
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'task-card-open';
+    open.dataset.focusKey = `${task.id}:open`;
+    open.setAttribute('aria-describedby', hint.id);
+    open.setAttribute(
+      'aria-keyshortcuts',
+      'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight',
+    );
+    const key = document.createElement('span');
+    key.className = 'task-key';
+    key.textContent = task.key;
+    const title = document.createElement('span');
+    title.className = 'task-card-title';
+    title.textContent = typing.get(task.id) ?? task.title;
+    if (!title.textContent) {
+      title.textContent = 'Untitled';
+      title.dataset.empty = 'true';
+    }
+    open.append(key, title);
+    open.addEventListener('click', () => run(openTask(task.id)));
+    open.addEventListener('keydown', (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const handled = event.altKey
+        ? nudge(task, event.key)
+        : step(task, event.key);
+      if (handled) event.preventDefault();
+    });
+
+    item.append(open);
+    return item;
   }
 
   function row(task: Task): HTMLLIElement {
@@ -372,7 +699,7 @@ export function createTasksView({
       task.status === 'done' ? `Reopen ${task.key}` : `Finish ${task.key}`,
     );
     done.addEventListener('change', () =>
-      move(task, done.checked ? 'done' : 'todo'),
+      move(task.id, done.checked ? 'done' : 'todo'),
     );
 
     const key = document.createElement('button');
@@ -413,7 +740,7 @@ export function createTasksView({
     status.dataset.focusKey = `${task.id}:status`;
     status.setAttribute('aria-label', `${task.key} status`);
     status.addEventListener('change', () =>
-      move(task, status.value as TaskStatus),
+      move(task.id, status.value as TaskStatus),
     );
 
     const del = document.createElement('button');
@@ -430,6 +757,7 @@ export function createTasksView({
 
   return {
     async show(taskId) {
+      stray();
       root.hidden = false;
       await refresh();
       if (taskId && tasks.some((task) => task.id === taskId)) {
