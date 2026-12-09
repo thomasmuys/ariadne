@@ -38,6 +38,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
 import { prepareImage } from './images.ts';
 import { createAiPanel } from './ai-panel.ts';
+import { createCommentsPanel } from './comments-panel.ts';
 import {
   createDailyPanel,
   dailyTitle,
@@ -112,6 +113,8 @@ const projectSwitch = $<HTMLSelectElement>('#project-switch');
 const projectsButton = $<HTMLButtonElement>('#open-projects');
 const pageProject = $<HTMLSelectElement>('#page-project');
 const pageProjectNote = $('#page-project-note');
+const commentsButton = $<HTMLButtonElement>('#open-comments');
+const addCommentButton = $<HTMLButtonElement>('#add-comment');
 
 /** An open page's document and the batcher that saves it. */
 interface Session {
@@ -161,6 +164,7 @@ function showHostState(state: HostConnectionState): void {
   projectSwitch.disabled = !connected;
   projectsButton.disabled = !connected;
   pageProject.disabled = !connected || pageProjectBusy;
+  commentsButton.disabled = !connected;
   if (!connected) palette.hide();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
@@ -214,6 +218,10 @@ api.onHostEvent((event) => {
     }, 100);
     return;
   }
+  if (event.event === 'comments.changed') {
+    commentsPanel.refresh(event.data.pageId);
+    return;
+  }
   if (event.event === 'backlinks.changed') {
     if (current && event.data.ids.includes(current.id)) run(loadBacklinks());
     return;
@@ -247,6 +255,7 @@ api.onHostEvent((event) => {
 async function catchUp(): Promise<void> {
   const session = current;
   if (!session) return;
+  commentsPanel.refresh(session.id);
   const { state } = await api.call('pages.load', { id: session.id });
   // Yjs merges: anything already here is skipped.
   if (!session.doc.isDestroyed) {
@@ -723,9 +732,12 @@ async function openPageNow(id: string): Promise<void> {
     slashMenu,
     chooseImages,
     askEmbedUrl: () => askEmbedUrl(editor),
+    openThreads: (ids) => commentsPanel.showThreads(ids),
   });
   watchSelection(editor);
+  editor.on('update', () => commentsPanel.passagesChanged());
   current = { id, doc, editor, batcher };
+  commentsPanel.setPage(id);
   pageStar.show(id);
   shortcuts.setCurrent({ kind: 'page', id });
   shortcuts.opened({ kind: 'page', id });
@@ -813,6 +825,7 @@ async function closePage(keepEdits = true): Promise<void> {
   slashMenu.hide();
   embedPrompt.cancel();
   hideMakeTask();
+  commentsPanel.setPage(undefined);
   showBacklinks([]);
   dailyPanel.hide();
   pageView.hidden = true;
@@ -1002,6 +1015,29 @@ const aiPanel = createAiPanel({
 });
 
 aiButton.addEventListener('click', () => aiPanel.toggle());
+
+// ── Comments ───────────────────────────────────────────────────────────────
+
+const commentsPanel = createCommentsPanel({
+  root: $('#comments-panel'),
+  api,
+  editor: () => current?.editor,
+  onChange: ({ visible, open }) => {
+    document.body.classList.toggle('comments-open', visible);
+    commentsButton.setAttribute('aria-pressed', String(visible));
+    commentsButton.textContent = open > 0 ? `Comments ${open}` : 'Comments';
+  },
+  onError: showError,
+});
+
+commentsButton.addEventListener('click', () => {
+  if (
+    !commentsPanel.visible &&
+    (tasksView.visible || historyView.visible || projectsView.visible)
+  )
+    return;
+  commentsPanel.toggle();
+});
 document.addEventListener('keydown', (event) => {
   const mod = navigator.platform.startsWith('Mac')
     ? event.metaKey
@@ -1364,6 +1400,7 @@ async function makeTaskFromSelection(): Promise<void> {
 
 function hideMakeTask(): void {
   makeTaskButton.hidden = true;
+  addCommentButton.hidden = true;
 }
 
 /** Shows "Make task" above selected text while the editor has focus. */
@@ -1384,6 +1421,16 @@ function watchSelection(editor: Editor): void {
     const width = makeTaskButton.offsetWidth;
     makeTaskButton.style.left = `${Math.max(8, Math.min(coords.left, window.innerWidth - width - 8))}px`;
     makeTaskButton.style.top = `${Math.max(8, coords.top - makeTaskButton.offsetHeight - 6)}px`;
+    // Comment sits beside it, or before it near the right edge.
+    addCommentButton.hidden = false;
+    const left = parseFloat(makeTaskButton.style.left);
+    const commentWidth = addCommentButton.offsetWidth;
+    addCommentButton.style.left = `${
+      left + width + 4 + commentWidth <= window.innerWidth - 8
+        ? left + width + 4
+        : Math.max(8, left - commentWidth - 4)
+    }px`;
+    addCommentButton.style.top = makeTaskButton.style.top;
   };
   editor.on('selectionUpdate', update);
   editor.on('focus', update);
@@ -1396,6 +1443,13 @@ window.addEventListener('resize', hideMakeTask);
 // The button must not take the selection away from the editor.
 makeTaskButton.addEventListener('mousedown', (event) => event.preventDefault());
 makeTaskButton.addEventListener('click', () => run(makeTaskFromSelection()));
+addCommentButton.addEventListener('mousedown', (event) =>
+  event.preventDefault(),
+);
+addCommentButton.addEventListener('click', () => {
+  hideMakeTask();
+  commentsPanel.startComment();
+});
 editorElement.addEventListener(
   'keydown',
   (event) => {
@@ -1413,6 +1467,22 @@ editorElement.addEventListener(
       event.preventDefault();
       event.stopPropagation();
       run(makeTaskFromSelection());
+    } else if (
+      mod &&
+      event.altKey &&
+      !event.shiftKey &&
+      // AltGr is Ctrl+Alt on Windows: leave it to type with.
+      !event.getModifierState('AltGraph') &&
+      (event.key.toLowerCase() === 'm' ||
+        // Option changes the key on a Mac.
+        (navigator.platform.startsWith('Mac') && event.code === 'KeyM')) &&
+      current &&
+      connected
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      hideMakeTask();
+      commentsPanel.startComment();
     }
   },
   true,
@@ -1471,6 +1541,7 @@ tasksView.setProject(selectedProject);
 function showTasks(taskId?: string): void {
   historyView.hide();
   hideProjects();
+  commentsPanel.hide();
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
   if (!taskId) shortcuts.setCurrent(undefined);
@@ -1549,6 +1620,7 @@ const historyView = createHistoryView({
 function showHistory(): void {
   if (!current || !connected) return;
   showPages();
+  commentsPanel.hide();
   mainArea.dataset.view = 'history';
   historyButton.setAttribute('aria-pressed', 'true');
   run(historyView.show());
@@ -1818,6 +1890,7 @@ const projectsView = createProjectsView({
 function showProjects(): void {
   if (!connected) return;
   showPages();
+  commentsPanel.hide();
   mainArea.dataset.view = 'projects';
   projectsButton.setAttribute('aria-pressed', 'true');
   projectsView.show();

@@ -21,8 +21,10 @@ import * as Y from 'yjs';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
+import { registerCommentTools } from './mcp-comments.ts';
 import { registerTaskTools } from './mcp-tasks.ts';
 import { EditError, replaceText } from './page-edit.ts';
+import type { CommentStore } from './comments.ts';
 import type { PageStore } from './pages.ts';
 import { meaningHitsText, type MeaningSearch } from './semantic.ts';
 import type { Runs } from './runs.ts';
@@ -62,6 +64,8 @@ export function mcpToken(file: string): string {
 export interface McpOptions {
   pages: PageStore;
   tasks: TaskStore;
+  /** Comment threads; agents get comment tools when given. */
+  comments?: CommentStore;
   /** Search by meaning, when the host has a model. */
   semantic?: MeaningSearch | undefined;
   /** The token, or a function that reads it once the port is bound. */
@@ -84,6 +88,7 @@ export interface RunningMcp {
 export async function startMcp({
   pages,
   tasks,
+  comments,
   semantic,
   token: tokenSource,
   port = DEFAULT_MCP_PORT,
@@ -124,7 +129,7 @@ export async function startMcp({
     const body = await readJson(req);
     if (body === undefined) return reply(res, 400, 'Bad request');
 
-    const mcp = workspaceServer(pages, tasks, semantic);
+    const mcp = workspaceServer(pages, tasks, semantic, comments);
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,
@@ -194,6 +199,7 @@ export function workspaceServer(
   pages: PageStore,
   tasks: TaskStore,
   semantic?: MeaningSearch,
+  comments?: CommentStore,
 ): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
 
@@ -335,7 +341,13 @@ export function workspaceServer(
           (target) => titles.get(target),
           (target) => byId.get(target),
         );
-        return text(`# ${titles.get(id) || 'Untitled'}\n\n${markdown}`);
+        const open =
+          comments?.list(id).filter((thread) => !thread.resolvedAt).length ?? 0;
+        const note =
+          open > 0
+            ? `\n\n---\n${open === 1 ? 'One open comment thread is' : `${open} open comment threads are`} on this page; read them with list_comments.`
+            : '';
+        return text(`# ${titles.get(id) || 'Untitled'}\n\n${markdown}${note}`);
       } finally {
         doc.destroy();
       }
@@ -464,6 +476,7 @@ export function workspaceServer(
   );
 
   registerTaskTools(server, tasks, pages);
+  if (comments) registerCommentTools(server, comments, pages);
   return server;
 }
 

@@ -47,6 +47,8 @@ Ask the agent: "Find my page about the launch in Ariadne and add a Risks section
 
 Or: "What are my open tasks in Ariadne? Mark the first one done." The task moves to Done in the open app.
 
+Or leave a note for an agent: select text on a page, choose **Comment**, and write your question. Then ask the agent: "Answer my comments in Ariadne." It reads them with `list_comments` and answers in the thread; you resolve the thread when you are happy.
+
 ## Tools
 
 | Tool                | What it does                                                    |
@@ -64,6 +66,10 @@ Or: "What are my open tasks in Ariadne? Mark the first one done." The task moves
 | `read_task`         | A task with its description as Markdown                         |
 | `create_task`       | A new task, optionally with a status and Markdown description   |
 | `update_task`       | A new title, or a move to another status or position            |
+| `list_comments`     | Open comment threads on every page, or all threads on one page  |
+| `add_comment`       | A comment on one exact passage of a page                        |
+| `reply_to_comment`  | A reply in a comment thread                                     |
+| `resolve_comment`   | A thread resolved, or reopened                                  |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
 

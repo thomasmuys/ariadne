@@ -95,6 +95,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/better-sqlite3@9.6.0)(better-sqlite3@13.2.0)
+      lib0:
+        specifier: 0.2.120
+        version: 0.2.120
       sqlite-vec:
         specifier: 0.1.9
         version: 0.1.9

@@ -81,12 +81,11 @@ function plain(run: Y.XmlText): {
   };
 }
 
-/**
- * Replaces one exact piece of text inside a paragraph, keeping the
- * formatting it started with. The text must appear exactly once.
- */
-export function replaceText(doc: Y.Doc, find: string, replace: string): void {
-  if (!find) throw new EditError('Say which text to replace.');
+/** Where `find` appears in the page. It must appear exactly once. */
+function findOnce(
+  doc: Y.Doc,
+  find: string,
+): { run: Y.XmlText; at: number; format: Record<string, unknown> } {
   let match:
     { run: Y.XmlText; at: number; format: Record<string, unknown> } | undefined;
   for (const run of textRuns(doc)) {
@@ -109,7 +108,30 @@ export function replaceText(doc: Y.Doc, find: string, replace: string): void {
       'That text is not on the page. Copy it exactly, from within one line.',
     );
   }
-  const { run, at, format } = match;
+  return match;
+}
+
+/**
+ * Formats one exact piece of text inside a paragraph with `attributes`, such
+ * as a comment mark. The text must appear exactly once.
+ */
+export function formatText(
+  doc: Y.Doc,
+  find: string,
+  attributes: Record<string, unknown>,
+): void {
+  if (!find.trim()) throw new EditError('Say which text to mark.');
+  const { run, at } = findOnce(doc, find);
+  doc.transact(() => run.format(at, find.length, attributes));
+}
+
+/**
+ * Replaces one exact piece of text inside a paragraph, keeping the
+ * formatting it started with. The text must appear exactly once.
+ */
+export function replaceText(doc: Y.Doc, find: string, replace: string): void {
+  if (!find) throw new EditError('Say which text to replace.');
+  const { run, at, format } = findOnce(doc, find);
   // Code blocks keep their lines; elsewhere a line break would split the paragraph.
   const inCode =
     run.parent instanceof Y.XmlElement && run.parent.nodeName === 'codeBlock';
