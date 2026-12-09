@@ -1,0 +1,199 @@
+import {
+  TASK_STATUSES,
+  type Project,
+  type SubtasksOnDone,
+  type Task,
+  type TaskKind,
+  type TaskLabel,
+  type TaskPriority,
+  type TaskStatus,
+} from '@ariadne/contracts';
+import type { AriadneBridge } from '../ipc.ts';
+import {
+  filterTasks,
+  FILTERS_KEY,
+  isFiltered,
+  laneOf,
+  sortTasks,
+  type TaskFilters,
+} from './task-fields.ts';
+import { groupByStatus, STATUS_LABELS } from './task-moves.ts';
+
+/**
+ * How the tasks are laid out: one list of sections, one column per status,
+ * or a table with a row per task and a column per field.
+ */
+export type TasksLayout = 'list' | 'board' | 'table';
+export const TASK_LAYOUTS: readonly TasksLayout[] = ['list', 'board', 'table'];
+export const LAYOUT_KEY = 'ariadne.tasks.layout';
+
+/** Fields `tasks.setFields` changes. */
+export interface TaskFieldChange {
+  priority?: TaskPriority;
+  dueDate?: string | null;
+  kind?: TaskKind;
+  parentId?: string | null;
+  projectId?: string | null;
+}
+
+/**
+ * What the parts of the task view (list, board, table, filters, open task)
+ * share: the tasks, the choices the user made, and the view's actions. The
+ * view owns it; the parts read and change it in place.
+ */
+export interface TasksContext {
+  readonly root: HTMLElement;
+  readonly api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  readonly onError: (error: unknown) => void;
+  readonly storage: Pick<Storage, 'getItem' | 'setItem'>;
+  /** Today as `YYYY-MM-DD`. */
+  readonly today: () => string;
+  /** The projects a task can be moved to. */
+  readonly projects: () => readonly Project[];
+
+  /** Every task, of every project. */
+  tasks: Task[];
+  labels: TaskLabel[];
+  /** Labels are known; until then a stored label filter is kept as is. */
+  labelsLoaded: boolean;
+  /** Tasks are known; until then a stored epic filter is kept as is. */
+  tasksLoaded: boolean;
+  /** The project shown, or undefined for all of them. */
+  project: string | undefined;
+  layout: TasksLayout;
+  filters: TaskFilters;
+  /** The task shown in the detail pane; set before its description loads. */
+  openId: string | undefined;
+  /** Counts changes this view made, to spot lists fetched before one landed. */
+  changes: number;
+  /** Titles typed but not stored yet, by task id; kept over refreshed ones. */
+  readonly typing: Map<string, string>;
+  /**
+   * Tasks created or edited since the filters last changed. They stay in
+   * view even if they no longer match, so they never vanish under the user.
+   */
+  readonly pinned: Set<string>;
+
+  /** Reports a failed promise through `onError`. */
+  run(work: Promise<unknown>): void;
+  /** Says something to screen readers. */
+  announce(text: string): void;
+  /** Draws the view again, unless something holds redraws back. */
+  render(): void;
+  /** Fetches the tasks and labels again. */
+  refresh(): Promise<void>;
+  /** Applies tasks the host returned after a change. */
+  merge(changed: readonly Task[]): void;
+  /** Applies only a task's fields (not its status) from the host. */
+  mergeFields(changed: Task): void;
+  /**
+   * Moves a task to `index` within `status` (the end if left out). Returns
+   * false when it first asks what to do with open subtasks.
+   */
+  move(
+    id: string,
+    status: TaskStatus,
+    index?: number,
+    subtasks?: SubtasksOnDone,
+  ): boolean;
+  /** Sends a change of fields; the answer settles it. */
+  setFields(task: Task, fields: TaskFieldChange, onDone?: () => void): void;
+  /** Shows a task in the detail pane. */
+  openTask(id: string): Promise<void>;
+  /** Called after this view renamed or deleted a task. */
+  tasksChanged(): void;
+  /** Focuses the element with this `data-focus-key`. */
+  focusKey(key: string): void;
+}
+
+/**
+ * The tasks of the project shown. `tasks` keeps all of them, since moves are
+ * numbered among every task in a status, as the host numbers them.
+ */
+export function scoped(context: TasksContext): Task[] {
+  return context.project === undefined
+    ? context.tasks
+    : context.tasks.filter((task) => task.projectId === context.project);
+}
+
+/** The tasks the filters let through, plus pinned ones, in list order. */
+export function visible(context: TasksContext): Task[] {
+  const inProject = scoped(context);
+  const shown = new Set(
+    filterTasks(inProject, context.filters, context.today()).map(
+      (task) => task.id,
+    ),
+  );
+  return inProject.filter(
+    (task) => shown.has(task.id) || context.pinned.has(task.id),
+  );
+}
+
+/** True when the board shows one row of columns per epic. */
+export function grouped(context: TasksContext): boolean {
+  return context.layout === 'board' && context.filters.group === 'epic';
+}
+
+/** The board row a task's card sits in, when the board is grouped. */
+export function laneFor(context: TasksContext, task: Task): string | undefined {
+  return grouped(context) ? laneOf(context.tasks, task) : undefined;
+}
+
+/**
+ * The tasks each status shows: filtered, in the chosen order. On a grouped
+ * board, only those in `lane`; epics are rows there, not cards.
+ */
+export function shownColumns(
+  context: TasksContext,
+  lane?: string,
+): Record<TaskStatus, Task[]> {
+  const columns = groupByStatus(
+    lane === undefined
+      ? visible(context)
+      : visible(context).filter(
+          (task) =>
+            task.kind !== 'epic' && laneOf(context.tasks, task) === lane,
+        ),
+  );
+  for (const status of TASK_STATUSES) {
+    columns[status] = sortTasks(columns[status], context.filters.sort);
+  }
+  return columns;
+}
+
+/** A status heading: its count, and how many of them show when filtered. */
+export function statusTitle(
+  context: TasksContext,
+  status: TaskStatus,
+  shown: number,
+  total: number,
+): string {
+  return `${STATUS_LABELS[status]} (${
+    isFiltered(context.filters) && total > 0 ? `${shown} of ${total}` : total
+  })`;
+}
+
+/** Remembers the filters; they still work if storage fails. */
+export function saveFilters(context: TasksContext): void {
+  try {
+    context.storage.setItem(FILTERS_KEY, JSON.stringify(context.filters));
+  } catch {
+    // Not remembered, but the filter still works.
+  }
+}
+
+/** A button with a task's key that opens it. */
+export function openKeyButton(
+  context: TasksContext,
+  task: Task,
+): HTMLButtonElement {
+  const key = document.createElement('button');
+  key.type = 'button';
+  key.className = 'task-key task-open';
+  key.textContent = task.key;
+  key.title = 'Open task';
+  key.dataset.focusKey = `${task.id}:open`;
+  key.setAttribute('aria-label', `Open ${task.key}`);
+  key.addEventListener('click', () => context.run(context.openTask(task.id)));
+  return key;
+}

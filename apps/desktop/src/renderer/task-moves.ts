@@ -1,0 +1,101 @@
+import {
+  descendantsOf,
+  TASK_STATUSES,
+  type SubtasksOnDone,
+  type Task,
+  type TaskStatus,
+} from '@ariadne/contracts';
+
+export const STATUS_LABELS: Record<TaskStatus, string> = {
+  todo: 'To do',
+  doing: 'Doing',
+  done: 'Done',
+};
+
+/** Tasks per status, each in position order. */
+export function groupByStatus(
+  tasks: readonly Task[],
+): Record<TaskStatus, Task[]> {
+  const columns: Record<TaskStatus, Task[]> = { todo: [], doing: [], done: [] };
+  for (const task of tasks) columns[task.status].push(task);
+  for (const status of TASK_STATUSES) {
+    columns[status].sort((a, b) => a.position - b.position);
+  }
+  return columns;
+}
+
+/**
+ * The tasks after moving `id` to `index` within `status`, numbered the way
+ * the host numbers them: the index counts the other tasks in that status, and
+ * the column the task left closes its gap.
+ */
+export function planMove(
+  tasks: readonly Task[],
+  id: string,
+  status: TaskStatus,
+  index: number,
+): Task[] {
+  const moved = tasks.find((task) => task.id === id);
+  if (!moved) return [...tasks];
+  const columns = groupByStatus(tasks.filter((task) => task.id !== id));
+  const target = columns[status];
+  target.splice(Math.min(index, target.length), 0, { ...moved, status });
+  const placed = new Map<string, Task>();
+  for (const column of TASK_STATUSES) {
+    columns[column].forEach((task, position) => {
+      const same = task.position === position && task.status === column;
+      placed.set(task.id, same ? task : { ...task, status: column, position });
+    });
+  }
+  return tasks.map((task) => placed.get(task.id) ?? task);
+}
+
+/**
+ * Like `planMove`, and with `subtasks: 'done'` also moves every open task
+ * inside `id` to the end of Done in board order, as the host does.
+ */
+export function planMoveWithSubtasks(
+  tasks: readonly Task[],
+  id: string,
+  status: TaskStatus,
+  index: number,
+  subtasks: SubtasksOnDone | undefined,
+): Task[] {
+  let planned = planMove(tasks, id, status, index);
+  if (status !== 'done' || subtasks !== 'done') return planned;
+  const order = (task: Task) => TASK_STATUSES.indexOf(task.status);
+  const open = descendantsOf(tasks, id)
+    .filter((task) => task.status !== 'done')
+    .sort((a, b) => order(a) - order(b) || a.position - b.position);
+  for (const task of open) {
+    planned = planMove(planned, task.id, 'done', Number.MAX_SAFE_INTEGER);
+  }
+  return planned;
+}
+
+/** Open tasks inside `id`, at any depth. */
+export function openInside(tasks: readonly Task[], id: string): Task[] {
+  return descendantsOf(tasks, id).filter((task) => task.status !== 'done');
+}
+
+/**
+ * Where a card dropped at height `y` lands, given the vertical middles of the
+ * other cards in that column, top to bottom.
+ */
+export function dropIndex(middles: readonly number[], y: number): number {
+  let index = 0;
+  while (index < middles.length && (middles[index] ?? 0) < y) index += 1;
+  return index;
+}
+
+/** A menu of the statuses. */
+export function statusSelect(): HTMLSelectElement {
+  const select = document.createElement('select');
+  for (const value of TASK_STATUSES) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = STATUS_LABELS[value];
+    select.append(option);
+  }
+  return select;
+}

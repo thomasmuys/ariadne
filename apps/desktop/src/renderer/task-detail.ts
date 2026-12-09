@@ -1,0 +1,431 @@
+import {
+  childrenOf,
+  placementProblem,
+  progressOf,
+  type PageRef,
+  type Task,
+  type TaskStatus,
+} from '@ariadne/contracts';
+import type * as Y from 'yjs';
+import type { LabelPicker } from './label-picker.ts';
+import type { StarButton } from './shortcuts.ts';
+import {
+  createTaskDescriptions,
+  type MountedEditor,
+  type SaveState,
+  type TaskDescriptions,
+} from './task-descriptions.ts';
+import type { TaskControls } from './task-controls.ts';
+import { isFiltered } from './task-fields.ts';
+import { STATUS_LABELS, statusSelect } from './task-moves.ts';
+import type { TasksContext } from './tasks-context.ts';
+
+const SAVE_LABELS: Record<SaveState, string> = {
+  saved: 'Saved',
+  pending: 'Editing…',
+  saving: 'Saving…',
+  failed: 'Not saved yet, will retry',
+};
+
+export interface TaskDetailOptions {
+  context: TasksContext;
+  controls: TaskControls;
+  picker: LabelPicker;
+  /** Shows a task's description in an editor inside `element`. */
+  mountEditor(element: HTMLElement, doc: Y.Doc): MountedEditor;
+  /** Stars the open task; shown next to its title. */
+  starButton?: StarButton | undefined;
+  /** Called with the task shown, or undefined when it closes. */
+  onTaskShown?: ((id: string | undefined) => void) | undefined;
+  /** Opens a page that mentions the open task. */
+  openPage(id: string): void;
+  /** Shows the list (true) or hides it while a task is open (false). */
+  showList(shown: boolean): void;
+  /** Puts focus back in the list after closing task `was`. */
+  focusList(was: string | undefined): void;
+}
+
+export interface TaskDetail {
+  readonly element: HTMLElement;
+  readonly descriptions: TaskDescriptions;
+  /** Shows a task's title, status and description in place of the list. */
+  open(id: string): Promise<void>;
+  /** Back to the list. The description is saved on its way out. */
+  close(): void;
+  /** Draws the open task's key, title and status. */
+  renderHead(): void;
+  /** Draws the open task's fields and subtasks. */
+  renderFields(): void;
+  /** Fetches and shows the pages that mention the open task. */
+  loadMentions(): Promise<void>;
+}
+
+/** True when a new task could go inside `task`. */
+function canHoldTasks(tasks: readonly Task[], task: Task): boolean {
+  const probe = '00000000-0000-4000-8000-000000000000';
+  return (
+    placementProblem(
+      [...tasks, { id: probe, key: 'T-0', kind: 'task', parentId: null }],
+      probe,
+      { kind: 'task', parentId: task.id },
+    ) === undefined
+  );
+}
+
+/**
+ * One open task: its title, status, fields, the tasks inside it, its
+ * description and the pages that mention it.
+ */
+export function createTaskDetail({
+  context,
+  controls,
+  picker,
+  mountEditor,
+  starButton,
+  onTaskShown,
+  openPage,
+  showList,
+  focusList,
+}: TaskDetailOptions): TaskDetail {
+  const { api, onError, run, typing } = context;
+  const detail = document.createElement('article');
+  detail.className = 'task-detail';
+  detail.hidden = true;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'task-back';
+  back.textContent = '← Tasks';
+  const detailKey = document.createElement('span');
+  detailKey.className = 'task-key';
+  const detailTitle = document.createElement('input');
+  detailTitle.className = 'task-detail-title';
+  detailTitle.placeholder = 'Untitled';
+  detailTitle.maxLength = 500;
+  detailTitle.dataset.focusKey = 'detail:title';
+  const detailStatus = statusSelect();
+  detailStatus.dataset.focusKey = 'detail:status';
+  const saveState = document.createElement('span');
+  saveState.className = 'save-state';
+  saveState.setAttribute('role', 'status');
+  const head = document.createElement('div');
+  head.className = 'task-detail-head';
+  head.append(back, detailKey, detailTitle);
+  if (starButton) head.append(starButton.element);
+  head.append(detailStatus, saveState);
+  // Priority, due date and labels of the open task.
+  const detailFields = document.createElement('div');
+  detailFields.className = 'task-fields task-detail-fields';
+  // The tasks inside the open one, with a field to add more.
+  const subtasks = document.createElement('section');
+  subtasks.className = 'task-subtasks';
+  const subtasksHead = document.createElement('div');
+  subtasksHead.className = 'task-subtasks-head';
+  const subtasksLabel = document.createElement('h2');
+  subtasksLabel.id = 'task-subtasks-label';
+  const subtasksProgress = document.createElement('progress');
+  subtasksProgress.className = 'task-progress-bar';
+  subtasksHead.append(subtasksLabel, subtasksProgress);
+  const subtasksList = document.createElement('ul');
+  subtasksList.setAttribute('aria-labelledby', subtasksLabel.id);
+  const addSubtask = document.createElement('input');
+  addSubtask.className = 'new-subtask';
+  addSubtask.maxLength = 500;
+  addSubtask.dataset.focusKey = 'detail:add-subtask';
+  subtasks.append(subtasksHead, subtasksList, addSubtask);
+  const descriptionLabel = document.createElement('h2');
+  descriptionLabel.textContent = 'Description';
+  const editorHost = document.createElement('div');
+  editorHost.className = 'task-description';
+  // The pages that mention the open task with a chip.
+  const mentions = document.createElement('section');
+  mentions.className = 'task-mentions';
+  mentions.hidden = true;
+  const mentionsLabel = document.createElement('h2');
+  mentionsLabel.textContent = 'Mentioned in';
+  const mentionsList = document.createElement('ul');
+  mentions.append(mentionsLabel, mentionsList);
+  detail.append(
+    head,
+    detailFields,
+    subtasks,
+    descriptionLabel,
+    editorHost,
+    mentions,
+  );
+
+  const descriptions = createTaskDescriptions({
+    api,
+    mountEditor: (doc) => mountEditor(editorHost, doc),
+    onSaveState: (state) => {
+      saveState.dataset.state = state;
+      saveState.textContent = SAVE_LABELS[state];
+    },
+    onError,
+  });
+
+  addSubtask.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    const title = addSubtask.value.trim();
+    const parentId = context.openId;
+    if (!title || !parentId) return;
+    event.preventDefault();
+    addSubtask.value = '';
+    api.call('tasks.create', { title, parentId }).then(
+      (task) => {
+        context.changes += 1;
+        context.tasks = [
+          ...context.tasks.filter((t) => t.id !== task.id),
+          task,
+        ];
+        if (isFiltered(context.filters)) context.pinned.add(task.id);
+        context.announce(
+          `Added ${task.key} to ${
+            context.tasks.find((t) => t.id === parentId)?.key ?? 'the task'
+          }.`,
+        );
+        context.render();
+      },
+      (error: unknown) => {
+        // Give the text back, so nothing typed is lost.
+        if (!addSubtask.value) addSubtask.value = title;
+        context.announce('Could not add the subtask.');
+        onError(error);
+        run(context.refresh());
+      },
+    );
+  });
+
+  let mentionsSequence = 0;
+
+  async function loadMentions(): Promise<void> {
+    const sequence = ++mentionsSequence;
+    const id = context.openId;
+    if (!id) return showMentions([]);
+    let pages: PageRef[];
+    try {
+      pages = await api.call('tasks.mentions', { id });
+    } catch {
+      // The host went away: keep what is shown; reconnecting refreshes it.
+      return;
+    }
+    if (sequence !== mentionsSequence || context.openId !== id) return;
+    showMentions(pages);
+  }
+
+  function showMentions(pages: readonly PageRef[]): void {
+    mentions.hidden = pages.length === 0;
+    mentionsList.replaceChildren(
+      ...pages.map(({ id, title }) => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = title || 'Untitled';
+        button.addEventListener('click', () => openPage(id));
+        item.append(button);
+        return item;
+      }),
+    );
+  }
+
+  async function openTask(id: string): Promise<void> {
+    context.openId = id;
+    showList(false);
+    detail.hidden = false;
+    picker.close(false);
+    renderDetail();
+    renderDetailFields();
+    starButton?.show(id);
+    onTaskShown?.(id);
+    // Whatever another task showed goes at once; this one's list follows.
+    showMentions([]);
+    run(loadMentions());
+    try {
+      await descriptions.open(id);
+    } catch (error) {
+      if (context.openId === id) closeTask();
+      throw error;
+    }
+    if (context.openId === id && descriptions.openId === id) {
+      descriptions.focus();
+    }
+  }
+
+  function closeTask(): void {
+    const was = context.openId;
+    // Escape hides the title before its blur runs: store what was typed now.
+    if (was && document.activeElement === detailTitle) {
+      typing.set(was, detailTitle.value);
+      controls.commitTitle(was);
+    }
+    context.openId = undefined;
+    picker.close(false);
+    mentionsSequence += 1;
+    showMentions([]);
+    detail.hidden = true;
+    showList(true);
+    starButton?.show(undefined);
+    onTaskShown?.(undefined);
+    run(descriptions.close());
+    focusList(was);
+  }
+
+  back.addEventListener('click', closeTask);
+  detail.addEventListener('keydown', (event) => {
+    // Escape in the title or status goes back; in the text it stays put.
+    if (event.key === 'Escape' && !editorHost.contains(event.target as Node)) {
+      event.preventDefault();
+      closeTask();
+    }
+  });
+  detailTitle.addEventListener('input', () => {
+    if (context.openId) typing.set(context.openId, detailTitle.value);
+  });
+  detailTitle.addEventListener('blur', () => {
+    if (!context.openId) return;
+    typing.set(context.openId, detailTitle.value);
+    controls.commitTitle(context.openId);
+  });
+  detailTitle.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      descriptions.focus();
+    }
+  });
+  detailStatus.addEventListener('change', () => {
+    const task = context.tasks.find((t) => t.id === context.openId);
+    if (task) context.move(task.id, detailStatus.value as TaskStatus);
+  });
+
+  function renderDetail(): void {
+    if (!context.openId) return;
+    const task = context.tasks.find((t) => t.id === context.openId);
+    if (!task) return;
+    detailKey.textContent = task.key;
+    detailTitle.setAttribute('aria-label', `${task.key} title`);
+    detailStatus.setAttribute('aria-label', `${task.key} status`);
+    // Never overwrite what the user is typing.
+    if (document.activeElement !== detailTitle) {
+      detailTitle.value = typing.get(task.id) ?? task.title;
+    }
+    detailStatus.value = task.status;
+  }
+
+  /** The open task's priority, due date and labels, each with a name. */
+  function renderDetailFields(): void {
+    const task = context.openId
+      ? context.tasks.find((t) => t.id === context.openId)
+      : undefined;
+    if (!task) {
+      detailFields.replaceChildren();
+      return;
+    }
+    const { priority, due, labelButton } = controls.fieldControls(
+      task,
+      'detail',
+    );
+    const named = (text: string, control: HTMLElement) => {
+      const label = document.createElement('label');
+      const name = document.createElement('span');
+      name.textContent = text;
+      label.append(name, control);
+      return label;
+    };
+    const labelsField = document.createElement('div');
+    labelsField.className = 'task-labels-field';
+    const labelsName = document.createElement('span');
+    labelsName.textContent = 'Labels';
+    labelsField.append(labelsName, labelButton);
+    const { kind, parent } = controls.treeControls(task, 'detail');
+    detailFields.replaceChildren(
+      named('Project', controls.projectSelect(task)),
+      named('Type', kind),
+      named('Parent', parent),
+      named('Priority', priority),
+      named('Due', due),
+      labelsField,
+    );
+    renderSubtasks(task);
+  }
+
+  /** The tasks inside the open one, their progress and the field to add more. */
+  function renderSubtasks(task: Task): void {
+    const { tasks } = context;
+    // In the order they were added, so a ticked one stays under the pointer.
+    const number = (t: Task) => Number(t.key.slice(2));
+    const children = childrenOf(tasks, task.id).sort(
+      (a, b) => number(a) - number(b),
+    );
+    const { done, total } = progressOf(tasks, task.id);
+    const holds = canHoldTasks(tasks, task);
+    subtasks.hidden = total === 0 && !holds;
+    const noun = task.kind === 'epic' ? 'Tasks' : 'Subtasks';
+    subtasksLabel.textContent =
+      total > 0 ? `${noun} (${done} of ${total} done)` : noun;
+    subtasksProgress.hidden = total === 0;
+    subtasksProgress.max = Math.max(total, 1);
+    subtasksProgress.value = done;
+    subtasksProgress.setAttribute(
+      'aria-label',
+      `${done} of ${total} ${noun.toLowerCase()} done`,
+    );
+    addSubtask.hidden = !holds;
+    addSubtask.placeholder =
+      task.kind === 'epic'
+        ? 'Add a task to this epic and press Enter'
+        : 'Add a subtask and press Enter';
+    addSubtask.setAttribute(
+      'aria-label',
+      task.kind === 'epic'
+        ? `New task in ${task.key}`
+        : `New subtask of ${task.key}`,
+    );
+    subtasksList.replaceChildren(
+      ...children.map((child) => {
+        const item = document.createElement('li');
+        item.dataset.status = child.status;
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = child.status === 'done';
+        box.dataset.focusKey = `sub:${child.id}:done`;
+        box.setAttribute(
+          'aria-label',
+          child.status === 'done'
+            ? `Reopen ${child.key}`
+            : `Finish ${child.key}`,
+        );
+        box.addEventListener('change', () =>
+          context.move(child.id, box.checked ? 'done' : 'todo'),
+        );
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'task-subtask-open';
+        open.dataset.focusKey = `sub:${child.id}:open`;
+        const key = document.createElement('span');
+        key.className = 'task-key';
+        key.textContent = child.key;
+        const title = document.createElement('span');
+        title.textContent = child.title || 'Untitled';
+        open.append(key, title);
+        open.addEventListener('click', () => run(openTask(child.id)));
+        item.append(box, open, ...controls.treeBadges(child, false));
+        if (child.status !== 'done') {
+          const status = document.createElement('span');
+          status.className = 'task-subtask-status';
+          status.textContent = STATUS_LABELS[child.status];
+          item.append(status);
+        }
+        return item;
+      }),
+    );
+  }
+
+  return {
+    element: detail,
+    descriptions,
+    open: openTask,
+    close: closeTask,
+    renderHead: renderDetail,
+    renderFields: renderDetailFields,
+    loadMentions,
+  };
+}
