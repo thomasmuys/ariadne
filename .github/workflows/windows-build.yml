@@ -55,6 +55,7 @@ jobs:
       - name: Check a failed update rolls back
         working-directory: apps/desktop/dist
         run: |
+          set -x
           setup="$PWD/Ariadne-Setup-0.1.$BUILD.exe"
           "$setup" /S
           installed="$LOCALAPPDATA/Programs/ariadne"
@@ -71,9 +72,12 @@ jobs:
               from, to: "0.1.999999", installer, startedAt: Date.now(),
               state: "bad", reason: "the CI check broke it",
             }));' "$trial" "$(cygpath -w "$setup")" "0.1.$BUILD"
+          status=0
           ELECTRON_RUN_AS_NODE=1 timeout 300 win-unpacked/ariadne-host.exe \
-            win-unpacked/resources/app/out/rollback-watchdog.mjs "$(cygpath -w "$trial")"
+            win-unpacked/resources/app/out/rollback-watchdog.mjs "$(cygpath -w "$trial")" || status=$?
           cat "$trial.log" || true
+          cat "$trial"
+          test "$status" = 0
           grep -q '"state":"rolled-back"' "$trial"
           test -f "$marker"
           echo "The watchdog reinstalled the build."
