@@ -13,7 +13,19 @@
     <aside id="sidebar">
       <header>
         <span class="brand">Ariadne</span>
-        <button id="new-page" type="button" disabled>New page</button>
+        <div class="new-page">
+          <button id="new-page" type="button" disabled>New page</button>
+          <button
+            id="new-from-template"
+            type="button"
+            aria-label="New page from a template"
+            title="New page from a template"
+            disabled
+          >
+            ▾
+          </button>
+          <div id="template-menu" aria-label="New page from" hidden></div>
+        </div>
       </header>
       <button id="open-search" type="button" disabled>
         Search <kbd>Ctrl K</kbd>
@@ -44,6 +56,14 @@
             placeholder="Untitled"
             aria-label="Page title"
           />
+          <button
+            id="page-template"
+            type="button"
+            aria-pressed="false"
+            title="Offer this page under New page"
+          >
+            Template
+          </button>
           <span id="save-state" data-state="saved">Saved</span>
         </div>
         <div id="editor"></div>

@@ -35,6 +35,7 @@ function toPage(row: PageRow): Page {
     parentId: row.parentId,
     title: row.title,
     position: row.position,
+    isTemplate: row.isTemplate,
     updatedAt: row.updatedAt,
   };
 }
@@ -56,7 +57,40 @@ export class PageStore {
     return () => this.#listeners.delete(listener);
   }
 
+  /** Changes held back by `hold`, sent once its work commits. */
+  #held: PageChange[] | undefined;
+
+  /**
+   * Runs `work` and sends the changes it makes only once it returns, so
+   * listeners never hear of changes an outer transaction rolls back. Repeated
+   * list changes are sent once.
+   */
+  hold<T>(work: () => T): T {
+    if (this.#held) return work();
+    const held: PageChange[] = [];
+    this.#held = held;
+    let result: T;
+    try {
+      result = work();
+    } finally {
+      this.#held = undefined;
+    }
+    const seen = new Set<string>();
+    for (const change of held) {
+      if (change.kind !== 'tree') this.#emit(change);
+      else if (!seen.has(change.kind)) {
+        seen.add(change.kind);
+        this.#emit(change);
+      }
+    }
+    return result;
+  }
+
   #emit(change: PageChange): void {
+    if (this.#held) {
+      this.#held.push(change);
+      return;
+    }
     for (const listener of this.#listeners) {
       try {
         listener(change);
@@ -129,6 +163,7 @@ export class PageStore {
         parentId,
         title,
         position: (last?.value ?? -1) + 1,
+        isTemplate: false,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -149,6 +184,19 @@ export class PageStore {
     const row = this.#db
       .update(pages)
       .set({ title, updatedAt: now() })
+      .where(eq(pages.id, id))
+      .returning()
+      .get();
+    if (!row) throw new PageError('Page not found');
+    this.#emit({ kind: 'tree', origin });
+    return toPage(row);
+  }
+
+  /** Marks a page as a template, or makes it an ordinary page again. */
+  setTemplate(id: string, isTemplate: boolean, origin?: unknown): Page {
+    const row = this.#db
+      .update(pages)
+      .set({ isTemplate, updatedAt: now() })
       .where(eq(pages.id, id))
       .returning()
       .get();

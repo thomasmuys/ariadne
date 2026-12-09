@@ -25,6 +25,10 @@ export const pages = sqliteTable(
     }),
     title: text('title').notNull().default(''),
     position: integer('position').notNull(),
+    /** Offered by New page as a starting point for new pages. */
+    isTemplate: integer('is_template', { mode: 'boolean' })
+      .notNull()
+      .default(false),
     createdAt: text('created_at')
       .notNull()
       .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),

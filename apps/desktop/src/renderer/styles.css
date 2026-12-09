@@ -68,6 +68,77 @@ button:disabled {
   font-weight: 600;
 }
 
+/* New page, with a menu of templates beside it. */
+.new-page {
+  position: relative;
+  display: flex;
+}
+
+.new-page #new-page {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+#new-from-template {
+  padding: 4px 6px;
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  color: var(--text-2);
+}
+
+#template-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgb(38 52 43 / 18%);
+}
+
+#template-menu[hidden] {
+  display: none;
+}
+
+#template-menu [role='menuitem'] {
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#template-menu [role='menuitem']:hover,
+#template-menu [role='menuitem']:focus {
+  background: var(--selected);
+  outline: none;
+}
+
+#template-menu .menu-group {
+  margin-top: 4px;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.row .badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--selected);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 400;
+}
+
 #page-tree,
 #page-tree ul {
   list-style: none;
@@ -303,6 +374,19 @@ main {
 
 #page-title:focus-visible {
   outline: 2px solid var(--accent);
+}
+
+#page-template {
+  padding: 2px 8px;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#page-template[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--selected);
+  color: var(--accent);
 }
 
 #save-state {

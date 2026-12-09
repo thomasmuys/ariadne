@@ -53,7 +53,40 @@ export class TaskStore {
     return () => this.#listeners.delete(listener);
   }
 
+  /** Changes held back by `hold`, sent once its work commits. */
+  #held: TaskChange[] | undefined;
+
+  /**
+   * Runs `work` and sends the changes it makes only once it returns, so
+   * listeners never hear of changes an outer transaction rolls back. Repeated
+   * list changes are sent once.
+   */
+  hold<T>(work: () => T): T {
+    if (this.#held) return work();
+    const held: TaskChange[] = [];
+    this.#held = held;
+    let result: T;
+    try {
+      result = work();
+    } finally {
+      this.#held = undefined;
+    }
+    const seen = new Set<string>();
+    for (const change of held) {
+      if (change.kind !== 'list') this.#emit(change);
+      else if (!seen.has(change.kind)) {
+        seen.add(change.kind);
+        this.#emit(change);
+      }
+    }
+    return result;
+  }
+
   #emit(change: TaskChange): void {
+    if (this.#held) {
+      this.#held.push(change);
+      return;
+    }
     for (const listener of this.#listeners) {
       try {
         listener(change);
