@@ -14,6 +14,7 @@ import {
   FILE_URL_SCHEME,
   fileIdFromUrl,
   PageId,
+  RpcMethods,
   type HostEvent,
 } from '@ariadne/contracts';
 import { createRequire } from 'node:module';
@@ -31,6 +32,7 @@ import {
   RPC_CHANNEL,
   WATCH_PAGES_CHANNEL,
 } from './ipc.ts';
+import { ChatRoutes } from './chat-routes.ts';
 import { PageWatch } from './page-watch.ts';
 
 /**
@@ -271,18 +273,68 @@ function run(): void {
     }
     if (watch.set(contents, parsed.data)) sendWatch();
   });
+  // Chat replies go only to the window that asked.
+  const chats = new ChatRoutes<WebContents>();
+  const chatContents = new WeakSet<WebContents>();
+  const sendTo = (contents: WebContents | undefined, event: HostEvent) => {
+    if (contents && !contents.isDestroyed())
+      contents.send(HOST_EVENT_CHANNEL, event);
+  };
   client.onEvent((event) => {
-    // Only page events are shared; chat replies belong to whoever asked.
-    if (event.event === 'page.updated' || event.event === 'pages.changed')
+    if (event.event === 'ai.delta') {
+      sendTo(chats.owner(event.data.chatId), event);
+    } else if (event.event === 'ai.finished') {
+      sendTo(chats.owner(event.data.chatId), event);
+      chats.finish(event.data.chatId);
+    } else {
       notify(event);
+    }
   });
+  const startChat = (contents: WebContents, params: unknown) => {
+    const parsed = RpcMethods['ai.chat'].params.safeParse(params);
+    // The host answers bad params with a clear error.
+    if (!parsed.success) return undefined;
+    const { chatId } = parsed.data;
+    if (!chats.start(chatId, contents)) throw new Error('Chat already running');
+    if (!chatContents.has(contents)) {
+      chatContents.add(contents);
+      // A closed or reloaded window stops paying for its replies.
+      const stop = () => {
+        for (const id of chats.release(contents)) {
+          client.call('ai.cancel', { chatId: id }).catch(() => undefined);
+        }
+      };
+      // did-navigate, not did-start-navigation: that one also fires for
+      // navigations will-navigate blocks, which would strand the reply.
+      contents.on('did-navigate', stop);
+      contents.once('destroyed', stop);
+    }
+    return chatId;
+  };
   ipcMain.handle(
     RPC_CHANNEL,
     async (event, method: unknown, params: unknown) => {
       if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
       if (!isRendererMethod(method)) throw new Error('Unknown method');
-      // The host validates params against the contracts.
-      const result = await client.call(method, params as never);
+      if (method === 'ai.cancel') {
+        const parsed = RpcMethods['ai.cancel'].params.safeParse(params);
+        if (parsed.success && chats.owner(parsed.data.chatId) !== event.sender)
+          return { cancelled: false };
+      }
+      const chatId =
+        method === 'ai.chat' ? startChat(event.sender, params) : undefined;
+      let result;
+      try {
+        // The host validates params against the contracts.
+        result = await client.call(method, params as never);
+      } catch (error) {
+        if (chatId) {
+          chats.finish(chatId);
+          // A timed-out call may still have started the reply.
+          client.call('ai.cancel', { chatId }).catch(() => undefined);
+        }
+        throw error;
+      }
       // Windows share one connection, so the host does not tell the others.
       const change = PageWatch.fromWindow(method, params);
       if (change) notify(change, event.sender);
@@ -292,6 +344,16 @@ function run(): void {
   client.onState((state) => {
     // A new connection starts watching nothing.
     if (state.status === 'connected') sendWatch();
+    // Replies stop with the connection that carried them.
+    if (state.status !== 'connected') {
+      for (const [chatId, contents] of chats.drain()) {
+        sendTo(contents, {
+          type: 'event',
+          event: 'ai.finished',
+          data: { chatId, error: 'Lost the connection to the host.' },
+        });
+      }
+    }
     for (const window of ownWindows) {
       if (!window.isDestroyed()) {
         window.webContents.send(HOST_STATE_CHANNEL, state);

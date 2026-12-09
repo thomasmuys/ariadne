@@ -11,6 +11,7 @@ import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
 import { prepareImage } from './images.ts';
+import { createAiPanel } from './ai-panel.ts';
 import { createPalette, recentPages } from './palette.ts';
 import {
   buildTree,
@@ -44,6 +45,7 @@ const titleInput = $<HTMLInputElement>('#page-title');
 const editorElement = $('#editor');
 const saveState = $('#save-state');
 const searchButton = $<HTMLButtonElement>('#open-search');
+const aiButton = $<HTMLButtonElement>('#open-ai');
 
 /** An open page's document and the batcher that saves it. */
 interface Session {
@@ -79,6 +81,7 @@ function showHostState(state: HostConnectionState): void {
   connected = state.status === 'connected';
   newPageButton.disabled = !connected;
   searchButton.disabled = !connected;
+  aiButton.disabled = !connected;
   if (!connected) palette.hide();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
@@ -653,6 +656,36 @@ document.addEventListener('keydown', (event) => {
   ) {
     event.preventDefault();
     openSearch();
+  }
+});
+
+// ── AI ─────────────────────────────────────────────────────────────────────
+
+const aiPanel = createAiPanel({
+  root: $('#ai-panel'),
+  api,
+  context: () =>
+    current && {
+      title: titleInput.value,
+      text: current.editor.getText({ blockSeparator: '\n\n' }),
+    },
+  onError: showError,
+});
+
+aiButton.addEventListener('click', () => aiPanel.toggle());
+document.addEventListener('keydown', (event) => {
+  const mod = navigator.platform.startsWith('Mac')
+    ? event.metaKey
+    : event.ctrlKey;
+  if (
+    mod &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === 'j' &&
+    connected
+  ) {
+    event.preventDefault();
+    aiPanel.toggle();
   }
 });
 
