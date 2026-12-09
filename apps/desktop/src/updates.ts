@@ -32,9 +32,13 @@ const FEED = {
   owner: 'thomasmuys',
   repo: 'ariadne',
 } as const;
-/** First check shortly after launch, then every few hours. */
+/**
+ * First check shortly after launch, then every half hour, and when a window
+ * gets focus if the last check is older than ten minutes.
+ */
 const FIRST_CHECK_MS = 10_000;
-const CHECK_EVERY_MS = 4 * 60 * 60 * 1000;
+const CHECK_EVERY_MS = 30 * 60 * 1000;
+const FOCUS_CHECK_MS = 10 * 60 * 1000;
 const CLEANUP_RETRY_MS = 30_000;
 
 export interface Updates {
@@ -244,6 +248,10 @@ export async function startUpdates(options: {
   setTimeout(() => {
     void controller.check({ quiet: true });
     setInterval(() => void controller.check({ quiet: true }), CHECK_EVERY_MS);
+    app.on(
+      'browser-window-focus',
+      () => void controller.checkIfDue(FOCUS_CHECK_MS),
+    );
   }, FIRST_CHECK_MS);
 
   return {

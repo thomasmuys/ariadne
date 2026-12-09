@@ -127,4 +127,33 @@ describe('update panel', () => {
     await tick();
     expect(root.querySelector('input')).not.toBe(input);
   });
+
+  it('does not swap the button the user is pressing', async () => {
+    const { root, push } = setup({
+      current: '0.1.89',
+      status: 'available',
+      version: '0.1.126',
+    });
+    await tick();
+    const pressed = buttonNamed(root, 'Update now');
+    pressed.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    push({ current: '0.1.89', status: 'available', version: '0.1.128' });
+    expect(root.contains(pressed)).toBe(true);
+    expect(root.textContent).toContain('Build 126');
+    document.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    await tick();
+    expect(root.textContent).toContain('Build 128 is available.');
+  });
+
+  it('keeps keyboard focus on the line when a newer build shows up', async () => {
+    const { root, push } = setup({
+      current: '0.1.89',
+      status: 'ready',
+      version: '0.1.126',
+    });
+    await tick();
+    buttonNamed(root, 'Restart to update').focus();
+    push({ current: '0.1.89', status: 'available', version: '0.1.128' });
+    expect(document.activeElement).toBe(buttonNamed(root, 'Update now'));
+  });
 });
