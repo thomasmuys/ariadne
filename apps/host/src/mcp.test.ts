@@ -263,6 +263,62 @@ describe('MCP server', () => {
     ).toBe(true);
   });
 
+  it('lets an agent build an epic with subtasks and finish it', async () => {
+    await connect();
+    const epic = await call('create_task', { title: 'Combat', kind: 'epic' });
+    expect(epic.text).toMatch(/^Created epic T-1 “Combat” in To do \(id: /);
+    await call('create_task', { title: 'Hit boxes', parent: 'T-1' });
+    await call('create_task', { title: 'Damage', parent: 'T-1' });
+    await call('create_task', { title: 'Draw boxes', parent: 'T-2' });
+    expect(
+      await call('create_task', { title: 'Too deep', parent: 'T-4' }),
+    ).toMatchObject({
+      text: 'T-4 is a subtask, and subtasks cannot have subtasks.',
+      isError: true,
+    });
+    await call('update_task', { task: 'T-3', status: 'done' });
+
+    const listed = (await call('list_tasks', { status: 'all' })).text;
+    expect(listed).toContain(
+      '- T-1 [todo, epic] Combat {tasks: 1 of 2 done} (id: ',
+    );
+    expect(listed).toContain(
+      '- T-2 [todo] Hit boxes {parent: T-1, subtasks: 0 of 1 done} (id: ',
+    );
+    expect(
+      (await call('list_tasks', { inside: 'T-2' })).text.split('\n'),
+    ).toEqual([expect.stringMatching(/^- T-4 \[todo\] Draw boxes/)]);
+    expect((await call('read_task', { task: 'T-1' })).text).toMatch(
+      /^# T-1 Combat\n\nEpic, status: To do, tasks: 1 of 2 done \(id: .*\)\n\nTasks:\n- T-2 .*\n- T-3 \[done\] Damage/,
+    );
+
+    // Finishing a parent says what is still open, and can finish it too.
+    expect(
+      (await call('update_task', { task: 'T-2', status: 'done' })).text,
+    ).toBe(
+      'T-2 moved to Done and still has open tasks inside: T-4 (pass subtasks: done to finish them too).',
+    );
+    await call('update_task', { task: 'T-2', status: 'todo' });
+    expect(
+      (
+        await call('update_task', {
+          task: 'T-1',
+          status: 'done',
+          subtasks: 'done',
+        })
+      ).text,
+    ).toBe('T-1 moved to Done with T-2, T-4.');
+    expect(tasks.list().every((task) => task.status === 'done')).toBe(true);
+    expect(
+      (await call('update_task', { task: 'T-3', parent: 'T-2', kind: 'task' }))
+        .text,
+    ).toBe('T-3 is now inside T-2.');
+
+    expect(
+      (await call('update_task', { task: 'T-4', parent: null })).text,
+    ).toBe('T-4 was taken out of T-2.');
+  });
+
   it('reads task chips in pages and the pages that mention a task', async () => {
     await connect();
     const task = tasks.create('Ship *it*');

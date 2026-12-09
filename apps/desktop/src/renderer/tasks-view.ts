@@ -1,12 +1,19 @@
 import {
+  childrenOf,
+  descendantsOf,
   DUE_FILTERS,
   localDay,
+  parentOptions,
+  placementProblem,
   PRIORITY_FILTERS,
+  progressOf,
   TASK_PRIORITIES,
   TASK_STATUSES,
   type HostEvent,
   type PageRef,
+  type SubtasksOnDone,
   type Task,
+  type TaskKind,
   type TaskLabel,
   type TaskPriority,
   type TaskStatus,
@@ -21,18 +28,22 @@ import {
   fillSelect,
   filterTasks,
   FILTERS_KEY,
+  GROUP_LABELS,
   isFiltered,
   isOverdue,
   labelChip,
+  laneOf,
   NO_FILTERS,
   parseFilters,
   PRIORITY_FILTER_LABELS,
   PRIORITY_LABELS,
   SORT_LABELS,
   sortTasks,
+  TASK_GROUPS,
   TASK_SORTS,
   type TaskFilters,
 } from './task-fields.ts';
+import { createSubtasksConfirm } from './subtasks-confirm.ts';
 import {
   createTaskDescriptions,
   type MountedEditor,
@@ -85,6 +96,34 @@ export function planMove(
     });
   }
   return tasks.map((task) => placed.get(task.id) ?? task);
+}
+
+/**
+ * Like `planMove`, and with `subtasks: 'done'` also moves every open task
+ * inside `id` to the end of Done in board order, as the host does.
+ */
+export function planMoveWithSubtasks(
+  tasks: readonly Task[],
+  id: string,
+  status: TaskStatus,
+  index: number,
+  subtasks: SubtasksOnDone | undefined,
+): Task[] {
+  let planned = planMove(tasks, id, status, index);
+  if (status !== 'done' || subtasks !== 'done') return planned;
+  const order = (task: Task) => TASK_STATUSES.indexOf(task.status);
+  const open = descendantsOf(tasks, id)
+    .filter((task) => task.status !== 'done')
+    .sort((a, b) => order(a) - order(b) || a.position - b.position);
+  for (const task of open) {
+    planned = planMove(planned, task.id, 'done', Number.MAX_SAFE_INTEGER);
+  }
+  return planned;
+}
+
+/** Open tasks inside `id`, at any depth. */
+export function openInside(tasks: readonly Task[], id: string): Task[] {
+  return descendantsOf(tasks, id).filter((task) => task.status !== 'done');
 }
 
 /**
@@ -164,6 +203,8 @@ export function createTasksView({
   let labels: TaskLabel[] = [];
   /** Labels are known; until then a stored label filter is kept as is. */
   let labelsLoaded = false;
+  /** Tasks are known; until then a stored epic filter is kept as is. */
+  let tasksLoaded = false;
   /** Due dates typed but not stored yet, by task id. */
   const dueTyping = new Map<string, string>();
   const dueTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -243,6 +284,14 @@ export function createTasksView({
   dueFilter.setAttribute('aria-label', 'Filter by due date');
   const labelFilter = document.createElement('select');
   labelFilter.setAttribute('aria-label', 'Filter by label');
+  const epicFilter = document.createElement('select');
+  epicFilter.setAttribute('aria-label', 'Filter by epic');
+  const groupSelect = fillSelect(
+    document.createElement('select'),
+    TASK_GROUPS,
+    GROUP_LABELS,
+  );
+  groupSelect.setAttribute('aria-label', 'Group the board');
   const sortSelect = fillSelect(
     document.createElement('select'),
     TASK_SORTS,
@@ -260,7 +309,9 @@ export function createTasksView({
     priorityFilter,
     dueFilter,
     labelFilter,
+    epicFilter,
     sortSelect,
+    groupSelect,
     clearFilters,
     filterSummary,
   );
@@ -286,11 +337,17 @@ export function createTasksView({
   labelFilter.addEventListener('change', () =>
     onFilter({ label: labelFilter.value }),
   );
+  epicFilter.addEventListener('change', () =>
+    onFilter({ epic: epicFilter.value }),
+  );
   sortSelect.addEventListener('change', () =>
     onFilter({ sort: sortSelect.value as TaskFilters['sort'] }),
   );
+  groupSelect.addEventListener('change', () =>
+    onFilter({ group: groupSelect.value as TaskFilters['group'] }),
+  );
   clearFilters.addEventListener('click', () => {
-    onFilter({ priority: 'any', due: 'any', label: 'any' });
+    onFilter({ priority: 'any', due: 'any', label: 'any', epic: 'any' });
     priorityFilter.focus();
   });
   const sections = document.createElement('div');
@@ -306,6 +363,8 @@ export function createTasksView({
   const announcer = document.createElement('div');
   announcer.className = 'visually-hidden';
   announcer.setAttribute('role', 'status');
+  // Asks what happens to open subtasks when their parent moves to Done.
+  const confirm = createSubtasksConfirm();
   const listPane = document.createElement('div');
   listPane.className = 'task-list';
   listPane.append(top, add, filterBar, sections, hint, board, announcer);
@@ -359,7 +418,9 @@ export function createTasksView({
       active instanceof HTMLElement &&
       root.contains(active) &&
       (active.classList.contains('task-due') ||
-        active.classList.contains('task-priority'))
+        active.classList.contains('task-priority') ||
+        active.classList.contains('task-kind-select') ||
+        active.classList.contains('task-parent-select'))
     );
   }
 
@@ -428,6 +489,23 @@ export function createTasksView({
   // Priority, due date and labels of the open task.
   const detailFields = document.createElement('div');
   detailFields.className = 'task-fields task-detail-fields';
+  // The tasks inside the open one, with a field to add more.
+  const subtasks = document.createElement('section');
+  subtasks.className = 'task-subtasks';
+  const subtasksHead = document.createElement('div');
+  subtasksHead.className = 'task-subtasks-head';
+  const subtasksLabel = document.createElement('h2');
+  subtasksLabel.id = 'task-subtasks-label';
+  const subtasksProgress = document.createElement('progress');
+  subtasksProgress.className = 'task-progress-bar';
+  subtasksHead.append(subtasksLabel, subtasksProgress);
+  const subtasksList = document.createElement('ul');
+  subtasksList.setAttribute('aria-labelledby', subtasksLabel.id);
+  const addSubtask = document.createElement('input');
+  addSubtask.className = 'new-subtask';
+  addSubtask.maxLength = 500;
+  addSubtask.dataset.focusKey = 'detail:add-subtask';
+  subtasks.append(subtasksHead, subtasksList, addSubtask);
   const descriptionLabel = document.createElement('h2');
   descriptionLabel.textContent = 'Description';
   const editorHost = document.createElement('div');
@@ -440,7 +518,14 @@ export function createTasksView({
   mentionsLabel.textContent = 'Mentioned in';
   const mentionsList = document.createElement('ul');
   mentions.append(mentionsLabel, mentionsList);
-  detail.append(head, detailFields, descriptionLabel, editorHost, mentions);
+  detail.append(
+    head,
+    detailFields,
+    subtasks,
+    descriptionLabel,
+    editorHost,
+    mentions,
+  );
 
   const run = (work: Promise<unknown>) => void work.catch(onError);
 
@@ -458,7 +543,7 @@ export function createTasksView({
         )
         ?.focus(),
   });
-  root.replaceChildren(listPane, detail, picker.element);
+  root.replaceChildren(listPane, detail, picker.element, confirm.element);
 
   const descriptions = createTaskDescriptions({
     api,
@@ -489,6 +574,33 @@ export function createTasksView({
     );
   });
 
+  addSubtask.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    const title = addSubtask.value.trim();
+    const parentId = openId;
+    if (!title || !parentId) return;
+    event.preventDefault();
+    addSubtask.value = '';
+    api.call('tasks.create', { title, parentId }).then(
+      (task) => {
+        changes += 1;
+        tasks = [...tasks.filter((t) => t.id !== task.id), task];
+        if (isFiltered(filters)) pinned.add(task.id);
+        announcer.textContent = `Added ${task.key} to ${
+          tasks.find((t) => t.id === parentId)?.key ?? 'the task'
+        }.`;
+        render();
+      },
+      (error: unknown) => {
+        // Give the text back, so nothing typed is lost.
+        if (!addSubtask.value) addSubtask.value = title;
+        announcer.textContent = 'Could not add the subtask.';
+        onError(error);
+        run(refresh());
+      },
+    );
+  });
+
   async function refresh(): Promise<void> {
     const ticket = ++requested;
     let listed: Task[];
@@ -506,6 +618,7 @@ export function createTasksView({
     tasks = listed;
     labels = listedLabels;
     labelsLoaded = true;
+    tasksLoaded = true;
     for (const id of typing.keys()) {
       if (!tasks.some((task) => task.id === id)) typing.delete(id);
     }
@@ -529,8 +642,9 @@ export function createTasksView({
   });
 
   /**
-   * Applies a task's priority, due date and labels from the host, and only
-   * those: its status may have moved since, in a call still on its way.
+   * Applies a task's priority, due date, labels, kind and parent from the
+   * host, and only those: its status may have moved since, in a call still
+   * on its way.
    */
   function mergeFields(changed: Task): void {
     merge(
@@ -541,6 +655,8 @@ export function createTasksView({
           priority: changed.priority,
           dueDate: changed.dueDate,
           labels: changed.labels,
+          kind: changed.kind,
+          parentId: changed.parentId,
         })),
     );
   }
@@ -556,38 +672,88 @@ export function createTasksView({
   /**
    * Moves a task to `index` within `status` (the end if left out). The view
    * shows the move at once; the host's answer, or a fresh list if it fails,
-   * settles it.
+   * settles it. A task with open subtasks that moves to Done first asks what
+   * to do with them; then this returns false and the move waits.
    */
-  function move(id: string, status: TaskStatus, index?: number): void {
+  function move(
+    id: string,
+    status: TaskStatus,
+    index?: number,
+    subtasks?: SubtasksOnDone,
+  ): boolean {
     const task = tasks.find((t) => t.id === id);
-    if (!task) return;
+    if (!task) return true;
     const others = groupByStatus(tasks)[status].filter((t) => t.id !== id);
     const at = Math.min(index ?? others.length, others.length);
     const now = groupByStatus(tasks)[task.status].indexOf(task);
-    if (task.status === status && (index === undefined || now === at)) return;
+    if (task.status === status && (index === undefined || now === at)) {
+      return true;
+    }
+    const open =
+      status === 'done' && task.status !== 'done' ? openInside(tasks, id) : [];
+    if (open.length > 0 && subtasks === undefined) {
+      const active = document.activeElement as HTMLElement | null;
+      const from = root.contains(active) ? active?.dataset.focusKey : undefined;
+      // Whatever shows the task as done already (a ticked box) goes back.
+      render();
+      void confirm.ask(task.key, task.title, open.length).then((choice) => {
+        if (choice) {
+          move(id, status, index, choice);
+          announcer.textContent =
+            choice === 'done'
+              ? `${task.key} and ${open.length} open ${open.length === 1 ? 'subtask' : 'subtasks'} moved to Done.`
+              : `${task.key} moved to Done; its subtasks stay open.`;
+        } else announcer.textContent = `${task.key} was not moved.`;
+        if (from) focusKey(from);
+      });
+      return false;
+    }
     changes += 1;
-    tasks = planMove(tasks, id, status, at);
+    tasks = planMoveWithSubtasks(tasks, id, status, at, subtasks);
     render();
     movesInFlight += 1;
-    api.call('tasks.move', { id, status, index: at }).then(
-      (changed) => {
-        movesInFlight -= 1;
-        // A later move is already on screen; its own answer comes next.
-        if (movesInFlight === 0) merge(changed);
-        else changes += 1;
-      },
-      (error: unknown) => {
-        movesInFlight -= 1;
-        announcer.textContent = `Could not move ${task.key}.`;
-        onError(error);
-        run(refresh());
-      },
-    );
+    api
+      .call('tasks.move', {
+        id,
+        status,
+        index: at,
+        ...(subtasks ? { subtasks } : {}),
+      })
+      .then(
+        (changed) => {
+          movesInFlight -= 1;
+          // A later move is already on screen; its own answer comes next.
+          if (movesInFlight === 0) merge(changed);
+          else changes += 1;
+        },
+        (error: unknown) => {
+          movesInFlight -= 1;
+          announcer.textContent = `Could not move ${task.key}.`;
+          onError(error);
+          run(refresh());
+        },
+      );
+    return true;
   }
 
-  /** The tasks each status shows: filtered, in the chosen order. */
-  function shownColumns(): Record<TaskStatus, Task[]> {
-    const columns = groupByStatus(visible());
+  /** True when the board shows one row of columns per epic. */
+  const grouped = () => layout === 'board' && filters.group === 'epic';
+
+  /** The board row a task's card sits in, when the board is grouped. */
+  const laneFor = (task: Task) => (grouped() ? laneOf(tasks, task) : undefined);
+
+  /**
+   * The tasks each status shows: filtered, in the chosen order. On a
+   * grouped board, only those in `lane`; epics are rows there, not cards.
+   */
+  function shownColumns(lane?: string): Record<TaskStatus, Task[]> {
+    const columns = groupByStatus(
+      lane === undefined
+        ? visible()
+        : visible().filter(
+            (task) => task.kind !== 'epic' && laneOf(tasks, task) === lane,
+          ),
+    );
     for (const status of TASK_STATUSES) {
       columns[status] = sortTasks(columns[status], filters.sort);
     }
@@ -599,7 +765,8 @@ export function createTasksView({
    * down swap it with the card shown next to it, wherever hidden cards sit.
    */
   function nudge(task: Task, key: string): boolean {
-    const shown = shownColumns();
+    const lane = laneFor(task);
+    const shown = shownColumns(lane);
     const all = groupByStatus(tasks);
     const index = shown[task.status].findIndex((t) => t.id === task.id);
     const column = TASK_STATUSES.indexOf(task.status);
@@ -625,8 +792,9 @@ export function createTasksView({
         to = beside ? all[next].indexOf(beside) : all[next].length;
       }
     } else return false;
-    move(task.id, status, to);
-    const column2 = shownColumns()[status];
+    // A question about open subtasks speaks for itself.
+    if (!move(task.id, status, to)) return true;
+    const column2 = shownColumns(lane)[status];
     const at = column2.findIndex((t) => t.id === task.id);
     announcer.textContent = `${task.key} moved to ${STATUS_LABELS[status]}, ${at + 1} of ${column2.length}.`;
     return true;
@@ -634,7 +802,7 @@ export function createTasksView({
 
   /** Puts focus on another card with a plain arrow key. */
   function step(task: Task, key: string): boolean {
-    const columns = shownColumns();
+    const columns = shownColumns(laneFor(task));
     const index = columns[task.status].findIndex((t) => t.id === task.id);
     const column = TASK_STATUSES.indexOf(task.status);
     let target: Task | undefined;
@@ -654,10 +822,15 @@ export function createTasksView({
     return true;
   }
 
-  /** Sends a change of priority, due date or labels; the answer settles it. */
+  /** Sends a change of fields; the answer settles it. */
   function setFields(
     task: Task,
-    fields: { priority?: TaskPriority; dueDate?: string | null },
+    fields: {
+      priority?: TaskPriority;
+      dueDate?: string | null;
+      kind?: TaskKind;
+      parentId?: string | null;
+    },
     onDone?: () => void,
   ): void {
     changes += 1;
@@ -847,7 +1020,7 @@ export function createTasksView({
         descriptions.forget(task.id);
         onTasksChanged?.();
         // Keep keyboard users in place: the next row, else the one before.
-        const column = shownColumns()[task.status];
+        const column = shownColumns(laneFor(task))[task.status];
         const at = column.findIndex((t) => t.id === task.id);
         const neighbour = column[at + 1] ?? column[at - 1];
         tasks = tasks.filter((t) => t.id !== task.id);
@@ -1003,11 +1176,222 @@ export function createTasksView({
     const labelsName = document.createElement('span');
     labelsName.textContent = 'Labels';
     labelsField.append(labelsName, labelButton);
+    const { kind, parent } = treeControls(task);
     detailFields.replaceChildren(
+      named('Type', kind),
+      named('Parent', parent),
       named('Priority', priority),
       named('Due', due),
       labelsField,
     );
+    renderSubtasks(task);
+  }
+
+  /** The open task's type (task or epic) and the epic or task it is in. */
+  function treeControls(task: Task) {
+    const kind = document.createElement('select');
+    kind.className = 'task-kind-select';
+    kind.dataset.focusKey = 'detail:kind';
+    kind.setAttribute('aria-label', `${task.key} type`);
+    for (const [value, text] of [
+      ['task', 'Task'],
+      ['epic', 'Epic'],
+    ] as const) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      // A kind the hierarchy refuses is shown but cannot be picked. An
+      // epic leaves its parent, so only a task can be refused.
+      const problem =
+        value === task.kind
+          ? undefined
+          : placementProblem(tasks, task.id, {
+              kind: value,
+              parentId: value === 'epic' ? null : task.parentId,
+            });
+      if (problem) {
+        option.disabled = true;
+        option.title = problem;
+      }
+      kind.append(option);
+    }
+    kind.value = task.kind;
+    kind.addEventListener('change', () => {
+      const next = kind.value as TaskKind;
+      // An epic sits at the top, so it leaves its parent.
+      setFields(task, {
+        kind: next,
+        ...(next === 'epic' && task.parentId ? { parentId: null } : {}),
+      });
+    });
+
+    const parent = document.createElement('select');
+    parent.className = 'task-parent-select';
+    parent.dataset.focusKey = 'detail:parent';
+    parent.setAttribute('aria-label', `${task.key} parent`);
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent =
+      task.kind === 'epic' ? 'None (epics stay at the top)' : 'None';
+    const options = parentOptions(tasks, task.id, task.kind);
+    const current = tasks.find((t) => t.id === task.parentId);
+    if (current && !options.includes(current)) options.unshift(current);
+    parent.append(
+      none,
+      ...options.map((option) => {
+        const element = document.createElement('option');
+        element.value = option.id;
+        element.textContent = `${option.kind === 'epic' ? 'Epic ' : ''}${option.key} ${option.title || 'Untitled'}`;
+        return element;
+      }),
+    );
+    parent.value = task.parentId ?? '';
+    parent.disabled = task.kind === 'epic';
+    parent.addEventListener('change', () =>
+      setFields(task, { parentId: parent.value || null }),
+    );
+    return { kind, parent };
+  }
+
+  /** True when a new task could go inside `task`. */
+  function canHoldTasks(task: Task): boolean {
+    const probe = '00000000-0000-4000-8000-000000000000';
+    return (
+      placementProblem(
+        [...tasks, { id: probe, key: 'T-0', kind: 'task', parentId: null }],
+        probe,
+        { kind: 'task', parentId: task.id },
+      ) === undefined
+    );
+  }
+
+  /** The tasks inside the open one, their progress and the field to add more. */
+  function renderSubtasks(task: Task): void {
+    const children = childrenOf(tasks, task.id).sort(
+      (a, b) =>
+        TASK_STATUSES.indexOf(a.status) - TASK_STATUSES.indexOf(b.status) ||
+        a.position - b.position,
+    );
+    const { done, total } = progressOf(tasks, task.id);
+    const holds = canHoldTasks(task);
+    subtasks.hidden = total === 0 && !holds;
+    const noun = task.kind === 'epic' ? 'Tasks' : 'Subtasks';
+    subtasksLabel.textContent =
+      total > 0 ? `${noun} (${done} of ${total} done)` : noun;
+    subtasksProgress.hidden = total === 0;
+    subtasksProgress.max = Math.max(total, 1);
+    subtasksProgress.value = done;
+    subtasksProgress.setAttribute(
+      'aria-label',
+      `${done} of ${total} ${noun.toLowerCase()} done`,
+    );
+    addSubtask.hidden = !holds;
+    addSubtask.placeholder =
+      task.kind === 'epic'
+        ? 'Add a task to this epic and press Enter'
+        : 'Add a subtask and press Enter';
+    addSubtask.setAttribute(
+      'aria-label',
+      task.kind === 'epic'
+        ? `New task in ${task.key}`
+        : `New subtask of ${task.key}`,
+    );
+    subtasksList.replaceChildren(
+      ...children.map((child) => {
+        const item = document.createElement('li');
+        item.dataset.status = child.status;
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = child.status === 'done';
+        box.dataset.focusKey = `sub:${child.id}:done`;
+        box.setAttribute(
+          'aria-label',
+          child.status === 'done'
+            ? `Reopen ${child.key}`
+            : `Finish ${child.key}`,
+        );
+        box.addEventListener('change', () =>
+          move(child.id, box.checked ? 'done' : 'todo'),
+        );
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'task-subtask-open';
+        open.dataset.focusKey = `sub:${child.id}:open`;
+        const key = document.createElement('span');
+        key.className = 'task-key';
+        key.textContent = child.key;
+        const title = document.createElement('span');
+        title.textContent = child.title || 'Untitled';
+        open.append(key, title);
+        open.addEventListener('click', () => run(openTask(child.id)));
+        item.append(box, open, ...treeBadges(child, false));
+        if (child.status !== 'done') {
+          const status = document.createElement('span');
+          status.className = 'task-subtask-status';
+          status.textContent = STATUS_LABELS[child.status];
+          item.append(status);
+        }
+        return item;
+      }),
+    );
+  }
+
+  /**
+   * Small marks for a task in a list or on a card: Epic, the parent it sits
+   * in (a button that opens it) and how many of its own tasks are done.
+   */
+  function treeBadges(task: Task, withParent = true): HTMLElement[] {
+    const marks: HTMLElement[] = [];
+    if (task.kind === 'epic') {
+      const badge = document.createElement('span');
+      badge.className = 'task-kind';
+      badge.textContent = 'Epic';
+      marks.push(badge);
+    }
+    const parent = task.parentId
+      ? tasks.find((t) => t.id === task.parentId)
+      : undefined;
+    // A grouped board already shows the epic as the row.
+    if (parent && withParent && !(grouped() && parent.kind === 'epic')) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'task-parent';
+      chip.dataset.kind = parent.kind;
+      chip.dataset.focusKey = `${task.id}:parent`;
+      chip.textContent = `${parent.key} ${parent.title || 'Untitled'}`;
+      chip.title = `In ${parent.kind === 'epic' ? 'epic ' : ''}${parent.key}`;
+      chip.setAttribute(
+        'aria-label',
+        `In ${parent.kind === 'epic' ? 'epic ' : ''}${parent.key} ${parent.title || 'Untitled'}. Open it`,
+      );
+      chip.addEventListener('click', () => run(openTask(parent.id)));
+      marks.push(chip);
+    }
+    const { done, total } = progressOf(tasks, task.id);
+    if (total > 0) marks.push(progressMark(done, total, task.kind));
+    return marks;
+  }
+
+  /** `3/5` with a small bar, read out as "3 of 5 subtasks done". */
+  function progressMark(done: number, total: number, kind: TaskKind) {
+    const mark = document.createElement('span');
+    mark.className = 'task-progress';
+    if (done === total) mark.dataset.complete = 'true';
+    const words = `${done} of ${total} ${kind === 'epic' ? 'tasks' : 'subtasks'} done`;
+    mark.title = words;
+    const bar = document.createElement('progress');
+    bar.className = 'task-progress-bar';
+    bar.max = total;
+    bar.value = done;
+    bar.setAttribute('aria-hidden', 'true');
+    const count = document.createElement('span');
+    count.textContent = `${done}/${total}`;
+    count.setAttribute('aria-hidden', 'true');
+    const spoken = document.createElement('span');
+    spoken.className = 'visually-hidden';
+    spoken.textContent = words;
+    mark.append(bar, count, spoken);
+    return mark;
   }
 
   function render(): void {
@@ -1050,10 +1434,15 @@ export function createTasksView({
         ? TASK_STATUSES.map((s) => section(s, columns[s], all[s].length))
         : []),
     );
+    board.classList.toggle('grouped', grouped());
     board.replaceChildren(
-      ...(layout === 'board'
-        ? TASK_STATUSES.map((s) => boardColumn(s, columns[s], all[s].length))
-        : []),
+      ...(layout !== 'board'
+        ? []
+        : grouped()
+          ? lanes().map(lane)
+          : TASK_STATUSES.map((s) =>
+              boardColumn(s, columns[s], all[s].length),
+            )),
     );
     renderDetailFields();
     picker.render();
@@ -1067,6 +1456,65 @@ export function createTasksView({
         target.setSelectionRange(selection[0] ?? null, selection[1] ?? null);
       }
     }
+  }
+
+  /**
+   * The rows of a grouped board: each epic the filters let through, in
+   * board order, then `none` for tasks in no epic if any show.
+   */
+  function lanes(): string[] {
+    const shown = visible();
+    const ids = shown.filter((t) => t.kind === 'epic').map((t) => t.id);
+    if (shown.some((t) => t.kind !== 'epic' && laneOf(tasks, t) === 'none')) {
+      ids.push('none');
+    }
+    return ids;
+  }
+
+  /** One row of a grouped board: the epic, its progress, and its columns. */
+  function lane(id: string): HTMLElement {
+    const epic = tasks.find((t) => t.id === id);
+    const section = document.createElement('section');
+    section.className = 'task-lane';
+    section.dataset.lane = id;
+    const head = document.createElement('div');
+    head.className = 'task-lane-head';
+    const title = document.createElement('h2');
+    title.id = `lane-${id}`;
+    if (epic) {
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'task-lane-open';
+      open.dataset.focusKey = `${epic.id}:lane`;
+      const key = document.createElement('span');
+      key.className = 'task-key';
+      key.textContent = epic.key;
+      const name = document.createElement('span');
+      name.textContent = epic.title || 'Untitled';
+      open.append(key, name);
+      open.addEventListener('click', () => run(openTask(epic.id)));
+      title.append(open);
+      head.append(title, ...treeBadges(epic));
+      if (epic.status === 'done') section.dataset.done = 'true';
+    } else {
+      title.textContent = 'No epic';
+      head.append(title);
+    }
+    const members = tasks.filter(
+      (t) => t.kind !== 'epic' && laneOf(tasks, t) === id,
+    );
+    const all = groupByStatus(members);
+    const columns = shownColumns(id);
+    const row = document.createElement('div');
+    row.className = 'task-lane-columns';
+    row.append(
+      ...TASK_STATUSES.map((s) =>
+        boardColumn(s, columns[s], all[s].length, id),
+      ),
+    );
+    section.setAttribute('aria-labelledby', title.id);
+    section.append(head, row);
+    return section;
   }
 
   /** A status heading: its count, and how many of them show when filtered. */
@@ -1109,6 +1557,40 @@ export function createTasksView({
       }),
     );
     labelFilter.value = filters.label;
+    if (
+      tasksLoaded &&
+      filters.epic !== 'any' &&
+      filters.epic !== 'none' &&
+      !tasks.some((t) => t.id === filters.epic && t.kind === 'epic')
+    ) {
+      // The epic is gone, or no longer one; so is its filter.
+      filters = { ...filters, epic: 'any' };
+      saveFilters();
+    }
+    const epics: [string, string][] = [
+      ['any', 'Any epic'],
+      ['none', 'No epic'],
+      ...tasks
+        .filter((t) => t.kind === 'epic')
+        .map((t): [string, string] => [
+          t.id,
+          `${t.key} ${t.title || 'Untitled'}`,
+        ]),
+    ];
+    if (!epics.some(([value]) => value === filters.epic)) {
+      epics.push([filters.epic, 'Epic']);
+    }
+    epicFilter.replaceChildren(
+      ...epics.map(([value, text]) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        return option;
+      }),
+    );
+    epicFilter.value = filters.epic;
+    groupSelect.value = filters.group;
+    groupSelect.hidden = layout !== 'board';
     clearFilters.hidden = !isFiltered(filters);
     const shown = visible().length;
     filterSummary.textContent = isFiltered(filters)
@@ -1134,16 +1616,28 @@ export function createTasksView({
     return section;
   }
 
+  /**
+   * One status column of the board, or of one row of a grouped board. Cards
+   * only move within their row there: the row comes from the epic.
+   */
   function boardColumn(
     status: TaskStatus,
     cards: Task[],
     total: number,
+    lane?: string,
   ): HTMLElement {
     const column = document.createElement('section');
     column.className = 'task-column';
     column.dataset.status = status;
-    const title = document.createElement('h2');
-    title.id = `board-${status}`;
+    const title = document.createElement(lane === undefined ? 'h2' : 'h3');
+    title.id =
+      lane === undefined ? `board-${status}` : `board-${lane}-${status}`;
+    /** The dragged card belongs in this column's row. */
+    const accepts = () => {
+      if (lane === undefined) return true;
+      const task = tasks.find((t) => t.id === dragging);
+      return task !== undefined && laneOf(tasks, task) === lane;
+    };
     title.textContent = statusTitle(status, cards.length, total);
     const list = document.createElement('ul');
     list.setAttribute('aria-labelledby', title.id);
@@ -1168,7 +1662,7 @@ export function createTasksView({
       return { index, before: others[index] };
     };
     column.addEventListener('dragover', (event) => {
-      if (!dragging) return;
+      if (!dragging || !accepts()) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
       for (const other of root.querySelectorAll('.drop-marker')) {
@@ -1184,7 +1678,7 @@ export function createTasksView({
       if (to && !column.contains(to)) marker.remove();
     });
     column.addEventListener('drop', (event) => {
-      if (!dragging) return;
+      if (!dragging || !accepts()) return;
       event.preventDefault();
       const id = dragging;
       // The cards on screen may be older than `tasks` (redraws wait for the
@@ -1194,7 +1688,7 @@ export function createTasksView({
       const others = groupByStatus(tasks)[status].filter((t) => t.id !== id);
       const at = others.findIndex((t) => t.id === beforeId);
       // Below the last card shown, not below every hidden one too.
-      const shownHere = shownColumns()[status];
+      const shownHere = shownColumns(lane)[status];
       const last = shownHere.filter((t) => t.id !== id).at(-1);
       const end = last ? others.indexOf(last) + 1 : others.length;
       // A sorted column has no order of its own: the card only changes status.
@@ -1264,7 +1758,13 @@ export function createTasksView({
     const fields = document.createElement('div');
     fields.className = 'task-fields task-card-fields';
     fields.append(priority, due, labelButton);
-    item.append(open, fields);
+    const marks = treeBadges(task);
+    if (marks.length > 0) {
+      const tree = document.createElement('div');
+      tree.className = 'task-card-tree';
+      tree.append(...marks);
+      item.append(open, tree, fields);
+    } else item.append(open, fields);
     return item;
   }
 
@@ -1336,7 +1836,20 @@ export function createTasksView({
     del.addEventListener('click', () => remove(del, task));
 
     const { priority, due, labelButton } = fieldControls(task, task.id);
-    item.append(done, key, title, labelButton, priority, due, status, del);
+    const tree = document.createElement('span');
+    tree.className = 'task-tree';
+    tree.append(...treeBadges(task));
+    item.append(
+      done,
+      key,
+      title,
+      tree,
+      labelButton,
+      priority,
+      due,
+      status,
+      del,
+    );
     return item;
   }
 

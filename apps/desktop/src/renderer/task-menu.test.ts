@@ -20,6 +20,8 @@ function task(
     priority: 'none',
     dueDate: null,
     labels: [],
+    kind: 'task',
+    parentId: null,
     createdAt: updatedAt,
     updatedAt,
   };
