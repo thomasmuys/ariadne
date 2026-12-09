@@ -58,5 +58,6 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 
 ## Factory process
 
-- Worktree-isolated subagents are not permitted in this environment, so factory tasks run one after another in the main checkout. Order dependent tasks so the shared piece lands first. (2026-12-08)
+- One thread building every feature in a row hid progress and let one stuck task block the rest. Each issue now gets its own thread, at most 2 at a time, and the hourly run only dispatches. (2026-12-09)
+- Two feature threads can touch the same files (contracts, the RPC router, the sidebar). Rebase on `main` and run `pnpm check` again right before merging, and dispatch an issue only once its `Follows` prerequisites are closed. (2026-12-09)
 - Before opening a desktop PR, drive the real app once: build it, then run a Playwright `_electron` script under `xvfb-run` that clicks, types, quits and relaunches. It caught two save bugs in #295 that unit tests missed. (2026-12-09)
