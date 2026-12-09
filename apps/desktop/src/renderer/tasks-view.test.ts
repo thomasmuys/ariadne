@@ -1959,6 +1959,10 @@ describe('table', () => {
     const parent = rowOf(t.root, 'Menu theme').querySelector<HTMLSelectElement>(
       '.task-parent-select',
     )!;
+    // Only the current parent is listed until the menu is used.
+    expect(parent.options).toHaveLength(1);
+    parent.focus();
+    expect([...parent.options].map((o) => o.value)).toContain(epic.id);
     parent.value = epic.id;
     parent.dispatchEvent(new Event('change'));
     await t.settle();
@@ -1966,7 +1970,9 @@ describe('table', () => {
       method: 'tasks.setFields',
       params: { id: loose.id, parentId: epic.id },
     });
-    // The epic's progress counts it now.
+    // Redraws wait while the menu has focus; then the epic counts it.
+    parent.blur();
+    await t.settle();
     expect(
       rowOf(t.root, 'Combat').querySelector('.task-progress')!.textContent,
     ).toContain('0/2');

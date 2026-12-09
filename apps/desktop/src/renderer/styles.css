@@ -2600,9 +2600,6 @@ button.task-lane-open:focus-visible {
 }
 
 .task-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   padding: 0;
   background: var(--surface);
   border-bottom-color: var(--text-2);

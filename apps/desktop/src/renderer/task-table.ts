@@ -108,6 +108,8 @@ export function parseTableSettings(stored: string | null): TableSettings {
     typeof sort === 'object' &&
     sort !== null &&
     isColumn(sort.column) &&
+    // A hidden column sorts nothing: no header would show it.
+    !settings.hidden.includes(sort.column) &&
     (sort.direction === 'asc' || sort.direction === 'desc')
   ) {
     settings.sort = { column: sort.column, direction: sort.direction };
@@ -167,8 +169,8 @@ const keyNumber = (task: Task) => Number(task.key.replace(/^\D+/, '')) || 0;
 
 /**
  * The tasks in table order. Without a sort, the board's: status, then
- * position. Empty values (no due date, no labels, no parent, no subtasks)
- * stay last either way; ties keep board order.
+ * position. Empty values (no title, priority, due date, labels, parent or
+ * subtasks) stay last either way; ties keep board order.
  */
 export function sortTable(
   rows: readonly Task[],
@@ -203,9 +205,10 @@ export function sortTable(
   /** A value to compare by; undefined sorts last in both directions. */
   const value: Record<TableColumn, (t: Task) => string | number | undefined> = {
     key: keyNumber,
-    title: (t) => t.title,
+    title: (t) => t.title || undefined,
     status,
-    priority: (t) => TASK_PRIORITIES.indexOf(t.priority),
+    priority: (t) =>
+      t.priority === 'none' ? undefined : TASK_PRIORITIES.indexOf(t.priority),
     due: (t) => t.dueDate ?? undefined,
     labels: (t) => labelText(t) || undefined,
     type: (t) => (t.kind === 'epic' ? 0 : 1),
@@ -214,10 +217,12 @@ export function sortTable(
     created: (t) => t.createdAt,
   };
   const get = value[sort.column];
+  // Once per task: some values (progress) walk the whole tree.
+  const values = new Map(rows.map((task) => [task.id, get(task)]));
   const sign = sort.direction === 'asc' ? 1 : -1;
   return [...rows].sort((a, b) => {
-    const x = get(a);
-    const y = get(b);
+    const x = values.get(a.id);
+    const y = values.get(b.id);
     if (x === undefined || y === undefined) {
       if (x !== y) return x === undefined ? 1 : -1;
       return boardOrder(a, b);

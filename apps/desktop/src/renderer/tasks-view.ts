@@ -1273,7 +1273,7 @@ export function createTasksView({
   }
 
   /** A task's type (task or epic) and the epic or task it is in. */
-  function treeControls(task: Task, prefix: string) {
+  function treeControls(task: Task, prefix: string, lazy = false) {
     const kind = document.createElement('select');
     kind.className = 'task-kind-select';
     kind.dataset.focusKey = `${prefix}:kind`;
@@ -1318,19 +1318,34 @@ export function createTasksView({
     none.value = '';
     none.textContent =
       task.kind === 'epic' ? 'None (epics stay at the top)' : 'None';
-    const options = parentOptions(tasks, task.id, task.kind);
     const current = tasks.find((t) => t.id === task.parentId);
-    if (current && !options.includes(current)) options.unshift(current);
-    parent.append(
-      none,
-      ...options.map((option) => {
-        const element = document.createElement('option');
-        element.value = option.id;
-        element.textContent = `${option.kind === 'epic' ? 'Epic ' : ''}${option.key} ${option.title || 'Untitled'}`;
-        return element;
-      }),
-    );
-    parent.value = task.parentId ?? '';
+    const fill = (all: boolean) => {
+      // Every option costs a check of the whole tree, so many rows list
+      // only the current parent until the menu is used.
+      const options = all ? parentOptions(tasks, task.id, task.kind) : [];
+      if (current && !options.includes(current)) options.unshift(current);
+      parent.replaceChildren(
+        none,
+        ...options.map((option) => {
+          const element = document.createElement('option');
+          element.value = option.id;
+          element.textContent = `${option.kind === 'epic' ? 'Epic ' : ''}${option.key} ${option.title || 'Untitled'}`;
+          return element;
+        }),
+      );
+      parent.value = task.parentId ?? '';
+    };
+    fill(!lazy);
+    if (lazy) {
+      let filled = false;
+      const fillAll = () => {
+        if (filled) return;
+        filled = true;
+        fill(true);
+      };
+      parent.addEventListener('focus', fillAll);
+      parent.addEventListener('pointerdown', fillAll);
+    }
     parent.disabled = task.kind === 'epic';
     parent.addEventListener('change', () =>
       setFields(task, { parentId: parent.value || null }),
@@ -1794,7 +1809,8 @@ export function createTasksView({
     let fields: ReturnType<typeof fieldControls> | undefined;
     const field = () => (fields ??= fieldControls(task, task.id));
     let tree: ReturnType<typeof treeControls> | undefined;
-    const treeField = () => (tree ??= treeControls(task, task.id));
+    const treeField = () =>
+      (tree ??= treeControls(task, `table:${task.id}`, true));
     const content: Record<TableColumn, () => Node | undefined> = {
       key: () => {
         const key = document.createElement('button');

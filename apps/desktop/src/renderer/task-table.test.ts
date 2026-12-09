@@ -65,6 +65,14 @@ describe('parseTableSettings', () => {
     expect(settings.sort).toEqual({ column: 'due', direction: 'desc' });
   });
 
+  it('drops a stored sort by a hidden column', () => {
+    const stored = JSON.stringify({
+      hidden: ['created'],
+      sort: { column: 'created', direction: 'asc' },
+    });
+    expect(parseTableSettings(stored).sort).toBeUndefined();
+  });
+
   it('ignores a broken sort', () => {
     for (const sort of [
       { column: 'nope', direction: 'asc' },
@@ -159,6 +167,13 @@ describe('sortTable', () => {
     expect(by('key', 'asc')).toEqual(['Task 2', 'task 9', 'Task 10']);
     expect(by('title', 'asc')).toEqual(['Task 2', 'task 9', 'Task 10']);
     expect(by('priority', 'desc')).toEqual(['task 9', 'Task 10', 'Task 2']);
+    // No priority and no title count as empty: last both ways.
+    expect(by('priority', 'asc')).toEqual(['Task 10', 'task 9', 'Task 2']);
+    const untitled = task('');
+    const named = [untitled, ...rows];
+    expect(
+      sortTable(named, { column: 'title', direction: 'asc' }, named, []).at(-1),
+    ).toBe(untitled);
   });
 
   it('sorts by label names, parent, progress, type and status', () => {
