@@ -463,6 +463,76 @@ describe('host', () => {
     app.close();
   });
 
+  it('serves the pages that mention a task and tells every client', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const writer = await connect(host.url);
+    const reader = await connect(host.url);
+    const events = new Map<WebSocket, unknown[]>([
+      [writer, []],
+      [reader, []],
+    ]);
+    const waiting = new Map<string, (result: unknown) => void>();
+    for (const [socket, seen] of events) {
+      socket.on('message', (data) => {
+        const message = JSON.parse(data.toString()) as {
+          type: string;
+          id?: string;
+          result?: unknown;
+        };
+        if (message.type === 'event') seen.push(message);
+        else waiting.get(message.id!)?.(message.result);
+      });
+    }
+    let next = 0;
+    const request = (socket: WebSocket, method: string, params: unknown) =>
+      new Promise<unknown>((resolve) => {
+        const id = String(next++);
+        waiting.set(id, resolve);
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    const page = (
+      (await request(writer, 'pages.create', { title: 'Plan' })) as {
+        id: string;
+      }
+    ).id;
+    const task = (
+      (await request(writer, 'tasks.create', { title: 'Ship' })) as {
+        id: string;
+      }
+    ).id;
+
+    const doc = new Y.Doc();
+    const paragraph = new Y.XmlElement('paragraph');
+    const chip = new Y.XmlElement('taskMention');
+    chip.setAttribute('taskId', task);
+    paragraph.insert(0, [chip]);
+    doc.getXmlFragment('content').insert(0, [paragraph]);
+    await request(writer, 'pages.update', {
+      id: page,
+      update: Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64'),
+    });
+    expect(await request(reader, 'tasks.mentions', { id: task })).toEqual([
+      { id: page, title: 'Plan' },
+    ]);
+    const expected = {
+      type: 'event',
+      event: 'taskMentions.changed',
+      data: { ids: [task] },
+    };
+    const mentionEvents = (socket: WebSocket) =>
+      events
+        .get(socket)!
+        .filter(
+          (event) =>
+            (event as { event: string }).event === 'taskMentions.changed',
+        );
+    expect(mentionEvents(writer)).toEqual([expected]);
+    expect(mentionEvents(reader)).toEqual([expected]);
+    expect(HostEvent.parse(expected)).toEqual(expected);
+    writer.close();
+    reader.close();
+  });
+
   it('serves tasks and tells other clients about changes', async () => {
     host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const writer = await connect(host.url);

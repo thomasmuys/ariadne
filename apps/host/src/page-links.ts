@@ -1,23 +1,35 @@
-import { PAGE_CONTENT_FIELD, PageId, type PageRef } from '@ariadne/contracts';
+import {
+  PAGE_CONTENT_FIELD,
+  PageId,
+  TaskId,
+  type PageRef,
+} from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 
 /** Bumped when the way links are read from pages changes, to rebuild them. */
-const LINK_INDEX_VERSION = '1';
+const LINK_INDEX_VERSION = '2';
 const LINK_INDEX_KEY = 'links.version';
 
 /** Name of the Tiptap node for a link to another page. */
 export const PAGE_LINK_NODE = 'pageLink';
+/** Name of the Tiptap node for a task chip. */
+export const TASK_MENTION_NODE = 'taskMention';
 
-/** The pages a document links to, in order of first appearance. */
-export function linkTargets(doc: Y.Doc): string[] {
+/** The ids in a document's chips of one kind, in order of first appearance. */
+function chipTargets(
+  doc: Y.Doc,
+  nodeName: string,
+  attribute: string,
+  valid: (id: unknown) => boolean,
+): string[] {
   const targets = new Set<string>();
   const walk = (node: Y.XmlElement | Y.XmlFragment): void => {
     for (const child of node.toArray()) {
       if (!(child instanceof Y.XmlElement)) continue;
-      if (child.nodeName === PAGE_LINK_NODE) {
-        const id = child.getAttribute('pageId') as unknown;
-        if (PageId.safeParse(id).success) targets.add(id as string);
+      if (child.nodeName === nodeName) {
+        const id = child.getAttribute(attribute) as unknown;
+        if (valid(id)) targets.add(id as string);
       } else {
         walk(child);
       }
@@ -27,9 +39,36 @@ export function linkTargets(doc: Y.Doc): string[] {
   return [...targets];
 }
 
+/** The pages a document links to, in order of first appearance. */
+export function linkTargets(doc: Y.Doc): string[] {
+  return chipTargets(
+    doc,
+    PAGE_LINK_NODE,
+    'pageId',
+    (id) => PageId.safeParse(id).success,
+  );
+}
+
+/** The tasks a document mentions, in order of first appearance. */
+export function mentionedTasks(doc: Y.Doc): string[] {
+  return chipTargets(
+    doc,
+    TASK_MENTION_NODE,
+    'taskId',
+    (id) => TaskId.safeParse(id).success,
+  );
+}
+
+/** What saving a page changed: pages that gained or lost a link from it, and
+ * tasks it started or stopped mentioning. */
+export interface IndexChange {
+  pages: string[];
+  tasks: string[];
+}
+
 /**
- * Keeps the `page_links` table in step with the page-link chips in each page,
- * for backlinks.
+ * Keeps the `page_links` and `task_mentions` tables in step with the chips in
+ * each page, for backlinks and a task's pages.
  */
 export class PageLinkIndex {
   #db: WorkspaceDb;
@@ -40,31 +79,68 @@ export class PageLinkIndex {
   }
 
   /**
-   * Stores the links in a page. Call inside the transaction that saved it.
-   * Returns the pages that gained or lost a link from it.
+   * Stores the links and task chips in a page. Call inside the transaction
+   * that saved it. Returns the pages and tasks whose lists changed.
    */
-  index(id: string, doc: Y.Doc): string[] {
+  index(id: string, doc: Y.Doc): IndexChange {
+    // A page linking to itself is no backlink worth showing.
+    const pages = this.#sync(
+      'page_links',
+      'source_id',
+      'target_id',
+      id,
+      linkTargets(doc).filter((target) => target !== id),
+    );
+    const tasks = this.#sync(
+      'task_mentions',
+      'page_id',
+      'task_id',
+      id,
+      mentionedTasks(doc),
+    );
+    return { pages, tasks };
+  }
+
+  /** Makes `table` hold exactly `targets` for `id`. Returns what changed. */
+  #sync(
+    table: 'page_links' | 'task_mentions',
+    source: string,
+    target: string,
+    id: string,
+    targets: string[],
+  ): string[] {
     const sqlite = this.#db.$client;
     const before = new Set(
       (
         sqlite
-          .prepare('SELECT target_id AS id FROM page_links WHERE source_id = ?')
+          .prepare(`SELECT ${target} AS id FROM ${table} WHERE ${source} = ?`)
           .all(id) as { id: string }[]
       ).map((row) => row.id),
     );
-    // A page linking to itself is no backlink worth showing.
-    const after = new Set(linkTargets(doc).filter((target) => target !== id));
-    const added = [...after].filter((target) => !before.has(target));
-    const removed = [...before].filter((target) => !after.has(target));
+    const after = new Set(targets);
+    const added = [...after].filter((t) => !before.has(t));
+    const removed = [...before].filter((t) => !after.has(t));
     const insert = sqlite.prepare(
-      'INSERT INTO page_links (source_id, target_id) VALUES (?, ?)',
+      `INSERT INTO ${table} (${source}, ${target}) VALUES (?, ?)`,
     );
     const remove = sqlite.prepare(
-      'DELETE FROM page_links WHERE source_id = ? AND target_id = ?',
+      `DELETE FROM ${table} WHERE ${source} = ? AND ${target} = ?`,
     );
-    for (const target of added) insert.run(id, target);
-    for (const target of removed) remove.run(id, target);
+    for (const t of added) insert.run(id, t);
+    for (const t of removed) remove.run(id, t);
     return [...added, ...removed];
+  }
+
+  /** Pages that mention task `id`, by title. */
+  mentions(id: string): PageRef[] {
+    return this.#db.$client
+      .prepare(
+        `SELECT pages.id AS id, pages.title AS title
+         FROM task_mentions JOIN pages ON pages.id = task_mentions.page_id
+         WHERE task_mentions.task_id = ?
+         ORDER BY pages.title COLLATE NOCASE, pages.id`,
+      )
+      .all(id) as PageRef[];
   }
 
   /** Pages that link to `id`, by title. */
@@ -88,6 +164,7 @@ export class PageLinkIndex {
     if (stored?.value === LINK_INDEX_VERSION) return;
     sqlite.transaction(() => {
       sqlite.prepare('DELETE FROM page_links').run();
+      sqlite.prepare('DELETE FROM task_mentions').run();
       // One document in memory at a time.
       const ids = sqlite
         .prepare('SELECT page_id AS id FROM page_docs')

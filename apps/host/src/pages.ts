@@ -5,7 +5,7 @@ import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import { pageDocs, pages } from './db/schema.ts';
 import { RpcError } from './rpc.ts';
-import { linkTargets, PageLinkIndex } from './page-links.ts';
+import { linkTargets, PageLinkIndex, type IndexChange } from './page-links.ts';
 import { PageSearch } from './search.ts';
 
 /** A request the client got wrong, such as a missing page or a cycle. */
@@ -25,7 +25,9 @@ export type PageChange =
   | { kind: 'update'; id: string; update: Uint8Array; origin: unknown }
   | { kind: 'tree'; origin: unknown }
   /** Links to these pages were added or removed. */
-  | { kind: 'backlinks'; ids: string[]; origin: unknown };
+  | { kind: 'backlinks'; ids: string[]; origin: unknown }
+  /** Pages started or stopped mentioning these tasks. */
+  | { kind: 'mentions'; ids: string[]; origin: unknown };
 
 function toPage(row: PageRow): Page {
   return {
@@ -98,6 +100,11 @@ export class PageStore {
     } finally {
       doc.destroy();
     }
+  }
+
+  /** Pages that mention task `id` with a chip, by title. */
+  taskMentions(id: string): PageRef[] {
+    return this.#links.mentions(id);
   }
 
   list(): Page[] {
@@ -269,7 +276,7 @@ export class PageStore {
 
   /** Merges an update from an editor into the stored state. */
   applyUpdate(id: string, update: Uint8Array, origin?: unknown): string {
-    let linked: string[] = [];
+    let linked: IndexChange = { pages: [], tasks: [] };
     const updatedAt = this.#db.transaction((tx) => {
       const stored = tx
         .select({ state: pageDocs.state })
@@ -296,8 +303,11 @@ export class PageStore {
       return updatedAt;
     });
     this.#emit({ kind: 'update', id, update, origin });
-    if (linked.length > 0) {
-      this.#emit({ kind: 'backlinks', ids: linked, origin });
+    if (linked.pages.length > 0) {
+      this.#emit({ kind: 'backlinks', ids: linked.pages, origin });
+    }
+    if (linked.tasks.length > 0) {
+      this.#emit({ kind: 'mentions', ids: linked.tasks, origin });
     }
     return updatedAt;
   }

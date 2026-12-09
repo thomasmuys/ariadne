@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
-import { linkTargets } from './page-links.ts';
+import { linkTargets, mentionedTasks } from './page-links.ts';
 import { PageStore, type PageChange } from './pages.ts';
+import { TaskStore } from './tasks.ts';
 
 let database: OpenedDatabase;
 let store: PageStore;
@@ -31,18 +32,39 @@ function paragraphLinking(...ids: string[]): Y.XmlElement {
   return paragraph;
 }
 
-/** Replaces a page's content with one paragraph linking to `ids`. */
-function setLinks(id: string, ...ids: string[]): void {
+/** A paragraph with a task chip for each id. */
+function paragraphMentioning(...ids: string[]): Y.XmlElement {
+  const paragraph = new Y.XmlElement('paragraph');
+  paragraph.insert(0, [
+    new Y.XmlText('Do '),
+    ...ids.map((id) => {
+      const chip = new Y.XmlElement('taskMention');
+      chip.setAttribute('taskId', id);
+      chip.setAttribute('key', 'T-1');
+      chip.setAttribute('title', 'stale');
+      return chip;
+    }),
+  ]);
+  return paragraph;
+}
+
+/** Replaces a page's content with `blocks`. */
+function setContent(id: string, ...blocks: Y.XmlElement[]): void {
   const doc = new Y.Doc();
   Y.applyUpdate(doc, store.load(id));
   const before = Y.encodeStateVector(doc);
   const content = doc.getXmlFragment('content');
   doc.transact(() => {
     content.delete(0, content.length);
-    content.insert(0, [paragraphLinking(...ids)]);
+    content.insert(0, blocks);
   });
   store.applyUpdate(id, Y.encodeStateAsUpdate(doc, before));
   doc.destroy();
+}
+
+/** Replaces a page's content with one paragraph linking to `ids`. */
+function setLinks(id: string, ...ids: string[]): void {
+  setContent(id, paragraphLinking(...ids));
 }
 
 describe('linkTargets', () => {
@@ -116,6 +138,57 @@ describe('page links', () => {
   });
 });
 
+describe('task mentions', () => {
+  it('finds task chips anywhere, once each, and skips bad ids', () => {
+    const a = '0b7c3a2e-8f6d-4c1a-9e5b-2d4f6a8c0e1f';
+    const doc = new Y.Doc();
+    const quote = new Y.XmlElement('blockquote');
+    quote.insert(0, [paragraphMentioning(a)]);
+    doc
+      .getXmlFragment('content')
+      .insert(0, [paragraphMentioning('T-1', a), quote, paragraphLinking(a)]);
+    expect(mentionedTasks(doc)).toEqual([a]);
+    expect(linkTargets(doc)).toEqual([a]);
+  });
+
+  it('lists the pages that mention a task and tells listeners', () => {
+    const tasks = new TaskStore(database.db);
+    const ship = tasks.create('Ship it');
+    const test = tasks.create('Test it');
+    const plan = store.create(null, 'Plan');
+    const notes = store.create(null, 'Notes');
+    const changes: PageChange[] = [];
+    store.onChange((change) => changes.push(change));
+
+    setContent(plan.id, paragraphMentioning(ship.id, test.id));
+    setContent(
+      notes.id,
+      paragraphMentioning(ship.id),
+      paragraphLinking(plan.id),
+    );
+    expect(store.taskMentions(ship.id)).toEqual([
+      { id: notes.id, title: 'Notes' },
+      { id: plan.id, title: 'Plan' },
+    ]);
+    setContent(plan.id, paragraphMentioning(test.id));
+    // Saving the same chips again changes nothing.
+    setContent(plan.id, paragraphMentioning(test.id));
+    expect(changes.filter((change) => change.kind === 'mentions')).toEqual([
+      { kind: 'mentions', ids: [ship.id, test.id], origin: undefined },
+      { kind: 'mentions', ids: [ship.id], origin: undefined },
+      { kind: 'mentions', ids: [ship.id], origin: undefined },
+    ]);
+    expect(store.taskMentions(ship.id)).toEqual([
+      { id: notes.id, title: 'Notes' },
+    ]);
+    store.delete(notes.id);
+    expect(store.taskMentions(ship.id)).toEqual([]);
+    expect(store.taskMentions(test.id)).toEqual([
+      { id: plan.id, title: 'Plan' },
+    ]);
+  });
+});
+
 describe('link index', () => {
   let dir: string;
   beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'ariadne-links-'))));
@@ -139,6 +212,27 @@ describe('link index', () => {
     opened = openDatabase(path);
     pages = new PageStore(opened.db);
     expect(pages.links(b.id).backlinks).toEqual([{ id: a.id, title: 'A' }]);
+    opened.close();
+  });
+
+  it('reads task chips from pages saved before they were indexed', () => {
+    const path = join(dir, 'workspace.db');
+    let opened = openDatabase(path);
+    let pages = new PageStore(opened.db);
+    const a = pages.create(null, 'A');
+    const task = '1c8d4b3f-9a7e-4d2b-8f6c-3e5a7b9d1f20';
+    const doc = new Y.Doc();
+    doc.getXmlFragment('content').insert(0, [paragraphMentioning(task)]);
+    pages.applyUpdate(a.id, Y.encodeStateAsUpdate(doc));
+    // As if the workspace came from the first version of the link index.
+    opened.db.$client.exec(
+      "DELETE FROM task_mentions; UPDATE workspace_meta SET value = '1' WHERE key = 'links.version'",
+    );
+    opened.close();
+
+    opened = openDatabase(path);
+    pages = new PageStore(opened.db);
+    expect(pages.taskMentions(task)).toEqual([{ id: a.id, title: 'A' }]);
     opened.close();
   });
 });

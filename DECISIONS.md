@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Task mentions are chips stored by task id
+
+A task mentioned in a page is an inline `taskMention` node with the task's id and the key and title it had when mentioned. Chips show the task's current key, title and status; the stored ones only stand in for a deleted task. The host reads the chips on every save into a `task_mentions` table, so a task lists the pages that mention it. Agents see and write them in Markdown as `[T-12 Title](ariadne:task/<id>)`, which is now part of the MCP contract too.
+
 ## 2026-12-09: Page links are chips stored by page id
 
 A link to another page is an inline `pageLink` node with the page's id and the title it had when linked. Chips always show the page's current title, so a rename needs no rewrite of the pages that link to it; the stored title only stands in for a deleted page. The host reads the chips on every save into a `page_links` table for backlinks. Agents see and write links in Markdown as `[Title](ariadne:page/<id>)`, so that format is now part of the MCP contract.

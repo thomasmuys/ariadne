@@ -1,6 +1,14 @@
 import { PageId } from '@ariadne/contracts';
 import { Extension, Node, type Editor, type Range } from '@tiptap/core';
-import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
+import { NodeSelection } from '@tiptap/pm/state';
+import {
+  dismissSuggest,
+  suggestKey,
+  suggestOpen,
+  suggestPlugin,
+  type SuggestMenu,
+  type SuggestQuery,
+} from './suggest.ts';
 
 /** Name of the node for a link to another page. */
 export const PAGE_LINK_NODE = 'pageLink';
@@ -167,29 +175,10 @@ export function insertPageLink(
 // ── Typing [[ ───────────────────────────────────────────────────────────────
 
 /** What the user is typing after `[[`, and where. */
-export interface LinkQuery {
-  /** The text after `[[`. */
-  query: string;
-  /** From the first `[` to the cursor: what a chosen link replaces. */
-  range: Range;
-  /** Where the `[[` is on screen, to place a menu under it. */
-  rect: { left: number; top: number; bottom: number };
-}
+export type LinkQuery = SuggestQuery;
+export type PageLinkMenu = SuggestMenu;
 
-export interface PageLinkMenu {
-  /** Called as the query changes; undefined when it ends. */
-  onQuery: (query: LinkQuery | undefined) => void;
-  /** Keys while the menu is open. Return true to stop the editor's own. */
-  onKey: (event: KeyboardEvent) => boolean;
-}
-
-interface MenuState {
-  active?: { query: string; range: Range };
-  /** Where Escape closed the menu; it stays closed for that `[[`. */
-  dismissed?: number;
-}
-
-const menuKey = new PluginKey<MenuState>('pageLinkMenu');
+const menuKey = suggestKey('pageLinkMenu');
 
 /** Longest query; past this, `[[` is just text. */
 const MAX_QUERY = 100;
@@ -224,93 +213,16 @@ export const PageLinkSuggest = Extension.create<{
 
   addProseMirrorPlugins() {
     const menu = this.options.menu;
-    if (!menu) return [];
-    return [
-      new Plugin<MenuState>({
-        key: menuKey,
-        state: {
-          init: () => ({}),
-          apply(tr, previous, _old, state) {
-            const dismissed = tr.getMeta(menuKey) as number | undefined;
-            const { selection } = state;
-            const $from = selection.$from;
-            if (
-              !selection.empty ||
-              !$from.parent.isTextblock ||
-              $from.parent.type.spec.code
-            ) {
-              return {};
-            }
-            const before = $from.parent.textBetween(
-              0,
-              $from.parentOffset,
-              undefined,
-              '￼',
-            );
-            const found = findLinkQuery(before, $from.pos);
-            if (!found) return {};
-            const closedAt =
-              dismissed ??
-              (previous.dismissed !== undefined
-                ? tr.mapping.map(previous.dismissed)
-                : undefined);
-            if (closedAt === found.range.from) return { dismissed: closedAt };
-            return { active: found };
-          },
-        },
-        view: (view) => {
-          let shown: string | undefined;
-          const update = () => {
-            const active = menuKey.getState(view.state)?.active;
-            const key = active
-              ? `${active.range.from}:${active.range.to}:${active.query}`
-              : undefined;
-            if (key === shown) return;
-            shown = key;
-            if (!active) return menu.onQuery(undefined);
-            const coords = view.coordsAtPos(active.range.from);
-            menu.onQuery({
-              ...active,
-              rect: {
-                left: coords.left,
-                top: coords.top,
-                bottom: coords.bottom,
-              },
-            });
-          };
-          return {
-            update,
-            destroy: () => {
-              if (shown !== undefined) menu.onQuery(undefined);
-            },
-          };
-        },
-        props: {
-          handleKeyDown(view, event) {
-            const active = menuKey.getState(view.state)?.active;
-            if (!active) return false;
-            if (event.key === 'Escape') {
-              view.dispatch(view.state.tr.setMeta(menuKey, active.range.from));
-              return true;
-            }
-            return menu.onKey(event);
-          },
-        },
-      }),
-    ];
+    return menu ? [suggestPlugin(menuKey, findLinkQuery, menu)] : [];
   },
 });
 
 /** Closes the `[[` menu, as Escape does, until a new `[[` is typed. */
 export function dismissLinkMenu(editor: Editor): void {
-  if (editor.isDestroyed) return;
-  const active = menuKey.getState(editor.state)?.active;
-  if (active) {
-    editor.view.dispatch(editor.state.tr.setMeta(menuKey, active.range.from));
-  }
+  dismissSuggest(editor, menuKey);
 }
 
 /** True while the `[[` menu is open in this editor. */
 export function linkMenuOpen(editor: Editor): boolean {
-  return !!menuKey.getState(editor.state)?.active;
+  return suggestOpen(editor, menuKey);
 }

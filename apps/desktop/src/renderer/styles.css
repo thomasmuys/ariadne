@@ -357,7 +357,52 @@ main {
   outline: 2px solid var(--accent);
 }
 
-#link-menu {
+/* A task mentioned in a page: its status, key and current title. */
+.page-editor .task-mention {
+  padding: 1px 6px;
+  border-radius: var(--radius);
+  background: var(--selected);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.page-editor .task-mention-status {
+  margin-right: 4px;
+  color: var(--accent);
+}
+
+.page-editor .task-mention-key {
+  margin-right: 4px;
+  color: var(--text-2);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-editor .task-mention[data-status='done'] .task-mention-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.page-editor .task-mention.missing {
+  color: var(--text-2);
+  text-decoration: line-through;
+  cursor: default;
+}
+
+.page-editor .task-mention.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+#make-task {
+  position: fixed;
+  z-index: 20;
+  padding: 4px 10px;
+  font-size: 13px;
+  box-shadow: 0 6px 16px rgb(38 52 43 / 18%);
+}
+
+.suggest-menu {
   position: fixed;
   z-index: 20;
   margin: 0;
@@ -371,7 +416,7 @@ main {
   box-shadow: 0 12px 32px rgb(38 52 43 / 18%);
 }
 
-#link-menu li {
+.suggest-menu li {
   padding: 6px 10px;
   border-radius: var(--radius);
   cursor: pointer;
@@ -380,39 +425,43 @@ main {
   text-overflow: ellipsis;
 }
 
-#link-menu li[aria-selected='true'] {
+.suggest-menu li[aria-selected='true'] {
   background: var(--selected);
 }
 
-#link-menu li.create,
-#link-menu li.none {
+.suggest-menu li.create,
+.suggest-menu li.none {
   color: var(--text-2);
 }
 
-#link-menu li.none {
+.suggest-menu li.none {
   cursor: default;
 }
 
-#backlinks {
+#backlinks,
+.task-mentions {
   margin-top: 48px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
 }
 
-#backlinks h2 {
+#backlinks h2,
+.task-detail .task-mentions h2 {
   margin: 0 0 8px;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
 }
 
-#backlinks ul {
+#backlinks ul,
+.task-mentions ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-#backlinks button {
+#backlinks button,
+.task-mentions button {
   padding: 4px 0;
   border: none;
   background: none;
@@ -421,7 +470,8 @@ main {
   cursor: pointer;
 }
 
-#backlinks button:hover {
+#backlinks button:hover,
+.task-mentions button:hover {
   text-decoration: underline;
 }
 

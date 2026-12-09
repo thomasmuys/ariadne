@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { HostEvent, Task, TaskStatus } from '@ariadne/contracts';
+import type { HostEvent, PageRef, Task, TaskStatus } from '@ariadne/contracts';
 import { toBase64 } from '@ariadne/editor';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
@@ -38,6 +38,9 @@ function setup(
   const listeners = new Set<(event: HostEvent) => void>();
   const mounted: string[] = [];
   const errors: unknown[] = [];
+  const mentioned = new Map<string, PageRef[]>();
+  const openPage = vi.fn();
+  const onTasks = vi.fn();
   const api = {
     call: async (method: string, params?: unknown) => {
       calls.push({ method, params });
@@ -73,6 +76,8 @@ function setup(
           return { state: toBase64(Y.encodeStateAsUpdate(new Y.Doc())) };
         case 'tasks.update':
           return { updatedAt: '2026-12-09T00:00:00.000Z' };
+        case 'tasks.mentions':
+          return mentioned.get(p.id) ?? [];
       }
       throw new Error(`unexpected ${method}`);
     },
@@ -86,6 +91,8 @@ function setup(
     root,
     api: api as never,
     onError: (error) => errors.push(error),
+    openPage,
+    onTasks,
     storage: {
       getItem: (key) => stored.get(key) ?? null,
       setItem: (key, value) => void stored.set(key, value),
@@ -144,6 +151,9 @@ function setup(
       for (const l of listeners) l(event);
     },
     setTasks: (list: Task[]) => (tasks = list),
+    mentioned,
+    openPage,
+    onTasks,
   };
 }
 
@@ -579,6 +589,8 @@ describe('tasks view', () => {
     const box = t
       .rowOf('Sketch')
       .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    // Clicked, so it has focus: the redraw must not treat it as a text field.
+    box.focus();
     box.checked = true;
     box.dispatchEvent(new Event('change'));
     await t.settle();
@@ -828,5 +840,54 @@ describe('tasks view', () => {
       method: 'tasks.rename',
       params: { id: sketch.id, title: 'Sketch it' },
     });
+  });
+});
+
+describe('pages that mention a task', () => {
+  const page = (n: number, title: string): PageRef => ({
+    id: `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`,
+    title,
+  });
+
+  it('lists them under the open task, opens one and follows changes', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    const t = setup([sketch, task('Paint', 'todo', 1)]);
+    t.mentioned.set(sketch.id, [page(1, 'Plan')]);
+    await t.view.show(sketch.id);
+    await t.settle();
+    const section = t.root.querySelector<HTMLElement>('.task-mentions')!;
+    const titles = () =>
+      [...section.querySelectorAll('button')].map((b) => b.textContent);
+    expect(section.hidden).toBe(false);
+    expect(titles()).toEqual(['Plan']);
+    section.querySelector('button')!.click();
+    expect(t.openPage).toHaveBeenCalledWith(page(1, 'Plan').id);
+
+    // Another page mentions it now.
+    t.mentioned.set(sketch.id, [page(1, 'Plan'), page(2, '')]);
+    t.emit({
+      type: 'event',
+      event: 'taskMentions.changed',
+      data: { ids: [sketch.id] },
+    });
+    await t.settle();
+    expect(titles()).toEqual(['Plan', 'Untitled']);
+
+    // Back to the list: nothing shows for a task without pages.
+    t.root.querySelector<HTMLButtonElement>('.task-back')!.click();
+    expect(section.hidden).toBe(true);
+  });
+
+  it('passes every change of the tasks on', async () => {
+    const t = setup([task('Sketch', 'todo', 0)]);
+    await t.view.show();
+    const box = t
+      .rowOf('Sketch')
+      .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    // At once, before the host answers.
+    const last = t.onTasks.mock.calls.at(-1)![0] as Task[];
+    expect(last.map((x) => x.status)).toEqual(['done']);
   });
 });
