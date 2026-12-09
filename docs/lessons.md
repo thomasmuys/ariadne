@@ -9,9 +9,6 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - `better-sqlite3` ships prebuilt binaries for Linux, macOS and Windows, so no native build step is needed for Node. Electron will need its own rebuild.
 
 ## Host, processes and data
-- Node ESM ignores `NODE_PATH`. A `.mjs` script that needs the global Playwright loads it with `createRequire('/opt/node22/lib/node_modules/')('playwright')`, and `_electron.launch` needs `executablePath` set to the workspace's `electron` package (`require('electron')` from `apps/desktop`). (Quality review, 2026-12-09)
-
-## Host and sockets
 
 - Every `ws` socket needs an `'error'` listener. Without one, a single oversized or malformed frame from any client crashes the whole host. (PR #300 review)
 - Bind the host's port before opening the database, so the port works as a single-instance lock and a second host never migrates a live database. (PR #300 review)
@@ -131,6 +128,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Changes the task view makes (status, due dates) raise no event in the same window, so the window's own task list (chips, the daily note's lists) goes stale. Reload it when leaving the task view. A host call that creates a page can also create its parent: refresh the tree rather than pushing the one page, or the new page is an orphan the tree leaves out. (PR for #340, app run)
 - Every new host method a window calls needs a line in `PageWatch.fromWindow`, or the app's other windows never hear of the change (the host skips the connection it came from). A method that changes several kinds of data, like deleting a project, must announce each. (PR for #378 review)
 - Never touch the file system synchronously in the host for paths the user chose: a linked network share that is gone can block `statSync` for a long time and freeze every client. Check in the background with a timeout and cache the answer. (PR for #378 review)
+- Node ESM ignores `NODE_PATH`. A `.mjs` script that needs the global Playwright loads it with `createRequire('/opt/node22/lib/node_modules/')('playwright')`, and `_electron.launch` needs `executablePath` set to the workspace's `electron` package (`require('electron')` from `apps/desktop`). (Quality review, 2026-12-09)
 
 ## Factory process
 
