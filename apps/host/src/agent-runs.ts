@@ -25,6 +25,7 @@ import {
   normalizeFolder,
   type ProjectStore,
 } from './projects.ts';
+import { findClaude, NO_CLAUDE_TEXT } from './claude-program.ts';
 import { RpcError } from './rpc.ts';
 import type { Runs } from './runs.ts';
 import type { TaskStore } from './tasks.ts';
@@ -270,7 +271,7 @@ export class AgentRuns {
   readonly #tasks: TaskStore;
   readonly #tracker: Runs | undefined;
   readonly #query: RunQuery;
-  readonly #claudePath: string | undefined;
+  readonly #claudePath: () => Promise<string | undefined>;
   readonly #env: Record<string, string | undefined>;
   readonly #now: () => Date;
   readonly #live = new Map<string, Live>();
@@ -284,6 +285,7 @@ export class AgentRuns {
     tracker,
     query = defaultQuery,
     claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
+    findClaudePath = findClaude,
     env = claudeEnv(process.env),
     now = () => new Date(),
   }: {
@@ -293,8 +295,10 @@ export class AgentRuns {
     /** Counts runs as agent work, so an update waits for them. */
     tracker?: Runs | undefined;
     query?: RunQuery;
-    /** Claude Code to start, instead of the one the Agent SDK ships. */
+    /** Claude Code to start, instead of looking for one. */
     claudePath?: string | undefined;
+    /** Looks for an installed Claude Code before each start. */
+    findClaudePath?: () => Promise<string | undefined>;
     env?: Record<string, string | undefined>;
     now?: () => Date;
   }) {
@@ -303,7 +307,10 @@ export class AgentRuns {
     this.#tasks = tasks;
     this.#tracker = tracker;
     this.#query = query;
-    this.#claudePath = claudePath;
+    // Looked for at each start, so installing Claude Code needs no restart.
+    this.#claudePath = claudePath
+      ? () => Promise.resolve(claudePath)
+      : findClaudePath;
     this.#env = env;
     this.#now = now;
     this.#recover();
@@ -574,9 +581,6 @@ export class AgentRuns {
       env: this.#env,
       ...(row.model ? { model: row.model } : {}),
       ...(sessionId ? { resume: sessionId } : {}),
-      ...(this.#claudePath
-        ? { pathToClaudeCodeExecutable: this.#claudePath }
-        : {}),
     };
     const endWork = this.#tracker?.begin();
     live.done = this.#follow(row.id, live, options).finally(() => endWork?.());
@@ -585,11 +589,15 @@ export class AgentRuns {
   async #follow(id: string, live: Live, options: Options): Promise<void> {
     let thrown: unknown;
     try {
-      for await (const message of this.#query({
-        prompt: live.input,
-        options,
-      })) {
-        this.#handle(id, live, message);
+      const path = await this.#claudePath();
+      if (!path) live.error = NO_CLAUDE_TEXT;
+      else if (live.ending === undefined && !live.abort.signal.aborted) {
+        for await (const message of this.#query({
+          prompt: live.input,
+          options: { ...options, pathToClaudeCodeExecutable: path },
+        })) {
+          this.#handle(id, live, message);
+        }
       }
     } catch (error) {
       thrown = error;
