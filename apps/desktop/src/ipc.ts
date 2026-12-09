@@ -78,6 +78,11 @@ export const RENDERER_METHODS = [
   'ai.setKey',
   'ai.chat',
   'ai.cancel',
+  'comments.list',
+  'comments.create',
+  'comments.reply',
+  'comments.resolve',
+  'comments.delete',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

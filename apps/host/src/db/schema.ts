@@ -330,3 +330,32 @@ export const dailyNotes = sqliteTable('daily_notes', {
     .unique()
     .references(() => pages.id, { onDelete: 'cascade' }),
 });
+
+/**
+ * Comments on passages of pages. A thread is its first comment (`threadId`
+ * equals `id`) and its replies. The passage carries a `comment` mark with the
+ * thread id in the page's Yjs document, so it follows edits; `quote` keeps
+ * the text it had when the thread started, for when it is deleted.
+ */
+export const comments = sqliteTable(
+  'comments',
+  {
+    id: text('id').primaryKey(),
+    pageId: text('page_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    threadId: text('thread_id').notNull(),
+    /** Who wrote it: `user`, `ai` (the AI panel) or `agent` (over MCP). */
+    author: text('author', { enum: ['user', 'ai', 'agent'] }).notNull(),
+    body: text('body').notNull(),
+    /** On a thread's first comment only. */
+    quote: text('quote'),
+    /** On a thread's first comment only: when it was resolved, if it is. */
+    resolvedAt: text('resolved_at'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('comments_page').on(table.pageId),
+    index('comments_thread').on(table.threadId),
+  ],
+);
