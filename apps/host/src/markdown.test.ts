@@ -1,4 +1,5 @@
 import { getSchema } from '@tiptap/core';
+import { TaskItem, TaskList } from '@tiptap/extension-list';
 import StarterKit from '@tiptap/starter-kit';
 import {
   prosemirrorJSONToYXmlFragment,
@@ -8,7 +9,12 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
 
-const schema = getSchema([StarterKit]);
+// As the page editor has it.
+const schema = getSchema([
+  StarterKit,
+  TaskList,
+  TaskItem.configure({ nested: true }),
+]);
 
 /** Writes Markdown into a page the way an agent would. */
 function pageFrom(markdown: string): Y.Doc {
@@ -87,6 +93,37 @@ describe('fromMarkdown', () => {
       type: 'orderedList',
       attrs: { start: 3 },
     });
+  });
+
+  it('reads to-do lists, ticked or not', () => {
+    const json = editorJson(pageFrom('- [ ] call\n- [x] **book**\n- plain'));
+    expect(json.content).toEqual([
+      {
+        type: 'taskList',
+        content: [
+          {
+            type: 'taskItem',
+            attrs: { checked: false },
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: 'call' }] },
+            ],
+          },
+          {
+            type: 'taskItem',
+            attrs: { checked: true },
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  { type: 'text', text: 'book', marks: [{ type: 'bold' }] },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      expect.objectContaining({ type: 'bulletList' }),
+    ]);
   });
 
   it('drops unsafe links but keeps their text', () => {
@@ -244,6 +281,11 @@ describe('toMarkdown', () => {
 
   it('round-trips what it writes', () => {
     const markdown = '## Notes\n\n- **one**\n- two\n\nEnd.';
+    expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
+  });
+
+  it('round-trips to-do lists', () => {
+    const markdown = '- [ ] call\n- [x] book\n- [ ] \n\nEnd.';
     expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
   });
 
