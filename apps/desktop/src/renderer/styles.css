@@ -912,7 +912,14 @@ button.task-open:focus-visible {
   color: var(--text);
 }
 
+.task-board-hint {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
 .task-sections[hidden],
+.task-board-hint[hidden],
 .task-board[hidden] {
   display: none;
 }

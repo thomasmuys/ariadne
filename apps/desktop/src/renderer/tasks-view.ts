@@ -124,8 +124,12 @@ export function createTasksView({
   /** Counts changes this view made, to spot lists fetched before one landed. */
   let changes = 0;
 
-  let layout: TasksLayout =
-    storage.getItem(LAYOUT_KEY) === 'board' ? 'board' : 'list';
+  let layout: TasksLayout = 'list';
+  try {
+    if (storage.getItem(LAYOUT_KEY) === 'board') layout = 'board';
+  } catch {
+    // Storage unavailable: start on the list.
+  }
   /** The card being dragged, if any. */
   let dragging: string | undefined;
   /** A redraw asked for mid-drag; it waits so the dragged card stays put. */
@@ -160,13 +164,27 @@ export function createTasksView({
   sections.className = 'task-sections';
   const board = document.createElement('div');
   board.className = 'task-board';
+  const hint = document.createElement('p');
+  hint.id = 'task-board-hint';
+  hint.className = 'task-board-hint';
+  hint.textContent =
+    'Drag cards to move them, or press Alt and an arrow key on a selected card.';
   // Says where a card went after a keyboard move.
   const announcer = document.createElement('div');
   announcer.className = 'visually-hidden';
   announcer.setAttribute('role', 'status');
   const listPane = document.createElement('div');
   listPane.className = 'task-list';
-  listPane.append(top, add, sections, board, announcer);
+  listPane.append(top, add, sections, hint, board, announcer);
+
+  // A drag the card never hears the end of (its element went away, or the
+  // system cancelled it) must not leave the view frozen.
+  const stray = () => {
+    if (dragging) endDrag();
+  };
+  document.addEventListener('dragend', stray, true);
+  document.addEventListener('drop', () => setTimeout(stray, 0), true);
+  document.addEventListener('pointerdown', stray, true);
 
   // One open task: its title, status and description.
   const detail = document.createElement('article');
@@ -284,6 +302,7 @@ export function createTasksView({
       },
       (error: unknown) => {
         movesInFlight -= 1;
+        announcer.textContent = `Could not move ${task.key}.`;
         onError(error);
         run(refresh());
       },
@@ -330,7 +349,9 @@ export function createTasksView({
         target = cards[Math.min(index, cards.length - 1)];
       }
     } else return false;
-    if (target) focusKey(`${target.id}:open`);
+    // Nothing there: let the key scroll the page as usual.
+    if (!target) return false;
+    focusKey(`${target.id}:open`);
     return true;
   }
 
@@ -505,6 +526,7 @@ export function createTasksView({
       );
     }
     sections.hidden = layout !== 'list';
+    hint.hidden = layout !== 'board';
     board.hidden = layout !== 'board';
     const columns = groupByStatus(tasks);
     sections.replaceChildren(
@@ -576,20 +598,29 @@ export function createTasksView({
       if (!dragging) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      for (const other of root.querySelectorAll('.drop-marker')) {
+        if (other !== marker) other.remove();
+      }
       const { before } = indexAt(event.clientY);
       if (before) list.insertBefore(marker, before);
       else list.append(marker);
     });
     column.addEventListener('dragleave', (event) => {
-      if (!column.contains(event.relatedTarget as Node | null)) marker.remove();
+      // Crossing into a card inside the column keeps the marker.
+      const to = event.relatedTarget as Node | null;
+      if (to && !column.contains(to)) marker.remove();
     });
     column.addEventListener('drop', (event) => {
       if (!dragging) return;
       event.preventDefault();
       const id = dragging;
-      const { index } = indexAt(event.clientY);
+      // The cards on screen may be older than `tasks` (redraws wait for the
+      // drop), so land before the card the marker showed, wherever it is now.
+      const beforeId = indexAt(event.clientY).before?.dataset.id;
       endDrag();
-      move(id, status, index);
+      const others = groupByStatus(tasks)[status].filter((t) => t.id !== id);
+      const at = others.findIndex((t) => t.id === beforeId);
+      move(id, status, at < 0 ? others.length : at);
     });
     return column;
   }
@@ -617,15 +648,18 @@ export function createTasksView({
         event.dataTransfer.setData('text/plain', `${task.key} ${task.title}`);
       }
     });
-    item.addEventListener('dragend', endDrag);
+    item.addEventListener('dragend', () => {
+      if (dragging) endDrag();
+    });
 
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'task-card-open';
     open.dataset.focusKey = `${task.id}:open`;
+    open.setAttribute('aria-describedby', hint.id);
     open.setAttribute(
-      'aria-label',
-      `${task.key} ${task.title || 'Untitled'}. Alt and arrow keys move it.`,
+      'aria-keyshortcuts',
+      'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight',
     );
     const key = document.createElement('span');
     key.className = 'task-key';
@@ -723,6 +757,7 @@ export function createTasksView({
 
   return {
     async show(taskId) {
+      stray();
       root.hidden = false;
       await refresh();
       if (taskId && tasks.some((task) => task.id === taskId)) {

@@ -413,6 +413,110 @@ describe('board', () => {
     expect(t.cards('todo')).toEqual(['B', 'C', 'A']);
   });
 
+  it('puts a failed move back and says so', async () => {
+    const t = setup(
+      [task('A', 'todo', 0), task('B', 'todo', 1)],
+      new Map([[LAYOUT_KEY, 'board']]),
+    );
+    await t.view.show();
+    const realCall = t.api.call;
+    t.api.call = async (method: string, params?: unknown) => {
+      if (method === 'tasks.move') throw new Error('host said no');
+      return realCall(method, params);
+    };
+    const open = t.cardOf('A').querySelector<HTMLButtonElement>('button')!;
+    open.focus();
+    open.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true }),
+    );
+    expect(t.cards('doing')).toEqual(['A']);
+    await t.settle();
+    await t.settle();
+    expect(t.cards('todo')).toEqual(['A', 'B']);
+    expect(t.errors).toHaveLength(1);
+    expect(t.root.querySelector('[role="status"]')!.textContent).toMatch(
+      /^Could not move T-\d+\.$/,
+    );
+  });
+
+  it('recovers from a drag that ends outside the board', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const t = setup([task('A', 'todo', 0)], new Map([[LAYOUT_KEY, 'board']]));
+    await t.view.show();
+    const card = t.cardOf('A');
+    drag('dragstart', card);
+    drag('dragover', t.root.querySelector('.task-column ul')!, 50);
+    t.setTasks([
+      ...((await t.api.call('tasks.list')) as Task[]),
+      task('New', 'doing', 0),
+    ]);
+    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    await vi.advanceTimersByTimeAsync(150);
+    // The card is gone before its dragend: the document still hears it.
+    card.remove();
+    drag('dragend', document.body);
+    expect(t.root.querySelector('.drop-marker')).toBeNull();
+    expect(t.cards('doing')).toEqual(['New']);
+    expect(t.calls.some((c) => c.method === 'tasks.move')).toBe(false);
+  });
+
+  it('drops before the card the marker showed, even if the list changed', async () => {
+    const t = setup(
+      [task('A', 'todo', 0), task('X', 'done', 0), task('Y', 'done', 1)],
+      new Map([[LAYOUT_KEY, 'board']]),
+    );
+    await t.view.show();
+    stackCards(t.root);
+    const done = t.root.querySelector('.task-column[data-status="done"] ul')!;
+    drag('dragstart', t.cardOf('A'));
+    // Another window puts a new task at the top of Done mid-drag.
+    const fresh = (await t.api.call('tasks.list')) as Task[];
+    t.setTasks([
+      ...fresh.map((x) =>
+        x.status === 'done' ? { ...x, position: x.position + 1 } : x,
+      ),
+      task('Z', 'done', 0),
+    ]);
+    await t.view.refresh();
+    expect(t.cards('done')).toEqual(['X', 'Y']);
+    drag('drop', done, 25);
+    await t.settle();
+    expect(t.calls.at(-1)).toMatchObject({
+      method: 'tasks.move',
+      params: { status: 'done', index: 2 },
+    });
+    expect(t.cards('done')).toEqual(['Z', 'X', 'A', 'Y']);
+  });
+
+  it('works when the layout cannot be stored', async () => {
+    document.body.innerHTML = '<section id="tasks" hidden></section>';
+    const broken = {
+      getItem: () => {
+        throw new Error('denied');
+      },
+      setItem: () => {
+        throw new Error('denied');
+      },
+    };
+    const view = createTasksView({
+      root: document.querySelector<HTMLElement>('#tasks')!,
+      api: {
+        call: async () => [task('A', 'todo', 0)],
+        onHostEvent: () => () => {},
+      } as never,
+      onError: () => {},
+      storage: broken,
+      mountEditor: () => ({
+        destroy: () => {},
+        focus: () => {},
+        applyAiUpdate: () => {},
+      }),
+    });
+    await view.show();
+    document.querySelector<HTMLButtonElement>('[data-layout="board"]')!.click();
+    expect(document.querySelector('.task-card')).not.toBeNull();
+  });
+
   it('opens a task from its card and comes back to it', async () => {
     const t = setup([task('A', 'todo', 0)], new Map([[LAYOUT_KEY, 'board']]));
     await t.view.show();
