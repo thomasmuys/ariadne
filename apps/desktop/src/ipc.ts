@@ -29,6 +29,10 @@ export const RENDERER_METHODS = [
   'pages.search',
   'files.upload',
   'links.preview',
+  'ai.providers',
+  'ai.setKey',
+  'ai.chat',
+  'ai.cancel',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
