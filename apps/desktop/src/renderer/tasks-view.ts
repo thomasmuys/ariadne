@@ -1,6 +1,7 @@
 import {
   TASK_STATUSES,
   type HostEvent,
+  type PageRef,
   type Task,
   type TaskStatus,
 } from '@ariadne/contracts';
@@ -85,6 +86,10 @@ export interface TasksViewOptions {
   onTaskShown?(id: string | undefined): void;
   /** Called after this view renamed or deleted a task. */
   onTasksChanged?(): void;
+  /** Opens a page that mentions the open task. */
+  openPage?: (id: string) => void;
+  /** Called with the tasks whenever the view's copy of them changes. */
+  onTasks?: (tasks: readonly Task[]) => void;
 }
 
 export interface TasksView {
@@ -124,6 +129,8 @@ export function createTasksView({
   starButton,
   onTaskShown,
   onTasksChanged,
+  openPage = () => {},
+  onTasks = () => {},
 }: TasksViewOptions): TasksView {
   let tasks: Task[] = [];
   /** Titles typed but not stored yet, by task id; kept over refreshed ones. */
@@ -225,7 +232,15 @@ export function createTasksView({
   descriptionLabel.textContent = 'Description';
   const editorHost = document.createElement('div');
   editorHost.className = 'task-description';
-  detail.append(head, descriptionLabel, editorHost);
+  // The pages that mention the open task with a chip.
+  const mentions = document.createElement('section');
+  mentions.className = 'task-mentions';
+  mentions.hidden = true;
+  const mentionsLabel = document.createElement('h2');
+  mentionsLabel.textContent = 'Mentioned in';
+  const mentionsList = document.createElement('ul');
+  mentions.append(mentionsLabel, mentionsList);
+  detail.append(head, descriptionLabel, editorHost, mentions);
   root.replaceChildren(listPane, detail);
 
   const run = (work: Promise<unknown>) => void work.catch(onError);
@@ -275,6 +290,15 @@ export function createTasksView({
   }
 
   api.onHostEvent((event: HostEvent) => {
+    if (
+      openId &&
+      ((event.event === 'taskMentions.changed' &&
+        event.data.ids.includes(openId)) ||
+        event.event === 'pages.changed')
+    ) {
+      // Pages that mention it were edited, renamed or deleted.
+      run(loadMentions());
+    }
     if (event.event !== 'tasks.changed') return;
     // A burst of changes needs only one list.
     clearTimeout(refreshTimer);
@@ -436,6 +460,39 @@ export function createTasksView({
     );
   }
 
+  let mentionsSequence = 0;
+
+  /** Fetches and shows the pages that mention the open task. */
+  async function loadMentions(): Promise<void> {
+    const sequence = ++mentionsSequence;
+    const id = openId;
+    if (!id) return showMentions([]);
+    let pages: PageRef[];
+    try {
+      pages = await api.call('tasks.mentions', { id });
+    } catch {
+      // The host went away: keep what is shown; reconnecting refreshes it.
+      return;
+    }
+    if (sequence !== mentionsSequence || openId !== id) return;
+    showMentions(pages);
+  }
+
+  function showMentions(pages: readonly PageRef[]): void {
+    mentions.hidden = pages.length === 0;
+    mentionsList.replaceChildren(
+      ...pages.map(({ id, title }) => {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = title || 'Untitled';
+        button.addEventListener('click', () => openPage(id));
+        item.append(button);
+        return item;
+      }),
+    );
+  }
+
   /** Shows a task's title, status and description in place of the list. */
   async function openTask(id: string): Promise<void> {
     openId = id;
@@ -444,6 +501,9 @@ export function createTasksView({
     renderDetail();
     starButton?.show(id);
     onTaskShown?.(id);
+    // Whatever another task showed goes at once; this one's list follows.
+    showMentions([]);
+    run(loadMentions());
     try {
       await descriptions.open(id);
     } catch (error) {
@@ -462,6 +522,8 @@ export function createTasksView({
       commitTitle(was);
     }
     openId = undefined;
+    mentionsSequence += 1;
+    showMentions([]);
     detail.hidden = true;
     listPane.hidden = false;
     starButton?.show(undefined);
@@ -517,6 +579,7 @@ export function createTasksView({
   }
 
   function render(): void {
+    onTasks(tasks);
     if (dragging) {
       renderLater = true;
       return;
@@ -531,8 +594,9 @@ export function createTasksView({
     // Keep the caret where it was if the user is typing in a row.
     const active = document.activeElement as HTMLElement | null;
     const focus = root.contains(active) ? active?.dataset.focusKey : undefined;
+    // Only text fields have a caret; a checkbox throws on setSelectionRange.
     const selection =
-      active instanceof HTMLInputElement
+      active instanceof HTMLInputElement && active.selectionStart !== null
         ? [active.selectionStart, active.selectionEnd]
         : undefined;
 
@@ -793,7 +857,10 @@ export function createTasksView({
     get visible() {
       return !root.hidden;
     },
-    refresh,
+    async refresh() {
+      await refresh();
+      if (openId) await loadMentions();
+    },
     saveNow: () => descriptions.saveNow(),
     catchUp: () => descriptions.catchUp(),
   };

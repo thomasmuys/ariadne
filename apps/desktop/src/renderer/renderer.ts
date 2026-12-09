@@ -1,17 +1,31 @@
-import { fileUrl, type Page, type PageRef } from '@ariadne/contracts';
+import {
+  fileUrl,
+  type Page,
+  type PageRef,
+  type Task,
+} from '@ariadne/contracts';
 import {
   AI_EDIT_ORIGIN,
   applyAiUpdate,
   createPageEditor,
   dismissLinkMenu,
+  dismissTaskMenu,
   findLinkQuery,
+  findTaskQuery,
+  followRange,
   fromBase64,
   insertPageLink,
+  insertTaskMention,
   refreshPageLinks,
+  refreshTaskMentions,
+  replaceSelectionWithTask,
+  selectedTitle,
   toBase64,
   UpdateBatcher,
   type Editor,
   type LinkQuery,
+  type SuggestQuery,
+  type TaskChipInfo,
 } from '@ariadne/editor';
 import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
@@ -27,6 +41,7 @@ import {
   withTaskHits,
 } from './palette.ts';
 import { createShortcuts } from './shortcuts.ts';
+import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksView } from './tasks-view.ts';
 import {
   buildTree,
@@ -65,6 +80,7 @@ const tasksButton = $<HTMLButtonElement>('#open-tasks');
 const mainArea = $('main');
 const backlinksSection = $('#backlinks');
 const backlinksList = $<HTMLUListElement>('#backlinks ul');
+const makeTaskButton = $<HTMLButtonElement>('#make-task');
 
 /** An open page's document and the batcher that saves it. */
 interface Session {
@@ -107,8 +123,12 @@ function showHostState(state: HostConnectionState): void {
     // First connection, or back after a host restart: retry saves, refresh.
     const reconnected = everConnected;
     everConnected = true;
-    void saveAll()
-      .then(() => Promise.all([refresh(), shortcuts.refresh()]))
+    // Tasks load alongside the pages, so the first page's chips show them.
+    const tasksLoaded = loadTasks();
+    void Promise.all([
+      saveAll().then(() => Promise.all([refresh(), shortcuts.refresh()])),
+      tasksLoaded,
+    ])
       .then(() =>
         reconnected ? Promise.all([catchUp(), tasksView.catchUp()]) : undefined,
       )
@@ -129,8 +149,17 @@ function updateWatch(): void {
 }
 
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+let tasksTimer: ReturnType<typeof setTimeout> | undefined;
 
 api.onHostEvent((event) => {
+  if (event.event === 'tasks.changed') {
+    // Task chips show each task's current title and status.
+    clearTimeout(tasksTimer);
+    tasksTimer = setTimeout(() => {
+      if (connected) run(loadTasks());
+    }, 100);
+    return;
+  }
   if (event.event === 'backlinks.changed') {
     if (current && event.data.ids.includes(current.id)) run(loadBacklinks());
     return;
@@ -513,7 +542,10 @@ async function openPageNow(id: string): Promise<void> {
       run(openPage(target));
     },
     linkMenu,
+    ...taskChipOptions,
+    taskMenu,
   });
+  watchSelection(editor);
   current = { id, doc, editor, batcher };
   pageStar.show(id);
   shortcuts.setCurrent({ kind: 'page', id });
@@ -596,6 +628,8 @@ async function closePage(keepEdits = true): Promise<void> {
   session.editor.destroy();
   editorElement.replaceChildren();
   linkMenu.hide();
+  taskMenu.hide();
+  hideMakeTask();
   showBacklinks([]);
   pageView.hidden = true;
   if (!keepEdits) {
@@ -867,8 +901,12 @@ const linkMenu = createLinkMenu({
 // Clicking elsewhere closes the menu, as Escape does; the menu itself keeps
 // the editor focused.
 editorElement.addEventListener('focusout', () => {
-  if (current) dismissLinkMenu(current.editor);
+  if (current) {
+    dismissLinkMenu(current.editor);
+    dismissTaskMenu(current.editor);
+  }
   linkMenu.hide();
+  taskMenu.hide();
 });
 
 /** Puts a chip for the chosen page where `[[query` was typed. */
@@ -965,12 +1003,194 @@ const shortcuts = createShortcuts({
 const pageStar = shortcuts.starButton('page');
 titleInput.after(pageStar.element);
 
+// ── Task chips ─────────────────────────────────────────────────────────────
+
+/** Every task as last loaded, for chips and the `/task` menu. */
+let taskList: readonly Task[] = [];
+let tasksById = new Map<string, Task>();
+let tasksByKey = new Map<string, Task>();
+/** The open task description's editor, whose chips also need redrawing. */
+let descriptionEditor: Editor | undefined;
+let tasksSequence = 0;
+/** Set once tasks have loaded; until then chips don't call tasks deleted. */
+let tasksReady = false;
+/** A task being made from a selection or `/task`; one at a time. */
+let creatingTask = false;
+
+/** Keeps the tasks chips show, and redraws the chips. */
+function setTasks(list: readonly Task[]): void {
+  tasksReady = true;
+  taskList = list;
+  tasksById = new Map(list.map((task) => [task.id, task]));
+  tasksByKey = new Map(list.map((task) => [task.key, task]));
+  if (current) refreshTaskMentions(current.editor);
+  if (descriptionEditor) refreshTaskMentions(descriptionEditor);
+}
+
+async function loadTasks(): Promise<void> {
+  const sequence = ++tasksSequence;
+  const list = await api.call('tasks.list');
+  if (sequence === tasksSequence) setTasks(list);
+}
+
+const taskChipOptions = {
+  task: (id: string): TaskChipInfo | undefined => tasksById.get(id),
+  taskByKey: (key: string): TaskChipInfo | undefined => tasksByKey.get(key),
+  openTask: (id: string) => showTasks(id),
+  tasksReady: () => tasksReady,
+};
+
+const taskMenu = createTaskMenu({
+  root: $('#task-menu'),
+  tasks: () => taskList,
+  choose: (choice, query) => run(mentionTask(choice, query)),
+});
+
+/** Adds a task the host just made, so its chip shows it at once. */
+function addTask(task: Task): void {
+  tasksSequence += 1;
+  setTasks([...taskList.filter((t) => t.id !== task.id), task]);
+}
+
+/** Puts a chip for the chosen task where `/task query` was typed. */
+async function mentionTask(
+  choice: TaskChoice,
+  query: SuggestQuery,
+): Promise<void> {
+  const session = current;
+  if (!session) return;
+  let task: Task;
+  if (choice.kind === 'task') {
+    task = choice.task;
+  } else {
+    if (creatingTask) return;
+    creatingTask = true;
+    try {
+      task = await api.call('tasks.create', { title: choice.title });
+    } finally {
+      creatingTask = false;
+    }
+    addTask(task);
+  }
+  if (current !== session) return;
+  const { editor } = session;
+  // Creating the task took a moment: find the `/task` at the cursor again,
+  // or put the chip at the cursor.
+  const { selection } = editor.state;
+  const { $from } = selection;
+  const again = $from.parent.isTextblock
+    ? findTaskQuery(
+        $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'),
+        $from.pos,
+      )
+    : undefined;
+  const range =
+    selection.empty && again?.query.startsWith(query.query)
+      ? again.range
+      : { from: selection.from, to: selection.to };
+  insertTaskMention(editor, range, task);
+}
+
+/** Makes a task from the selected text and puts its chip in its place. */
+async function makeTaskFromSelection(): Promise<void> {
+  const session = current;
+  if (!session || !connected || creatingTask) return;
+  const { editor } = session;
+  const title = selectedTitle(editor);
+  if (!title) return;
+  const { from, to } = editor.state.selection;
+  hideMakeTask();
+  // Follow the selection through edits made while the task is created.
+  const range = followRange(editor, { from, to });
+  creatingTask = true;
+  let task: Task;
+  let now: { from: number; to: number };
+  try {
+    task = await api.call('tasks.create', { title });
+  } finally {
+    creatingTask = false;
+    now = range.stop();
+  }
+  addTask(task);
+  if (current !== session || editor.isDestroyed) {
+    status.textContent = `Created ${task.key}.`;
+    return;
+  }
+  replaceSelectionWithTask(editor, { ...now, text: title }, task);
+}
+
+function hideMakeTask(): void {
+  makeTaskButton.hidden = true;
+}
+
+/** Shows "Make task" above selected text while the editor has focus. */
+function watchSelection(editor: Editor): void {
+  const update = () => {
+    if (
+      !connected ||
+      !editor.isFocused ||
+      editor.isDestroyed ||
+      !selectedTitle(editor)
+    ) {
+      hideMakeTask();
+      return;
+    }
+    const { to } = editor.state.selection;
+    const coords = editor.view.coordsAtPos(to);
+    makeTaskButton.hidden = false;
+    const width = makeTaskButton.offsetWidth;
+    makeTaskButton.style.left = `${Math.max(8, Math.min(coords.left, window.innerWidth - width - 8))}px`;
+    makeTaskButton.style.top = `${Math.max(8, coords.top - makeTaskButton.offsetHeight - 6)}px`;
+  };
+  editor.on('selectionUpdate', update);
+  editor.on('focus', update);
+  editor.on('blur', hideMakeTask);
+}
+
+// It is placed once; scrolling or resizing would leave it behind.
+mainArea.addEventListener('scroll', hideMakeTask, true);
+window.addEventListener('resize', hideMakeTask);
+// The button must not take the selection away from the editor.
+makeTaskButton.addEventListener('mousedown', (event) => event.preventDefault());
+makeTaskButton.addEventListener('click', () => run(makeTaskFromSelection()));
+editorElement.addEventListener(
+  'keydown',
+  (event) => {
+    const mod = navigator.platform.startsWith('Mac')
+      ? event.metaKey
+      : event.ctrlKey;
+    if (
+      mod &&
+      event.shiftKey &&
+      !event.altKey &&
+      event.key === 'Enter' &&
+      current &&
+      selectedTitle(current.editor)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      run(makeTaskFromSelection());
+    }
+  },
+  true,
+);
+
 // ── Tasks ──────────────────────────────────────────────────────────────────
 
 const tasksView = createTasksView({
   root: $('#tasks'),
   api,
   onError: showError,
+  openPage: (id) => {
+    focusedId = id;
+    showPages();
+    run(openPage(id));
+  },
+  // The view's copy is newer than any list still on its way.
+  onTasks: (list) => {
+    tasksSequence += 1;
+    setTasks(list);
+  },
   mountEditor: (element, doc) => {
     const editor = createPageEditor({
       element,
@@ -978,9 +1198,12 @@ const tasksView = createTasksView({
       uploadImage,
       onImageError: showError,
       previewLink,
+      ...taskChipOptions,
     });
+    descriptionEditor = editor;
     return {
       destroy: () => {
+        if (descriptionEditor === editor) descriptionEditor = undefined;
         editor.destroy();
         element.replaceChildren();
       },

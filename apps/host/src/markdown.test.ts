@@ -316,3 +316,42 @@ describe('page links', () => {
     );
   });
 });
+
+describe('task chips', () => {
+  const id = '1c8d4b3f-9a7e-4d2b-8f6c-3e5a7b9d1f20';
+
+  it('reads [T-12 Title](ariadne:task/id) as a task chip', () => {
+    const doc = pageFrom(
+      `Do [T-12 Ship \\[beta\\]](ariadne:task/${id}) and [x](ariadne:task/nope).`,
+    );
+    const parts = (
+      doc.getXmlFragment('content').get(0) as Y.XmlElement
+    ).toArray();
+    const chip = parts[1] as Y.XmlElement;
+    expect(chip.nodeName).toBe('taskMention');
+    expect(chip.getAttributes()).toEqual({
+      taskId: id,
+      key: 'T-12',
+      title: 'Ship [beta]',
+    });
+    expect((parts[2] as Y.XmlText).toString()).toBe(' and x.');
+  });
+
+  it('writes chips with the task’s current key and title, and reads them back', () => {
+    const doc = pageFrom(`Do [T-1 Old](ariadne:task/${id}).`);
+    expect(toMarkdown(doc)).toBe(`Do [T-1 Old](ariadne:task/${id}).`);
+    const written = toMarkdown(doc, undefined, () => ({
+      key: 'T-1',
+      title: 'New *bold*\n[draft]',
+    }));
+    expect(written).toBe(
+      `Do [T-1 New \\*bold\\* \\[draft\\]](ariadne:task/${id}).`,
+    );
+    const chip = (
+      pageFrom(written).getXmlFragment('content').get(0) as Y.XmlElement
+    )
+      .toArray()
+      .find((part) => part instanceof Y.XmlElement) as Y.XmlElement;
+    expect(chip.getAttribute('title')).toBe('New *bold* [draft]');
+  });
+});
