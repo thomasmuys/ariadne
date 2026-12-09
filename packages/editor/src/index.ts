@@ -1,5 +1,6 @@
 import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { Editor } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import Collaboration from '@tiptap/extension-collaboration';
 import StarterKit from '@tiptap/starter-kit';
 import {
@@ -9,6 +10,7 @@ import {
 } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
 import { PageImage } from './image.ts';
+import { parseVideoUrl, VideoEmbed } from './video.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
 export const PAGE_FRAGMENT = PAGE_CONTENT_FIELD;
@@ -51,6 +53,13 @@ export function isImageOnlyPaste(data: DataTransfer | null): boolean {
   return text === '';
 }
 
+/** The video in a paste that is just one video link, if any. */
+export function videoOnlyPaste(data: DataTransfer | null) {
+  const text = data?.getData('text/plain').trim();
+  if (!text || /\s/.test(text)) return undefined;
+  return parseVideoUrl(text);
+}
+
 /**
  * Creates a Tiptap editor bound to a page's Yjs document. Every edit becomes a
  * Yjs update on `doc`, which the caller sends to the host.
@@ -86,17 +95,17 @@ export function createPageEditor({
         spot && map
           ? relativePositionToAbsolutePosition(doc, fragment, spot, map)
           : null;
-      const end = insertImageAt(found ?? editor.state.doc.content.size, src);
+      const node = editor.schema.nodes.image!.create({ src, alt: '' });
+      const end = insertBlockAt(found ?? editor.state.doc.content.size, node);
       spot = remember(end);
     }
   };
 
-  /** Inserts an image block at or next to `pos`. Returns the position after it. */
-  const insertImageAt = (pos: number, src: string): number => {
+  /** Inserts a block node at or next to `pos`. Returns the position after it. */
+  const insertBlockAt = (pos: number, node: PMNode): number => {
     const { state } = editor;
-    const node = state.schema.nodes.image!.create({ src, alt: '' });
     const $pos = state.doc.resolve(Math.min(pos, state.doc.content.size));
-    // An image is a block: put it before or after the paragraph it lands in.
+    // Put the block before or after the paragraph it lands in.
     let at = $pos.pos;
     if ($pos.parent.isTextblock) {
       at =
@@ -124,13 +133,27 @@ export function createPageEditor({
     injectCSS: false,
     extensions: [
       // Yjs keeps its own history, so the starter kit's undo stack is off.
-      StarterKit.configure({ undoRedo: false }),
+      // Links open on Ctrl+click later; a plain click edits, as in any editor.
+      StarterKit.configure({ undoRedo: false, link: { openOnClick: false } }),
       Collaboration.configure({ document: doc, field: PAGE_FRAGMENT }),
       PageImage,
+      VideoEmbed,
     ],
     editorProps: {
       attributes: { class: 'page-editor', spellcheck: 'true' },
       handlePaste: (view, event) => {
+        // A pasted YouTube or Vimeo link becomes a player.
+        const inCode = view.state.selection.$from.parent.type.spec.code;
+        const video = inCode ? undefined : videoOnlyPaste(event.clipboardData);
+        if (video) {
+          const node = editor.schema.nodes.videoEmbed!.create({
+            provider: video.provider,
+            videoId: video.id,
+            start: video.start,
+          });
+          insertBlockAt(view.state.selection.from, node);
+          return true;
+        }
         if (!uploadImage || !isImageOnlyPaste(event.clipboardData)) {
           return false;
         }
@@ -157,5 +180,6 @@ export function createPageEditor({
 }
 
 export { PageImage } from './image.ts';
+export { embedSrc, parseVideoUrl, VideoEmbed, watchUrl } from './video.ts';
 export { fromBase64, toBase64, UpdateBatcher } from './sync.ts';
 export type { Editor } from '@tiptap/core';
