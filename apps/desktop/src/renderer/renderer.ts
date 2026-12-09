@@ -378,6 +378,7 @@ async function openPage(id: string): Promise<void> {
     element: editorElement,
     doc,
     uploadImage,
+    onImageError: showError,
   });
   current = { id, doc, editor, batcher };
 

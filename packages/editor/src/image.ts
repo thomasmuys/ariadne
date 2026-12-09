@@ -21,6 +21,11 @@ export const PageImage = Image.extend({
     ];
   },
 
+  // No markdown shortcut: typing ![](url) must not add an outside image.
+  addInputRules() {
+    return [];
+  },
+
   renderHTML({ HTMLAttributes }) {
     // Content can also come from other clients or agents: check again here.
     const { src, ...rest } = HTMLAttributes as Record<string, unknown>;

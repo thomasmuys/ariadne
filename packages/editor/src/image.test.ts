@@ -22,6 +22,24 @@ function parse(html: string) {
 }
 
 describe('PageImage', () => {
+  it('has no markdown shortcut for outside images', () => {
+    const editor = new Editor({ extensions: [StarterKit, PageImage] });
+    editor.commands.insertContent('![a](file://evil/y.png');
+    // Type the closing bracket the way a keypress would, to run input rules.
+    const { view } = editor;
+    const at = view.state.selection.from;
+    const handled = view.someProp('handleTextInput', (f) =>
+      f(view, at, at, ')', () => view.state.tr.insertText(')', at, at)),
+    );
+    let images = 0;
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'image') images++;
+    });
+    expect(handled).toBeFalsy();
+    expect(images).toBe(0);
+    editor.destroy();
+  });
+
   it('keeps images stored by the host', () => {
     expect(parse(`<img src="${STORED}">`).images).toEqual([STORED]);
   });

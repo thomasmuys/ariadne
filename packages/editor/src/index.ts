@@ -24,6 +24,8 @@ export interface PageEditorOptions {
    * undefined to skip it. Without this, images are not accepted.
    */
   uploadImage?: (file: File) => Promise<string | undefined>;
+  /** Called when an uploaded image could not be inserted. */
+  onImageError?: (error: unknown) => void;
 }
 
 /** The image files in a paste or drop, in order. */
@@ -57,6 +59,8 @@ export function createPageEditor({
   element,
   doc,
   uploadImage,
+  onImageError = (error) =>
+    console.error('[editor] image insert failed', error),
 }: PageEditorOptions): Editor {
   /**
    * Uploads images one by one and inserts each at `at`. The spot is kept as a
@@ -101,14 +105,17 @@ export function createPageEditor({
           : $pos.after();
     }
     try {
-      editor.view.dispatch(state.tr.insert(at, node));
-      return at + node.nodeSize;
+      const tr = state.tr.insert(at, node);
+      if (tr.docChanged) {
+        editor.view.dispatch(tr);
+        return at + node.nodeSize;
+      }
     } catch {
-      // Not allowed there (an odd nesting): add it at the end instead.
-      const end = state.doc.content.size;
-      editor.view.dispatch(state.tr.insert(end, node));
-      return end + node.nodeSize;
+      // Not allowed there (an odd nesting): fall through to the end.
     }
+    const end = state.doc.content.size;
+    editor.view.dispatch(state.tr.insert(end, node));
+    return end + node.nodeSize;
   };
 
   const editor: Editor = new Editor({
@@ -128,7 +135,7 @@ export function createPageEditor({
           return false;
         }
         const files = imageFiles(event.clipboardData?.files);
-        void insertImages(files, view.state.selection.from);
+        void insertImages(files, view.state.selection.from).catch(onImageError);
         return true;
       },
       handleDrop: (view, event, _slice, moved) => {
@@ -139,7 +146,9 @@ export function createPageEditor({
           left: event.clientX,
           top: event.clientY,
         });
-        void insertImages(files, at?.pos ?? view.state.selection.from);
+        void insertImages(files, at?.pos ?? view.state.selection.from).catch(
+          onImageError,
+        );
         return true;
       },
     },
