@@ -1,0 +1,245 @@
+import {
+  hostSubprotocols,
+  RpcMethods,
+  RpcResponse,
+  type HealthResponse,
+  type HostToken,
+  type RpcMethodName,
+  type RpcParams,
+  type RpcResult,
+} from '@ariadne/contracts';
+import { WebSocket } from 'ws';
+
+/** Where to reach the host and how to prove who we are. */
+export interface HostEndpoint {
+  url: string;
+  token: HostToken;
+}
+
+export type HostConnectionState =
+  | { status: 'connecting' }
+  | { status: 'connected'; health: HealthResponse }
+  | {
+      status: 'reconnecting';
+      attempt: number;
+      retryInMs: number;
+      /** Why the last attempt failed, when known. */
+      reason?: string;
+    }
+  | { status: 'stopped' };
+
+export interface HostClientOptions {
+  /**
+   * Called before every connection attempt, so a host that restarted with a
+   * new port or token is still found.
+   */
+  endpoint: () => Promise<HostEndpoint>;
+  /** First retry delay; doubles on each failure up to `maxRetryMs`. */
+  initialRetryMs?: number;
+  maxRetryMs?: number;
+  /** How long a call waits for its answer. */
+  callTimeoutMs?: number;
+  /** How often to ping the host; a missed pong drops the connection. */
+  heartbeatMs?: number;
+}
+
+interface PendingCall {
+  resolve: (result: unknown) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+/**
+ * The desktop app's connection to the host. Keeps one WebSocket open,
+ * reconnects with capped backoff when it drops, and validates every answer
+ * against the contracts.
+ */
+export class HostClient {
+  #options: Required<Omit<HostClientOptions, 'endpoint'>> &
+    Pick<HostClientOptions, 'endpoint'>;
+  #socket: WebSocket | undefined;
+  #state: HostConnectionState = { status: 'connecting' };
+  #listeners = new Set<(state: HostConnectionState) => void>();
+  #pending = new Map<string, PendingCall>();
+  #nextId = 1;
+  #attempt = 0;
+  #retryTimer: NodeJS.Timeout | undefined;
+  #heartbeat: NodeJS.Timeout | undefined;
+  #stopped = false;
+
+  constructor(options: HostClientOptions) {
+    this.#options = {
+      initialRetryMs: 250,
+      maxRetryMs: 5000,
+      callTimeoutMs: 10_000,
+      heartbeatMs: 20_000,
+      ...options,
+    };
+  }
+
+  get state(): HostConnectionState {
+    return this.#state;
+  }
+
+  /** Calls `listener` on every state change. Returns an unsubscribe function. */
+  onState(listener: (state: HostConnectionState) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** Starts connecting. Reconnects on its own until `stop()`. */
+  start(): void {
+    void this.#connect();
+  }
+
+  /** Closes the connection and stops reconnecting. */
+  stop(): void {
+    this.#stopped = true;
+    clearTimeout(this.#retryTimer);
+    clearInterval(this.#heartbeat);
+    this.#socket?.close(1000, 'Client stopped');
+    this.#socket = undefined;
+    this.#failPending(new Error('Client stopped'));
+    this.#setState({ status: 'stopped' });
+  }
+
+  /** Calls a host method. Rejects if not connected or on an error answer. */
+  call<M extends RpcMethodName>(
+    method: M,
+    params?: RpcParams<M>,
+  ): Promise<RpcResult<M>> {
+    const socket = this.#socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error('Not connected to the host'));
+    }
+    const id = String(this.#nextId++);
+    return new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#pending.delete(id);
+        reject(new Error(`${method} timed out`));
+      }, this.#options.callTimeoutMs);
+      this.#pending.set(id, { resolve, reject, timer });
+      socket.send(JSON.stringify({ id, method, params }));
+    }).then(
+      (result) => RpcMethods[method].result.parse(result) as RpcResult<M>,
+    );
+  }
+
+  async #connect(): Promise<void> {
+    if (this.#stopped) return;
+    let endpoint: HostEndpoint;
+    try {
+      endpoint = await this.#options.endpoint();
+    } catch (error) {
+      this.#scheduleRetry(errorMessage(error));
+      return;
+    }
+    if (this.#stopped) return;
+
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(endpoint.url, hostSubprotocols(endpoint.token));
+    } catch (error) {
+      this.#scheduleRetry(errorMessage(error));
+      return;
+    }
+    this.#socket = socket;
+    let lastError: string | undefined;
+    let alive = true;
+
+    socket.on('message', (data) => this.#onMessage(data.toString()));
+    socket.on('pong', () => {
+      alive = true;
+    });
+    socket.on('error', (error) => {
+      // 'close' follows and schedules the retry.
+      lastError = error.message;
+    });
+    socket.on('close', () => {
+      if (this.#socket !== socket) return;
+      clearInterval(this.#heartbeat);
+      this.#socket = undefined;
+      this.#failPending(new Error('Connection to the host closed'));
+      this.#scheduleRetry(lastError);
+    });
+    socket.on('open', () => {
+      clearInterval(this.#heartbeat);
+      // A half-open socket (after sleep or a network change) never closes on
+      // its own: drop it when a ping goes unanswered.
+      this.#heartbeat = setInterval(() => {
+        if (!alive) {
+          socket.terminate();
+          return;
+        }
+        alive = false;
+        socket.ping();
+      }, this.#options.heartbeatMs);
+      void this.call('health').then(
+        (health) => {
+          if (this.#socket !== socket) return;
+          this.#attempt = 0;
+          this.#setState({ status: 'connected', health });
+        },
+        (error: unknown) => {
+          lastError = errorMessage(error);
+          socket.terminate();
+        },
+      );
+    });
+  }
+
+  #onMessage(raw: string): void {
+    let parsed;
+    try {
+      parsed = RpcResponse.safeParse(JSON.parse(raw));
+    } catch {
+      return;
+    }
+    if (!parsed.success || parsed.data.id === null) return;
+    const call = this.#pending.get(parsed.data.id);
+    if (!call) return;
+    this.#pending.delete(parsed.data.id);
+    clearTimeout(call.timer);
+    if ('error' in parsed.data) {
+      call.reject(
+        new Error(`${parsed.data.error.code}: ${parsed.data.error.message}`),
+      );
+    } else {
+      call.resolve(parsed.data.result);
+    }
+  }
+
+  #scheduleRetry(reason?: string): void {
+    if (this.#stopped) return;
+    this.#attempt += 1;
+    const retryInMs = Math.min(
+      this.#options.initialRetryMs * 2 ** (this.#attempt - 1),
+      this.#options.maxRetryMs,
+    );
+    this.#setState({
+      status: 'reconnecting',
+      attempt: this.#attempt,
+      retryInMs,
+      ...(reason === undefined ? {} : { reason }),
+    });
+    clearTimeout(this.#retryTimer);
+    this.#retryTimer = setTimeout(() => void this.#connect(), retryInMs);
+  }
+
+  #failPending(error: Error): void {
+    for (const call of this.#pending.values()) {
+      clearTimeout(call.timer);
+      call.reject(error);
+    }
+    this.#pending.clear();
+  }
+
+  #setState(state: HostConnectionState): void {
+    this.#state = state;
+    for (const listener of this.#listeners) listener(state);
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

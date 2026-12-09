@@ -5,7 +5,9 @@
   "description": "Background host service: data, AI, agents and the API every client uses",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./main": "./src/main.ts",
+    "./token": "./src/token.ts"
   },
   "scripts": {
     "start": "node src/main.ts",
