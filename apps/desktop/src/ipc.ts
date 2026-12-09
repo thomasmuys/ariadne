@@ -19,6 +19,8 @@ export const FLUSHED_CHANNEL = 'ariadne:flushed';
 export const OPEN_EXTERNAL_CHANNEL = 'ariadne:open-external';
 /** Asks the user to choose folders on disk, for a project to link. */
 export const PICK_FOLDERS_CHANNEL = 'ariadne:pick-folders';
+/** Shows a project's linked folder in the system file manager. */
+export const OPEN_FOLDER_CHANNEL = 'ariadne:open-folder';
 /** A window tells main which pages it has open. */
 export const WATCH_PAGES_CHANNEL = 'ariadne:watch-pages';
 /** Main passes on changes made elsewhere (`HostEvent`). */
@@ -140,6 +142,8 @@ export interface AriadneBridge {
   openExternal(url: string): Promise<void>;
   /** Asks the user to choose folders; resolves to [] when they cancel. */
   pickFolders(): Promise<string[]>;
+  /** Shows a folder some project links in the system file manager. */
+  openFolder(path: string): Promise<void>;
   /** Asks to hear about changes to these pages made by other clients. */
   watchPages(ids: readonly string[]): void;
   /** Calls `listener` for changes made elsewhere. Returns an unsubscribe function. */
