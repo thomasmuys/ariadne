@@ -43,6 +43,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A test must never depend on a real outside address. Locally the sandbox refuses it at once; on CI the connection hangs until a timeout. (PR #311 CI)
 - Once the host pushes changes, anything that reacts to them can run in the middle of the user's own async work. A refresh that auto-opens a page must not run while an open is in progress, or it cancels the page the user just clicked. (PR #313 review)
 - Desktop windows share one host connection, so the host never tells one window about another's change. The main process has to pass those on itself. (PR #313)
+- The AI SDK's `streamText` logs every error with `console.error` unless you pass `onError`. Provider errors can carry the API key and the whole prompt, so pass `onError: () => {}` and handle the `error` parts in `fullStream`. Also set `timeout`, or a stalled provider holds a chat open forever. (PR #314 review)
 
 ## Factory process
 

@@ -8,6 +8,7 @@ import {
 import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { AiService, type ModelFactory } from './ai.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
 import { FileStore } from './files.ts';
@@ -46,6 +47,8 @@ export interface HostOptions {
   allowedOrigins?: readonly string[];
   /** Folder with the SQL migrations. Defaults to the one next to the source. */
   migrationsFolder?: string;
+  /** Builds AI models. Tests pass a fake; defaults to the real providers. */
+  aiModel?: ModelFactory;
 }
 
 export interface RunningHost {
@@ -88,6 +91,14 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     db: database.db,
     files: fileStore,
   });
+  const ai = new AiService({
+    db: database.db,
+    ...(options.aiModel ? { model: options.aiModel } : {}),
+  });
+  const send = (connection: Connection, event: HostEvent) => {
+    if (connection.socket.readyState === connection.socket.OPEN)
+      connection.socket.send(JSON.stringify(event));
+  };
   const handlers: RpcHandlers<Connection> = {
     health: () => health(startedAt),
     'pages.list': () => pageStore.list(),
@@ -119,6 +130,15 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       id: fileStore.put(type, Buffer.from(data, 'base64')),
     }),
     'links.preview': ({ url }) => linkPreviewer.preview(url),
+    'ai.providers': () => ai.providers(),
+    'ai.setKey': ({ provider, key }) => ai.setKey(provider, key),
+    'ai.chat': (request, connection) => {
+      ai.chat(request, connection, (event) => send(connection, event));
+      return { chatId: request.chatId };
+    },
+    'ai.cancel': ({ chatId }, connection) => ({
+      cancelled: ai.cancel(chatId, connection),
+    }),
     'files.get': ({ id }) => {
       const file = fileStore.get(id);
       return {
@@ -156,7 +176,10 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   wss.on('connection', (socket: WebSocket) => {
     const connection: Connection = { socket, watching: new Set() };
     connections.add(connection);
-    socket.on('close', () => connections.delete(connection));
+    socket.on('close', () => {
+      connections.delete(connection);
+      ai.cancelAll(connection);
+    });
     socket.on('error', (error) =>
       console.warn('[host] connection error', error.message),
     );

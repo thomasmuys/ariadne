@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: AI provider keys live in the host's database
+
+The host makes every model call, so it holds the provider API keys. They are stored as plain text in the workspace SQLite file, inside the data folder that only the user can open (mode 700). Clients send a key once and afterwards only learn whether one is set and its last four characters; no RPC method returns a key. The host runs without Electron, so Electron's `safeStorage` is not available to it. Moving keys to the OS keychain later only changes where `AiService` reads them.
+
 ## 2026-12-09: The host runs as its own process on Electron's Node
 
 The desktop app starts the host as a separate process, never inside the Electron main process, so the host can outlive or restart independently of the window. It runs on the Node 24 that ships inside Electron (`ELECTRON_RUN_AS_NODE=1`), so no separate Node runtime is shipped. better-sqlite3 uses Node-API, so the same prebuilt binary loads in plain Node and in Electron without a rebuild. Packaged builds bundle the host into `out/host/` with its migrations and the SQLite binary, outside any asar archive. `ARIADNE_NODE` can point the host at another Node for debugging.

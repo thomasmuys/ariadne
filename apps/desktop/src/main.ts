@@ -271,7 +271,11 @@ function run(): void {
     }
     if (watch.set(contents, parsed.data)) sendWatch();
   });
-  client.onEvent((event) => notify(event));
+  client.onEvent((event) => {
+    // Only page events are shared; chat replies belong to whoever asked.
+    if (event.event === 'page.updated' || event.event === 'pages.changed')
+      notify(event);
+  });
   ipcMain.handle(
     RPC_CHANNEL,
     async (event, method: unknown, params: unknown) => {

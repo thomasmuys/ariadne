@@ -6,6 +6,8 @@ import {
   PROTOCOL_VERSION,
   RpcResponse,
 } from '@ariadne/contracts';
+import { simulateReadableStream } from 'ai';
+import { MockLanguageModelV4 } from 'ai/test';
 import Database from 'better-sqlite3';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -333,6 +335,91 @@ describe('host', () => {
     expect(seenByWriter).toEqual([]);
     writer.close();
     reader.close();
+  });
+
+  it('streams chat replies only to the client that asked', async () => {
+    host = await startHost({
+      token: TOKEN,
+      databasePath: ':memory:',
+      port: 0,
+      aiModel: () =>
+        new MockLanguageModelV4({
+          doStream: async () => ({
+            stream: simulateReadableStream({
+              chunks: [
+                { type: 'text-start', id: 't' },
+                { type: 'text-delta', id: 't', delta: 'Hi there' },
+                { type: 'text-end', id: 't' },
+                {
+                  type: 'finish',
+                  finishReason: { unified: 'stop', raw: 'stop' },
+                  usage: {
+                    inputTokens: {
+                      total: 1,
+                      noCache: 1,
+                      cacheRead: 0,
+                      cacheWrite: 0,
+                    },
+                    outputTokens: { total: 1, text: 1, reasoning: 0 },
+                  },
+                },
+              ],
+            }),
+          }),
+        }),
+    });
+    const asker = await connect(host.url);
+    const other = await connect(host.url);
+    const stored = await call(asker, {
+      id: 'k',
+      method: 'ai.setKey',
+      params: { provider: 'anthropic', key: 'sk-ant-secret-9876' },
+    });
+    expect(stored).toEqual({
+      type: 'response',
+      id: 'k',
+      result: { id: 'anthropic', hasKey: true, keyHint: '9876' },
+    });
+
+    const seenByOther: unknown[] = [];
+    other.on('message', (data) => seenByOther.push(data.toString()));
+    const events: unknown[] = [];
+    const finished = new Promise<void>((resolve) => {
+      asker.on('message', (data) => {
+        const message = JSON.parse(data.toString()) as {
+          type: string;
+          event?: string;
+        };
+        if (message.type !== 'event') return;
+        events.push(HostEvent.parse(message));
+        if (message.event === 'ai.finished') resolve();
+      });
+    });
+    const chatId = '22222222-2222-4222-8222-222222222222';
+    asker.send(
+      JSON.stringify({
+        id: 'c',
+        method: 'ai.chat',
+        params: {
+          chatId,
+          provider: 'anthropic',
+          model: 'claude-haiku-5-5',
+          messages: [{ role: 'user', content: 'Hello' }],
+        },
+      }),
+    );
+    await finished;
+    expect(events).toEqual([
+      {
+        type: 'event',
+        event: 'ai.delta',
+        data: { chatId, text: 'Hi there' },
+      },
+      { type: 'event', event: 'ai.finished', data: { chatId } },
+    ]);
+    expect(seenByOther).toEqual([]);
+    asker.close();
+    other.close();
   });
 });
 

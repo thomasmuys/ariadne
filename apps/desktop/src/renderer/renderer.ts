@@ -113,6 +113,7 @@ api.onHostEvent((event) => {
     }, 100);
     return;
   }
+  if (event.event !== 'page.updated') return;
   const { id, update } = event.data;
   const bytes = fromBase64(update);
   const session =
