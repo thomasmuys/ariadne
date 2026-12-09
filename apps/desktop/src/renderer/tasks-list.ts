@@ -141,7 +141,11 @@ export function createTasksList({
       tree.append(...marks);
       main.append(tree);
     }
-    item.append(done, key, main, labelButton, priority, due, status, del);
+    // The controls wrap as one group under the title in a narrow window.
+    const fields = document.createElement('div');
+    fields.className = 'task-row-fields';
+    fields.append(labelButton, priority, due, status, del);
+    item.append(done, key, main, fields);
     return item;
   }
 
