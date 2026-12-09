@@ -32,10 +32,16 @@ import {
   mayCall,
   OPEN_EXTERNAL_CHANNEL,
   RPC_CHANNEL,
+  GET_UPDATE_STATE_CHANNEL,
+  UPDATE_ACTION_CHANNEL,
+  UPDATE_STATE_CHANNEL,
+  UPDATE_TOKEN_CHANNEL,
   WATCH_PAGES_CHANNEL,
 } from './ipc.ts';
 import { ChatRoutes } from './chat-routes.ts';
 import { PageWatch } from './page-watch.ts';
+import { isGitHubToken } from './update-token.ts';
+import { startUpdates, type Updates } from './updates.ts';
 
 /**
  * Electron main process. Finds or starts the host, keeps one connection to it,
@@ -378,6 +384,52 @@ function run(): void {
         window.webContents.send(HOST_STATE_CHANNEL, state);
       }
     }
+  });
+
+  // Updates: found and offered here, installed on the user's click.
+  let updates: Updates | undefined;
+  const updatesReady = app.whenReady().then(async () => {
+    try {
+      updates = await startUpdates({ prepareInstall });
+    } catch (error) {
+      console.warn('[main] updates are not available', error);
+    }
+    updates?.controller.onState((state) => {
+      for (const window of ownWindows) {
+        if (!window.isDestroyed()) {
+          window.webContents.send(UPDATE_STATE_CHANNEL, state);
+        }
+      }
+    });
+  });
+  /** Saves every window and stops the host, so the installer replaces nothing in use. */
+  async function prepareInstall(): Promise<boolean> {
+    const saved = await Promise.all([...ownWindows].map(flushWindow));
+    if (!saved.every(Boolean) && !(await confirmDiscard())) return false;
+    for (const window of ownWindows) closableWindows.add(window);
+    client.stop();
+    await launcher.stop().catch(() => undefined);
+    return true;
+  }
+  ipcMain.handle(GET_UPDATE_STATE_CHANNEL, async (event) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    await updatesReady;
+    return updates?.controller.state;
+  });
+  ipcMain.handle(UPDATE_ACTION_CHANNEL, async (event, action: unknown) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    await updatesReady;
+    if (!updates) return;
+    if (action === 'check') await updates.controller.check();
+    else if (action === 'update') await updates.controller.update();
+  });
+  ipcMain.handle(UPDATE_TOKEN_CHANNEL, async (event, token: unknown) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    if (!isGitHubToken(token)) {
+      throw new Error('That does not look like a GitHub token.');
+    }
+    await updatesReady;
+    updates?.setToken(token);
   });
 
   ipcMain.on(CLOSE_CAPTURE_CHANNEL, (event) => {

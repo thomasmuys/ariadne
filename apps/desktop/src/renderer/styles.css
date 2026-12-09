@@ -336,6 +336,63 @@ button.star[hidden] {
   background: #9a9a9a;
 }
 
+#update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 4px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+#update[data-status='available'],
+#update[data-status='ready'],
+#update[data-status='needs-token'],
+#update[data-status='error'] {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+#update[data-status='idle'] button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+#update progress {
+  width: 100%;
+}
+
+#update .update-token {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#update .update-token p {
+  margin: 0;
+}
+
+#update .update-token p {
+  flex: 1 1 100%;
+}
+
+#update .update-token input {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+
+#update .update-error {
+  color: #a33b2b;
+}
+
 /* Page */
 
 main {

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { HostEvent } from '@ariadne/contracts';
 import type { HostConnectionState } from './host-client.ts';
+import type { UpdateState } from './update-state.ts';
 import {
   CLOSE_CAPTURE_CHANNEL,
   FLUSH_CHANNEL,
@@ -10,6 +11,10 @@ import {
   HOST_EVENT_CHANNEL,
   HOST_STATE_CHANNEL,
   RPC_CHANNEL,
+  GET_UPDATE_STATE_CHANNEL,
+  UPDATE_ACTION_CHANNEL,
+  UPDATE_STATE_CHANNEL,
+  UPDATE_TOKEN_CHANNEL,
   WATCH_PAGES_CHANNEL,
   type AriadneBridge,
 } from './ipc.ts';
@@ -38,6 +43,21 @@ const bridge: AriadneBridge = {
     return () => ipcRenderer.off(HOST_EVENT_CHANNEL, handler);
   },
   closeCapture: () => ipcRenderer.send(CLOSE_CAPTURE_CHANNEL),
+  getUpdateState: () =>
+    ipcRenderer.invoke(GET_UPDATE_STATE_CHANNEL) as Promise<
+      UpdateState | undefined
+    >,
+  onUpdateState(listener) {
+    const handler = (_event: unknown, state: UpdateState) => listener(state);
+    ipcRenderer.on(UPDATE_STATE_CHANNEL, handler);
+    return () => ipcRenderer.off(UPDATE_STATE_CHANNEL, handler);
+  },
+  checkForUpdates: () =>
+    ipcRenderer.invoke(UPDATE_ACTION_CHANNEL, 'check') as Promise<void>,
+  updateNow: () =>
+    ipcRenderer.invoke(UPDATE_ACTION_CHANNEL, 'update') as Promise<void>,
+  setUpdateToken: (token) =>
+    ipcRenderer.invoke(UPDATE_TOKEN_CHANNEL, token) as Promise<void>,
   onFlushRequest(flush) {
     ipcRenderer.on(FLUSH_CHANNEL, () => {
       void flush()

@@ -1,0 +1,51 @@
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * The folder name electron-builder gives the downloaded installers
+ * (`updaterCacheDirName` in `app-update.yml`), or undefined if absent.
+ */
+export function updaterCacheDirName(appUpdateYml: string): string | undefined {
+  const match = /^updaterCacheDirName:\s*['"]?([A-Za-z0-9._-]+)['"]?\s*$/m.exec(
+    appUpdateYml,
+  );
+  const name = match?.[1];
+  return name && name !== '.' && name !== '..' ? name : undefined;
+}
+
+/**
+ * Removes what an update leaves behind once the new version runs: the
+ * downloaded installer in `pendingDir`. The installer itself removes the old
+ * version's program files. Remembers the running version in `versionFile`.
+ * Returns true when this launch is the first after an update.
+ */
+export function cleanUpAfterUpdate(options: {
+  version: string;
+  versionFile: string;
+  pendingDir: string | undefined;
+}): boolean {
+  let previous: string | undefined;
+  try {
+    previous = readFileSync(options.versionFile, 'utf8').trim();
+  } catch {
+    previous = undefined;
+  }
+  const updated = previous !== undefined && previous !== options.version;
+  if (updated && options.pendingDir) {
+    rmSync(options.pendingDir, { recursive: true, force: true });
+  }
+  if (previous !== options.version) {
+    writeFileSync(options.versionFile, options.version);
+  }
+  return updated;
+}
+
+/** Where electron-updater keeps downloads on Windows. */
+export function windowsPendingDir(
+  cacheDirName: string,
+  env: NodeJS.ProcessEnv,
+  home: string,
+): string {
+  const base = env.LOCALAPPDATA || join(home, 'AppData', 'Local');
+  return join(base, cacheDirName, 'pending');
+}

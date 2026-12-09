@@ -1,0 +1,93 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import type { UpdateState } from '../update-state.ts';
+import { createUpdatePanel, NEW_TOKEN_URL } from './update-panel.ts';
+
+function setup(initial: UpdateState | undefined) {
+  document.body.innerHTML = '<div id="update" hidden></div>';
+  const root = document.querySelector<HTMLElement>('#update')!;
+  let push: (state: UpdateState) => void = () => undefined;
+  const api = {
+    getUpdateState: vi.fn(async () => initial),
+    onUpdateState: vi.fn((listener: (state: UpdateState) => void) => {
+      push = listener;
+      return () => undefined;
+    }),
+    checkForUpdates: vi.fn(async () => undefined),
+    updateNow: vi.fn(async () => undefined),
+    setUpdateToken: vi.fn<(token: string) => Promise<void>>(
+      async () => undefined,
+    ),
+    openExternal: vi.fn<(url: string) => Promise<void>>(async () => undefined),
+  };
+  createUpdatePanel(root, api);
+  return { root, api, push: (state: UpdateState) => push(state) };
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve));
+const buttonNamed = (root: HTMLElement, name: string) =>
+  [...root.querySelectorAll('button')].find((b) => b.textContent === name)!;
+
+describe('update panel', () => {
+  it('stays hidden in builds that cannot update', async () => {
+    const { root } = setup(undefined);
+    await tick();
+    expect(root.hidden).toBe(true);
+  });
+
+  it('offers the new build and updates on one click', async () => {
+    const { root, api, push } = setup({
+      current: '0.1.89',
+      status: 'idle',
+      checked: false,
+    });
+    await tick();
+    expect(root.textContent).toContain('Ariadne build 89');
+    push({ current: '0.1.89', status: 'available', version: '0.1.92' });
+    expect(root.textContent).toContain('Build 92 is available.');
+    buttonNamed(root, 'Update now').click();
+    expect(api.updateNow).toHaveBeenCalledOnce();
+    push({
+      current: '0.1.89',
+      status: 'downloading',
+      version: '0.1.92',
+      percent: 40,
+    });
+    expect(root.querySelector('progress')!.value).toBe(40);
+    expect(root.textContent).toContain('40%');
+  });
+
+  it('takes a token and shows why one was refused', async () => {
+    const { root, api, push } = setup(undefined);
+    push({ current: '0.1.89', status: 'needs-token', refused: false });
+    buttonNamed(root, 'Create one on GitHub').click();
+    expect(api.openExternal).toHaveBeenCalledWith(NEW_TOKEN_URL);
+    api.setUpdateToken.mockRejectedValueOnce(
+      new Error(
+        "Error invoking remote method 'ariadne:update-token': Error: That does not look like a GitHub token.",
+      ),
+    );
+    const input = root.querySelector('input')!;
+    input.value = ' nope ';
+    root.querySelector('form')!.requestSubmit();
+    expect(api.setUpdateToken).toHaveBeenCalledWith('nope');
+    await tick();
+    await tick();
+    expect(root.querySelector('[role=alert]')!.textContent).toBe(
+      'That does not look like a GitHub token.',
+    );
+  });
+
+  it('does not redraw while the token is being typed', async () => {
+    const { root, push } = setup(undefined);
+    push({ current: '0.1.89', status: 'needs-token', refused: false });
+    const input = root.querySelector('input')!;
+    input.focus();
+    input.value = 'github_pat_half';
+    push({ current: '0.1.89', status: 'needs-token', refused: false });
+    expect(root.querySelector('input')).toBe(input);
+    input.blur();
+    await tick();
+    expect(root.querySelector('input')).not.toBe(input);
+  });
+});
