@@ -2,6 +2,7 @@ import {
   app,
   BrowserWindow,
   dialog,
+  globalShortcut,
   ipcMain,
   protocol,
   session,
@@ -27,8 +28,17 @@ import {
   windowsRuntimeRoot,
   type StagedRuntime,
 } from './host-runtime.ts';
-import { CAPTURE_SHORTCUT_LABEL, CaptureWindow } from './capture-window.ts';
+import { CaptureWindow } from './capture-window.ts';
 import {
+  CaptureShortcut,
+  type CaptureShortcutState,
+} from './capture-shortcut.ts';
+import { CaptureShortcutStore } from './capture-shortcut-store.ts';
+import {
+  CAPTURE_SHORTCUT_CHANNEL,
+  GET_CAPTURE_SHORTCUT_CHANNEL,
+  OPEN_CAPTURE_CHANNEL,
+  SET_CAPTURE_SHORTCUT_CHANNEL,
   CLOSE_CAPTURE_CHANNEL,
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
@@ -116,6 +126,30 @@ const ownWindows = new Set<BrowserWindow>();
 const watchedContents = new WeakSet<WebContents>();
 /** Quick capture: a small window the global hotkey opens over any app. */
 const capture = new CaptureWindow();
+/**
+ * The global hotkey for quick capture. When another app holds it, the
+ * sidebar says so and offers another; a dialog at every start helped nobody,
+ * since Windows cannot say which app holds a hotkey.
+ */
+const captureShortcut = new CaptureShortcut({
+  store: new CaptureShortcutStore(
+    join(app.getPath('userData'), 'quick-capture.json'),
+  ),
+  registry: {
+    register: (accelerator, run) => globalShortcut.register(accelerator, run),
+    unregister: (accelerator) => globalShortcut.unregister(accelerator),
+  },
+  platform: process.platform,
+  run: () => capture.toggle(),
+});
+
+function sendCaptureShortcut(state: CaptureShortcutState): void {
+  for (const window of ownWindows) {
+    if (!window.isDestroyed()) {
+      window.webContents.send(CAPTURE_SHORTCUT_CHANNEL, state);
+    }
+  }
+}
 const WatchedIds = PageId.array().max(1000);
 
 /** How the first window's start went; an update's trial waits on it. */
@@ -628,6 +662,26 @@ function run(): void {
   ipcMain.on(CLOSE_CAPTURE_CHANNEL, (event) => {
     if (capture.isFrame(event.senderFrame)) capture.hide();
   });
+  ipcMain.on(OPEN_CAPTURE_CHANNEL, (event) => {
+    if (isOwnFrame(event.senderFrame) && app.isReady()) capture.show();
+  });
+  ipcMain.handle(GET_CAPTURE_SHORTCUT_CHANNEL, (event) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    return captureShortcut.state();
+  });
+  ipcMain.handle(
+    SET_CAPTURE_SHORTCUT_CHANNEL,
+    (event, accelerator: unknown) => {
+      if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+      if (accelerator !== null && typeof accelerator !== 'string') {
+        throw new Error('Not a shortcut');
+      }
+      const result = captureShortcut.set(accelerator);
+      // Other windows show the hotkey too.
+      if (result.ok) sendCaptureShortcut(result.state);
+      return result;
+    },
+  );
 
   // A second launch focuses this instance instead.
   app.on('second-instance', () => {
@@ -678,21 +732,20 @@ function run(): void {
       }
     });
     client.start();
-    createWindow();
-    if (!capture.register()) {
-      // Say so once, or the hotkey silently does nothing.
-      void dialog.showMessageBox({
-        type: 'info',
-        message: 'Quick capture is not available',
-        detail: `Another app already uses ${CAPTURE_SHORTCUT_LABEL}, so Ariadne cannot open quick capture with it. Close that app or change its shortcut, then restart Ariadne.`,
-      });
+    // Before the first window asks for it. A taken hotkey is shown in the
+    // sidebar, never in a dialog.
+    if (captureShortcut.start().status === 'taken') {
+      console.warn(
+        '[capture] the quick capture hotkey is taken by another app',
+      );
     }
+    createWindow();
     app.on('activate', () => {
       if (ownWindows.size === 0) createWindow();
     });
   });
 
-  app.on('will-quit', () => capture.unregister());
+  app.on('will-quit', () => captureShortcut.stop());
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

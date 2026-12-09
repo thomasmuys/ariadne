@@ -71,6 +71,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A list of checkboxes the user ticks must keep its order when one is ticked. Sorting done items to the end moves the next row under the pointer, and a quick second click ticks the wrong one. Found by an end-to-end run that ticked one subtask and saw all four done. (PR for #333, app run)
 - A view grouped by a parent (board rows per epic) must build its groups from the items it shows, not from the parents that pass the filters, or a matching task under a filtered-out parent shows nowhere. A modal question must close when its view is hidden, and make the rest of the window `inert` while open. (PR #370 review)
 - A slow extra source in a search-as-you-type list (search by meaning) must not hold back the fast one: show the fast results, then add the slow ones under the same sequence check. (PR #375 review)
+- Never report a recoverable problem in a modal at start: it comes back on every launch and blocks the user. Say it where the feature lives and let them fix it there. Pick global hotkeys that popular apps don't use by default (1Password's Quick Access holds Ctrl+Shift+Space on Windows and Cmd+Shift+Space on macOS). (Issue #397)
 
 ## Editor and Markdown
 
