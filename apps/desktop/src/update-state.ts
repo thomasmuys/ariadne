@@ -5,7 +5,14 @@
  */
 
 /** Where the update flow stands, as windows show it. */
-export type UpdateState = { current: string } & (
+export type UpdateState = {
+  current: string;
+  /**
+   * After an update: the older build the background service still runs on
+   * while agent work finishes. Set by the main process, not the controller.
+   */
+  finishingOn?: string;
+} & (
   | { status: 'idle'; checked: boolean }
   | { status: 'checking' }
   | { status: 'needs-token'; refused: boolean }

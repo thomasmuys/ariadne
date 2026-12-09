@@ -1,9 +1,10 @@
-import { HOST_CONNECTION_FILE } from '@ariadne/contracts';
+import { HOST_CONNECTION_FILE, hostSubprotocols } from '@ariadne/contracts';
 import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
 import { startHost, type RunningHost } from './server.ts';
 import {
   createHostToken,
@@ -67,6 +68,37 @@ describe('host process', { timeout: 20_000 }, () => {
     host.send({ type: 'shutdown' });
     expect(await exit).toBe(0);
     expect(existsSync(path)).toBe(false);
+  });
+
+  it('outlives the app when asked to stop once idle, then stops', async () => {
+    const host = launch({ ARIADNE_HOST_PORT: '0', ARIADNE_MCP_PORT: '0' });
+    await ready(host);
+    const ack = new Promise((resolve) => host.once('message', resolve));
+    host.send({ type: 'stop-when-idle' });
+    expect(await ack).toEqual({ type: 'stopping-when-idle' });
+    // No agent is at work, so it stops without waiting for the app.
+    expect(await exited(host)).toBe(0);
+    expect(existsSync(join(dir, HOST_CONNECTION_FILE))).toBe(false);
+  });
+
+  it('reports the build it runs', async () => {
+    const token = createHostToken();
+    const host = launch({
+      ARIADNE_HOST_PORT: '0',
+      ARIADNE_HOST_TOKEN: token,
+      ARIADNE_HOST_VERSION: '0.1.99',
+    });
+    const { url } = await ready(host);
+    const socket = new WebSocket(url, hostSubprotocols(token));
+    socket.on('error', () => undefined);
+    const reply = await new Promise<unknown>((resolve) => {
+      socket.once('open', () =>
+        socket.send(JSON.stringify({ id: '1', method: 'health' })),
+      );
+      socket.once('message', (data) => resolve(JSON.parse(String(data))));
+    });
+    socket.close();
+    expect(reply).toMatchObject({ result: { hostVersion: '0.1.99' } });
   });
 
   it('refuses an invalid token from the environment', async () => {

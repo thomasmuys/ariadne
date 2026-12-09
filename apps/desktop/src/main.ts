@@ -18,9 +18,14 @@ import {
   type HostEvent,
 } from '@ariadne/contracts';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
-import { HostClient } from './host-client.ts';
-import { HostLauncher } from './host-launcher.ts';
+import { dirname, join } from 'node:path';
+import { HostClient, type HostConnectionState } from './host-client.ts';
+import { HostLauncher, type HostRuntime } from './host-launcher.ts';
+import {
+  pruneHostRuntimes,
+  stageHostRuntime,
+  windowsRuntimeRoot,
+} from './host-runtime.ts';
 import { CAPTURE_SHORTCUT_LABEL, CaptureWindow } from './capture-window.ts';
 import {
   CLOSE_CAPTURE_CHANNEL,
@@ -221,7 +226,10 @@ function hostRuntime(): {
     ? join(packagedHost, 'main.mjs')
     : requireFromHere.resolve('@ariadne/host/main');
   const env: Record<string, string> = app.isPackaged
-    ? { ARIADNE_MIGRATIONS_DIR: join(packagedHost, 'drizzle') }
+    ? {
+        ARIADNE_MIGRATIONS_DIR: join(packagedHost, 'drizzle'),
+        ARIADNE_HOST_VERSION: app.getVersion(),
+      }
     : {};
   const node = process.env.ARIADNE_NODE;
   if (node) return { hostEntry, nodePath: node, env };
@@ -232,11 +240,54 @@ function hostRuntime(): {
   };
 }
 
+/**
+ * Installed Windows builds run the host from a copy outside the install
+ * folder (see host-runtime.ts), so an update can replace the app while the
+ * host finishes agent runs. Other builds, and a copy that fails, run it in
+ * place.
+ */
+function stagedRuntime(): (() => Promise<HostRuntime>) | undefined {
+  if (!app.isPackaged || process.platform !== 'win32') return undefined;
+  if (process.env.ARIADNE_NODE) return undefined;
+  const root = windowsRuntimeRoot(process.env, app.getPath('home'), 'ariadne');
+  const version = app.getVersion();
+  return async () => {
+    const inPlace = hostRuntime();
+    try {
+      // We only start a host when none answers, so no host uses the others.
+      await pruneHostRuntimes(root, version);
+      const staged = await stageHostRuntime({
+        installDir: dirname(process.execPath),
+        exePath: process.execPath,
+        root,
+        version,
+      });
+      const env = { ...inPlace.env };
+      if (env.ARIADNE_MIGRATIONS_DIR) {
+        env.ARIADNE_MIGRATIONS_DIR = staged.relocate(
+          env.ARIADNE_MIGRATIONS_DIR,
+        );
+      }
+      return {
+        hostEntry: staged.relocate(inPlace.hostEntry),
+        nodePath: staged.nodePath,
+        env,
+        canOutliveApp: true,
+      };
+    } catch (error) {
+      console.warn('[main] running the host from the install folder', error);
+      return inPlace;
+    }
+  };
+}
+
 function run(): void {
+  const runtime = stagedRuntime();
   const launcher = new HostLauncher({
     dataDir:
       process.env.ARIADNE_DATA_DIR ?? join(app.getPath('home'), '.ariadne'),
     ...hostRuntime(),
+    ...(runtime ? { runtime } : {}),
   });
   const client = new HostClient({
     endpoint: launcher.endpoint,
@@ -394,27 +445,55 @@ function run(): void {
     } catch (error) {
       console.warn('[main] updates are not available', error);
     }
-    updates?.controller.onState((state) => {
-      for (const window of ownWindows) {
-        if (!window.isDestroyed()) {
-          window.webContents.send(UPDATE_STATE_CHANNEL, state);
-        }
-      }
+    if (!updates) return;
+    finishingOn = hostBehind(client.state);
+    updates.controller.onState(sendUpdateState);
+    client.onState((state) => {
+      const behind = hostBehind(state);
+      if (behind === finishingOn) return;
+      finishingOn = behind;
+      sendUpdateState();
     });
   });
-  /** Saves every window and stops the host, so the installer replaces nothing in use. */
+  /** The host's build while it is older than the app's: it is finishing agent work. */
+  let finishingOn: string | undefined;
+  const hostBehind = (state: HostConnectionState): string | undefined =>
+    state.status === 'connected' &&
+    state.health.hostVersion !== app.getVersion()
+      ? state.health.hostVersion
+      : undefined;
+  const updateState = () =>
+    updates && {
+      ...updates.controller.state,
+      ...(finishingOn ? { finishingOn } : {}),
+    };
+  const sendUpdateState = () => {
+    const state = updateState();
+    if (!state) return;
+    for (const window of ownWindows) {
+      if (!window.isDestroyed()) {
+        window.webContents.send(UPDATE_STATE_CHANNEL, state);
+      }
+    }
+  };
+  /**
+   * Saves every window, then hands the host over so it finishes agent runs
+   * and stops on its own. A host that runs from the install folder is stopped
+   * instead, so the installer replaces nothing in use.
+   */
   async function prepareInstall(): Promise<boolean> {
     const saved = await Promise.all([...ownWindows].map(flushWindow));
     if (!saved.every(Boolean) && !(await confirmDiscard())) return false;
     for (const window of ownWindows) closableWindows.add(window);
     client.stop();
-    await launcher.stop().catch(() => undefined);
+    const handedOver = await launcher.handOver().catch(() => false);
+    if (!handedOver) await launcher.stop().catch(() => undefined);
     return true;
   }
   ipcMain.handle(GET_UPDATE_STATE_CHANNEL, async (event) => {
     if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
     await updatesReady;
-    return updates?.controller.state;
+    return updateState();
   });
   ipcMain.handle(UPDATE_ACTION_CHANNEL, async (event, action: unknown) => {
     if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');

@@ -27,6 +27,25 @@ export interface HostLauncherOptions {
   readyTimeoutMs?: number;
   /** How long a host that seems hung gets to answer a fresh health call. */
   probeTimeoutMs?: number;
+  /**
+   * Called before each start, once no other host answers. What it returns
+   * replaces `hostEntry`, `nodePath` and `env` for that start. Packaged
+   * builds use it to run the host from a copy outside the install folder.
+   */
+  runtime?: () => Promise<HostRuntime>;
+}
+
+/** How to start one host. */
+export interface HostRuntime {
+  hostEntry: string;
+  nodePath: string;
+  env?: Record<string, string>;
+  /**
+   * Whether the host may outlive the app when it is handed over (see
+   * `handOver`): it then runs as its own process tree, not as one the
+   * system stops together with the app.
+   */
+  canOutliveApp?: boolean;
 }
 
 /** After this many starts in a row that never reached ready, stop forking for a while. */
@@ -55,6 +74,7 @@ export class HostLauncher {
   #stopped = false;
   #checking: Promise<boolean> | undefined;
   #hangRestarts: number[] = [];
+  #childCanOutlive = false;
 
   constructor(options: HostLauncherOptions) {
     this.#options = options;
@@ -166,6 +186,49 @@ export class HostLauncher {
     return this.#checking;
   }
 
+  /**
+   * Before an update: lets the host we started keep running after the app
+   * quits, and stop on its own once no agent work is in progress. Resolves to
+   * false when there is no such host or it did not agree; call `stop()` then.
+   */
+  async handOver(timeoutMs = 3000): Promise<boolean> {
+    const child = this.#child;
+    if (
+      this.#stopped ||
+      !child ||
+      !this.ownsHost ||
+      !this.#childCanOutlive ||
+      !child.connected
+    ) {
+      return false;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    let onMessage: ((message: unknown) => void) | undefined;
+    const agreed = await new Promise<boolean>((resolve) => {
+      onMessage = (message) => {
+        if ((message as { type?: unknown }).type === 'stopping-when-idle') {
+          resolve(true);
+        }
+      };
+      child.on('message', onMessage);
+      child.once('exit', () => resolve(false));
+      timer = setTimeout(() => resolve(false), timeoutMs);
+      child.send({ type: 'stop-when-idle' }, (error) => {
+        if (error) resolve(false);
+      });
+    });
+    clearTimeout(timer);
+    if (onMessage) child.off('message', onMessage);
+    if (!agreed || this.#child !== child) return false;
+    this.#stopped = true;
+    this.#child = undefined;
+    this.#childEndpoint = undefined;
+    // From here on the host stops on its own; the app no longer waits for it.
+    if (child.connected) child.disconnect();
+    child.unref();
+    return true;
+  }
+
   /** Asks a host we started to shut down, and waits for it to exit. */
   async stop(): Promise<void> {
     this.#stopped = true;
@@ -189,29 +252,34 @@ export class HostLauncher {
     if (!graceful) await killAndWait(child);
   }
 
-  #start(): Promise<HostEndpoint> {
-    if (this.#stopped) return Promise.reject(new Error('Launcher stopped'));
-    const {
-      dataDir,
-      hostEntry,
-      nodePath,
-      port,
-      readyTimeoutMs = 15_000,
-    } = this.#options;
-    const child = fork(hostEntry, {
-      execPath: nodePath,
+  async #start(): Promise<HostEndpoint> {
+    if (this.#stopped) throw new Error('Launcher stopped');
+    const { dataDir, port, readyTimeoutMs = 15_000 } = this.#options;
+    const runtime: HostRuntime = this.#options.runtime
+      ? await this.#options.runtime()
+      : this.#options;
+    if (this.#stopped) throw new Error('Launcher stopped');
+    const canOutlive = runtime.canOutliveApp === true;
+    const child = fork(runtime.hostEntry, {
+      execPath: runtime.nodePath,
       // The parent's own Node flags (Electron's or Vitest's) are not for the host.
       execArgv: [],
       env: {
         ...process.env,
-        ...this.#options.env,
+        ...runtime.env,
         ARIADNE_DATA_DIR: dataDir,
         [HOST_TOKEN_ENV]: this.#token,
         ...(port === undefined ? {} : { ARIADNE_HOST_PORT: String(port) }),
       },
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      // On Windows a child that is not detached is stopped with the app. The
+      // host still stops when the app goes away, through IPC `disconnect`,
+      // unless it was handed over.
+      detached: canOutlive,
+      windowsHide: true,
     });
     this.#child = child;
+    this.#childCanOutlive = canOutlive;
 
     return new Promise<HostEndpoint>((resolve, reject) => {
       const timer = setTimeout(() => {

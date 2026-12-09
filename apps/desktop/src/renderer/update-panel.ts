@@ -173,6 +173,12 @@ export function createUpdatePanel(root: HTMLElement, api: UpdateApi): void {
         );
         break;
     }
+    if (state.finishingOn) {
+      const note = document.createElement('p');
+      note.className = 'update-finishing';
+      note.textContent = `Agent work is finishing on ${buildLabel(state.finishingOn)}. The background service moves to ${current} once it is done.`;
+      root.append(note);
+    }
   }
 
   api.onUpdateState((next) => {

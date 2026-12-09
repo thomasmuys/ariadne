@@ -1,7 +1,7 @@
 import { HOST_CONNECTION_FILE, hostSubprotocols } from '@ariadne/contracts';
 import { startHost, type RunningHost } from '@ariadne/host';
 import { createHostToken, writeConnectionFile } from '@ariadne/host/token';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -205,4 +205,112 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
     );
     expect(l.ownsHost).toBe(true);
   });
+
+  describe('handing the host over before an update', () => {
+    let agentMcpPort: number;
+
+    beforeEach(async () => {
+      agentMcpPort = await freePort();
+    });
+
+    function launcherFor(canOutliveApp: boolean, quietMs = 0): HostLauncher {
+      return new HostLauncher({
+        dataDir: dir,
+        hostEntry,
+        nodePath: process.execPath,
+        port: 0,
+        runtime: async () => ({
+          hostEntry,
+          nodePath: process.execPath,
+          env: {
+            ARIADNE_MCP_PORT: String(agentMcpPort),
+            ARIADNE_AGENT_QUIET_MS: String(quietMs),
+          },
+          canOutliveApp,
+        }),
+      });
+    }
+
+    it('keeps the host up while an agent works, then lets the next app start its own', async () => {
+      const old = launcherFor(true, 3000);
+      const first = await old.endpoint();
+      // An agent calls the MCP server, so the host counts it as at work.
+      expect(await agentCall(agentMcpPort, dir)).toBe(401);
+      expect(await agentCall(agentMcpPort, dir, true)).toBe(200);
+
+      expect(await old.handOver()).toBe(true);
+      expect(old.ownsHost).toBe(false);
+      // The old app quits: its stop leaves the handed-over host alone.
+      await old.stop();
+
+      // The new version finds the old host still running.
+      launcher = launcherFor(true);
+      expect(await launcher.endpoint()).toEqual(first);
+      expect(launcher.ownsHost).toBe(false);
+
+      // Once the agent has been quiet, the old host stops on its own and the
+      // new app starts a host of its own.
+      await waitFor(() => !existsSync(join(dir, HOST_CONNECTION_FILE)), 10_000);
+      const next = await launcher.endpoint();
+      expect(next.url).not.toBe(first.url);
+      expect(launcher.ownsHost).toBe(true);
+    });
+
+    it('declines for a host that must stop with the app', async () => {
+      launcher = launcherFor(false);
+      await launcher.endpoint();
+      expect(await launcher.handOver()).toBe(false);
+      expect(launcher.ownsHost).toBe(true);
+    });
+  });
 });
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/** One MCP call as an agent makes it; returns the HTTP status. */
+async function agentCall(
+  port: number,
+  dataDir: string,
+  withToken = false,
+): Promise<number> {
+  const token = withToken
+    ? readFileSync(join(dataDir, 'mcp-token'), 'utf8').trim()
+    : 'x'.repeat(43);
+  const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-03-26',
+        capabilities: {},
+        clientInfo: { name: 'test', version: '1' },
+      },
+    }),
+  });
+  await response.text();
+  return response.status;
+}
+
+async function waitFor(check: () => boolean, timeoutMs: number) {
+  const end = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('Timed out');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
