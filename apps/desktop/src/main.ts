@@ -5,6 +5,7 @@ import {
   ipcMain,
   protocol,
   session,
+  shell,
   type IpcMainEvent,
   type WebFrameMain,
 } from 'electron';
@@ -34,6 +35,22 @@ protocol.registerSchemesAsPrivileged([
   { scheme: FILE_URL_SCHEME, privileges: { standard: true, secure: true } },
 ]);
 
+/** The app's id, sent as the Referer that video players require of apps. */
+const APP_REFERER = 'https://dev.ariadne.desktop/';
+const PLAYER_URLS = [
+  'https://www.youtube-nocookie.com/*',
+  'https://player.vimeo.com/*',
+];
+
+function isWebUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 /** Windows this process created; only their main frames may use IPC. */
 const ownWindows = new Set<BrowserWindow>();
 
@@ -51,8 +68,12 @@ function createWindow(): void {
   });
   ownWindows.add(window);
   window.on('closed', () => ownWindows.delete(window));
-  // Links and new windows never open inside the app shell.
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Links and new windows never open inside the app shell. Web links, such
+  // as "Watch on YouTube" in a player, open in the default browser.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (isWebUrl(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   // Give the page a moment to save pending edits before it closes.
   window.on('close', (event) => {
@@ -191,6 +212,16 @@ function run(): void {
     // The shell needs no device permissions yet.
     session.defaultSession.setPermissionRequestHandler((_c, _p, callback) =>
       callback(false),
+    );
+    // Pages load from disk, so players get no Referer. YouTube refuses to play
+    // without one (error 153) and asks apps to send their app id instead.
+    session.defaultSession.webRequest.onBeforeSendHeaders(
+      { urls: PLAYER_URLS },
+      (details, callback) => {
+        const headers = { ...details.requestHeaders };
+        if (!headers.Referer) headers.Referer = APP_REFERER;
+        callback({ requestHeaders: headers });
+      },
     );
     protocol.handle(FILE_URL_SCHEME, async (request) => {
       const id = fileIdFromUrl(request.url);
