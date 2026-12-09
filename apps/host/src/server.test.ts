@@ -405,6 +405,64 @@ describe('host', () => {
     reader.close();
   });
 
+  it('adds captured notes to the Inbox and tells the caller too', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const app = await connect(host.url);
+    const events: unknown[] = [];
+    const answers = new Map<string, (response: RpcResponse) => void>();
+    app.on('message', (data) => {
+      const message = JSON.parse(data.toString()) as { type: string };
+      if (message.type === 'event') events.push(HostEvent.parse(message));
+      else {
+        const response = RpcResponse.parse(message);
+        if (response.id !== null) answers.get(response.id)?.(response);
+      }
+    });
+    // Events arrive before the answer here, so match answers by id.
+    const ask = (
+      _socket: WebSocket,
+      message: { id: string; method: string; params?: unknown },
+    ) =>
+      new Promise<RpcResponse>((resolve) => {
+        answers.set(message.id, resolve);
+        app.send(JSON.stringify(message));
+      });
+
+    const first = await ask(app, {
+      id: '1',
+      method: 'inbox.add',
+      params: { text: '  Buy milk  ' },
+    });
+    expect(first).toMatchObject({ result: { created: true } });
+    const pageId = (first as { result: { pageId: string } }).result.pageId;
+    await ask(app, {
+      id: '2',
+      method: 'pages.watch',
+      params: { ids: [pageId] },
+    });
+    expect(
+      await ask(app, {
+        id: '3',
+        method: 'inbox.add',
+        params: { text: 'Call Ann' },
+      }),
+    ).toMatchObject({ result: { pageId, created: false } });
+    expect(
+      await ask(app, { id: '4', method: 'inbox.add', params: { text: '   ' } }),
+    ).toMatchObject({ error: { code: 'invalid_params' } });
+
+    // The desktop's windows share one connection, so the caller hears it all.
+    expect(events).toEqual([
+      { type: 'event', event: 'pages.changed', data: {} },
+      {
+        type: 'event',
+        event: 'page.updated',
+        data: { id: pageId, update: expect.any(String) },
+      },
+    ]);
+    app.close();
+  });
+
   it('serves tasks and tells other clients about changes', async () => {
     host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const writer = await connect(host.url);

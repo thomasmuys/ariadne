@@ -16,6 +16,8 @@ export const OPEN_EXTERNAL_CHANNEL = 'ariadne:open-external';
 export const WATCH_PAGES_CHANNEL = 'ariadne:watch-pages';
 /** Main passes on changes made elsewhere (`HostEvent`). */
 export const HOST_EVENT_CHANNEL = 'ariadne:host-event';
+/** The quick capture window is done and should hide. */
+export const CLOSE_CAPTURE_CHANNEL = 'ariadne:close-capture';
 
 /** Host methods a window may call. Everything else stays in the main process. */
 export const RENDERER_METHODS = [
@@ -35,6 +37,7 @@ export const RENDERER_METHODS = [
   'tasks.delete',
   'tasks.load',
   'tasks.update',
+  'inbox.add',
   'files.upload',
   'links.preview',
   'ai.providers',
@@ -46,6 +49,27 @@ export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
 export function isRendererMethod(method: unknown): method is RendererMethod {
   return (RENDERER_METHODS as readonly unknown[]).includes(method);
+}
+
+/** The only host methods the quick capture window may call. */
+export const CAPTURE_METHODS = ['tasks.create', 'inbox.add'] as const;
+export type CaptureMethod = (typeof CAPTURE_METHODS)[number];
+
+export function isCaptureMethod(method: unknown): method is CaptureMethod {
+  return (CAPTURE_METHODS as readonly unknown[]).includes(method);
+}
+
+/**
+ * Whether a frame may call `method`: an app window any renderer method, the
+ * capture window only the capture methods, anything else nothing.
+ */
+export function mayCall(
+  frame: 'app' | 'capture' | 'other',
+  method: unknown,
+): method is RendererMethod {
+  if (frame === 'app') return isRendererMethod(method);
+  if (frame === 'capture') return isCaptureMethod(method);
+  return false;
 }
 
 /** What the preload exposes to the renderer as `window.ariadne`. */
@@ -67,4 +91,6 @@ export interface AriadneBridge {
   watchPages(ids: readonly string[]): void;
   /** Calls `listener` for changes made elsewhere. Returns an unsubscribe function. */
   onHostEvent(listener: (event: HostEvent) => void): () => void;
+  /** Hides the quick capture window. Only that window may call it. */
+  closeCapture(): void;
 }

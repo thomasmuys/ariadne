@@ -21,13 +21,15 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { HostClient } from './host-client.ts';
 import { HostLauncher } from './host-launcher.ts';
+import { CAPTURE_SHORTCUT_LABEL, CaptureWindow } from './capture-window.ts';
 import {
+  CLOSE_CAPTURE_CHANNEL,
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
   GET_HOST_STATE_CHANNEL,
   HOST_EVENT_CHANNEL,
   HOST_STATE_CHANNEL,
-  isRendererMethod,
+  mayCall,
   OPEN_EXTERNAL_CHANNEL,
   RPC_CHANNEL,
   WATCH_PAGES_CHANNEL,
@@ -98,6 +100,8 @@ function isPlayerUrl(url: string): boolean {
 /** Windows this process created; only their main frames may use IPC. */
 const ownWindows = new Set<BrowserWindow>();
 const watchedContents = new WeakSet<WebContents>();
+/** Quick capture: a small window the global hotkey opens over any app. */
+const capture = new CaptureWindow();
 const WatchedIds = PageId.array().max(1000);
 
 function createWindow(): void {
@@ -113,7 +117,11 @@ function createWindow(): void {
     },
   });
   ownWindows.add(window);
-  window.on('closed', () => ownWindows.delete(window));
+  window.on('closed', () => {
+    ownWindows.delete(window);
+    // The hidden capture window must not keep the app running on its own.
+    if (ownWindows.size === 0) capture.destroy();
+  });
   // New windows never open inside the app shell. "Watch on YouTube" and
   // similar links from a player open in the default browser; nothing else
   // may open there, since a player could call window.open without a click.
@@ -231,7 +239,8 @@ function run(): void {
   });
 
   ipcMain.handle(GET_HOST_STATE_CHANNEL, (event) => {
-    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    if (!isOwnFrame(event.senderFrame) && !capture.isFrame(event.senderFrame))
+      throw new Error('Not allowed');
     return client.state;
   });
   ipcMain.handle(OPEN_EXTERNAL_CHANNEL, async (event, url: unknown) => {
@@ -319,8 +328,13 @@ function run(): void {
   ipcMain.handle(
     RPC_CHANNEL,
     async (event, method: unknown, params: unknown) => {
-      if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
-      if (!isRendererMethod(method)) throw new Error('Unknown method');
+      // The capture window may only add notes and tasks.
+      const frame = isOwnFrame(event.senderFrame)
+        ? 'app'
+        : capture.isFrame(event.senderFrame)
+          ? 'capture'
+          : 'other';
+      if (!mayCall(frame, method)) throw new Error('Not allowed');
       if (method === 'ai.cancel') {
         const parsed = RpcMethods['ai.cancel'].params.safeParse(params);
         if (parsed.success && chats.owner(parsed.data.chatId) !== event.sender)
@@ -364,6 +378,10 @@ function run(): void {
         window.webContents.send(HOST_STATE_CHANNEL, state);
       }
     }
+  });
+
+  ipcMain.on(CLOSE_CAPTURE_CHANNEL, (event) => {
+    if (capture.isFrame(event.senderFrame)) capture.hide();
   });
 
   // A second launch focuses this instance instead.
@@ -416,10 +434,20 @@ function run(): void {
     });
     client.start();
     createWindow();
+    if (!capture.register()) {
+      // Say so once, or the hotkey silently does nothing.
+      void dialog.showMessageBox({
+        type: 'info',
+        message: 'Quick capture is not available',
+        detail: `Another app already uses ${CAPTURE_SHORTCUT_LABEL}, so Ariadne cannot open quick capture with it. Close that app or change its shortcut, then restart Ariadne.`,
+      });
+    }
     app.on('activate', () => {
       if (ownWindows.size === 0) createWindow();
     });
   });
+
+  app.on('will-quit', () => capture.unregister());
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
