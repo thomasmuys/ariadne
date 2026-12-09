@@ -16,6 +16,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import Database from 'better-sqlite3';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -978,6 +979,50 @@ describe('host', () => {
     });
     writer.close();
     reader.close();
+  });
+
+  it('tells the app when agents cannot reach the workspace', async () => {
+    // Another program already holds the MCP port.
+    const blocker = createServer();
+    await new Promise<void>((resolve) =>
+      blocker.listen(0, '127.0.0.1', resolve),
+    );
+    const taken = (blocker.address() as AddressInfo).port;
+    try {
+      host = await startHost({
+        token: TOKEN,
+        databasePath: ':memory:',
+        port: 0,
+        mcp: { token: 'm'.repeat(43), port: taken },
+      });
+      expect(host.mcpUrl).toBeUndefined();
+      const app = await connect(host.url);
+      app.on('error', () => undefined);
+      expect(await call(app, { id: '1', method: 'health' })).toMatchObject({
+        result: {
+          status: 'ok',
+          agentAccess: { status: 'off', reason: `port ${taken} is in use` },
+        },
+      });
+      app.close();
+    } finally {
+      await new Promise((resolve) => blocker.close(resolve));
+    }
+  });
+
+  it('tells the app where agents reach the workspace', async () => {
+    host = await startHost({
+      token: TOKEN,
+      databasePath: ':memory:',
+      port: 0,
+      mcp: { token: 'm'.repeat(43), port: 0 },
+    });
+    const app = await connect(host.url);
+    app.on('error', () => undefined);
+    expect(await call(app, { id: '1', method: 'health' })).toMatchObject({
+      result: { agentAccess: { status: 'on', url: host.mcpUrl } },
+    });
+    app.close();
   });
 
   it('shows the app a task an agent marks done over MCP', async () => {

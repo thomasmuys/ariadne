@@ -85,4 +85,4 @@ Pages read and write GitHub-flavoured Markdown. Besides headings, lists, to-dos,
 - Callouts are GitHub alerts: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on the first quoted line.
 - Toggles are `<details>` with a `<summary>` line, the folded blocks, then `</details>`.
 
-`ARIADNE_MCP_PORT` changes the port. If the port is taken, Ariadne still starts, without MCP, and logs a warning. Another program on this computer could be the one holding the port, and an agent would then send it the token. If agents stop seeing your pages after a restart, check that Ariadne is the program listening on 47701.
+`ARIADNE_MCP_PORT` changes the port. If the port is taken, Ariadne still starts, without MCP, and the status line at the bottom of the sidebar says "Agent access off: port 47701 is in use" (or the port you set). Another program on this computer could be the one holding the port, and an agent would then send it the token. If agents stop seeing your pages after a restart, check that Ariadne is the program listening on 47701.

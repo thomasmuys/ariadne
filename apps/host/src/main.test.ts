@@ -37,6 +37,8 @@ function launch(env: Record<string, string>): ChildProcess {
       ...process.env,
       ARIADNE_DATA_DIR: dir,
       ARIADNE_SEMANTIC_SEARCH: 'off',
+      // Never take the app's own MCP port (47701) while it is open.
+      ARIADNE_MCP_PORT: '0',
       ...env,
     },
     stdio: 'pipe',
