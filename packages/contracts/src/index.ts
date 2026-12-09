@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { AiEvents, AiMethods } from './ai.ts';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
 import { PageId, PageMethods } from './pages.ts';
 
+export * from './ai.ts';
 export * from './files.ts';
 export * from './links.ts';
 export * from './pages.ts';
@@ -134,6 +136,7 @@ export const HostEvent = z.discriminatedUnion('event', [
     event: z.literal('pages.changed'),
     data: z.object({}),
   }),
+  ...AiEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -151,6 +154,7 @@ export const RpcMethods = {
   ...PageMethods,
   ...FileMethods,
   ...LinkMethods,
+  ...AiMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<
