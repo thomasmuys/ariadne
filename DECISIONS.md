@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Claude leads the team; Thomas sets the product direction
+
+Thomas made Claude the team lead: it owns delivering the best app it can, at high quality, and keeps improving it. Claude now orders the backlog for engineering reasons (bugs, refactors that unblock parallel work, quality, prerequisites), uses Start now and sets how many issues run at once. Thomas keeps product direction, parking, the pause switch, credentials and steps that cannot be undone, and the places of issues he moved himself. Quality-review bugs go next in the queue and other review findings near the top, as he chose. Questions about ordering or engineering trade-offs no longer go to him.
+
 ## 2026-12-09: A page or task belongs to at most one project, with its whole tree
 
 Projects are rows in the workspace database with a name, an icon and linked folder paths; Ariadne stores only the absolute path and never copies or watches the folder. Pages and tasks carry a nullable `project_id`. A page's subpages and a task's subtasks always share its project: moving one moves its tree, nesting under another page or task brings that one's project, and moving a subtask alone to another project takes it out of its parent. Top-level pages are ordered among the pages of the same project, so a sidebar showing one project numbers moves the same way the host does; tasks keep one order per status across all projects. Deleting a project keeps its pages and tasks, in no project. Which project the sidebar shows is kept in the app's `localStorage`, not in the host, so windows share it and the next launch opens on the last one chosen.
