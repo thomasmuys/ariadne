@@ -1171,7 +1171,7 @@ describe('AgentRuns queue', () => {
         );
         expect(git(remote, 'branch', '--list', branch!)).toContain(branch!);
         expect(readFileSync(join(dir, 'gh-args'), 'utf8')).toContain(
-          `pr create --head ${branch!} --title Alpha --body All done.`,
+          `pr create --head ${branch!} --base main --title Alpha --body All done.`,
         );
       } finally {
         process.env['PATH'] = path;
@@ -1224,6 +1224,25 @@ describe('AgentRuns queue', () => {
     expect(
       (await runs.review(second.id)).files.map((file) => file.path),
     ).toEqual(['beta.txt']);
+  });
+
+  it('offers a queued run cut off by shutdown for review', async () => {
+    const claude = writer();
+    claude.state.hold = true;
+    const runs = create(claude, { worktrees });
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Alpha',
+      permissionMode: 'acceptEdits',
+      queue: true,
+    });
+    await until(runs, () => runs.get(id).status === 'running');
+    await runs.close();
+    expect(runs.get(id)).toMatchObject({
+      status: 'interrupted',
+      review: 'pending',
+    });
+    claude.state.release();
   });
 
   it('keeps the queue limit', () => {

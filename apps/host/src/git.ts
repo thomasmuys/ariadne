@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 
 /**
  * Git and the GitHub CLI for queued runs: each works on its own branch in
@@ -162,9 +162,16 @@ const git = (cwd: string, ...args: string[]) => run('git', args, cwd);
  * the folder's path inside it (with `/`, empty for the top). Undefined when
  * the folder is not in a Git repository that has a commit.
  */
-export async function repositoryOf(
-  folder: string,
-): Promise<{ root: string; prefix: string; head: string } | undefined> {
+export async function repositoryOf(folder: string): Promise<
+  | {
+      root: string;
+      prefix: string;
+      head: string;
+      /** The branch checked out, or null when HEAD is detached. */
+      branch: string | null;
+    }
+  | undefined
+> {
   try {
     const out = await git(
       folder,
@@ -175,7 +182,33 @@ export async function repositoryOf(
     );
     const [root, prefix, head] = out.split('\n');
     if (!root || !head || !/^[0-9a-f]{40,64}$/.test(head)) return undefined;
-    return { root, prefix: prefix ?? '', head };
+    const branch = (
+      await git(folder, 'symbolic-ref', '--quiet', '--short', 'HEAD').catch(
+        () => '',
+      )
+    ).trim();
+    return { root, prefix: prefix ?? '', head, branch: branch || null };
+  } catch (error) {
+    if (error instanceof GitError && error.message === MISSING.git) throw error;
+    return undefined;
+  }
+}
+
+/**
+ * The main repository's top folder, found from one of its worktrees.
+ * Undefined when the worktree is gone.
+ */
+export async function mainRoot(worktree: string): Promise<string | undefined> {
+  try {
+    const common = (
+      await git(
+        worktree,
+        'rev-parse',
+        '--path-format=absolute',
+        '--git-common-dir',
+      )
+    ).trim();
+    return common ? dirname(common) : undefined;
   } catch (error) {
     if (error instanceof GitError && error.message === MISSING.git) throw error;
     return undefined;
@@ -201,7 +234,19 @@ export async function addWorktree(
   branch: string,
   base: string,
 ): Promise<void> {
-  await git(root, 'worktree', 'add', '-b', branch, '--', dir, base);
+  // A start that failed half way may have made the branch already.
+  const exists = await git(
+    root,
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    `refs/heads/${branch}`,
+  ).then(
+    () => true,
+    () => false,
+  );
+  if (exists) await git(root, 'worktree', 'add', '--', dir, branch);
+  else await git(root, 'worktree', 'add', '-b', branch, '--', dir, base);
 }
 
 /** Removes a worktree, whatever is left in it. Gone already is fine. */
@@ -260,6 +305,9 @@ function parseNumstat(out: string): {
   return files;
 }
 
+/** No renames: each file shows under one path, with its own counts. */
+const DIFF_OPTIONS = ['--no-color', '--no-ext-diff', '--no-renames'];
+
 export interface Diff {
   files: { path: string; added: number | null; removed: number | null }[];
   diff: string;
@@ -280,14 +328,15 @@ export async function diffSince(
   if ('worktree' in where) {
     cwd = where.worktree;
     await stageAll(cwd);
-    args = ['diff', '--cached', '--no-color', '--no-ext-diff', base];
+    args = ['diff', '--cached', ...DIFF_OPTIONS, base];
   } else {
     cwd = where.root;
-    args = ['diff', '--no-color', '--no-ext-diff', base, where.branch];
+    args = ['diff', ...DIFF_OPTIONS, base, where.branch];
   }
+  // Paths as they are (no quoting), so the patch and the counts agree.
   const [numstat, patch] = await Promise.all([
-    git(cwd, ...args, '--numstat'),
-    git(cwd, ...args),
+    git(cwd, '-c', 'core.quotePath=false', ...args, '--numstat'),
+    git(cwd, '-c', 'core.quotePath=false', ...args),
   ]);
   return {
     files: parseNumstat(numstat),
@@ -316,11 +365,13 @@ export async function commitAll(
 }
 
 /**
- * Pushes `branch` to `origin` and opens a pull request for it with `gh`.
- * Returns the pull request's address.
+ * Pushes `branch` to `origin` and opens a pull request for it with `gh`,
+ * into `base` when given (the branch the run started from). Returns the
+ * pull request's address.
  */
 export async function openPullRequest(
   root: string,
+  base: string | null,
   branch: string,
   title: string,
   body: string,
@@ -328,11 +379,33 @@ export async function openPullRequest(
   // Looked for first, so a missing `gh` does not leave a pushed branch.
   if (!(await findProgram('gh'))) throw new GitError(MISSING.gh);
   await git(root, 'push', '--set-upstream', 'origin', `${branch}:${branch}`);
-  const out = await run(
-    'gh',
-    ['pr', 'create', '--head', branch, '--title', title, '--body', body],
-    root,
-  );
+  let out: string;
+  try {
+    out = await run(
+      'gh',
+      [
+        'pr',
+        'create',
+        '--head',
+        branch,
+        ...(base ? ['--base', base] : []),
+        '--title',
+        title,
+        '--body',
+        body,
+      ],
+      root,
+    );
+  } catch (error) {
+    // Opened by an earlier try that failed after it: find that one.
+    if (!(error instanceof GitError) || !/already exists/i.test(error.message))
+      throw error;
+    out = await run(
+      'gh',
+      ['pr', 'view', branch, '--json', 'url', '--jq', '.url'],
+      root,
+    );
+  }
   const url = out
     .split('\n')
     .map((line) => line.trim())

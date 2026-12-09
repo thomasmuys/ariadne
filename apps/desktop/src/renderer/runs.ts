@@ -70,11 +70,15 @@ export function splitDiff(diff: string): DiffPart[] {
   let inHunk = false;
   for (const text of diff.split('\n')) {
     if (text.startsWith('diff --git ')) {
-      const at = text.lastIndexOf(' b/');
-      part = {
-        path: at >= 0 ? text.slice(at + 3) : text.slice(11),
-        lines: [],
-      };
+      // Diffs come without renames, so both sides name the same path:
+      // `diff --git a/<path> b/<path>`, whatever spaces the path holds.
+      const both = text.slice('diff --git a/'.length);
+      const length = (both.length - ' b/'.length) / 2;
+      const path =
+        Number.isInteger(length) && both.slice(length, length + 3) === ' b/'
+          ? both.slice(0, length)
+          : both.slice(both.lastIndexOf(' b/') + 3);
+      part = { path, lines: [] };
       parts.push(part);
       inHunk = false;
       continue;

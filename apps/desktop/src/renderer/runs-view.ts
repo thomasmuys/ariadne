@@ -510,13 +510,14 @@ export function createRunsView({
     filesElement.replaceChildren();
     reviewSequence += 1;
     reviewKey = '';
+    reviewStateKey = '';
     reviewBody.replaceChildren();
     disarmDiscard();
     tab = undefined;
     api.watchRuns(visible && selected ? [selected] : []);
     if (selected === undefined) {
       renderForm();
-      if (visible) loadLimit();
+      if (visible && connected) loadLimit();
       pane.replaceChildren(newForm);
       return;
     }
@@ -645,6 +646,16 @@ export function createRunsView({
 
     reviewActions.hidden = !toReview(run);
     renderSettling();
+    // Only when it changed: the pull request link may have the keyboard.
+    const stateKey = `${run.id}|${run.review}|${run.status}|${run.pullRequestUrl}`;
+    if (stateKey !== reviewStateKey) renderReviewState(run, stateKey);
+    loadReview(run, side);
+  }
+
+  /** What the review's state line was drawn for. */
+  let reviewStateKey = '';
+  function renderReviewState(run: AgentRun, key: string): void {
+    reviewStateKey = key;
     reviewState.replaceChildren();
     if (run.review === 'discarded') {
       reviewState.textContent = 'Discarded: its branch and changes are gone.';
@@ -667,7 +678,9 @@ export function createRunsView({
     } else {
       reviewState.textContent = `Waiting for your review, on the branch ${run.branch}.`;
     }
+  }
 
+  function loadReview(run: AgentRun, side: 'changes' | 'conversation'): void {
     if (side !== 'changes') return;
     const reviewable =
       run.review !== 'discarded' &&
@@ -1381,7 +1394,9 @@ export function createRunsView({
       replyButton.disabled = !next;
       startButton.disabled = !next || runnable().length === 0;
       queueButton.disabled = startButton.disabled;
-      limitSelect.disabled = !next;
+      limitSelect.disabled = true;
+      // Never offer a limit that was not loaded from the host.
+      if (next && visible && selected === undefined) loadLimit();
       stopButton.disabled = !next;
       newButton.disabled = !next;
       renderSettling();

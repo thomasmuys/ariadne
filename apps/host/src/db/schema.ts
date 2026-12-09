@@ -409,6 +409,8 @@ export const agentRuns = sqliteTable(
     workdir: text('workdir'),
     /** The commit the branch started from, which review diffs against. */
     baseCommit: text('base_commit'),
+    /** The branch the user was on when it started: its pull request's base. */
+    baseBranch: text('base_branch'),
     review: text('review', { enum: ['pending', 'accepted', 'discarded'] }),
     pullRequestUrl: text('pull_request_url'),
     /** What to send Claude Code when the run's turn in the queue comes. */

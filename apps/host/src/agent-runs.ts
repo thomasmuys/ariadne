@@ -35,6 +35,7 @@ import {
   deleteBranch,
   diffSince,
   GitError,
+  mainRoot,
   openPullRequest,
   removeWorktree,
   repositoryOf,
@@ -82,6 +83,8 @@ export interface StartRun {
 /** How many queued runs work at once when the user has not said. */
 export const DEFAULT_QUEUE_LIMIT = 2;
 const QUEUE_LIMIT_KEY = 'runs.queueLimit';
+/** Most recent tool events a review looks through for the last tests. */
+const REVIEW_EVENTS = 2_000;
 /** Longest pull request description, taken from the run's summary. */
 const MAX_PR_BODY_CHARS = 20_000;
 
@@ -570,8 +573,11 @@ export class AgentRuns {
           inArray(agentRunEvents.kind, ['tool', 'toolResult', 'result']),
         ),
       )
-      .orderBy(asc(agentRunEvents.id))
+      // The latest are enough for the summary and the last tests.
+      .orderBy(desc(agentRunEvents.id))
+      .limit(REVIEW_EVENTS)
       .all()
+      .reverse()
       .map(toEvent);
     const summary = events.findLast((event) => event.kind === 'result');
     return {
@@ -594,6 +600,7 @@ export class AgentRuns {
         const summary = (await this.review(id)).summary ?? row.title;
         url = await openPullRequest(
           root,
+          row.baseBranch,
           row.branch!,
           row.title,
           summary.slice(0, MAX_PR_BODY_CHARS),
@@ -650,14 +657,18 @@ export class AgentRuns {
     this.#settling.add(id);
     try {
       await this.#git(async () => {
-        const repository = await this.#repository(row.folder);
-        if (!repository)
+        // From the worktree itself, so a moved or unlinked folder can still
+        // be cleaned up.
+        const root =
+          (await mainRoot(row.worktree!)) ??
+          (await repositoryOf(row.folder))?.root;
+        if (!root)
           throw new RunError('The folder is no longer in a Git repository');
         // A reply may have sent it back meanwhile.
         const now = this.#require(id);
         if (now.review !== 'pending' || now.status === 'queued')
           throw new RunError('This run has no work waiting for review');
-        await work(now, repository.root);
+        await work(now, root);
       });
     } finally {
       this.#settling.delete(id);
@@ -731,11 +742,17 @@ export class AgentRuns {
         await this.#git(() =>
           addWorktree(repository.root, dir, row.branch!, repository.head),
         );
+        const workdir = repository.prefix ? join(dir, repository.prefix) : dir;
         this.#update(id, {
           worktree: dir,
-          workdir: repository.prefix ? join(dir, repository.prefix) : dir,
+          workdir,
           baseCommit: repository.head,
+          baseBranch: repository.branch,
         });
+        if (!(await folderExists(workdir)))
+          throw new RunError(
+            `The folder has no files in Git yet, so the run’s copy has no ${repository.prefix} folder. Commit it first, or link the repository’s top folder.`,
+          );
       } else if (!(await folderExists(row.workdir ?? row.worktree))) {
         throw new RunError(`The run’s worktree ${row.worktree} is not there`);
       }
@@ -914,16 +931,27 @@ export class AgentRuns {
   /** Runs left working by a host that stopped are cut off: mark them. */
   #recover(): void {
     const stale = this.#db
-      .select({ id: agentRuns.id })
+      .select({
+        id: agentRuns.id,
+        worktree: agentRuns.worktree,
+        review: agentRuns.review,
+      })
       .from(agentRuns)
       .where(inArray(agentRuns.status, ['running', 'waiting']))
       .all()
       .filter(({ id }) => !this.#live.has(id) || this.#closed);
-    for (const { id } of stale) {
+    for (const { id, worktree, review } of stale) {
       const now = this.#now().toISOString();
       this.#db
         .update(agentRuns)
-        .set({ status: 'interrupted', updatedAt: now, endedAt: now })
+        .set({
+          status: 'interrupted',
+          updatedAt: now,
+          endedAt: now,
+          // A queued run's work so far can be kept or thrown away; a reply
+          // resumes it instead.
+          review: worktree !== null ? 'pending' : review,
+        })
         .where(eq(agentRuns.id, id))
         .run();
       this.#live.delete(id);
@@ -1072,10 +1100,7 @@ export class AgentRuns {
     if (note) this.#append(id, [{ kind: 'note', text: note }]);
     // A queued run's work waits for review once it stops working.
     const row = this.#require(id);
-    const review =
-      row.worktree !== null && status !== 'interrupted'
-        ? 'pending'
-        : row.review;
+    const review = row.worktree !== null ? 'pending' : row.review;
     this.#update(id, {
       status,
       error,

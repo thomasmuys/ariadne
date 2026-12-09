@@ -118,14 +118,14 @@ describe('splitDiff', () => {
         ' keep',
         '-old',
         '+new',
-        'diff --git a/docs/b c.md b/docs/b c.md',
+        'diff --git a/docs/x b/c.md b/docs/x b/c.md',
         'new file mode 100644',
         '@@ -0,0 +1 @@',
         '+hello',
         '',
       ].join('\n'),
     );
-    expect(parts.map((part) => part.path)).toEqual(['a.ts', 'docs/b c.md']);
+    expect(parts.map((part) => part.path)).toEqual(['a.ts', 'docs/x b/c.md']);
     expect(parts[0]!.lines.map((line) => line.kind)).toEqual([
       'meta',
       'meta',

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e9c172be-632b-4c7c-8dc0-e9ac3975e0bf",
+  "id": "1b6d0182-0fce-409a-9e39-273cf1d81d92",
   "prevId": "0bfd5af9-d5f8-4a08-87b5-a66fe5df3a32",
   "tables": {
     "agent_run_events": {
@@ -242,6 +242,13 @@
         },
         "base_commit": {
           "name": "base_commit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "base_branch": {
+          "name": "base_branch",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
