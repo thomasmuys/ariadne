@@ -253,6 +253,10 @@ function withLocalTitle(page: Page): Page {
   return title === undefined ? page : { ...page, title };
 }
 
+/** Counts daily note lists asked for and applied, newest wins. */
+let dailyRequests = 0;
+let dailyApplied = 0;
+
 /** Counts renames the host has confirmed, to spot lists fetched before one. */
 let renameCount = 0;
 
@@ -265,7 +269,13 @@ async function refresh(): Promise<void> {
     // A rename landed while the list was on its way: it may be stale.
   } while (before !== renameCount);
   pages = listed.map(withLocalTitle);
-  dailyNotes = await api.call('daily.list');
+  const dailySequence = ++dailyRequests;
+  const notes = await api.call('daily.list');
+  // An older list that lands after a newer one must not replace it.
+  if (dailySequence > dailyApplied) {
+    dailyApplied = dailySequence;
+    dailyNotes = notes;
+  }
   renderTree();
   renderDaily();
   // Deletes and renames made in this window raise no event here.
@@ -1512,6 +1522,9 @@ async function openToday(): Promise<void> {
   opening += 1;
   try {
     const date = localDay();
+    // Anything the user opens meanwhile wins over this note.
+    const sequence = openSequence;
+    const view = mainArea.dataset.view;
     // The day's lists should be current, whatever changed meanwhile.
     void loadTasks().catch(() => undefined);
     const { page, created } = await api.call('daily.open', {
@@ -1522,6 +1535,7 @@ async function openToday(): Promise<void> {
     if (created || !dailyNotes.some((n) => n.pageId === page.id)) {
       await refresh();
     }
+    if (sequence !== openSequence || mainArea.dataset.view !== view) return;
     focusedId = page.id;
     renderTree();
     showPages(page.id);
@@ -1554,3 +1568,14 @@ document.addEventListener('keydown', (event) => {
 });
 // Left open overnight, the note that counts as today changes.
 window.addEventListener('focus', renderDaily);
+(function atMidnight() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  setTimeout(
+    () => {
+      renderDaily();
+      atMidnight();
+    },
+    next.getTime() - now.getTime() + 1000,
+  );
+})();

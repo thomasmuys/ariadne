@@ -205,4 +205,28 @@ describe('daily panel', () => {
       tasks[1]!.id,
     );
   });
+
+  it('holds redraws while a pointer is down, and skips ones that change nothing', async () => {
+    const { root, panel } = setup();
+    const first = task(1, { dueDate: '2026-12-09' });
+    const show = (list: Task[]) =>
+      panel.show({
+        day: '2026-12-09',
+        today: '2026-12-09',
+        notes,
+        tasks: list,
+        tasksReady: true,
+      });
+    show([first]);
+    const button = root.querySelector('[data-task-id]')!;
+    show([{ ...first, updatedAt: '2026-12-09T10:00:00.000Z' }]);
+    expect(root.querySelector('[data-task-id]')).toBe(button);
+
+    button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    show([first, task(2, { dueDate: '2026-12-09' })]);
+    expect(root.querySelectorAll('[data-task-id]')).toHaveLength(1);
+    document.dispatchEvent(new Event('pointerup'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(root.querySelectorAll('[data-task-id]')).toHaveLength(2);
+  });
 });

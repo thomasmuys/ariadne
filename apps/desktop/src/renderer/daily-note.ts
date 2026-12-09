@@ -112,9 +112,9 @@ export function createDailyPanel({
 }: DailyPanelOptions): DailyPanel {
   const nav = document.createElement('div');
   nav.className = 'daily-nav';
-  const previous = navButton('‹ Previous', 'previous');
+  const previous = navButton('Previous', 'previous', '‹ ', '');
   const today = navButton('Today', 'today');
-  const next = navButton('Next ›', 'next');
+  const next = navButton('Next', 'next', '', ' ›');
   nav.append(previous, today, next);
   const lists = document.createElement('div');
   lists.className = 'daily-tasks';
@@ -132,12 +132,66 @@ export function createDailyPanel({
   });
   today.addEventListener('click', openToday);
 
-  function navButton(text: string, name: string): HTMLButtonElement {
+  function navButton(
+    text: string,
+    name: string,
+    before = '',
+    after = '',
+  ): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `daily-${name}`;
-    button.textContent = text;
+    // Arrows are decoration; screen readers hear only the word.
+    const arrow = (glyph: string) => {
+      const span = document.createElement('span');
+      span.setAttribute('aria-hidden', 'true');
+      span.textContent = glyph;
+      return span;
+    };
+    if (before) button.append(arrow(before));
+    button.append(text);
+    if (after) button.append(arrow(after));
     return button;
+  }
+
+  /** What the lists show, to skip redraws that would change nothing. */
+  let drawn: string | undefined;
+  /** A redraw waiting for the pointer to come up, so a click isn't lost. */
+  let held: (() => void) | undefined;
+  let pointerDown = false;
+  lists.addEventListener('pointerdown', () => (pointerDown = true));
+  const release = () => {
+    if (!pointerDown) return;
+    pointerDown = false;
+    // After the click that this pointer-up ends has been handled.
+    setTimeout(() => {
+      const redraw = held;
+      held = undefined;
+      redraw?.();
+    });
+  };
+  document.addEventListener('pointerup', release);
+  document.addEventListener('pointercancel', release);
+
+  function draw(key: string, build: () => HTMLElement[]): void {
+    if (key === drawn) return;
+    if (pointerDown) {
+      held = () => draw(key, build);
+      return;
+    }
+    drawn = key;
+    // Keep focus on the task it was on when the lists redraw.
+    const focused = lists.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.taskId
+      : undefined;
+    lists.replaceChildren(...build());
+    if (focused) {
+      (
+        lists.querySelector<HTMLElement>(
+          `[data-task-id="${CSS.escape(focused)}"]`,
+        ) ?? lists.querySelector<HTMLElement>('button')
+      )?.focus();
+    }
   }
 
   function section(
@@ -202,18 +256,22 @@ export function createDailyPanel({
         : 'No later note';
       const isToday = day === todayDay;
       if (!tasksReady) {
-        const loading = document.createElement('p');
-        loading.className = 'daily-empty';
-        loading.textContent = 'Loading tasks…';
-        lists.replaceChildren(loading);
+        draw('loading', () => {
+          const loading = document.createElement('p');
+          loading.className = 'daily-empty';
+          loading.textContent = 'Loading tasks…';
+          return [loading];
+        });
       } else {
         const { overdue, due, done } = dayTasks(tasks, day, todayDay);
-        // Keep focus on the task it was on when the lists redraw.
-        const focused = lists.contains(document.activeElement)
-          ? (document.activeElement as HTMLElement).dataset.taskId
-          : undefined;
-        lists.replaceChildren(
-          ...[
+        const key = JSON.stringify([
+          isToday,
+          ...[due, overdue, done].map((list) =>
+            list.map((t) => [t.id, t.key, t.title, t.dueDate]),
+          ),
+        ]);
+        draw(key, () =>
+          [
             section(
               isToday ? 'Due today' : 'Due',
               due,
@@ -224,13 +282,6 @@ export function createDailyPanel({
             section(isToday ? 'Done today' : 'Done', done, undefined, 'done'),
           ].filter((element) => element !== undefined),
         );
-        if (focused) {
-          (
-            lists.querySelector<HTMLElement>(
-              `[data-task-id="${CSS.escape(focused)}"]`,
-            ) ?? lists.querySelector<HTMLElement>('button')
-          )?.focus();
-        }
       }
       root.hidden = false;
     },
