@@ -1728,6 +1728,7 @@ main[data-view='history'] > #empty {
 
 .task .task-priority,
 .task .task-due {
+  font: inherit;
   font-size: 12px;
   color: var(--text-2);
   border: 1px solid transparent;

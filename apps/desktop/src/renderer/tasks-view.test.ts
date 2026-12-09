@@ -1263,4 +1263,24 @@ describe('priority, due date and labels', () => {
     expect(t.cards('doing')).toEqual(['A']);
     expect(t.errors).toEqual([]);
   });
+
+  it('waits with a redraw while a button is held, so the click lands', async () => {
+    const t = setup(
+      [task('Plan', 'todo', 0)],
+      new Map([[LAYOUT_KEY, 'board']]),
+      {
+        today: () => TODAY,
+      },
+    );
+    await t.view.show();
+    const open = t.cardOf('Plan').querySelector('.task-card-open')!;
+    open.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    t.setTasks([task('Other', 'todo', 1)]);
+    await t.view.refresh();
+    // Still the card under the pointer.
+    expect(open.isConnected).toBe(true);
+    document.dispatchEvent(new Event('pointerup'));
+    await t.settle();
+    expect(t.cards('todo')).toEqual(['Other']);
+  });
 });

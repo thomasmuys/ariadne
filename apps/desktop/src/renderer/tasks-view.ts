@@ -185,6 +185,12 @@ export function createTasksView({
   let dragging: string | undefined;
   /** A redraw asked for mid-drag; it waits so the dragged card stays put. */
   let renderLater = false;
+  /**
+   * A button is pressed and not released yet. A redraw then would replace
+   * the element under the pointer and lose the click, for example when
+   * leaving a field saves it on the way to opening a card.
+   */
+  let pressing = false;
   /** Moves sent and not answered yet; only the last answer is applied. */
   let movesInFlight = 0;
 
@@ -308,6 +314,17 @@ export function createTasksView({
   document.addEventListener('dragend', stray, true);
   document.addEventListener('drop', () => setTimeout(stray, 0), true);
   document.addEventListener('pointerdown', stray, true);
+  root.addEventListener('pointerdown', () => (pressing = true), true);
+  const released = () => {
+    if (!pressing) return;
+    pressing = false;
+    // After the click that follows, so it still finds its element.
+    setTimeout(() => {
+      if (renderLater && !pressing) render();
+    }, 0);
+  };
+  document.addEventListener('pointerup', released, true);
+  document.addEventListener('pointercancel', released, true);
 
   // One open task: its title, status and description.
   const detail = document.createElement('article');
@@ -574,10 +591,8 @@ export function createTasksView({
     if (typed === undefined || !task) return;
     // A year still being typed (0002, 0020...) is not a date anyone means.
     if (typed && !/^(19|2\d)\d\d-/.test(typed)) {
-      if (final) {
-        dueTyping.delete(id);
-        render();
-      }
+      // Left half-typed: the field goes back to the stored date.
+      if (final) dueTyping.delete(id);
       return;
     }
     const dueDate = typed || null;
@@ -632,16 +647,20 @@ export function createTasksView({
         setTimeout(() => commitDue(task.id, false), 800),
       );
     });
-    due.addEventListener('blur', () => {
-      if (!due.isConnected) return;
+    const leave = () => {
       dueTyping.set(task.id, due.value);
       commitDue(task.id, true);
+      if (!dueTyping.has(task.id) && due.value !== (task.dueDate ?? '')) {
+        due.value = task.dueDate ?? '';
+      }
+    };
+    due.addEventListener('blur', () => {
+      if (due.isConnected) leave();
     });
     due.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
-        dueTyping.set(task.id, due.value);
-        commitDue(task.id, true);
+        leave();
       }
       if (event.key === 'Escape' && dueTyping.has(task.id)) {
         // The first Escape undoes the typing; the next one may go back.
@@ -899,7 +918,7 @@ export function createTasksView({
 
   function render(): void {
     onTasks(tasks);
-    if (dragging) {
+    if (dragging || pressing) {
       renderLater = true;
       return;
     }
@@ -959,7 +978,7 @@ export function createTasksView({
   /** A status heading: its count, and how many of them show when filtered. */
   function statusTitle(status: TaskStatus, shown: number, total: number) {
     return `${STATUS_LABELS[status]} (${
-      isFiltered(filters) ? `${shown} of ${total}` : total
+      isFiltered(filters) && total > 0 ? `${shown} of ${total}` : total
     })`;
   }
 
