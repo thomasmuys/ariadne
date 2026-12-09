@@ -1,8 +1,23 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
+// The rules are explained in docs/engineering.md. Code that broke a rule
+// before it was added is counted in eslint-suppressions.json; those counts
+// only go down (see "Budgets" there). File sizes are checked by
+// scripts/file-budgets.mjs.
+
+const TESTS = ['**/*.test.ts', '**/tasks-test-setup.ts', '**/test-fixtures/**'];
+
 export default tseslint.config(
-  { ignores: ['**/node_modules/', '**/dist/', '**/out/', 'docs/ideation/'] },
+  {
+    ignores: [
+      '**/node_modules/',
+      '**/dist/',
+      '**/out/',
+      'docs/ideation/',
+      '.dependency-cruiser.cjs',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -10,6 +25,80 @@ export default tseslint.config(
     files: ['**/*.mjs'],
     languageOptions: {
       globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly' },
+    },
+  },
+  {
+    // App code: type-aware rules that catch real bugs (unawaited promises,
+    // unsafe `any`, impossible conditions, switches that miss a case).
+    files: ['apps/*/src/**/*.ts', 'packages/*/src/**/*.ts'],
+    extends: [tseslint.configs.recommendedTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      eqeqeq: ['error', 'smart'],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]',
+          message:
+            'Build DOM with createElement and textContent; innerHTML turns text into markup.',
+        },
+      ],
+      '@typescript-eslint/switch-exhaustiveness-check': [
+        'error',
+        { considerDefaultExhaustiveForUnions: true },
+      ],
+      '@typescript-eslint/no-unnecessary-condition': [
+        'error',
+        { allowConstantLoopConditions: 'only-allowed-literals' },
+      ],
+      '@typescript-eslint/prefer-nullish-coalescing': 'error',
+      '@typescript-eslint/prefer-optional-chain': 'error',
+      '@typescript-eslint/no-deprecated': 'error',
+      '@typescript-eslint/prefer-includes': 'error',
+      '@typescript-eslint/prefer-string-starts-ends-with': 'error',
+      '@typescript-eslint/use-unknown-in-catch-callback-variable': 'error',
+      '@typescript-eslint/no-unnecessary-boolean-literal-compare': 'error',
+      '@typescript-eslint/restrict-template-expressions': [
+        'error',
+        { allowNumber: true, allowBoolean: true, allowNullish: true },
+      ],
+      '@typescript-eslint/unbound-method': 'off', // DOM and Tiptap APIs trip it on purpose-built bound methods.
+
+      // Budgets: keep files and functions small enough to read in one go.
+      'max-lines-per-function': [
+        'error',
+        { max: 120, skipBlankLines: true, skipComments: true },
+      ],
+      complexity: ['error', 15],
+      'max-depth': ['error', 4],
+      'max-params': ['error', 4],
+    },
+  },
+  {
+    // Tests read best as long, flat scenarios; keep their budgets looser.
+    files: TESTS,
+    rules: {
+      'max-lines-per-function': 'off',
+      complexity: 'off',
+      'max-params': 'off',
+      '@typescript-eslint/require-await': 'off',
+      '@typescript-eslint/no-empty-function': 'off',
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+      '@typescript-eslint/no-unsafe-return': 'off',
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/no-base-to-string': 'off',
+      '@typescript-eslint/restrict-template-expressions': 'off',
+      '@typescript-eslint/no-unnecessary-condition': 'off',
+      '@typescript-eslint/no-deprecated': 'off',
+      'no-restricted-syntax': 'off', // fixtures set up DOM with innerHTML
     },
   },
 );

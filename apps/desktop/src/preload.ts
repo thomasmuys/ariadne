@@ -106,7 +106,7 @@ const bridge: AriadneBridge = {
     ipcRenderer.on(FLUSH_CHANNEL, () => {
       void flush()
         .catch(() => false)
-        .then((saved) => ipcRenderer.send(FLUSHED_CHANNEL, saved === true));
+        .then((saved) => ipcRenderer.send(FLUSHED_CHANNEL, saved));
     });
   },
 };

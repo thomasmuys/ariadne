@@ -1,0 +1,544 @@
+{
+  "apps/desktop/src/good-installer.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/host-client.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/host-launcher.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 5
+    },
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/host-runtime.ts": {
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/main.ts": {
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/page-watch.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/ai-panel.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 6
+    },
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/capture-panel.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/capture.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/comments-panel.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/daily-note.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/daily-notes.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/history-view.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/history.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/label-picker.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/page-sessions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/page-sidebar.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/palette.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/project-home.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/projects-view.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/run-links.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/runs-view.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 2
+    },
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/runs.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/shortcuts.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/sidebar-projects.ts": {
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/suggest-menu.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/task-chips.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/task-controls.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/task-descriptions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/task-detail.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/task-fields.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/task-filter-bar.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/task-moves.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/task-table-view.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/task-table.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/tasks-board.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/tasks-list.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/tasks-view.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/renderer/update-panel.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/update-cleanup.ts": {
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/update-rollback.ts": {
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 3
+    },
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/update-state.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/updates.ts": {
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/host/src/agent-runs.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 7
+    },
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 2
+    },
+    "complexity": {
+      "count": 2
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/host/src/ai-tools.ts": {
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 1
+    },
+    "@typescript-eslint/require-await": {
+      "count": 7
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/host/src/ai.ts": {
+    "@typescript-eslint/no-deprecated": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/host/src/comments.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 2
+    }
+  },
+  "apps/host/src/embeddings.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "apps/host/src/git.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/host/src/links.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/host/src/main.test.ts": {
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    }
+  },
+  "apps/host/src/main.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 2
+    },
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 1
+    }
+  },
+  "apps/host/src/markdown.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 7
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/host/src/mcp-comments.ts": {
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/host/src/mcp-tasks.ts": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "apps/host/src/mcp.ts": {
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/host/src/page-history.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 2
+    }
+  },
+  "apps/host/src/page-links.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/host/src/pages.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 4
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "apps/host/src/projects.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "apps/host/src/search.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "apps/host/src/semantic.ts": {
+    "@typescript-eslint/await-thenable": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    },
+    "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    }
+  },
+  "apps/host/src/server.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "apps/host/src/tasks.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 2
+    }
+  },
+  "packages/contracts/src/tasks.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "packages/editor/src/block-handle.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "packages/editor/src/comment.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    }
+  },
+  "packages/editor/src/index.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "complexity": {
+      "count": 1
+    },
+    "max-depth": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "packages/editor/src/link-card.ts": {
+    "@typescript-eslint/prefer-nullish-coalescing": {
+      "count": 1
+    }
+  },
+  "packages/editor/src/page-link.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    }
+  },
+  "packages/editor/src/slash-menu.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "packages/editor/src/task-mention.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 2
+    }
+  },
+  "packages/editor/src/video.ts": {
+    "complexity": {
+      "count": 1
+    }
+  }
+}

@@ -2,6 +2,17 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Feature modules with enforced boundaries, and budgets that only tighten
+
+Most of the code sat in one flat folder per app, and lint was ESLint's recommended set without type information, so nothing but review kept the structure in shape; review caught the same kinds of problems over and over, and large shared files (the task view, the run view, `agent-runs.ts`, `styles.css`) made parallel threads collide. Thomas asked for a codebase that stays easy to change as agents write most of it. The stance, written up in `docs/engineering.md`:
+
+- **Feature modules** (vertical slices by what the app does), each a deep module whose root files are its interface and whose subfolders are private, plus process and package layering. dependency-cruiser checks this in `pnpm check`, along with no cycles, no Node in the renderer and no undeclared dependencies. It was chosen over ESLint import plugins because one rule with back-references covers every feature folder, and it runs in about two seconds. Features move into folders one issue at a time rather than in one big rename that would collide with running work.
+- **Lightweight domain-driven design**: one language shared with the glossary and the UI, rules kept in the store that owns the data (or in contracts when several processes must agree), thin RPC, MCP and view adapters. No repositories, aggregates or other ceremony.
+- **Type-aware ESLint** (`recommendedTypeChecked` plus a few strict rules) and budgets for file size, function size, complexity, depth and parameters. Code that already broke them is listed in `eslint-suppressions.json` (ESLint's own bulk suppressions) and `file-budgets.json`; both lists may only shrink, and `pnpm check` fails until an improvement is recorded. This is a ratchet, so today's code passes and every change can only make it better.
+- **Two-axis review** (Spec and Standards, with a fixed list of code smells), adapted from Matt Pocock's skills, which also gave the deep-module vocabulary. Recurring findings become checks where a tool can judge them.
+
+`pnpm check` takes about a minute locally (type-aware lint adds about 25 seconds).
+
 ## 2026-12-09: Runs start the Claude Code the user installed; the app does not ship one
 
 The packaged app does not include Claude Code. Each run starts the `claude` installed on the computer: `ARIADNE_CLAUDE_PATH` if set, else the first found on `PATH` or where the installers put it (`~/.local/bin`, npm's global folder and WinGet's links on Windows, Homebrew and `/usr/local/bin` on macOS, which gives apps a short `PATH`). The Agent SDK's own copy is used only in development, where `pnpm install` puts it next to the SDK. Shipping it would add about 170 MB to every installer and update, and pin Claude Code to the SDK's version, while an installed one updates itself and is already signed in with `claude auth login`. This also keeps Ariadne to what Anthropic allows: the user signs in to the unmodified Claude Code with their own subscription, and Ariadne never handles the sign-in. The search runs at every start, so installing Claude Code needs no restart; without one, the run fails with words on how to install it and sign in.

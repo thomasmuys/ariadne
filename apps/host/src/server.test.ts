@@ -1,7 +1,4 @@
-import type {
-  SDKMessage,
-  SDKUserMessage,
-} from '@anthropic-ai/claude-agent-sdk';
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
   MAX_FILE_BYTES,
   hostSubprotocols,
@@ -766,7 +763,7 @@ describe('host', () => {
     const gate = new Promise<void>((resolve) => (watched = resolve));
     const runQuery: RunQuery = ({ prompt }) => {
       async function* run(): AsyncGenerator<SDKMessage> {
-        for await (const message of prompt as AsyncIterable<SDKUserMessage>) {
+        for await (const message of prompt) {
           await gate;
           yield {
             type: 'assistant',
