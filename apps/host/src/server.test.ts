@@ -189,4 +189,30 @@ describe('host', () => {
       startHost({ token: 'short', databasePath: ':memory:', port: 0 }),
     ).rejects.toThrow();
   });
+
+  it('serves page methods and reports bad requests clearly', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const socket = await connect(host.url);
+    const created = await call(socket, {
+      id: '1',
+      method: 'pages.create',
+      params: { title: 'Notes' },
+    });
+    expect(created).toMatchObject({
+      result: { title: 'Notes', parentId: null },
+    });
+    expect(await call(socket, { id: '2', method: 'pages.list' })).toMatchObject(
+      { result: [{ title: 'Notes' }] },
+    );
+    expect(
+      await call(socket, {
+        id: '3',
+        method: 'pages.rename',
+        params: { id: '00000000-0000-4000-8000-000000000000', title: 'x' },
+      }),
+    ).toMatchObject({
+      error: { code: 'bad_request', message: 'Page not found' },
+    });
+    socket.close();
+  });
 });
