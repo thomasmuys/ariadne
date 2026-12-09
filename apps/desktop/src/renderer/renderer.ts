@@ -33,6 +33,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
 import { prepareImage } from './images.ts';
 import { createAiPanel } from './ai-panel.ts';
+import { createHistoryView } from './history-view.ts';
 import { createLinkMenu, type LinkChoice } from './link-menu.ts';
 import {
   createPalette,
@@ -88,6 +89,7 @@ const mainArea = $('main');
 const backlinksSection = $('#backlinks');
 const backlinksList = $<HTMLUListElement>('#backlinks ul');
 const makeTaskButton = $<HTMLButtonElement>('#make-task');
+const historyButton = $<HTMLButtonElement>('#open-history');
 
 /** An open page's document and the batcher that saves it. */
 interface Session {
@@ -128,6 +130,7 @@ function showHostState(state: HostConnectionState): void {
   searchButton.disabled = !connected;
   aiButton.disabled = !connected;
   tasksButton.disabled = !connected;
+  historyButton.disabled = !connected;
   if (!connected) palette.hide();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
@@ -214,10 +217,16 @@ api.onHostState(showHostState);
 void api.getHostState().then(showHostState);
 
 function showError(error: unknown): void {
-  notice.textContent =
-    error instanceof Error ? error.message : 'Something went wrong.';
+  showNotice(error instanceof Error ? error.message : 'Something went wrong.');
+}
+
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function showNotice(text: string): void {
+  notice.textContent = text;
   notice.hidden = false;
-  setTimeout(() => (notice.hidden = true), 6000);
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (notice.hidden = true), 6000);
 }
 
 // ── Page tree ──────────────────────────────────────────────────────────────
@@ -697,6 +706,7 @@ function scheduleRetry(): void {
 async function closePage(keepEdits = true): Promise<void> {
   const session = current;
   if (!session) return;
+  historyView.hide();
   current = undefined;
   shortcuts.setCurrent(undefined);
   session.editor.destroy();
@@ -1305,6 +1315,7 @@ const tasksView = createTasksView({
  * given; the page stays open behind it.
  */
 function showTasks(taskId?: string): void {
+  historyView.hide();
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
   if (!taskId) shortcuts.setCurrent(undefined);
@@ -1316,6 +1327,7 @@ function showTasks(taskId?: string): void {
  * left out, the page that stayed open behind the tasks shows again.
  */
 function showPages(next?: string): void {
+  historyView.hide();
   if (!tasksView.visible) return;
   delete mainArea.dataset.view;
   tasksButton.setAttribute('aria-pressed', 'false');
@@ -1331,4 +1343,59 @@ function showPages(next?: string): void {
 tasksButton.addEventListener('click', () => {
   if (tasksView.visible) showPages();
   else showTasks();
+});
+
+// ── History ────────────────────────────────────────────────────────────────
+
+const historyView = createHistoryView({
+  root: $('#history'),
+  api,
+  current: () =>
+    current && { id: current.id, title: titleInput.value, doc: current.doc },
+  mountPreview: (element, doc) => {
+    const editor = createPageEditor({
+      element,
+      doc,
+      pageTitle,
+      openPage: (target) => {
+        // After the click is handled: leaving History destroys this editor.
+        setTimeout(() => {
+          focusedId = target;
+          showPages();
+          run(openPage(target));
+        });
+      },
+    });
+    editor.setEditable(false);
+    return () => {
+      editor.destroy();
+      element.replaceChildren();
+    };
+  },
+  pageTitle,
+  saveNow,
+  applyRestore: (id, update) => {
+    // As the AI's changes are: one step that Ctrl+Z takes back.
+    if (current?.id === id) applyAiUpdate(current.editor, current.doc, update);
+  },
+  onClose: (hadFocus) => {
+    if (mainArea.dataset.view === 'history') delete mainArea.dataset.view;
+    historyButton.setAttribute('aria-pressed', 'false');
+    if (hadFocus) current?.editor.commands.focus();
+  },
+  onNotice: showNotice,
+  onError: showError,
+});
+
+function showHistory(): void {
+  if (!current || !connected) return;
+  showPages();
+  mainArea.dataset.view = 'history';
+  historyButton.setAttribute('aria-pressed', 'true');
+  run(historyView.show());
+}
+
+historyButton.addEventListener('click', () => {
+  if (historyView.visible) historyView.hide();
+  else showHistory();
 });

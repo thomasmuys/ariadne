@@ -44,6 +44,13 @@ describe('PageWatch', () => {
     ).toEqual(updated('p1'));
     expect(PageWatch.fromWindow('pages.rename', { id: 'p1' })).toEqual(changed);
     expect(PageWatch.fromWindow('pages.load', { id: 'p1' })).toBeUndefined();
+    expect(
+      PageWatch.fromWindow(
+        'pages.restore',
+        { id: 'p1', versionId: 3 },
+        { update: 'AA==', updatedAt: '2026-12-09T10:00:00.000Z' },
+      ),
+    ).toEqual(updated('p1'));
     expect(PageWatch.fromWindow('tasks.move', { id: 't1' })).toEqual({
       type: 'event',
       event: 'tasks.changed',

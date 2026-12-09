@@ -1,13 +1,13 @@
 import { tool } from 'ai';
 import * as Y from 'yjs';
 import { z } from 'zod';
+import { AI_ORIGIN } from './origins.ts';
 import { addText, EditError, replaceText } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
 import { pageText } from './search.ts';
 import type { TaskStore } from './tasks.ts';
 
-/** Origin of edits the model makes, so every client hears about them. */
-export const AI_ORIGIN = Symbol('ai');
+export { AI_ORIGIN };
 
 /** Longest text one tool call may add or put in. */
 const MAX_EDIT_CHARS = 20_000;

@@ -348,7 +348,8 @@ describe('AiService', () => {
     const stored = new Y.Doc();
     Y.applyUpdate(stored, pages.load(page.id));
     expect(pageText(stored)).toBe('We ship on Monday.');
-    expect(changes).toEqual(['update']);
+    // The page as it was is kept as a version before the AI changes it.
+    expect(changes).toEqual(['update', 'versions']);
     // The model saw what the tool did.
     const second = model.doStreamCalls[1]!.prompt.at(-1);
     expect(JSON.stringify(second)).toContain('Rewrote');
