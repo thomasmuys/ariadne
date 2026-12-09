@@ -8,14 +8,21 @@ import {
   absolutePositionToRelativePosition,
   relativePositionToAbsolutePosition,
   ySyncPluginKey,
+  yUndoPluginKey,
 } from '@tiptap/y-tiptap';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { PageImage } from './image.ts';
 import { LinkCard, webUrl } from './link-card.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
 export const PAGE_FRAGMENT = PAGE_CONTENT_FIELD;
+
+/**
+ * Origin for edits the AI made to the page. Ctrl+Z undoes them like the
+ * user's own; other people's edits stay out of the undo stack.
+ */
+export const AI_EDIT_ORIGIN = Symbol('ai-edit');
 
 export interface PageEditorOptions {
   /** Element the editor renders into. */
@@ -212,7 +219,11 @@ export function createPageEditor({
       // Yjs keeps its own history, so the starter kit's undo stack is off.
       // Links open on Ctrl+click later; a plain click edits, as in any editor.
       StarterKit.configure({ undoRedo: false, link: { openOnClick: false } }),
-      Collaboration.configure({ document: doc, field: PAGE_FRAGMENT }),
+      Collaboration.configure({
+        document: doc,
+        field: PAGE_FRAGMENT,
+        yUndoOptions: { trackedOrigins: [AI_EDIT_ORIGIN] },
+      }),
       PageImage,
       VideoEmbed,
       LinkCard,
@@ -264,6 +275,21 @@ export function createPageEditor({
     },
   });
   return editor;
+}
+
+/**
+ * Applies a change the AI made as its own undo step, so Ctrl+Z takes back
+ * exactly that change and not the typing before it.
+ */
+export function applyAiUpdate(
+  editor: Editor,
+  doc: Y.Doc,
+  update: Uint8Array,
+): void {
+  const undo = yUndoPluginKey.getState(editor.state)?.undoManager;
+  undo?.stopCapturing();
+  Y.applyUpdate(doc, update, AI_EDIT_ORIGIN);
+  undo?.stopCapturing();
 }
 
 export { PageImage } from './image.ts';

@@ -128,7 +128,12 @@ export const HostEvent = z.discriminatedUnion('event', [
   z.object({
     type: z.literal('event'),
     event: z.literal('page.updated'),
-    data: z.object({ id: PageId, update: z.string() }),
+    data: z.object({
+      id: PageId,
+      update: z.string(),
+      /** Set when the AI made the change, so editors can undo it. */
+      by: z.literal('ai').optional(),
+    }),
   }),
   /** The page tree changed (created, renamed, moved or deleted pages). */
   z.object({

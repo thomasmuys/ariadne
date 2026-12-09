@@ -1,5 +1,7 @@
 import { fileUrl, type Page } from '@ariadne/contracts';
 import {
+  AI_EDIT_ORIGIN,
+  applyAiUpdate,
   createPageEditor,
   fromBase64,
   toBase64,
@@ -122,7 +124,12 @@ api.onHostEvent((event) => {
   const session =
     current?.id === id ? current : [...unsaved].find((s) => s.id === id);
   if (session) {
-    Y.applyUpdate(session.doc, bytes, FROM_HOST);
+    // The open editor can undo what the AI did; other changes stay out.
+    if (event.data.by === 'ai' && current && session === current) {
+      applyAiUpdate(current.editor, session.doc, bytes);
+    } else {
+      Y.applyUpdate(session.doc, bytes, FROM_HOST);
+    }
   } else if (loading?.id === id) {
     loading.updates.push(bytes);
   }
@@ -494,6 +501,7 @@ function createSession(
     },
     {
       remoteOrigin: FROM_HOST,
+      remoteOrigins: [AI_EDIT_ORIGIN],
       onIdle: () => {
         if (current?.batcher === batcher && !pendingRenames.has(id)) {
           showSave('saved');
@@ -506,7 +514,11 @@ function createSession(
     },
   );
   doc.on('update', (_u: Uint8Array, origin: unknown) => {
-    if (origin !== FROM_HOST && current?.batcher === batcher) {
+    if (
+      origin !== FROM_HOST &&
+      origin !== AI_EDIT_ORIGIN &&
+      current?.batcher === batcher
+    ) {
       showSave('pending');
     }
   });
@@ -664,11 +676,21 @@ document.addEventListener('keydown', (event) => {
 const aiPanel = createAiPanel({
   root: $('#ai-panel'),
   api,
-  context: () =>
-    current && {
+  context: () => {
+    if (!current) return undefined;
+    const { editor } = current;
+    const { from, to } = editor.state.selection;
+    return {
+      id: current.id,
       title: titleInput.value,
-      text: current.editor.getText({ blockSeparator: '\n\n' }),
-    },
+      text: editor.getText({ blockSeparator: '\n\n' }),
+      selection:
+        from === to
+          ? undefined
+          : editor.state.doc.textBetween(from, to, '\n\n'),
+    };
+  },
+  beforeSend: saveNow,
   onError: showError,
 });
 

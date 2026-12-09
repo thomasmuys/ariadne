@@ -22,6 +22,8 @@ export interface UpdateBatcherOptions {
   delayMs?: number;
   /** Updates from this origin (the initial load) are not sent back. */
   remoteOrigin?: unknown;
+  /** More origins whose updates came from the host and are not sent back. */
+  remoteOrigins?: readonly unknown[];
   /**
    * Largest merged update to send at once, in bytes. Bigger batches are sent
    * as several smaller ones, in order. One edit bigger than this is still
@@ -56,6 +58,7 @@ export class UpdateBatcher {
     {
       delayMs = 400,
       remoteOrigin,
+      remoteOrigins = [],
       maxBytes = 1024 * 1024,
       onError,
       onIdle,
@@ -68,6 +71,7 @@ export class UpdateBatcher {
     this.#onIdle = onIdle;
     this.#onUpdate = (update, origin) => {
       if (remoteOrigin !== undefined && origin === remoteOrigin) return;
+      if (remoteOrigins.includes(origin)) return;
       this.#pending.push(update);
       clearTimeout(this.#timer);
       this.#timer = setTimeout(() => {
