@@ -102,6 +102,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - electron-updater's `quitAndInstall` starts the installer before the app quits, and Windows installers kill whatever still runs from the install folder. Save windows and stop the host first. When it cannot start the installer it only emits `error` and the app never quits, so time out and restart. Its emitter also needs an `'error'` listener even when every call's promise is handled. (#371 build)
 - With a token, electron-updater treats the most recently created prerelease as the latest build, and with `private: true` a `GH_TOKEN` in the environment beats the token you pass. A re-run that re-creates an old release therefore hides newer builds: replace its files in place. (PR #374 review)
 - GitHub answers 404, not 401, for a private repository's releases without a token, both on `github.com` and the API. (#371 build)
+- An end-to-end run's `ARIADNE_DATA_DIR` holds the host's data but not the window's `localStorage` (layouts, filters, table columns): start Electron with `--user-data-dir=<fresh folder>` too, or settings from an earlier run change what a click does. Playwright's `fill` sets a date input; typed digits depend on the locale. (PR for #331, app run)
 
 ## Factory process
 
