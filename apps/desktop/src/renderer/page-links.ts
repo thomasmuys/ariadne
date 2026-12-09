@@ -98,7 +98,7 @@ export function createPageLinks(shell: Shell): PageLinks {
     const { $from } = selection;
     const again = $from.parent.isTextblock
       ? findLinkQuery(
-          $from.parent.textBetween(0, $from.parentOffset, undefined, '￼'),
+          $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'),
           $from.pos,
         )
       : undefined;

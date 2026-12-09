@@ -138,7 +138,7 @@ export function createTaskChips(
     const { $from } = selection;
     const again = $from.parent.isTextblock
       ? findTaskQuery(
-          $from.parent.textBetween(0, $from.parentOffset, undefined, '￼'),
+          $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'),
           $from.pos,
         )
       : undefined;

@@ -253,9 +253,11 @@ const sessions = createPageSessions(shell, {
     shortcuts.setCurrent({ kind: 'page', id });
     shortcuts.opened({ kind: 'page', id });
   },
-  beforeClose: () => historyView.hide(),
-  afterClose: () => {
+  beforeClose: () => {
+    historyView.hide();
     shortcuts.setCurrent(undefined);
+  },
+  afterClose: () => {
     links.linkMenu.hide();
     chips.taskMenu.hide();
     slashMenu.hide();
