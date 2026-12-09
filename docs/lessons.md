@@ -103,6 +103,14 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - With a token, electron-updater treats the most recently created prerelease as the latest build, and with `private: true` a `GH_TOKEN` in the environment beats the token you pass. A re-run that re-creates an old release therefore hides newer builds: replace its files in place. (PR #374 review)
 - GitHub answers 404, not 401, for a private repository's releases without a token, both on `github.com` and the API. (#371 build)
 - An end-to-end run's `ARIADNE_DATA_DIR` holds the host's data but not the window's `localStorage` (layouts, filters, table columns): start Electron with `--user-data-dir=<fresh folder>` too, or settings from an earlier run change what a click does. Playwright's `fill` sets a date input; typed digits depend on the locale. (PR for #331, app run)
+- Bundling transformers.js: it imports `sharp` at the top and throws when the import is falsy, so a stub must export a function. Run the packaged host once (`ELECTRON_RUN_AS_NODE=1 electron out/host/main.mjs`) after adding a native or bundled dependency: only that run showed it. (PR for #343 build)
+- Check an embedding model's score spread before picking a threshold. `multilingual-e5-small` scored related and unrelated text alike (0.74 to 0.85); `paraphrase-multilingual-MiniLM-L12-v2` separates them. (PR for #343 build)
+- Node's `fetch` ignores `HTTPS_PROXY` unless `NODE_USE_ENV_PROXY=1`. In the cloud sandbox, a model download also needs the Hugging Face hosts allowed, including the file CDN `us.aws.cdn.hf.co`. (PR for #343 build)
+- transformers.js 4.3 goes online on every load when given a `revision`, even with the files cached and `local_files_only`, so a pinned model cannot start offline. Test the offline start (no network, cache present) of anything that downloads. (PR #375 build)
+- Background work started from edits must wait for a pause per item, not only before the first pass: a pass loop that takes new work straight away re-embedded a page on every pause while typing. Reuse results for the parts that did not change. (PR #375 review)
+- A slow extra source in a search-as-you-type list (search by meaning) must not hold back the fast one: show the fast results, then add the slow ones under the same sequence check. (PR #375 review)
+- Never free a native session (onnxruntime) while a call on it may still run; wait for calls in flight, without making shutdown wait for a download. (PR #375 review)
+- A packaged-build check that only starts the process misses lazily loaded native parts. Give the host a self-test mode that loads them and run it in the Windows build. (PR #375 review)
 
 ## Factory process
 

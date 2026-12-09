@@ -1,6 +1,8 @@
 import {
   MATCH_END,
   MATCH_START,
+  type MeaningHit,
+  type MeaningResult,
   type Page,
   type PageSearchHit,
   type Task,
@@ -15,6 +17,8 @@ export interface PaletteHit {
   snippet: string;
   /** The task's key, such as `T-3`. */
   key?: string;
+  /** Found by meaning rather than by the words typed. */
+  related?: boolean;
 }
 
 export const pageHit = (hit: PageSearchHit): PaletteHit => ({
@@ -70,6 +74,51 @@ export function withTaskHits(
   return [...matchTasks(query, tasks).map(taskHit), ...pages];
 }
 
+/** Most rows the palette shows for one search. */
+export const MAX_HITS = 20;
+
+/**
+ * Adds what the host found by meaning after the word matches, leaving out
+ * anything already listed, up to `MAX_HITS` rows.
+ */
+export function withMeaningHits(
+  hits: readonly PaletteHit[],
+  meaning: readonly MeaningHit[],
+): PaletteHit[] {
+  const listed = new Set(hits.map((hit) => `${hit.kind}:${hit.id}`));
+  const related: PaletteHit[] = meaning
+    .filter((hit) => !listed.has(`${hit.kind}:${hit.id}`))
+    .map((hit) => ({
+      kind: hit.kind,
+      id: hit.id,
+      title: hit.title,
+      snippet: hit.snippet,
+      ...(hit.kind === 'task' ? { key: hit.key } : {}),
+      related: true,
+    }));
+  return [...hits, ...related].slice(0, Math.max(MAX_HITS, hits.length));
+}
+
+/** Whether a query is worth a search by meaning: not a key or a fragment. */
+export function wantsMeaning(query: string): boolean {
+  const text = query.trim();
+  return text.length >= 3 && !/^t-?\d+$/i.test(text);
+}
+
+/** What the palette says under the results while Related ones may be missing. */
+export function meaningNote(state: MeaningResult['state']): string {
+  switch (state) {
+    case 'preparing':
+      return 'Related results appear once the search model is ready.';
+    case 'indexing':
+      return 'Some pages are still being indexed for related results.';
+    case 'failed':
+      return 'Related results are unavailable right now.';
+    default:
+      return '';
+  }
+}
+
 /** A piece of a search snippet, marked when it is a matched word. */
 export interface SnippetPart {
   text: string;
@@ -113,6 +162,8 @@ export interface PaletteOptions {
   input: HTMLInputElement;
   list: HTMLUListElement;
   search(query: string): Promise<PaletteHit[]>;
+  /** Matches by meaning, added below once they arrive. */
+  related?(query: string): Promise<MeaningResult>;
   recent(): PaletteHit[];
   open(hit: PaletteHit): void;
   onError(error: unknown): void;
@@ -129,6 +180,8 @@ export function createPalette(options: PaletteOptions): {
   let sequence = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let returnFocus: HTMLElement | null = null;
+  /** Said under the results, such as that Related ones are still coming. */
+  let note = '';
 
   const render = () => {
     list.replaceChildren(
@@ -138,6 +191,7 @@ export function createPalette(options: PaletteOptions): {
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(index === active));
         item.dataset.kind = hit.kind;
+        if (hit.related) item.dataset.related = 'true';
         if (hit.key) {
           const key = document.createElement('span');
           key.className = 'hit-key';
@@ -148,6 +202,13 @@ export function createPalette(options: PaletteOptions): {
         title.className = 'hit-title';
         title.textContent = hit.title || 'Untitled';
         item.append(title);
+        if (hit.related) {
+          // Found by meaning: the typed words may not appear. Read out too.
+          const tag = document.createElement('span');
+          tag.className = 'hit-related';
+          tag.textContent = 'Related';
+          item.append(tag);
+        }
         if (hit.snippet) {
           const snippet = document.createElement('span');
           snippet.className = 'hit-snippet';
@@ -177,6 +238,13 @@ export function createPalette(options: PaletteOptions): {
       empty.textContent = input.value.trim() ? 'Nothing found' : 'No pages yet';
       list.append(empty);
     }
+    if (note) {
+      const item = document.createElement('li');
+      item.className = 'palette-note';
+      item.setAttribute('role', 'presentation');
+      item.textContent = note;
+      list.append(item);
+    }
     input.setAttribute('aria-expanded', String(hits.length > 0));
     if (hits.length > 0) {
       input.setAttribute('aria-activedescendant', `palette-hit-${active}`);
@@ -197,7 +265,9 @@ export function createPalette(options: PaletteOptions): {
         if (mine !== sequence) return false;
         hits = found;
         active = 0;
+        note = '';
         render();
+        addRelated(query, mine);
         return true;
       },
       (error: unknown) => {
@@ -206,12 +276,32 @@ export function createPalette(options: PaletteOptions): {
       },
     );
 
+  /**
+   * Adds matches by meaning below the word matches once they arrive. Word
+   * matches never wait for them, and Enter does not either.
+   */
+  const addRelated = (query: string, mine: number) => {
+    if (!options.related || !wantsMeaning(query)) return;
+    options.related(query).then(
+      (result) => {
+        if (mine !== sequence || root.hidden) return;
+        hits = withMeaningHits(hits, result.hits);
+        note = meaningNote(result.state);
+        // Rows are only added after the others, so the active one stays.
+        render();
+      },
+      // Word matches are already shown; related ones are a bonus.
+      () => {},
+    );
+  };
+
   const update = () => {
     clearTimeout(timer);
     running = undefined;
     const query = input.value;
     const mine = ++sequence;
     if (!query.trim()) {
+      note = '';
       hits = options.recent();
       active = 0;
       render();
