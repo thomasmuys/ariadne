@@ -22,6 +22,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Check whether a native module uses Node-API before planning an Electron rebuild: better-sqlite3 does, so its prebuilt binary loads under `ELECTRON_RUN_AS_NODE` as is. (PR #303 build, revised for #299)
 - On Windows, connecting to a closed loopback port takes 1-2 s to fail, not milliseconds. Test retry logic with an endpoint that rejects, and wait for events instead of sleeping a fixed time. (PR #303 review)
 - A launcher that may start a child must first return the child it already owns; a slow health check otherwise forks a second one. Cap repeated failed starts and surface the reason. (PR #303 review)
+- Launch-only environment variables (`ELECTRON_RUN_AS_NODE`, paths for the packaged layout) must be deleted after reading too; children inherit them and an Electron app started later would run as plain Node. (PR #305 review)
+- Give a release workflow `contents: read` by default and grant `write` only to a publish job that never runs for pull requests. (PR #305 review)
 
 ## Factory process
 

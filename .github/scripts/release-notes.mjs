@@ -29,8 +29,9 @@ const prNumbers = [
 /** The body of a "## Try it" section, if the PR has one. */
 function tryIt(body) {
   const sections = (body ?? '').split(/^## +/m);
-  const section = sections.find((s) => /^Try it\s*\n/.test(s));
-  return section?.replace(/^Try it\s*\n/, '').trim() || undefined;
+  const heading = /^try it\b[^\n]*\n/i;
+  const section = sections.find((s) => heading.test(s));
+  return section?.replace(heading, '').trim() || undefined;
 }
 
 const lines = [

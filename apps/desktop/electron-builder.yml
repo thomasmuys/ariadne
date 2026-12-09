@@ -11,12 +11,16 @@ files:
 # so it must sit on disk rather than inside an asar archive.
 asar: false
 npmRebuild: false
+# The host runs on Electron's Node (ELECTRON_RUN_AS_NODE), so never disable
+# the RunAsNode fuse.
 win:
   target: nsis
 nsis:
   oneClick: true
   perMachine: false
   artifactName: Ariadne-Setup-${version}.${ext}
+  shortcutName: Ariadne
+  uninstallDisplayName: Ariadne
 linux:
   target: dir
 mac:

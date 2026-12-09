@@ -23,5 +23,6 @@
     "ws": "8.23.1"
   },
   "main": "out/main.js",
-  "productName": "Ariadne"
+  "productName": "Ariadne",
+  "author": "Thomas Muys"
 }
