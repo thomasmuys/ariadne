@@ -278,7 +278,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
     {
       title: 'Read page',
       description:
-        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>) and task chips as [T-12 Title](ariadne:task/<id>).',
+        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, callouts are GitHub alerts (> [!WARNING]) and toggles are <details> with a <summary>.',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
@@ -365,7 +365,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
     {
       title: 'Append to page',
       description:
-        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, bold, italic and links. Link to another page with [Title](ariadne:page/<id>).',
+        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details><summary>Title</summary> … </details>), bold, italic and links. Link to another page with [Title](ariadne:page/<id>).',
       inputSchema: {
         id: PageId,
         markdown: z.string().min(1).max(MAX_MARKDOWN),

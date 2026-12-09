@@ -13,6 +13,8 @@ import {
 import * as Y from 'yjs';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { BlockHandle } from './block-handle.ts';
+import { Callout } from './callout.ts';
+import { CodeBlock } from './code-block.ts';
 import { PageImage } from './image.ts';
 import { LinkCard, webUrl } from './link-card.ts';
 import { PageLink, PageLinkSuggest, type PageLinkMenu } from './page-link.ts';
@@ -28,6 +30,8 @@ import {
   TaskMentionSuggest,
   type TaskChipInfo,
 } from './task-mention.ts';
+import { PageTable, TableTools } from './table.ts';
+import { Toggle } from './toggle.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
@@ -335,7 +339,17 @@ export function createPageEditor({
     extensions: [
       // Yjs keeps its own history, so the starter kit's undo stack is off.
       // Links open on Ctrl+click later; a plain click edits, as in any editor.
-      StarterKit.configure({ undoRedo: false, link: { openOnClick: false } }),
+      // The code block comes with highlighting from `CodeBlock` below.
+      StarterKit.configure({
+        undoRedo: false,
+        codeBlock: false,
+        link: { openOnClick: false },
+      }),
+      CodeBlock,
+      Callout,
+      ...Toggle,
+      PageTable,
+      TableTools,
       Collaboration.configure({
         document: doc,
         field: PAGE_FRAGMENT,
@@ -486,12 +500,24 @@ export {
   dismissSlashMenu,
   findSlashQuery,
   matchSlashCommands,
+  openToggleAround,
   SLASH_COMMANDS,
   SlashMenu,
   slashMenuOpen,
   type SlashCommand,
   type SlashCommandId,
 } from './slash-menu.ts';
+export {
+  Callout,
+  CALLOUT_KINDS,
+  CALLOUT_LOOK,
+  calloutKind,
+  nextCalloutKind,
+  type CalloutKind,
+} from './callout.ts';
+export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
+export { PageTable, TABLE_ACTIONS, tableAt, TableTools } from './table.ts';
+export { Toggle } from './toggle.ts';
 export { PageImage } from './image.ts';
 export { LinkCard, webUrl } from './link-card.ts';
 export {

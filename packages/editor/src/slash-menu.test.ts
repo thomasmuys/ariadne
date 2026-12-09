@@ -217,7 +217,7 @@ describe('the slash menu', () => {
 
   it('hands /task to the task menu', () => {
     const { editor, queries } = setup();
-    slash(editor, queries, 'ta');
+    slash(editor, queries, 'tas');
     expect(editor.getText()).toBe('/task ');
     expect(taskMenuOpen(editor)).toBe(true);
     expect(slashMenuOpen(editor)).toBe(false);
