@@ -70,6 +70,16 @@ describe('createThemePicker', () => {
     expect(select.value).toBe('light');
   });
 
+  it('follows another window while this one is in the background', async () => {
+    const { select, push } = setup(Promise.resolve('system'));
+    await tick();
+    select.focus();
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    push('dark');
+    expect(select.value).toBe('dark');
+    hasFocus.mockRestore();
+  });
+
   it('shows what is in force when saving fails', async () => {
     const { api, select } = setup(Promise.resolve('system'));
     await tick();

@@ -35,8 +35,9 @@ export function createThemePicker(root: HTMLElement, api: ThemeApi): void {
   let held: ThemeSource | undefined;
 
   const show = (theme: ThemeSource) => {
-    // Don't change the menu under a user who is choosing in it.
-    if (document.activeElement === select) held = theme;
+    // Don't change the menu under a user who is choosing in it. A window in
+    // the background keeps its focused element, so check the window too.
+    if (document.hasFocus() && document.activeElement === select) held = theme;
     else select.value = theme;
   };
 
@@ -53,9 +54,12 @@ export function createThemePicker(root: HTMLElement, api: ThemeApi): void {
     api.setTheme(theme).catch(() => {
       if (sent !== sequence) return;
       // Ask again so the menu shows what is really in force.
-      void api.getTheme().then((current) => {
-        if (sent === sequence) select.value = current;
-      });
+      void api
+        .getTheme()
+        .then((current) => {
+          if (sent === sequence) select.value = current;
+        })
+        .catch(() => undefined);
     });
   });
 
