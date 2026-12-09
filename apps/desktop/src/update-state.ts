@@ -23,6 +23,7 @@ export interface UpdaterLike {
     listener: (progress: { percent: number }) => void,
   ): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
+  off(event: 'error', listener: (error: Error) => void): unknown;
   checkForUpdates(): Promise<{
     isUpdateAvailable: boolean;
     updateInfo: { version: string };
@@ -42,6 +43,8 @@ export interface UpdateControllerOptions {
    * user chose to keep the app open instead.
    */
   prepareInstall(): Promise<boolean>;
+  /** Whether the downloaded installer is on disk, ready to run. */
+  installerReady(): boolean;
   /** Starts the app again after an install that failed once the host stopped. */
   restart(): void;
   /** How long to wait for the app to quit into the installer. */
@@ -53,26 +56,36 @@ const DOWNLOAD_FAILED =
 const INSTALL_FAILED = 'Could not start the installer. Try again.';
 
 /**
- * GitHub answers 404 for a private repository without a token, and 401 or
- * 403 for a token it refuses. electron-updater wraps those errors, so only
- * the message still carries the status.
+ * Whether GitHub refused access: 404 for a private repository without a
+ * token, 401 or 403 for a token it refuses. electron-updater wraps the
+ * check's errors, so there only the message still carries the status. A
+ * download only counts its own status: a 404 there is a release that went
+ * away, not a token problem.
  */
-export function isAccessError(error: unknown): boolean {
+export function isAccessError(
+  error: unknown,
+  { during }: { during: 'check' | 'download' },
+): boolean {
   if (!(error instanceof Error)) return false;
+  // GitHub's rate limit also answers 403.
+  if (/rate limit/i.test(error.message)) return false;
   const status = (error as { statusCode?: unknown }).statusCode;
+  if (during === 'download') return status === 401 || status === 403;
   if (status === 401 || status === 403 || status === 404) return true;
   // A release without update files is not an access problem.
   if (
     (error as { code?: unknown }).code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND'
   )
     return false;
-  return /\b(401|403|404)\b/.test(error.message);
+  return /HttpError: (401|403|404)\b/.test(error.message);
 }
 
 export class UpdateController {
   readonly #options: UpdateControllerOptions;
   #state: UpdateState;
   readonly #listeners = new Set<(state: UpdateState) => void>();
+  /** Bumped when the feed changes, so an older check's answer is dropped. */
+  #generation = 0;
 
   constructor(options: UpdateControllerOptions) {
     this.#options = options;
@@ -100,6 +113,23 @@ export class UpdateController {
   }
 
   /**
+   * The feed changed (a new token): forget what the old one said, even an
+   * answer still on its way, and check again.
+   */
+  async feedChanged(): Promise<void> {
+    const { status, current } = this.#state;
+    if (
+      status === 'downloading' ||
+      status === 'installing' ||
+      status === 'ready'
+    )
+      return;
+    this.#generation++;
+    this.#set({ current, status: 'idle', checked: false });
+    await this.check();
+  }
+
+  /**
    * Looks for a newer build. A quiet check (the timer) does not turn a
    * network failure into an error the user sees.
    */
@@ -114,9 +144,11 @@ export class UpdateController {
       return;
     }
     const before = this.#state;
+    const generation = this.#generation;
     this.#set({ current: before.current, status: 'checking' });
     try {
       const result = await this.#options.updater.checkForUpdates();
+      if (generation !== this.#generation) return;
       if (result?.isUpdateAvailable) {
         this.#set({
           current: before.current,
@@ -127,7 +159,8 @@ export class UpdateController {
         this.#set({ current: before.current, status: 'idle', checked: true });
       }
     } catch (error) {
-      if (isAccessError(error)) {
+      if (generation !== this.#generation) return;
+      if (isAccessError(error, { during: 'check' })) {
         this.#set({
           current: before.current,
           status: 'needs-token',
@@ -161,7 +194,7 @@ export class UpdateController {
       await this.#options.updater.downloadUpdate();
     } catch (error) {
       this.#set(
-        isAccessError(error)
+        isAccessError(error, { during: 'download' })
           ? {
               current,
               status: 'needs-token',
@@ -176,6 +209,11 @@ export class UpdateController {
 
   async #install(version: string): Promise<void> {
     const { current } = this.#state;
+    if (!this.#options.installerReady()) {
+      // Nothing to install: say so before stopping anything.
+      this.#set({ current, status: 'available', version });
+      return;
+    }
     this.#set({ current, status: 'installing', version });
     let prepared: boolean;
     try {
@@ -188,20 +226,28 @@ export class UpdateController {
       this.#set({ current, status: 'ready', version });
       return;
     }
-    // electron-updater reports a failed start of the installer only as an
-    // event, and the app then never quits. The host has stopped, so this
-    // session cannot go on as it was: start the app again.
-    const timer = setTimeout(() => {
+    // The host has stopped, so if the installer does not take over, this
+    // session cannot go on as it was: start the app again. electron-updater
+    // reports such a failure only as an 'error' event, either at once (and
+    // the app never quits) or after it scheduled the quit (and the app would
+    // close for good).
+    const { updater } = this.#options;
+    let failed = false;
+    const fail = () => {
+      if (failed) return;
+      failed = true;
+      clearTimeout(timer);
+      updater.off('error', fail);
       this.#set({ current, status: 'error', message: INSTALL_FAILED });
       this.#options.restart();
-    }, this.#options.installTimeoutMs ?? 20_000);
+    };
+    const timer = setTimeout(fail, this.#options.installTimeoutMs ?? 20_000);
+    updater.on('error', fail);
     try {
       // Silent install, then start the new version.
-      this.#options.updater.quitAndInstall(true, true);
+      updater.quitAndInstall(true, true);
     } catch {
-      clearTimeout(timer);
-      this.#set({ current, status: 'error', message: INSTALL_FAILED });
-      this.#options.restart();
+      fail();
     }
   }
 
