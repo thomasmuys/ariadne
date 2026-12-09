@@ -17,6 +17,11 @@ export interface SuggestMenu {
   onQuery: (query: SuggestQuery | undefined) => void;
   /** Keys while the menu is open. Return true to stop the editor's own. */
   onKey: (event: KeyboardEvent) => boolean;
+  /**
+   * False while the menu shows nothing (no matches); Escape is then left
+   * to the editor. Without it, the menu counts as shown.
+   */
+  shown?: () => boolean;
 }
 
 /** Finds the trigger and query that end at the cursor, if any. */
@@ -113,7 +118,7 @@ export function suggestPlugin(
       handleKeyDown(view, event) {
         const active = key.getState(view.state)?.active;
         if (!active) return false;
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && menu.shown?.() !== false) {
           view.dispatch(view.state.tr.setMeta(key, active.range.from));
           return true;
         }
