@@ -54,9 +54,7 @@
       "indexes": {
         "files_sha256_unique": {
           "name": "files_sha256_unique",
-          "columns": [
-            "sha256"
-          ],
+          "columns": ["sha256"],
           "isUnique": true
         }
       },
@@ -120,12 +118,8 @@
           "name": "page_docs_page_id_pages_id_fk",
           "tableFrom": "page_docs",
           "tableTo": "pages",
-          "columnsFrom": [
-            "page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -186,10 +180,7 @@
       "indexes": {
         "pages_parent_position": {
           "name": "pages_parent_position",
-          "columns": [
-            "parent_id",
-            "position"
-          ],
+          "columns": ["parent_id", "position"],
           "isUnique": false
         }
       },
@@ -198,12 +189,8 @@
           "name": "pages_parent_id_pages_id_fk",
           "tableFrom": "pages",
           "tableTo": "pages",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -267,12 +254,8 @@
           "name": "task_docs_task_id_tasks_id_fk",
           "tableFrom": "task_docs",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -338,17 +321,12 @@
       "indexes": {
         "tasks_number_unique": {
           "name": "tasks_number_unique",
-          "columns": [
-            "number"
-          ],
+          "columns": ["number"],
           "isUnique": true
         },
         "tasks_status_position": {
           "name": "tasks_status_position",
-          "columns": [
-            "status",
-            "position"
-          ],
+          "columns": ["status", "position"],
           "isUnique": false
         }
       },
