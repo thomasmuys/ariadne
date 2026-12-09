@@ -10,6 +10,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
 import { FileStore } from './files.ts';
+import { LinkPreviewer } from './links.ts';
 import { PageStore } from './pages.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import { tokensMatch } from './token.ts';
@@ -76,6 +77,10 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 
   const pageStore = new PageStore(database.db);
   const fileStore = new FileStore(database.db);
+  const linkPreviewer = new LinkPreviewer({
+    db: database.db,
+    files: fileStore,
+  });
   const handlers: RpcHandlers = {
     health: () => health(startedAt),
     'pages.list': () => pageStore.list(),
@@ -94,6 +99,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'files.upload': ({ type, data }) => ({
       id: fileStore.put(type, Buffer.from(data, 'base64')),
     }),
+    'links.preview': ({ url }) => linkPreviewer.preview(url),
     'files.get': ({ id }) => {
       const file = fileStore.get(id);
       return {

@@ -24,6 +24,16 @@ export function pageText(doc: Y.Doc): string {
       if (line.trim()) lines.push(line);
       return;
     }
+    // Link cards keep their text in attributes; search finds them by it.
+    if (node instanceof Y.XmlElement && node.nodeName === 'linkCard') {
+      const parts = ['title', 'description', 'siteName']
+        .map((name) => node.getAttribute(name))
+        .filter(
+          (value): value is string => typeof value === 'string' && !!value,
+        );
+      if (parts.length > 0) lines.push(parts.join(' '));
+      return;
+    }
     for (const child of node.toArray()) {
       if (
         child instanceof Y.XmlElement ||

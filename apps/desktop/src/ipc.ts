@@ -10,6 +10,8 @@ export const RPC_CHANNEL = 'ariadne:rpc';
 /** Main asks a closing window to save pending edits; the window answers on FLUSHED. */
 export const FLUSH_CHANNEL = 'ariadne:flush';
 export const FLUSHED_CHANNEL = 'ariadne:flushed';
+/** Opens a web link in the default browser. */
+export const OPEN_EXTERNAL_CHANNEL = 'ariadne:open-external';
 
 /** Host methods a window may call. Everything else stays in the main process. */
 export const RENDERER_METHODS = [
@@ -22,6 +24,7 @@ export const RENDERER_METHODS = [
   'pages.update',
   'pages.search',
   'files.upload',
+  'links.preview',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
@@ -42,4 +45,6 @@ export interface AriadneBridge {
    * It resolves to false when some edits could not be saved.
    */
   onFlushRequest(flush: () => Promise<boolean>): void;
+  /** Opens an http(s) link in the default browser. */
+  openExternal(url: string): Promise<void>;
 }

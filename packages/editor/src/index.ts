@@ -1,6 +1,7 @@
 import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { TextSelection } from '@tiptap/pm/state';
 import Collaboration from '@tiptap/extension-collaboration';
 import StarterKit from '@tiptap/starter-kit';
 import {
@@ -10,6 +11,7 @@ import {
 } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
 import { PageImage } from './image.ts';
+import { LinkCard, webUrl } from './link-card.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
@@ -28,6 +30,20 @@ export interface PageEditorOptions {
   uploadImage?: (file: File) => Promise<string | undefined>;
   /** Called when an uploaded image could not be inserted. */
   onImageError?: (error: unknown) => void;
+  /**
+   * Fetches what a link card shows. Without this, pasted links stay links.
+   * `image` is a URL from the host's file store, or empty.
+   */
+  previewLink?: (url: string) => Promise<LinkCardDetails | undefined>;
+}
+
+/** What a link card shows besides its address. */
+export interface LinkCardDetails {
+  url: string;
+  title: string;
+  description: string;
+  siteName: string;
+  image: string;
 }
 
 /** The image files in a paste or drop, in order. */
@@ -53,6 +69,13 @@ export function isImageOnlyPaste(data: DataTransfer | null): boolean {
   return text === '';
 }
 
+/** The web link in a paste that is just one link, if any. */
+export function linkOnlyPaste(data: DataTransfer | null): string | undefined {
+  const text = data?.getData('text/plain').trim();
+  if (!text || /\s/.test(text)) return undefined;
+  return webUrl(text);
+}
+
 /** The video in a paste that is just one video link, if any. */
 export function videoOnlyPaste(data: DataTransfer | null) {
   const text = data?.getData('text/plain').trim();
@@ -70,33 +93,65 @@ export function createPageEditor({
   uploadImage,
   onImageError = (error) =>
     console.error('[editor] image insert failed', error),
+  previewLink,
 }: PageEditorOptions): Editor {
+  const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
+  const mapping = () => ySyncPluginKey.getState(editor.state)?.binding?.mapping;
+  /** A position that survives edits made meanwhile, here or elsewhere. */
+  const remember = (pos: number) => {
+    const map = mapping();
+    return map
+      ? absolutePositionToRelativePosition(pos, fragment, map)
+      : undefined;
+  };
+  const recall = (spot: ReturnType<typeof remember>): number | null => {
+    const map = mapping();
+    return spot && map
+      ? relativePositionToAbsolutePosition(doc, fragment, spot, map)
+      : null;
+  };
+
+  /**
+   * Shows a card for `url` at once, then fills in its title and image when
+   * the preview arrives. The card is found again by its Yjs position.
+   */
+  const insertLinkCard = async (url: string, at: number): Promise<void> => {
+    const card = editor.schema.nodes.linkCard!.create({ url });
+    const end = insertBlockAt(at, card);
+    const spot = remember(end - card.nodeSize);
+    const details = await previewLink?.(url);
+    if (!details || editor.isDestroyed) return;
+    const pos = recall(spot);
+    if (pos === null) return;
+    const node = editor.state.doc.nodeAt(pos);
+    // Deleted or replaced meanwhile: nothing to fill in.
+    if (node?.type.name !== 'linkCard' || node.attrs.url !== url) return;
+    editor.view.dispatch(
+      editor.state.tr.setNodeMarkup(pos, undefined, {
+        url: webUrl(details.url) ?? url,
+        title: details.title,
+        description: details.description,
+        siteName: details.siteName,
+        image: details.image,
+      }),
+    );
+  };
+
   /**
    * Uploads images one by one and inserts each at `at`. The spot is kept as a
    * Yjs position, so edits made meanwhile (typing, undo, another window)
    * can't misplace it, and the user's cursor stays where it is.
    */
   const insertImages = async (files: File[], at: number): Promise<void> => {
-    const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
-    const mapping = () =>
-      ySyncPluginKey.getState(editor.state)?.binding?.mapping;
-    const remember = (pos: number) => {
-      const map = mapping();
-      return map
-        ? absolutePositionToRelativePosition(pos, fragment, map)
-        : undefined;
-    };
     let spot = remember(at);
     for (const file of files) {
       const src = await uploadImage?.(file);
       if (!src || editor.isDestroyed) continue;
-      const map = mapping();
-      const found =
-        spot && map
-          ? relativePositionToAbsolutePosition(doc, fragment, spot, map)
-          : null;
       const node = editor.schema.nodes.image!.create({ src, alt: '' });
-      const end = insertBlockAt(found ?? editor.state.doc.content.size, node);
+      const end = insertBlockAt(
+        recall(spot) ?? editor.state.doc.content.size,
+        node,
+      );
       spot = remember(end);
     }
   };
@@ -105,7 +160,29 @@ export function createPageEditor({
   const insertBlockAt = (pos: number, node: PMNode): number => {
     const { state } = editor;
     const $pos = state.doc.resolve(Math.min(pos, state.doc.content.size));
-    // Put the block before or after the paragraph it lands in.
+    // On an empty line, the block takes the line's place.
+    if ($pos.parent.isTextblock && $pos.parent.content.size === 0) {
+      try {
+        const tr = state.tr.replaceWith($pos.before(), $pos.after(), node);
+        if (tr.docChanged && tr.doc.nodeAt($pos.before())?.eq(node)) {
+          // The cursor was on that line: move it past the block, so typing
+          // goes on below it instead of replacing it.
+          const { from } = state.selection;
+          if (from >= $pos.before() && from <= $pos.after()) {
+            const after = $pos.before() + node.nodeSize;
+            if (!tr.doc.resolve(after).nodeAfter?.isTextblock) {
+              tr.insert(after, state.schema.nodes.paragraph!.create());
+            }
+            tr.setSelection(TextSelection.create(tr.doc, after + 1));
+          }
+          editor.view.dispatch(tr);
+          return $pos.before() + node.nodeSize;
+        }
+      } catch {
+        // Not allowed there: insert next to the line instead.
+      }
+    }
+    // Otherwise put it before or after the paragraph it lands in.
     let at = $pos.pos;
     if ($pos.parent.isTextblock) {
       at =
@@ -138,6 +215,7 @@ export function createPageEditor({
       Collaboration.configure({ document: doc, field: PAGE_FRAGMENT }),
       PageImage,
       VideoEmbed,
+      LinkCard,
     ],
     editorProps: {
       attributes: { class: 'page-editor', spellcheck: 'true' },
@@ -152,6 +230,15 @@ export function createPageEditor({
             start: video.start,
           });
           insertBlockAt(view.state.selection.from, node);
+          return true;
+        }
+        // A link pasted on an empty line becomes a card; in text it stays a link.
+        const { $from, empty } = view.state.selection;
+        const onEmptyLine =
+          empty && $from.parent.isTextblock && $from.parent.content.size === 0;
+        const link = inCode ? undefined : linkOnlyPaste(event.clipboardData);
+        if (link && previewLink && onEmptyLine) {
+          void insertLinkCard(link, $from.pos).catch(onImageError);
           return true;
         }
         if (!uploadImage || !isImageOnlyPaste(event.clipboardData)) {
@@ -180,6 +267,7 @@ export function createPageEditor({
 }
 
 export { PageImage } from './image.ts';
+export { LinkCard, webUrl } from './link-card.ts';
 export { embedSrc, parseVideoUrl, VideoEmbed, watchUrl } from './video.ts';
 export { fromBase64, toBase64, UpdateBatcher } from './sync.ts';
 export type { Editor } from '@tiptap/core';

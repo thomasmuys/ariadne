@@ -55,3 +55,11 @@ export const files = sqliteTable('files', {
     .notNull()
     .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
 });
+
+/** Link previews fetched for link cards, kept so a page isn't fetched twice. */
+export const linkPreviews = sqliteTable('link_previews', {
+  url: text('url').primaryKey(),
+  /** The preview as JSON, in the shape of the LinkPreview contract. */
+  preview: text('preview').notNull(),
+  fetchedAt: text('fetched_at').notNull(),
+});

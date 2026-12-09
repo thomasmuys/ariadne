@@ -40,6 +40,18 @@ describe('pageText', () => {
   });
 });
 
+describe('pageText of link cards', () => {
+  it('includes the card title, description and site', () => {
+    const doc = new Y.Doc();
+    const card = new Y.XmlElement('linkCard');
+    card.setAttribute('url', 'https://example.com/');
+    card.setAttribute('title', 'Loom guide');
+    card.setAttribute('description', 'How to warp');
+    doc.getXmlFragment('content').push([card]);
+    expect(pageText(doc)).toBe('Loom guide How to warp');
+  });
+});
+
 describe('matchQuery', () => {
   it('quotes each word and makes it a prefix', () => {
     expect(matchQuery('weav thr')).toBe('"weav"* "thr"*');

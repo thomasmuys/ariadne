@@ -379,6 +379,7 @@ async function openPage(id: string): Promise<void> {
     doc,
     uploadImage,
     onImageError: showError,
+    previewLink,
   });
   current = { id, doc, editor, batcher };
 
@@ -584,3 +585,35 @@ async function uploadImage(file: File): Promise<string | undefined> {
     return undefined;
   }
 }
+
+// ── Links ──────────────────────────────────────────────────────────────────
+
+/** What a link card shows, fetched by the host. */
+async function previewLink(url: string) {
+  try {
+    const preview = await api.call('links.preview', { url });
+    return {
+      url: preview.url,
+      title: preview.title,
+      description: preview.description,
+      siteName: preview.siteName,
+      image: preview.image ? fileUrl(preview.image) : '',
+    };
+  } catch {
+    return undefined; // The card keeps showing the plain address.
+  }
+}
+
+// A link card opens on click; a link in text opens on Ctrl+click (Cmd on
+// macOS), so a plain click still places the cursor.
+editorElement.addEventListener('click', (event) => {
+  const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
+  if (!link) return;
+  event.preventDefault();
+  const mod = navigator.platform.startsWith('Mac')
+    ? event.metaKey
+    : event.ctrlKey;
+  if (link.matches('.link-card') || mod) {
+    api.openExternal(link.href).catch(showError);
+  }
+});
