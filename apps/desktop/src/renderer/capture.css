@@ -81,6 +81,10 @@ body {
 
 .capture-error {
   color: var(--danger);
+  /* The window has a fixed height: keep the error on one line. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 kbd {

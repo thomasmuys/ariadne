@@ -144,3 +144,18 @@ describe('quick capture', () => {
     expect(t.capture.kind).toBe('note');
   });
 });
+
+describe('quick capture focus', () => {
+  it('puts the cursor after kept text instead of selecting it', () => {
+    document.body.innerHTML = '<main id="root"></main>';
+    const capture = createCapture(document.getElementById('root')!, {
+      call: vi.fn(),
+      closeCapture: vi.fn(),
+    } as never);
+    const input = document.querySelector<HTMLInputElement>('.capture-text')!;
+    input.value = 'Half a thought';
+    capture.focus();
+    expect(input.selectionStart).toBe(14);
+    expect(input.selectionEnd).toBe(14);
+  });
+});

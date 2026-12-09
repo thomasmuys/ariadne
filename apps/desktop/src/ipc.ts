@@ -59,6 +59,19 @@ export function isCaptureMethod(method: unknown): method is CaptureMethod {
   return (CAPTURE_METHODS as readonly unknown[]).includes(method);
 }
 
+/**
+ * Whether a frame may call `method`: an app window any renderer method, the
+ * capture window only the capture methods, anything else nothing.
+ */
+export function mayCall(
+  frame: 'app' | 'capture' | 'other',
+  method: unknown,
+): method is RendererMethod {
+  if (frame === 'app') return isRendererMethod(method);
+  if (frame === 'capture') return isCaptureMethod(method);
+  return false;
+}
+
 /** What the preload exposes to the renderer as `window.ariadne`. */
 export interface AriadneBridge {
   getHostState(): Promise<HostConnectionState>;

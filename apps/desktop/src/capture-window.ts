@@ -1,4 +1,5 @@
 import {
+  app,
   BrowserWindow,
   globalShortcut,
   screen,
@@ -8,6 +9,9 @@ import { join } from 'node:path';
 
 /** The hotkey that opens quick capture from any app. */
 export const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space';
+/** The hotkey in words, for messages. */
+export const CAPTURE_SHORTCUT_LABEL =
+  process.platform === 'darwin' ? 'Cmd+Shift+Space' : 'Ctrl+Shift+Space';
 
 const WIDTH = 560;
 const HEIGHT = 104;
@@ -15,7 +19,8 @@ const HEIGHT = 104;
 /**
  * The small always-on-top window that captures a note or a task from any app.
  * It is created on first use and then hidden, not closed, so it opens at once.
- * It hides when it loses focus and keeps what was typed.
+ * It hides when it loses focus and keeps what was typed until the app quits
+ * or its last main window closes; a one-line box is not worth a prompt.
  */
 export class CaptureWindow {
   #window: BrowserWindow | null = null;
@@ -59,6 +64,8 @@ export class CaptureWindow {
   show(): void {
     const window = this.#ensure();
     this.#place(window);
+    // macOS does not focus a window of an app in the background otherwise.
+    if (process.platform === 'darwin') app.focus({ steal: true });
     window.show();
     window.focus();
   }
@@ -100,7 +107,11 @@ export class CaptureWindow {
     });
     // Above full-screen apps too, where the platform allows it.
     window.setAlwaysOnTop(true, 'floating');
-    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    window.setVisibleOnAllWorkspaces(true, {
+      visibleOnFullScreen: true,
+      // Otherwise macOS briefly hides the Dock icon and every window.
+      skipTransformProcessType: true,
+    });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.on('blur', () => this.hide());

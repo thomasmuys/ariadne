@@ -106,10 +106,14 @@ export function createCapture(
   setKind('note');
 
   return {
-    /** Called each time the window shows: puts the cursor in the box. */
+    /**
+     * Called each time the window shows: puts the cursor at the end of the
+     * box, so the first keystroke never replaces text kept from before.
+     */
     focus() {
       input.focus();
-      input.select();
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
     },
     get kind() {
       return kind;

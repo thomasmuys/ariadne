@@ -21,7 +21,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { HostClient } from './host-client.ts';
 import { HostLauncher } from './host-launcher.ts';
-import { CaptureWindow } from './capture-window.ts';
+import { CAPTURE_SHORTCUT_LABEL, CaptureWindow } from './capture-window.ts';
 import {
   CLOSE_CAPTURE_CHANNEL,
   FLUSH_CHANNEL,
@@ -29,8 +29,7 @@ import {
   GET_HOST_STATE_CHANNEL,
   HOST_EVENT_CHANNEL,
   HOST_STATE_CHANNEL,
-  isCaptureMethod,
-  isRendererMethod,
+  mayCall,
   OPEN_EXTERNAL_CHANNEL,
   RPC_CHANNEL,
   WATCH_PAGES_CHANNEL,
@@ -330,11 +329,12 @@ function run(): void {
     RPC_CHANNEL,
     async (event, method: unknown, params: unknown) => {
       // The capture window may only add notes and tasks.
-      const allowed = isOwnFrame(event.senderFrame)
-        ? isRendererMethod(method)
-        : capture.isFrame(event.senderFrame) && isCaptureMethod(method);
-      if (!allowed) throw new Error('Not allowed');
-      if (!isRendererMethod(method)) throw new Error('Unknown method');
+      const frame = isOwnFrame(event.senderFrame)
+        ? 'app'
+        : capture.isFrame(event.senderFrame)
+          ? 'capture'
+          : 'other';
+      if (!mayCall(frame, method)) throw new Error('Not allowed');
       if (method === 'ai.cancel') {
         const parsed = RpcMethods['ai.cancel'].params.safeParse(params);
         if (parsed.success && chats.owner(parsed.data.chatId) !== event.sender)
@@ -434,7 +434,14 @@ function run(): void {
     });
     client.start();
     createWindow();
-    capture.register();
+    if (!capture.register()) {
+      // Say so once, or the hotkey silently does nothing.
+      void dialog.showMessageBox({
+        type: 'info',
+        message: 'Quick capture is not available',
+        detail: `Another app already uses ${CAPTURE_SHORTCUT_LABEL}, so Ariadne cannot open quick capture with it. Close that app or change its shortcut, then restart Ariadne.`,
+      });
+    }
     app.on('activate', () => {
       if (ownWindows.size === 0) createWindow();
     });
