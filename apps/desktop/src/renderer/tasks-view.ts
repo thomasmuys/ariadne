@@ -122,16 +122,16 @@ export function createTasksView({
   /** Moves sent and not answered yet; only the last answer is applied. */
   let movesInFlight = 0;
 
-  let layout: TasksLayout = 'list';
+  let initialLayout: TasksLayout = 'list';
   try {
     const stored = storage.getItem(LAYOUT_KEY);
-    if (stored === 'board' || stored === 'table') layout = stored;
+    if (stored === 'board' || stored === 'table') initialLayout = stored;
   } catch {
     // Storage unavailable: start on the list.
   }
-  let filters: TaskFilters = { ...NO_FILTERS };
+  let initialFilters: TaskFilters = { ...NO_FILTERS };
   try {
-    filters = parseFilters(storage.getItem(FILTERS_KEY));
+    initialFilters = parseFilters(storage.getItem(FILTERS_KEY));
   } catch {
     // Storage unavailable: show everything.
   }
@@ -149,8 +149,8 @@ export function createTasksView({
     labelsLoaded: false,
     tasksLoaded: false,
     project: undefined,
-    layout,
-    filters,
+    layout: initialLayout,
+    filters: initialFilters,
     openId: undefined,
     changes: 0,
     typing: new Map(),
