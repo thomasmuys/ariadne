@@ -1,22 +1,155 @@
+/* Visual baseline: docs/design/VISUAL-BASELINE.md */
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  --canvas: #f7f7f2;
+  --surface: #ffffff;
+  --text: #26342b;
+  --text-2: #536258;
+  --accent: #285c49;
+  --selected: #e5eee6;
+  --border: #d9ddd5;
+  --radius: 6px;
+  color-scheme: light;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--canvas);
 }
 
-main {
-  max-width: 40rem;
-  margin: 4rem auto;
-  padding: 0 1.5rem;
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 240px 1fr;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Sidebar */
+
+#sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 8px;
+  border-right: 1px solid var(--border);
+  overflow: auto;
+}
+
+#sidebar header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px;
+}
+
+.brand {
+  font-weight: 600;
+}
+
+#page-tree,
+#page-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#page-tree ul {
+  padding-left: 16px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: rgb(0 0 0 / 4%);
+}
+
+.row.selected {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.row .label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row .icon {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+  visibility: hidden;
+}
+
+.row:hover .icon,
+.row:focus-within .icon,
+.row .icon[data-armed='true'] {
+  visibility: visible;
+}
+
+.row[data-drop='before'] {
+  border-top-color: var(--accent);
+}
+
+.row[data-drop='after'] {
+  border-bottom-color: var(--accent);
+}
+
+.row[data-drop='inside'] {
+  border-color: var(--accent);
+}
+
+.hint {
+  margin: auto 4px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+#host-status {
+  margin: 0 4px;
+  color: var(--text-2);
+  font-size: 12px;
 }
 
 #host-status::before {
   content: '';
   display: inline-block;
-  width: 0.6rem;
-  height: 0.6rem;
-  margin-right: 0.5rem;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
   border-radius: 50%;
-  background: currentColor;
 }
 
 #host-status[data-tone='ok']::before {
@@ -29,4 +162,159 @@ main {
 
 #host-status[data-tone='off']::before {
   background: #9a9a9a;
+}
+
+/* Page */
+
+main {
+  overflow: auto;
+  background: var(--surface);
+}
+
+#empty {
+  margin: 64px auto;
+  max-width: 40ch;
+  color: var(--text-2);
+}
+
+#page {
+  max-width: calc(68ch + 64px);
+  margin: 0 auto;
+  padding: 48px 32px;
+}
+
+.page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+#page-title {
+  flex: 1;
+  border: none;
+  outline: none;
+  font:
+    600 28px Georgia,
+    serif;
+  color: var(--text);
+  background: transparent;
+}
+
+#page-title:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+#save-state {
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#save-state[data-state='failed'] {
+  color: #a33b2b;
+}
+
+.page-editor {
+  min-height: 50vh;
+  margin-top: 16px;
+  font:
+    18px/1.7 Georgia,
+    serif;
+  outline: none;
+}
+
+.page-editor p {
+  margin: 0 0 12px;
+}
+
+.page-editor a {
+  color: var(--accent);
+}
+
+#notice {
+  margin: 8px 12px 0;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+}
+
+li[role='treeitem']:focus {
+  outline: none;
+}
+
+li[role='treeitem']:focus-visible > .row {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+li[role='treeitem']:focus-visible > .row .icon {
+  visibility: visible;
+}
+
+/* Editor core styles. Tiptap's injected copy is off so the CSP can forbid inline styles. */
+.ProseMirror {
+  position: relative;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0;
+}
+
+.ProseMirror [contenteditable='false'] {
+  white-space: normal;
+}
+
+.ProseMirror [contenteditable='false'] [contenteditable='true'] {
+  white-space: pre-wrap;
+}
+
+.ProseMirror pre {
+  white-space: pre-wrap;
+}
+
+img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.ProseMirror-gapcursor {
+  display: none;
+  pointer-events: none;
+  position: absolute;
+  margin: 0;
+}
+
+.ProseMirror-gapcursor::after {
+  content: '';
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid var(--text);
+  animation: prosemirror-cursor-blink 1.1s steps(2, start) infinite;
+}
+
+@keyframes prosemirror-cursor-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+
+.ProseMirror-hideselection * {
+  caret-color: transparent;
+}
+
+.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
 }

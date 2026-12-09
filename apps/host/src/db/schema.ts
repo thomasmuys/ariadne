@@ -1,7 +1,45 @@
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import {
+  blob,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  type AnySQLiteColumn,
+} from 'drizzle-orm/sqlite-core';
 
 /** Small key/value facts about the workspace itself, such as when it was created. */
 export const workspaceMeta = sqliteTable('workspace_meta', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
+});
+
+/** The page tree. Content lives in `pageDocs`. */
+export const pages = sqliteTable(
+  'pages',
+  {
+    id: text('id').primaryKey(),
+    parentId: text('parent_id').references((): AnySQLiteColumn => pages.id, {
+      onDelete: 'cascade',
+    }),
+    title: text('title').notNull().default(''),
+    position: integer('position').notNull(),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+    updatedAt: text('updated_at')
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  },
+  (table) => [
+    index('pages_parent_position').on(table.parentId, table.position),
+  ],
+);
+
+/** Each page's content as one merged Yjs state. */
+export const pageDocs = sqliteTable('page_docs', {
+  pageId: text('page_id')
+    .primaryKey()
+    .references(() => pages.id, { onDelete: 'cascade' }),
+  state: blob('state', { mode: 'buffer' }).notNull(),
 });

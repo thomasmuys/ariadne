@@ -1,15 +1,24 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   session,
+  type IpcMainEvent,
   type WebFrameMain,
 } from 'electron';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { HostClient } from './host-client.ts';
 import { HostLauncher } from './host-launcher.ts';
-import { GET_HOST_STATE_CHANNEL, HOST_STATE_CHANNEL } from './ipc.ts';
+import {
+  FLUSH_CHANNEL,
+  FLUSHED_CHANNEL,
+  GET_HOST_STATE_CHANNEL,
+  HOST_STATE_CHANNEL,
+  isRendererMethod,
+  RPC_CHANNEL,
+} from './ipc.ts';
 
 /**
  * Electron main process. Finds or starts the host, keeps one connection to it,
@@ -38,7 +47,64 @@ function createWindow(): void {
   // Links and new windows never open inside the app shell.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+  // Give the page a moment to save pending edits before it closes.
+  window.on('close', (event) => {
+    if (closableWindows.has(window) || window.webContents.isCrashed()) return;
+    event.preventDefault();
+    void flushWindow(window).then(async (saved) => {
+      if (saved || (await confirmDiscard(window))) {
+        closableWindows.add(window);
+        window.close();
+      }
+    });
+  });
   void window.loadFile(join(import.meta.dirname, 'index.html'));
+}
+
+/** Windows that have saved their pending edits, or whose user chose to discard them. */
+const closableWindows = new WeakSet<BrowserWindow>();
+
+/**
+ * Asks a window to save pending edits. Resolves to true once it has, and to
+ * false when it reports a failure or does not answer within 3 s.
+ */
+function flushWindow(window: BrowserWindow): Promise<boolean> {
+  if (closableWindows.has(window) || window.isDestroyed()) {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    const done = (saved: boolean) => {
+      clearTimeout(timer);
+      ipcMain.off(FLUSHED_CHANNEL, onFlushed);
+      resolve(saved);
+    };
+    const onFlushed = (event: IpcMainEvent, saved: unknown) => {
+      if (!window.isDestroyed() && event.sender === window.webContents) {
+        done(saved === true);
+      }
+    };
+    const timer = setTimeout(() => done(false), 3000);
+    ipcMain.on(FLUSHED_CHANNEL, onFlushed);
+    window.webContents.send(FLUSH_CHANNEL);
+  });
+}
+
+/** Asks whether to close anyway when some edits could not be saved. */
+async function confirmDiscard(window?: BrowserWindow): Promise<boolean> {
+  const options = {
+    type: 'warning' as const,
+    buttons: ['Keep open', window ? 'Close anyway' : 'Quit anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    message: 'Some changes could not be saved',
+    detail:
+      "Recent edits have not reached Ariadne's background service yet. If you close now, they will be lost.",
+  };
+  const { response } =
+    window && !window.isDestroyed()
+      ? await dialog.showMessageBox(window, options)
+      : await dialog.showMessageBox(options);
+  return response === 1;
 }
 
 function isOwnFrame(frame: WebFrameMain | null): boolean {
@@ -89,6 +155,12 @@ function run(): void {
     if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
     return client.state;
   });
+  ipcMain.handle(RPC_CHANNEL, (event, method: unknown, params: unknown) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    if (!isRendererMethod(method)) throw new Error('Unknown method');
+    // The host validates params against the contracts.
+    return client.call(method, params as never);
+  });
   client.onState((state) => {
     for (const window of ownWindows) {
       if (!window.isDestroyed()) {
@@ -129,8 +201,22 @@ function run(): void {
     if (quitting) return;
     quitting = true;
     event.preventDefault();
-    client.stop();
-    void launcher.stop().finally(() => app.quit());
+    // Save every window's edits while the host connection is still open.
+    void Promise.all([...ownWindows].map(flushWindow))
+      .then(async (results) => {
+        if (results.every(Boolean) || (await confirmDiscard())) {
+          for (const window of ownWindows) closableWindows.add(window);
+          return true;
+        }
+        quitting = false;
+        return false;
+      })
+      .then(async (quit) => {
+        if (!quit) return;
+        client.stop();
+        await launcher.stop().catch(() => undefined);
+        app.quit();
+      });
   });
 }
 

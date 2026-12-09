@@ -25,8 +25,15 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Launch-only environment variables (`ELECTRON_RUN_AS_NODE`, paths for the packaged layout) must be deleted after reading too; children inherit them and an Electron app started later would run as plain Node. (PR #305 review)
 - Give a release workflow `contents: read` by default and grant `write` only to a publish job that never runs for pull requests. (PR #305 review)
 - electron-builder's NSIS target fails with "Cannot read properties of null (reading 'channel')" when it has no publish config; give it one even if CI publishes some other way. (PR #305 CI)
+- Electron fires `before-quit` before windows get `close`: save renderer state from `before-quit` first, then stop the host connection. Found by quitting right after typing in an end-to-end run. (PR #307 build)
+- When a server response replaces local items, keep fields the user is still editing and hasn't saved yet (a page title mid-rename). (PR #307 build)
 - A job with an explicit `permissions` block loses every scope it doesn't list. The release-notes step reads pull requests, so it needs `pull-requests: read` as well as `contents: write`. (PR #306 CI)
+- Tiptap injects a `<style>` tag unless `injectCSS: false`. Turn it off and ship the editor's core CSS in the stylesheet, so the CSP needs no `'unsafe-inline'`. (PR #307 review)
+- Keep a page's edits in memory until the host confirms them. Switching pages or losing the host must not drop the only copy. (PR #307 review)
+- A counter like `dirty` that is read inside the send callback still counts that send. Report "saved" from a hook that runs after the flush loop ends. (PR #307 review)
+- A server reply to an older call can carry stale fields. Merge only the fields that call changes (a move changes position, not title). (PR #307 end-to-end run)
 
 ## Factory process
 
 - Worktree-isolated subagents are not permitted in this environment, so factory tasks run one after another in the main checkout. Order dependent tasks so the shared piece lands first. (2026-12-08)
+- Before opening a desktop PR, drive the real app once: build it, then run a Playwright `_electron` script under `xvfb-run` that clicks, types, quits and relaunches. It caught two save bugs in #295 that unit tests missed. (2026-12-09)
