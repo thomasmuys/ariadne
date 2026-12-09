@@ -672,3 +672,124 @@ body.ai-open {
   background: var(--selected);
   border-radius: 999px;
 }
+
+/* Tasks */
+
+#open-tasks {
+  margin: 0 4px 8px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+#open-tasks[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+/* The task list replaces the page view; the page stays open behind it. */
+main[data-view='tasks'] > #page,
+main[data-view='tasks'] > #empty {
+  display: none;
+}
+
+#tasks {
+  max-width: calc(68ch + 64px);
+  margin: 0 auto;
+  padding: 48px 32px;
+}
+
+#tasks[hidden] {
+  display: none;
+}
+
+#tasks h1 {
+  margin: 0 0 16px;
+  font:
+    600 28px Georgia,
+    serif;
+}
+
+#tasks .new-task {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.task-status h2 {
+  margin: 24px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.task-status ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+}
+
+.task:hover,
+.task:focus-within {
+  background: var(--canvas);
+}
+
+.task-key {
+  min-width: 4ch;
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-title {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+}
+
+.task-title:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.task-status[data-status='done'] .task-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.task select {
+  font: inherit;
+  color: var(--text-2);
+}
+
+.task .icon {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+  visibility: hidden;
+}
+
+.task:hover .icon,
+.task:focus-within .icon,
+.task .icon[data-armed='true'] {
+  visibility: visible;
+}
