@@ -1668,7 +1668,8 @@ button.task-open:focus-visible {
 }
 
 /* The board: one column per status. The open task keeps the list's width. */
-#tasks[data-layout='board']:has(.task-list:not([hidden])) {
+#tasks[data-layout='board']:has(.task-list:not([hidden])),
+#tasks[data-layout='table']:has(.task-list:not([hidden])) {
   max-width: 1200px;
 }
 
@@ -1697,8 +1698,15 @@ button.task-open:focus-visible {
   border-radius: var(--radius) 0 0 var(--radius);
 }
 
-.task-layouts button:last-child {
+.task-layouts button + button {
   margin-left: -1px;
+}
+
+.task-layouts button:not(:first-child):not(:last-child) {
+  border-radius: 0;
+}
+
+.task-layouts button:last-child {
   border-radius: 0 var(--radius) var(--radius) 0;
 }
 
@@ -1715,7 +1723,11 @@ button.task-open:focus-visible {
 
 .task-sections[hidden],
 .task-board-hint[hidden],
-.task-board[hidden] {
+.task-board[hidden],
+.task-table-wrap[hidden],
+.task-table-empty[hidden],
+.table-columns[hidden],
+.task-filters select[hidden] {
   display: none;
 }
 
@@ -2564,4 +2576,168 @@ button.task-lane-open:focus-visible {
   color: var(--surface);
   background: var(--accent);
   border-color: var(--accent);
+}
+
+/* The table: a row per task, a column per field, each cell edited in place. */
+.task-table-wrap {
+  margin-top: 24px;
+  overflow-x: auto;
+}
+
+.task-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.task-table th,
+.task-table td {
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.task-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0;
+  background: var(--surface);
+  border-bottom-color: var(--text-2);
+}
+
+button.task-table-sort {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+button.task-table-sort:hover,
+button.task-table-sort:focus-visible {
+  border-color: var(--border);
+  color: var(--text);
+  outline: none;
+}
+
+.task-table-arrow {
+  font-size: 9px;
+}
+
+.task-table tbody tr:hover,
+.task-table tbody tr:focus-within {
+  background: var(--canvas);
+}
+
+.task-table td[data-column='title'] {
+  width: 100%;
+  min-width: 16ch;
+}
+
+.task-table .task-title {
+  width: 100%;
+}
+
+.task-table tr[data-status='done'] .task-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.task-table select,
+.task-table input[type='date'] {
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+}
+
+.task-table select:disabled {
+  opacity: 0.6;
+}
+
+.task-table tr:hover select,
+.task-table tr:hover input[type='date'],
+.task-table select:focus-visible,
+.task-table input[type='date']:focus-visible {
+  border-color: var(--border);
+}
+
+.task-table td[data-column='parent'] select {
+  max-width: 24ch;
+}
+
+.task-table time {
+  color: var(--text-2);
+}
+
+.task-table-empty {
+  color: var(--text-2);
+}
+
+.table-columns {
+  position: relative;
+}
+
+.table-columns summary {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.table-columns summary::-webkit-details-marker {
+  display: none;
+}
+
+.table-columns summary::after {
+  content: ' ▾';
+}
+
+.table-columns ul {
+  position: absolute;
+  z-index: 5;
+  min-width: 200px;
+  margin: 4px 0 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+}
+
+.table-columns li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.table-columns label {
+  flex: 1;
+  padding: 2px 4px;
+}
+
+.table-columns .icon {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
 }

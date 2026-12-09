@@ -45,6 +45,19 @@ import {
 } from './task-fields.ts';
 import { createSubtasksConfirm } from './subtasks-confirm.ts';
 import {
+  COLUMN_LABELS,
+  FIXED_COLUMNS,
+  moveShownColumn,
+  nextSort,
+  parseTableSettings,
+  setHidden,
+  shownColumns as tableColumns,
+  sortTable,
+  TABLE_KEY,
+  type TableColumn,
+  type TableSettings,
+} from './task-table.ts';
+import {
   createTaskDescriptions,
   type MountedEditor,
   type SaveState,
@@ -56,8 +69,17 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   done: 'Done',
 };
 
-/** How the tasks are laid out: one list of sections, or one column per status. */
-export type TasksLayout = 'list' | 'board';
+/**
+ * How the tasks are laid out: one list of sections, one column per status,
+ * or a table with a row per task and a column per field.
+ */
+export type TasksLayout = 'list' | 'board' | 'table';
+export const TASK_LAYOUTS: readonly TasksLayout[] = ['list', 'board', 'table'];
+const LAYOUT_NAMES: Record<TasksLayout, string> = {
+  list: 'List',
+  board: 'Board',
+  table: 'Table',
+};
 export const LAYOUT_KEY = 'ariadne.tasks.layout';
 
 /** Tasks per status, each in position order. */
@@ -142,7 +164,7 @@ export interface TasksViewOptions {
   onError: (error: unknown) => void;
   /** Shows a task's description in an editor inside `element`. */
   mountEditor(element: HTMLElement, doc: Y.Doc): MountedEditor;
-  /** Remembers the list or board choice and the filters. Defaults to `localStorage`. */
+  /** Remembers the layout, the filters and the table's columns. Defaults to `localStorage`. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   /** Stars the open task; shown next to its title. */
   starButton?: StarButton;
@@ -218,7 +240,8 @@ export function createTasksView({
 
   let layout: TasksLayout = 'list';
   try {
-    if (storage.getItem(LAYOUT_KEY) === 'board') layout = 'board';
+    const stored = storage.getItem(LAYOUT_KEY);
+    if (stored === 'board' || stored === 'table') layout = stored;
   } catch {
     // Storage unavailable: start on the list.
   }
@@ -248,11 +271,11 @@ export function createTasksView({
   layoutSwitch.className = 'task-layouts';
   layoutSwitch.setAttribute('role', 'group');
   layoutSwitch.setAttribute('aria-label', 'Layout');
-  const layoutButtons = (['list', 'board'] as const).map((value) => {
+  const layoutButtons = TASK_LAYOUTS.map((value) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.layout = value;
-    button.textContent = value === 'list' ? 'List' : 'Board';
+    button.textContent = LAYOUT_NAMES[value];
     button.addEventListener('click', () => setLayout(value));
     return button;
   });
@@ -305,6 +328,27 @@ export function createTasksView({
   const filterSummary = document.createElement('span');
   filterSummary.className = 'filter-summary';
   filterSummary.setAttribute('aria-live', 'polite');
+  // The table's columns: which show, and in what order.
+  const columnsMenu = document.createElement('details');
+  columnsMenu.className = 'table-columns';
+  const columnsToggle = document.createElement('summary');
+  columnsToggle.textContent = 'Columns';
+  const columnsList = document.createElement('ul');
+  columnsList.setAttribute('aria-label', 'Table columns');
+  columnsMenu.append(columnsToggle, columnsList);
+  columnsMenu.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !columnsMenu.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    columnsMenu.open = false;
+    columnsToggle.focus();
+  });
+  // Clicking anywhere else closes it, as a menu would.
+  document.addEventListener('pointerdown', (event) => {
+    if (columnsMenu.open && !columnsMenu.contains(event.target as Node)) {
+      columnsMenu.open = false;
+    }
+  });
   filterBar.append(
     priorityFilter,
     dueFilter,
@@ -312,6 +356,7 @@ export function createTasksView({
     epicFilter,
     sortSelect,
     groupSelect,
+    columnsMenu,
     clearFilters,
     filterSummary,
   );
@@ -354,6 +399,26 @@ export function createTasksView({
   sections.className = 'task-sections';
   const board = document.createElement('div');
   board.className = 'task-board';
+  // The table: a row per task, a column per field, edited in place.
+  let table: TableSettings = parseTableSettings(null);
+  try {
+    table = parseTableSettings(storage.getItem(TABLE_KEY));
+  } catch {
+    // Storage unavailable: the default columns.
+  }
+  const tableWrap = document.createElement('div');
+  tableWrap.className = 'task-table-wrap';
+  const tableElement = document.createElement('table');
+  tableElement.className = 'task-table';
+  const tableCaption = document.createElement('caption');
+  tableCaption.className = 'visually-hidden';
+  tableCaption.textContent = 'Tasks';
+  const tableHead = document.createElement('thead');
+  const tableBody = document.createElement('tbody');
+  tableElement.append(tableCaption, tableHead, tableBody);
+  const tableEmpty = document.createElement('p');
+  tableEmpty.className = 'task-table-empty';
+  tableWrap.append(tableElement, tableEmpty);
   const hint = document.createElement('p');
   hint.id = 'task-board-hint';
   hint.className = 'task-board-hint';
@@ -367,7 +432,16 @@ export function createTasksView({
   const confirm = createSubtasksConfirm();
   const listPane = document.createElement('div');
   listPane.className = 'task-list';
-  listPane.append(top, add, filterBar, sections, hint, board, announcer);
+  listPane.append(
+    top,
+    add,
+    filterBar,
+    sections,
+    hint,
+    board,
+    tableWrap,
+    announcer,
+  );
 
   // A drag the card never hears the end of (its element went away, or the
   // system cancelled it) must not leave the view frozen.
@@ -1187,7 +1261,7 @@ export function createTasksView({
     const labelsName = document.createElement('span');
     labelsName.textContent = 'Labels';
     labelsField.append(labelsName, labelButton);
-    const { kind, parent } = treeControls(task);
+    const { kind, parent } = treeControls(task, 'detail');
     detailFields.replaceChildren(
       named('Type', kind),
       named('Parent', parent),
@@ -1198,11 +1272,11 @@ export function createTasksView({
     renderSubtasks(task);
   }
 
-  /** The open task's type (task or epic) and the epic or task it is in. */
-  function treeControls(task: Task) {
+  /** A task's type (task or epic) and the epic or task it is in. */
+  function treeControls(task: Task, prefix: string) {
     const kind = document.createElement('select');
     kind.className = 'task-kind-select';
-    kind.dataset.focusKey = 'detail:kind';
+    kind.dataset.focusKey = `${prefix}:kind`;
     kind.setAttribute('aria-label', `${task.key} type`);
     for (const [value, text] of [
       ['task', 'Task'],
@@ -1238,7 +1312,7 @@ export function createTasksView({
 
     const parent = document.createElement('select');
     parent.className = 'task-parent-select';
-    parent.dataset.focusKey = 'detail:parent';
+    parent.dataset.focusKey = `${prefix}:parent`;
     parent.setAttribute('aria-label', `${task.key} parent`);
     const none = document.createElement('option');
     none.value = '';
@@ -1437,6 +1511,7 @@ export function createTasksView({
     sections.hidden = layout !== 'list';
     hint.hidden = layout !== 'board';
     board.hidden = layout !== 'board';
+    tableWrap.hidden = layout !== 'table';
     renderFilters();
     const all = groupByStatus(tasks);
     const columns = shownColumns();
@@ -1455,6 +1530,7 @@ export function createTasksView({
               boardColumn(s, columns[s], all[s].length),
             )),
     );
+    renderTable();
     renderDetailFields();
     picker.render();
 
@@ -1607,11 +1683,217 @@ export function createTasksView({
     epicFilter.value = filters.epic;
     groupSelect.value = filters.group;
     groupSelect.hidden = layout !== 'board';
+    // The table sorts by its headers instead.
+    sortSelect.hidden = layout === 'table';
+    columnsMenu.hidden = layout !== 'table';
+    if (columnsMenu.hidden) columnsMenu.open = false;
     clearFilters.hidden = !isFiltered(filters);
     const shown = visible().length;
     filterSummary.textContent = isFiltered(filters)
       ? `Showing ${shown} of ${tasks.length} tasks`
       : '';
+  }
+
+  function saveTable(): void {
+    try {
+      storage.setItem(TABLE_KEY, JSON.stringify(table));
+    } catch {
+      // Not remembered, but the table still changes.
+    }
+  }
+
+  function setTable(next: TableSettings): void {
+    if (next === table) return;
+    table = next;
+    saveTable();
+    render();
+  }
+
+  /** The table's header, rows and column menu, when the table shows. */
+  function renderTable(): void {
+    if (layout !== 'table') {
+      tableHead.replaceChildren();
+      tableBody.replaceChildren();
+      return;
+    }
+    const columns = tableColumns(table);
+    const head = document.createElement('tr');
+    head.append(...columns.map(header));
+    tableHead.replaceChildren(head);
+    const rows = sortTable(visible(), table.sort, tasks, labels);
+    tableBody.replaceChildren(...rows.map((task) => tableRow(task, columns)));
+    tableEmpty.hidden = rows.length > 0;
+    tableEmpty.textContent =
+      tasks.length === 0
+        ? 'No tasks yet. Add one above.'
+        : 'No tasks match the filters.';
+    renderColumnsMenu();
+  }
+
+  /** A column heading: a button that sorts by it, and moves it with Alt. */
+  function header(column: TableColumn): HTMLTableCellElement {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.dataset.column = column;
+    const sorted =
+      table.sort?.column === column ? table.sort.direction : undefined;
+    cell.setAttribute(
+      'aria-sort',
+      sorted === 'asc'
+        ? 'ascending'
+        : sorted === 'desc'
+          ? 'descending'
+          : 'none',
+    );
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'task-table-sort';
+    button.dataset.focusKey = `column:${column}`;
+    button.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
+    button.title = 'Sort by this column. Alt and an arrow key move it.';
+    const name = document.createElement('span');
+    name.textContent = COLUMN_LABELS[column];
+    const arrow = document.createElement('span');
+    arrow.className = 'task-table-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = sorted === 'asc' ? '▲' : sorted === 'desc' ? '▼' : '';
+    button.append(name, arrow);
+    button.addEventListener('click', () => {
+      const sort = nextSort(table.sort, column);
+      const next: TableSettings = { ...table };
+      if (sort) next.sort = sort;
+      else delete next.sort;
+      setTable(next);
+      announcer.textContent = sort
+        ? `Sorted by ${COLUMN_LABELS[column].toLowerCase()}, ${sort.direction === 'asc' ? 'ascending' : 'descending'}.`
+        : 'Back to board order.';
+    });
+    button.addEventListener('keydown', (event) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const next = moveShownColumn(
+        table,
+        column,
+        event.key === 'ArrowLeft' ? -1 : 1,
+      );
+      if (next === table) return;
+      setTable(next);
+      const shown = tableColumns(table);
+      announcer.textContent = `${COLUMN_LABELS[column]} moved to column ${shown.indexOf(column) + 1} of ${shown.length}.`;
+    });
+    cell.append(button);
+    return cell;
+  }
+
+  /** One task as a table row, every field edited in its own cell. */
+  function tableRow(task: Task, columns: TableColumn[]): HTMLTableRowElement {
+    const tr = document.createElement('tr');
+    tr.dataset.id = task.id;
+    tr.dataset.status = task.status;
+    let fields: ReturnType<typeof fieldControls> | undefined;
+    const field = () => (fields ??= fieldControls(task, task.id));
+    let tree: ReturnType<typeof treeControls> | undefined;
+    const treeField = () => (tree ??= treeControls(task, task.id));
+    const content: Record<TableColumn, () => Node | undefined> = {
+      key: () => {
+        const key = document.createElement('button');
+        key.type = 'button';
+        key.className = 'task-key task-open';
+        key.textContent = task.key;
+        key.title = 'Open task';
+        key.dataset.focusKey = `${task.id}:open`;
+        key.setAttribute('aria-label', `Open ${task.key}`);
+        key.addEventListener('click', () => run(openTask(task.id)));
+        return key;
+      },
+      title: () => titleInput(task),
+      status: () => rowStatus(task),
+      priority: () => field().priority,
+      due: () => field().due,
+      labels: () => field().labelButton,
+      type: () => treeField().kind,
+      parent: () => treeField().parent,
+      progress: () => {
+        const { done, total } = progressOf(tasks, task.id);
+        return total > 0 ? progressMark(done, total, task.kind) : undefined;
+      },
+      created: () => {
+        const time = document.createElement('time');
+        time.dateTime = task.createdAt;
+        time.textContent = new Date(task.createdAt).toLocaleDateString(
+          undefined,
+          { day: 'numeric', month: 'short', year: 'numeric' },
+        );
+        return time;
+      },
+    };
+    tr.append(
+      ...columns.map((column) => {
+        const cell = document.createElement(column === 'key' ? 'th' : 'td');
+        if (cell instanceof HTMLTableCellElement && column === 'key') {
+          cell.scope = 'row';
+        }
+        cell.dataset.column = column;
+        const node = content[column]();
+        if (node) cell.append(node);
+        return cell;
+      }),
+    );
+    return tr;
+  }
+
+  /** A row per column: show or hide it, and move it up or down. */
+  function renderColumnsMenu(): void {
+    const order = table.order;
+    const shown = tableColumns(table);
+    columnsList.replaceChildren(
+      ...order.map((column) => {
+        const item = document.createElement('li');
+        item.dataset.column = column;
+        const label = document.createElement('label');
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = !table.hidden.includes(column);
+        box.disabled = FIXED_COLUMNS.includes(column);
+        box.dataset.focusKey = `columns:${column}:show`;
+        box.addEventListener('change', () => {
+          setTable(setHidden(table, column, !box.checked));
+          announcer.textContent = `${COLUMN_LABELS[column]} ${box.checked ? 'shown' : 'hidden'}.`;
+        });
+        label.append(box, ` ${COLUMN_LABELS[column]}`);
+        item.append(label);
+        const at = shown.indexOf(column);
+        for (const [delta, text, word] of [
+          [-1, '↑', 'up'],
+          [1, '↓', 'down'],
+        ] as const) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'icon';
+          button.textContent = text;
+          button.dataset.focusKey = `columns:${column}:${word}`;
+          button.setAttribute(
+            'aria-label',
+            `Move ${COLUMN_LABELS[column]} ${word}`,
+          );
+          // Only shown columns move; there must be one to pass.
+          button.disabled = at < 0 || !shown[at + delta];
+          button.addEventListener('click', () => {
+            setTable(moveShownColumn(table, column, delta));
+            const now = tableColumns(table);
+            announcer.textContent = `${COLUMN_LABELS[column]} moved to column ${now.indexOf(column) + 1} of ${now.length}.`;
+            // At either end the button goes; stay in the same row.
+            const same = root.querySelector<HTMLButtonElement>(
+              `[data-focus-key="${CSS.escape(`columns:${column}:${word}`)}"]`,
+            );
+            if (!same || same.disabled) focusKey(`columns:${column}:show`);
+          });
+          item.append(button);
+        }
+        return item;
+      }),
+    );
   }
 
   function section(
@@ -1784,6 +2066,47 @@ export function createTasksView({
     return item;
   }
 
+  /** A task's title, edited in place and stored when the field is left. */
+  function titleInput(task: Task): HTMLInputElement {
+    const title = document.createElement('input');
+    title.className = 'task-title';
+    title.value = typing.get(task.id) ?? task.title;
+    title.placeholder = 'Untitled';
+    title.maxLength = 500;
+    title.dataset.focusKey = `${task.id}:title`;
+    title.setAttribute('aria-label', `${task.key} title`);
+    title.addEventListener('input', () => typing.set(task.id, title.value));
+    // Commit on blur, not change: a row redrawn while typing gets a new
+    // input whose value was set in code, so change would never fire.
+    title.addEventListener('blur', () => {
+      if (!title.isConnected) return;
+      typing.set(task.id, title.value);
+      commitTitle(task.id);
+    });
+    title.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.isComposing) title.blur();
+      if (event.key === 'Escape') {
+        typing.delete(task.id);
+        title.value = task.title;
+        title.blur();
+      }
+    });
+    return title;
+  }
+
+  /** A menu that moves a task to another status. */
+  function rowStatus(task: Task): HTMLSelectElement {
+    const status = statusSelect();
+    status.className = 'task-status-select';
+    status.value = task.status;
+    status.dataset.focusKey = `${task.id}:status`;
+    status.setAttribute('aria-label', `${task.key} status`);
+    status.addEventListener('change', () =>
+      move(task.id, status.value as TaskStatus),
+    );
+    return status;
+  }
+
   function row(task: Task): HTMLLIElement {
     const item = document.createElement('li');
     item.className = 'task';
@@ -1810,38 +2133,8 @@ export function createTasksView({
     key.setAttribute('aria-label', `Open ${task.key}`);
     key.addEventListener('click', () => run(openTask(task.id)));
 
-    const title = document.createElement('input');
-    title.className = 'task-title';
-    title.value = typing.get(task.id) ?? task.title;
-    title.placeholder = 'Untitled';
-    title.maxLength = 500;
-    title.dataset.focusKey = `${task.id}:title`;
-    title.setAttribute('aria-label', `${task.key} title`);
-    title.addEventListener('input', () => typing.set(task.id, title.value));
-    // Commit on blur, not change: a row redrawn while typing gets a new
-    // input whose value was set in code, so change would never fire.
-    title.addEventListener('blur', () => {
-      if (!title.isConnected) return;
-      typing.set(task.id, title.value);
-      commitTitle(task.id);
-    });
-    title.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.isComposing) title.blur();
-      if (event.key === 'Escape') {
-        typing.delete(task.id);
-        title.value = task.title;
-        title.blur();
-      }
-    });
-
-    const status = statusSelect();
-    status.className = 'task-status-select';
-    status.value = task.status;
-    status.dataset.focusKey = `${task.id}:status`;
-    status.setAttribute('aria-label', `${task.key} status`);
-    status.addEventListener('change', () =>
-      move(task.id, status.value as TaskStatus),
-    );
+    const title = titleInput(task);
+    const status = rowStatus(task);
 
     const del = document.createElement('button');
     del.type = 'button';
