@@ -299,6 +299,8 @@ describe('toMarkdown', () => {
     ['a paragraph that starts like a heading', '\\# not a heading'],
     ['a paragraph that starts like a list', '\\- not a list'],
     ['a paragraph that starts like a quote', '\\> not a quote'],
+    ['a paragraph that starts like a numbered list', '1\\. not a list'],
+    ['a paragraph that starts with a number', '4.5 is the speed'],
   ])('round-trips %s', (_name, markdown) => {
     expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
   });

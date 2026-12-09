@@ -91,6 +91,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A popup that sends changes for one item and can be reopened on another must keep its in-flight state per item. One shared counter, reset on open, goes negative when the first item's answer lands and the next click overwrites the item with stale data. (PR for #330 review)
 - Under a filter, a task the user just edited or created must stay in view until the filters change; otherwise it vanishes under the keyboard and focus falls to the page. Also hold redraws while a menu or date field in the list has focus. (PR for #330 review)
 - A native date input fires `change` on every valid step while a year is typed (`0002`, `0020`, `0202`, `2026`). Wait a moment before saving it, ignore implausible years, and save at once on `blur` or Enter. (PR for #330 build)
+- An end-to-end check that an agent can read a page: start the app with `ARIADNE_DATA_DIR` and `ARIADNE_MCP_PORT` set, then call `read_page` with the MCP SDK client using the token in that data folder. (PR for #341 build)
+- A new slash command can take over a short query another command used to win (`/ta` now finds Table before Task). Tests that type prefixes should type enough to be unambiguous. (PR for #341 build)
 
 ## Factory process
 

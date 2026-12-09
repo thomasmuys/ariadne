@@ -231,7 +231,7 @@ function escape(text: string): string {
 /** A paragraph that starts like a heading, list or quote must not read as one. */
 function escapeStart(text: string): string {
   if (/^<\/?details\b/i.test(text)) return `\\${text}`;
-  const marker = /^(#{1,6}\s|[-+>]|\d{1,9}[.)])/.exec(text);
+  const marker = /^(#{1,6}\s|[-+>]|\d{1,9}[.)](?=\s|$))/.exec(text);
   if (!marker) return text;
   const at = marker[0].search(/[#+>.)-]/);
   return `${text.slice(0, at)}\\${text.slice(at)}`;
