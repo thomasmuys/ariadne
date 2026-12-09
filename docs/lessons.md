@@ -27,6 +27,9 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - electron-builder's NSIS target fails with "Cannot read properties of null (reading 'channel')" when it has no publish config; give it one even if CI publishes some other way. (PR #305 CI)
 - Electron fires `before-quit` before windows get `close`: save renderer state from `before-quit` first, then stop the host connection. Found by quitting right after typing in an end-to-end run. (PR #307 build)
 - When a server response replaces local items, keep fields the user is still editing and hasn't saved yet (a page title mid-rename). (PR #307 build)
+- A job with an explicit `permissions` block loses every scope it doesn't list. The release-notes step reads pull requests, so it needs `pull-requests: read` as well as `contents: write`. (PR #306 CI)
+- Tiptap injects a `<style>` tag unless `injectCSS: false`. Turn it off and ship the editor's core CSS in the stylesheet, so the CSP needs no `'unsafe-inline'`. (PR #307 review)
+- Keep a page's edits in memory until the host confirms them. Switching pages or losing the host must not drop the only copy. (PR #307 review)
 
 ## Factory process
 
