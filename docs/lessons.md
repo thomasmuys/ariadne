@@ -44,6 +44,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Once the host pushes changes, anything that reacts to them can run in the middle of the user's own async work. A refresh that auto-opens a page must not run while an open is in progress, or it cancels the page the user just clicked. (PR #313 review)
 - Desktop windows share one host connection, so the host never tells one window about another's change. The main process has to pass those on itself. (PR #313)
 - The AI SDK's `streamText` logs every error with `console.error` unless you pass `onError`. Provider errors can carry the API key and the whole prompt, so pass `onError: () => {}` and handle the `error` parts in `fullStream`. Also set `timeout`, or a stalled provider holds a chat open forever. (PR #314 review)
+- In Electron, `did-start-navigation` fires before `will-navigate`, even for navigations `will-navigate` then blocks. Clean up a window's state on `did-navigate` or `destroyed`. (PR #315 review)
+- A reply that the user discards (new chat, closed panel) must be detached at once, not when its cancel is confirmed, or its late events land in the next conversation. (PR #315 review)
 
 ## Factory process
 

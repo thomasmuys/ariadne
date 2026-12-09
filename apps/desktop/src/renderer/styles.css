@@ -513,3 +513,153 @@ kbd {
   object-fit: cover;
   border-radius: 0;
 }
+
+/* AI panel */
+
+body.ai-open {
+  grid-template-columns: 240px 1fr 360px;
+}
+
+#open-ai {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 4px 8px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+#ai-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+#ai-panel[hidden] {
+  display: none;
+}
+
+#ai-panel header {
+  display: flex;
+  gap: 6px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+#ai-panel select {
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 3px 6px;
+}
+
+.ai-close {
+  padding: 0 10px;
+}
+
+.ai-key {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ai-key[hidden] {
+  display: none;
+}
+
+.ai-key input,
+.ai-compose textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+}
+
+.ai-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.ai-empty {
+  margin: 16px 12px;
+  color: var(--text-2);
+}
+
+.ai-empty[hidden] {
+  display: none;
+}
+
+.ai-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-messages li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  user-select: text;
+}
+
+.ai-user {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--selected);
+}
+
+.ai-assistant {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.ai-assistant[data-streaming='true']:empty::after {
+  content: '…';
+  color: var(--text-2);
+}
+
+.ai-error {
+  color: #a33b2b;
+  background: #fbeeec;
+}
+
+.ai-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-compose textarea {
+  resize: vertical;
+}
+
+.ai-link {
+  margin-right: auto;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  padding: 0;
+  font-size: 12px;
+}
