@@ -1,21 +1,21 @@
 name: Windows build
+# Windows minutes count double against the monthly Actions budget, so the
+# installer is built on merges to main only (not on pull requests), and on
+# demand (Actions > Windows build > Run workflow), for example on a branch
+# that changes packaging. Merges that land while a build runs share the next
+# build: only one run waits in the queue.
 on:
   push:
     branches: [main]
-  # Pull requests that touch packaging only build, to catch breakage before merge.
-  pull_request:
-    paths:
-      - apps/desktop/**
-      - apps/host/**
-      - pnpm-lock.yaml
-      - .github/workflows/windows-build.yml
-      - .github/scripts/**
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: windows-build-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: false
 env:
   BUILD: ${{ github.run_number }}
 jobs:
@@ -125,7 +125,7 @@ jobs:
   publish:
     name: Publish prerelease
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

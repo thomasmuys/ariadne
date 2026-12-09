@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Windows is built on merges only, not on pull requests
+
+GitHub Actions minutes are a monthly budget (GitHub Pro: 3,000 minutes, Windows minutes counted double), and checking and building on Windows for every pull request push used about a month's worth in a day. Pull requests now run the Linux check only, and the threads run the full suite locally before pushing. The Windows installer is built and released on merges to `main` (Thomas's choice; he tests new builds himself), skipping docs-only merges, and merges that land during a build share the next one. A run can also be started by hand from Actions, which a PR that changes packaging or the updater does on its branch. Windows-only breakage now shows up after merge. If the budget still runs short, building nightly instead is the next step.
+
 ## 2026-12-09: Themes come from the OS colour scheme, set by the main process
 
 Light, Dark and Follow system are one setting kept by the main process (`theme.json` in the app's data folder) and applied with Electron's `nativeTheme.themeSource`. That switches `prefers-color-scheme` in every window, so `renderer/theme.css` holds every colour as a token with a dark `@media` block, and windows need no code to repaint, including when the OS changes its mode. The theme is per device, not stored in the host. New styles use tokens only; a hard-coded colour shows up wrong in one of the themes.
