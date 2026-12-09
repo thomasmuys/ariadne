@@ -1,0 +1,68 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  # Pull requests that touch packaging only build, to catch breakage before merge.
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - apps/host/**
+      - pnpm-lock.yaml
+      - .github/workflows/windows-build.yml
+      - .github/scripts/**
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-build-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  build:
+    name: Build and publish prerelease
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILD: ${{ github.run_number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Package the installer
+        working-directory: apps/desktop
+        run: |
+          node build.mjs --package
+          pnpm exec electron-builder --win nsis --publish never -c.extraMetadata.version=0.1.$BUILD
+      - name: Keep the installer from this pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ariadne-windows-installer
+          path: apps/desktop/dist/*.exe
+          retention-days: 7
+      - name: Write release notes
+        if: github.event_name != 'pull_request'
+        run: node .github/scripts/release-notes.mjs "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$BUILD" > notes.md
+      - name: Publish prerelease
+        if: github.event_name != 'pull_request'
+        run: >
+          gh release create "build-$BUILD" apps/desktop/dist/*.exe
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease
+          --title "Ariadne build $BUILD (${GITHUB_SHA::7})" --notes-file notes.md
+      - name: Keep only the three newest builds
+        if: github.event_name != 'pull_request'
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("build-"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' |
+          while read -r tag; do
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          done

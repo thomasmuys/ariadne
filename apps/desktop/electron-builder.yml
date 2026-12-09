@@ -1,0 +1,23 @@
+# Packages the desktop app. Run `pnpm --filter @ariadne/desktop package`.
+appId: dev.ariadne.desktop
+productName: Ariadne
+executableName: ariadne
+directories:
+  output: dist
+files:
+  - out/**/*
+  - package.json
+# The bundled host is started as its own process and loads a native module,
+# so it must sit on disk rather than inside an asar archive.
+asar: false
+npmRebuild: false
+win:
+  target: nsis
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Ariadne-Setup-${version}.${ext}
+linux:
+  target: dir
+mac:
+  target: dir

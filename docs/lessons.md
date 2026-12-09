@@ -19,7 +19,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Delete secrets passed through the environment right after reading them, or every child process inherits them. (PR #302 review)
 - A process that removes a shared file on shutdown must check the file is still its own; a successor may already have replaced it. (PR #302 review)
 - Never `pkill -f` a pattern that also appears in the running shell's own command line; it kills the shell. Use a script file or a `[x]` bracket in the pattern. (PR #303 build)
-- The desktop app runs the host on a plain Node 24 (`ARIADNE_NODE`), not inside Electron, so native modules like better-sqlite3 need no Electron rebuild. Packaging must ship that Node. (PR #303 build)
+- Check whether a native module uses Node-API before planning an Electron rebuild: better-sqlite3 does, so its prebuilt binary loads under `ELECTRON_RUN_AS_NODE` as is. (PR #303 build, revised for #299)
 - On Windows, connecting to a closed loopback port takes 1-2 s to fail, not milliseconds. Test retry logic with an endpoint that rejects, and wait for events instead of sleeping a fixed time. (PR #303 review)
 - A launcher that may start a child must first return the child it already owns; a slow health check otherwise forks a second one. Cap repeated failed starts and surface the reason. (PR #303 review)
 

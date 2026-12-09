@@ -80,6 +80,10 @@ const host = await startHost({
   databasePath: join(dataDir, 'workspace.sqlite'),
   token,
   ...(port === undefined ? {} : { port }),
+  // Packaged builds bundle the host and ship the migrations next to it.
+  ...(process.env.ARIADNE_MIGRATIONS_DIR
+    ? { migrationsFolder: process.env.ARIADNE_MIGRATIONS_DIR }
+    : {}),
 });
 running.host = host;
 
