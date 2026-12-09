@@ -1,0 +1,276 @@
+import { getSchema } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import {
+  prosemirrorJSONToYXmlFragment,
+  yXmlFragmentToProseMirrorRootNode,
+} from '@tiptap/y-tiptap';
+import { describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
+import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
+
+const schema = getSchema([StarterKit]);
+
+/** Writes Markdown into a page the way an agent would. */
+function pageFrom(markdown: string): Y.Doc {
+  const doc = new Y.Doc();
+  doc.getXmlFragment('content').insert(0, fromMarkdown(markdown));
+  return doc;
+}
+
+/** The page as the editor would load it; throws on an invalid document. */
+function editorJson(doc: Y.Doc) {
+  const node = yXmlFragmentToProseMirrorRootNode(
+    doc.getXmlFragment('content'),
+    schema,
+  );
+  node.check();
+  return node.toJSON() as { content: unknown[] };
+}
+
+describe('fromMarkdown', () => {
+  it('builds blocks the editor accepts', () => {
+    const doc = pageFrom(
+      [
+        '## Plan',
+        '',
+        'We ship **on Friday** at *noon*, see [notes](https://example.com).',
+        'Same paragraph with `code` and ~~old~~.',
+        '',
+        '- one',
+        '- two',
+        '',
+        '3. third',
+        '4. fourth',
+        '',
+        '> quoted',
+        '',
+        '```ts',
+        'const a = 1;',
+        '```',
+        '',
+        '---',
+      ].join('\n'),
+    );
+    const json = editorJson(doc);
+    expect(json.content.map((n) => (n as { type: string }).type)).toEqual([
+      'heading',
+      'paragraph',
+      'bulletList',
+      'orderedList',
+      'blockquote',
+      'codeBlock',
+      'horizontalRule',
+    ]);
+    expect(json.content[0]).toEqual({
+      type: 'heading',
+      attrs: { level: 2 },
+      content: [{ type: 'text', text: 'Plan' }],
+    });
+    const paragraph = json.content[1] as { content: unknown[] };
+    expect(paragraph.content).toContainEqual({
+      type: 'text',
+      text: 'on Friday',
+      marks: [{ type: 'bold' }],
+    });
+    expect(paragraph.content).toContainEqual(
+      expect.objectContaining({
+        text: 'notes',
+        marks: [
+          expect.objectContaining({
+            type: 'link',
+            attrs: expect.objectContaining({ href: 'https://example.com' }),
+          }),
+        ],
+      }),
+    );
+    expect(json.content[3]).toMatchObject({
+      type: 'orderedList',
+      attrs: { start: 3 },
+    });
+  });
+
+  it('drops unsafe links but keeps their text', () => {
+    const json = editorJson(pageFrom('[click](javascript:alert(1))'));
+    expect(JSON.stringify(json)).not.toContain('javascript');
+    expect(JSON.stringify(json)).toContain('click');
+  });
+});
+
+describe('fromMarkdown on awkward input', () => {
+  const types = (markdown: string) =>
+    editorJson(pageFrom(markdown)).content.map(
+      (n) => (n as { type: string }).type,
+    );
+
+  it.each([
+    ['a fence language with symbols', '```c#\nx\n```'],
+    ['a fence with an info string', '```js title="a.js"\nx\n```'],
+    ['a four-backtick fence', '````\n```\nx\n````'],
+    ['a fence inside a quote', '> ```c#\n> x'],
+    ['a line separator in a heading', '# a b'],
+    ['a line separator in a list item', '- a b'],
+    ['an unclosed fence', '```\nx'],
+  ])('finishes on %s', (_name, markdown) => {
+    expect(types(markdown).length).toBeGreaterThan(0);
+  });
+
+  it('keeps a longer fence open past a shorter one', () => {
+    const json = editorJson(pageFrom('````\n```\nx\n````'));
+    expect(json.content).toHaveLength(1);
+    expect(JSON.stringify(json)).toContain('```\\nx');
+  });
+
+  it('stays fast on input built to backtrack', () => {
+    const started = performance.now();
+    pageFrom('['.repeat(50_000));
+    pageFrom(`#${' '.repeat(50_000)}x`);
+    pageFrom(`${'*'.repeat(20_000)}a${'_'.repeat(20_000)}`);
+    pageFrom(`[a](${'('.repeat(20_000)}`);
+    pageFrom(`a${' '.repeat(150_000)}b\nc`);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  it('limits deep nesting', () => {
+    expect(() =>
+      editorJson(pageFrom(`${'> '.repeat(5000)}deep`)),
+    ).not.toThrow();
+    expect(() =>
+      editorJson(pageFrom(`${'- '.repeat(5000)}deep`)),
+    ).not.toThrow();
+  });
+
+  it('refuses more blocks than a page can take', () => {
+    expect(() => fromMarkdown('a\n\n'.repeat(2001))).toThrow(MarkdownError);
+  });
+
+  it('counts nested blocks and list items toward the limit', () => {
+    expect(() => fromMarkdown('- a\n'.repeat(2001))).toThrow(MarkdownError);
+    expect(() => fromMarkdown('> a\n>\n'.repeat(2001))).toThrow(MarkdownError);
+    expect(() => fromMarkdown('- a\n'.repeat(500))).not.toThrow();
+  });
+
+  it('gives inline code no other marks, as the editor requires', () => {
+    const json = editorJson(
+      pageFrom('[`foo`](https://x.example) **`bar`** *`baz`*'),
+    );
+    const content = (json.content[0] as { content: unknown[] }).content;
+    for (const word of ['foo', 'bar', 'baz']) {
+      expect(content).toContainEqual({
+        type: 'text',
+        text: word,
+        marks: [{ type: 'code' }],
+      });
+    }
+  });
+
+  it('keeps underscores inside words', () => {
+    expect(
+      JSON.stringify(editorJson(pageFrom('use snake_case_name here'))),
+    ).toContain('snake_case_name');
+  });
+
+  it('keeps parentheses in link targets', () => {
+    expect(
+      JSON.stringify(
+        editorJson(pageFrom('[wiki](https://en.wikipedia.org/wiki/A_(b))')),
+      ),
+    ).toContain('https://en.wikipedia.org/wiki/A_(b)');
+  });
+});
+
+describe('toMarkdown', () => {
+  it('reads what the editor stored', () => {
+    const doc = new Y.Doc();
+    prosemirrorJSONToYXmlFragment(
+      schema,
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1 },
+            content: [{ type: 'text', text: 'Title' }],
+          },
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'Plain ' },
+              { type: 'text', text: 'bold', marks: [{ type: 'bold' }] },
+              { type: 'hardBreak' },
+              {
+                type: 'text',
+                text: 'link',
+                marks: [{ type: 'link', attrs: { href: 'https://a.example' } }],
+              },
+              { type: 'text', text: ' 2*3' },
+            ],
+          },
+          {
+            type: 'bulletList',
+            content: [
+              {
+                type: 'listItem',
+                content: [
+                  { type: 'paragraph', content: [{ type: 'text', text: 'a' }] },
+                ],
+              },
+            ],
+          },
+          {
+            type: 'codeBlock',
+            attrs: { language: 'js' },
+            content: [{ type: 'text', text: 'x()\ny()' }],
+          },
+        ],
+      },
+      doc.getXmlFragment('content'),
+    );
+    expect(toMarkdown(doc)).toBe(
+      [
+        '# Title',
+        '',
+        'Plain **bold**\\',
+        '[link](https://a.example) 2\\*3',
+        '',
+        '- a',
+        '',
+        '```js',
+        'x()',
+        'y()',
+        '```',
+      ].join('\n'),
+    );
+  });
+
+  it('round-trips what it writes', () => {
+    const markdown = '## Notes\n\n- **one**\n- two\n\nEnd.';
+    expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
+  });
+
+  it.each([
+    ['hard breaks', 'one\\\ntwo'],
+    ['a paragraph that starts like a heading', '\\# not a heading'],
+    ['a paragraph that starts like a list', '\\- not a list'],
+    ['a paragraph that starts like a quote', '\\> not a quote'],
+  ])('round-trips %s', (_name, markdown) => {
+    expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
+  });
+
+  it('escapes a paragraph that starts like a heading', () => {
+    const doc = new Y.Doc();
+    prosemirrorJSONToYXmlFragment(
+      schema,
+      {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: '# hi' }] },
+        ],
+      },
+      doc.getXmlFragment('content'),
+    );
+    const markdown = toMarkdown(doc);
+    expect(editorJson(pageFrom(markdown)).content[0]).toMatchObject({
+      type: 'paragraph',
+    });
+  });
+});

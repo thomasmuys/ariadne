@@ -1,0 +1,224 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import {
+  chmodSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
+import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
+import { AI_ORIGIN } from './ai-tools.ts';
+import { openDatabase, type OpenedDatabase } from './db/index.ts';
+import { mcpToken, startMcp, type RunningMcp } from './mcp.ts';
+import { PageStore } from './pages.ts';
+import { pageText } from './search.ts';
+
+const TOKEN = 'a'.repeat(43);
+let database: OpenedDatabase;
+let pages: PageStore;
+let mcp: RunningMcp;
+let client: Client | undefined;
+
+beforeEach(async () => {
+  database = openDatabase(':memory:');
+  pages = new PageStore(database.db);
+  mcp = await startMcp({ pages, token: TOKEN, port: 0 });
+});
+afterEach(async () => {
+  await client?.close();
+  client = undefined;
+  await mcp.close();
+  database.close();
+});
+
+async function connect(token = TOKEN): Promise<Client> {
+  client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(mcp.url), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
+  return client;
+}
+
+async function call(name: string, args: Record<string, unknown> = {}) {
+  const result = (await client!.callTool({ name, arguments: args })) as {
+    content: { text: string }[];
+    isError?: boolean;
+  };
+  return { text: result.content[0]?.text ?? '', isError: !!result.isError };
+}
+
+describe('MCP server', () => {
+  it('lets an agent find a page and append a section to it', async () => {
+    const page = pages.create(null, 'Launch plan');
+    const doc = new Y.Doc();
+    const p = new Y.XmlElement('paragraph');
+    p.insert(0, [new Y.XmlText('We ship on Friday.')]);
+    doc.getXmlFragment('content').push([p]);
+    pages.applyUpdate(page.id, Y.encodeStateAsUpdate(doc));
+    const origins: unknown[] = [];
+    pages.onChange((change) => origins.push(change.origin));
+
+    await connect();
+    const { tools } = await client!.listTools();
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'append_to_page',
+      'create_page',
+      'list_pages',
+      'read_page',
+      'rename_page',
+      'replace_in_page',
+      'search_pages',
+    ]);
+
+    const found = await call('search_pages', { query: 'friday' });
+    expect(found.text).toContain(`Launch plan (id: ${page.id})`);
+    expect(found.text).toContain('**Friday**');
+
+    const added = await call('append_to_page', {
+      id: page.id,
+      markdown: '## Risks\n\n- **Weather**',
+    });
+    expect(added).toEqual({
+      text: 'Added 2 block(s) to “Launch plan”.',
+      isError: false,
+    });
+    expect((await call('read_page', { id: page.id })).text).toBe(
+      '# Launch plan\n\nWe ship on Friday.\n\n## Risks\n\n- **Weather**',
+    );
+    // The app hears about it as an agent's change.
+    expect(origins).toEqual([AI_ORIGIN]);
+  });
+
+  it('creates, renames and edits pages, and reports mistakes', async () => {
+    await connect();
+    const created = await call('create_page', {
+      title: 'Ideas',
+      markdown: 'First idea',
+    });
+    const id = /id: ([0-9a-f-]+)/.exec(created.text)![1]!;
+    expect((await call('list_pages')).text).toBe(`- Ideas (id: ${id})`);
+    await call('rename_page', { id, title: 'Better ideas' });
+    await call('replace_in_page', { id, find: 'First', replace: 'Best' });
+    const stored = new Y.Doc();
+    Y.applyUpdate(stored, pages.load(id));
+    expect(pageText(stored)).toBe('Best idea');
+    expect(pages.list()[0]?.title).toBe('Better ideas');
+
+    expect(
+      await call('replace_in_page', { id, find: 'Nope', replace: 'x' }),
+    ).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('not on the page'),
+    });
+    expect(
+      await call('read_page', { id: '00000000-0000-4000-8000-000000000000' }),
+    ).toEqual({ isError: true, text: 'Page not found' });
+  });
+
+  it('refuses Markdown it cannot store without leaving a page behind', async () => {
+    await connect();
+    const result = await call('create_page', {
+      title: 'Huge',
+      markdown: 'a\n\n'.repeat(2001),
+    });
+    expect(result.isError).toBe(true);
+    expect(pages.list()).toHaveLength(0);
+  });
+
+  it('refuses a wrong token, browsers and other hosts', async () => {
+    await expect(connect('b'.repeat(43))).rejects.toThrow();
+    const post = (headers: Record<string, string>) =>
+      fetch(mcp.url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${TOKEN}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          ...headers,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+    expect((await post({ origin: 'https://evil.example' })).status).toBe(403);
+    // A name rebound to 127.0.0.1 still arrives with its own Host header.
+    const { port } = new URL(mcp.url);
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      const req = request(
+        {
+          host: '127.0.0.1',
+          port,
+          path: '/mcp',
+          method: 'POST',
+          headers: {
+            host: `evil.example:${port}`,
+            authorization: `Bearer ${TOKEN}`,
+            'content-type': 'application/json',
+          },
+        },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        },
+      );
+      req.on('error', reject);
+      req.end('{}');
+    });
+    expect(status).toBe(403);
+    expect((await post({})).status).toBe(200);
+    expect((await post({ Authorization: `bearer ${TOKEN}` })).status).toBe(200);
+  });
+
+  it('reads the token only once the port is taken', async () => {
+    await mcp.close();
+    let read = 0;
+    mcp = await startMcp({
+      pages,
+      token: () => {
+        read += 1;
+        return TOKEN;
+      },
+      port: 0,
+    });
+    expect(read).toBe(1);
+    await connect();
+    expect((await call('list_pages')).isError).toBe(false);
+
+    await expect(
+      startMcp({
+        pages,
+        token: () => {
+          throw new Error('no token');
+        },
+        port: 0,
+      }),
+    ).rejects.toThrow('no token');
+  });
+
+  it('keeps one private token across restarts', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ariadne-mcp-'));
+    try {
+      const file = join(dir, 'mcp-token');
+      const first = mcpToken(file);
+      expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(mcpToken(file)).toBe(first);
+      expect(readFileSync(file, 'utf8').trim()).toBe(first);
+      if (process.platform !== 'win32') {
+        expect(statSync(file).mode & 0o777).toBe(0o600);
+      }
+      if (process.platform !== 'win32') {
+        // A copied file that others could read is made private again.
+        chmodSync(file, 0o644);
+        expect(mcpToken(file)).toBe(first);
+        expect(statSync(file).mode & 0o777).toBe(0o600);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -12,7 +12,7 @@ A background **host** owns all data, AI calls and agent runs. Every screen is a 
 | `apps/desktop`       | Electron client: windows, editor UI, browser tabs                   |
 | `packages/contracts` | Zod schemas for everything that crosses the host/client boundary    |
 | `packages/editor`    | Tiptap editor, extensions and Yjs helpers                           |
-| `docs/`              | Vision, glossary, design baseline and the original design studies   |
+| `docs/`              | Vision, glossary, design baseline, MCP setup and design studies     |
 
 ## Commands
 

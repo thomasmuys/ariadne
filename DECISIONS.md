@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Agents reach the workspace over MCP on localhost with a lasting token
+
+The host serves MCP over streamable HTTP at `127.0.0.1:47701/mcp`, stateless, next to its own WebSocket port. Agents send a bearer token kept in `<data dir>/mcp-token` (mode 600). Unlike the per-launch host token it survives restarts, so an agent is configured once. Requests with an `Origin` header or a foreign `Host` header are refused, which keeps web pages and DNS rebinding out. Agent writes go through `PageStore` like the app's own and are marked as agent changes, so open editors can undo them.
+
 ## 2026-12-09: AI provider keys live in the host's database
 
 The host makes every model call, so it holds the provider API keys. They are stored as plain text in the workspace SQLite file, inside the data folder that only the user can open (mode 700). Clients send a key once and afterwards only learn whether one is set and its last four characters; no RPC method returns a key. The host runs without Electron, so Electron's `safeStorage` is not available to it. Moving keys to the OS keychain later only changes where `AiService` reads them.
