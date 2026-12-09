@@ -37,16 +37,28 @@ function line(task: Task): string {
   return `- ${task.key} [${task.status}] ${task.title || 'Untitled'} (id: ${task.id})`;
 }
 
-/** Finds a task by key (any case) or id. */
+/** Finds a task by key (any case, `T-01` works too) or id. */
 export function findTask(tasks: TaskStore, ref: string): Task {
   const wanted = ref.trim();
-  const byKey = /^t-\d+$/i.test(wanted) ? wanted.toUpperCase() : undefined;
-  const task = tasks
-    .list()
-    .find((t) => (byKey ? t.key === byKey : t.id === wanted));
-  if (!task) throw new TaskError(`No task ${wanted}`);
-  return task;
+  const key = /^t-(\d+)$/i.exec(wanted);
+  if (key) {
+    const handle = `T-${Number(key[1])}`;
+    const task = tasks.list().find((t) => t.key === handle);
+    if (task) return task;
+  } else {
+    try {
+      return tasks.get(wanted);
+    } catch (error) {
+      if (!(error instanceof TaskError)) throw error;
+    }
+  }
+  throw new TaskError(`No task ${wanted}`);
 }
+
+/** A title on one line, as tasks show it. */
+const Title = TaskTitle.transform((title) =>
+  title.replace(/\s+/g, ' ').trim(),
+).pipe(z.string().min(1, 'Give the task a title.'));
 
 /**
  * Task tools for agents. Every write goes through TaskStore with the AI
@@ -121,16 +133,31 @@ export function registerTaskTools(server: McpServer, tasks: TaskStore): void {
       },
       annotations: { readOnlyHint: true },
     },
-    ({ query, limit }) => {
+    ({ query, limit = 10 }) => {
+      // A key finds exactly that task, not T-10 to T-19 as well.
+      if (/^\s*t-\d+\s*$/i.test(query)) {
+        try {
+          return text(line(findTask(tasks, query)));
+        } catch (error) {
+          if (error instanceof TaskError) {
+            return text(`No tasks match “${query}”.`);
+          }
+          throw error;
+        }
+      }
       const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-      const hits = tasks
-        .list()
-        .filter((task) => {
-          const haystack =
-            `${task.key} ${task.title} ${description(task.id, pageText)}`.toLowerCase();
-          return words.every((word) => haystack.includes(word));
-        })
-        .slice(0, limit ?? 10);
+      const hits: Task[] = [];
+      for (const task of tasks.list()) {
+        // Descriptions are read only when the key and title are not enough.
+        const short = `${task.key} ${task.title}`.toLowerCase();
+        const rest = words.filter((word) => !short.includes(word));
+        if (rest.length > 0) {
+          const body = description(task.id, pageText).toLowerCase();
+          if (!rest.every((word) => body.includes(word))) continue;
+        }
+        hits.push(task);
+        if (hits.length >= limit) break;
+      }
       if (hits.length === 0) return text(`No tasks match “${query}”.`);
       return text(hits.map(line).join('\n'));
     },
@@ -163,7 +190,7 @@ export function registerTaskTools(server: McpServer, tasks: TaskStore): void {
       description:
         'Create a task at the end of a status (to do by default), optionally with a Markdown description. Returns its key.',
       inputSchema: {
-        title: TaskTitle.min(1),
+        title: Title,
         status: TaskStatus.optional(),
         description: z.string().max(MAX_MARKDOWN).optional(),
       },
@@ -211,7 +238,7 @@ export function registerTaskTools(server: McpServer, tasks: TaskStore): void {
         'Rename a task or move it to another status (todo, doing, done), for example to mark it done. A moved task goes to the end of its new status unless `index` says where (0 is the top).',
       inputSchema: {
         task: TaskRef,
-        title: TaskTitle.min(1).optional(),
+        title: Title.optional(),
         status: TaskStatus.optional(),
         index: z.number().int().nonnegative().optional(),
       },
@@ -239,13 +266,16 @@ export function registerTaskTools(server: McpServer, tasks: TaskStore): void {
         const target = status ?? task.status;
         if (target !== task.status || index !== undefined) {
           const end = tasks.list().filter((t) => t.status === target).length;
-          tasks.move(task.id, target, index ?? end, AI_ORIGIN);
-          const now = tasks.get(task.id);
-          done.push(
-            target !== task.status
-              ? `moved to ${STATUS_LABEL[target]}`
-              : `moved to position ${now.position + 1} in ${STATUS_LABEL[target]}`,
-          );
+          // Renaming and moving are separate changes, each told to the app.
+          const moved = tasks.move(task.id, target, index ?? end, AI_ORIGIN);
+          if (moved.length > 0) {
+            const now = tasks.get(task.id);
+            done.push(
+              `moved to ${STATUS_LABEL[target]}${
+                index === undefined ? '' : `, position ${now.position + 1}`
+              }`,
+            );
+          }
         }
         if (done.length === 0) return text(`${task.key} is unchanged.`);
         return text(`${task.key} ${done.join(' and ')}.`);

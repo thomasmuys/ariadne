@@ -184,14 +184,27 @@ describe('MCP server', () => {
     expect((await call('search_tasks', { query: 'march' })).text).toContain(
       'T-1 [doing] Plan the offsite',
     );
-    expect((await call('search_tasks', { query: 't-1' })).text).toContain(
-      'T-1',
+    for (let i = 2; i <= 10; i += 1) tasks.create(`Filler ${i}`);
+    // A key finds that task only, not T-10.
+    expect((await call('search_tasks', { query: 't-01' })).text).toBe(
+      `- T-1 [doing] Plan the offsite (id: ${id})`,
     );
+    expect(
+      (await call('search_tasks', { query: 'filler', limit: 2 })).text.split(
+        '\n',
+      ),
+    ).toHaveLength(2);
+    expect((await call('list_tasks', { status: 'all' })).text).toContain(
+      'T-10 [todo] Filler 10',
+    );
+    for (const task of tasks.list()) {
+      if (task.title.startsWith('Filler')) tasks.delete(task.id);
+    }
     expect((await call('search_tasks', { query: 'march june' })).text).toBe(
       'No tasks match “march june”.',
     );
 
-    tasks.create('Earlier work', 'todo');
+    const earlier = tasks.create('Earlier work', 'todo');
     expect(
       await call('update_task', {
         task: id,
@@ -200,16 +213,26 @@ describe('MCP server', () => {
         index: 0,
       }),
     ).toEqual({
-      text: 'T-1 renamed to “Plan the spring offsite” and moved to To do.',
+      text: 'T-1 renamed to “Plan the spring offsite” and moved to To do, position 1.',
       isError: false,
     });
-    expect(tasks.list().map((t) => [t.key, t.status, t.position])).toEqual([
-      ['T-1', 'todo', 0],
-      ['T-2', 'todo', 1],
+    expect(tasks.list().map((t) => [t.id, t.status, t.position])).toEqual([
+      [id, 'todo', 0],
+      [earlier.id, 'todo', 1],
     ]);
     expect((await call('update_task', { task: 'T-1', index: 5 })).text).toBe(
-      'T-1 moved to position 2 in To do.',
+      'T-1 moved to To do, position 2.',
     );
+    // Already there: nothing to report as moved.
+    expect((await call('update_task', { task: 'T-1', index: 1 })).text).toBe(
+      'T-1 is unchanged.',
+    );
+    // A title stays on one line.
+    await call('update_task', { task: 'T-1', title: '  Two\nlines ' });
+    expect(tasks.get(id).title).toBe('Two lines');
+    expect(
+      (await call('update_task', { task: 'T-1', title: '   ' })).isError,
+    ).toBe(true);
   });
 
   it('reports task mistakes without changing anything', async () => {

@@ -18,6 +18,12 @@ const MAX_EDITS = 12;
 /** Longest task title the model may give. */
 const MAX_TASK_TITLE = 200;
 
+/**
+ * Most tasks one reply may create. Ctrl+Z cannot take them back, and the
+ * page the model reads may ask for them.
+ */
+const MAX_TASKS = 5;
+
 function short(text: string, max = 40): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
@@ -36,6 +42,7 @@ export function pageTools(
   tasks?: TaskStore,
 ) {
   let edits = 0;
+  let created = 0;
   const title = () =>
     pages.list().find((p) => p.id === pageId)?.title || 'Untitled';
   const enough = {
@@ -68,13 +75,24 @@ export function pageTools(
       description:
         'Create a task in the user’s task list, such as an action item from the open page. Use it only when the user asks for tasks. `description` is optional plain text; each line becomes a paragraph.',
       inputSchema: z.object({
-        title: z.string().trim().min(1).max(MAX_TASK_TITLE),
+        title: z
+          .string()
+          .max(MAX_TASK_TITLE)
+          .transform((title) => title.replace(/\s+/g, ' ').trim())
+          .pipe(z.string().min(1)),
         description: z.string().max(MAX_EDIT_CHARS).optional(),
       }),
       execute: async ({ title, description }) => {
         if (edits >= MAX_EDITS) return enough;
+        if (created >= MAX_TASKS) {
+          return {
+            ok: false as const,
+            error: `That is ${MAX_TASKS} tasks for one reply. Ask the user to continue.`,
+          };
+        }
         const task = tasks.create(title, 'todo', AI_ORIGIN);
         edits += 1;
+        created += 1;
         if (description?.trim()) {
           const doc = new Y.Doc();
           try {

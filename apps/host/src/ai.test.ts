@@ -439,6 +439,66 @@ describe('AiService', () => {
     ]);
   });
 
+  it('creates at most five tasks in one reply', async () => {
+    const pages = new PageStore(database.db);
+    const tasks = new TaskStore(database.db);
+    const page = pages.create(null, 'Injected');
+    const calls = Array.from({ length: 7 }, (_, i) => ({
+      type: 'tool-call' as const,
+      toolCallId: `call-${i}`,
+      toolName: 'create_task',
+      input: JSON.stringify({ title: `Task ${i}` }),
+    }));
+    const model = new MockLanguageModelV4({
+      doStream: [
+        {
+          stream: simulateReadableStream({
+            chunks: [
+              ...calls,
+              {
+                type: 'finish' as const,
+                finishReason: { unified: 'tool-calls' as const, raw: 'x' },
+                usage,
+              },
+            ],
+          }),
+        },
+        {
+          stream: simulateReadableStream({
+            chunks: [
+              {
+                type: 'finish' as const,
+                finishReason: { unified: 'stop' as const, raw: 'stop' },
+                usage,
+              },
+            ],
+          }),
+        },
+      ],
+    });
+    const ai = new AiService({
+      db: database.db,
+      model: () => model,
+      pages,
+      tasks,
+    });
+    ai.setKey('anthropic', 'sk-ant-secret-key');
+    const { done, send } = collect();
+    ai.chat(
+      {
+        chatId: CHAT,
+        provider: 'anthropic',
+        model: 'claude-haiku-5-5',
+        messages: [{ role: 'user', content: 'Make tasks' }],
+        pageId: page.id,
+      },
+      'owner',
+      send,
+    );
+    await done;
+    expect(tasks.list()).toHaveLength(5);
+  });
+
   it('offers no tools without an open page', async () => {
     const model = new MockLanguageModelV4({
       doStream: async () => ({

@@ -60,6 +60,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Hiding a field with a key (Escape) skips the save its `blur` would do, because the guard that checks what is open has already changed. Store the typed value before hiding. (PR #359 review)
 - Closing something that is still loading must cancel the load too, or it shows up later in a hidden view nobody looks at. (PR #359 review)
 - A search that merges two sources should still show one when the other fails. (PR #359 review)
+- A search that takes short handles like `T-1` must match the whole handle, not a substring, or it also finds `T-10` to `T-19`. Report what a store call actually changed (its return value), not what was asked: a move to where a task already is changes nothing. (PR #358 review)
+- Anything an AI tool creates outside the open editor (tasks) cannot be undone with Ctrl+Z, so give it its own, lower cap per reply. (PR #358 review)
 
 ## Factory process
 
