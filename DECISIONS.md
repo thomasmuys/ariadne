@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Themes come from the OS colour scheme, set by the main process
+
+Light, Dark and Follow system are one setting kept by the main process (`theme.json` in the app's data folder) and applied with Electron's `nativeTheme.themeSource`. That switches `prefers-color-scheme` in every window, so `renderer/theme.css` holds every colour as a token with a dark `@media` block, and windows need no code to repaint, including when the OS changes its mode. The theme is per device, not stored in the host. New styles use tokens only; a hard-coded colour shows up wrong in one of the themes.
+
 ## 2026-12-09: Claude leads the team; Thomas sets the product direction
 
 Thomas made Claude the team lead: it owns delivering the best app it can, at high quality, and keeps improving it. Claude now orders the backlog for engineering reasons (bugs, refactors that unblock parallel work, quality, prerequisites), and starts issues sooner when their files are free. Thomas keeps product direction, how many issues run at once (he cares about usage), parking, the pause switch, Start now, credentials and steps that cannot be undone, and the places of issues he moved himself (the view records them in `pinned`). Quality-review issues labelled `bug` go next in the queue and other review issues near the top, as he chose. Questions about ordering or engineering trade-offs no longer go to him.

@@ -179,6 +179,7 @@ for (const file of [
   'styles.css',
   'capture.html',
   'capture.css',
+  'theme.css',
 ]) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }

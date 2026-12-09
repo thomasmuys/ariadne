@@ -6,6 +6,7 @@ import type {
   CaptureShortcutState,
   SetCaptureShortcutResult,
 } from './capture-shortcut.ts';
+import type { ThemeSource } from './theme.ts';
 import {
   CAPTURE_SHORTCUT_CHANNEL,
   CLOSE_CAPTURE_CHANNEL,
@@ -26,6 +27,9 @@ import {
   UPDATE_STATE_CHANNEL,
   UPDATE_TOKEN_CHANNEL,
   WATCH_PAGES_CHANNEL,
+  GET_THEME_CHANNEL,
+  SET_THEME_CHANNEL,
+  THEME_CHANNEL,
   type AriadneBridge,
 } from './ipc.ts';
 
@@ -73,6 +77,14 @@ const bridge: AriadneBridge = {
       SET_CAPTURE_SHORTCUT_CHANNEL,
       accelerator,
     ) as Promise<SetCaptureShortcutResult>,
+  getTheme: () => ipcRenderer.invoke(GET_THEME_CHANNEL) as Promise<ThemeSource>,
+  onTheme(listener) {
+    const handler = (_event: unknown, theme: ThemeSource) => listener(theme);
+    ipcRenderer.on(THEME_CHANNEL, handler);
+    return () => ipcRenderer.off(THEME_CHANNEL, handler);
+  },
+  setTheme: (theme) =>
+    ipcRenderer.invoke(SET_THEME_CHANNEL, theme) as Promise<void>,
   getUpdateState: () =>
     ipcRenderer.invoke(GET_UPDATE_STATE_CHANNEL) as Promise<
       UpdateState | undefined

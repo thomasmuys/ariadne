@@ -73,6 +73,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A slow extra source in a search-as-you-type list (search by meaning) must not hold back the fast one: show the fast results, then add the slow ones under the same sequence check. (PR #375 review)
 - Never report a recoverable problem in a modal at start: it comes back on every launch and blocks the user. Say it where the feature lives and let them fix it there. Pick global hotkeys that popular apps don't use by default (1Password's Quick Access holds Ctrl+Shift+Space on Windows and Cmd+Shift+Space on macOS). (Issue #397)
 - The task view and the main window share state through a context object (`tasks-context.ts`, `shell.ts`) that each part reads in place. Read its fields live (`shell.pages`, `context.tasks`); a copy taken with destructuring goes stale after an `await` or once another part reassigns the field. Write a split like this as code moves, not rewrites, and check it by running the same end-to-end script on `main` and the branch and comparing what each view shows. (#387)
+- Playwright's `_electron` pins `prefers-color-scheme` to light, whatever `nativeTheme.themeSource` says. An end-to-end run that checks the dark theme calls `page.emulateMedia({ colorScheme: null })` on each window first. Native `select` and `input` fields keep the OS's grey in the dark scheme unless the stylesheet gives them the theme's colours. (PR for #398, app run)
 
 ## Editor and Markdown
 
