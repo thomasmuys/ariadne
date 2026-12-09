@@ -8,11 +8,18 @@ export function describeHostState(state: HostConnectionState): {
   switch (state.status) {
     case 'connecting':
       return { label: 'Connecting to the host…', tone: 'pending' };
-    case 'connected':
-      return {
-        label: `Connected to host ${state.health.hostVersion}`,
-        tone: 'ok',
-      };
+    case 'connected': {
+      const label = `Connected to host ${state.health.hostVersion}`;
+      const access = state.health.agentAccess;
+      // The app works, but Claude Code and Codex cannot reach the workspace.
+      if (access?.status === 'off') {
+        return {
+          label: `${label}. Agent access off: ${access.reason}`,
+          tone: 'pending',
+        };
+      }
+      return { label, tone: 'ok' };
+    }
     case 'reconnecting':
       return {
         label:

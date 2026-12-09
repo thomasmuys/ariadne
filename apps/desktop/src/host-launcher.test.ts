@@ -15,6 +15,8 @@ import { HostLauncher } from './host-launcher.ts';
 const hostEntry = createRequire(import.meta.url).resolve('@ariadne/host/main');
 // Hosts started here inherit this, so tests never download the search model.
 process.env.ARIADNE_SEMANTIC_SEARCH = 'off';
+// ...and never take the app's own MCP port (47701) while it is open.
+process.env.ARIADNE_MCP_PORT = '0';
 const hangingHost = fileURLToPath(
   new URL('./test-fixtures/hanging-host.mjs', import.meta.url),
 );

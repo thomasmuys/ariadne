@@ -83,12 +83,24 @@ export function tokenFromSubprotocols(
   return undefined;
 }
 
+/**
+ * Whether agents (Claude Code, Codex) can reach the workspace over MCP, and
+ * why not when they cannot.
+ */
+export const AgentAccess = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('on'), url: z.string().max(200) }),
+  z.object({ status: z.literal('off'), reason: z.string().min(1).max(200) }),
+]);
+export type AgentAccess = z.infer<typeof AgentAccess>;
+
 /** Reply to the `health` call every client makes when it connects to the host. */
 export const HealthResponse = z.object({
   status: z.literal('ok'),
   protocolVersion: z.number().int().positive(),
   hostVersion: z.string().min(1),
   startedAt: z.iso.datetime(),
+  /** Missing from older hosts and from hosts started without MCP. */
+  agentAccess: AgentAccess.optional(),
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;
 
