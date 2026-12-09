@@ -1,4 +1,5 @@
 import {
+  isRunLive,
   MAX_RUN_PROMPT_CHARS,
   type AgentRun,
   type RunEvent,
@@ -9,6 +10,7 @@ import {
 
 /** Words for a run's status, as the list and the run's header show it. */
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
+  queued: 'Queued',
   running: 'Working',
   waiting: 'Needs your answer',
   done: 'Done',
@@ -16,6 +18,91 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
   stopped: 'Stopped',
   interrupted: 'Interrupted',
 };
+
+/**
+ * The badge a run shows: its status, or where its work stands once a queued
+ * run has stopped working.
+ */
+export function runBadge(run: AgentRun): { text: string; className: string } {
+  if (run.review !== null && run.status !== 'queued' && !isRunLive(run.status))
+    return {
+      text: {
+        pending: 'To review',
+        accepted: 'Accepted',
+        discarded: 'Discarded',
+      }[run.review],
+      className: `run-badge review-${run.review}`,
+    };
+  return {
+    text: RUN_STATUS_LABEL[run.status],
+    className: `run-badge status-${run.status}`,
+  };
+}
+
+/** Whether a run's work waits for the user's review. */
+export function toReview(run: AgentRun): boolean {
+  return (
+    run.review === 'pending' &&
+    run.status !== 'queued' &&
+    !isRunLive(run.status)
+  );
+}
+
+/** One line of a diff, by what it does. */
+export interface DiffLine {
+  kind: 'add' | 'remove' | 'hunk' | 'meta' | 'context';
+  text: string;
+}
+
+/** One file's part of a unified diff. */
+export interface DiffPart {
+  path: string;
+  lines: DiffLine[];
+}
+
+/**
+ * Splits a unified diff (`git diff`) by file. The path comes from the
+ * `diff --git a/… b/…` line, from its `b/` side.
+ */
+export function splitDiff(diff: string): DiffPart[] {
+  const parts: DiffPart[] = [];
+  let part: DiffPart | undefined;
+  let inHunk = false;
+  for (const text of diff.split('\n')) {
+    if (text.startsWith('diff --git ')) {
+      const at = text.lastIndexOf(' b/');
+      part = {
+        path: at >= 0 ? text.slice(at + 3) : text.slice(11),
+        lines: [],
+      };
+      parts.push(part);
+      inHunk = false;
+      continue;
+    }
+    if (!part) continue;
+    if (text.startsWith('@@')) {
+      inHunk = true;
+      part.lines.push({ kind: 'hunk', text });
+    } else if (!inHunk) {
+      part.lines.push({ kind: 'meta', text });
+    } else if (text.startsWith('+')) {
+      part.lines.push({ kind: 'add', text });
+    } else if (text.startsWith('-')) {
+      part.lines.push({ kind: 'remove', text });
+    } else if (text !== '' || part.lines.length > 0) {
+      part.lines.push({ kind: 'context', text });
+    }
+  }
+  // The diff's own last newline leaves an empty line behind.
+  for (const each of parts)
+    while (
+      each.lines.length > 0 &&
+      each.lines.at(-1)!.kind === 'context' &&
+      each.lines.at(-1)!.text === ''
+    )
+      each.lines.pop();
+  return parts;
+}
 
 /** What each permission mode lets Claude Code do without asking. */
 export const PERMISSION_MODE_LABEL: Record<RunPermissionMode, string> = {

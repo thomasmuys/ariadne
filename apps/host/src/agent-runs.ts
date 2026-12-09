@@ -6,19 +6,39 @@ import type {
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import {
+  MAX_RUN_DIFF_CHARS,
   MAX_RUN_EVENTS_PAGE,
+  RunQueueLimit,
   type AgentRun,
   type RunEvent,
   type RunFile,
   type RunPermissionMode,
   type RunPermissionRequest,
+  type RunReviewDetails,
   type RunStatus,
 } from '@ariadne/contracts';
 import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { WorkspaceDb } from './db/index.ts';
-import { agentRunEvents, agentRunFiles, agentRuns } from './db/schema.ts';
+import {
+  agentRunEvents,
+  agentRunFiles,
+  agentRuns,
+  workspaceMeta,
+} from './db/schema.ts';
+import {
+  addWorktree,
+  branchName,
+  commitAll,
+  deleteBranch,
+  diffSince,
+  GitError,
+  openPullRequest,
+  removeWorktree,
+  repositoryOf,
+} from './git.ts';
 import {
   folderExists,
   isInside,
@@ -55,6 +75,48 @@ export interface StartRun {
   prompt: string;
   model?: string | undefined;
   permissionMode: RunPermissionMode;
+  /** Wait in the queue and work on a new branch in its own worktree. */
+  queue?: boolean | undefined;
+}
+
+/** How many queued runs work at once when the user has not said. */
+export const DEFAULT_QUEUE_LIMIT = 2;
+const QUEUE_LIMIT_KEY = 'runs.queueLimit';
+/** Longest pull request description, taken from the run's summary. */
+const MAX_PR_BODY_CHARS = 20_000;
+
+/**
+ * Commands that look like running tests or checks, whose output a review
+ * shows. Matched against a command the host already cut short.
+ */
+const TEST_COMMAND =
+  /\b(?:test|tests|check|vitest|jest|pytest|mocha|rspec|phpunit|ctest|tox)\b/i;
+
+/** The last test or check command in a run's tool calls, newest first. */
+export function lastTestRun(
+  events: readonly RunEvent[],
+): RunReviewDetails['tests'] {
+  const results = new Map<string, { text: string; isError: boolean }>();
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i]!;
+    if (event.kind === 'toolResult') {
+      results.set(event.toolUseId, event);
+      continue;
+    }
+    if (event.kind !== 'tool' || event.name !== 'Bash') continue;
+    let command = event.input;
+    try {
+      const parsed = JSON.parse(event.input) as { command?: unknown };
+      if (typeof parsed.command === 'string') command = parsed.command;
+    } catch {
+      // Cut short: look at the text as it is.
+    }
+    if (!TEST_COMMAND.test(command)) continue;
+    const result = results.get(event.toolUseId);
+    if (!result) continue;
+    return { command, output: result.text, isError: result.isError };
+  }
+  return null;
 }
 
 /** Longest text kept from one message Claude wrote. */
@@ -276,6 +338,12 @@ export class AgentRuns {
   readonly #now: () => Date;
   readonly #live = new Map<string, Live>();
   readonly #listeners = new Set<(change: RunChange) => void>();
+  /** Where queued runs get their worktrees; no queue without it. */
+  readonly #worktrees: string | undefined;
+  /** Queued runs whose worktree is being set up. */
+  readonly #starting = new Set<string>();
+  /** Runs being accepted or discarded, so a second click waits its turn. */
+  readonly #settling = new Set<string>();
   #closed = false;
 
   constructor({
@@ -288,6 +356,7 @@ export class AgentRuns {
     findClaudePath = findClaude,
     env = claudeEnv(process.env),
     now = () => new Date(),
+    worktrees,
   }: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -301,6 +370,8 @@ export class AgentRuns {
     findClaudePath?: () => Promise<string | undefined>;
     env?: Record<string, string | undefined>;
     now?: () => Date;
+    /** The folder queued runs' worktrees go in. Without it, nothing queues. */
+    worktrees?: string | undefined;
   }) {
     this.#db = db;
     this.#projects = projects;
@@ -313,7 +384,10 @@ export class AgentRuns {
       : findClaudePath;
     this.#env = env;
     this.#now = now;
+    this.#worktrees = worktrees;
     this.#recover();
+    // Runs left in the queue by the last host start when there is room.
+    queueMicrotask(() => this.#pump());
   }
 
   onChange(listener: (change: RunChange) => void): () => void {
@@ -389,8 +463,19 @@ export class AgentRuns {
       if (task.projectId !== null && task.projectId !== params.projectId)
         throw new RunError('The task is in another project');
     }
+    if (params.queue) {
+      if (this.#worktrees === undefined)
+        throw new RunError('This host cannot queue runs');
+      const repository = await this.#repository(folder);
+      if (!repository)
+        throw new RunError(
+          'Queued runs work on their own Git branch, so the folder must be in a Git repository with at least one commit',
+        );
+      if (this.#closed) throw new RunError('The host is shutting down');
+    }
     const now = this.#now().toISOString();
     const id = randomUUID();
+    const title = runTitle(params.prompt);
     this.#db
       .insert(agentRuns)
       .values({
@@ -398,17 +483,325 @@ export class AgentRuns {
         projectId: params.projectId,
         taskId: params.taskId ?? null,
         folder,
-        title: runTitle(params.prompt),
+        title,
         model: params.model ?? null,
         permissionMode: params.permissionMode,
-        status: 'running',
+        status: params.queue ? 'queued' : 'running',
         createdAt: now,
         updatedAt: now,
+        ...(params.queue
+          ? {
+              branch: branchName(title, id),
+              queuedPrompt: params.prompt,
+              queuedAt: now,
+            }
+          : {}),
       })
       .run();
     this.#append(id, [{ kind: 'user', text: params.prompt }]);
+    if (params.queue) {
+      const run = this.#announce(id);
+      this.#pump();
+      return run;
+    }
     this.#launch(this.#require(id), params.prompt);
     return this.#announce(id);
+  }
+
+  /** How many queued runs work at the same time. */
+  queueLimit(): number {
+    const row = this.#db
+      .select({ value: workspaceMeta.value })
+      .from(workspaceMeta)
+      .where(eq(workspaceMeta.key, QUEUE_LIMIT_KEY))
+      .get();
+    const parsed = RunQueueLimit.safeParse(Number(row?.value));
+    return parsed.success ? parsed.data : DEFAULT_QUEUE_LIMIT;
+  }
+
+  setQueueLimit(limit: number): number {
+    const value = RunQueueLimit.parse(limit);
+    this.#db
+      .insert(workspaceMeta)
+      .values({ key: QUEUE_LIMIT_KEY, value: String(value) })
+      .onConflictDoUpdate({
+        target: workspaceMeta.key,
+        set: { value: String(value) },
+      })
+      .run();
+    this.#pump();
+    return value;
+  }
+
+  /**
+   * A queued run's changes against where its branch started, its summary
+   * and its last test output.
+   */
+  async review(id: string): Promise<RunReviewDetails> {
+    const row = this.#require(id);
+    if (row.branch === null || row.baseCommit === null)
+      throw new RunError('This run has no branch of its own to review');
+    if (row.review === 'discarded')
+      throw new RunError('This run’s work was discarded');
+    if (this.#live.has(id) || this.#starting.has(id))
+      throw new RunError('Wait until the run stops working');
+    const diff = await this.#git(async () => {
+      if (row.worktree !== null)
+        return diffSince(
+          { worktree: row.worktree },
+          row.baseCommit!,
+          MAX_RUN_DIFF_CHARS,
+        );
+      const repository = await this.#repository(row.folder);
+      if (!repository)
+        throw new RunError('The folder is no longer in a Git repository');
+      return diffSince(
+        { root: repository.root, branch: row.branch! },
+        row.baseCommit!,
+        MAX_RUN_DIFF_CHARS,
+      );
+    });
+    const events = this.#db
+      .select()
+      .from(agentRunEvents)
+      .where(
+        and(
+          eq(agentRunEvents.runId, id),
+          inArray(agentRunEvents.kind, ['tool', 'toolResult', 'result']),
+        ),
+      )
+      .orderBy(asc(agentRunEvents.id))
+      .all()
+      .map(toEvent);
+    const summary = events.findLast((event) => event.kind === 'result');
+    return {
+      summary: summary?.kind === 'result' ? summary.text || null : null,
+      ...diff,
+      tests: lastTestRun(events),
+    };
+  }
+
+  /**
+   * Accepts a queued run's work: commits what is left on its branch and
+   * removes its worktree, keeping the branch. With `pullRequest`, pushes the
+   * branch and opens a pull request.
+   */
+  async accept(id: string, pullRequest: boolean): Promise<AgentRun> {
+    return this.#conclude(id, async (row, root) => {
+      await commitAll(row.worktree!, row.title);
+      let url: string | null = null;
+      if (pullRequest) {
+        const summary = (await this.review(id)).summary ?? row.title;
+        url = await openPullRequest(
+          root,
+          row.branch!,
+          row.title,
+          summary.slice(0, MAX_PR_BODY_CHARS),
+        );
+      }
+      await removeWorktree(root, row.worktree!);
+      this.#update(id, {
+        review: 'accepted',
+        worktree: null,
+        workdir: null,
+        pullRequestUrl: url,
+      });
+      this.#append(id, [
+        {
+          kind: 'note',
+          text: url
+            ? `Accepted: opened a pull request for ${row.branch}.`
+            : `Accepted: kept the branch ${row.branch}.`,
+        },
+      ]);
+    });
+  }
+
+  /** Throws a queued run's work away: its worktree and its branch. */
+  async discard(id: string): Promise<AgentRun> {
+    return this.#conclude(id, async (row, root) => {
+      await removeWorktree(root, row.worktree!);
+      await deleteBranch(root, row.branch!);
+      this.#update(id, { review: 'discarded', worktree: null, workdir: null });
+      this.#append(id, [
+        { kind: 'note', text: `Discarded the branch ${row.branch}.` },
+      ]);
+    });
+  }
+
+  /** Accepts or discards a run waiting for review, one at a time. */
+  async #conclude(
+    id: string,
+    work: (row: RunRow, root: string) => Promise<void>,
+  ): Promise<AgentRun> {
+    const row = this.#require(id);
+    if (row.branch === null)
+      throw new RunError('Only queued runs have work to review');
+    if (
+      row.review !== 'pending' ||
+      row.worktree === null ||
+      row.status === 'queued' ||
+      this.#live.has(id) ||
+      this.#starting.has(id)
+    )
+      throw new RunError('This run has no work waiting for review');
+    if (this.#settling.has(id))
+      throw new RunError('This run is already being handled');
+    this.#settling.add(id);
+    try {
+      await this.#git(async () => {
+        const repository = await this.#repository(row.folder);
+        if (!repository)
+          throw new RunError('The folder is no longer in a Git repository');
+        // A reply may have sent it back meanwhile.
+        const now = this.#require(id);
+        if (now.review !== 'pending' || now.status === 'queued')
+          throw new RunError('This run has no work waiting for review');
+        await work(now, repository.root);
+      });
+    } finally {
+      this.#settling.delete(id);
+    }
+    return this.#announce(id);
+  }
+
+  /** Runs Git work, turning its failures into words for the user. */
+  async #git<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof GitError) throw new RunError(error.message);
+      throw error;
+    }
+  }
+
+  #repository(folder: string): ReturnType<typeof repositoryOf> {
+    return this.#git(() => repositoryOf(folder));
+  }
+
+  /** Live queued runs, and those being set up. */
+  #queueBusy(): number {
+    const [row] = this.#db
+      .select({ count: sql<number>`count(*)` })
+      .from(agentRuns)
+      .where(
+        and(
+          inArray(agentRuns.status, ['running', 'waiting']),
+          sql`${agentRuns.branch} IS NOT NULL`,
+        ),
+      )
+      .all();
+    return (row?.count ?? 0) + this.#starting.size;
+  }
+
+  /** Starts queued runs, oldest first, while there is room. */
+  #pump(): void {
+    if (this.#closed || this.#worktrees === undefined) return;
+    const free = this.queueLimit() - this.#queueBusy();
+    if (free <= 0) return;
+    const next = this.#db
+      .select({ id: agentRuns.id })
+      .from(agentRuns)
+      .where(eq(agentRuns.status, 'queued'))
+      .orderBy(asc(agentRuns.queuedAt), asc(agentRuns.createdAt))
+      .all()
+      .filter(({ id }) => !this.#starting.has(id))
+      .slice(0, free);
+    for (const { id } of next) {
+      this.#starting.add(id);
+      void this.#begin(id).finally(() => {
+        this.#starting.delete(id);
+        this.#pump();
+      });
+    }
+  }
+
+  /** A queued run's turn: makes its worktree if needed and starts it. */
+  async #begin(id: string): Promise<void> {
+    try {
+      let row = this.#require(id);
+      if (row.status !== 'queued') return;
+      await this.#checkFolder(row);
+      if (row.worktree === null) {
+        const repository = await this.#repository(row.folder);
+        if (!repository)
+          throw new RunError('The folder is no longer in a Git repository');
+        const dir = join(this.#worktrees!, id);
+        await mkdir(this.#worktrees!, { recursive: true });
+        await this.#git(() =>
+          addWorktree(repository.root, dir, row.branch!, repository.head),
+        );
+        this.#update(id, {
+          worktree: dir,
+          workdir: repository.prefix ? join(dir, repository.prefix) : dir,
+          baseCommit: repository.head,
+        });
+      } else if (!(await folderExists(row.workdir ?? row.worktree))) {
+        throw new RunError(`The run’s worktree ${row.worktree} is not there`);
+      }
+      row = this.#require(id);
+      if (row.status !== 'queued') {
+        // Taken out of the queue while its worktree was being made.
+        if (row.review === null && !this.#live.has(id))
+          this.#update(id, { review: 'pending' });
+        this.#announce(id);
+        return;
+      }
+      if (this.#closed) return;
+      const prompt = row.queuedPrompt ?? '';
+      this.#update(id, {
+        status: 'running',
+        queuedPrompt: null,
+        error: null,
+        endedAt: null,
+        review: null,
+      });
+      this.#launch(this.#require(id), prompt, row.sessionId ?? undefined);
+      this.#announce(id);
+    } catch (error) {
+      if (this.#closed || !this.#exists(id)) return;
+      const row = this.#require(id);
+      if (row.status !== 'queued') return;
+      this.#update(id, {
+        status: 'failed',
+        error: cap(
+          error instanceof RpcError || error instanceof GitError
+            ? error.message
+            : `Could not start: ${error instanceof Error ? error.message : String(error)}`,
+          MAX_ERROR_CHARS,
+        ),
+        queuedPrompt: null,
+        endedAt: this.#now().toISOString(),
+        review: row.worktree === null ? null : 'pending',
+      });
+      this.#announce(id);
+    }
+  }
+
+  /** Puts a queued run back in the queue with the user's reply. */
+  #requeue(id: string, text: string): AgentRun {
+    const row = this.#require(id);
+    this.#append(id, [{ kind: 'user', text }]);
+    if (row.status === 'queued') {
+      // Not started yet: it gets both messages at once.
+      this.#update(id, {
+        queuedPrompt: row.queuedPrompt
+          ? `${row.queuedPrompt}\n\n${text}`
+          : text,
+      });
+      return this.#announce(id);
+    }
+    this.#update(id, {
+      status: 'queued',
+      queuedPrompt: text,
+      queuedAt: this.#now().toISOString(),
+      review: null,
+      error: null,
+      endedAt: null,
+    });
+    const run = this.#announce(id);
+    this.#pump();
+    return run;
   }
 
   /**
@@ -418,7 +811,13 @@ export class AgentRuns {
    */
   async reply(id: string, text: string): Promise<AgentRun> {
     if (this.#closed) throw new RunError('The host is shutting down');
-    this.#require(id);
+    const asked = this.#require(id);
+    if (asked.review === 'accepted' || asked.review === 'discarded')
+      throw new RunError(
+        `This run’s work was already ${asked.review}. Start a new run to go on.`,
+      );
+    if (this.#settling.has(id))
+      throw new RunError('This run’s work is being accepted or discarded');
     for (;;) {
       const live = this.#live.get(id);
       if (!live) break;
@@ -436,6 +835,8 @@ export class AgentRuns {
       await live.done;
     }
     if (this.#closed) throw new RunError('The host is shutting down');
+    // A queued run goes back through the queue: sent back for changes.
+    if (this.#require(id).branch !== null) return this.#requeue(id, text);
     await this.#checkFolder(this.#require(id));
     if (this.#closed) throw new RunError('The host is shutting down');
     if (this.#live.has(id)) return this.reply(id, text); // Another reply won.
@@ -448,7 +849,18 @@ export class AgentRuns {
 
   /** Stops a working run; does nothing to one that is not working. */
   async stop(id: string): Promise<AgentRun> {
-    this.#require(id);
+    const row = this.#require(id);
+    if (row.status === 'queued') {
+      this.#append(id, [{ kind: 'note', text: 'Taken out of the queue.' }]);
+      this.#update(id, {
+        status: 'stopped',
+        queuedPrompt: null,
+        endedAt: this.#now().toISOString(),
+        // Work from an earlier turn still waits for review.
+        review: row.worktree === null ? null : 'pending',
+      });
+      return this.#announce(id);
+    }
     const live = this.#live.get(id);
     if (live && live.ending === undefined) {
       this.#end(id, live, 'stop');
@@ -574,7 +986,7 @@ export class AgentRuns {
     this.#live.set(row.id, live);
     live.input.push(this.#userMessage(live, text));
     const options: Options = {
-      cwd: row.folder,
+      cwd: row.workdir ?? row.folder,
       abortController: live.abort,
       permissionMode: SDK_MODES[row.permissionMode],
       canUseTool: (tool, input, { signal }) =>
@@ -623,6 +1035,7 @@ export class AgentRuns {
       this.#live.delete(id);
       console.error('[host] could not record the end of a run', error);
     }
+    this.#pump();
   }
 
   #finish(id: string, live: Live, thrown: unknown): void {
@@ -657,7 +1070,18 @@ export class AgentRuns {
       status = 'done';
     }
     if (note) this.#append(id, [{ kind: 'note', text: note }]);
-    this.#update(id, { status, error, endedAt: this.#now().toISOString() });
+    // A queued run's work waits for review once it stops working.
+    const row = this.#require(id);
+    const review =
+      row.worktree !== null && status !== 'interrupted'
+        ? 'pending'
+        : row.review;
+    this.#update(id, {
+      status,
+      error,
+      endedAt: this.#now().toISOString(),
+      review,
+    });
     this.#announce(id);
   }
 
@@ -773,7 +1197,8 @@ export class AgentRuns {
     const path = (input as Record<string, unknown>)[spec.field];
     if (typeof path !== 'string' || !path || path.includes('\0'))
       return undefined;
-    const folder = this.#require(id).folder;
+    const row = this.#require(id);
+    const folder = row.workdir ?? row.folder;
     const absolute = resolve(folder, path);
     const inside = relative(folder, absolute);
     return {
@@ -996,6 +1421,9 @@ export class AgentRuns {
       sessionId: row.sessionId,
       error: row.error,
       costUsd: row.costUsd,
+      branch: row.branch,
+      review: row.review,
+      pullRequestUrl: row.pullRequestUrl,
       pending: live
         ? [...live.pending.values()].map((pending) => pending.request)
         : [],

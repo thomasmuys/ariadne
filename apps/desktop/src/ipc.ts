@@ -115,6 +115,11 @@ export const RENDERER_METHODS = [
   'runs.reply',
   'runs.stop',
   'runs.answer',
+  'runs.review',
+  'runs.accept',
+  'runs.discard',
+  'runs.queueLimit',
+  'runs.setQueueLimit',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

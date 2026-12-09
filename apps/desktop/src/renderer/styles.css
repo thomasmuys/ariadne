@@ -3832,6 +3832,7 @@ button.new-run-link {
 .new-run-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
 }
 
 button.new-run-start {
@@ -3928,4 +3929,145 @@ button.run-task {
 
 button.run-task {
   margin-top: 2px;
+}
+
+/* Queued runs: the queue, the review list and a run's changes. */
+.runs-group {
+  margin: 12px 18px 0;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.run-reply[hidden],
+.run-tabs[hidden],
+.run-review[hidden],
+.run-scroll[hidden],
+.run-review-actions[hidden] {
+  display: none;
+}
+
+.run-badge.status-queued {
+  border-style: dashed;
+}
+
+.run-badge.review-pending {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.run-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 24px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+button.run-tab {
+  margin-bottom: -1px;
+  padding: 4px 12px;
+  border-color: transparent;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: none;
+}
+
+button.run-tab[aria-pressed='true'] {
+  border-color: var(--border);
+  border-bottom-color: var(--surface);
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.run-review-state {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+button.run-pr-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.run-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+button.run-keep {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+button.run-discard {
+  color: var(--danger);
+}
+
+.run-review h3 {
+  margin: 16px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.run-summary {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.run-diff-file {
+  margin: 0 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.run-diff-file summary {
+  padding: 4px 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.run pre.run-diff {
+  max-height: none;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.run-diff span {
+  display: block;
+}
+
+.diff-add {
+  background: var(--callout-tip-bg);
+  color: var(--callout-tip);
+}
+
+.diff-remove {
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+}
+
+.diff-hunk {
+  color: var(--code-title);
+}
+
+.diff-meta {
+  color: var(--text-2);
+}
+
+.new-run-queue-hint {
+  margin-top: 8px;
+}
+
+.new-run-limit-field {
+  white-space: nowrap;
 }

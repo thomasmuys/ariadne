@@ -1,20 +1,24 @@
 import {
   isRunLive,
+  MAX_RUN_QUEUE_LIMIT,
   RunId,
   RunPermissionMode,
   type AgentRun,
   type Project,
   type RunEvent,
+  type RunReviewDetails,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import {
   PERMISSION_MODE_LABEL,
   prettyInput,
-  RUN_STATUS_LABEL,
+  runBadge,
   RunEvents,
   RunList,
   runTime,
+  splitDiff,
   toolSummary,
+  toReview,
 } from './runs.ts';
 
 export const RUN_KEY = 'ariadne:run';
@@ -31,6 +35,8 @@ export interface RunsViewOptions {
   openTask?: (id: string) => void;
   /** A task's key and title, if the window knows the task. */
   taskOf?: (id: string) => { key: string; title: string } | undefined;
+  /** Opens a web address, such as a pull request, in the browser. */
+  openUrl?: (url: string) => void;
   onNotice: (text: string) => void;
   onError: (error: unknown) => void;
 }
@@ -69,6 +75,11 @@ function option(text: string, value: string): HTMLOptionElement {
   return el('option', { textContent: text, value });
 }
 
+/** Most lines of one file's diff drawn; the rest is summed up. */
+const MAX_DIFF_LINES = 3_000;
+/** How long Discard waits for its second click. */
+const DISCARD_ARM_MS = 5_000;
+
 /** How near the bottom counts as following the run as it streams. */
 const FOLLOW_SLACK_PX = 48;
 
@@ -96,6 +107,7 @@ export function createRunsView({
   editProjects,
   openTask,
   taskOf,
+  openUrl,
   onNotice,
   onError,
 }: RunsViewOptions): RunsView {
@@ -137,7 +149,7 @@ export function createRunsView({
     className: 'runs-new',
     textContent: 'New run',
   });
-  const listElement = el('ul', { className: 'runs-list' });
+  const listElement = el('div', { className: 'runs-groups' });
   const nav = el('nav', { className: 'runs-side' }, listElement);
   nav.setAttribute('aria-label', 'Runs');
   const pane = el('div', { className: 'runs-pane' });
@@ -196,6 +208,61 @@ export function createRunsView({
     replyInput,
     replyButton,
   );
+  // A queued run's two sides: its changes for review, and what happened.
+  const changesTab = el('button', {
+    type: 'button',
+    className: 'run-tab',
+    textContent: 'Changes',
+  });
+  const conversationTab = el('button', {
+    type: 'button',
+    className: 'run-tab',
+    textContent: 'Conversation',
+  });
+  const tabs = el(
+    'div',
+    { className: 'run-tabs' },
+    changesTab,
+    conversationTab,
+  );
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', 'Show');
+  const reviewState = el('p', { className: 'run-review-state' });
+  reviewState.setAttribute('role', 'status');
+  const keepButton = el('button', {
+    type: 'button',
+    className: 'run-keep',
+    textContent: 'Keep branch',
+  });
+  const pullButton = el('button', {
+    type: 'button',
+    textContent: 'Open pull request',
+  });
+  const discardButton = el('button', {
+    type: 'button',
+    className: 'run-discard',
+    textContent: 'Discard',
+  });
+  const reviewActions = el(
+    'div',
+    { className: 'run-review-actions' },
+    keepButton,
+    pullButton,
+    discardButton,
+    el('span', {
+      className: 'hint',
+      textContent: 'Or send it back: tell Claude what to change below.',
+    }),
+  );
+  const reviewBody = el('div', { className: 'run-review-body' });
+  const reviewElement = el(
+    'section',
+    { className: 'run-review run-scroll' },
+    reviewState,
+    reviewActions,
+    reviewBody,
+  );
+  reviewElement.setAttribute('aria-label', 'Changes');
   const scroller = el(
     'div',
     { className: 'run-scroll' },
@@ -214,6 +281,8 @@ export function createRunsView({
       runStatus,
       stopButton,
     ),
+    tabs,
+    reviewElement,
     scroller,
     replyForm,
   );
@@ -235,6 +304,15 @@ export function createRunsView({
     className: 'new-run-start',
     textContent: 'Start',
   });
+  const queueButton = el('button', {
+    type: 'button',
+    className: 'new-run-queue',
+    textContent: 'Add to queue',
+  });
+  const limitSelect = el('select', { className: 'new-run-limit' });
+  for (let n = 1; n <= MAX_RUN_QUEUE_LIMIT; n += 1)
+    limitSelect.append(option(String(n), String(n)));
+  limitSelect.disabled = true;
   const noFolders = el(
     'p',
     { className: 'hint new-run-none' },
@@ -299,7 +377,18 @@ export function createRunsView({
     folderField,
     label('Permissions', modeSelect),
     label('What to do', promptInput),
-    el('div', { className: 'new-run-actions' }, startButton),
+    el('div', { className: 'new-run-actions' }, queueButton, startButton),
+    el(
+      'p',
+      { className: 'hint new-run-queue-hint' },
+      'A queued run waits its turn, then works on a new Git branch in its own copy of the folder, so you can review its changes later. ',
+      el(
+        'label',
+        { className: 'new-run-limit-field' },
+        'Queued runs at a time ',
+        limitSelect,
+      ),
+    ),
   );
 
   // ── The list ──────────────────────────────────────────────────────────────
@@ -334,33 +423,53 @@ export function createRunsView({
     ];
     const shown = list.shown(selectedProject());
     const all = selectedProject() === undefined;
-    listElement.replaceChildren(
-      ...shown.map((run) => {
-        const button = el(
-          'button',
-          { type: 'button', className: 'runs-item' },
-          el('span', { className: 'runs-item-title', textContent: run.title }),
-          el(
-            'span',
-            { className: 'runs-item-meta' },
-            el('span', {
-              className: `run-badge status-${run.status}`,
-              textContent: RUN_STATUS_LABEL[run.status],
-            }),
-            ` ${runTime(run.createdAt)}`,
-            all && run.projectId ? ` · ${projectName(run.projectId)}` : '',
-          ),
-        );
-        button.dataset['runId'] = run.id;
-        button.setAttribute('aria-current', String(run.id === selected));
-        button.addEventListener('click', () => select(run.id));
-        return el('li', {}, button);
-      }),
-    );
-    if (shown.length === 0)
-      listElement.append(
-        el('li', { className: 'hint runs-empty', textContent: 'No runs yet.' }),
+    const item = (run: AgentRun) => {
+      const badge = runBadge(run);
+      const button = el(
+        'button',
+        { type: 'button', className: 'runs-item' },
+        el('span', { className: 'runs-item-title', textContent: run.title }),
+        el(
+          'span',
+          { className: 'runs-item-meta' },
+          el('span', { className: badge.className, textContent: badge.text }),
+          ` ${runTime(run.createdAt)}`,
+          all && run.projectId ? ` · ${projectName(run.projectId)}` : '',
+        ),
       );
+      button.dataset['runId'] = run.id;
+      button.setAttribute('aria-current', String(run.id === selected));
+      button.addEventListener('click', () => select(run.id));
+      return el('li', {}, button);
+    };
+    const review = shown.filter(toReview);
+    // The queue in the order it runs: oldest first.
+    const queued = shown.filter((run) => run.status === 'queued').reverse();
+    const rest = shown.filter(
+      (run) => run.status !== 'queued' && !toReview(run),
+    );
+    const grouped = review.length > 0 || queued.length > 0;
+    const group = (name: string, runs: AgentRun[], empty?: string) => {
+      const ul = el('ul', { className: 'runs-list' }, ...runs.map(item));
+      if (runs.length === 0 && empty)
+        ul.append(
+          el('li', { className: 'hint runs-empty', textContent: empty }),
+        );
+      if (!grouped) {
+        ul.setAttribute('aria-label', name);
+        return [ul];
+      }
+      const heading = el('h2', {
+        className: 'runs-group',
+        textContent: `${name} (${runs.length})`,
+      });
+      return [heading, ul];
+    };
+    listElement.replaceChildren(
+      ...(review.length > 0 ? group('To review', review) : []),
+      ...(queued.length > 0 ? group('Queued', queued) : []),
+      ...group('Runs', rest, grouped ? 'None.' : 'No runs yet.'),
+    );
     if (focused)
       listElement
         .querySelector<HTMLElement>(`[data-run-id="${CSS.escape(focused)}"]`)
@@ -399,9 +508,15 @@ export function createRunsView({
     timeline.replaceChildren();
     pendingElement.replaceChildren();
     filesElement.replaceChildren();
+    reviewSequence += 1;
+    reviewKey = '';
+    reviewBody.replaceChildren();
+    disarmDiscard();
+    tab = undefined;
     api.watchRuns(visible && selected ? [selected] : []);
     if (selected === undefined) {
       renderForm();
+      if (visible) loadLimit();
       pane.replaceChildren(newForm);
       return;
     }
@@ -456,7 +571,9 @@ export function createRunsView({
 
   function renderRun(run: AgentRun): void {
     runTitle.textContent = run.title;
-    runFolder.textContent = run.folder;
+    runFolder.textContent = run.branch
+      ? `${run.folder} · branch ${run.branch}`
+      : run.folder;
     runTask.hidden = !run.taskId || !openTask;
     if (run.taskId) {
       const task = taskOf?.(run.taskId);
@@ -465,18 +582,274 @@ export function createRunsView({
         ? `For task ${task.key}: ${task.title || 'Untitled'}`
         : 'Open its task';
     }
-    runStatus.textContent = RUN_STATUS_LABEL[run.status];
-    runStatus.className = `run-status run-badge status-${run.status}`;
-    stopButton.hidden = !isRunLive(run.status);
+    const badge = runBadge(run);
+    runStatus.textContent = badge.text;
+    runStatus.className = `run-status ${badge.className}`;
+    stopButton.hidden = !isRunLive(run.status) && run.status !== 'queued';
+    stopButton.textContent =
+      run.status === 'queued' ? 'Remove from queue' : 'Stop';
     runError.textContent = run.error ?? '';
     runError.hidden = !run.error;
-    replyInput.placeholder = isRunLive(run.status)
-      ? 'Message Claude while it works (Ctrl+Enter to send)'
-      : run.status === 'interrupted'
-        ? 'Reply to resume this run (Ctrl+Enter to send)'
-        : 'Reply to continue (Ctrl+Enter to send)';
+    const settled = run.review === 'accepted' || run.review === 'discarded';
+    replyForm.hidden = settled;
+    replyInput.placeholder =
+      run.status === 'queued'
+        ? 'Add to what Claude is told when its turn comes (Ctrl+Enter to send)'
+        : isRunLive(run.status)
+          ? 'Message Claude while it works (Ctrl+Enter to send)'
+          : toReview(run)
+            ? 'Send it back: tell Claude what to change (Ctrl+Enter to send)'
+            : run.status === 'interrupted'
+              ? 'Reply to resume this run (Ctrl+Enter to send)'
+              : 'Reply to continue (Ctrl+Enter to send)';
     renderPending(run);
+    renderReview(run);
   }
+
+  // ── Review ────────────────────────────────────────────────────────────────
+
+  /** The side of a queued run shown; undefined until the user picks one. */
+  let tab: 'changes' | 'conversation' | undefined;
+  /** Bumped when the shown run or its review changes; drops older loads. */
+  let reviewSequence = 0;
+  /** What the shown changes were loaded for: run, review and last end. */
+  let reviewKey = '';
+
+  function showTab(next: 'changes' | 'conversation'): void {
+    tab = next;
+    const run = selected ? list.get(selected) : undefined;
+    if (run) renderReview(run);
+  }
+  changesTab.addEventListener('click', () => showTab('changes'));
+  conversationTab.addEventListener('click', () => showTab('conversation'));
+
+  function renderReview(run: AgentRun): void {
+    const hasChanges = run.branch !== null && run.review !== null;
+    tabs.hidden = !hasChanges;
+    // A run that waits for review, or was accepted, opens on its changes;
+    // never switch the side under the user once they picked one.
+    const side = hasChanges
+      ? (tab ??
+        (toReview(run) || run.review === 'accepted'
+          ? 'changes'
+          : 'conversation'))
+      : 'conversation';
+    changesTab.setAttribute('aria-pressed', String(side === 'changes'));
+    conversationTab.setAttribute(
+      'aria-pressed',
+      String(side === 'conversation'),
+    );
+    reviewElement.hidden = side !== 'changes';
+    scroller.hidden = side === 'changes';
+    if (!hasChanges) return;
+
+    reviewActions.hidden = !toReview(run);
+    renderSettling();
+    reviewState.replaceChildren();
+    if (run.review === 'discarded') {
+      reviewState.textContent = 'Discarded: its branch and changes are gone.';
+    } else if (run.review === 'accepted') {
+      if (run.pullRequestUrl) {
+        const url = run.pullRequestUrl;
+        const link = el('button', {
+          type: 'button',
+          className: 'run-pr-link',
+          textContent: url,
+        });
+        link.addEventListener('click', () => openUrl?.(url));
+        reviewState.append('Accepted. Pull request: ', link);
+      } else {
+        reviewState.textContent = `Accepted: its work is on the branch ${run.branch}.`;
+      }
+    } else if (run.status === 'queued' || isRunLive(run.status)) {
+      reviewState.textContent =
+        'Sent back. Its changes show here once it stops.';
+    } else {
+      reviewState.textContent = `Waiting for your review, on the branch ${run.branch}.`;
+    }
+
+    if (side !== 'changes') return;
+    const reviewable =
+      run.review !== 'discarded' &&
+      run.status !== 'queued' &&
+      !isRunLive(run.status);
+    const key = reviewable ? `${run.id}|${run.review}|${run.endedAt}` : '';
+    if (key === reviewKey) return;
+    reviewKey = key;
+    const sequence = ++reviewSequence;
+    if (!reviewable) {
+      reviewBody.replaceChildren();
+      return;
+    }
+    reviewBody.replaceChildren(
+      el('p', { className: 'hint', textContent: 'Loading changes…' }),
+    );
+    api.call('runs.review', { id: run.id }).then(
+      (details) => {
+        if (sequence !== reviewSequence || !visible) return;
+        renderDetails(details);
+      },
+      (error: unknown) => {
+        if (sequence !== reviewSequence || !visible) return;
+        // Loaded again when the run changes or is opened again.
+        reviewKey = '';
+        reviewBody.replaceChildren(
+          el('p', {
+            className: 'run-error',
+            textContent: `The changes could not be loaded: ${error instanceof Error ? error.message : String(error)}`,
+          }),
+        );
+      },
+    );
+  }
+
+  function renderDetails(details: RunReviewDetails): void {
+    const parts: Node[] = [];
+    if (details.summary)
+      parts.push(
+        el('h3', { textContent: 'Summary' }),
+        el('p', { className: 'run-summary', textContent: details.summary }),
+      );
+    if (details.tests)
+      parts.push(
+        el('h3', {
+          textContent: details.tests.isError ? 'Tests failed' : 'Tests',
+        }),
+        el(
+          'details',
+          { className: 'run-tool', open: details.tests.isError },
+          el(
+            'summary',
+            {},
+            el('span', { className: 'run-tool-name', textContent: 'Bash' }),
+            ` ${details.tests.command}`,
+          ),
+          el('pre', {
+            className: details.tests.isError
+              ? 'run-output run-output-error'
+              : 'run-output',
+            textContent: details.tests.output || '(no output)',
+          }),
+        ),
+      );
+    const added = details.files.reduce((n, f) => n + (f.added ?? 0), 0);
+    const removed = details.files.reduce((n, f) => n + (f.removed ?? 0), 0);
+    parts.push(
+      el('h3', {
+        textContent:
+          details.files.length === 0
+            ? 'No changed files'
+            : `Changed files (${details.files.length}): +${added} −${removed}`,
+      }),
+    );
+    const stats = new Map(details.files.map((file) => [file.path, file]));
+    for (const part of splitDiff(details.diff)) {
+      const stat = stats.get(part.path);
+      const counts =
+        stat && stat.added !== null
+          ? ` +${stat.added} −${stat.removed ?? 0}`
+          : '';
+      const lines = part.lines.slice(0, MAX_DIFF_LINES);
+      const code = el(
+        'pre',
+        { className: 'run-diff' },
+        ...lines.map((line) =>
+          el('span', {
+            className: `diff-${line.kind}`,
+            textContent: line.text || ' ',
+          }),
+        ),
+      );
+      if (part.lines.length > lines.length)
+        code.append(
+          el('span', {
+            className: 'diff-meta',
+            textContent: `… ${part.lines.length - lines.length} more lines`,
+          }),
+        );
+      parts.push(
+        el(
+          'details',
+          { className: 'run-diff-file', open: details.files.length <= 20 },
+          el(
+            'summary',
+            {},
+            el('code', { textContent: part.path }),
+            el('span', { className: 'run-file-change', textContent: counts }),
+          ),
+          code,
+        ),
+      );
+    }
+    if (details.truncated)
+      parts.push(
+        el('p', {
+          className: 'hint',
+          textContent:
+            'The diff is too long to show in full. Open the branch to see the rest.',
+        }),
+      );
+    reviewBody.replaceChildren(...parts);
+  }
+
+  /** The run being accepted or discarded, if any. */
+  let settling: string | undefined;
+  let discardArmed: ReturnType<typeof setTimeout> | undefined;
+
+  function disarmDiscard(): void {
+    if (discardArmed !== undefined) clearTimeout(discardArmed);
+    discardArmed = undefined;
+    discardButton.textContent = 'Discard';
+  }
+
+  function renderSettling(): void {
+    const busy = settling !== undefined || !connected;
+    keepButton.disabled = busy;
+    pullButton.disabled = busy;
+    discardButton.disabled = busy;
+  }
+
+  async function conclude(how: 'keep' | 'pull' | 'discard'): Promise<void> {
+    const id = selected;
+    if (!id || settling !== undefined || !connected) return;
+    settling = id;
+    renderSettling();
+    try {
+      const run =
+        how === 'discard'
+          ? await api.call('runs.discard', { id })
+          : await api.call('runs.accept', { id, pullRequest: how === 'pull' });
+      if (list.put(run)) renderList();
+      if (selected === id) renderRun(list.get(id) ?? run);
+      onNotice(
+        how === 'discard'
+          ? 'Discarded the run’s branch.'
+          : how === 'pull'
+            ? 'Opened a pull request.'
+            : `Kept the branch ${run.branch ?? ''}.`,
+      );
+    } finally {
+      settling = undefined;
+      renderSettling();
+    }
+  }
+
+  keepButton.addEventListener('click', () => {
+    void conclude('keep').catch(onError);
+  });
+  pullButton.addEventListener('click', () => {
+    void conclude('pull').catch(onError);
+  });
+  discardButton.addEventListener('click', () => {
+    // Throwing work away takes a second click.
+    if (discardArmed === undefined) {
+      discardButton.textContent = 'Click again to discard';
+      discardArmed = setTimeout(disarmDiscard, DISCARD_ARM_MS);
+      return;
+    }
+    disarmDiscard();
+    void conclude('discard').catch(onError);
+  });
 
   function renderPending(run: AgentRun): void {
     const key = run.pending.map((p) => p.requestId).join(',');
@@ -802,6 +1175,7 @@ export function createRunsView({
     renderFolders();
     noFolders.hidden = choices.length > 0;
     startButton.disabled = !connected || choices.length === 0;
+    queueButton.disabled = startButton.disabled;
   }
 
   function renderFolders(): void {
@@ -832,7 +1206,7 @@ export function createRunsView({
   });
 
   let starting = false;
-  async function startRun(): Promise<void> {
+  async function startRun(queue = false): Promise<void> {
     const prompt = promptInput.value.trim();
     const projectId = projectSelect.value;
     const task = formTask;
@@ -841,6 +1215,7 @@ export function createRunsView({
     formSequence += 1;
     starting = true;
     startButton.disabled = true;
+    queueButton.disabled = true;
     try {
       const run = await api.call('runs.start', {
         projectId,
@@ -848,6 +1223,7 @@ export function createRunsView({
         permissionMode: RunPermissionMode.parse(modeSelect.value),
         ...(folderField.hidden ? {} : { folder: folderSelect.value }),
         ...(task ? { taskId: task.id } : {}),
+        ...(queue ? { queue: true } : {}),
       });
       // Clear only what was sent; the user may have changed it meanwhile.
       if (promptInput.value.trim() === prompt) {
@@ -855,7 +1231,11 @@ export function createRunsView({
         if (formTask === task) setFormTask(undefined);
       }
       list.put(run);
-      if (visible && selected === undefined) {
+      if (queue) {
+        // Stay on the form: the next task can go in the queue right away.
+        renderList();
+        onNotice('Added to the queue.');
+      } else if (visible && selected === undefined) {
         select(run.id);
         replyInput.focus();
       } else {
@@ -864,8 +1244,48 @@ export function createRunsView({
     } finally {
       starting = false;
       startButton.disabled = !connected || runnable().length === 0;
+      queueButton.disabled = startButton.disabled;
     }
   }
+
+  queueButton.addEventListener('click', () => {
+    void startRun(true).catch(onError);
+  });
+
+  /** Bumped by every load or change of the queue limit. */
+  let limitSequence = 0;
+  function loadLimit(): void {
+    const sequence = ++limitSequence;
+    api.call('runs.queueLimit', {}).then(
+      ({ limit }) => {
+        if (sequence !== limitSequence) return;
+        // Not under the user's hand while they pick one.
+        if (document.activeElement !== limitSelect)
+          limitSelect.value = String(limit);
+        limitSelect.disabled = !connected;
+      },
+      (error: unknown) => {
+        if (sequence === limitSequence) onError(error);
+      },
+    );
+  }
+  limitSelect.addEventListener('change', () => {
+    const limit = Number(limitSelect.value);
+    const sequence = ++limitSequence;
+    api.call('runs.setQueueLimit', { limit }).then(
+      (result) => {
+        if (
+          sequence === limitSequence &&
+          document.activeElement !== limitSelect
+        )
+          limitSelect.value = String(result.limit);
+      },
+      (error: unknown) => {
+        onError(error);
+        if (sequence === limitSequence) loadLimit();
+      },
+    );
+  });
 
   newForm.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -931,6 +1351,10 @@ export function createRunsView({
       root.hidden = true;
       listSequence += 1;
       runSequence += 1;
+      reviewSequence += 1;
+      reviewKey = '';
+      limitSequence += 1;
+      disarmDiscard();
       if (selected !== undefined) drafts.set(selected, replyInput.value);
       api.watchRuns([]);
     },
@@ -956,8 +1380,11 @@ export function createRunsView({
       connected = next;
       replyButton.disabled = !next;
       startButton.disabled = !next || runnable().length === 0;
+      queueButton.disabled = startButton.disabled;
+      limitSelect.disabled = !next;
       stopButton.disabled = !next;
       newButton.disabled = !next;
+      renderSettling();
     },
     async catchUp() {
       if (!visible) return;
