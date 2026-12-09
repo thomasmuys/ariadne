@@ -5,6 +5,7 @@ import {
   ipcMain,
   protocol,
   session,
+  shell,
   type IpcMainEvent,
   type WebFrameMain,
 } from 'electron';
@@ -34,6 +35,44 @@ protocol.registerSchemesAsPrivileged([
   { scheme: FILE_URL_SCHEME, privileges: { standard: true, secure: true } },
 ]);
 
+/** The app's id, sent as the Referer that video players require of apps. */
+const APP_REFERER = 'https://dev.ariadne.desktop/';
+const PLAYER_URLS = [
+  'https://www.youtube-nocookie.com/*',
+  'https://player.vimeo.com/*',
+];
+
+const PLAYER_ORIGINS = new Set([
+  'https://www.youtube-nocookie.com',
+  'https://player.vimeo.com',
+]);
+const VIDEO_SITES = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtu.be',
+  'vimeo.com',
+  'www.vimeo.com',
+]);
+
+/** A page on a video site, as players link to. */
+function isVideoSiteUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && VIDEO_SITES.has(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isPlayerUrl(url: string): boolean {
+  try {
+    return PLAYER_ORIGINS.has(new URL(url).origin);
+  } catch {
+    return false;
+  }
+}
+
 /** Windows this process created; only their main frames may use IPC. */
 const ownWindows = new Set<BrowserWindow>();
 
@@ -51,8 +90,13 @@ function createWindow(): void {
   });
   ownWindows.add(window);
   window.on('closed', () => ownWindows.delete(window));
-  // Links and new windows never open inside the app shell.
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // New windows never open inside the app shell. "Watch on YouTube" and
+  // similar links from a player open in the default browser; nothing else
+  // may open there, since a player could call window.open without a click.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (isVideoSiteUrl(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   // Give the page a moment to save pending edits before it closes.
   window.on('close', (event) => {
@@ -188,9 +232,22 @@ function run(): void {
   });
 
   void app.whenReady().then(() => {
-    // The shell needs no device permissions yet.
-    session.defaultSession.setPermissionRequestHandler((_c, _p, callback) =>
-      callback(false),
+    // The only permission granted: video players may go fullscreen.
+    session.defaultSession.setPermissionRequestHandler(
+      (_contents, permission, callback, details) =>
+        callback(
+          permission === 'fullscreen' && isPlayerUrl(details.requestingUrl),
+        ),
+    );
+    // Pages load from disk, so players get no Referer. YouTube refuses to play
+    // without one (error 153) and asks apps to send their app id instead.
+    session.defaultSession.webRequest.onBeforeSendHeaders(
+      { urls: PLAYER_URLS },
+      (details, callback) => {
+        const headers = { ...details.requestHeaders };
+        if (!headers.Referer) headers.Referer = APP_REFERER;
+        callback({ requestHeaders: headers });
+      },
     );
     protocol.handle(FILE_URL_SCHEME, async (request) => {
       const id = fileIdFromUrl(request.url);
