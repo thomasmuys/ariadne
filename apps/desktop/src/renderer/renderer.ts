@@ -31,6 +31,7 @@ import { createSidebarProjects } from './sidebar-projects.ts';
 import { createTaskChips } from './task-chips.ts';
 import { createTasksView } from './tasks-view.ts';
 import { createUpdatePanel } from './update-panel.ts';
+import { createThemePicker } from './theme-picker.ts';
 
 declare global {
   interface Window {
@@ -196,6 +197,7 @@ async function catchUp(): Promise<void> {
 api.onHostState(showHostState);
 void api.getHostState().then(showHostState);
 createUpdatePanel($('#update'), api);
+createThemePicker($('#theme'), api);
 createCapturePanel({
   button: $<HTMLButtonElement>('#open-capture'),
   root: $('#capture-shortcut'),

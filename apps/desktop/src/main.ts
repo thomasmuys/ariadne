@@ -4,6 +4,7 @@ import {
   dialog,
   globalShortcut,
   ipcMain,
+  nativeTheme,
   protocol,
   session,
   shell,
@@ -35,6 +36,8 @@ import {
   type CaptureShortcutState,
 } from './capture-shortcut.ts';
 import { CaptureShortcutStore } from './capture-shortcut-store.ts';
+import { isThemeSource, windowBackground, type ThemeSource } from './theme.ts';
+import { ThemeStore } from './theme-store.ts';
 import {
   CAPTURE_SHORTCUT_CHANNEL,
   GET_CAPTURE_SHORTCUT_CHANNEL,
@@ -56,6 +59,9 @@ import {
   UPDATE_STATE_CHANNEL,
   UPDATE_TOKEN_CHANNEL,
   WATCH_PAGES_CHANNEL,
+  GET_THEME_CHANNEL,
+  SET_THEME_CHANNEL,
+  THEME_CHANNEL,
 } from './ipc.ts';
 import { ChatRoutes } from './chat-routes.ts';
 import { PageWatch } from './page-watch.ts';
@@ -153,6 +159,33 @@ function sendCaptureShortcut(state: CaptureShortcutState): void {
     }
   }
 }
+
+/**
+ * Light, Dark or Follow system. `nativeTheme.themeSource` switches every
+ * window's `prefers-color-scheme`, which theme.css follows, so windows need
+ * no code to repaint; only their native background is set here.
+ */
+const themeStore = new ThemeStore(join(app.getPath('userData'), 'theme.json'));
+
+function applyTheme(theme: ThemeSource): void {
+  nativeTheme.themeSource = theme;
+}
+
+/** Keeps native backgrounds in step when the theme or the OS mode changes. */
+function syncWindowBackgrounds(): void {
+  const color = windowBackground('main', nativeTheme.shouldUseDarkColors);
+  for (const window of ownWindows) {
+    if (!window.isDestroyed()) window.setBackgroundColor(color);
+  }
+  capture.syncTheme();
+}
+
+function sendTheme(theme: ThemeSource): void {
+  for (const window of ownWindows) {
+    if (!window.isDestroyed()) window.webContents.send(THEME_CHANNEL, theme);
+  }
+}
+
 const WatchedIds = PageId.array().max(1000);
 
 /** How the first window's start went; an update's trial waits on it. */
@@ -188,6 +221,8 @@ function createWindow(): void {
     width: 1100,
     height: 720,
     title: 'Ariadne',
+    // Painted before the stylesheet loads: no white flash in the dark theme.
+    backgroundColor: windowBackground('main', nativeTheme.shouldUseDarkColors),
     webPreferences: {
       preload: join(import.meta.dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -696,6 +731,24 @@ function run(): void {
     },
   );
 
+  ipcMain.handle(GET_THEME_CHANNEL, (event) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    return nativeTheme.themeSource;
+  });
+  ipcMain.handle(SET_THEME_CHANNEL, (event, theme: unknown) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    if (!isThemeSource(theme)) throw new Error('Not a theme');
+    applyTheme(theme);
+    // The window keeps the theme even if saving fails; it is only lost at restart.
+    try {
+      themeStore.set(theme);
+    } catch (error) {
+      console.warn('[theme] could not save the theme', error);
+    }
+    // Other windows show the choice too.
+    sendTheme(theme);
+  });
+
   // A second launch focuses this instance instead.
   app.on('second-instance', () => {
     const [window] = ownWindows;
@@ -706,6 +759,10 @@ function run(): void {
     if (window.isMinimized()) window.restore();
     window.focus();
   });
+
+  // Before the first window, so it opens in the chosen theme.
+  applyTheme(themeStore.get());
+  nativeTheme.on('updated', syncWindowBackgrounds);
 
   void app.whenReady().then(() => {
     // The only permission granted: video players may go fullscreen.

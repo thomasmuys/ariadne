@@ -5,6 +5,7 @@ import type {
   CaptureShortcutState,
   SetCaptureShortcutResult,
 } from './capture-shortcut.ts';
+import type { ThemeSource } from './theme.ts';
 
 /** Channel on which the main process sends `HostConnectionState` to windows. */
 export const HOST_STATE_CHANNEL = 'ariadne:host-state';
@@ -35,6 +36,12 @@ export const CAPTURE_SHORTCUT_CHANNEL = 'ariadne:capture-shortcut';
 export const GET_CAPTURE_SHORTCUT_CHANNEL = 'ariadne:get-capture-shortcut';
 /** A window picks another quick capture hotkey, or null to turn it off. */
 export const SET_CAPTURE_SHORTCUT_CHANNEL = 'ariadne:set-capture-shortcut';
+
+/** Main sends the chosen `ThemeSource` to windows when it changes. */
+export const THEME_CHANNEL = 'ariadne:theme';
+export const GET_THEME_CHANNEL = 'ariadne:get-theme';
+/** A window picks Light, Dark or Follow system. */
+export const SET_THEME_CHANNEL = 'ariadne:set-theme';
 
 /** Main sends `UpdateState` to windows; undefined state means no updates here. */
 export const UPDATE_STATE_CHANNEL = 'ariadne:update-state';
@@ -161,6 +168,10 @@ export interface AriadneBridge {
   setCaptureShortcut(
     accelerator: string | null,
   ): Promise<SetCaptureShortcutResult>;
+  /** The chosen colour theme; the window's CSS follows it on its own. */
+  getTheme(): Promise<ThemeSource>;
+  onTheme(listener: (theme: ThemeSource) => void): () => void;
+  setTheme(theme: ThemeSource): Promise<void>;
   /** The update flow's state, or undefined where this build cannot update. */
   getUpdateState(): Promise<UpdateState | undefined>;
   onUpdateState(listener: (state: UpdateState) => void): () => void;
