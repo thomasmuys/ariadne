@@ -64,6 +64,23 @@ const MAX_TOOL_CHARS = 4_000;
 const MAX_ERROR_CHARS = 1_000;
 /** How long shutdown waits for runs to stop before marking them itself. */
 const SHUTDOWN_WAIT_MS = 3_000;
+/** How long `stop` waits for Claude Code to exit before it answers. */
+const STOP_WAIT_MS = 5_000;
+
+/** Waits for `promise`, but no longer than `ms`. */
+async function within(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    promise.then(
+      () => {},
+      () => {},
+    ),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, ms);
+    }),
+  ]);
+  clearTimeout(timer);
+}
 
 /**
  * Environment variables Claude Code never gets from Ariadne. Each would bill
@@ -97,6 +114,12 @@ export function claudeEnv(
   env['CLAUDE_AGENT_SDK_CLIENT_APP'] = `ariadne/${version}`;
   return env;
 }
+
+/**
+ * Sign-ins that use the user's Claude subscription: `none` is what Claude
+ * Code reports for a claude.ai login, `oauth` what older versions reported.
+ */
+const SUBSCRIPTION_SOURCES = new Set<string>(['none', 'oauth']);
 
 const SDK_MODES: Record<RunPermissionMode, PermissionMode> = {
   ask: 'default',
@@ -352,6 +375,7 @@ export class AgentRuns {
   async start(params: StartRun): Promise<AgentRun> {
     if (this.#closed) throw new RunError('The host is shutting down');
     const folder = await this.#folderFor(params.projectId, params.folder);
+    if (this.#closed) throw new RunError('The host is shutting down');
     if (params.taskId !== undefined) this.#tasks.get(params.taskId);
     const now = this.#now().toISOString();
     const id = randomUUID();
@@ -400,6 +424,9 @@ export class AgentRuns {
       await live.done;
     }
     if (this.#closed) throw new RunError('The host is shutting down');
+    await this.#checkFolder(this.#require(id));
+    if (this.#closed) throw new RunError('The host is shutting down');
+    if (this.#live.has(id)) return this.reply(id, text); // Another reply won.
     const row = this.#require(id);
     this.#update(id, { status: 'running', error: null, endedAt: null });
     this.#append(id, [{ kind: 'user', text }]);
@@ -413,7 +440,7 @@ export class AgentRuns {
     const live = this.#live.get(id);
     if (live && live.ending === undefined) {
       this.#end(id, live, 'stop');
-      await live.done;
+      await within(live.done, STOP_WAIT_MS);
     }
     return this.get(id);
   }
@@ -452,14 +479,10 @@ export class AgentRuns {
     const lives = [...this.#live.entries()];
     for (const [id, live] of lives)
       if (live.ending === undefined) this.#end(id, live, 'shutdown');
-    let timer: NodeJS.Timeout | undefined;
-    await Promise.race([
+    await within(
       Promise.allSettled(lives.map(([, live]) => live.done)),
-      new Promise((resolve) => {
-        timer = setTimeout(resolve, SHUTDOWN_WAIT_MS);
-      }),
-    ]);
-    clearTimeout(timer);
+      SHUTDOWN_WAIT_MS,
+    );
     // Any that did not exit in time are cut off all the same.
     this.#recover();
   }
@@ -488,6 +511,19 @@ export class AgentRuns {
       ]);
       this.#announce(id);
     }
+  }
+
+  /** A run resumes only where it may still work: a linked folder that is there. */
+  async #checkFolder(row: RunRow): Promise<void> {
+    if (row.projectId !== null) {
+      const linked = this.#projects
+        .get(row.projectId)
+        .folders.map((folder) => folder.path);
+      if (!linked.some((folder) => isInside(row.folder, folder)))
+        throw new RunError('That folder is no longer linked to the project');
+    }
+    if (!(await folderExists(row.folder)))
+      throw new RunError(`The folder ${row.folder} is not there`);
   }
 
   async #folderFor(projectId: string, asked?: string): Promise<string> {
@@ -557,6 +593,8 @@ export class AgentRuns {
       }
     } catch (error) {
       thrown = error;
+      // Leave nothing running when the run cannot follow it any more.
+      live.abort.abort();
     }
     live.input.end();
     if (this.#live.get(id) !== live) return; // Already cut off at shutdown.
@@ -620,15 +658,19 @@ export class AgentRuns {
       this.#update(id, { sessionId: message.session_id });
 
     if (message.type === 'system' && message.subtype === 'init') {
-      const notes = [`Claude Code ${message.claude_code_version} started.`];
-      if (message.apiKeySource !== 'oauth' && message.apiKeySource !== 'none')
-        notes.push(
-          `Claude Code signs in with an API key from ${message.apiKeySource}, not your Claude subscription.`,
-        );
-      this.#append(
-        id,
-        notes.map((text) => ({ kind: 'note', text })),
-      );
+      this.#append(id, [
+        {
+          kind: 'note',
+          text: `Claude Code ${message.claude_code_version} started.`,
+        },
+      ]);
+      // Runs only ever use the user's subscription. A key can still come
+      // from Claude Code's own settings (an `env` block, `apiKeyHelper`):
+      // end the run before its first request rather than bill an API account.
+      if (!SUBSCRIPTION_SOURCES.has(message.apiKeySource)) {
+        live.error = `Claude Code would sign in with an API key (${message.apiKeySource}), not your Claude subscription. Remove the key from Claude Code's settings, run \`claude auth login\`, then reply to try again.`;
+        this.#fail(id, live);
+      }
       return;
     }
 
@@ -681,6 +723,8 @@ export class AgentRuns {
           ? message.result
           : message.errors.join('\n');
       live.lastResult = { isError, text };
+      // A turn that ended well outweighs errors Claude Code recovered from.
+      if (!isError && live.ending === undefined) live.error = undefined;
       this.#append(id, [
         {
           kind: 'result',
@@ -798,6 +842,18 @@ export class AgentRuns {
     if (live.pending.size === 0 && this.#require(id).status === 'waiting')
       this.#update(id, { status: 'running' });
     this.#announce(id);
+  }
+
+  /** Ends a run that cannot go on; `live.error` says why. */
+  #fail(id: string, live: Live): void {
+    for (const pending of live.pending.values())
+      this.#settle(id, live, pending, {
+        behavior: 'deny',
+        message: 'The run ended.',
+        interrupt: true,
+      });
+    live.input.end();
+    live.abort.abort();
   }
 
   #end(id: string, live: Live, why: 'stop' | 'shutdown'): void {

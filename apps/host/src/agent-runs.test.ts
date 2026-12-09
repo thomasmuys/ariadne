@@ -36,7 +36,7 @@ type Turn = (
  */
 function fakeClaude(
   turn: Turn,
-  { sessionId = 'session-1', cost = 0.25 } = {},
+  { sessionId = 'session-1', cost = 0.25, isError = false } = {},
 ): RunQuery & { calls: Options[] } {
   const calls: Options[] = [];
   const query: RunQuery = ({ prompt, options }) => {
@@ -59,7 +59,10 @@ function fakeClaude(
         }
         if (signal.aborted) throw new Error('aborted');
         total += cost;
-        yield result(message.uuid!, total, sessionId);
+        yield {
+          ...result(message.uuid!, total, sessionId),
+          is_error: isError,
+        } as SDKMessage;
       }
     }
     return run();
@@ -509,12 +512,15 @@ describe('AgentRuns', () => {
 
   it('fails with words about signing in when Claude Code is not signed in', async () => {
     const runs = create(
-      fakeClaude(function* () {
-        yield {
-          ...assistant({ type: 'text', text: 'Not logged in' }),
-          error: 'authentication_failed',
-        } as SDKMessage;
-      }),
+      fakeClaude(
+        function* () {
+          yield {
+            ...assistant({ type: 'text', text: 'Not logged in' }),
+            error: 'authentication_failed',
+          } as SDKMessage;
+        },
+        { isError: true },
+      ),
     );
     const { id } = await runs.start({
       projectId,
@@ -526,17 +532,42 @@ describe('AgentRuns', () => {
     expect(run.error).toContain('claude auth login');
   });
 
-  it('fails when Claude Code cannot start, and notes an API key sign-in', async () => {
+  it('ends a run at once when Claude Code would sign in with an API key', async () => {
+    let turns = 0;
     const runs = create(({ options }) => {
       async function* run(): AsyncGenerator<SDKMessage> {
         yield {
           type: 'system',
           subtype: 'init',
-          apiKeySource: 'ANTHROPIC_API_KEY',
+          apiKeySource: 'apiKeyHelper',
           claude_code_version: '1',
           session_id: 's',
         } as unknown as SDKMessage;
-        void options;
+        const signal = options.abortController!.signal;
+        if (!signal.aborted)
+          await new Promise((resolve) =>
+            signal.addEventListener('abort', resolve),
+          );
+        turns++;
+        throw new Error('aborted');
+      }
+      return run();
+    });
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Hi',
+      permissionMode: 'acceptEdits',
+    });
+    const run = await settled(runs, id);
+    expect(run.status).toBe('failed');
+    expect(run.error).toContain('not your Claude subscription');
+    expect(turns).toBe(1);
+  });
+
+  it('fails when Claude Code cannot start', async () => {
+    const runs = create(() => {
+      async function* run(): AsyncGenerator<SDKMessage> {
+        yield* [];
         throw new Error('spawn claude ENOENT');
       }
       return run();
@@ -549,10 +580,110 @@ describe('AgentRuns', () => {
     const run = await settled(runs, id);
     expect(run.status).toBe('failed');
     expect(run.error).toBe('Claude Code stopped: spawn claude ENOENT');
-    const notes = runs
-      .read(id)
-      .events.flatMap((event) => (event.kind === 'note' ? [event.text] : []));
-    expect(notes.join(' ')).toContain('not your Claude subscription');
+  });
+
+  it('finishes well after an error Claude Code recovered from', async () => {
+    let first = true;
+    const runs = create(
+      fakeClaude(function* () {
+        if (first) {
+          first = false;
+          yield {
+            ...assistant({ type: 'text', text: 'Overloaded' }),
+            error: 'overloaded',
+          } as SDKMessage;
+        }
+        yield assistant({ type: 'text', text: 'Done after a retry' });
+      }),
+    );
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Hi',
+      permissionMode: 'acceptEdits',
+    });
+    expect((await settled(runs, id)).status).toBe('done');
+  });
+
+  it('sends a reply into the turn that is still working', async () => {
+    let started: () => void = () => {};
+    const working = new Promise<void>((resolve) => (started = resolve));
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const seen: string[] = [];
+    const claude = fakeClaude(async function* (text) {
+      seen.push(text);
+      if (text === 'First') {
+        started();
+        await gate;
+      }
+      yield assistant({ type: 'text', text });
+    });
+    const runs = create(claude);
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'First',
+      permissionMode: 'acceptEdits',
+    });
+    await working;
+    await runs.reply(id, 'Also this');
+    release();
+    const run = await settled(runs, id);
+    expect(run.status).toBe('done');
+    // One Claude Code process answered both, then exited.
+    expect(claude.calls).toHaveLength(1);
+    expect(seen).toEqual(['First', 'Also this']);
+    expect(
+      kinds(runs.read(id).events).filter((kind) => kind === 'result'),
+    ).toHaveLength(2);
+  });
+
+  it('does not resume in a folder that was unlinked', async () => {
+    const runs = create(fakeClaude(() => []));
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Hi',
+      permissionMode: 'plan',
+    });
+    await settled(runs, id);
+    const other = join(dir, 'other');
+    mkdirSync(other);
+    projects.addFolder(projectId, other);
+    projects.removeFolder(projectId, folder);
+    await expect(runs.reply(id, 'Again')).rejects.toThrow('no longer linked');
+    expect(runs.get(id).status).toBe('done');
+  });
+
+  it('declines pending requests and interrupts when the host shuts down', async () => {
+    let answer: unknown;
+    const claude = fakeClaude(async function* (_text, options) {
+      answer = await options.canUseTool!('Bash', { command: 'ls' }, {
+        signal: new AbortController().signal,
+      } as Parameters<NonNullable<Options['canUseTool']>>[2]);
+      yield assistant({ type: 'text', text: 'never' });
+    });
+    const runs = create(claude);
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Look',
+      permissionMode: 'ask',
+    });
+    await until(runs, () => runs.get(id).status === 'waiting');
+    await runs.close();
+    expect(runs.get(id)).toMatchObject({ status: 'interrupted', pending: [] });
+    expect(answer).toMatchObject({ behavior: 'deny' });
+    expect(tracker.active).toBe(false);
+  });
+
+  it('refuses a run that was still being set up when shutdown began', async () => {
+    const runs = create(fakeClaude(() => []));
+    const starting = runs.start({
+      projectId,
+      prompt: 'Late',
+      permissionMode: 'plan',
+    });
+    await runs.close();
+    await expect(starting).rejects.toThrow('shutting down');
+    expect(runs.list()).toEqual([]);
   });
 
   it('marks runs a stopped host left working as interrupted, and resumes them', async () => {
