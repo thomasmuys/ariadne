@@ -43,3 +43,15 @@ export const pageDocs = sqliteTable('page_docs', {
     .references(() => pages.id, { onDelete: 'cascade' }),
   state: blob('state', { mode: 'buffer' }).notNull(),
 });
+
+/** Files pages refer to, such as pasted images. Same bytes, same row. */
+export const files = sqliteTable('files', {
+  id: text('id').primaryKey(),
+  type: text('type').notNull(),
+  size: integer('size').notNull(),
+  sha256: text('sha256').notNull().unique(),
+  data: blob('data', { mode: 'buffer' }).notNull(),
+  createdAt: text('created_at')
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+});
