@@ -10,6 +10,10 @@ Vectors live in a sqlite-vec `vec0` table (cosine distance) in the workspace dat
 
 The AI panel's `search_workspace` tool sends the passages it finds to the chat provider the user picked, so the panel can now read beyond the open page. Embedding stays local; what reaches the chat provider is the same kind of content the panel already sends, quoted as untrusted.
 
+## 2026-12-09: The host runs from its own copy and outlives an update
+
+Installed Windows builds run the host from `%LOCALAPPDATA%\ariadne-host\<version>`, a copy of the install folder whose executable is renamed `ariadne-host.exe`, made at the first launch of each version. The installer stops every process that runs from the install folder (or, without PowerShell, by the app's file name) and cannot replace files in use, so a host running in place dies with every update. Before installing, the app tells the host to stop once no agent is at work (an agent counts as at work for 5 minutes after its last MCP call) and lets it outlive the app; the new version uses it until then and starts a host on the new build afterwards. Costs: a copy of the app on disk (about the size of the install) and a few seconds at the first launch of each version. Copies of older versions are removed once no host uses them. A standalone Node runtime was rejected as a larger download for the same result.
+
 ## 2026-12-09: Epics and subtasks are tasks with a parent
 
 An epic is a task with `kind: 'epic'`; any task can sit inside another through `parent_id`. The chain goes at most epic, task, subtask: an epic stays at the top, and a subtask has no tasks of its own. The rules live in `placementProblem` in the contracts, so the host, the app and agents refuse the same things. Deleting a parent leaves its tasks at the top rather than deleting them. Progress counts the tasks directly inside. Moving a parent to Done never finishes its open tasks unless the caller asks (`subtasks: 'done'`); the app asks the user, agents pass it explicitly.
