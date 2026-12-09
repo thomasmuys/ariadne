@@ -11,6 +11,13 @@ files:
 # so it must sit on disk rather than inside an asar archive.
 asar: false
 npmRebuild: false
+# CI publishes with `gh`, never electron-builder (--publish never). This entry
+# only describes where builds live, which NSIS needs for its update metadata.
+publish:
+  provider: github
+  owner: thomasmuys
+  repo: ariadne
+  releaseType: prerelease
 # The host runs on Electron's Node (ELECTRON_RUN_AS_NODE), so never disable
 # the RunAsNode fuse.
 win:

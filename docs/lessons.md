@@ -24,6 +24,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A launcher that may start a child must first return the child it already owns; a slow health check otherwise forks a second one. Cap repeated failed starts and surface the reason. (PR #303 review)
 - Launch-only environment variables (`ELECTRON_RUN_AS_NODE`, paths for the packaged layout) must be deleted after reading too; children inherit them and an Electron app started later would run as plain Node. (PR #305 review)
 - Give a release workflow `contents: read` by default and grant `write` only to a publish job that never runs for pull requests. (PR #305 review)
+- electron-builder's NSIS target fails with "Cannot read properties of null (reading 'channel')" when it has no publish config; give it one even if CI publishes some other way. (PR #305 CI)
 
 ## Factory process
 
