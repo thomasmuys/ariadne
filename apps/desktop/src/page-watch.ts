@@ -32,6 +32,11 @@ export class PageWatch<Window> {
     for (const ids of this.#watching.values()) {
       for (const id of ids) all.add(id);
     }
+    if (all.size > MAX_WATCHED_PAGES) {
+      console.warn(
+        `[page-watch] ${all.size} pages open; live updates for ${MAX_WATCHED_PAGES} only`,
+      );
+    }
     return [...all].slice(0, MAX_WATCHED_PAGES);
   }
 

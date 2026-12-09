@@ -66,6 +66,8 @@ let focusedId: string | undefined;
 /** The page being loaded, and changes to it from elsewhere that arrived meanwhile. */
 let loading: { id: string; updates: Uint8Array[] } | undefined;
 let everConnected = false;
+/** Opens in progress; while one runs, a refresh must not pick a page itself. */
+let opening = 0;
 
 // ── Host connection ────────────────────────────────────────────────────────
 
@@ -169,7 +171,7 @@ async function refresh(): Promise<void> {
   if (shown && titleInput.value !== shown.title) {
     titleInput.value = shown.title;
   }
-  if (!current) {
+  if (!current && opening === 0) {
     const last = localStorage.getItem(LAST_PAGE_KEY);
     const first = buildTree(pages)[0]?.page.id;
     const id = pages.some((p) => p.id === last) ? last : first;
@@ -415,6 +417,15 @@ async function deletePage(button: HTMLButtonElement, id: string) {
 
 async function openPage(id: string): Promise<void> {
   if (current?.id === id) return;
+  opening += 1;
+  try {
+    await openPageNow(id);
+  } finally {
+    opening -= 1;
+  }
+}
+
+async function openPageNow(id: string): Promise<void> {
   const sequence = ++openSequence;
   await closePage();
   // Edits the host hasn't taken yet stay in memory: reopen that copy.
@@ -437,7 +448,10 @@ async function openPage(id: string): Promise<void> {
       if (loading === waiting) loading = undefined;
     }
     // Another open started while this one waited: let it win.
-    if (sequence !== openSequence || current) return;
+    if (sequence !== openSequence || current) {
+      updateWatch();
+      return;
+    }
     ({ doc, batcher } = createSession(id, state));
     for (const update of waiting.updates) Y.applyUpdate(doc, update, FROM_HOST);
   }
@@ -457,6 +471,8 @@ async function openPage(id: string): Promise<void> {
   showSave(batcher.dirty ? 'pending' : 'saved');
   renderTree();
   updateWatch();
+  // A kept copy may have missed changes made elsewhere while it was closed.
+  if (kept && connected) run(catchUp());
 }
 
 /** Builds a page's document from host state, with autosave wired up. */

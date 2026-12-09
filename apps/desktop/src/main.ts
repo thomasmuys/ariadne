@@ -246,7 +246,15 @@ function run(): void {
       );
   };
   const notify = (event: HostEvent, except?: WebContents) => {
-    for (const contents of watch.targets(event, except)) {
+    // Every window shows the tree; page content goes only to its watchers.
+    const targets =
+      event.event === 'pages.changed'
+        ? [...ownWindows]
+            .filter((window) => !window.isDestroyed())
+            .map((window) => window.webContents)
+            .filter((contents) => contents !== except)
+        : watch.targets(event, except);
+    for (const contents of targets) {
       if (!contents.isDestroyed()) contents.send(HOST_EVENT_CHANNEL, event);
     }
   };
