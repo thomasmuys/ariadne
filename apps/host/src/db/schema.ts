@@ -16,6 +16,29 @@ export const workspaceMeta = sqliteTable('workspace_meta', {
   value: text('value').notNull(),
 });
 
+/** Games and products that group pages and tasks. */
+export const projects = sqliteTable('projects', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  icon: text('icon').notNull().default(''),
+  position: integer('position').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+/** Folders on disk linked to a project. Ariadne only keeps the path. */
+export const projectFolders = sqliteTable(
+  'project_folders',
+  {
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    position: integer('position').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.path] })],
+);
+
 /** The page tree. Content lives in `pageDocs`. */
 export const pages = sqliteTable(
   'pages',
@@ -30,6 +53,13 @@ export const pages = sqliteTable(
     isTemplate: integer('is_template', { mode: 'boolean' })
       .notNull()
       .default(false),
+    /**
+     * The project it belongs to. Children share their parent's, and
+     * top-level pages are ordered among those of the same project.
+     */
+    projectId: text('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
     createdAt: text('created_at')
       .notNull()
       .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
@@ -39,6 +69,7 @@ export const pages = sqliteTable(
   },
   (table) => [
     index('pages_parent_position').on(table.parentId, table.position),
+    index('pages_project').on(table.projectId),
   ],
 );
 
@@ -106,12 +137,17 @@ export const tasks = sqliteTable(
     }),
     /** When it last moved to Done; null while it is not done. */
     doneAt: text('done_at'),
+    /** The project it belongs to. Subtasks share their parent's. */
+    projectId: text('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
     index('tasks_status_position').on(table.status, table.position),
     index('tasks_parent').on(table.parentId),
+    index('tasks_project').on(table.projectId),
   ],
 );
 

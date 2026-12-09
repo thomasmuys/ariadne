@@ -12,6 +12,7 @@ import {
   type HostEvent,
   type PageRef,
   type SubtasksOnDone,
+  type Project,
   type Task,
   type TaskKind,
   type TaskLabel,
@@ -178,6 +179,8 @@ export interface TasksViewOptions {
   onTasks?: (tasks: readonly Task[]) => void;
   /** Today as `YYYY-MM-DD`; for tests. */
   today?: () => string;
+  /** The projects a task can be moved to. */
+  projects?: () => readonly Project[];
 }
 
 export interface TasksView {
@@ -192,6 +195,11 @@ export interface TasksView {
   saveNow(): Promise<boolean>;
   /** After a reconnect, merges in description changes made while away. */
   catchUp(): Promise<void>;
+  /**
+   * Shows only the tasks of project `id`, and adds new ones to it; undefined
+   * shows every task.
+   */
+  setProject(id: string | undefined): void;
 }
 
 const SAVE_LABELS: Record<SaveState, string> = {
@@ -220,8 +228,19 @@ export function createTasksView({
   openPage = () => {},
   onTasks = () => {},
   today = () => localDay(),
+  projects = () => [],
 }: TasksViewOptions): TasksView {
   let tasks: Task[] = [];
+  /** The project shown, or undefined for all of them. */
+  let project: string | undefined;
+  /**
+   * The tasks of the project shown. `tasks` keeps all of them, since moves
+   * are numbered among every task in a status, as the host numbers them.
+   */
+  const scoped = () =>
+    project === undefined
+      ? tasks
+      : tasks.filter((task) => task.projectId === project);
   let labels: TaskLabel[] = [];
   /** Labels are known; until then a stored label filter is kept as is. */
   let labelsLoaded = false;
@@ -511,10 +530,13 @@ export function createTasksView({
 
   /** The tasks the filters let through, plus pinned ones, in list order. */
   function visible(): Task[] {
+    const inProject = scoped();
     const shown = new Set(
-      filterTasks(tasks, filters, today()).map((task) => task.id),
+      filterTasks(inProject, filters, today()).map((task) => task.id),
     );
-    return tasks.filter((task) => shown.has(task.id) || pinned.has(task.id));
+    return inProject.filter(
+      (task) => shown.has(task.id) || pinned.has(task.id),
+    );
   }
 
   // Redraw after midnight, so "overdue" and "this week" move on.
@@ -638,13 +660,25 @@ export function createTasksView({
     event.preventDefault();
     add.value = '';
     run(
-      api.call('tasks.create', { title }).then((task) => {
-        changes += 1;
-        tasks = [...tasks.filter((t) => t.id !== task.id), task];
-        // Shown even when the filters would hide it.
-        if (isFiltered(filters)) pinned.add(task.id);
-        render();
-      }),
+      api
+        .call('tasks.create', {
+          title,
+          ...(project === undefined ? {} : { projectId: project }),
+        })
+        .then(
+          (task) => {
+            changes += 1;
+            tasks = [...tasks.filter((t) => t.id !== task.id), task];
+            // Shown even when the filters would hide it.
+            if (isFiltered(filters)) pinned.add(task.id);
+            render();
+          },
+          (error: unknown) => {
+            // Give the text back, so nothing typed is lost.
+            if (!add.value) add.value = title;
+            throw error;
+          },
+        ),
     );
   });
 
@@ -912,6 +946,7 @@ export function createTasksView({
       dueDate?: string | null;
       kind?: TaskKind;
       parentId?: string | null;
+      projectId?: string | null;
     },
     onDone?: () => void,
   ): void {
@@ -921,6 +956,13 @@ export function createTasksView({
       (changed) => {
         onDone?.();
         mergeFields(changed);
+        // Tasks inside it moved along, and its parent may have changed.
+        if (changed.projectId !== task.projectId) {
+          if (project !== undefined && changed.projectId !== project) {
+            announcer.textContent = `${task.key} moved to another project.`;
+          }
+          run(refresh());
+        }
       },
       (error: unknown) => {
         onDone?.();
@@ -1263,6 +1305,7 @@ export function createTasksView({
     labelsField.append(labelsName, labelButton);
     const { kind, parent } = treeControls(task, 'detail');
     detailFields.replaceChildren(
+      named('Project', projectSelect(task)),
       named('Type', kind),
       named('Parent', parent),
       named('Priority', priority),
@@ -1270,6 +1313,40 @@ export function createTasksView({
       labelsField,
     );
     renderSubtasks(task);
+  }
+
+  /**
+   * The project a task is in. Moving one with a parent in another project
+   * takes it out of that parent; a subtask follows its parent instead.
+   */
+  function projectSelect(task: Task): HTMLSelectElement {
+    const select = document.createElement('select');
+    select.className = 'task-project-select';
+    select.dataset.focusKey = 'detail:project';
+    select.setAttribute('aria-label', `${task.key} project`);
+    const options: [string, string][] = [
+      ['', 'No project'],
+      ...projects().map((p): [string, string] => [
+        p.id,
+        `${p.icon ? `${p.icon} ` : ''}${p.name}`,
+      ]),
+    ];
+    if (task.projectId && !options.some(([id]) => id === task.projectId)) {
+      options.push([task.projectId, 'Project']);
+    }
+    select.replaceChildren(
+      ...options.map(([value, text]) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        return option;
+      }),
+    );
+    select.value = task.projectId ?? '';
+    select.addEventListener('change', () =>
+      setFields(task, { projectId: select.value || null }),
+    );
+    return select;
   }
 
   /** A task's type (task or epic) and the epic or task it is in. */
@@ -1322,7 +1399,7 @@ export function createTasksView({
     const fill = (all: boolean) => {
       // Every option costs a check of the whole tree, so many rows list
       // only the current parent until the menu is used.
-      const options = all ? parentOptions(tasks, task.id, task.kind) : [];
+      const options = all ? parentOptions(scoped(), task.id, task.kind) : [];
       if (current && !options.includes(current)) options.unshift(current);
       parent.replaceChildren(
         none,
@@ -1528,7 +1605,7 @@ export function createTasksView({
     board.hidden = layout !== 'board';
     tableWrap.hidden = layout !== 'table';
     renderFilters();
-    const all = groupByStatus(tasks);
+    const all = groupByStatus(scoped());
     const columns = shownColumns();
     sections.replaceChildren(
       ...(layout === 'list'
@@ -1607,7 +1684,7 @@ export function createTasksView({
       title.textContent = 'No epic';
       head.append(title);
     }
-    const members = tasks.filter(
+    const members = scoped().filter(
       (t) => t.kind !== 'epic' && laneOf(tasks, t) === id,
     );
     const all = groupByStatus(members);
@@ -1677,7 +1754,7 @@ export function createTasksView({
     const epics: [string, string][] = [
       ['any', 'Any epic'],
       ['none', 'No epic'],
-      ...tasks
+      ...scoped()
         .filter((t) => t.kind === 'epic')
         .map((t): [string, string] => [
           t.id,
@@ -2204,6 +2281,17 @@ export function createTasksView({
     },
     saveNow: () => descriptions.saveNow(),
     catchUp: () => descriptions.catchUp(),
+    setProject(id) {
+      if (id === project) return;
+      project = id;
+      // Pinned tasks belong to the filters of the project left behind.
+      pinned.clear();
+      if (openId && project !== undefined) {
+        const open = tasks.find((t) => t.id === openId);
+        if (open && open.projectId !== project) closeTask();
+      }
+      if (!root.hidden) render();
+    },
   };
 }
 

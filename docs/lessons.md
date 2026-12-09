@@ -126,6 +126,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Bundling transformers.js: it imports `sharp` at the top and throws when the import is falsy, so a stub must export a function. Run the packaged host once (`ELECTRON_RUN_AS_NODE=1 electron out/host/main.mjs`) after adding a native or bundled dependency: only that run showed it. (PR for #343 build)
 - A packaged-build check that only starts the process misses lazily loaded native parts. Give the host a self-test mode that loads them and run it in the Windows build. (PR #375 review)
 - Changes the task view makes (status, due dates) raise no event in the same window, so the window's own task list (chips, the daily note's lists) goes stale. Reload it when leaving the task view. A host call that creates a page can also create its parent: refresh the tree rather than pushing the one page, or the new page is an orphan the tree leaves out. (PR for #340, app run)
+- Every new host method a window calls needs a line in `PageWatch.fromWindow`, or the app's other windows never hear of the change (the host skips the connection it came from). A method that changes several kinds of data, like deleting a project, must announce each. (PR for #378 review)
+- Never touch the file system synchronously in the host for paths the user chose: a linked network share that is gone can block `statSync` for a long time and freeze every client. Check in the background with a timeout and cache the answer. (PR for #378 review)
 
 ## Factory process
 

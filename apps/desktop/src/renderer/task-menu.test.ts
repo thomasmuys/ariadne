@@ -23,6 +23,7 @@ function task(
     kind: 'task',
     parentId: null,
     doneAt: null,
+    projectId: null,
     createdAt: updatedAt,
     updatedAt,
   };

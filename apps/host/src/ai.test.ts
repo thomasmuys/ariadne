@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiService, describeError, type ModelFactory } from './ai.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { PageStore } from './pages.ts';
+import { ProjectStore } from './projects.ts';
 import { RpcError } from './rpc.ts';
 import { pageText } from './search.ts';
 import { TaskStore } from './tasks.ts';
@@ -358,7 +359,8 @@ describe('AiService', () => {
   it('creates tasks from the open page, and says so', async () => {
     const pages = new PageStore(database.db);
     const tasks = new TaskStore(database.db);
-    const page = pages.create(null, 'Meeting notes');
+    const project = new ProjectStore(database.db, pages, tasks).create('Game');
+    const page = pages.create(null, 'Meeting notes', undefined, project.id);
     const changes: unknown[] = [];
     tasks.onChange((change) => changes.push([change.kind, change.origin]));
 
@@ -437,6 +439,7 @@ describe('AiService', () => {
     const [task] = tasks.list();
     expect(task).toMatchObject({
       key: 'T-1',
+      projectId: project.id,
       status: 'todo',
       priority: 'high',
       dueDate: '2026-12-11',

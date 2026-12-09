@@ -6,6 +6,7 @@ import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
 import { PageId, PageMethods } from './pages.ts';
 import { SearchMethods } from './search.ts';
+import { ProjectEvents, ProjectMethods } from './projects.ts';
 import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
 
@@ -16,6 +17,7 @@ export * from './files.ts';
 export * from './links.ts';
 export * from './pages.ts';
 export * from './search.ts';
+export * from './projects.ts';
 export * from './shortcuts.ts';
 export * from './tasks.ts';
 
@@ -168,6 +170,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   }),
   ...AiEvents,
   ...TaskEvents,
+  ...ProjectEvents,
   ...ShortcutEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
@@ -187,6 +190,7 @@ export const RpcMethods = {
   ...SearchMethods,
   ...TaskMethods,
   ...DailyMethods,
+  ...ProjectMethods,
   ...CaptureMethods,
   ...ShortcutMethods,
   ...FileMethods,

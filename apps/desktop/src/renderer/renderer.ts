@@ -3,6 +3,7 @@ import {
   type DailyNote,
   type Page,
   type PageRef,
+  type Project,
   type Task,
 } from '@ariadne/contracts';
 import {
@@ -55,6 +56,7 @@ import {
 import { createShortcuts } from './shortcuts.ts';
 import { createSlashMenu } from './slash-menu.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
+import { createProjectsView } from './projects-view.ts';
 import { createTasksView } from './tasks-view.ts';
 import { createUpdatePanel } from './update-panel.ts';
 import {
@@ -67,6 +69,7 @@ import {
   dropZone,
   keyboardMove,
   moveTarget,
+  pagesOf,
   type MoveTarget,
   type TreeNode,
 } from './page-tree.ts';
@@ -79,6 +82,7 @@ declare global {
 
 const api = window.ariadne;
 const LAST_PAGE_KEY = 'ariadne:last-page';
+const PROJECT_KEY = 'ariadne:project';
 /** Origin for updates that come from the host, so they are not sent back. */
 const FROM_HOST = Symbol('host');
 
@@ -104,6 +108,10 @@ const backlinksSection = $('#backlinks');
 const backlinksList = $<HTMLUListElement>('#backlinks ul');
 const makeTaskButton = $<HTMLButtonElement>('#make-task');
 const historyButton = $<HTMLButtonElement>('#open-history');
+const projectSwitch = $<HTMLSelectElement>('#project-switch');
+const projectsButton = $<HTMLButtonElement>('#open-projects');
+const pageProject = $<HTMLSelectElement>('#page-project');
+const pageProjectNote = $('#page-project-note');
 
 /** An open page's document and the batcher that saves it. */
 interface Session {
@@ -113,6 +121,10 @@ interface Session {
 }
 
 let pages: Page[] = [];
+let projects: Project[] = [];
+/** The project the sidebar and tasks show, or undefined for all of them. */
+let selectedProject: string | undefined =
+  localStorage.getItem(PROJECT_KEY) ?? undefined;
 let connected = false;
 let current: (Session & { editor: Editor }) | undefined;
 /** Pages closed with edits the host has not confirmed yet; retried on save. */
@@ -146,6 +158,9 @@ function showHostState(state: HostConnectionState): void {
   tasksButton.disabled = !connected;
   todayButton.disabled = !connected;
   historyButton.disabled = !connected;
+  projectSwitch.disabled = !connected;
+  projectsButton.disabled = !connected;
+  pageProject.disabled = !connected || pageProjectBusy;
   if (!connected) palette.hide();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
@@ -154,7 +169,10 @@ function showHostState(state: HostConnectionState): void {
     // Tasks load alongside the pages, so the first page's chips show them.
     const tasksLoaded = loadTasks();
     void Promise.all([
-      saveAll().then(() => Promise.all([refresh(), shortcuts.refresh()])),
+      saveAll()
+        // Which pages show depends on the projects there are.
+        .then(() => loadProjects().catch(showError))
+        .then(() => Promise.all([refresh(), shortcuts.refresh()])),
       tasksLoaded,
     ])
       .then(() =>
@@ -178,8 +196,16 @@ function updateWatch(): void {
 
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let tasksTimer: ReturnType<typeof setTimeout> | undefined;
+let projectsTimer: ReturnType<typeof setTimeout> | undefined;
 
 api.onHostEvent((event) => {
+  if (event.event === 'projects.changed') {
+    clearTimeout(projectsTimer);
+    projectsTimer = setTimeout(() => {
+      if (connected) run(loadProjects());
+    }, 100);
+    return;
+  }
   if (event.event === 'tasks.changed') {
     // Task chips show each task's current title and status.
     clearTimeout(tasksTimer);
@@ -286,10 +312,7 @@ async function refresh(): Promise<void> {
     titleInput.value = shown.title;
   }
   if (!current && opening === 0) {
-    const last = localStorage.getItem(LAST_PAGE_KEY);
-    const first = buildTree(pages)[0]?.page.id;
-    const id = pages.some((p) => p.id === last) ? last : first;
-    if (id) await openPage(id);
+    await openFirstShown();
   } else if (!pages.some((p) => p.id === current?.id)) {
     // Deleted elsewhere: there is nothing left to save its edits to.
     await closePage(false);
@@ -300,7 +323,7 @@ async function refresh(): Promise<void> {
   for (const id of pendingRenames.keys()) {
     if (!pages.some((p) => p.id === id)) pendingRenames.delete(id);
   }
-  empty.hidden = pages.length > 0;
+  showEmpty();
   // Pages that link here may have been renamed or deleted.
   if (current) await loadBacklinks();
 }
@@ -310,9 +333,34 @@ function visibleItems(): HTMLLIElement[] {
   return [...tree.querySelectorAll<HTMLLIElement>('li[role="treeitem"]')];
 }
 
+/** Opens the last page used if the sidebar shows it, else its first page. */
+async function openFirstShown(): Promise<void> {
+  const shown = pagesOf(pages, selectedProject);
+  const last = localStorage.getItem(LAST_PAGE_KEY);
+  const first = buildTree(shown, projectOrder())[0]?.page.id;
+  const id = shown.some((p) => p.id === last) ? last : first;
+  if (id) await openPage(id);
+}
+
+/** Says there are no pages, or none in the project shown. */
+function showEmpty(): void {
+  const shown = pagesOf(pages, selectedProject);
+  empty.hidden = shown.length > 0 || current !== undefined;
+  const project = projects.find((p) => p.id === selectedProject);
+  empty.textContent = project
+    ? `No pages in ${project.name} yet. Choose “New page” to start.`
+    : 'No pages yet. Choose “New page” to start.';
+}
+
+const projectOrder = () => projects.map((project) => project.id);
+
 function renderTree(): void {
   const hadFocus = tree.contains(document.activeElement);
-  tree.replaceChildren(...buildTree(pages).map(renderNode));
+  tree.replaceChildren(
+    ...buildTree(pagesOf(pages, selectedProject), projectOrder()).map(
+      renderNode,
+    ),
+  );
   // One tab stop for the whole tree (roving tabindex).
   const items = visibleItems();
   const target =
@@ -327,6 +375,7 @@ function renderTree(): void {
   titles = new Map(pages.map((page) => [page.id, page.title]));
   if (current) refreshPageLinks(current.editor);
   showTemplateToggle();
+  renderPageProject();
 }
 
 function renderNode(node: TreeNode): HTMLLIElement {
@@ -351,6 +400,18 @@ function renderNode(node: TreeNode): HTMLLIElement {
     const badge = document.createElement('span');
     badge.className = 'badge';
     badge.textContent = 'Template';
+    row.append(badge);
+  }
+  // With every project shown, a top-level page says which one it is in.
+  const project =
+    selectedProject === undefined && node.page.parentId === null
+      ? projects.find((p) => p.id === node.page.projectId)
+      : undefined;
+  if (project) {
+    const badge = document.createElement('span');
+    badge.className = 'badge project-badge';
+    badge.textContent = project.icon || project.name;
+    badge.title = project.name;
     row.append(badge);
   }
 
@@ -498,7 +559,10 @@ function clearDropMarks(): void {
 }
 
 async function createPage(parentId: string | null): Promise<void> {
-  const page = await api.call('pages.create', { parentId });
+  const page = await api.call('pages.create', {
+    parentId,
+    projectId: selectedProject ?? null,
+  });
   pages.push(page);
   focusedId = page.id;
   renderTree();
@@ -517,6 +581,7 @@ async function createFromTemplate(choice: TemplateChoice): Promise<void> {
   }
   const { page } = await api.call('pages.createFromTemplate', {
     template: choice.template,
+    projectId: selectedProject ?? null,
   });
   // The host's own change event may have listed it already.
   if (!pages.some((p) => p.id === page.id)) pages.push(page);
@@ -1183,6 +1248,11 @@ let tasksReady = false;
 /** A task being made from a selection or `/task`; one at a time. */
 let creatingTask = false;
 
+/** The open page's project, which tasks made in it join. */
+function currentProject(): string | null {
+  return pages.find((p) => p.id === current?.id)?.projectId ?? null;
+}
+
 /** Keeps the tasks chips show, and redraws the chips. */
 function setTasks(list: readonly Task[]): void {
   tasksReady = true;
@@ -1233,7 +1303,10 @@ async function mentionTask(
     if (creatingTask) return;
     creatingTask = true;
     try {
-      task = await api.call('tasks.create', { title: choice.title });
+      task = await api.call('tasks.create', {
+        title: choice.title,
+        projectId: currentProject(),
+      });
     } finally {
       creatingTask = false;
     }
@@ -1273,7 +1346,10 @@ async function makeTaskFromSelection(): Promise<void> {
   let task: Task;
   let now: { from: number; to: number };
   try {
-    task = await api.call('tasks.create', { title });
+    task = await api.call('tasks.create', {
+      title,
+      projectId: currentProject(),
+    });
   } finally {
     creatingTask = false;
     now = range.stop();
@@ -1384,7 +1460,9 @@ const tasksView = createTasksView({
     shortcuts.setCurrent(id ? { kind: 'task', id } : undefined);
     if (id) shortcuts.opened({ kind: 'task', id });
   },
+  projects: () => projects,
 });
+tasksView.setProject(selectedProject);
 
 /**
  * Shows the task list in place of the page, or one task when `taskId` is
@@ -1392,6 +1470,7 @@ const tasksView = createTasksView({
  */
 function showTasks(taskId?: string): void {
   historyView.hide();
+  hideProjects();
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
   if (!taskId) shortcuts.setCurrent(undefined);
@@ -1404,6 +1483,7 @@ function showTasks(taskId?: string): void {
  */
 function showPages(next?: string): void {
   historyView.hide();
+  hideProjects();
   if (!tasksView.visible) return;
   // Changes made in the task view don't come back as events: chips and the
   // daily note's lists need them.
@@ -1579,3 +1659,178 @@ window.addEventListener('focus', renderDaily);
     next.getTime() - now.getTime() + 1000,
   );
 })();
+// ── Projects ───────────────────────────────────────────────────────────────
+
+let projectsSequence = 0;
+
+/** Loads the projects, and shows all of them if the chosen one is gone. */
+async function loadProjects(): Promise<void> {
+  const sequence = ++projectsSequence;
+  const list = await api.call('projects.list');
+  if (sequence !== projectsSequence) return;
+  setProjects(list);
+}
+
+function setProjects(list: Project[]): void {
+  projects = list;
+  renderProjectSwitch();
+  if (
+    selectedProject !== undefined &&
+    !projects.some((p) => p.id === selectedProject)
+  ) {
+    run(selectProject(undefined));
+  } else {
+    renderTree();
+    showEmpty();
+  }
+  projectsView.render();
+  if (tasksView.visible) void tasksView.refresh().catch(showError);
+}
+
+function projectLabel(project: Project): string {
+  return project.icon ? `${project.icon} ${project.name}` : project.name;
+}
+
+function renderProjectSwitch(): void {
+  const options = [
+    new Option('All projects', ''),
+    ...projects.map((p) => new Option(projectLabel(p), p.id)),
+  ];
+  projectSwitch.replaceChildren(...options);
+  projectSwitch.value = selectedProject ?? '';
+}
+
+/**
+ * Shows only project `id`'s pages and tasks, or everything when undefined.
+ * The open page stays open if it is in the project; otherwise the
+ * project's first page opens.
+ */
+async function selectProject(id: string | undefined): Promise<void> {
+  selectedProject = id;
+  if (id === undefined) localStorage.removeItem(PROJECT_KEY);
+  else localStorage.setItem(PROJECT_KEY, id);
+  renderProjectSwitch();
+  tasksView.setProject(id);
+  renderTree();
+  const page = pages.find((p) => p.id === current?.id);
+  if (id !== undefined && page && page.projectId !== id) {
+    await closePage();
+    await openFirstShown();
+  } else if (!current && opening === 0) {
+    await openFirstShown();
+  }
+  showEmpty();
+}
+
+projectSwitch.addEventListener('change', () =>
+  run(selectProject(projectSwitch.value || undefined)),
+);
+
+const isSubpage = () =>
+  pages.find((p) => p.id === current?.id)?.parentId != null;
+let pageProjectBusy = false;
+
+/** The open page's project, in the menu beside its title. */
+function renderPageProject(): void {
+  const page = pages.find((p) => p.id === current?.id);
+  if (!page) return;
+  const options = [
+    new Option('No project', ''),
+    ...projects.map((p) => new Option(projectLabel(p), p.id)),
+  ];
+  if (page.projectId && !projects.some((p) => p.id === page.projectId)) {
+    options.push(new Option('Project', page.projectId));
+  }
+  if (document.activeElement !== pageProject) {
+    pageProject.replaceChildren(...options);
+    pageProject.value = page.projectId ?? '';
+  }
+  pageProject.disabled = !connected || pageProjectBusy;
+  // A subpage is in its top page's project: say so instead of a menu.
+  const subpage = isSubpage();
+  pageProject.hidden = subpage;
+  pageProjectNote.hidden = !subpage || page.projectId === null;
+  const project = projects.find((p) => p.id === page.projectId);
+  pageProjectNote.textContent = project
+    ? `In ${projectLabel(project)}, with its top page`
+    : '';
+}
+
+async function movePageToProject(projectId: string | null): Promise<void> {
+  const page = pages.find((p) => p.id === current?.id);
+  if (!page || page.parentId !== null || page.projectId === projectId) return;
+  pageProjectBusy = true;
+  pageProject.disabled = true;
+  try {
+    // Last among the project's top-level pages.
+    await movePage(page.id, {
+      parentId: null,
+      index: Number.MAX_SAFE_INTEGER,
+      projectId,
+    });
+  } catch (error) {
+    pageProject.value = page.projectId ?? '';
+    throw error;
+  } finally {
+    pageProjectBusy = false;
+    renderPageProject();
+  }
+  if (selectedProject !== undefined && projectId !== selectedProject) {
+    const to = projects.find((p) => p.id === projectId);
+    showNotice(
+      `Moved to ${to ? to.name : 'no project'}. It stays open here; choose All projects to find it in the list.`,
+    );
+  }
+}
+
+pageProject.addEventListener('change', () =>
+  run(movePageToProject(pageProject.value || null)),
+);
+
+const projectsView = createProjectsView({
+  root: $('#projects'),
+  api,
+  projects: () => projects,
+  onProject: (project) => {
+    projectsSequence += 1;
+    const known = projects.some((p) => p.id === project.id);
+    setProjects(
+      known
+        ? projects.map((p) => (p.id === project.id ? project : p))
+        : [...projects, project],
+    );
+  },
+  onDeleted: (id) => {
+    projectsSequence += 1;
+    setProjects(projects.filter((p) => p.id !== id));
+    // Its pages and tasks are now in no project.
+    run(refresh());
+    if (tasksView.visible) run(tasksView.refresh());
+    else run(loadTasks());
+  },
+  onSelect: (id) => {
+    showPages();
+    run(selectProject(id));
+  },
+  onError: showError,
+});
+
+function showProjects(): void {
+  if (!connected) return;
+  showPages();
+  mainArea.dataset.view = 'projects';
+  projectsButton.setAttribute('aria-pressed', 'true');
+  projectsView.show();
+}
+
+function hideProjects(): void {
+  if (!projectsView.visible) return;
+  projectsView.hide();
+  if (mainArea.dataset.view === 'projects') delete mainArea.dataset.view;
+  projectsButton.setAttribute('aria-pressed', 'false');
+}
+
+projectsButton.addEventListener('click', () => {
+  if (projectsView.visible) hideProjects();
+  else showProjects();
+});

@@ -665,6 +665,78 @@ describe('host', () => {
     reader.close();
   });
 
+  it('serves projects and tells other clients, also when pages leave one', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const writer = await connect(host.url);
+    const reader = await connect(host.url);
+    const seenByReader: string[] = [];
+    let answered: () => void = () => {};
+    reader.on('message', (data) => {
+      const message = JSON.parse(data.toString()) as { type: string };
+      if (message.type === 'event')
+        seenByReader.push(HostEvent.parse(message).event);
+      else answered();
+    });
+
+    const created = await call(writer, {
+      id: '1',
+      method: 'projects.create',
+      params: { name: 'Game', icon: '🎮', folders: [dir] },
+    });
+    expect(created).toMatchObject({
+      result: { name: 'Game', folders: [{ path: dir }] },
+    });
+    const projectId = (created as { result: { id: string } }).result.id;
+    expect(
+      await call(writer, {
+        id: '2',
+        method: 'pages.create',
+        params: { title: 'Design', projectId },
+      }),
+    ).toMatchObject({ result: { projectId } });
+    expect(
+      await call(writer, {
+        id: '3',
+        method: 'tasks.create',
+        params: { title: 'Build', projectId },
+      }),
+    ).toMatchObject({ result: { projectId } });
+    expect(
+      await call(writer, {
+        id: '4',
+        method: 'projects.addFolder',
+        params: { id: projectId, path: 'relative' },
+      }),
+    ).toMatchObject({
+      error: {
+        code: 'bad_request',
+        message: 'A linked folder needs a full path',
+      },
+    });
+    await call(writer, {
+      id: '5',
+      method: 'projects.delete',
+      params: { id: projectId },
+    });
+    expect(await call(writer, { id: '6', method: 'pages.list' })).toMatchObject(
+      { result: [{ title: 'Design', projectId: null }] },
+    );
+    await new Promise<void>((resolve) => {
+      answered = resolve;
+      reader.send(JSON.stringify({ id: 'h', method: 'health' }));
+    });
+    expect(seenByReader).toEqual([
+      'projects.changed',
+      'pages.changed',
+      'tasks.changed',
+      'tasks.changed',
+      'pages.changed',
+      'projects.changed',
+    ]);
+    writer.close();
+    reader.close();
+  });
+
   it('sets task priority, due date and labels over RPC', async () => {
     host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const client = await connect(host.url);

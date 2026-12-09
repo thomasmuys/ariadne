@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProjectId } from './projects.ts';
 import { PageRef, YjsState, YjsUpdate } from './pages.ts';
 
 export const TaskId = z.uuid();
@@ -103,6 +104,8 @@ export const Task = z.object({
   parentId: TaskId.nullable(),
   /** When it last moved to Done, or null while it is not done. */
   doneAt: z.iso.datetime().nullable(),
+  /** The project it belongs to, or null. Subtasks share their parent's. */
+  projectId: ProjectId.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -125,6 +128,8 @@ export const TaskMethods = {
         status: TaskStatus.default('todo'),
         kind: TaskKind.default('task'),
         parentId: TaskId.nullable().default(null),
+        /** Without a parent; a task inside another takes its parent's. */
+        projectId: ProjectId.nullable().default(null),
       })
       .prefault({}),
     result: Task,
@@ -149,9 +154,11 @@ export const TaskMethods = {
   },
   /**
    * Sets a task's priority, due date (null clears it), labels (the whole
-   * set), kind or parent (null takes it out). Fields left out stay as they
-   * are. A kind or parent that breaks the epic, task, subtask chain is
-   * refused.
+   * set), kind, parent (null takes it out) or project. Fields left out stay
+   * as they are. A kind or parent that breaks the epic, task, subtask chain
+   * is refused. Tasks inside it move to its project too; a new parent brings
+   * its own project, and a new project takes the task out of a parent in
+   * another one.
    */
   'tasks.setFields': {
     params: z.object({
@@ -161,6 +168,7 @@ export const TaskMethods = {
       labels: z.array(TaskLabelId).max(MAX_TASK_LABELS).optional(),
       kind: TaskKind.optional(),
       parentId: TaskId.nullable().optional(),
+      projectId: ProjectId.nullable().optional(),
     }),
     result: Task,
   },

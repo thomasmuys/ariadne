@@ -114,7 +114,10 @@ export function pageTools(
             const labelIds = labels?.map(
               (name) => tasks.createLabel(name, undefined, AI_ORIGIN).id,
             );
-            const task = tasks.create(title, 'todo', AI_ORIGIN);
+            // In the project of the page the chat is about.
+            const projectId =
+              pages.list().find((p) => p.id === pageId)?.projectId ?? null;
+            const task = tasks.create(title, 'todo', AI_ORIGIN, { projectId });
             if (!priority && !dueDate && !labelIds?.length) return task;
             return tasks.setFields(
               task.id,

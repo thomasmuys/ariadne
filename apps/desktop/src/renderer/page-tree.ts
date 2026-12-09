@@ -5,8 +5,39 @@ export interface TreeNode {
   children: TreeNode[];
 }
 
-/** Builds the nested tree from the flat page list, siblings in position order. */
-export function buildTree(pages: readonly Page[]): TreeNode[] {
+/**
+ * True when `a` and `b` are ordered among each other: children of the same
+ * page, or top-level pages of the same project.
+ */
+export function areSiblings(a: Page, b: Page): boolean {
+  return (
+    a.parentId === b.parentId &&
+    (a.parentId !== null || a.projectId === b.projectId)
+  );
+}
+
+/**
+ * The pages a sidebar showing `project` lists: every page when it is
+ * undefined (all projects), otherwise that project's pages.
+ */
+export function pagesOf(
+  pages: readonly Page[],
+  project: string | undefined,
+): Page[] {
+  return project === undefined
+    ? [...pages]
+    : pages.filter((page) => page.projectId === project);
+}
+
+/**
+ * Builds the nested tree from the flat page list, siblings in position
+ * order. Top-level pages of different projects come in `projectOrder`
+ * (project ids), then those in no project.
+ */
+export function buildTree(
+  pages: readonly Page[],
+  projectOrder: readonly string[] = [],
+): TreeNode[] {
   const nodes = new Map(
     pages.map((page) => [page.id, { page, children: [] as TreeNode[] }]),
   );
@@ -17,8 +48,16 @@ export function buildTree(pages: readonly Page[]): TreeNode[] {
       : undefined;
     (parent ? parent.children : roots).push(node);
   }
+  const rank = (projectId: string | null) => {
+    const at = projectId === null ? -1 : projectOrder.indexOf(projectId);
+    return at < 0 ? projectOrder.length : at;
+  };
   const sort = (list: TreeNode[]) => {
-    list.sort((a, b) => a.page.position - b.page.position);
+    list.sort(
+      (a, b) =>
+        rank(a.page.projectId) - rank(b.page.projectId) ||
+        a.page.position - b.page.position,
+    );
     list.forEach((node) => sort(node.children));
   };
   sort(roots);
@@ -38,6 +77,15 @@ export function dropZone(fraction: number): DropZone {
 export interface MoveTarget {
   parentId: string | null;
   index: number;
+  /** At the top level, the project whose pages it joins. */
+  projectId?: string | null;
+}
+
+/** Where a page goes at `index` among `sibling`'s siblings. */
+function besides(sibling: Page, index: number): MoveTarget {
+  return sibling.parentId === null
+    ? { parentId: null, index, projectId: sibling.projectId }
+    : { parentId: sibling.parentId, index };
 }
 
 /**
@@ -68,10 +116,10 @@ export function moveTarget(
   }
   // Index among the target's siblings once the dragged page is taken out.
   const siblings = pages
-    .filter((p) => p.parentId === target.parentId && p.id !== draggedId)
+    .filter((p) => areSiblings(p, target) && p.id !== draggedId)
     .sort((a, b) => a.position - b.position);
   const at = siblings.findIndex((p) => p.id === target.id);
-  return { parentId: target.parentId, index: zone === 'before' ? at : at + 1 };
+  return besides(target, zone === 'before' ? at : at + 1);
 }
 
 /**
@@ -86,16 +134,14 @@ export function keyboardMove(
   const page = pages.find((p) => p.id === id);
   if (!page) return undefined;
   const siblings = pages
-    .filter((p) => p.parentId === page.parentId)
+    .filter((p) => areSiblings(p, page))
     .sort((a, b) => a.position - b.position);
   const at = siblings.findIndex((p) => p.id === id);
   switch (direction) {
     case 'up':
-      return at > 0 ? { parentId: page.parentId, index: at - 1 } : undefined;
+      return at > 0 ? besides(page, at - 1) : undefined;
     case 'down':
-      return at < siblings.length - 1
-        ? { parentId: page.parentId, index: at + 1 }
-        : undefined;
+      return at < siblings.length - 1 ? besides(page, at + 1) : undefined;
     case 'in': {
       const previous = siblings[at - 1];
       if (!previous) return undefined;
@@ -106,12 +152,12 @@ export function keyboardMove(
       const parent = pages.find((p) => p.id === page.parentId);
       if (!parent) return undefined;
       const parentSiblings = pages
-        .filter((p) => p.parentId === parent.parentId)
+        .filter((p) => areSiblings(p, parent))
         .sort((a, b) => a.position - b.position);
-      return {
-        parentId: parent.parentId,
-        index: parentSiblings.findIndex((p) => p.id === parent.id) + 1,
-      };
+      return besides(
+        parent,
+        parentSiblings.findIndex((p) => p.id === parent.id) + 1,
+      );
     }
   }
 }
