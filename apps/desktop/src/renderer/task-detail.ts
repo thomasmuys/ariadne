@@ -8,6 +8,7 @@ import {
 } from '@ariadne/contracts';
 import type * as Y from 'yjs';
 import type { LabelPicker } from './label-picker.ts';
+import { createRunLinks } from './run-links.ts';
 import type { StarButton } from './shortcuts.ts';
 import {
   createTaskDescriptions,
@@ -39,6 +40,10 @@ export interface TaskDetailOptions {
   onTaskShown?: ((id: string | undefined) => void) | undefined;
   /** Opens a page that mentions the open task. */
   openPage(id: string): void;
+  /** Opens the new run form for a task. Without it, runs are not shown. */
+  startRun?: ((task: Task) => void) | undefined;
+  /** Opens one of the task's runs. */
+  openRun?: ((id: string) => void) | undefined;
   /** Shows the list (true) or hides it while a task is open (false). */
   showList(shown: boolean): void;
   /** Puts focus back in the list after closing task `was`. */
@@ -58,6 +63,8 @@ export interface TaskDetail {
   renderFields(): void;
   /** Fetches and shows the pages that mention the open task. */
   loadMentions(): Promise<void>;
+  /** Fetches the open task's runs again, after a reconnect. */
+  loadRuns(): Promise<void>;
 }
 
 /** True when a new task could go inside `task`. */
@@ -84,6 +91,8 @@ export function createTaskDetail({
   starButton,
   onTaskShown,
   openPage,
+  startRun,
+  openRun = () => {},
   showList,
   focusList,
 }: TaskDetailOptions): TaskDetail {
@@ -144,12 +153,41 @@ export function createTaskDetail({
   mentionsLabel.textContent = 'Mentioned in';
   const mentionsList = document.createElement('ul');
   mentions.append(mentionsLabel, mentionsList);
+  // Claude Code runs started from the open task, and a button to start one.
+  const runs = document.createElement('section');
+  runs.className = 'task-runs';
+  runs.hidden = !startRun;
+  const runsHead = document.createElement('div');
+  runsHead.className = 'task-runs-head';
+  const runsLabel = document.createElement('h2');
+  runsLabel.textContent = 'Claude Code runs';
+  const startButton = document.createElement('button');
+  startButton.type = 'button';
+  startButton.className = 'task-run-start';
+  startButton.textContent = 'Start run…';
+  startButton.dataset.focusKey = 'detail:start-run';
+  runsHead.append(runsLabel, startButton);
+  const runsHint = document.createElement('p');
+  runsHint.className = 'hint task-runs-hint';
+  runsHint.id = 'task-runs-hint';
+  const runLinks = createRunLinks({
+    api,
+    openRun,
+    label: 'Runs for this task',
+    empty: 'No runs yet.',
+  });
+  runs.append(runsHead, runsHint, runLinks.element);
+  startButton.addEventListener('click', () => {
+    const task = context.tasks.find((t) => t.id === context.openId);
+    if (task && !startButton.disabled) startRun?.(task);
+  });
   detail.append(
     head,
     detailFields,
     subtasks,
     descriptionLabel,
     editorHost,
+    runs,
     mentions,
   );
 
@@ -239,6 +277,7 @@ export function createTaskDetail({
     // Whatever another task showed goes at once; this one's list follows.
     showMentions([]);
     run(loadMentions());
+    if (startRun) run(runLinks.show({ taskId: id }).catch(() => {}));
     try {
       await descriptions.open(id);
     } catch (error) {
@@ -261,6 +300,7 @@ export function createTaskDetail({
     picker.close(false);
     mentionsSequence += 1;
     showMentions([]);
+    run(runLinks.show(undefined));
     detail.hidden = true;
     showList(true);
     starButton?.show(undefined);
@@ -319,6 +359,7 @@ export function createTaskDetail({
       detailFields.replaceChildren();
       return;
     }
+    renderRunStart(task);
     const { priority, due, labelButton } = controls.fieldControls(
       task,
       'detail',
@@ -345,6 +386,24 @@ export function createTaskDetail({
       labelsField,
     );
     renderSubtasks(task);
+  }
+
+  /**
+   * Whether a run can start from the task: it needs a project with a linked
+   * folder, since Claude Code works in one. Says why not when it can't.
+   */
+  function renderRunStart(task: Task): void {
+    const project = context.projects().find((p) => p.id === task.projectId);
+    const why = !project
+      ? 'Put this task in a project with a linked folder to start a run.'
+      : project.folders.length === 0
+        ? `Link a folder to ${project.name} to start a run.`
+        : '';
+    startButton.disabled = why !== '';
+    runsHint.textContent = why;
+    runsHint.hidden = why === '';
+    if (why) startButton.setAttribute('aria-describedby', runsHint.id);
+    else startButton.removeAttribute('aria-describedby');
   }
 
   /** The tasks inside the open one, their progress and the field to add more. */
@@ -427,5 +486,8 @@ export function createTaskDetail({
     renderHead: renderDetail,
     renderFields: renderDetailFields,
     loadMentions,
+    loadRuns: async () => {
+      if (context.openId && startRun) await runLinks.refresh();
+    },
   };
 }

@@ -13,6 +13,7 @@ const PROJECT = '00000000-0000-4000-8000-000000000001';
 const RUN = '00000000-0000-4000-8000-0000000000a1';
 const NEW_RUN = '00000000-0000-4000-8000-0000000000a2';
 const REQUEST = '00000000-0000-4000-8000-0000000000b1';
+const TASK = '00000000-0000-4000-8000-0000000000c1';
 
 const project: Project = {
   id: PROJECT,
@@ -98,6 +99,7 @@ function setup({
           return makeRun({
             id: NEW_RUN,
             title: String(p['prompt']),
+            taskId: (p['taskId'] as string | undefined) ?? null,
             createdAt: '2026-12-09T11:00:00.000Z',
           });
         default:
@@ -114,19 +116,35 @@ function setup({
     for (const listener of listeners) listener(event);
   };
   const errors: unknown[] = [];
+  const openTask = vi.fn();
   const view = createRunsView({
     root,
     api: api as never,
     projects: () => [project],
     selectedProject: () => PROJECT,
     editProjects: vi.fn(),
+    openTask,
+    taskOf: (id: string) =>
+      id === TASK ? { key: 'T-7', title: 'Jump higher' } : undefined,
     onNotice: vi.fn(),
     onError: (error) => errors.push(error),
   });
   view.setConnected(true);
   const q = <T extends Element = HTMLElement>(selector: string) =>
     root.querySelector<T & HTMLElement>(selector)!;
-  return { root, view, api, calls, watched, emit, state, gates, errors, q };
+  return {
+    root,
+    view,
+    api,
+    calls,
+    watched,
+    emit,
+    state,
+    gates,
+    errors,
+    q,
+    openTask,
+  };
 }
 
 describe('runs view', () => {
@@ -389,5 +407,96 @@ describe('runs view', () => {
       data: { runId: RUN, events: [text(2, 'two')], files: [] },
     });
     expect(t.root.querySelectorAll('.run-text')).toHaveLength(1);
+  });
+
+  it('starts a run for a task from a filled-in form, linked to it', async () => {
+    const t = setup();
+    let full!: (prompt: string) => void;
+    await t.view.show({
+      start: {
+        projectId: PROJECT,
+        task: {
+          id: TASK,
+          key: 'T-7',
+          title: 'Jump higher',
+          projectId: PROJECT,
+        },
+        prompt: 'Work on task T-7: Jump higher',
+        fullPrompt: new Promise((resolve) => (full = resolve)),
+      },
+    });
+    await flush();
+    const prompt = t.q<HTMLTextAreaElement>('.new-run-prompt');
+    expect(prompt.value).toBe('Work on task T-7: Jump higher');
+    expect(document.activeElement).toBe(prompt);
+    expect(t.q('.new-run-task').hidden).toBe(false);
+    expect(t.q('.new-run-task').textContent).toContain('T-7: Jump higher');
+    // The description arrives and fills in the prompt nobody changed.
+    full('Work on task T-7: Jump higher\n\nTwice as high.');
+    await flush();
+    expect(prompt.value).toBe(
+      'Work on task T-7: Jump higher\n\nTwice as high.',
+    );
+    t.q<HTMLSelectElement>('.new-run-mode').value = 'plan';
+    t.q<HTMLFormElement>('.new-run').requestSubmit();
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
+      projectId: PROJECT,
+      prompt: 'Work on task T-7: Jump higher\n\nTwice as high.',
+      permissionMode: 'plan',
+      taskId: TASK,
+    });
+    // The run shows its task, which opens in the task view.
+    await flush();
+    const link = t.q('.run-task');
+    expect(link.hidden).toBe(false);
+    expect(link.textContent).toBe('For task T-7: Jump higher');
+    link.click();
+    expect(t.openTask).toHaveBeenCalledWith(TASK);
+  });
+
+  it('never puts a late description over a prompt the user changed', async () => {
+    const t = setup();
+    let full!: (prompt: string) => void;
+    await t.view.show({
+      start: {
+        projectId: PROJECT,
+        task: {
+          id: TASK,
+          key: 'T-7',
+          title: 'Jump higher',
+          projectId: PROJECT,
+        },
+        prompt: 'Work on task T-7: Jump higher',
+        fullPrompt: new Promise((resolve) => (full = resolve)),
+      },
+    });
+    const prompt = t.q<HTMLTextAreaElement>('.new-run-prompt');
+    prompt.value = 'Only check the physics';
+    full('Work on task T-7: Jump higher\n\nTwice as high.');
+    await flush();
+    expect(prompt.value).toBe('Only check the physics');
+    // Another project's run would not show with the task: it is unlinked.
+    const select = t.q<HTMLSelectElement>('.new-run-project');
+    select.dispatchEvent(new Event('change'));
+    expect(t.q('.new-run-task').hidden).toBe(false);
+    // Unlinked from the task, the run starts without it.
+    t.q('.new-run-task-remove').click();
+    expect(t.q('.new-run-task').hidden).toBe(true);
+    t.q<HTMLFormElement>('.new-run').requestSubmit();
+    await flush();
+    expect(
+      t.calls.find((c) => c.method === 'runs.start')?.params,
+    ).not.toHaveProperty('taskId');
+  });
+
+  it('opens on a run it is asked for', async () => {
+    const t = setup({ remembered: '' });
+    await t.view.show({ run: RUN });
+    await flush();
+    expect(t.q('.run-title').textContent).toBe('Make the player jump');
+    expect(t.watched.at(-1)).toEqual([RUN]);
+    expect(localStorage.getItem(RUN_KEY)).toBe(RUN);
   });
 });

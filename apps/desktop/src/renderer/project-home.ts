@@ -1,5 +1,21 @@
 import type { Page, Project, Task } from '@ariadne/contracts';
+import type { AriadneBridge } from '../ipc.ts';
 import { buildTree, type TreeNode } from './page-tree.ts';
+import { createRunLinks, type RunLinks } from './run-links.ts';
+
+/** Claude Code runs on the home: the latest few, and ways to start more. */
+export interface ProjectHomeRuns {
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  /** Opens the new run form for the project. */
+  start(projectId: string): void;
+  /** Opens a run. */
+  open(id: string): void;
+  /** Opens the runs view on the project's runs. */
+  showAll(): void;
+}
+
+/** How many runs the home lists. */
+export const HOME_RUNS = 5;
 
 export interface ProjectHomeOptions {
   root: HTMLElement;
@@ -16,6 +32,8 @@ export interface ProjectHomeOptions {
   openFolder: (path: string) => Promise<void>;
   /** Opens the projects list, to rename the project or link folders. */
   editProjects: () => void;
+  /** Lists the project's runs and starts new ones. Left out, no runs show. */
+  runs?: ProjectHomeRuns;
   onError: (error: unknown) => void;
 }
 
@@ -25,6 +43,8 @@ export interface ProjectHome {
   readonly visible: boolean;
   /** Redraws with the current data, once no button is being pressed. */
   render(): void;
+  /** After a reconnect: loads the runs again, if they show. */
+  catchUp(): Promise<void>;
 }
 
 const STATUS_LABEL: Record<Task['status'], string> = {
@@ -66,8 +86,18 @@ export function createProjectHome({
   openTask,
   openFolder,
   editProjects,
+  runs,
   onError,
 }: ProjectHomeOptions): ProjectHome {
+  const runLinks: RunLinks | undefined = runs
+    ? createRunLinks({
+        api: runs.api,
+        openRun: (id) => runs.open(id),
+        label: 'Latest runs',
+        empty: 'No runs yet.',
+        limit: HOME_RUNS,
+      })
+    : undefined;
   /** A redraw waits while a button is down, so the click lands. */
   let pressing = false;
   let renderLater = false;
@@ -228,6 +258,25 @@ export function createProjectHome({
     return s;
   }
 
+  function runsSection(p: Project): HTMLElement {
+    const s = section('Claude Code runs', undefined);
+    if (!runs || !runLinks) return s;
+    const start = button('Start run…', 'start-run', () => runs.start(p.id));
+    start.className = 'home-run-start';
+    const all = button('All runs', 'all-runs', () => runs.showAll());
+    all.className = 'home-runs-all';
+    if (p.folders.length === 0) {
+      // Claude Code works in a linked folder: say so instead of failing.
+      start.disabled = true;
+      s.append(hint('Link a folder to start a run in it.'));
+    }
+    const actions = document.createElement('div');
+    actions.className = 'home-runs-actions';
+    actions.append(start, all);
+    s.append(runLinks.element, actions);
+    return s;
+  }
+
   const heading = document.createElement('h1');
   heading.tabIndex = -1;
   const edit = button('Edit project', 'edit', editProjects);
@@ -258,8 +307,11 @@ export function createProjectHome({
     body.replaceChildren(
       pagesSection(p.id),
       tasksSection(p.id),
+      ...(runs ? [runsSection(p)] : []),
       foldersSection(p),
     );
+    // A failed load shows nothing new; a reconnect loads again.
+    void runLinks?.show({ projectId: p.id }).catch(() => {});
     if (focus) {
       const again = body.querySelector<HTMLElement>(
         `[data-focus-key="${CSS.escape(focus)}"]`,
@@ -279,10 +331,14 @@ export function createProjectHome({
       root.hidden = true;
       pressing = false;
       renderLater = false;
+      void runLinks?.show(undefined);
     },
     get visible() {
       return !root.hidden;
     },
     render,
+    async catchUp() {
+      if (!root.hidden) await runLinks?.refresh();
+    },
   };
 }

@@ -1,5 +1,6 @@
 // Shared by the task view's tests: a fake host and helpers to drive the view.
 import type {
+  AgentRun,
   HostEvent,
   PageRef,
   Task,
@@ -51,6 +52,8 @@ export function setup(
   const mounted: string[] = [];
   const errors: unknown[] = [];
   const mentioned = new Map<string, PageRef[]>();
+  /** Claude Code runs by task. */
+  const runs = new Map<string, AgentRun[]>();
   const openPage = vi.fn();
   const onTasks = vi.fn();
   const api = {
@@ -151,6 +154,8 @@ export function setup(
           return { updatedAt: '2026-12-09T00:00:00.000Z' };
         case 'tasks.mentions':
           return mentioned.get(p.id) ?? [];
+        case 'runs.list':
+          return runs.get((params as { taskId: string }).taskId) ?? [];
       }
       throw new Error(`unexpected ${method}`);
     },
@@ -226,6 +231,7 @@ export function setup(
     setTasks: (list: Task[]) => (tasks = list),
     setLabels: (list: TaskLabel[]) => (labels = list),
     mentioned,
+    runs,
     openPage,
     onTasks,
   };

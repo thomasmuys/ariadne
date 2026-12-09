@@ -383,7 +383,12 @@ export class AgentRuns {
     if (this.#closed) throw new RunError('The host is shutting down');
     const folder = await this.#folderFor(params.projectId, params.folder);
     if (this.#closed) throw new RunError('The host is shutting down');
-    if (params.taskId !== undefined) this.#tasks.get(params.taskId);
+    if (params.taskId !== undefined) {
+      // A run belongs with its task: the task's list and its project's home.
+      const task = this.#tasks.get(params.taskId);
+      if (task.projectId !== null && task.projectId !== params.projectId)
+        throw new RunError('The task is in another project');
+    }
     const now = this.#now().toISOString();
     const id = randomUUID();
     this.#db

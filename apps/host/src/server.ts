@@ -9,6 +9,7 @@ import {
 import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
+import * as Y from 'yjs';
 import { isAutomated } from './origins.ts';
 import { AgentRuns, type RunQuery } from './agent-runs.ts';
 import { AiService, type ModelFactory } from './ai.ts';
@@ -20,6 +21,7 @@ import { agentAccessProblem, health } from './health.ts';
 import { addToInbox } from './inbox.ts';
 import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
+import { toMarkdown } from './markdown.ts';
 import { DEFAULT_MCP_PORT, startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
@@ -289,6 +291,25 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'shortcuts.opened': ({ kind, id }, connection) =>
       shortcutStore.opened({ kind, id }, connection),
     'tasks.mentions': ({ id }) => pageStore.taskMentions(id),
+    'tasks.markdown': ({ id }) => {
+      const doc = new Y.Doc();
+      try {
+        Y.applyUpdate(doc, taskStore.load(id));
+        const tasks = new Map(taskStore.list().map((task) => [task.id, task]));
+        const titles = new Map(
+          pageStore.list().map((page) => [page.id, page.title]),
+        );
+        return {
+          markdown: toMarkdown(
+            doc,
+            (pageId) => titles.get(pageId),
+            (taskId) => tasks.get(taskId),
+          ),
+        };
+      } finally {
+        doc.destroy();
+      }
+    },
     'files.upload': ({ type, data }) => ({
       id: fileStore.put(type, Buffer.from(data, 'base64')),
     }),

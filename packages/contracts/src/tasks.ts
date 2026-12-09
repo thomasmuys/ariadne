@@ -216,6 +216,14 @@ export const TaskMethods = {
     params: z.object({ id: TaskId, update: YjsUpdate }),
     result: z.object({ updatedAt: z.iso.datetime() }),
   },
+  /**
+   * The description as Markdown, as agents read it, to start a Claude Code
+   * run from the task. Empty when there is none.
+   */
+  'tasks.markdown': {
+    params: z.object({ id: TaskId }),
+    result: z.object({ markdown: z.string() }),
+  },
   /** The pages that mention the task with a chip, by title. */
   'tasks.mentions': {
     params: z.object({ id: TaskId }),
