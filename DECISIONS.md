@@ -4,7 +4,7 @@ Short, dated entries for choices that are hard to reverse. Newest first.
 
 ## 2026-12-09: Claude leads the team; Thomas sets the product direction
 
-Thomas made Claude the team lead: it owns delivering the best app it can, at high quality, and keeps improving it. Claude now orders the backlog for engineering reasons (bugs, refactors that unblock parallel work, quality, prerequisites), starts issues sooner when their files are free and sets how many issues run at once. Thomas keeps product direction, parking, the pause switch, Start now, credentials and steps that cannot be undone, and the places of issues he moved himself (the view records them in `pinned`). Quality-review issues labelled `bug` go next in the queue and other review issues near the top, as he chose. Questions about ordering or engineering trade-offs no longer go to him.
+Thomas made Claude the team lead: it owns delivering the best app it can, at high quality, and keeps improving it. Claude now orders the backlog for engineering reasons (bugs, refactors that unblock parallel work, quality, prerequisites), and starts issues sooner when their files are free. Thomas keeps product direction, how many issues run at once (he cares about usage), parking, the pause switch, Start now, credentials and steps that cannot be undone, and the places of issues he moved himself (the view records them in `pinned`). Quality-review issues labelled `bug` go next in the queue and other review issues near the top, as he chose. Questions about ordering or engineering trade-offs no longer go to him.
 
 ## 2026-12-09: A page or task belongs to at most one project, with its whole tree
 
