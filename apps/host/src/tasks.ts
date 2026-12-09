@@ -1,9 +1,22 @@
-import type { Task, TaskStatus } from '@ariadne/contracts';
-import { asc, eq } from 'drizzle-orm';
+import {
+  LABEL_COLORS,
+  type LabelColor,
+  type Task,
+  type TaskLabel,
+  type TaskPriority,
+  type TaskStatus,
+} from '@ariadne/contracts';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
-import { taskDocs, tasks, workspaceMeta } from './db/schema.ts';
+import {
+  taskDocs,
+  taskLabelLinks,
+  taskLabels,
+  tasks,
+  workspaceMeta,
+} from './db/schema.ts';
 import { RpcError } from './rpc.ts';
 
 /** A request the client got wrong, such as a missing task. */
@@ -24,16 +37,38 @@ const NEXT_NUMBER_KEY = 'next_task_number';
 const STATUS_ORDER: Record<TaskStatus, number> = { todo: 0, doing: 1, done: 2 };
 const now = () => new Date().toISOString();
 
-function toTask(row: TaskRow): Task {
+function toTask(row: TaskRow, labels: readonly string[] = []): Task {
   return {
     id: row.id,
     key: `T-${row.number}`,
     title: row.title,
     status: row.status,
     position: row.position,
+    priority: row.priority,
+    dueDate: row.dueDate,
+    labels: [...labels],
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+type LabelRow = typeof taskLabels.$inferSelect;
+
+const toLabel = ({ id, name, color }: LabelRow): TaskLabel => ({
+  id,
+  name,
+  color,
+});
+
+const byName = (a: { name: string }, b: { name: string }) =>
+  a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
+  a.name.localeCompare(b.name);
+
+/** The fields `setFields` changes; any left out stay as they are. */
+export interface TaskFields {
+  priority?: TaskPriority | undefined;
+  dueDate?: string | null | undefined;
+  labels?: readonly string[] | undefined;
 }
 
 type Tx = Pick<WorkspaceDb, 'select' | 'insert' | 'update' | 'delete'>;
@@ -98,6 +133,7 @@ export class TaskStore {
 
   /** Every task, ordered by status (todo, doing, done) then position. */
   list(): Task[] {
+    const labels = this.#labelsOf();
     return this.#db
       .select()
       .from(tasks)
@@ -107,11 +143,133 @@ export class TaskStore {
           STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
           a.position - b.position,
       )
-      .map(toTask);
+      .map((row) => toTask(row, labels.get(row.id)));
   }
 
   get(id: string): Task {
-    return toTask(this.#require(id));
+    return this.#toTask(this.#require(id));
+  }
+
+  /**
+   * Sets a task's priority, due date or labels. `labels` replaces the whole
+   * set; every id must be a label that exists.
+   */
+  setFields(id: string, fields: TaskFields, origin?: unknown): Task {
+    const task = this.#db.transaction((tx) => {
+      const before = this.#require(id, tx);
+      const set: Partial<TaskRow> = {};
+      if (fields.priority !== undefined && fields.priority !== before.priority)
+        set.priority = fields.priority;
+      if (fields.dueDate !== undefined && fields.dueDate !== before.dueDate)
+        set.dueDate = fields.dueDate;
+      let labelsChanged = false;
+      if (fields.labels !== undefined) {
+        const wanted = [...new Set(fields.labels)];
+        const had = this.#labelsOf([id], tx).get(id) ?? [];
+        labelsChanged =
+          wanted.length !== had.length ||
+          wanted.some((label) => !had.includes(label));
+        if (labelsChanged) {
+          if (wanted.length > 0) {
+            const found = tx
+              .select({ id: taskLabels.id })
+              .from(taskLabels)
+              .where(inArray(taskLabels.id, wanted))
+              .all();
+            if (found.length !== wanted.length)
+              throw new TaskError('Label not found');
+          }
+          tx.delete(taskLabelLinks).where(eq(taskLabelLinks.taskId, id)).run();
+          if (wanted.length > 0) {
+            tx.insert(taskLabelLinks)
+              .values(wanted.map((labelId) => ({ taskId: id, labelId })))
+              .run();
+          }
+        }
+      }
+      if (Object.keys(set).length === 0 && !labelsChanged) return undefined;
+      tx.update(tasks)
+        .set({ ...set, updatedAt: now() })
+        .where(eq(tasks.id, id))
+        .run();
+      return this.#toTask(this.#require(id, tx), tx);
+    });
+    if (!task) return this.get(id);
+    this.#emit({ kind: 'list', origin });
+    return task;
+  }
+
+  /** Every label, by name. */
+  labels(): TaskLabel[] {
+    return this.#db.select().from(taskLabels).all().sort(byName).map(toLabel);
+  }
+
+  /** The label called `name`, ignoring case, if there is one. */
+  findLabel(name: string, tx: Tx = this.#db): TaskLabel | undefined {
+    const row = tx
+      .select()
+      .from(taskLabels)
+      .where(sql`lower(${taskLabels.name}) = lower(${name.trim()})`)
+      .get();
+    return row && toLabel(row);
+  }
+
+  /**
+   * Adds a label, or returns the one already called `name` (ignoring case).
+   * Without a colour, takes the least used one.
+   */
+  createLabel(name: string, color?: LabelColor, origin?: unknown): TaskLabel {
+    const result = this.#db.transaction((tx) => {
+      const existing = this.findLabel(name, tx);
+      if (existing) return { label: existing, created: false };
+      const rows = tx.select().from(taskLabels).all();
+      const row: LabelRow = {
+        id: randomUUID(),
+        name: name.trim(),
+        color: color ?? leastUsed(rows.map((r) => r.color)),
+        createdAt: now(),
+      };
+      tx.insert(taskLabels).values(row).run();
+      return { label: toLabel(row), created: true };
+    });
+    if (result.created) this.#emit({ kind: 'list', origin });
+    return result.label;
+  }
+
+  /** Renames or recolours a label. A name another label has is refused. */
+  updateLabel(
+    id: string,
+    fields: { name?: string | undefined; color?: LabelColor | undefined },
+    origin?: unknown,
+  ): TaskLabel {
+    const label = this.#db.transaction((tx) => {
+      const row = tx.select().from(taskLabels).where(eq(taskLabels.id, id)).get();
+      if (!row) throw new TaskError('Label not found');
+      const name = fields.name?.trim() ?? row.name;
+      const clash = this.findLabel(name, tx);
+      if (clash && clash.id !== id)
+        throw new TaskError(`There is already a label called ${clash.name}`);
+      const next = { ...row, name, color: fields.color ?? row.color };
+      tx.update(taskLabels)
+        .set({ name: next.name, color: next.color })
+        .where(eq(taskLabels.id, id))
+        .run();
+      return toLabel(next);
+    });
+    this.#emit({ kind: 'list', origin });
+    return label;
+  }
+
+  /** Deletes a label; the tasks that carried it lose it. */
+  deleteLabel(id: string, origin?: unknown): string {
+    const deleted = this.#db
+      .delete(taskLabels)
+      .where(eq(taskLabels.id, id))
+      .returning({ id: taskLabels.id })
+      .get();
+    if (!deleted) throw new TaskError('Label not found');
+    this.#emit({ kind: 'list', origin });
+    return id;
   }
 
   create(title: string, status: TaskStatus = 'todo', origin?: unknown): Task {
@@ -123,6 +281,8 @@ export class TaskStore {
         title,
         status,
         position: this.#column(status, tx).length,
+        priority: 'none',
+        dueDate: null,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -148,7 +308,7 @@ export class TaskStore {
       .get();
     if (!row) throw new TaskError('Task not found');
     this.#emit({ kind: 'list', origin });
-    return toTask(row);
+    return this.#toTask(row);
   }
 
   /**
@@ -163,6 +323,7 @@ export class TaskStore {
   ): Task[] {
     const changed = this.#db.transaction((tx) => {
       const task = this.#require(id, tx);
+      const labels = this.#labelsOf(undefined, tx);
       const target = this.#column(status, tx).filter((row) => row.id !== id);
       target.splice(Math.min(index, target.length), 0, { ...task, status });
       const changed: Task[] = [];
@@ -176,7 +337,12 @@ export class TaskStore {
             .set({ status: column, position, updatedAt })
             .where(eq(tasks.id, row.id))
             .run();
-          changed.push(toTask({ ...row, status: column, position, updatedAt }));
+          changed.push(
+            toTask(
+              { ...row, status: column, position, updatedAt },
+              labels.get(row.id),
+            ),
+          );
         });
       };
       if (task.status !== status) {
@@ -254,6 +420,34 @@ export class TaskStore {
     return updatedAt;
   }
 
+  #toTask(row: TaskRow, tx: Tx = this.#db): Task {
+    return toTask(row, this.#labelsOf([row.id], tx).get(row.id));
+  }
+
+  /** Label ids per task (all tasks, or just `ids`), each by label name. */
+  #labelsOf(ids?: readonly string[], tx: Tx = this.#db): Map<string, string[]> {
+    const query = tx
+      .select({
+        taskId: taskLabelLinks.taskId,
+        labelId: taskLabels.id,
+        name: taskLabels.name,
+      })
+      .from(taskLabelLinks)
+      .innerJoin(taskLabels, eq(taskLabels.id, taskLabelLinks.labelId));
+    const rows = (
+      ids ? query.where(inArray(taskLabelLinks.taskId, [...ids])) : query
+    )
+      .all()
+      .sort(byName);
+    const map = new Map<string, string[]>();
+    for (const row of rows) {
+      const list = map.get(row.taskId);
+      if (list) list.push(row.labelId);
+      else map.set(row.taskId, [row.labelId]);
+    }
+    return map;
+  }
+
   /** The tasks with `status`, in order. */
   #column(status: TaskStatus, tx: Tx = this.#db): TaskRow[] {
     return tx
@@ -287,4 +481,17 @@ export class TaskStore {
     if (!row) throw new TaskError('Task not found');
     return row;
   }
+}
+
+/** The colour fewest labels have, first in palette order on a tie. */
+function leastUsed(colors: readonly LabelColor[]): LabelColor {
+  const counts = new Map<LabelColor, number>();
+  for (const color of colors) counts.set(color, (counts.get(color) ?? 0) + 1);
+  // Gray is the quiet fallback, so it comes last.
+  const order = [...LABEL_COLORS.filter((c) => c !== 'gray'), 'gray' as const];
+  let best: LabelColor = order[0] ?? 'gray';
+  for (const color of order) {
+    if ((counts.get(color) ?? 0) < (counts.get(best) ?? 0)) best = color;
+  }
+  return best;
 }

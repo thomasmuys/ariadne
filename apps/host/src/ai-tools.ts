@@ -1,3 +1,9 @@
+import {
+  localDay,
+  TaskDueDate,
+  TaskLabelName,
+  TaskPriority,
+} from '@ariadne/contracts';
 import { tool } from 'ai';
 import * as Y from 'yjs';
 import { z } from 'zod';
@@ -23,6 +29,9 @@ const MAX_TASK_TITLE = 200;
  * page the model reads may ask for them.
  */
 const MAX_TASKS = 5;
+
+/** Most labels the model may put on one task. */
+const MAX_AI_LABELS = 5;
 
 function short(text: string, max = 40): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -73,7 +82,7 @@ export function pageTools(
   const taskTools = tasks && {
     create_task: tool({
       description:
-        'Create a task in the user’s task list, such as an action item from the open page. Use it only when the user asks for tasks. `description` is optional plain text; each line becomes a paragraph.',
+        `Create a task in the user’s task list, such as an action item from the open page. Use it only when the user asks for tasks. \`description\` is optional plain text; each line becomes a paragraph. Give a priority, due date (today is ${localDay()}) or labels only when the user or the text says so.`,
       inputSchema: z.object({
         title: z
           .string()
@@ -81,8 +90,15 @@ export function pageTools(
           .transform((title) => title.replace(/\s+/g, ' ').trim())
           .pipe(z.string().min(1)),
         description: z.string().max(MAX_EDIT_CHARS).optional(),
+        priority: TaskPriority.optional(),
+        dueDate: TaskDueDate.optional().describe('YYYY-MM-DD'),
+        labels: z
+          .array(TaskLabelName)
+          .max(MAX_AI_LABELS)
+          .optional()
+          .describe('Label names; new ones are created'),
       }),
-      execute: async ({ title, description }) => {
+      execute: async ({ title, description, priority, dueDate, labels }) => {
         if (edits >= MAX_EDITS) return enough;
         if (created >= MAX_TASKS) {
           return {
@@ -90,7 +106,21 @@ export function pageTools(
             error: `That is ${MAX_TASKS} tasks for one reply. Ask the user to continue.`,
           };
         }
-        const task = tasks.create(title, 'todo', AI_ORIGIN);
+        const task = tasks.hold(() => {
+          const task = tasks.create(title, 'todo', AI_ORIGIN);
+          if (!priority && !dueDate && !labels?.length) return task;
+          return tasks.setFields(
+            task.id,
+            {
+              priority,
+              dueDate,
+              labels: labels?.map(
+                (name) => tasks.createLabel(name, undefined, AI_ORIGIN).id,
+              ),
+            },
+            AI_ORIGIN,
+          );
+        });
         edits += 1;
         created += 1;
         if (description?.trim()) {
@@ -108,7 +138,14 @@ export function pageTools(
             doc.destroy();
           }
         }
-        const done = `Created task ${task.key} “${short(title)}”`;
+        const extras = [
+          task.priority !== 'none' ? `${task.priority} priority` : '',
+          task.dueDate ? `due ${task.dueDate}` : '',
+          labels?.length ? `labelled ${labels.join(', ')}` : '',
+        ].filter(Boolean);
+        const done = `Created task ${task.key} “${short(title)}”${
+          extras.length > 0 ? `, ${extras.join(', ')}` : ''
+        }`;
         note(done);
         return { ok: true as const, done };
       },

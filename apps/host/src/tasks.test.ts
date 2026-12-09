@@ -100,4 +100,81 @@ describe('TaskStore', () => {
       ['list', undefined],
     ]);
   });
+
+  it('sets priority, due date and labels, and keeps them through moves', () => {
+    const a = store.create('A');
+    expect(a).toMatchObject({ priority: 'none', dueDate: null, labels: [] });
+    const zeta = store.createLabel('Zeta');
+    const alpha = store.createLabel('alpha', 'red');
+    const changes: TaskChange[] = [];
+    store.onChange((change) => changes.push(change));
+
+    const set = store.setFields(a.id, {
+      priority: 'high',
+      dueDate: '2026-12-11',
+      labels: [zeta.id, alpha.id, zeta.id],
+    });
+    // Labels come back by name, without duplicates.
+    expect(set).toMatchObject({
+      priority: 'high',
+      dueDate: '2026-12-11',
+      labels: [alpha.id, zeta.id],
+    });
+    expect(changes).toHaveLength(1);
+
+    // Left-out fields stay; null clears the date.
+    expect(store.setFields(a.id, { dueDate: null })).toMatchObject({
+      priority: 'high',
+      dueDate: null,
+      labels: [alpha.id, zeta.id],
+    });
+    // Nothing new: nothing to tell anyone.
+    store.setFields(a.id, { priority: 'high', labels: [zeta.id, alpha.id] });
+    expect(changes).toHaveLength(2);
+
+    const [moved] = store.move(a.id, 'doing', 0);
+    expect(moved).toMatchObject({ priority: 'high', labels: [alpha.id, zeta.id] });
+    expect(store.list()[0]).toMatchObject({ labels: [alpha.id, zeta.id] });
+    expect(store.rename(a.id, 'A2').labels).toEqual([alpha.id, zeta.id]);
+  });
+
+  it('refuses labels that do not exist and changes nothing', () => {
+    const a = store.create('A');
+    const label = store.createLabel('Bug');
+    expect(() =>
+      store.setFields(a.id, {
+        priority: 'low',
+        labels: [label.id, '00000000-0000-4000-8000-000000000000'],
+      }),
+    ).toThrow(TaskError);
+    expect(store.get(a.id)).toMatchObject({ priority: 'none', labels: [] });
+  });
+
+  it('keeps label names unique ignoring case and picks unused colours', () => {
+    const bug = store.createLabel('Bug');
+    expect(store.createLabel('  bug ')).toEqual(bug);
+    const ui = store.createLabel('UI');
+    expect(ui.color).not.toBe(bug.color);
+    expect(() => store.updateLabel(ui.id, { name: 'BUG' })).toThrow(
+      /already a label called Bug/,
+    );
+    expect(store.updateLabel(bug.id, { name: 'Bugs', color: 'gray' })).toEqual({
+      id: bug.id,
+      name: 'Bugs',
+      color: 'gray',
+    });
+    // Renaming to another case of its own name is fine.
+    expect(store.updateLabel(ui.id, { name: 'ui' }).name).toBe('ui');
+    expect(store.labels().map((l) => l.name)).toEqual(['Bugs', 'ui']);
+  });
+
+  it('takes a deleted label off its tasks', () => {
+    const a = store.create('A');
+    const label = store.createLabel('Bug');
+    store.setFields(a.id, { labels: [label.id] });
+    store.deleteLabel(label.id);
+    expect(store.get(a.id).labels).toEqual([]);
+    expect(store.labels()).toEqual([]);
+    expect(() => store.deleteLabel(label.id)).toThrow(TaskError);
+  });
 });
