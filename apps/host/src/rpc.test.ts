@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { health } from './health.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 
-const handlers: RpcHandlers = { health: () => health(new Date()) };
+const handlers = { health: () => health(new Date()) } as unknown as RpcHandlers;
 
 describe('handleRpcMessage', () => {
   it('keeps the request id on invalid requests', async () => {
@@ -25,11 +25,11 @@ describe('handleRpcMessage', () => {
   });
 
   it('turns a throwing handler into an internal error', async () => {
-    const failing: RpcHandlers = {
+    const failing = {
       health: () => {
         throw new Error('boom');
       },
-    };
+    } as unknown as RpcHandlers;
     const response = await handleRpcMessage(
       JSON.stringify({ id: '9', method: 'health' }),
       failing,

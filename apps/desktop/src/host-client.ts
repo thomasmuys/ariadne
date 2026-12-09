@@ -5,7 +5,7 @@ import {
   type HealthResponse,
   type HostToken,
   type RpcMethodName,
-  type RpcParams,
+  type RpcInput,
   type RpcResult,
 } from '@ariadne/contracts';
 import { WebSocket } from 'ws';
@@ -106,7 +106,7 @@ export class HostClient {
   /** Calls a host method. Rejects if not connected or on an error answer. */
   call<M extends RpcMethodName>(
     method: M,
-    params?: RpcParams<M>,
+    params?: RpcInput<M>,
   ): Promise<RpcResult<M>> {
     const socket = this.#socket;
     if (!socket || socket.readyState !== WebSocket.OPEN) {

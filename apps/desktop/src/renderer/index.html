@@ -4,15 +4,34 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     />
     <title>Ariadne</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main>
-      <h1>Ariadne</h1>
+    <aside id="sidebar">
+      <header>
+        <span class="brand">Ariadne</span>
+        <button id="new-page" type="button" disabled>New page</button>
+      </header>
+      <ul id="page-tree" role="tree" aria-label="Pages"></ul>
+      <p class="hint">Drag to reorder or nest. Alt + arrow keys work too.</p>
       <p id="host-status" data-tone="pending">Starting…</p>
+    </aside>
+    <main>
+      <p id="empty" hidden>No pages yet. Choose “New page” to start.</p>
+      <article id="page" hidden>
+        <div class="page-head">
+          <input
+            id="page-title"
+            placeholder="Untitled"
+            aria-label="Page title"
+          />
+          <span id="save-state" data-state="saved">Saved</span>
+        </div>
+        <div id="editor"></div>
+      </article>
     </main>
     <script src="renderer.js"></script>
   </body>

@@ -1,0 +1,227 @@
+import type { Page } from '@ariadne/contracts';
+import { asc, eq, isNull, max } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import * as Y from 'yjs';
+import type { WorkspaceDb } from './db/index.ts';
+import { pageDocs, pages } from './db/schema.ts';
+import { RpcError } from './rpc.ts';
+
+/** A request the client got wrong, such as a missing page or a cycle. */
+export class PageError extends RpcError {
+  constructor(message: string) {
+    super('bad_request', message);
+  }
+}
+
+type PageRow = typeof pages.$inferSelect;
+
+function toPage(row: PageRow): Page {
+  return {
+    id: row.id,
+    parentId: row.parentId,
+    title: row.title,
+    position: row.position,
+    updatedAt: row.updatedAt,
+  };
+}
+
+const now = () => new Date().toISOString();
+const parentIs = (parentId: string | null) =>
+  parentId === null ? isNull(pages.parentId) : eq(pages.parentId, parentId);
+
+/** The page tree and page contents, stored in the workspace database. */
+export class PageStore {
+  #db: WorkspaceDb;
+
+  constructor(db: WorkspaceDb) {
+    this.#db = db;
+  }
+
+  list(): Page[] {
+    return this.#db
+      .select()
+      .from(pages)
+      .orderBy(asc(pages.parentId), asc(pages.position))
+      .all()
+      .map(toPage);
+  }
+
+  create(parentId: string | null, title: string): Page {
+    return this.#db.transaction((tx) => {
+      if (parentId !== null) this.#require(parentId, tx);
+      const last = tx
+        .select({ value: max(pages.position) })
+        .from(pages)
+        .where(parentIs(parentId))
+        .get();
+      const row: PageRow = {
+        id: randomUUID(),
+        parentId,
+        title,
+        position: (last?.value ?? -1) + 1,
+        createdAt: now(),
+        updatedAt: now(),
+      };
+      tx.insert(pages).values(row).run();
+      tx.insert(pageDocs)
+        .values({
+          pageId: row.id,
+          state: Buffer.from(Y.encodeStateAsUpdate(new Y.Doc())),
+        })
+        .run();
+      return toPage(row);
+    });
+  }
+
+  rename(id: string, title: string): Page {
+    const row = this.#db
+      .update(pages)
+      .set({ title, updatedAt: now() })
+      .where(eq(pages.id, id))
+      .returning()
+      .get();
+    if (!row) throw new PageError('Page not found');
+    return toPage(row);
+  }
+
+  /**
+   * Moves a page to `index` among the children of `parentId`, renumbering
+   * both the old and the new siblings. Returns every page whose position or
+   * parent changed.
+   */
+  move(id: string, parentId: string | null, index: number): Page[] {
+    return this.#db.transaction((tx) => {
+      const page = this.#require(id, tx);
+      if (parentId !== null) {
+        this.#require(parentId, tx);
+        // Refuse to move a page under itself or one of its descendants.
+        for (let at: string | null = parentId; at !== null;) {
+          if (at === id) throw new PageError('Cannot move a page into itself');
+          at = this.#require(at, tx).parentId;
+        }
+      }
+
+      const siblings = (parent: string | null) =>
+        tx
+          .select()
+          .from(pages)
+          .where(parentIs(parent))
+          .orderBy(asc(pages.position))
+          .all()
+          .filter((row) => row.id !== id);
+
+      const target = siblings(parentId);
+      const at = Math.min(index, target.length);
+      target.splice(at, 0, { ...page, parentId });
+
+      const changed = new Map<string, PageRow>();
+      const renumber = (rows: PageRow[], parent: string | null) => {
+        rows.forEach((row, position) => {
+          if (
+            row.position !== position ||
+            row.parentId !== parent ||
+            row.id === id
+          ) {
+            const updated = {
+              ...row,
+              parentId: parent,
+              position,
+              updatedAt: now(),
+            };
+            tx.update(pages)
+              .set({
+                parentId: parent,
+                position,
+                updatedAt: updated.updatedAt,
+              })
+              .where(eq(pages.id, row.id))
+              .run();
+            changed.set(row.id, updated);
+          }
+        });
+      };
+      if (page.parentId !== parentId)
+        renumber(siblings(page.parentId), page.parentId);
+      renumber(target, parentId);
+      return [...changed.values()].map(toPage);
+    });
+  }
+
+  /** Deletes a page and its descendants. Returns the ids removed. */
+  delete(id: string): string[] {
+    return this.#db.transaction((tx) => {
+      const page = this.#require(id, tx);
+      const all = tx
+        .select({ id: pages.id, parentId: pages.parentId })
+        .from(pages)
+        .all();
+      const deleted = [id];
+      for (let i = 0; i < deleted.length; i++) {
+        for (const row of all) {
+          if (row.parentId === deleted[i]) deleted.push(row.id);
+        }
+      }
+      // Foreign keys cascade to children and documents.
+      tx.delete(pages).where(eq(pages.id, id)).run();
+      // Close the gap among the remaining siblings.
+      tx.select()
+        .from(pages)
+        .where(parentIs(page.parentId))
+        .orderBy(asc(pages.position))
+        .all()
+        .forEach((row, position) => {
+          if (row.position !== position) {
+            tx.update(pages)
+              .set({ position })
+              .where(eq(pages.id, row.id))
+              .run();
+          }
+        });
+      return deleted;
+    });
+  }
+
+  /** The page's merged Yjs state. */
+  load(id: string): Uint8Array {
+    const doc = this.#db
+      .select({ state: pageDocs.state })
+      .from(pageDocs)
+      .where(eq(pageDocs.pageId, id))
+      .get();
+    if (!doc) throw new PageError('Page not found');
+    return new Uint8Array(doc.state);
+  }
+
+  /** Merges an update from an editor into the stored state. */
+  applyUpdate(id: string, update: Uint8Array): string {
+    return this.#db.transaction((tx) => {
+      const stored = tx
+        .select({ state: pageDocs.state })
+        .from(pageDocs)
+        .where(eq(pageDocs.pageId, id))
+        .get();
+      if (!stored) throw new PageError('Page not found');
+      const doc = new Y.Doc();
+      Y.applyUpdate(doc, new Uint8Array(stored.state));
+      try {
+        Y.applyUpdate(doc, update);
+      } catch {
+        throw new PageError('Not a valid Yjs update');
+      }
+      const updatedAt = now();
+      tx.update(pageDocs)
+        .set({ state: Buffer.from(Y.encodeStateAsUpdate(doc)) })
+        .where(eq(pageDocs.pageId, id))
+        .run();
+      tx.update(pages).set({ updatedAt }).where(eq(pages.id, id)).run();
+      doc.destroy();
+      return updatedAt;
+    });
+  }
+
+  #require(id: string, tx: Pick<WorkspaceDb, 'select'> = this.#db): PageRow {
+    const row = tx.select().from(pages).where(eq(pages.id, id)).get();
+    if (!row) throw new PageError('Page not found');
+    return row;
+  }
+}
