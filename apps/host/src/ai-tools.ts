@@ -11,7 +11,7 @@ import { AI_ORIGIN } from './origins.ts';
 import { addText, EditError, replaceText } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
 import { pageText } from './search.ts';
-import type { TaskStore } from './tasks.ts';
+import { TaskError, type TaskStore } from './tasks.ts';
 
 export { AI_ORIGIN };
 
@@ -105,21 +105,27 @@ export function pageTools(
             error: `That is ${MAX_TASKS} tasks for one reply. Ask the user to continue.`,
           };
         }
-        const task = tasks.hold(() => {
-          const task = tasks.create(title, 'todo', AI_ORIGIN);
-          if (!priority && !dueDate && !labels?.length) return task;
-          return tasks.setFields(
-            task.id,
-            {
-              priority,
-              dueDate,
-              labels: labels?.map(
-                (name) => tasks.createLabel(name, undefined, AI_ORIGIN).id,
-              ),
-            },
-            AI_ORIGIN,
-          );
-        });
+        let task;
+        try {
+          task = tasks.hold(() => {
+            // Labels first: one that cannot be made leaves no task behind.
+            const labelIds = labels?.map(
+              (name) => tasks.createLabel(name, undefined, AI_ORIGIN).id,
+            );
+            const task = tasks.create(title, 'todo', AI_ORIGIN);
+            if (!priority && !dueDate && !labelIds?.length) return task;
+            return tasks.setFields(
+              task.id,
+              { priority, dueDate, labels: labelIds },
+              AI_ORIGIN,
+            );
+          });
+        } catch (error) {
+          if (error instanceof TaskError) {
+            return { ok: false as const, error: error.message };
+          }
+          throw error;
+        }
         edits += 1;
         created += 1;
         if (description?.trim()) {
@@ -140,7 +146,13 @@ export function pageTools(
         const extras = [
           task.priority !== 'none' ? `${task.priority} priority` : '',
           task.dueDate ? `due ${task.dueDate}` : '',
-          labels?.length ? `labelled ${labels.join(', ')}` : '',
+          task.labels.length > 0
+            ? `labelled ${tasks
+                .labels()
+                .filter((label) => task.labels.includes(label.id))
+                .map((label) => label.name)
+                .join(', ')}`
+            : '',
         ].filter(Boolean);
         const done = `Created task ${task.key} “${short(title)}”${
           extras.length > 0 ? `, ${extras.join(', ')}` : ''

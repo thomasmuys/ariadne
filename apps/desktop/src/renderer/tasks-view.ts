@@ -266,13 +266,17 @@ export function createTasksView({
   );
   const onFilter = (change: Partial<TaskFilters>) => {
     filters = { ...filters, ...change };
+    pinned.clear();
+    saveFilters();
+    render();
+  };
+  function saveFilters(): void {
     try {
       storage.setItem(FILTERS_KEY, JSON.stringify(filters));
     } catch {
       // Not remembered, but the filter still works.
     }
-    render();
-  };
+  }
   priorityFilter.addEventListener('change', () =>
     onFilter({ priority: priorityFilter.value as TaskFilters['priority'] }),
   );
@@ -314,17 +318,87 @@ export function createTasksView({
   document.addEventListener('dragend', stray, true);
   document.addEventListener('drop', () => setTimeout(stray, 0), true);
   document.addEventListener('pointerdown', stray, true);
-  root.addEventListener('pointerdown', () => (pressing = true), true);
+  // Only buttons: a menu or date field opens a native popup, and the
+  // pointer may never be reported released.
+  root.addEventListener(
+    'pointerdown',
+    (event) => {
+      if ((event.target as Element | null)?.closest?.('button')) {
+        pressing = true;
+      }
+    },
+    true,
+  );
+  /** Draws what waited, once nothing holds it back. */
+  const catchUpLater = () =>
+    setTimeout(() => {
+      if (renderLater && !held()) render();
+    }, 0);
   const released = () => {
     if (!pressing) return;
     pressing = false;
     // After the click that follows, so it still finds its element.
-    setTimeout(() => {
-      if (renderLater && !pressing) render();
-    }, 0);
+    catchUpLater();
   };
   document.addEventListener('pointerup', released, true);
   document.addEventListener('pointercancel', released, true);
+  document.addEventListener('keydown', released, true);
+  window.addEventListener('blur', released);
+  // Leaving a priority menu or date field draws what waited for it.
+  root.addEventListener('focusout', () => {
+    if (renderLater) catchUpLater();
+  });
+
+  /**
+   * A field the user is in: a redraw would rebuild it, losing a half-typed
+   * date or closing an open menu.
+   */
+  function editingField(): boolean {
+    const active = document.activeElement;
+    return (
+      active instanceof HTMLElement &&
+      root.contains(active) &&
+      (active.classList.contains('task-due') ||
+        active.classList.contains('task-priority'))
+    );
+  }
+
+  /** True while redraws wait: a drag, a pressed button or a field in use. */
+  function held(): boolean {
+    return Boolean(dragging) || pressing || editingField();
+  }
+
+  /**
+   * Tasks created or edited since the filters last changed. They stay in
+   * view even if they no longer match, so they never vanish under the user.
+   */
+  const pinned = new Set<string>();
+
+  /** The tasks the filters let through, plus pinned ones, in list order. */
+  function visible(): Task[] {
+    const shown = new Set(
+      filterTasks(tasks, filters, today()).map((task) => task.id),
+    );
+    return tasks.filter((task) => shown.has(task.id) || pinned.has(task.id));
+  }
+
+  // Redraw after midnight, so "overdue" and "this week" move on.
+  const atMidnight = () => {
+    const now = new Date();
+    const next = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+      0,
+      0,
+      5,
+    );
+    setTimeout(() => {
+      if (!root.hidden) render();
+      atMidnight();
+    }, next.getTime() - now.getTime());
+  };
+  atMidnight();
 
   // One open task: its title, status and description.
   const detail = document.createElement('article');
@@ -375,7 +449,7 @@ export function createTasksView({
     onError,
     task: (id) => tasks.find((t) => t.id === id),
     labels: () => labels,
-    onTask: (task) => merge([task]),
+    onTask: (task) => mergeFields(task),
     onLabelsChanged: () => refresh(),
     restoreFocus: (id) =>
       root
@@ -408,6 +482,8 @@ export function createTasksView({
       api.call('tasks.create', { title }).then((task) => {
         changes += 1;
         tasks = [...tasks.filter((t) => t.id !== task.id), task];
+        // Shown even when the filters would hide it.
+        if (isFiltered(filters)) pinned.add(task.id);
         render();
       }),
     );
@@ -452,6 +528,23 @@ export function createTasksView({
     refreshTimer = setTimeout(() => run(refresh()), 100);
   });
 
+  /**
+   * Applies a task's priority, due date and labels from the host, and only
+   * those: its status may have moved since, in a call still on its way.
+   */
+  function mergeFields(changed: Task): void {
+    merge(
+      tasks
+        .filter((task) => task.id === changed.id)
+        .map((task) => ({
+          ...task,
+          priority: changed.priority,
+          dueDate: changed.dueDate,
+          labels: changed.labels,
+        })),
+    );
+  }
+
   /** Applies tasks the host returned after a change. */
   function merge(changed: readonly Task[]): void {
     changes += 1;
@@ -494,7 +587,7 @@ export function createTasksView({
 
   /** The tasks each status shows: filtered, in the chosen order. */
   function shownColumns(): Record<TaskStatus, Task[]> {
-    const columns = groupByStatus(filterTasks(tasks, filters, today()));
+    const columns = groupByStatus(visible());
     for (const status of TASK_STATUSES) {
       columns[status] = sortTasks(columns[status], filters.sort);
     }
@@ -568,10 +661,11 @@ export function createTasksView({
     onDone?: () => void,
   ): void {
     changes += 1;
+    if (isFiltered(filters)) pinned.add(task.id);
     api.call('tasks.setFields', { id: task.id, ...fields }).then(
       (changed) => {
         onDone?.();
-        merge([changed]);
+        mergeFields(changed);
       },
       (error: unknown) => {
         onDone?.();
@@ -918,7 +1012,7 @@ export function createTasksView({
 
   function render(): void {
     onTasks(tasks);
-    if (dragging || pressing) {
+    if (held()) {
       renderLater = true;
       return;
     }
@@ -992,6 +1086,7 @@ export function createTasksView({
     ) {
       // The label is gone; so is its filter.
       filters = { ...filters, label: 'any' };
+      saveFilters();
     }
     priorityFilter.value = filters.priority;
     dueFilter.value = filters.due;
@@ -1015,7 +1110,7 @@ export function createTasksView({
     );
     labelFilter.value = filters.label;
     clearFilters.hidden = !isFiltered(filters);
-    const shown = filterTasks(tasks, filters, today()).length;
+    const shown = visible().length;
     filterSummary.textContent = isFiltered(filters)
       ? `Showing ${shown} of ${tasks.length} tasks`
       : '';
@@ -1098,9 +1193,13 @@ export function createTasksView({
       endDrag();
       const others = groupByStatus(tasks)[status].filter((t) => t.id !== id);
       const at = others.findIndex((t) => t.id === beforeId);
+      // Below the last card shown, not below every hidden one too.
+      const shownHere = shownColumns()[status];
+      const last = shownHere.filter((t) => t.id !== id).at(-1);
+      const end = last ? others.indexOf(last) + 1 : others.length;
       // A sorted column has no order of its own: the card only changes status.
       if (filters.sort !== 'manual') move(id, status);
-      else move(id, status, at < 0 ? others.length : at);
+      else move(id, status, at < 0 ? end : at);
     });
     return column;
   }

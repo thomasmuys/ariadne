@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
-import { TaskError, TaskStore, type TaskChange } from './tasks.ts';
+import { MAX_LABELS, TaskError, TaskStore, type TaskChange } from './tasks.ts';
 
 let database: OpenedDatabase;
 let store: TaskStore;
@@ -179,5 +179,16 @@ describe('TaskStore', () => {
     expect(store.get(a.id).labels).toEqual([]);
     expect(store.labels()).toEqual([]);
     expect(() => store.deleteLabel(label.id)).toThrow(TaskError);
+  });
+
+  it('matches label names ignoring case beyond ASCII, and caps their number', () => {
+    const team = store.createLabel('Équipe');
+    expect(store.createLabel('équipe')).toEqual(team);
+    for (let i = store.labels().length; i < MAX_LABELS; i += 1) {
+      store.createLabel(`L${i}`);
+    }
+    expect(() => store.createLabel('One more')).toThrow(/already 200 labels/);
+    // An existing name still resolves at the cap.
+    expect(store.createLabel('ÉQUIPE')).toEqual(team);
   });
 });

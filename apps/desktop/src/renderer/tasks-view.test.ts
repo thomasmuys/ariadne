@@ -1283,4 +1283,121 @@ describe('priority, due date and labels', () => {
     await t.settle();
     expect(t.cards('todo')).toEqual(['Other']);
   });
+
+  it('keeps a task in view that an edit or a new task would hide', async () => {
+    const stored = new Map([
+      ['ariadne.tasks.filters', JSON.stringify({ priority: 'high' })],
+    ]);
+    const t = setup(
+      [withFields(task('Big', 'todo', 0), { priority: 'high' })],
+      stored,
+      { today: () => TODAY },
+    );
+    await t.view.show();
+    change(
+      t.rowOf('Big').querySelector<HTMLSelectElement>('.task-priority')!,
+      'low',
+    );
+    await t.settle();
+    expect(t.rows('todo')).toEqual(['Big']);
+    const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
+    add.value = 'New one';
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(t.rows('todo')).toEqual(['Big', 'New one']);
+    // Changing the filters lets them go.
+    change(
+      t.root.querySelector<HTMLSelectElement>(
+        'select[aria-label="Filter by due date"]',
+      )!,
+      'any',
+    );
+    expect(t.rows('todo')).toEqual([]);
+  });
+
+  it('takes only the fields from a field change, not an older status', async () => {
+    const t = setup([task('A', 'todo', 0)], undefined, { today: () => TODAY });
+    await t.view.show();
+    const id = t.rowOf('A').dataset.id!;
+    const realCall = t.api.call;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    t.api.call = async (method: string, params?: unknown) => {
+      if (method !== 'tasks.setFields') return realCall(method, params);
+      const answer = (await realCall(method, params)) as Task;
+      await gate;
+      return { ...answer, status: 'todo', position: 0 };
+    };
+    change(
+      t.rowOf('A').querySelector<HTMLSelectElement>('.task-priority')!,
+      'high',
+    );
+    const status = t
+      .rowOf('A')
+      .querySelector<HTMLSelectElement>('select.task-status-select')!;
+    change(status, 'doing');
+    await t.settle();
+    release();
+    await t.settle();
+    await t.settle();
+    expect(t.rows('doing')).toEqual(['A']);
+    expect(
+      t.rowOf('A').querySelector<HTMLSelectElement>('.task-priority')!.value,
+    ).toBe('high');
+    expect(id).toBeTruthy();
+  });
+
+  it('forgets a stored label filter once that label is gone', async () => {
+    const stored = new Map([
+      ['ariadne.tasks.filters', JSON.stringify({ label: label(9, 'X').id })],
+    ]);
+    const t = setup([task('A', 'todo', 0)], stored, { today: () => TODAY });
+    await t.view.show();
+    expect(t.rows('todo')).toEqual(['A']);
+    expect(JSON.parse(stored.get('ariadne.tasks.filters')!).label).toBe('any');
+  });
+
+  it('keeps label changes for one task out of another opened meanwhile', async () => {
+    const bug = label(1, 'Bug');
+    const t = setup(
+      [task('A', 'todo', 0), withFields(task('B', 'todo', 1), { labels: [] })],
+      undefined,
+      { today: () => TODAY },
+    );
+    t.setLabels([bug]);
+    await t.view.show();
+    const realCall = t.api.call;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    t.api.call = async (method: string, params?: unknown) => {
+      const answer = await realCall(method, params);
+      if (method === 'tasks.setFields' && first) {
+        first = false;
+        await gate;
+      }
+      return answer;
+    };
+    const picker = t.root.querySelector<HTMLElement>('.label-picker')!;
+    const box = () =>
+      picker.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    t.rowOf('A').querySelector<HTMLButtonElement>('.task-labels')!.click();
+    box().click();
+    // Open B before A's answer arrives.
+    t.rowOf('B').querySelector<HTMLButtonElement>('.task-labels')!.click();
+    expect(box().checked).toBe(false);
+    release();
+    await t.settle();
+    await t.settle();
+    expect(t.rowOf('A').querySelector('.task-labels')!.textContent).toBe('Bug');
+    // B still follows its own labels.
+    expect(box().checked).toBe(false);
+    box().click();
+    await t.settle();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'tasks.setFields',
+      params: { id: t.rowOf('B').dataset.id, labels: [bug.id] },
+    });
+    expect(t.rowOf('B').querySelector('.task-labels')!.textContent).toBe('Bug');
+  });
 });

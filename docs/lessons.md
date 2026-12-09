@@ -88,6 +88,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - The Yjs undo manager merges changes made within 500 ms. Structural edits like moving a block need `stopCapturing()` before and after, or Ctrl+Z also takes back the typing just before them. (PR #367 app run)
 - A block drop must land where ProseMirror's drop line shows it: use `dropPoint` from `prosemirror-transform`, not a midpoint of your own. (PR #367 app run)
 - Saving a field on `blur` and redrawing when the host answers can replace the button the user is pressing on the way out, and the click is lost. Hold redraws while a pointer button is down in the view, and redraw after the click. Found by an end-to-end run that typed a due date and then clicked a card. (PR for #330, app run)
+- A popup that sends changes for one item and can be reopened on another must keep its in-flight state per item. One shared counter, reset on open, goes negative when the first item's answer lands and the next click overwrites the item with stale data. (PR for #330 review)
+- Under a filter, a task the user just edited or created must stay in view until the filters change; otherwise it vanishes under the keyboard and focus falls to the page. Also hold redraws while a menu or date field in the list has focus. (PR for #330 review)
 - A native date input fires `change` on every valid step while a year is typed (`0002`, `0020`, `0202`, `2026`). Wait a moment before saving it, ignore implausible years, and save at once on `blur` or Enter. (PR for #330 build)
 
 ## Factory process

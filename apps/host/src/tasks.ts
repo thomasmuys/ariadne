@@ -6,7 +6,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '@ariadne/contracts';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
@@ -59,6 +59,12 @@ const toLabel = ({ id, name, color }: LabelRow): TaskLabel => ({
   name,
   color,
 });
+
+/** Most labels a workspace can have; agents can make them too. */
+export const MAX_LABELS = 200;
+
+const foldName = (name: string) =>
+  name.replace(/\s+/g, ' ').trim().toLowerCase();
 
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) ||
@@ -204,13 +210,17 @@ export class TaskStore {
     return this.#db.select().from(taskLabels).all().sort(byName).map(toLabel);
   }
 
-  /** The label called `name`, ignoring case, if there is one. */
+  /**
+   * The label called `name`, ignoring case, if there is one. Compared here
+   * rather than in SQL, whose `lower()` folds only ASCII letters.
+   */
   findLabel(name: string, tx: Tx = this.#db): TaskLabel | undefined {
+    const wanted = foldName(name);
     const row = tx
       .select()
       .from(taskLabels)
-      .where(sql`lower(${taskLabels.name}) = lower(${name.trim()})`)
-      .get();
+      .all()
+      .find((label) => foldName(label.name) === wanted);
     return row && toLabel(row);
   }
 
@@ -223,6 +233,11 @@ export class TaskStore {
       const existing = this.findLabel(name, tx);
       if (existing) return { label: existing, created: false };
       const rows = tx.select().from(taskLabels).all();
+      if (rows.length >= MAX_LABELS) {
+        throw new TaskError(
+          `There are already ${MAX_LABELS} labels. Delete some first.`,
+        );
+      }
       const row: LabelRow = {
         id: randomUUID(),
         name: name.trim(),

@@ -137,7 +137,11 @@ export function registerTaskTools(
   const labelNames = () =>
     new Map(tasks.labels().map((label) => [label.id, label.name]));
 
-  /** Sets fields given by an agent; label names become ids, new ones created. */
+  /** Label names as ids; new ones are created. Call before other writes. */
+  const labelIds = (names: string[] | undefined) =>
+    names?.map((name) => tasks.createLabel(name, undefined, AGENT_ORIGIN).id);
+
+  /** Sets fields given by an agent. */
   const setFields = (
     task: Task,
     fields: {
@@ -152,19 +156,7 @@ export function registerTaskTools(
       fields.labels === undefined
     )
       return task;
-    return tasks.hold(() =>
-      tasks.setFields(
-        task.id,
-        {
-          priority: fields.priority,
-          dueDate: fields.dueDate,
-          labels: fields.labels?.map(
-            (name) => tasks.createLabel(name, undefined, AGENT_ORIGIN).id,
-          ),
-        },
-        AGENT_ORIGIN,
-      ),
-    );
+    return tasks.setFields(task.id, fields, AGENT_ORIGIN);
   };
 
   server.registerTool(
@@ -339,10 +331,14 @@ export function registerTaskTools(
       }) => {
         // Convert first, so bad Markdown leaves no task behind.
         const blocks = markdown ? fromMarkdown(markdown) : [];
-        const task = setFields(
-          tasks.create(title, status ?? 'todo', AGENT_ORIGIN),
-          { priority, dueDate, labels },
-        );
+        const task = tasks.hold(() => {
+          // Labels first: one that cannot be made leaves no task behind.
+          const ids = labelIds(labels);
+          return setFields(
+            tasks.create(title, status ?? 'todo', AGENT_ORIGIN),
+            { priority, dueDate, labels: ids },
+          );
+        });
         if (blocks.length > 0) {
           const doc = new Y.Doc();
           try {
@@ -417,7 +413,7 @@ export function registerTaskTools(
         const done: string[] = [];
         const before = fieldsText(task, labelNames());
         const after = fieldsText(
-          setFields(task, { priority, dueDate, labels }),
+          setFields(task, { priority, dueDate, labels: labelIds(labels) }),
           labelNames(),
         );
         if (after !== before) {

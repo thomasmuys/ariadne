@@ -70,11 +70,19 @@ export function createLabelPicker({
   let openId: string | undefined;
   let anchor: HTMLElement | undefined;
   /**
-   * The labels the user asked for. While a change is on its way this is the
-   * truth, so a quick second click builds on the first, not on an older list.
+   * Per task, the labels the user asked for and how many changes are on
+   * their way. While any are, this is the truth, so a quick second click
+   * builds on the first, not on an older list. Kept per task, so answers
+   * for a task the picker has left never touch the one it shows now.
    */
+  const pending = new Map<string, { wanted: string[]; inFlight: number }>();
+  /** The label whose delete button waits for a second press. */
+  let armed: string | undefined;
+  let armTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const wantedFor = (id: string) =>
+    pending.get(id)?.wanted ?? [...(task(id)?.labels ?? [])];
   let wanted: string[] = [];
-  let inFlight = 0;
 
   const run = (work: Promise<unknown>) =>
     void work.catch((error: unknown) => {
@@ -82,19 +90,25 @@ export function createLabelPicker({
       status.textContent = 'That did not work. Try again.';
     });
 
-  function send(id: string): Promise<void> {
-    inFlight += 1;
-    const labelsNow = [...wanted];
+  function send(id: string, labelsNow: string[]): Promise<void> {
+    const entry = pending.get(id) ?? { wanted: labelsNow, inFlight: 0 };
+    entry.wanted = labelsNow;
+    entry.inFlight += 1;
+    pending.set(id, entry);
+    const settle = () => {
+      entry.inFlight -= 1;
+      if (entry.inFlight > 0) return false;
+      pending.delete(id);
+      return true;
+    };
     return api.call('tasks.setFields', { id, labels: labelsNow }).then(
       (changed) => {
-        inFlight -= 1;
         // Only the last answer settles what is shown.
-        if (inFlight === 0) onTask(changed);
+        if (settle()) onTask(changed);
         render();
       },
       (error: unknown) => {
-        inFlight -= 1;
-        if (inFlight === 0) wanted = [...(task(id)?.labels ?? [])];
+        settle();
         render();
         throw error;
       },
@@ -104,6 +118,7 @@ export function createLabelPicker({
   function toggle(labelId: string, on: boolean): void {
     const id = openId;
     if (!id) return;
+    wanted = wantedFor(id);
     if (on && !wanted.includes(labelId)) {
       if (wanted.length >= MAX_TASK_LABELS) {
         status.textContent = `A task can have at most ${MAX_TASK_LABELS} labels.`;
@@ -113,7 +128,7 @@ export function createLabelPicker({
       wanted = [...wanted, labelId];
     } else if (!on) wanted = wanted.filter((l) => l !== labelId);
     status.textContent = '';
-    run(send(id));
+    run(send(id, wanted));
     render();
   }
 
@@ -135,18 +150,22 @@ export function createLabelPicker({
   }
 
   function remove(button: HTMLButtonElement, label: TaskLabel): void {
-    if (button.dataset.armed !== 'true') {
-      button.dataset.armed = 'true';
-      button.textContent = 'Delete?';
-      button.setAttribute(
-        'aria-label',
-        `Press again to delete the label ${label.name} from every task`,
-      );
+    if (armed !== label.id) {
+      armed = label.id;
+      clearTimeout(armTimer);
+      armTimer = setTimeout(() => {
+        armed = undefined;
+        render();
+      }, 3000);
+      render();
       return;
     }
+    armed = undefined;
     run(
       api.call('taskLabels.delete', { id: label.id }).then(async () => {
-        wanted = wanted.filter((l) => l !== label.id);
+        for (const entry of pending.values()) {
+          entry.wanted = entry.wanted.filter((l) => l !== label.id);
+        }
         status.textContent = `Deleted the label ${label.name}.`;
         await onLabelsChanged();
         search.focus();
@@ -167,7 +186,7 @@ export function createLabelPicker({
       close(false);
       return;
     }
-    if (inFlight === 0) wanted = [...current.labels];
+    wanted = wantedFor(openId);
     title.textContent = `Labels for ${current.key}`;
     const focusKey = (document.activeElement as HTMLElement | null)?.dataset
       .pickerKey;
@@ -200,9 +219,18 @@ export function createLabelPicker({
         const del = document.createElement('button');
         del.type = 'button';
         del.className = 'icon';
-        del.textContent = '×';
         del.dataset.pickerKey = `${label.id}:delete`;
-        del.setAttribute('aria-label', `Delete the label ${label.name}`);
+        if (armed === label.id) {
+          del.dataset.armed = 'true';
+          del.textContent = 'Delete?';
+          del.setAttribute(
+            'aria-label',
+            `Press again to delete the label ${label.name} from every task`,
+          );
+        } else {
+          del.textContent = '×';
+          del.setAttribute('aria-label', `Delete the label ${label.name}`);
+        }
         del.addEventListener('click', () => remove(del, label));
         item.append(box, name, color, del);
         return item;
@@ -235,7 +263,7 @@ export function createLabelPicker({
   function open(taskId: string, from: HTMLElement): void {
     openId = taskId;
     anchor = from;
-    inFlight = 0;
+    armed = undefined;
     search.value = '';
     status.textContent = '';
     element.hidden = false;
