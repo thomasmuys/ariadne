@@ -10,11 +10,9 @@ import {
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import { fromMarkdown } from './markdown.ts';
+import { TASK_MENTION_NODE } from './page-links.ts';
 import { PageError, type PageStore } from './pages.ts';
 import type { TaskStore } from './tasks.ts';
-
-/** Name of the Tiptap node for a task chip, and its attributes. */
-export const TASK_MENTION_NODE = 'taskMention';
 
 /** Most tasks one new page may copy from its template. */
 export const MAX_TEMPLATE_TASKS = 50;

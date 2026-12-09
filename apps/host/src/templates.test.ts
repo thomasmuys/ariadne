@@ -5,11 +5,8 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown, toMarkdown } from './markdown.ts';
 import { PageError, PageStore, type PageChange } from './pages.ts';
 import { TaskStore, type TaskChange } from './tasks.ts';
-import {
-  MAX_TEMPLATE_TASKS,
-  TASK_MENTION_NODE,
-  TemplateService,
-} from './templates.ts';
+import { TASK_MENTION_NODE } from './page-links.ts';
+import { MAX_TEMPLATE_TASKS, TemplateService } from './templates.ts';
 
 let database: OpenedDatabase;
 let pages: PageStore;
@@ -220,7 +217,12 @@ describe('TemplateService', () => {
     pages.onChange((change) => heard.push(`page ${change.kind}`));
     tasks.onChange((change) => heard.push(`task ${change.kind}`));
     templates.create({ kind: 'starter', id: 'bug-report' }, null);
-    expect(heard).toEqual(['task list', 'page tree', 'page update']);
+    expect(heard).toEqual([
+      'task list',
+      'page tree',
+      'page update',
+      'page mentions',
+    ]);
   });
 
   it('creates each starter with its tasks', () => {
