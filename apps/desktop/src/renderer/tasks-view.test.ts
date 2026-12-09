@@ -358,4 +358,25 @@ describe('tasks view', () => {
     await t.view.show();
     expect(t.root.querySelector<HTMLElement>('.task-list')!.hidden).toBe(false);
   });
+
+  it('stores a title typed just before Escape', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    const t = setup([sketch]);
+    await t.view.show(sketch.id);
+    const title = t.root.querySelector<HTMLInputElement>('.task-detail-title')!;
+    title.focus();
+    title.value = 'Sketch it';
+    title.dispatchEvent(new Event('input'));
+    title.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await t.settle();
+    expect(t.root.querySelector<HTMLElement>('.task-detail')!.hidden).toBe(
+      true,
+    );
+    expect(t.calls).toContainEqual({
+      method: 'tasks.rename',
+      params: { id: sketch.id, title: 'Sketch it' },
+    });
+  });
 });

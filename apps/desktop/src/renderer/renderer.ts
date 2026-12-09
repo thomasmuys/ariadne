@@ -664,11 +664,22 @@ const palette: ReturnType<typeof createPalette> = createPalette({
   input: $<HTMLInputElement>('#palette-input'),
   list: $<HTMLUListElement>('#palette-results'),
   search: async (query) => {
-    const [found, tasks] = await Promise.all([
+    // One failing list must not hide the other.
+    const [found, tasks] = await Promise.allSettled([
       api.call('pages.search', { query }),
       api.call('tasks.list'),
     ]);
-    return withTaskHits(query, tasks, found.map(pageHit));
+    if (found.status === 'rejected' && tasks.status === 'rejected') {
+      throw found.reason;
+    }
+    for (const failed of [found, tasks]) {
+      if (failed.status === 'rejected') showError(failed.reason);
+    }
+    return withTaskHits(
+      query,
+      tasks.status === 'fulfilled' ? tasks.value : [],
+      found.status === 'fulfilled' ? found.value.map(pageHit) : [],
+    );
   },
   recent: () => recentPages(pages.map(withLocalTitle)),
   open: (hit) => {

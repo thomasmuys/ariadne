@@ -213,4 +213,15 @@ describe('task descriptions', () => {
     expect(t.descriptions.openId).toBe(B);
     expect(t.shown).toHaveLength(1);
   });
+
+  it('does not show a description the user left while it loaded', async () => {
+    const t = setup();
+    const release = t.holdLoads();
+    const opening = t.descriptions.open(A);
+    await t.descriptions.close();
+    release();
+    await opening;
+    expect(t.descriptions.openId).toBeUndefined();
+    expect(t.shown).toHaveLength(0);
+  });
 });

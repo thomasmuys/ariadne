@@ -257,6 +257,11 @@ export function createTasksView({
   /** Back to the list. The description is saved on its way out. */
   function closeTask(): void {
     const was = openId;
+    // Escape hides the title before its blur runs: store what was typed now.
+    if (was && document.activeElement === detailTitle) {
+      typing.set(was, detailTitle.value);
+      commitTitle(was);
+    }
     openId = undefined;
     detail.hidden = true;
     listPane.hidden = false;

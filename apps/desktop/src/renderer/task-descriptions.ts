@@ -164,6 +164,9 @@ export function createTaskDescriptions({
   }
 
   async function close(): Promise<void> {
+    // An open still loading gives way: the user already left it.
+    sequence += 1;
+    loading = undefined;
     const session = current;
     if (!session) return;
     current = undefined;
@@ -183,8 +186,9 @@ export function createTaskDescriptions({
 
   async function open(id: string): Promise<void> {
     if (current?.id === id) return;
-    const mine = ++sequence;
-    await close();
+    const closing = close();
+    const mine = sequence;
+    await closing;
     if (mine !== sequence) return;
     const kept = [...unsaved].find((s) => s.id === id);
     let session: Session;
