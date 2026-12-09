@@ -9,6 +9,9 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - `better-sqlite3` ships prebuilt binaries for Linux, macOS and Windows, so no native build step is needed for Node. Electron will need its own rebuild.
 
 ## Host, processes and data
+- Node ESM ignores `NODE_PATH`. A `.mjs` script that needs the global Playwright loads it with `createRequire('/opt/node22/lib/node_modules/')('playwright')`, and `_electron.launch` needs `executablePath` set to the workspace's `electron` package (`require('electron')` from `apps/desktop`). (Quality review, 2026-12-09)
+
+## Host and sockets
 
 - Every `ws` socket needs an `'error'` listener. Without one, a single oversized or malformed frame from any client crashes the whole host. (PR #300 review)
 - Bind the host's port before opening the database, so the port works as a single-instance lock and a second host never migrates a live database. (PR #300 review)
