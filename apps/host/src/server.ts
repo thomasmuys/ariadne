@@ -1,4 +1,5 @@
 import {
+  type AgentAccess,
   DEFAULT_HOST_PORT,
   type HostEvent,
   HostToken,
@@ -15,11 +16,11 @@ import { CommentStore } from './comments.ts';
 import { DailyNotes } from './daily.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
-import { health } from './health.ts';
+import { agentAccessProblem, health } from './health.ts';
 import { addToInbox } from './inbox.ts';
 import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
-import { startMcp, type RunningMcp } from './mcp.ts';
+import { DEFAULT_MCP_PORT, startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
 import { Runs } from './runs.ts';
@@ -102,6 +103,11 @@ export interface RunningHost {
  */
 export async function startHost(options: HostOptions): Promise<RunningHost> {
   const startedAt = new Date();
+  let accessKnown!: (access: AgentAccess | undefined) => void;
+  /** Settles once the MCP server for agents has started or failed to. */
+  const agentAccess = new Promise<AgentAccess | undefined>(
+    (resolve) => (accessKnown = resolve),
+  );
   const runs = options.runs ?? new Runs();
   const token = HostToken.parse(options.token);
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
@@ -169,7 +175,10 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       connection.socket.send(JSON.stringify(event));
   };
   const handlers: RpcHandlers<Connection> = {
-    health: () => health(startedAt, options.version),
+    // Waits for the MCP start, so the first reply already says whether
+    // agents can reach the workspace. `startMcp` only binds a port and
+    // reads a local file: keep it quick, or the app's first call waits.
+    health: async () => health(startedAt, options.version, await agentAccess),
     'pages.list': () => pageStore.list(),
     'pages.create': ({ parentId, title, projectId }, connection) =>
       pageStore.create(parentId, title, connection, projectId),
@@ -497,6 +506,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   // Started once the app's own connections are handled, so a slow or
   // failing MCP start never leaves the socket without handlers.
   let mcp: RunningMcp | undefined;
+  let access: AgentAccess | undefined;
   if (options.mcp) {
     try {
       mcp = await startMcp({
@@ -508,11 +518,19 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         runs,
         ...options.mcp,
       });
+      access = { status: 'on', url: mcp.url };
     } catch (error) {
-      // Agents lose access, but the app itself keeps working.
-      console.warn('[host] MCP server not started:', (error as Error).message);
+      // Agents lose access, but the app itself keeps working. The app says
+      // why through `health`: a warning here is invisible in a packaged app.
+      const reason = agentAccessProblem(
+        error,
+        options.mcp.port ?? DEFAULT_MCP_PORT,
+      );
+      access = { status: 'off', reason };
+      console.warn(`[host] MCP server not started: ${reason}`);
     }
   }
+  accessKnown(access);
 
   const port = (wss.address() as AddressInfo).port;
   let closing: Promise<void> | undefined;
