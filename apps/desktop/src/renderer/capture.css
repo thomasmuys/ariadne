@@ -1,14 +1,6 @@
-/* Quick capture window. Colours follow styles.css (docs/design/VISUAL-BASELINE.md). */
+/* Quick capture window. Colours: theme.css. */
 :root {
-  --surface: #ffffff;
-  --text: #26342b;
-  --text-2: #536258;
-  --accent: #285c49;
-  --selected: #e5eee6;
-  --border: #d9ddd5;
-  --danger: #a33b2b;
   --radius: 6px;
-  color-scheme: light;
   font-family: 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
   color: var(--text);
@@ -56,7 +48,7 @@ body {
 }
 
 .capture-kind[data-kind='task'] {
-  color: var(--surface);
+  color: var(--on-accent);
   background: var(--accent);
 }
 

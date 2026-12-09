@@ -1,0 +1,160 @@
+/*
+ * Colour tokens for every window (styles.css, capture.css). Light follows
+ * docs/design/VISUAL-BASELINE.md; dark keeps the same green-grey family.
+ * The main process picks the scheme (`nativeTheme.themeSource`): Light, Dark
+ * or Follow system. Every colour in the app comes from here.
+ */
+:root {
+  color-scheme: light;
+
+  /* Shell */
+  --canvas: #f7f7f2;
+  --surface: #ffffff;
+  --text: #26342b;
+  --text-2: #536258;
+  --accent: #285c49;
+  --on-accent: #ffffff;
+  --selected: #e5eee6;
+  --border: #d9ddd5;
+  --hover: rgb(0 0 0 / 4%);
+  --hover-strong: rgb(0 0 0 / 6%);
+  --cell-selected: rgb(40 92 73 / 12%);
+
+  /* Depth: popover shadows and the dimmed window behind dialogs. */
+  --shadow: rgb(38 52 43 / 18%);
+  --shadow-soft: rgb(0 0 0 / 12%);
+  --backdrop: rgb(38 52 43 / 20%);
+  --scrim: rgb(0 0 0 / 25%);
+
+  /* Status */
+  --danger: #a33b2b;
+  --danger-bg: #fbeeec;
+  --danger-strong: #7d2c20;
+  --status-ok: #2e9d5b;
+  --status-pending: #d99a1e;
+  --status-off: #9a9a9a;
+  --priority-medium: #7a5a00;
+  --priority-high: #a3470f;
+  --epic: #55307f;
+  --epic-bg: #ece4f7;
+
+  /* Comments: the highlighted passage */
+  --highlight: #fbefc4;
+  --highlight-strong: #f6dd85;
+  --highlight-border: #e3c35a;
+
+  /* Code blocks */
+  --code-comment: #536258;
+  --code-keyword: #7a3e9d;
+  --code-string: #2f6f3e;
+  --code-number: #a3531c;
+  --code-title: #1f5f8b;
+  --code-attr: #8a5a00;
+
+  /* Callouts */
+  --callout-note: #3d6f9e;
+  --callout-note-bg: #eaf1f8;
+  --callout-tip: #2f7a4a;
+  --callout-tip-bg: #e8f3ea;
+  --callout-important: #7a3e9d;
+  --callout-important-bg: #f2eaf6;
+  --callout-warning: #a86b00;
+  --callout-warning-bg: #fbf2df;
+  --callout-caution: #a33b2b;
+  --callout-caution-bg: #f9e7e3;
+
+  /* Task labels */
+  --label-fg: #26342b;
+  --label-bg: #ecece6;
+  --label-red-fg: #7c2419;
+  --label-red-bg: #f9dcd8;
+  --label-orange-fg: #7a3d08;
+  --label-orange-bg: #fbe3cc;
+  --label-yellow-fg: #5f4a00;
+  --label-yellow-bg: #f8edbd;
+  --label-green-fg: #24562a;
+  --label-green-bg: #dcefd9;
+  --label-teal-fg: #155a52;
+  --label-teal-bg: #d4eeea;
+  --label-blue-fg: #1f4579;
+  --label-blue-bg: #dbe6f7;
+  --label-purple-fg: #4b2d7a;
+  --label-purple-bg: #e7def5;
+  --label-pink-fg: #7a2453;
+  --label-pink-bg: #f7dcea;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --canvas: #151916;
+    --surface: #1c211d;
+    --text: #e2e8e1;
+    --text-2: #a5b0a7;
+    --accent: #7cc3a2;
+    --on-accent: #0f2219;
+    --selected: #29392f;
+    --border: #3a433c;
+    --hover: rgb(255 255 255 / 6%);
+    --hover-strong: rgb(255 255 255 / 9%);
+    --cell-selected: rgb(124 195 162 / 18%);
+
+    --shadow: rgb(0 0 0 / 50%);
+    --shadow-soft: rgb(0 0 0 / 40%);
+    --backdrop: rgb(0 0 0 / 45%);
+    --scrim: rgb(0 0 0 / 55%);
+
+    --danger: #f28b7b;
+    --danger-bg: #3a221e;
+    --danger-strong: #ffb8ac;
+    --status-ok: #4cc283;
+    --status-pending: #e0a83a;
+    --status-off: #7c827d;
+    --priority-medium: #e2c15e;
+    --priority-high: #f2a46e;
+    --epic: #cbaaf0;
+    --epic-bg: #33284a;
+
+    --highlight: #38300f;
+    --highlight-strong: #4a3e0e;
+    --highlight-border: #b8973a;
+
+    --code-comment: #a0aba3;
+    --code-keyword: #d3a5f0;
+    --code-string: #93d4a1;
+    --code-number: #f1ab79;
+    --code-title: #86bbee;
+    --code-attr: #e4c26c;
+
+    --callout-note: #71a7d9;
+    --callout-note-bg: #1b2734;
+    --callout-tip: #6cc08a;
+    --callout-tip-bg: #1a2b20;
+    --callout-important: #c49de2;
+    --callout-important-bg: #2a2135;
+    --callout-warning: #e2ac47;
+    --callout-warning-bg: #2f2716;
+    --callout-caution: #f08c7c;
+    --callout-caution-bg: #34201d;
+
+    --label-fg: #dfe5df;
+    --label-bg: #2e342f;
+    --label-red-fg: #f7c4bc;
+    --label-red-bg: #4a2420;
+    --label-orange-fg: #f7d0a9;
+    --label-orange-bg: #4a2e17;
+    --label-yellow-fg: #f0dc8c;
+    --label-yellow-bg: #43391a;
+    --label-green-fg: #b9e3b4;
+    --label-green-bg: #213a24;
+    --label-teal-fg: #a9e1d8;
+    --label-teal-bg: #183b37;
+    --label-blue-fg: #bad0f3;
+    --label-blue-bg: #1f2f4a;
+    --label-purple-fg: #d7c6f3;
+    --label-purple-bg: #33284a;
+    --label-pink-fg: #f3c0da;
+    --label-pink-bg: #44223a;
+  }
+}

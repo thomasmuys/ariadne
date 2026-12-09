@@ -1,5 +1,12 @@
-import { app, BrowserWindow, screen, type WebFrameMain } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  nativeTheme,
+  screen,
+  type WebFrameMain,
+} from 'electron';
 import { join } from 'node:path';
+import { windowBackground } from './theme.ts';
 
 const WIDTH = 560;
 const HEIGHT = 104;
@@ -49,6 +56,16 @@ export class CaptureWindow {
     if (window && !window.isDestroyed() && window.isVisible()) window.hide();
   }
 
+  /** Repaints the window's background after the theme changed. */
+  syncTheme(): void {
+    const window = this.#window;
+    if (window && !window.isDestroyed()) {
+      window.setBackgroundColor(
+        windowBackground('capture', nativeTheme.shouldUseDarkColors),
+      );
+    }
+  }
+
   /** Closes the window for good, so the app can quit with its last window. */
   destroy(): void {
     const window = this.#window;
@@ -71,7 +88,10 @@ export class CaptureWindow {
       skipTaskbar: true,
       alwaysOnTop: true,
       title: 'Quick capture',
-      backgroundColor: '#ffffff',
+      backgroundColor: windowBackground(
+        'capture',
+        nativeTheme.shouldUseDarkColors,
+      ),
       webPreferences: {
         preload: join(import.meta.dirname, 'preload.cjs'),
         contextIsolation: true,
