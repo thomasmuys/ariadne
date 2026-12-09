@@ -1,5 +1,6 @@
 import {
   DUE_FILTERS,
+  epicOf,
   LABEL_COLORS,
   matchesDue,
   matchesPriority,
@@ -75,14 +76,27 @@ export interface TaskFilters {
   due: DueFilter;
   /** `any`, `none` (tasks without labels) or a label id. */
   label: string;
+  /** `any`, `none` (tasks in no epic) or an epic's id: it and its tasks. */
+  epic: string;
   sort: TaskSort;
+  /** The board in one row per epic, or not. */
+  group: TaskGroup;
 }
+
+export const TASK_GROUPS = ['none', 'epic'] as const;
+export type TaskGroup = (typeof TASK_GROUPS)[number];
+export const GROUP_LABELS: Record<TaskGroup, string> = {
+  none: 'No grouping',
+  epic: 'Group by epic',
+};
 
 export const NO_FILTERS: TaskFilters = {
   priority: 'any',
   due: 'any',
   label: 'any',
+  epic: 'any',
   sort: 'manual',
+  group: 'none',
 };
 
 export const FILTERS_KEY = 'ariadne.tasks.filters';
@@ -92,7 +106,8 @@ export function isFiltered(filters: TaskFilters): boolean {
   return (
     filters.priority !== 'any' ||
     filters.due !== 'any' ||
-    filters.label !== 'any'
+    filters.label !== 'any' ||
+    filters.epic !== 'any'
   );
 }
 
@@ -111,15 +126,25 @@ export function parseFilters(stored: string | null): TaskFilters {
     value: unknown,
     or: T,
   ) => (options.includes(value as T) ? (value as T) : or);
+  const id = (value: unknown) =>
+    typeof value === 'string' && value.length <= 64 ? value : 'any';
   return {
     priority: pick(PRIORITY_FILTERS, raw.priority, 'any'),
     due: pick(DUE_FILTERS, raw.due, 'any'),
-    label:
-      typeof raw.label === 'string' && raw.label.length <= 64
-        ? raw.label
-        : 'any',
+    label: id(raw.label),
+    epic: id(raw.epic),
     sort: pick(TASK_SORTS, raw.sort, 'manual'),
+    group: pick(TASK_GROUPS, raw.group, 'none'),
   };
+}
+
+/**
+ * The epic a task belongs to for grouping: the epic itself for an epic, the
+ * nearest epic above it otherwise, or `none`.
+ */
+export function laneOf(tasks: readonly Task[], task: Task): string {
+  if (task.kind === 'epic') return task.id;
+  return epicOf(tasks, task)?.id ?? 'none';
 }
 
 /** The tasks the filters let through, in the order given. */
@@ -130,6 +155,7 @@ export function filterTasks(
 ): Task[] {
   return tasks.filter(
     (task) =>
+      (filters.epic === 'any' || laneOf(tasks, task) === filters.epic) &&
       matchesPriority(task.priority, filters.priority) &&
       matchesDue(task, filters.due, today) &&
       (filters.label === 'any' ||

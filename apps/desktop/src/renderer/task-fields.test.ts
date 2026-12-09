@@ -5,6 +5,7 @@ import {
   filterTasks,
   isFiltered,
   isOverdue,
+  laneOf,
   NO_FILTERS,
   parseFilters,
   sortTasks,
@@ -22,6 +23,8 @@ function task(fields: Partial<Task> = {}): Task {
     priority: 'none',
     dueDate: null,
     labels: [],
+    kind: 'task',
+    parentId: null,
     createdAt: `2026-12-0${n % 9}T00:00:00.000Z`,
     updatedAt: '2026-12-09T00:00:00.000Z',
     ...fields,
@@ -96,6 +99,36 @@ describe('sortTasks', () => {
   });
 });
 
+describe('epics', () => {
+  const epic = task({ title: 'epic', kind: 'epic' });
+  const inEpic = task({ title: 'in epic', parentId: epic.id });
+  const sub = task({ title: 'sub', parentId: inEpic.id });
+  const loose = task({ title: 'loose' });
+  const looseSub = task({ title: 'loose sub', parentId: loose.id });
+  const all = [epic, inEpic, sub, loose, looseSub];
+
+  it('finds the epic a task sits in, at any depth', () => {
+    expect(all.map((t) => laneOf(all, t))).toEqual([
+      epic.id,
+      epic.id,
+      epic.id,
+      'none',
+      'none',
+    ]);
+  });
+
+  it('filters by epic, or by no epic', () => {
+    expect(
+      titles(filterTasks(all, { ...NO_FILTERS, epic: epic.id }, TODAY)),
+    ).toEqual(['epic', 'in epic', 'sub']);
+    expect(
+      titles(filterTasks(all, { ...NO_FILTERS, epic: 'none' }, TODAY)),
+    ).toEqual(['loose', 'loose sub']);
+    expect(isFiltered({ ...NO_FILTERS, epic: 'none' })).toBe(true);
+    expect(isFiltered({ ...NO_FILTERS, group: 'epic' })).toBe(false);
+  });
+});
+
 describe('parseFilters', () => {
   it('keeps what it knows and drops the rest', () => {
     expect(parseFilters(null)).toEqual(NO_FILTERS);
@@ -110,7 +143,17 @@ describe('parseFilters', () => {
           sort: 'due',
         }),
       ),
-    ).toEqual({ priority: 'high', due: 'any', label: 'any', sort: 'due' });
+    ).toEqual({
+      priority: 'high',
+      due: 'any',
+      label: 'any',
+      epic: 'any',
+      sort: 'due',
+      group: 'none',
+    });
+    expect(
+      parseFilters(JSON.stringify({ epic: 'e1', group: 'epic' })),
+    ).toMatchObject({ epic: 'e1', group: 'epic' });
   });
 });
 

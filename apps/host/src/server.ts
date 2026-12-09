@@ -166,12 +166,12 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       return { update: Buffer.from(update).toString('base64'), updatedAt };
     },
     'tasks.list': () => taskStore.list(),
-    'tasks.create': ({ title, status }, connection) =>
-      taskStore.create(title, status, connection),
+    'tasks.create': ({ title, status, kind, parentId }, connection) =>
+      taskStore.create(title, status, connection, { kind, parentId }),
     'tasks.rename': ({ id, title }, connection) =>
       taskStore.rename(id, title, connection),
-    'tasks.move': ({ id, status, index }, connection) =>
-      taskStore.move(id, status, index, connection),
+    'tasks.move': ({ id, status, index, subtasks }, connection) =>
+      taskStore.move(id, status, index, connection, subtasks),
     'tasks.setFields': ({ id, ...fields }, connection) =>
       taskStore.setFields(id, fields, connection),
     'taskLabels.list': () => taskStore.labels(),

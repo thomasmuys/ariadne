@@ -191,4 +191,105 @@ describe('TaskStore', () => {
     // An existing name still resolves at the cap.
     expect(store.createLabel('ÉQUIPE')).toEqual(team);
   });
+
+  it('makes epics and subtasks, and keeps them when the parent is deleted', () => {
+    const epic = store.create('Combat', 'todo', undefined, { kind: 'epic' });
+    const task = store.create('Hit boxes', 'todo', undefined, {
+      parentId: epic.id,
+    });
+    const sub = store.create('Draw them', 'doing', undefined, {
+      parentId: task.id,
+    });
+    expect(epic).toMatchObject({ kind: 'epic', parentId: null });
+    expect(store.get(sub.id)).toMatchObject({
+      kind: 'task',
+      parentId: task.id,
+      status: 'doing',
+    });
+
+    store.delete(task.id);
+    expect(store.get(sub.id).parentId).toBeNull();
+    expect(store.get(epic.id).kind).toBe('epic');
+  });
+
+  it('refuses chains deeper than epic, task, subtask', () => {
+    const epic = store.create('Epic', 'todo', undefined, { kind: 'epic' });
+    const task = store.create('Task', 'todo', undefined, { parentId: epic.id });
+    const sub = store.create('Sub', 'todo', undefined, { parentId: task.id });
+    const loose = store.create('Loose');
+
+    expect(() =>
+      store.create('Deeper', 'todo', undefined, { parentId: sub.id }),
+    ).toThrow(/subtasks cannot have subtasks/);
+    expect(() =>
+      store.create('Inner epic', 'todo', undefined, {
+        kind: 'epic',
+        parentId: epic.id,
+      }),
+    ).toThrow(/epic cannot sit inside/);
+    // A task with subtasks cannot go inside another task.
+    expect(() => store.setFields(task.id, { parentId: loose.id })).toThrow(
+      /with subtasks/,
+    );
+    // Nor inside its own subtask.
+    expect(() => store.setFields(task.id, { parentId: sub.id })).toThrow(
+      TaskError,
+    );
+    expect(() => store.setFields(epic.id, { parentId: loose.id })).toThrow(
+      /epic cannot sit inside/,
+    );
+    // Its tasks have subtasks, so the epic cannot become a task.
+    expect(() => store.setFields(epic.id, { kind: 'task' })).toThrow(
+      /only an epic/,
+    );
+    expect(() =>
+      store.setFields(loose.id, {
+        parentId: '00000000-0000-4000-8000-000000000000',
+      }),
+    ).toThrow(/not found/);
+    expect(store.get(task.id).parentId).toBe(epic.id);
+
+    // Moving a task without subtasks under another task is fine.
+    expect(store.setFields(loose.id, { parentId: task.id }).parentId).toBe(
+      task.id,
+    );
+    expect(store.setFields(loose.id, { parentId: null }).parentId).toBeNull();
+    expect(store.setFields(loose.id, { kind: 'epic' }).kind).toBe('epic');
+  });
+
+  it('finishes open subtasks with their parent only when asked', () => {
+    const epic = store.create('Epic', 'doing', undefined, { kind: 'epic' });
+    const a = store.create('A', 'todo', undefined, { parentId: epic.id });
+    const b = store.create('B', 'doing', undefined, { parentId: epic.id });
+    const a1 = store.create('A1', 'todo', undefined, { parentId: a.id });
+    store.create('Other');
+    store.create('Done before', 'done');
+
+    store.move(a.id, 'done', 0);
+    expect(store.get(a1.id).status).toBe('todo');
+    store.move(a.id, 'todo', 0);
+
+    const changed = store.move(epic.id, 'done', 0, undefined, 'done');
+    expect(board()).toEqual({
+      todo: ['Other'],
+      doing: [],
+      done: ['Epic', 'Done before', 'A', 'A1', 'B'],
+    });
+    expect(changed.map((task) => task.title).sort()).toEqual([
+      'A',
+      'A1',
+      'B',
+      'Done before',
+      'Epic',
+      'Other',
+    ]);
+    // Each changed task is reported once, as it ended up.
+    expect(changed.find((task) => task.id === b.id)).toMatchObject({
+      status: 'done',
+      position: 4,
+    });
+    expect(store.list().map((task) => task.position)).toEqual([
+      0, 0, 1, 2, 3, 4,
+    ]);
+  });
 });
