@@ -1,12 +1,15 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { HostEvent } from '@ariadne/contracts';
 import type { HostConnectionState } from './host-client.ts';
 import {
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
   GET_HOST_STATE_CHANNEL,
+  HOST_EVENT_CHANNEL,
   HOST_STATE_CHANNEL,
   RPC_CHANNEL,
+  WATCH_PAGES_CHANNEL,
   type AriadneBridge,
 } from './ipc.ts';
 
@@ -27,6 +30,12 @@ const bridge: AriadneBridge = {
     ipcRenderer.invoke(RPC_CHANNEL, method, params) as never,
   openExternal: (url) =>
     ipcRenderer.invoke(OPEN_EXTERNAL_CHANNEL, url) as Promise<void>,
+  watchPages: (ids) => ipcRenderer.send(WATCH_PAGES_CHANNEL, [...ids]),
+  onHostEvent(listener) {
+    const handler = (_event: unknown, event: HostEvent) => listener(event);
+    ipcRenderer.on(HOST_EVENT_CHANNEL, handler);
+    return () => ipcRenderer.off(HOST_EVENT_CHANNEL, handler);
+  },
   onFlushRequest(flush) {
     ipcRenderer.on(FLUSH_CHANNEL, () => {
       void flush()

@@ -1,0 +1,71 @@
+import type { HostEvent } from '@ariadne/contracts';
+
+/** The host accepts at most this many watched pages per connection. */
+export const MAX_WATCHED_PAGES = 100;
+
+/**
+ * Tracks which pages each window has open, so the main process can tell the
+ * host what to watch and pass each change only to the windows that need it.
+ * Windows share one host connection, so the host never echoes one window's
+ * change to another: `fromWindow` fills that gap.
+ */
+export class PageWatch<Window> {
+  #watching = new Map<Window, ReadonlySet<string>>();
+
+  /** Sets a window's pages. Returns true when the union changed. */
+  set(window: Window, ids: readonly string[]): boolean {
+    const before = this.ids();
+    this.#watching.set(window, new Set(ids));
+    return !sameIds(before, this.ids());
+  }
+
+  /** Forgets a closed window. Returns true when the union changed. */
+  remove(window: Window): boolean {
+    const before = this.ids();
+    this.#watching.delete(window);
+    return !sameIds(before, this.ids());
+  }
+
+  /** Every watched page, capped at what the host accepts. */
+  ids(): string[] {
+    const all = new Set<string>();
+    for (const ids of this.#watching.values()) {
+      for (const id of ids) all.add(id);
+    }
+    return [...all].slice(0, MAX_WATCHED_PAGES);
+  }
+
+  /** The windows that should hear about `event`. */
+  targets(event: HostEvent, except?: Window): Window[] {
+    return [...this.#watching.keys()].filter(
+      (window) =>
+        window !== except &&
+        (event.event !== 'page.updated' ||
+          this.#watching.get(window)?.has(event.data.id) === true),
+    );
+  }
+
+  /**
+   * The event other windows should get after `method` succeeded for one
+   * window, if any.
+   */
+  static fromWindow(method: string, params: unknown): HostEvent | undefined {
+    switch (method) {
+      case 'pages.update': {
+        const { id, update } = params as { id: string; update: string };
+        return { type: 'event', event: 'page.updated', data: { id, update } };
+      }
+      case 'pages.create':
+      case 'pages.rename':
+      case 'pages.move':
+      case 'pages.delete':
+        return { type: 'event', event: 'pages.changed', data: {} };
+      default:
+        return undefined;
+    }
+  }
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}

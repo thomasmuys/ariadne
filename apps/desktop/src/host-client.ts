@@ -1,5 +1,6 @@
 import {
   hostSubprotocols,
+  HostEvent,
   RpcMethods,
   RpcResponse,
   type HealthResponse,
@@ -60,6 +61,7 @@ export class HostClient {
   #socket: WebSocket | undefined;
   #state: HostConnectionState = { status: 'connecting' };
   #listeners = new Set<(state: HostConnectionState) => void>();
+  #eventListeners = new Set<(event: HostEvent) => void>();
   #pending = new Map<string, PendingCall>();
   #nextId = 1;
   #attempt = 0;
@@ -85,6 +87,12 @@ export class HostClient {
   onState(listener: (state: HostConnectionState) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /** Calls `listener` for every event the host pushes. Returns an unsubscribe function. */
+  onEvent(listener: (event: HostEvent) => void): () => void {
+    this.#eventListeners.add(listener);
+    return () => this.#eventListeners.delete(listener);
   }
 
   /** Starts connecting. Reconnects on its own until `stop()`. */
@@ -189,12 +197,24 @@ export class HostClient {
   }
 
   #onMessage(raw: string): void {
-    let parsed;
+    let json: unknown;
     try {
-      parsed = RpcResponse.safeParse(JSON.parse(raw));
+      json = JSON.parse(raw);
     } catch {
       return;
     }
+    const event = HostEvent.safeParse(json);
+    if (event.success) {
+      for (const listener of this.#eventListeners) {
+        try {
+          listener(event.data);
+        } catch (error) {
+          console.error('[host-client] event listener failed', error);
+        }
+      }
+      return;
+    }
+    const parsed = RpcResponse.safeParse(json);
     if (!parsed.success || parsed.data.id === null) return;
     const call = this.#pending.get(parsed.data.id);
     if (!call) return;

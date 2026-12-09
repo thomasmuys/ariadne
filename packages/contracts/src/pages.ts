@@ -96,6 +96,14 @@ export const PageMethods = {
     params: z.object({ id: PageId, update: YjsUpdate }),
     result: z.object({ updatedAt: z.iso.datetime() }),
   },
+  /**
+   * The pages this connection has open. The host then sends `page.updated`
+   * events for them. Each call replaces the previous set.
+   */
+  'pages.watch': {
+    params: z.object({ ids: z.array(PageId).max(100) }),
+    result: z.object({ watching: z.number().int() }),
+  },
   /** Pages whose title or text contain every word of `query`, best first. */
   'pages.search': {
     params: z.object({

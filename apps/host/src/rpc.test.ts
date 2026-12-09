@@ -9,6 +9,7 @@ describe('handleRpcMessage', () => {
     const response = await handleRpcMessage(
       JSON.stringify({ id: '7' }),
       handlers,
+      undefined,
     );
     expect(response).toMatchObject({
       id: '7',
@@ -20,6 +21,7 @@ describe('handleRpcMessage', () => {
     const response = await handleRpcMessage(
       JSON.stringify({ id: '8', method: 'toString' }),
       handlers,
+      undefined,
     );
     expect(response).toMatchObject({ error: { code: 'method_not_found' } });
   });
@@ -33,6 +35,7 @@ describe('handleRpcMessage', () => {
     const response = await handleRpcMessage(
       JSON.stringify({ id: '9', method: 'health' }),
       failing,
+      undefined,
     );
     expect(response).toMatchObject({
       id: '9',
