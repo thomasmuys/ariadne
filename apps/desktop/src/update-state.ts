@@ -113,6 +113,7 @@ export class UpdateController {
   #generation = 0;
   /** The request to the feed on its way, shared by checks that overlap. */
   #asking: ReturnType<UpdaterLike['checkForUpdates']> | undefined;
+  #askingGeneration = 0;
   /** When the last request to the feed started. */
   #lastAsked = -Infinity;
 
@@ -154,8 +155,7 @@ export class UpdateController {
     )
       return;
     this.#generation++;
-    // A request on its way still asks the old feed.
-    this.#asking = undefined;
+    // A request on its way still asks the old feed: `#ask` waits it out.
     this.#set({ current, status: 'idle', checked: false });
     await this.check();
   }
@@ -197,9 +197,15 @@ export class UpdateController {
       const { result } = answer;
       if (result?.isUpdateAvailable) {
         const { version } = result.updateInfo;
-        // A newer build replaces the one offered, downloaded or not; the
-        // updater drops the older installer when it downloads this one.
-        if (offered && !isNewerVersion(version, offered)) return;
+        // Only a newer build replaces a downloaded one; the updater drops
+        // the older installer when it downloads this one. While nothing is
+        // downloaded, the line names what Update now would fetch: the feed's
+        // latest, even when a build offered before was withdrawn.
+        if (
+          before.status === 'ready' &&
+          !isNewerVersion(version, before.version)
+        )
+          return;
         this.#setIfChanged({ current, status: 'available', version });
       } else if (!offered) {
         // Otherwise keep offering what was found before.
@@ -243,12 +249,22 @@ export class UpdateController {
    * the user's click at the same moment make one request.
    */
   #ask(): ReturnType<UpdaterLike['checkForUpdates']> {
-    if (this.#asking) return this.#asking;
+    const generation = this.#generation;
+    if (this.#asking) {
+      if (this.#askingGeneration === generation) return this.#asking;
+      // That request still asks the old feed, and the updater hands it to
+      // any check until it ends: ask again once it has.
+      return this.#asking.then(
+        () => this.#ask(),
+        () => this.#ask(),
+      );
+    }
     this.#lastAsked = this.#options.now?.() ?? Date.now();
     const asking = this.#options.updater.checkForUpdates().finally(() => {
       if (this.#asking === asking) this.#asking = undefined;
     });
     this.#asking = asking;
+    this.#askingGeneration = generation;
     return asking;
   }
 
@@ -323,6 +339,9 @@ export class UpdateController {
       this.#set({ current, status: 'error', message: INSTALL_FAILED });
       this.#options.restart();
     };
+    // A failed background check also emits 'error': let one on its way end
+    // first, so it is not taken for the installer failing.
+    await this.#asking?.catch(() => undefined);
     const timer = setTimeout(fail, this.#options.installTimeoutMs ?? 20_000);
     updater.on('error', fail);
     try {

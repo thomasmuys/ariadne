@@ -221,6 +221,51 @@ describe('UpdateController', () => {
     answer(httpError(404));
     await Promise.all([old, fresh]);
     expect(controller.state.status).toBe('available');
+    // The updater would hand the old request to the new check: ask again.
+    expect(updater.check).toHaveBeenCalledTimes(2);
+  });
+
+  it("names the feed's latest build while none is downloaded", async () => {
+    const { controller, updater } = setup();
+    updater.check.mockResolvedValue(update('0.1.128'));
+    await controller.check({ quiet: true });
+    // 128 was withdrawn: Update now would fetch 126, so say so.
+    updater.check.mockResolvedValue(update('0.1.126'));
+    await controller.check({ quiet: true });
+    expect(controller.state).toMatchObject({ version: '0.1.126' });
+  });
+
+  it('does not take a failed background check for a failed install', async () => {
+    const { controller, updater, prepareInstall, restart } = setup();
+    updater.check.mockResolvedValue(update('0.1.126'));
+    await controller.check();
+    // The user kept the app open once: the build waits, downloaded.
+    prepareInstall.mockResolvedValueOnce(false);
+    await controller.update();
+    expect(controller.state.status).toBe('ready');
+    let fail!: () => void;
+    updater.check.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = () => {
+          // As electron-updater: the event first, then the rejection.
+          const error = new Error('getaddrinfo ENOTFOUND');
+          updater.emit('error', error);
+          reject(error);
+        };
+      }),
+    );
+    const background = controller.check({ quiet: true });
+    const installing = controller.update();
+    // The check fails once the host has stopped, right before the installer.
+    await new Promise((resolve) => setTimeout(resolve));
+    fail();
+    await Promise.all([background, installing]);
+    expect(updater.quitAndInstall).toHaveBeenCalledOnce();
+    expect(controller.state.status).toBe('installing');
+    expect(restart).not.toHaveBeenCalled();
+    // The installer's own failure is still caught.
+    updater.emit('error', new Error('spawn failed'));
+    expect(restart).toHaveBeenCalledOnce();
   });
 
   it('treats a release gone before the download as an error, not a token', async () => {
