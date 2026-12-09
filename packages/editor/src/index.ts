@@ -14,6 +14,12 @@ import * as Y from 'yjs';
 import { PageImage } from './image.ts';
 import { LinkCard, webUrl } from './link-card.ts';
 import { PageLink, PageLinkSuggest, type PageLinkMenu } from './page-link.ts';
+import type { SuggestMenu } from './suggest.ts';
+import {
+  TaskMention,
+  TaskMentionSuggest,
+  type TaskChipInfo,
+} from './task-mention.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
@@ -49,6 +55,16 @@ export interface PageEditorOptions {
   openPage?: (id: string) => void;
   /** Shows the pages to link to after `[[`. Without it, `[[` is just text. */
   linkMenu?: PageLinkMenu;
+  /** A task as task chips show it, or undefined once it is gone. */
+  task?: (id: string) => TaskChipInfo | undefined;
+  /** The task with a typed key such as `T-12`; it then becomes a chip. */
+  taskByKey?: (key: string) => TaskChipInfo | undefined;
+  /** Opens a task when its chip is clicked. */
+  openTask?: (id: string) => void;
+  /** False until tasks have loaded, so chips don't look deleted meanwhile. */
+  tasksReady?: () => boolean;
+  /** Shows the tasks to mention after `/task`. Without it, `/task` is text. */
+  taskMenu?: SuggestMenu;
 }
 
 /** What a link card shows besides its address. */
@@ -111,6 +127,11 @@ export function createPageEditor({
   pageTitle = () => undefined,
   openPage = () => {},
   linkMenu,
+  task = () => undefined,
+  taskByKey = () => undefined,
+  openTask = () => {},
+  tasksReady = () => true,
+  taskMenu,
 }: PageEditorOptions): Editor {
   const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
   const mapping = () => ySyncPluginKey.getState(editor.state)?.binding?.mapping;
@@ -239,6 +260,8 @@ export function createPageEditor({
       LinkCard,
       PageLink.configure({ pageTitle, openPage }),
       PageLinkSuggest.configure({ menu: linkMenu }),
+      TaskMention.configure({ task, taskByKey, openTask, tasksReady }),
+      TaskMentionSuggest.configure({ menu: taskMenu }),
     ],
     editorProps: {
       attributes: { class: 'page-editor', spellcheck: 'true' },
@@ -323,6 +346,21 @@ export {
   type LinkQuery,
   type PageLinkMenu,
 } from './page-link.ts';
+export type { SuggestMenu, SuggestQuery } from './suggest.ts';
+export {
+  dismissTaskMenu,
+  findTaskQuery,
+  followRange,
+  insertTaskMention,
+  refreshTaskMentions,
+  replaceSelectionWithTask,
+  selectedTitle,
+  TASK_MENTION_NODE,
+  TaskMention,
+  TaskMentionSuggest,
+  taskMenuOpen,
+  type TaskChipInfo,
+} from './task-mention.ts';
 export { embedSrc, parseVideoUrl, VideoEmbed, watchUrl } from './video.ts';
 export { fromBase64, toBase64, UpdateBatcher } from './sync.ts';
 export type { Editor } from '@tiptap/core';

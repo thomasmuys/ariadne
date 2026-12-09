@@ -166,6 +166,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       shortcutStore.star({ kind, id }, starred, connection),
     'shortcuts.opened': ({ kind, id }, connection) =>
       shortcutStore.opened({ kind, id }, connection),
+    'tasks.mentions': ({ id }) => pageStore.taskMentions(id),
     'files.upload': ({ type, data }) => ({
       id: fileStore.put(type, Buffer.from(data, 'base64')),
     }),
@@ -190,12 +191,15 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   const connections = new Set<Connection>();
   // Tell every other client about a change, so open windows stay current.
   pageStore.onChange((change) => {
-    if (change.kind === 'backlinks') {
+    if (change.kind === 'backlinks' || change.kind === 'mentions') {
       // Every client, the one that made the link too: its other windows
       // share its connection and may show those pages' backlinks.
       const message = JSON.stringify({
         type: 'event',
-        event: 'backlinks.changed',
+        event:
+          change.kind === 'backlinks'
+            ? 'backlinks.changed'
+            : 'taskMentions.changed',
         data: { ids: change.ids },
       } satisfies HostEvent);
       for (const connection of connections) {

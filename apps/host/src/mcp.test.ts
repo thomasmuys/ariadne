@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { AI_ORIGIN } from './ai-tools.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
+import { fromMarkdown } from './markdown.ts';
 import { mcpToken, startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { pageText } from './search.ts';
@@ -188,6 +189,24 @@ describe('MCP server', () => {
     // The app hears about it as an agent's change.
     expect(changes).toEqual([['list', AI_ORIGIN]]);
     expect((await call('list_tasks')).text).not.toContain('T-2');
+  });
+
+  it('reads task chips in pages and the pages that mention a task', async () => {
+    await connect();
+    const task = tasks.create('Ship *it*');
+    const page = pages.create(null, 'Plan [v2]');
+    const doc = new Y.Doc();
+    doc
+      .getXmlFragment('content')
+      .insert(0, fromMarkdown(`Do [T-9 Old](ariadne:task/${task.id}) now.`));
+    pages.applyUpdate(page.id, Y.encodeStateAsUpdate(doc));
+
+    expect((await call('read_page', { id: page.id })).text).toBe(
+      `# Plan [v2]\n\nDo [T-1 Ship \\*it\\*](ariadne:task/${task.id}) now.`,
+    );
+    expect((await call('read_task', { task: 'T-1' })).text).toBe(
+      `# T-1 Ship *it*\n\nStatus: To do (id: ${task.id})\n\nMentioned in:\n- [Plan \\[v2\\]](ariadne:page/${page.id})`,
+    );
   });
 
   it('creates, reads, searches and renames tasks', async () => {

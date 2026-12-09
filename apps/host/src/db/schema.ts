@@ -144,3 +144,22 @@ export const recentItems = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.kind, table.itemId] })],
 );
+
+/**
+ * Which tasks each page mentions, read from its task chips. Kept by the host
+ * whenever a page is saved, so a task's pages are one query. The task may be
+ * deleted: queries start from the task's id, so those rows are never read.
+ */
+export const taskMentions = sqliteTable(
+  'task_mentions',
+  {
+    pageId: text('page_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    taskId: text('task_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.pageId, table.taskId] }),
+    index('task_mentions_task').on(table.taskId),
+  ],
+);

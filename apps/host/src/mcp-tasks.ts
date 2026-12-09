@@ -8,8 +8,14 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as Y from 'yjs';
 import { z } from 'zod';
 import { AI_ORIGIN } from './ai-tools.ts';
-import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
+import {
+  fromMarkdown,
+  MarkdownError,
+  pageLinkMarkdown,
+  toMarkdown,
+} from './markdown.ts';
 import { pageText } from './search.ts';
+import type { PageStore } from './pages.ts';
 import { TaskError, type TaskStore } from './tasks.ts';
 
 /** Largest description one call may write. */
@@ -64,7 +70,11 @@ const Title = TaskTitle.transform((title) =>
  * Task tools for agents. Every write goes through TaskStore with the AI
  * origin, so open apps update at once and know an agent made the change.
  */
-export function registerTaskTools(server: McpServer, tasks: TaskStore): void {
+export function registerTaskTools(
+  server: McpServer,
+  tasks: TaskStore,
+  pages: Pick<PageStore, 'taskMentions'>,
+): void {
   const guard =
     <A>(run: (args: A) => ReturnType<typeof text>) =>
     (args: A) => {
@@ -168,17 +178,23 @@ export function registerTaskTools(server: McpServer, tasks: TaskStore): void {
     {
       title: 'Read task',
       description:
-        'Read a task: its key, title and status, and its description as Markdown.',
+        'Read a task: its key, title and status, its description as Markdown, and the pages that mention it.',
       inputSchema: { task: TaskRef },
       annotations: { readOnlyHint: true },
     },
     guard(({ task: ref }: { task: string }) => {
       const task = findTask(tasks, ref);
-      const body = description(task.id, toMarkdown);
+      const byId = new Map(tasks.list().map((t) => [t.id, t]));
+      const body = description(task.id, (doc) =>
+        toMarkdown(doc, undefined, (id) => byId.get(id)),
+      );
+      const mentions = pages
+        .taskMentions(task.id)
+        .map((page) => `- ${pageLinkMarkdown(page.id, page.title)}`);
       return text(
         `# ${task.key} ${task.title || 'Untitled'}\n\nStatus: ${STATUS_LABEL[task.status]} (id: ${task.id})${
           body ? `\n\n${body}` : ''
-        }`,
+        }${mentions.length > 0 ? `\n\nMentioned in:\n${mentions.join('\n')}` : ''}`,
       );
     }),
   );

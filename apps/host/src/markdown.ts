@@ -2,6 +2,8 @@ import {
   PAGE_CONTENT_FIELD,
   PAGE_LINK_PREFIX,
   PageId,
+  TASK_LINK_PREFIX,
+  TaskId,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
 
@@ -23,43 +25,56 @@ interface Op {
 
 /** A page's current title, or undefined once it is deleted. */
 export type TitleOf = (id: string) => string | undefined;
+/** A task's current key and title, or undefined once it is deleted. */
+export type TaskOf = (id: string) => { key: string; title: string } | undefined;
+
+/** Where chips get the titles they show. */
+interface Chips {
+  titleOf: TitleOf;
+  taskOf: TaskOf;
+}
 
 /**
  * The page as Markdown. Blocks it cannot express become plain text. Links to
  * other pages become `[Title](ariadne:page/<id>)`, with the title from
- * `titleOf` when given, since chips show a page's current title.
+ * `titleOf` when given, since chips show a page's current title. Task
+ * chips become `[T-12 Title](ariadne:task/<id>)`, from `taskOf` likewise.
  */
 export function toMarkdown(
   doc: Y.Doc,
   titleOf: TitleOf = () => undefined,
+  taskOf: TaskOf = () => undefined,
 ): string {
-  return blocks(doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray(), titleOf)
+  return blocks(doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray(), {
+    titleOf,
+    taskOf,
+  })
     .join('\n\n')
     .trim();
 }
 
 function blocks(
   nodes: (Y.XmlElement | Y.XmlText | Y.XmlHook)[],
-  titleOf: TitleOf,
+  chips: Chips,
 ): string[] {
   const out: string[] = [];
   for (const node of nodes) {
     if (node instanceof Y.XmlElement) {
-      const text = block(node, titleOf);
+      const text = block(node, chips);
       if (text !== undefined) out.push(text);
     }
   }
   return out;
 }
 
-function block(node: Y.XmlElement, titleOf: TitleOf): string | undefined {
+function block(node: Y.XmlElement, chips: Chips): string | undefined {
   const attr = (name: string) => node.getAttribute(name) as unknown;
   switch (node.nodeName) {
     case 'paragraph':
-      return escapeStart(inline(node, titleOf));
+      return escapeStart(inline(node, chips));
     case 'heading': {
       const level = Math.min(Math.max(Number(attr('level')) || 1, 1), 6);
-      return `${'#'.repeat(level)} ${inline(node, titleOf)}`;
+      return `${'#'.repeat(level)} ${inline(node, chips)}`;
     }
     case 'bulletList':
     case 'orderedList': {
@@ -70,13 +85,13 @@ function block(node: Y.XmlElement, titleOf: TitleOf): string | undefined {
         .map((item, i) => {
           const marker =
             node.nodeName === 'orderedList' ? `${start + i}.` : '-';
-          const body = blocks(item.toArray(), titleOf).join('\n\n');
+          const body = blocks(item.toArray(), chips).join('\n\n');
           return `${marker} ${indent(body, ' '.repeat(marker.length + 1))}`;
         })
         .join('\n');
     }
     case 'blockquote':
-      return blocks(node.toArray(), titleOf)
+      return blocks(node.toArray(), chips)
         .join('\n\n')
         .split('\n')
         .map((line) => (line ? `> ${line}` : '>'))
@@ -104,10 +119,10 @@ function block(node: Y.XmlElement, titleOf: TitleOf): string | undefined {
     }
     default: {
       // Unknown containers: keep their text.
-      const inner = blocks(node.toArray(), titleOf);
+      const inner = blocks(node.toArray(), chips);
       return inner.length > 0
         ? inner.join('\n\n')
-        : inline(node, titleOf) || undefined;
+        : inline(node, chips) || undefined;
     }
   }
 }
@@ -129,7 +144,7 @@ function escapeStart(text: string): string {
   return `${text.slice(0, at)}\\${text.slice(at)}`;
 }
 
-function inline(node: Y.XmlElement, titleOf: TitleOf): string {
+function inline(node: Y.XmlElement, chips: Chips): string {
   let out = '';
   for (const child of node.toArray()) {
     if (child instanceof Y.XmlText) {
@@ -143,7 +158,12 @@ function inline(node: Y.XmlElement, titleOf: TitleOf): string {
     ) {
       out += '\\\n';
     } else if (child instanceof Y.XmlElement && child.nodeName === 'pageLink') {
-      out += pageLink(child, titleOf);
+      out += pageLink(child, chips.titleOf);
+    } else if (
+      child instanceof Y.XmlElement &&
+      child.nodeName === 'taskMention'
+    ) {
+      out += taskMention(child, chips.taskOf);
     }
   }
   return out;
@@ -154,9 +174,26 @@ function pageLink(node: Y.XmlElement, titleOf: TitleOf): string {
   if (typeof id !== 'string' || !PageId.safeParse(id).success) return '';
   const stored = node.getAttribute('title') as unknown;
   const title = titleOf(id) ?? (typeof stored === 'string' ? stored : '');
-  // One line: a line break would end the link.
+  return pageLinkMarkdown(id, title);
+}
+
+/** `[Title](ariadne:page/<id>)`, on one line: a line break would end it. */
+export function pageLinkMarkdown(id: string, title: string): string {
   const label = escape(title.replace(/\s+/g, ' ').trim() || 'Untitled');
   return `[${label}](${PAGE_LINK_PREFIX}${id})`;
+}
+
+function taskMention(node: Y.XmlElement, taskOf: TaskOf): string {
+  const id = node.getAttribute('taskId') as unknown;
+  if (typeof id !== 'string' || !TaskId.safeParse(id).success) return '';
+  const stored = (name: string) => {
+    const value = node.getAttribute(name) as unknown;
+    return typeof value === 'string' ? value : '';
+  };
+  const task = taskOf(id) ?? { key: stored('key'), title: stored('title') };
+  const title = task.title.replace(/\s+/g, ' ').trim() || 'Untitled';
+  const label = escape(task.key ? `${task.key} ${title}` : title);
+  return `[${label}](${TASK_LINK_PREFIX}${id})`;
 }
 
 function marked(text: string, marks: Marks): string {
@@ -214,7 +251,8 @@ function startsBlock(line: string): boolean {
  * Turns Markdown into page blocks: headings, paragraphs, bullet and
  * numbered lists, quotes, code blocks and rules, with bold, italic, strike,
  * code, links and line breaks inside text. `[Title](ariadne:page/<id>)`
- * becomes a link to that page. Anything else stays as text.
+ * becomes a link to that page and `[T-12 Title](ariadne:task/<id>)` a task
+ * chip. Anything else stays as text.
  */
 export function fromMarkdown(markdown: string): Y.XmlElement[] {
   return parseBlocks(markdown.split(LINE_BREAK), 0, { blocks: 0 });
@@ -413,6 +451,24 @@ function text(markdown: string): (Y.XmlText | Y.XmlElement)[] {
   return out;
 }
 
+/** The task a `ariadne:task/<id>` link points to, if it is one. */
+function linkedTask(href: string): string | undefined {
+  if (!href.startsWith(TASK_LINK_PREFIX)) return undefined;
+  const id = href.slice(TASK_LINK_PREFIX.length);
+  return TaskId.safeParse(id).success ? id : undefined;
+}
+
+/** A task chip; the label's key and title are kept for a deleted task. */
+function taskMentionElement(id: string, label: string): Y.XmlElement {
+  const text = label.replace(/\\(.)/g, '$1');
+  const match = /^(T-\d+)\s*([\s\S]*)$/.exec(text);
+  const element = new Y.XmlElement('taskMention');
+  element.setAttribute('taskId', id);
+  element.setAttribute('key', match ? match[1]! : '');
+  element.setAttribute('title', match ? match[2]! : text);
+  return element;
+}
+
 /** The page a `ariadne:page/<id>` link points to, if it is one. */
 function linkedPage(href: string): string | undefined {
   if (!href.startsWith(PAGE_LINK_PREFIX)) return undefined;
@@ -467,8 +523,11 @@ function parseInline(
       nested(italic ?? italic2!, { italic: {} });
     else if (label !== undefined && href !== undefined) {
       const page = linkedPage(href);
+      const task = page ? undefined : linkedTask(href);
       if (page) {
         out.push(pageLinkElement(page, label));
+      } else if (task) {
+        out.push(taskMentionElement(task, label));
       } else {
         const safe = safeHref(href);
         nested(label, safe ? { link: { href: safe } } : {});

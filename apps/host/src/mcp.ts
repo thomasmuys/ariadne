@@ -278,7 +278,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
     {
       title: 'Read page',
       description:
-        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>).',
+        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>) and task chips as [T-12 Title](ariadne:task/<id>).',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
@@ -289,7 +289,12 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
         const titles = new Map(
           pages.list().map((page) => [page.id, page.title]),
         );
-        const markdown = toMarkdown(doc, (target) => titles.get(target));
+        const byId = new Map(tasks.list().map((task) => [task.id, task]));
+        const markdown = toMarkdown(
+          doc,
+          (target) => titles.get(target),
+          (target) => byId.get(target),
+        );
         return text(`# ${titles.get(id) || 'Untitled'}\n\n${markdown}`);
       } finally {
         doc.destroy();
@@ -418,7 +423,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
     }),
   );
 
-  registerTaskTools(server, tasks);
+  registerTaskTools(server, tasks, pages);
   return server;
 }
 

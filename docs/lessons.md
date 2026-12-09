@@ -73,6 +73,10 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A view that refreshes on host events must also refresh after changes its own window makes: the host and main never echo a window's change back to it. (PR #363 review)
 - An optimistic toggle must survive an older answer that lands after the click. Keep pending changes with the request that sent them and apply them over any earlier answer, instead of writing a placeholder into the list. (PR #363 review)
 - Hide hover-only buttons with `opacity`, not `visibility`: `visibility: hidden` also hides them from screen readers. (PR #363 review)
+- Restoring the caret after a redraw must skip inputs without one: `setSelectionRange` throws on a checkbox, and the throw stopped the task list from ever sending the move. Only the real app showed it; the unit test now focuses the checkbox first. (PR for #322, app run)
+- A chip that shows data loaded separately (tasks in a page) must tell "not loaded yet" from "deleted", or every launch shows its chips as deleted for a moment. Load that data alongside the page, not after it. (PR #364 review)
+- When two sources update the same cached list (a fetch and a view's own changes), every write must bump the fetch's sequence number, or an older fetch lands last. (PR #364 review)
+- Turning selected text into something must keep whatever else is inside the selection (chips, links) and the spaces around it, and follow the range through edits made while waiting for the host. (PR #364 review)
 
 ## Factory process
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { YjsState, YjsUpdate } from './pages.ts';
+import { PageRef, YjsState, YjsUpdate } from './pages.ts';
 
 export const TaskId = z.uuid();
 export type TaskId = z.infer<typeof TaskId>;
@@ -11,11 +11,20 @@ export type TaskStatus = z.infer<typeof TaskStatus>;
 
 export const TaskTitle = z.string().max(500);
 
+/** A task's short handle, such as `T-12`. */
+export const TaskKey = z.string().regex(/^T-\d+$/);
+
+/**
+ * Where a task chip points, in Markdown for agents:
+ * `[T-12 Title](ariadne:task/<id>)`.
+ */
+export const TASK_LINK_PREFIX = 'ariadne:task/';
+
 /** One task. Its description lives in a separate Yjs document, like a page's content. */
 export const Task = z.object({
   id: TaskId,
   /** Short handle people and agents type, such as `T-12`. Never reused. */
-  key: z.string().regex(/^T-\d+$/),
+  key: TaskKey,
   title: TaskTitle,
   status: TaskStatus,
   /** Position within its status, from 0. */
@@ -71,6 +80,11 @@ export const TaskMethods = {
     params: z.object({ id: TaskId, update: YjsUpdate }),
     result: z.object({ updatedAt: z.iso.datetime() }),
   },
+  /** The pages that mention the task with a chip, by title. */
+  'tasks.mentions': {
+    params: z.object({ id: TaskId }),
+    result: z.array(PageRef),
+  },
 } as const;
 
 /** Events the host pushes about tasks. */
@@ -90,5 +104,14 @@ export const TaskEvents = [
       update: z.string(),
       by: z.literal('ai').optional(),
     }),
+  }),
+  /**
+   * Pages started or stopped mentioning these tasks. Sent to every client,
+   * including the one that made the change.
+   */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('taskMentions.changed'),
+    data: z.object({ ids: z.array(TaskId) }),
   }),
 ] as const;
