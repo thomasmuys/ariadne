@@ -3839,3 +3839,93 @@ button.new-run-start {
   border-color: var(--accent);
   color: var(--on-accent);
 }
+
+/* Runs linked to a task or a project: in the task detail and on the home. */
+.run-links {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+button.run-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 4px 8px;
+  text-align: left;
+  background: none;
+  border-color: transparent;
+}
+
+button.run-link:hover {
+  background: var(--selected);
+}
+
+.run-link-title {
+  flex: 1 1 24ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.run-link-time {
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.run-links-empty {
+  padding: 4px 8px;
+}
+
+.task-runs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 24px;
+}
+
+.task-detail .task-runs-head h2 {
+  margin: 0;
+}
+
+.task-runs[hidden],
+.task-runs-hint[hidden],
+.new-run-task[hidden],
+.run-task[hidden] {
+  display: none;
+}
+
+.task-runs-hint {
+  margin: 8px 0 0;
+}
+
+.home-runs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.new-run-task {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+button.new-run-task-remove,
+button.run-task {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+button.run-task {
+  margin-top: 2px;
+}

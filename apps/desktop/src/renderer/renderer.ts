@@ -6,6 +6,7 @@ import {
   dismissTaskMenu,
   fromBase64,
 } from '@ariadne/editor';
+import type { Task } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
@@ -19,7 +20,8 @@ import { createHistoryView } from './history-view.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar, withLocalTitle } from './page-sidebar.ts';
-import { createRunsView } from './runs-view.ts';
+import { createRunsView, type RunsTarget } from './runs-view.ts';
+import { taskPrompt } from './runs.ts';
 import {
   createPalette,
   pageHit,
@@ -136,7 +138,12 @@ function showHostState(state: HostConnectionState): void {
     ])
       .then(() =>
         reconnected
-          ? Promise.all([catchUp(), tasksView.catchUp(), runsView.catchUp()])
+          ? Promise.all([
+              catchUp(),
+              tasksView.catchUp(),
+              runsView.catchUp(),
+              projects.catchUpHome(),
+            ])
           : undefined,
       )
       .then(() => (tasksView.visible ? tasksView.refresh() : undefined))
@@ -514,6 +521,8 @@ const tasksView = createTasksView({
     if (id) shortcuts.opened({ kind: 'task', id });
   },
   projects: () => shell.projects,
+  startRun: (task) => startRunFor(task),
+  openRun: (id) => showRuns({ run: id }),
 });
 tasksView.setProject(shell.selectedProject);
 
@@ -632,6 +641,11 @@ const projects = createSidebarProjects(shell, {
   tasksView,
   movePage: (id, target) => sidebar.movePage(id, target),
   hideComments: () => commentsPanel.hide(),
+  runs: {
+    start: (projectId) => showRuns({ start: { projectId, prompt: '' } }),
+    open: (id) => showRuns({ run: id }),
+    showAll: () => showRuns(),
+  },
 });
 
 // ── Claude Code runs ───────────────────────────────────────────────────────
@@ -642,6 +656,8 @@ const runsView = createRunsView({
   projects: () => shell.projects,
   selectedProject: () => shell.selectedProject,
   editProjects: () => projects.showProjects(),
+  openTask: (id) => showTasks(id),
+  taskOf: (id) => shell.taskList.find((task) => task.id === id),
   onNotice: showNotice,
   onError: showError,
 });
@@ -649,14 +665,39 @@ runsView.setConnected(shell.connected);
 // After the sidebar's own listener has switched the project.
 $('#project-switch').addEventListener('change', () => runsView.setProject());
 
-/** Shows Claude Code runs in place of the page; the page stays open behind. */
-function showRuns(): void {
+/**
+ * Shows Claude Code runs in place of the page, on `target` when given; the
+ * page stays open behind.
+ */
+function showRuns(target?: RunsTarget): void {
   if (!shell.connected) return;
   showPages();
   commentsPanel.hide();
   mainArea.dataset.view = 'runs';
   runsButton.setAttribute('aria-pressed', 'true');
-  run(runsView.show());
+  run(runsView.show(target));
+}
+
+/**
+ * Opens the new run form for a task, its prompt the task's title at once
+ * and its description once the host has it.
+ */
+function startRunFor(task: Task): void {
+  if (!task.projectId) return;
+  const fullPrompt = tasksView
+    .saveNow()
+    .then(() => api.call('tasks.markdown', { id: task.id }))
+    .then(({ markdown }) => taskPrompt(task, markdown))
+    // The short prompt stays; the user can add to it.
+    .catch(() => undefined);
+  showRuns({
+    start: {
+      projectId: task.projectId,
+      task: { id: task.id, key: task.key, title: task.title },
+      prompt: taskPrompt(task),
+      fullPrompt,
+    },
+  });
 }
 
 function hideRuns(): void {

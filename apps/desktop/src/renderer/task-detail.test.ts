@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { TaskStatus } from '@ariadne/contracts';
+import type { AgentRun, Project, TaskStatus } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LAYOUT_KEY } from './tasks-context.ts';
 import { drag, setup, task } from './tasks-test-setup.ts';
@@ -345,5 +345,105 @@ describe('epics and subtasks', () => {
     expect(dialog.hidden).toBe(true);
     expect(t.root.querySelector<HTMLElement>('.task-list')!.inert).toBe(false);
     expect(t.calls.some((c) => c.method === 'tasks.move')).toBe(false);
+  });
+});
+
+describe('Claude Code runs of a task', () => {
+  const PROJECT = '00000000-0000-4000-8000-0000000000f1';
+  const project = (folders: string[]) =>
+    ({
+      id: PROJECT,
+      name: 'Game',
+      icon: '',
+      position: 0,
+      folders: folders.map((path) => ({ path, missing: false })),
+      createdAt: '2026-12-09T00:00:00.000Z',
+      updatedAt: '2026-12-09T00:00:00.000Z',
+    }) as Project;
+  const run = (taskId: string, fields: Partial<AgentRun> = {}): AgentRun => ({
+    id: '00000000-0000-4000-8000-0000000000e1',
+    projectId: PROJECT,
+    taskId,
+    folder: '/work/game',
+    title: 'Work on the jump',
+    model: null,
+    permissionMode: 'acceptEdits',
+    status: 'running',
+    sessionId: null,
+    error: null,
+    costUsd: null,
+    pending: [],
+    createdAt: '2026-12-09T10:00:00.000Z',
+    updatedAt: '2026-12-09T10:00:00.000Z',
+    endedAt: null,
+    ...fields,
+  });
+
+  it('lists the open task’s runs, starts one and opens one', async () => {
+    const jump = { ...task('Jump', 'todo', 0), projectId: PROJECT };
+    const startRun = vi.fn();
+    const openRun = vi.fn();
+    const t = setup([jump], undefined, {
+      projects: () => [project(['/work/game'])],
+      startRun,
+      openRun,
+    });
+    t.runs.set(jump.id, [run(jump.id)]);
+    await t.view.show(jump.id);
+    await t.settle();
+    const section = t.root.querySelector<HTMLElement>('.task-runs')!;
+    expect(section.hidden).toBe(false);
+    const titles = () =>
+      [...section.querySelectorAll('.run-link-title')].map(
+        (e) => e.textContent,
+      );
+    expect(titles()).toEqual(['Work on the jump']);
+    const start = section.querySelector<HTMLButtonElement>('.task-run-start')!;
+    expect(start.disabled).toBe(false);
+    start.click();
+    expect(startRun).toHaveBeenCalledWith(
+      expect.objectContaining({ id: jump.id }),
+    );
+    section.querySelector<HTMLElement>('.run-link')!.click();
+    expect(openRun).toHaveBeenCalledWith(run(jump.id).id);
+
+    // A run the host reports finishing updates the list.
+    t.emit({
+      type: 'event',
+      event: 'runs.changed',
+      data: {
+        run: run(jump.id, {
+          status: 'done',
+          updatedAt: '2026-12-09T11:00:00.000Z',
+        }),
+      },
+    });
+    expect(section.querySelector('.run-badge')!.textContent).toBe('Done');
+  });
+
+  it('says why a run cannot start from a task outside a project', async () => {
+    const loose = task('Loose', 'todo', 0);
+    const t = setup([loose], undefined, {
+      projects: () => [project([])],
+      startRun: vi.fn(),
+    });
+    await t.view.show(loose.id);
+    await t.settle();
+    const section = t.root.querySelector<HTMLElement>('.task-runs')!;
+    expect(
+      section.querySelector<HTMLButtonElement>('.task-run-start')!.disabled,
+    ).toBe(true);
+    expect(section.querySelector('.task-runs-hint')!.textContent).toMatch(
+      /project with a linked folder/,
+    );
+  });
+
+  it('has no runs section without a way to start one', async () => {
+    const jump = task('Jump', 'todo', 0);
+    const t = setup([jump]);
+    await t.view.show(jump.id);
+    await t.settle();
+    expect(t.root.querySelector<HTMLElement>('.task-runs')!.hidden).toBe(true);
+    expect(t.calls.some((c) => c.method === 'runs.list')).toBe(false);
   });
 });

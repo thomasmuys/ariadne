@@ -27,12 +27,33 @@ export interface RunsViewOptions {
   selectedProject: () => string | undefined;
   /** Opens the projects list, to link a folder. */
   editProjects: () => void;
+  /** Opens a run's task in the task view. */
+  openTask?: (id: string) => void;
+  /** A task's key and title, if the window knows the task. */
+  taskOf?: (id: string) => { key: string; title: string } | undefined;
   onNotice: (text: string) => void;
   onError: (error: unknown) => void;
 }
 
+/** A new run to fill in, such as one for a task. */
+export interface NewRunDraft {
+  projectId: string;
+  /** The task the run is for; the run links to it. */
+  task?: { id: string; key: string; title: string };
+  prompt: string;
+  /**
+   * A longer prompt that arrives later, such as one with the task's
+   * description. It replaces `prompt` unless the user has changed it.
+   */
+  fullPrompt?: Promise<string | undefined>;
+}
+
+/** What the view opens on: a run, or the new run form filled in. */
+export type RunsTarget = { run: string } | { start: NewRunDraft };
+
 export interface RunsView {
-  show(): Promise<void>;
+  /** Shows the view: on `target` when given, else where the user left it. */
+  show(target?: RunsTarget): Promise<void>;
   hide(): void;
   readonly visible: boolean;
   /** Shows the runs of another project, or of all. */
@@ -73,6 +94,8 @@ export function createRunsView({
   projects,
   selectedProject,
   editProjects,
+  openTask,
+  taskOf,
   onNotice,
   onError,
 }: RunsViewOptions): RunsView {
@@ -136,6 +159,13 @@ export function createRunsView({
   const runStatus = el('span', { className: 'run-status' });
   runStatus.setAttribute('role', 'status');
   const runFolder = el('p', { className: 'run-folder' });
+  // The task the run is for, opening it in the task view.
+  const runTask = el('button', { type: 'button', className: 'run-task' });
+  runTask.hidden = true;
+  runTask.addEventListener('click', () => {
+    const id = runTask.dataset['taskId'];
+    if (id) openTask?.(id);
+  });
   const stopButton = el('button', {
     type: 'button',
     className: 'run-stop',
@@ -180,7 +210,7 @@ export function createRunsView({
     el(
       'header',
       { className: 'run-head' },
-      el('div', { className: 'run-head-text' }, runTitle, runFolder),
+      el('div', { className: 'run-head-text' }, runTitle, runFolder, runTask),
       runStatus,
       stopButton,
     ),
@@ -219,6 +249,39 @@ export function createRunsView({
   const label = (text: string, control: HTMLElement) =>
     el('label', { className: 'new-run-field' }, el('span', {}, text), control);
   const folderField = label('Folder', folderSelect);
+  /** The task a run started from the form will link to. */
+  let formTask: NewRunDraft['task'];
+  /** Bumped whenever the form is filled in or cleared. */
+  let formSequence = 0;
+  const formTaskText = el('span');
+  const formTaskRemove = el('button', {
+    type: 'button',
+    className: 'new-run-task-remove',
+    textContent: 'Don’t link',
+  });
+  const formTaskLine = el(
+    'p',
+    { className: 'new-run-task' },
+    formTaskText,
+    ' ',
+    formTaskRemove,
+  );
+  formTaskLine.hidden = true;
+  function setFormTask(task: NewRunDraft['task']): void {
+    formTask = task;
+    formTaskLine.hidden = !task;
+    formTaskText.textContent = task
+      ? `For task ${task.key}: ${task.title || 'Untitled'}`
+      : '';
+    formTaskRemove.setAttribute(
+      'aria-label',
+      task ? `Don’t link this run to ${task.key}` : 'Don’t link to a task',
+    );
+  }
+  formTaskRemove.addEventListener('click', () => {
+    setFormTask(undefined);
+    promptInput.focus();
+  });
   const newForm = el(
     'form',
     { className: 'new-run' },
@@ -231,6 +294,7 @@ export function createRunsView({
       ' in a terminal.',
     ),
     noFolders,
+    formTaskLine,
     label('Project', projectSelect),
     folderField,
     label('Permissions', modeSelect),
@@ -393,6 +457,14 @@ export function createRunsView({
   function renderRun(run: AgentRun): void {
     runTitle.textContent = run.title;
     runFolder.textContent = run.folder;
+    runTask.hidden = !run.taskId || !openTask;
+    if (run.taskId) {
+      const task = taskOf?.(run.taskId);
+      runTask.dataset['taskId'] = run.taskId;
+      runTask.textContent = task
+        ? `For task ${task.key}: ${task.title || 'Untitled'}`
+        : 'Open its task';
+    }
     runStatus.textContent = RUN_STATUS_LABEL[run.status];
     runStatus.className = `run-status run-badge status-${run.status}`;
     stopButton.hidden = !isRunLive(run.status);
@@ -674,9 +746,41 @@ export function createRunsView({
   });
 
   newButton.addEventListener('click', () => {
+    if (selected === undefined && formTask) {
+      // Already in the form: start over without the task.
+      formSequence += 1;
+      setFormTask(undefined);
+      promptInput.value = '';
+    }
     select(undefined);
     promptInput.focus();
   });
+
+  /** Fills in the new run form; the view is visible or about to be. */
+  function fillForm(draft: NewRunDraft): void {
+    const sequence = ++formSequence;
+    setFormTask(draft.task);
+    promptInput.value = draft.prompt;
+    // Start from the draft's project, whatever was picked before.
+    projectSelect.value = '';
+    renderForm();
+    if (runnable().some((p) => p.id === draft.projectId)) {
+      projectSelect.value = draft.projectId;
+      renderFolders();
+    }
+    void draft.fullPrompt?.then(
+      (full) => {
+        // Only over what the view put there: never over the user's typing.
+        if (
+          full !== undefined &&
+          sequence === formSequence &&
+          promptInput.value === draft.prompt
+        )
+          promptInput.value = full;
+      },
+      () => {},
+    );
+  }
 
   /** Projects that link a folder: only those can run Claude Code. */
   const runnable = () => projects().filter((p) => p.folders.length > 0);
@@ -725,6 +829,7 @@ export function createRunsView({
   async function startRun(): Promise<void> {
     const prompt = promptInput.value.trim();
     const projectId = projectSelect.value;
+    const task = formTask;
     if (!prompt || !projectId || starting || !connected) return;
     starting = true;
     startButton.disabled = true;
@@ -734,8 +839,14 @@ export function createRunsView({
         prompt,
         permissionMode: RunPermissionMode.parse(modeSelect.value),
         ...(folderField.hidden ? {} : { folder: folderSelect.value }),
+        ...(task ? { taskId: task.id } : {}),
       });
-      promptInput.value = '';
+      // Clear only what was sent; the user may have changed it meanwhile.
+      if (promptInput.value.trim() === prompt) {
+        formSequence += 1;
+        promptInput.value = '';
+        if (formTask === task) setFormTask(undefined);
+      }
       list.put(run);
       if (visible && selected === undefined) {
         select(run.id);
@@ -782,13 +893,29 @@ export function createRunsView({
   });
 
   return {
-    async show() {
-      if (visible) return;
-      visible = true;
-      root.hidden = false;
-      stick = true;
-      openSelected();
-      heading.focus();
+    async show(target) {
+      if (visible && !target) return;
+      if (target && 'start' in target) {
+        if (selected !== undefined) drafts.set(selected, replyInput.value);
+        selected = undefined;
+        localStorage.removeItem(RUN_KEY);
+        fillForm(target.start);
+      } else if (target && RunId.safeParse(target.run).success) {
+        if (selected !== undefined) drafts.set(selected, replyInput.value);
+        selected = target.run;
+        localStorage.setItem(RUN_KEY, target.run);
+      }
+      if (visible) {
+        renderList();
+        openSelected();
+      } else {
+        visible = true;
+        root.hidden = false;
+        stick = true;
+        openSelected();
+      }
+      if (target && 'start' in target) promptInput.focus();
+      else heading.focus();
       await loadList();
     },
     hide() {

@@ -1,7 +1,7 @@
 import type { Project } from '@ariadne/contracts';
 import { withLocalTitle } from './page-sidebar.ts';
 import type { MoveTarget } from './page-tree.ts';
-import { createProjectHome } from './project-home.ts';
+import { createProjectHome, type ProjectHomeRuns } from './project-home.ts';
 import { createProjectsView } from './projects-view.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
@@ -11,6 +11,8 @@ export interface SidebarProjectsOptions {
   movePage(id: string, target: MoveTarget): Promise<void>;
   /** Hides the comments panel when another view takes the page's place. */
   hideComments(): void;
+  /** Claude Code runs on the project home. */
+  runs: Omit<ProjectHomeRuns, 'api'>;
 }
 
 export interface SidebarProjects {
@@ -18,6 +20,8 @@ export interface SidebarProjects {
   /** The open page's project, in the menu beside its title. */
   renderPageProject(): void;
   renderHome(): void;
+  /** After a reconnect: loads what the home shows from the host again. */
+  catchUpHome(): Promise<void>;
   showProjects(): void;
   hideProjects(): void;
   hideHome(): void;
@@ -36,7 +40,7 @@ function projectLabel(project: Project): string {
  */
 export function createSidebarProjects(
   shell: Shell,
-  { tasksView, movePage, hideComments }: SidebarProjectsOptions,
+  { tasksView, movePage, hideComments, runs }: SidebarProjectsOptions,
 ): SidebarProjects {
   const { api, run } = shell;
   const mainArea = $('main');
@@ -256,6 +260,7 @@ export function createSidebarProjects(
         );
       }),
     editProjects: () => showProjects(),
+    runs: { api, ...runs },
     onError: shell.showError,
   });
 
@@ -296,6 +301,7 @@ export function createSidebarProjects(
     loadProjects,
     renderPageProject,
     renderHome: () => projectHome.render(),
+    catchUpHome: () => projectHome.catchUp(),
     showProjects,
     hideProjects,
     hideHome,

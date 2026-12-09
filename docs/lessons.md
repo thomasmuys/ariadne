@@ -113,6 +113,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - The Claude Agent SDK's `env` option replaces Claude Code's whole environment instead of adding to it: build it from `process.env` without the API keys, or a stray `ANTHROPIC_API_KEY` bills an API account instead of the subscription. `canUseTool` and replies need the prompt as an async iterable, and Claude Code waits for more input until that iterable ends: end it once every message sent has a result. (PR for #403 build)
 - Agent run event ids come from one table, so they increase within a run but skip numbers. A view cannot spot a missed event by a gap in ids: ask the host to watch first, then load, and while a load is on its way let pushed events trigger one more load instead of taking them, or the events between are skipped for good. (PR for #404, app run)
 - An end-to-end run of agent runs needs no Claude account: a small script that speaks the Agent SDK's stream-json protocol (answer `initialize`, send `system/init`, `assistant`, a `can_use_tool` control request and `result`) stands in for `claude`, through `ARIADNE_CLAUDE_PATH` or first on `PATH`. (PR for #404, app run)
+- The stand-in for `claude` must be a file without a `.js` extension (a `#!/usr/bin/env node` script named `claude` works): the host refuses programs whose real path ends in `.js`, since an app's short PATH may lack `node`. (PR for #405, app run)
 
 ## Build, CI and end-to-end runs
 

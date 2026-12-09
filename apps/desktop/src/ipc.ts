@@ -95,6 +95,7 @@ export const RENDERER_METHODS = [
   'shortcuts.star',
   'shortcuts.opened',
   'tasks.mentions',
+  'tasks.markdown',
   'files.upload',
   'links.preview',
   'ai.providers',
