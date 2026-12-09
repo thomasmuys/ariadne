@@ -1,4 +1,4 @@
-import type { RpcInput, RpcResult } from '@ariadne/contracts';
+import type { HostEvent, RpcInput, RpcResult } from '@ariadne/contracts';
 import type { HostConnectionState } from './host-client.ts';
 
 /** Channel on which the main process sends `HostConnectionState` to windows. */
@@ -12,6 +12,10 @@ export const FLUSH_CHANNEL = 'ariadne:flush';
 export const FLUSHED_CHANNEL = 'ariadne:flushed';
 /** Opens a web link in the default browser. */
 export const OPEN_EXTERNAL_CHANNEL = 'ariadne:open-external';
+/** A window tells main which pages it has open. */
+export const WATCH_PAGES_CHANNEL = 'ariadne:watch-pages';
+/** Main passes on changes made elsewhere (`HostEvent`). */
+export const HOST_EVENT_CHANNEL = 'ariadne:host-event';
 
 /** Host methods a window may call. Everything else stays in the main process. */
 export const RENDERER_METHODS = [
@@ -47,4 +51,8 @@ export interface AriadneBridge {
   onFlushRequest(flush: () => Promise<boolean>): void;
   /** Opens an http(s) link in the default browser. */
   openExternal(url: string): Promise<void>;
+  /** Asks to hear about changes to these pages made by other clients. */
+  watchPages(ids: readonly string[]): void;
+  /** Calls `listener` for changes made elsewhere. Returns an unsubscribe function. */
+  onHostEvent(listener: (event: HostEvent) => void): () => void;
 }

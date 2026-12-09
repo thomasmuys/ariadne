@@ -16,6 +16,14 @@ export class PageError extends RpcError {
 
 type PageRow = typeof pages.$inferSelect;
 
+/**
+ * A change to pages, for telling clients. `origin` is whoever made it (a
+ * connection, the AI, an agent), so it is not echoed back to them.
+ */
+export type PageChange =
+  | { kind: 'update'; id: string; update: Uint8Array; origin: unknown }
+  | { kind: 'tree'; origin: unknown };
+
 function toPage(row: PageRow): Page {
   return {
     id: row.id,
@@ -34,6 +42,23 @@ const parentIs = (parentId: string | null) =>
 export class PageStore {
   #db: WorkspaceDb;
   #search: PageSearch;
+  #listeners = new Set<(change: PageChange) => void>();
+
+  /** Calls `listener` after every committed change. Returns an unsubscribe. */
+  onChange(listener: (change: PageChange) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #emit(change: PageChange): void {
+    for (const listener of this.#listeners) {
+      try {
+        listener(change);
+      } catch (error) {
+        console.error('[host] page change listener failed', error);
+      }
+    }
+  }
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
@@ -54,8 +79,8 @@ export class PageStore {
       .map(toPage);
   }
 
-  create(parentId: string | null, title: string): Page {
-    return this.#db.transaction((tx) => {
+  create(parentId: string | null, title: string, origin?: unknown): Page {
+    const page = this.#db.transaction((tx) => {
       if (parentId !== null) this.#require(parentId, tx);
       const last = tx
         .select({ value: max(pages.position) })
@@ -79,9 +104,11 @@ export class PageStore {
         .run();
       return toPage(row);
     });
+    this.#emit({ kind: 'tree', origin });
+    return page;
   }
 
-  rename(id: string, title: string): Page {
+  rename(id: string, title: string, origin?: unknown): Page {
     const row = this.#db
       .update(pages)
       .set({ title, updatedAt: now() })
@@ -89,6 +116,7 @@ export class PageStore {
       .returning()
       .get();
     if (!row) throw new PageError('Page not found');
+    this.#emit({ kind: 'tree', origin });
     return toPage(row);
   }
 
@@ -97,8 +125,13 @@ export class PageStore {
    * both the old and the new siblings. Returns every page whose position or
    * parent changed.
    */
-  move(id: string, parentId: string | null, index: number): Page[] {
-    return this.#db.transaction((tx) => {
+  move(
+    id: string,
+    parentId: string | null,
+    index: number,
+    origin?: unknown,
+  ): Page[] {
+    const moved = this.#db.transaction((tx) => {
       const page = this.#require(id, tx);
       if (parentId !== null) {
         this.#require(parentId, tx);
@@ -153,11 +186,13 @@ export class PageStore {
       renumber(target, parentId);
       return [...changed.values()].map(toPage);
     });
+    this.#emit({ kind: 'tree', origin });
+    return moved;
   }
 
   /** Deletes a page and its descendants. Returns the ids removed. */
-  delete(id: string): string[] {
-    return this.#db.transaction((tx) => {
+  delete(id: string, origin?: unknown): string[] {
+    const deleted = this.#db.transaction((tx) => {
       const page = this.#require(id, tx);
       const all = tx
         .select({ id: pages.id, parentId: pages.parentId })
@@ -187,6 +222,8 @@ export class PageStore {
         });
       return deleted;
     });
+    this.#emit({ kind: 'tree', origin });
+    return deleted;
   }
 
   /** The page's merged Yjs state. */
@@ -201,8 +238,8 @@ export class PageStore {
   }
 
   /** Merges an update from an editor into the stored state. */
-  applyUpdate(id: string, update: Uint8Array): string {
-    return this.#db.transaction((tx) => {
+  applyUpdate(id: string, update: Uint8Array, origin?: unknown): string {
+    const updatedAt = this.#db.transaction((tx) => {
       const stored = tx
         .select({ state: pageDocs.state })
         .from(pageDocs)
@@ -226,6 +263,8 @@ export class PageStore {
       doc.destroy();
       return updatedAt;
     });
+    this.#emit({ kind: 'update', id, update, origin });
+    return updatedAt;
   }
 
   #require(id: string, tx: Pick<WorkspaceDb, 'select'> = this.#db): PageRow {

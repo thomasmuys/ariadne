@@ -7,9 +7,15 @@ import {
   session,
   shell,
   type IpcMainEvent,
+  type WebContents,
   type WebFrameMain,
 } from 'electron';
-import { FILE_URL_SCHEME, fileIdFromUrl } from '@ariadne/contracts';
+import {
+  FILE_URL_SCHEME,
+  fileIdFromUrl,
+  PageId,
+  type HostEvent,
+} from '@ariadne/contracts';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { HostClient } from './host-client.ts';
@@ -18,11 +24,14 @@ import {
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
   GET_HOST_STATE_CHANNEL,
+  HOST_EVENT_CHANNEL,
   HOST_STATE_CHANNEL,
   isRendererMethod,
   OPEN_EXTERNAL_CHANNEL,
   RPC_CHANNEL,
+  WATCH_PAGES_CHANNEL,
 } from './ipc.ts';
+import { PageWatch } from './page-watch.ts';
 
 /**
  * Electron main process. Finds or starts the host, keeps one connection to it,
@@ -86,6 +95,8 @@ function isPlayerUrl(url: string): boolean {
 
 /** Windows this process created; only their main frames may use IPC. */
 const ownWindows = new Set<BrowserWindow>();
+const watchedContents = new WeakSet<WebContents>();
+const WatchedIds = PageId.array().max(1000);
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -224,13 +235,59 @@ function run(): void {
     }
     await shell.openExternal(url);
   });
-  ipcMain.handle(RPC_CHANNEL, (event, method: unknown, params: unknown) => {
-    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
-    if (!isRendererMethod(method)) throw new Error('Unknown method');
-    // The host validates params against the contracts.
-    return client.call(method, params as never);
+  // Pages each window has open, so changes reach the windows showing them.
+  const watch = new PageWatch<WebContents>();
+  const sendWatch = () => {
+    if (client.state.status !== 'connected') return;
+    client
+      .call('pages.watch', { ids: watch.ids() })
+      .catch((error: unknown) =>
+        console.warn('[main] pages.watch failed', error),
+      );
+  };
+  const notify = (event: HostEvent, except?: WebContents) => {
+    // Every window shows the tree; page content goes only to its watchers.
+    const targets =
+      event.event === 'pages.changed'
+        ? [...ownWindows]
+            .filter((window) => !window.isDestroyed())
+            .map((window) => window.webContents)
+            .filter((contents) => contents !== except)
+        : watch.targets(event, except);
+    for (const contents of targets) {
+      if (!contents.isDestroyed()) contents.send(HOST_EVENT_CHANNEL, event);
+    }
+  };
+  ipcMain.on(WATCH_PAGES_CHANNEL, (event, ids: unknown) => {
+    if (!isOwnFrame(event.senderFrame)) return;
+    const parsed = WatchedIds.safeParse(ids);
+    if (!parsed.success) return;
+    const contents = event.sender;
+    if (!watchedContents.has(contents)) {
+      watchedContents.add(contents);
+      contents.once('destroyed', () => {
+        if (watch.remove(contents)) sendWatch();
+      });
+    }
+    if (watch.set(contents, parsed.data)) sendWatch();
   });
+  client.onEvent((event) => notify(event));
+  ipcMain.handle(
+    RPC_CHANNEL,
+    async (event, method: unknown, params: unknown) => {
+      if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+      if (!isRendererMethod(method)) throw new Error('Unknown method');
+      // The host validates params against the contracts.
+      const result = await client.call(method, params as never);
+      // Windows share one connection, so the host does not tell the others.
+      const change = PageWatch.fromWindow(method, params);
+      if (change) notify(change, event.sender);
+      return result;
+    },
+  );
   client.onState((state) => {
+    // A new connection starts watching nothing.
+    if (state.status === 'connected') sendWatch();
     for (const window of ownWindows) {
       if (!window.isDestroyed()) {
         window.webContents.send(HOST_STATE_CHANNEL, state);

@@ -63,6 +63,11 @@ let renameTimer: ReturnType<typeof setTimeout> | undefined;
 /** Increases with every open, so a slower earlier open gives way. */
 let openSequence = 0;
 let focusedId: string | undefined;
+/** The page being loaded, and changes to it from elsewhere that arrived meanwhile. */
+let loading: { id: string; updates: Uint8Array[] } | undefined;
+let everConnected = false;
+/** Opens in progress; while one runs, a refresh must not pick a page itself. */
+let opening = 0;
 
 // ── Host connection ────────────────────────────────────────────────────────
 
@@ -77,7 +82,56 @@ function showHostState(state: HostConnectionState): void {
   if (!connected) palette.hide();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
-    void saveNow().then(refresh).catch(showError);
+    const reconnected = everConnected;
+    everConnected = true;
+    void saveNow()
+      .then(refresh)
+      .then(() => (reconnected ? catchUp() : undefined))
+      .catch(showError);
+  }
+}
+
+// ── Changes made elsewhere ─────────────────────────────────────────────────
+
+/** Tells the host which pages this window holds, so it sends their changes. */
+function updateWatch(): void {
+  const ids = new Set<string>();
+  if (loading) ids.add(loading.id);
+  if (current) ids.add(current.id);
+  for (const session of unsaved) ids.add(session.id);
+  api.watchPages([...ids]);
+}
+
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+api.onHostEvent((event) => {
+  if (event.event === 'pages.changed') {
+    // A burst of moves or renames needs only one list.
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      if (connected) run(refresh());
+    }, 100);
+    return;
+  }
+  const { id, update } = event.data;
+  const bytes = fromBase64(update);
+  const session =
+    current?.id === id ? current : [...unsaved].find((s) => s.id === id);
+  if (session) {
+    Y.applyUpdate(session.doc, bytes, FROM_HOST);
+  } else if (loading?.id === id) {
+    loading.updates.push(bytes);
+  }
+});
+
+/** After a reconnect, merges in what changed on the host while away. */
+async function catchUp(): Promise<void> {
+  const session = current;
+  if (!session) return;
+  const { state } = await api.call('pages.load', { id: session.id });
+  // Yjs merges: anything already here is skipped.
+  if (!session.doc.isDestroyed) {
+    Y.applyUpdate(session.doc, fromBase64(state), FROM_HOST);
   }
 }
 
@@ -112,7 +166,12 @@ async function refresh(): Promise<void> {
   } while (before !== renameCount);
   pages = listed.map(withLocalTitle);
   renderTree();
-  if (!current) {
+  // Renamed elsewhere: show the new title unless one is being typed here.
+  const shown = pages.find((p) => p.id === current?.id);
+  if (shown && titleInput.value !== shown.title) {
+    titleInput.value = shown.title;
+  }
+  if (!current && opening === 0) {
     const last = localStorage.getItem(LAST_PAGE_KEY);
     const first = buildTree(pages)[0]?.page.id;
     const id = pages.some((p) => p.id === last) ? last : first;
@@ -358,6 +417,15 @@ async function deletePage(button: HTMLButtonElement, id: string) {
 
 async function openPage(id: string): Promise<void> {
   if (current?.id === id) return;
+  opening += 1;
+  try {
+    await openPageNow(id);
+  } finally {
+    opening -= 1;
+  }
+}
+
+async function openPageNow(id: string): Promise<void> {
   const sequence = ++openSequence;
   await closePage();
   // Edits the host hasn't taken yet stay in memory: reopen that copy.
@@ -369,10 +437,23 @@ async function openPage(id: string): Promise<void> {
     unsaved.delete(kept);
     ({ doc, batcher } = kept);
   } else {
-    const { state } = await api.call('pages.load', { id });
+    const waiting = { id, updates: [] as Uint8Array[] };
+    loading = waiting;
+    // Watch before loading, so no change falls between the two.
+    updateWatch();
+    let state: string;
+    try {
+      ({ state } = await api.call('pages.load', { id }));
+    } finally {
+      if (loading === waiting) loading = undefined;
+    }
     // Another open started while this one waited: let it win.
-    if (sequence !== openSequence || current) return;
+    if (sequence !== openSequence || current) {
+      updateWatch();
+      return;
+    }
     ({ doc, batcher } = createSession(id, state));
+    for (const update of waiting.updates) Y.applyUpdate(doc, update, FROM_HOST);
   }
   const editor = createPageEditor({
     element: editorElement,
@@ -389,6 +470,9 @@ async function openPage(id: string): Promise<void> {
   localStorage.setItem(LAST_PAGE_KEY, id);
   showSave(batcher.dirty ? 'pending' : 'saved');
   renderTree();
+  updateWatch();
+  // A kept copy may have missed changes made elsewhere while it was closed.
+  if (kept && connected) run(catchUp());
 }
 
 /** Builds a page's document from host state, with autosave wired up. */
@@ -455,6 +539,7 @@ async function closePage(keepEdits = true): Promise<void> {
     return;
   }
   unsaved.add(session);
+  updateWatch();
   await saveNow();
 }
 
@@ -462,6 +547,7 @@ function dropSession(session: Session): void {
   unsaved.delete(session);
   session.batcher.destroy();
   session.doc.destroy();
+  updateWatch();
 }
 
 /** Sends pending text edits and renames now. Resolves false if any failed. */

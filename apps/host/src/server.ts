@@ -1,5 +1,6 @@
 import {
   DEFAULT_HOST_PORT,
+  type HostEvent,
   HostToken,
   RPC_SUBPROTOCOL,
   tokenFromSubprotocols,
@@ -20,6 +21,12 @@ const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 
 /** How long shutdown waits for clients and in-flight calls before forcing. */
 const SHUTDOWN_GRACE_MS = 1000;
+
+/** One client connection and the pages it has open. */
+interface Connection {
+  socket: WebSocket;
+  watching: Set<string>;
+}
 
 export interface HostOptions {
   /** Path of the workspace SQLite file, or `:memory:`. */
@@ -81,20 +88,32 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     db: database.db,
     files: fileStore,
   });
-  const handlers: RpcHandlers = {
+  const handlers: RpcHandlers<Connection> = {
     health: () => health(startedAt),
     'pages.list': () => pageStore.list(),
-    'pages.create': ({ parentId, title }) => pageStore.create(parentId, title),
-    'pages.rename': ({ id, title }) => pageStore.rename(id, title),
-    'pages.move': ({ id, parentId, index }) =>
-      pageStore.move(id, parentId, index),
-    'pages.delete': ({ id }) => ({ deleted: pageStore.delete(id) }),
+    'pages.create': ({ parentId, title }, connection) =>
+      pageStore.create(parentId, title, connection),
+    'pages.rename': ({ id, title }, connection) =>
+      pageStore.rename(id, title, connection),
+    'pages.move': ({ id, parentId, index }, connection) =>
+      pageStore.move(id, parentId, index, connection),
+    'pages.delete': ({ id }, connection) => ({
+      deleted: pageStore.delete(id, connection),
+    }),
     'pages.load': ({ id }) => ({
       state: Buffer.from(pageStore.load(id)).toString('base64'),
     }),
-    'pages.update': ({ id, update }) => ({
-      updatedAt: pageStore.applyUpdate(id, Buffer.from(update, 'base64')),
+    'pages.update': ({ id, update }, connection) => ({
+      updatedAt: pageStore.applyUpdate(
+        id,
+        Buffer.from(update, 'base64'),
+        connection,
+      ),
     }),
+    'pages.watch': ({ ids }, connection) => {
+      connection.watching = new Set(ids);
+      return { watching: connection.watching.size };
+    },
     'pages.search': ({ query, limit }) => pageStore.search(query, limit),
     'files.upload': ({ type, data }) => ({
       id: fileStore.put(type, Buffer.from(data, 'base64')),
@@ -108,10 +127,36 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       };
     },
   };
+  const connections = new Set<Connection>();
+  // Tell every other client about a change, so open windows stay current.
+  pageStore.onChange((change) => {
+    const event: HostEvent =
+      change.kind === 'update'
+        ? {
+            type: 'event',
+            event: 'page.updated',
+            data: {
+              id: change.id,
+              update: Buffer.from(change.update).toString('base64'),
+            },
+          }
+        : { type: 'event', event: 'pages.changed', data: {} };
+    const message = JSON.stringify(event);
+    for (const connection of connections) {
+      if (connection === change.origin) continue;
+      if (change.kind === 'update' && !connection.watching.has(change.id))
+        continue;
+      if (connection.socket.readyState === connection.socket.OPEN)
+        connection.socket.send(message);
+    }
+  });
   const pending = new Set<Promise<void>>();
 
   wss.on('error', (error) => console.error('[host] server error', error));
   wss.on('connection', (socket: WebSocket) => {
+    const connection: Connection = { socket, watching: new Set() };
+    connections.add(connection);
+    socket.on('close', () => connections.delete(connection));
     socket.on('error', (error) =>
       console.warn('[host] connection error', error.message),
     );
@@ -120,7 +165,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         socket.close(1003, 'Binary messages are not supported');
         return;
       }
-      const call = handleRpcMessage(data.toString(), handlers).then(
+      const call = handleRpcMessage(data.toString(), handlers, connection).then(
         (response) => {
           if (socket.readyState === socket.OPEN) {
             socket.send(JSON.stringify(response));
