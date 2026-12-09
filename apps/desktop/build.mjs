@@ -40,6 +40,15 @@ const builds = [
       js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
     },
   }),
+  // Runs on its own from a copy of the app during an update (update-rollback.ts).
+  build({
+    entryPoints: ['src/rollback-watchdog.ts'],
+    outfile: `${out}/rollback-watchdog.mjs`,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
+  }),
   build({
     entryPoints: ['src/preload.ts'],
     outfile: `${out}/preload.cjs`,

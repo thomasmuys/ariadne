@@ -25,6 +25,7 @@ import {
   pruneHostRuntimes,
   stageHostRuntime,
   windowsRuntimeRoot,
+  type StagedRuntime,
 } from './host-runtime.ts';
 import { CAPTURE_SHORTCUT_LABEL, CaptureWindow } from './capture-window.ts';
 import {
@@ -47,7 +48,7 @@ import {
 import { ChatRoutes } from './chat-routes.ts';
 import { PageWatch } from './page-watch.ts';
 import { isGitHubToken } from './update-token.ts';
-import { startUpdates, type Updates } from './updates.ts';
+import { startUpdates, type Updates, type WatchdogRuntime } from './updates.ts';
 import { isOlderVersion } from './update-state.ts';
 
 /**
@@ -117,6 +118,34 @@ const watchedContents = new WeakSet<WebContents>();
 const capture = new CaptureWindow();
 const WatchedIds = PageId.array().max(1000);
 
+/** How the first window's start went; an update's trial waits on it. */
+const firstWindow = {
+  created: false,
+  loaded: false,
+  failed: undefined as string | undefined,
+  onChange: () => undefined as void,
+};
+
+function watchFirstWindow(contents: WebContents): void {
+  const changed = () => firstWindow.onChange();
+  contents.once('did-finish-load', () => {
+    firstWindow.loaded = true;
+    changed();
+  });
+  contents.on(
+    'did-fail-load',
+    (_event, _code, description, _url, mainFrame) => {
+      if (!mainFrame || firstWindow.loaded) return;
+      firstWindow.failed ??= `its window did not load (${description})`;
+      changed();
+    },
+  );
+  contents.on('render-process-gone', (_event, details) => {
+    firstWindow.failed ??= `its window stopped (${details.reason})`;
+    changed();
+  });
+}
+
 function createWindow(): void {
   const window = new BrowserWindow({
     width: 1100,
@@ -130,6 +159,10 @@ function createWindow(): void {
     },
   });
   ownWindows.add(window);
+  if (!firstWindow.created) {
+    firstWindow.created = true;
+    watchFirstWindow(window.webContents);
+  }
   window.on('closed', () => {
     ownWindows.delete(window);
     // The hidden capture window must not keep the app running on its own.
@@ -251,18 +284,11 @@ function hostRuntime(): {
 function stagedRuntime(): (() => Promise<HostRuntime>) | undefined {
   if (!app.isPackaged || process.platform !== 'win32') return undefined;
   if (process.env.ARIADNE_NODE) return undefined;
-  const root = windowsRuntimeRoot(process.env, app.getPath('home'), 'ariadne');
-  const version = app.getVersion();
+  const root = runtimeRoot();
   return async () => {
     const inPlace = hostRuntime();
     try {
-      const staged = await stageHostRuntime({
-        installDir: dirname(process.execPath),
-        exePath: process.execPath,
-        marker: inPlace.hostEntry,
-        root,
-        version,
-      });
+      const staged = await stageRuntime(inPlace.hostEntry);
       // We only start a host when none answers, so the others are unused;
       // one still in use is left whole.
       await pruneHostRuntimes(root, staged.name);
@@ -282,6 +308,33 @@ function stagedRuntime(): (() => Promise<HostRuntime>) | undefined {
       console.warn('[main] running the host from the install folder', error);
       return inPlace;
     }
+  };
+}
+
+function runtimeRoot(): string {
+  return windowsRuntimeRoot(process.env, app.getPath('home'), 'ariadne');
+}
+
+/** This build's copy outside the install folder (made at its first use). */
+function stageRuntime(hostEntry: string): Promise<StagedRuntime> {
+  return stageHostRuntime({
+    installDir: dirname(process.execPath),
+    exePath: process.execPath,
+    marker: hostEntry,
+    root: runtimeRoot(),
+    version: app.getVersion(),
+  });
+}
+
+/**
+ * The rollback watchdog runs from the same copy as the host: the installer
+ * neither stops it nor replaces its files.
+ */
+async function watchdogRuntime(): Promise<WatchdogRuntime | undefined> {
+  const staged = await stageRuntime(hostRuntime().hostEntry);
+  return {
+    nodePath: staged.nodePath,
+    script: staged.relocate(join(import.meta.dirname, 'rollback-watchdog.mjs')),
   };
 }
 
@@ -458,11 +511,40 @@ function run(): void {
   let updates: Updates | undefined;
   const updatesReady = app.whenReady().then(async () => {
     try {
-      updates = await startUpdates({ prepareInstall });
+      updates = await startUpdates({
+        prepareInstall,
+        watchdog: watchdogRuntime,
+        onBadStart,
+        hostProblem: () =>
+          client.state.status === 'reconnecting'
+            ? client.state.reason
+            : undefined,
+      });
     } catch (error) {
       console.warn('[main] updates are not available', error);
     }
     if (!updates) return;
+    const { trial } = updates;
+    if (trial) {
+      // This build was just installed by an update: it is good once its
+      // window loads and a host answers.
+      const apply = () => {
+        if (firstWindow.failed) trial.fail(firstWindow.failed);
+        else if (firstWindow.loaded) trial.windowReady();
+      };
+      firstWindow.onChange = apply;
+      apply();
+      // A host still on the build before is finishing agent work; the trial
+      // waits for this build's own host.
+      const host = (state: HostConnectionState) =>
+        state.status !== 'connected'
+          ? 'none'
+          : isOlderVersion(state.health.hostVersion, app.getVersion())
+            ? 'older'
+            : 'own';
+      trial.host(host(client.state));
+      client.onState((state) => trial.host(host(state)));
+    }
     finishingOn = hostBehind(client.state);
     updates.controller.onState(sendUpdateState);
     client.onState((state) => {
@@ -483,7 +565,22 @@ function run(): void {
     updates && {
       ...updates.controller.state,
       ...(finishingOn ? { finishingOn } : {}),
+      ...(updates.rolledBack ? { rolledBack: updates.rolledBack } : {}),
     };
+  /**
+   * This build failed to start after an update, and the watchdog is putting
+   * the last good one back. Stop our host, so the build that comes back
+   * starts its own, and quit before the installer has to stop us.
+   */
+  function onBadStart(reason: string): void {
+    console.error(`[main] this build failed to start: ${reason}`);
+    for (const window of ownWindows) closableWindows.add(window);
+    client.stop();
+    void launcher
+      .stop()
+      .catch(() => undefined)
+      .finally(() => app.exit(1));
+  }
   const sendUpdateState = () => {
     const state = updateState();
     if (!state) return;
@@ -618,6 +715,8 @@ function run(): void {
       })
       .then(async (quit) => {
         if (!quit) return;
+        // Quitting is not failing: an update's trial goes on at the next start.
+        updates?.trial?.pause();
         client.stop();
         await launcher.stop().catch(() => undefined);
         app.quit();
