@@ -53,6 +53,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A regex anchored only at the end, like `/ {2,}$/`, is quadratic on a long run of spaces: V8 retries from every position. Use `endsWith`. Limits on untrusted input must count every level (list items, quoted blocks), not only the top level. (PR #317 review)
 - Tiptap's `code` mark excludes every other mark, links included. Markdown like ``[`x`](url)`` must become plain code, and tests should load parser output through the editor schema with `node.check()`. (PR #317 review)
 - Agents should add Ariadne's MCP server with `claude mcp add --scope user`, or it only works in the folder where the command ran. (PR #317 review)
+- A hung Node process still accepts TCP connections (the kernel does that), so a WebSocket to it sits in "connecting" forever. Give the opening handshake its own timeout. Before killing a process that missed pings, check it once more with a fresh call: a laptop waking from sleep misses pings too. Kill a hung process with SIGKILL, since its SIGTERM handler never runs. (PR #318)
 
 ## Factory process
 

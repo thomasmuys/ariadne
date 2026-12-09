@@ -42,6 +42,12 @@ export interface HostClientOptions {
   callTimeoutMs?: number;
   /** How often to ping the host; a missed pong drops the connection. */
   heartbeatMs?: number;
+  /**
+   * Called when the host stops answering (a missed pong, a timed-out
+   * `health` call or opening handshake), so whoever started it can replace
+   * it. The client reconnects either way.
+   */
+  onUnresponsive?: (endpoint: HostEndpoint) => void;
 }
 
 interface PendingCall {
@@ -56,8 +62,8 @@ interface PendingCall {
  * against the contracts.
  */
 export class HostClient {
-  #options: Required<Omit<HostClientOptions, 'endpoint'>> &
-    Pick<HostClientOptions, 'endpoint'>;
+  #options: Required<Omit<HostClientOptions, 'endpoint' | 'onUnresponsive'>> &
+    Pick<HostClientOptions, 'endpoint' | 'onUnresponsive'>;
   #socket: WebSocket | undefined;
   #state: HostConnectionState = { status: 'connecting' };
   #listeners = new Set<(state: HostConnectionState) => void>();
@@ -124,7 +130,7 @@ export class HostClient {
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
-        reject(new Error(`${method} timed out`));
+        reject(new CallTimeoutError(`${method} timed out`));
       }, this.#options.callTimeoutMs);
       this.#pending.set(id, { resolve, reject, timer });
       socket.send(JSON.stringify({ id, method, params }));
@@ -154,6 +160,16 @@ export class HostClient {
     this.#socket = socket;
     let lastError: string | undefined;
     let alive = true;
+    let hung = false;
+    const stoppedAnswering = () => {
+      hung = true;
+      lastError = 'The host stopped answering';
+      socket.terminate();
+    };
+    // A hung host still accepts the connection but never upgrades it.
+    const handshake = setTimeout(() => {
+      if (socket.readyState === WebSocket.CONNECTING) stoppedAnswering();
+    }, this.#options.callTimeoutMs);
 
     socket.on('message', (data) => this.#onMessage(data.toString()));
     socket.on('pong', () => {
@@ -164,19 +180,26 @@ export class HostClient {
       lastError = error.message;
     });
     socket.on('close', () => {
+      clearTimeout(handshake);
       if (this.#socket !== socket) return;
       clearInterval(this.#heartbeat);
       this.#socket = undefined;
       this.#failPending(new Error('Connection to the host closed'));
+      if (hung && this.#options.onUnresponsive && !this.#stopped) {
+        // Before the retry, so the next endpoint() waits for the check.
+        this.#options.onUnresponsive(endpoint);
+        lastError = 'The host stopped answering; restarting it';
+      }
       this.#scheduleRetry(lastError);
     });
     socket.on('open', () => {
+      clearTimeout(handshake);
       clearInterval(this.#heartbeat);
       // A half-open socket (after sleep or a network change) never closes on
       // its own: drop it when a ping goes unanswered.
       this.#heartbeat = setInterval(() => {
         if (!alive) {
-          socket.terminate();
+          stoppedAnswering();
           return;
         }
         alive = false;
@@ -189,6 +212,7 @@ export class HostClient {
           this.#setState({ status: 'connected', health });
         },
         (error: unknown) => {
+          if (error instanceof CallTimeoutError) return stoppedAnswering();
           lastError = errorMessage(error);
           socket.terminate();
         },
@@ -259,6 +283,9 @@ export class HostClient {
     for (const listener of this.#listeners) listener(state);
   }
 }
+
+/** A call the host did not answer in time. */
+export class CallTimeoutError extends Error {}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

@@ -31,6 +31,9 @@ export interface HostLauncherOptions {
 const MAX_FAILED_STARTS = 3;
 const FAILED_START_COOLDOWN_MS = 30_000;
 
+/** How long a host that seems hung gets to answer a fresh health call. */
+const PROBE_TIMEOUT_MS = 5000;
+
 /**
  * Finds a running host through `host.json`, or starts one as a child process.
  * If our child exits, the client's next reconnect calls `endpoint()` again,
@@ -47,6 +50,7 @@ export class HostLauncher {
   #lastStartError: Error | undefined;
   #lastFailureAt = 0;
   #stopped = false;
+  #checking: Promise<boolean> | undefined;
 
   constructor(options: HostLauncherOptions) {
     this.#options = options;
@@ -67,6 +71,9 @@ export class HostLauncher {
    * Pass this as `HostClient`'s `endpoint`.
    */
   endpoint = async (): Promise<HostEndpoint> => {
+    if (this.#stopped) throw new Error('Launcher stopped');
+    // A hung child is being checked or replaced: wait, or we hand it out again.
+    if (this.#checking) await this.#checking;
     if (this.#stopped) throw new Error('Launcher stopped');
     // Our own child is still running: never start a second one.
     if (this.ownsHost && this.#childEndpoint) return this.#childEndpoint;
@@ -107,6 +114,38 @@ export class HostLauncher {
       });
     return this.#starting;
   };
+
+  /**
+   * Called when the host at `endpoint` stopped answering. If it is our own
+   * child and a fresh health call gets no answer either, the child is killed,
+   * so the next `endpoint()` starts a new one. A host someone else started is
+   * left alone. Resolves to whether the host is being replaced.
+   */
+  reportUnresponsive(endpoint: HostEndpoint): Promise<boolean> {
+    const child = this.#child;
+    if (
+      this.#stopped ||
+      !child ||
+      !this.ownsHost ||
+      this.#childEndpoint?.url !== endpoint.url
+    ) {
+      return Promise.resolve(false);
+    }
+    this.#checking ??= (async () => {
+      // A laptop waking from sleep misses pings too; only a host that still
+      // does not answer is hung.
+      if (await answersHealth(endpoint, PROBE_TIMEOUT_MS)) return false;
+      if (this.#child !== child) return false;
+      console.warn('[launcher] the host stopped answering; restarting it');
+      this.#child = undefined;
+      this.#childEndpoint = undefined;
+      await killAndWait(child);
+      return true;
+    })().finally(() => {
+      this.#checking = undefined;
+    });
+    return this.#checking;
+  }
 
   /** Asks a host we started to shut down, and waits for it to exit. */
   async stop(): Promise<void> {
@@ -187,6 +226,55 @@ function readConnectionInfo(dataDir: string): HostConnectionInfo | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Kills a child that no longer listens, and waits until it is gone. */
+async function killAndWait(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise<void>((resolve) =>
+    child.once('exit', () => resolve()),
+  );
+  // A hung event loop never runs a SIGTERM handler.
+  child.kill('SIGKILL');
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    exited,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, 5000);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
+/** Opens a new connection and checks that the host answers `health` in time. */
+function answersHealth(
+  endpoint: HostEndpoint,
+  timeoutMs: number,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = new WebSocket(
+      endpoint.url,
+      hostSubprotocols(endpoint.token),
+    );
+    const done = (answered: boolean) => {
+      clearTimeout(timer);
+      socket.terminate();
+      resolve(answered);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    socket.once('open', () =>
+      socket.send(JSON.stringify({ id: 'probe', method: 'health' })),
+    );
+    socket.on('message', (data) => {
+      try {
+        const reply = JSON.parse(data.toString()) as { id?: unknown };
+        if (reply.id === 'probe') done(true);
+      } catch {
+        // Not the answer we wait for.
+      }
+    });
+    socket.once('error', () => done(false));
+  });
 }
 
 /** Checks that a host answers at this address with this token. */
