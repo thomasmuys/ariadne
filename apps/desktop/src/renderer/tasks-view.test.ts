@@ -3,7 +3,13 @@ import type { HostEvent, Task, TaskStatus } from '@ariadne/contracts';
 import { toBase64 } from '@ariadne/editor';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { createTasksView, groupByStatus } from './tasks-view.ts';
+import {
+  createTasksView,
+  dropIndex,
+  groupByStatus,
+  LAYOUT_KEY,
+  planMove,
+} from './tasks-view.ts';
 
 let next = 1;
 function task(title: string, status: TaskStatus, position: number): Task {
@@ -20,7 +26,7 @@ function task(title: string, status: TaskStatus, position: number): Task {
 }
 
 /** A fake host that keeps tasks the way the real one does. */
-function setup(initial: Task[]) {
+function setup(initial: Task[], stored = new Map<string, string>()) {
   document.body.innerHTML = '<section id="tasks" hidden></section>';
   let tasks = [...initial];
   const calls: { method: string; params: unknown }[] = [];
@@ -51,10 +57,9 @@ function setup(initial: Task[]) {
           return tasks.find((t) => t.id === p.id);
         }
         case 'tasks.move': {
-          tasks = tasks.map((t) =>
-            t.id === p.id ? { ...t, status: p.status, position: p.index } : t,
-          );
-          return tasks.filter((t) => t.id === p.id);
+          const before = tasks;
+          tasks = planMove(tasks, p.id, p.status, p.index);
+          return tasks.filter((t, i) => t !== before[i]);
         }
         case 'tasks.delete':
           tasks = tasks.filter((t) => t.id !== p.id);
@@ -76,6 +81,10 @@ function setup(initial: Task[]) {
     root,
     api: api as never,
     onError: (error) => errors.push(error),
+    storage: {
+      getItem: (key) => stored.get(key) ?? null,
+      setItem: (key, value) => void stored.set(key, value),
+    },
     mountEditor: (element, doc) => {
       const text = doc.getText('test');
       mounted.push(element.className);
@@ -102,7 +111,20 @@ function setup(initial: Task[]) {
         li.querySelector<HTMLInputElement>('.task-title')!.value === title,
     )!;
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const cards = (status: TaskStatus) =>
+    [
+      ...root.querySelectorAll<HTMLElement>(
+        `.task-column[data-status="${status}"] .task-card-title`,
+      ),
+    ].map((span) => span.textContent);
+  const cardOf = (title: string) =>
+    [...root.querySelectorAll<HTMLLIElement>('li.task-card')].find(
+      (li) => li.querySelector('.task-card-title')!.textContent === title,
+    )!;
   return {
+    cards,
+    cardOf,
+    stored,
     api,
     root,
     view,
@@ -131,6 +153,289 @@ describe('groupByStatus', () => {
       doing: [],
       done: [c],
     });
+  });
+});
+
+describe('planMove', () => {
+  const titles = (tasks: Task[]) => {
+    const columns = groupByStatus(tasks);
+    return {
+      todo: columns.todo.map((t) => t.title),
+      doing: columns.doing.map((t) => t.title),
+      done: columns.done.map((t) => t.title),
+    };
+  };
+
+  it('numbers tasks the way the host does', () => {
+    const a = task('A', 'todo', 0);
+    const start = [a, task('B', 'todo', 1), task('C', 'todo', 2)];
+    const x = task('X', 'done', 0);
+    let tasks = planMove([...start, x], a.id, 'todo', 2);
+    expect(titles(tasks).todo).toEqual(['B', 'C', 'A']);
+
+    tasks = planMove(tasks, a.id, 'done', 0);
+    expect(titles(tasks)).toEqual({
+      todo: ['B', 'C'],
+      doing: [],
+      done: ['A', 'X'],
+    });
+    expect(tasks.map((t) => t.position)).toEqual([0, 0, 1, 1]);
+    // Tasks that did not move keep their object.
+    expect(planMove(tasks, a.id, 'done', 0)).toEqual(tasks);
+    expect(planMove(tasks, a.id, 'done', 0)[3]).toBe(tasks[3]);
+
+    // An index past the end means the end.
+    expect(titles(planMove(tasks, a.id, 'doing', 99)).doing).toEqual(['A']);
+  });
+});
+
+describe('dropIndex', () => {
+  it('counts the cards whose middle is above the pointer', () => {
+    expect(dropIndex([], 50)).toBe(0);
+    expect(dropIndex([10, 30, 50], 5)).toBe(0);
+    expect(dropIndex([10, 30, 50], 31)).toBe(2);
+    expect(dropIndex([10, 30, 50], 90)).toBe(3);
+  });
+});
+
+/** Fires a drag event at `target` with the pointer at height `y`. */
+function drag(type: string, target: Element, y = 0): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.assign(event, { clientY: y, dataTransfer: null });
+  target.dispatchEvent(event);
+  return event;
+}
+
+/** Gives each card a height of 20px, stacked from the top of its column. */
+function stackCards(root: HTMLElement): void {
+  for (const list of root.querySelectorAll('.task-column ul')) {
+    [...list.querySelectorAll<HTMLElement>('li.task-card')].forEach((li, i) => {
+      li.getBoundingClientRect = () =>
+        ({ top: i * 20, height: 20, bottom: i * 20 + 20 }) as DOMRect;
+    });
+  }
+}
+
+describe('board', () => {
+  it('switches between list and board and remembers the choice', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'done', 0)]);
+    await t.view.show();
+    expect(t.root.dataset.layout).toBe('list');
+    expect(t.root.querySelector('.task-board')!.children).toHaveLength(0);
+
+    const boardButton = t.root.querySelector<HTMLButtonElement>(
+      '[data-layout="board"]',
+    )!;
+    boardButton.click();
+    expect(boardButton.getAttribute('aria-pressed')).toBe('true');
+    expect(t.root.querySelector('li.task')).toBeNull();
+    expect(t.cards('todo')).toEqual(['A']);
+    expect(t.cards('doing')).toEqual([]);
+    expect(t.cards('done')).toEqual(['B']);
+    expect(t.stored.get(LAYOUT_KEY)).toBe('board');
+
+    // A new window starts on the board.
+    const again = setup([task('C', 'doing', 0)], t.stored);
+    await again.view.show();
+    expect(again.cards('doing')).toEqual(['C']);
+  });
+
+  it('moves a card by dragging it, and the list shows it there', async () => {
+    const t = setup(
+      [
+        task('A', 'todo', 0),
+        task('B', 'todo', 1),
+        task('X', 'done', 0),
+        task('Y', 'done', 1),
+      ],
+      new Map([[LAYOUT_KEY, 'board']]),
+    );
+    await t.view.show();
+    stackCards(t.root);
+    const done = t.root.querySelector('.task-column[data-status="done"]')!;
+
+    drag('dragstart', t.cardOf('A'));
+    expect(t.cardOf('A').classList.contains('dragging')).toBe(true);
+    const over = drag('dragover', done.querySelector('ul')!, 25);
+    expect(over.defaultPrevented).toBe(true);
+    // The marker sits between X and Y.
+    expect(
+      [...done.querySelectorAll('li')].map((li) => li.className.split(' ')[0]),
+    ).toEqual(['task-card', 'drop-marker', 'task-card']);
+    drag('drop', done.querySelector('ul')!, 25);
+    drag('dragend', t.cardOf('A'));
+
+    // Shown at once, before the host answers.
+    expect(t.cards('done')).toEqual(['X', 'A', 'Y']);
+    expect(t.root.querySelector('.drop-marker')).toBeNull();
+    await t.settle();
+    expect(t.calls.at(-1)).toMatchObject({
+      method: 'tasks.move',
+      params: { status: 'done', index: 1 },
+    });
+    expect(t.cards('todo')).toEqual(['B']);
+    expect(t.cards('done')).toEqual(['X', 'A', 'Y']);
+
+    t.root.querySelector<HTMLButtonElement>('[data-layout="list"]')!.click();
+    expect(t.rows('done')).toEqual(['X', 'A', 'Y']);
+    expect(t.errors).toEqual([]);
+  });
+
+  it('reorders within a column and ignores drops back in place', async () => {
+    const t = setup(
+      [task('A', 'todo', 0), task('B', 'todo', 1), task('C', 'todo', 2)],
+      new Map([[LAYOUT_KEY, 'board']]),
+    );
+    await t.view.show();
+    stackCards(t.root);
+    const list = t.root.querySelector('.task-column[data-status="todo"] ul')!;
+
+    // Back where it was: nothing is sent.
+    drag('dragstart', t.cardOf('B'));
+    drag('drop', list, 15);
+    await t.settle();
+    expect(t.calls.some((c) => c.method === 'tasks.move')).toBe(false);
+
+    stackCards(t.root);
+    drag('dragstart', t.cardOf('A'));
+    drag('drop', list, 100);
+    await t.settle();
+    expect(t.calls.at(-1)).toMatchObject({
+      method: 'tasks.move',
+      params: { status: 'todo', index: 2 },
+    });
+    expect(t.cards('todo')).toEqual(['B', 'C', 'A']);
+  });
+
+  it('waits with changes from elsewhere until the drag ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const t = setup([task('A', 'todo', 0)], new Map([[LAYOUT_KEY, 'board']]));
+    await t.view.show();
+    const card = t.cardOf('A');
+    drag('dragstart', card);
+    t.setTasks([
+      ...((await t.api.call('tasks.list')) as Task[]),
+      task('New', 'doing', 0),
+    ]);
+    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    await vi.advanceTimersByTimeAsync(150);
+    // The dragged card is still the same element.
+    expect(card.isConnected).toBe(true);
+    expect(t.cards('doing')).toEqual([]);
+    drag('dragend', card);
+    expect(t.cards('doing')).toEqual(['New']);
+  });
+
+  it('moves the focused card with Alt and the arrow keys', async () => {
+    const t = setup(
+      [task('A', 'todo', 0), task('B', 'todo', 1), task('X', 'doing', 0)],
+      new Map([[LAYOUT_KEY, 'board']]),
+    );
+    await t.view.show();
+    const press = (key: string, altKey = true) => {
+      const target = document.activeElement!;
+      const event = new KeyboardEvent('keydown', {
+        key,
+        altKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      target.dispatchEvent(event);
+      return event;
+    };
+    const open = (title: string) =>
+      t.cardOf(title).querySelector<HTMLButtonElement>('.task-card-open')!;
+    open('A').focus();
+
+    expect(press('ArrowDown').defaultPrevented).toBe(true);
+    expect(t.cards('todo')).toEqual(['B', 'A']);
+    expect(document.activeElement).toBe(open('A'));
+
+    press('ArrowRight');
+    expect(t.cards('doing')).toEqual(['X', 'A']);
+    expect(document.activeElement).toBe(open('A'));
+    expect(t.root.querySelector('[role="status"]')!.textContent).toMatch(
+      /^T-\d+ moved to Doing, 2 of 2\.$/,
+    );
+
+    press('ArrowUp');
+    press('ArrowRight');
+    await t.settle();
+    expect(t.cards('doing')).toEqual(['X']);
+    expect(t.cards('done')).toEqual(['A']);
+    // Nothing past the last column.
+    press('ArrowRight');
+    expect(t.cards('done')).toEqual(['A']);
+
+    // Plain arrows move focus between cards.
+    press('ArrowLeft', false);
+    expect(document.activeElement).toBe(open('X'));
+    press('ArrowLeft', false);
+    expect(document.activeElement).toBe(open('B'));
+    await t.settle();
+    expect(
+      t.calls.filter((c) => c.method === 'tasks.move').map((c) => c.params),
+    ).toMatchObject([
+      { status: 'todo', index: 1 },
+      { status: 'doing', index: 1 },
+      { status: 'doing', index: 0 },
+      { status: 'done', index: 0 },
+    ]);
+    expect(t.errors).toEqual([]);
+  });
+
+  it('keeps quick moves on screen while older answers arrive', async () => {
+    const t = setup(
+      [task('A', 'todo', 0), task('B', 'todo', 1), task('C', 'todo', 2)],
+      new Map([[LAYOUT_KEY, 'board']]),
+    );
+    await t.view.show();
+    const realCall = t.api.call;
+    const held: (() => void)[] = [];
+    t.api.call = async (method: string, params?: unknown) => {
+      if (method === 'tasks.move') await new Promise<void>((r) => held.push(r));
+      return realCall(method, params);
+    };
+    const open = t.cardOf('A').querySelector<HTMLButtonElement>('button')!;
+    open.focus();
+    const down = () =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true }),
+      );
+    down();
+    down();
+    expect(t.cards('todo')).toEqual(['B', 'C', 'A']);
+    held.shift()!();
+    await t.settle();
+    expect(t.cards('todo')).toEqual(['B', 'C', 'A']);
+    held.shift()!();
+    await t.settle();
+    expect(t.cards('todo')).toEqual(['B', 'C', 'A']);
+  });
+
+  it('opens a task from its card and comes back to it', async () => {
+    const t = setup([task('A', 'todo', 0)], new Map([[LAYOUT_KEY, 'board']]));
+    await t.view.show();
+    const open = t.cardOf('A').querySelector<HTMLButtonElement>('button')!;
+    open.click();
+    await t.settle();
+    expect(t.root.querySelector<HTMLElement>('.task-detail')!.hidden).toBe(
+      false,
+    );
+    t.root.querySelector<HTMLButtonElement>('.task-back')!.click();
+    expect(document.activeElement).toBe(t.cardOf('A').querySelector('button'));
+  });
+
+  it('shows changes from another window on the board', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const a = task('A', 'todo', 0);
+    const t = setup([a], new Map([[LAYOUT_KEY, 'board']]));
+    await t.view.show();
+    t.setTasks([{ ...a, status: 'done' }]);
+    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(t.cards('todo')).toEqual([]);
+    expect(t.cards('done')).toEqual(['A']);
   });
 });
 
