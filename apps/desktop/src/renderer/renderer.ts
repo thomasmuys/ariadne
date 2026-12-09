@@ -49,6 +49,7 @@ import { createShortcuts } from './shortcuts.ts';
 import { createSlashMenu } from './slash-menu.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksView } from './tasks-view.ts';
+import { createUpdatePanel } from './update-panel.ts';
 import {
   createTemplateMenu,
   templateChoices,
@@ -220,6 +221,7 @@ async function catchUp(): Promise<void> {
 
 api.onHostState(showHostState);
 void api.getHostState().then(showHostState);
+createUpdatePanel($('#update'), api);
 
 function showError(error: unknown): void {
   showNotice(error instanceof Error ? error.message : 'Something went wrong.');

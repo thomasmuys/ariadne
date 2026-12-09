@@ -6,6 +6,10 @@ Short, dated entries for choices that are hard to reverse. Newest first.
 
 An epic is a task with `kind: 'epic'`; any task can sit inside another through `parent_id`. The chain goes at most epic, task, subtask: an epic stays at the top, and a subtask has no tasks of its own. The rules live in `placementProblem` in the contracts, so the host, the app and agents refuse the same things. Deleting a parent leaves its tasks at the top rather than deleting them. Progress counts the tasks directly inside. Moving a parent to Done never finishes its open tasks unless the caller asks (`subtasks: 'done'`); the app asks the user, agents pass it explicitly.
 
+## 2026-12-09: The app updates itself from GitHub releases with electron-updater
+
+Installed Windows builds update with electron-updater's NSIS updater, reading the prereleases CI already publishes to `thomasmuys/ariadne`; CI now attaches `latest.yml` and the installer's blockmap next to each installer. The repository is private, so the app needs a read-only GitHub token (Thomas's choice over making the repo public or publishing builds to a second, public repo). The user pastes it once in the app; the main process keeps it encrypted with Electron's `safeStorage` in the app's data folder, not in the host's database, since only the updater uses it. Nothing downloads or installs without a click. Before installing, windows save their edits and the host stops, so the silent installer replaces no file in use; the installer then removes the old version and starts the new one, and the new version deletes the downloaded installer. Keeping agent runs alive across an update (#372) and rolling back a broken build (#373) build on this.
+
 ## 2026-12-09: To-do lists are separate from tasks
 
 The slash menu's to-do list uses Tiptap's `taskList` and `taskItem` nodes: checkboxes inside a page, not Ariadne tasks. They live only in the page's document, with a `checked` attribute; turning one into a real task is a separate step. Agents read and write them in Markdown as `- [ ] item` and `- [x] item`.

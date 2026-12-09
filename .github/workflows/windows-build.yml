@@ -41,6 +41,15 @@ jobs:
         run: |
           node build.mjs --package
           pnpm exec electron-builder --win nsis --publish never -c.extraMetadata.version=0.1.$BUILD
+      # The app updates itself from these: latest.yml names the newest
+      # installer and the blockmap lets it download only what changed.
+      - name: Check the update files
+        working-directory: apps/desktop/dist
+        run: |
+          grep -q "^version: 0.1.$BUILD" latest.yml
+          grep -q "Ariadne-Setup-0.1.$BUILD.exe" latest.yml
+          test -f "Ariadne-Setup-0.1.$BUILD.exe.blockmap"
+          test -f win-unpacked/resources/app-update.yml
       - name: Check the packaged host starts
         working-directory: apps/desktop/dist/win-unpacked
         run: |
@@ -59,7 +68,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ariadne-windows-installer
-          path: apps/desktop/dist/Ariadne-Setup-0.1.${{ github.run_number }}.exe
+          path: |
+            apps/desktop/dist/Ariadne-Setup-0.1.${{ github.run_number }}.exe
+            apps/desktop/dist/Ariadne-Setup-0.1.${{ github.run_number }}.exe.blockmap
+            apps/desktop/dist/latest.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -90,6 +102,7 @@ jobs:
           # A re-run of the same workflow run reuses its build number.
           gh release delete "build-$BUILD" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
           gh release create "build-$BUILD" "installer/Ariadne-Setup-0.1.$BUILD.exe" \
+            "installer/Ariadne-Setup-0.1.$BUILD.exe.blockmap" installer/latest.yml \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Ariadne build $BUILD (${GITHUB_SHA::7})" --notes-file notes.md
       - name: Keep only the three newest builds
