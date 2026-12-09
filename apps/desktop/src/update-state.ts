@@ -269,3 +269,19 @@ export function buildLabel(version: string): string {
   const build = /^0\.1\.(\d+)$/.exec(version);
   return build ? `build ${build[1]}` : `version ${version}`;
 }
+
+/**
+ * Whether `version` is a real release older than `than` (`0.1.89` before
+ * `0.1.92`). A dev host's `0.0.0` and anything unreadable are not.
+ */
+export function isOlderVersion(version: string, than: string): boolean {
+  const parse = (value: string) =>
+    /^\d+\.\d+\.\d+$/.test(value) ? value.split('.').map(Number) : undefined;
+  const a = parse(version);
+  const b = parse(than);
+  if (!a || !b || version === '0.0.0') return false;
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i]! < b[i]!;
+  }
+  return false;
+}

@@ -31,8 +31,8 @@ export interface HostLauncherOptions {
    * Called before each start, once no other host answers. What it returns
    * replaces `hostEntry`, `nodePath` and `env` for that start. Packaged
    * builds use it to run the host from a copy outside the install folder.
-   * If a host started that way fails to start, the launcher falls back to
-   * `hostEntry`, `nodePath` and `env` for good.
+   * If hosts started that way fail to start twice in a row, the launcher
+   * falls back to `hostEntry`, `nodePath` and `env` for good.
    */
   runtime?: () => Promise<HostRuntime>;
 }
@@ -53,6 +53,9 @@ export interface HostRuntime {
 /** After this many starts in a row that never reached ready, stop forking for a while. */
 const MAX_FAILED_STARTS = 3;
 const FAILED_START_COOLDOWN_MS = 30_000;
+
+/** Failed starts from `runtime()` in a row, after which the host runs in place. */
+const MAX_RUNTIME_FAILURES = 2;
 
 /** Restarts of a hung host within the window, after which we stop trying. */
 const MAX_HANG_RESTARTS = 3;
@@ -77,7 +80,7 @@ export class HostLauncher {
   #checking: Promise<boolean> | undefined;
   #hangRestarts: number[] = [];
   #childCanOutlive = false;
-  #runtimeFailed = false;
+  #runtimeFailures = 0;
 
   constructor(options: HostLauncherOptions) {
     this.#options = options;
@@ -258,18 +261,24 @@ export class HostLauncher {
   async #start(): Promise<HostEndpoint> {
     if (this.#stopped) throw new Error('Launcher stopped');
     const { runtime } = this.#options;
-    if (!runtime || this.#runtimeFailed) return this.#fork(this.#options);
+    if (!runtime || this.#runtimeFailures >= MAX_RUNTIME_FAILURES) {
+      return this.#fork(this.#options);
+    }
     const chosen = await runtime();
     try {
-      return await this.#fork(chosen);
+      const endpoint = await this.#fork(chosen);
+      this.#runtimeFailures = 0;
+      return endpoint;
     } catch (error) {
-      if (this.#stopped) throw error;
-      console.warn(
-        '[launcher] the host did not start; running it in place',
-        error,
-      );
-      this.#runtimeFailed = true;
-      return this.#fork(this.#options);
+      // One failure can be passing (a port still held by the old host, a
+      // virus scan of the new copy); the next start tries the copy again.
+      if (++this.#runtimeFailures >= MAX_RUNTIME_FAILURES) {
+        console.error(
+          '[launcher] the host keeps failing to start from its copy; running it in place, so updates will stop agent runs',
+          error,
+        );
+      }
+      throw error;
     }
   }
 
@@ -303,15 +312,19 @@ export class HostLauncher {
         child.kill();
         reject(new Error('The host did not start in time'));
       }, readyTimeoutMs);
-      child.once('message', (message) => {
+      const onMessage = (message: unknown) => {
+        const { type, url } = message as { type?: unknown; url?: unknown };
+        // Other messages (a hand-over's answer) are not about starting.
+        if (type !== 'ready') return;
+        child.off('message', onMessage);
         clearTimeout(timer);
-        const url = (message as { type?: string; url?: unknown }).url;
         if (typeof url === 'string') {
           const endpoint = { url, token: this.#token };
           if (this.#child === child) this.#childEndpoint = endpoint;
           resolve(endpoint);
         } else reject(new Error('The host sent an unexpected first message'));
-      });
+      };
+      child.on('message', onMessage);
       child.once('error', (error) => {
         clearTimeout(timer);
         reject(error);

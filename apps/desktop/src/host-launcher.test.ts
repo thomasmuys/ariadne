@@ -256,6 +256,18 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
       expect(launcher.ownsHost).toBe(true);
     });
 
+    it('can hand over a host that is still starting', async () => {
+      launcher = launcherFor(true);
+      const starting = launcher.endpoint();
+      // Wait until the child exists, before it reports ready.
+      await waitFor(() => launcher!.ownsHost, 5000);
+      expect(await launcher.handOver()).toBe(true);
+      await expect(starting).resolves.toMatchObject({
+        url: expect.any(String),
+      });
+      await waitFor(() => !existsSync(join(dir, HOST_CONNECTION_FILE)), 10_000);
+    });
+
     it('runs the host in place when it fails to start from the copy', async () => {
       let calls = 0;
       launcher = new HostLauncher({
@@ -272,11 +284,14 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
           };
         },
       });
+      // One failure may pass; the second in a row turns the copy off.
+      await expect(launcher.endpoint()).rejects.toThrow();
+      await expect(launcher.endpoint()).rejects.toThrow();
       await launcher.endpoint();
       expect(launcher.ownsHost).toBe(true);
       // A host in place must stop with the app.
       expect(await launcher.handOver()).toBe(false);
-      expect(calls).toBe(1);
+      expect(calls).toBe(2);
     });
 
     it('declines for a host that must stop with the app', async () => {
@@ -288,15 +303,20 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
   });
 });
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => resolve(port));
+/**
+ * A free port below the ephemeral ranges (Linux from 32768, Windows from
+ * 49152), so a port 0 server in another test cannot take it in the meantime.
+ */
+async function freePort(): Promise<number> {
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000);
+    const free = await new Promise<boolean>((resolve) => {
+      const server = createServer();
+      server.once('error', () => resolve(false));
+      server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
     });
-  });
+    if (free) return port;
+  }
 }
 
 /** One MCP call as an agent makes it; returns the HTTP status. */

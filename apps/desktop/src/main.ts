@@ -47,6 +47,7 @@ import { ChatRoutes } from './chat-routes.ts';
 import { PageWatch } from './page-watch.ts';
 import { isGitHubToken } from './update-token.ts';
 import { startUpdates, type Updates } from './updates.ts';
+import { isOlderVersion } from './update-state.ts';
 
 /**
  * Electron main process. Finds or starts the host, keeps one connection to it,
@@ -254,14 +255,16 @@ function stagedRuntime(): (() => Promise<HostRuntime>) | undefined {
   return async () => {
     const inPlace = hostRuntime();
     try {
-      // We only start a host when none answers, so no host uses the others.
-      await pruneHostRuntimes(root, version);
       const staged = await stageHostRuntime({
         installDir: dirname(process.execPath),
         exePath: process.execPath,
+        marker: inPlace.hostEntry,
         root,
         version,
       });
+      // We only start a host when none answers, so the others are unused;
+      // one still in use is left whole.
+      await pruneHostRuntimes(root, staged.name);
       const env = { ...inPlace.env };
       if (env.ARIADNE_MIGRATIONS_DIR) {
         env.ARIADNE_MIGRATIONS_DIR = staged.relocate(
@@ -459,7 +462,7 @@ function run(): void {
   let finishingOn: string | undefined;
   const hostBehind = (state: HostConnectionState): string | undefined =>
     state.status === 'connected' &&
-    state.health.hostVersion !== app.getVersion()
+    isOlderVersion(state.health.hostVersion, app.getVersion())
       ? state.health.hostVersion
       : undefined;
   const updateState = () =>
