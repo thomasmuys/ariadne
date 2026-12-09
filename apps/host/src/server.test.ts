@@ -669,10 +669,16 @@ describe('host', () => {
     host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const client = await connect(host.url);
     let next = 0;
-    const request = async (socket: WebSocket, method: string, params?: unknown) =>
-      ((await call(socket, { id: String(next++), method, params })) as {
-        result: unknown;
-      }).result;
+    const request = async (
+      socket: WebSocket,
+      method: string,
+      params?: unknown,
+    ) =>
+      (
+        (await call(socket, { id: String(next++), method, params })) as {
+          result: unknown;
+        }
+      ).result;
     const task = (await request(client, 'tasks.create', { title: 'Ship' })) as {
       id: string;
     };
@@ -700,7 +706,10 @@ describe('host', () => {
       }),
     ).toMatchObject({ error: { code: 'invalid_params' } });
     expect(
-      await request(client, 'taskLabels.update', { id: label.id, color: 'teal' }),
+      await request(client, 'taskLabels.update', {
+        id: label.id,
+        color: 'teal',
+      }),
     ).toMatchObject({ color: 'teal' });
     expect(await request(client, 'taskLabels.list')).toEqual([
       { id: label.id, name: 'Release', color: 'teal' },

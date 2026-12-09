@@ -243,7 +243,11 @@ export class TaskStore {
     origin?: unknown,
   ): TaskLabel {
     const label = this.#db.transaction((tx) => {
-      const row = tx.select().from(taskLabels).where(eq(taskLabels.id, id)).get();
+      const row = tx
+        .select()
+        .from(taskLabels)
+        .where(eq(taskLabels.id, id))
+        .get();
       if (!row) throw new TaskError('Label not found');
       const name = fields.name?.trim() ?? row.name;
       const clash = this.findLabel(name, tx);

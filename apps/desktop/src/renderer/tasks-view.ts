@@ -1,13 +1,38 @@
 import {
+  DUE_FILTERS,
+  localDay,
+  PRIORITY_FILTERS,
+  TASK_PRIORITIES,
   TASK_STATUSES,
   type HostEvent,
   type PageRef,
   type Task,
+  type TaskLabel,
+  type TaskPriority,
   type TaskStatus,
 } from '@ariadne/contracts';
 import type * as Y from 'yjs';
 import type { AriadneBridge } from '../ipc.ts';
+import { createLabelPicker } from './label-picker.ts';
 import type { StarButton } from './shortcuts.ts';
+import {
+  DUE_FILTER_LABELS,
+  dueText,
+  fillSelect,
+  filterTasks,
+  FILTERS_KEY,
+  isFiltered,
+  isOverdue,
+  labelChip,
+  NO_FILTERS,
+  parseFilters,
+  PRIORITY_FILTER_LABELS,
+  PRIORITY_LABELS,
+  SORT_LABELS,
+  sortTasks,
+  TASK_SORTS,
+  type TaskFilters,
+} from './task-fields.ts';
 import {
   createTaskDescriptions,
   type MountedEditor,
@@ -78,7 +103,7 @@ export interface TasksViewOptions {
   onError: (error: unknown) => void;
   /** Shows a task's description in an editor inside `element`. */
   mountEditor(element: HTMLElement, doc: Y.Doc): MountedEditor;
-  /** Remembers the list or board choice. Defaults to `localStorage`. */
+  /** Remembers the list or board choice and the filters. Defaults to `localStorage`. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   /** Stars the open task; shown next to its title. */
   starButton?: StarButton;
@@ -90,6 +115,8 @@ export interface TasksViewOptions {
   openPage?: (id: string) => void;
   /** Called with the tasks whenever the view's copy of them changes. */
   onTasks?: (tasks: readonly Task[]) => void;
+  /** Today as `YYYY-MM-DD`; for tests. */
+  today?: () => string;
 }
 
 export interface TasksView {
@@ -131,8 +158,15 @@ export function createTasksView({
   onTasksChanged,
   openPage = () => {},
   onTasks = () => {},
+  today = () => localDay(),
 }: TasksViewOptions): TasksView {
   let tasks: Task[] = [];
+  let labels: TaskLabel[] = [];
+  /** Labels are known; until then a stored label filter is kept as is. */
+  let labelsLoaded = false;
+  /** Due dates typed but not stored yet, by task id. */
+  const dueTyping = new Map<string, string>();
+  const dueTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Titles typed but not stored yet, by task id; kept over refreshed ones. */
   const typing = new Map<string, string>();
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -153,6 +187,13 @@ export function createTasksView({
   let renderLater = false;
   /** Moves sent and not answered yet; only the last answer is applied. */
   let movesInFlight = 0;
+
+  let filters: TaskFilters = { ...NO_FILTERS };
+  try {
+    filters = parseFilters(storage.getItem(FILTERS_KEY));
+  } catch {
+    // Storage unavailable: show everything.
+  }
 
   const heading = document.createElement('h1');
   heading.textContent = 'Tasks';
@@ -177,6 +218,71 @@ export function createTasksView({
   add.placeholder = 'Add a task and press Enter';
   add.setAttribute('aria-label', 'New task');
   add.maxLength = 500;
+  // Filters and order, shared by the list and the board.
+  const filterBar = document.createElement('div');
+  filterBar.className = 'task-filters';
+  filterBar.setAttribute('role', 'group');
+  filterBar.setAttribute('aria-label', 'Filter and sort');
+  const priorityFilter = fillSelect(
+    document.createElement('select'),
+    PRIORITY_FILTERS,
+    PRIORITY_FILTER_LABELS,
+  );
+  priorityFilter.setAttribute('aria-label', 'Filter by priority');
+  const dueFilter = fillSelect(
+    document.createElement('select'),
+    DUE_FILTERS,
+    DUE_FILTER_LABELS,
+  );
+  dueFilter.setAttribute('aria-label', 'Filter by due date');
+  const labelFilter = document.createElement('select');
+  labelFilter.setAttribute('aria-label', 'Filter by label');
+  const sortSelect = fillSelect(
+    document.createElement('select'),
+    TASK_SORTS,
+    SORT_LABELS,
+  );
+  sortSelect.setAttribute('aria-label', 'Sort by');
+  const clearFilters = document.createElement('button');
+  clearFilters.type = 'button';
+  clearFilters.className = 'clear-filters';
+  clearFilters.textContent = 'Clear filters';
+  const filterSummary = document.createElement('span');
+  filterSummary.className = 'filter-summary';
+  filterSummary.setAttribute('aria-live', 'polite');
+  filterBar.append(
+    priorityFilter,
+    dueFilter,
+    labelFilter,
+    sortSelect,
+    clearFilters,
+    filterSummary,
+  );
+  const onFilter = (change: Partial<TaskFilters>) => {
+    filters = { ...filters, ...change };
+    try {
+      storage.setItem(FILTERS_KEY, JSON.stringify(filters));
+    } catch {
+      // Not remembered, but the filter still works.
+    }
+    render();
+  };
+  priorityFilter.addEventListener('change', () =>
+    onFilter({ priority: priorityFilter.value as TaskFilters['priority'] }),
+  );
+  dueFilter.addEventListener('change', () =>
+    onFilter({ due: dueFilter.value as TaskFilters['due'] }),
+  );
+  labelFilter.addEventListener('change', () =>
+    onFilter({ label: labelFilter.value }),
+  );
+  sortSelect.addEventListener('change', () =>
+    onFilter({ sort: sortSelect.value as TaskFilters['sort'] }),
+  );
+  clearFilters.addEventListener('click', () => {
+    onFilter({ priority: 'any', due: 'any', label: 'any' });
+    priorityFilter.focus();
+  });
   const sections = document.createElement('div');
   sections.className = 'task-sections';
   const board = document.createElement('div');
@@ -192,7 +298,7 @@ export function createTasksView({
   announcer.setAttribute('role', 'status');
   const listPane = document.createElement('div');
   listPane.className = 'task-list';
-  listPane.append(top, add, sections, hint, board, announcer);
+  listPane.append(top, add, filterBar, sections, hint, board, announcer);
 
   // A drag the card never hears the end of (its element went away, or the
   // system cancelled it) must not leave the view frozen.
@@ -228,6 +334,9 @@ export function createTasksView({
   head.append(back, detailKey, detailTitle);
   if (starButton) head.append(starButton.element);
   head.append(detailStatus, saveState);
+  // Priority, due date and labels of the open task.
+  const detailFields = document.createElement('div');
+  detailFields.className = 'task-fields task-detail-fields';
   const descriptionLabel = document.createElement('h2');
   descriptionLabel.textContent = 'Description';
   const editorHost = document.createElement('div');
@@ -240,10 +349,25 @@ export function createTasksView({
   mentionsLabel.textContent = 'Mentioned in';
   const mentionsList = document.createElement('ul');
   mentions.append(mentionsLabel, mentionsList);
-  detail.append(head, descriptionLabel, editorHost, mentions);
-  root.replaceChildren(listPane, detail);
+  detail.append(head, detailFields, descriptionLabel, editorHost, mentions);
 
   const run = (work: Promise<unknown>) => void work.catch(onError);
+
+  const picker = createLabelPicker({
+    api,
+    onError,
+    task: (id) => tasks.find((t) => t.id === id),
+    labels: () => labels,
+    onTask: (task) => merge([task]),
+    onLabelsChanged: () => refresh(),
+    restoreFocus: (id) =>
+      root
+        .querySelector<HTMLElement>(
+          `[data-focus-key="${CSS.escape(`${id === openId ? 'detail' : id}:labels`)}"]`,
+        )
+        ?.focus(),
+  });
+  root.replaceChildren(listPane, detail, picker.element);
 
   const descriptions = createTaskDescriptions({
     api,
@@ -275,14 +399,20 @@ export function createTasksView({
   async function refresh(): Promise<void> {
     const ticket = ++requested;
     let listed: Task[];
+    let listedLabels: TaskLabel[];
     let before: number;
     do {
       before = changes;
-      listed = await api.call('tasks.list');
+      [listed, listedLabels] = await Promise.all([
+        api.call('tasks.list'),
+        api.call('taskLabels.list'),
+      ]);
       // A change of ours landed while the list was on its way: it may be stale.
     } while (before !== changes && ticket === requested);
     if (ticket !== requested) return;
     tasks = listed;
+    labels = listedLabels;
+    labelsLoaded = true;
     for (const id of typing.keys()) {
       if (!tasks.some((task) => task.id === id)) typing.delete(id);
     }
@@ -345,33 +475,56 @@ export function createTasksView({
     );
   }
 
-  /** Moves a card with Alt and an arrow key, and says where it went. */
+  /** The tasks each status shows: filtered, in the chosen order. */
+  function shownColumns(): Record<TaskStatus, Task[]> {
+    const columns = groupByStatus(filterTasks(tasks, filters, today()));
+    for (const status of TASK_STATUSES) {
+      columns[status] = sortTasks(columns[status], filters.sort);
+    }
+    return columns;
+  }
+
+  /**
+   * Moves a card with Alt and an arrow key, and says where it went. Up and
+   * down swap it with the card shown next to it, wherever hidden cards sit.
+   */
   function nudge(task: Task, key: string): boolean {
-    const columns = groupByStatus(tasks);
-    const index = columns[task.status].findIndex((t) => t.id === task.id);
+    const shown = shownColumns();
+    const all = groupByStatus(tasks);
+    const index = shown[task.status].findIndex((t) => t.id === task.id);
     const column = TASK_STATUSES.indexOf(task.status);
     let status = task.status;
-    let to: number;
-    if (key === 'ArrowUp') to = index - 1;
-    else if (key === 'ArrowDown') to = index + 1;
-    else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    let to: number | undefined;
+    if (key === 'ArrowUp' || key === 'ArrowDown') {
+      if (filters.sort !== 'manual') {
+        announcer.textContent = `Sorted by ${SORT_LABELS[filters.sort].toLowerCase()}. Choose Manual order to reorder cards.`;
+        return true;
+      }
+      const down = key === 'ArrowDown';
+      const neighbour = shown[task.status][index + (down ? 1 : -1)];
+      if (!neighbour) return true;
+      const others = all[task.status].filter((t) => t.id !== task.id);
+      to = others.indexOf(neighbour) + (down ? 1 : 0);
+    } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
       const next = TASK_STATUSES[column + (key === 'ArrowLeft' ? -1 : 1)];
       if (!next) return true;
       status = next;
-      to = Math.min(index, columns[next].length);
+      // Beside the card at the same height in the next column.
+      const beside = shown[next][index];
+      if (filters.sort === 'manual') {
+        to = beside ? all[next].indexOf(beside) : all[next].length;
+      }
     } else return false;
-    if (status === task.status && (to < 0 || to >= columns[status].length)) {
-      return true;
-    }
     move(task.id, status, to);
-    const count = groupByStatus(tasks)[status].length;
-    announcer.textContent = `${task.key} moved to ${STATUS_LABELS[status]}, ${to + 1} of ${count}.`;
+    const column2 = shownColumns()[status];
+    const at = column2.findIndex((t) => t.id === task.id);
+    announcer.textContent = `${task.key} moved to ${STATUS_LABELS[status]}, ${at + 1} of ${column2.length}.`;
     return true;
   }
 
   /** Puts focus on another card with a plain arrow key. */
   function step(task: Task, key: string): boolean {
-    const columns = groupByStatus(tasks);
+    const columns = shownColumns();
     const index = columns[task.status].findIndex((t) => t.id === task.id);
     const column = TASK_STATUSES.indexOf(task.status);
     let target: Task | undefined;
@@ -389,6 +542,142 @@ export function createTasksView({
     if (!target) return false;
     focusKey(`${target.id}:open`);
     return true;
+  }
+
+  /** Sends a change of priority, due date or labels; the answer settles it. */
+  function setFields(
+    task: Task,
+    fields: { priority?: TaskPriority; dueDate?: string | null },
+    onDone?: () => void,
+  ): void {
+    changes += 1;
+    api.call('tasks.setFields', { id: task.id, ...fields }).then(
+      (changed) => {
+        onDone?.();
+        merge([changed]);
+      },
+      (error: unknown) => {
+        onDone?.();
+        announcer.textContent = `Could not change ${task.key}.`;
+        onError(error);
+        run(refresh());
+      },
+    );
+  }
+
+  /** Stores the due date typed for `id`, if it is a whole new one. */
+  function commitDue(id: string, final: boolean): void {
+    clearTimeout(dueTimers.get(id));
+    dueTimers.delete(id);
+    const typed = dueTyping.get(id);
+    const task = tasks.find((t) => t.id === id);
+    if (typed === undefined || !task) return;
+    // A year still being typed (0002, 0020...) is not a date anyone means.
+    if (typed && !/^(19|2\d)\d\d-/.test(typed)) {
+      if (final) {
+        dueTyping.delete(id);
+        render();
+      }
+      return;
+    }
+    const dueDate = typed || null;
+    if (dueDate === task.dueDate) {
+      dueTyping.delete(id);
+      return;
+    }
+    setFields(task, { dueDate }, () => {
+      if (dueTyping.get(id) === typed) dueTyping.delete(id);
+    });
+  }
+
+  /** Priority, due date and labels controls for a task. */
+  function fieldControls(task: Task, prefix: string) {
+    const priority = fillSelect(
+      document.createElement('select'),
+      TASK_PRIORITIES,
+      PRIORITY_LABELS,
+    );
+    priority.className = 'task-priority';
+    priority.value = task.priority;
+    priority.dataset.priority = task.priority;
+    priority.dataset.focusKey = `${prefix}:priority`;
+    priority.setAttribute('aria-label', `${task.key} priority`);
+    priority.addEventListener('change', () => {
+      priority.dataset.priority = priority.value;
+      setFields(task, { priority: priority.value as TaskPriority });
+    });
+
+    const due = document.createElement('input');
+    due.type = 'date';
+    due.className = 'task-due';
+    due.value = dueTyping.get(task.id) ?? task.dueDate ?? '';
+    due.dataset.focusKey = `${prefix}:due`;
+    const when = task.dueDate ? dueText(task.dueDate, today()) : undefined;
+    due.setAttribute(
+      'aria-label',
+      `${task.key} due date${when ? `, ${when}` : ''}${
+        isOverdue(task, today()) ? ', overdue' : ''
+      }`,
+    );
+    if (when) due.title = `Due ${when}`;
+    if (isOverdue(task, today())) due.dataset.overdue = 'true';
+    due.addEventListener('input', () => dueTyping.set(task.id, due.value));
+    // A picked date also lands while the field keeps focus; typed digits
+    // fire this on every valid step, so wait a moment for the next one.
+    due.addEventListener('change', () => {
+      dueTyping.set(task.id, due.value);
+      clearTimeout(dueTimers.get(task.id));
+      dueTimers.set(
+        task.id,
+        setTimeout(() => commitDue(task.id, false), 800),
+      );
+    });
+    due.addEventListener('blur', () => {
+      if (!due.isConnected) return;
+      dueTyping.set(task.id, due.value);
+      commitDue(task.id, true);
+    });
+    due.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        dueTyping.set(task.id, due.value);
+        commitDue(task.id, true);
+      }
+      if (event.key === 'Escape' && dueTyping.has(task.id)) {
+        // The first Escape undoes the typing; the next one may go back.
+        event.preventDefault();
+        event.stopPropagation();
+        clearTimeout(dueTimers.get(task.id));
+        dueTyping.delete(task.id);
+        due.value = task.dueDate ?? '';
+      }
+    });
+
+    const byId = new Map(labels.map((label) => [label.id, label]));
+    const own = task.labels
+      .map((id) => byId.get(id))
+      .filter((label): label is TaskLabel => label !== undefined);
+    const labelButton = document.createElement('button');
+    labelButton.type = 'button';
+    labelButton.className = 'task-labels';
+    labelButton.dataset.focusKey = `${prefix}:labels`;
+    labelButton.setAttribute('aria-haspopup', 'dialog');
+    labelButton.setAttribute(
+      'aria-label',
+      own.length > 0
+        ? `${task.key} labels: ${own.map((l) => l.name).join(', ')}. Change labels`
+        : `Add labels to ${task.key}`,
+    );
+    if (own.length > 0) labelButton.append(...own.map(labelChip));
+    else {
+      labelButton.textContent = '+ Label';
+      labelButton.dataset.empty = 'true';
+    }
+    labelButton.addEventListener('click', () => {
+      if (picker.openId === task.id) picker.close();
+      else picker.open(task.id, labelButton);
+    });
+    return { priority, due, labelButton };
   }
 
   function focusKey(key: string): void {
@@ -445,7 +734,7 @@ export function createTasksView({
         descriptions.forget(task.id);
         onTasksChanged?.();
         // Keep keyboard users in place: the next row, else the one before.
-        const column = groupByStatus(tasks)[task.status];
+        const column = shownColumns()[task.status];
         const at = column.findIndex((t) => t.id === task.id);
         const neighbour = column[at + 1] ?? column[at - 1];
         tasks = tasks.filter((t) => t.id !== task.id);
@@ -498,7 +787,9 @@ export function createTasksView({
     openId = id;
     listPane.hidden = true;
     detail.hidden = false;
+    picker.close(false);
     renderDetail();
+    renderDetailFields();
     starButton?.show(id);
     onTaskShown?.(id);
     // Whatever another task showed goes at once; this one's list follows.
@@ -522,6 +813,7 @@ export function createTasksView({
       commitTitle(was);
     }
     openId = undefined;
+    picker.close(false);
     mentionsSequence += 1;
     showMentions([]);
     detail.hidden = true;
@@ -578,6 +870,33 @@ export function createTasksView({
     detailStatus.value = task.status;
   }
 
+  /** The open task's priority, due date and labels, each with a name. */
+  function renderDetailFields(): void {
+    const task = openId ? tasks.find((t) => t.id === openId) : undefined;
+    if (!task) {
+      detailFields.replaceChildren();
+      return;
+    }
+    const { priority, due, labelButton } = fieldControls(task, 'detail');
+    const named = (text: string, control: HTMLElement) => {
+      const label = document.createElement('label');
+      const name = document.createElement('span');
+      name.textContent = text;
+      label.append(name, control);
+      return label;
+    };
+    const labelsField = document.createElement('div');
+    labelsField.className = 'task-labels-field';
+    const labelsName = document.createElement('span');
+    labelsName.textContent = 'Labels';
+    labelsField.append(labelsName, labelButton);
+    detailFields.replaceChildren(
+      named('Priority', priority),
+      named('Due', due),
+      labelsField,
+    );
+  }
+
   function render(): void {
     onTasks(tasks);
     if (dragging) {
@@ -610,17 +929,21 @@ export function createTasksView({
     sections.hidden = layout !== 'list';
     hint.hidden = layout !== 'board';
     board.hidden = layout !== 'board';
-    const columns = groupByStatus(tasks);
+    renderFilters();
+    const all = groupByStatus(tasks);
+    const columns = shownColumns();
     sections.replaceChildren(
       ...(layout === 'list'
-        ? TASK_STATUSES.map((s) => section(s, columns[s]))
+        ? TASK_STATUSES.map((s) => section(s, columns[s], all[s].length))
         : []),
     );
     board.replaceChildren(
       ...(layout === 'board'
-        ? TASK_STATUSES.map((s) => boardColumn(s, columns[s]))
+        ? TASK_STATUSES.map((s) => boardColumn(s, columns[s], all[s].length))
         : []),
     );
+    renderDetailFields();
+    picker.render();
 
     if (focus) {
       const target = root.querySelector<HTMLElement>(
@@ -633,13 +956,63 @@ export function createTasksView({
     }
   }
 
-  function section(status: TaskStatus, rows: Task[]): HTMLElement {
+  /** A status heading: its count, and how many of them show when filtered. */
+  function statusTitle(status: TaskStatus, shown: number, total: number) {
+    return `${STATUS_LABELS[status]} (${
+      isFiltered(filters) ? `${shown} of ${total}` : total
+    })`;
+  }
+
+  /** The filter menus, showing the filters in use. */
+  function renderFilters(): void {
+    if (
+      labelsLoaded &&
+      filters.label !== 'any' &&
+      filters.label !== 'none' &&
+      !labels.some((label) => label.id === filters.label)
+    ) {
+      // The label is gone; so is its filter.
+      filters = { ...filters, label: 'any' };
+    }
+    priorityFilter.value = filters.priority;
+    dueFilter.value = filters.due;
+    sortSelect.value = filters.sort;
+    const options: [string, string][] = [
+      ['any', 'Any label'],
+      ['none', 'No labels'],
+      ...labels.map((label): [string, string] => [label.id, label.name]),
+    ];
+    // Until the labels load, keep a stored label so the filter survives.
+    if (!options.some(([value]) => value === filters.label)) {
+      options.push([filters.label, 'Label']);
+    }
+    labelFilter.replaceChildren(
+      ...options.map(([value, text]) => {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = text;
+        return option;
+      }),
+    );
+    labelFilter.value = filters.label;
+    clearFilters.hidden = !isFiltered(filters);
+    const shown = filterTasks(tasks, filters, today()).length;
+    filterSummary.textContent = isFiltered(filters)
+      ? `Showing ${shown} of ${tasks.length} tasks`
+      : '';
+  }
+
+  function section(
+    status: TaskStatus,
+    rows: Task[],
+    total: number,
+  ): HTMLElement {
     const section = document.createElement('section');
     section.className = 'task-status';
     section.dataset.status = status;
     const title = document.createElement('h2');
     title.id = `tasks-${status}`;
-    title.textContent = `${STATUS_LABELS[status]} (${rows.length})`;
+    title.textContent = statusTitle(status, rows.length, total);
     const list = document.createElement('ul');
     list.setAttribute('aria-labelledby', title.id);
     list.append(...rows.map(row));
@@ -647,13 +1020,17 @@ export function createTasksView({
     return section;
   }
 
-  function boardColumn(status: TaskStatus, cards: Task[]): HTMLElement {
+  function boardColumn(
+    status: TaskStatus,
+    cards: Task[],
+    total: number,
+  ): HTMLElement {
     const column = document.createElement('section');
     column.className = 'task-column';
     column.dataset.status = status;
     const title = document.createElement('h2');
     title.id = `board-${status}`;
-    title.textContent = `${STATUS_LABELS[status]} (${cards.length})`;
+    title.textContent = statusTitle(status, cards.length, total);
     const list = document.createElement('ul');
     list.setAttribute('aria-labelledby', title.id);
     list.append(...cards.map(card));
@@ -702,7 +1079,9 @@ export function createTasksView({
       endDrag();
       const others = groupByStatus(tasks)[status].filter((t) => t.id !== id);
       const at = others.findIndex((t) => t.id === beforeId);
-      move(id, status, at < 0 ? others.length : at);
+      // A sorted column has no order of its own: the card only changes status.
+      if (filters.sort !== 'manual') move(id, status);
+      else move(id, status, at < 0 ? others.length : at);
     });
     return column;
   }
@@ -763,7 +1142,11 @@ export function createTasksView({
       if (handled) event.preventDefault();
     });
 
-    item.append(open);
+    const { priority, due, labelButton } = fieldControls(task, task.id);
+    const fields = document.createElement('div');
+    fields.className = 'task-fields task-card-fields';
+    fields.append(priority, due, labelButton);
+    item.append(open, fields);
     return item;
   }
 
@@ -818,6 +1201,7 @@ export function createTasksView({
     });
 
     const status = statusSelect();
+    status.className = 'task-status-select';
     status.value = task.status;
     status.dataset.focusKey = `${task.id}:status`;
     status.setAttribute('aria-label', `${task.key} status`);
@@ -833,7 +1217,8 @@ export function createTasksView({
     del.setAttribute('aria-label', `Delete ${task.key}`);
     del.addEventListener('click', () => remove(del, task));
 
-    item.append(done, key, title, status, del);
+    const { priority, due, labelButton } = fieldControls(task, task.id);
+    item.append(done, key, title, labelButton, priority, due, status, del);
     return item;
   }
 

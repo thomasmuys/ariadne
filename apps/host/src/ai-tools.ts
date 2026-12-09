@@ -81,8 +81,7 @@ export function pageTools(
 
   const taskTools = tasks && {
     create_task: tool({
-      description:
-        `Create a task in the user’s task list, such as an action item from the open page. Use it only when the user asks for tasks. \`description\` is optional plain text; each line becomes a paragraph. Give a priority, due date (today is ${localDay()}) or labels only when the user or the text says so.`,
+      description: `Create a task in the user’s task list, such as an action item from the open page. Use it only when the user asks for tasks. \`description\` is optional plain text; each line becomes a paragraph. Give a priority, due date (today is ${localDay()}) or labels only when the user or the text says so.`,
       inputSchema: z.object({
         title: z
           .string()

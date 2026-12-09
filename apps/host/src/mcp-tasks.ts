@@ -49,7 +49,10 @@ const STATUS_LABEL: Record<TaskStatus, string> = {
 };
 
 /** Priority, due date and labels as `priority: high, due: 2026-12-11, labels: Bug, UI`. */
-function fieldsText(task: Task, labelNames: ReadonlyMap<string, string>): string {
+function fieldsText(
+  task: Task,
+  labelNames: ReadonlyMap<string, string>,
+): string {
   const parts: string[] = [];
   if (task.priority !== 'none') parts.push(`priority: ${task.priority}`);
   if (task.dueDate) parts.push(`due: ${task.dueDate}`);
@@ -187,7 +190,11 @@ export function registerTaskTools(
           .describe(
             'overdue (past due, not done), today, week (due this Monday to Sunday), later (after this week) or none (no due date)',
           ),
-        label: z.string().max(40).optional().describe('Only tasks with this label'),
+        label: z
+          .string()
+          .max(40)
+          .optional()
+          .describe('Only tasks with this label'),
       },
       annotations: { readOnlyHint: true },
     },

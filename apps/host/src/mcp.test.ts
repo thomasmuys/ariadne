@@ -219,7 +219,10 @@ describe('MCP server', () => {
         priority: 'low',
         labels: ['BUG'],
       }),
-    ).toEqual({ text: 'T-2 now has priority: low, labels: Bug.', isError: false });
+    ).toEqual({
+      text: 'T-2 now has priority: low, labels: Bug.',
+      isError: false,
+    });
     expect(tasks.labels()).toHaveLength(2);
     expect(tasks.get(low.id).labels).toEqual([bug.id]);
 
@@ -251,11 +254,12 @@ describe('MCP server', () => {
       text: 'T-2 has no priority, due date or labels.',
       isError: false,
     });
-    expect((await call('update_task', { task: 'T-2', priority: 'none' })).text).toBe(
-      'T-2 is unchanged.',
-    );
     expect(
-      (await call('update_task', { task: 'T-2', due_date: '2026-02-30' })).isError,
+      (await call('update_task', { task: 'T-2', priority: 'none' })).text,
+    ).toBe('T-2 is unchanged.');
+    expect(
+      (await call('update_task', { task: 'T-2', due_date: '2026-02-30' }))
+        .isError,
     ).toBe(true);
   });
 

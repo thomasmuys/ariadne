@@ -133,7 +133,10 @@ describe('TaskStore', () => {
     expect(changes).toHaveLength(2);
 
     const [moved] = store.move(a.id, 'doing', 0);
-    expect(moved).toMatchObject({ priority: 'high', labels: [alpha.id, zeta.id] });
+    expect(moved).toMatchObject({
+      priority: 'high',
+      labels: [alpha.id, zeta.id],
+    });
     expect(store.list()[0]).toMatchObject({ labels: [alpha.id, zeta.id] });
     expect(store.rename(a.id, 'A2').labels).toEqual([alpha.id, zeta.id]);
   });
