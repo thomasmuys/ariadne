@@ -165,6 +165,16 @@ describe('run links', () => {
     ).toBe(run.id);
   });
 
+  it('asks once while a list is on its way, however often it is shown', async () => {
+    const t = setup([[makeRun({ title: 'Once' })]]);
+    const first = t.links.show({ projectId: PROJECT });
+    const again = t.links.show({ projectId: PROJECT });
+    expect(t.api.call).toHaveBeenCalledTimes(1);
+    t.answer(0);
+    await Promise.all([first, again]);
+    expect(t.titles()).toEqual(['Once']);
+  });
+
   it('stops when hidden: late lists and events are dropped', async () => {
     const t = setup([[makeRun()]]);
     const shown = t.links.show({ taskId: TASK });

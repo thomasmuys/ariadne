@@ -39,7 +39,7 @@ export interface RunsViewOptions {
 export interface NewRunDraft {
   projectId: string;
   /** The task the run is for; the run links to it. */
-  task?: { id: string; key: string; title: string };
+  task?: { id: string; key: string; title: string; projectId: string };
   prompt: string;
   /**
    * A longer prompt that arrives later, such as one with the task's
@@ -760,7 +760,8 @@ export function createRunsView({
   function fillForm(draft: NewRunDraft): void {
     const sequence = ++formSequence;
     setFormTask(draft.task);
-    promptInput.value = draft.prompt;
+    // An empty draft (from a project's home) keeps what the user typed.
+    if (draft.prompt) promptInput.value = draft.prompt;
     // Start from the draft's project, whatever was picked before.
     projectSelect.value = '';
     renderForm();
@@ -815,7 +816,12 @@ export function createRunsView({
     folderField.hidden = folders.length < 2;
   }
 
-  projectSelect.addEventListener('change', renderFolders);
+  projectSelect.addEventListener('change', () => {
+    renderFolders();
+    // A run in another project would not show with the task.
+    if (formTask && formTask.projectId !== projectSelect.value)
+      setFormTask(undefined);
+  });
   /** Projects changed while the user was in the form: redraw on leaving. */
   let formLater = false;
   newForm.addEventListener('focusout', (event) => {
@@ -831,6 +837,8 @@ export function createRunsView({
     const projectId = projectSelect.value;
     const task = formTask;
     if (!prompt || !projectId || starting || !connected) return;
+    // A description arriving now must not refill the form being sent.
+    formSequence += 1;
     starting = true;
     startButton.disabled = true;
     try {
@@ -843,7 +851,6 @@ export function createRunsView({
       });
       // Clear only what was sent; the user may have changed it meanwhile.
       if (promptInput.value.trim() === prompt) {
-        formSequence += 1;
         promptInput.value = '';
         if (formTask === task) setFormTask(undefined);
       }

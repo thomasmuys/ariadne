@@ -852,6 +852,20 @@ describe('AgentRuns', () => {
       }),
     ).rejects.toThrow();
 
+    // A task in another project keeps its runs with it.
+    const elsewhere = projects.create('Other', '', [folder]).id;
+    const theirs = tasks.create('Theirs', 'todo', undefined, {
+      projectId: elsewhere,
+    });
+    await expect(
+      runs.start({
+        projectId,
+        taskId: theirs.id,
+        prompt: 'x',
+        permissionMode: 'plan',
+      }),
+    ).rejects.toThrow('another project');
+
     // Deleting the task keeps its runs, unlinked.
     tasks.delete(task.id);
     expect(runs.get(first.id).taskId).toBeNull();

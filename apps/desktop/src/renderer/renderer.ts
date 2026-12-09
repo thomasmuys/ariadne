@@ -693,7 +693,12 @@ function startRunFor(task: Task): void {
   showRuns({
     start: {
       projectId: task.projectId,
-      task: { id: task.id, key: task.key, title: task.title },
+      task: {
+        id: task.id,
+        key: task.key,
+        title: task.title,
+        projectId: task.projectId,
+      },
       prompt: taskPrompt(task),
       fullPrompt,
     },

@@ -59,6 +59,8 @@ export function createRunLinks({
   let loaded = false;
   /** Bumped by every fetch and by every change of filter. */
   let sequence = 0;
+  /** The fetch on its way for the shown filter, so redraws don't repeat it. */
+  let pending: Promise<void> | undefined;
 
   /** A redraw waits while a button is down, so the click lands. */
   let pressing = false;
@@ -131,15 +133,33 @@ export function createRunLinks({
         ?.focus();
   }
 
-  async function load(): Promise<void> {
+  function load(): Promise<void> {
     const wanted = filter;
-    if (!wanted) return;
+    if (!wanted) return Promise.resolve();
+    if (pending) return pending;
     const mine = ++sequence;
-    const list = await api.call('runs.list', wanted);
-    if (mine !== sequence || !sameFilter(wanted, filter)) return;
-    for (const run of list) runs.put(run);
-    loaded = true;
-    render();
+    // Set before the fetch can settle, so `finally` compares the right one.
+    let fetching: Promise<void> | undefined = undefined;
+    fetching = (async () => {
+      try {
+        const list = await api.call('runs.list', wanted);
+        if (mine !== sequence || !sameFilter(wanted, filter)) return;
+        for (const run of list) runs.put(run);
+        loaded = true;
+        render();
+      } catch (error) {
+        // Not "Loading…" forever: show what is known; a reconnect loads again.
+        if (mine === sequence && !loaded) {
+          loaded = true;
+          render();
+        }
+        throw error;
+      } finally {
+        if (pending === fetching) pending = undefined;
+      }
+    })();
+    pending = fetching;
+    return fetching;
   }
 
   api.onHostEvent((event) => {
@@ -160,6 +180,7 @@ export function createRunLinks({
       }
       filter = next;
       sequence += 1;
+      pending = undefined;
       runs = new RunList();
       loaded = false;
       render();

@@ -415,7 +415,12 @@ describe('runs view', () => {
     await t.view.show({
       start: {
         projectId: PROJECT,
-        task: { id: TASK, key: 'T-7', title: 'Jump higher' },
+        task: {
+          id: TASK,
+          key: 'T-7',
+          title: 'Jump higher',
+          projectId: PROJECT,
+        },
         prompt: 'Work on task T-7: Jump higher',
         fullPrompt: new Promise((resolve) => (full = resolve)),
       },
@@ -457,7 +462,12 @@ describe('runs view', () => {
     await t.view.show({
       start: {
         projectId: PROJECT,
-        task: { id: TASK, key: 'T-7', title: 'Jump higher' },
+        task: {
+          id: TASK,
+          key: 'T-7',
+          title: 'Jump higher',
+          projectId: PROJECT,
+        },
         prompt: 'Work on task T-7: Jump higher',
         fullPrompt: new Promise((resolve) => (full = resolve)),
       },
@@ -467,6 +477,10 @@ describe('runs view', () => {
     full('Work on task T-7: Jump higher\n\nTwice as high.');
     await flush();
     expect(prompt.value).toBe('Only check the physics');
+    // Another project's run would not show with the task: it is unlinked.
+    const select = t.q<HTMLSelectElement>('.new-run-project');
+    select.dispatchEvent(new Event('change'));
+    expect(t.q('.new-run-task').hidden).toBe(false);
     // Unlinked from the task, the run starts without it.
     t.q('.new-run-task-remove').click();
     expect(t.q('.new-run-task').hidden).toBe(true);
