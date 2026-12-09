@@ -5,6 +5,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 ## Environment
 
 - The repo needs Node 24 (`engines` and `.node-version`); pnpm refuses to install on older Node. If the machine has an older default, use a local Node 24 binary on `PATH` rather than bypassing `engines`.
+- pnpm skips Electron's install script, so a fresh clone has no Electron binary. Before an end-to-end run, run `node install.js` inside the resolved `electron` package folder. Playwright for those runs lives in the machine's global modules (`NODE_PATH=/opt/node22/lib/node_modules`). (PR for #339 build)
 - `better-sqlite3` ships prebuilt binaries for Linux, macOS and Windows, so no native build step is needed for Node. Electron will need its own rebuild.
 
 ## Host and sockets

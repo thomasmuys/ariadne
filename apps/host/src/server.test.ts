@@ -533,6 +533,65 @@ describe('host', () => {
     reader.close();
   });
 
+  it('creates pages from templates and tells the caller too', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const app = await connect(host.url);
+    app.on('error', () => {});
+    const events: string[] = [];
+    const answers = new Map<string, (response: RpcResponse) => void>();
+    app.on('message', (data) => {
+      const message = JSON.parse(data.toString()) as { type: string };
+      if (message.type === 'event') events.push(HostEvent.parse(message).event);
+      else {
+        const response = RpcResponse.parse(message);
+        if (response.id !== null) answers.get(response.id)?.(response);
+      }
+    });
+    const ask = (message: { id: string; method: string; params?: unknown }) =>
+      new Promise<RpcResponse>((resolve) => {
+        answers.set(message.id, resolve);
+        app.send(JSON.stringify(message));
+      });
+
+    const created = await ask({
+      id: '1',
+      method: 'pages.createFromTemplate',
+      params: { template: { kind: 'starter', id: 'game-design-doc' } },
+    });
+    expect(created).toMatchObject({
+      result: {
+        page: { title: 'Game design doc', isTemplate: false, parentId: null },
+        tasksCreated: 3,
+      },
+    });
+    expect(events).toContain('pages.changed');
+    expect(events).toContain('tasks.changed');
+
+    const id = (created as { result: { page: { id: string } } }).result.page.id;
+    expect(
+      await ask({
+        id: '2',
+        method: 'pages.setTemplate',
+        params: { id, isTemplate: true },
+      }),
+    ).toMatchObject({ result: { id, isTemplate: true } });
+    expect(
+      await ask({
+        id: '3',
+        method: 'pages.createFromTemplate',
+        params: { template: { kind: 'page', id } },
+      }),
+    ).toMatchObject({ result: { tasksCreated: 3 } });
+    expect(
+      await ask({
+        id: '4',
+        method: 'pages.createFromTemplate',
+        params: { template: { kind: 'starter', id: 'nope' } },
+      }),
+    ).toMatchObject({ error: { code: 'invalid_params' } });
+    app.close();
+  });
+
   it('serves tasks and tells other clients about changes', async () => {
     host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const writer = await connect(host.url);

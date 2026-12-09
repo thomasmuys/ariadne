@@ -35,6 +35,7 @@ function toPage(row: PageRow): Page {
     parentId: row.parentId,
     title: row.title,
     position: row.position,
+    isTemplate: row.isTemplate,
     updatedAt: row.updatedAt,
   };
 }
@@ -129,6 +130,7 @@ export class PageStore {
         parentId,
         title,
         position: (last?.value ?? -1) + 1,
+        isTemplate: false,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -149,6 +151,19 @@ export class PageStore {
     const row = this.#db
       .update(pages)
       .set({ title, updatedAt: now() })
+      .where(eq(pages.id, id))
+      .returning()
+      .get();
+    if (!row) throw new PageError('Page not found');
+    this.#emit({ kind: 'tree', origin });
+    return toPage(row);
+  }
+
+  /** Marks a page as a template, or makes it an ordinary page again. */
+  setTemplate(id: string, isTemplate: boolean, origin?: unknown): Page {
+    const row = this.#db
+      .update(pages)
+      .set({ isTemplate, updatedAt: now() })
       .where(eq(pages.id, id))
       .returning()
       .get();

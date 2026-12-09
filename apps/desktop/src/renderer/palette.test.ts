@@ -38,6 +38,7 @@ describe('recentPages', () => {
     parentId: null,
     title: id,
     position: 0,
+    isTemplate: false,
     updatedAt,
   });
 

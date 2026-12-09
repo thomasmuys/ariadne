@@ -20,6 +20,7 @@ import { PageStore } from './pages.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import { ShortcutStore } from './shortcuts.ts';
 import { TaskStore } from './tasks.ts';
+import { TemplateService } from './templates.ts';
 import { tokensMatch } from './token.ts';
 
 /** Largest message a client may send, in bytes. */
@@ -96,6 +97,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 
   const pageStore = new PageStore(database.db);
   const taskStore = new TaskStore(database.db);
+  const templates = new TemplateService(database.db, pageStore, taskStore);
   const shortcutStore = new ShortcutStore(database.db);
   const fileStore = new FileStore(database.db);
   const linkPreviewer = new LinkPreviewer({
@@ -117,6 +119,10 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'pages.list': () => pageStore.list(),
     'pages.create': ({ parentId, title }, connection) =>
       pageStore.create(parentId, title, connection),
+    'pages.createFromTemplate': ({ template, parentId }) =>
+      templates.create(template, parentId),
+    'pages.setTemplate': ({ id, isTemplate }, connection) =>
+      pageStore.setTemplate(id, isTemplate, connection),
     'pages.rename': ({ id, title }, connection) =>
       pageStore.rename(id, title, connection),
     'pages.move': ({ id, parentId, index }, connection) =>
