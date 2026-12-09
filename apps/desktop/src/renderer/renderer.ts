@@ -58,6 +58,7 @@ import { createShortcuts } from './shortcuts.ts';
 import { createSlashMenu } from './slash-menu.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createProjectsView } from './projects-view.ts';
+import { createProjectHome } from './project-home.ts';
 import { createTasksView } from './tasks-view.ts';
 import { createUpdatePanel } from './update-panel.ts';
 import { createCapturePanel, windowPlatform } from './capture-panel.ts';
@@ -112,6 +113,7 @@ const makeTaskButton = $<HTMLButtonElement>('#make-task');
 const historyButton = $<HTMLButtonElement>('#open-history');
 const projectSwitch = $<HTMLSelectElement>('#project-switch');
 const projectsButton = $<HTMLButtonElement>('#open-projects');
+const homeButton = $<HTMLButtonElement>('#open-home');
 const pageProject = $<HTMLSelectElement>('#page-project');
 const pageProjectNote = $('#page-project-note');
 const commentsButton = $<HTMLButtonElement>('#open-comments');
@@ -164,6 +166,7 @@ function showHostState(state: HostConnectionState): void {
   historyButton.disabled = !connected;
   projectSwitch.disabled = !connected;
   projectsButton.disabled = !connected;
+  homeButton.disabled = !homeEnabled();
   pageProject.disabled = !connected || pageProjectBusy;
   commentsButton.disabled = !connected;
   if (!connected) palette.hide();
@@ -392,6 +395,7 @@ function renderTree(): void {
   if (current) refreshPageLinks(current.editor);
   showTemplateToggle();
   renderPageProject();
+  projectHome.render();
 }
 
 function renderNode(node: TreeNode): HTMLLIElement {
@@ -1305,6 +1309,7 @@ function setTasks(list: readonly Task[]): void {
   if (current) refreshTaskMentions(current.editor);
   if (descriptionEditor) refreshTaskMentions(descriptionEditor);
   renderDaily();
+  projectHome.render();
 }
 
 async function loadTasks(): Promise<void> {
@@ -1549,6 +1554,7 @@ function showTasks(taskId?: string): void {
   historyView.hide();
   hideProjects();
   commentsPanel.hide();
+  hideHome();
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
   if (!taskId) shortcuts.setCurrent(undefined);
@@ -1562,6 +1568,7 @@ function showTasks(taskId?: string): void {
 function showPages(next?: string): void {
   historyView.hide();
   hideProjects();
+  hideHome();
   if (!tasksView.visible) return;
   // Changes made in the task view don't come back as events: chips and the
   // daily note's lists need them.
@@ -1763,6 +1770,7 @@ function setProjects(list: Project[]): void {
     showEmpty();
   }
   projectsView.render();
+  projectHome.render();
   if (tasksView.visible) void tasksView.refresh().catch(showError);
 }
 
@@ -1777,6 +1785,7 @@ function renderProjectSwitch(): void {
   ];
   projectSwitch.replaceChildren(...options);
   projectSwitch.value = selectedProject ?? '';
+  homeButton.disabled = !homeEnabled();
 }
 
 /**
@@ -1790,6 +1799,8 @@ async function selectProject(id: string | undefined): Promise<void> {
   else localStorage.setItem(PROJECT_KEY, id);
   renderProjectSwitch();
   tasksView.setProject(id);
+  // The home follows the project chosen; with none there is no home.
+  if (id === undefined) hideHome();
   renderTree();
   const page = pages.find((p) => p.id === current?.id);
   if (id !== undefined && page && page.projectId !== id) {
@@ -1888,8 +1899,8 @@ const projectsView = createProjectsView({
     else run(loadTasks());
   },
   onSelect: (id) => {
-    showPages();
     run(selectProject(id));
+    showHome();
   },
   onError: showError,
 });
@@ -1913,4 +1924,69 @@ function hideProjects(): void {
 projectsButton.addEventListener('click', () => {
   if (projectsView.visible) hideProjects();
   else showProjects();
+});
+
+// ── Project home ───────────────────────────────────────────────────────────
+
+const projectHome = createProjectHome({
+  root: $('#project-home'),
+  project: () => projects.find((p) => p.id === selectedProject),
+  // Titles still being typed, as the sidebar shows them.
+  pages: () => pages.map(withLocalTitle),
+  tasks: () => taskList,
+  tasksReady: () => tasksReady,
+  openPage: (id) => {
+    focusedId = id;
+    renderTree();
+    showPages(id);
+    // The clicked button is hidden now: keep the keyboard in the page.
+    run(openPage(id).then(() => current?.editor.commands.focus('start')));
+  },
+  openTask: (id) => showTasks(id),
+  openFolder: (path) =>
+    api.openFolder(path).catch((error: unknown) => {
+      // Electron wraps errors thrown in the main process.
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        message.replace(
+          /^Error invoking remote method '[^']+': (Error: )?/,
+          '',
+        ),
+      );
+    }),
+  editProjects: () => showProjects(),
+  onError: showError,
+});
+
+/** Shows the chosen project's home in place of the page. */
+function showHome(): void {
+  if (!connected || selectedProject === undefined) return;
+  showPages();
+  commentsPanel.hide();
+  mainArea.dataset.view = 'home';
+  homeButton.setAttribute('aria-pressed', 'true');
+  projectHome.show();
+  // Changes made in the task view raise no event here: list them as they are.
+  run(loadTasks());
+}
+
+/** Home opens for a chosen project, and can always be closed once open. */
+function homeEnabled(): boolean {
+  return (
+    (connected && selectedProject !== undefined) ||
+    document.querySelector('#project-home')?.hasAttribute('hidden') === false
+  );
+}
+
+function hideHome(): void {
+  if (!projectHome.visible) return;
+  projectHome.hide();
+  if (mainArea.dataset.view === 'home') delete mainArea.dataset.view;
+  homeButton.setAttribute('aria-pressed', 'false');
+  homeButton.disabled = !homeEnabled();
+}
+
+homeButton.addEventListener('click', () => {
+  if (projectHome.visible) showPages();
+  else showHome();
 });

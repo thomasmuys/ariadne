@@ -1,0 +1,227 @@
+// @vitest-environment happy-dom
+import type { Page, Project, Task } from '@ariadne/contracts';
+import { describe, expect, it, vi } from 'vitest';
+import { createProjectHome, openTasksOf } from './project-home.ts';
+
+const P1 = '00000000-0000-4000-a000-000000000001';
+const P2 = '00000000-0000-4000-a000-000000000002';
+const NOW = '2026-12-09T00:00:00.000Z';
+
+const project = (
+  id: string,
+  name: string,
+  folders: string[] = [],
+): Project => ({
+  id,
+  name,
+  icon: '',
+  position: 0,
+  folders: folders.map((path) => ({ path, missing: path.includes('gone') })),
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
+let n = 100;
+const uuid = () =>
+  `00000000-0000-4000-a000-${String((n += 1)).padStart(12, '0')}`;
+
+const page = (
+  title: string,
+  projectId: string | null,
+  parentId: string | null = null,
+  position = 0,
+): Page => ({
+  id: uuid(),
+  parentId,
+  title,
+  position,
+  isTemplate: false,
+  projectId,
+  updatedAt: NOW,
+});
+
+const task = (
+  title: string,
+  projectId: string | null,
+  status: Task['status'],
+  position = 0,
+): Task => ({
+  id: uuid(),
+  key: `T-${n}`,
+  title,
+  status,
+  position,
+  priority: 'none',
+  dueDate: null,
+  labels: [],
+  kind: 'task',
+  parentId: null,
+  doneAt: status === 'done' ? NOW : null,
+  projectId,
+  createdAt: NOW,
+  updatedAt: NOW,
+});
+
+function setup() {
+  document.body.innerHTML = '<section id="home" hidden></section>';
+  const root = document.querySelector<HTMLElement>('#home')!;
+  const top = page('Design', P1, null, 0);
+  const state = {
+    project: project(P1, 'Game', ['/work/game', '/mnt/gone']) as
+      Project | undefined,
+    pages: [
+      page('Story', P1, null, 1),
+      top,
+      page('Levels', P1, top.id),
+      page('Other', P2),
+      page('Loose', null),
+    ],
+    tasks: [
+      task('Write intro', P1, 'todo', 0),
+      task('Shipped', P1, 'done'),
+      task('Build level', P1, 'doing'),
+      task('Elsewhere', P2, 'todo'),
+    ],
+    tasksReady: true,
+  };
+  const openPage = vi.fn();
+  const openTask = vi.fn();
+  const openFolder = vi.fn<(path: string) => Promise<void>>(
+    async () => undefined,
+  );
+  const editProjects = vi.fn();
+  const errors: unknown[] = [];
+  const home = createProjectHome({
+    root,
+    project: () => state.project,
+    pages: () => state.pages,
+    tasks: () => state.tasks,
+    tasksReady: () => state.tasksReady,
+    openPage,
+    openTask,
+    openFolder,
+    editProjects,
+    onError: (error) => errors.push(error),
+  });
+  const texts = (selector: string) =>
+    [...root.querySelectorAll(selector)].map((e) => e.textContent);
+  return {
+    root,
+    state,
+    home,
+    openPage,
+    openTask,
+    openFolder,
+    editProjects,
+    errors,
+    texts,
+  };
+}
+
+describe('openTasksOf', () => {
+  it('lists open tasks of one project, in progress first', () => {
+    const { state } = setup();
+    expect(openTasksOf(state.tasks, P1).map((t) => t.title)).toEqual([
+      'Build level',
+      'Write intro',
+    ]);
+  });
+});
+
+describe('project home', () => {
+  it('shows the project’s pages as a tree, its open tasks and folders', () => {
+    const { home, root, texts } = setup();
+    home.show();
+    expect(root.querySelector('h1')?.textContent).toBe('Game');
+    expect(document.activeElement).toBe(root.querySelector('h1'));
+    expect(texts('.home-section > .home-pages > li > button')).toEqual([
+      'Design',
+      'Story',
+    ]);
+    expect(texts('.home-pages .home-pages button')).toEqual(['Levels']);
+    expect(texts('.home-task-title')).toEqual(['Build level', 'Write intro']);
+    expect(texts('.home-folders button')).toEqual(['/work/game', '/mnt/gone']);
+    expect(texts('.home-folders .badge')).toEqual(['Not found']);
+    expect(texts('h2')).toEqual(['Pages 3', 'Open tasks 2', 'Folders 2']);
+  });
+
+  it('opens each item on click', async () => {
+    const { home, root, state, openPage, openTask, openFolder, editProjects } =
+      setup();
+    home.show();
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('button')];
+    buttons.find((b) => b.textContent === 'Levels')!.click();
+    expect(openPage).toHaveBeenCalledWith(state.pages[2]!.id);
+    root.querySelector<HTMLButtonElement>('.home-tasks button')!.click();
+    expect(openTask).toHaveBeenCalledWith(state.tasks[2]!.id);
+    root.querySelector<HTMLButtonElement>('.home-folders button')!.click();
+    expect(openFolder).toHaveBeenCalledWith('/work/game');
+    root.querySelector<HTMLButtonElement>('.link-folder')!.click();
+    expect(editProjects).toHaveBeenCalled();
+  });
+
+  it('reports a folder that cannot be opened', async () => {
+    const { home, root, openFolder, errors } = setup();
+    openFolder.mockRejectedValueOnce(new Error('gone'));
+    home.show();
+    root.querySelector<HTMLButtonElement>('.home-folders button')!.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(errors).toHaveLength(1);
+  });
+
+  it('says when tasks have not loaded yet, and when there is nothing', () => {
+    const { home, state, texts } = setup();
+    state.tasksReady = false;
+    state.pages = [];
+    state.project = project(P1, 'Game');
+    home.show();
+    expect(texts('.hint')).toEqual([
+      'No pages yet. Choose “New page” to start one here.',
+      'Loading…',
+      'No folders linked yet.',
+    ]);
+    state.tasksReady = true;
+    state.tasks = [];
+    home.render();
+    expect(texts('.hint')[1]).toBe('No open tasks.');
+  });
+
+  it('keeps focus on the same item across a redraw', () => {
+    const { home, root, state } = setup();
+    home.show();
+    root
+      .querySelector<HTMLButtonElement>('.home-tasks li:nth-child(2) button')!
+      .focus();
+    state.tasks = [...state.tasks, task('New one', P1, 'doing', 1)];
+    home.render();
+    expect(document.activeElement?.textContent).toContain('Write intro');
+    // An item that went away leaves focus on the heading, not the body.
+    state.tasks = state.tasks.filter((t) => t.title !== 'Write intro');
+    home.render();
+    expect(document.activeElement).toBe(root.querySelector('h1'));
+  });
+
+  it('holds a redraw while a button is pressed', async () => {
+    const { home, root, state, texts } = setup();
+    home.show();
+    root
+      .querySelector('.home-tasks button')!
+      .dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    state.tasks = [];
+    home.render();
+    expect(texts('.home-task-title')).toHaveLength(2);
+    document.dispatchEvent(new Event('pointerup'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(texts('.home-task-title')).toHaveLength(0);
+  });
+
+  it('draws nothing while hidden', () => {
+    const { home, root } = setup();
+    home.render();
+    expect(root.querySelector('.home-section')).toBeNull();
+    home.show();
+    home.hide();
+    expect(home.visible).toBe(false);
+  });
+});

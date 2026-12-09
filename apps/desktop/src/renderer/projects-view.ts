@@ -78,14 +78,17 @@ export function createProjectsView({
     );
   };
   root.addEventListener('pointerdown', () => (pressing = true));
-  document.addEventListener('pointerup', () => {
+  const release = () => {
     if (!pressing) return;
     pressing = false;
     // After the click that may follow has run.
     setTimeout(() => {
       if (renderLater) render();
     });
-  });
+  };
+  // A cancelled press (a touch scroll) must not hold redraws forever.
+  document.addEventListener('pointerup', release);
+  document.addEventListener('pointercancel', release);
   root.addEventListener('focusout', () => {
     setTimeout(() => {
       if (renderLater && !busy()) render();
