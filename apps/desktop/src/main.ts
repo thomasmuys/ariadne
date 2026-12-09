@@ -19,7 +19,7 @@ import {
   type HostEvent,
 } from '@ariadne/contracts';
 import { createRequire } from 'node:module';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { HostClient, type HostConnectionState } from './host-client.ts';
 import { HostLauncher, type HostRuntime } from './host-launcher.ts';
@@ -419,7 +419,9 @@ function run(): void {
     await openLinkedFolder(path, {
       listProjects: () => client.call('projects.list', undefined),
       isDirectory: async (folder) => (await stat(folder)).isDirectory(),
+      realpath: (folder) => realpath(folder),
       openPath: (folder) => shell.openPath(folder),
+      showItemInFolder: (folder) => shell.showItemInFolder(folder),
     });
   });
   // Pages each window has open, so changes reach the windows showing them.

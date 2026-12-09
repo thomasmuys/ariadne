@@ -1,6 +1,6 @@
 import type { Project } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { openLinkedFolder } from './open-folder.ts';
+import { isBundle, openLinkedFolder } from './open-folder.ts';
 
 const project: Project = {
   id: '00000000-0000-4000-a000-000000000001',
@@ -15,8 +15,10 @@ const project: Project = {
 function deps(over: Partial<Parameters<typeof openLinkedFolder>[1]> = {}) {
   return {
     listProjects: async () => [project],
-    isDirectory: vi.fn(async () => true),
-    openPath: vi.fn(async () => ''),
+    isDirectory: vi.fn<(path: string) => Promise<boolean>>(async () => true),
+    realpath: vi.fn(async (path: string) => path),
+    openPath: vi.fn<(path: string) => Promise<string>>(async () => ''),
+    showItemInFolder: vi.fn<(path: string) => void>(),
     ...over,
   };
 }
@@ -70,5 +72,23 @@ describe('openLinkedFolder', () => {
     await expect(openLinkedFolder('/work/game', d)).rejects.toThrow(
       'No application',
     );
+  });
+
+  it('opens where a link points, and only shows an app or bundle', async () => {
+    const linked = deps({ realpath: vi.fn(async () => '/work/real-game') });
+    await openLinkedFolder('/work/game', linked);
+    expect(linked.openPath).toHaveBeenCalledWith('/work/real-game');
+
+    const app = deps({ realpath: vi.fn(async () => '/Applications/Evil.APP') });
+    await openLinkedFolder('/work/game', app);
+    expect(app.openPath).not.toHaveBeenCalled();
+    expect(app.showItemInFolder).toHaveBeenCalledWith('/Applications/Evil.APP');
+  });
+
+  it('tells bundles from plain folders', () => {
+    expect(isBundle('/a/Tool.app')).toBe(true);
+    expect(isBundle('/a/b.prefPane')).toBe(true);
+    expect(isBundle('/a/game.v2')).toBe(false);
+    expect(isBundle('/a/.app')).toBe(false);
   });
 });

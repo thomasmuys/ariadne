@@ -166,7 +166,7 @@ function showHostState(state: HostConnectionState): void {
   historyButton.disabled = !connected;
   projectSwitch.disabled = !connected;
   projectsButton.disabled = !connected;
-  homeButton.disabled = !connected || selectedProject === undefined;
+  homeButton.disabled = !homeEnabled();
   pageProject.disabled = !connected || pageProjectBusy;
   commentsButton.disabled = !connected;
   if (!connected) palette.hide();
@@ -1785,7 +1785,7 @@ function renderProjectSwitch(): void {
   ];
   projectSwitch.replaceChildren(...options);
   projectSwitch.value = selectedProject ?? '';
-  homeButton.disabled = !connected || selectedProject === undefined;
+  homeButton.disabled = !homeEnabled();
 }
 
 /**
@@ -1931,14 +1931,16 @@ projectsButton.addEventListener('click', () => {
 const projectHome = createProjectHome({
   root: $('#project-home'),
   project: () => projects.find((p) => p.id === selectedProject),
-  pages: () => pages,
+  // Titles still being typed, as the sidebar shows them.
+  pages: () => pages.map(withLocalTitle),
   tasks: () => taskList,
   tasksReady: () => tasksReady,
   openPage: (id) => {
     focusedId = id;
     renderTree();
     showPages(id);
-    run(openPage(id));
+    // The clicked button is hidden now: keep the keyboard in the page.
+    run(openPage(id).then(() => current?.editor.commands.focus('start')));
   },
   openTask: (id) => showTasks(id),
   openFolder: (path) =>
@@ -1968,11 +1970,20 @@ function showHome(): void {
   run(loadTasks());
 }
 
+/** Home opens for a chosen project, and can always be closed once open. */
+function homeEnabled(): boolean {
+  return (
+    (connected && selectedProject !== undefined) ||
+    document.querySelector('#project-home')?.hasAttribute('hidden') === false
+  );
+}
+
 function hideHome(): void {
   if (!projectHome.visible) return;
   projectHome.hide();
   if (mainArea.dataset.view === 'home') delete mainArea.dataset.view;
   homeButton.setAttribute('aria-pressed', 'false');
+  homeButton.disabled = !homeEnabled();
 }
 
 homeButton.addEventListener('click', () => {

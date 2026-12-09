@@ -72,14 +72,17 @@ export function createProjectHome({
   let pressing = false;
   let renderLater = false;
   root.addEventListener('pointerdown', () => (pressing = true));
-  document.addEventListener('pointerup', () => {
+  const release = () => {
     if (!pressing) return;
     pressing = false;
     // After the click that may follow has run.
     setTimeout(() => {
       if (renderLater) render();
     });
-  });
+  };
+  // A cancelled press (a touch scroll) must not hold redraws forever.
+  document.addEventListener('pointerup', release);
+  document.addEventListener('pointercancel', release);
 
   function button(
     text: string,
@@ -203,7 +206,10 @@ export function createProjectHome({
         });
         b.className = 'home-item folder-path';
         b.title = 'Show in the file manager';
-        b.setAttribute('aria-label', `Open ${folder.path} in the file manager`);
+        b.setAttribute(
+          'aria-label',
+          `Open ${folder.path} in the file manager${folder.missing ? ' (not found)' : ''}`,
+        );
         li.append(b);
         if (folder.missing) {
           const missing = document.createElement('span');
