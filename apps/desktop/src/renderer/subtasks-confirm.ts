@@ -13,6 +13,8 @@ export interface SubtasksConfirm {
     key: string,
     title: string,
     open: number,
+    /** What the open ones are called: tasks in an epic, else subtasks. */
+    noun?: 'subtask' | 'task',
   ): Promise<SubtasksOnDone | undefined>;
   /** Cancels the question on screen, if any. */
   cancel(): void;
@@ -85,9 +87,9 @@ export function createSubtasksConfirm(): SubtasksConfirm {
     get open() {
       return settle !== undefined;
     },
-    ask(key, title, open) {
+    ask(key, title, open, noun = 'subtask') {
       close(undefined);
-      const what = open === 1 ? '1 open subtask' : `${open} open subtasks`;
+      const what = `${open} open ${noun}${open === 1 ? '' : 's'}`;
       message.textContent = `${key} ${title || 'Untitled'} has ${what}. What should happen to ${open === 1 ? 'it' : 'them'}?`;
       finish.textContent = open === 1 ? 'Finish it too' : 'Finish them too';
       leave.textContent = open === 1 ? 'Leave it open' : 'Leave them open';

@@ -1455,9 +1455,7 @@ describe('epics and subtasks', () => {
     expect(
       t.rowOf('Draw boxes').querySelector('.task-parent')!.textContent,
     ).toBe(`${hit.key} Hit boxes`);
-    expect(
-      t.rowOf('Menu music').querySelector('.task-tree')!.children,
-    ).toHaveLength(0);
+    expect(t.rowOf('Menu music').querySelector('.task-tree')).toBeNull();
 
     // The parent chip opens the parent.
     parent.click();
@@ -1575,7 +1573,7 @@ describe('epics and subtasks', () => {
 
     // Finish it too, from the epic: its open subtask goes with it.
     finish('Combat');
-    expect(dialog.textContent).toContain('has 1 open subtask');
+    expect(dialog.textContent).toContain('has 1 open task.');
     button('Finish it too').click();
     await t.settle();
     expect(t.rows('done')).toEqual([

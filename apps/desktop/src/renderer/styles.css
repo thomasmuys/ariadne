@@ -2229,22 +2229,41 @@ button.task-labels:focus-visible {
 }
 
 /* Epics and subtasks: the Epic badge, the parent chip and progress. */
+.task-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.task-main .task-title {
+  flex: none;
+}
+
+.task .task-key {
+  flex: none;
+  white-space: nowrap;
+}
+
 .task-tree,
 .task-card-tree {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12px;
 }
 
+.task-tree {
+  padding: 0 4px 2px;
+}
+
 .task-card-tree {
-  display: flex;
   padding: 0 10px 6px;
 }
 
-.task-tree:empty {
-  display: none;
+.task-progress {
+  white-space: nowrap;
 }
 
 .task-kind {
@@ -2333,6 +2352,10 @@ progress.task-progress-bar[hidden] {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.task-detail .task-subtasks-head h2 {
+  margin: 0;
 }
 
 .task-subtasks-head progress.task-progress-bar {

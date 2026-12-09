@@ -696,16 +696,23 @@ export function createTasksView({
       const from = root.contains(active) ? active?.dataset.focusKey : undefined;
       // Whatever shows the task as done already (a ticked box) goes back.
       render();
-      void confirm.ask(task.key, task.title, open.length).then((choice) => {
-        if (choice) {
-          move(id, status, index, choice);
-          announcer.textContent =
-            choice === 'done'
-              ? `${task.key} and ${open.length} open ${open.length === 1 ? 'subtask' : 'subtasks'} moved to Done.`
-              : `${task.key} moved to Done; its subtasks stay open.`;
-        } else announcer.textContent = `${task.key} was not moved.`;
-        if (from) focusKey(from);
-      });
+      void confirm
+        .ask(
+          task.key,
+          task.title,
+          open.length,
+          task.kind === 'epic' ? 'task' : 'subtask',
+        )
+        .then((choice) => {
+          if (choice) {
+            move(id, status, index, choice);
+            announcer.textContent =
+              choice === 'done'
+                ? `${task.key} and ${open.length} open ${open.length === 1 ? 'task' : 'tasks'} inside moved to Done.`
+                : `${task.key} moved to Done; its subtasks stay open.`;
+          } else announcer.textContent = `${task.key} was not moved.`;
+          if (from) focusKey(from);
+        });
       return false;
     }
     changes += 1;
@@ -1267,10 +1274,10 @@ export function createTasksView({
 
   /** The tasks inside the open one, their progress and the field to add more. */
   function renderSubtasks(task: Task): void {
+    // In the order they were added, so a ticked one stays under the pointer.
+    const number = (t: Task) => Number(t.key.slice(2));
     const children = childrenOf(tasks, task.id).sort(
-      (a, b) =>
-        TASK_STATUSES.indexOf(a.status) - TASK_STATUSES.indexOf(b.status) ||
-        a.position - b.position,
+      (a, b) => number(a) - number(b),
     );
     const { done, total } = progressOf(tasks, task.id);
     const holds = canHoldTasks(task);
@@ -1836,20 +1843,18 @@ export function createTasksView({
     del.addEventListener('click', () => remove(del, task));
 
     const { priority, due, labelButton } = fieldControls(task, task.id);
-    const tree = document.createElement('span');
-    tree.className = 'task-tree';
-    tree.append(...treeBadges(task));
-    item.append(
-      done,
-      key,
-      title,
-      tree,
-      labelButton,
-      priority,
-      due,
-      status,
-      del,
-    );
+    // The title, with the Epic badge, parent and progress under it.
+    const main = document.createElement('div');
+    main.className = 'task-main';
+    main.append(title);
+    const marks = treeBadges(task);
+    if (marks.length > 0) {
+      const tree = document.createElement('div');
+      tree.className = 'task-tree';
+      tree.append(...marks);
+      main.append(tree);
+    }
+    item.append(done, key, main, labelButton, priority, due, status, del);
     return item;
   }
 

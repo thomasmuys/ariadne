@@ -96,6 +96,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Parse an HTML-ish block (`<details>`) only when it is alone on its line or in a form you fully read, and only when its closing tag exists; pair openings and closings in one pass, or many unclosed ones make parsing quadratic. Escape tag text anywhere it appears, not just at a line start, and treat the line after a hard break as a line start too. (PR #369 review)
 - Build one-line Markdown (a table cell) from the nodes, not by regex-rewriting the joined Markdown: `\\` + newline looks like a hard break to a regex. (PR #369 review)
 - A floating toolbar placed on edits also needs a `ResizeObserver`: folding, loading images and resizing move things without an edit. (PR #369 review)
+- A list of checkboxes the user ticks must keep its order when one is ticked. Sorting done items to the end moves the next row under the pointer, and a quick second click ticks the wrong one. Found by an end-to-end run that ticked one subtask and saw all four done. (PR for #333, app run)
+- drizzle-kit drops `ON DELETE` when it adds a column with a foreign key through `ALTER TABLE ADD`. Read every generated migration and fix it by hand. Never let it rebuild a table that others reference: the migrator runs in a transaction where `PRAGMA foreign_keys=OFF` does nothing, so dropping the old table cascades into its children. (PR for #333 build)
 
 ## Factory process
 
