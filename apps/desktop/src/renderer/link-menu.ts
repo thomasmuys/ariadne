@@ -76,6 +76,8 @@ export function createLinkMenu(
   const { root } = options;
   root.setAttribute('role', 'listbox');
   root.setAttribute('aria-label', 'Link to page');
+  // The editor keeps focus, even when the list's scrollbar is dragged.
+  root.addEventListener('mousedown', (event) => event.preventDefault());
   let query: LinkQuery | undefined;
   let choices: LinkChoice[] = [];
   let active = 0;
@@ -108,10 +110,7 @@ export function createLinkMenu(
           item.textContent = `New page “${choice.title}”`;
         }
         // mousedown, not click: the editor must keep focus and selection.
-        item.addEventListener('mousedown', (event) => {
-          event.preventDefault();
-          choose(index);
-        });
+        item.addEventListener('mousedown', () => choose(index));
         return item;
       }),
     );

@@ -312,6 +312,7 @@ export function applyAiUpdate(
 export { PageImage } from './image.ts';
 export { LinkCard, webUrl } from './link-card.ts';
 export {
+  dismissLinkMenu,
   findLinkQuery,
   insertPageLink,
   linkMenuOpen,

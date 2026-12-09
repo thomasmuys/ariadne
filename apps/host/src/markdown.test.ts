@@ -300,4 +300,19 @@ describe('page links', () => {
     );
     expect(toMarkdown(doc)).toBe(`See [Old](ariadne:page/${id}).`);
   });
+
+  it('reads back what it writes, even with brackets in the title', () => {
+    const doc = pageFrom(`See [x](ariadne:page/${id}).`);
+    const written = toMarkdown(doc, () => 'New [draft]\nversion');
+    const again = pageFrom(written);
+    const link = (again.getXmlFragment('content').get(0) as Y.XmlElement)
+      .toArray()
+      .find((part) => part instanceof Y.XmlElement) as Y.XmlElement;
+    expect(link.getAttribute('pageId')).toBe(id);
+    expect(link.getAttribute('title')).toBe('New [draft] version');
+    // Plain links with escaped brackets keep working too.
+    expect(toMarkdown(pageFrom('[a \\] b](https://example.com)'))).toBe(
+      '[a \\] b](https://example.com)',
+    );
+  });
 });

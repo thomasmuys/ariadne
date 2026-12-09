@@ -9,6 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
+  dismissLinkMenu,
   findLinkQuery,
   insertPageLink,
   linkMenuOpen,
@@ -185,6 +186,11 @@ describe('typing [[', () => {
     // A new [[ does.
     editor.commands.insertContent(' [[');
     expect(linkMenuOpen(editor)).toBe(true);
+    // Leaving the editor closes it the same way.
+    dismissLinkMenu(editor);
+    expect(queries.at(-1)).toBeUndefined();
+    editor.commands.insertContent('x');
+    expect(linkMenuOpen(editor)).toBe(false);
   });
 
   it('stays out of code', () => {

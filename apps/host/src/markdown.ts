@@ -154,7 +154,9 @@ function pageLink(node: Y.XmlElement, titleOf: TitleOf): string {
   if (typeof id !== 'string' || !PageId.safeParse(id).success) return '';
   const stored = node.getAttribute('title') as unknown;
   const title = titleOf(id) ?? (typeof stored === 'string' ? stored : '');
-  return `[${escape(title || 'Untitled')}](${PAGE_LINK_PREFIX}${id})`;
+  // One line: a line break would end the link.
+  const label = escape(title.replace(/\s+/g, ' ').trim() || 'Untitled');
+  return `[${label}](${PAGE_LINK_PREFIX}${id})`;
 }
 
 function marked(text: string, marks: Marks): string {
@@ -432,7 +434,7 @@ function pageLinkElement(id: string, label: string): Y.XmlElement {
  * hostile paragraph cannot make this run long.
  */
 const INLINE =
-  /\\([\\`*_~[\]()#>+\-.!])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[([^\]\n]{0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)/gu;
+  /\\([\\`*_~[\]()#>+\-.!])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[((?:\\[^\n]|[^\]\\\n]){0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)/gu;
 
 /** Deepest nesting of marks inside marks. */
 const MAX_INLINE_DEPTH = 8;

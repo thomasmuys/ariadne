@@ -3,6 +3,8 @@ import {
   AI_EDIT_ORIGIN,
   applyAiUpdate,
   createPageEditor,
+  dismissLinkMenu,
+  findLinkQuery,
   fromBase64,
   insertPageLink,
   refreshPageLinks,
@@ -243,6 +245,7 @@ function renderTree(): void {
     if (hadFocus) target.focus();
   }
   // Titles may have changed: link chips show the current ones.
+  titles = new Map(pages.map((page) => [page.id, page.title]));
   if (current) refreshPageLinks(current.editor);
 }
 
@@ -838,9 +841,12 @@ editorElement.addEventListener('click', (event) => {
 
 // ── Page links ─────────────────────────────────────────────────────────────
 
+/** Page titles by id, rebuilt with the tree. */
+let titles = new Map<string, string>();
+
 /** A page's title as link chips show it, or undefined once it is deleted. */
 function pageTitle(id: string): string | undefined {
-  return pages.find((page) => page.id === id)?.title;
+  return titles.get(id);
 }
 
 const linkMenu = createLinkMenu({
@@ -849,8 +855,12 @@ const linkMenu = createLinkMenu({
   currentId: () => current?.id,
   choose: (choice, query) => run(linkTo(choice, query)),
 });
-// Clicking elsewhere closes the menu; its own items keep the editor focused.
-editorElement.addEventListener('focusout', () => linkMenu.hide());
+// Clicking elsewhere closes the menu, as Escape does; the menu itself keeps
+// the editor focused.
+editorElement.addEventListener('focusout', () => {
+  if (current) dismissLinkMenu(current.editor);
+  linkMenu.hide();
+});
 
 /** Puts a chip for the chosen page where `[[query` was typed. */
 async function linkTo(choice: LinkChoice, query: LinkQuery): Promise<void> {
@@ -870,15 +880,21 @@ async function linkTo(choice: LinkChoice, query: LinkQuery): Promise<void> {
   }
   if (current !== session) return;
   const { editor } = session;
-  // Creating the page took a moment: replace the typed text only if it is
-  // still there, or put the link at the cursor.
-  const typed = `[[${query.query}`;
-  const { range } = query;
-  const still =
-    range.to <= editor.state.doc.content.size &&
-    editor.state.doc.textBetween(range.from, range.to) === typed;
-  const { from, to } = editor.state.selection;
-  insertPageLink(editor, still ? range : { from, to }, page);
+  // Creating the page took a moment, and typing or another window may have
+  // moved the text: find the `[[` at the cursor again, or link at the cursor.
+  const { selection } = editor.state;
+  const { $from } = selection;
+  const again = $from.parent.isTextblock
+    ? findLinkQuery(
+        $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'),
+        $from.pos,
+      )
+    : undefined;
+  const range =
+    selection.empty && again?.query.startsWith(query.query)
+      ? again.range
+      : { from: selection.from, to: selection.to };
+  insertPageLink(editor, range, page);
 }
 
 let backlinksSequence = 0;
@@ -890,7 +906,13 @@ async function loadBacklinks(): Promise<void> {
   if (!id) return showBacklinks([]);
   // Offline: keep what is shown; reconnecting refreshes it.
   if (!connected) return;
-  const { backlinks } = await api.call('pages.links', { id });
+  let backlinks: PageRef[];
+  try {
+    ({ backlinks } = await api.call('pages.links', { id }));
+  } catch {
+    // Deleted meanwhile, or the host went away: keep what is shown.
+    return;
+  }
   if (sequence !== backlinksSequence || current?.id !== id) return;
   showBacklinks(backlinks);
 }

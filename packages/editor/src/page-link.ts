@@ -61,10 +61,13 @@ export const PageLink = Node.create<PageLinkOptions, PageLinkStorage>({
   },
 
   renderHTML({ node }) {
+    // Copied chips carry the page's current title.
+    const id = String(node.attrs.pageId);
+    const title = this.options.pageTitle(id) ?? String(node.attrs.title);
     return [
       'a',
-      { class: 'page-link', 'data-page-link': String(node.attrs.pageId) },
-      String(node.attrs.title) || 'Untitled',
+      { class: 'page-link', 'data-page-link': id },
+      title || 'Untitled',
     ];
   },
 
@@ -297,6 +300,15 @@ export const PageLinkSuggest = Extension.create<{
     ];
   },
 });
+
+/** Closes the `[[` menu, as Escape does, until a new `[[` is typed. */
+export function dismissLinkMenu(editor: Editor): void {
+  if (editor.isDestroyed) return;
+  const active = menuKey.getState(editor.state)?.active;
+  if (active) {
+    editor.view.dispatch(editor.state.tr.setMeta(menuKey, active.range.from));
+  }
+}
 
 /** True while the `[[` menu is open in this editor. */
 export function linkMenuOpen(editor: Editor): boolean {
