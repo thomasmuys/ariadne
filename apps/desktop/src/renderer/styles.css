@@ -2762,3 +2762,105 @@ button.task-table-sort:focus-visible {
   flex: 1 1 100%;
   margin: 0;
 }
+
+/* Daily notes */
+
+#open-today {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 4px 8px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+#daily {
+  margin: 8px 0 24px;
+}
+
+#daily[hidden] {
+  display: none;
+}
+
+.daily-nav {
+  display: flex;
+  gap: 8px;
+}
+
+.daily-nav button {
+  padding: 2px 8px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.daily-tasks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.daily-tasks section {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.daily-tasks h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.daily-overdue h2 {
+  color: #a33a2a;
+}
+
+.daily-tasks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.daily-tasks li button {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  text-align: left;
+}
+
+.daily-tasks li .label {
+  flex: 1;
+  min-width: 0;
+}
+
+.daily-tasks li button:hover .label {
+  text-decoration: underline;
+}
+
+.daily-done .label {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.daily-when {
+  white-space: nowrap;
+}
+
+.daily-when,
+.daily-empty {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.daily-empty {
+  margin: 0;
+}

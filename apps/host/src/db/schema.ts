@@ -104,6 +104,8 @@ export const tasks = sqliteTable(
     parentId: text('parent_id').references((): AnySQLiteColumn => tasks.id, {
       onDelete: 'set null',
     }),
+    /** When it last moved to Done; null while it is not done. */
+    doneAt: text('done_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -282,3 +284,13 @@ export const semanticChunks = sqliteTable(
   },
   (table) => [index('semantic_chunks_item').on(table.kind, table.itemId)],
 );
+
+/** Which page is the daily note for each day. Deleting the page frees the day. */
+export const dailyNotes = sqliteTable('daily_notes', {
+  /** A calendar day in the user's time zone, `YYYY-MM-DD`. */
+  date: text('date').primaryKey(),
+  pageId: text('page_id')
+    .notNull()
+    .unique()
+    .references(() => pages.id, { onDelete: 'cascade' }),
+});

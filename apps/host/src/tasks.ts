@@ -54,6 +54,7 @@ function toTask(row: TaskRow, labels: readonly string[] = []): Task {
     labels: [...labels],
     kind: row.kind,
     parentId: row.parentId,
+    doneAt: row.doneAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -338,6 +339,7 @@ export class TaskStore {
         dueDate: null,
         kind,
         parentId,
+        doneAt: status === 'done' ? now() : null,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -433,11 +435,24 @@ export class TaskStore {
         const was = row.id === id ? task : row;
         if (was.position === position && was.status === column) return;
         const updatedAt = now();
+        // Only the moved task changes status; it is done from this moment.
+        const doneAt =
+          column !== 'done'
+            ? null
+            : was.status === 'done'
+              ? was.doneAt
+              : updatedAt;
         tx.update(tasks)
-          .set({ status: column, position, updatedAt })
+          .set({ status: column, position, doneAt, updatedAt })
           .where(eq(tasks.id, row.id))
           .run();
-        changed.set(row.id, { ...row, status: column, position, updatedAt });
+        changed.set(row.id, {
+          ...row,
+          status: column,
+          position,
+          doneAt,
+          updatedAt,
+        });
       });
     };
     if (task.status !== status) {

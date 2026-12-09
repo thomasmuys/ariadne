@@ -87,6 +87,10 @@ const STARTERS: Record<StarterTemplateId, Starter> = {
     ].join('\n'),
     tasks: ['Reproduce the bug', 'Fix the bug and add a test'],
   },
+  'daily-note': {
+    markdown: ['## Plan', '- ', '## Notes', '- '].join('\n'),
+    tasks: [],
+  },
 };
 
 /** A chip for `task`, as the editor stores it. */
@@ -165,28 +169,31 @@ export class TemplateService {
   }
 
   /**
-   * Creates a page from `template` at the end of `parentId`. Everything
-   * happens in one transaction. Changes carry no origin, so every client
-   * hears about the new page and tasks, the one that asked included.
+   * Creates a page from `template` at the end of `parentId`, with the
+   * template's title unless given `title`. Everything happens in one
+   * transaction. Changes carry no origin, so every client hears about the new
+   * page and tasks, the one that asked included.
    */
   create(
     template: TemplateRef,
     parentId: string | null,
+    title?: string,
   ): { page: Page; tasksCreated: number } {
     // Clients hear about the page and tasks only once they are committed.
     return this.#pages.hold(() =>
       this.#tasks.hold(() =>
         this.#db.transaction(() =>
           template.kind === 'starter'
-            ? this.#fromStarter(template.id, parentId)
-            : this.#fromPage(template.id, parentId),
+            ? this.#fromStarter(template.id, parentId, title)
+            : this.#fromPage(template.id, parentId, title),
         ),
       ),
     );
   }
 
-  #fromStarter(id: StarterTemplateId, parentId: string | null) {
-    const title = STARTER_TEMPLATES.find((s) => s.id === id)?.title ?? '';
+  #fromStarter(id: StarterTemplateId, parentId: string | null, name?: string) {
+    const title =
+      name ?? STARTER_TEMPLATES.find((s) => s.id === id)?.title ?? '';
     const starter = STARTERS[id];
     const page = this.#pages.create(parentId, title);
     const tasks = starter.tasks.map((task) => this.#tasks.create(task));
@@ -207,7 +214,7 @@ export class TemplateService {
     return { page, tasksCreated: tasks.length };
   }
 
-  #fromPage(id: string, parentId: string | null) {
+  #fromPage(id: string, parentId: string | null, title?: string) {
     const template = this.#pages.list().find((page) => page.id === id);
     if (!template) throw new PageError('Page not found');
     if (!template.isTemplate)
@@ -229,7 +236,7 @@ export class TemplateService {
           `A template can bring at most ${MAX_TEMPLATE_TASKS} tasks; this one mentions ${originals.length}.`,
         );
       }
-      const page = this.#pages.create(parentId, template.title);
+      const page = this.#pages.create(parentId, title ?? template.title);
       const copies = new Map<string, Task>();
       for (const original of originals) {
         const copy = this.#tasks.create(original.title);
