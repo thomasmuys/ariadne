@@ -5,3 +5,4 @@ node_modules/
 .quality-tmp/
 *.tsbuildinfo
 apps/desktop/out/
+apps/desktop/dist/

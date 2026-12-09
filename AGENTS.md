@@ -22,12 +22,14 @@ Node 24 and pnpm 10.
 - `pnpm check` runs typecheck, lint, format check and tests (the same as CI)
 - `pnpm test` runs the Vitest suites
 - `pnpm --filter @ariadne/desktop dev` builds and opens the desktop app, which starts a host if none is running
+- `pnpm --filter @ariadne/desktop package` builds an installable app for the current OS into `apps/desktop/dist/`
 
 ## Conventions
 
 - TypeScript, strict. Anything sent between host and client is defined in `packages/contracts` and validated with Zod at the boundary.
 - Heavy work (indexing, embeddings, agents, sync) runs in the host, never in the renderer.
 - Tests sit next to the code as `*.test.ts`.
+- Pull requests that change what the app does include a `## Try it` section with short steps for Thomas. The Windows build's release notes quote it.
 - Small pull requests, one task each. Branch names describe the work, for example `host/rpc-skeleton`.
 - Record a choice that is hard to reverse as a short dated entry in `DECISIONS.md`.
 - Read [docs/lessons.md](docs/lessons.md) before starting a task, and add to it when a review, CI failure or revert teaches something. Move a lesson here once it keeps coming up.

@@ -32,7 +32,12 @@ if (
   throw new Error(`ARIADNE_HOST_PORT is not a valid port: ${portSetting}`);
 }
 
+const migrationsDir = process.env.ARIADNE_MIGRATIONS_DIR;
 const tokenSetting = process.env[HOST_TOKEN_ENV];
+// Keep launch-only settings out of every process the host starts later:
+// ELECTRON_RUN_AS_NODE would make any Electron app it starts run as plain Node.
+delete process.env.ARIADNE_MIGRATIONS_DIR;
+delete process.env.ELECTRON_RUN_AS_NODE;
 // Keep the secret out of every process the host starts later.
 delete process.env[HOST_TOKEN_ENV];
 const parsedToken = HostToken.safeParse(tokenSetting);
@@ -80,6 +85,8 @@ const host = await startHost({
   databasePath: join(dataDir, 'workspace.sqlite'),
   token,
   ...(port === undefined ? {} : { port }),
+  // Packaged builds bundle the host and ship the migrations next to it.
+  ...(migrationsDir ? { migrationsFolder: migrationsDir } : {}),
 });
 running.host = host;
 

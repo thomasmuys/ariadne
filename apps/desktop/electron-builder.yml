@@ -1,0 +1,34 @@
+# Packages the desktop app. Run `pnpm --filter @ariadne/desktop package`.
+appId: dev.ariadne.desktop
+productName: Ariadne
+executableName: ariadne
+directories:
+  output: dist
+files:
+  - out/**/*
+  - package.json
+# The bundled host is started as its own process and loads a native module,
+# so it must sit on disk rather than inside an asar archive.
+asar: false
+npmRebuild: false
+# CI publishes with `gh`, never electron-builder (--publish never). This entry
+# only describes where builds live, which NSIS needs for its update metadata.
+publish:
+  provider: github
+  owner: thomasmuys
+  repo: ariadne
+  releaseType: prerelease
+# The host runs on Electron's Node (ELECTRON_RUN_AS_NODE), so never disable
+# the RunAsNode fuse.
+win:
+  target: nsis
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Ariadne-Setup-${version}.${ext}
+  shortcutName: Ariadne
+  uninstallDisplayName: Ariadne
+linux:
+  target: dir
+mac:
+  target: dir
