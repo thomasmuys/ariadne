@@ -48,7 +48,7 @@ describe('pageText of link cards', () => {
     card.setAttribute('title', 'Loom guide');
     card.setAttribute('description', 'How to warp');
     doc.getXmlFragment('content').push([card]);
-    expect(pageText(doc)).toBe('Loom guide How to warp');
+    expect(pageText(doc)).toBe('Loom guide How to warp example.com');
   });
 });
 

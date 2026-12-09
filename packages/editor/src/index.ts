@@ -126,15 +126,15 @@ export function createPageEditor({
     const node = editor.state.doc.nodeAt(pos);
     // Deleted or replaced meanwhile: nothing to fill in.
     if (node?.type.name !== 'linkCard' || node.attrs.url !== url) return;
-    editor.view.dispatch(
-      editor.state.tr.setNodeMarkup(pos, undefined, {
-        url: webUrl(details.url) ?? url,
-        title: details.title,
-        description: details.description,
-        siteName: details.siteName,
-        image: details.image,
-      }),
-    );
+    const fill = editor.state.tr.setNodeMarkup(pos, undefined, {
+      url: webUrl(details.url) ?? url,
+      title: details.title,
+      description: details.description,
+      siteName: details.siteName,
+      image: details.image,
+    });
+    // Undo should remove the card, not just empty it.
+    editor.view.dispatch(fill.setMeta('addToHistory', false));
   };
 
   /**

@@ -31,6 +31,10 @@ export function pageText(doc: Y.Doc): string {
         .filter(
           (value): value is string => typeof value === 'string' && !!value,
         );
+      const url = node.getAttribute('url');
+      if (typeof url === 'string' && URL.canParse(url)) {
+        parts.push(new URL(url).hostname.replace(/^www\./, ''));
+      }
       if (parts.length > 0) lines.push(parts.join(' '));
       return;
     }

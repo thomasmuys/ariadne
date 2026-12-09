@@ -4,8 +4,10 @@ import {
   type LinkPreview,
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
-import { lookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
 import type { WorkspaceDb } from './db/index.ts';
 import { linkPreviews } from './db/schema.ts';
 import type { FileStore } from './files.ts';
@@ -34,8 +36,11 @@ for (const [net, prefix] of [
   PRIVATE.addSubnet(net, prefix, 'ipv4');
 }
 for (const [net, prefix] of [
-  ['::', 128],
+  ['::', 96],
   ['::1', 128],
+  ['64:ff9b:1::', 48],
+  ['2001::', 32],
+  ['2002::', 16],
   ['64:ff9b::', 96],
   ['fc00::', 7],
   ['fe80::', 10],
@@ -97,6 +102,18 @@ function attribute(tag: string, name: string): string | undefined {
   return match ? (match[1] ?? match[2] ?? match[3]) : undefined;
 }
 
+/** The first <title>'s text. Plain string search: a regex can take seconds here. */
+function titleOf(html: string): string | undefined {
+  const lower = html.toLowerCase();
+  const open = lower.indexOf('<title');
+  if (open < 0) return undefined;
+  const start = lower.indexOf('>', open);
+  if (start < 0) return undefined;
+  const end = lower.indexOf('</title', start);
+  if (end < 0) return undefined;
+  return html.slice(start + 1, Math.min(end, start + 1 + 4096));
+}
+
 export interface PageMeta {
   title: string;
   description: string;
@@ -115,7 +132,7 @@ export function parseMeta(html: string, pageUrl: string): PageMeta {
     const content = attribute(tag, 'content');
     if (key && content !== undefined && !meta.has(key)) meta.set(key, content);
   }
-  const titleTag = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1];
+  const titleTag = titleOf(head);
   const imageRaw = meta.get('og:image') ?? meta.get('twitter:image');
   let imageUrl: string | undefined;
   if (imageRaw) {
@@ -144,27 +161,38 @@ export function parseMeta(html: string, pageUrl: string): PageMeta {
   };
 }
 
+/** Resolves a host name to its addresses. */
+export type Resolver = (
+  hostname: string,
+) => Promise<{ address: string; family: number }[]>;
+
 export interface LinkPreviewerOptions {
   db: WorkspaceDb;
   files: FileStore;
-  /** Lets tests reach a server on this machine. Never set it in the app. */
-  allowPrivateAddresses?: boolean;
+  /**
+   * Whether a fetch may connect to `address` for `hostname`. Defaults to
+   * public addresses only; tests swap it to reach a server on this machine.
+   */
+  allowAddress?: (hostname: string, address: string) => boolean;
+  /** Name lookup, swappable for tests. */
+  resolve?: Resolver;
 }
 
 /** Fetches web pages for link cards, refusing private addresses. */
 export class LinkPreviewer {
   #db: WorkspaceDb;
   #files: FileStore;
-  #allowPrivate: boolean;
+  #lookup: LookupFunction;
 
   constructor({
     db,
     files,
-    allowPrivateAddresses = false,
+    allowAddress = (_host, address) => isPublicAddress(address),
+    resolve = (hostname) => dnsLookup(hostname, { all: true }),
   }: LinkPreviewerOptions) {
     this.#db = db;
     this.#files = files;
-    this.#allowPrivate = allowPrivateAddresses;
+    this.#lookup = guardedLookup(resolve, allowAddress);
   }
 
   async preview(url: string): Promise<LinkPreview> {
@@ -186,7 +214,12 @@ export class LinkPreviewer {
     };
     let preview = fallback;
     try {
-      const page = await this.#fetch(url, MAX_HTML_BYTES, /text\/html|xhtml/);
+      const page = await this.#fetch(
+        url,
+        MAX_HTML_BYTES,
+        /text\/html|xhtml/,
+        true,
+      );
       if (page) {
         const meta = parseMeta(new TextDecoder().decode(page.body), page.url);
         preview = {
@@ -233,80 +266,138 @@ export class LinkPreviewer {
   }
 
   /**
-   * GETs a URL, following redirects by hand so every hop's address is
-   * checked. Returns undefined when the answer is not the wanted type.
+   * GETs a URL, following redirects by hand. The address check runs inside
+   * each connection's own name lookup, so a name can't resolve to a public
+   * address for a check and a private one for the connection. Returns
+   * undefined when the answer is not the wanted type or is too large.
    */
   async #fetch(
     start: string,
     maxBytes: number,
     wanted: RegExp,
+    /** Keep the first `maxBytes` of a longer body instead of giving up. */
+    truncate = false,
   ): Promise<{ url: string; body: Uint8Array } | undefined> {
     let url = new URL(start);
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      if (url.protocol !== 'https:' && url.protocol !== 'http:')
-        return undefined;
-      await this.#checkHost(url.hostname);
-      const response = await fetch(url, {
-        redirect: 'manual',
-        signal,
-        headers: {
-          'user-agent': USER_AGENT,
-          accept: 'text/html,image/*;q=0.8',
-        },
-      });
-      const location = response.headers.get('location');
-      if (response.status >= 300 && response.status < 400 && location) {
-        await response.body?.cancel();
-        url = new URL(location, url);
+      const response = await get(url, this.#lookup, signal);
+      const { statusCode = 0, headers } = response;
+      if (statusCode >= 300 && statusCode < 400 && headers.location) {
+        response.resume();
+        url = new URL(headers.location, url);
         continue;
       }
-      const type = response.headers.get('content-type') ?? '';
-      if (!response.ok || !wanted.test(type) || !response.body) {
-        await response.body?.cancel();
+      const type = headers['content-type'] ?? '';
+      const length = Number(headers['content-length'] ?? 0);
+      if (
+        statusCode !== 200 ||
+        !wanted.test(type) ||
+        (!truncate && length > maxBytes)
+      ) {
+        response.destroy();
         return undefined;
       }
-      return { url: url.href, body: await readCapped(response.body, maxBytes) };
+      const body = await readCapped(response, maxBytes, truncate);
+      return body ? { url: url.href, body } : undefined;
     }
     return undefined;
   }
-
-  async #checkHost(hostname: string): Promise<void> {
-    if (this.#allowPrivate) return;
-    const host = hostname.replace(/^\[|\]$/g, '');
-    const addresses = isIP(host)
-      ? [host]
-      : (await lookup(host, { all: true })).map((a) => a.address);
-    if (addresses.length === 0 || !addresses.every(isPublicAddress)) {
-      throw new Error('Refusing to fetch a private address');
-    }
-  }
 }
 
-/** Reads a body up to `max` bytes, cutting it off there. */
+/** A name lookup that fails unless every address is allowed. */
+function guardedLookup(
+  resolve: Resolver,
+  allow: (hostname: string, address: string) => boolean,
+): LookupFunction {
+  return (hostname, options, callback) => {
+    resolve(hostname).then(
+      (addresses) => {
+        if (
+          addresses.length === 0 ||
+          !addresses.every((a) => allow(hostname, a.address))
+        ) {
+          callback(
+            Object.assign(new Error(`Refusing to connect to ${hostname}`), {
+              code: 'EACCES',
+            }),
+            '',
+            0,
+          );
+          return;
+        }
+        if (options.all) {
+          (callback as unknown as (e: null, a: typeof addresses) => void)(
+            null,
+            addresses,
+          );
+        } else {
+          callback(null, addresses[0]!.address, addresses[0]!.family);
+        }
+      },
+      (error: NodeJS.ErrnoException) => callback(error, '', 0),
+    );
+  };
+}
+
+/** One GET over http or https, connecting only through `lookup`. */
+async function get(
+  url: URL,
+  lookup: LookupFunction,
+  signal: AbortSignal,
+): Promise<IncomingMessage> {
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error('Not a web link');
+  }
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  // Node skips name lookup for an address typed into the link: check it
+  // before any connection is made.
+  if (isIP(host)) {
+    await new Promise<void>((resolve, reject) =>
+      lookup(host, { all: true }, (error) =>
+        error ? reject(error) : resolve(),
+      ),
+    );
+  }
+  return new Promise((resolve, reject) => {
+    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const request = send(url, {
+      method: 'GET',
+      signal,
+      lookup,
+      headers: {
+        'user-agent': USER_AGENT,
+        accept: 'text/html,image/*;q=0.8',
+        'accept-encoding': 'identity',
+      },
+    });
+    request.on('response', resolve);
+    request.on('error', reject);
+    request.end();
+  });
+}
+
+/**
+ * Reads a body of at most `max` bytes. A longer one is cut off there when
+ * `truncate` is set (enough for a page's head), and refused otherwise (a cut
+ * image would be broken).
+ */
 async function readCapped(
-  body: ReadableStream<Uint8Array>,
+  body: IncomingMessage,
   max: number,
-): Promise<Uint8Array> {
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
+  truncate: boolean,
+): Promise<Uint8Array | undefined> {
+  const chunks: Buffer[] = [];
   let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    size += value.length;
-    if (size >= max) {
-      await reader.cancel();
+  for await (const chunk of body as AsyncIterable<Buffer>) {
+    if (size + chunk.length > max) {
+      body.destroy();
+      if (!truncate) return undefined;
+      chunks.push(chunk.subarray(0, max - size));
       break;
     }
+    chunks.push(chunk);
+    size += chunk.length;
   }
-  const all = new Uint8Array(Math.min(size, max));
-  let offset = 0;
-  for (const chunk of chunks) {
-    const part = chunk.subarray(0, all.length - offset);
-    all.set(part, offset);
-    offset += part.length;
-  }
-  return all;
+  return new Uint8Array(Buffer.concat(chunks));
 }

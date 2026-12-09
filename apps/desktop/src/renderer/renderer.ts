@@ -604,8 +604,14 @@ async function previewLink(url: string) {
   }
 }
 
-// A link card opens on click; a link in text opens on Ctrl+click (Cmd on
-// macOS), so a plain click still places the cursor.
+// Links open on Ctrl+click (Cmd on macOS). A link card also opens on a
+// click once it is selected, so the first click only selects it (to move or
+// delete it), and a plain click in text still places the cursor.
+let cardWasSelected = false;
+editorElement.addEventListener('mousedown', (event) => {
+  const card = (event.target as Element).closest('.link-card');
+  cardWasSelected = !!card?.classList.contains('ProseMirror-selectednode');
+});
 editorElement.addEventListener('click', (event) => {
   const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
   if (!link) return;
@@ -613,7 +619,8 @@ editorElement.addEventListener('click', (event) => {
   const mod = navigator.platform.startsWith('Mac')
     ? event.metaKey
     : event.ctrlKey;
-  if (link.matches('.link-card') || mod) {
+  const isWeb = /^https?:$/.test(new URL(link.href).protocol);
+  if (isWeb && (mod || (link.matches('.link-card') && cardWasSelected))) {
     api.openExternal(link.href).catch(showError);
   }
 });

@@ -86,6 +86,22 @@ describe('LinkPreviewer', () => {
         );
       } else if (request.url === '/cover.png') {
         response.writeHead(200, { 'content-type': 'image/png' }).end(PNG);
+      } else if (request.url === '/to-private') {
+        const port = (server.address() as AddressInfo).port;
+        response
+          .writeHead(302, { location: `http://private.test:${port}/page` })
+          .end();
+      } else if (request.url === '/to-file') {
+        response.writeHead(302, { location: 'file:///etc/passwd' }).end();
+      } else if (request.url === '/big-image-page') {
+        response.writeHead(200, { 'content-type': 'text/html' });
+        response.end('<meta property="og:image" content="/big.png">');
+      } else if (request.url === '/big.png') {
+        response.writeHead(200, { 'content-type': 'image/png' });
+        response.end(Buffer.concat([PNG, Buffer.alloc(6 * 1024 * 1024)]));
+      } else if (request.url === '/slow-title') {
+        response.writeHead(200, { 'content-type': 'text/html' });
+        response.end('<title>'.repeat(70_000));
       } else if (request.url === '/file.pdf') {
         response
           .writeHead(200, { 'content-type': 'application/pdf' })
@@ -105,20 +121,22 @@ describe('LinkPreviewer', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  const previewer = (allowPrivateAddresses: boolean) =>
+  /** Every name resolves to this machine, where the test server runs. */
+  const resolve = async () => [{ address: '127.0.0.1', family: 4 }];
+  const previewer = (
+    allowPrivate: boolean,
+    files = new FileStore(database.db),
+  ) =>
     new LinkPreviewer({
       db: database.db,
-      files: new FileStore(database.db),
-      allowPrivateAddresses,
+      files,
+      resolve,
+      ...(allowPrivate ? { allowAddress: () => true } : {}),
     });
 
   it('follows redirects, reads the page and stores its image', async () => {
     const files = new FileStore(database.db);
-    const links = new LinkPreviewer({
-      db: database.db,
-      files,
-      allowPrivateAddresses: true,
-    });
+    const links = previewer(true, files);
     const preview = await links.preview(`${base}/moved`);
     expect(preview).toMatchObject({ url: `${base}/page`, title: 'Weaving' });
     expect(files.get(preview.image!).data).toEqual(new Uint8Array(PNG));
@@ -143,6 +161,52 @@ describe('LinkPreviewer', () => {
         image: null,
       });
     }
+  });
+
+  it('refuses a redirect to a host that resolves privately', async () => {
+    const port = (server.address() as AddressInfo).port;
+    const links = new LinkPreviewer({
+      db: database.db,
+      files: new FileStore(database.db),
+      resolve,
+      // Pretend public.test is public; private.test (same address) is not.
+      allowAddress: (host) => host === 'public.test',
+    });
+    const preview = await links.preview(
+      `http://public.test:${port}/to-private`,
+    );
+    expect(preview.title).toBe('');
+    expect(hits).toBe(1);
+  });
+
+  it('checks the address the connection uses, not an earlier lookup', async () => {
+    // A rebinding name: public on the first answer, this machine afterwards.
+    let calls = 0;
+    const links = new LinkPreviewer({
+      db: database.db,
+      files: new FileStore(database.db),
+      resolve: async () => [
+        { address: calls++ === 0 ? '93.184.216.34' : '127.0.0.1', family: 4 },
+      ],
+    });
+    const port = (server.address() as AddressInfo).port;
+    await links.preview(`http://rebind.test:${port}/page`);
+    expect(hits).toBe(0);
+  });
+
+  it('refuses redirects to other schemes', async () => {
+    expect((await previewer(true).preview(`${base}/to-file`)).title).toBe('');
+  });
+
+  it('skips a preview image larger than the file limit', async () => {
+    const preview = await previewer(true).preview(`${base}/big-image-page`);
+    expect(preview.image).toBeNull();
+  });
+
+  it('reads a title-bomb page quickly', async () => {
+    const started = Date.now();
+    await previewer(true).preview(`${base}/slow-title`);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it('never fetches this machine or private networks', async () => {

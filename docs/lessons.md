@@ -38,7 +38,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Office apps put a picture next to the real content on the clipboard. Treat a paste as an image only when it carries no text. (PR #309 review)
 - Electron sends element fullscreen through the permission request handler. A handler that denies everything also breaks fullscreen in embedded players. (PR #310 review)
 - After replacing the line the cursor is on with an atom block, put the cursor in a paragraph after it. Otherwise the selection lands on the atom and the next keystroke replaces it. (PR #311 build)
-- A host that fetches URLs for the user must check every redirect hop's resolved address against private ranges, and treat IPv4-mapped IPv6 (`::ffff:7f00:1`) as private. (PR #311 build)
+- A host that fetches URLs for the user must check the address inside the connection's own name lookup (a `lookup` option), not with a separate `dns.lookup` first, or DNS rebinding gets past it. Check literal IPs before connecting, on every redirect hop, and treat IPv4-mapped IPv6 (`::ffff:7f00:1`) as private. (PR #311 review)
+- Never run a lazy `[\s\S]*?` regex over a large untrusted page: an unclosed tag repeated thousands of times takes seconds and blocks the host. Use `indexOf` and cap the slice. (PR #311 review)
 
 ## Factory process
 
