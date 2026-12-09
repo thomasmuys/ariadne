@@ -1,12 +1,17 @@
-import { fileUrl, type Page } from '@ariadne/contracts';
+import { fileUrl, type Page, type PageRef } from '@ariadne/contracts';
 import {
   AI_EDIT_ORIGIN,
   applyAiUpdate,
   createPageEditor,
+  dismissLinkMenu,
+  findLinkQuery,
   fromBase64,
+  insertPageLink,
+  refreshPageLinks,
   toBase64,
   UpdateBatcher,
   type Editor,
+  type LinkQuery,
 } from '@ariadne/editor';
 import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
@@ -14,6 +19,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
 import { prepareImage } from './images.ts';
 import { createAiPanel } from './ai-panel.ts';
+import { createLinkMenu, type LinkChoice } from './link-menu.ts';
 import {
   createPalette,
   pageHit,
@@ -56,6 +62,8 @@ const searchButton = $<HTMLButtonElement>('#open-search');
 const aiButton = $<HTMLButtonElement>('#open-ai');
 const tasksButton = $<HTMLButtonElement>('#open-tasks');
 const mainArea = $('main');
+const backlinksSection = $('#backlinks');
+const backlinksList = $<HTMLUListElement>('#backlinks ul');
 
 /** An open page's document and the batcher that saves it. */
 interface Session {
@@ -122,6 +130,10 @@ function updateWatch(): void {
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
 api.onHostEvent((event) => {
+  if (event.event === 'backlinks.changed') {
+    if (current && event.data.ids.includes(current.id)) run(loadBacklinks());
+    return;
+  }
   if (event.event === 'pages.changed') {
     // A burst of moves or renames needs only one list.
     clearTimeout(refreshTimer);
@@ -210,6 +222,8 @@ async function refresh(): Promise<void> {
     if (!pages.some((p) => p.id === id)) pendingRenames.delete(id);
   }
   empty.hidden = pages.length > 0;
+  // Pages that link here may have been renamed or deleted.
+  if (current) await loadBacklinks();
 }
 
 /** Visible items in tree order, for arrow-key focus movement. */
@@ -230,6 +244,9 @@ function renderTree(): void {
     target.tabIndex = 0;
     if (hadFocus) target.focus();
   }
+  // Titles may have changed: link chips show the current ones.
+  titles = new Map(pages.map((page) => [page.id, page.title]));
+  if (current) refreshPageLinks(current.editor);
 }
 
 function renderNode(node: TreeNode): HTMLLIElement {
@@ -487,6 +504,12 @@ async function openPageNow(id: string): Promise<void> {
     uploadImage,
     onImageError: showError,
     previewLink,
+    pageTitle,
+    openPage: (target) => {
+      focusedId = target;
+      run(openPage(target));
+    },
+    linkMenu,
   });
   current = { id, doc, editor, batcher };
 
@@ -497,6 +520,7 @@ async function openPageNow(id: string): Promise<void> {
   showSave(batcher.dirty ? 'pending' : 'saved');
   renderTree();
   updateWatch();
+  run(loadBacklinks());
   // A kept copy may have missed changes made elsewhere while it was closed.
   if (kept && connected) run(catchUp());
 }
@@ -564,6 +588,8 @@ async function closePage(keepEdits = true): Promise<void> {
   current = undefined;
   session.editor.destroy();
   editorElement.replaceChildren();
+  linkMenu.hide();
+  showBacklinks([]);
   pageView.hidden = true;
   if (!keepEdits) {
     dropSession(session);
@@ -812,6 +838,102 @@ editorElement.addEventListener('click', (event) => {
     api.openExternal(link.href).catch(showError);
   }
 });
+
+// ── Page links ─────────────────────────────────────────────────────────────
+
+/** Page titles by id, rebuilt with the tree. */
+let titles = new Map<string, string>();
+
+/** A page's title as link chips show it, or undefined once it is deleted. */
+function pageTitle(id: string): string | undefined {
+  return titles.get(id);
+}
+
+const linkMenu = createLinkMenu({
+  root: $('#link-menu'),
+  pages: () => pages,
+  currentId: () => current?.id,
+  choose: (choice, query) => run(linkTo(choice, query)),
+});
+// Clicking elsewhere closes the menu, as Escape does; the menu itself keeps
+// the editor focused.
+editorElement.addEventListener('focusout', () => {
+  if (current) dismissLinkMenu(current.editor);
+  linkMenu.hide();
+});
+
+/** Puts a chip for the chosen page where `[[query` was typed. */
+async function linkTo(choice: LinkChoice, query: LinkQuery): Promise<void> {
+  const session = current;
+  if (!session) return;
+  let page: Page;
+  if (choice.kind === 'page') {
+    page = choice.page;
+  } else {
+    page = await api.call('pages.create', {
+      parentId: null,
+      title: choice.title,
+    });
+    pages.push(page);
+    renderTree();
+    empty.hidden = true;
+  }
+  if (current !== session) return;
+  const { editor } = session;
+  // Creating the page took a moment, and typing or another window may have
+  // moved the text: find the `[[` at the cursor again, or link at the cursor.
+  const { selection } = editor.state;
+  const { $from } = selection;
+  const again = $from.parent.isTextblock
+    ? findLinkQuery(
+        $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'),
+        $from.pos,
+      )
+    : undefined;
+  const range =
+    selection.empty && again?.query.startsWith(query.query)
+      ? again.range
+      : { from: selection.from, to: selection.to };
+  insertPageLink(editor, range, page);
+}
+
+let backlinksSequence = 0;
+
+/** Fetches and shows the pages that link to the open page. */
+async function loadBacklinks(): Promise<void> {
+  const sequence = ++backlinksSequence;
+  const id = current?.id;
+  if (!id) return showBacklinks([]);
+  // Offline: keep what is shown; reconnecting refreshes it.
+  if (!connected) return;
+  let backlinks: PageRef[];
+  try {
+    ({ backlinks } = await api.call('pages.links', { id }));
+  } catch {
+    // Deleted meanwhile, or the host went away: keep what is shown.
+    return;
+  }
+  if (sequence !== backlinksSequence || current?.id !== id) return;
+  showBacklinks(backlinks);
+}
+
+function showBacklinks(backlinks: PageRef[]): void {
+  backlinksSection.hidden = backlinks.length === 0;
+  backlinksList.replaceChildren(
+    ...backlinks.map(({ id, title }) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = pendingRenames.get(id) ?? (title || 'Untitled');
+      button.addEventListener('click', () => {
+        focusedId = id;
+        run(openPage(id));
+      });
+      item.append(button);
+      return item;
+    }),
+  );
+}
 
 // ── Tasks ──────────────────────────────────────────────────────────────────
 

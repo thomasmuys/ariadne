@@ -1,4 +1,8 @@
-import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
+import {
+  PAGE_CONTENT_FIELD,
+  PAGE_LINK_PREFIX,
+  PageId,
+} from '@ariadne/contracts';
 import * as Y from 'yjs';
 
 /*
@@ -17,32 +21,45 @@ interface Op {
 
 // ── Yjs → Markdown ─────────────────────────────────────────────────────────
 
-/** The page as Markdown. Blocks it cannot express become plain text. */
-export function toMarkdown(doc: Y.Doc): string {
-  return blocks(doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray())
+/** A page's current title, or undefined once it is deleted. */
+export type TitleOf = (id: string) => string | undefined;
+
+/**
+ * The page as Markdown. Blocks it cannot express become plain text. Links to
+ * other pages become `[Title](ariadne:page/<id>)`, with the title from
+ * `titleOf` when given, since chips show a page's current title.
+ */
+export function toMarkdown(
+  doc: Y.Doc,
+  titleOf: TitleOf = () => undefined,
+): string {
+  return blocks(doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray(), titleOf)
     .join('\n\n')
     .trim();
 }
 
-function blocks(nodes: (Y.XmlElement | Y.XmlText | Y.XmlHook)[]): string[] {
+function blocks(
+  nodes: (Y.XmlElement | Y.XmlText | Y.XmlHook)[],
+  titleOf: TitleOf,
+): string[] {
   const out: string[] = [];
   for (const node of nodes) {
     if (node instanceof Y.XmlElement) {
-      const text = block(node);
+      const text = block(node, titleOf);
       if (text !== undefined) out.push(text);
     }
   }
   return out;
 }
 
-function block(node: Y.XmlElement): string | undefined {
+function block(node: Y.XmlElement, titleOf: TitleOf): string | undefined {
   const attr = (name: string) => node.getAttribute(name) as unknown;
   switch (node.nodeName) {
     case 'paragraph':
-      return escapeStart(inline(node));
+      return escapeStart(inline(node, titleOf));
     case 'heading': {
       const level = Math.min(Math.max(Number(attr('level')) || 1, 1), 6);
-      return `${'#'.repeat(level)} ${inline(node)}`;
+      return `${'#'.repeat(level)} ${inline(node, titleOf)}`;
     }
     case 'bulletList':
     case 'orderedList': {
@@ -53,13 +70,13 @@ function block(node: Y.XmlElement): string | undefined {
         .map((item, i) => {
           const marker =
             node.nodeName === 'orderedList' ? `${start + i}.` : '-';
-          const body = blocks(item.toArray()).join('\n\n');
+          const body = blocks(item.toArray(), titleOf).join('\n\n');
           return `${marker} ${indent(body, ' '.repeat(marker.length + 1))}`;
         })
         .join('\n');
     }
     case 'blockquote':
-      return blocks(node.toArray())
+      return blocks(node.toArray(), titleOf)
         .join('\n\n')
         .split('\n')
         .map((line) => (line ? `> ${line}` : '>'))
@@ -87,8 +104,10 @@ function block(node: Y.XmlElement): string | undefined {
     }
     default: {
       // Unknown containers: keep their text.
-      const inner = blocks(node.toArray());
-      return inner.length > 0 ? inner.join('\n\n') : inline(node) || undefined;
+      const inner = blocks(node.toArray(), titleOf);
+      return inner.length > 0
+        ? inner.join('\n\n')
+        : inline(node, titleOf) || undefined;
     }
   }
 }
@@ -110,7 +129,7 @@ function escapeStart(text: string): string {
   return `${text.slice(0, at)}\\${text.slice(at)}`;
 }
 
-function inline(node: Y.XmlElement): string {
+function inline(node: Y.XmlElement, titleOf: TitleOf): string {
   let out = '';
   for (const child of node.toArray()) {
     if (child instanceof Y.XmlText) {
@@ -123,9 +142,21 @@ function inline(node: Y.XmlElement): string {
       child.nodeName === 'hardBreak'
     ) {
       out += '\\\n';
+    } else if (child instanceof Y.XmlElement && child.nodeName === 'pageLink') {
+      out += pageLink(child, titleOf);
     }
   }
   return out;
+}
+
+function pageLink(node: Y.XmlElement, titleOf: TitleOf): string {
+  const id = node.getAttribute('pageId') as unknown;
+  if (typeof id !== 'string' || !PageId.safeParse(id).success) return '';
+  const stored = node.getAttribute('title') as unknown;
+  const title = titleOf(id) ?? (typeof stored === 'string' ? stored : '');
+  // One line: a line break would end the link.
+  const label = escape(title.replace(/\s+/g, ' ').trim() || 'Untitled');
+  return `[${label}](${PAGE_LINK_PREFIX}${id})`;
 }
 
 function marked(text: string, marks: Marks): string {
@@ -182,7 +213,8 @@ function startsBlock(line: string): boolean {
 /**
  * Turns Markdown into page blocks: headings, paragraphs, bullet and
  * numbered lists, quotes, code blocks and rules, with bold, italic, strike,
- * code, links and line breaks inside text. Anything else stays as text.
+ * code, links and line breaks inside text. `[Title](ariadne:page/<id>)`
+ * becomes a link to that page. Anything else stays as text.
  */
 export function fromMarkdown(markdown: string): Y.XmlElement[] {
   return parseBlocks(markdown.split(LINE_BREAK), 0, { blocks: 0 });
@@ -241,7 +273,7 @@ function parseBlocks(
       const element = new Y.XmlElement('heading');
       element.setAttribute('level', heading[1]!.length as unknown as string);
       const content = closingHashes(heading[2]!);
-      if (content) element.insert(0, [text(content)]);
+      if (content) element.insert(0, text(content));
       count(budget);
       out.push(element);
       i++;
@@ -327,14 +359,14 @@ function paragraph(lines: string[]): Y.XmlElement {
     const line = raw.trim().replace(/\\$/, last ? '\\' : '');
     current += line;
     if (hard) {
-      if (current) children.push(text(current));
+      if (current) children.push(...text(current));
       children.push(new Y.XmlElement('hardBreak'));
       current = '';
     } else if (!last) {
       current += ' ';
     }
   });
-  if (current.trim()) children.push(text(current.trim()));
+  if (current.trim()) children.push(...text(current.trim()));
   if (children.length > 0) element.insert(0, children);
   return element;
 }
@@ -349,21 +381,50 @@ function safeHref(href: string): string | undefined {
   }
 }
 
-/** Inline Markdown as one text run with marks. */
-function text(markdown: string): Y.XmlText {
-  const run = new Y.XmlText();
-  const pieces: [string, Marks][] = [];
+/** A piece of inline Markdown: text with marks, or a link to a page. */
+type Piece = readonly [string, Marks] | Y.XmlElement;
+
+/** Inline Markdown as text runs with marks, and links to other pages. */
+function text(markdown: string): (Y.XmlText | Y.XmlElement)[] {
+  const pieces: Piece[] = [];
   // Very long paragraphs skip formatting, which keeps parsing fast.
   if (markdown.length > MAX_FORMATTED) pieces.push([markdown, {}]);
   else parseInline(markdown, {}, pieces, 0);
-  // Inserting into a detached XmlText is queued until it joins a document.
+  const out: (Y.XmlText | Y.XmlElement)[] = [];
+  let run: Y.XmlText | undefined;
   let at = 0;
-  for (const [piece, marks] of pieces) {
-    if (!piece) continue;
-    run.insert(at, piece, marks);
-    at += piece.length;
+  for (const piece of pieces) {
+    if (piece instanceof Y.XmlElement) {
+      out.push(piece);
+      run = undefined;
+      continue;
+    }
+    const [value, marks] = piece;
+    if (!value) continue;
+    if (!run) {
+      run = new Y.XmlText();
+      at = 0;
+      out.push(run);
+    }
+    // Inserting into a detached XmlText is queued until it joins a document.
+    run.insert(at, value, marks);
+    at += value.length;
   }
-  return run;
+  return out;
+}
+
+/** The page a `ariadne:page/<id>` link points to, if it is one. */
+function linkedPage(href: string): string | undefined {
+  if (!href.startsWith(PAGE_LINK_PREFIX)) return undefined;
+  const id = href.slice(PAGE_LINK_PREFIX.length);
+  return PageId.safeParse(id).success ? id : undefined;
+}
+
+function pageLinkElement(id: string, label: string): Y.XmlElement {
+  const element = new Y.XmlElement('pageLink');
+  element.setAttribute('pageId', id);
+  element.setAttribute('title', label.replace(/\\(.)/g, '$1'));
+  return element;
 }
 
 /*
@@ -373,7 +434,7 @@ function text(markdown: string): Y.XmlText {
  * hostile paragraph cannot make this run long.
  */
 const INLINE =
-  /\\([\\`*_~[\]()#>+\-.!])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[([^\]\n]{0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)/gu;
+  /\\([\\`*_~[\]()#>+\-.!])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[((?:\\[^\n]|[^\]\\\n]){0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)/gu;
 
 /** Deepest nesting of marks inside marks. */
 const MAX_INLINE_DEPTH = 8;
@@ -381,7 +442,7 @@ const MAX_INLINE_DEPTH = 8;
 function parseInline(
   source: string,
   marks: Marks,
-  out: [string, Marks][],
+  out: Piece[],
   depth: number,
 ): void {
   if (depth > MAX_INLINE_DEPTH) {
@@ -405,8 +466,13 @@ function parseInline(
     else if (italic !== undefined || italic2 !== undefined)
       nested(italic ?? italic2!, { italic: {} });
     else if (label !== undefined && href !== undefined) {
-      const safe = safeHref(href);
-      nested(label, safe ? { link: { href: safe } } : {});
+      const page = linkedPage(href);
+      if (page) {
+        out.push(pageLinkElement(page, label));
+      } else {
+        const safe = safeHref(href);
+        nested(label, safe ? { link: { href: safe } } : {});
+      }
     }
   }
   if (last < source.length) out.push([source.slice(last), marks]);

@@ -76,6 +76,7 @@ describe('MCP server', () => {
       'create_task',
       'list_pages',
       'list_tasks',
+      'page_links',
       'read_page',
       'read_task',
       'rename_page',
@@ -128,6 +129,27 @@ describe('MCP server', () => {
     expect(
       await call('read_page', { id: '00000000-0000-4000-8000-000000000000' }),
     ).toEqual({ isError: true, text: 'Page not found' });
+  });
+
+  it('reads and writes links between pages', async () => {
+    const combat = pages.create(null, 'Combat');
+    await connect();
+    const created = await call('create_page', {
+      title: 'Levels',
+      markdown: `Uses [the fight rules](ariadne:page/${combat.id}).`,
+    });
+    const id = /id: ([0-9a-f-]+)/.exec(created.text)![1]!;
+    pages.rename(combat.id, 'Combat system');
+
+    expect((await call('read_page', { id })).text).toBe(
+      `# Levels\n\nUses [Combat system](ariadne:page/${combat.id}).`,
+    );
+    expect((await call('page_links', { id: combat.id })).text).toBe(
+      `# Combat system\n\nLinks to:\nNone.\n\nLinked from:\n- Levels (id: ${id})`,
+    );
+    expect((await call('page_links', { id })).text).toContain(
+      `Links to:\n- Combat system (id: ${combat.id})`,
+    );
   });
 
   it('refuses Markdown it cannot store without leaving a page behind', async () => {

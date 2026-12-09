@@ -274,3 +274,45 @@ describe('toMarkdown', () => {
     });
   });
 });
+
+describe('page links', () => {
+  const id = '0b7c3a2e-8f6d-4c1a-9e5b-2d4f6a8c0e1f';
+
+  it('reads [Title](ariadne:page/id) as a link to that page', () => {
+    const doc = pageFrom(
+      `See [**Combat**](ariadne:page/${id}) and [x](ariadne:page/nope).`,
+    );
+    const paragraph = doc.getXmlFragment('content').get(0) as Y.XmlElement;
+    const parts = paragraph.toArray();
+    expect(parts).toHaveLength(3);
+    const link = parts[1] as Y.XmlElement;
+    expect(link.nodeName).toBe('pageLink');
+    expect(link.getAttribute('pageId')).toBe(id);
+    expect(link.getAttribute('title')).toBe('**Combat**');
+    // A bad id stays plain text.
+    expect((parts[2] as Y.XmlText).toString()).toBe(' and x.');
+  });
+
+  it('writes links with the page’s current title, or the stored one', () => {
+    const doc = pageFrom(`See [Old](ariadne:page/${id}).`);
+    expect(toMarkdown(doc, () => 'New [draft]')).toBe(
+      `See [New \\[draft\\]](ariadne:page/${id}).`,
+    );
+    expect(toMarkdown(doc)).toBe(`See [Old](ariadne:page/${id}).`);
+  });
+
+  it('reads back what it writes, even with brackets in the title', () => {
+    const doc = pageFrom(`See [x](ariadne:page/${id}).`);
+    const written = toMarkdown(doc, () => 'New [draft]\nversion');
+    const again = pageFrom(written);
+    const link = (again.getXmlFragment('content').get(0) as Y.XmlElement)
+      .toArray()
+      .find((part) => part instanceof Y.XmlElement) as Y.XmlElement;
+    expect(link.getAttribute('pageId')).toBe(id);
+    expect(link.getAttribute('title')).toBe('New [draft] version');
+    // Plain links with escaped brackets keep working too.
+    expect(toMarkdown(pageFrom('[a \\] b](https://example.com)'))).toBe(
+      '[a \\] b](https://example.com)',
+    );
+  });
+});
