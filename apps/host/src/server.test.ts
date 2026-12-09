@@ -536,6 +536,54 @@ describe('host', () => {
     reader.close();
   });
 
+  it('keeps favourites and recent items and tells the other clients', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const writer = await connect(host.url);
+    const reader = await connect(host.url);
+    const created = await call(writer, {
+      id: '1',
+      method: 'pages.create',
+      params: { title: 'Plans' },
+    });
+    const pageId = (created as { result: { id: string } }).result.id;
+    const event = new Promise<unknown>((resolve) =>
+      reader.on('message', (data) => {
+        const message = JSON.parse(data.toString()) as { event?: string };
+        if (message.event === 'shortcuts.changed') resolve(message);
+      }),
+    );
+
+    expect(
+      await call(writer, {
+        id: '2',
+        method: 'shortcuts.star',
+        params: { kind: 'page', id: pageId, starred: true },
+      }),
+    ).toMatchObject({
+      result: { favourites: [{ kind: 'page', id: pageId, title: 'Plans' }] },
+    });
+    expect(await event).toEqual({
+      type: 'event',
+      event: 'shortcuts.changed',
+      data: {},
+    });
+    await call(writer, {
+      id: '3',
+      method: 'shortcuts.opened',
+      params: { kind: 'page', id: pageId },
+    });
+    expect(await call(reader, { id: '4', method: 'shortcuts.list' })).toEqual({
+      type: 'response',
+      id: '4',
+      result: {
+        favourites: [{ kind: 'page', id: pageId, title: 'Plans' }],
+        recent: [{ kind: 'page', id: pageId, title: 'Plans' }],
+      },
+    });
+    writer.close();
+    reader.close();
+  });
+
   it('shows the app a task an agent marks done over MCP', async () => {
     const mcpToken = 'm'.repeat(43);
     host = await startHost({

@@ -56,5 +56,9 @@ describe('PageWatch', () => {
       event: 'task.updated',
       data: { id: 't1', update: 'AA==' },
     });
+    expect(
+      PageWatch.fromWindow('shortcuts.star', { kind: 'page', id: 'p1' }),
+    ).toEqual({ type: 'event', event: 'shortcuts.changed', data: {} });
+    expect(PageWatch.fromWindow('shortcuts.list', undefined)).toBeUndefined();
   });
 });

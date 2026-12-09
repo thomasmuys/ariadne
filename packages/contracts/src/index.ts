@@ -4,6 +4,7 @@ import { CaptureMethods } from './capture.ts';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
 import { PageId, PageMethods } from './pages.ts';
+import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
 
 export * from './ai.ts';
@@ -11,6 +12,7 @@ export * from './capture.ts';
 export * from './files.ts';
 export * from './links.ts';
 export * from './pages.ts';
+export * from './shortcuts.ts';
 export * from './tasks.ts';
 
 /** Version of the wire protocol between the host and its clients. */
@@ -156,6 +158,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   }),
   ...AiEvents,
   ...TaskEvents,
+  ...ShortcutEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -173,6 +176,7 @@ export const RpcMethods = {
   ...PageMethods,
   ...TaskMethods,
   ...CaptureMethods,
+  ...ShortcutMethods,
   ...FileMethods,
   ...LinkMethods,
   ...AiMethods,
