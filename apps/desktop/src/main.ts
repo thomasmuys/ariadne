@@ -534,10 +534,16 @@ function run(): void {
       };
       firstWindow.onChange = apply;
       apply();
-      if (client.state.status === 'connected') trial.hostReady();
-      client.onState((state) => {
-        if (state.status === 'connected') trial.hostReady();
-      });
+      // A host still on the build before is finishing agent work; the trial
+      // waits for this build's own host.
+      const host = (state: HostConnectionState) =>
+        state.status !== 'connected'
+          ? 'none'
+          : isOlderVersion(state.health.hostVersion, app.getVersion())
+            ? 'older'
+            : 'own';
+      trial.host(host(client.state));
+      client.onState((state) => trial.host(host(state)));
     }
     finishingOn = hostBehind(client.state);
     updates.controller.onState(sendUpdateState);
@@ -709,6 +715,8 @@ function run(): void {
       })
       .then(async (quit) => {
         if (!quit) return;
+        // Quitting is not failing: an update's trial goes on at the next start.
+        updates?.trial?.pause();
         client.stop();
         await launcher.stop().catch(() => undefined);
         app.quit();

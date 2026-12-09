@@ -23,6 +23,11 @@ export interface Trial {
   startedAt: number;
   /** The new build's process, once it runs. */
   pid?: number;
+  /**
+   * The new build's last sign of life (ms since the epoch): its start, then a
+   * heartbeat while an older host finishes agent work.
+   */
+  aliveAt?: number;
   state: TrialState;
   /** Why the new build failed, in words for the user. */
   reason?: string;
@@ -30,16 +35,23 @@ export interface Trial {
 
 /**
  * `installing`: the installer is replacing the app. `started`: the new build
- * runs and has not proven itself yet. `bad`: it reported a failure.
+ * runs and has not proven itself yet. `paused`: the user quit it before then;
+ * the trial goes on at its next start. `bad`: it reported a failure.
  * `rolled-back`: the watchdog reinstalled `from`. `rollback-failed`: the
  * watchdog could not.
  */
 export type TrialState =
-  'installing' | 'started' | 'bad' | 'rolled-back' | 'rollback-failed';
+  | 'installing'
+  | 'started'
+  | 'paused'
+  | 'bad'
+  | 'rolled-back'
+  | 'rollback-failed';
 
 const STATES: readonly TrialState[] = [
   'installing',
   'started',
+  'paused',
   'bad',
   'rolled-back',
   'rollback-failed',
@@ -79,7 +91,7 @@ export function parseTrial(value: unknown): Trial | undefined {
   const from = text('from');
   const to = text('to');
   const installer = text('installer');
-  const { startedAt, pid, state } = record;
+  const { startedAt, pid, state, aliveAt } = record;
   if (!from || !to || !installer) return undefined;
   if (typeof startedAt !== 'number' || !Number.isFinite(startedAt)) {
     return undefined;
@@ -94,6 +106,9 @@ export function parseTrial(value: unknown): Trial | undefined {
   };
   if (typeof pid === 'number' && Number.isInteger(pid) && pid > 0) {
     trial.pid = pid;
+  }
+  if (typeof aliveAt === 'number' && Number.isFinite(aliveAt)) {
+    trial.aliveAt = aliveAt;
   }
   const reason = text('reason');
   if (reason) trial.reason = reason;
@@ -132,14 +147,20 @@ export interface WatchdogSystem {
 }
 
 export interface WatchdogOptions {
-  /** How long the new build gets to prove itself, from `startedAt`. */
+  /** How long the installer gets to start the new build, from `startedAt`. */
+  installTimeoutMs?: number;
+  /** How long the new build gets to prove itself, from its last sign of life. */
   timeoutMs?: number;
   /** How long its process may be gone before that counts as a failure. */
   goneMs?: number;
   pollMs?: number;
 }
 
+/** Past the app's own deadline (`TrialGuard`), so the app can say why first. */
 export const WATCHDOG_TIMEOUT_MS = 5 * 60_000;
+const INSTALL_TIMEOUT_MS = 10 * 60_000;
+/** Trials older than this are left over from a crash or a reboot. */
+const STALE_MS = 24 * 60 * 60_000;
 const GONE_MS = 10_000;
 const POLL_MS = 1000;
 
@@ -156,6 +177,7 @@ export async function watchTrial(
   options: WatchdogOptions = {},
 ): Promise<WatchdogResult> {
   const timeoutMs = options.timeoutMs ?? WATCHDOG_TIMEOUT_MS;
+  const installTimeoutMs = options.installTimeoutMs ?? INSTALL_TIMEOUT_MS;
   const goneMs = options.goneMs ?? GONE_MS;
   const pollMs = options.pollMs ?? POLL_MS;
   let goneSince: { pid: number; at: number } | undefined;
@@ -167,18 +189,29 @@ export async function watchTrial(
       return 'done';
     }
     const now = system.now();
+    // A trial nobody came back to (a build quit and never started again).
+    if (now - trial.startedAt > STALE_MS) return 'done';
     let reason: string | undefined;
     if (trial.state === 'bad') {
       reason = trial.reason ?? 'it reported a problem';
-    } else if (now - trial.startedAt > timeoutMs) {
-      reason = 'it did not start in time';
-    } else if (trial.pid !== undefined && !system.alive(trial.pid)) {
-      // An app can restart itself, and then writes its new process here.
-      if (goneSince?.pid !== trial.pid) goneSince = { pid: trial.pid, at: now };
-      if (now - goneSince.at >= goneMs)
-        reason = 'it closed before it was ready';
-    } else {
-      goneSince = undefined;
+    } else if (trial.state === 'installing') {
+      if (now - trial.startedAt > installTimeoutMs) {
+        reason = 'it did not start in time';
+      }
+    } else if (trial.state === 'started') {
+      if (now - (trial.aliveAt ?? trial.startedAt) > timeoutMs) {
+        reason = 'it did not start in time';
+      } else if (trial.pid !== undefined && !system.alive(trial.pid)) {
+        // An app can restart itself, and then writes its new process here.
+        if (goneSince?.pid !== trial.pid) {
+          goneSince = { pid: trial.pid, at: now };
+        }
+        if (now - goneSince.at >= goneMs) {
+          reason = 'it closed before it was ready';
+        }
+      } else {
+        goneSince = undefined;
+      }
     }
     if (reason) return rollBack(system, trial, reason);
     await system.sleep(pollMs);
@@ -229,9 +262,6 @@ export type TrialStart =
   /** An update to `to` failed and this build came back in its place. */
   | { kind: 'rolled-back'; trial: Trial };
 
-/** Trials older than this are left over from a crash or a reboot. */
-const STALE_MS = 24 * 60 * 60_000;
-
 /**
  * Reads the trial record at a build's start and says what it means for this
  * build. A record for this build becomes `started` with this process; any
@@ -253,10 +283,25 @@ export function beginTrial(options: {
   if (
     fresh &&
     trial.to === version &&
-    (trial.state === 'installing' || trial.state === 'started')
+    (trial.state === 'installing' ||
+      trial.state === 'started' ||
+      trial.state === 'paused')
   ) {
-    const started: Trial = { ...trial, state: 'started', pid: options.pid };
-    writeTrial(file, started);
+    const started: Trial = {
+      ...trial,
+      state: 'started',
+      pid: options.pid,
+      aliveAt: options.now,
+    };
+    try {
+      writeTrial(file, started);
+    } catch (error) {
+      // Unrecorded, the watchdog would take this build for one that never
+      // started: call the trial off instead.
+      console.warn('[updates] could not record the trial', error);
+      removeTrial(file);
+      return { kind: 'none' };
+    }
     return { kind: 'trial', trial: started };
   }
   // This build failed and is started again while the watchdog puts the old
@@ -278,20 +323,36 @@ export function beginTrial(options: {
   return { kind: 'none' };
 }
 
+/** Which host the build on trial reaches. */
+export type TrialHost =
+  /** Its own: the build has proven it can start one. */
+  | 'own'
+  /** An older build's, still finishing agent work: wait for it. */
+  | 'older'
+  | 'none';
+
+const HEARTBEAT_MS = 60_000;
+const DEADLINE_MS = 3 * 60_000;
+
 /**
- * The trial of a build that just started: once the window has loaded and a
- * host answers, the build is good. A failure before that, or no success in
- * time, makes it bad.
+ * The trial of a build that just started: once the window has loaded and its
+ * own host answers, the build is good. A failure before that, or no success
+ * in time, makes it bad. While an older host finishes agent work, the build
+ * waits for it without a deadline and tells the watchdog it is alive.
  */
 export class TrialGuard {
   readonly #file: string;
   readonly #trial: Trial;
   readonly #onGood: () => void;
   readonly #onBad: (reason: string) => void;
+  readonly #deadlineMs: number;
+  readonly #lastProblem: (() => string | undefined) | undefined;
+  readonly #now: () => number;
   #window = false;
-  #host = false;
+  #host: TrialHost = 'none';
   #over = false;
-  readonly #timer: NodeJS.Timeout;
+  #deadline: NodeJS.Timeout | undefined;
+  #heartbeat: NodeJS.Timeout | undefined;
 
   constructor(options: {
     file: string;
@@ -304,22 +365,16 @@ export class TrialGuard {
     deadlineMs?: number;
     /** Why it would miss the deadline, when known (the host's last error). */
     lastProblem?: () => string | undefined;
+    now?: () => number;
   }) {
     this.#file = options.file;
     this.#trial = options.trial;
     this.#onGood = options.onGood;
     this.#onBad = options.onBad;
-    this.#timer = setTimeout(
-      () => {
-        const problem = options.lastProblem?.();
-        this.fail(
-          problem
-            ? `it could not reach its background service (${problem})`
-            : 'it did not start in time',
-        );
-      },
-      options.deadlineMs ?? 3 * 60_000,
-    );
+    this.#deadlineMs = options.deadlineMs ?? DEADLINE_MS;
+    this.#lastProblem = options.lastProblem;
+    this.#now = options.now ?? Date.now;
+    this.#startDeadline();
   }
 
   get over(): boolean {
@@ -331,39 +386,134 @@ export class TrialGuard {
     this.#check();
   }
 
-  hostReady(): void {
-    this.#host = true;
+  /** The host the build reaches changed. */
+  host(host: TrialHost): void {
+    if (this.#over || host === this.#host) return;
+    const was = this.#host;
+    this.#host = host;
+    if (host === 'older') {
+      clearTimeout(this.#deadline);
+      this.#deadline = undefined;
+      this.#beat();
+      this.#heartbeat = setInterval(() => this.#beat(), HEARTBEAT_MS);
+    } else if (was === 'older') {
+      clearInterval(this.#heartbeat);
+      this.#heartbeat = undefined;
+      // The older host is done: its own must start now, in the usual time.
+      this.#beat();
+      this.#startDeadline();
+    }
     this.#check();
   }
 
   /** Reports the build as broken. Does nothing once the trial is over. */
   fail(reason: string): void {
-    if (this.#over) return;
-    this.#over = true;
-    clearTimeout(this.#timer);
-    try {
-      // Only if the record is still this trial's: the watchdog may have
-      // finished with it already.
-      const current = readTrial(this.#file);
-      if (current && current.to === this.#trial.to) {
-        writeTrial(this.#file, {
-          ...current,
-          state: 'bad',
-          reason: reason.slice(0, MAX_TEXT),
-        });
-      }
-    } catch (error) {
-      console.warn('[updates] could not report the failed start', error);
-    }
+    if (!this.#end()) return;
+    this.#update({ state: 'bad', reason: reason.slice(0, MAX_TEXT) });
     this.#onBad(reason);
   }
 
+  /**
+   * The user quit before the trial ended: the trial goes on at the next
+   * start, and the watchdog waits instead of taking the quit for a crash.
+   */
+  pause(): void {
+    if (!this.#end()) return;
+    this.#update({ state: 'paused' }, { dropPid: true });
+  }
+
   #check(): void {
-    if (this.#over || !this.#window || !this.#host) return;
-    this.#over = true;
-    clearTimeout(this.#timer);
+    if (!this.#window || this.#host !== 'own' || !this.#end()) return;
     // The record going away tells the watchdog the update worked.
     removeTrial(this.#file);
     this.#onGood();
   }
+
+  /** Ends the trial; false if it already was. */
+  #end(): boolean {
+    if (this.#over) return false;
+    this.#over = true;
+    clearTimeout(this.#deadline);
+    clearInterval(this.#heartbeat);
+    return true;
+  }
+
+  #startDeadline(): void {
+    clearTimeout(this.#deadline);
+    this.#deadline = setTimeout(() => {
+      const problem = this.#lastProblem?.();
+      this.fail(
+        problem
+          ? `it could not reach its background service (${problem})`
+          : 'it did not start in time',
+      );
+    }, this.#deadlineMs);
+  }
+
+  #beat(): void {
+    this.#update({ aliveAt: this.#now() });
+  }
+
+  /**
+   * Changes the record, only while it is still this trial's: the watchdog
+   * may have finished with it already.
+   */
+  #update(patch: Partial<Trial>, { dropPid = false } = {}): void {
+    try {
+      const current = readTrial(this.#file);
+      if (!current || current.to !== this.#trial.to) return;
+      if (current.state !== 'started') return;
+      const next: Trial = { ...current, ...patch };
+      if (dropPid) delete next.pid;
+      writeTrial(this.#file, next);
+    } catch (error) {
+      console.warn('[updates] could not update the trial record', error);
+    }
+  }
+}
+
+/** A failed update the user should keep hearing about. */
+export interface Rollback {
+  /** The build that failed to start. */
+  version: string;
+  reason: string;
+}
+
+/** Remembers a rollback, so the app keeps saying why it is on an older build. */
+export function rememberRollback(file: string, rollback: Rollback): void {
+  try {
+    writeFileSync(file, JSON.stringify(rollback));
+  } catch (error) {
+    console.warn('[updates] could not remember the rollback', error);
+  }
+}
+
+/**
+ * The remembered rollback, while `current` is still older than the build that
+ * failed. Forgets it once a build at least as new runs.
+ */
+export function recallRollback(
+  file: string,
+  isOlder: (version: string, than: string) => boolean,
+  current: string,
+): Rollback | undefined {
+  let value: unknown;
+  try {
+    const text = readFileSync(file, 'utf8');
+    value = text.length <= MAX_TRIAL_BYTES ? JSON.parse(text) : undefined;
+  } catch {
+    return undefined;
+  }
+  const { version, reason } = (value ?? {}) as Record<string, unknown>;
+  if (
+    typeof version === 'string' &&
+    typeof reason === 'string' &&
+    version.length <= MAX_TEXT &&
+    reason.length <= MAX_TEXT &&
+    isOlder(current, version)
+  ) {
+    return { version, reason };
+  }
+  rmSync(file, { force: true });
+  return undefined;
 }

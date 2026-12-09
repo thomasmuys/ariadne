@@ -135,16 +135,18 @@ export async function fetchGoodInstaller(options: {
   const ymlUrl = asset('latest.yml');
   const exeUrl = asset(name);
   if (!ymlUrl || !exeUrl) return undefined;
-  const download = {
-    headers: { ...headers, accept: 'application/octet-stream' },
-  };
+  const download = (url: string) =>
+    fetchAsset(options.fetch, url, {
+      ...headers,
+      accept: 'application/octet-stream',
+    });
 
-  const yml = await options.fetch(ymlUrl, download);
+  const yml = await download(ymlUrl);
   if (!yml.ok) return undefined;
   const expected = installerHash(await readCapped(yml, MAX_YML_BYTES), name);
   if (!expected) return undefined;
 
-  const exe = await options.fetch(exeUrl, download);
+  const exe = await download(exeUrl);
   if (!exe.ok || !exe.body) return undefined;
   mkdirSync(goodDir, { recursive: true });
   const partial = join(goodDir, `${name}.partial`);
@@ -175,6 +177,25 @@ export async function fetchGoodInstaller(options: {
   }
   dropOthers(goodDir, name);
   return join(goodDir, name);
+}
+
+/**
+ * GitHub answers an asset request with a redirect to signed storage, which
+ * refuses the GitHub token: follow it without the token.
+ */
+async function fetchAsset(
+  fetch: Fetch,
+  url: string,
+  headers: Record<string, string>,
+): Promise<Response> {
+  const first = await fetch(url, { headers, redirect: 'manual' });
+  const location = first.headers.get('location');
+  if (first.status < 300 || first.status >= 400 || !location) return first;
+  const target = new URL(location, url);
+  if (target.protocol !== 'https:') return new Response(null, { status: 502 });
+  return fetch(target.href, {
+    headers: { accept: 'application/octet-stream' },
+  });
 }
 
 function write(out: WriteStream, chunk: Uint8Array): Promise<void> {

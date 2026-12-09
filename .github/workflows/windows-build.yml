@@ -77,7 +77,12 @@ jobs:
           grep -q '"state":"rolled-back"' "$trial"
           test -f "$marker"
           echo "The watchdog reinstalled the build."
-          # The installer started the app again; stop it.
+          # The installer started the app again; let it start its host, then stop both.
+          for _ in $(seq 1 30); do
+            tasklist | grep -qi '^ariadne.exe' && break
+            sleep 1
+          done
+          sleep 10
           taskkill //IM ariadne.exe //F || true
           taskkill //IM ariadne-host.exe //F || true
       - name: Check the packaged host starts

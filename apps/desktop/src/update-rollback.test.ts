@@ -14,6 +14,8 @@ import {
   beginTrial,
   parseTrial,
   readTrial,
+  recallRollback,
+  rememberRollback,
   TrialGuard,
   watchTrial,
   writeTrial,
@@ -79,7 +81,12 @@ describe('beginTrial', () => {
     writeTrial(file, base);
     const start = begin('0.1.92');
     expect(start.kind).toBe('trial');
-    expect(readTrial(file)).toEqual({ ...base, state: 'started', pid: 77 });
+    expect(readTrial(file)).toEqual({
+      ...base,
+      state: 'started',
+      pid: 77,
+      aliveAt: base.startedAt + 1000,
+    });
   });
 
   it('tells the old build that it came back, once', () => {
@@ -172,7 +179,9 @@ describe('watchTrial', () => {
 
   it('rolls back when the new build never proves itself', async () => {
     const fake = system(base);
-    expect(await watchTrial(fake, { timeoutMs: 60_000 })).toBe('rolled-back');
+    expect(await watchTrial(fake, { installTimeoutMs: 60_000 })).toBe(
+      'rolled-back',
+    );
     expect(fake.get()).toMatchObject({ reason: 'it did not start in time' });
   });
 
@@ -201,6 +210,42 @@ describe('watchTrial', () => {
     expect(fake.install).not.toHaveBeenCalled();
   });
 
+  it('waits for a paused build until it starts again', async () => {
+    const fake = system({ ...base, state: 'paused' });
+    fake.tick = (now) => {
+      if (now - base.startedAt === 30 * 60_000) fake.set(undefined);
+    };
+    expect(await watchTrial(fake, { pollMs: 60_000 })).toBe('done');
+    expect(fake.install).not.toHaveBeenCalled();
+  });
+
+  it('gives the installer longer than a started build', async () => {
+    const fake = system(base);
+    fake.tick = (now) => {
+      if (now - base.startedAt === 60_000) {
+        fake.set({ ...base, state: 'started', aliveAt: now, pid: 9 });
+        fake.running.add(9);
+      }
+    };
+    await watchTrial(fake, {
+      installTimeoutMs: 120_000,
+      timeoutMs: 30_000,
+      pollMs: 1000,
+    });
+    expect(fake.now() - base.startedAt).toBe(91_000);
+  });
+
+  it('counts from the last heartbeat', async () => {
+    const fake = system({ ...base, state: 'started', aliveAt: base.startedAt });
+    fake.tick = (now) => {
+      if (now - base.startedAt === 20_000) {
+        fake.set({ ...base, state: 'started', aliveAt: now });
+      }
+    };
+    await watchTrial(fake, { timeoutMs: 30_000 });
+    expect(fake.now() - base.startedAt).toBe(51_000);
+  });
+
   it('says so when the installer fails', async () => {
     const fake = system({ ...base, state: 'bad' });
     fake.install.mockResolvedValueOnce(false);
@@ -227,7 +272,7 @@ describe('watchTrial', () => {
       });
       return true;
     });
-    await watchTrial(fake, { timeoutMs: 1000 });
+    await watchTrial(fake, { installTimeoutMs: 1000 });
     expect(fake.install).toHaveBeenCalledOnce();
   });
 });
@@ -252,7 +297,7 @@ describe('TrialGuard', () => {
   it('is good once the window loaded and a host answers', () => {
     vi.useFakeTimers();
     const { trial, onGood, onBad } = guard();
-    trial.hostReady();
+    trial.host('own');
     expect(onGood).not.toHaveBeenCalled();
     trial.windowReady();
     expect(onGood).toHaveBeenCalledOnce();
@@ -273,7 +318,7 @@ describe('TrialGuard', () => {
       reason: 'its window stopped (crashed)',
     });
     trial.windowReady();
-    trial.hostReady();
+    trial.host('own');
     expect(onGood).not.toHaveBeenCalled();
   });
 
@@ -285,6 +330,54 @@ describe('TrialGuard', () => {
     expect(onBad).toHaveBeenCalledWith(
       'it could not reach its background service (The host exited with code 1)',
     );
+  });
+
+  it('waits for an older host without a deadline, and stays alive for the watchdog', () => {
+    vi.useFakeTimers();
+    let clock = base.startedAt;
+    const started = { ...base, state: 'started' as const, pid: 77 };
+    writeTrial(file, started);
+    const onGood = vi.fn();
+    const onBad = vi.fn();
+    const trial = new TrialGuard({
+      file,
+      trial: started,
+      onGood,
+      onBad,
+      deadlineMs: 1000,
+      now: () => clock,
+    });
+    trial.windowReady();
+    trial.host('older');
+    expect(onGood).not.toHaveBeenCalled();
+    clock += 120_000;
+    vi.advanceTimersByTime(120_000);
+    expect(onBad).not.toHaveBeenCalled();
+    expect(readTrial(file)?.aliveAt).toBe(clock);
+    // The older host is done; this build's own must now start in time.
+    trial.host('none');
+    vi.advanceTimersByTime(1000);
+    expect(onBad).toHaveBeenCalledWith('it did not start in time');
+  });
+
+  it('passes once its own host answers after the older one', () => {
+    vi.useFakeTimers();
+    const { trial, onGood } = guard(1000);
+    trial.windowReady();
+    trial.host('older');
+    trial.host('own');
+    expect(onGood).toHaveBeenCalledOnce();
+  });
+
+  it('pauses when the user quits, so the watchdog waits', () => {
+    vi.useFakeTimers();
+    const { trial, onBad } = guard(1000);
+    trial.pause();
+    vi.advanceTimersByTime(5000);
+    expect(onBad).not.toHaveBeenCalled();
+    const record = readTrial(file);
+    expect(record?.state).toBe('paused');
+    expect(record?.pid).toBeUndefined();
   });
 
   it('does not write over a record the watchdog already finished', () => {
@@ -330,5 +423,21 @@ describe.skipIf(process.platform === 'win32')('rollback-watchdog', () => {
       state: 'rolled-back',
       reason: 'its window stopped (crashed)',
     });
+  });
+});
+
+describe('remembered rollbacks', () => {
+  const isOlder = (a: string, b: string) =>
+    Number(a.split('.')[2]) < Number(b.split('.')[2]);
+
+  it('keeps saying why until a build as new as the failed one runs', () => {
+    const remembered = join(dir, 'rolled-back.json');
+    rememberRollback(remembered, { version: '0.1.92', reason: 'it crashed' });
+    expect(recallRollback(remembered, isOlder, '0.1.89')).toEqual({
+      version: '0.1.92',
+      reason: 'it crashed',
+    });
+    expect(recallRollback(remembered, isOlder, '0.1.92')).toBeUndefined();
+    expect(existsSync(remembered)).toBe(false);
   });
 });

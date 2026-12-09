@@ -14,11 +14,13 @@ import {
 } from './update-cleanup.ts';
 import {
   beginTrial,
+  recallRollback,
+  rememberRollback,
   removeTrial,
   TrialGuard,
   writeTrial,
 } from './update-rollback.ts';
-import { UpdateController } from './update-state.ts';
+import { isOlderVersion, UpdateController } from './update-state.ts';
 import { UpdateTokenStore } from './update-token.ts';
 
 /**
@@ -213,6 +215,17 @@ export async function startUpdates(options: {
       app.exit(0);
     },
   });
+  // Said until a build at least as new as the failed one runs, so the user
+  // knows why the update is offered again.
+  const rollbackFile = join(userData, 'rolled-back.json');
+  if (started.kind === 'rolled-back') {
+    rememberRollback(rollbackFile, {
+      version: started.trial.to,
+      reason: started.trial.reason ?? 'it did not start',
+    });
+  }
+  const rolledBack = recallRollback(rollbackFile, isOlderVersion, version);
+
   let trial: TrialGuard | undefined;
   if (started.kind === 'trial') {
     trial = new TrialGuard({
@@ -242,13 +255,6 @@ export async function startUpdates(options: {
       ensureGoodInstaller();
     },
     ...(trial ? { trial } : {}),
-    ...(started.kind === 'rolled-back'
-      ? {
-          rolledBack: {
-            version: started.trial.to,
-            reason: started.trial.reason ?? 'it did not start',
-          },
-        }
-      : {}),
+    ...(rolledBack ? { rolledBack } : {}),
   };
 }

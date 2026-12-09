@@ -112,6 +112,12 @@ describe('fetchGoodInstaller', () => {
     const yml = `version: ${version}\npath: Ariadne-Setup-${version}.exe\nsha512: ${options.hash ?? sha512}\n`;
     return vi.fn(async (url: string, init?: RequestInit) => {
       const headers = (init?.headers ?? {}) as Record<string, string>;
+      // Signed storage refuses the GitHub token.
+      if (url === 'https://objects.example/signed') {
+        return headers.authorization
+          ? new Response(null, { status: 400 })
+          : new Response(exe);
+      }
       if (headers.authorization !== 'Bearer t') {
         return new Response(null, { status: 404 });
       }
@@ -129,7 +135,12 @@ describe('fetchGoodInstaller', () => {
         });
       }
       if (url === `${api}/releases/assets/1`) return new Response(yml);
-      if (url === `${api}/releases/assets/2`) return new Response(exe);
+      if (url === `${api}/releases/assets/2`) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://objects.example/signed' },
+        });
+      }
       return new Response(null, { status: 404 });
     });
   }
