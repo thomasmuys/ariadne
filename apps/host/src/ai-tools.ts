@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { addText, EditError, replaceText } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
 import { pageText } from './search.ts';
+import type { TaskStore } from './tasks.ts';
 
 /** Origin of edits the model makes, so every client hears about them. */
 export const AI_ORIGIN = Symbol('ai');
@@ -11,8 +12,11 @@ export const AI_ORIGIN = Symbol('ai');
 /** Longest text one tool call may add or put in. */
 const MAX_EDIT_CHARS = 20_000;
 
-/** Most edits in one reply. */
+/** Most edits in one reply, tasks created included. */
 const MAX_EDITS = 12;
+
+/** Longest task title the model may give. */
+const MAX_TASK_TITLE = 200;
 
 function short(text: string, max = 40): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -20,25 +24,26 @@ function short(text: string, max = 40): string {
 }
 
 /**
- * Tools that let the model read and edit the page the user has open. Each
- * edit is a Yjs update stored by the host, so open editors merge it like
- * any other change. `note` tells the user what was done.
+ * Tools that let the model read and edit the page the user has open, and
+ * turn what it says into tasks. Each edit is stored by the host, so open
+ * editors and task lists update like for any other change. `note` tells the
+ * user what was done.
  */
 export function pageTools(
   pages: PageStore,
   pageId: string,
   note: (text: string) => void,
+  tasks?: TaskStore,
 ) {
   let edits = 0;
   const title = () =>
     pages.list().find((p) => p.id === pageId)?.title || 'Untitled';
+  const enough = {
+    ok: false as const,
+    error: 'That is enough edits for one reply. Ask the user to continue.',
+  };
   const edit = (change: (doc: Y.Doc) => string) => {
-    if (edits >= MAX_EDITS) {
-      return {
-        ok: false as const,
-        error: 'That is enough edits for one reply. Ask the user to continue.',
-      };
-    }
+    if (edits >= MAX_EDITS) return enough;
     const doc = new Y.Doc();
     try {
       Y.applyUpdate(doc, pages.load(pageId));
@@ -58,7 +63,42 @@ export function pageTools(
     }
   };
 
+  const taskTools = tasks && {
+    create_task: tool({
+      description:
+        'Create a task in the user’s task list, such as an action item from the open page. Use it only when the user asks for tasks. `description` is optional plain text; each line becomes a paragraph.',
+      inputSchema: z.object({
+        title: z.string().trim().min(1).max(MAX_TASK_TITLE),
+        description: z.string().max(MAX_EDIT_CHARS).optional(),
+      }),
+      execute: async ({ title, description }) => {
+        if (edits >= MAX_EDITS) return enough;
+        const task = tasks.create(title, 'todo', AI_ORIGIN);
+        edits += 1;
+        if (description?.trim()) {
+          const doc = new Y.Doc();
+          try {
+            Y.applyUpdate(doc, tasks.load(task.id));
+            const before = Y.encodeStateVector(doc);
+            addText(doc, description, 'end');
+            tasks.applyUpdate(
+              task.id,
+              Y.encodeStateAsUpdate(doc, before),
+              AI_ORIGIN,
+            );
+          } finally {
+            doc.destroy();
+          }
+        }
+        const done = `Created task ${task.key} “${short(title)}”`;
+        note(done);
+        return { ok: true as const, done };
+      },
+    }),
+  };
+
   return {
+    ...taskTools,
     read_page: tool({
       description:
         'Read the open page as it is now: its title and its text, one line per paragraph. Use it after editing, or when the text in the instructions may be out of date.',

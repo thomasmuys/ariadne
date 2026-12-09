@@ -102,6 +102,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   const ai = new AiService({
     db: database.db,
     pages: pageStore,
+    tasks: taskStore,
     ...(options.aiModel ? { model: options.aiModel } : {}),
   });
   const send = (connection: Connection, event: HostEvent) => {
@@ -257,7 +258,11 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   let mcp: RunningMcp | undefined;
   if (options.mcp) {
     try {
-      mcp = await startMcp({ pages: pageStore, ...options.mcp });
+      mcp = await startMcp({
+        pages: pageStore,
+        tasks: taskStore,
+        ...options.mcp,
+      });
     } catch (error) {
       // Agents lose access, but the app itself keeps working.
       console.warn('[host] MCP server not started:', (error as Error).message);

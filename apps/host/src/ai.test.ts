@@ -7,6 +7,8 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { PageStore } from './pages.ts';
 import { RpcError } from './rpc.ts';
 import { pageText } from './search.ts';
+import { TaskStore } from './tasks.ts';
+import { AI_ORIGIN } from './ai-tools.ts';
 import * as Y from 'yjs';
 
 let database: OpenedDatabase;
@@ -350,6 +352,91 @@ describe('AiService', () => {
     // The model saw what the tool did.
     const second = model.doStreamCalls[1]!.prompt.at(-1);
     expect(JSON.stringify(second)).toContain('Rewrote');
+  });
+
+  it('creates tasks from the open page, and says so', async () => {
+    const pages = new PageStore(database.db);
+    const tasks = new TaskStore(database.db);
+    const page = pages.create(null, 'Meeting notes');
+    const changes: unknown[] = [];
+    tasks.onChange((change) => changes.push([change.kind, change.origin]));
+
+    const step = (parts: LanguageModelV4StreamPart[], reason: string) => ({
+      stream: simulateReadableStream({
+        chunks: [
+          ...parts,
+          {
+            type: 'finish' as const,
+            finishReason: { unified: reason as 'stop', raw: reason },
+            usage,
+          },
+        ],
+      }),
+    });
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step(
+          [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'create_task',
+              input: JSON.stringify({
+                title: 'Send the budget to Sam',
+                description: 'Before Friday.\nInclude travel.',
+              }),
+            },
+          ],
+          'tool-calls',
+        ),
+        step(
+          [
+            { type: 'text-start', id: 'b' },
+            { type: 'text-delta', id: 'b', delta: 'Added it.' },
+            { type: 'text-end', id: 'b' },
+          ],
+          'stop',
+        ),
+      ],
+    });
+    const ai = new AiService({
+      db: database.db,
+      model: () => model,
+      pages,
+      tasks,
+    });
+    ai.setKey('anthropic', 'sk-ant-secret-key');
+    const { events, done, send } = collect();
+    ai.chat(
+      {
+        chatId: CHAT,
+        provider: 'anthropic',
+        model: 'claude-haiku-5-5',
+        messages: [{ role: 'user', content: 'Make tasks from this' }],
+        pageId: page.id,
+      },
+      'owner',
+      send,
+    );
+    await done;
+    expect(events.map((e) => [e.event, e.data])).toEqual([
+      [
+        'ai.note',
+        { chatId: CHAT, text: 'Created task T-1 “Send the budget to Sam”' },
+      ],
+      ['ai.delta', { chatId: CHAT, text: 'Added it.' }],
+      ['ai.finished', { chatId: CHAT }],
+    ]);
+    const [task] = tasks.list();
+    expect(task).toMatchObject({ key: 'T-1', status: 'todo' });
+    const description = new Y.Doc();
+    Y.applyUpdate(description, tasks.load(task!.id));
+    expect(pageText(description)).toBe('Before Friday.\nInclude travel.');
+    // Open task lists hear about both changes as the AI's.
+    expect(changes).toEqual([
+      ['list', AI_ORIGIN],
+      ['description', AI_ORIGIN],
+    ]);
   });
 
   it('offers no tools without an open page', async () => {

@@ -21,8 +21,10 @@ import * as Y from 'yjs';
 import { z } from 'zod';
 import { AI_ORIGIN } from './ai-tools.ts';
 import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
+import { registerTaskTools } from './mcp-tasks.ts';
 import { EditError, replaceText } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
+import type { TaskStore } from './tasks.ts';
 import { tokensMatch } from './token.ts';
 
 /** Port the MCP server listens on by default, next to the host's own. */
@@ -57,6 +59,7 @@ export function mcpToken(file: string): string {
 
 export interface McpOptions {
   pages: PageStore;
+  tasks: TaskStore;
   /** The token, or a function that reads it once the port is bound. */
   token: string | (() => string);
   port?: number;
@@ -74,6 +77,7 @@ export interface RunningMcp {
  */
 export async function startMcp({
   pages,
+  tasks,
   token: tokenSource,
   port = DEFAULT_MCP_PORT,
 }: McpOptions): Promise<RunningMcp> {
@@ -109,7 +113,7 @@ export async function startMcp({
     const body = await readJson(req);
     if (body === undefined) return reply(res, 400, 'Bad request');
 
-    const mcp = workspaceServer(pages);
+    const mcp = workspaceServer(pages, tasks);
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,
@@ -174,8 +178,8 @@ const text = (value: string) => ({
 });
 const failure = (message: string) => ({ ...text(message), isError: true });
 
-/** The tools an agent gets. Writes go through PageStore like the app's own. */
-export function workspaceServer(pages: PageStore): McpServer {
+/** The tools an agent gets. Writes go through the stores like the app's own. */
+export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
 
   const titleOf = (id: string) =>
@@ -386,6 +390,7 @@ export function workspaceServer(pages: PageStore): McpServer {
     }),
   );
 
+  registerTaskTools(server, tasks);
   return server;
 }
 

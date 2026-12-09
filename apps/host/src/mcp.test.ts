@@ -17,17 +17,20 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { mcpToken, startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { pageText } from './search.ts';
+import { TaskStore } from './tasks.ts';
 
 const TOKEN = 'a'.repeat(43);
 let database: OpenedDatabase;
 let pages: PageStore;
+let tasks: TaskStore;
 let mcp: RunningMcp;
 let client: Client | undefined;
 
 beforeEach(async () => {
   database = openDatabase(':memory:');
   pages = new PageStore(database.db);
-  mcp = await startMcp({ pages, token: TOKEN, port: 0 });
+  tasks = new TaskStore(database.db);
+  mcp = await startMcp({ pages, tasks, token: TOKEN, port: 0 });
 });
 afterEach(async () => {
   await client?.close();
@@ -70,11 +73,16 @@ describe('MCP server', () => {
     expect(tools.map((t) => t.name).sort()).toEqual([
       'append_to_page',
       'create_page',
+      'create_task',
       'list_pages',
+      'list_tasks',
       'read_page',
+      'read_task',
       'rename_page',
       'replace_in_page',
       'search_pages',
+      'search_tasks',
+      'update_task',
     ]);
 
     const found = await call('search_pages', { query: 'friday' });
@@ -132,6 +140,101 @@ describe('MCP server', () => {
     expect(pages.list()).toHaveLength(0);
   });
 
+  it('lets an agent list open tasks and mark one done', async () => {
+    const first = tasks.create('Write the launch post');
+    const second = tasks.create('Book the venue', 'doing');
+    tasks.create('Old chore', 'done');
+    const changes: unknown[] = [];
+    tasks.onChange((change) => changes.push([change.kind, change.origin]));
+
+    await connect();
+    expect((await call('list_tasks')).text).toBe(
+      [
+        `- T-1 [todo] Write the launch post (id: ${first.id})`,
+        `- T-2 [doing] Book the venue (id: ${second.id})`,
+      ].join('\n'),
+    );
+    expect((await call('list_tasks', { status: 'done' })).text).toContain(
+      'T-3 [done] Old chore',
+    );
+
+    expect(await call('update_task', { task: 't-2', status: 'done' })).toEqual({
+      text: 'T-2 moved to Done.',
+      isError: false,
+    });
+    expect(tasks.get(second.id)).toMatchObject({ status: 'done', position: 1 });
+    // The app hears about it as an agent's change.
+    expect(changes).toEqual([['list', AI_ORIGIN]]);
+    expect((await call('list_tasks')).text).not.toContain('T-2');
+  });
+
+  it('creates, reads, searches and renames tasks', async () => {
+    await connect();
+    const created = await call('create_task', {
+      title: 'Plan the offsite',
+      status: 'doing',
+      description: 'Pick a **date** in March.',
+    });
+    expect(created.text).toMatch(/^Created T-1 “Plan the offsite” in Doing/);
+    const id = /id: ([0-9a-f-]+)/.exec(created.text)![1]!;
+    expect((await call('read_task', { task: 'T-1' })).text).toBe(
+      `# T-1 Plan the offsite\n\nStatus: Doing (id: ${id})\n\nPick a **date** in March.`,
+    );
+
+    expect((await call('search_tasks', { query: 'march' })).text).toContain(
+      'T-1 [doing] Plan the offsite',
+    );
+    expect((await call('search_tasks', { query: 't-1' })).text).toContain(
+      'T-1',
+    );
+    expect((await call('search_tasks', { query: 'march june' })).text).toBe(
+      'No tasks match “march june”.',
+    );
+
+    tasks.create('Earlier work', 'todo');
+    expect(
+      await call('update_task', {
+        task: id,
+        title: 'Plan the spring offsite',
+        status: 'todo',
+        index: 0,
+      }),
+    ).toEqual({
+      text: 'T-1 renamed to “Plan the spring offsite” and moved to To do.',
+      isError: false,
+    });
+    expect(tasks.list().map((t) => [t.key, t.status, t.position])).toEqual([
+      ['T-1', 'todo', 0],
+      ['T-2', 'todo', 1],
+    ]);
+    expect((await call('update_task', { task: 'T-1', index: 5 })).text).toBe(
+      'T-1 moved to position 2 in To do.',
+    );
+  });
+
+  it('reports task mistakes without changing anything', async () => {
+    await connect();
+    expect(await call('read_task', { task: 'T-9' })).toEqual({
+      text: 'No task T-9',
+      isError: true,
+    });
+    expect(await call('update_task', { task: 'T-9', status: 'done' })).toEqual({
+      text: 'No task T-9',
+      isError: true,
+    });
+    tasks.create('Something');
+    expect((await call('update_task', { task: 'T-1' })).isError).toBe(true);
+    expect((await call('list_tasks', { status: 'done' })).text).toBe(
+      'No done tasks.',
+    );
+    const huge = await call('create_task', {
+      title: 'Huge',
+      description: 'a\n\n'.repeat(2001),
+    });
+    expect(huge.isError).toBe(true);
+    expect(tasks.list()).toHaveLength(1);
+  });
+
   it('refuses a wrong token, browsers and other hosts', async () => {
     await expect(connect('b'.repeat(43))).rejects.toThrow();
     const post = (headers: Record<string, string>) =>
@@ -179,6 +282,7 @@ describe('MCP server', () => {
     let read = 0;
     mcp = await startMcp({
       pages,
+      tasks,
       token: () => {
         read += 1;
         return TOKEN;
@@ -192,6 +296,7 @@ describe('MCP server', () => {
     await expect(
       startMcp({
         pages,
+        tasks,
         token: () => {
           throw new Error('no token');
         },

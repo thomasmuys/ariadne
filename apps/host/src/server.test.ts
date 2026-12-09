@@ -8,6 +8,8 @@ import {
 } from '@ariadne/contracts';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import Database from 'better-sqlite3';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -408,6 +410,50 @@ describe('host', () => {
     expect(seenByWriter).toEqual([]);
     writer.close();
     reader.close();
+  });
+
+  it('shows the app a task an agent marks done over MCP', async () => {
+    const mcpToken = 'm'.repeat(43);
+    host = await startHost({
+      token: TOKEN,
+      databasePath: ':memory:',
+      port: 0,
+      mcp: { token: mcpToken, port: 0 },
+    });
+    const app = await connect(host.url);
+    const created = await call(app, {
+      id: '1',
+      method: 'tasks.create',
+      params: { title: 'Ship it' },
+    });
+    const taskId = (created as { result: { id: string } }).result.id;
+    const changed = new Promise<unknown>((resolve) =>
+      app.on('message', (data) => resolve(JSON.parse(data.toString()))),
+    );
+
+    const agent = new Client({ name: 'test', version: '1.0.0' });
+    await agent.connect(
+      new StreamableHTTPClientTransport(new URL(host.mcpUrl!), {
+        requestInit: { headers: { Authorization: `Bearer ${mcpToken}` } },
+      }),
+    );
+    try {
+      await agent.callTool({
+        name: 'update_task',
+        arguments: { task: 'T-1', status: 'done' },
+      });
+    } finally {
+      await agent.close();
+    }
+    expect(await changed).toEqual({
+      type: 'event',
+      event: 'tasks.changed',
+      data: {},
+    });
+    expect(await call(app, { id: '2', method: 'tasks.list' })).toMatchObject({
+      result: [{ id: taskId, status: 'done' }],
+    });
+    app.close();
   });
 
   it('streams chat replies only to the client that asked', async () => {
