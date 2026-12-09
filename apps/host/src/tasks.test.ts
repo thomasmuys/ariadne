@@ -91,6 +91,7 @@ describe('TaskStore', () => {
     const task = store.create('A', 'todo', 'me');
     store.rename(task.id, 'B', 'me');
     store.applyUpdate(task.id, Y.encodeStateAsUpdate(new Y.Doc()), 'agent');
+    store.move(task.id, 'todo', 0, 'me');
     store.delete(task.id);
     expect(changes.map((change) => [change.kind, change.origin])).toEqual([
       ['list', 'me'],

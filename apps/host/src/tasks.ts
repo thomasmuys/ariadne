@@ -135,13 +135,9 @@ export class TaskStore {
       const changed: Task[] = [];
       const renumber = (rows: TaskRow[], column: TaskStatus) => {
         rows.forEach((row, position) => {
-          if (
-            row.position === position &&
-            row.status === column &&
-            row.id !== id
-          ) {
-            return;
-          }
+          // The moved task is compared with where it was, not where it goes.
+          const was = row.id === id ? task : row;
+          if (was.position === position && was.status === column) return;
           const updatedAt = now();
           tx.update(tasks)
             .set({ status: column, position, updatedAt })
@@ -159,7 +155,8 @@ export class TaskStore {
       renumber(target, status);
       return changed;
     });
-    this.#emit({ kind: 'list', origin });
+    // Dropping a task back where it was changes nothing to tell anyone.
+    if (changed.length > 0) this.#emit({ kind: 'list', origin });
     return changed;
   }
 
