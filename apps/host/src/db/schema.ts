@@ -4,6 +4,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -358,4 +359,73 @@ export const comments = sqliteTable(
     index('comments_page').on(table.pageId),
     index('comments_thread').on(table.threadId),
   ],
+);
+
+/**
+ * Claude Code runs started from Ariadne. A run works in one of its project's
+ * folders; deleting the project or task keeps the run, unlinked. `status`
+ * is one of `RunStatus`; runs still `running` or `waiting` when the host
+ * starts were cut off and become `interrupted`.
+ */
+export const agentRuns = sqliteTable(
+  'agent_runs',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
+    taskId: text('task_id').references(() => tasks.id, {
+      onDelete: 'set null',
+    }),
+    folder: text('folder').notNull(),
+    title: text('title').notNull(),
+    model: text('model'),
+    permissionMode: text('permission_mode', {
+      enum: ['ask', 'acceptEdits', 'plan'],
+    }).notNull(),
+    status: text('status', {
+      enum: ['running', 'waiting', 'done', 'failed', 'stopped', 'interrupted'],
+    }).notNull(),
+    /** Claude Code's session id, which replies resume. */
+    sessionId: text('session_id'),
+    error: text('error'),
+    costUsd: real('cost_usd'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    endedAt: text('ended_at'),
+  },
+  (table) => [
+    index('agent_runs_project').on(table.projectId),
+    index('agent_runs_task').on(table.taskId),
+    index('agent_runs_created').on(table.createdAt),
+  ],
+);
+
+/** Everything that happened in a run, in order. `data` is the event as JSON. */
+export const agentRunEvents = sqliteTable(
+  'agent_run_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    runId: text('run_id')
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: 'cascade' }),
+    at: text('at').notNull(),
+    kind: text('kind').notNull(),
+    data: text('data').notNull(),
+  },
+  (table) => [index('agent_run_events_run').on(table.runId, table.id)],
+);
+
+/** Files a run wrote or edited, as its tool calls show. */
+export const agentRunFiles = sqliteTable(
+  'agent_run_files',
+  {
+    runId: text('run_id')
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: 'cascade' }),
+    path: text('path').notNull(),
+    change: text('change', { enum: ['written', 'edited'] }).notNull(),
+    at: text('at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.runId, table.path] })],
 );

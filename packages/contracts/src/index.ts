@@ -8,6 +8,7 @@ import { LinkMethods } from './links.ts';
 import { PageId, PageMethods } from './pages.ts';
 import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
+import { RunEvents, RunMethods } from './runs.ts';
 import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
 
@@ -20,6 +21,7 @@ export * from './links.ts';
 export * from './pages.ts';
 export * from './search.ts';
 export * from './projects.ts';
+export * from './runs.ts';
 export * from './shortcuts.ts';
 export * from './tasks.ts';
 
@@ -175,6 +177,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ProjectEvents,
   ...ShortcutEvents,
   ...CommentEvents,
+  ...RunEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -200,6 +203,7 @@ export const RpcMethods = {
   ...LinkMethods,
   ...AiMethods,
   ...CommentMethods,
+  ...RunMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<
