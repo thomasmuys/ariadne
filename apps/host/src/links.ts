@@ -5,8 +5,12 @@ import {
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { request as httpRequest, type IncomingMessage } from 'node:http';
-import { request as httpsRequest } from 'node:https';
+import {
+  Agent as HttpAgent,
+  request as httpRequest,
+  type IncomingMessage,
+} from 'node:http';
+import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import type { WorkspaceDb } from './db/index.ts';
 import { linkPreviews } from './db/schema.ts';
@@ -29,6 +33,10 @@ for (const [net, prefix] of [
   ['169.254.0.0', 16],
   ['172.16.0.0', 12],
   ['192.0.0.0', 24],
+  ['192.0.2.0', 24],
+  ['192.88.99.0', 24],
+  ['198.51.100.0', 24],
+  ['203.0.113.0', 24],
   ['192.168.0.0', 16],
   ['198.18.0.0', 15],
   ['224.0.0.0', 3],
@@ -340,6 +348,13 @@ function guardedLookup(
   };
 }
 
+/**
+ * Agents of our own: a shared pool could hand over a socket that some other
+ * code opened without the guard, and the global agent may use a proxy.
+ */
+const httpAgent = new HttpAgent({ keepAlive: false });
+const httpsAgent = new HttpsAgent({ keepAlive: false });
+
 /** One GET over http or https, connecting only through `lookup`. */
 async function get(
   url: URL,
@@ -363,6 +378,7 @@ async function get(
     const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
     const request = send(url, {
       method: 'GET',
+      agent: url.protocol === 'https:' ? httpsAgent : httpAgent,
       signal,
       lookup,
       headers: {

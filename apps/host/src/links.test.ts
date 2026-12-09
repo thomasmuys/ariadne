@@ -180,17 +180,25 @@ describe('LinkPreviewer', () => {
   });
 
   it('checks the address the connection uses, not an earlier lookup', async () => {
-    // A rebinding name: public on the first answer, this machine afterwards.
+    // A rebinding name answers differently each time. Whatever it answers
+    // for the connection itself is what must be checked.
+    const checked: string[] = [];
     let calls = 0;
     const links = new LinkPreviewer({
       db: database.db,
       files: new FileStore(database.db),
       resolve: async () => [
-        { address: calls++ === 0 ? '93.184.216.34' : '127.0.0.1', family: 4 },
+        { address: calls++ === 0 ? '127.0.0.1' : '93.184.216.34', family: 4 },
       ],
+      allowAddress: (_host, address) => {
+        checked.push(address);
+        return isPublicAddress(address);
+      },
     });
     const port = (server.address() as AddressInfo).port;
     await links.preview(`http://rebind.test:${port}/page`);
+    expect(calls).toBe(1);
+    expect(checked).toEqual(['127.0.0.1']);
     expect(hits).toBe(0);
   });
 

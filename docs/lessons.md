@@ -40,6 +40,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - After replacing the line the cursor is on with an atom block, put the cursor in a paragraph after it. Otherwise the selection lands on the atom and the next keystroke replaces it. (PR #311 build)
 - A host that fetches URLs for the user must check the address inside the connection's own name lookup (a `lookup` option), not with a separate `dns.lookup` first, or DNS rebinding gets past it. Check literal IPs before connecting, on every redirect hop, and treat IPv4-mapped IPv6 (`::ffff:7f00:1`) as private. (PR #311 review)
 - Never run a lazy `[\s\S]*?` regex over a large untrusted page: an unclosed tag repeated thousands of times takes seconds and blocks the host. Use `indexOf` and cap the slice. (PR #311 review)
+- A test must never depend on a real outside address. Locally the sandbox refuses it at once; on CI the connection hangs until a timeout. (PR #311 CI)
 
 ## Factory process
 
