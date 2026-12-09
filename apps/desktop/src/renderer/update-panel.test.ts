@@ -57,6 +57,25 @@ describe('update panel', () => {
     expect(root.textContent).toContain('40%');
   });
 
+  it('says when agent work is still finishing on the older build', async () => {
+    const { root, push } = setup({
+      current: '0.1.92',
+      status: 'idle',
+      checked: false,
+    });
+    await tick();
+    expect(root.querySelector('.update-finishing')).toBeNull();
+    push({
+      current: '0.1.92',
+      finishingOn: '0.1.89',
+      status: 'idle',
+      checked: false,
+    });
+    expect(root.querySelector('.update-finishing')!.textContent).toBe(
+      'Agent work is finishing on build 89. The background service moves to build 92 once it is done.',
+    );
+  });
+
   it('takes a token and shows why one was refused', async () => {
     const { root, api, push } = setup(undefined);
     push({ current: '0.1.89', status: 'needs-token', refused: false });

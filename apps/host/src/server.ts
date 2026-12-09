@@ -18,6 +18,7 @@ import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
+import { Runs } from './runs.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import { SemanticIndex } from './semantic.ts';
 import { ShortcutStore } from './shortcuts.ts';
@@ -68,6 +69,10 @@ export interface HostOptions {
   embedder?: Embedder;
   /** How long after a change search by meaning catches up. For tests. */
   semanticDelayMs?: number;
+  /** Tracks agent work in progress. Defaults to a new tracker. */
+  runs?: Runs;
+  /** The build this host runs, as `health` reports it. */
+  version?: string;
 }
 
 export interface RunningHost {
@@ -76,6 +81,8 @@ export interface RunningHost {
   port: number;
   /** Where agents reach the MCP server, when it is running. */
   mcpUrl?: string;
+  /** Agent work in progress; an update waits until it is idle. */
+  runs: Runs;
   /** Stops accepting connections, closes open ones and closes the database. */
   close(): Promise<void>;
 }
@@ -87,6 +94,7 @@ export interface RunningHost {
  */
 export async function startHost(options: HostOptions): Promise<RunningHost> {
   const startedAt = new Date();
+  const runs = options.runs ?? new Runs();
   const token = HostToken.parse(options.token);
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
   const wss = await listen(options.port ?? DEFAULT_HOST_PORT, (request) =>
@@ -142,7 +150,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       connection.socket.send(JSON.stringify(event));
   };
   const handlers: RpcHandlers<Connection> = {
-    health: () => health(startedAt),
+    health: () => health(startedAt, options.version),
     'pages.list': () => pageStore.list(),
     'pages.create': ({ parentId, title }, connection) =>
       pageStore.create(parentId, title, connection),
@@ -377,6 +385,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         pages: pageStore,
         tasks: taskStore,
         semantic,
+        runs,
         ...options.mcp,
       });
     } catch (error) {
@@ -392,6 +401,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     url: `ws://127.0.0.1:${port}`,
     port,
     ...(mcp ? { mcpUrl: mcp.url } : {}),
+    runs,
     close() {
       closing ??= (async () => {
         await mcp?.close();
