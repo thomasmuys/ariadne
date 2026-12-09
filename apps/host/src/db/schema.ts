@@ -117,3 +117,30 @@ export const pageLinks = sqliteTable(
     index('page_links_target').on(table.targetId),
   ],
 );
+
+/**
+ * Pages and tasks starred for the sidebar, in the order they were starred.
+ * `itemId` points at `pages` or `tasks` depending on `kind`, so it has no
+ * foreign key. Reads leave out deleted items; the next change clears them.
+ */
+export const favourites = sqliteTable(
+  'favourites',
+  {
+    kind: text('kind', { enum: ['page', 'task'] }).notNull(),
+    itemId: text('item_id').notNull(),
+    position: integer('position').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.itemId] })],
+);
+
+/** Pages and tasks the user opened, newest last; trimmed to the latest few. */
+export const recentItems = sqliteTable(
+  'recent_items',
+  {
+    kind: text('kind', { enum: ['page', 'task'] }).notNull(),
+    itemId: text('item_id').notNull(),
+    /** Grows with every open, so order never depends on the clock. */
+    sequence: integer('sequence').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.itemId] })],
+);

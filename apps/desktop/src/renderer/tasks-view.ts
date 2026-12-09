@@ -6,6 +6,7 @@ import {
 } from '@ariadne/contracts';
 import type * as Y from 'yjs';
 import type { AriadneBridge } from '../ipc.ts';
+import type { StarButton } from './shortcuts.ts';
 import {
   createTaskDescriptions,
   type MountedEditor,
@@ -78,6 +79,12 @@ export interface TasksViewOptions {
   mountEditor(element: HTMLElement, doc: Y.Doc): MountedEditor;
   /** Remembers the list or board choice. Defaults to `localStorage`. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
+  /** Stars the open task; shown next to its title. */
+  starButton?: StarButton;
+  /** Called with the task the detail pane shows, or undefined when it closes. */
+  onTaskShown?(id: string | undefined): void;
+  /** Called after this view renamed or deleted a task. */
+  onTasksChanged?(): void;
 }
 
 export interface TasksView {
@@ -114,6 +121,9 @@ export function createTasksView({
   onError,
   mountEditor,
   storage = localStorage,
+  starButton,
+  onTaskShown,
+  onTasksChanged,
 }: TasksViewOptions): TasksView {
   let tasks: Task[] = [];
   /** Titles typed but not stored yet, by task id; kept over refreshed ones. */
@@ -208,7 +218,9 @@ export function createTasksView({
   saveState.setAttribute('role', 'status');
   const head = document.createElement('div');
   head.className = 'task-detail-head';
-  head.append(back, detailKey, detailTitle, detailStatus, saveState);
+  head.append(back, detailKey, detailTitle);
+  if (starButton) head.append(starButton.element);
+  head.append(detailStatus, saveState);
   const descriptionLabel = document.createElement('h2');
   descriptionLabel.textContent = 'Description';
   const editorHost = document.createElement('div');
@@ -385,6 +397,7 @@ export function createTasksView({
       api.call('tasks.rename', { id, title }).then((renamed) => {
         if (typing.get(id) === title) typing.delete(id);
         merge([renamed]);
+        onTasksChanged?.();
       }),
     );
   }
@@ -406,6 +419,7 @@ export function createTasksView({
         changes += 1;
         typing.delete(task.id);
         descriptions.forget(task.id);
+        onTasksChanged?.();
         // Keep keyboard users in place: the next row, else the one before.
         const column = groupByStatus(tasks)[task.status];
         const at = column.findIndex((t) => t.id === task.id);
@@ -428,6 +442,8 @@ export function createTasksView({
     listPane.hidden = true;
     detail.hidden = false;
     renderDetail();
+    starButton?.show(id);
+    onTaskShown?.(id);
     try {
       await descriptions.open(id);
     } catch (error) {
@@ -448,6 +464,8 @@ export function createTasksView({
     openId = undefined;
     detail.hidden = true;
     listPane.hidden = false;
+    starButton?.show(undefined);
+    onTaskShown?.(undefined);
     run(descriptions.close());
     const row = was
       ? root.querySelector<HTMLElement>(
@@ -764,6 +782,8 @@ export function createTasksView({
         await openTask(taskId);
       } else if (!openId) {
         add.focus();
+      } else {
+        onTaskShown?.(openId);
       }
     },
     hide() {

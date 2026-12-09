@@ -26,6 +26,7 @@ import {
   recentPages,
   withTaskHits,
 } from './palette.ts';
+import { createShortcuts } from './shortcuts.ts';
 import { createTasksView } from './tasks-view.ts';
 import {
   buildTree,
@@ -107,7 +108,7 @@ function showHostState(state: HostConnectionState): void {
     const reconnected = everConnected;
     everConnected = true;
     void saveAll()
-      .then(refresh)
+      .then(() => Promise.all([refresh(), shortcuts.refresh()]))
       .then(() =>
         reconnected ? Promise.all([catchUp(), tasksView.catchUp()]) : undefined,
       )
@@ -201,6 +202,8 @@ async function refresh(): Promise<void> {
   } while (before !== renameCount);
   pages = listed.map(withLocalTitle);
   renderTree();
+  // Deletes and renames made in this window raise no event here.
+  shortcuts.changed();
   // Renamed elsewhere: show the new title unless one is being typed here.
   const shown = pages.find((p) => p.id === current?.id);
   if (shown && titleInput.value !== shown.title) {
@@ -277,7 +280,7 @@ function renderNode(node: TreeNode): HTMLLIElement {
   row.addEventListener('click', (event) => {
     if ((event.target as HTMLElement).closest('button')) return;
     focusedId = id;
-    showPages();
+    showPages(id);
     run(openPage(id));
   });
   item.addEventListener('focus', () => (focusedId = id));
@@ -357,7 +360,7 @@ async function onItemKey(
       return focusItem(items.at(-1));
     case 'Enter':
       event.preventDefault();
-      showPages();
+      showPages(id);
       return openPage(id);
     case 'Delete':
       event.preventDefault();
@@ -417,7 +420,7 @@ async function createPage(parentId: string | null): Promise<void> {
   focusedId = page.id;
   renderTree();
   empty.hidden = true;
-  showPages();
+  showPages(page.id);
   await openPage(page.id);
   titleInput.focus();
 }
@@ -512,6 +515,9 @@ async function openPageNow(id: string): Promise<void> {
     linkMenu,
   });
   current = { id, doc, editor, batcher };
+  pageStar.show(id);
+  shortcuts.setCurrent({ kind: 'page', id });
+  shortcuts.opened({ kind: 'page', id });
 
   const page = pages.find((p) => p.id === id);
   titleInput.value = page?.title ?? '';
@@ -586,6 +592,7 @@ async function closePage(keepEdits = true): Promise<void> {
   const session = current;
   if (!session) return;
   current = undefined;
+  shortcuts.setCurrent(undefined);
   session.editor.destroy();
   editorElement.replaceChildren();
   linkMenu.hide();
@@ -614,6 +621,7 @@ async function saveNow(): Promise<boolean> {
   const work: Promise<unknown>[] = renames.map(async ([id, title]) => {
     await api.call('pages.rename', { id, title });
     renameCount += 1;
+    shortcuts.changed();
     // Keep a newer title typed while this one was on its way.
     if (pendingRenames.get(id) === title) pendingRenames.delete(id);
   });
@@ -651,6 +659,7 @@ titleInput.addEventListener('input', () => {
   pendingRenames.set(current.id, title);
   showSave('pending');
   renderTree();
+  shortcuts.render();
   clearTimeout(renameTimer);
   renameTimer = setTimeout(() => void saveNow(), 400);
 });
@@ -714,7 +723,7 @@ const palette: ReturnType<typeof createPalette> = createPalette({
       return;
     }
     focusedId = hit.id;
-    showPages();
+    showPages(hit.id);
     run(openPage(hit.id).then(() => current?.editor.commands.focus('end')));
   },
   onError: showError,
@@ -935,6 +944,27 @@ function showBacklinks(backlinks: PageRef[]): void {
   );
 }
 
+// ── Favourites and recent ──────────────────────────────────────────────────
+
+const shortcuts = createShortcuts({
+  root: $('#shortcuts'),
+  api,
+  open: (target) => {
+    if (target.kind === 'task') {
+      showTasks(target.id);
+      return;
+    }
+    focusedId = target.id;
+    showPages(target.id);
+    run(openPage(target.id));
+  },
+  localTitle: (target) =>
+    target.kind === 'page' ? pendingRenames.get(target.id) : undefined,
+  onError: showError,
+});
+const pageStar = shortcuts.starButton('page');
+titleInput.after(pageStar.element);
+
 // ── Tasks ──────────────────────────────────────────────────────────────────
 
 const tasksView = createTasksView({
@@ -958,6 +988,12 @@ const tasksView = createTasksView({
       applyAiUpdate: (update) => applyAiUpdate(editor, doc, update),
     };
   },
+  starButton: shortcuts.starButton('task'),
+  onTasksChanged: () => shortcuts.changed(),
+  onTaskShown: (id) => {
+    shortcuts.setCurrent(id ? { kind: 'task', id } : undefined);
+    if (id) shortcuts.opened({ kind: 'task', id });
+  },
 });
 
 /**
@@ -967,14 +1003,25 @@ const tasksView = createTasksView({
 function showTasks(taskId?: string): void {
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
+  if (!taskId) shortcuts.setCurrent(undefined);
   run(tasksView.show(taskId));
 }
 
-function showPages(): void {
+/**
+ * Leaves the task view for the pages. `next` is the page about to open;
+ * left out, the page that stayed open behind the tasks shows again.
+ */
+function showPages(next?: string): void {
   if (!tasksView.visible) return;
   delete mainArea.dataset.view;
   tasksButton.setAttribute('aria-pressed', 'false');
   tasksView.hide();
+  shortcuts.setCurrent(current ? { kind: 'page', id: current.id } : undefined);
+  // Going back to that page counts as opening it; openPage skips a page
+  // that is already open, so record it here.
+  if (current && (next === undefined || next === current.id)) {
+    shortcuts.opened({ kind: 'page', id: current.id });
+  }
 }
 
 tasksButton.addEventListener('click', () => {
