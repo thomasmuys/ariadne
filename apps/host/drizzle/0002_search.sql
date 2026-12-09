@@ -5,7 +5,8 @@ CREATE VIRTUAL TABLE `page_search` USING fts5(
 	`page_id` UNINDEXED,
 	`title`,
 	`body`,
-	tokenize = 'unicode61 remove_diacritics 2'
+	tokenize = 'unicode61 remove_diacritics 2',
+	prefix = '2 3'
 );
 --> statement-breakpoint
 CREATE TRIGGER `pages_search_insert` AFTER INSERT ON `pages` BEGIN

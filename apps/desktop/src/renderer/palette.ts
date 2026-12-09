@@ -100,12 +100,14 @@ export function createPalette(options: PaletteOptions): {
     );
     const empty = document.createElement('li');
     empty.className = 'palette-empty';
+    empty.setAttribute('role', 'presentation');
     if (hits.length === 0) {
       empty.textContent = input.value.trim()
         ? 'No pages found'
         : 'No pages yet';
       list.append(empty);
     }
+    input.setAttribute('aria-expanded', String(hits.length > 0));
     if (hits.length > 0) {
       input.setAttribute('aria-activedescendant', `palette-hit-${active}`);
       list.children[active]?.scrollIntoView({ block: 'nearest' });
@@ -114,8 +116,29 @@ export function createPalette(options: PaletteOptions): {
     }
   };
 
+  /** The search for the current text, once it has been started. */
+  let running: Promise<boolean> | undefined;
+
+  /** Runs the search for the current text. Resolves false if it was superseded. */
+  const runSearch = (query: string, mine: number): Promise<boolean> =>
+    options.search(query).then(
+      (found) => {
+        // A newer query was typed, or the palette closed, while this one ran.
+        if (mine !== sequence) return false;
+        hits = found;
+        active = 0;
+        render();
+        return true;
+      },
+      (error: unknown) => {
+        if (mine === sequence) options.onError(error);
+        return false;
+      },
+    );
+
   const update = () => {
     clearTimeout(timer);
+    running = undefined;
     const query = input.value;
     const mine = ++sequence;
     if (!query.trim()) {
@@ -125,17 +148,26 @@ export function createPalette(options: PaletteOptions): {
       return;
     }
     timer = setTimeout(() => {
-      options
-        .search(query)
-        .then((found) => {
-          // A newer query was typed while this one ran.
-          if (mine !== sequence) return;
-          hits = found;
-          active = 0;
-          render();
-        })
-        .catch(options.onError);
+      timer = undefined;
+      running = runSearch(query, mine);
     }, 80);
+  };
+
+  /** Opens the active hit, waiting for results of what was just typed. */
+  const chooseActive = () => {
+    const mine = sequence;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+      running = runSearch(input.value, mine);
+    }
+    if (!running) {
+      choose(active);
+      return;
+    }
+    void running.then((fresh) => {
+      if (fresh && mine === sequence && !root.hidden) choose(active);
+    });
   };
 
   const choose = (index: number) => {
@@ -160,6 +192,8 @@ export function createPalette(options: PaletteOptions): {
   function hide(restoreFocus = true): void {
     if (root.hidden) return;
     clearTimeout(timer);
+    timer = undefined;
+    running = undefined;
     sequence++;
     root.hidden = true;
     if (restoreFocus) returnFocus?.focus();
@@ -176,7 +210,7 @@ export function createPalette(options: PaletteOptions): {
       render();
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      choose(active);
+      chooseActive();
     } else if (event.key === 'Escape') {
       event.preventDefault();
       hide();

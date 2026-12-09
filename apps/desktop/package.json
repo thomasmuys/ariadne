@@ -21,6 +21,7 @@
     "electron": "45.6.2",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
+    "happy-dom": "21.0.4",
     "ws": "8.23.1",
     "yjs": "13.6.33"
   },

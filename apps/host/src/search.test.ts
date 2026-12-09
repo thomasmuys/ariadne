@@ -126,3 +126,20 @@ describe('PageStore.search', () => {
     }
   });
 });
+
+describe('PageStore.search after failures', () => {
+  it('keeps the index unchanged when an update targets a missing page', () => {
+    const database = openDatabase(':memory:');
+    const store = new PageStore(database.db);
+    const page = store.create(null, 'Kept');
+    store.applyUpdate(page.id, paragraphs('original words'));
+    expect(() =>
+      store.applyUpdate(crypto.randomUUID(), paragraphs('stray words')),
+    ).toThrow();
+    expect(store.search('stray')).toEqual([]);
+    expect(store.search('original')[0]?.id).toBe(page.id);
+    store.delete(page.id);
+    expect(store.search('original')).toEqual([]);
+    database.close();
+  });
+});

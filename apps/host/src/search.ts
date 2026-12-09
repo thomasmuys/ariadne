@@ -39,8 +39,8 @@ export function pageText(doc: Y.Doc): string {
 }
 
 /**
- * Turns what the user typed into an FTS5 query: every word must match, and
- * the last one may be a prefix. Returns undefined when there is no word.
+ * Turns what the user typed into an FTS5 query: every word must match, as a
+ * word or the start of one. Returns undefined when there is no word.
  */
 export function matchQuery(input: string): string | undefined {
   const words = input.match(/[\p{L}\p{N}_]+/gu);
@@ -100,10 +100,15 @@ export class PageSearch {
       .get(BODY_INDEX_KEY) as { value: string } | undefined;
     if (stored?.value === BODY_INDEX_VERSION) return;
     sqlite.transaction(() => {
-      const docs = sqlite
-        .prepare('SELECT page_id AS id, state FROM page_docs')
-        .all() as { id: string; state: Buffer }[];
-      for (const { id, state } of docs) {
+      // One document in memory at a time.
+      const ids = sqlite
+        .prepare('SELECT page_id AS id FROM page_docs')
+        .all() as { id: string }[];
+      const read = sqlite.prepare(
+        'SELECT state FROM page_docs WHERE page_id = ?',
+      );
+      for (const { id } of ids) {
+        const { state } = read.get(id) as { state: Buffer };
         const doc = new Y.Doc();
         Y.applyUpdate(doc, new Uint8Array(state));
         this.indexBody(id, doc);

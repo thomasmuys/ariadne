@@ -73,6 +73,7 @@ function showHostState(state: HostConnectionState): void {
   connected = state.status === 'connected';
   newPageButton.disabled = !connected;
   searchButton.disabled = !connected;
+  if (!connected) palette.hide();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
     void saveNow().then(refresh).catch(showError);
@@ -525,7 +526,7 @@ api.onFlushRequest(saveNow);
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
-const palette = createPalette({
+const palette: ReturnType<typeof createPalette> = createPalette({
   root: $('#palette'),
   input: $<HTMLInputElement>('#palette-input'),
   list: $<HTMLUListElement>('#palette-results'),
@@ -533,7 +534,7 @@ const palette = createPalette({
   recent: () => recentPages(pages.map(withLocalTitle)),
   open: (id) => {
     focusedId = id;
-    run(openPage(id));
+    run(openPage(id).then(() => current?.editor.commands.focus('end')));
   },
   onError: showError,
 });
