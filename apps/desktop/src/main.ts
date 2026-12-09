@@ -20,6 +20,7 @@ import {
   GET_HOST_STATE_CHANNEL,
   HOST_STATE_CHANNEL,
   isRendererMethod,
+  OPEN_EXTERNAL_CHANNEL,
   RPC_CHANNEL,
 } from './ipc.ts';
 
@@ -54,6 +55,16 @@ const VIDEO_SITES = new Set([
   'vimeo.com',
   'www.vimeo.com',
 ]);
+
+/** An http(s) link. */
+function isWebUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 /** A page on a video site, as players link to. */
 function isVideoSiteUrl(url: string): boolean {
@@ -205,6 +216,13 @@ function run(): void {
   ipcMain.handle(GET_HOST_STATE_CHANNEL, (event) => {
     if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
     return client.state;
+  });
+  ipcMain.handle(OPEN_EXTERNAL_CHANNEL, async (event, url: unknown) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    if (typeof url !== 'string' || !isWebUrl(url)) {
+      throw new Error('Only web links can be opened');
+    }
+    await shell.openExternal(url);
   });
   ipcMain.handle(RPC_CHANNEL, (event, method: unknown, params: unknown) => {
     if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');

@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { FileMethods } from './files.ts';
+import { LinkMethods } from './links.ts';
 import { PageMethods } from './pages.ts';
 
 export * from './files.ts';
+export * from './links.ts';
 export * from './pages.ts';
 
 /** Version of the wire protocol between the host and its clients. */
@@ -128,6 +130,7 @@ export const RpcMethods = {
   health: { params: NoParams, result: HealthResponse },
   ...PageMethods,
   ...FileMethods,
+  ...LinkMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<
