@@ -3,7 +3,13 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
-import { createPageEditor, moveBlock, type Editor } from './index.ts';
+import {
+  createPageEditor,
+  dragRange,
+  moveBlock,
+  moveRangeTr,
+  type Editor,
+} from './index.ts';
 
 const editors: Editor[] = [];
 afterEach(() => {
@@ -13,12 +19,13 @@ afterEach(() => {
 function setup(html: string) {
   const element = document.createElement('div');
   document.body.append(element);
-  const editor = createPageEditor({ element, doc: new Y.Doc() });
+  const doc = new Y.Doc();
+  const editor = createPageEditor({ element, doc });
   editor.commands.setContent(html);
   // Undo should only take back what the test does from here.
   yUndoPluginKey.getState(editor.state)?.undoManager.stopCapturing();
   editors.push(editor);
-  return { editor, element };
+  return { editor, element, doc };
 }
 
 /** Puts the cursor inside the first text that reads `text`. */
@@ -125,12 +132,78 @@ describe('moving blocks', () => {
     expect(texts(editor)).toEqual(['a', 'b']);
   });
 
-  it('can be undone as one step', () => {
-    const { editor } = setup('<p>a</p><p>b</p>');
+  it('keeps the moved block itself in the shared document', () => {
+    const { editor, doc } = setup('<p>a</p><p>b</p><p>c</p>');
+    const fragment = doc.getXmlFragment('content');
+    const b = fragment.get(1);
     cursorIn(editor, 'b');
     moveBlock(editor, -1);
+    expect(texts(editor)).toEqual(['b', 'a', 'c']);
+    expect(fragment.get(0)).toBe(b);
+  });
+
+  it('leaves a selected chip in its sentence', () => {
+    const { editor } = setup('<p>a</p><p>b <strong>c</strong></p>');
+    editor.commands.setContent({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'a' }] },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'see ' },
+            {
+              type: 'taskMention',
+              attrs: { taskId: '0b7c3a2e-8f6d-4c1a-9e5b-2d4f6a8c0e1f' },
+            },
+          ],
+        },
+      ],
+    });
+    editor.commands.setNodeSelection(8);
+    expect((editor.state.selection as NodeSelection).node.type.name).toBe(
+      'taskMention',
+    );
+    moveBlock(editor, -1);
+    // The paragraph moved, chip and all.
+    expect(editor.state.doc.firstChild?.textContent).toBe('see ');
+    expect(editor.state.doc.firstChild?.childCount).toBe(2);
+  });
+
+  it('can be undone as one step, apart from typing just before', () => {
+    const { editor } = setup('<p>a</p><p>b</p>');
+    cursorIn(editor, 'b');
+    editor.commands.insertContent('x');
+    moveBlock(editor, -1);
+    editor.commands.undo();
+    expect(texts(editor)).toEqual(['a', 'bx']);
     editor.commands.undo();
     expect(texts(editor)).toEqual(['a', 'b']);
+  });
+});
+
+describe('dragging blocks', () => {
+  it('takes the section under a heading along', () => {
+    const { editor } = setup(
+      '<h2>A</h2><p>a1</p><h3>A.1</h3><p>a2</p><h2>B</h2><p>b</p>',
+    );
+    const { doc } = editor.state;
+    const range = dragRange(doc, 0);
+    expect(doc.textBetween(range.from, range.to, '|')).toBe('A|a1|A.1|a2');
+    const para = dragRange(doc, 3);
+    expect(doc.textBetween(para.from, para.to, '|')).toBe('a1');
+  });
+
+  it('drops at the nearest block boundary', () => {
+    const { editor } = setup('<h2>A</h2><p>a</p><h2>B</h2><p>b</p>');
+    const range = dragRange(editor.state.doc, 0);
+    // Into the middle of "b": lands after it.
+    const end = 11;
+    editor.view.dispatch(moveRangeTr(editor.state, range, end)!);
+    expect(texts(editor)).toEqual(['B', 'b', 'A', 'a']);
+    // Onto itself: nothing to do.
+    const again = dragRange(editor.state.doc, 0);
+    expect(moveRangeTr(editor.state, again, 2)).toBeUndefined();
   });
 });
 

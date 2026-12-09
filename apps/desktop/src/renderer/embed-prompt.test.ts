@@ -17,7 +17,7 @@ function setup() {
 describe('embed prompt', () => {
   it('resolves to the typed link on Enter', async () => {
     const { form, prompt, input, submit } = setup();
-    const answer = prompt.ask({ left: 10, bottom: 20 });
+    const answer = prompt.ask({ left: 10, top: 0, bottom: 20 });
     expect(form.hidden).toBe(false);
     expect(document.activeElement).toBe(input);
     input.value = ' https://youtu.be/dQw4w9WgXcQ ';
@@ -28,7 +28,7 @@ describe('embed prompt', () => {
 
   it('stays open and says why for text that is not a link', async () => {
     const { form, prompt, input, submit } = setup();
-    const answer = prompt.ask({ left: 0, bottom: 0 });
+    const answer = prompt.ask({ left: 0, top: 0, bottom: 0 });
     input.value = 'not a link';
     submit();
     expect(form.hidden).toBe(false);
@@ -43,8 +43,8 @@ describe('embed prompt', () => {
 
   it('resolves to undefined on Escape or when asked again', async () => {
     const { prompt, input } = setup();
-    const first = prompt.ask({ left: 0, bottom: 0 });
-    const second = prompt.ask({ left: 0, bottom: 0 });
+    const first = prompt.ask({ left: 0, top: 0, bottom: 0 });
+    const second = prompt.ask({ left: 0, top: 0, bottom: 0 });
     await expect(first).resolves.toBeUndefined();
     input.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }),
@@ -54,7 +54,7 @@ describe('embed prompt', () => {
 
   it('cancels when closed from outside', async () => {
     const { prompt } = setup();
-    const answer = prompt.ask({ left: 0, bottom: 0 });
+    const answer = prompt.ask({ left: 0, top: 0, bottom: 0 });
     prompt.cancel();
     await expect(answer).resolves.toBeUndefined();
   });

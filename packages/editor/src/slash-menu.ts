@@ -203,6 +203,20 @@ export function applyBlockCommand(
   range: Range,
   id: SlashCommandId,
 ): boolean {
+  // A block that can't go here (a heading inside a list item) leaves the
+  // typed text alone rather than deleting it and doing nothing.
+  const tryChain = () => editor.can().chain().deleteRange(range);
+  const fits: Record<string, () => boolean> = {
+    text: () => editor.isActive('paragraph') || tryChain().setParagraph().run(),
+    heading1: () => tryChain().setHeading({ level: 1 }).run(),
+    heading2: () => tryChain().setHeading({ level: 2 }).run(),
+    heading3: () => tryChain().setHeading({ level: 3 }).run(),
+    quote: () =>
+      editor.isActive('blockquote') || tryChain().setBlockquote().run(),
+    divider: () => tryChain().setHorizontalRule().run(),
+    code: () => tryChain().setCodeBlock().run(),
+  };
+  if (fits[id] && !fits[id]()) return false;
   const chain = editor.chain().focus().deleteRange(range);
   switch (id) {
     case 'text':

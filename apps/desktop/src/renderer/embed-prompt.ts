@@ -5,7 +5,11 @@ export interface EmbedPrompt {
    * Shows the field near `at` and resolves to the address typed, or to
    * undefined when the user cancels (Escape, or clicking elsewhere).
    */
-  ask(at: { left: number; bottom: number }): Promise<string | undefined>;
+  ask(at: {
+    left: number;
+    top: number;
+    bottom: number;
+  }): Promise<string | undefined>;
   /** Closes the field as a cancel. */
   cancel(): void;
 }
@@ -61,9 +65,15 @@ export function createEmbedPrompt(root: HTMLFormElement): EmbedPrompt {
       close(undefined);
     }
   });
-  // Clicking elsewhere cancels; the caller puts focus back where it was.
+  // Clicking elsewhere in the app cancels. Switching to another app (to
+  // copy a link) does not: the window loses focus, but the field keeps it.
   root.addEventListener('focusout', (event) => {
-    if (!root.contains(event.relatedTarget as Node | null)) close(undefined);
+    if (root.contains(event.relatedTarget as Node | null)) return;
+    setTimeout(() => {
+      if (document.hasFocus() && !root.contains(document.activeElement)) {
+        close(undefined);
+      }
+    });
   });
 
   return {
@@ -76,7 +86,14 @@ export function createEmbedPrompt(root: HTMLFormElement): EmbedPrompt {
       const width = Math.min(360, window.innerWidth - 16);
       root.style.width = `${width}px`;
       root.style.left = `${Math.max(8, Math.min(at.left, window.innerWidth - width - 8))}px`;
-      root.style.top = `${at.bottom + 4}px`;
+      // Below the line, or above it when there is no room below.
+      const height = root.offsetHeight || 64;
+      const below = at.bottom + 4;
+      root.style.top = `${
+        below + height > window.innerHeight - 8
+          ? Math.max(8, at.top - height - 4)
+          : below
+      }px`;
       input.focus();
       return new Promise((resolve) => (settle = resolve));
     },

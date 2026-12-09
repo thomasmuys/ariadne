@@ -18,6 +18,12 @@ export interface ChoiceMenuOptions<C> {
   row: (choice: C) => ChoiceRow;
   /** Shown when there is nothing to choose; without it, the list hides. */
   emptyText?: string;
+  /**
+   * With nothing typed after the trigger, Enter and Tab pick only once an
+   * arrow key has moved through the list, so a trigger followed by Enter
+   * still starts a new line.
+   */
+  needsQueryOrArrow?: boolean;
   /** Inserts the chosen item in place of the typed trigger and query. */
   choose: (choice: C, query: SuggestQuery) => void;
 }
@@ -39,6 +45,8 @@ export function createChoiceMenu<C>(
   let query: SuggestQuery | undefined;
   let choices: C[] = [];
   let active = 0;
+  /** An arrow key moved through the list since it last changed. */
+  let browsed = false;
 
   const hide = () => {
     query = undefined;
@@ -101,27 +109,34 @@ export function createChoiceMenu<C>(
       const changed = next.query !== query?.query;
       query = next;
       choices = options.choices(next.query);
-      if (changed || active >= choices.length) active = 0;
+      if (changed || active >= choices.length) {
+        active = 0;
+        browsed = false;
+      }
       root.hidden = choices.length === 0 && !options.emptyText;
       place(next.rect);
       render();
     },
+    shown: () => !root.hidden,
     onKey(event) {
-      if (!query) return false;
+      // Nothing listed (and nothing shown): every key is the editor's.
+      if (!query || choices.length === 0) return false;
       switch (event.key) {
         case 'ArrowDown':
-          active = choices.length ? (active + 1) % choices.length : 0;
+          active = (active + 1) % choices.length;
+          browsed = true;
           render();
           return true;
         case 'ArrowUp':
-          active = choices.length
-            ? (active - 1 + choices.length) % choices.length
-            : 0;
+          active = (active - 1 + choices.length) % choices.length;
+          browsed = true;
           render();
           return true;
         case 'Enter':
         case 'Tab':
-          if (choices.length === 0) return false;
+          if (options.needsQueryOrArrow && !query.query && !browsed) {
+            return false;
+          }
           choose(active);
           return true;
         default:

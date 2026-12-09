@@ -477,8 +477,10 @@ export function applyAiUpdate(
 export {
   blockAtY,
   BlockHandle,
+  dragRange,
   moveBlock,
   moveBlockTr,
+  moveRangeTr,
 } from './block-handle.ts';
 export {
   dismissSlashMenu,

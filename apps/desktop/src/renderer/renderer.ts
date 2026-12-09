@@ -973,7 +973,11 @@ const embedPrompt = createEmbedPrompt($<HTMLFormElement>('#embed-prompt'));
 async function askEmbedUrl(editor: Editor): Promise<string | undefined> {
   const coords = editor.view.coordsAtPos(editor.state.selection.from);
   const url = await embedPrompt.ask(coords);
-  if (!editor.isDestroyed) editor.commands.focus();
+  // Back to the page, unless the user moved on to another field.
+  const active = document.activeElement;
+  const away =
+    !!active && active !== document.body && !active.closest('#embed-prompt');
+  if (!editor.isDestroyed && (url || !away)) editor.commands.focus();
   return url;
 }
 

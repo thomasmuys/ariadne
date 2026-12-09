@@ -83,6 +83,10 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A restore that replaces a whole page must first keep everything not yet in a version, the same person's edits included. A rule like "save only when someone else changes it" is right for edits and wrong for restores. (PR #365 review)
 - A view that loads a list and the chosen item separately needs a separate sequence counter for each. With one shared counter, a list refresh cancels the item that is still loading and the view sticks on "Loading…". (PR #365 review)
 - Whether a Yjs document changed since a saved copy: compare `Y.snapshot` values (state vector and delete set) with `Y.equalSnapshots`, not encoded update bytes. (PR #365 build)
+- A suggest menu that shows nothing (no matches) must hand every key back to the editor, arrows and Escape included, or the cursor seems stuck after typing `/usr`. (PR #367 review)
+- A popover that cancels on `focusout` must ignore the window losing focus (`document.hasFocus()`), or switching apps to copy a link closes it. After it closes, only take focus back if it is not already somewhere else. (PR #367 review)
+- The Yjs undo manager merges changes made within 500 ms. Structural edits like moving a block need `stopCapturing()` before and after, or Ctrl+Z also takes back the typing just before them. (PR #367 app run)
+- A block drop must land where ProseMirror's drop line shows it: use `dropPoint` from `prosemirror-transform`, not a midpoint of your own. (PR #367 app run)
 
 ## Factory process
 

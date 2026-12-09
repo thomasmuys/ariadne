@@ -205,6 +205,16 @@ describe('the slash menu', () => {
     expect(editor.state.doc.firstChild?.textContent).toBe('Goals ');
   });
 
+  it('keeps the typed text when the block cannot go there', () => {
+    const { editor, queries } = setup();
+    editor.commands.setContent('<ul><li><p>item</p></li></ul>');
+    editor.commands.setTextSelection(7);
+    type(editor, ' /h1');
+    const open = queries.at(-1)!;
+    expect(runSlashCommand(editor, open.range, 'heading1')).toBe(false);
+    expect(editor.getText()).toContain('item /h1');
+  });
+
   it('hands /task to the task menu', () => {
     const { editor, queries } = setup();
     slash(editor, queries, 'ta');

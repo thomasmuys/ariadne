@@ -29,6 +29,7 @@ describe('slash menu', () => {
       'Heading 2 Medium section title',
       'Heading 3 Small section title',
     ]);
+    expect(menu.shown?.()).toBe(true);
     expect(menu.onKey(key('ArrowDown'))).toBe(true);
     expect(menu.onKey(key('Enter'))).toBe(true);
     expect(choose).toHaveBeenCalledWith(
@@ -47,7 +48,30 @@ describe('slash menu', () => {
     });
     menu.onQuery(query('usr'));
     expect(root.hidden).toBe(true);
-    // Enter is the editor's again: a new line, not a choice.
+    expect(menu.shown?.()).toBe(false);
+    // Every key is the editor's again: Enter, and arrows to move the cursor.
     expect(menu.onKey(key('Enter'))).toBe(false);
+    expect(menu.onKey(key('ArrowUp'))).toBe(false);
+    expect(menu.onKey(key('ArrowDown'))).toBe(false);
+  });
+
+  it('leaves / then Enter to the editor until an arrow picks a block', () => {
+    const root = document.createElement('ul');
+    const choose = vi.fn();
+    const menu = createSlashMenu({
+      root,
+      commands: () => SLASH_COMMANDS,
+      choose,
+    });
+    menu.onQuery(query(''));
+    expect(menu.onKey(key('Enter'))).toBe(false);
+    expect(choose).not.toHaveBeenCalled();
+    menu.onKey(key('ArrowDown'));
+    menu.onKey(key('ArrowUp'));
+    expect(menu.onKey(key('Enter'))).toBe(true);
+    expect(choose).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'text' }),
+      expect.anything(),
+    );
   });
 });
