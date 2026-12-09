@@ -16,6 +16,7 @@ import type { WorkspaceDb } from './db/index.ts';
 import { providerKeys } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
 import { RpcError } from './rpc.ts';
+import type { TaskStore } from './tasks.ts';
 
 /** Builds the model to call. Tests pass a fake one. */
 export type ModelFactory = (
@@ -83,21 +84,26 @@ export class AiService {
   #running = new Map<ChatId, RunningChat>();
   #timeouts: ChatTimeouts;
   #pages: PageStore | undefined;
+  #tasks: TaskStore | undefined;
 
   constructor({
     db,
     model = providerModel,
     timeouts = DEFAULT_TIMEOUTS,
     pages,
+    tasks,
   }: {
     db: WorkspaceDb;
     model?: ModelFactory;
     timeouts?: ChatTimeouts;
     /** Lets the model read and edit the open page. */
     pages?: PageStore;
+    /** Lets the model create tasks from the open page. */
+    tasks?: TaskStore;
   }) {
     this.#db = db;
     this.#pages = pages;
+    this.#tasks = tasks;
     this.#model = model;
     this.#timeouts = timeouts;
   }
@@ -188,8 +194,12 @@ export class AiService {
     let stopped = false;
     const tools =
       pageId && this.#pages
-        ? pageTools(this.#pages, pageId, (text) =>
-            send({ type: 'event', event: 'ai.note', data: { chatId, text } }),
+        ? pageTools(
+            this.#pages,
+            pageId,
+            (text) =>
+              send({ type: 'event', event: 'ai.note', data: { chatId, text } }),
+            this.#tasks,
           )
         : undefined;
     // Text from a later step starts a new paragraph.
