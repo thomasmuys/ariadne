@@ -32,6 +32,7 @@ describe('templateChoices', () => {
       ['Game design doc', 'Starters'],
       ['Meeting notes', undefined],
       ['Bug report', undefined],
+      ['Daily note', undefined],
     ]);
     expect(choices[0]?.template).toBeUndefined();
     expect(choices[2]?.template).toEqual({ kind: 'page', id: review.id });
@@ -92,7 +93,7 @@ describe('createTemplateMenu', () => {
             ?.textContent,
       ),
     ).toEqual(['Your templates', 'Starters']);
-    expect(groups[1]?.querySelectorAll('[role=menuitem]')).toHaveLength(3);
+    expect(groups[1]?.querySelectorAll('[role=menuitem]')).toHaveLength(4);
 
     items()
       .find((item) => item.textContent === 'Game design doc')!

@@ -36,6 +36,9 @@
       <button id="open-tasks" type="button" aria-pressed="false" disabled>
         Tasks
       </button>
+      <button id="open-today" type="button" disabled>
+        Today <kbd>Ctrl D</kbd>
+      </button>
       <nav id="shortcuts" aria-label="Favourites and recent" hidden></nav>
       <h2 class="sidebar-heading" id="pages-heading">Pages</h2>
       <ul id="page-tree" role="tree" aria-labelledby="pages-heading"></ul>
@@ -68,6 +71,7 @@
           <span id="save-state" data-state="saved">Saved</span>
           <button id="open-history" type="button">History</button>
         </div>
+        <section id="daily" aria-label="Daily note" hidden></section>
         <div id="editor"></div>
         <section id="backlinks" aria-labelledby="backlinks-heading" hidden>
           <h2 id="backlinks-heading">Linked from</h2>

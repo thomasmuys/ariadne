@@ -33,6 +33,7 @@ function task(title: string, status: TaskStatus, position: number): Task {
     labels: [],
     kind: 'task',
     parentId: null,
+    doneAt: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };

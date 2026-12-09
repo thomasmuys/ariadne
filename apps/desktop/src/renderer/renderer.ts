@@ -1,5 +1,6 @@
 import {
   fileUrl,
+  type DailyNote,
   type Page,
   type PageRef,
   type Task,
@@ -36,6 +37,12 @@ import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
 import { prepareImage } from './images.ts';
 import { createAiPanel } from './ai-panel.ts';
+import {
+  createDailyPanel,
+  dailyTitle,
+  firstEmptyLine,
+  localDay,
+} from './daily-note.ts';
 import { createEmbedPrompt } from './embed-prompt.ts';
 import { createHistoryView } from './history-view.ts';
 import { createLinkMenu, type LinkChoice } from './link-menu.ts';
@@ -91,6 +98,7 @@ const saveState = $('#save-state');
 const searchButton = $<HTMLButtonElement>('#open-search');
 const aiButton = $<HTMLButtonElement>('#open-ai');
 const tasksButton = $<HTMLButtonElement>('#open-tasks');
+const todayButton = $<HTMLButtonElement>('#open-today');
 const mainArea = $('main');
 const backlinksSection = $('#backlinks');
 const backlinksList = $<HTMLUListElement>('#backlinks ul');
@@ -136,6 +144,7 @@ function showHostState(state: HostConnectionState): void {
   searchButton.disabled = !connected;
   aiButton.disabled = !connected;
   tasksButton.disabled = !connected;
+  todayButton.disabled = !connected;
   historyButton.disabled = !connected;
   if (!connected) palette.hide();
   if (connected && !wasConnected) {
@@ -256,7 +265,9 @@ async function refresh(): Promise<void> {
     // A rename landed while the list was on its way: it may be stale.
   } while (before !== renameCount);
   pages = listed.map(withLocalTitle);
+  dailyNotes = await api.call('daily.list');
   renderTree();
+  renderDaily();
   // Deletes and renames made in this window raise no event here.
   shortcuts.changed();
   // Renamed elsewhere: show the new title unless one is being typed here.
@@ -650,6 +661,7 @@ async function openPageNow(id: string): Promise<void> {
   localStorage.setItem(LAST_PAGE_KEY, id);
   showSave(batcher.dirty ? 'pending' : 'saved');
   renderTree();
+  renderDaily();
   updateWatch();
   run(loadBacklinks());
   // A kept copy may have missed changes made elsewhere while it was closed.
@@ -727,6 +739,7 @@ async function closePage(keepEdits = true): Promise<void> {
   embedPrompt.cancel();
   hideMakeTask();
   showBacklinks([]);
+  dailyPanel.hide();
   pageView.hidden = true;
   if (!keepEdits) {
     dropSession(session);
@@ -1168,6 +1181,7 @@ function setTasks(list: readonly Task[]): void {
   tasksByKey = new Map(list.map((task) => [task.key, task]));
   if (current) refreshTaskMentions(current.editor);
   if (descriptionEditor) refreshTaskMentions(descriptionEditor);
+  renderDaily();
 }
 
 async function loadTasks(): Promise<void> {
@@ -1381,6 +1395,9 @@ function showTasks(taskId?: string): void {
 function showPages(next?: string): void {
   historyView.hide();
   if (!tasksView.visible) return;
+  // Changes made in the task view don't come back as events: chips and the
+  // daily note's lists need them.
+  if (connected) run(loadTasks());
   delete mainArea.dataset.view;
   tasksButton.setAttribute('aria-pressed', 'false');
   tasksView.hide();
@@ -1451,3 +1468,89 @@ historyButton.addEventListener('click', () => {
   if (historyView.visible) historyView.hide();
   else showHistory();
 });
+
+// ── Daily notes ────────────────────────────────────────────────────────────
+
+/** Every daily note, oldest first, as last loaded with the page list. */
+let dailyNotes: DailyNote[] = [];
+
+const dailyPanel = createDailyPanel({
+  root: $('#daily'),
+  openTask: (id) => showTasks(id),
+  goTo: (note) => {
+    focusedId = note.pageId;
+    showPages(note.pageId);
+    run(openPage(note.pageId));
+  },
+  openToday: () => run(openToday()),
+});
+
+/** Shows the daily bar and tasks when the open page is a daily note. */
+function renderDaily(): void {
+  const note = current && dailyNotes.find((n) => n.pageId === current?.id);
+  if (!note) {
+    dailyPanel.hide();
+    return;
+  }
+  dailyPanel.show({
+    day: note.date,
+    today: localDay(),
+    notes: dailyNotes,
+    tasks: taskList,
+    tasksReady,
+  });
+}
+
+let openingToday = false;
+
+/** Opens today's note, which the host makes from the template if missing. */
+async function openToday(): Promise<void> {
+  if (!connected || openingToday) return;
+  // One at a time, so holding Ctrl+D doesn't send a call per repeat.
+  openingToday = true;
+  // A refresh meanwhile must not open some other page itself.
+  opening += 1;
+  try {
+    const date = localDay();
+    // The day's lists should be current, whatever changed meanwhile.
+    void loadTasks().catch(() => undefined);
+    const { page, created } = await api.call('daily.open', {
+      date,
+      title: dailyTitle(date),
+    });
+    // A new note may come with a new Daily notes page: list both.
+    if (created || !dailyNotes.some((n) => n.pageId === page.id)) {
+      await refresh();
+    }
+    focusedId = page.id;
+    renderTree();
+    showPages(page.id);
+    await openPage(page.id);
+    renderDaily();
+    const opened = current;
+    if (created && opened?.id === page.id) {
+      opened.editor.commands.focus(firstEmptyLine(opened.editor.state.doc));
+    }
+  } finally {
+    opening -= 1;
+    openingToday = false;
+  }
+}
+
+todayButton.addEventListener('click', () => run(openToday()));
+document.addEventListener('keydown', (event) => {
+  const mod = navigator.platform.startsWith('Mac')
+    ? event.metaKey
+    : event.ctrlKey;
+  if (
+    mod &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === 'd'
+  ) {
+    event.preventDefault();
+    run(openToday());
+  }
+});
+// Left open overnight, the note that counts as today changes.
+window.addEventListener('focus', renderDaily);

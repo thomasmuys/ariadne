@@ -45,6 +45,8 @@ export const RENDERER_METHODS = [
   'pages.history',
   'pages.version',
   'pages.restore',
+  'daily.list',
+  'daily.open',
   'tasks.list',
   'tasks.create',
   'tasks.rename',

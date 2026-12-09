@@ -67,6 +67,7 @@ export const StarterTemplateId = z.enum([
   'game-design-doc',
   'meeting-notes',
   'bug-report',
+  'daily-note',
 ]);
 export type StarterTemplateId = z.infer<typeof StarterTemplateId>;
 export const STARTER_TEMPLATES: readonly {
@@ -76,6 +77,7 @@ export const STARTER_TEMPLATES: readonly {
   { id: 'game-design-doc', title: 'Game design doc' },
   { id: 'meeting-notes', title: 'Meeting notes' },
   { id: 'bug-report', title: 'Bug report' },
+  { id: 'daily-note', title: 'Daily note' },
 ];
 
 /** What a new page starts from: one of the user's template pages, or a starter. */
