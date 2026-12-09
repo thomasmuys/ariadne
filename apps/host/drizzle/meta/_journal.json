@@ -43,6 +43,13 @@
       "when": 1796781686713,
       "tag": "0005_provider_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796825115567,
+      "tag": "0006_tasks",
+      "breakpoints": true
     }
   ]
 }
