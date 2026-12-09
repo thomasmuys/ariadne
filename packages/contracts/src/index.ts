@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { AiEvents, AiMethods } from './ai.ts';
+import { CaptureMethods } from './capture.ts';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
 import { PageId, PageMethods } from './pages.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
 
 export * from './ai.ts';
+export * from './capture.ts';
 export * from './files.ts';
 export * from './links.ts';
 export * from './pages.ts';
@@ -170,6 +172,7 @@ export const RpcMethods = {
   health: { params: NoParams, result: HealthResponse },
   ...PageMethods,
   ...TaskMethods,
+  ...CaptureMethods,
   ...FileMethods,
   ...LinkMethods,
   ...AiMethods,

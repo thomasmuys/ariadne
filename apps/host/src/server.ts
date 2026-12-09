@@ -12,6 +12,7 @@ import { AI_ORIGIN } from './ai-tools.ts';
 import { AiService, type ModelFactory } from './ai.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
+import { addToInbox } from './inbox.ts';
 import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
@@ -157,6 +158,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         connection,
       ),
     }),
+    'inbox.add': ({ text }) => addToInbox(pageStore, text),
     'files.upload': ({ type, data }) => ({
       id: fileStore.put(type, Buffer.from(data, 'base64')),
     }),

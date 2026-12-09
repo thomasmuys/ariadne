@@ -1,0 +1,127 @@
+import {
+  BrowserWindow,
+  globalShortcut,
+  screen,
+  type WebFrameMain,
+} from 'electron';
+import { join } from 'node:path';
+
+/** The hotkey that opens quick capture from any app. */
+export const CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space';
+
+const WIDTH = 560;
+const HEIGHT = 104;
+
+/**
+ * The small always-on-top window that captures a note or a task from any app.
+ * It is created on first use and then hidden, not closed, so it opens at once.
+ * It hides when it loses focus and keeps what was typed.
+ */
+export class CaptureWindow {
+  #window: BrowserWindow | null = null;
+
+  /** Registers the global hotkey. Returns false when another app holds it. */
+  register(): boolean {
+    const ok = globalShortcut.register(CAPTURE_SHORTCUT, () => this.toggle());
+    if (!ok) {
+      console.warn(`[capture] ${CAPTURE_SHORTCUT} is taken by another app`);
+    }
+    return ok;
+  }
+
+  unregister(): void {
+    if (globalShortcut.isRegistered(CAPTURE_SHORTCUT)) {
+      globalShortcut.unregister(CAPTURE_SHORTCUT);
+    }
+  }
+
+  /** Whether `frame` is the capture window's page. */
+  isFrame(frame: WebFrameMain | null): boolean {
+    const window = this.#window;
+    return (
+      frame !== null &&
+      window !== null &&
+      !window.isDestroyed() &&
+      window.webContents.mainFrame === frame
+    );
+  }
+
+  /** Opens the window, or hides it when it already has focus. */
+  toggle(): void {
+    const window = this.#window;
+    if (window && !window.isDestroyed() && window.isFocused()) {
+      this.hide();
+      return;
+    }
+    this.show();
+  }
+
+  show(): void {
+    const window = this.#ensure();
+    this.#place(window);
+    window.show();
+    window.focus();
+  }
+
+  hide(): void {
+    const window = this.#window;
+    if (window && !window.isDestroyed() && window.isVisible()) window.hide();
+  }
+
+  /** Closes the window for good, so the app can quit with its last window. */
+  destroy(): void {
+    const window = this.#window;
+    this.#window = null;
+    if (window && !window.isDestroyed()) window.destroy();
+  }
+
+  #ensure(): BrowserWindow {
+    if (this.#window && !this.#window.isDestroyed()) return this.#window;
+    const window = new BrowserWindow({
+      width: WIDTH,
+      height: HEIGHT,
+      show: false,
+      frame: false,
+      resizable: false,
+      movable: true,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      title: 'Quick capture',
+      backgroundColor: '#ffffff',
+      webPreferences: {
+        preload: join(import.meta.dirname, 'preload.cjs'),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+      },
+    });
+    // Above full-screen apps too, where the platform allows it.
+    window.setAlwaysOnTop(true, 'floating');
+    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    window.webContents.on('will-navigate', (event) => event.preventDefault());
+    window.on('blur', () => this.hide());
+    window.on('closed', () => {
+      if (this.#window === window) this.#window = null;
+    });
+    void window.loadFile(join(import.meta.dirname, 'capture.html'));
+    this.#window = window;
+    return window;
+  }
+
+  /** Centres the window near the top of the screen the pointer is on. */
+  #place(window: BrowserWindow): void {
+    const { workArea } = screen.getDisplayNearestPoint(
+      screen.getCursorScreenPoint(),
+    );
+    window.setBounds({
+      x: Math.round(workArea.x + (workArea.width - WIDTH) / 2),
+      y: Math.round(workArea.y + workArea.height * 0.25),
+      width: WIDTH,
+      height: HEIGHT,
+    });
+  }
+}
