@@ -66,4 +66,10 @@ Or: "What are my open tasks in Ariadne? Mark the first one done." The task moves
 
 Tools that take a task accept its key, such as `T-12`, or its id.
 
+Pages read and write GitHub-flavoured Markdown. Besides headings, lists, to-dos, quotes, code blocks and links:
+
+- Tables are GitHub tables. A line break inside a cell is `<br>`, and `\|` is a pipe.
+- Callouts are GitHub alerts: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on the first quoted line.
+- Toggles are `<details>` with a `<summary>` line, the folded blocks, then `</details>`.
+
 `ARIADNE_MCP_PORT` changes the port. If the port is taken, Ariadne still starts, without MCP, and logs a warning. Another program on this computer could be the one holding the port, and an agent would then send it the token. If agents stop seeing your pages after a restart, check that Ariadne is the program listening on 47701.

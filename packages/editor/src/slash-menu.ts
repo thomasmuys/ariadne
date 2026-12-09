@@ -19,6 +19,9 @@ export type SlashCommandId =
   | 'quote'
   | 'divider'
   | 'code'
+  | 'table'
+  | 'callout'
+  | 'toggle'
   | 'image'
   | 'embed'
   | 'task';
@@ -91,8 +94,26 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   {
     id: 'code',
     title: 'Code',
-    hint: 'Code block',
-    keywords: ['codeblock', 'pre', 'snippet'],
+    hint: 'Code with highlighting',
+    keywords: ['codeblock', 'pre', 'snippet', 'syntax'],
+  },
+  {
+    id: 'table',
+    title: 'Table',
+    hint: 'Rows and columns',
+    keywords: ['grid', 'stats', 'columns', 'rows'],
+  },
+  {
+    id: 'callout',
+    title: 'Callout',
+    hint: 'Note or warning with an icon',
+    keywords: ['note', 'warning', 'tip', 'info', 'alert', 'admonition'],
+  },
+  {
+    id: 'toggle',
+    title: 'Toggle',
+    hint: 'Section that folds away',
+    keywords: ['fold', 'collapse', 'details', 'expand', 'accordion'],
   },
   {
     id: 'image',
@@ -193,6 +214,32 @@ export function slashMenuOpen(editor: Editor): boolean {
   return suggestOpen(editor, menuKey);
 }
 
+/** The size of a table the slash menu makes. */
+const TABLE = { rows: 3, cols: 3, withHeaderRow: true };
+
+/** Whether the cursor is in a table. */
+function inTable(editor: Editor): boolean {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).type.name === 'table') return true;
+  }
+  return false;
+}
+
+/** Unfolds the toggle the cursor is in, if it is folded. */
+export function openToggleAround(editor: Editor): void {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    if ($from.node(depth).type.name !== 'details') continue;
+    const dom = editor.view.nodeDOM($from.before(depth));
+    if (!(dom instanceof HTMLElement) || dom.classList.contains('is-open')) {
+      return;
+    }
+    dom.querySelector<HTMLButtonElement>(':scope > button')?.click();
+    return;
+  }
+}
+
 /**
  * Turns the line where `/query` was typed into the chosen block, and removes
  * the typed text. Commands that need the app (image, embed, task) are run by
@@ -205,6 +252,8 @@ export function applyBlockCommand(
 ): boolean {
   // A block that can't go here (a heading inside a list item) leaves the
   // typed text alone rather than deleting it and doing nothing.
+  // Table cells hold plain paragraphs, as in a Markdown table.
+  if (inTable(editor) && id !== 'text') return false;
   const tryChain = () => editor.can().chain().deleteRange(range);
   const fits: Record<string, () => boolean> = {
     text: () => editor.isActive('paragraph') || tryChain().setParagraph().run(),
@@ -215,6 +264,9 @@ export function applyBlockCommand(
       editor.isActive('blockquote') || tryChain().setBlockquote().run(),
     divider: () => tryChain().setHorizontalRule().run(),
     code: () => tryChain().setCodeBlock().run(),
+    table: () => tryChain().insertTable(TABLE).run(),
+    callout: () => tryChain().setCallout().run(),
+    toggle: () => tryChain().setDetails().run(),
   };
   if (fits[id] && !fits[id]()) return false;
   const chain = editor.chain().focus().deleteRange(range);
@@ -247,6 +299,16 @@ export function applyBlockCommand(
       return chain.setHorizontalRule().run();
     case 'code':
       return chain.setCodeBlock().run();
+    case 'table':
+      return chain.insertTable(TABLE).run();
+    case 'callout':
+      return chain.setCallout().run();
+    case 'toggle': {
+      if (!chain.setDetails().run()) return false;
+      // A new toggle opens, so what goes in it can be typed straight away.
+      openToggleAround(editor);
+      return true;
+    }
     default:
       return false;
   }

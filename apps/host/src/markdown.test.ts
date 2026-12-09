@@ -1,3 +1,4 @@
+import { Callout, CodeBlock, PageTable, Toggle } from '@ariadne/editor';
 import { getSchema } from '@tiptap/core';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import StarterKit from '@tiptap/starter-kit';
@@ -11,7 +12,11 @@ import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
 
 // As the page editor has it.
 const schema = getSchema([
-  StarterKit,
+  StarterKit.configure({ codeBlock: false }),
+  CodeBlock,
+  Callout,
+  ...Toggle,
+  ...PageTable,
   TaskList,
   TaskItem.configure({ nested: true }),
 ]);
@@ -294,6 +299,8 @@ describe('toMarkdown', () => {
     ['a paragraph that starts like a heading', '\\# not a heading'],
     ['a paragraph that starts like a list', '\\- not a list'],
     ['a paragraph that starts like a quote', '\\> not a quote'],
+    ['a paragraph that starts like a numbered list', '1\\. not a list'],
+    ['a paragraph that starts with a number', '4.5 is the speed'],
   ])('round-trips %s', (_name, markdown) => {
     expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
   });
@@ -395,5 +402,326 @@ describe('task chips', () => {
       .toArray()
       .find((part) => part instanceof Y.XmlElement) as Y.XmlElement;
     expect(chip.getAttribute('title')).toBe('New *bold* [draft]');
+  });
+});
+
+describe('tables, callouts and toggles', () => {
+  const stats = [
+    '| Stat | Value |',
+    '| --- | --- |',
+    '| HP | 100 |',
+    '| Speed | 4\\|5 |',
+  ].join('\n');
+
+  it('reads a table with a header row', () => {
+    const json = editorJson(pageFrom(stats));
+    const table = json.content[0] as {
+      type: string;
+      content: { content: { type: string }[] }[];
+    };
+    expect(table.type).toBe('table');
+    expect(table.content).toHaveLength(3);
+    expect(table.content[0]!.content.map((cell) => cell.type)).toEqual([
+      'tableHeader',
+      'tableHeader',
+    ]);
+    expect(table.content[1]!.content[0]!.type).toBe('tableCell');
+  });
+
+  it('round-trips tables, with pipes, breaks and formatting in cells', () => {
+    const markdown = [
+      '| Stat | **Value** |',
+      '| --- | --- |',
+      '| HP | 100<br>max 200 |',
+      '| Speed | 4\\|5 |',
+    ].join('\n');
+    expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
+  });
+
+  it('pads short rows and drops extra cells', () => {
+    const doc = pageFrom('a | b\n-|-\n1 |\n2 | 3 | 4');
+    editorJson(doc);
+    expect(toMarkdown(doc)).toBe(
+      '| a | b |\n| --- | --- |\n| 1 |  |\n| 2 | 3 |',
+    );
+  });
+
+  it('writes a table without a header with an empty one, and reads it back', () => {
+    const markdown = '|  |  |\n| --- | --- |\n| a | b |';
+    const doc = pageFrom(markdown);
+    const json = editorJson(doc) as {
+      content: { content: { content: { type: string }[] }[] }[];
+    };
+    expect(json.content[0]!.content).toHaveLength(1);
+    expect(json.content[0]!.content[0]!.content[0]!.type).toBe('tableCell');
+    expect(toMarkdown(doc)).toBe(markdown);
+  });
+
+  it('keeps a typed <br> as text in a cell', () => {
+    const markdown = '| a |\n| --- |\n| x \\<br> y |';
+    expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
+  });
+
+  it('does not take a line with a pipe for a table without its rule', () => {
+    const json = editorJson(pageFrom('a | b\nc | d'));
+    expect((json.content[0] as { type: string }).type).toBe('paragraph');
+  });
+
+  it('starts a table right after a paragraph line', () => {
+    const json = editorJson(pageFrom('Stats:\n| a |\n| - |\n| 1 |'));
+    expect(
+      json.content.map((block) => (block as { type: string }).type),
+    ).toEqual(['paragraph', 'table']);
+  });
+
+  it('round-trips callouts as GitHub alerts', () => {
+    const markdown =
+      '> [!WARNING]\n> Do **not** ship on Friday.\n>\n> - really';
+    const doc = pageFrom(markdown);
+    const json = editorJson(doc);
+    expect(json.content[0]).toMatchObject({
+      type: 'callout',
+      attrs: { kind: 'warning' },
+    });
+    expect(toMarkdown(doc)).toBe(markdown);
+  });
+
+  it('reads an empty callout, and any case of the kind', () => {
+    const doc = pageFrom('> [!tip]');
+    expect(editorJson(doc).content[0]).toMatchObject({
+      type: 'callout',
+      attrs: { kind: 'tip' },
+    });
+    expect(toMarkdown(doc)).toBe('> [!TIP]');
+  });
+
+  it('keeps a quote that only looks like a callout a quote', () => {
+    const markdown = '> \\[!NOTE\\] is how alerts start';
+    const doc = pageFrom(markdown);
+    expect((editorJson(doc).content[0] as { type: string }).type).toBe(
+      'blockquote',
+    );
+    expect(toMarkdown(doc)).toBe(markdown);
+  });
+
+  it('round-trips toggles as <details>', () => {
+    const markdown = [
+      '<details>',
+      '<summary>Balance *numbers*</summary>',
+      '',
+      'Hidden until unfolded.',
+      '',
+      '```',
+      '</details>',
+      '```',
+      '',
+      '</details>',
+      '',
+      'After.',
+    ].join('\n');
+    const doc = pageFrom(markdown);
+    const json = editorJson(doc);
+    expect(
+      json.content.map((block) => (block as { type: string }).type),
+    ).toEqual(['details', 'paragraph']);
+    expect(toMarkdown(doc)).toBe(markdown);
+  });
+
+  it('reads toggles with the summary on the opening line, nested, or closed after text', () => {
+    const doc = pageFrom(
+      [
+        '<details open><summary>Outer</summary>',
+        '<details>',
+        '<summary>Inner</summary>',
+        'deep',
+        '</details>',
+        'tail </details>',
+      ].join('\n'),
+    );
+    expect(toMarkdown(doc)).toBe(
+      [
+        '<details>',
+        '<summary>Outer</summary>',
+        '',
+        '<details>',
+        '<summary>Inner</summary>',
+        '',
+        'deep',
+        '',
+        '</details>',
+        '',
+        'tail',
+        '',
+        '</details>',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps links in a summary as their text', () => {
+    const doc = pageFrom(
+      '<details>\n<summary>See [x](ariadne:page/pg_1) < 3</summary>\n</details>',
+    );
+    editorJson(doc);
+    expect(toMarkdown(doc)).toBe(
+      '<details>\n<summary>See x < 3</summary>\n\n</details>',
+    );
+  });
+
+  it('reads a toggle written on one line', () => {
+    const doc = pageFrom(
+      '<details><summary>Hi</summary>body</details>\n\nNext para',
+    );
+    expect(toMarkdown(doc)).toBe(
+      '<details>\n<summary>Hi</summary>\n\nbody\n\n</details>\n\nNext para',
+    );
+  });
+
+  it('reads <details> without its closing tag, or with text after it, as text', () => {
+    for (const markdown of [
+      '<details> is an HTML tag.\n\n# Rest of doc',
+      '<details>\n<summary>Open</summary>\n\n# Rest of doc',
+    ]) {
+      const json = editorJson(pageFrom(markdown));
+      expect(
+        json.content.map((block) => (block as { type: string }).type),
+      ).not.toContain('details');
+      expect(json.content.at(-1)).toMatchObject({ type: 'heading' });
+    }
+  });
+
+  it('keeps text that looks like toggle tags inside a toggle', () => {
+    const doc = new Y.Doc();
+    prosemirrorJSONToYXmlFragment(
+      schema,
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'details',
+            content: [
+              {
+                type: 'detailsSummary',
+                content: [{ type: 'text', text: 'S </summary> x' }],
+              },
+              {
+                type: 'detailsContent',
+                content: [
+                  {
+                    type: 'paragraph',
+                    content: [{ type: 'text', text: '</details>' }],
+                  },
+                  {
+                    type: 'paragraph',
+                    content: [
+                      { type: 'text', text: 'a' },
+                      { type: 'hardBreak' },
+                      { type: 'text', text: '</details>' },
+                    ],
+                  },
+                  {
+                    type: 'paragraph',
+                    content: [
+                      { type: 'text', text: 'a' },
+                      { type: 'hardBreak' },
+                      { type: 'text', text: '- not a list' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: '<details> tag' }],
+          },
+          { type: 'paragraph', content: [{ type: 'text', text: 'after' }] },
+        ],
+      },
+      doc.getXmlFragment('content'),
+    );
+    const markdown = toMarkdown(doc);
+    const again = pageFrom(markdown);
+    expect(editorJson(again)).toEqual(editorJson(doc));
+    expect(toMarkdown(again)).toBe(markdown);
+  });
+
+  it('escapes a paragraph that starts like a toggle', () => {
+    const markdown = '\\<details> is HTML';
+    const doc = pageFrom(markdown);
+    expect((editorJson(doc).content[0] as { type: string }).type).toBe(
+      'paragraph',
+    );
+    expect(toMarkdown(doc)).toBe(markdown);
+  });
+
+  it('counts table cells against the block limit', () => {
+    const row = `|${' x |'.repeat(50)}`;
+    const markdown = [
+      row,
+      `|${' - |'.repeat(50)}`,
+      ...Array(60).fill(row),
+    ].join('\n');
+    expect(() => fromMarkdown(markdown)).toThrow(MarkdownError);
+  });
+
+  it('reads backslashes, breaks and <br> in code in table cells back as written', () => {
+    const doc = new Y.Doc();
+    const cell = (content: unknown[]) => ({
+      type: 'tableCell',
+      content: [{ type: 'paragraph', content }],
+    });
+    prosemirrorJSONToYXmlFragment(
+      schema,
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'table',
+            content: [
+              {
+                type: 'tableRow',
+                content: [
+                  cell([
+                    { type: 'text', text: 'C:\\' },
+                    { type: 'hardBreak' },
+                    { type: 'text', text: 'b' },
+                  ]),
+                  cell([
+                    {
+                      type: 'text',
+                      text: 'use <br> tag',
+                      marks: [{ type: 'code' }],
+                    },
+                  ]),
+                  cell([{ type: 'text', text: 'x <br> y | z' }]),
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      doc.getXmlFragment('content'),
+    );
+    const markdown = toMarkdown(doc);
+    const again = pageFrom(markdown);
+    expect(editorJson(again)).toEqual(editorJson(doc));
+  });
+
+  it('does not read list items or lone pipes as tables', () => {
+    const list = editorJson(pageFrom('- a|b\n- |-'));
+    expect(list.content[0]).toMatchObject({ type: 'bulletList' });
+    const pipes = editorJson(pageFrom('|\n|'));
+    expect(pipes.content[0]).toMatchObject({ type: 'paragraph' });
+  });
+
+  it('reads an unclosed toggle or a lone pipe line quickly', () => {
+    const started = performance.now();
+    // Too many blocks once nesting stops, which is fine: it fails fast.
+    expect(() =>
+      fromMarkdown(`${'<details>\n'.repeat(3000)}${'| a\n'.repeat(3000)}`),
+    ).toThrow(MarkdownError);
+    fromMarkdown(`${'<details>\n'.repeat(30)}${'| a\n'.repeat(1000)}`);
+    fromMarkdown(`|${'\\|'.repeat(50000)}\n|-|`);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });
