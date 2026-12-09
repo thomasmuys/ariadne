@@ -1,6 +1,7 @@
 import { COMMENT_MARK } from '@ariadne/contracts';
 import { Mark, type Editor } from '@tiptap/core';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import type { Fragment, Node as PMNode } from '@tiptap/pm/model';
+import { ReplaceStep } from '@tiptap/pm/transform';
 import {
   Plugin,
   PluginKey,
@@ -52,6 +53,19 @@ function threadIds(node: PMNode): string[] {
     .filter((mark) => mark.type.name === COMMENT_MARK)
     .map((mark) => mark.attrs.threadId as unknown)
     .filter((id): id is string => typeof id === 'string');
+}
+
+/** True when inserted content carries a comment mark. */
+function touchesComments(content: Fragment): boolean {
+  let found = false;
+  content.descendants((node) => {
+    if (found) return false;
+    if (node.marks.some((mark) => mark.type.name === COMMENT_MARK)) {
+      found = true;
+    }
+    return !found;
+  });
+  return found;
 }
 
 function highlights(
@@ -199,9 +213,22 @@ export const CommentMark = Mark.create<CommentOptions>({
                 },
               };
             }
+            // Typing only moves highlights; walk the page again only when
+            // comment marks may have changed or the whole page was replaced
+            // (changes from elsewhere arrive that way).
+            const rebuild =
+              meta?.kind === 'threads' ||
+              tr.getMeta(ySyncPluginKey) !== undefined ||
+              tr.steps.some(
+                (step) =>
+                  !(step instanceof ReplaceStep) ||
+                  touchesComments(step.slice.content),
+              );
             return {
               ...next,
-              decorations: highlights(state.doc, next.open, next.active),
+              decorations: rebuild
+                ? highlights(state.doc, next.open, next.active)
+                : next.decorations.map(tr.mapping, state.doc),
             };
           },
         },
@@ -325,6 +352,26 @@ export function commitComment(editor: Editor, threadId: string): boolean {
   );
   undo?.stopCapturing();
   return true;
+}
+
+/**
+ * Takes thread `threadId`'s mark off its passage, as when its thread could
+ * not be stored. Not an undo step of its own.
+ */
+export function removeComment(editor: Editor, threadId: string): void {
+  if (editor.isDestroyed) return;
+  const type = editor.schema.marks[COMMENT_MARK];
+  if (!type) return;
+  const tr = editor.state.tr;
+  editor.state.doc.descendants((node, pos) => {
+    if (!node.isText) return;
+    for (const mark of node.marks) {
+      if (mark.type === type && mark.attrs.threadId === threadId) {
+        tr.removeMark(pos, pos + node.nodeSize, mark);
+      }
+    }
+  });
+  if (tr.docChanged) editor.view.dispatch(tr.setMeta('addToHistory', false));
 }
 
 /** Where a thread's passage starts and ends now, if it is still there. */

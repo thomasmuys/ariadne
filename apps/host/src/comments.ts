@@ -5,7 +5,7 @@ import {
   type CommentAuthor,
   type CommentThread,
 } from '@ariadne/contracts';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import * as buffer from 'lib0/buffer';
 import { digest } from 'lib0/hash/sha256';
 import { randomUUID } from 'node:crypto';
@@ -86,6 +86,35 @@ export function commentPassages(doc: Y.Doc): Map<string, string> {
   return new Map(
     [...passages].map(([id, list]) => [id, list.join(' ')] as const),
   );
+}
+
+/** The pieces of text that carry thread `threadId`'s mark. */
+function markedRuns(
+  doc: Y.Doc,
+  threadId: string,
+): { text: Y.XmlText; at: number; length: number }[] {
+  const key = commentMarkKey(threadId);
+  const runs: { text: Y.XmlText; at: number; length: number }[] = [];
+  const walk = (node: Y.XmlFragment | Y.XmlElement): void => {
+    for (const child of node.toArray()) {
+      if (child instanceof Y.XmlElement) walk(child);
+      else if (child instanceof Y.XmlText) {
+        let at = 0;
+        for (const op of child.toDelta() as {
+          insert?: unknown;
+          attributes?: Record<string, unknown>;
+        }[]) {
+          const length = typeof op.insert === 'string' ? op.insert.length : 1;
+          if (op.attributes && key in op.attributes) {
+            runs.push({ text: child, at, length });
+          }
+          at += length;
+        }
+      }
+    }
+  };
+  walk(doc.getXmlFragment(PAGE_CONTENT_FIELD));
+  return runs;
 }
 
 /** A change to comments, for telling clients. */
@@ -260,15 +289,9 @@ export class CommentStore {
     return true;
   }
 
-  /** Open threads on any of `pageIds`, for agents looking for notes. */
-  open(pageIds?: string[]): CommentThread[] {
-    const rows = this.#db
-      .select()
-      .from(comments)
-      .where(pageIds ? inArray(comments.pageId, pageIds) : undefined)
-      .orderBy(INSERTED)
-      .all();
-    return threads(rows).filter((thread) => thread.resolvedAt === null);
+  /** Every thread on every page, for agents looking for notes. */
+  all(): CommentThread[] {
+    return threads(this.#db.select().from(comments).orderBy(INSERTED).all());
   }
 }
 
@@ -317,11 +340,20 @@ export function commentOnPassage(
     const before = Y.encodeStateVector(doc);
     formatText(doc, quote, commentMark(id));
     const update = Y.encodeStateAsUpdate(doc, before);
-    const thread = store.create(pageId, id, quote, body, origin);
+    // The mark first, so clients that hear of the thread find its passage.
+    pages.applyUpdate(pageId, update, origin);
+    let thread: CommentThread;
     try {
-      pages.applyUpdate(pageId, update, origin);
+      thread = store.create(pageId, id, quote, body, origin);
     } catch (error) {
-      store.delete(id, origin);
+      // No thread: take the mark back off.
+      const undo = Y.encodeStateVector(doc);
+      doc.transact(() => {
+        for (const run of markedRuns(doc, id)) {
+          run.text.format(run.at, run.length, { [commentMarkKey(id)]: null });
+        }
+      });
+      pages.applyUpdate(pageId, Y.encodeStateAsUpdate(doc, undo), origin);
       throw error;
     }
     return thread;

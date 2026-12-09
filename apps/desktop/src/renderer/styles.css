@@ -3205,3 +3205,18 @@ body.ai-open.comments-open {
   align-self: flex-start;
   color: var(--text-2);
 }
+
+.comment-show {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.comment-show:hover {
+  text-decoration: underline;
+}

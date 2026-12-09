@@ -4,6 +4,7 @@ import {
   cancelComment,
   commentRange,
   commitComment,
+  removeComment,
   revealComment,
   setCommentThreads,
   type Editor,
@@ -93,7 +94,24 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
   header.append(heading, close);
   const body = document.createElement('div');
   body.className = 'comments-body';
-  root.append(header, body);
+  /** Tells screen readers about comments that arrive from elsewhere. */
+  const live = document.createElement('p');
+  live.className = 'visually-hidden';
+  live.setAttribute('role', 'status');
+  root.append(header, live, body);
+  /** Comment ids already shown for this page; undefined before its first load. */
+  let seen: Set<string> | undefined;
+  const announce = () => {
+    const all = threads.flatMap((t) => t.comments);
+    const fresh = seen
+      ? all.filter((c) => !seen!.has(c.id) && c.author !== 'user')
+      : [];
+    seen = new Set(all.map((c) => c.id));
+    const last = fresh.at(-1);
+    if (last) {
+      live.textContent = `New comment from ${AUTHORS[last.author]}: ${last.body.slice(0, 120)}`;
+    }
+  };
 
   const visible = () => !root.hidden;
   const openCount = () => threads.filter((t) => !t.resolvedAt).length;
@@ -165,6 +183,7 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
     if (mine !== sequence || pageId !== id) return;
     threads = list;
     loaded = true;
+    announce();
     if (active && !threads.some((t) => t.id === active && !t.resolvedAt)) {
       active = null;
     }
@@ -177,11 +196,13 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
   async function write(
     threadId: string,
     send: () => Promise<CommentThread>,
+    force = false,
   ): Promise<boolean> {
     const id = pageId;
     const mine = ++sequence;
     busy.add(threadId);
-    redraw(true);
+    // Waits while another reply is being typed, unless it is the composer's.
+    redraw(force);
     try {
       const thread = await send();
       if (pageId !== id) return true;
@@ -195,7 +216,7 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
       if (pageId === id) {
         highlight();
         notify();
-        redraw(true);
+        redraw(force);
         // A later load may have been dropped by this write's number.
         if (mine !== sequence) void load().catch(onError);
       }
@@ -312,10 +333,20 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
     if (thread.id === active) item.classList.add('is-active');
     const passage = document.createElement('blockquote');
     const now = passageNow(editor(), thread.id);
-    passage.textContent = now ?? thread.quote;
     if (now === undefined) {
+      passage.textContent = thread.quote;
       passage.classList.add('is-gone');
       passage.title = 'This passage is no longer on the page';
+    } else {
+      // A button, so the keyboard can show the passage too.
+      const show = document.createElement('button');
+      show.type = 'button';
+      show.className = 'comment-show';
+      show.textContent = now;
+      show.title = 'Show in the page';
+      show.dataset.focus = `${thread.id}:show`;
+      show.addEventListener('click', () => select(thread.id, true));
+      passage.append(show);
     }
     item.append(passage);
     const list = document.createElement('ol');
@@ -344,7 +375,8 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
       const reply = document.createElement('textarea');
       reply.rows = 1;
       reply.placeholder = 'Reply…';
-      reply.setAttribute('aria-label', 'Reply');
+      const about = (now ?? thread.quote).slice(0, 40);
+      reply.setAttribute('aria-label', `Reply to the comment on “${about}”`);
       reply.dataset.focus = `${thread.id}:reply`;
       reply.value = drafts.get(thread.id) ?? '';
       reply.addEventListener('input', () => {
@@ -426,13 +458,16 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
     }
     state.sending = true;
     redraw(true);
-    const sent = await write(state.id, () =>
-      api.call('comments.create', {
-        pageId: id,
-        id: state.id,
-        quote: state.quote,
-        body: text,
-      }),
+    const sent = await write(
+      state.id,
+      () =>
+        api.call('comments.create', {
+          pageId: id,
+          id: state.id,
+          quote: state.quote,
+          body: text,
+        }),
+      true,
     );
     state.sending = false;
     if (composer !== state) return;
@@ -444,14 +479,21 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
     redraw(true);
   }
 
-  function cancelComposer(): void {
+  /**
+   * Drops the comment being written. A passage already marked for a thread
+   * the host never stored loses its mark. `refocus` puts the cursor back in
+   * the page, for Cancel and Escape.
+   */
+  function cancelComposer(refocus = true): void {
     const state = composer;
     if (!state) return;
     composer = undefined;
     const current = editor();
     if (current && !state.marked) cancelComment(current);
+    else if (current && state.marked) removeComment(current, state.id);
+    const hadFocus = root.contains(document.activeElement);
     redraw(true);
-    current?.commands.focus();
+    if (refocus && hadFocus) current?.commands.focus();
   }
 
   /** Marks a thread as the one being looked at, and shows it. */
@@ -475,7 +517,11 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
 
   function hide(): void {
     if (!visible()) return;
-    cancelComposer();
+    // A comment with text waits for the panel to open again.
+    if (!composer?.draft.trim()) cancelComposer(false);
+    else if (root.contains(document.activeElement)) {
+      (document.activeElement as HTMLElement).blur();
+    }
     root.hidden = true;
     active = null;
     highlight();
@@ -518,8 +564,9 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
       threads = [];
       loaded = false;
       active = null;
-      drafts.clear();
+      // Reply drafts stay: thread ids are unique, so they wait for their page.
       busy.clear();
+      seen = undefined;
       showResolved = false;
       sequence += 1;
       notify();

@@ -1471,7 +1471,11 @@ editorElement.addEventListener(
       mod &&
       event.altKey &&
       !event.shiftKey &&
-      event.code === 'KeyM' &&
+      // AltGr is Ctrl+Alt on Windows: leave it to type with.
+      !event.getModifierState('AltGraph') &&
+      (event.key.toLowerCase() === 'm' ||
+        // Option changes the key on a Mac.
+        (navigator.platform.startsWith('Mac') && event.code === 'KeyM')) &&
       current &&
       connected
     ) {

@@ -9,6 +9,7 @@ import {
   commentRange,
   commitComment,
   createPageEditor,
+  removeComment,
   PAGE_FRAGMENT,
   revealComment,
   setCommentThreads,
@@ -135,6 +136,23 @@ describe('comments', () => {
     expect(revealComment(editor, A)).toBe(true);
     expect(editor.state.selection.from).toBe(commentRange(editor, A)!.from);
     expect(revealComment(editor, B)).toBe(false);
+  });
+
+  it('keeps highlights in place while typing, and drops removed marks', () => {
+    const { editor, element } = setup();
+    select(editor, 'waves');
+    beginComment(editor);
+    commitComment(editor, A);
+    setCommentThreads(editor, [A]);
+    editor.commands.insertContentAt(1, 'Big ');
+    const shown = () =>
+      [...element.querySelectorAll('.comment-passage')]
+        .map((e) => e.textContent)
+        .join('');
+    expect(shown()).toBe('waves');
+    removeComment(editor, A);
+    expect(commentRange(editor, A)).toBeUndefined();
+    expect(shown()).toBe('');
   });
 
   it('undoes the mark as its own step', () => {

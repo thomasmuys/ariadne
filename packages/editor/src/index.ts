@@ -529,6 +529,7 @@ export {
   commentPending,
   commentRange,
   commitComment,
+  removeComment,
   revealComment,
   setCommentThreads,
 } from './comment.ts';

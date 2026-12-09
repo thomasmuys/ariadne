@@ -37,9 +37,14 @@ function setup() {
       ? new Promise((resolve) => held.push(() => resolve(value())))
       : Promise.resolve(value());
   const now = () => new Date().toISOString();
+  let fail = false;
   const api = {
     call: (method: string, params: Record<string, unknown>) => {
       calls.push({ method, params });
+      if (fail) {
+        fail = false;
+        return Promise.reject(new Error('refused'));
+      }
       const find = (id: unknown) => threads.find((t) => t.id === id)!;
       switch (method) {
         case 'comments.list': {
@@ -115,6 +120,7 @@ function setup() {
     q,
     type,
     hold: (on: boolean) => (hold = on),
+    failNext: () => (fail = true),
     release: () => held.splice(0).forEach((run) => run()),
     threads: () => threads,
   };
@@ -246,5 +252,62 @@ describe('comments panel', () => {
     expect(t.root.querySelector('.comment-composer')).toBeNull();
     expect(commentRange(t.editor, T1)).toBeUndefined();
     expect(t.calls.some((c) => c.method === 'comments.create')).toBe(false);
+  });
+
+  it('announces comments from elsewhere and shows a passage from the keyboard', async () => {
+    const t = setup();
+    t.panel.setPage(PAGE);
+    await flush();
+    t.select('waves');
+    t.panel.startComment();
+    t.type(t.q('.comment-composer textarea'), 'Hi');
+    t.q<HTMLFormElement>('.comment-composer').requestSubmit();
+    await flush();
+    t.threads()[0]!.comments.push({
+      id: crypto.randomUUID(),
+      author: 'agent',
+      body: 'Answered.',
+      createdAt: new Date().toISOString(),
+    });
+    t.panel.refresh(PAGE);
+    await flush();
+    expect(t.q('[role="status"]').textContent).toBe(
+      'New comment from Agent: Answered.',
+    );
+    t.editor.commands.setTextSelection(1);
+    t.q<HTMLButtonElement>('.comment-show').click();
+    expect(t.editor.state.selection.from).toBe(
+      commentRange(t.editor, T1)!.from,
+    );
+  });
+
+  it('removes the mark when a comment the host refused is cancelled', async () => {
+    const t = setup();
+    t.panel.setPage(PAGE);
+    await flush();
+    t.select('spawn');
+    t.panel.startComment();
+    t.type(t.q('.comment-composer textarea'), 'Hi');
+    t.failNext();
+    t.q<HTMLFormElement>('.comment-composer').requestSubmit();
+    await flush();
+    expect(t.errors).toHaveLength(1);
+    expect(commentRange(t.editor, T1)).toBeDefined();
+    t.q<HTMLButtonElement>('.comment-composer button[type="button"]').click();
+    expect(commentRange(t.editor, T1)).toBeUndefined();
+  });
+
+  it('keeps a written comment when the panel is hidden', async () => {
+    const t = setup();
+    t.panel.setPage(PAGE);
+    await flush();
+    t.select('spawn');
+    t.panel.startComment();
+    t.type(t.q('.comment-composer textarea'), 'Half written');
+    t.panel.hide();
+    t.panel.show();
+    expect(t.q<HTMLTextAreaElement>('.comment-composer textarea').value).toBe(
+      'Half written',
+    );
   });
 });

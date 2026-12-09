@@ -31,8 +31,12 @@ export function registerCommentTools(
   comments: CommentStore,
   pages: PageStore,
 ): void {
-  const titleOf = (id: string) =>
-    pages.list().find((page) => page.id === id)?.title;
+  /** Titles by id, read once per call. */
+  let titles: Map<string, string> | undefined;
+  const titleOf = (id: string) => {
+    titles ??= new Map(pages.list().map((page) => [page.id, page.title]));
+    return titles.get(id);
+  };
   const passages = (() => {
     const cache = new Map<string, Map<string, string>>();
     return (pageId: string) => {
@@ -70,7 +74,7 @@ export function registerCommentTools(
     {
       title: 'List comments',
       description:
-        'List comment threads on passages of pages: the user leaves notes for agents this way. Without `page_id`, lists the open threads on every page. Each thread shows its id, page, the passage it is on and its comments, oldest first.',
+        'List comment threads on passages of pages: the user leaves notes for agents this way. Without `page_id`, lists the threads on every page. Resolved threads are left out unless `include_resolved` is true. Each thread shows its id, page, the passage it is on and its comments, oldest first.',
       inputSchema: {
         page_id: PageId.optional(),
         include_resolved: z.boolean().optional(),
@@ -88,16 +92,13 @@ export function registerCommentTools(
         if (page_id !== undefined && titleOf(page_id) === undefined) {
           return failure('Page not found');
         }
-        const all =
-          page_id === undefined
-            ? comments.open()
-            : comments
-                .list(page_id)
-                .filter((thread) => include_resolved || !thread.resolvedAt);
+        const all = (
+          page_id === undefined ? comments.all() : comments.list(page_id)
+        ).filter((thread) => include_resolved || !thread.resolvedAt);
         if (all.length === 0) {
           return text(
             page_id === undefined
-              ? 'There are no open comments.'
+              ? `There are no ${include_resolved ? '' : 'open '}comments.`
               : 'This page has no open comments.',
           );
         }

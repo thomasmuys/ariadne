@@ -139,7 +139,7 @@ describe('CommentStore', () => {
     const pageId = pageWith([paragraph(textNode('x'))]);
     store.create(pageId, randomUUID(), 'x', 'First');
     pages.delete(pageId);
-    expect(store.open()).toEqual([]);
+    expect(store.all()).toEqual([]);
   });
 });
 
@@ -207,6 +207,18 @@ describe('comment marks', () => {
       commentOnPassage(pages, store, pageId, 'a', 'Hi', AGENT_ORIGIN),
     ).toThrow(EditError);
     expect(store.list(pageId)).toEqual([]);
+  });
+
+  it('takes the mark back off when the thread cannot be stored', () => {
+    const pageId = pageWith([paragraph(textNode('one two'))]);
+    const failing = Object.create(store) as CommentStore;
+    failing.create = () => {
+      throw new CommentError('No room');
+    };
+    expect(() =>
+      commentOnPassage(pages, failing, pageId, 'two', 'Hi', AGENT_ORIGIN),
+    ).toThrow('No room');
+    expect(commentPassages(loaded(pageId)).size).toBe(0);
   });
 
   it('keeps overlapping passages apart', () => {
