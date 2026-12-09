@@ -131,6 +131,107 @@ button:disabled {
   border-color: var(--accent);
 }
 
+/* Favourites and Recent, above the page tree. */
+#shortcuts[hidden],
+.shortcuts-section[hidden] {
+  display: none;
+}
+
+#shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcuts-section h2,
+.sidebar-heading {
+  margin: 0 8px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.shortcuts-section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The flex gap above already spaces it from what comes before. */
+.sidebar-heading {
+  margin-bottom: -6px;
+}
+
+.shortcut {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius);
+}
+
+.shortcut:hover {
+  background: rgb(0 0 0 / 4%);
+}
+
+.shortcut-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  padding: 3px 8px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.shortcut-open[aria-current='true'] {
+  font-weight: 600;
+}
+
+.shortcut-open .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut-open .task-key {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.shortcut .icon {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  /* Faded, not hidden, so screen readers still find it. */
+  opacity: 0;
+}
+
+.shortcut:hover .icon,
+.shortcut:focus-within .icon {
+  opacity: 1;
+}
+
+/* Stars the open page or task. */
+button.star {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1;
+}
+
+button.star[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+button.star[hidden] {
+  display: none;
+}
+
 .hint {
   margin: auto 4px 0;
   color: var(--text-2);

@@ -57,6 +57,13 @@
       "when": 1796826906451,
       "tag": "0007_page_links",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796829052715,
+      "tag": "0008_shortcuts",
+      "breakpoints": true
     }
   ]
 }

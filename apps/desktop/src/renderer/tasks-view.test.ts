@@ -9,6 +9,7 @@ import {
   groupByStatus,
   LAYOUT_KEY,
   planMove,
+  type TasksViewOptions,
 } from './tasks-view.ts';
 
 let next = 1;
@@ -26,7 +27,11 @@ function task(title: string, status: TaskStatus, position: number): Task {
 }
 
 /** A fake host that keeps tasks the way the real one does. */
-function setup(initial: Task[], stored = new Map<string, string>()) {
+function setup(
+  initial: Task[],
+  stored = new Map<string, string>(),
+  extra: Partial<TasksViewOptions> = {},
+) {
   document.body.innerHTML = '<section id="tasks" hidden></section>';
   let tasks = [...initial];
   const calls: { method: string; params: unknown }[] = [];
@@ -98,6 +103,7 @@ function setup(initial: Task[], stored = new Map<string, string>()) {
         applyAiUpdate: (update) => Y.applyUpdate(doc, update),
       };
     },
+    ...extra,
   });
   const rows = (status: TaskStatus) =>
     [
@@ -726,6 +732,41 @@ describe('tasks view', () => {
       params: { id: sketch.id, title: 'Sketch level 1' },
     });
     expect(t.rows('todo')).toEqual(['Sketch level 1']);
+  });
+
+  it('shows the star for the open task and reports which task is shown', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    const shown: (string | undefined)[] = [];
+    const element = document.createElement('button');
+    const starFor: (string | undefined)[] = [];
+    const t = setup([sketch], new Map(), {
+      starButton: { element, show: (id) => starFor.push(id) },
+      onTaskShown: (id) => shown.push(id),
+    });
+    await t.view.show(sketch.id);
+    expect(t.root.querySelector('.task-detail-head')?.contains(element)).toBe(
+      true,
+    );
+    t.view.hide();
+    await t.settle();
+    expect(shown).toEqual([sketch.id, undefined]);
+    expect(starFor).toEqual([sketch.id, undefined]);
+  });
+
+  it('says when it renamed or deleted a task', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    let changed = 0;
+    const t = setup([sketch], new Map(), {
+      onTasksChanged: () => (changed += 1),
+    });
+    await t.view.show(sketch.id);
+    const title = t.root.querySelector<HTMLInputElement>('.task-detail-title')!;
+    title.focus();
+    title.value = 'Sketch 2';
+    title.dispatchEvent(new Event('input'));
+    title.blur();
+    await t.settle();
+    expect(changed).toBe(1);
   });
 
   it('moves the open task with its status menu', async () => {

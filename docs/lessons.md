@@ -70,6 +70,9 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A global hotkey can already belong to another app. Tell the user when registering fails; a `console.warn` is invisible in the packaged app. (PR #362 review)
 - When a reused window shows kept text again, put the cursor at the end rather than selecting it, or the first keystroke replaces it. (PR #362 review)
 - Xvfb has no window manager, but `xdotool key` still triggers Electron global shortcuts there, so an end-to-end run can press the real hotkey (`sudo apt-get install xdotool`). (PR #362 build)
+- A view that refreshes on host events must also refresh after changes its own window makes: the host and main never echo a window's change back to it. (PR #363 review)
+- An optimistic toggle must survive an older answer that lands after the click. Keep pending changes with the request that sent them and apply them over any earlier answer, instead of writing a placeholder into the list. (PR #363 review)
+- Hide hover-only buttons with `opacity`, not `visibility`: `visibility: hidden` also hides them from screen readers. (PR #363 review)
 
 ## Factory process
 

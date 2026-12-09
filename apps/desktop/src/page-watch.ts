@@ -77,6 +77,9 @@ export class PageWatch<Window> {
       case 'tasks.move':
       case 'tasks.delete':
         return { type: 'event', event: 'tasks.changed', data: {} };
+      case 'shortcuts.star':
+      case 'shortcuts.opened':
+        return { type: 'event', event: 'shortcuts.changed', data: {} };
       default:
         return undefined;
     }

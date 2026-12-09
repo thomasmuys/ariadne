@@ -18,6 +18,7 @@ import { LinkPreviewer } from './links.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
+import { ShortcutStore } from './shortcuts.ts';
 import { TaskStore } from './tasks.ts';
 import { tokensMatch } from './token.ts';
 
@@ -95,6 +96,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 
   const pageStore = new PageStore(database.db);
   const taskStore = new TaskStore(database.db);
+  const shortcutStore = new ShortcutStore(database.db);
   const fileStore = new FileStore(database.db);
   const linkPreviewer = new LinkPreviewer({
     db: database.db,
@@ -159,6 +161,11 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       ),
     }),
     'inbox.add': ({ text }) => addToInbox(pageStore, text),
+    'shortcuts.list': () => shortcutStore.list(),
+    'shortcuts.star': ({ kind, id, starred }, connection) =>
+      shortcutStore.star({ kind, id }, starred, connection),
+    'shortcuts.opened': ({ kind, id }, connection) =>
+      shortcutStore.opened({ kind, id }, connection),
     'files.upload': ({ type, data }) => ({
       id: fileStore.put(type, Buffer.from(data, 'base64')),
     }),
@@ -236,6 +243,18 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     const message = JSON.stringify(event);
     for (const connection of connections) {
       if (connection === change.origin) continue;
+      if (connection.socket.readyState === connection.socket.OPEN)
+        connection.socket.send(message);
+    }
+  });
+  shortcutStore.onChange(({ origin }) => {
+    const message = JSON.stringify({
+      type: 'event',
+      event: 'shortcuts.changed',
+      data: {},
+    } satisfies HostEvent);
+    for (const connection of connections) {
+      if (connection === origin) continue;
       if (connection.socket.readyState === connection.socket.OPEN)
         connection.socket.send(message);
     }
