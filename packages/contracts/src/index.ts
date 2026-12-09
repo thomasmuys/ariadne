@@ -143,6 +143,15 @@ export const HostEvent = z.discriminatedUnion('event', [
     event: z.literal('pages.changed'),
     data: z.object({}),
   }),
+  /**
+   * Links to these pages were added or removed, so their backlinks changed.
+   * Sent to every client, including the one that made the change.
+   */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('backlinks.changed'),
+    data: z.object({ ids: z.array(PageId) }),
+  }),
   ...AiEvents,
   ...TaskEvents,
 ]);

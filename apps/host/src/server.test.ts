@@ -339,6 +339,72 @@ describe('host', () => {
     reader.close();
   });
 
+  it('serves links and tells every client when backlinks change', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const writer = await connect(host.url);
+    const reader = await connect(host.url);
+    const seen = new Map<WebSocket, unknown[]>([
+      [writer, []],
+      [reader, []],
+    ]);
+    const waiting = new Map<string, (result: unknown) => void>();
+    for (const [socket, events] of seen) {
+      socket.on('message', (data) => {
+        const message = JSON.parse(data.toString()) as {
+          type: string;
+          id?: string;
+          result?: unknown;
+        };
+        if (message.type === 'event') events.push(message);
+        else waiting.get(message.id!)?.(message.result);
+      });
+    }
+    // Events and answers share the socket, so answers are matched by id.
+    let next = 0;
+    const request = (socket: WebSocket, method: string, params: unknown) =>
+      new Promise<unknown>((resolve) => {
+        const id = String(next++);
+        waiting.set(id, resolve);
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    const create = async (title: string) =>
+      ((await request(writer, 'pages.create', { title })) as { id: string }).id;
+    const source = await create('Levels');
+    const target = await create('Combat');
+
+    const doc = new Y.Doc();
+    const paragraph = new Y.XmlElement('paragraph');
+    const link = new Y.XmlElement('pageLink');
+    link.setAttribute('pageId', target);
+    paragraph.insert(0, [link]);
+    doc.getXmlFragment('content').insert(0, [paragraph]);
+    await request(writer, 'pages.update', {
+      id: source,
+      update: Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64'),
+    });
+    expect(await request(reader, 'pages.links', { id: target })).toEqual({
+      links: [],
+      backlinks: [{ id: source, title: 'Levels' }],
+    });
+    const expected = {
+      type: 'event',
+      event: 'backlinks.changed',
+      data: { ids: [target] },
+    };
+    const backlinkEvents = (socket: WebSocket) =>
+      seen
+        .get(socket)!
+        .filter(
+          (event) => (event as { event: string }).event === 'backlinks.changed',
+        );
+    // The writer hears it too: its other windows may show those pages.
+    expect(backlinkEvents(writer)).toEqual([expected]);
+    expect(backlinkEvents(reader)).toEqual([expected]);
+    expect(HostEvent.parse(expected)).toEqual(expected);
+    writer.close();
+    reader.close();
+  });
+
   it('serves tasks and tells other clients about changes', async () => {
     host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const writer = await connect(host.url);

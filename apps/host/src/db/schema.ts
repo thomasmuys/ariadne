@@ -3,6 +3,7 @@ import {
   blob,
   index,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   type AnySQLiteColumn,
@@ -97,3 +98,22 @@ export const taskDocs = sqliteTable('task_docs', {
     .references(() => tasks.id, { onDelete: 'cascade' }),
   state: blob('state', { mode: 'buffer' }).notNull(),
 });
+
+/**
+ * Which pages each page links to, read from its page-link chips. Kept by the
+ * host whenever a page is saved, so backlinks are one query. The target may
+ * be a deleted page: queries join `pages` to leave those out.
+ */
+export const pageLinks = sqliteTable(
+  'page_links',
+  {
+    sourceId: text('source_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    targetId: text('target_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sourceId, table.targetId] }),
+    index('page_links_target').on(table.targetId),
+  ],
+);

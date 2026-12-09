@@ -27,6 +27,7 @@
       <ul id="page-tree" role="tree" aria-label="Pages"></ul>
       <p class="hint">
         Drag to reorder or nest. Alt + arrow keys work too. Ctrl + K searches.
+        Type [[ in a page to link another.
       </p>
       <p id="host-status" data-tone="pending">Starting…</p>
       <p id="notice" role="status" hidden></p>
@@ -43,10 +44,15 @@
           <span id="save-state" data-state="saved">Saved</span>
         </div>
         <div id="editor"></div>
+        <section id="backlinks" aria-labelledby="backlinks-heading" hidden>
+          <h2 id="backlinks-heading">Linked from</h2>
+          <ul></ul>
+        </section>
       </article>
       <section id="tasks" aria-label="Tasks" hidden></section>
     </main>
     <aside id="ai-panel" aria-label="AI assistant" hidden></aside>
+    <ul id="link-menu" hidden></ul>
     <div id="palette" hidden>
       <div
         class="palette-panel"

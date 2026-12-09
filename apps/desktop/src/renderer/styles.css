@@ -231,6 +231,99 @@ main {
   color: var(--accent);
 }
 
+/* A link to another page: a chip with that page's current title. */
+.page-editor .page-link {
+  padding: 1px 6px;
+  border-radius: var(--radius);
+  background: var(--selected);
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.page-editor .page-link::before {
+  content: '↗ ';
+  font-size: 0.8em;
+}
+
+.page-editor .page-link.missing {
+  color: var(--text-2);
+  text-decoration: line-through;
+  cursor: default;
+}
+
+.page-editor .page-link.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+#link-menu {
+  position: fixed;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 40vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgb(38 52 43 / 18%);
+}
+
+#link-menu li {
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#link-menu li[aria-selected='true'] {
+  background: var(--selected);
+}
+
+#link-menu li.create,
+#link-menu li.none {
+  color: var(--text-2);
+}
+
+#link-menu li.none {
+  cursor: default;
+}
+
+#backlinks {
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+#backlinks h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+#backlinks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#backlinks button {
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+#backlinks button:hover {
+  text-decoration: underline;
+}
+
 #notice {
   margin: 8px 12px 0;
   padding: 6px 8px;
