@@ -17,6 +17,7 @@ import { LinkPreviewer } from './links.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
+import { TaskStore } from './tasks.ts';
 import { tokensMatch } from './token.ts';
 
 /** Largest message a client may send, in bytes. */
@@ -92,6 +93,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   }
 
   const pageStore = new PageStore(database.db);
+  const taskStore = new TaskStore(database.db);
   const fileStore = new FileStore(database.db);
   const linkPreviewer = new LinkPreviewer({
     db: database.db,
@@ -133,6 +135,26 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       return { watching: connection.watching.size };
     },
     'pages.search': ({ query, limit }) => pageStore.search(query, limit),
+    'tasks.list': () => taskStore.list(),
+    'tasks.create': ({ title, status }, connection) =>
+      taskStore.create(title, status, connection),
+    'tasks.rename': ({ id, title }, connection) =>
+      taskStore.rename(id, title, connection),
+    'tasks.move': ({ id, status, index }, connection) =>
+      taskStore.move(id, status, index, connection),
+    'tasks.delete': ({ id }, connection) => ({
+      deleted: taskStore.delete(id, connection),
+    }),
+    'tasks.load': ({ id }) => ({
+      state: Buffer.from(taskStore.load(id)).toString('base64'),
+    }),
+    'tasks.update': ({ id, update }, connection) => ({
+      updatedAt: taskStore.applyUpdate(
+        id,
+        Buffer.from(update, 'base64'),
+        connection,
+      ),
+    }),
     'files.upload': ({ type, data }) => ({
       id: fileStore.put(type, Buffer.from(data, 'base64')),
     }),
@@ -174,6 +196,28 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       if (connection === change.origin) continue;
       if (change.kind === 'update' && !connection.watching.has(change.id))
         continue;
+      if (connection.socket.readyState === connection.socket.OPEN)
+        connection.socket.send(message);
+    }
+  });
+  // Every client keeps the task list current; there are few enough tasks
+  // and description edits that no watch list is needed yet.
+  taskStore.onChange((change) => {
+    const event: HostEvent =
+      change.kind === 'description'
+        ? {
+            type: 'event',
+            event: 'task.updated',
+            data: {
+              id: change.id,
+              update: Buffer.from(change.update).toString('base64'),
+              ...(change.origin === AI_ORIGIN ? { by: 'ai' as const } : {}),
+            },
+          }
+        : { type: 'event', event: 'tasks.changed', data: {} };
+    const message = JSON.stringify(event);
+    for (const connection of connections) {
+      if (connection === change.origin) continue;
       if (connection.socket.readyState === connection.socket.OPEN)
         connection.socket.send(message);
     }

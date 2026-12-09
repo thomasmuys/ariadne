@@ -73,3 +73,27 @@ export const providerKeys = sqliteTable('provider_keys', {
   key: text('key').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
+
+/** Tasks. Each status is its own ordered list. Descriptions live in `taskDocs`. */
+export const tasks = sqliteTable(
+  'tasks',
+  {
+    id: text('id').primaryKey(),
+    /** Shown as `T-<number>`. Taken from a counter, so never reused. */
+    number: integer('number').notNull().unique(),
+    title: text('title').notNull().default(''),
+    status: text('status', { enum: ['todo', 'doing', 'done'] }).notNull(),
+    position: integer('position').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('tasks_status_position').on(table.status, table.position)],
+);
+
+/** Each task's description as one merged Yjs state. */
+export const taskDocs = sqliteTable('task_docs', {
+  taskId: text('task_id')
+    .primaryKey()
+    .references(() => tasks.id, { onDelete: 'cascade' }),
+  state: blob('state', { mode: 'buffer' }).notNull(),
+});
