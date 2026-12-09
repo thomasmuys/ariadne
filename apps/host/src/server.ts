@@ -136,6 +136,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       return { watching: connection.watching.size };
     },
     'pages.search': ({ query, limit }) => pageStore.search(query, limit),
+    'pages.links': ({ id }) => pageStore.links(id),
     'tasks.list': () => taskStore.list(),
     'tasks.create': ({ title, status }, connection) =>
       taskStore.create(title, status, connection),
@@ -180,6 +181,20 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   const connections = new Set<Connection>();
   // Tell every other client about a change, so open windows stay current.
   pageStore.onChange((change) => {
+    if (change.kind === 'backlinks') {
+      // Every client, the one that made the link too: its other windows
+      // share its connection and may show those pages' backlinks.
+      const message = JSON.stringify({
+        type: 'event',
+        event: 'backlinks.changed',
+        data: { ids: change.ids },
+      } satisfies HostEvent);
+      for (const connection of connections) {
+        if (connection.socket.readyState === connection.socket.OPEN)
+          connection.socket.send(message);
+      }
+      return;
+    }
     const event: HostEvent =
       change.kind === 'update'
         ? {

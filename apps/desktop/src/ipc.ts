@@ -27,6 +27,7 @@ export const RENDERER_METHODS = [
   'pages.load',
   'pages.update',
   'pages.search',
+  'pages.links',
   'tasks.list',
   'tasks.create',
   'tasks.rename',

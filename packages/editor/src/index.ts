@@ -13,6 +13,7 @@ import {
 import * as Y from 'yjs';
 import { PageImage } from './image.ts';
 import { LinkCard, webUrl } from './link-card.ts';
+import { PageLink, PageLinkSuggest, type PageLinkMenu } from './page-link.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
@@ -42,6 +43,12 @@ export interface PageEditorOptions {
    * `image` is a URL from the host's file store, or empty.
    */
   previewLink?: (url: string) => Promise<LinkCardDetails | undefined>;
+  /** A page's current title for link chips, or undefined once it is gone. */
+  pageTitle?: (id: string) => string | undefined;
+  /** Opens a page when its link chip is clicked. */
+  openPage?: (id: string) => void;
+  /** Shows the pages to link to after `[[`. Without it, `[[` is just text. */
+  linkMenu?: PageLinkMenu;
 }
 
 /** What a link card shows besides its address. */
@@ -101,6 +108,9 @@ export function createPageEditor({
   onImageError = (error) =>
     console.error('[editor] image insert failed', error),
   previewLink,
+  pageTitle = () => undefined,
+  openPage = () => {},
+  linkMenu,
 }: PageEditorOptions): Editor {
   const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
   const mapping = () => ySyncPluginKey.getState(editor.state)?.binding?.mapping;
@@ -227,6 +237,8 @@ export function createPageEditor({
       PageImage,
       VideoEmbed,
       LinkCard,
+      PageLink.configure({ pageTitle, openPage }),
+      PageLinkSuggest.configure({ menu: linkMenu }),
     ],
     editorProps: {
       attributes: { class: 'page-editor', spellcheck: 'true' },
@@ -299,6 +311,18 @@ export function applyAiUpdate(
 
 export { PageImage } from './image.ts';
 export { LinkCard, webUrl } from './link-card.ts';
+export {
+  dismissLinkMenu,
+  findLinkQuery,
+  insertPageLink,
+  linkMenuOpen,
+  PAGE_LINK_NODE,
+  PageLink,
+  PageLinkSuggest,
+  refreshPageLinks,
+  type LinkQuery,
+  type PageLinkMenu,
+} from './page-link.ts';
 export { embedSrc, parseVideoUrl, VideoEmbed, watchUrl } from './video.ts';
 export { fromBase64, toBase64, UpdateBatcher } from './sync.ts';
 export type { Editor } from '@tiptap/core';

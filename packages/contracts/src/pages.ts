@@ -50,6 +50,16 @@ export const PageSearchHit = z.object({
 });
 export type PageSearchHit = z.infer<typeof PageSearchHit>;
 
+/** A page another page links to, or is linked from. */
+export const PageRef = z.object({ id: PageId, title: PageTitle });
+export type PageRef = z.infer<typeof PageRef>;
+
+/**
+ * Where a page-link chip points, in Markdown for agents:
+ * `[Title](ariadne:page/<id>)`.
+ */
+export const PAGE_LINK_PREFIX = 'ariadne:page/';
+
 export const PageMethods = {
   /** Every page, ordered by parent then position. */
   'pages.list': {
@@ -111,5 +121,16 @@ export const PageMethods = {
       limit: z.number().int().min(1).max(50).default(20),
     }),
     result: z.array(PageSearchHit),
+  },
+  /**
+   * The pages this page links to, in the order the links appear, and the
+   * pages that link to it, by title. Deleted pages are left out.
+   */
+  'pages.links': {
+    params: z.object({ id: PageId }),
+    result: z.object({
+      links: z.array(PageRef),
+      backlinks: z.array(PageRef),
+    }),
   },
 } as const;

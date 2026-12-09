@@ -277,7 +277,8 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
     'read_page',
     {
       title: 'Read page',
-      description: 'Read a page as Markdown, with its title as a heading.',
+      description:
+        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>).',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
@@ -285,10 +286,37 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
       const doc = new Y.Doc();
       try {
         Y.applyUpdate(doc, pages.load(id));
-        return text(`# ${titleOf(id) || 'Untitled'}\n\n${toMarkdown(doc)}`);
+        const titles = new Map(
+          pages.list().map((page) => [page.id, page.title]),
+        );
+        const markdown = toMarkdown(doc, (target) => titles.get(target));
+        return text(`# ${titles.get(id) || 'Untitled'}\n\n${markdown}`);
       } finally {
         doc.destroy();
       }
+    }),
+  );
+
+  server.registerTool(
+    'page_links',
+    {
+      title: 'Page links',
+      description:
+        'List the pages a page links to and the pages that link to it (its backlinks), with titles and ids.',
+      inputSchema: { id: PageId },
+      annotations: { readOnlyHint: true },
+    },
+    guard(({ id }: { id: string }) => {
+      const { links, backlinks } = pages.links(id);
+      const list = (refs: { id: string; title: string }[]) =>
+        refs.length === 0
+          ? 'None.'
+          : refs
+              .map((ref) => `- ${ref.title || 'Untitled'} (id: ${ref.id})`)
+              .join('\n');
+      return text(
+        `# ${titleOf(id) || 'Untitled'}\n\nLinks to:\n${list(links)}\n\nLinked from:\n${list(backlinks)}`,
+      );
     }),
   );
 
@@ -297,7 +325,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
     {
       title: 'Create page',
       description:
-        'Create a page, at the top level or inside a parent page, optionally with Markdown content. Returns the new id.',
+        'Create a page, at the top level or inside a parent page, optionally with Markdown content. Link to another page with [Title](ariadne:page/<id>). Returns the new id.',
       inputSchema: {
         title: z.string().max(500),
         parent_id: PageId.optional(),
@@ -332,7 +360,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
     {
       title: 'Append to page',
       description:
-        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, bold, italic and links.',
+        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, bold, italic and links. Link to another page with [Title](ariadne:page/<id>).',
       inputSchema: {
         id: PageId,
         markdown: z.string().min(1).max(MAX_MARKDOWN),

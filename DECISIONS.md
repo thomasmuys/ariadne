@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Page links are chips stored by page id
+
+A link to another page is an inline `pageLink` node with the page's id and the title it had when linked. Chips always show the page's current title, so a rename needs no rewrite of the pages that link to it; the stored title only stands in for a deleted page. The host reads the chips on every save into a `page_links` table for backlinks. Agents see and write links in Markdown as `[Title](ariadne:page/<id>)`, so that format is now part of the MCP contract.
+
 ## 2026-12-09: Agents reach the workspace over MCP on localhost with a lasting token
 
 The host serves MCP over streamable HTTP at `127.0.0.1:47701/mcp`, stateless, next to its own WebSocket port. Agents send a bearer token kept in `<data dir>/mcp-token` (mode 600). Unlike the per-launch host token it survives restarts, so an agent is configured once. Requests with an `Origin` header or a foreign `Host` header are refused, which keeps web pages and DNS rebinding out. Agent writes go through `PageStore` like the app's own and are marked as agent changes, so open editors can undo them.
