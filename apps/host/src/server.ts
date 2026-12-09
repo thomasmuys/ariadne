@@ -9,6 +9,7 @@ import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isAutomated } from './origins.ts';
+import { AgentRuns, type RunQuery } from './agent-runs.ts';
 import { AiService, type ModelFactory } from './ai.ts';
 import { CommentStore } from './comments.ts';
 import { DailyNotes } from './daily.ts';
@@ -39,6 +40,8 @@ const SHUTDOWN_GRACE_MS = 1000;
 interface Connection {
   socket: WebSocket;
   watching: Set<string>;
+  /** Runs whose events this client follows. */
+  watchingRuns: Set<string>;
 }
 
 export interface HostOptions {
@@ -76,6 +79,8 @@ export interface HostOptions {
   runs?: Runs;
   /** The build this host runs, as `health` reports it. */
   version?: string;
+  /** Starts Claude Code for agent runs. Tests pass a fake; defaults to the Agent SDK. */
+  runQuery?: RunQuery;
 }
 
 export interface RunningHost {
@@ -151,6 +156,13 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     semantic,
     comments: commentStore,
     ...(options.aiModel ? { model: options.aiModel } : {}),
+  });
+  const agentRuns = new AgentRuns({
+    db: database.db,
+    projects: projectStore,
+    tasks: taskStore,
+    tracker: runs,
+    ...(options.runQuery ? { query: options.runQuery } : {}),
   });
   const send = (connection: Connection, event: HostEvent) => {
     if (connection.socket.readyState === connection.socket.OPEN)
@@ -285,6 +297,18 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'comments.delete': ({ id }, connection) => ({
       deleted: commentStore.delete(id, connection),
     }),
+    'runs.list': (filter) => agentRuns.list(filter),
+    'runs.get': ({ id, after }) => agentRuns.read(id, after),
+    'runs.start': (params) => agentRuns.start(params),
+    'runs.reply': ({ id, text }) => agentRuns.reply(id, text),
+    'runs.stop': ({ id }) => agentRuns.stop(id),
+    'runs.answer': ({ id, requestId, allow, message }) => ({
+      answered: agentRuns.answer(id, requestId, allow, message),
+    }),
+    'runs.watch': ({ ids }, connection) => {
+      connection.watchingRuns = new Set(ids);
+      return { watching: connection.watchingRuns.size };
+    },
     'files.get': ({ id }) => {
       const file = fileStore.get(id);
       return {
@@ -397,6 +421,33 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         connection.socket.send(message);
     }
   });
+  // Run changes go to every client, the one that asked too, since runs
+  // change on their own and its other windows share its connection. Events
+  // within a run only go to clients that follow it.
+  agentRuns.onChange((change) => {
+    const message = JSON.stringify(
+      (change.kind === 'run'
+        ? { type: 'event', event: 'runs.changed', data: { run: change.run } }
+        : {
+            type: 'event',
+            event: 'run.events',
+            data: {
+              runId: change.runId,
+              events: change.events,
+              files: change.files,
+            },
+          }) satisfies HostEvent,
+    );
+    for (const connection of connections) {
+      if (
+        change.kind === 'events' &&
+        !connection.watchingRuns.has(change.runId)
+      )
+        continue;
+      if (connection.socket.readyState === connection.socket.OPEN)
+        connection.socket.send(message);
+    }
+  });
   shortcutStore.onChange(({ origin }) => {
     const message = JSON.stringify({
       type: 'event',
@@ -413,7 +464,11 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 
   wss.on('error', (error) => console.error('[host] server error', error));
   wss.on('connection', (socket: WebSocket) => {
-    const connection: Connection = { socket, watching: new Set() };
+    const connection: Connection = {
+      socket,
+      watching: new Set(),
+      watchingRuns: new Set(),
+    };
     connections.add(connection);
     socket.on('close', () => {
       connections.delete(connection);
@@ -470,6 +525,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     close() {
       closing ??= (async () => {
         await mcp?.close();
+        // Working runs become interrupted; a reply resumes them later.
+        await agentRuns.close();
         for (const client of wss.clients) {
           client.close(1001, 'Host shutting down');
         }

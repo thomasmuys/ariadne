@@ -1,3 +1,7 @@
+import type {
+  SDKMessage,
+  SDKUserMessage,
+} from '@anthropic-ai/claude-agent-sdk';
 import {
   MAX_FILE_BYTES,
   hostSubprotocols,
@@ -17,6 +21,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import * as Y from 'yjs';
+import type { RunQuery } from './agent-runs.ts';
 import { startHost, type RunningHost } from './server.ts';
 import { createHostToken } from './token.ts';
 
@@ -735,6 +740,140 @@ describe('host', () => {
     ]);
     writer.close();
     reader.close();
+  });
+
+  it('runs Claude Code over RPC and streams events to clients that watch', async () => {
+    let watched: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (watched = resolve));
+    const runQuery: RunQuery = ({ prompt }) => {
+      async function* run(): AsyncGenerator<SDKMessage> {
+        for await (const message of prompt as AsyncIterable<SDKUserMessage>) {
+          await gate;
+          yield {
+            type: 'assistant',
+            message: { content: [{ type: 'text', text: 'Hello from Claude' }] },
+            parent_tool_use_id: null,
+            session_id: 'session-rpc',
+          } as unknown as SDKMessage;
+          yield {
+            type: 'result',
+            subtype: 'success',
+            is_error: false,
+            result: 'Done',
+            num_turns: 1,
+            total_cost_usd: 0.1,
+            user_message_uuids: [message.uuid],
+            session_id: 'session-rpc',
+          } as unknown as SDKMessage;
+        }
+      }
+      return run();
+    };
+    host = await startHost({
+      token: TOKEN,
+      databasePath: ':memory:',
+      port: 0,
+      runQuery,
+    });
+    const starter = await connect(host.url);
+    const watcher = await connect(host.url);
+    const other = await connect(host.url);
+    const heard = (socket: WebSocket) => {
+      const events: HostEvent[] = [];
+      socket.on('message', (data) => {
+        const message = JSON.parse(data.toString()) as { type: string };
+        if (message.type === 'event') events.push(HostEvent.parse(message));
+      });
+      return events;
+    };
+    const byWatcher = heard(watcher);
+    const byOther = heard(other);
+    const request = (
+      socket: WebSocket,
+      id: string,
+      method: string,
+      params: unknown,
+    ) =>
+      new Promise<RpcResponse>((resolve) => {
+        const listen = (data: Buffer) => {
+          const message = JSON.parse(data.toString()) as { id?: string };
+          if (message.id !== id) return;
+          socket.off('message', listen);
+          resolve(RpcResponse.parse(message));
+        };
+        socket.on('message', listen);
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+
+    const project = await request(starter, '1', 'projects.create', {
+      name: 'Game',
+      folders: [dir],
+    });
+    const projectId = (project as { result: { id: string } }).result.id;
+    // The watcher can only follow a run it knows; it learns of it from
+    // `runs.changed` and watches it before the first turn ends.
+    const ended = new Promise<string>((resolve) => {
+      watcher.on('message', (data) => {
+        const message = JSON.parse(data.toString()) as {
+          event?: string;
+          data?: { run?: { id: string; status: string } };
+        };
+        if (message.event !== 'runs.changed') return;
+        const run = message.data!.run!;
+        if (run.status === 'running')
+          void request(watcher, `w-${run.id}`, 'runs.watch', {
+            ids: [run.id],
+          }).then(() => watched());
+        if (run.status === 'done') resolve(run.id);
+      });
+    });
+    const started = await request(starter, '2', 'runs.start', {
+      projectId,
+      prompt: 'Say hello',
+    });
+    expect(started).toMatchObject({
+      result: { status: 'running', folder: dir, permissionMode: 'acceptEdits' },
+    });
+    const runId = await ended;
+
+    const read = await request(starter, '3', 'runs.get', { id: runId });
+    expect(read).toMatchObject({
+      result: {
+        run: { status: 'done', sessionId: 'session-rpc', costUsd: 0.1 },
+        more: false,
+        files: [],
+      },
+    });
+    const events = (read as { result: { events: { kind: string }[] } }).result
+      .events;
+    expect(events.map((event) => event.kind)).toEqual([
+      'user',
+      'text',
+      'result',
+    ]);
+    expect(
+      await request(starter, '4', 'runs.list', { projectId }),
+    ).toMatchObject({ result: [{ id: runId }] });
+    expect(
+      await request(starter, '5', 'runs.start', {
+        projectId,
+        folder: '/not/linked',
+        prompt: 'x',
+      }),
+    ).toMatchObject({
+      error: {
+        code: 'bad_request',
+        message: 'That folder is not linked to this project',
+      },
+    });
+
+    // Everyone hears about the run; only the watcher gets its events.
+    expect(byOther.some((event) => event.event === 'runs.changed')).toBe(true);
+    expect(byOther.some((event) => event.event === 'run.events')).toBe(false);
+    expect(byWatcher.some((event) => event.event === 'run.events')).toBe(true);
+    starter.close();
+    watcher.close();
+    other.close();
   });
 
   it('sets task priority, due date and labels over RPC', async () => {

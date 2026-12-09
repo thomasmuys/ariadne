@@ -109,6 +109,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - transformers.js 4.3 goes online on every load when given a `revision`, even with the files cached and `local_files_only`, so a pinned model cannot start offline. Test the offline start (no network, cache present) of anything that downloads. (PR #375 build)
 - Background work started from edits must wait for a pause per item, not only before the first pass: a pass loop that takes new work straight away re-embedded a page on every pause while typing. Reuse results for the parts that did not change. (PR #375 review)
 - Never free a native session (onnxruntime) while a call on it may still run; wait for calls in flight, without making shutdown wait for a download. (PR #375 review)
+- The Claude Agent SDK's `env` option replaces Claude Code's whole environment instead of adding to it: build it from `process.env` without the API keys, or a stray `ANTHROPIC_API_KEY` bills an API account instead of the subscription. `canUseTool` and replies need the prompt as an async iterable, and Claude Code waits for more input until that iterable ends: end it once every message sent has a result. (PR for #403 build)
 
 ## Build, CI and end-to-end runs
 
