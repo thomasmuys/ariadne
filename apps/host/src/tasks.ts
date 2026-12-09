@@ -1,8 +1,13 @@
 import {
+  descendantsOf,
   LABEL_COLORS,
+  placementProblem,
   type LabelColor,
+  type SubtasksOnDone,
   type Task,
+  type TaskKind,
   type TaskLabel,
+  type TaskNode,
   type TaskPriority,
   type TaskStatus,
 } from '@ariadne/contracts';
@@ -47,6 +52,8 @@ function toTask(row: TaskRow, labels: readonly string[] = []): Task {
     priority: row.priority,
     dueDate: row.dueDate,
     labels: [...labels],
+    kind: row.kind,
+    parentId: row.parentId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -75,6 +82,15 @@ export interface TaskFields {
   priority?: TaskPriority | undefined;
   dueDate?: string | null | undefined;
   labels?: readonly string[] | undefined;
+  kind?: TaskKind | undefined;
+  /** The epic or task to sit inside; null takes it out. */
+  parentId?: string | null | undefined;
+}
+
+/** Where a new task goes in the epic, task, subtask chain. */
+export interface TaskPlacement {
+  kind?: TaskKind | undefined;
+  parentId?: string | null | undefined;
 }
 
 type Tx = Pick<WorkspaceDb, 'select' | 'insert' | 'update' | 'delete'>;
@@ -168,6 +184,14 @@ export class TaskStore {
         set.priority = fields.priority;
       if (fields.dueDate !== undefined && fields.dueDate !== before.dueDate)
         set.dueDate = fields.dueDate;
+      const kind = fields.kind ?? before.kind;
+      const parentId =
+        fields.parentId === undefined ? before.parentId : fields.parentId;
+      if (kind !== before.kind || parentId !== before.parentId) {
+        this.#checkPlacement(id, { kind, parentId }, tx);
+        if (kind !== before.kind) set.kind = kind;
+        if (parentId !== before.parentId) set.parentId = parentId;
+      }
       let labelsChanged = false;
       if (fields.labels !== undefined) {
         const wanted = [...new Set(fields.labels)];
@@ -291,17 +315,29 @@ export class TaskStore {
     return id;
   }
 
-  create(title: string, status: TaskStatus = 'todo', origin?: unknown): Task {
+  /** Adds a task at the end of `status`, as an epic or inside a parent if asked. */
+  create(
+    title: string,
+    status: TaskStatus = 'todo',
+    origin?: unknown,
+    { kind = 'task', parentId = null }: TaskPlacement = {},
+  ): Task {
     const task = this.#db.transaction((tx) => {
+      const id = randomUUID();
+      if (kind !== 'task' || parentId !== null) {
+        this.#checkPlacement(id, { kind, parentId }, tx);
+      }
       const number = this.#takeNumber(tx);
       const row: TaskRow = {
-        id: randomUUID(),
+        id,
         number,
         title,
         status,
         position: this.#column(status, tx).length,
         priority: 'none',
         dueDate: null,
+        kind,
+        parentId,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -332,50 +368,109 @@ export class TaskStore {
 
   /**
    * Moves a task to `index` within `status`, renumbering the column it left
-   * and the one it joined. Returns every task whose status or position changed.
+   * and the one it joined. Moving it to Done with `subtasks: 'done'` also
+   * moves every open task inside it to the end of Done, in board order.
+   * Returns every task whose status or position changed.
    */
   move(
     id: string,
     status: TaskStatus,
     index: number,
     origin?: unknown,
+    subtasks: SubtasksOnDone = 'open',
   ): Task[] {
     const changed = this.#db.transaction((tx) => {
       const task = this.#require(id, tx);
-      const labels = this.#labelsOf(undefined, tx);
-      const target = this.#column(status, tx).filter((row) => row.id !== id);
-      target.splice(Math.min(index, target.length), 0, { ...task, status });
-      const changed: Task[] = [];
-      const renumber = (rows: TaskRow[], column: TaskStatus) => {
-        rows.forEach((row, position) => {
-          // The moved task is compared with where it was, not where it goes.
-          const was = row.id === id ? task : row;
-          if (was.position === position && was.status === column) return;
-          const updatedAt = now();
-          tx.update(tasks)
-            .set({ status: column, position, updatedAt })
-            .where(eq(tasks.id, row.id))
-            .run();
-          changed.push(
-            toTask(
-              { ...row, status: column, position, updatedAt },
-              labels.get(row.id),
-            ),
+      const changed = new Map<string, TaskRow>();
+      this.#place(task, status, index, changed, tx);
+      if (status === 'done' && subtasks === 'done') {
+        const open = descendantsOf(this.#nodes(tx), id).map((node) => node.id);
+        const rows = tx
+          .select()
+          .from(tasks)
+          .where(inArray(tasks.id, open))
+          .all()
+          .filter((row) => row.status !== 'done')
+          .sort(
+            (a, b) =>
+              STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+              a.position - b.position,
           );
-        });
-      };
-      if (task.status !== status) {
-        renumber(
-          this.#column(task.status, tx).filter((row) => row.id !== id),
-          task.status,
-        );
+        for (const row of rows) {
+          this.#place(
+            this.#require(row.id, tx),
+            'done',
+            Number.MAX_SAFE_INTEGER,
+            changed,
+            tx,
+          );
+        }
       }
-      renumber(target, status);
-      return changed;
+      const labels = this.#labelsOf([...changed.keys()], tx);
+      return [...changed.values()].map((row) =>
+        toTask(row, labels.get(row.id)),
+      );
     });
     // Dropping a task back where it was changes nothing to tell anyone.
     if (changed.length > 0) this.#emit({ kind: 'list', origin });
     return changed;
+  }
+
+  /** Moves one task within a transaction, noting every row that changed. */
+  #place(
+    task: TaskRow,
+    status: TaskStatus,
+    index: number,
+    changed: Map<string, TaskRow>,
+    tx: Tx,
+  ): void {
+    const id = task.id;
+    const target = this.#column(status, tx).filter((row) => row.id !== id);
+    target.splice(Math.min(index, target.length), 0, { ...task, status });
+    const renumber = (rows: TaskRow[], column: TaskStatus) => {
+      rows.forEach((row, position) => {
+        // The moved task is compared with where it was, not where it goes.
+        const was = row.id === id ? task : row;
+        if (was.position === position && was.status === column) return;
+        const updatedAt = now();
+        tx.update(tasks)
+          .set({ status: column, position, updatedAt })
+          .where(eq(tasks.id, row.id))
+          .run();
+        changed.set(row.id, { ...row, status: column, position, updatedAt });
+      });
+    };
+    if (task.status !== status) {
+      renumber(
+        this.#column(task.status, tx).filter((row) => row.id !== id),
+        task.status,
+      );
+    }
+    renumber(target, status);
+  }
+
+  /** Refuses a kind and parent that would break the epic, task, subtask chain. */
+  #checkPlacement(
+    id: string,
+    next: { kind: TaskKind; parentId: string | null },
+    tx: Tx,
+  ): void {
+    const problem = placementProblem(this.#nodes(tx), id, next);
+    if (problem) throw new TaskError(problem);
+  }
+
+  /** Every task's place in the hierarchy. */
+  #nodes(tx: Tx): TaskNode[] {
+    return tx
+      .select({
+        id: tasks.id,
+        number: tasks.number,
+        kind: tasks.kind,
+        parentId: tasks.parentId,
+      })
+      .from(tasks)
+      .all()
+      .map(({ number, ...node }) => ({ ...node, key: `T-${number}` }));
   }
 
   delete(id: string, origin?: unknown): string {

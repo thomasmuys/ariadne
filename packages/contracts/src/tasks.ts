@@ -60,6 +60,21 @@ export type TaskLabel = z.infer<typeof TaskLabel>;
 /** Most labels one task can carry. */
 export const MAX_TASK_LABELS = 20;
 
+/**
+ * What a task is. An epic groups other tasks; a task can have subtasks. The
+ * deepest chain is epic, task, subtask.
+ */
+export const TASK_KINDS = ['task', 'epic'] as const;
+export const TaskKind = z.enum(TASK_KINDS);
+export type TaskKind = z.infer<typeof TaskKind>;
+
+/**
+ * What happens to a task's open subtasks when it moves to Done: `done`
+ * finishes them too, `open` leaves them as they are.
+ */
+export const SubtasksOnDone = z.enum(['done', 'open']);
+export type SubtasksOnDone = z.infer<typeof SubtasksOnDone>;
+
 /** A task's short handle, such as `T-12`. */
 export const TaskKey = z.string().regex(/^T-\d+$/);
 
@@ -83,6 +98,9 @@ export const Task = z.object({
   dueDate: TaskDueDate.nullable(),
   /** Its labels' ids, ordered by label name. */
   labels: z.array(TaskLabelId),
+  kind: TaskKind,
+  /** The epic or task it belongs to, or null. */
+  parentId: TaskId.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -97,12 +115,14 @@ export const TaskMethods = {
       .transform(() => undefined),
     result: z.array(Task),
   },
-  /** Adds a task at the end of its status. */
+  /** Adds a task at the end of its status, inside `parentId` if given. */
   'tasks.create': {
     params: z
       .object({
         title: TaskTitle.default(''),
         status: TaskStatus.default('todo'),
+        kind: TaskKind.default('task'),
+        parentId: TaskId.nullable().default(null),
       })
       .prefault({}),
     result: Task,
@@ -111,18 +131,25 @@ export const TaskMethods = {
     params: z.object({ id: TaskId, title: TaskTitle }),
     result: Task,
   },
-  /** Moves a task to `status` at `index`. Returns every task that changed. */
+  /**
+   * Moves a task to `status` at `index`. Moving it to Done with `subtasks:
+   * 'done'` also moves every open task inside it to the end of Done. Returns
+   * every task that changed.
+   */
   'tasks.move': {
     params: z.object({
       id: TaskId,
       status: TaskStatus,
       index: z.number().int().nonnegative(),
+      subtasks: SubtasksOnDone.optional(),
     }),
     result: z.array(Task),
   },
   /**
-   * Sets a task's priority, due date (null clears it) or labels (the whole
-   * set). Fields left out stay as they are.
+   * Sets a task's priority, due date (null clears it), labels (the whole
+   * set), kind or parent (null takes it out). Fields left out stay as they
+   * are. A kind or parent that breaks the epic, task, subtask chain is
+   * refused.
    */
   'tasks.setFields': {
     params: z.object({
@@ -130,6 +157,8 @@ export const TaskMethods = {
       priority: TaskPriority.optional(),
       dueDate: TaskDueDate.nullable().optional(),
       labels: z.array(TaskLabelId).max(MAX_TASK_LABELS).optional(),
+      kind: TaskKind.optional(),
+      parentId: TaskId.nullable().optional(),
     }),
     result: Task,
   },
@@ -279,4 +308,129 @@ export function matchesDue(
     case 'later':
       return due !== null && due > weekOf(today).end;
   }
+}
+
+/** What the hierarchy rules need to know about a task. */
+export interface TaskNode {
+  id: string;
+  key: string;
+  kind: TaskKind;
+  parentId: string | null;
+}
+
+/** The tasks directly inside `id`, in the order given. */
+export function childrenOf<T extends TaskNode>(
+  tasks: readonly T[],
+  id: string,
+): T[] {
+  return tasks.filter((task) => task.parentId === id);
+}
+
+/** Every task inside `id`, at any depth. */
+export function descendantsOf<T extends TaskNode>(
+  tasks: readonly T[],
+  id: string,
+): T[] {
+  const found: T[] = [];
+  const seen = new Set([id]);
+  for (let i = -1; i < found.length; i += 1) {
+    const parent = i < 0 ? id : (found[i] as T).id;
+    for (const task of tasks) {
+      if (task.parentId === parent && !seen.has(task.id)) {
+        seen.add(task.id);
+        found.push(task);
+      }
+    }
+  }
+  return found;
+}
+
+/** How many of the tasks directly inside `id` are done, of how many. */
+export function progressOf(
+  tasks: readonly (TaskNode & { status: TaskStatus })[],
+  id: string,
+): { done: number; total: number } {
+  const children = childrenOf(tasks, id);
+  return {
+    done: children.filter((task) => task.status === 'done').length,
+    total: children.length,
+  };
+}
+
+/** The epic a task sits in, at any depth, if any. An epic is not in itself. */
+export function epicOf<T extends TaskNode>(
+  tasks: readonly T[],
+  task: TaskNode,
+): T | undefined {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const seen = new Set<string>();
+  let parent = task.parentId ? byId.get(task.parentId) : undefined;
+  while (parent && !seen.has(parent.id)) {
+    if (parent.kind === 'epic') return parent;
+    seen.add(parent.id);
+    parent = parent.parentId ? byId.get(parent.parentId) : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Why `id` cannot become `kind` inside `parentId`, or undefined if it can.
+ * The chain is at most epic, task, subtask: an epic sits at the top, and a
+ * subtask (a task inside a task) has no tasks of its own.
+ */
+export function placementProblem(
+  tasks: readonly TaskNode[],
+  id: string,
+  next: { kind: TaskKind; parentId: string | null },
+): string | undefined {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const children = childrenOf(tasks, id);
+  const hasChildren = (task: TaskNode) =>
+    tasks.some((t) => t.parentId === task.id);
+  const parent = next.parentId ? byId.get(next.parentId) : undefined;
+  if (next.parentId && !parent) return 'Parent task not found';
+  if (next.kind === 'epic') {
+    if (parent) return 'An epic cannot sit inside another task.';
+    return undefined;
+  }
+  if (parent) {
+    if (parent.id === id) return 'A task cannot sit inside itself.';
+    const seen = new Set<string>();
+    for (
+      let up: TaskNode | undefined = parent;
+      up && !seen.has(up.id);
+      up = up.parentId ? byId.get(up.parentId) : undefined
+    ) {
+      if (up.id === id) return `${parent.key} is inside this task already.`;
+      seen.add(up.id);
+    }
+    if (parent.kind === 'task') {
+      const grand = parent.parentId ? byId.get(parent.parentId) : undefined;
+      if (grand?.kind === 'task') {
+        return `${parent.key} is a subtask, and subtasks cannot have subtasks.`;
+      }
+      if (children.length > 0) {
+        return 'A task with subtasks cannot become a subtask.';
+      }
+    }
+  }
+  // At the top or in an epic: its own tasks become subtasks.
+  if (children.some(hasChildren)) {
+    return 'Its tasks have subtasks of their own; only an epic can hold those.';
+  }
+  return undefined;
+}
+
+/** The tasks `id` could move inside, in the order given. */
+export function parentOptions<T extends TaskNode>(
+  tasks: readonly T[],
+  id: string,
+  kind: TaskKind,
+): T[] {
+  if (kind === 'epic') return [];
+  return tasks.filter(
+    (task) =>
+      task.id !== id &&
+      placementProblem(tasks, id, { kind, parentId: task.id }) === undefined,
+  );
 }

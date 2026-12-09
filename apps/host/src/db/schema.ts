@@ -97,10 +97,20 @@ export const tasks = sqliteTable(
       .default('none'),
     /** A calendar day, `YYYY-MM-DD`, or null. */
     dueDate: text('due_date'),
+    kind: text('kind', { enum: ['task', 'epic'] })
+      .notNull()
+      .default('task'),
+    /** The epic or task it belongs to. Deleting that one leaves it at the top. */
+    parentId: text('parent_id').references((): AnySQLiteColumn => tasks.id, {
+      onDelete: 'set null',
+    }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [index('tasks_status_position').on(table.status, table.position)],
+  (table) => [
+    index('tasks_status_position').on(table.status, table.position),
+    index('tasks_parent').on(table.parentId),
+  ],
 );
 
 /** Each task's description as one merged Yjs state. */

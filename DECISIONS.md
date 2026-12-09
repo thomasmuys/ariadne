@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Epics and subtasks are tasks with a parent
+
+An epic is a task with `kind: 'epic'`; any task can sit inside another through `parent_id`. The chain goes at most epic, task, subtask: an epic stays at the top, and a subtask has no tasks of its own. The rules live in `placementProblem` in the contracts, so the host, the app and agents refuse the same things. Deleting a parent leaves its tasks at the top rather than deleting them. Progress counts the tasks directly inside. Moving a parent to Done never finishes its open tasks unless the caller asks (`subtasks: 'done'`); the app asks the user, agents pass it explicitly.
+
 ## 2026-12-09: To-do lists are separate from tasks
 
 The slash menu's to-do list uses Tiptap's `taskList` and `taskItem` nodes: checkboxes inside a page, not Ariadne tasks. They live only in the page's document, with a `checked` attribute; turning one into a real task is a separate step. Agents read and write them in Markdown as `- [ ] item` and `- [x] item`.

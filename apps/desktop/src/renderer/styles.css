@@ -2227,3 +2227,284 @@ button.task-labels:focus-visible {
 .label-picker-status:empty {
   display: none;
 }
+
+/* Epics and subtasks: the Epic badge, the parent chip and progress. */
+.task-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.task-main .task-title {
+  flex: none;
+}
+
+.task .task-key {
+  flex: none;
+  white-space: nowrap;
+}
+
+.task-tree,
+.task-card-tree {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.task-tree {
+  padding: 0 4px 2px;
+}
+
+.task-card-tree {
+  padding: 0 10px 6px;
+}
+
+.task-progress {
+  white-space: nowrap;
+}
+
+.task-kind {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ece4f7;
+  color: #55307f;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+button.task-parent {
+  max-width: 16em;
+  padding: 0 6px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--canvas);
+  border-color: transparent;
+}
+
+button.task-parent::before {
+  content: '↳ ';
+}
+
+button.task-parent[data-kind='epic'] {
+  color: #55307f;
+}
+
+button.task-parent:hover,
+button.task-parent:focus-visible {
+  border-color: var(--border);
+}
+
+.task-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.task-progress[data-complete='true'] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+progress.task-progress-bar {
+  width: 48px;
+  height: 6px;
+  appearance: none;
+  border: none;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+progress.task-progress-bar::-webkit-progress-bar {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+progress.task-progress-bar::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 3px;
+}
+
+progress.task-progress-bar[hidden] {
+  display: none;
+}
+
+/* The open task's subtasks. */
+.task-subtasks {
+  margin-top: 24px;
+}
+
+.task-subtasks[hidden] {
+  display: none;
+}
+
+.task-subtasks-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.task-detail .task-subtasks-head h2 {
+  margin: 0;
+}
+
+.task-subtasks-head progress.task-progress-bar {
+  width: 160px;
+  height: 8px;
+}
+
+.task-subtasks ul {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-subtasks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+button.task-subtask-open {
+  display: flex;
+  gap: 8px;
+  padding: 2px 4px;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+}
+
+button.task-subtask-open:hover,
+button.task-subtask-open:focus-visible {
+  border-color: var(--border);
+}
+
+.task-subtasks li[data-status='done'] button.task-subtask-open {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.task-subtask-status {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.new-subtask {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.new-subtask[hidden] {
+  display: none;
+}
+
+/* A grouped board: one row of columns per epic. */
+.task-board.grouped {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.task-lane-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.task-lane-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.task-lane[data-done='true'] .task-lane-head h2 {
+  color: var(--text-2);
+}
+
+button.task-lane-open {
+  display: flex;
+  gap: 8px;
+  padding: 2px 6px;
+  font: inherit;
+  font-weight: 600;
+  border-color: transparent;
+  background: transparent;
+}
+
+button.task-lane-open:hover,
+button.task-lane-open:focus-visible {
+  border-color: var(--border);
+}
+
+.task-lane-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.task-lane .task-column {
+  min-height: 80px;
+}
+
+.task-column h3 {
+  margin: 4px 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Asks what happens to open subtasks when their parent is done. */
+.subtasks-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 25%);
+}
+
+.subtasks-confirm[hidden] {
+  display: none;
+}
+
+.subtasks-confirm-box {
+  max-width: 420px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 15%);
+}
+
+.subtasks-confirm-box p {
+  margin: 0 0 16px;
+}
+
+.subtasks-confirm-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.subtasks-confirm-buttons button.primary {
+  color: var(--surface);
+  background: var(--accent);
+  border-color: var(--accent);
+}
