@@ -126,6 +126,7 @@ describe('fromMarkdown on awkward input', () => {
     pageFrom(`#${' '.repeat(50_000)}x`);
     pageFrom(`${'*'.repeat(20_000)}a${'_'.repeat(20_000)}`);
     pageFrom(`[a](${'('.repeat(20_000)}`);
+    pageFrom(`a${' '.repeat(150_000)}b\nc`);
     expect(performance.now() - started).toBeLessThan(2000);
   });
 
@@ -140,6 +141,26 @@ describe('fromMarkdown on awkward input', () => {
 
   it('refuses more blocks than a page can take', () => {
     expect(() => fromMarkdown('a\n\n'.repeat(2001))).toThrow(MarkdownError);
+  });
+
+  it('counts nested blocks and list items toward the limit', () => {
+    expect(() => fromMarkdown('- a\n'.repeat(2001))).toThrow(MarkdownError);
+    expect(() => fromMarkdown('> a\n>\n'.repeat(2001))).toThrow(MarkdownError);
+    expect(() => fromMarkdown('- a\n'.repeat(500))).not.toThrow();
+  });
+
+  it('gives inline code no other marks, as the editor requires', () => {
+    const json = editorJson(
+      pageFrom('[`foo`](https://x.example) **`bar`** *`baz`*'),
+    );
+    const content = (json.content[0] as { content: unknown[] }).content;
+    for (const word of ['foo', 'bar', 'baz']) {
+      expect(content).toContainEqual({
+        type: 'text',
+        text: word,
+        marks: [{ type: 'code' }],
+      });
+    }
   });
 
   it('keeps underscores inside words', () => {

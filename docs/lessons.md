@@ -50,6 +50,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Once the model has tools that change data, treat everything it reads (pages, pasted text, link cards) as untrusted, cap the edits per reply, and show the user every change it made. (PR #316 review)
 - Every loop in a hand-written parser must consume at least one line or character on each pass, whatever the input. A fallback branch that can match nothing turns into an endless loop on the first input it cannot read, and the host hangs. (PR #317 review)
 - JavaScript `split(/\n/)` and `$` in regexes do not treat U+2028 and U+2029 as line ends, but Markdown readers and some regexes do. Split on all of them, and never paste those characters into source: write them as `\u2028` escapes. (PR #317)
+- A regex anchored only at the end, like `/ {2,}$/`, is quadratic on a long run of spaces: V8 retries from every position. Use `endsWith`. Limits on untrusted input must count every level (list items, quoted blocks), not only the top level. (PR #317 review)
+- Tiptap's `code` mark excludes every other mark, links included. Markdown like ``[`x`](url)`` must become plain code, and tests should load parser output through the editor schema with `node.check()`. (PR #317 review)
 - Agents should add Ariadne's MCP server with `claude mcp add --scope user`, or it only works in the folder where the command ran. (PR #317 review)
 
 ## Factory process

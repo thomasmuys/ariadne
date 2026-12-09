@@ -185,19 +185,27 @@ function startsBlock(line: string): boolean {
  * code, links and line breaks inside text. Anything else stays as text.
  */
 export function fromMarkdown(markdown: string): Y.XmlElement[] {
-  const out = parseBlocks(markdown.split(LINE_BREAK), 0);
-  if (out.length > MAX_BLOCKS) {
-    throw new MarkdownError(
-      `That is ${out.length} blocks; send at most ${MAX_BLOCKS} at a time.`,
-    );
-  }
-  return out;
+  return parseBlocks(markdown.split(LINE_BREAK), 0, { blocks: 0 });
 }
 
-function parseBlocks(lines: string[], depth: number): Y.XmlElement[] {
+/** Counts blocks at every level, list items included, against the limit. */
+function count(budget: { blocks: number }): void {
+  budget.blocks++;
+  if (budget.blocks > MAX_BLOCKS) {
+    throw new MarkdownError(
+      `That is more than ${MAX_BLOCKS} blocks, counting list items and quoted lines; send less at a time.`,
+    );
+  }
+}
+
+function parseBlocks(
+  lines: string[],
+  depth: number,
+  budget: { blocks: number },
+): Y.XmlElement[] {
   const out: Y.XmlElement[] = [];
   let i = 0;
-  while (i < lines.length && out.length <= MAX_BLOCKS) {
+  while (i < lines.length) {
     const line = lines[i]!;
     if (!line.trim()) {
       i++;
@@ -224,6 +232,7 @@ function parseBlocks(lines: string[], depth: number): Y.XmlElement[] {
       const language = /^[\w+#.-]{1,40}/.exec(fence[2]!.trim())?.[0];
       if (language) element.setAttribute('language', language);
       if (code.length > 0) element.insert(0, [new Y.XmlText(code.join('\n'))]);
+      count(budget);
       out.push(element);
       continue;
     }
@@ -233,11 +242,13 @@ function parseBlocks(lines: string[], depth: number): Y.XmlElement[] {
       element.setAttribute('level', heading[1]!.length as unknown as string);
       const content = closingHashes(heading[2]!);
       if (content) element.insert(0, [text(content)]);
+      count(budget);
       out.push(element);
       i++;
       continue;
     }
     if (RULE.test(line)) {
+      count(budget);
       out.push(new Y.XmlElement('horizontalRule'));
       i++;
       continue;
@@ -249,8 +260,9 @@ function parseBlocks(lines: string[], depth: number): Y.XmlElement[] {
         i++;
       }
       const element = new Y.XmlElement('blockquote');
-      const inner = parseBlocks(quoted, depth + 1);
+      const inner = parseBlocks(quoted, depth + 1, budget);
       element.insert(0, inner.length > 0 ? inner : [paragraph([])]);
+      count(budget);
       out.push(element);
       continue;
     }
@@ -266,12 +278,14 @@ function parseBlocks(lines: string[], depth: number): Y.XmlElement[] {
       while (i < lines.length) {
         const match = ITEM.exec(lines[i]!);
         if (!match || /\d/.test(match[1]!) !== ordered) break;
+        count(budget);
         const listItem = new Y.XmlElement('listItem');
         listItem.insert(0, [paragraph([match[2]!])]);
         items.push(listItem);
         i++;
       }
       list.insert(0, items);
+      count(budget);
       out.push(list);
       continue;
     }
@@ -283,6 +297,7 @@ function parseBlocks(lines: string[], depth: number): Y.XmlElement[] {
       parts.push(lines[i]!);
       i++;
     }
+    count(budget);
     out.push(paragraph(parts));
   }
   return out;
@@ -307,7 +322,8 @@ function paragraph(lines: string[]): Y.XmlElement {
   let current = '';
   lines.forEach((raw, index) => {
     const last = index === lines.length - 1;
-    const hard = !last && (/\\$/.test(raw.trimStart()) || / {2,}$/.test(raw));
+    // endsWith, not a regex: `/ {2,}$/` backtracks for seconds on long runs.
+    const hard = !last && (raw.endsWith('\\') || raw.endsWith('  '));
     const line = raw.trim().replace(/\\$/, last ? '\\' : '');
     current += line;
     if (hard) {
@@ -382,7 +398,8 @@ function parseInline(
     const [, escaped, , code, bold, strike, italic, italic2, label, href] =
       match;
     if (escaped !== undefined) out.push([escaped, marks]);
-    else if (code !== undefined) out.push([code, { ...marks, code: {} }]);
+    // Code takes no other marks in the editor, links included.
+    else if (code !== undefined) out.push([code, { code: {} }]);
     else if (bold !== undefined) nested(bold, { bold: {} });
     else if (strike !== undefined) nested(strike, { strike: {} });
     else if (italic !== undefined || italic2 !== undefined)

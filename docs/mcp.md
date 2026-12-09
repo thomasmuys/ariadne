@@ -57,4 +57,4 @@ Ask the agent: "Find my page about the launch in Ariadne and add a Risks section
 | `replace_in_page` | One exact piece of text replaced, keeping its formatting        |
 | `rename_page`     | A new title                                                     |
 
-`ARIADNE_MCP_PORT` changes the port. If the port is taken, Ariadne still starts, without MCP.
+`ARIADNE_MCP_PORT` changes the port. If the port is taken, Ariadne still starts, without MCP, and logs a warning. Another program on this computer could be the one holding the port, and an agent would then send it the token. If agents stop seeing your pages after a restart, check that Ariadne is the program listening on 47701.
