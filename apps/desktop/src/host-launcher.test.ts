@@ -1,4 +1,4 @@
-import { HOST_CONNECTION_FILE } from '@ariadne/contracts';
+import { HOST_CONNECTION_FILE, hostSubprotocols } from '@ariadne/contracts';
 import { startHost, type RunningHost } from '@ariadne/host';
 import { createHostToken, writeConnectionFile } from '@ariadne/host/token';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -6,20 +6,29 @@ import { createRequire } from 'node:module';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { HostClient, type HostConnectionState } from './host-client.ts';
 import { HostLauncher } from './host-launcher.ts';
 
 const hostEntry = createRequire(import.meta.url).resolve('@ariadne/host/main');
+const hangingHost = fileURLToPath(
+  new URL('./test-fixtures/hanging-host.mjs', import.meta.url),
+);
 
 let dir: string;
 let launcher: HostLauncher | undefined;
 let external: RunningHost | undefined;
+let client: HostClient | undefined;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'ariadne-launcher-'));
 });
 
 afterEach(async () => {
+  client?.stop();
+  client = undefined;
   await launcher?.stop();
   launcher = undefined;
   await external?.close();
@@ -113,5 +122,85 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
     const first = await l.endpoint();
     rmSync(join(dir, HOST_CONNECTION_FILE));
     expect(await l.endpoint()).toEqual(first);
+  });
+
+  it('replaces its own host when it stops answering', async () => {
+    launcher = new HostLauncher({
+      dataDir: dir,
+      hostEntry: hangingHost,
+      nodePath: process.execPath,
+      probeTimeoutMs: 1000,
+    });
+    const l = launcher;
+    const states: HostConnectionState[] = [];
+    client = new HostClient({
+      endpoint: l.endpoint,
+      heartbeatMs: 200,
+      callTimeoutMs: 1000,
+      initialRetryMs: 50,
+      onUnresponsive: (endpoint) => l.reportUnresponsive(endpoint),
+    });
+    const connected = () =>
+      new Promise<string>((resolve) => {
+        const off = client!.onState((state) => {
+          states.push(state);
+          if (state.status === 'connected') {
+            off();
+            resolve(state.health.hostVersion);
+          }
+        });
+      });
+    const firstUp = connected();
+    client.start();
+    const firstPid = await firstUp;
+    const first = await l.endpoint();
+
+    // Freeze the host from a second connection.
+    const secondUp = connected();
+    const socket = new WebSocket(first.url, hostSubprotocols(first.token));
+    // Killing the host resets this connection on Windows.
+    socket.on('error', () => {});
+    await new Promise((resolve) => socket.once('open', resolve));
+    socket.send(JSON.stringify({ id: 'x', method: 'hang' }));
+
+    const secondPid = await secondUp;
+    socket.terminate();
+    expect(secondPid).not.toBe(firstPid);
+    expect(l.ownsHost).toBe(true);
+    expect(states).toContainEqual(
+      expect.objectContaining({
+        status: 'reconnecting',
+        reason: 'The host stopped answering; restarting it',
+      }),
+    );
+  });
+
+  it('still quits when its host has hung', async () => {
+    launcher = new HostLauncher({
+      dataDir: dir,
+      hostEntry: hangingHost,
+      nodePath: process.execPath,
+    });
+    const { url, token } = await launcher.endpoint();
+    const socket = new WebSocket(url, hostSubprotocols(token));
+    socket.on('error', () => {});
+    await new Promise((resolve) => socket.once('open', resolve));
+    socket.send(JSON.stringify({ id: 'x', method: 'hang' }));
+    await launcher.stop();
+    expect(launcher.ownsHost).toBe(false);
+    socket.terminate();
+  });
+
+  it('leaves a host it did not start alone', async () => {
+    const token = createHostToken();
+    external = await startHost({ databasePath: ':memory:', token, port: 0 });
+    const l = makeLauncher();
+    // The launcher runs a host of its own, but not this one.
+    await l.endpoint();
+    expect(l.ownsHost).toBe(true);
+    expect(await l.reportUnresponsive({ url: external.url, token })).toBe(
+      false,
+    );
+    expect(l.ownsHost).toBe(true);
   });
 });
