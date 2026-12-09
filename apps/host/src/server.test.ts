@@ -337,6 +337,79 @@ describe('host', () => {
     reader.close();
   });
 
+  it('serves tasks and tells other clients about changes', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const writer = await connect(host.url);
+    const reader = await connect(host.url);
+    const seenByReader: unknown[] = [];
+    let answered: () => void = () => {};
+    reader.on('message', (data) => {
+      const message = JSON.parse(data.toString()) as { type: string };
+      if (message.type === 'event') seenByReader.push(HostEvent.parse(message));
+      else answered();
+    });
+    const seenByWriter: unknown[] = [];
+    writer.on('message', (data) => {
+      const message = JSON.parse(data.toString()) as { type: string };
+      if (message.type === 'event') seenByWriter.push(message);
+    });
+
+    const created = await call(writer, {
+      id: '1',
+      method: 'tasks.create',
+      params: { title: 'Write the design doc' },
+    });
+    expect(created).toMatchObject({
+      result: { key: 'T-1', status: 'todo', title: 'Write the design doc' },
+    });
+    const taskId = (created as { result: { id: string } }).result.id;
+    await call(writer, {
+      id: '2',
+      method: 'tasks.move',
+      params: { id: taskId, status: 'done', index: 0 },
+    });
+    const doc = new Y.Doc();
+    doc.getXmlFragment('content').insert(0, [new Y.XmlText('Notes')]);
+    const update = Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64');
+    await call(writer, {
+      id: '3',
+      method: 'tasks.update',
+      params: { id: taskId, update },
+    });
+    expect(await call(writer, { id: '4', method: 'tasks.list' })).toMatchObject(
+      { result: [{ id: taskId, status: 'done' }] },
+    );
+    expect(
+      await call(writer, {
+        id: '5',
+        method: 'tasks.rename',
+        params: { id: '00000000-0000-4000-8000-000000000000', title: 'x' },
+      }),
+    ).toMatchObject({
+      error: { code: 'bad_request', message: 'Task not found' },
+    });
+    await call(writer, {
+      id: '6',
+      method: 'tasks.delete',
+      params: { id: taskId },
+    });
+    await new Promise<void>((resolve) => {
+      answered = resolve;
+      reader.send(JSON.stringify({ id: 'h', method: 'health' }));
+    });
+
+    const changed = { type: 'event', event: 'tasks.changed', data: {} };
+    expect(seenByReader).toEqual([
+      changed,
+      changed,
+      { type: 'event', event: 'task.updated', data: { id: taskId, update } },
+      changed,
+    ]);
+    expect(seenByWriter).toEqual([]);
+    writer.close();
+    reader.close();
+  });
+
   it('streams chat replies only to the client that asked', async () => {
     host = await startHost({
       token: TOKEN,

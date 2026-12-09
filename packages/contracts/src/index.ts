@@ -3,11 +3,13 @@ import { AiEvents, AiMethods } from './ai.ts';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
 import { PageId, PageMethods } from './pages.ts';
+import { TaskEvents, TaskMethods } from './tasks.ts';
 
 export * from './ai.ts';
 export * from './files.ts';
 export * from './links.ts';
 export * from './pages.ts';
+export * from './tasks.ts';
 
 /** Version of the wire protocol between the host and its clients. */
 export const PROTOCOL_VERSION = 1;
@@ -142,6 +144,7 @@ export const HostEvent = z.discriminatedUnion('event', [
     data: z.object({}),
   }),
   ...AiEvents,
+  ...TaskEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -157,6 +160,7 @@ const NoParams = z
 export const RpcMethods = {
   health: { params: NoParams, result: HealthResponse },
   ...PageMethods,
+  ...TaskMethods,
   ...FileMethods,
   ...LinkMethods,
   ...AiMethods,
