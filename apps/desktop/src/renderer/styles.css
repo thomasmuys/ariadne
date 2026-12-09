@@ -2756,6 +2756,8 @@ button.task-table-sort:focus-visible {
   border-color: transparent;
   background: transparent;
   color: var(--text-2);
+}
+
 #update .update-finishing {
   flex: 1 1 100%;
   margin: 0;
