@@ -2764,7 +2764,8 @@ button.task-table-sort:focus-visible {
   color: var(--text-2);
 }
 
-#update .update-finishing {
+#update .update-finishing,
+#update .update-rolled-back {
   flex: 1 1 100%;
   margin: 0;
 }

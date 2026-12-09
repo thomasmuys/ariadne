@@ -1,12 +1,26 @@
-import { app, safeStorage } from 'electron';
-import { existsSync, readFileSync } from 'node:fs';
+import { app, net, safeStorage } from 'electron';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+  fetchGoodInstaller,
+  findGoodInstaller,
+  keepGoodInstaller,
+} from './good-installer.ts';
 import {
   cleanUpAfterUpdate,
   updaterCacheDirName,
   windowsPendingDir,
 } from './update-cleanup.ts';
-import { UpdateController } from './update-state.ts';
+import {
+  beginTrial,
+  recallRollback,
+  rememberRollback,
+  removeTrial,
+  TrialGuard,
+  writeTrial,
+} from './update-rollback.ts';
+import { isOlderVersion, UpdateController } from './update-state.ts';
 import { UpdateTokenStore } from './update-token.ts';
 
 /**
@@ -27,7 +41,26 @@ export interface Updates {
   controller: UpdateController;
   /** Stores (or with null removes) the GitHub token, then checks again. */
   setToken(token: string | null): void;
+  /** This build is on trial after an update: tell it how the start goes. */
+  trial?: TrialGuard;
+  /** This build came back after an update to another build failed to start. */
+  rolledBack?: { version: string; reason: string };
 }
+
+/** How to run the rollback watchdog from outside the install folder. */
+export interface WatchdogRuntime {
+  /** Electron's executable in a copy of the app, run in Node mode. */
+  nodePath: string;
+  /** `rollback-watchdog.mjs` in that copy. */
+  script: string;
+}
+
+/**
+ * Create this (empty) file in the app's data folder to make the next update's
+ * new build close at once, as a broken build would, and so try the rollback.
+ * The new build removes it.
+ */
+const BREAK_NEXT_UPDATE = 'break-next-update';
 
 /**
  * Starts the update flow for an installed Windows build. Other builds (dev
@@ -36,11 +69,39 @@ export interface Updates {
  */
 export async function startUpdates(options: {
   prepareInstall(): Promise<boolean>;
+  /** Where to run the rollback watchdog from, made on demand. */
+  watchdog(): Promise<WatchdogRuntime | undefined>;
+  /** This build failed its trial: stop the host and quit, for the rollback. */
+  onBadStart(reason: string): void;
+  /** Why the host cannot be reached right now, if it cannot. */
+  hostProblem(): string | undefined;
 }): Promise<Updates | undefined> {
   if (!app.isPackaged || process.platform !== 'win32') return undefined;
-  const { autoUpdater } = await import('electron-updater');
 
   const version = app.getVersion();
+  const userData = app.getPath('userData');
+  const trialFile = join(userData, 'update-trial.json');
+  const localData =
+    process.env.LOCALAPPDATA || join(app.getPath('home'), 'AppData', 'Local');
+  const goodDir = join(localData, 'ariadne-rollback');
+  const started = beginTrial({
+    file: trialFile,
+    version,
+    pid: process.pid,
+    now: Date.now(),
+  });
+  if (started.kind === 'trial') {
+    const breakFile = join(userData, BREAK_NEXT_UPDATE);
+    if (existsSync(breakFile)) {
+      rmSync(breakFile, { force: true });
+      // As a build that crashes at start: no window, no word to the watchdog.
+      app.exit(1);
+      return undefined;
+    }
+  }
+  const { autoUpdater } = await import('electron-updater');
+
+  let pendingDir: string | undefined;
   const cleanUp = (retries: number) => {
     try {
       const yml = readFileSync(
@@ -48,12 +109,15 @@ export async function startUpdates(options: {
         'utf8',
       );
       const name = updaterCacheDirName(yml);
+      pendingDir = name
+        ? windowsPendingDir(name, process.env, app.getPath('home'))
+        : undefined;
       cleanUpAfterUpdate({
         version,
-        versionFile: join(app.getPath('userData'), 'last-version'),
-        pendingDir: name
-          ? windowsPendingDir(name, process.env, app.getPath('home'))
-          : undefined,
+        versionFile: join(userData, 'last-version'),
+        // On trial, the download is the installer to keep once this build
+        // proves itself.
+        pendingDir: started.kind === 'trial' ? undefined : pendingDir,
       });
     } catch (error) {
       // The installer that just started this version may still be running
@@ -65,9 +129,32 @@ export async function startUpdates(options: {
   cleanUp(3);
 
   const tokens = new UpdateTokenStore(
-    join(app.getPath('userData'), 'update-token'),
+    join(userData, 'update-token'),
     safeStorage,
   );
+
+  /**
+   * A build installed by hand has no download to keep: fetch its installer
+   * from its release, so its first update has a way back.
+   */
+  let fetching: Promise<unknown> | undefined;
+  const ensureGoodInstaller = () => {
+    if (findGoodInstaller(goodDir, version)) return;
+    fetching ??= fetchGoodInstaller({
+      version,
+      goodDir,
+      owner: FEED.owner,
+      repo: FEED.repo,
+      token: tokens.get() ?? undefined,
+      fetch: (url, init) => net.fetch(url, init),
+    })
+      .catch((error: unknown) =>
+        console.warn("[updates] could not fetch this build's installer", error),
+      )
+      .finally(() => {
+        fetching = undefined;
+      });
+  };
   const configure = () => {
     const token = tokens.get();
     // A token alone selects GitHub's API. `private: true` would let a
@@ -96,11 +183,64 @@ export async function startUpdates(options: {
       return path != null && existsSync(path);
     },
     prepareInstall: options.prepareInstall,
+    startTrial: async (to) => {
+      const installer = findGoodInstaller(goodDir, version);
+      if (!installer)
+        throw new Error(`No installer of ${version} to go back to`);
+      const watchdog = await options.watchdog();
+      if (!watchdog) throw new Error('No place to run the watchdog from');
+      writeTrial(trialFile, {
+        from: version,
+        to,
+        installer,
+        startedAt: Date.now(),
+        state: 'installing',
+      });
+      const child = spawn(watchdog.nodePath, [watchdog.script, trialFile], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        // Outlives the app and the installer that replaces it.
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.once('error', (error) => {
+        console.warn('[updates] the rollback watchdog did not start', error);
+        removeTrial(trialFile);
+      });
+      child.unref();
+    },
+    cancelTrial: () => removeTrial(trialFile),
     restart: () => {
       app.relaunch();
       app.exit(0);
     },
   });
+  // Said until a build at least as new as the failed one runs, so the user
+  // knows why the update is offered again.
+  const rollbackFile = join(userData, 'rolled-back.json');
+  if (started.kind === 'rolled-back') {
+    rememberRollback(rollbackFile, {
+      version: started.trial.to,
+      reason: started.trial.reason ?? 'it did not start',
+    });
+  }
+  const rolledBack = recallRollback(rollbackFile, isOlderVersion, version);
+
+  let trial: TrialGuard | undefined;
+  if (started.kind === 'trial') {
+    trial = new TrialGuard({
+      file: trialFile,
+      trial: started.trial,
+      onGood: () => {
+        if (pendingDir) keepGoodInstaller({ pendingDir, goodDir, version });
+        ensureGoodInstaller();
+      },
+      onBad: options.onBadStart,
+      lastProblem: options.hostProblem,
+    });
+  } else {
+    setTimeout(ensureGoodInstaller, FIRST_CHECK_MS);
+  }
   setTimeout(() => {
     void controller.check({ quiet: true });
     setInterval(() => void controller.check({ quiet: true }), CHECK_EVERY_MS);
@@ -112,6 +252,9 @@ export async function startUpdates(options: {
       tokens.set(token);
       configure();
       void controller.feedChanged();
+      ensureGoodInstaller();
     },
+    ...(trial ? { trial } : {}),
+    ...(rolledBack ? { rolledBack } : {}),
   };
 }

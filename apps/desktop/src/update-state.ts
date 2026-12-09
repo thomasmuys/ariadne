@@ -12,6 +12,11 @@ export type UpdateState = {
    * while agent work finishes. Set by the main process, not the controller.
    */
   finishingOn?: string;
+  /**
+   * This build came back after an update to `version` failed to start, for
+   * `reason`. Set by the main process, not the controller.
+   */
+  rolledBack?: { version: string; reason: string };
 } & (
   | { status: 'idle'; checked: boolean }
   | { status: 'checking' }
@@ -54,6 +59,13 @@ export interface UpdateControllerOptions {
   installerReady(): boolean;
   /** Starts the app again after an install that failed once the host stopped. */
   restart(): void;
+  /**
+   * Right before the installer runs: arranges for this build to come back if
+   * `version` fails to start. A failure here does not stop the update.
+   */
+  startTrial?(version: string): Promise<void>;
+  /** The installer did not take over: call the trial off. */
+  cancelTrial?(): void;
   /** How long to wait for the app to quit into the installer. */
   installTimeoutMs?: number;
 }
@@ -233,6 +245,11 @@ export class UpdateController {
       this.#set({ current, status: 'ready', version });
       return;
     }
+    try {
+      await this.#options.startTrial?.(version);
+    } catch (error) {
+      console.warn('[updates] installing without a way back', error);
+    }
     // The host has stopped, so if the installer does not take over, this
     // session cannot go on as it was: start the app again. electron-updater
     // reports such a failure only as an 'error' event, either at once (and
@@ -245,6 +262,11 @@ export class UpdateController {
       failed = true;
       clearTimeout(timer);
       updater.off('error', fail);
+      try {
+        this.#options.cancelTrial?.();
+      } catch {
+        // The restarted build removes the record too.
+      }
       this.#set({ current, status: 'error', message: INSTALL_FAILED });
       this.#options.restart();
     };

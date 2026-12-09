@@ -36,6 +36,10 @@ function setup({
   const updater = new FakeUpdater();
   const prepareInstall = vi.fn(async () => prepared);
   const restart = vi.fn();
+  const startTrial = vi.fn<(version: string) => Promise<void>>(
+    async () => undefined,
+  );
+  const cancelTrial = vi.fn();
   const controller = new UpdateController({
     updater,
     current: '0.1.89',
@@ -43,11 +47,21 @@ function setup({
     installerReady: () => installer,
     prepareInstall,
     restart,
+    startTrial,
+    cancelTrial,
     installTimeoutMs: 50,
   });
   const states: UpdateState['status'][] = [];
   controller.onState((state) => states.push(state.status));
-  return { updater, controller, prepareInstall, restart, states };
+  return {
+    updater,
+    controller,
+    prepareInstall,
+    restart,
+    startTrial,
+    cancelTrial,
+    states,
+  };
 }
 
 function httpError(status: number): Error {
@@ -123,6 +137,43 @@ describe('UpdateController', () => {
     await controller.update();
     await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce());
     expect(controller.state.status).toBe('error');
+  });
+
+  it('starts a trial of the new build right before installing', async () => {
+    const { controller, updater, prepareInstall, startTrial } = setup();
+    await controller.check();
+    await controller.update();
+    expect(startTrial).toHaveBeenCalledWith('0.1.92');
+    expect(prepareInstall.mock.invocationCallOrder[0]!).toBeLessThan(
+      startTrial.mock.invocationCallOrder[0]!,
+    );
+    expect(startTrial.mock.invocationCallOrder[0]!).toBeLessThan(
+      updater.quitAndInstall.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('installs without a way back when the trial cannot start', async () => {
+    const { controller, updater, startTrial } = setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    startTrial.mockRejectedValueOnce(new Error('No installer to go back to'));
+    await controller.check();
+    await controller.update();
+    expect(updater.quitAndInstall).toHaveBeenCalledOnce();
+  });
+
+  it('starts no trial when the user keeps the app open', async () => {
+    const { controller, startTrial } = setup({ prepared: false });
+    await controller.check();
+    await controller.update();
+    expect(startTrial).not.toHaveBeenCalled();
+  });
+
+  it('calls the trial off when the installer never takes over', async () => {
+    const { controller, cancelTrial, restart } = setup();
+    await controller.check();
+    await controller.update();
+    await vi.waitFor(() => expect(restart).toHaveBeenCalledOnce());
+    expect(cancelTrial).toHaveBeenCalledOnce();
   });
 
   it('restarts at once when the installer fails to start', async () => {
