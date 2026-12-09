@@ -71,6 +71,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      # The release notes read merged pull requests.
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

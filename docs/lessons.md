@@ -25,6 +25,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Launch-only environment variables (`ELECTRON_RUN_AS_NODE`, paths for the packaged layout) must be deleted after reading too; children inherit them and an Electron app started later would run as plain Node. (PR #305 review)
 - Give a release workflow `contents: read` by default and grant `write` only to a publish job that never runs for pull requests. (PR #305 review)
 - electron-builder's NSIS target fails with "Cannot read properties of null (reading 'channel')" when it has no publish config; give it one even if CI publishes some other way. (PR #305 CI)
+- A job with an explicit `permissions` block loses every scope it doesn't list. The release-notes step reads pull requests, so it needs `pull-requests: read` as well as `contents: write`. (PR #306 CI)
 
 ## Factory process
 
