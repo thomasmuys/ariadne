@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: A page or task belongs to at most one project, with its whole tree
+
+Projects are rows in the workspace database with a name, an icon and linked folder paths; Ariadne stores only the absolute path and never copies or watches the folder. Pages and tasks carry a nullable `project_id`. A page's subpages and a task's subtasks always share its project: moving one moves its tree, nesting under another page or task brings that one's project, and moving a subtask alone to another project takes it out of its parent. Top-level pages are ordered among the pages of the same project, so a sidebar showing one project numbers moves the same way the host does; tasks keep one order per status across all projects. Deleting a project keeps its pages and tasks, in no project. Which project the sidebar shows is kept in the app's `localStorage`, not in the host, so windows share it and the next launch opens on the last one chosen.
+
 ## 2026-12-09: Search by meaning runs a local multilingual model into sqlite-vec
 
 The host embeds pages and tasks itself with `paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions, 8-bit quantized, about 120 MB), run by transformers.js on onnxruntime-node. Nothing leaves the machine: the model is downloaded from Hugging Face into `<data dir>/models` the first time, then loads from there. Thomas chose a multilingual model over the smaller English-only `all-MiniLM-L6-v2`, so Dutch and English notes find each other. `multilingual-e5-small` was tried first, but its scores sit between 0.74 and 0.85 for related and unrelated text alike, so no threshold separates them; this model gives unrelated text under 0.16 and related text 0.29 to 0.55, and hits need 0.25.

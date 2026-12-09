@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import {
+  projects,
   taskDocs,
   taskLabelLinks,
   taskLabels,
@@ -55,6 +56,7 @@ function toTask(row: TaskRow, labels: readonly string[] = []): Task {
     kind: row.kind,
     parentId: row.parentId,
     doneAt: row.doneAt,
+    projectId: row.projectId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -86,12 +88,16 @@ export interface TaskFields {
   kind?: TaskKind | undefined;
   /** The epic or task to sit inside; null takes it out. */
   parentId?: string | null | undefined;
+  /** The project; null takes it out of any. */
+  projectId?: string | null | undefined;
 }
 
 /** Where a new task goes in the epic, task, subtask chain. */
 export interface TaskPlacement {
   kind?: TaskKind | undefined;
   parentId?: string | null | undefined;
+  /** Without a parent; a task inside one takes its parent's project. */
+  projectId?: string | null | undefined;
 }
 
 type Tx = Pick<WorkspaceDb, 'select' | 'insert' | 'update' | 'delete'>;
@@ -186,12 +192,36 @@ export class TaskStore {
       if (fields.dueDate !== undefined && fields.dueDate !== before.dueDate)
         set.dueDate = fields.dueDate;
       const kind = fields.kind ?? before.kind;
-      const parentId =
+      let parentId =
         fields.parentId === undefined ? before.parentId : fields.parentId;
+      let projectId = before.projectId;
+      if (fields.projectId !== undefined && fields.projectId !== projectId) {
+        this.#requireProject(fields.projectId, tx);
+        projectId = fields.projectId;
+        // A parent in another project would split the tree: leave it.
+        if (
+          parentId !== null &&
+          fields.parentId === undefined &&
+          this.#require(parentId, tx).projectId !== projectId
+        )
+          parentId = null;
+      }
       if (kind !== before.kind || parentId !== before.parentId) {
         this.#checkPlacement(id, { kind, parentId }, tx);
         if (kind !== before.kind) set.kind = kind;
         if (parentId !== before.parentId) set.parentId = parentId;
+      }
+      // A parent brings its own project.
+      if (parentId !== null) projectId = this.#require(parentId, tx).projectId;
+      if (projectId !== before.projectId) {
+        set.projectId = projectId;
+        const inside = descendantsOf(this.#nodes(tx), id).map((n) => n.id);
+        if (inside.length > 0) {
+          tx.update(tasks)
+            .set({ projectId, updatedAt: now() })
+            .where(inArray(tasks.id, inside))
+            .run();
+        }
       }
       let labelsChanged = false;
       if (fields.labels !== undefined) {
@@ -321,13 +351,16 @@ export class TaskStore {
     title: string,
     status: TaskStatus = 'todo',
     origin?: unknown,
-    { kind = 'task', parentId = null }: TaskPlacement = {},
+    { kind = 'task', parentId = null, projectId = null }: TaskPlacement = {},
   ): Task {
     const task = this.#db.transaction((tx) => {
       const id = randomUUID();
       if (kind !== 'task' || parentId !== null) {
         this.#checkPlacement(id, { kind, parentId }, tx);
       }
+      const project =
+        parentId !== null ? this.#require(parentId, tx).projectId : projectId;
+      if (parentId === null) this.#requireProject(project, tx);
       const number = this.#takeNumber(tx);
       const row: TaskRow = {
         id,
@@ -340,6 +373,7 @@ export class TaskStore {
         kind,
         parentId,
         doneAt: status === 'done' ? now() : null,
+        projectId: project,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -603,6 +637,31 @@ export class TaskStore {
       })
       .run();
     return number;
+  }
+
+  /**
+   * Takes every task out of a project that is being deleted, inside the
+   * caller's transaction.
+   */
+  releaseProject(projectId: string, tx: Tx, origin?: unknown): void {
+    const released = tx
+      .update(tasks)
+      .set({ projectId: null, updatedAt: now() })
+      .where(eq(tasks.projectId, projectId))
+      .returning({ id: tasks.id })
+      .all();
+    if (released.length > 0) this.#emit({ kind: 'list', origin });
+  }
+
+  /** Throws unless project `id` exists; null (no project) always does. */
+  #requireProject(id: string | null, tx: Tx): void {
+    if (id === null) return;
+    const row = tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(eq(projects.id, id))
+      .get();
+    if (!row) throw new TaskError('Project not found');
   }
 
   #require(id: string, tx: Tx = this.#db): TaskRow {

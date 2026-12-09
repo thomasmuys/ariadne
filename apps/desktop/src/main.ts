@@ -36,6 +36,7 @@ import {
   HOST_STATE_CHANNEL,
   mayCall,
   OPEN_EXTERNAL_CHANNEL,
+  PICK_FOLDERS_CHANNEL,
   RPC_CHANNEL,
   GET_UPDATE_STATE_CHANNEL,
   UPDATE_ACTION_CHANNEL,
@@ -310,6 +311,19 @@ function run(): void {
     }
     await shell.openExternal(url);
   });
+  ipcMain.handle(PICK_FOLDERS_CHANNEL, async (event) => {
+    if (!isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: 'Link folders to the project',
+      buttonLabel: 'Link',
+      properties: ['openDirectory', 'multiSelections', 'createDirectory'],
+    };
+    const { canceled, filePaths } = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options);
+    return canceled ? [] : filePaths;
+  });
   // Pages each window has open, so changes reach the windows showing them.
   const watch = new PageWatch<WebContents>();
   const sendWatch = () => {
@@ -415,8 +429,8 @@ function run(): void {
         throw error;
       }
       // Windows share one connection, so the host does not tell the others.
-      const change = PageWatch.fromWindow(method, params, result);
-      if (change) notify(change, event.sender);
+      for (const change of PageWatch.eventsFromWindow(method, params, result))
+        notify(change, event.sender);
       return result;
     },
   );

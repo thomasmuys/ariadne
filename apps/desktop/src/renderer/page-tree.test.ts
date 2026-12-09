@@ -1,6 +1,12 @@
 import type { Page } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { buildTree, dropZone, keyboardMove, moveTarget } from './page-tree.ts';
+import {
+  buildTree,
+  dropZone,
+  keyboardMove,
+  moveTarget,
+  pagesOf,
+} from './page-tree.ts';
 
 let n = 0;
 function page(id: string, parentId: string | null, position: number): Page {
@@ -11,6 +17,7 @@ function page(id: string, parentId: string | null, position: number): Page {
     position,
     title: id,
     isTemplate: false,
+    projectId: null,
     updatedAt: new Date(n).toISOString(),
   };
 }
@@ -41,10 +48,12 @@ describe('page tree', () => {
     expect(moveTarget(pages, 'C', 'A', 'before')).toEqual({
       parentId: null,
       index: 0,
+      projectId: null,
     });
     expect(moveTarget(pages, 'A', 'C', 'after')).toEqual({
       parentId: null,
       index: 2,
+      projectId: null,
     });
     expect(moveTarget(pages, 'C', 'A', 'inside')).toEqual({
       parentId: 'A',
@@ -65,13 +74,74 @@ describe('page tree', () => {
     expect(keyboardMove(pages, 'B', 'up')).toEqual({
       parentId: null,
       index: 0,
+      projectId: null,
     });
     expect(keyboardMove(pages, 'A', 'up')).toBeUndefined();
     expect(keyboardMove(pages, 'B', 'in')).toEqual({ parentId: 'A', index: 2 });
     expect(keyboardMove(pages, 'A1', 'out')).toEqual({
       parentId: null,
       index: 1,
+      projectId: null,
     });
     expect(keyboardMove(pages, 'C', 'down')).toBeUndefined();
+  });
+
+  describe('with projects', () => {
+    const inProject = (p: Page, projectId: string | null): Page => ({
+      ...p,
+      projectId,
+    });
+    // Game: G1(G1a), G2. Loose: L1. Other: O1.
+    const mixed = [
+      inProject(page('L1', null, 0), null),
+      inProject(page('G2', null, 1), 'game'),
+      inProject(page('O1', null, 0), 'other'),
+      inProject(page('G1', null, 0), 'game'),
+      inProject(page('G1a', 'G1', 0), 'game'),
+    ];
+
+    it('lists top-level pages by project order, then those in none', () => {
+      expect(buildTree(mixed, ['other', 'game']).map((t) => t.page.id)).toEqual(
+        ['O1', 'G1', 'G2', 'L1'],
+      );
+    });
+
+    it('shows only the chosen project’s pages', () => {
+      expect(pagesOf(mixed, 'game').map((p) => p.id)).toEqual([
+        'G2',
+        'G1',
+        'G1a',
+      ]);
+      expect(pagesOf(mixed, undefined)).toHaveLength(5);
+    });
+
+    it('orders top-level pages only among those of the same project', () => {
+      expect(moveTarget(mixed, 'L1', 'G2', 'before')).toEqual({
+        parentId: null,
+        index: 1,
+        projectId: 'game',
+      });
+      expect(moveTarget(mixed, 'G2', 'O1', 'after')).toEqual({
+        parentId: null,
+        index: 1,
+        projectId: 'other',
+      });
+      expect(moveTarget(mixed, 'O1', 'G1', 'inside')).toEqual({
+        parentId: 'G1',
+        index: 1,
+      });
+      expect(keyboardMove(mixed, 'G2', 'up')).toEqual({
+        parentId: null,
+        index: 0,
+        projectId: 'game',
+      });
+      // First of its project, though another project's page is above.
+      expect(keyboardMove(mixed, 'G1', 'up')).toBeUndefined();
+      expect(keyboardMove(mixed, 'G1a', 'out')).toEqual({
+        parentId: null,
+        index: 1,
+        projectId: 'game',
+      });
+    });
   });
 });

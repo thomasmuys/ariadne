@@ -19,6 +19,7 @@ import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
+import { ProjectStore } from './projects.ts';
 import { Runs } from './runs.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import { SemanticIndex } from './semantic.ts';
@@ -132,6 +133,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         : { delayMs: options.semanticDelayMs },
     );
   semantic?.follow(pageStore, taskStore);
+  const projectStore = new ProjectStore(database.db, pageStore, taskStore);
   const templates = new TemplateService(database.db, pageStore, taskStore);
   const daily = new DailyNotes(database.db, pageStore, taskStore, templates);
   const shortcutStore = new ShortcutStore(database.db);
@@ -154,16 +156,16 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   const handlers: RpcHandlers<Connection> = {
     health: () => health(startedAt, options.version),
     'pages.list': () => pageStore.list(),
-    'pages.create': ({ parentId, title }, connection) =>
-      pageStore.create(parentId, title, connection),
-    'pages.createFromTemplate': ({ template, parentId }) =>
-      templates.create(template, parentId),
+    'pages.create': ({ parentId, title, projectId }, connection) =>
+      pageStore.create(parentId, title, connection, projectId),
+    'pages.createFromTemplate': ({ template, parentId, projectId }) =>
+      templates.create(template, parentId, undefined, projectId),
     'pages.setTemplate': ({ id, isTemplate }, connection) =>
       pageStore.setTemplate(id, isTemplate, connection),
     'pages.rename': ({ id, title }, connection) =>
       pageStore.rename(id, title, connection),
-    'pages.move': ({ id, parentId, index }, connection) =>
-      pageStore.move(id, parentId, index, connection),
+    'pages.move': ({ id, parentId, index, projectId }, connection) =>
+      pageStore.move(id, parentId, index, connection, projectId),
     'pages.delete': ({ id }, connection) => ({
       deleted: pageStore.delete(id, connection),
     }),
@@ -202,8 +204,15 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'daily.list': () => daily.list(),
     'daily.open': ({ date, title }) => daily.open(date, title),
     'tasks.list': () => taskStore.list(),
-    'tasks.create': ({ title, status, kind, parentId }, connection) =>
-      taskStore.create(title, status, connection, { kind, parentId }),
+    'tasks.create': (
+      { title, status, kind, parentId, projectId },
+      connection,
+    ) =>
+      taskStore.create(title, status, connection, {
+        kind,
+        parentId,
+        projectId,
+      }),
     'tasks.rename': ({ id, title }, connection) =>
       taskStore.rename(id, title, connection),
     'tasks.move': ({ id, status, index, subtasks }, connection) =>
@@ -230,6 +239,18 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         Buffer.from(update, 'base64'),
         connection,
       ),
+    }),
+    'projects.list': () => projectStore.list(),
+    'projects.create': ({ name, icon, folders }, connection) =>
+      projectStore.create(name, icon, folders, connection),
+    'projects.update': ({ id, ...fields }, connection) =>
+      projectStore.update(id, fields, connection),
+    'projects.addFolder': ({ id, path }, connection) =>
+      projectStore.addFolder(id, path, connection),
+    'projects.removeFolder': ({ id, path }, connection) =>
+      projectStore.removeFolder(id, path, connection),
+    'projects.delete': ({ id }, connection) => ({
+      deleted: projectStore.delete(id, connection),
     }),
     'inbox.add': ({ text }) => addToInbox(pageStore, text),
     'shortcuts.list': () => shortcutStore.list(),
@@ -334,6 +355,18 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     const message = JSON.stringify(event);
     for (const connection of connections) {
       if (connection === change.origin) continue;
+      if (connection.socket.readyState === connection.socket.OPEN)
+        connection.socket.send(message);
+    }
+  });
+  projectStore.onChange(({ origin }) => {
+    const message = JSON.stringify({
+      type: 'event',
+      event: 'projects.changed',
+      data: {},
+    } satisfies HostEvent);
+    for (const connection of connections) {
+      if (connection === origin) continue;
       if (connection.socket.readyState === connection.socket.OPEN)
         connection.socket.send(message);
     }

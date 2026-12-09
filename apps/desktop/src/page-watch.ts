@@ -95,9 +95,34 @@ export class PageWatch<Window> {
       case 'shortcuts.star':
       case 'shortcuts.opened':
         return { type: 'event', event: 'shortcuts.changed', data: {} };
+      case 'projects.create':
+      case 'projects.update':
+      case 'projects.addFolder':
+      case 'projects.removeFolder':
+      case 'projects.delete':
+        return { type: 'event', event: 'projects.changed', data: {} };
       default:
         return undefined;
     }
+  }
+
+  /**
+   * Every event other windows should get after `method` succeeded for one
+   * window. Deleting a project also takes its pages and tasks out of it.
+   */
+  static eventsFromWindow(
+    method: string,
+    params: unknown,
+    result?: unknown,
+  ): HostEvent[] {
+    const event = PageWatch.fromWindow(method, params, result);
+    if (!event) return [];
+    if (method !== 'projects.delete') return [event];
+    return [
+      { type: 'event', event: 'pages.changed', data: {} },
+      { type: 'event', event: 'tasks.changed', data: {} },
+      event,
+    ];
   }
 }
 

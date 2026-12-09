@@ -4,11 +4,11 @@ import {
   type PageRef,
   type PageVersion,
 } from '@ariadne/contracts';
-import { asc, eq, isNull, max } from 'drizzle-orm';
+import { and, asc, eq, isNull, max, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
-import { pageDocs, pages } from './db/schema.ts';
+import { pageDocs, pages, projects } from './db/schema.ts';
 import { authorOf } from './origins.ts';
 import { PageHistory } from './page-history.ts';
 import { RpcError } from './rpc.ts';
@@ -23,6 +23,7 @@ export class PageError extends RpcError {
 }
 
 type PageRow = typeof pages.$inferSelect;
+type Tx = Pick<WorkspaceDb, 'select' | 'insert' | 'update' | 'delete'>;
 
 /**
  * A change to pages, for telling clients. `origin` is whoever made it (a
@@ -45,13 +46,28 @@ function toPage(row: PageRow): Page {
     title: row.title,
     position: row.position,
     isTemplate: row.isTemplate,
+    projectId: row.projectId,
     updatedAt: row.updatedAt,
   };
 }
 
 const now = () => new Date().toISOString();
-const parentIs = (parentId: string | null) =>
-  parentId === null ? isNull(pages.parentId) : eq(pages.parentId, parentId);
+/**
+ * The pages a page is ordered among: the children of its parent, or at the
+ * top level, the top-level pages of the same project.
+ */
+const siblingsWhere = (
+  parentId: string | null,
+  projectId: string | null,
+): SQL | undefined =>
+  parentId !== null
+    ? eq(pages.parentId, parentId)
+    : and(
+        isNull(pages.parentId),
+        projectId === null
+          ? isNull(pages.projectId)
+          : eq(pages.projectId, projectId),
+      );
 
 /** The page tree and page contents, stored in the workspace database. */
 export class PageStore {
@@ -170,13 +186,24 @@ export class PageStore {
       .map(toPage);
   }
 
-  create(parentId: string | null, title: string, origin?: unknown): Page {
+  /**
+   * Adds a page at the end of `parentId`'s children, or at the end of the
+   * top-level pages of `projectId`. A page inside another joins its project.
+   */
+  create(
+    parentId: string | null,
+    title: string,
+    origin?: unknown,
+    projectId: string | null = null,
+  ): Page {
     const page = this.#db.transaction((tx) => {
-      if (parentId !== null) this.#require(parentId, tx);
+      const project =
+        parentId !== null ? this.#require(parentId, tx).projectId : projectId;
+      if (parentId === null) this.#requireProject(project, tx);
       const last = tx
         .select({ value: max(pages.position) })
         .from(pages)
-        .where(parentIs(parentId))
+        .where(siblingsWhere(parentId, project))
         .get();
       const row: PageRow = {
         id: randomUUID(),
@@ -184,6 +211,7 @@ export class PageStore {
         title,
         position: (last?.value ?? -1) + 1,
         isTemplate: false,
+        projectId: project,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -226,42 +254,53 @@ export class PageStore {
   }
 
   /**
-   * Moves a page to `index` among the children of `parentId`, renumbering
-   * both the old and the new siblings. Returns every page whose position or
-   * parent changed.
+   * Moves a page to `index` among the children of `parentId`, or among the
+   * top-level pages of a project, renumbering both the old and the new
+   * siblings. At the top level, `projectId` picks the project (left out, the
+   * page keeps its own); inside another page it takes that page's. Pages
+   * inside it move to the same project. Returns every page that changed.
    */
   move(
     id: string,
     parentId: string | null,
     index: number,
     origin?: unknown,
+    projectId?: string | null,
   ): Page[] {
     const moved = this.#db.transaction((tx) => {
       const page = this.#require(id, tx);
+      let project: string | null;
       if (parentId !== null) {
-        this.#require(parentId, tx);
+        project = this.#require(parentId, tx).projectId;
         // Refuse to move a page under itself or one of its descendants.
         for (let at: string | null = parentId; at !== null;) {
           if (at === id) throw new PageError('Cannot move a page into itself');
           at = this.#require(at, tx).parentId;
         }
+      } else {
+        project = projectId === undefined ? page.projectId : projectId;
+        this.#requireProject(project, tx);
       }
 
-      const siblings = (parent: string | null) =>
+      const siblings = (parent: string | null, inProject: string | null) =>
         tx
           .select()
           .from(pages)
-          .where(parentIs(parent))
+          .where(siblingsWhere(parent, inProject))
           .orderBy(asc(pages.position))
           .all()
           .filter((row) => row.id !== id);
 
-      const target = siblings(parentId);
+      const target = siblings(parentId, project);
       const at = Math.min(index, target.length);
-      target.splice(at, 0, { ...page, parentId });
+      target.splice(at, 0, { ...page, parentId, projectId: project });
 
       const changed = new Map<string, PageRow>();
-      const renumber = (rows: PageRow[], parent: string | null) => {
+      const renumber = (
+        rows: PageRow[],
+        parent: string | null,
+        inProject: string | null,
+      ) => {
         rows.forEach((row, position) => {
           if (
             row.position !== position ||
@@ -271,12 +310,14 @@ export class PageStore {
             const updated = {
               ...row,
               parentId: parent,
+              projectId: inProject,
               position,
               updatedAt: now(),
             };
             tx.update(pages)
               .set({
                 parentId: parent,
+                projectId: inProject,
                 position,
                 updatedAt: updated.updatedAt,
               })
@@ -286,13 +327,66 @@ export class PageStore {
           }
         });
       };
-      if (page.parentId !== parentId)
-        renumber(siblings(page.parentId), page.parentId);
-      renumber(target, parentId);
+      if (page.parentId !== parentId || page.projectId !== project)
+        renumber(
+          siblings(page.parentId, page.projectId),
+          page.parentId,
+          page.projectId,
+        );
+      renumber(target, parentId, project);
+      if (page.projectId !== project) {
+        // Everything inside the page goes with it.
+        const all = tx.select().from(pages).all();
+        const inside = [id];
+        for (let i = 0; i < inside.length; i++) {
+          for (const row of all) {
+            if (row.parentId !== inside[i]) continue;
+            inside.push(row.id);
+            const updated = { ...row, projectId: project, updatedAt: now() };
+            tx.update(pages)
+              .set({ projectId: project, updatedAt: updated.updatedAt })
+              .where(eq(pages.id, row.id))
+              .run();
+            changed.set(row.id, updated);
+          }
+        }
+      }
       return [...changed.values()].map(toPage);
     });
     this.#emit({ kind: 'tree', origin });
     return moved;
+  }
+
+  /**
+   * Takes every page out of a project that is being deleted, inside the
+   * caller's transaction. Its top-level pages go to the end of those in no
+   * project, in their order.
+   */
+  releaseProject(projectId: string, tx: Tx, origin?: unknown): void {
+    const roots = tx
+      .select()
+      .from(pages)
+      .where(siblingsWhere(null, projectId))
+      .orderBy(asc(pages.position))
+      .all();
+    const last = tx
+      .select({ value: max(pages.position) })
+      .from(pages)
+      .where(siblingsWhere(null, null))
+      .get();
+    let position = (last?.value ?? -1) + 1;
+    const updatedAt = now();
+    for (const row of roots) {
+      tx.update(pages)
+        .set({ position: position++, projectId: null, updatedAt })
+        .where(eq(pages.id, row.id))
+        .run();
+    }
+    tx.update(pages)
+      .set({ projectId: null, updatedAt })
+      .where(eq(pages.projectId, projectId))
+      .run();
+    this.#emit({ kind: 'tree', origin });
   }
 
   /** Deletes a page and its descendants. Returns the ids removed. */
@@ -314,7 +408,7 @@ export class PageStore {
       // Close the gap among the remaining siblings.
       tx.select()
         .from(pages)
-        .where(parentIs(page.parentId))
+        .where(siblingsWhere(page.parentId, page.projectId))
         .orderBy(asc(pages.position))
         .all()
         .forEach((row, position) => {
@@ -485,6 +579,17 @@ export class PageStore {
     }
     if (versioned) this.#emit({ kind: 'versions', id });
     return result;
+  }
+
+  /** Throws unless project `id` exists; null (no project) always does. */
+  #requireProject(id: string | null, tx: Pick<WorkspaceDb, 'select'>): void {
+    if (id === null) return;
+    const row = tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(eq(projects.id, id))
+      .get();
+    if (!row) throw new PageError('Project not found');
   }
 
   #require(id: string, tx: Pick<WorkspaceDb, 'select'> = this.#db): PageRow {

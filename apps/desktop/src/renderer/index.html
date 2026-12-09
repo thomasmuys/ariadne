@@ -27,6 +27,20 @@
           <div id="template-menu" aria-label="New page from" hidden></div>
         </div>
       </header>
+      <div class="project-switch">
+        <select id="project-switch" aria-label="Show project" disabled>
+          <option value="">All projects</option>
+        </select>
+        <button
+          id="open-projects"
+          type="button"
+          aria-pressed="false"
+          title="Create projects and link their folders"
+          disabled
+        >
+          Projects
+        </button>
+      </div>
       <button id="open-search" type="button" disabled>
         Search <kbd>Ctrl K</kbd>
       </button>
@@ -60,6 +74,12 @@
             placeholder="Untitled"
             aria-label="Page title"
           />
+          <select
+            id="page-project"
+            aria-label="Page project"
+            title="Move this page and its subpages to a project"
+          ></select>
+          <span id="page-project-note" hidden></span>
           <button
             id="page-template"
             type="button"
@@ -80,6 +100,7 @@
       </article>
       <section id="tasks" aria-label="Tasks" hidden></section>
       <section id="history" hidden></section>
+      <section id="projects" aria-label="Projects" hidden></section>
     </main>
     <aside id="ai-panel" aria-label="AI assistant" hidden></aside>
     <ul id="link-menu" hidden></ul>

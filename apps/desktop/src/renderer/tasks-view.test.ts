@@ -34,6 +34,7 @@ function task(title: string, status: TaskStatus, position: number): Task {
     kind: 'task',
     parentId: null,
     doneAt: null,
+    projectId: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };
@@ -70,6 +71,7 @@ function setup(
         labels?: string[];
         kind?: Task['kind'];
         parentId?: string | null;
+        projectId?: string | null;
         subtasks?: 'done' | 'open';
       };
       switch (method) {
@@ -108,6 +110,9 @@ function setup(
                   ...(p.labels === undefined ? {} : { labels: p.labels }),
                   ...(p.kind === undefined ? {} : { kind: p.kind }),
                   ...(p.parentId === undefined ? {} : { parentId: p.parentId }),
+                  ...(p.projectId === undefined
+                    ? {}
+                    : { projectId: p.projectId }),
                 }
               : t,
           );
@@ -118,6 +123,7 @@ function setup(
             ...task(p.title, 'todo', 99),
             kind: p.kind ?? 'task',
             parentId: p.parentId ?? null,
+            projectId: p.projectId ?? null,
           };
           tasks.push(created);
           return created;
@@ -2013,5 +2019,110 @@ describe('table', () => {
     filter.dispatchEvent(new Event('change'));
     expect(tableRows(t.root)).toEqual(['High']);
     expect(empty.hidden).toBe(true);
+  });
+});
+
+describe('tasks of one project', () => {
+  const GAME = '00000000-0000-4000-a000-000000000001';
+  const OTHER = '00000000-0000-4000-a000-000000000002';
+  const inProject = (t: Task, projectId: string | null): Task => ({
+    ...t,
+    projectId,
+  });
+
+  it('shows only the chosen project’s tasks and adds new ones to it', async () => {
+    const t = setup([
+      inProject(task('Game 1', 'todo', 0), GAME),
+      inProject(task('Other', 'todo', 1), OTHER),
+      inProject(task('Loose', 'todo', 2), null),
+      inProject(task('Game 2', 'done', 0), GAME),
+    ]);
+    t.view.setProject(GAME);
+    await t.view.show();
+    expect(t.rows('todo')).toEqual(['Game 1']);
+    expect(t.rows('done')).toEqual(['Game 2']);
+    expect(
+      t.root.querySelector('[data-status="todo"] h2')?.textContent,
+    ).toContain('(1)');
+
+    const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
+    add.value = 'Game 3';
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'tasks.create',
+      params: { title: 'Game 3', projectId: GAME },
+    });
+    expect(t.rows('todo')).toEqual(['Game 1', 'Game 3']);
+
+    t.view.setProject(undefined);
+    expect(t.rows('todo')).toEqual(['Game 1', 'Other', 'Loose', 'Game 3']);
+  });
+
+  it('numbers a move among every task, as the host does', async () => {
+    const t = setup(
+      [
+        inProject(task('A', 'todo', 0), GAME),
+        inProject(task('Other', 'todo', 1), OTHER),
+        inProject(task('B', 'todo', 2), GAME),
+      ],
+      new Map([[LAYOUT_KEY, 'board']]),
+    );
+    t.view.setProject(GAME);
+    await t.view.show();
+    expect(t.cards('todo')).toEqual(['A', 'B']);
+    t.cardOf('A').querySelector<HTMLButtonElement>('button')!.focus();
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true }),
+    );
+    await t.settle();
+    expect(t.cards('todo')).toEqual(['B', 'A']);
+    const move = t.calls.find((c) => c.method === 'tasks.move');
+    expect(move?.params).toMatchObject({ status: 'todo', index: 2 });
+    t.view.setProject(undefined);
+    expect(t.cards('todo')).toEqual(['Other', 'B', 'A']);
+  });
+
+  it('moves the open task to another project', async () => {
+    const one = inProject(task('One', 'todo', 0), GAME);
+    const t = setup([one], new Map(), {
+      projects: () => [
+        {
+          id: GAME,
+          name: 'Game',
+          icon: '🎮',
+          position: 0,
+          folders: [],
+          createdAt: '2026-12-09T00:00:00.000Z',
+          updatedAt: '2026-12-09T00:00:00.000Z',
+        },
+        {
+          id: OTHER,
+          name: 'Other',
+          icon: '',
+          position: 1,
+          folders: [],
+          createdAt: '2026-12-09T00:00:00.000Z',
+          updatedAt: '2026-12-09T00:00:00.000Z',
+        },
+      ],
+    });
+    await t.view.show(one.id);
+    const select = t.root.querySelector<HTMLSelectElement>(
+      '.task-project-select',
+    )!;
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      'No project',
+      '🎮 Game',
+      'Other',
+    ]);
+    expect(select.value).toBe(GAME);
+    select.value = OTHER;
+    select.dispatchEvent(new Event('change'));
+    await t.settle();
+    expect(t.calls.find((c) => c.method === 'tasks.setFields')?.params).toEqual(
+      { id: one.id, projectId: OTHER },
+    );
+    expect(t.errors).toEqual([]);
   });
 });
