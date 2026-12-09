@@ -176,7 +176,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   };
   const handlers: RpcHandlers<Connection> = {
     // Waits for the MCP start, so the first reply already says whether
-    // agents can reach the workspace.
+    // agents can reach the workspace. `startMcp` only binds a port and
+    // reads a local file: keep it quick, or the app's first call waits.
     health: async () => health(startedAt, options.version, await agentAccess),
     'pages.list': () => pageStore.list(),
     'pages.create': ({ parentId, title, projectId }, connection) =>

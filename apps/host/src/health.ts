@@ -28,5 +28,6 @@ export function agentAccessProblem(error: unknown, port: number): string {
   if (code === 'EACCES') return `port ${port} is not allowed`;
   const message = error instanceof Error ? error.message.trim() : '';
   if (!message) return 'it could not start';
-  return message.length > 200 ? `${message.slice(0, 199)}…` : message;
+  const chars = Array.from(message);
+  return chars.length > 200 ? `${chars.slice(0, 199).join('')}…` : message;
 }

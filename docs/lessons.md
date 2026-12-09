@@ -139,6 +139,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Never touch the file system synchronously in the host for paths the user chose: a linked network share that is gone can block `statSync` for a long time and freeze every client. Check in the background with a timeout and cache the answer. (PR for #378 review)
 - Node ESM ignores `NODE_PATH`. A `.mjs` script that needs the global Playwright loads it with `createRequire('/opt/node22/lib/node_modules/')('playwright')`, and `_electron.launch` needs `executablePath` set to the workspace's `electron` package (`require('electron')` from `apps/desktop`). (Quality review, 2026-12-09)
 - An end-to-end script written as `.mjs` ignores `NODE_PATH`: import Playwright by its full path (`/opt/node22/lib/node_modules/playwright/index.mjs`) and give `electron.launch` the `executablePath` of the workspace's Electron. To check something that opens outside the app (a folder in the file manager), put a stub `xdg-open` that logs its arguments first on `PATH`. (PR for #379, app run)
+- A service that may fail to start while the app keeps working (the MCP server for agents) must report that through the host's `health` reply, so the app can say it; and every test that starts a real host passes a free port for each server it opens (`ARIADNE_MCP_PORT=0`), or `pnpm test` takes the open app's port. (#383)
 
 ## Factory process
 
