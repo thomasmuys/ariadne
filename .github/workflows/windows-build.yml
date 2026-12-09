@@ -58,8 +58,10 @@ jobs:
           set -x
           setup="$PWD/Ariadne-Setup-0.1.$BUILD.exe"
           "$setup" /S
-          installed="$LOCALAPPDATA/Programs/ariadne"
-          test -f "$installed/ariadne.exe"
+          ls "$LOCALAPPDATA/Programs" || true
+          exe=$(find "$LOCALAPPDATA/Programs" -maxdepth 2 -iname ariadne.exe | head -1)
+          test -n "$exe"
+          installed=$(dirname "$exe")
           marker="$installed/resources/app/out/index.html"
           test -f "$marker"
           rm "$marker"
