@@ -1,3 +1,4 @@
+import { localDay } from '@ariadne/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import {
@@ -191,6 +192,75 @@ describe('MCP server', () => {
     // The app hears about it as an agent's change.
     expect(changes).toEqual([['list', AGENT_ORIGIN]]);
     expect((await call('list_tasks')).text).not.toContain('T-2');
+  });
+
+  it('lets an agent set and filter by priority, due date and labels', async () => {
+    await connect();
+    const today = localDay();
+    const created = await call('create_task', {
+      title: 'Fix login',
+      priority: 'high',
+      due_date: today,
+      labels: ['Bug', 'Auth'],
+    });
+    expect(created.text).toMatch(
+      new RegExp(
+        `^Created T-1 “Fix login” in To do, priority: high, due: ${today}, labels: Auth, Bug `,
+      ),
+    );
+    const low = tasks.create('Tidy docs');
+    const bug = tasks.findLabel('bug')!;
+    expect(bug.name).toBe('Bug');
+
+    // Existing labels are reused, whatever their case.
+    expect(
+      await call('update_task', {
+        task: 'T-2',
+        priority: 'low',
+        labels: ['BUG'],
+      }),
+    ).toEqual({
+      text: 'T-2 now has priority: low, labels: Bug.',
+      isError: false,
+    });
+    expect(tasks.labels()).toHaveLength(2);
+    expect(tasks.get(low.id).labels).toEqual([bug.id]);
+
+    const listed = await call('list_tasks', { priority: 'high', due: 'week' });
+    expect(listed.text.split('\n')).toEqual([
+      `Today is ${today}.`,
+      expect.stringMatching(/^- T-1 \[todo\] Fix login \{priority: high/),
+    ]);
+    expect((await call('list_tasks', { label: 'bug' })).text).toContain('T-2');
+    expect((await call('list_tasks', { label: 'nope' })).text).toBe(
+      'There is no label called “nope”.',
+    );
+    expect((await call('list_tasks', { priority: 'urgent' })).text).toBe(
+      'No tasks match those filters.',
+    );
+    expect((await call('read_task', { task: 'T-1' })).text).toContain(
+      `Status: To do, priority: high, due: ${today}, labels: Auth, Bug (id: `,
+    );
+
+    // Clearing everything.
+    expect(
+      await call('update_task', {
+        task: 'T-2',
+        priority: 'none',
+        due_date: null,
+        labels: [],
+      }),
+    ).toEqual({
+      text: 'T-2 has no priority, due date or labels.',
+      isError: false,
+    });
+    expect(
+      (await call('update_task', { task: 'T-2', priority: 'none' })).text,
+    ).toBe('T-2 is unchanged.');
+    expect(
+      (await call('update_task', { task: 'T-2', due_date: '2026-02-30' }))
+        .isError,
+    ).toBe(true);
   });
 
   it('reads task chips in pages and the pages that mention a task', async () => {

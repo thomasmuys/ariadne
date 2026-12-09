@@ -665,6 +665,62 @@ describe('host', () => {
     reader.close();
   });
 
+  it('sets task priority, due date and labels over RPC', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const client = await connect(host.url);
+    let next = 0;
+    const request = async (
+      socket: WebSocket,
+      method: string,
+      params?: unknown,
+    ) =>
+      (
+        (await call(socket, { id: String(next++), method, params })) as {
+          result: unknown;
+        }
+      ).result;
+    const task = (await request(client, 'tasks.create', { title: 'Ship' })) as {
+      id: string;
+    };
+    const label = (await request(client, 'taskLabels.create', {
+      name: '  Release ',
+    })) as { id: string; name: string; color: string };
+    expect(label).toMatchObject({ name: 'Release', color: 'red' });
+    expect(
+      await request(client, 'tasks.setFields', {
+        id: task.id,
+        priority: 'urgent',
+        dueDate: '2026-12-11',
+        labels: [label.id],
+      }),
+    ).toMatchObject({
+      priority: 'urgent',
+      dueDate: '2026-12-11',
+      labels: [label.id],
+    });
+    expect(
+      await call(client, {
+        id: 'bad',
+        method: 'tasks.setFields',
+        params: { id: task.id, dueDate: '11/12/2026' },
+      }),
+    ).toMatchObject({ error: { code: 'invalid_params' } });
+    expect(
+      await request(client, 'taskLabels.update', {
+        id: label.id,
+        color: 'teal',
+      }),
+    ).toMatchObject({ color: 'teal' });
+    expect(await request(client, 'taskLabels.list')).toEqual([
+      { id: label.id, name: 'Release', color: 'teal' },
+    ]);
+    await request(client, 'taskLabels.delete', { id: label.id });
+    expect(await request(client, 'tasks.list')).toMatchObject([
+      { id: task.id, priority: 'urgent', labels: [] },
+    ]);
+    client.close();
+  });
+
   it('keeps favourites and recent items and tells the other clients', async () => {
     host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const writer = await connect(host.url);

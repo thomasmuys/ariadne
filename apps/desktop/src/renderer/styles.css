@@ -1684,3 +1684,273 @@ main[data-view='history'] > #empty {
     system-ui,
     sans-serif;
 }
+
+/* Filters and order above the list and board. */
+.task-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.task-filters select,
+.task-fields select,
+.task-fields input {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2px 4px;
+}
+
+.task-filters .clear-filters {
+  font-size: 13px;
+}
+
+.task-filters .clear-filters[hidden] {
+  display: none;
+}
+
+.filter-summary {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+/* Priority, due date and labels on a row, card or the open task. */
+.task-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.task .task-priority,
+.task .task-due {
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+}
+
+.task:hover .task-priority,
+.task:hover .task-due,
+.task .task-priority:focus-visible,
+.task .task-due:focus-visible {
+  border-color: var(--border);
+}
+
+/* A priority shows its name; colour only adds to it. */
+.task-priority[data-priority='none'] {
+  color: var(--text-2);
+}
+
+.task-priority[data-priority='medium'] {
+  color: #7a5a00;
+}
+
+.task-priority[data-priority='high'] {
+  color: #a3470f;
+  font-weight: 600;
+}
+
+.task-priority[data-priority='urgent'] {
+  color: #a32b2b;
+  font-weight: 600;
+}
+
+.task-due[data-overdue='true'] {
+  color: #a32b2b;
+  font-weight: 600;
+}
+
+button.task-labels {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 1px 4px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+button.task-labels:hover,
+button.task-labels:focus-visible {
+  border-color: var(--border);
+}
+
+/* "+ Label" on a row shows on hover or focus; it stays reachable by keyboard. */
+.task button.task-labels[data-empty='true'] {
+  opacity: 0;
+}
+
+.task:hover button.task-labels[data-empty='true'],
+.task:focus-within button.task-labels[data-empty='true'] {
+  opacity: 1;
+}
+
+.task-card-fields {
+  margin-top: -2px;
+  padding: 0 10px 8px;
+}
+
+.task-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.task-card button.task-card-open {
+  border: none;
+  background: transparent;
+}
+
+.task-card:hover {
+  border-color: var(--text-2);
+}
+
+.task-detail-fields {
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.task-detail-fields label,
+.task-labels-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.label-chip {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  color: #26342b;
+  background: #ecece6;
+}
+
+.label-chip[data-color='red'] {
+  background: #f9dcd8;
+  color: #7c2419;
+}
+
+.label-chip[data-color='orange'] {
+  background: #fbe3cc;
+  color: #7a3d08;
+}
+
+.label-chip[data-color='yellow'] {
+  background: #f8edbd;
+  color: #5f4a00;
+}
+
+.label-chip[data-color='green'] {
+  background: #dcefd9;
+  color: #24562a;
+}
+
+.label-chip[data-color='teal'] {
+  background: #d4eeea;
+  color: #155a52;
+}
+
+.label-chip[data-color='blue'] {
+  background: #dbe6f7;
+  color: #1f4579;
+}
+
+.label-chip[data-color='purple'] {
+  background: #e7def5;
+  color: #4b2d7a;
+}
+
+.label-chip[data-color='pink'] {
+  background: #f7dcea;
+  color: #7a2453;
+}
+
+/* The popup that puts labels on a task. */
+.label-picker {
+  position: fixed;
+  z-index: 20;
+  width: 280px;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+}
+
+.label-picker[hidden] {
+  display: none;
+}
+
+.label-picker .label-search {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+.label-picker ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.label-picker li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.label-picker li .label-chip {
+  flex: 1;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.label-picker li select {
+  font-size: 12px;
+}
+
+.label-picker .icon {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.label-picker .label-create {
+  width: 100%;
+  margin-top: 8px;
+  text-align: left;
+}
+
+.label-picker .label-create[hidden] {
+  display: none;
+}
+
+.label-picker-status {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.label-picker-status:empty {
+  display: none;
+}

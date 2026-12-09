@@ -172,6 +172,16 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       taskStore.rename(id, title, connection),
     'tasks.move': ({ id, status, index }, connection) =>
       taskStore.move(id, status, index, connection),
+    'tasks.setFields': ({ id, ...fields }, connection) =>
+      taskStore.setFields(id, fields, connection),
+    'taskLabels.list': () => taskStore.labels(),
+    'taskLabels.create': ({ name, color }, connection) =>
+      taskStore.createLabel(name, color, connection),
+    'taskLabels.update': ({ id, ...fields }, connection) =>
+      taskStore.updateLabel(id, fields, connection),
+    'taskLabels.delete': ({ id }, connection) => ({
+      deleted: taskStore.deleteLabel(id, connection),
+    }),
     'tasks.delete': ({ id }, connection) => ({
       deleted: taskStore.delete(id, connection),
     }),

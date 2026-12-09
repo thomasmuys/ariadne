@@ -87,6 +87,10 @@ export class PageWatch<Window> {
       case 'tasks.rename':
       case 'tasks.move':
       case 'tasks.delete':
+      case 'tasks.setFields':
+      case 'taskLabels.create':
+      case 'taskLabels.update':
+      case 'taskLabels.delete':
         return { type: 'event', event: 'tasks.changed', data: {} };
       case 'shortcuts.star':
       case 'shortcuts.opened':
