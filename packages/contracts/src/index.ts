@@ -156,6 +156,12 @@ export const HostEvent = z.discriminatedUnion('event', [
     event: z.literal('backlinks.changed'),
     data: z.object({ ids: z.array(PageId) }),
   }),
+  /** A page has a new saved version. Sent to clients watching the page. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('page.versions'),
+    data: z.object({ id: PageId }),
+  }),
   ...AiEvents,
   ...TaskEvents,
   ...ShortcutEvents,

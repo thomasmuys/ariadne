@@ -55,10 +55,20 @@ export class PageWatch<Window> {
 
   /**
    * The event other windows should get after `method` succeeded for one
-   * window, if any.
+   * window with `result`, if any.
    */
-  static fromWindow(method: string, params: unknown): HostEvent | undefined {
+  static fromWindow(
+    method: string,
+    params: unknown,
+    result?: unknown,
+  ): HostEvent | undefined {
     switch (method) {
+      case 'pages.restore': {
+        // The restore's change comes back in the result, not the params.
+        const { id } = params as { id: string };
+        const { update } = result as { update: string };
+        return { type: 'event', event: 'page.updated', data: { id, update } };
+      }
       case 'pages.update': {
         const { id, update } = params as { id: string; update: string };
         return { type: 'event', event: 'page.updated', data: { id, update } };

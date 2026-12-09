@@ -7,7 +7,7 @@ import {
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as Y from 'yjs';
 import { z } from 'zod';
-import { AI_ORIGIN } from './ai-tools.ts';
+import { AGENT_ORIGIN } from './origins.ts';
 import {
   fromMarkdown,
   MarkdownError,
@@ -223,7 +223,7 @@ export function registerTaskTools(
       }) => {
         // Convert first, so bad Markdown leaves no task behind.
         const blocks = markdown ? fromMarkdown(markdown) : [];
-        const task = tasks.create(title, status ?? 'todo', AI_ORIGIN);
+        const task = tasks.create(title, status ?? 'todo', AGENT_ORIGIN);
         if (blocks.length > 0) {
           const doc = new Y.Doc();
           try {
@@ -233,7 +233,7 @@ export function registerTaskTools(
             tasks.applyUpdate(
               task.id,
               Y.encodeStateAsUpdate(doc, before),
-              AI_ORIGIN,
+              AGENT_ORIGIN,
             );
           } finally {
             doc.destroy();
@@ -276,14 +276,14 @@ export function registerTaskTools(
         const task = findTask(tasks, ref);
         const done: string[] = [];
         if (title !== undefined && title !== task.title) {
-          tasks.rename(task.id, title, AI_ORIGIN);
+          tasks.rename(task.id, title, AGENT_ORIGIN);
           done.push(`renamed to “${title}”`);
         }
         const target = status ?? task.status;
         if (target !== task.status || index !== undefined) {
           const end = tasks.list().filter((t) => t.status === target).length;
           // Renaming and moving are separate changes, each told to the app.
-          const moved = tasks.move(task.id, target, index ?? end, AI_ORIGIN);
+          const moved = tasks.move(task.id, target, index ?? end, AGENT_ORIGIN);
           if (moved.length > 0) {
             const now = tasks.get(task.id);
             done.push(

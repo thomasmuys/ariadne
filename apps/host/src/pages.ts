@@ -1,9 +1,16 @@
-import type { Page, PageRef } from '@ariadne/contracts';
+import {
+  PAGE_CONTENT_FIELD,
+  type Page,
+  type PageRef,
+  type PageVersion,
+} from '@ariadne/contracts';
 import { asc, eq, isNull, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import { pageDocs, pages } from './db/schema.ts';
+import { authorOf } from './origins.ts';
+import { PageHistory } from './page-history.ts';
 import { RpcError } from './rpc.ts';
 import { linkTargets, PageLinkIndex, type IndexChange } from './page-links.ts';
 import { PageSearch } from './search.ts';
@@ -27,7 +34,9 @@ export type PageChange =
   /** Links to these pages were added or removed. */
   | { kind: 'backlinks'; ids: string[]; origin: unknown }
   /** Pages started or stopped mentioning these tasks. */
-  | { kind: 'mentions'; ids: string[]; origin: unknown };
+  | { kind: 'mentions'; ids: string[]; origin: unknown }
+  /** The page has a new saved version. */
+  | { kind: 'versions'; id: string; origin?: undefined };
 
 function toPage(row: PageRow): Page {
   return {
@@ -100,10 +109,21 @@ export class PageStore {
     }
   }
 
-  constructor(db: WorkspaceDb) {
+  #history: PageHistory;
+
+  /** `versionPauseMs` is how long editing must pause before a version is saved. */
+  constructor(
+    db: WorkspaceDb,
+    { versionPauseMs }: { versionPauseMs?: number } = {},
+  ) {
     this.#db = db;
     this.#search = new PageSearch(db);
     this.#links = new PageLinkIndex(db);
+    this.#history = new PageHistory(db, {
+      ...(versionPauseMs === undefined ? {} : { pauseMs: versionPauseMs }),
+      load: (id) => this.#state(id),
+      saved: (id) => this.#emit({ kind: 'versions', id }),
+    });
   }
 
   /** Pages whose title or text contain every word of `query`, best first. */
@@ -307,25 +327,119 @@ export class PageStore {
         });
       return deleted;
     });
+    for (const gone of deleted) this.#history.forget(gone);
     this.#emit({ kind: 'tree', origin });
     return deleted;
   }
 
   /** The page's merged Yjs state. */
   load(id: string): Uint8Array {
+    const state = this.#state(id);
+    if (!state) throw new PageError('Page not found');
+    return state;
+  }
+
+  #state(id: string): Uint8Array | undefined {
     const doc = this.#db
       .select({ state: pageDocs.state })
       .from(pageDocs)
       .where(eq(pageDocs.pageId, id))
       .get();
-    if (!doc) throw new PageError('Page not found');
-    return new Uint8Array(doc.state);
+    return doc && new Uint8Array(doc.state);
   }
 
   /** Merges an update from an editor into the stored state. */
   applyUpdate(id: string, update: Uint8Array, origin?: unknown): string {
+    return this.#change(id, origin, (doc) => {
+      try {
+        Y.applyUpdate(doc, update);
+      } catch {
+        throw new PageError('Not a valid Yjs update');
+      }
+      return { update };
+    }).updatedAt;
+  }
+
+  /** The page's saved versions, newest first. */
+  history(id: string): PageVersion[] {
+    this.#require(id);
+    return this.#history.list(id);
+  }
+
+  /** One saved version's Yjs state. */
+  version(id: string, versionId: number): Uint8Array {
+    const version = this.#history.get(id, versionId);
+    if (!version) throw new PageError('Version not found');
+    return new Uint8Array(version.state);
+  }
+
+  /**
+   * Puts a version's content back, as a new change on top of the current
+   * content, and saves the result as a version of its own. Changes not yet
+   * in a version are saved first, so a restore can itself be undone.
+   */
+  restore(
+    id: string,
+    versionId: number,
+    origin?: unknown,
+  ): { update: Uint8Array; updatedAt: string } {
+    return this.#change(
+      id,
+      origin,
+      (doc, tx) => {
+        const version = this.#history.get(id, versionId, tx);
+        if (!version) throw new PageError('Version not found');
+        const old = new Y.Doc();
+        try {
+          Y.applyUpdate(old, new Uint8Array(version.state));
+          const before = Y.encodeStateVector(doc);
+          const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
+          doc.transact(() => {
+            content.delete(0, content.length);
+            content.insert(
+              0,
+              old
+                .getXmlFragment(PAGE_CONTENT_FIELD)
+                .toArray()
+                .map((node) => node.clone() as Y.XmlElement | Y.XmlText),
+            );
+          });
+          return {
+            update: Y.encodeStateAsUpdate(doc, before),
+            restoredFrom: version.createdAt,
+          };
+        } finally {
+          old.destroy();
+        }
+      },
+      true,
+    );
+  }
+
+  /** Saves versions of pages still being edited, such as when the host stops. */
+  flushHistory(): void {
+    this.#history.flush();
+  }
+
+  /**
+   * Runs `edit` on the page's document in one transaction, stores the
+   * result, keeps the page's history and tells listeners. `edit` returns the
+   * update it made, and for a restore the time of the version it restored.
+   */
+  #change(
+    id: string,
+    origin: unknown,
+    edit: (
+      doc: Y.Doc,
+      tx: Pick<WorkspaceDb, 'select'>,
+    ) => { update: Uint8Array; restoredFrom?: string },
+    restore = false,
+  ): { update: Uint8Array; updatedAt: string } {
+    const author = authorOf(origin);
     let linked: IndexChange = { pages: [], tasks: [] };
-    const updatedAt = this.#db.transaction((tx) => {
+    let versioned = false;
+    let restoring = false;
+    const result = this.#db.transaction((tx) => {
       const stored = tx
         .select({ state: pageDocs.state })
         .from(pageDocs)
@@ -333,31 +447,44 @@ export class PageStore {
         .get();
       if (!stored) throw new PageError('Page not found');
       const doc = new Y.Doc();
-      Y.applyUpdate(doc, new Uint8Array(stored.state));
       try {
-        Y.applyUpdate(doc, update);
-      } catch {
-        throw new PageError('Not a valid Yjs update');
+        Y.applyUpdate(doc, new Uint8Array(stored.state));
+        // A version of the page as it was, when someone else changes it now.
+        // A restore replaces everything, so it keeps whatever is pending,
+        // the same person's edits too.
+        const before = this.#history.before(tx, id, doc, author, restore);
+        const { update, restoredFrom } = edit(doc, tx);
+        const updatedAt = now();
+        tx.update(pageDocs)
+          .set({ state: Buffer.from(Y.encodeStateAsUpdate(doc)) })
+          .where(eq(pageDocs.pageId, id))
+          .run();
+        tx.update(pages).set({ updatedAt }).where(eq(pages.id, id)).run();
+        this.#search.indexBody(id, doc);
+        linked = this.#links.index(id, doc);
+        if (restoredFrom !== undefined) {
+          // A restore is a version of its own right away.
+          this.#history.save(tx, id, doc, author, restoredFrom);
+          restoring = true;
+        }
+        versioned = before || restoring;
+        return { update, updatedAt };
+      } finally {
+        doc.destroy();
       }
-      const updatedAt = now();
-      tx.update(pageDocs)
-        .set({ state: Buffer.from(Y.encodeStateAsUpdate(doc)) })
-        .where(eq(pageDocs.pageId, id))
-        .run();
-      tx.update(pages).set({ updatedAt }).where(eq(pages.id, id)).run();
-      this.#search.indexBody(id, doc);
-      linked = this.#links.index(id, doc);
-      doc.destroy();
-      return updatedAt;
     });
-    this.#emit({ kind: 'update', id, update, origin });
+    // Only now that the change is stored: a rollback keeps what was pending.
+    if (restoring) this.#history.forget(id);
+    else this.#history.after(id, author);
+    this.#emit({ kind: 'update', id, update: result.update, origin });
     if (linked.pages.length > 0) {
       this.#emit({ kind: 'backlinks', ids: linked.pages, origin });
     }
     if (linked.tasks.length > 0) {
       this.#emit({ kind: 'mentions', ids: linked.tasks, origin });
     }
-    return updatedAt;
+    if (versioned) this.#emit({ kind: 'versions', id });
+    return result;
   }
 
   #require(id: string, tx: Pick<WorkspaceDb, 'select'> = this.#db): PageRow {

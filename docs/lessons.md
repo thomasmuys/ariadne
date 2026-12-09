@@ -79,6 +79,10 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A chip that shows data loaded separately (tasks in a page) must tell "not loaded yet" from "deleted", or every launch shows its chips as deleted for a moment. Load that data alongside the page, not after it. (PR #364 review)
 - When two sources update the same cached list (a fetch and a view's own changes), every write must bump the fetch's sequence number, or an older fetch lands last. (PR #364 review)
 - Turning selected text into something must keep whatever else is inside the selection (chips, links) and the spaces around it, and follow the range through edits made while waiting for the host. (PR #364 review)
+- In-memory state that a database transaction relies on (a pending timer, a cache) must change only after the transaction commits. Clearing it inside the transaction loses it when a later step throws and the writes roll back. (PR #365 review)
+- A restore that replaces a whole page must first keep everything not yet in a version, the same person's edits included. A rule like "save only when someone else changes it" is right for edits and wrong for restores. (PR #365 review)
+- A view that loads a list and the chosen item separately needs a separate sequence counter for each. With one shared counter, a list refresh cancels the item that is still loading and the view sticks on "Loading…". (PR #365 review)
+- Whether a Yjs document changed since a saved copy: compare `Y.snapshot` values (state vector and delete set) with `Y.equalSnapshots`, not encoded update bytes. (PR #365 build)
 
 ## Factory process
 
