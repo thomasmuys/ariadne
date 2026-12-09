@@ -95,6 +95,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A mark that may overlap itself (`excludes: ''`, like comments) is stored in Yjs under `name--<hash>`, one key per mark. Host code that reads or writes such marks must handle those keys and write the same hash as `@tiptap/y-tiptap`, or the editor rewrites them. (PR for #342 build)
 - A plugin's `handleClick` may never run: another plugin's handler can claim the click first, and only the real app showed it. Read marks under a click from the DOM in `handleDOMEvents.click` instead. (PR for #342, app run)
 - A floating toolbar placed on edits also needs a `ResizeObserver`: folding, loading images and resizing move things without an edit. (PR #369 review)
+- Tiptap gives every editor `role="textbox"` and no name. Pass `label` to `createPageEditor`; it is read through a function `attributes` prop, so `refreshEditorLabel` renames the box after a title change. A button's `aria-label` must start with its visible text ("Label, add to T-1" for "+ Label"), or voice control users can't click it by what they see. (#384)
 
 ## AI and agents
 

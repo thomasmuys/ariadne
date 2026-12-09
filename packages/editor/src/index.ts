@@ -93,6 +93,21 @@ export interface PageEditorOptions {
   askEmbedUrl?: () => Promise<string | undefined>;
   /** Shows these comment threads when their passage is clicked. */
   openThreads?: (ids: string[]) => void;
+  /**
+   * The editor's accessible name, such as "Game design notes, page body".
+   * Read again by `refreshEditorLabel`, so it can follow a renamed page.
+   */
+  label?: () => string;
+}
+
+/** The accessible name of a page's editor, after the page's title. */
+export function pageBodyLabel(title: string): string {
+  return `${title.trim() || 'Untitled'}, page body`;
+}
+
+/** Reads the editor's `label` again, after what it names changed. */
+export function refreshEditorLabel(editor: Editor): void {
+  if (!editor.isDestroyed) editor.setOptions({});
 }
 
 /** What a typed or pasted address becomes when embedded, if anything. */
@@ -226,6 +241,7 @@ export function createPageEditor({
   chooseImages,
   askEmbedUrl,
   openThreads = () => {},
+  label,
 }: PageEditorOptions): Editor {
   const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
   const mapping = () => ySyncPluginKey.getState(editor.state)?.binding?.mapping;
@@ -379,7 +395,15 @@ export function createPageEditor({
       CommentMark.configure({ openThreads }),
     ],
     editorProps: {
-      attributes: { class: 'page-editor', spellcheck: 'true' },
+      // A function, so `refreshEditorLabel` can rename the text box.
+      attributes: () => {
+        const name = label?.().trim();
+        return {
+          class: 'page-editor',
+          spellcheck: 'true',
+          ...(name ? { 'aria-label': name } : {}),
+        };
+      },
       handlePaste: (view, event) => {
         // A pasted YouTube or Vimeo link becomes a player.
         const inCode = view.state.selection.$from.parent.type.spec.code;

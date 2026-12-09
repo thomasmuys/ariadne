@@ -75,6 +75,7 @@ function setup({ saved = true } = {}) {
   };
   const live = docWith('Agent rewrite');
   const previews: string[] = [];
+  const previewLabels: string[] = [];
   const applied: Uint8Array[] = [];
   const notices: string[] = [];
   const errors: unknown[] = [];
@@ -83,9 +84,10 @@ function setup({ saved = true } = {}) {
     root,
     api: api as never,
     current: () => ({ id: PAGE, title: 'Plan', doc: live }),
-    mountPreview: (element, doc) => {
+    mountPreview: (element, doc, label) => {
       const text = doc.getXmlFragment(PAGE_CONTENT_FIELD).toString();
       previews.push(text);
+      previewLabels.push(label());
       element.textContent = text;
       return () => element.replaceChildren();
     },
@@ -109,6 +111,7 @@ function setup({ saved = true } = {}) {
     view,
     calls,
     previews,
+    previewLabels,
     applied,
     notices,
     errors,
@@ -138,6 +141,8 @@ describe('history view', () => {
     );
     expect(items).toEqual(['Agent', 'You']);
     expect(t.previews).toEqual(['<paragraph>Agent rewrite</paragraph>']);
+    expect(t.previewLabels).toHaveLength(1);
+    expect(t.previewLabels[0]).toMatch(/^Plan as of /);
     expect(
       t.root.querySelector('.history-list button[aria-current="true"]')
         ?.textContent,

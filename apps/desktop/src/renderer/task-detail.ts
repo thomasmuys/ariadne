@@ -33,7 +33,8 @@ export interface TaskDetailOptions {
   controls: TaskControls;
   picker: LabelPicker;
   /** Shows a task's description in an editor inside `element`. */
-  mountEditor(element: HTMLElement, doc: Y.Doc): MountedEditor;
+  /** Shows a description in `element`, named `label` for screen readers. */
+  mountEditor(element: HTMLElement, doc: Y.Doc, label: string): MountedEditor;
   /** Stars the open task; shown next to its title. */
   starButton?: StarButton | undefined;
   /** Called with the task shown, or undefined when it closes. */
@@ -193,7 +194,14 @@ export function createTaskDetail({
 
   const descriptions = createTaskDescriptions({
     api,
-    mountEditor: (doc) => mountEditor(editorHost, doc),
+    mountEditor: (doc, id) => {
+      const key = context.tasks.find((t) => t.id === id)?.key;
+      return mountEditor(
+        editorHost,
+        doc,
+        key ? `Description of ${key}` : 'Task description',
+      );
+    },
     onSaveState: (state) => {
       saveState.dataset.state = state;
       saveState.textContent = SAVE_LABELS[state];
