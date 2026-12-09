@@ -15,6 +15,15 @@ export type RpcHandlers = {
   ) => RpcResult<M> | Promise<RpcResult<M>>;
 };
 
+/** Throw from a handler to answer with a specific error code and message. */
+export class RpcError extends Error {
+  readonly code: RpcErrorCode;
+  constructor(code: RpcErrorCode, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
 function failure(
   id: string | null,
   code: RpcErrorCode,
@@ -67,9 +76,13 @@ export async function handleRpcMessage(
   }
 
   try {
-    const result = await handlers[method](parsedParams.data);
+    // Each handler takes its own method's params; parsing above guarantees them.
+    const handler = handlers[method] as (params: unknown) => unknown;
+    const result = await handler(parsedParams.data);
     return { type: 'response', id, result: spec.result.parse(result) };
   } catch (error) {
+    if (error instanceof RpcError)
+      return failure(id, error.code, error.message);
     console.error(`[host] ${method} failed`, error);
     return failure(id, 'internal_error', `${method} failed`);
   }

@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { PageMethods } from './pages.ts';
+
+export * from './pages.ts';
 
 /** Version of the wire protocol between the host and its clients. */
 export const PROTOCOL_VERSION = 1;
@@ -81,6 +84,8 @@ export const RpcErrorCode = z.enum([
   'invalid_request',
   'method_not_found',
   'invalid_params',
+  /** The request was well formed but cannot be done, such as a missing page. */
+  'bad_request',
   'internal_error',
 ]);
 export type RpcErrorCode = z.infer<typeof RpcErrorCode>;
@@ -119,9 +124,14 @@ const NoParams = z
  */
 export const RpcMethods = {
   health: { params: NoParams, result: HealthResponse },
+  ...PageMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<
+  (typeof RpcMethods)[M]['params']
+>;
+/** What a client passes: defaults may be left out. */
+export type RpcInput<M extends RpcMethodName> = z.input<
   (typeof RpcMethods)[M]['params']
 >;
 export type RpcResult<M extends RpcMethodName> = z.output<

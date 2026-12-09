@@ -9,11 +9,12 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
+import { PageStore } from './pages.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import { tokensMatch } from './token.ts';
 
 /** Largest message a client may send, in bytes. */
-const MAX_MESSAGE_BYTES = 1024 * 1024;
+const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 
 /** How long shutdown waits for clients and in-flight calls before forcing. */
 const SHUTDOWN_GRACE_MS = 1000;
@@ -72,8 +73,21 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     throw error;
   }
 
+  const pageStore = new PageStore(database.db);
   const handlers: RpcHandlers = {
     health: () => health(startedAt),
+    'pages.list': () => pageStore.list(),
+    'pages.create': ({ parentId, title }) => pageStore.create(parentId, title),
+    'pages.rename': ({ id, title }) => pageStore.rename(id, title),
+    'pages.move': ({ id, parentId, index }) =>
+      pageStore.move(id, parentId, index),
+    'pages.delete': ({ id }) => ({ deleted: pageStore.delete(id) }),
+    'pages.load': ({ id }) => ({
+      state: Buffer.from(pageStore.load(id)).toString('base64'),
+    }),
+    'pages.update': ({ id, update }) => ({
+      updatedAt: pageStore.applyUpdate(id, Buffer.from(update, 'base64')),
+    }),
   };
   const pending = new Set<Promise<void>>();
 

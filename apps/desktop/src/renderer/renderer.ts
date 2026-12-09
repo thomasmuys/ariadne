@@ -1,6 +1,23 @@
+import type { Page } from '@ariadne/contracts';
+import {
+  createPageEditor,
+  fromBase64,
+  toBase64,
+  UpdateBatcher,
+  type Editor,
+} from '@ariadne/editor';
+import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
+import {
+  buildTree,
+  dropZone,
+  keyboardMove,
+  moveTarget,
+  type MoveTarget,
+  type TreeNode,
+} from './page-tree.ts';
 
 declare global {
   interface Window {
@@ -8,14 +25,497 @@ declare global {
   }
 }
 
-const status = document.querySelector<HTMLElement>('#host-status');
+const api = window.ariadne;
+const LAST_PAGE_KEY = 'ariadne:last-page';
+/** Origin for updates that come from the host, so they are not sent back. */
+const FROM_HOST = Symbol('host');
 
-function show(state: HostConnectionState): void {
-  if (!status) return;
+const $ = <T extends HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!;
+const status = $('#host-status');
+const tree = $<HTMLUListElement>('#page-tree');
+const newPageButton = $<HTMLButtonElement>('#new-page');
+const empty = $('#empty');
+const notice = $('#notice');
+const pageView = $('#page');
+const titleInput = $<HTMLInputElement>('#page-title');
+const editorElement = $('#editor');
+const saveState = $('#save-state');
+
+/** An open page's document and the batcher that saves it. */
+interface Session {
+  id: string;
+  doc: Y.Doc;
+  batcher: UpdateBatcher;
+}
+
+let pages: Page[] = [];
+let connected = false;
+let current: (Session & { editor: Editor }) | undefined;
+/** Pages closed with edits the host has not confirmed yet; retried on save. */
+const unsaved = new Set<Session>();
+/** Titles typed but not yet stored, by page id. */
+const pendingRenames = new Map<string, string>();
+let renameTimer: ReturnType<typeof setTimeout> | undefined;
+/** Increases with every open, so a slower earlier open gives way. */
+let openSequence = 0;
+let focusedId: string | undefined;
+
+// ── Host connection ────────────────────────────────────────────────────────
+
+function showHostState(state: HostConnectionState): void {
   const { label, tone } = describeHostState(state);
   status.textContent = label;
   status.dataset.tone = tone;
+  const wasConnected = connected;
+  connected = state.status === 'connected';
+  newPageButton.disabled = !connected;
+  if (connected && !wasConnected) {
+    // First connection, or back after a host restart: retry saves, refresh.
+    void saveNow().then(refresh).catch(showError);
+  }
 }
 
-window.ariadne.onHostState(show);
-void window.ariadne.getHostState().then(show);
+api.onHostState(showHostState);
+void api.getHostState().then(showHostState);
+
+function showError(error: unknown): void {
+  notice.textContent =
+    error instanceof Error ? error.message : 'Something went wrong.';
+  notice.hidden = false;
+  setTimeout(() => (notice.hidden = true), 6000);
+}
+
+// ── Page tree ──────────────────────────────────────────────────────────────
+
+/** Server pages, with titles the user is still typing kept over the stored ones. */
+function withLocalTitle(page: Page): Page {
+  const title = pendingRenames.get(page.id);
+  return title === undefined ? page : { ...page, title };
+}
+
+/** Counts renames the host has confirmed, to spot lists fetched before one. */
+let renameCount = 0;
+
+async function refresh(): Promise<void> {
+  let listed: Page[];
+  let before: number;
+  do {
+    before = renameCount;
+    listed = await api.call('pages.list');
+    // A rename landed while the list was on its way: it may be stale.
+  } while (before !== renameCount);
+  pages = listed.map(withLocalTitle);
+  renderTree();
+  if (!current) {
+    const last = localStorage.getItem(LAST_PAGE_KEY);
+    const first = buildTree(pages)[0]?.page.id;
+    const id = pages.some((p) => p.id === last) ? last : first;
+    if (id) await openPage(id);
+  } else if (!pages.some((p) => p.id === current?.id)) {
+    // Deleted elsewhere: there is nothing left to save its edits to.
+    await closePage(false);
+  }
+  for (const session of unsaved) {
+    if (!pages.some((p) => p.id === session.id)) dropSession(session);
+  }
+  for (const id of pendingRenames.keys()) {
+    if (!pages.some((p) => p.id === id)) pendingRenames.delete(id);
+  }
+  empty.hidden = pages.length > 0;
+}
+
+/** Visible items in tree order, for arrow-key focus movement. */
+function visibleItems(): HTMLLIElement[] {
+  return [...tree.querySelectorAll<HTMLLIElement>('li[role="treeitem"]')];
+}
+
+function renderTree(): void {
+  const hadFocus = tree.contains(document.activeElement);
+  tree.replaceChildren(...buildTree(pages).map(renderNode));
+  // One tab stop for the whole tree (roving tabindex).
+  const items = visibleItems();
+  const target =
+    items.find((item) => item.dataset.id === focusedId) ??
+    items.find((item) => item.dataset.id === current?.id) ??
+    items[0];
+  if (target) {
+    target.tabIndex = 0;
+    if (hadFocus) target.focus();
+  }
+}
+
+function renderNode(node: TreeNode): HTMLLIElement {
+  const item = document.createElement('li');
+  const id = node.page.id;
+  item.dataset.id = id;
+  item.setAttribute('role', 'treeitem');
+  item.tabIndex = -1;
+  item.setAttribute('aria-selected', String(id === current?.id));
+  if (node.children.length > 0) item.setAttribute('aria-expanded', 'true');
+
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.draggable = true;
+  row.classList.toggle('selected', id === current?.id);
+
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = node.page.title || 'Untitled';
+  row.append(label);
+
+  const add = iconButton('+', 'Add a page inside', () => run(createPage(id)));
+  const remove = iconButton('×', 'Delete page', () =>
+    run(deletePage(remove, id)),
+  );
+  row.append(add, remove);
+
+  row.addEventListener('click', (event) => {
+    if ((event.target as HTMLElement).closest('button')) return;
+    focusedId = id;
+    run(openPage(id));
+  });
+  item.addEventListener('focus', () => (focusedId = id));
+  item.addEventListener('keydown', (event) => {
+    if (event.target !== item) return;
+    run(onItemKey(event, id, remove));
+  });
+  wireDrag(row, id);
+
+  item.append(row);
+  if (node.children.length > 0) {
+    const group = document.createElement('ul');
+    group.setAttribute('role', 'group');
+    group.append(...node.children.map(renderNode));
+    item.append(group);
+  }
+  return item;
+}
+
+function iconButton(text: string, label: string, onClick: () => void) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'icon';
+  // Reached with the keyboard through the tree item's own keys instead.
+  button.tabIndex = -1;
+  button.textContent = text;
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function run(work: Promise<unknown>): void {
+  work.catch(showError);
+}
+
+const MOVE_KEYS = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowRight: 'in',
+  ArrowLeft: 'out',
+} as const;
+
+async function onItemKey(
+  event: KeyboardEvent,
+  id: string,
+  remove: HTMLButtonElement,
+): Promise<void> {
+  const items = visibleItems();
+  const at = items.findIndex((item) => item.dataset.id === id);
+  const focusItem = (item: HTMLLIElement | undefined) => {
+    if (!item) return;
+    event.preventDefault();
+    for (const other of items) other.tabIndex = -1;
+    item.tabIndex = 0;
+    item.focus();
+  };
+
+  if (event.altKey && event.key in MOVE_KEYS) {
+    event.preventDefault();
+    const target = keyboardMove(
+      pages,
+      id,
+      MOVE_KEYS[event.key as keyof typeof MOVE_KEYS],
+    );
+    if (target) await movePage(id, target);
+    return;
+  }
+  switch (event.key) {
+    case 'ArrowDown':
+      return focusItem(items[at + 1]);
+    case 'ArrowUp':
+      return focusItem(items[at - 1]);
+    case 'Home':
+      return focusItem(items[0]);
+    case 'End':
+      return focusItem(items.at(-1));
+    case 'Enter':
+      event.preventDefault();
+      return openPage(id);
+    case 'Delete':
+      event.preventDefault();
+      return deletePage(remove, id);
+    case 'Insert':
+    case '+':
+      event.preventDefault();
+      return createPage(id);
+  }
+}
+
+let dragged: string | undefined;
+
+function wireDrag(row: HTMLElement, id: string): void {
+  row.addEventListener('dragstart', (event) => {
+    dragged = id;
+    event.dataTransfer?.setData('text/plain', id);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+  });
+  row.addEventListener('dragend', () => {
+    dragged = undefined;
+    clearDropMarks();
+  });
+  row.addEventListener('dragover', (event) => {
+    if (!dragged) return;
+    const zone = zoneOf(event, row);
+    if (!moveTarget(pages, dragged, id, zone)) return;
+    event.preventDefault();
+    clearDropMarks();
+    row.dataset.drop = zone;
+  });
+  row.addEventListener('dragleave', () => delete row.dataset.drop);
+  row.addEventListener('drop', (event) => {
+    event.preventDefault();
+    const source = dragged;
+    clearDropMarks();
+    if (!source) return;
+    const target = moveTarget(pages, source, id, zoneOf(event, row));
+    if (target) run(movePage(source, target));
+  });
+}
+
+function zoneOf(event: DragEvent, row: HTMLElement) {
+  const box = row.getBoundingClientRect();
+  return dropZone((event.clientY - box.top) / box.height);
+}
+
+function clearDropMarks(): void {
+  for (const row of tree.querySelectorAll<HTMLElement>('[data-drop]')) {
+    delete row.dataset.drop;
+  }
+}
+
+async function createPage(parentId: string | null): Promise<void> {
+  const page = await api.call('pages.create', { parentId });
+  pages.push(page);
+  focusedId = page.id;
+  renderTree();
+  empty.hidden = true;
+  await openPage(page.id);
+  titleInput.focus();
+}
+
+async function movePage(id: string, target: MoveTarget): Promise<void> {
+  const changed = await api.call('pages.move', { id, ...target });
+  // A move never changes titles, and a rename may have landed meanwhile.
+  const byId = new Map(changed.map((p) => [p.id, p]));
+  pages = pages.map((p) => {
+    const moved = byId.get(p.id);
+    return moved ? { ...moved, title: p.title } : p;
+  });
+  focusedId = id;
+  renderTree();
+}
+
+/** First press arms the button, a second press within 3 s deletes. */
+async function deletePage(button: HTMLButtonElement, id: string) {
+  if (button.dataset.armed !== 'true') {
+    button.dataset.armed = 'true';
+    button.textContent = 'Delete?';
+    status.textContent =
+      'Press Delete again to delete this page and its subpages.';
+    setTimeout(() => {
+      button.dataset.armed = 'false';
+      button.textContent = '×';
+    }, 3000);
+    return;
+  }
+  const { deleted } = await api.call('pages.delete', { id });
+  for (const gone of deleted) pendingRenames.delete(gone);
+  for (const session of unsaved) {
+    if (deleted.includes(session.id)) dropSession(session);
+  }
+  if (current && deleted.includes(current.id)) await closePage(false);
+  await refresh();
+}
+
+// ── Editor ─────────────────────────────────────────────────────────────────
+
+async function openPage(id: string): Promise<void> {
+  if (current?.id === id) return;
+  const sequence = ++openSequence;
+  await closePage();
+  // Edits the host hasn't taken yet stay in memory: reopen that copy.
+  const kept = [...unsaved].find((s) => s.id === id);
+  let doc: Y.Doc;
+  let batcher: UpdateBatcher;
+  if (kept) {
+    if (sequence !== openSequence || current) return;
+    unsaved.delete(kept);
+    ({ doc, batcher } = kept);
+  } else {
+    const { state } = await api.call('pages.load', { id });
+    // Another open started while this one waited: let it win.
+    if (sequence !== openSequence || current) return;
+    ({ doc, batcher } = createSession(id, state));
+  }
+  const editor = createPageEditor({ element: editorElement, doc });
+  current = { id, doc, editor, batcher };
+
+  const page = pages.find((p) => p.id === id);
+  titleInput.value = page?.title ?? '';
+  pageView.hidden = false;
+  localStorage.setItem(LAST_PAGE_KEY, id);
+  showSave(batcher.dirty ? 'pending' : 'saved');
+  renderTree();
+}
+
+/** Builds a page's document from host state, with autosave wired up. */
+function createSession(
+  id: string,
+  state: string,
+): { doc: Y.Doc; batcher: UpdateBatcher } {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, fromBase64(state), FROM_HOST);
+  const batcher: UpdateBatcher = new UpdateBatcher(
+    doc,
+    async (update) => {
+      if (current?.batcher === batcher) showSave('saving');
+      await api.call('pages.update', { id, update: toBase64(update) });
+    },
+    {
+      remoteOrigin: FROM_HOST,
+      onIdle: () => {
+        if (current?.batcher === batcher && !pendingRenames.has(id)) {
+          showSave('saved');
+        }
+      },
+      onError: () => {
+        if (current?.batcher === batcher) showSave('failed');
+        scheduleRetry();
+      },
+    },
+  );
+  doc.on('update', (_u: Uint8Array, origin: unknown) => {
+    if (origin !== FROM_HOST && current?.batcher === batcher) {
+      showSave('pending');
+    }
+  });
+  return { doc, batcher };
+}
+
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Tries a failed save again after a pause, while the host stays connected. */
+function scheduleRetry(): void {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    // Offline, reconnecting runs the save instead.
+    if (!connected) return;
+    void saveNow().then((ok) => {
+      if (!ok) scheduleRetry();
+    });
+  }, 5000);
+}
+
+/**
+ * Closes the open page. Its edits are saved first; if the host can't take
+ * them now, the document stays in memory and is saved on the next attempt.
+ */
+async function closePage(keepEdits = true): Promise<void> {
+  const session = current;
+  if (!session) return;
+  current = undefined;
+  session.editor.destroy();
+  editorElement.replaceChildren();
+  pageView.hidden = true;
+  if (!keepEdits) {
+    dropSession(session);
+    return;
+  }
+  unsaved.add(session);
+  await saveNow();
+}
+
+function dropSession(session: Session): void {
+  unsaved.delete(session);
+  session.batcher.destroy();
+  session.doc.destroy();
+}
+
+/** Sends pending text edits and renames now. Resolves false if any failed. */
+async function saveNow(): Promise<boolean> {
+  clearTimeout(renameTimer);
+  const renames = [...pendingRenames];
+  const work: Promise<unknown>[] = renames.map(async ([id, title]) => {
+    await api.call('pages.rename', { id, title });
+    renameCount += 1;
+    // Keep a newer title typed while this one was on its way.
+    if (pendingRenames.get(id) === title) pendingRenames.delete(id);
+  });
+  if (current) work.push(current.batcher.flush());
+  for (const session of unsaved) {
+    work.push(
+      session.batcher.flush().then(() => {
+        // Skip a session that was reopened while this flush ran.
+        if (unsaved.has(session) && !session.batcher.dirty) {
+          dropSession(session);
+        }
+      }),
+    );
+  }
+  const results = await Promise.allSettled(work);
+  const ok = results.every((r) => r.status === 'fulfilled');
+  if (!ok) {
+    showSave('failed');
+    scheduleRetry();
+  } else if (
+    current &&
+    !current.batcher.dirty &&
+    !pendingRenames.has(current.id)
+  ) {
+    showSave('saved');
+  }
+  return ok && unsaved.size === 0;
+}
+
+titleInput.addEventListener('input', () => {
+  if (!current) return;
+  const title = titleInput.value;
+  const page = pages.find((p) => p.id === current?.id);
+  if (page) page.title = title;
+  pendingRenames.set(current.id, title);
+  showSave('pending');
+  renderTree();
+  clearTimeout(renameTimer);
+  renameTimer = setTimeout(() => void saveNow(), 400);
+});
+titleInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    current?.editor.commands.focus('start');
+  }
+});
+
+function showSave(state: 'saved' | 'pending' | 'saving' | 'failed'): void {
+  saveState.dataset.state = state;
+  saveState.textContent = {
+    saved: 'Saved',
+    pending: 'Editing…',
+    saving: 'Saving…',
+    failed: 'Not saved yet, will retry',
+  }[state];
+}
+
+newPageButton.addEventListener('click', () => run(createPage(null)));
+api.onFlushRequest(saveNow);

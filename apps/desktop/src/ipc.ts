@@ -1,12 +1,43 @@
+import type { RpcInput, RpcResult } from '@ariadne/contracts';
 import type { HostConnectionState } from './host-client.ts';
 
 /** Channel on which the main process sends `HostConnectionState` to windows. */
 export const HOST_STATE_CHANNEL = 'ariadne:host-state';
 /** Channel a window uses to ask for the current state. */
 export const GET_HOST_STATE_CHANNEL = 'ariadne:get-host-state';
+/** Channel a window uses to call a host method through the main process. */
+export const RPC_CHANNEL = 'ariadne:rpc';
+/** Main asks a closing window to save pending edits; the window answers on FLUSHED. */
+export const FLUSH_CHANNEL = 'ariadne:flush';
+export const FLUSHED_CHANNEL = 'ariadne:flushed';
+
+/** Host methods a window may call. Everything else stays in the main process. */
+export const RENDERER_METHODS = [
+  'pages.list',
+  'pages.create',
+  'pages.rename',
+  'pages.move',
+  'pages.delete',
+  'pages.load',
+  'pages.update',
+] as const;
+export type RendererMethod = (typeof RENDERER_METHODS)[number];
+
+export function isRendererMethod(method: unknown): method is RendererMethod {
+  return (RENDERER_METHODS as readonly unknown[]).includes(method);
+}
 
 /** What the preload exposes to the renderer as `window.ariadne`. */
 export interface AriadneBridge {
   getHostState(): Promise<HostConnectionState>;
   onHostState(listener: (state: HostConnectionState) => void): () => void;
+  call<M extends RendererMethod>(
+    method: M,
+    params?: RpcInput<M>,
+  ): Promise<RpcResult<M>>;
+  /**
+   * Registers the function that saves pending edits before the window closes.
+   * It resolves to false when some edits could not be saved.
+   */
+  onFlushRequest(flush: () => Promise<boolean>): void;
 }

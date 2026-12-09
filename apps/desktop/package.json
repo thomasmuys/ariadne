@@ -15,12 +15,14 @@
   },
   "devDependencies": {
     "@ariadne/contracts": "workspace:*",
+    "@ariadne/editor": "workspace:*",
     "@ariadne/host": "workspace:*",
     "@types/ws": "8.18.2",
     "electron": "45.6.2",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
-    "ws": "8.23.1"
+    "ws": "8.23.1",
+    "yjs": "13.6.33"
   },
   "main": "out/main.js",
   "productName": "Ariadne",
