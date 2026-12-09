@@ -22,11 +22,22 @@ import { z } from 'zod';
 import { AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
 import { registerCommentTools } from './mcp-comments.ts';
+import {
+  findProject,
+  ProjectRef,
+  projectName,
+  registerProjectTools,
+} from './mcp-projects.ts';
 import { registerTaskTools } from './mcp-tasks.ts';
 import { EditError, replaceText } from './page-edit.ts';
 import type { CommentStore } from './comments.ts';
 import type { PageStore } from './pages.ts';
-import { meaningHitsText, type MeaningSearch } from './semantic.ts';
+import type { ProjectStore } from './projects.ts';
+import {
+  meaningHitsText,
+  type MeaningFilter,
+  type MeaningSearch,
+} from './semantic.ts';
 import type { Runs } from './runs.ts';
 import type { TaskStore } from './tasks.ts';
 import { tokensMatch } from './token.ts';
@@ -66,6 +77,8 @@ export interface McpOptions {
   tasks: TaskStore;
   /** Comment threads; agents get comment tools when given. */
   comments?: CommentStore;
+  /** Projects; agents get project tools and can scope to one when given. */
+  projects?: ProjectStore;
   /** Search by meaning, when the host has a model. */
   semantic?: MeaningSearch | undefined;
   /** The token, or a function that reads it once the port is bound. */
@@ -89,6 +102,7 @@ export async function startMcp({
   pages,
   tasks,
   comments,
+  projects,
   semantic,
   token: tokenSource,
   port = DEFAULT_MCP_PORT,
@@ -129,7 +143,7 @@ export async function startMcp({
     const body = await readJson(req);
     if (body === undefined) return reply(res, 400, 'Bad request');
 
-    const mcp = workspaceServer(pages, tasks, semantic, comments);
+    const mcp = workspaceServer(pages, tasks, semantic, comments, projects);
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,
@@ -200,8 +214,13 @@ export function workspaceServer(
   tasks: TaskStore,
   semantic?: MeaningSearch,
   comments?: CommentStore,
+  projects?: ProjectStore,
 ): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
+
+  /** The project an agent named, or undefined for the whole workspace. */
+  const scope = (ref: string | undefined) =>
+    ref === undefined ? undefined : findProject(projects, ref);
 
   const titleOf = (id: string) =>
     pages.list().find((page) => page.id === id)?.title;
@@ -243,15 +262,22 @@ export function workspaceServer(
     {
       title: 'List pages',
       description:
-        'List every page in the Ariadne workspace as an indented tree, with each page id.',
+        'List every page in the Ariadne workspace as an indented tree, with each page id. Give a project to list only its pages.',
+      inputSchema: { project: ProjectRef.optional() },
       annotations: { readOnlyHint: true },
     },
-    () => {
+    guard(({ project: ref }: { project?: string | undefined }) => {
+      const project = scope(ref);
       const all = pages.list();
       const lines: string[] = [];
       const walk = (parent: string | null, depth: number) => {
         for (const page of all
-          .filter((p) => p.parentId === parent)
+          .filter(
+            (p) =>
+              p.parentId === parent &&
+              // Pages inside another always share its project.
+              (parent !== null || !project || p.projectId === project.id),
+          )
           .sort((a, b) => a.position - b.position)) {
           lines.push(
             `${'  '.repeat(depth)}- ${page.title || 'Untitled'} (id: ${page.id})`,
@@ -260,8 +286,15 @@ export function workspaceServer(
         }
       };
       walk(null, 0);
-      return text(lines.join('\n') || 'The workspace has no pages yet.');
-    },
+      if (!project) {
+        return text(lines.join('\n') || 'The workspace has no pages yet.');
+      }
+      return text(
+        lines.length === 0
+          ? `${projectName(project)} has no pages yet.`
+          : `Pages in ${projectName(project)}:\n${lines.join('\n')}`,
+      );
+    }),
   );
 
   server.registerTool(
@@ -269,29 +302,45 @@ export function workspaceServer(
     {
       title: 'Search pages',
       description:
-        'Find pages by words in their title or text. Returns ids, titles and a snippet with matches in **bold**.',
+        'Find pages by words in their title or text. Returns ids, titles and a snippet with matches in **bold**. Give a project to search only its pages.',
       inputSchema: {
         query: z.string().min(1).max(200),
         limit: z.number().int().min(1).max(50).optional(),
+        project: ProjectRef.optional(),
       },
       annotations: { readOnlyHint: true },
     },
-    ({ query, limit }) => {
-      const hits = pages.search(query, limit ?? 10);
-      if (hits.length === 0) return text(`No pages match “${query}”.`);
-      return text(
-        hits
-          .map(
-            (hit) =>
-              `- ${hit.title || 'Untitled'} (id: ${hit.id})${
-                hit.snippet
-                  ? `\n  ${hit.snippet.split(MATCH_START).join('**').split(MATCH_END).join('**')}`
-                  : ''
-              }`,
-          )
-          .join('\n'),
-      );
-    },
+    guard(
+      ({
+        query,
+        limit,
+        project,
+      }: {
+        query: string;
+        limit?: number | undefined;
+        project?: string | undefined;
+      }) => {
+        const scoped = scope(project);
+        const hits = pages.search(query, limit ?? 10, scoped?.id);
+        if (hits.length === 0) {
+          return text(
+            `No pages${scoped ? ` in ${projectName(scoped)}` : ''} match “${query}”.`,
+          );
+        }
+        return text(
+          hits
+            .map(
+              (hit) =>
+                `- ${hit.title || 'Untitled'} (id: ${hit.id})${
+                  hit.snippet
+                    ? `\n  ${hit.snippet.split(MATCH_START).join('**').split(MATCH_END).join('**')}`
+                    : ''
+                }`,
+            )
+            .join('\n'),
+        );
+      },
+    ),
   );
 
   if (semantic) {
@@ -300,18 +349,40 @@ export function workspaceServer(
       {
         title: 'Search by meaning',
         description:
-          'Find pages and tasks about a topic even when they use other words or another language, such as “enemy spawning” finding a page about wave generation. Returns ids, titles and the passage that matched best. Use search_pages for exact words.',
+          'Find pages and tasks about a topic even when they use other words or another language, such as “enemy spawning” finding a page about wave generation. Returns ids, titles and the passage that matched best. Use search_pages for exact words. Give a project to search only its pages and tasks.',
         inputSchema: {
           query: z.string().min(1).max(500),
           limit: z.number().int().min(1).max(50).optional(),
+          project: ProjectRef.optional(),
         },
         annotations: { readOnlyHint: true },
       },
-      async ({ query, limit }) => {
-        const hits = await semantic.search(query, limit ?? 10);
+      async ({ query, limit, project: ref }) => {
+        let project;
+        try {
+          project = scope(ref);
+        } catch (error) {
+          if (isBadRequest(error)) return failure((error as Error).message);
+          throw error;
+        }
+        let keep: MeaningFilter | undefined;
+        if (project) {
+          const inside = new Set([
+            ...pages
+              .list()
+              .filter((page) => page.projectId === project.id)
+              .map((page) => `page:${page.id}`),
+            ...tasks
+              .list()
+              .filter((task) => task.projectId === project.id)
+              .map((task) => `task:${task.id}`),
+          ]);
+          keep = (kind, id) => inside.has(`${kind}:${id}`);
+        }
+        const hits = await semantic.search(query, limit ?? 10, keep);
         if (hits.length === 0) {
           return text(
-            `Nothing close in meaning to “${query}”. The index may still be building.`,
+            `Nothing${project ? ` in ${projectName(project)}` : ''} close in meaning to “${query}”. The index may still be building.`,
           );
         }
         return text(meaningHitsText(hits));
@@ -382,11 +453,12 @@ export function workspaceServer(
     {
       title: 'Create page',
       description:
-        'Create a page, at the top level or inside a parent page, optionally with Markdown content. Link to another page with [Title](ariadne:page/<id>). Returns the new id.',
+        "Create a page, at the top level or inside a parent page, optionally with Markdown content. Give a project to put a top-level page in it; a page inside another joins the parent's project. Link to another page with [Title](ariadne:page/<id>). Returns the new id.",
       inputSchema: {
         title: z.string().max(500),
         parent_id: PageId.optional(),
         markdown: z.string().max(MAX_MARKDOWN).optional(),
+        project: ProjectRef.optional(),
       },
     },
     guard(
@@ -394,20 +466,40 @@ export function workspaceServer(
         title,
         parent_id,
         markdown,
+        project: ref,
       }: {
         title: string;
         parent_id?: string | undefined;
         markdown?: string | undefined;
+        project?: string | undefined;
       }) => {
+        const project = scope(ref);
+        if (project && parent_id !== undefined) {
+          const parent = pages.list().find((page) => page.id === parent_id);
+          if (parent && parent.projectId !== project.id) {
+            return failure(
+              `That parent page is not in ${projectName(project)}. Leave out the project, or pick a parent inside it.`,
+            );
+          }
+        }
         // Convert first, so bad Markdown leaves no empty page behind.
         const blocks = markdown ? fromMarkdown(markdown) : [];
-        const page = pages.create(parent_id ?? null, title, AGENT_ORIGIN);
+        const page = pages.create(
+          parent_id ?? null,
+          title,
+          AGENT_ORIGIN,
+          project?.id ?? null,
+        );
         if (blocks.length > 0) {
           change(page.id, (doc) =>
             doc.getXmlFragment('content').insert(0, blocks),
           );
         }
-        return text(`Created “${page.title || 'Untitled'}” (id: ${page.id}).`);
+        return text(
+          `Created “${page.title || 'Untitled'}”${
+            project ? ` in ${projectName(project)}` : ''
+          } (id: ${page.id}).`,
+        );
       },
     ),
   );
@@ -475,8 +567,9 @@ export function workspaceServer(
     }),
   );
 
-  registerTaskTools(server, tasks, pages);
+  registerTaskTools(server, tasks, pages, scope);
   if (comments) registerCommentTools(server, comments, pages);
+  if (projects) registerProjectTools(server, projects, pages, tasks);
   return server;
 }
 

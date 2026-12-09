@@ -229,8 +229,15 @@ export class SemanticIndex {
     return this.#dirty.size > 0 || this.#reconcile ? 'indexing' : 'ready';
   }
 
-  /** Pages and tasks close in meaning to `query`, best first. */
-  async search(query: string, limit = 10): Promise<MeaningHit[]> {
+  /**
+   * Pages and tasks close in meaning to `query`, best first. With `keep`,
+   * only the items it accepts count.
+   */
+  async search(
+    query: string,
+    limit = 10,
+    keep?: MeaningFilter,
+  ): Promise<MeaningHit[]> {
     const text = query.replace(/\s+/g, ' ').trim();
     if (!text || !this.#enabled || !this.#modelReady || this.#closed) return [];
     const [vector] = await this.#embedder.embed([text]);
@@ -269,7 +276,8 @@ export class SemanticIndex {
           break;
         }
         const key = keyOf(row.kind, row.itemId);
-        if (!best.has(key)) best.set(key, { ...row, score });
+        if (best.has(key) || (keep && !keep(row.kind, row.itemId))) continue;
+        best.set(key, { ...row, score });
       }
       if (tooFar || best.size >= limit || near.length < k || k >= MAX_K) {
         break;
@@ -627,9 +635,16 @@ export class SemanticIndex {
   }
 }
 
+/** Which pages and tasks a search by meaning may return. */
+export type MeaningFilter = (kind: 'page' | 'task', id: string) => boolean;
+
 /** What tools need from the index. */
 export interface MeaningSearch {
-  search(query: string, limit?: number): Promise<MeaningHit[]>;
+  search(
+    query: string,
+    limit?: number,
+    keep?: MeaningFilter,
+  ): Promise<MeaningHit[]>;
 }
 
 /** Hits as a short Markdown list, for agents and the AI panel. */
