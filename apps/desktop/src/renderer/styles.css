@@ -1605,6 +1605,7 @@ main[data-view='tasks'] > #empty {
 
 .task {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 4px 6px;
@@ -1741,7 +1742,12 @@ button.task-open:focus-visible {
   margin-top: 8px;
 }
 
-/* The board: one column per status. The open task keeps the list's width. */
+/* The list gives titles room next to the row's controls; the board and
+   table are wider still. The open task keeps the narrow width. */
+#tasks[data-layout='list']:has(.task-list:not([hidden])) {
+  max-width: 960px;
+}
+
 #tasks[data-layout='board']:has(.task-list:not([hidden])),
 #tasks[data-layout='table']:has(.task-list:not([hidden])) {
   max-width: 1200px;
@@ -2160,8 +2166,11 @@ main[data-view='history'] > #empty {
   gap: 6px;
 }
 
+/* A row's menus and date share one quiet style; a border shows on hover. */
 .task .task-priority,
-.task .task-due {
+.task .task-due,
+.task .task-status-select {
+  flex: none;
   font: inherit;
   font-size: 12px;
   color: var(--text-2);
@@ -2172,9 +2181,22 @@ main[data-view='history'] > #empty {
 
 .task:hover .task-priority,
 .task:hover .task-due,
+.task:hover .task-status-select,
 .task .task-priority:focus-visible,
-.task .task-due:focus-visible {
+.task .task-due:focus-visible,
+.task .task-status-select:focus-visible {
   border-color: var(--border);
+}
+
+/* No due date: the field keeps its place but shows only on hover or focus,
+   like "+ Label", and stays reachable by keyboard. */
+.task .task-due[data-empty='true'] {
+  opacity: 0;
+}
+
+.task:hover .task-due[data-empty='true'],
+.task:focus-within .task-due[data-empty='true'] {
+  opacity: 1;
 }
 
 /* A priority shows its name; colour only adds to it. */
@@ -2391,9 +2413,18 @@ button.task-labels:focus-visible {
 /* Epics and subtasks: the Epic badge, the parent chip and progress. */
 .task-main {
   display: flex;
-  flex: 1;
+  /* In a narrow window the controls wrap under the title, not over it. */
+  flex: 1 1 16em;
   flex-direction: column;
   min-width: 0;
+}
+
+.task-row-fields {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .task-main .task-title {

@@ -101,7 +101,12 @@ export function createTaskControls(
     const due = document.createElement('input');
     due.type = 'date';
     due.className = 'task-due';
+    // An empty field shows its placeholder in a row only on hover or focus.
+    const markEmpty = () => {
+      due.dataset.empty = due.value ? 'false' : 'true';
+    };
     due.value = dueTyping.get(task.id) ?? task.dueDate ?? '';
+    markEmpty();
     due.dataset.focusKey = `${prefix}:due`;
     const when = task.dueDate ? dueText(task.dueDate, today()) : undefined;
     due.setAttribute(
@@ -112,7 +117,10 @@ export function createTaskControls(
     );
     if (when) due.title = `Due ${when}`;
     if (isOverdue(task, today())) due.dataset.overdue = 'true';
-    due.addEventListener('input', () => dueTyping.set(task.id, due.value));
+    due.addEventListener('input', () => {
+      dueTyping.set(task.id, due.value);
+      markEmpty();
+    });
     // A picked date also lands while the field keeps focus; typed digits
     // fire this on every valid step, so wait a moment for the next one.
     due.addEventListener('change', () => {
@@ -129,6 +137,7 @@ export function createTaskControls(
       if (!dueTyping.has(task.id) && due.value !== (task.dueDate ?? '')) {
         due.value = task.dueDate ?? '';
       }
+      markEmpty();
     };
     due.addEventListener('blur', () => {
       if (due.isConnected) leave();
@@ -145,6 +154,7 @@ export function createTaskControls(
         clearTimeout(dueTimers.get(task.id));
         dueTyping.delete(task.id);
         due.value = task.dueDate ?? '';
+        markEmpty();
       }
     });
 
