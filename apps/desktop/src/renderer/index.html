@@ -21,6 +21,9 @@
       <button id="open-ai" type="button" disabled>
         Ask AI <kbd>Ctrl J</kbd>
       </button>
+      <button id="open-tasks" type="button" aria-pressed="false" disabled>
+        Tasks
+      </button>
       <ul id="page-tree" role="tree" aria-label="Pages"></ul>
       <p class="hint">
         Drag to reorder or nest. Alt + arrow keys work too. Ctrl + K searches.
@@ -41,6 +44,7 @@
         </div>
         <div id="editor"></div>
       </article>
+      <section id="tasks" aria-label="Tasks" hidden></section>
     </main>
     <aside id="ai-panel" aria-label="AI assistant" hidden></aside>
     <div id="palette" hidden>

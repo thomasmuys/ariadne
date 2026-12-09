@@ -252,9 +252,10 @@ function run(): void {
       );
   };
   const notify = (event: HostEvent, except?: WebContents) => {
-    // Every window shows the tree; page content goes only to its watchers.
+    // Every window shows the tree and the tasks; page content goes only to
+    // the windows that have that page open.
     const targets =
-      event.event === 'pages.changed'
+      event.event !== 'page.updated'
         ? [...ownWindows]
             .filter((window) => !window.isDestroyed())
             .map((window) => window.webContents)
