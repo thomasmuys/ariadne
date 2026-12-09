@@ -384,7 +384,15 @@ export const agentRuns = sqliteTable(
       enum: ['ask', 'acceptEdits', 'plan'],
     }).notNull(),
     status: text('status', {
-      enum: ['running', 'waiting', 'done', 'failed', 'stopped', 'interrupted'],
+      enum: [
+        'queued',
+        'running',
+        'waiting',
+        'done',
+        'failed',
+        'stopped',
+        'interrupted',
+      ],
     }).notNull(),
     /** Claude Code's session id, which replies resume. */
     sessionId: text('session_id'),
@@ -393,6 +401,22 @@ export const agentRuns = sqliteTable(
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     endedAt: text('ended_at'),
+    /** A queued run's own branch; set for every run that went in the queue. */
+    branch: text('branch'),
+    /** The worktree it works in, while there is one. */
+    worktree: text('worktree'),
+    /** Its folder inside the worktree: where Claude Code starts. */
+    workdir: text('workdir'),
+    /** The commit the branch started from, which review diffs against. */
+    baseCommit: text('base_commit'),
+    /** The branch the user was on when it started: its pull request's base. */
+    baseBranch: text('base_branch'),
+    review: text('review', { enum: ['pending', 'accepted', 'discarded'] }),
+    pullRequestUrl: text('pull_request_url'),
+    /** What to send Claude Code when the run's turn in the queue comes. */
+    queuedPrompt: text('queued_prompt'),
+    /** When it last joined the queue; the queue goes oldest first. */
+    queuedAt: text('queued_at'),
   },
   (table) => [
     index('agent_runs_project').on(table.projectId),

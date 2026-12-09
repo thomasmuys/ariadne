@@ -8,6 +8,7 @@ import {
 } from '@ariadne/contracts';
 import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { dirname, join } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import * as Y from 'yjs';
 import { isAutomated } from './origins.ts';
@@ -170,6 +171,11 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     projects: projectStore,
     tasks: taskStore,
     tracker: runs,
+    // Queued runs' worktrees live with the workspace, out of the user's
+    // folders. A workspace in memory (tests) has nowhere to keep them.
+    ...(options.databasePath === ':memory:'
+      ? {}
+      : { worktrees: join(dirname(options.databasePath), 'worktrees') }),
     // A stand-in Claude Code needs no installed program.
     ...(options.runQuery
       ? {
@@ -338,6 +344,13 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'runs.start': (params) => agentRuns.start(params),
     'runs.reply': ({ id, text }) => agentRuns.reply(id, text),
     'runs.stop': ({ id }) => agentRuns.stop(id),
+    'runs.review': ({ id }) => agentRuns.review(id),
+    'runs.accept': ({ id, pullRequest }) => agentRuns.accept(id, pullRequest),
+    'runs.discard': ({ id }) => agentRuns.discard(id),
+    'runs.queueLimit': () => ({ limit: agentRuns.queueLimit() }),
+    'runs.setQueueLimit': ({ limit }) => ({
+      limit: agentRuns.setQueueLimit(limit),
+    }),
     'runs.answer': ({ id, requestId, allow, message }) => ({
       answered: agentRuns.answer(id, requestId, allow, message),
     }),
