@@ -21,6 +21,7 @@ export const RENDERER_METHODS = [
   'pages.load',
   'pages.update',
   'pages.search',
+  'files.upload',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
