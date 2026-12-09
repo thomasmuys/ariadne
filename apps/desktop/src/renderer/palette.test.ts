@@ -59,6 +59,9 @@ describe('matchTasks', () => {
     title,
     status,
     position: 0,
+    priority: 'none' as const,
+    dueDate: null,
+    labels: [] as string[],
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: `2026-12-09T00:00:0${n % 10}.000Z`,
   });

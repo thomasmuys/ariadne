@@ -1,5 +1,14 @@
 import {
+  DUE_FILTERS,
+  localDay,
+  matchesDue,
+  matchesPriority,
+  MAX_TASK_LABELS,
   PAGE_CONTENT_FIELD,
+  PRIORITY_FILTERS,
+  TaskDueDate,
+  TaskLabelName,
+  TaskPriority,
   TaskStatus,
   TaskTitle,
   type Task,
@@ -39,9 +48,36 @@ const STATUS_LABEL: Record<TaskStatus, string> = {
   done: 'Done',
 };
 
-function line(task: Task): string {
-  return `- ${task.key} [${task.status}] ${task.title || 'Untitled'} (id: ${task.id})`;
+/** Priority, due date and labels as `priority: high, due: 2026-12-11, labels: Bug, UI`. */
+function fieldsText(
+  task: Task,
+  labelNames: ReadonlyMap<string, string>,
+): string {
+  const parts: string[] = [];
+  if (task.priority !== 'none') parts.push(`priority: ${task.priority}`);
+  if (task.dueDate) parts.push(`due: ${task.dueDate}`);
+  const labels = task.labels.map((id) => labelNames.get(id)).filter(Boolean);
+  if (labels.length > 0) parts.push(`labels: ${labels.join(', ')}`);
+  return parts.join(', ');
 }
+
+function line(task: Task, labelNames: ReadonlyMap<string, string>): string {
+  const fields = fieldsText(task, labelNames);
+  return `- ${task.key} [${task.status}] ${task.title || 'Untitled'}${
+    fields ? ` {${fields}}` : ''
+  } (id: ${task.id})`;
+}
+
+const DueDateArg = TaskDueDate.nullable()
+  .optional()
+  .describe('Due day as YYYY-MM-DD, or null to clear it');
+const LabelsArg = z
+  .array(TaskLabelName)
+  .max(MAX_TASK_LABELS)
+  .optional()
+  .describe(
+    'Label names; replaces all its labels. Labels that do not exist yet are created. [] removes them all.',
+  );
 
 /** Finds a task by key (any case, `T-01` works too) or id. */
 export function findTask(tasks: TaskStore, ref: string): Task {
@@ -98,36 +134,95 @@ export function registerTaskTools(
     }
   };
 
+  const labelNames = () =>
+    new Map(tasks.labels().map((label) => [label.id, label.name]));
+
+  /** Label names as ids; new ones are created. Call before other writes. */
+  const labelIds = (names: string[] | undefined) =>
+    names?.map((name) => tasks.createLabel(name, undefined, AGENT_ORIGIN).id);
+
+  /** Sets fields given by an agent. */
+  const setFields = (
+    task: Task,
+    fields: {
+      priority?: TaskPriority | undefined;
+      dueDate?: string | null | undefined;
+      labels?: string[] | undefined;
+    },
+  ): Task => {
+    if (
+      fields.priority === undefined &&
+      fields.dueDate === undefined &&
+      fields.labels === undefined
+    )
+      return task;
+    return tasks.setFields(task.id, fields, AGENT_ORIGIN);
+  };
+
   server.registerTool(
     'list_tasks',
     {
       title: 'List tasks',
       description:
-        'List tasks with their key, status and id, in board order. By default only open tasks (to do and doing).',
+        'List tasks with their key, status, priority, due date, labels and id, in board order. By default only open tasks (to do and doing). Filter by priority, due date or label.',
       inputSchema: {
         status: z
           .enum(['open', 'all', ...TaskStatus.options])
           .optional()
           .describe('open (the default), all, todo, doing or done'),
+        priority: z
+          .enum(PRIORITY_FILTERS)
+          .optional()
+          .describe(
+            'Only tasks of this priority or higher; none lists those without one',
+          ),
+        due: z
+          .enum(DUE_FILTERS)
+          .optional()
+          .describe(
+            'overdue (past due, not done), today, week (due this Monday to Sunday), later (after this week) or none (no due date)',
+          ),
+        label: z
+          .string()
+          .max(40)
+          .optional()
+          .describe('Only tasks with this label'),
       },
       annotations: { readOnlyHint: true },
     },
-    ({ status = 'open' }) => {
+    ({ status = 'open', priority = 'any', due = 'any', label }) => {
+      const names = labelNames();
+      const today = localDay();
+      let labelId: string | undefined;
+      if (label !== undefined) {
+        labelId = tasks.findLabel(label)?.id;
+        if (!labelId) return text(`There is no label called “${label}”.`);
+      }
+      const filtered =
+        priority !== 'any' || due !== 'any' || labelId !== undefined;
       const shown = tasks
         .list()
-        .filter((task) =>
-          status === 'all'
-            ? true
-            : status === 'open'
-              ? task.status !== 'done'
-              : task.status === status,
+        .filter(
+          (task) =>
+            (status === 'all'
+              ? true
+              : status === 'open'
+                ? task.status !== 'done'
+                : task.status === status) &&
+            matchesPriority(task.priority, priority) &&
+            matchesDue(task, due, today) &&
+            (labelId === undefined || task.labels.includes(labelId)),
         );
       if (shown.length === 0) {
+        if (filtered) return text('No tasks match those filters.');
         return text(
           status === 'all' ? 'There are no tasks yet.' : `No ${status} tasks.`,
         );
       }
-      return text(shown.map(line).join('\n'));
+      const lines = shown.map((task) => line(task, names)).join('\n');
+      // Due dates mean little to an agent that does not know the day.
+      const dated = due !== 'any' || shown.some((task) => task.dueDate);
+      return text(dated ? `Today is ${today}.\n${lines}` : lines);
     },
   );
 
@@ -147,7 +242,7 @@ export function registerTaskTools(
       // A key finds exactly that task, not T-10 to T-19 as well.
       if (/^\s*t-\d+\s*$/i.test(query)) {
         try {
-          return text(line(findTask(tasks, query)));
+          return text(line(findTask(tasks, query), labelNames()));
         } catch (error) {
           if (error instanceof TaskError) {
             return text(`No tasks match “${query}”.`);
@@ -169,7 +264,8 @@ export function registerTaskTools(
         if (hits.length >= limit) break;
       }
       if (hits.length === 0) return text(`No tasks match “${query}”.`);
-      return text(hits.map(line).join('\n'));
+      const names = labelNames();
+      return text(hits.map((task) => line(task, names)).join('\n'));
     },
   );
 
@@ -178,7 +274,7 @@ export function registerTaskTools(
     {
       title: 'Read task',
       description:
-        'Read a task: its key, title and status, its description as Markdown, and the pages that mention it.',
+        'Read a task: its key, title, status, priority, due date and labels, its description as Markdown, and the pages that mention it.',
       inputSchema: { task: TaskRef },
       annotations: { readOnlyHint: true },
     },
@@ -191,8 +287,11 @@ export function registerTaskTools(
       const mentions = pages
         .taskMentions(task.id)
         .map((page) => `- ${pageLinkMarkdown(page.id, page.title)}`);
+      const fields = fieldsText(task, labelNames());
       return text(
-        `# ${task.key} ${task.title || 'Untitled'}\n\nStatus: ${STATUS_LABEL[task.status]} (id: ${task.id})${
+        `# ${task.key} ${task.title || 'Untitled'}\n\nStatus: ${STATUS_LABEL[task.status]}${
+          fields ? `, ${fields}` : ''
+        } (id: ${task.id})${
           body ? `\n\n${body}` : ''
         }${mentions.length > 0 ? `\n\nMentioned in:\n${mentions.join('\n')}` : ''}`,
       );
@@ -204,11 +303,14 @@ export function registerTaskTools(
     {
       title: 'Create task',
       description:
-        'Create a task at the end of a status (to do by default), optionally with a Markdown description. Returns its key.',
+        'Create a task at the end of a status (to do by default), optionally with a Markdown description, a priority, a due date and labels. Returns its key.',
       inputSchema: {
         title: Title,
         status: TaskStatus.optional(),
         description: z.string().max(MAX_MARKDOWN).optional(),
+        priority: TaskPriority.optional(),
+        due_date: DueDateArg,
+        labels: LabelsArg,
       },
     },
     guard(
@@ -216,14 +318,27 @@ export function registerTaskTools(
         title,
         status,
         description: markdown,
+        priority,
+        due_date: dueDate,
+        labels,
       }: {
         title: string;
         status?: TaskStatus | undefined;
         description?: string | undefined;
+        priority?: TaskPriority | undefined;
+        due_date?: string | null | undefined;
+        labels?: string[] | undefined;
       }) => {
         // Convert first, so bad Markdown leaves no task behind.
         const blocks = markdown ? fromMarkdown(markdown) : [];
-        const task = tasks.create(title, status ?? 'todo', AGENT_ORIGIN);
+        const task = tasks.hold(() => {
+          // Labels first: one that cannot be made leaves no task behind.
+          const ids = labelIds(labels);
+          return setFields(
+            tasks.create(title, status ?? 'todo', AGENT_ORIGIN),
+            { priority, dueDate, labels: ids },
+          );
+        });
         if (blocks.length > 0) {
           const doc = new Y.Doc();
           try {
@@ -239,8 +354,11 @@ export function registerTaskTools(
             doc.destroy();
           }
         }
+        const fields = fieldsText(task, labelNames());
         return text(
-          `Created ${task.key} “${task.title}” in ${STATUS_LABEL[task.status]} (id: ${task.id}).`,
+          `Created ${task.key} “${task.title}” in ${STATUS_LABEL[task.status]}${
+            fields ? `, ${fields}` : ''
+          } (id: ${task.id}).`,
         );
       },
     ),
@@ -251,12 +369,15 @@ export function registerTaskTools(
     {
       title: 'Update task',
       description:
-        'Rename a task or move it to another status (todo, doing, done), for example to mark it done. A moved task goes to the end of its new status unless `index` says where (0 is the top).',
+        'Rename a task, move it to another status (todo, doing, done), for example to mark it done, or set its priority, due date or labels. A moved task goes to the end of its new status unless `index` says where (0 is the top).',
       inputSchema: {
         task: TaskRef,
         title: Title.optional(),
         status: TaskStatus.optional(),
         index: z.number().int().nonnegative().optional(),
+        priority: TaskPriority.optional(),
+        due_date: DueDateArg,
+        labels: LabelsArg,
       },
     },
     guard(
@@ -265,16 +386,41 @@ export function registerTaskTools(
         title,
         status,
         index,
+        priority,
+        due_date: dueDate,
+        labels,
       }: {
         task: string;
         title?: string | undefined;
         status?: TaskStatus | undefined;
         index?: number | undefined;
+        priority?: TaskPriority | undefined;
+        due_date?: string | null | undefined;
+        labels?: string[] | undefined;
       }) => {
-        if (title === undefined && status === undefined && index === undefined)
-          return failure('Give a new title, status or index.');
+        if (
+          title === undefined &&
+          status === undefined &&
+          index === undefined &&
+          priority === undefined &&
+          dueDate === undefined &&
+          labels === undefined
+        )
+          return failure(
+            'Give a new title, status, index, priority, due date or labels.',
+          );
         const task = findTask(tasks, ref);
         const done: string[] = [];
+        const before = fieldsText(task, labelNames());
+        const after = fieldsText(
+          setFields(task, { priority, dueDate, labels: labelIds(labels) }),
+          labelNames(),
+        );
+        if (after !== before) {
+          done.push(
+            after ? `now has ${after}` : 'has no priority, due date or labels',
+          );
+        }
         if (title !== undefined && title !== task.title) {
           tasks.rename(task.id, title, AGENT_ORIGIN);
           done.push(`renamed to “${title}”`);

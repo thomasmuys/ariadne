@@ -1,0 +1,227 @@
+import {
+  DUE_FILTERS,
+  LABEL_COLORS,
+  matchesDue,
+  matchesPriority,
+  PRIORITY_FILTERS,
+  TASK_PRIORITIES,
+  type DueFilter,
+  type LabelColor,
+  type PriorityFilter,
+  type Task,
+  type TaskLabel,
+  type TaskPriority,
+} from '@ariadne/contracts';
+
+export const PRIORITY_LABELS: Record<TaskPriority, string> = {
+  none: 'No priority',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  urgent: 'Urgent',
+};
+
+export const PRIORITY_FILTER_LABELS: Record<PriorityFilter, string> = {
+  any: 'Any priority',
+  urgent: 'Urgent',
+  high: 'High and up',
+  medium: 'Medium and up',
+  low: 'Low and up',
+  none: 'No priority',
+};
+
+export const DUE_FILTER_LABELS: Record<DueFilter, string> = {
+  any: 'Any due date',
+  overdue: 'Overdue',
+  today: 'Due today',
+  week: 'Due this week',
+  later: 'Due later',
+  none: 'No due date',
+};
+
+/** How tasks are ordered within a status. `manual` is the dragged order. */
+export const TASK_SORTS = [
+  'manual',
+  'priority',
+  'due',
+  'newest',
+  'title',
+] as const;
+export type TaskSort = (typeof TASK_SORTS)[number];
+
+export const SORT_LABELS: Record<TaskSort, string> = {
+  manual: 'Manual order',
+  priority: 'Priority',
+  due: 'Due date',
+  newest: 'Newest first',
+  title: 'Title',
+};
+
+export const COLOR_LABELS: Record<LabelColor, string> = {
+  gray: 'Gray',
+  red: 'Red',
+  orange: 'Orange',
+  yellow: 'Yellow',
+  green: 'Green',
+  teal: 'Teal',
+  blue: 'Blue',
+  purple: 'Purple',
+  pink: 'Pink',
+};
+
+/** What the task list and board show: filters plus an order. */
+export interface TaskFilters {
+  priority: PriorityFilter;
+  due: DueFilter;
+  /** `any`, `none` (tasks without labels) or a label id. */
+  label: string;
+  sort: TaskSort;
+}
+
+export const NO_FILTERS: TaskFilters = {
+  priority: 'any',
+  due: 'any',
+  label: 'any',
+  sort: 'manual',
+};
+
+export const FILTERS_KEY = 'ariadne.tasks.filters';
+
+/** True when some tasks may be hidden. */
+export function isFiltered(filters: TaskFilters): boolean {
+  return (
+    filters.priority !== 'any' ||
+    filters.due !== 'any' ||
+    filters.label !== 'any'
+  );
+}
+
+/** Reads stored filters, dropping anything unknown. */
+export function parseFilters(stored: string | null): TaskFilters {
+  if (!stored) return { ...NO_FILTERS };
+  let raw: Partial<Record<keyof TaskFilters, unknown>>;
+  try {
+    raw = JSON.parse(stored) as typeof raw;
+  } catch {
+    return { ...NO_FILTERS };
+  }
+  if (typeof raw !== 'object' || raw === null) return { ...NO_FILTERS };
+  const pick = <T extends string>(
+    options: readonly T[],
+    value: unknown,
+    or: T,
+  ) => (options.includes(value as T) ? (value as T) : or);
+  return {
+    priority: pick(PRIORITY_FILTERS, raw.priority, 'any'),
+    due: pick(DUE_FILTERS, raw.due, 'any'),
+    label:
+      typeof raw.label === 'string' && raw.label.length <= 64
+        ? raw.label
+        : 'any',
+    sort: pick(TASK_SORTS, raw.sort, 'manual'),
+  };
+}
+
+/** The tasks the filters let through, in the order given. */
+export function filterTasks(
+  tasks: readonly Task[],
+  filters: TaskFilters,
+  today: string,
+): Task[] {
+  return tasks.filter(
+    (task) =>
+      matchesPriority(task.priority, filters.priority) &&
+      matchesDue(task, filters.due, today) &&
+      (filters.label === 'any' ||
+        (filters.label === 'none'
+          ? task.labels.length === 0
+          : task.labels.includes(filters.label))),
+  );
+}
+
+const rank = (priority: TaskPriority) => TASK_PRIORITIES.indexOf(priority);
+
+/**
+ * Tasks of one status in `sort` order. Ties, and `manual`, keep position
+ * order. Tasks without a due date come after those with one.
+ */
+export function sortTasks(tasks: readonly Task[], sort: TaskSort): Task[] {
+  const byPosition = (a: Task, b: Task) => a.position - b.position;
+  const compare: Record<TaskSort, (a: Task, b: Task) => number> = {
+    manual: byPosition,
+    priority: (a, b) => rank(b.priority) - rank(a.priority) || byPosition(a, b),
+    due: (a, b) =>
+      (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') ||
+      rank(b.priority) - rank(a.priority) ||
+      byPosition(a, b),
+    newest: (a, b) =>
+      b.createdAt.localeCompare(a.createdAt) || byPosition(a, b),
+    title: (a, b) =>
+      a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) ||
+      byPosition(a, b),
+  };
+  return [...tasks].sort(compare[sort]);
+}
+
+/**
+ * A due date for people: Today, Tomorrow, Yesterday, a weekday within the
+ * coming week, else the date (with the year when it is not this year's).
+ */
+export function dueText(due: string, today: string): string {
+  const day = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+    return Date.UTC(y, m - 1, d);
+  };
+  const days = Math.round((day(due) - day(today)) / 86_400_000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days === -1) return 'Yesterday';
+  const date = new Date(day(due));
+  if (days > 1 && days < 7) {
+    return date.toLocaleDateString(undefined, {
+      weekday: 'short',
+      timeZone: 'UTC',
+    });
+  }
+  return date.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    ...(due.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
+}
+
+/** A due date that has passed on a task that is not done. */
+export function isOverdue(task: Task, today: string): boolean {
+  return (
+    task.dueDate !== null && task.dueDate < today && task.status !== 'done'
+  );
+}
+
+/** Options for a `<select>`, from values and their labels. */
+export function fillSelect<T extends string>(
+  select: HTMLSelectElement,
+  values: readonly T[],
+  labels: Record<T, string>,
+): HTMLSelectElement {
+  select.replaceChildren(
+    ...values.map((value) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = labels[value];
+      return option;
+    }),
+  );
+  return select;
+}
+
+/** A label as a small coloured chip with its name. */
+export function labelChip(label: TaskLabel): HTMLSpanElement {
+  const chip = document.createElement('span');
+  chip.className = 'label-chip';
+  chip.dataset.color = label.color;
+  chip.textContent = label.name;
+  return chip;
+}
+
+export { LABEL_COLORS, PRIORITY_FILTERS, DUE_FILTERS, TASK_PRIORITIES };

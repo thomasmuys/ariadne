@@ -385,6 +385,9 @@ describe('AiService', () => {
               input: JSON.stringify({
                 title: 'Send the budget to Sam',
                 description: 'Before Friday.\nInclude travel.',
+                priority: 'high',
+                dueDate: '2026-12-11',
+                labels: ['Finance'],
               }),
             },
           ],
@@ -423,13 +426,22 @@ describe('AiService', () => {
     expect(events.map((e) => [e.event, e.data])).toEqual([
       [
         'ai.note',
-        { chatId: CHAT, text: 'Created task T-1 “Send the budget to Sam”' },
+        {
+          chatId: CHAT,
+          text: 'Created task T-1 “Send the budget to Sam”, high priority, due 2026-12-11, labelled Finance',
+        },
       ],
       ['ai.delta', { chatId: CHAT, text: 'Added it.' }],
       ['ai.finished', { chatId: CHAT }],
     ]);
     const [task] = tasks.list();
-    expect(task).toMatchObject({ key: 'T-1', status: 'todo' });
+    expect(task).toMatchObject({
+      key: 'T-1',
+      status: 'todo',
+      priority: 'high',
+      dueDate: '2026-12-11',
+      labels: [tasks.findLabel('Finance')!.id],
+    });
     const description = new Y.Doc();
     Y.applyUpdate(description, tasks.load(task!.id));
     expect(pageText(description)).toBe('Before Friday.\nInclude travel.');

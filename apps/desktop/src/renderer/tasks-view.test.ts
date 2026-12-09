@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import type { HostEvent, PageRef, Task, TaskStatus } from '@ariadne/contracts';
+import type {
+  HostEvent,
+  PageRef,
+  Task,
+  TaskLabel,
+  TaskStatus,
+} from '@ariadne/contracts';
 import { toBase64 } from '@ariadne/editor';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
@@ -21,6 +27,9 @@ function task(title: string, status: TaskStatus, position: number): Task {
     title,
     status,
     position,
+    priority: 'none',
+    dueDate: null,
+    labels: [],
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };
@@ -34,6 +43,7 @@ function setup(
 ) {
   document.body.innerHTML = '<section id="tasks" hidden></section>';
   let tasks = [...initial];
+  let labels: TaskLabel[] = [];
   const calls: { method: string; params: unknown }[] = [];
   const listeners = new Set<(event: HostEvent) => void>();
   const mounted: string[] = [];
@@ -49,10 +59,51 @@ function setup(
         title: string;
         status: TaskStatus;
         index: number;
+        name: string;
+        color: TaskLabel['color'];
+        priority?: Task['priority'];
+        dueDate?: string | null;
+        labels?: string[];
       };
       switch (method) {
         case 'tasks.list':
           return tasks;
+        case 'taskLabels.list':
+          return labels;
+        case 'taskLabels.create': {
+          const label: TaskLabel = {
+            id: `00000000-0000-4000-9000-${String(labels.length + 1).padStart(12, '0')}`,
+            name: p.name,
+            color: p.color ?? 'blue',
+          };
+          labels = [...labels, label];
+          return label;
+        }
+        case 'taskLabels.update':
+          labels = labels.map((l) =>
+            l.id === p.id ? { ...l, color: p.color } : l,
+          );
+          return labels.find((l) => l.id === p.id);
+        case 'taskLabels.delete':
+          labels = labels.filter((l) => l.id !== p.id);
+          tasks = tasks.map((t) => ({
+            ...t,
+            labels: t.labels.filter((l) => l !== p.id),
+          }));
+          return { deleted: p.id };
+        case 'tasks.setFields': {
+          tasks = tasks.map((t) =>
+            t.id === p.id
+              ? {
+                  ...t,
+                  ...(p.priority === undefined ? {} : { priority: p.priority }),
+                  ...(p.dueDate === undefined ? {} : { dueDate: p.dueDate }),
+                  ...(p.labels === undefined ? {} : { labels: p.labels }),
+                }
+              : t,
+          );
+          return tasks.find((t) => t.id === p.id);
+        }
         case 'tasks.create': {
           const created = task(p.title, 'todo', 99);
           tasks.push(created);
@@ -151,6 +202,7 @@ function setup(
       for (const l of listeners) l(event);
     },
     setTasks: (list: Task[]) => (tasks = list),
+    setLabels: (list: TaskLabel[]) => (labels = list),
     mentioned,
     openPage,
     onTasks,
@@ -639,7 +691,9 @@ describe('tasks view', () => {
   it('changes status from the menu and deletes after a second press', async () => {
     const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
     await t.view.show();
-    const select = t.rowOf('A').querySelector<HTMLSelectElement>('select')!;
+    const select = t
+      .rowOf('A')
+      .querySelector<HTMLSelectElement>('select.task-status-select')!;
     select.value = 'doing';
     select.dispatchEvent(new Event('change'));
     await t.settle();
@@ -889,5 +943,461 @@ describe('pages that mention a task', () => {
     // At once, before the host answers.
     const last = t.onTasks.mock.calls.at(-1)![0] as Task[];
     expect(last.map((x) => x.status)).toEqual(['done']);
+  });
+});
+
+describe('priority, due date and labels', () => {
+  const TODAY = '2026-12-09';
+  const withFields = (t: Task, fields: Partial<Task>): Task => ({
+    ...t,
+    ...fields,
+  });
+  const change = (
+    element: HTMLInputElement | HTMLSelectElement,
+    value: string,
+  ) => {
+    element.value = value;
+    element.dispatchEvent(new Event('change'));
+  };
+  const label = (n: number, name: string): TaskLabel => ({
+    id: `00000000-0000-4000-9000-${String(100 + n).padStart(12, '0')}`,
+    name,
+    color: 'red',
+  });
+
+  it('filters the board to high-priority tasks due this week, and remembers it', async () => {
+    const stored = new Map([[LAYOUT_KEY, 'board']]);
+    const t = setup(
+      [
+        withFields(task('Ship', 'todo', 0), {
+          priority: 'urgent',
+          dueDate: '2026-12-11',
+        }),
+        withFields(task('Later', 'todo', 1), {
+          priority: 'high',
+          dueDate: '2026-12-20',
+        }),
+        withFields(task('Small', 'doing', 0), {
+          priority: 'low',
+          dueDate: TODAY,
+        }),
+        withFields(task('Review', 'doing', 1), {
+          priority: 'high',
+          dueDate: '2026-12-07',
+        }),
+      ],
+      stored,
+      { today: () => TODAY },
+    );
+    await t.view.show();
+    const select = (name: string) =>
+      t.root.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!;
+    change(select('Filter by priority'), 'high');
+    change(select('Filter by due date'), 'week');
+    expect(t.cards('todo')).toEqual(['Ship']);
+    expect(t.cards('doing')).toEqual(['Review']);
+    expect(
+      t.root.querySelector('.task-column[data-status="todo"] h2')!.textContent,
+    ).toBe('To do (1 of 2)');
+    expect(t.root.querySelector('.filter-summary')!.textContent).toBe(
+      'Showing 2 of 4 tasks',
+    );
+
+    // The list shows the same tasks, and the choice survives a restart.
+    t.root.querySelector<HTMLButtonElement>('[data-layout="list"]')!.click();
+    expect(t.rows('todo')).toEqual(['Ship']);
+    const again = setup([], stored, { today: () => TODAY });
+    await again.view.show();
+    expect(
+      again.root.querySelector<HTMLSelectElement>(
+        'select[aria-label="Filter by priority"]',
+      )!.value,
+    ).toBe('high');
+
+    const clear = t.root.querySelector<HTMLButtonElement>('.clear-filters')!;
+    expect(clear.hidden).toBe(false);
+    clear.click();
+    expect(clear.hidden).toBe(true);
+    expect(t.rows('todo')).toEqual(['Ship', 'Later']);
+  });
+
+  it('shows the fields on rows and cards and changes priority in place', async () => {
+    const bug = label(1, 'Bug');
+    const t = setup(
+      [
+        withFields(task('Fix', 'todo', 0), {
+          priority: 'medium',
+          dueDate: '2026-12-01',
+          labels: [bug.id],
+        }),
+      ],
+      undefined,
+      { today: () => TODAY },
+    );
+    t.setLabels([bug]);
+    await t.view.show();
+    const row = t.rowOf('Fix');
+    const priority = row.querySelector<HTMLSelectElement>('.task-priority')!;
+    expect(priority.value).toBe('medium');
+    const due = row.querySelector<HTMLInputElement>('.task-due')!;
+    expect(due.value).toBe('2026-12-01');
+    expect(due.dataset.overdue).toBe('true');
+    expect(due.getAttribute('aria-label')).toMatch(/overdue$/);
+    expect(row.querySelector('.task-labels')!.textContent).toBe('Bug');
+
+    change(priority, 'urgent');
+    await t.settle();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'tasks.setFields',
+      params: { id: row.dataset.id, priority: 'urgent' },
+    });
+    expect(
+      t.rowOf('Fix').querySelector<HTMLSelectElement>('.task-priority')!.value,
+    ).toBe('urgent');
+
+    t.root.querySelector<HTMLButtonElement>('[data-layout="board"]')!.click();
+    const card = t.cardOf('Fix');
+    expect(card.querySelector<HTMLSelectElement>('.task-priority')!.value).toBe(
+      'urgent',
+    );
+    expect(card.querySelector('.label-chip')!.textContent).toBe('Bug');
+    expect(t.errors).toEqual([]);
+  });
+
+  it('stores a typed due date once it is whole, and clears it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const t = setup([task('Plan', 'todo', 0)], undefined, {
+      today: () => TODAY,
+    });
+    await t.view.show();
+    const due = () =>
+      t.rowOf('Plan').querySelector<HTMLInputElement>('.task-due')!;
+    due().focus();
+    // Typing the year digit by digit: each step is a valid date.
+    for (const value of [
+      '0002-12-11',
+      '0020-12-11',
+      '0202-12-11',
+      '2026-12-11',
+    ]) {
+      due().value = value;
+      due().dispatchEvent(new Event('input'));
+      due().dispatchEvent(new Event('change'));
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(t.calls.filter((c) => c.method === 'tasks.setFields')).toEqual([]);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(t.calls.filter((c) => c.method === 'tasks.setFields')).toEqual([
+      {
+        method: 'tasks.setFields',
+        params: { id: t.rowOf('Plan').dataset.id, dueDate: '2026-12-11' },
+      },
+    ]);
+    expect(due().value).toBe('2026-12-11');
+    expect(document.activeElement).toBe(due());
+
+    // Emptied and left: cleared at once.
+    due().value = '';
+    due().dispatchEvent(new Event('input'));
+    due().blur();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.calls.at(-1)).toMatchObject({ params: { dueDate: null } });
+    expect(due().value).toBe('');
+  });
+
+  it('keeps a due date being typed over a refresh from elsewhere', async () => {
+    const t = setup([task('Plan', 'todo', 0)], undefined, {
+      today: () => TODAY,
+    });
+    await t.view.show();
+    const due = () =>
+      t.rowOf('Plan').querySelector<HTMLInputElement>('.task-due')!;
+    due().focus();
+    // Picked, but not stored yet.
+    due().value = '2026-12-24';
+    due().dispatchEvent(new Event('input'));
+    await t.view.refresh();
+    expect(due().value).toBe('2026-12-24');
+    expect(document.activeElement).toBe(due());
+    due().blur();
+    await t.settle();
+    expect(t.calls.at(-1)).toMatchObject({ params: { dueDate: '2026-12-24' } });
+  });
+
+  it('puts labels on a task, makes new ones and keeps quick clicks', async () => {
+    const bug = label(1, 'Bug');
+    const ui = label(2, 'UI');
+    const t = setup([task('Fix', 'todo', 0)], undefined, {
+      today: () => TODAY,
+    });
+    t.setLabels([bug, ui]);
+    await t.view.show();
+    const button = t
+      .rowOf('Fix')
+      .querySelector<HTMLButtonElement>('.task-labels')!;
+    expect(button.textContent).toBe('+ Label');
+    button.click();
+    const picker = t.root.querySelector<HTMLElement>('.label-picker')!;
+    expect(picker.hidden).toBe(false);
+    expect(document.activeElement).toBe(picker.querySelector('.label-search'));
+    const box = (name: string) =>
+      [...picker.querySelectorAll('li')]
+        .find((li) => li.textContent?.startsWith(name))!
+        .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+
+    // Two clicks before either answer: both stay.
+    box('Bug').click();
+    box('UI').click();
+    await t.settle();
+    await t.settle();
+    const sent = t.calls
+      .filter((c) => c.method === 'tasks.setFields')
+      .map((c) => (c.params as { labels: string[] }).labels);
+    expect(sent).toEqual([[bug.id], [bug.id, ui.id]]);
+    expect(t.rowOf('Fix').querySelector('.task-labels')!.textContent).toBe(
+      'BugUI',
+    );
+
+    // Typing a new name and Enter makes the label and adds it.
+    const search = picker.querySelector<HTMLInputElement>('.label-search')!;
+    search.value = 'Docs';
+    search.dispatchEvent(new Event('input'));
+    expect(
+      picker.querySelector<HTMLButtonElement>('.label-create')!.textContent,
+    ).toBe('Create “Docs”');
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    for (let i = 0; i < 5; i++) await t.settle();
+    expect(t.calls.some((c) => c.method === 'taskLabels.create')).toBe(true);
+    expect(t.rowOf('Fix').querySelector('.task-labels')!.textContent).toBe(
+      'BugUIDocs',
+    );
+
+    // Escape closes it and returns to the button.
+    picker.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(picker.hidden).toBe(true);
+    expect(document.activeElement).toBe(
+      t.rowOf('Fix').querySelector('.task-labels'),
+    );
+    expect(t.errors).toEqual([]);
+  });
+
+  it('drops a label filter whose label was deleted', async () => {
+    const bug = label(1, 'Bug');
+    const t = setup(
+      [
+        withFields(task('Fix', 'todo', 0), { labels: [bug.id] }),
+        task('Other', 'todo', 1),
+      ],
+      new Map([['ariadne.tasks.filters', JSON.stringify({ label: bug.id })]]),
+      { today: () => TODAY },
+    );
+    t.setLabels([bug]);
+    await t.view.show();
+    expect(t.rows('todo')).toEqual(['Fix']);
+    t.setLabels([]);
+    await t.view.refresh();
+    expect(t.rows('todo')).toEqual(['Fix', 'Other']);
+  });
+
+  it('reorders only shown cards, and only by status when sorted', async () => {
+    const stored = new Map([[LAYOUT_KEY, 'board']]);
+    const t = setup(
+      [
+        withFields(task('A', 'todo', 0), { priority: 'high' }),
+        task('hidden', 'todo', 1),
+        withFields(task('B', 'todo', 2), { priority: 'urgent' }),
+      ],
+      stored,
+      { today: () => TODAY },
+    );
+    await t.view.show();
+    change(
+      t.root.querySelector<HTMLSelectElement>(
+        'select[aria-label="Filter by priority"]',
+      )!,
+      'high',
+    );
+    const open = (title: string) =>
+      t.cardOf(title).querySelector<HTMLButtonElement>('.task-card-open')!;
+    open('A').focus();
+    open('A').dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        altKey: true,
+        bubbles: true,
+      }),
+    );
+    // Past B, the next shown card, not just past the hidden one.
+    expect(t.cards('todo')).toEqual(['B', 'A']);
+    await t.settle();
+    expect(t.calls.at(-1)).toMatchObject({
+      method: 'tasks.move',
+      params: { status: 'todo', index: 2 },
+    });
+
+    change(
+      t.root.querySelector<HTMLSelectElement>('select[aria-label="Sort by"]')!,
+      'priority',
+    );
+    open('A').focus();
+    open('A').dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowUp',
+        altKey: true,
+        bubbles: true,
+      }),
+    );
+    expect(t.cards('todo')).toEqual(['B', 'A']);
+    expect(
+      t.root.querySelector('.visually-hidden[role="status"]')!.textContent,
+    ).toMatch(/^Sorted by priority/);
+    open('A').dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        altKey: true,
+        bubbles: true,
+      }),
+    );
+    expect(t.cards('doing')).toEqual(['A']);
+    expect(t.errors).toEqual([]);
+  });
+
+  it('waits with a redraw while a button is held, so the click lands', async () => {
+    const t = setup(
+      [task('Plan', 'todo', 0)],
+      new Map([[LAYOUT_KEY, 'board']]),
+      {
+        today: () => TODAY,
+      },
+    );
+    await t.view.show();
+    const open = t.cardOf('Plan').querySelector('.task-card-open')!;
+    open.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    t.setTasks([task('Other', 'todo', 1)]);
+    await t.view.refresh();
+    // Still the card under the pointer.
+    expect(open.isConnected).toBe(true);
+    document.dispatchEvent(new Event('pointerup'));
+    await t.settle();
+    expect(t.cards('todo')).toEqual(['Other']);
+  });
+
+  it('keeps a task in view that an edit or a new task would hide', async () => {
+    const stored = new Map([
+      ['ariadne.tasks.filters', JSON.stringify({ priority: 'high' })],
+    ]);
+    const t = setup(
+      [withFields(task('Big', 'todo', 0), { priority: 'high' })],
+      stored,
+      { today: () => TODAY },
+    );
+    await t.view.show();
+    change(
+      t.rowOf('Big').querySelector<HTMLSelectElement>('.task-priority')!,
+      'low',
+    );
+    await t.settle();
+    expect(t.rows('todo')).toEqual(['Big']);
+    const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
+    add.value = 'New one';
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(t.rows('todo')).toEqual(['Big', 'New one']);
+    // Changing the filters lets them go.
+    change(
+      t.root.querySelector<HTMLSelectElement>(
+        'select[aria-label="Filter by due date"]',
+      )!,
+      'any',
+    );
+    expect(t.rows('todo')).toEqual([]);
+  });
+
+  it('takes only the fields from a field change, not an older status', async () => {
+    const t = setup([task('A', 'todo', 0)], undefined, { today: () => TODAY });
+    await t.view.show();
+    const id = t.rowOf('A').dataset.id!;
+    const realCall = t.api.call;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    t.api.call = async (method: string, params?: unknown) => {
+      if (method !== 'tasks.setFields') return realCall(method, params);
+      const answer = (await realCall(method, params)) as Task;
+      await gate;
+      return { ...answer, status: 'todo', position: 0 };
+    };
+    change(
+      t.rowOf('A').querySelector<HTMLSelectElement>('.task-priority')!,
+      'high',
+    );
+    const status = t
+      .rowOf('A')
+      .querySelector<HTMLSelectElement>('select.task-status-select')!;
+    change(status, 'doing');
+    await t.settle();
+    release();
+    await t.settle();
+    await t.settle();
+    expect(t.rows('doing')).toEqual(['A']);
+    expect(
+      t.rowOf('A').querySelector<HTMLSelectElement>('.task-priority')!.value,
+    ).toBe('high');
+    expect(id).toBeTruthy();
+  });
+
+  it('forgets a stored label filter once that label is gone', async () => {
+    const stored = new Map([
+      ['ariadne.tasks.filters', JSON.stringify({ label: label(9, 'X').id })],
+    ]);
+    const t = setup([task('A', 'todo', 0)], stored, { today: () => TODAY });
+    await t.view.show();
+    expect(t.rows('todo')).toEqual(['A']);
+    expect(JSON.parse(stored.get('ariadne.tasks.filters')!).label).toBe('any');
+  });
+
+  it('keeps label changes for one task out of another opened meanwhile', async () => {
+    const bug = label(1, 'Bug');
+    const t = setup(
+      [task('A', 'todo', 0), withFields(task('B', 'todo', 1), { labels: [] })],
+      undefined,
+      { today: () => TODAY },
+    );
+    t.setLabels([bug]);
+    await t.view.show();
+    const realCall = t.api.call;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    t.api.call = async (method: string, params?: unknown) => {
+      const answer = await realCall(method, params);
+      if (method === 'tasks.setFields' && first) {
+        first = false;
+        await gate;
+      }
+      return answer;
+    };
+    const picker = t.root.querySelector<HTMLElement>('.label-picker')!;
+    const box = () =>
+      picker.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    t.rowOf('A').querySelector<HTMLButtonElement>('.task-labels')!.click();
+    box().click();
+    // Open B before A's answer arrives.
+    t.rowOf('B').querySelector<HTMLButtonElement>('.task-labels')!.click();
+    expect(box().checked).toBe(false);
+    release();
+    await t.settle();
+    await t.settle();
+    expect(t.rowOf('A').querySelector('.task-labels')!.textContent).toBe('Bug');
+    // B still follows its own labels.
+    expect(box().checked).toBe(false);
+    box().click();
+    await t.settle();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'tasks.setFields',
+      params: { id: t.rowOf('B').dataset.id, labels: [bug.id] },
+    });
+    expect(t.rowOf('B').querySelector('.task-labels')!.textContent).toBe('Bug');
   });
 });

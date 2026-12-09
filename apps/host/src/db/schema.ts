@@ -6,6 +6,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
   type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
 
@@ -89,6 +90,13 @@ export const tasks = sqliteTable(
     title: text('title').notNull().default(''),
     status: text('status', { enum: ['todo', 'doing', 'done'] }).notNull(),
     position: integer('position').notNull(),
+    priority: text('priority', {
+      enum: ['none', 'low', 'medium', 'high', 'urgent'],
+    })
+      .notNull()
+      .default('none'),
+    /** A calendar day, `YYYY-MM-DD`, or null. */
+    dueDate: text('due_date'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -102,6 +110,47 @@ export const taskDocs = sqliteTable('task_docs', {
     .references(() => tasks.id, { onDelete: 'cascade' }),
   state: blob('state', { mode: 'buffer' }).notNull(),
 });
+
+/** Labels for tasks. Names are unique ignoring case. */
+export const taskLabels = sqliteTable(
+  'task_labels',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    color: text('color', {
+      enum: [
+        'gray',
+        'red',
+        'orange',
+        'yellow',
+        'green',
+        'teal',
+        'blue',
+        'purple',
+        'pink',
+      ],
+    }).notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [uniqueIndex('task_labels_name').on(sql`lower(${table.name})`)],
+);
+
+/** Which labels each task carries. Both sides go when either is deleted. */
+export const taskLabelLinks = sqliteTable(
+  'task_label_links',
+  {
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    labelId: text('label_id')
+      .notNull()
+      .references(() => taskLabels.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.labelId] }),
+    index('task_label_links_label').on(table.labelId),
+  ],
+);
 
 /**
  * Which pages each page links to, read from its page-link chips. Kept by the

@@ -17,6 +17,9 @@ function task(
     title,
     status,
     position: n,
+    priority: 'none',
+    dueDate: null,
+    labels: [],
     createdAt: updatedAt,
     updatedAt,
   };
