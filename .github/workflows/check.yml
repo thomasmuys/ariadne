@@ -5,6 +5,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  # Tests never launch Electron; skip its ~100 MB binary download.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true

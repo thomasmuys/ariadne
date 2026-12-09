@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-08: The host runs on Node, not inside Electron
+
+The desktop app starts the host as a separate Node 24 process instead of using Electron's built-in Node. Native modules such as better-sqlite3 then need no Electron-specific rebuild, the host can outlive or restart independently of the window, and it runs the same way when no desktop app is open. Packaged builds will ship a Node runtime next to the app (#299).
+
 ## 2026-12-08: Fresh start (v2)
 
 The v0 foundation (Electron, React, Tiptap, SQLite, a 93-step plan and heavy process docs) is archived at the `v0-archive` tag. Ariadne restarts with the choices below. Background: the [vision and stack write-up](https://claude.ai/artifact/3X4knHsekxKSw4JAxmWJCk).

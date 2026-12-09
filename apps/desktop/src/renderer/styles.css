@@ -1,0 +1,32 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1.5rem;
+}
+
+#host-status::before {
+  content: '';
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+#host-status[data-tone='ok']::before {
+  background: #2e9d5b;
+}
+
+#host-status[data-tone='pending']::before {
+  background: #d99a1e;
+}
+
+#host-status[data-tone='off']::before {
+  background: #9a9a9a;
+}
