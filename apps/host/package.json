@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@ai-sdk/provider": "4.0.40",
+    "@ariadne/editor": "workspace:*",
     "@tiptap/core": "3.35.2",
     "@tiptap/extension-list": "3.35.2",
     "@tiptap/pm": "3.35.2",

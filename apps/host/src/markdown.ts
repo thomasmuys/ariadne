@@ -119,6 +119,19 @@ function block(node: Y.XmlElement, chips: Chips): string | undefined {
     }
     case 'horizontalRule':
       return '---';
+    case 'callout': {
+      // GitHub's alert syntax, which agents and GitHub both read.
+      const kind = String(attr('kind') ?? '').toUpperCase();
+      const tag = CALLOUT_KINDS.has(kind) ? kind : 'NOTE';
+      const body = blocks(node.toArray(), chips).join('\n\n');
+      return [`[!${tag}]`, ...(body ? body.split('\n') : [])]
+        .map((line) => (line ? `> ${line}` : '>'))
+        .join('\n');
+    }
+    case 'details':
+      return toggle(node, chips);
+    case 'table':
+      return table(node, chips);
     case 'image':
       return `![${escape(String(attr('alt') ?? ''))}](${String(attr('src') ?? '')})`;
     case 'videoEmbed':
@@ -138,24 +151,111 @@ function block(node: Y.XmlElement, chips: Chips): string | undefined {
   }
 }
 
+/** The kinds of callout, as GitHub writes them: `> [!WARNING]`. */
+const CALLOUT_KINDS = new Set([
+  'NOTE',
+  'TIP',
+  'IMPORTANT',
+  'WARNING',
+  'CAUTION',
+]);
+
+function childElements(node: Y.XmlElement): Y.XmlElement[] {
+  return node
+    .toArray()
+    .filter((child): child is Y.XmlElement => child instanceof Y.XmlElement);
+}
+
+/** A toggle as HTML `<details>`, which GitHub folds too. */
+function toggle(node: Y.XmlElement, chips: Chips): string {
+  const parts = childElements(node);
+  const summary = parts.find((part) => part.nodeName === 'detailsSummary');
+  const content = parts.find((part) => part.nodeName === 'detailsContent');
+  // `<` would end the summary early or start a tag.
+  // Only `</summary>` could end the summary early.
+  const title = summary
+    ? inline(summary, chips).replace(/<\/summary/gi, '\\</summary')
+    : '';
+  const body = content ? blocks(content.toArray(), chips).join('\n\n') : '';
+  return [
+    '<details>',
+    `<summary>${title}</summary>`,
+    ...(body ? ['', body] : []),
+    '',
+    '</details>',
+  ].join('\n');
+}
+
+/**
+ * A table as a GitHub table. A table without a header row gets an empty one,
+ * since Markdown tables always have one. Line breaks and further paragraphs
+ * in a cell become `<br>`.
+ */
+function table(node: Y.XmlElement, chips: Chips): string {
+  const rows = childElements(node).map((row) =>
+    childElements(row).map((cell) => ({
+      header: cell.nodeName === 'tableHeader',
+      text: cellText(cell, chips),
+    })),
+  );
+  const width = Math.max(1, ...rows.map((row) => row.length));
+  const line = (cells: string[]) =>
+    `| ${Array.from({ length: width }, (_, i) => cells[i] ?? '').join(' | ')} |`;
+  const hasHeader = rows[0]?.every((cell) => cell.header) ?? false;
+  const header = hasHeader ? rows.shift()!.map((cell) => cell.text) : [];
+  return [
+    line(header),
+    line(Array.from({ length: width }, () => '---')),
+    ...rows.map((row) => line(row.map((cell) => cell.text))),
+  ].join('\n');
+}
+
+/**
+ * A cell on one line: its paragraphs' text, with `<br>` for line breaks and
+ * between paragraphs. Built from the nodes, so no escape in the text can be
+ * mistaken for a break.
+ */
+function cellText(cell: Y.XmlElement, chips: Chips): string {
+  return childElements(cell)
+    .map((block) =>
+      block.nodeName === 'paragraph' || block.nodeName === 'heading'
+        ? escapeStart(inline(block, chips, '<br>'))
+        : (blocks([block], chips)[0] ?? '').replace(/\n+/g, ' '),
+    )
+    .join('<br>')
+    .replaceAll('|', '\\|');
+}
+
 function indent(text: string, pad: string): string {
   return text.replace(/\n/g, `\n${pad}`);
 }
 
 /** Characters that would start Markdown formatting in plain text. */
 function escape(text: string): string {
-  return text.replace(/([\\`*_~[\]])/g, '\\$1');
+  return (
+    text
+      .replace(/([\\`*_~[\]])/g, '\\$1')
+      // Tags Ariadne reads (toggles, breaks in table cells) stay text.
+      .replace(/<(\/?details|br)\b/gi, '\\<$1')
+  );
 }
 
 /** A paragraph that starts like a heading, list or quote must not read as one. */
 function escapeStart(text: string): string {
-  const marker = /^(#{1,6}\s|[-+>]|\d{1,9}[.)])/.exec(text);
-  if (!marker) return text;
-  const at = marker[0].search(/[#+>.)-]/);
-  return `${text.slice(0, at)}\\${text.slice(at)}`;
+  // Each line counts: the one after a line break is read as a new line too.
+  return text.split('\n').map(escapeLine).join('\n');
 }
 
-function inline(node: Y.XmlElement, chips: Chips): string {
+function escapeLine(line: string): string {
+  const lead = line.length - line.trimStart().length;
+  const text = line.slice(lead);
+  const marker = /^(#{1,6}\s|[-+>]|\d{1,9}[.)](?=\s|$))/.exec(text);
+  if (!marker) return line;
+  const at = lead + marker[0].search(/[#+>.)-]/);
+  return `${line.slice(0, at)}\\${line.slice(at)}`;
+}
+
+function inline(node: Y.XmlElement, chips: Chips, lineBreak = '\\\n'): string {
   let out = '';
   for (const child of node.toArray()) {
     if (child instanceof Y.XmlText) {
@@ -167,7 +267,7 @@ function inline(node: Y.XmlElement, chips: Chips): string {
       child instanceof Y.XmlElement &&
       child.nodeName === 'hardBreak'
     ) {
-      out += '\\\n';
+      out += lineBreak;
     } else if (child instanceof Y.XmlElement && child.nodeName === 'pageLink') {
       out += pageLink(child, chips.titleOf);
     } else if (
@@ -250,14 +350,68 @@ const QUOTE = /^\s*>/;
 /** A to-do item's box, after its `- `: `[ ]` or `[x]`. */
 const TODO = /^\[([ xX])\](?:[ \t]+(.*))?$/;
 
+/** `<details>` or `<details open>`, alone or before its `<summary>`. */
+const DETAILS_OPEN = /^\s*<details(?:\s+open(?:="[^"]{0,20}")?)?\s*>/i;
+const CALLOUT = /^\[!(note|tip|important|warning|caution)\]\s*$/i;
+
+/** Whether `line` ends a code block opened with `marker`. */
+function closesFence(marker: string, line: string): boolean {
+  const trimmed = line.trim();
+  return (
+    trimmed.length >= marker.length &&
+    [...trimmed].every((char) => char === marker[0])
+  );
+}
+
 /** Whether a line starts a block other than a paragraph. */
 function startsBlock(line: string): boolean {
   return (
     FENCE.test(line) ||
     HEADING.test(line) ||
     ITEM.test(line) ||
-    QUOTE.test(line)
+    QUOTE.test(line) ||
+    DETAILS_OPEN.test(line)
   );
+}
+
+/**
+ * A table row's cells, split on `|` that is not escaped. Leading and trailing
+ * pipes are optional; `\|` is a pipe inside a cell.
+ */
+function splitRow(line: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  const trimmed = line.trim();
+  for (let i = 0; i < trimmed.length; i++) {
+    const char = trimmed[i]!;
+    if (char === '\\' && trimmed[i + 1] === '|') {
+      current += '|';
+      i++;
+    } else if (char === '|') {
+      cells.push(current);
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  cells.push(current);
+  if (trimmed.startsWith('|')) cells.shift();
+  if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) cells.pop();
+  return cells.map((cell) => cell.trim());
+}
+
+/** Whether a table starts at line `i`: a header row, then `| --- | :-: |`. */
+function tableStart(lines: string[], i: number): number | undefined {
+  const head = lines[i];
+  const rule = lines[i + 1];
+  if (!head?.includes('|') || !rule?.includes('|')) return undefined;
+  if (startsBlock(head) || !/^[\s|:-]+$/.test(rule)) return undefined;
+  // A paragraph line ending in a break, not a row.
+  if (head.trimEnd().endsWith('\\')) return undefined;
+  const marks = splitRow(rule);
+  if (marks.length === 0) return undefined;
+  if (!marks.every((cell) => /^:?-+:?$/.test(cell))) return undefined;
+  return splitRow(head).length === marks.length ? marks.length : undefined;
 }
 
 /**
@@ -287,6 +441,8 @@ function parseBlocks(
   budget: { blocks: number },
 ): Y.XmlElement[] {
   const out: Y.XmlElement[] = [];
+  /** Where each toggle in `lines` ends, found once when the first appears. */
+  let toggles: Map<number, number> | undefined;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i]!;
@@ -297,13 +453,7 @@ function parseBlocks(
     const fence = FENCE.exec(line);
     if (fence) {
       const marker = fence[1]!;
-      const closing = (candidate: string) => {
-        const trimmed = candidate.trim();
-        return (
-          trimmed.length >= marker.length &&
-          [...trimmed].every((char) => char === marker[0])
-        );
-      };
+      const closing = (candidate: string) => closesFence(marker, candidate);
       const code: string[] = [];
       i++;
       while (i < lines.length && !closing(lines[i]!)) {
@@ -336,13 +486,50 @@ function parseBlocks(
       i++;
       continue;
     }
+    const width = tableStart(lines, i);
+    if (width !== undefined) {
+      const element = new Y.XmlElement('table');
+      const rows: Y.XmlElement[] = [];
+      const head = splitRow(line);
+      // An empty header row stands for a table without one.
+      if (head.some((cell) => cell))
+        rows.push(tableRow(head, width, true, budget));
+      i += 2;
+      while (
+        i < lines.length &&
+        lines[i]!.includes('|') &&
+        lines[i]!.trim() &&
+        !startsBlock(lines[i]!)
+      ) {
+        rows.push(tableRow(splitRow(lines[i]!), width, false, budget));
+        i++;
+      }
+      if (rows.length === 0) rows.push(tableRow([], width, false, budget));
+      element.insert(0, rows);
+      count(budget);
+      out.push(element);
+      continue;
+    }
+    if (DETAILS_OPEN.test(line) && depth < MAX_DEPTH) {
+      toggles ??= matchToggles(lines);
+      const close = toggles.get(i);
+      // Without its `</details>`, the line is just text.
+      if (close !== undefined) {
+        out.push(toggleElement(lines, i, close, depth, budget));
+        i = close + 1;
+        continue;
+      }
+    }
     if (QUOTE.test(line) && depth < MAX_DEPTH) {
       const quoted: string[] = [];
       while (i < lines.length && QUOTE.test(lines[i]!)) {
         quoted.push(lines[i]!.replace(/^\s*>[ \t]?/, ''));
         i++;
       }
-      const element = new Y.XmlElement('blockquote');
+      const kind = CALLOUT.exec(quoted[0]!.trim());
+      if (kind) quoted.shift();
+      const element = new Y.XmlElement(kind ? 'callout' : 'blockquote');
+      if (kind) element.setAttribute('kind', kind[1]!.toLowerCase());
       const inner = parseBlocks(quoted, depth + 1, budget);
       element.insert(0, inner.length > 0 ? inner : [paragraph([])]);
       count(budget);
@@ -387,7 +574,12 @@ function parseBlocks(
     // takes at least this line, so the loop moves on whatever the line is.
     const parts = [line];
     i++;
-    while (i < lines.length && lines[i]!.trim() && !startsBlock(lines[i]!)) {
+    while (
+      i < lines.length &&
+      lines[i]!.trim() &&
+      !startsBlock(lines[i]!) &&
+      tableStart(lines, i) === undefined
+    ) {
       parts.push(lines[i]!);
       i++;
     }
@@ -395,6 +587,214 @@ function parseBlocks(
     out.push(paragraph(parts));
   }
   return out;
+}
+
+/** A table row of `width` cells; missing cells are empty, extra ones dropped. */
+function tableRow(
+  cells: string[],
+  width: number,
+  header: boolean,
+  budget: { blocks: number },
+): Y.XmlElement {
+  const row = new Y.XmlElement('tableRow');
+  const out: Y.XmlElement[] = [];
+  for (let i = 0; i < width; i++) {
+    count(budget);
+    const cell = new Y.XmlElement(header ? 'tableHeader' : 'tableCell');
+    cell.insert(0, [cellParagraph(cells[i] ?? '')]);
+    out.push(cell);
+  }
+  row.insert(0, out);
+  return row;
+}
+
+/** A cell's text as a paragraph, with `<br>` as line breaks. */
+function cellParagraph(source: string): Y.XmlElement {
+  const element = new Y.XmlElement('paragraph');
+  const children: (Y.XmlText | Y.XmlElement)[] = [];
+  splitBreaks(source).forEach((part, index) => {
+    if (index > 0) children.push(new Y.XmlElement('hardBreak'));
+    if (part.trim()) children.push(...text(part.trim()));
+  });
+  if (children.length > 0) element.insert(0, children);
+  return element;
+}
+
+/**
+ * Splits a cell on `<br>`, except an escaped one (`\<br>`) or one inside a
+ * code span. One pass: a backtick run closes only the code it opened.
+ */
+function splitBreaks(source: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let code = 0;
+  let i = 0;
+  while (i < source.length) {
+    const char = source[i]!;
+    if (char === '\\' && !code) {
+      i += 2;
+    } else if (char === '`') {
+      let run = 0;
+      while (source[i + run] === '`') run++;
+      if (!code) code = run;
+      else if (run === code) code = 0;
+      i += run;
+    } else if (!code && char === '<') {
+      const tag = /^<br\s{0,5}\/?>/i.exec(source.slice(i, i + 12));
+      if (tag) {
+        parts.push(source.slice(start, i));
+        i += tag[0].length;
+        start = i;
+      } else {
+        i++;
+      }
+    } else {
+      i++;
+    }
+  }
+  parts.push(source.slice(start));
+  return parts;
+}
+
+/**
+ * The start of a toggle: `<details>` alone, or followed by
+ * `<summary>…</summary>` and maybe the content. Anything else after the tag
+ * means it is text that mentions one.
+ */
+function toggleOpening(
+  line: string,
+): { summary: string; after: string } | undefined {
+  const open = DETAILS_OPEN.exec(line);
+  if (!open) return undefined;
+  let after = line.slice(open[0].length).trim();
+  let summary = '';
+  if (after.toLowerCase().startsWith('<summary>')) {
+    const end = summaryEnd(after);
+    if (end === -1) return undefined;
+    summary = after.slice('<summary>'.length, end).trim();
+    after = after.slice(end + '</summary>'.length).trim();
+  } else if (after) {
+    return undefined;
+  }
+  return { summary, after };
+}
+
+/** Where the first `</summary>` that is not escaped starts, or -1. */
+function summaryEnd(text: string): number {
+  const lower = text.toLowerCase();
+  let at = lower.indexOf('</summary>');
+  while (at > 0 && lower[at - 1] === '\\') {
+    at = lower.indexOf('</summary>', at + 1);
+  }
+  return at;
+}
+
+/** The text before a `</details>` that ends `line`, if it ends with one. */
+function toggleClosing(line: string): string | undefined {
+  const trimmed = line.trimEnd();
+  if (!trimmed.toLowerCase().endsWith('</details>')) return undefined;
+  const before = trimmed.slice(0, -'</details>'.length);
+  // An escaped tag is text.
+  return before.endsWith('\\') ? undefined : before.trim();
+}
+
+/**
+ * Pairs each toggle's opening line with its closing line, in one pass, so
+ * many unclosed toggles cost no more than closed ones. Code blocks are
+ * skipped, as the parser skips them.
+ */
+function matchToggles(lines: string[]): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const open: number[] = [];
+  let fence: string | undefined;
+  lines.forEach((line, index) => {
+    if (fence) {
+      if (closesFence(fence, line)) fence = undefined;
+      return;
+    }
+    const marker = FENCE.exec(line)?.[1];
+    if (marker) {
+      fence = marker;
+      return;
+    }
+    const opening = toggleOpening(line);
+    if (opening) {
+      if (toggleClosing(opening.after) !== undefined) pairs.set(index, index);
+      else open.push(index);
+      return;
+    }
+    if (open.length > 0 && toggleClosing(line) !== undefined) {
+      pairs.set(open.pop()!, index);
+    }
+  });
+  return pairs;
+}
+
+/** The toggle from line `start` to its closing line `end`. */
+function toggleElement(
+  lines: string[],
+  start: number,
+  end: number,
+  depth: number,
+  budget: { blocks: number },
+): Y.XmlElement {
+  let { summary, after } = toggleOpening(lines[start]!)!;
+  // The summary may follow on the next line, as GitHub writes it.
+  let from = start + 1;
+  const next = lines[from]?.trim() ?? '';
+  if (
+    !summary &&
+    !after &&
+    from < end &&
+    next.toLowerCase().startsWith('<summary>')
+  ) {
+    const close = summaryEnd(next);
+    if (close !== -1) {
+      summary = next.slice('<summary>'.length, close).trim();
+      after = next.slice(close + '</summary>'.length).trim();
+      from++;
+    }
+  }
+  const inner: string[] = [];
+  if (start === end) {
+    inner.push(toggleClosing(after) ?? '');
+  } else {
+    if (after) inner.push(after);
+    inner.push(...lines.slice(from, end));
+    const before = toggleClosing(lines[end]!);
+    if (before) inner.push(before);
+  }
+  const element = new Y.XmlElement('details');
+  const head = new Y.XmlElement('detailsSummary');
+  if (summary) head.insert(0, [plainRun(summary)]);
+  const content = new Y.XmlElement('detailsContent');
+  const blocks = parseBlocks(inner, depth + 1, budget);
+  content.insert(0, blocks.length > 0 ? blocks : [paragraph([])]);
+  element.insert(0, [head, content]);
+  count(budget);
+  return element;
+}
+
+/**
+ * Inline Markdown as one text run, for places that take text only (a
+ * toggle's summary): links to pages and tasks keep just their label.
+ */
+function plainRun(markdown: string): Y.XmlText {
+  const pieces: Piece[] = [];
+  if (markdown.length > MAX_FORMATTED) pieces.push([markdown, {}]);
+  else parseInline(markdown, {}, pieces, 0);
+  const run = new Y.XmlText();
+  let at = 0;
+  for (const piece of pieces) {
+    const [value, marks] =
+      piece instanceof Y.XmlElement
+        ? [String(piece.getAttribute('title') ?? ''), {}]
+        : piece;
+    if (!value) continue;
+    run.insert(at, value, marks);
+    at += value.length;
+  }
+  return run;
 }
 
 /** Drops the optional closing #s of a heading, without a regex. */
@@ -514,7 +914,7 @@ function pageLinkElement(id: string, label: string): Y.XmlElement {
  * hostile paragraph cannot make this run long.
  */
 const INLINE =
-  /\\([\\`*_~[\]()#>+\-.!])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[((?:\\[^\n]|[^\]\\\n]){0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)/gu;
+  /\\([\\`*_~[\]()#>+\-.!<|])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[((?:\\[^\n]|[^\]\\\n]){0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)/gu;
 
 /** Deepest nesting of marks inside marks. */
 const MAX_INLINE_DEPTH = 8;

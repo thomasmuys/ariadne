@@ -91,6 +91,11 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A popup that sends changes for one item and can be reopened on another must keep its in-flight state per item. One shared counter, reset on open, goes negative when the first item's answer lands and the next click overwrites the item with stale data. (PR for #330 review)
 - Under a filter, a task the user just edited or created must stay in view until the filters change; otherwise it vanishes under the keyboard and focus falls to the page. Also hold redraws while a menu or date field in the list has focus. (PR for #330 review)
 - A native date input fires `change` on every valid step while a year is typed (`0002`, `0020`, `0202`, `2026`). Wait a moment before saving it, ignore implausible years, and save at once on `blur` or Enter. (PR for #330 build)
+- An end-to-end check that an agent can read a page: start the app with `ARIADNE_DATA_DIR` and `ARIADNE_MCP_PORT` set, then call `read_page` with the MCP SDK client using the token in that data folder. (PR for #341 build)
+- A new slash command can take over a short query another command used to win (`/ta` now finds Table before Task). Tests that type prefixes should type enough to be unambiguous. (PR for #341 build)
+- Parse an HTML-ish block (`<details>`) only when it is alone on its line or in a form you fully read, and only when its closing tag exists; pair openings and closings in one pass, or many unclosed ones make parsing quadratic. Escape tag text anywhere it appears, not just at a line start, and treat the line after a hard break as a line start too. (PR #369 review)
+- Build one-line Markdown (a table cell) from the nodes, not by regex-rewriting the joined Markdown: `\\` + newline looks like a hard break to a regex. (PR #369 review)
+- A floating toolbar placed on edits also needs a `ResizeObserver`: folding, loading images and resizing move things without an edit. (PR #369 review)
 
 ## Factory process
 

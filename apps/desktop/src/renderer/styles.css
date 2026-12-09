@@ -585,6 +585,279 @@ main {
     monospace;
 }
 
+/* Code blocks: a language picker over highlighted code. */
+.page-editor .code-block {
+  position: relative;
+  margin: 0 0 12px;
+}
+
+.page-editor .code-block pre {
+  margin: 0;
+}
+
+.page-editor .code-language {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font:
+    12px system-ui,
+    sans-serif;
+  opacity: 0.5;
+}
+
+.page-editor .code-block:hover .code-language,
+.page-editor .code-language:focus {
+  border-color: var(--border);
+  background: var(--surface);
+  opacity: 1;
+}
+
+.page-editor .hljs-comment,
+.page-editor .hljs-quote {
+  color: #6f7a72;
+  font-style: italic;
+}
+
+.page-editor .hljs-keyword,
+.page-editor .hljs-selector-tag,
+.page-editor .hljs-built_in,
+.page-editor .hljs-meta {
+  color: #7a3e9d;
+}
+
+.page-editor .hljs-string,
+.page-editor .hljs-regexp,
+.page-editor .hljs-addition,
+.page-editor .hljs-symbol {
+  color: #2f6f3e;
+}
+
+.page-editor .hljs-number,
+.page-editor .hljs-literal,
+.page-editor .hljs-variable,
+.page-editor .hljs-template-variable {
+  color: #a3531c;
+}
+
+.page-editor .hljs-title,
+.page-editor .hljs-section,
+.page-editor .hljs-name,
+.page-editor .hljs-type {
+  color: #1f5f8b;
+}
+
+.page-editor .hljs-attr,
+.page-editor .hljs-attribute,
+.page-editor .hljs-property {
+  color: #8a5a00;
+}
+
+.page-editor .hljs-deletion {
+  color: #a33b2b;
+}
+
+/* Callouts: an icon (click to change the kind) beside ordinary blocks. */
+.page-editor div[data-type='callout'] {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--callout, #3d6f9e);
+  border-radius: var(--radius);
+  background: var(--callout-bg, #eaf1f8);
+}
+
+.page-editor div[data-type='callout'][data-kind='tip'] {
+  --callout: #2f7a4a;
+  --callout-bg: #e8f3ea;
+}
+
+.page-editor div[data-type='callout'][data-kind='important'] {
+  --callout: #7a3e9d;
+  --callout-bg: #f2eaf6;
+}
+
+.page-editor div[data-type='callout'][data-kind='warning'] {
+  --callout: #a86b00;
+  --callout-bg: #fbf2df;
+}
+
+.page-editor div[data-type='callout'][data-kind='caution'] {
+  --callout: #a33b2b;
+  --callout-bg: #f9e7e3;
+}
+
+.page-editor .callout-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 16px;
+  line-height: 24px;
+  cursor: pointer;
+}
+
+.page-editor .callout-icon:hover {
+  background: rgb(0 0 0 / 6%);
+}
+
+.page-editor .callout-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-editor .callout-content > :last-child {
+  margin-bottom: 0;
+}
+
+/* Toggles: an arrow that folds the blocks under the summary. */
+.page-editor div[data-type='details'] {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+
+.page-editor div[data-type='details'] > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-editor .toggle-button {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.page-editor .toggle-button::before {
+  content: '▸';
+  display: inline-block;
+  transition: transform 0.1s;
+}
+
+.page-editor div[data-type='details'].is-open > .toggle-button::before {
+  transform: rotate(90deg);
+}
+
+.page-editor .toggle-button:hover {
+  background: var(--selected);
+}
+
+.page-editor summary {
+  display: block;
+  font-weight: 600;
+  list-style: none;
+}
+
+.page-editor div[data-type='detailsContent'] {
+  margin-top: 6px;
+}
+
+.page-editor div[data-type='detailsContent'][hidden] {
+  display: none;
+}
+
+.page-editor div[data-type='detailsContent'] > :last-child {
+  margin-bottom: 0;
+}
+
+/* Tables, with a toolbar above the one the cursor is in. */
+.page-editor .tableWrapper {
+  margin: 36px 0 12px;
+  overflow-x: auto;
+}
+
+.page-editor table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.page-editor th,
+.page-editor td {
+  position: relative;
+  min-width: 60px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  vertical-align: top;
+  text-align: left;
+}
+
+.page-editor th {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.page-editor th > p,
+.page-editor td > p {
+  margin: 0;
+}
+
+.page-editor .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgb(40 92 73 / 12%);
+  pointer-events: none;
+}
+
+:has(> .table-tools) {
+  position: relative;
+}
+
+.table-tools {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  transform: translateY(calc(-100% - 4px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
+}
+
+.table-tools[hidden] {
+  display: none;
+}
+
+.table-tools button {
+  padding: 2px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font:
+    12px/20px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.table-tools button:hover {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.table-tools button[data-action='deleteTable'] {
+  color: #a33b2b;
+}
+
 .page-editor ul[data-type='taskList'] {
   padding-left: 4px;
   list-style: none;
