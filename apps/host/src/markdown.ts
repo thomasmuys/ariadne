@@ -1,4 +1,5 @@
 import {
+  COMMENT_MARK,
   PAGE_CONTENT_FIELD,
   PAGE_LINK_PREFIX,
   PageId,
@@ -255,13 +256,34 @@ function escapeLine(line: string): string {
   return `${line.slice(0, at)}\\${line.slice(at)}`;
 }
 
+/**
+ * A block's text runs without comment marks, which Markdown has no form
+ * for. Runs a comment split are joined again, or `**ab**` with a comment on
+ * `b` would read `**a****b**`.
+ */
+function textRuns(ops: Op[]): { insert: string; attributes: Marks }[] {
+  const runs: { insert: string; attributes: Marks; key: string }[] = [];
+  for (const op of ops) {
+    if (typeof op.insert !== 'string') continue;
+    const attributes: Marks = {};
+    for (const [name, value] of Object.entries(op.attributes ?? {})) {
+      if (name !== COMMENT_MARK && !name.startsWith(`${COMMENT_MARK}--`))
+        attributes[name] = value;
+    }
+    const key = JSON.stringify(attributes);
+    const last = runs.at(-1);
+    if (last && last.key === key) last.insert += op.insert;
+    else runs.push({ insert: op.insert, attributes, key });
+  }
+  return runs;
+}
+
 function inline(node: Y.XmlElement, chips: Chips, lineBreak = '\\\n'): string {
   let out = '';
   for (const child of node.toArray()) {
     if (child instanceof Y.XmlText) {
-      for (const op of child.toDelta() as Op[]) {
-        if (typeof op.insert === 'string')
-          out += marked(op.insert, op.attributes ?? {});
+      for (const op of textRuns(child.toDelta() as Op[])) {
+        out += marked(op.insert, op.attributes);
       }
     } else if (
       child instanceof Y.XmlElement &&

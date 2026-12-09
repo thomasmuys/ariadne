@@ -14,6 +14,7 @@ import * as Y from 'yjs';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { BlockHandle } from './block-handle.ts';
 import { Callout } from './callout.ts';
+import { CommentMark } from './comment.ts';
 import { CodeBlock } from './code-block.ts';
 import { PageImage } from './image.ts';
 import { LinkCard, webUrl } from './link-card.ts';
@@ -90,6 +91,8 @@ export interface PageEditorOptions {
    * undefined when the user cancels. Without it, Embed is not offered.
    */
   askEmbedUrl?: () => Promise<string | undefined>;
+  /** Shows these comment threads when their passage is clicked. */
+  openThreads?: (ids: string[]) => void;
 }
 
 /** What a typed or pasted address becomes when embedded, if anything. */
@@ -222,6 +225,7 @@ export function createPageEditor({
   slashMenu,
   chooseImages,
   askEmbedUrl,
+  openThreads = () => {},
 }: PageEditorOptions): Editor {
   const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
   const mapping = () => ySyncPluginKey.getState(editor.state)?.binding?.mapping;
@@ -372,6 +376,7 @@ export function createPageEditor({
       }),
       SlashMenu.configure({ menu: slashMenu }),
       BlockHandle,
+      CommentMark.configure({ openThreads }),
     ],
     editorProps: {
       attributes: { class: 'page-editor', spellcheck: 'true' },
@@ -516,6 +521,17 @@ export {
   type CalloutKind,
 } from './callout.ts';
 export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
+export {
+  beginComment,
+  cancelComment,
+  COMMENT_MARK,
+  CommentMark,
+  commentPending,
+  commentRange,
+  commitComment,
+  revealComment,
+  setCommentThreads,
+} from './comment.ts';
 export {
   keyLabel,
   PageTable,

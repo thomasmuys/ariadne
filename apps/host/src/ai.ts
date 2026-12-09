@@ -12,6 +12,7 @@ import {
 import { APICallError, isStepCount, streamText, type LanguageModel } from 'ai';
 import { pageTools } from './ai-tools.ts';
 import type { MeaningSearch } from './semantic.ts';
+import type { CommentStore } from './comments.ts';
 import { eq } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import { providerKeys } from './db/schema.ts';
@@ -87,6 +88,7 @@ export class AiService {
   #pages: PageStore | undefined;
   #tasks: TaskStore | undefined;
   #semantic: MeaningSearch | undefined;
+  #comments: CommentStore | undefined;
 
   constructor({
     db,
@@ -95,6 +97,7 @@ export class AiService {
     pages,
     tasks,
     semantic,
+    comments,
   }: {
     db: WorkspaceDb;
     model?: ModelFactory;
@@ -105,7 +108,10 @@ export class AiService {
     tasks?: TaskStore;
     /** Lets the model look for related pages and tasks. */
     semantic?: MeaningSearch | undefined;
+    /** Lets the model read and answer comments on the open page. */
+    comments?: CommentStore | undefined;
   }) {
+    this.#comments = comments;
     this.#db = db;
     this.#pages = pages;
     this.#tasks = tasks;
@@ -207,6 +213,7 @@ export class AiService {
               send({ type: 'event', event: 'ai.note', data: { chatId, text } }),
             this.#tasks,
             this.#semantic,
+            this.#comments,
           )
         : undefined;
     // Text from a later step starts a new paragraph.

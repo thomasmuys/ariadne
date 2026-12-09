@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isAutomated } from './origins.ts';
 import { AiService, type ModelFactory } from './ai.ts';
+import { CommentStore } from './comments.ts';
 import { DailyNotes } from './daily.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
@@ -123,6 +124,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       : { versionPauseMs: options.versionPauseMs },
   );
   const taskStore = new TaskStore(database.db);
+  const commentStore = new CommentStore(database.db);
   const semantic =
     options.embedder &&
     new SemanticIndex(
@@ -147,6 +149,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     pages: pageStore,
     tasks: taskStore,
     semantic,
+    comments: commentStore,
     ...(options.aiModel ? { model: options.aiModel } : {}),
   });
   const send = (connection: Connection, event: HostEvent) => {
@@ -272,6 +275,16 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'ai.cancel': ({ chatId }, connection) => ({
       cancelled: ai.cancel(chatId, connection),
     }),
+    'comments.list': ({ pageId }) => commentStore.list(pageId),
+    'comments.create': ({ pageId, id, quote, body }, connection) =>
+      commentStore.create(pageId, id, quote, body, connection),
+    'comments.reply': ({ threadId, body }, connection) =>
+      commentStore.reply(threadId, body, connection),
+    'comments.resolve': ({ threadId, resolved }, connection) =>
+      commentStore.resolve(threadId, resolved, connection),
+    'comments.delete': ({ id }, connection) => ({
+      deleted: commentStore.delete(id, connection),
+    }),
     'files.get': ({ id }) => {
       const file = fileStore.get(id);
       return {
@@ -371,6 +384,19 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         connection.socket.send(message);
     }
   });
+  // Every client, the one that made the change too: its other windows share
+  // its connection and may show the same page.
+  commentStore.onChange(({ pageId }) => {
+    const message = JSON.stringify({
+      type: 'event',
+      event: 'comments.changed',
+      data: { pageId },
+    } satisfies HostEvent);
+    for (const connection of connections) {
+      if (connection.socket.readyState === connection.socket.OPEN)
+        connection.socket.send(message);
+    }
+  });
   shortcutStore.onChange(({ origin }) => {
     const message = JSON.stringify({
       type: 'event',
@@ -421,6 +447,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       mcp = await startMcp({
         pages: pageStore,
         tasks: taskStore,
+        comments: commentStore,
         semantic,
         runs,
         ...options.mcp,

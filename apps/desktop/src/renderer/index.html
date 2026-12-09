@@ -89,6 +89,9 @@
             Template
           </button>
           <span id="save-state" data-state="saved">Saved</span>
+          <button id="open-comments" type="button" aria-pressed="false">
+            Comments
+          </button>
           <button id="open-history" type="button">History</button>
         </div>
         <section id="daily" aria-label="Daily note" hidden></section>
@@ -103,6 +106,7 @@
       <section id="projects" aria-label="Projects" hidden></section>
     </main>
     <aside id="ai-panel" aria-label="AI assistant" hidden></aside>
+    <aside id="comments-panel" aria-label="Comments" hidden></aside>
     <ul id="link-menu" hidden></ul>
     <ul id="task-menu" hidden></ul>
     <ul id="slash-menu" hidden></ul>
@@ -114,6 +118,14 @@
       hidden
     >
       Make task
+    </button>
+    <button
+      id="add-comment"
+      type="button"
+      title="Comment on the selected text (Ctrl+Alt+M)"
+      hidden
+    >
+      Comment
     </button>
     <div id="palette" hidden>
       <div

@@ -88,6 +88,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A block drop must land where ProseMirror's drop line shows it: use `dropPoint` from `prosemirror-transform`, not a midpoint of your own. (PR #367 app run)
 - Parse an HTML-ish block (`<details>`) only when it is alone on its line or in a form you fully read, and only when its closing tag exists; pair openings and closings in one pass, or many unclosed ones make parsing quadratic. Escape tag text anywhere it appears, not just at a line start, and treat the line after a hard break as a line start too. (PR #369 review)
 - Build one-line Markdown (a table cell) from the nodes, not by regex-rewriting the joined Markdown: `\\` + newline looks like a hard break to a regex. (PR #369 review)
+- A mark that may overlap itself (`excludes: ''`, like comments) is stored in Yjs under `name--<hash>`, one key per mark. Host code that reads or writes such marks must handle those keys and write the same hash as `@tiptap/y-tiptap`, or the editor rewrites them. (PR for #342 build)
+- A plugin's `handleClick` may never run: another plugin's handler can claim the click first, and only the real app showed it. Read marks under a click from the DOM in `handleDOMEvents.click` instead. (PR for #342, app run)
 - A floating toolbar placed on edits also needs a `ResizeObserver`: folding, loading images and resizing move things without an edit. (PR #369 review)
 
 ## AI and agents
