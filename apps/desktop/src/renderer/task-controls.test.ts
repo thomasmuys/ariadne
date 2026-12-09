@@ -165,6 +165,44 @@ describe('priority, due date and labels', () => {
     expect(due().value).toBe('');
   });
 
+  it('marks an empty due date so a row shows it only on hover or focus', async () => {
+    const t = setup(
+      [
+        task('Plan', 'todo', 0),
+        withFields(task('Ship', 'todo', 1), { dueDate: '2026-12-20' }),
+      ],
+      undefined,
+      { today: () => TODAY },
+    );
+    await t.view.show();
+    const due = (title: string) =>
+      t.rowOf(title).querySelector<HTMLInputElement>('.task-due')!;
+    expect(due('Plan').dataset.empty).toBe('true');
+    expect(due('Ship').dataset.empty).toBe('false');
+    // Hidden by look only: still a focusable field with its name.
+    expect(due('Plan').hidden).toBe(false);
+    expect(due('Plan').tabIndex).not.toBe(-1);
+    expect(due('Plan').getAttribute('aria-label')).toBe(
+      `${t.rowOf('Plan').querySelector('.task-key')!.textContent} due date`,
+    );
+    // The row's controls sit in one group that wraps under the title.
+    const fields = t.rowOf('Plan').querySelector('.task-row-fields')!;
+    expect(fields.contains(due('Plan'))).toBe(true);
+    expect(fields.querySelector('.task-status-select')).not.toBeNull();
+
+    // Typing marks it filled; Escape takes the typing back.
+    due('Plan').focus();
+    due('Plan').value = '2026-12-24';
+    due('Plan').dispatchEvent(new Event('input'));
+    expect(due('Plan').dataset.empty).toBe('false');
+    due('Plan').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(due('Plan').value).toBe('');
+    expect(due('Plan').dataset.empty).toBe('true');
+    expect(t.errors).toEqual([]);
+  });
+
   it('keeps a due date being typed over a refresh from elsewhere', async () => {
     const t = setup([task('Plan', 'todo', 0)], undefined, {
       today: () => TODAY,
