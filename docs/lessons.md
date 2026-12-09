@@ -46,6 +46,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - The AI SDK's `streamText` logs every error with `console.error` unless you pass `onError`. Provider errors can carry the API key and the whole prompt, so pass `onError: () => {}` and handle the `error` parts in `fullStream`. Also set `timeout`, or a stalled provider holds a chat open forever. (PR #314 review)
 - In Electron, `did-start-navigation` fires before `will-navigate`, even for navigations `will-navigate` then blocks. Clean up a window's state on `did-navigate` or `destroyed`. (PR #315 review)
 - A reply that the user discards (new chat, closed panel) must be detached at once, not when its cancel is confirmed, or its late events land in the next conversation. (PR #315 review)
+- Any change the AI makes to a page must be undoable with Ctrl+Z. Apply it in the open editor with an origin the Yjs undo manager tracks, and call `stopCapturing()` around it so it does not merge with the user's typing. (PR #316 review)
+- Once the model has tools that change data, treat everything it reads (pages, pasted text, link cards) as untrusted, cap the edits per reply, and show the user every change it made. (PR #316 review)
 
 ## Factory process
 

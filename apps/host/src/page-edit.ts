@@ -1,0 +1,121 @@
+import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
+import * as Y from 'yjs';
+
+/** An edit the model asked for that cannot be done, in words for the model. */
+export class EditError extends Error {}
+
+/** Splits text into paragraphs at line breaks, dropping empty ones. */
+function paragraphs(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function paragraph(text: string): Y.XmlElement {
+  const element = new Y.XmlElement('paragraph');
+  element.insert(0, [new Y.XmlText(text)]);
+  return element;
+}
+
+/** Adds text as new paragraphs at the start or end of the page. */
+export function addText(
+  doc: Y.Doc,
+  text: string,
+  where: 'start' | 'end',
+): number {
+  const blocks = paragraphs(text).map(paragraph);
+  if (blocks.length === 0) throw new EditError('There is no text to add.');
+  const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
+  doc.transact(() => {
+    content.insert(where === 'start' ? 0 : content.length, blocks);
+  });
+  return blocks.length;
+}
+
+/** Every text run in the page, in order. */
+function textRuns(doc: Y.Doc): Y.XmlText[] {
+  const runs: Y.XmlText[] = [];
+  const walk = (node: Y.XmlFragment | Y.XmlElement): void => {
+    for (const child of node.toArray()) {
+      if (child instanceof Y.XmlText) runs.push(child);
+      else if (child instanceof Y.XmlElement) walk(child);
+    }
+  };
+  walk(doc.getXmlFragment(PAGE_CONTENT_FIELD));
+  return runs;
+}
+
+interface Op {
+  insert?: unknown;
+  attributes?: Record<string, unknown>;
+}
+
+/** A run's plain text, and the formatting at a given offset. */
+function plain(run: Y.XmlText): {
+  text: string;
+  formatAt: (i: number) => Record<string, unknown>;
+} {
+  const ops = run.toDelta() as Op[];
+  let text = '';
+  const spans: {
+    start: number;
+    end: number;
+    attributes: Record<string, unknown>;
+  }[] = [];
+  for (const op of ops) {
+    // Embeds take one position; U+FFFC keeps offsets right and never
+    // matches text the model wrote.
+    const piece = typeof op.insert === 'string' ? op.insert : '￼';
+    spans.push({
+      start: text.length,
+      end: text.length + piece.length,
+      attributes: op.attributes ?? {},
+    });
+    text += piece;
+  }
+  return {
+    text,
+    formatAt: (i) =>
+      spans.find((s) => i >= s.start && i < s.end)?.attributes ?? {},
+  };
+}
+
+/**
+ * Replaces one exact piece of text inside a paragraph, keeping the
+ * formatting it started with. The text must appear exactly once.
+ */
+export function replaceText(doc: Y.Doc, find: string, replace: string): void {
+  if (!find) throw new EditError('Say which text to replace.');
+  let match:
+    { run: Y.XmlText; at: number; format: Record<string, unknown> } | undefined;
+  for (const run of textRuns(doc)) {
+    const { text, formatAt } = plain(run);
+    for (
+      let at = text.indexOf(find);
+      at !== -1;
+      at = text.indexOf(find, at + 1)
+    ) {
+      if (match) {
+        throw new EditError(
+          'That text appears more than once. Include more of the surrounding words.',
+        );
+      }
+      match = { run, at, format: formatAt(at) };
+    }
+  }
+  if (!match) {
+    throw new EditError(
+      'That text is not on the page. Copy it exactly, from within one line.',
+    );
+  }
+  const { run, at, format } = match;
+  // Code blocks keep their lines; elsewhere a line break would split the paragraph.
+  const inCode =
+    run.parent instanceof Y.XmlElement && run.parent.nodeName === 'codeBlock';
+  const replacement = inCode ? replace : replace.replace(/\s*\r?\n\s*/g, ' ');
+  doc.transact(() => {
+    run.delete(at, find.length);
+    if (replacement) run.insert(at, replacement, format);
+  });
+}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PageId } from './pages.ts';
 
 /** AI providers the host can call. */
 export const ProviderId = z.enum(['anthropic', 'openai', 'google']);
@@ -104,6 +105,8 @@ export const AiMethods = {
       model: ModelId,
       system: z.string().max(MAX_CHAT_MESSAGE_CHARS).optional(),
       messages: z.array(ChatMessage).min(1).max(MAX_CHAT_MESSAGES),
+      /** The open page. The model can read and edit it. */
+      pageId: PageId.optional(),
     }),
     result: z.object({ chatId: ChatId }),
   },
@@ -119,6 +122,12 @@ export const AiEvents = [
   z.object({
     type: z.literal('event'),
     event: z.literal('ai.delta'),
+    data: z.object({ chatId: ChatId, text: z.string() }),
+  }),
+  /** Something the model did, such as editing the page. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('ai.note'),
     data: z.object({ chatId: ChatId, text: z.string() }),
   }),
   z.object({

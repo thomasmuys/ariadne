@@ -5,7 +5,10 @@ import { createAiPanel, MAX_CONTEXT_CHARS, systemPrompt } from './ai-panel.ts';
 
 type Call = { method: string; params: unknown };
 
-function setup(statuses: ProviderStatus[]) {
+function setup(
+  statuses: ProviderStatus[],
+  beforeSend?: () => Promise<unknown>,
+) {
   document.body.innerHTML = '<aside id="ai" hidden></aside>';
   const calls: Call[] = [];
   let listener: (event: HostEvent) => void = () => {};
@@ -37,13 +40,19 @@ function setup(statuses: ProviderStatus[]) {
   const panel = createAiPanel({
     root: document.querySelector<HTMLElement>('#ai')!,
     api: api as never,
-    context: () => ({ title: 'Plan', text: 'Ship it.' }),
+    context: () => ({
+      id: '33333333-3333-4333-8333-333333333333',
+      title: 'Plan',
+      text: 'Ship it.',
+      selection: 'it',
+    }),
     storage: {
       getItem: (k) => store.get(k) ?? null,
       setItem: (k, v) => void store.set(k, v),
     },
     newId: () => `00000000-0000-4000-8000-00000000000${next++}`,
     onError: (e) => errors.push(e),
+    ...(beforeSend ? { beforeSend } : {}),
   });
   const q = <T extends Element>(s: string) => document.querySelector<T>(s)!;
   const emit = (event: HostEvent['event'], data: Record<string, unknown>) =>
@@ -62,6 +71,7 @@ describe('systemPrompt', () => {
   it('includes the open page, cut when long', () => {
     expect(systemPrompt(undefined)).not.toContain('<page>');
     const long = systemPrompt({
+      id: 'x',
       title: 'T',
       text: 'x'.repeat(MAX_CONTEXT_CHARS + 10),
     });
@@ -91,6 +101,11 @@ describe('AI panel', () => {
     expect(chat.provider).toBe('anthropic');
     expect(chat.model).toBe('claude-opus-5-5');
     expect(chat.system).toContain('Ship it.');
+    expect(chat.system).toContain('<selection>\nit\n</selection>');
+    expect(chat).toHaveProperty(
+      'pageId',
+      '33333333-3333-4333-8333-333333333333',
+    );
     expect(chat.messages).toEqual([{ role: 'user', content: 'Summarise' }]);
     expect(q('.ai-compose button[type=submit]').textContent).toBe('Stop');
 
@@ -100,6 +115,8 @@ describe('AI panel', () => {
     // Plain text: markup is shown, never parsed.
     expect(q('.ai-assistant').textContent).toBe('<b>Ship</b> it');
     expect(q('.ai-assistant').children).toHaveLength(0);
+    emit('ai.note', { chatId: chat.chatId, text: 'Rewrote “it”' });
+    expect(q('.ai-note').textContent).toBe('Rewrote “it”');
     emit('ai.finished', { chatId: chat.chatId });
     expect(panel.history).toEqual([
       { role: 'user', content: 'Summarise' },
@@ -164,6 +181,24 @@ describe('AI panel', () => {
     emit('ai.finished', { chatId, cancelled: true });
     expect(panel.history).toEqual([]);
     expect(document.querySelectorAll('.ai-messages li')).toHaveLength(0);
+    expect(q('.ai-compose button[type=submit]').textContent).toBe('Send');
+  });
+
+  it('never asks when stopped while edits are still saving', async () => {
+    document.body.innerHTML = '';
+    let release: () => void = () => {};
+    const saving = new Promise<void>((resolve) => (release = resolve));
+    const { panel, calls, flush, q } = setup(keyed, () => saving);
+    panel.show();
+    await flush();
+    q<HTMLTextAreaElement>('.ai-compose textarea').value = 'Hi';
+    q('.ai-compose').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    q('.ai-compose').dispatchEvent(new Event('submit', { cancelable: true }));
+    release();
+    await flush();
+    expect(calls.map((c) => c.method)).not.toContain('ai.chat');
+    expect(calls.map((c) => c.method)).not.toContain('ai.cancel');
     expect(q('.ai-compose button[type=submit]').textContent).toBe('Send');
   });
 
