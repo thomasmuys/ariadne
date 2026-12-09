@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
+import { FileStore } from './files.ts';
 import { PageStore } from './pages.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import { tokensMatch } from './token.ts';
@@ -74,6 +75,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   }
 
   const pageStore = new PageStore(database.db);
+  const fileStore = new FileStore(database.db);
   const handlers: RpcHandlers = {
     health: () => health(startedAt),
     'pages.list': () => pageStore.list(),
@@ -89,6 +91,16 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       updatedAt: pageStore.applyUpdate(id, Buffer.from(update, 'base64')),
     }),
     'pages.search': ({ query, limit }) => pageStore.search(query, limit),
+    'files.upload': ({ type, data }) => ({
+      id: fileStore.put(type, Buffer.from(data, 'base64')),
+    }),
+    'files.get': ({ id }) => {
+      const file = fileStore.get(id);
+      return {
+        type: file.type,
+        data: Buffer.from(file.data).toString('base64'),
+      };
+    },
   };
   const pending = new Set<Promise<void>>();
 

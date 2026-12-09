@@ -1,4 +1,4 @@
-import type { Page } from '@ariadne/contracts';
+import { fileUrl, type Page } from '@ariadne/contracts';
 import {
   createPageEditor,
   fromBase64,
@@ -10,6 +10,7 @@ import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
+import { prepareImage } from './images.ts';
 import { createPalette, recentPages } from './palette.ts';
 import {
   buildTree,
@@ -373,7 +374,12 @@ async function openPage(id: string): Promise<void> {
     if (sequence !== openSequence || current) return;
     ({ doc, batcher } = createSession(id, state));
   }
-  const editor = createPageEditor({ element: editorElement, doc });
+  const editor = createPageEditor({
+    element: editorElement,
+    doc,
+    uploadImage,
+    onImageError: showError,
+  });
   current = { id, doc, editor, batcher };
 
   const page = pages.find((p) => p.id === id);
@@ -561,3 +567,20 @@ document.addEventListener('keydown', (event) => {
     openSearch();
   }
 });
+
+// ── Images ─────────────────────────────────────────────────────────────────
+
+/** Stores a pasted or dropped image and returns the URL the page shows. */
+async function uploadImage(file: File): Promise<string | undefined> {
+  try {
+    const { type, bytes } = await prepareImage(file);
+    const { id } = await api.call('files.upload', {
+      type,
+      data: toBase64(bytes),
+    });
+    return fileUrl(id);
+  } catch (error) {
+    showError(error);
+    return undefined;
+  }
+}

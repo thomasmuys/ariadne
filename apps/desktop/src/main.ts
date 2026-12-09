@@ -3,10 +3,12 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  protocol,
   session,
   type IpcMainEvent,
   type WebFrameMain,
 } from 'electron';
+import { FILE_URL_SCHEME, fileIdFromUrl } from '@ariadne/contracts';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { HostClient } from './host-client.ts';
@@ -26,6 +28,11 @@ import {
  * the host directly.
  */
 const requireFromHere = createRequire(import.meta.url);
+
+// Pages show stored images from ariadne-file:// URLs, served from the host.
+protocol.registerSchemesAsPrivileged([
+  { scheme: FILE_URL_SCHEME, privileges: { standard: true, secure: true } },
+]);
 
 /** Windows this process created; only their main frames may use IPC. */
 const ownWindows = new Set<BrowserWindow>();
@@ -185,6 +192,25 @@ function run(): void {
     session.defaultSession.setPermissionRequestHandler((_c, _p, callback) =>
       callback(false),
     );
+    protocol.handle(FILE_URL_SCHEME, async (request) => {
+      const id = fileIdFromUrl(request.url);
+      if (!id || request.method !== 'GET') {
+        return new Response(null, { status: 404 });
+      }
+      try {
+        const file = await client.call('files.get', { id });
+        return new Response(Buffer.from(file.data, 'base64'), {
+          headers: {
+            'content-type': file.type,
+            // Stored files never change: the same id is always the same bytes.
+            'cache-control': 'private, max-age=31536000, immutable',
+            'x-content-type-options': 'nosniff',
+          },
+        });
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    });
     client.start();
     createWindow();
     app.on('activate', () => {
