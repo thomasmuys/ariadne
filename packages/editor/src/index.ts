@@ -1,5 +1,5 @@
 import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
-import { Editor } from '@tiptap/core';
+import { Editor, type Range } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
 import Collaboration from '@tiptap/extension-collaboration';
@@ -11,9 +11,17 @@ import {
   yUndoPluginKey,
 } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
+import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { BlockHandle } from './block-handle.ts';
 import { PageImage } from './image.ts';
 import { LinkCard, webUrl } from './link-card.ts';
 import { PageLink, PageLinkSuggest, type PageLinkMenu } from './page-link.ts';
+import {
+  applyBlockCommand,
+  SLASH_COMMANDS,
+  SlashMenu,
+  type SlashCommand,
+} from './slash-menu.ts';
 import type { SuggestMenu } from './suggest.ts';
 import {
   TaskMention,
@@ -65,6 +73,81 @@ export interface PageEditorOptions {
   tasksReady?: () => boolean;
   /** Shows the tasks to mention after `/task`. Without it, `/task` is text. */
   taskMenu?: SuggestMenu;
+  /** Shows the blocks to make after `/`. Without it, `/` is just text. */
+  slashMenu?: SuggestMenu;
+  /**
+   * Lets the user pick image files for the slash menu's Image, or resolves
+   * to none when they cancel. Without it (or `uploadImage`), Image is not
+   * offered.
+   */
+  chooseImages?: () => Promise<File[]>;
+  /**
+   * Asks for the address the slash menu's Embed shows, or resolves to
+   * undefined when the user cancels. Without it, Embed is not offered.
+   */
+  askEmbedUrl?: () => Promise<string | undefined>;
+}
+
+/** What a typed or pasted address becomes when embedded, if anything. */
+export function embedFor(
+  text: string,
+):
+  | { kind: 'video'; video: NonNullable<ReturnType<typeof parseVideoUrl>> }
+  | { kind: 'link'; url: string }
+  | undefined {
+  const trimmed = text.trim();
+  if (!trimmed || /\s/.test(trimmed)) return undefined;
+  const video = parseVideoUrl(trimmed);
+  if (video) return { kind: 'video', video };
+  const url = webUrl(trimmed);
+  return url ? { kind: 'link', url } : undefined;
+}
+
+interface SlashActions {
+  commands: SlashCommand[];
+  image?: (at: number) => Promise<void>;
+  embed?: (at: number) => Promise<void>;
+}
+
+/** The slash menu's app-backed commands, for each page editor. */
+const slashActions = new WeakMap<Editor, SlashActions>();
+
+/** The commands the slash menu offers in this editor. */
+export function slashCommands(editor: Editor): SlashCommand[] {
+  return slashActions.get(editor)?.commands ?? [];
+}
+
+/**
+ * Runs the slash menu command the user chose, in place of the typed
+ * `/query` at `range`. Image and embed ask the app first and insert where
+ * the command was typed, even if the page changed meanwhile.
+ */
+export function runSlashCommand(
+  editor: Editor,
+  range: Range,
+  id: SlashCommand['id'],
+): boolean {
+  if (editor.isDestroyed) return false;
+  const actions = slashActions.get(editor);
+  switch (id) {
+    case 'image':
+    case 'embed': {
+      const action = actions?.[id];
+      if (!action) return false;
+      editor.chain().focus().deleteRange(range).run();
+      void action(range.from);
+      return true;
+    }
+    case 'task':
+      // The task menu takes over from here.
+      return editor
+        .chain()
+        .focus()
+        .insertContentAt(range, { type: 'text', text: '/task ' })
+        .run();
+    default:
+      return applyBlockCommand(editor, range, id);
+  }
 }
 
 /** What a link card shows besides its address. */
@@ -77,7 +160,7 @@ export interface LinkCardDetails {
 }
 
 /** The image files in a paste or drop, in order. */
-function imageFiles(list: FileList | null | undefined): File[] {
+function imageFiles(list: Iterable<File> | null | undefined): File[] {
   return [...(list ?? [])].filter((file) => file.type.startsWith('image/'));
 }
 
@@ -132,6 +215,9 @@ export function createPageEditor({
   openTask = () => {},
   tasksReady = () => true,
   taskMenu,
+  slashMenu,
+  chooseImages,
+  askEmbedUrl,
 }: PageEditorOptions): Editor {
   const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
   const mapping = () => ySyncPluginKey.getState(editor.state)?.binding?.mapping;
@@ -262,6 +348,16 @@ export function createPageEditor({
       PageLinkSuggest.configure({ menu: linkMenu }),
       TaskMention.configure({ task, taskByKey, openTask, tasksReady }),
       TaskMentionSuggest.configure({ menu: taskMenu }),
+      TaskList,
+      TaskItem.configure({
+        nested: true,
+        a11y: {
+          checkboxLabel: (node, checked) =>
+            `${checked ? 'Done' : 'To do'}: ${node.textContent || 'empty item'}`,
+        },
+      }),
+      SlashMenu.configure({ menu: slashMenu }),
+      BlockHandle,
     ],
     editorProps: {
       attributes: { class: 'page-editor', spellcheck: 'true' },
@@ -309,6 +405,52 @@ export function createPageEditor({
       },
     },
   });
+
+  slashActions.set(editor, {
+    commands: SLASH_COMMANDS.filter(
+      ({ id }) =>
+        (id !== 'image' || (!!uploadImage && !!chooseImages)) &&
+        (id !== 'embed' || !!askEmbedUrl) &&
+        (id !== 'task' || !!taskMenu),
+    ),
+    image: async (at) => {
+      const spot = remember(at);
+      const files = imageFiles(await chooseImages?.());
+      if (files.length === 0 || editor.isDestroyed) return;
+      await insertImages(
+        files,
+        recall(spot) ?? editor.state.selection.from,
+      ).catch(onImageError);
+    },
+    embed: async (at) => {
+      const spot = remember(at);
+      const embed = embedFor((await askEmbedUrl?.()) ?? '');
+      if (!embed || editor.isDestroyed) return;
+      const pos = recall(spot) ?? editor.state.selection.from;
+      if (embed.kind === 'video') {
+        const { video } = embed;
+        insertBlockAt(
+          pos,
+          editor.schema.nodes.videoEmbed!.create({
+            provider: video.provider,
+            videoId: video.id,
+            start: video.start,
+          }),
+        );
+      } else if (previewLink) {
+        await insertLinkCard(embed.url, pos).catch(onImageError);
+      } else {
+        editor
+          .chain()
+          .insertContentAt(pos, {
+            type: 'text',
+            text: embed.url,
+            marks: [{ type: 'link', attrs: { href: embed.url } }],
+          })
+          .run();
+      }
+    },
+  });
   return editor;
 }
 
@@ -332,6 +474,22 @@ export function applyAiUpdate(
   undo?.stopCapturing();
 }
 
+export {
+  blockAtY,
+  BlockHandle,
+  moveBlock,
+  moveBlockTr,
+} from './block-handle.ts';
+export {
+  dismissSlashMenu,
+  findSlashQuery,
+  matchSlashCommands,
+  SLASH_COMMANDS,
+  SlashMenu,
+  slashMenuOpen,
+  type SlashCommand,
+  type SlashCommandId,
+} from './slash-menu.ts';
 export { PageImage } from './image.ts';
 export { LinkCard, webUrl } from './link-card.ts';
 export {

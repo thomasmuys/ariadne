@@ -41,8 +41,8 @@
       <ul id="page-tree" role="tree" aria-labelledby="pages-heading"></ul>
       <p class="hint">
         Drag to reorder or nest. Alt + arrow keys work too. Ctrl + K searches.
-        Type [[ in a page to link another, and /task or a key like T-12 to
-        mention a task.
+        Type / in a page for headings, lists and more, [[ to link another page,
+        and /task or a key like T-12 to mention a task.
       </p>
       <p id="host-status" data-tone="pending">Starting…</p>
       <p id="notice" role="status" hidden></p>
@@ -79,6 +79,8 @@
     <aside id="ai-panel" aria-label="AI assistant" hidden></aside>
     <ul id="link-menu" hidden></ul>
     <ul id="task-menu" hidden></ul>
+    <ul id="slash-menu" hidden></ul>
+    <form id="embed-prompt" hidden></form>
     <button
       id="make-task"
       type="button"

@@ -9,6 +9,7 @@ import {
   applyAiUpdate,
   createPageEditor,
   dismissLinkMenu,
+  dismissSlashMenu,
   dismissTaskMenu,
   findLinkQuery,
   findTaskQuery,
@@ -19,7 +20,9 @@ import {
   refreshPageLinks,
   refreshTaskMentions,
   replaceSelectionWithTask,
+  runSlashCommand,
   selectedTitle,
+  slashCommands,
   toBase64,
   UpdateBatcher,
   type Editor,
@@ -33,6 +36,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
 import { prepareImage } from './images.ts';
 import { createAiPanel } from './ai-panel.ts';
+import { createEmbedPrompt } from './embed-prompt.ts';
 import { createHistoryView } from './history-view.ts';
 import { createLinkMenu, type LinkChoice } from './link-menu.ts';
 import {
@@ -42,6 +46,7 @@ import {
   withTaskHits,
 } from './palette.ts';
 import { createShortcuts } from './shortcuts.ts';
+import { createSlashMenu } from './slash-menu.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksView } from './tasks-view.ts';
 import {
@@ -627,6 +632,9 @@ async function openPageNow(id: string): Promise<void> {
     linkMenu,
     ...taskChipOptions,
     taskMenu,
+    slashMenu,
+    chooseImages,
+    askEmbedUrl: () => askEmbedUrl(editor),
   });
   watchSelection(editor);
   current = { id, doc, editor, batcher };
@@ -713,6 +721,8 @@ async function closePage(keepEdits = true): Promise<void> {
   editorElement.replaceChildren();
   linkMenu.hide();
   taskMenu.hide();
+  slashMenu.hide();
+  embedPrompt.cancel();
   hideMakeTask();
   showBacklinks([]);
   pageView.hidden = true;
@@ -934,6 +944,39 @@ async function uploadImage(file: File): Promise<string | undefined> {
   }
 }
 
+/** Opens the file picker for the slash menu's Image; none if cancelled. */
+function chooseImages(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+    input.addEventListener('change', () => resolve([...(input.files ?? [])]));
+    input.addEventListener('cancel', () => resolve([]));
+    input.click();
+  });
+}
+
+// ── Slash menu ─────────────────────────────────────────────────────────────
+
+const slashMenu = createSlashMenu({
+  root: $('#slash-menu'),
+  commands: () => (current ? slashCommands(current.editor) : []),
+  choose: (command, query) => {
+    if (current) runSlashCommand(current.editor, query.range, command.id);
+  },
+});
+
+const embedPrompt = createEmbedPrompt($<HTMLFormElement>('#embed-prompt'));
+
+/** Asks for the address to embed, under the cursor, then refocuses `editor`. */
+async function askEmbedUrl(editor: Editor): Promise<string | undefined> {
+  const coords = editor.view.coordsAtPos(editor.state.selection.from);
+  const url = await embedPrompt.ask(coords);
+  if (!editor.isDestroyed) editor.commands.focus();
+  return url;
+}
+
 // ── Links ──────────────────────────────────────────────────────────────────
 
 /** What a link card shows, fetched by the host. */
@@ -995,9 +1038,11 @@ editorElement.addEventListener('focusout', () => {
   if (current) {
     dismissLinkMenu(current.editor);
     dismissTaskMenu(current.editor);
+    dismissSlashMenu(current.editor);
   }
   linkMenu.hide();
   taskMenu.hide();
+  slashMenu.hide();
 });
 
 /** Puts a chip for the chosen page where `[[query` was typed. */

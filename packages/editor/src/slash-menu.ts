@@ -1,0 +1,239 @@
+import { Extension, type Editor, type Range } from '@tiptap/core';
+import {
+  dismissSuggest,
+  suggestKey,
+  suggestOpen,
+  suggestPlugin,
+  type SuggestMenu,
+} from './suggest.ts';
+
+/** A block the slash menu can make. */
+export type SlashCommandId =
+  | 'text'
+  | 'heading1'
+  | 'heading2'
+  | 'heading3'
+  | 'bulletList'
+  | 'orderedList'
+  | 'todoList'
+  | 'quote'
+  | 'divider'
+  | 'code'
+  | 'image'
+  | 'embed'
+  | 'task';
+
+export interface SlashCommand {
+  id: SlashCommandId;
+  title: string;
+  /** A few words on what it makes, shown beside the title. */
+  hint: string;
+  /** Other words that find it, such as `h1` or `checkbox`. */
+  keywords: readonly string[];
+}
+
+/** Every command, in menu order. Some need the app (see `slashCommands`). */
+export const SLASH_COMMANDS: readonly SlashCommand[] = [
+  {
+    id: 'text',
+    title: 'Text',
+    hint: 'Plain paragraph',
+    keywords: ['paragraph', 'plain', 'p'],
+  },
+  {
+    id: 'heading1',
+    title: 'Heading 1',
+    hint: 'Large section title',
+    keywords: ['h1', 'title'],
+  },
+  {
+    id: 'heading2',
+    title: 'Heading 2',
+    hint: 'Medium section title',
+    keywords: ['h2', 'subtitle'],
+  },
+  {
+    id: 'heading3',
+    title: 'Heading 3',
+    hint: 'Small section title',
+    keywords: ['h3'],
+  },
+  {
+    id: 'bulletList',
+    title: 'Bulleted list',
+    hint: 'List with dots',
+    keywords: ['ul', 'unordered', 'bullets'],
+  },
+  {
+    id: 'orderedList',
+    title: 'Numbered list',
+    hint: 'List with numbers',
+    keywords: ['ol', 'ordered', 'numbers'],
+  },
+  {
+    id: 'todoList',
+    title: 'To-do list',
+    hint: 'Checkboxes to tick off',
+    keywords: ['todo', 'checkbox', 'checklist'],
+  },
+  {
+    id: 'quote',
+    title: 'Quote',
+    hint: 'Quoted text',
+    keywords: ['blockquote', 'citation'],
+  },
+  {
+    id: 'divider',
+    title: 'Divider',
+    hint: 'Line between sections',
+    keywords: ['hr', 'rule', 'line', 'separator'],
+  },
+  {
+    id: 'code',
+    title: 'Code',
+    hint: 'Code block',
+    keywords: ['codeblock', 'pre', 'snippet'],
+  },
+  {
+    id: 'image',
+    title: 'Image',
+    hint: 'Upload a picture',
+    keywords: ['picture', 'photo', 'upload'],
+  },
+  {
+    id: 'embed',
+    title: 'Embed',
+    hint: 'Video or link card',
+    keywords: ['video', 'youtube', 'vimeo', 'link', 'url', 'card'],
+  },
+  {
+    id: 'task',
+    title: 'Task',
+    hint: 'Mention or create a task',
+    keywords: ['mention', 'todo'],
+  },
+];
+
+/**
+ * The commands that match `query`: titles that start with it, then a word in
+ * the title, then a keyword, then any part of the title. With nothing typed,
+ * all of them in menu order.
+ */
+export function matchSlashCommands(
+  commands: readonly SlashCommand[],
+  query: string,
+): SlashCommand[] {
+  const wanted = query.trim().toLocaleLowerCase();
+  if (!wanted) return [...commands];
+  const rank = (command: SlashCommand): number => {
+    const title = command.title.toLocaleLowerCase();
+    if (title.startsWith(wanted)) return 0;
+    if (title.split(/[\s-]+/).some((word) => word.startsWith(wanted))) return 1;
+    if (command.keywords.some((word) => word.startsWith(wanted))) return 2;
+    if (title.replace(/[\s-]+/g, '').includes(wanted.replace(/[\s-]+/g, ''))) {
+      return 3;
+    }
+    return -1;
+  };
+  return commands
+    .map((command, index) => ({ command, index, rank: rank(command) }))
+    .filter(({ rank }) => rank >= 0)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ command }) => command);
+}
+
+const menuKey = suggestKey('slashMenu');
+/** Longest query; past this, `/` is just text. */
+const MAX_QUERY = 24;
+
+/**
+ * The `/query` before the cursor, if any: `/` at the start of a line or after
+ * a space, then a word without spaces. `/task` is left to the task menu.
+ */
+export function findSlashQuery(
+  textBefore: string,
+  cursor: number,
+): { query: string; range: Range } | undefined {
+  const at = textBefore.lastIndexOf('/');
+  if (at === -1) return undefined;
+  if (at > 0 && !/\s/.test(textBefore[at - 1]!)) return undefined;
+  const query = textBefore.slice(at + 1);
+  if (query.length > MAX_QUERY || /[\s￼/]/.test(query)) return undefined;
+  if (query === 'task') return undefined;
+  return {
+    query,
+    range: { from: cursor - (textBefore.length - at), to: cursor },
+  };
+}
+
+/**
+ * Watches for `/` in text and hands the query to `menu`, which shows the
+ * blocks to pick from and runs `runSlashCommand` with the choice.
+ */
+export const SlashMenu = Extension.create<{ menu: SuggestMenu | undefined }>({
+  name: 'slashMenu',
+
+  addOptions() {
+    return { menu: undefined };
+  },
+
+  addProseMirrorPlugins() {
+    const menu = this.options.menu;
+    return menu ? [suggestPlugin(menuKey, findSlashQuery, menu)] : [];
+  },
+});
+
+/** Closes the slash menu, as Escape does, until `/` is typed again. */
+export function dismissSlashMenu(editor: Editor): void {
+  dismissSuggest(editor, menuKey);
+}
+
+/** True while the slash menu is open in this editor. */
+export function slashMenuOpen(editor: Editor): boolean {
+  return suggestOpen(editor, menuKey);
+}
+
+/**
+ * Turns the line where `/query` was typed into the chosen block, and removes
+ * the typed text. Commands that need the app (image, embed, task) are run by
+ * the page editor instead; here they return false.
+ */
+export function applyBlockCommand(
+  editor: Editor,
+  range: Range,
+  id: SlashCommandId,
+): boolean {
+  const chain = editor.chain().focus().deleteRange(range);
+  switch (id) {
+    case 'text':
+      return chain.setParagraph().run();
+    case 'heading1':
+    case 'heading2':
+    case 'heading3':
+      return chain
+        .setHeading({ level: Number(id.slice(-1)) as 1 | 2 | 3 })
+        .run();
+    case 'bulletList':
+      return editor.isActive('bulletList')
+        ? chain.run()
+        : chain.toggleBulletList().run();
+    case 'orderedList':
+      return editor.isActive('orderedList')
+        ? chain.run()
+        : chain.toggleOrderedList().run();
+    case 'todoList':
+      return editor.isActive('taskList')
+        ? chain.run()
+        : chain.toggleTaskList().run();
+    case 'quote':
+      return editor.isActive('blockquote')
+        ? chain.run()
+        : chain.setBlockquote().run();
+    case 'divider':
+      return chain.setHorizontalRule().run();
+    case 'code':
+      return chain.setCodeBlock().run();
+    default:
+      return false;
+  }
+}

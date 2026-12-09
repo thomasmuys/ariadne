@@ -30,6 +30,7 @@
   "devDependencies": {
     "@ai-sdk/provider": "4.0.40",
     "@tiptap/core": "3.35.2",
+    "@tiptap/extension-list": "3.35.2",
     "@tiptap/pm": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
     "@tiptap/y-tiptap": "3.3.2",

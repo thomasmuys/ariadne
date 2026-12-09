@@ -90,6 +90,17 @@ function block(node: Y.XmlElement, chips: Chips): string | undefined {
         })
         .join('\n');
     }
+    case 'taskList':
+      return node
+        .toArray()
+        .filter((item): item is Y.XmlElement => item instanceof Y.XmlElement)
+        .map((item) => {
+          const checked = item.getAttribute('checked') as unknown;
+          const box = checked === true || checked === 'true' ? '[x]' : '[ ]';
+          const body = blocks(item.toArray(), chips).join('\n\n');
+          return `- ${box} ${indent(body, '  ')}`;
+        })
+        .join('\n');
     case 'blockquote':
       return blocks(node.toArray(), chips)
         .join('\n\n')
@@ -236,6 +247,8 @@ const HEADING = /^(#{1,6})[ \t]+(.*)$/;
 const ITEM = /^\s*([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>/;
+/** A to-do item's box, after its `- `: `[ ]` or `[x]`. */
+const TODO = /^\[([ xX])\](?:[ \t]+(.*))?$/;
 
 /** Whether a line starts a block other than a paragraph. */
 function startsBlock(line: string): boolean {
@@ -339,7 +352,10 @@ function parseBlocks(
     const first = ITEM.exec(line);
     if (first) {
       const ordered = /\d/.test(first[1]!);
-      const list = new Y.XmlElement(ordered ? 'orderedList' : 'bulletList');
+      const todo = !ordered && TODO.test(first[2]!);
+      const list = new Y.XmlElement(
+        todo ? 'taskList' : ordered ? 'orderedList' : 'bulletList',
+      );
       const start = parseInt(first[1]!, 10);
       if (ordered && start !== 1) {
         list.setAttribute('start', start as unknown as string);
@@ -348,9 +364,17 @@ function parseBlocks(
       while (i < lines.length) {
         const match = ITEM.exec(lines[i]!);
         if (!match || /\d/.test(match[1]!) !== ordered) break;
+        const box = ordered ? null : TODO.exec(match[2]!);
+        if (!!box !== todo) break;
         count(budget);
-        const listItem = new Y.XmlElement('listItem');
-        listItem.insert(0, [paragraph([match[2]!])]);
+        const listItem = new Y.XmlElement(todo ? 'taskItem' : 'listItem');
+        if (box) {
+          listItem.setAttribute(
+            'checked',
+            (box[1] !== ' ') as unknown as string,
+          );
+        }
+        listItem.insert(0, [paragraph([box ? (box[2] ?? '') : match[2]!])]);
         items.push(listItem);
         i++;
       }

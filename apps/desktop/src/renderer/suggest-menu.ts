@@ -3,6 +3,8 @@ import type { SuggestMenu, SuggestQuery } from '@ariadne/editor';
 /** How one row of a menu looks. */
 export interface ChoiceRow {
   text: string;
+  /** A few quieter words after the text. */
+  hint?: string;
   /** Extra class for the row, such as `create`. */
   className?: string;
 }
@@ -14,8 +16,8 @@ export interface ChoiceMenuOptions<C> {
   /** The rows for what was typed. */
   choices: (query: string) => C[];
   row: (choice: C) => ChoiceRow;
-  /** Shown when there is nothing to choose. */
-  emptyText: string;
+  /** Shown when there is nothing to choose; without it, the list hides. */
+  emptyText?: string;
   /** Inserts the chosen item in place of the typed trigger and query. */
   choose: (choice: C, query: SuggestQuery) => void;
 }
@@ -59,15 +61,21 @@ export function createChoiceMenu<C>(
         const item = document.createElement('li');
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(index === active));
-        const { text, className } = options.row(choice);
+        const { text, hint, className } = options.row(choice);
         item.textContent = text;
+        if (hint) {
+          const quiet = document.createElement('span');
+          quiet.className = 'hint';
+          quiet.textContent = hint;
+          item.append(' ', quiet);
+        }
         if (className) item.classList.add(className);
         // mousedown, not click: the editor must keep focus and selection.
         item.addEventListener('mousedown', () => choose(index));
         return item;
       }),
     );
-    if (choices.length === 0) {
+    if (choices.length === 0 && options.emptyText) {
       const none = document.createElement('li');
       none.className = 'none';
       none.textContent = options.emptyText;
@@ -94,7 +102,7 @@ export function createChoiceMenu<C>(
       query = next;
       choices = options.choices(next.query);
       if (changed || active >= choices.length) active = 0;
-      root.hidden = false;
+      root.hidden = choices.length === 0 && !options.emptyText;
       place(next.rect);
       render();
     },
