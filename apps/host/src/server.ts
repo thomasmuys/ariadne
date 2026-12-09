@@ -8,7 +8,7 @@ import {
 import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { AI_ORIGIN } from './ai-tools.ts';
+import { isAutomated } from './origins.ts';
 import { AiService, type ModelFactory } from './ai.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
@@ -57,6 +57,8 @@ export interface HostOptions {
   aiModel?: ModelFactory;
   /** Serves the workspace to agents over MCP. Off unless given. */
   mcp?: { token: string | (() => string); port?: number };
+  /** How long editing must pause before a page version is saved. For tests. */
+  versionPauseMs?: number;
 }
 
 export interface RunningHost {
@@ -95,7 +97,12 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     throw error;
   }
 
-  const pageStore = new PageStore(database.db);
+  const pageStore = new PageStore(
+    database.db,
+    options.versionPauseMs === undefined
+      ? {}
+      : { versionPauseMs: options.versionPauseMs },
+  );
   const taskStore = new TaskStore(database.db);
   const templates = new TemplateService(database.db, pageStore, taskStore);
   const shortcutStore = new ShortcutStore(database.db);
@@ -146,6 +153,18 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     },
     'pages.search': ({ query, limit }) => pageStore.search(query, limit),
     'pages.links': ({ id }) => pageStore.links(id),
+    'pages.history': ({ id }) => pageStore.history(id),
+    'pages.version': ({ id, versionId }) => ({
+      state: Buffer.from(pageStore.version(id, versionId)).toString('base64'),
+    }),
+    'pages.restore': ({ id, versionId }, connection) => {
+      const { update, updatedAt } = pageStore.restore(
+        id,
+        versionId,
+        connection,
+      );
+      return { update: Buffer.from(update).toString('base64'), updatedAt };
+    },
     'tasks.list': () => taskStore.list(),
     'tasks.create': ({ title, status }, connection) =>
       taskStore.create(title, status, connection),
@@ -214,6 +233,22 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       }
       return;
     }
+    if (change.kind === 'versions') {
+      // Every client with the page open, the one whose edit it holds too.
+      const message = JSON.stringify({
+        type: 'event',
+        event: 'page.versions',
+        data: { id: change.id },
+      } satisfies HostEvent);
+      for (const connection of connections) {
+        if (
+          connection.watching.has(change.id) &&
+          connection.socket.readyState === connection.socket.OPEN
+        )
+          connection.socket.send(message);
+      }
+      return;
+    }
     const event: HostEvent =
       change.kind === 'update'
         ? {
@@ -222,7 +257,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
             data: {
               id: change.id,
               update: Buffer.from(change.update).toString('base64'),
-              ...(change.origin === AI_ORIGIN ? { by: 'ai' as const } : {}),
+              ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
             },
           }
         : { type: 'event', event: 'pages.changed', data: {} };
@@ -246,7 +281,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
             data: {
               id: change.id,
               update: Buffer.from(change.update).toString('base64'),
-              ...(change.origin === AI_ORIGIN ? { by: 'ai' as const } : {}),
+              ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
             },
           }
         : { type: 'event', event: 'tasks.changed', data: {} };
@@ -341,6 +376,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
           }),
         ]);
         clearTimeout(graceTimer);
+        // Edits still waiting for a pause become versions before the end.
+        pageStore.flushHistory();
         // Calls still running after the grace period will see a closed database.
         database.close();
       })();

@@ -757,6 +757,135 @@ describe('host', () => {
     app.close();
   });
 
+  it('lets the app restore a page from before an agent rewrote it', async () => {
+    const mcpToken = 'm'.repeat(43);
+    host = await startHost({
+      token: TOKEN,
+      databasePath: ':memory:',
+      port: 0,
+      mcp: { token: mcpToken, port: 0 },
+      versionPauseMs: 20,
+    });
+    const app = await connect(host.url);
+    const other = await connect(host.url);
+    const seen = new Map<WebSocket, HostEvent[]>([
+      [app, []],
+      [other, []],
+    ]);
+    const waiting = new Map<string, (response: RpcResponse) => void>();
+    for (const [socket, events] of seen) {
+      socket.on('message', (data) => {
+        const message = JSON.parse(data.toString()) as { type: string };
+        if (message.type === 'event') events.push(HostEvent.parse(message));
+        else {
+          const response = RpcResponse.parse(message);
+          waiting.get(response.id!)?.(response);
+        }
+      });
+    }
+    let next = 0;
+    const request = async (
+      socket: WebSocket,
+      method: string,
+      params: unknown,
+    ) => {
+      const id = String(next++);
+      const response = await new Promise<RpcResponse>((resolve) => {
+        waiting.set(id, resolve);
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+      if (!('result' in response)) throw new Error(response.error.message);
+      return response.result as never;
+    };
+    const { id } = await request(app, 'pages.create', { title: 'Plan' });
+    await request(app, 'pages.watch', { ids: [id] });
+    await request(other, 'pages.watch', { ids: [id] });
+    const doc = new Y.Doc();
+    const paragraph = new Y.XmlElement('paragraph');
+    paragraph.insert(0, [new Y.XmlText('Thomas wrote this')]);
+    doc.getXmlFragment('content').insert(0, [paragraph]);
+    await request(app, 'pages.update', {
+      id,
+      update: Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64'),
+    });
+
+    const agent = new Client({ name: 'test', version: '1.0.0' });
+    await agent.connect(
+      new StreamableHTTPClientTransport(new URL(host.mcpUrl!), {
+        requestInit: { headers: { Authorization: `Bearer ${mcpToken}` } },
+      }),
+    );
+    try {
+      await agent.callTool({
+        name: 'replace_in_page',
+        arguments: { id, find: 'Thomas wrote this', replace: 'Agent rewrite' },
+      });
+    } finally {
+      await agent.close();
+    }
+    // The agent's change becomes a version after the pause.
+    await expect
+      .poll(
+        async () =>
+          ((await request(app, 'pages.history', { id })) as unknown[]).length,
+      )
+      .toBe(2);
+    const versions = (await request(app, 'pages.history', { id })) as {
+      id: number;
+      author: string;
+    }[];
+    expect(versions.map((v) => v.author)).toEqual(['agent', 'user']);
+    const before = versions[1]!;
+    const { state } = (await request(app, 'pages.version', {
+      id,
+      versionId: before.id,
+    })) as { state: string };
+    const preview = new Y.Doc();
+    Y.applyUpdate(preview, Buffer.from(state, 'base64'));
+    expect(preview.getXmlFragment('content').toString()).toContain(
+      'Thomas wrote this',
+    );
+
+    const restored = (await request(app, 'pages.restore', {
+      id,
+      versionId: before.id,
+    })) as { update: string };
+    // The restoring client applies the returned update itself.
+    Y.applyUpdate(doc, Buffer.from(restored.update, 'base64'));
+    const { state: now } = (await request(app, 'pages.load', { id })) as {
+      state: string;
+    };
+    const stored = new Y.Doc();
+    Y.applyUpdate(stored, Buffer.from(now, 'base64'));
+    expect(stored.getXmlFragment('content').toString()).toBe(
+      '<paragraph>Thomas wrote this</paragraph>',
+    );
+    expect(doc.getXmlFragment('content').toString()).toBe(
+      '<paragraph>Thomas wrote this</paragraph>',
+    );
+    const kinds = (socket: WebSocket) =>
+      seen
+        .get(socket)!
+        .map((event) =>
+          event.event === 'page.updated'
+            ? `updated${event.data.by ? ` by ${event.data.by}` : ''}`
+            : event.event,
+        );
+    // Both watchers hear of new versions; only the other one gets the
+    // restore as an update. The agent's edit is marked, so editors can undo it.
+    await expect.poll(() => kinds(other).at(-1)).toBe('page.versions');
+    expect(kinds(app)).toContain('updated by ai');
+    expect(kinds(app)).not.toContain('updated');
+    expect(kinds(app).at(-1)).toBe('page.versions');
+    expect(kinds(other).filter((kind) => kind.startsWith('updated'))).toEqual([
+      'updated',
+      'updated by ai',
+      'updated',
+    ]);
+    app.close();
+    other.close();
+  });
+
   it('streams chat replies only to the client that asked', async () => {
     host = await startHost({
       token: TOKEN,

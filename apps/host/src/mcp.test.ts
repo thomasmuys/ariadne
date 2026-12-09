@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { AI_ORIGIN } from './ai-tools.ts';
+import { AGENT_ORIGIN } from './origins.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown } from './markdown.ts';
 import { mcpToken, startMcp, type RunningMcp } from './mcp.ts';
@@ -67,7 +67,9 @@ describe('MCP server', () => {
     doc.getXmlFragment('content').push([p]);
     pages.applyUpdate(page.id, Y.encodeStateAsUpdate(doc));
     const origins: unknown[] = [];
-    pages.onChange((change) => origins.push(change.origin));
+    pages.onChange((change) => {
+      if (change.kind === 'update') origins.push(change.origin);
+    });
 
     await connect();
     const { tools } = await client!.listTools();
@@ -103,7 +105,7 @@ describe('MCP server', () => {
       '# Launch plan\n\nWe ship on Friday.\n\n## Risks\n\n- **Weather**',
     );
     // The app hears about it as an agent's change.
-    expect(origins).toEqual([AI_ORIGIN]);
+    expect(origins).toEqual([AGENT_ORIGIN]);
   });
 
   it('creates, renames and edits pages, and reports mistakes', async () => {
@@ -187,7 +189,7 @@ describe('MCP server', () => {
     });
     expect(tasks.get(second.id)).toMatchObject({ status: 'done', position: 1 });
     // The app hears about it as an agent's change.
-    expect(changes).toEqual([['list', AI_ORIGIN]]);
+    expect(changes).toEqual([['list', AGENT_ORIGIN]]);
     expect((await call('list_tasks')).text).not.toContain('T-2');
   });
 

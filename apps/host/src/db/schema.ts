@@ -167,3 +167,25 @@ export const taskMentions = sqliteTable(
     index('task_mentions_task').on(table.taskId),
   ],
 );
+
+/**
+ * Saved versions of each page's content, for its history. Each holds the
+ * whole Yjs state, and the Yjs snapshot (state vector and deletions) that
+ * tells cheaply whether the page changed since.
+ */
+export const pageVersions = sqliteTable(
+  'page_versions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    pageId: text('page_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    createdAt: text('created_at').notNull(),
+    author: text('author', { enum: ['user', 'ai', 'agent'] }).notNull(),
+    /** For a restore, the time of the version it brought back. */
+    restoredFrom: text('restored_from'),
+    state: blob('state', { mode: 'buffer' }).notNull(),
+    snapshot: blob('snapshot', { mode: 'buffer' }).notNull(),
+  },
+  (table) => [index('page_versions_page').on(table.pageId, table.id)],
+);

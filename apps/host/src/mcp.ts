@@ -19,7 +19,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname } from 'node:path';
 import * as Y from 'yjs';
 import { z } from 'zod';
-import { AI_ORIGIN } from './ai-tools.ts';
+import { AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
 import { registerTaskTools } from './mcp-tasks.ts';
 import { EditError, replaceText } from './page-edit.ts';
@@ -193,7 +193,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
       const before = Y.encodeStateVector(doc);
       edit(doc);
       // Marked as an agent's change: open editors can undo it.
-      pages.applyUpdate(id, Y.encodeStateAsUpdate(doc, before), AI_ORIGIN);
+      pages.applyUpdate(id, Y.encodeStateAsUpdate(doc, before), AGENT_ORIGIN);
     } finally {
       doc.destroy();
     }
@@ -349,7 +349,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
       }) => {
         // Convert first, so bad Markdown leaves no empty page behind.
         const blocks = markdown ? fromMarkdown(markdown) : [];
-        const page = pages.create(parent_id ?? null, title, AI_ORIGIN);
+        const page = pages.create(parent_id ?? null, title, AGENT_ORIGIN);
         if (blocks.length > 0) {
           change(page.id, (doc) =>
             doc.getXmlFragment('content').insert(0, blocks),
@@ -418,7 +418,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
       inputSchema: { id: PageId, title: z.string().max(500) },
     },
     guard(({ id, title }: { id: string; title: string }) => {
-      const page = pages.rename(id, title, AI_ORIGIN);
+      const page = pages.rename(id, title, AGENT_ORIGIN);
       return text(`Renamed to “${page.title}”.`);
     }),
   );

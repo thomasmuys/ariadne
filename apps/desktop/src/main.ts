@@ -355,7 +355,7 @@ function run(): void {
         throw error;
       }
       // Windows share one connection, so the host does not tell the others.
-      const change = PageWatch.fromWindow(method, params);
+      const change = PageWatch.fromWindow(method, params, result);
       if (change) notify(change, event.sender);
       return result;
     },

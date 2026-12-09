@@ -85,6 +85,29 @@ export const TemplateRef = z.discriminatedUnion('kind', [
 ]);
 export type TemplateRef = z.infer<typeof TemplateRef>;
 
+/** Who made the changes a page version holds. */
+export const PageVersionAuthor = z.enum([
+  /** The person using the app. */
+  'user',
+  /** The AI panel in the app. */
+  'ai',
+  /** An outside agent, through MCP. */
+  'agent',
+]);
+export type PageVersionAuthor = z.infer<typeof PageVersionAuthor>;
+
+export const PageVersionId = z.number().int().positive();
+
+/** A saved version of a page's content. */
+export const PageVersion = z.object({
+  id: PageVersionId,
+  createdAt: z.iso.datetime(),
+  author: PageVersionAuthor,
+  /** When this version is a restore: the time of the version it brought back. */
+  restoredFrom: z.iso.datetime().nullable(),
+});
+export type PageVersion = z.infer<typeof PageVersion>;
+
 export const PageMethods = {
   /** Every page, ordered by parent then position. */
   'pages.list': {
@@ -174,5 +197,24 @@ export const PageMethods = {
       links: z.array(PageRef),
       backlinks: z.array(PageRef),
     }),
+  },
+  /** The page's saved versions, newest first. */
+  'pages.history': {
+    params: z.object({ id: PageId }),
+    result: z.array(PageVersion),
+  },
+  /** One version's full Yjs state, to preview or compare. */
+  'pages.version': {
+    params: z.object({ id: PageId, versionId: PageVersionId }),
+    result: z.object({ state: YjsState }),
+  },
+  /**
+   * Puts a version's content back on the page, as a change on top of the
+   * current one, and saves that as a new version. Returns the update, so the
+   * caller's editor can apply it (other clients get it as `page.updated`).
+   */
+  'pages.restore': {
+    params: z.object({ id: PageId, versionId: PageVersionId }),
+    result: z.object({ update: YjsState, updatedAt: z.iso.datetime() }),
   },
 } as const;
