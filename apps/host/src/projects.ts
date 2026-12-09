@@ -36,7 +36,7 @@ const FOLDER_RECHECK_MS = 30_000;
  * capped, since a network share that is gone can block for a long time and
  * must never stall the host.
  */
-async function folderExists(path: string): Promise<boolean> {
+export async function folderExists(path: string): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
