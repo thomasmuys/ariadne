@@ -85,20 +85,34 @@ export class PageSearch {
       .run(pageText(doc), id);
   }
 
-  search(input: string, limit: number): PageSearchHit[] {
+  /**
+   * Pages matching `input`, best first. With `projectId`, only that
+   * project's pages.
+   */
+  search(input: string, limit: number, projectId?: string): PageSearchHit[] {
     const query = matchQuery(input);
     if (!query) return [];
+    const inProject =
+      projectId === undefined
+        ? ''
+        : 'AND page_id IN (SELECT id FROM pages WHERE project_id = ?)';
     // Title matches count ten times as much as body matches.
     const rows = this.#db.$client
       .prepare(
         `SELECT page_id AS id, title,
            snippet(page_search, 2, ?, ?, '…', 12) AS snippet
          FROM page_search
-         WHERE page_search MATCH ?
+         WHERE page_search MATCH ? ${inProject}
          ORDER BY bm25(page_search, 0, 10, 1)
          LIMIT ?`,
       )
-      .all(MATCH_START, MATCH_END, query, limit) as HitRow[];
+      .all(
+        MATCH_START,
+        MATCH_END,
+        query,
+        ...(projectId === undefined ? [] : [projectId]),
+        limit,
+      ) as HitRow[];
     return rows.map((row) => ({
       id: row.id,
       title: row.title,

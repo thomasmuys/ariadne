@@ -448,6 +448,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         pages: pageStore,
         tasks: taskStore,
         comments: commentStore,
+        projects: projectStore,
         semantic,
         runs,
         ...options.mcp,

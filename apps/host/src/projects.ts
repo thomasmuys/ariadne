@@ -2,7 +2,7 @@ import { MAX_PROJECT_FOLDERS, type Project } from '@ariadne/contracts';
 import { and, asc, eq, inArray, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute, resolve, sep } from 'node:path';
 import type { WorkspaceDb } from './db/index.ts';
 import { projectFolders, projects } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
@@ -66,6 +66,23 @@ export function normalizeFolder(path: string): string {
   return resolve(trimmed);
 }
 
+/**
+ * True when `path` is `folder` or lies inside it. Both are normalized. Case
+ * is ignored on Windows and macOS, whose file systems usually ignore it too.
+ */
+export function isInside(
+  path: string,
+  folder: string,
+  ignoreCase = process.platform === 'win32' || process.platform === 'darwin',
+  separator: string = sep,
+): boolean {
+  const a = ignoreCase ? path.toLowerCase() : path;
+  const b = ignoreCase ? folder.toLowerCase() : folder;
+  if (a === b) return true;
+  // A root such as `/` or `C:\` already ends with the separator.
+  return a.startsWith(b.endsWith(separator) ? b : b + separator);
+}
+
 /** Projects and their linked folders, stored in the workspace database. */
 export class ProjectStore {
   #db: WorkspaceDb;
@@ -112,6 +129,35 @@ export class ProjectStore {
 
   get(id: string): Project {
     return this.#toProject(this.#require(id));
+  }
+
+  /**
+   * The project with a linked folder that holds `path`, such as an agent's
+   * working folder. When linked folders nest, the deepest one wins. Only
+   * compares paths: nothing on disk is read.
+   */
+  forFolder(path: string): Project | undefined {
+    const target = normalizeFolder(path);
+    let best: { id: string; length: number } | undefined;
+    // In switcher order, so a folder linked to two projects picks the first.
+    const rows = this.#db
+      .select({
+        projectId: projectFolders.projectId,
+        path: projectFolders.path,
+      })
+      .from(projectFolders)
+      .innerJoin(projects, eq(projects.id, projectFolders.projectId))
+      .orderBy(asc(projects.position))
+      .all();
+    for (const row of rows) {
+      if (
+        isInside(target, row.path) &&
+        (!best || row.path.length > best.length)
+      ) {
+        best = { id: row.projectId, length: row.path.length };
+      }
+    }
+    return best ? this.get(best.id) : undefined;
   }
 
   create(

@@ -142,9 +142,12 @@ export class PageStore {
     });
   }
 
-  /** Pages whose title or text contain every word of `query`, best first. */
-  search(query: string, limit = 20) {
-    return this.#search.search(query, limit);
+  /**
+   * Pages whose title or text contain every word of `query`, best first.
+   * With `projectId`, only that project's pages.
+   */
+  search(query: string, limit = 20, projectId?: string) {
+    return this.#search.search(query, limit, projectId);
   }
 
   /**

@@ -1,0 +1,129 @@
+import { FolderPath, type Project } from '@ariadne/contracts';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { isAbsolute } from 'node:path';
+import { z } from 'zod';
+import type { PageStore } from './pages.ts';
+import { ProjectError, type ProjectStore } from './projects.ts';
+import type { TaskStore } from './tasks.ts';
+
+const text = (value: string) => ({
+  content: [{ type: 'text' as const, text: value }],
+});
+const failure = (message: string) => ({ ...text(message), isError: true });
+
+/** How an agent names a project in the page and task tools. */
+export const ProjectRef = z
+  .string()
+  .min(1)
+  .max(4096)
+  .describe(
+    'Only this project: its name, its id, or a full path inside one of its linked folders, such as your working folder',
+  );
+
+/** A project as `🎮 Name`, or just the name without an icon. */
+export const projectName = (project: Project) =>
+  `${project.icon ? `${project.icon} ` : ''}${project.name}`;
+
+/**
+ * Finds a project by full folder path (the deepest linked folder holding
+ * it), id, or name (any case). Throws a ProjectError an agent can read.
+ */
+export function findProject(
+  projects: ProjectStore | undefined,
+  ref: string,
+): Project {
+  if (!projects) throw new ProjectError('Projects are not available here.');
+  const wanted = ref.trim();
+  if (isAbsolute(wanted)) {
+    const project = projects.forFolder(wanted);
+    if (!project) {
+      throw new ProjectError(
+        `No project links a folder that holds ${wanted}. Link the folder to a project in Ariadne first.`,
+      );
+    }
+    return project;
+  }
+  const all = projects.list();
+  const byId = all.find((project) => project.id === wanted);
+  if (byId) return byId;
+  const name = wanted.toLowerCase();
+  const named = all.filter((project) => project.name.toLowerCase() === name);
+  if (named.length === 1) return named[0]!;
+  if (named.length > 1) {
+    throw new ProjectError(
+      `${named.length} projects are called “${wanted}”; use the id from list_projects.`,
+    );
+  }
+  throw new ProjectError(
+    `No project called “${wanted}”. list_projects shows them all.`,
+  );
+}
+
+/** Project tools for agents: list them, and find one from a folder. */
+export function registerProjectTools(
+  server: McpServer,
+  projects: ProjectStore,
+  pages: Pick<PageStore, 'list'>,
+  tasks: Pick<TaskStore, 'list'>,
+): void {
+  const describe = (project: Project) => {
+    const pageCount = pages
+      .list()
+      .filter((page) => page.projectId === project.id).length;
+    const open = tasks
+      .list()
+      .filter(
+        (task) => task.projectId === project.id && task.status !== 'done',
+      ).length;
+    const counts = `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}, ${open} open ${open === 1 ? 'task' : 'tasks'}`;
+    const folders =
+      project.folders.length === 0
+        ? 'no linked folders'
+        : `folders: ${project.folders
+            .map(
+              (folder) => `${folder.path}${folder.missing ? ' (missing)' : ''}`,
+            )
+            .join(', ')}`;
+    return `- ${projectName(project)} (id: ${project.id})\n  ${counts}; ${folders}`;
+  };
+
+  server.registerTool(
+    'list_projects',
+    {
+      title: 'List projects',
+      description:
+        'List the projects (games or products) with their ids, linked folders and how many pages and open tasks each has. Pass a project to the page and task tools to see and create only its items.',
+      annotations: { readOnlyHint: true },
+    },
+    () => {
+      const all = projects.list();
+      if (all.length === 0) return text('There are no projects yet.');
+      return text(all.map(describe).join('\n'));
+    },
+  );
+
+  server.registerTool(
+    'find_project',
+    {
+      title: 'Find project for a folder',
+      description:
+        'Find the project a folder belongs to, such as your working folder: the project with a linked folder that holds it. Then pass that project to the page and task tools.',
+      inputSchema: {
+        folder: FolderPath.describe('A full path, such as your working folder'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ folder }) => {
+      if (!isAbsolute(folder.trim())) {
+        return failure('Give a full path, such as your working folder.');
+      }
+      const project = projects.forFolder(folder);
+      if (!project) {
+        return text(
+          `No project links a folder that holds ${folder.trim()}. Link the folder to a project in Ariadne first.`,
+        );
+      }
+      return text(describe(project));
+    },
+  );
+}
