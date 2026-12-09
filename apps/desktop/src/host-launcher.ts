@@ -31,6 +31,8 @@ export interface HostLauncherOptions {
    * Called before each start, once no other host answers. What it returns
    * replaces `hostEntry`, `nodePath` and `env` for that start. Packaged
    * builds use it to run the host from a copy outside the install folder.
+   * If a host started that way fails to start, the launcher falls back to
+   * `hostEntry`, `nodePath` and `env` for good.
    */
   runtime?: () => Promise<HostRuntime>;
 }
@@ -75,6 +77,7 @@ export class HostLauncher {
   #checking: Promise<boolean> | undefined;
   #hangRestarts: number[] = [];
   #childCanOutlive = false;
+  #runtimeFailed = false;
 
   constructor(options: HostLauncherOptions) {
     this.#options = options;
@@ -254,11 +257,25 @@ export class HostLauncher {
 
   async #start(): Promise<HostEndpoint> {
     if (this.#stopped) throw new Error('Launcher stopped');
+    const { runtime } = this.#options;
+    if (!runtime || this.#runtimeFailed) return this.#fork(this.#options);
+    const chosen = await runtime();
+    try {
+      return await this.#fork(chosen);
+    } catch (error) {
+      if (this.#stopped) throw error;
+      console.warn(
+        '[launcher] the host did not start; running it in place',
+        error,
+      );
+      this.#runtimeFailed = true;
+      return this.#fork(this.#options);
+    }
+  }
+
+  #fork(runtime: HostRuntime): Promise<HostEndpoint> {
+    if (this.#stopped) return Promise.reject(new Error('Launcher stopped'));
     const { dataDir, port, readyTimeoutMs = 15_000 } = this.#options;
-    const runtime: HostRuntime = this.#options.runtime
-      ? await this.#options.runtime()
-      : this.#options;
-    if (this.#stopped) throw new Error('Launcher stopped');
     const canOutlive = runtime.canOutliveApp === true;
     const child = fork(runtime.hostEntry, {
       execPath: runtime.nodePath,

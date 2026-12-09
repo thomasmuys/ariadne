@@ -256,6 +256,29 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
       expect(launcher.ownsHost).toBe(true);
     });
 
+    it('runs the host in place when it fails to start from the copy', async () => {
+      let calls = 0;
+      launcher = new HostLauncher({
+        dataDir: dir,
+        hostEntry,
+        nodePath: process.execPath,
+        port: 0,
+        runtime: async () => {
+          calls++;
+          return {
+            hostEntry: join(dir, 'missing.mjs'),
+            nodePath: process.execPath,
+            canOutliveApp: true,
+          };
+        },
+      });
+      await launcher.endpoint();
+      expect(launcher.ownsHost).toBe(true);
+      // A host in place must stop with the app.
+      expect(await launcher.handOver()).toBe(false);
+      expect(calls).toBe(1);
+    });
+
     it('declines for a host that must stop with the app', async () => {
       launcher = launcherFor(false);
       await launcher.endpoint();
