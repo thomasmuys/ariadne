@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
-import type { PageSearchHit } from '@ariadne/contracts';
+import { createPalette, pageHit, type PaletteHit } from './palette.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPalette } from './palette.ts';
 
-const hit = (id: string): PageSearchHit => ({ id, title: id, snippet: '' });
+const hit = (id: string): PaletteHit => pageHit({ id, title: id, snippet: '' });
 
-function setup(search: (query: string) => Promise<PageSearchHit[]>) {
+function setup(search: (query: string) => Promise<PaletteHit[]>) {
   document.body.innerHTML = `
     <button id="before">before</button>
     <div id="palette" hidden><div><input id="q" /><ul id="list"></ul></div></div>`;
@@ -17,7 +16,7 @@ function setup(search: (query: string) => Promise<PageSearchHit[]>) {
     list: document.querySelector<HTMLUListElement>('#list')!,
     search,
     recent: () => [hit('recent')],
-    open: (id) => opened.push(id),
+    open: (found) => opened.push(found.id),
     onError: (error) => errors.push(error),
   });
   const input = document.querySelector<HTMLInputElement>('#q')!;
@@ -58,8 +57,8 @@ describe('palette', () => {
   });
 
   it('ignores results of a superseded query', async () => {
-    let release: (hits: PageSearchHit[]) => void = () => undefined;
-    const slow = new Promise<PageSearchHit[]>((r) => (release = r));
+    let release: (hits: PaletteHit[]) => void = () => undefined;
+    const slow = new Promise<PaletteHit[]>((r) => (release = r));
     const { palette, type } = setup((q) =>
       q === 'old' ? slow : Promise.resolve([hit(q)]),
     );

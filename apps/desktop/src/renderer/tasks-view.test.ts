@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import type { HostEvent, Task, TaskStatus } from '@ariadne/contracts';
+import { toBase64 } from '@ariadne/editor';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as Y from 'yjs';
 import { createTasksView, groupByStatus } from './tasks-view.ts';
 
 let next = 1;
@@ -22,7 +24,8 @@ function setup(initial: Task[]) {
   document.body.innerHTML = '<section id="tasks" hidden></section>';
   let tasks = [...initial];
   const calls: { method: string; params: unknown }[] = [];
-  let listener: (event: HostEvent) => void = () => {};
+  const listeners = new Set<(event: HostEvent) => void>();
+  const mounted: string[] = [];
   const errors: unknown[] = [];
   const api = {
     call: async (method: string, params?: unknown) => {
@@ -56,12 +59,16 @@ function setup(initial: Task[]) {
         case 'tasks.delete':
           tasks = tasks.filter((t) => t.id !== p.id);
           return { deleted: p.id };
+        case 'tasks.load':
+          return { state: toBase64(Y.encodeStateAsUpdate(new Y.Doc())) };
+        case 'tasks.update':
+          return { updatedAt: '2026-12-09T00:00:00.000Z' };
       }
       throw new Error(`unexpected ${method}`);
     },
     onHostEvent: (l: (event: HostEvent) => void) => {
-      listener = l;
-      return () => {};
+      listeners.add(l);
+      return () => listeners.delete(l);
     },
   };
   const root = document.querySelector<HTMLElement>('#tasks')!;
@@ -69,6 +76,19 @@ function setup(initial: Task[]) {
     root,
     api: api as never,
     onError: (error) => errors.push(error),
+    mountEditor: (element, doc) => {
+      const text = doc.getText('test');
+      mounted.push(element.className);
+      element.textContent = text.toString();
+      return {
+        destroy: () => {
+          mounted.pop();
+          element.replaceChildren();
+        },
+        focus: () => {},
+        applyAiUpdate: (update) => Y.applyUpdate(doc, update),
+      };
+    },
   });
   const rows = (status: TaskStatus) =>
     [
@@ -91,7 +111,10 @@ function setup(initial: Task[]) {
     rows,
     rowOf,
     settle,
-    emit: (event: HostEvent) => listener(event),
+    mounted,
+    emit: (event: HostEvent) => {
+      for (const l of listeners) l(event);
+    },
     setTasks: (list: Task[]) => (tasks = list),
   };
 }
@@ -199,7 +222,7 @@ describe('tasks view', () => {
     });
     expect(t.rows('doing')).toEqual(['A']);
 
-    const del = t.rowOf('B').querySelector<HTMLButtonElement>('button')!;
+    const del = t.rowOf('B').querySelector<HTMLButtonElement>('button.icon')!;
     del.click();
     await t.settle();
     expect(t.calls.some((c) => c.method === 'tasks.delete')).toBe(false);
@@ -254,5 +277,85 @@ describe('tasks view', () => {
     await vi.advanceTimersByTimeAsync(150);
     expect(t.calls.filter((c) => c.method === 'tasks.list')).toHaveLength(2);
     expect(t.rows('todo')).toEqual(['From another window']);
+  });
+
+  it('opens a task by its key to show its title, status and description', async () => {
+    const t = setup([task('Sketch', 'todo', 0), task('Ship', 'done', 0)]);
+    await t.view.show();
+    const sketch = t.rowOf('Sketch');
+    sketch.querySelector<HTMLButtonElement>('.task-open')!.click();
+    await t.settle();
+    const detail = t.root.querySelector<HTMLElement>('.task-detail')!;
+    expect(detail.hidden).toBe(false);
+    expect(t.root.querySelector<HTMLElement>('.task-list')!.hidden).toBe(true);
+    expect(
+      detail.querySelector<HTMLInputElement>('.task-detail-title')!.value,
+    ).toBe('Sketch');
+    expect(detail.querySelector('select')!.value).toBe('todo');
+    expect(t.mounted).toEqual(['task-description']);
+    expect(t.calls.some((c) => c.method === 'tasks.load')).toBe(true);
+
+    detail.querySelector<HTMLButtonElement>('.task-back')!.click();
+    await t.settle();
+    expect(detail.hidden).toBe(true);
+    expect(t.mounted).toEqual([]);
+  });
+
+  it('opens a task given to show, and renames it from its page', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    const t = setup([sketch]);
+    await t.view.show(sketch.id);
+    const title = t.root.querySelector<HTMLInputElement>('.task-detail-title')!;
+    expect(title.value).toBe('Sketch');
+    title.focus();
+    title.value = 'Sketch level 1';
+    title.dispatchEvent(new Event('input'));
+    title.blur();
+    await t.settle();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'tasks.rename',
+      params: { id: sketch.id, title: 'Sketch level 1' },
+    });
+    expect(t.rows('todo')).toEqual(['Sketch level 1']);
+  });
+
+  it('moves the open task with its status menu', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    const t = setup([sketch]);
+    await t.view.show(sketch.id);
+    const status = t.root.querySelector<HTMLSelectElement>(
+      '.task-detail select',
+    )!;
+    status.value = 'doing';
+    status.dispatchEvent(new Event('change'));
+    await t.settle();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'tasks.move',
+      params: { id: sketch.id, status: 'doing', index: 0 },
+    });
+    expect(status.value).toBe('doing');
+  });
+
+  it('goes back to the list when the open task is deleted elsewhere', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    const t = setup([sketch]);
+    await t.view.show(sketch.id);
+    t.setTasks([]);
+    await t.view.refresh();
+    expect(t.root.querySelector<HTMLElement>('.task-detail')!.hidden).toBe(
+      true,
+    );
+    expect(t.mounted).toEqual([]);
+  });
+
+  it('closes the open task when the view is hidden', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    const t = setup([sketch]);
+    await t.view.show(sketch.id);
+    t.view.hide();
+    await t.settle();
+    expect(t.mounted).toEqual([]);
+    await t.view.show();
+    expect(t.root.querySelector<HTMLElement>('.task-list')!.hidden).toBe(false);
   });
 });

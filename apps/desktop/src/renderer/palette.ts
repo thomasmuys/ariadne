@@ -3,7 +3,72 @@ import {
   MATCH_START,
   type Page,
   type PageSearchHit,
+  type Task,
 } from '@ariadne/contracts';
+
+/** One row in the palette: a page, or a task with its key. */
+export interface PaletteHit {
+  kind: 'page' | 'task';
+  id: string;
+  title: string;
+  /** Matched text with markers from the host, for pages. */
+  snippet: string;
+  /** The task's key, such as `T-3`. */
+  key?: string;
+}
+
+export const pageHit = (hit: PageSearchHit): PaletteHit => ({
+  kind: 'page',
+  ...hit,
+});
+
+const taskHit = (task: Task): PaletteHit => ({
+  kind: 'task',
+  id: task.id,
+  title: task.title,
+  snippet: '',
+  key: task.key,
+});
+
+/** Most tasks the palette lists for words found in their titles. */
+export const MAX_TASK_HITS = 5;
+
+/**
+ * Tasks that match `query`: the task whose key it is (`T-3`, `t3`), then
+ * up to `MAX_TASK_HITS` tasks with every typed word in their title, open
+ * ones before done ones.
+ */
+export function matchTasks(query: string, tasks: readonly Task[]): Task[] {
+  const text = query.trim().toLowerCase();
+  if (!text) return [];
+  const keyed = /^t-?(\d+)$/.exec(text);
+  const byKey = keyed
+    ? tasks.find((task) => task.key === `T-${Number(keyed[1])}`)
+    : undefined;
+  const words = text.split(/\s+/);
+  const byTitle = tasks
+    .filter((task) => task !== byKey)
+    .filter((task) => {
+      const title = task.title.toLowerCase();
+      return words.every((word) => title.includes(word));
+    })
+    .sort(
+      (a, b) =>
+        Number(a.status === 'done') - Number(b.status === 'done') ||
+        b.updatedAt.localeCompare(a.updatedAt),
+    )
+    .slice(0, MAX_TASK_HITS);
+  return byKey ? [byKey, ...byTitle] : byTitle;
+}
+
+/** Puts the tasks that match `query` before the pages the host found. */
+export function withTaskHits(
+  query: string,
+  tasks: readonly Task[],
+  pages: readonly PaletteHit[],
+): PaletteHit[] {
+  return [...matchTasks(query, tasks).map(taskHit), ...pages];
+}
 
 /** A piece of a search snippet, marked when it is a matched word. */
 export interface SnippetPart {
@@ -36,30 +101,30 @@ export function snippetParts(snippet: string): SnippetPart[] {
 }
 
 /** What the palette shows before anything is typed: recently edited pages. */
-export function recentPages(pages: Page[], count = 8): PageSearchHit[] {
+export function recentPages(pages: Page[], count = 8): PaletteHit[] {
   return [...pages]
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, count)
-    .map((page) => ({ id: page.id, title: page.title, snippet: '' }));
+    .map((page) => pageHit({ id: page.id, title: page.title, snippet: '' }));
 }
 
 export interface PaletteOptions {
   root: HTMLElement;
   input: HTMLInputElement;
   list: HTMLUListElement;
-  search(query: string): Promise<PageSearchHit[]>;
-  recent(): PageSearchHit[];
-  open(id: string): void;
+  search(query: string): Promise<PaletteHit[]>;
+  recent(): PaletteHit[];
+  open(hit: PaletteHit): void;
   onError(error: unknown): void;
 }
 
-/** The Ctrl+K page finder. Returns a function that shows it. */
+/** The Ctrl+K finder for pages and tasks. */
 export function createPalette(options: PaletteOptions): {
   show(): void;
   hide(): void;
 } {
   const { root, input, list } = options;
-  let hits: PageSearchHit[] = [];
+  let hits: PaletteHit[] = [];
   let active = 0;
   let sequence = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,6 +137,13 @@ export function createPalette(options: PaletteOptions): {
         item.id = `palette-hit-${index}`;
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(index === active));
+        item.dataset.kind = hit.kind;
+        if (hit.key) {
+          const key = document.createElement('span');
+          key.className = 'hit-key';
+          key.textContent = hit.key;
+          item.append(key);
+        }
         const title = document.createElement('span');
         title.className = 'hit-title';
         title.textContent = hit.title || 'Untitled';
@@ -102,9 +174,7 @@ export function createPalette(options: PaletteOptions): {
     empty.className = 'palette-empty';
     empty.setAttribute('role', 'presentation');
     if (hits.length === 0) {
-      empty.textContent = input.value.trim()
-        ? 'No pages found'
-        : 'No pages yet';
+      empty.textContent = input.value.trim() ? 'Nothing found' : 'No pages yet';
       list.append(empty);
     }
     input.setAttribute('aria-expanded', String(hits.length > 0));
@@ -174,7 +244,7 @@ export function createPalette(options: PaletteOptions): {
     const hit = hits[index];
     if (!hit) return;
     hide(false);
-    options.open(hit.id);
+    options.open(hit);
   };
 
   function show(): void {
