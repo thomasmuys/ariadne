@@ -84,11 +84,61 @@ describe('tables', () => {
     expect(editor.getText()).not.toContain('/table');
   });
 
-  it('do not go inside another table', () => {
+  it('hold only text: other blocks from the slash menu stay out of cells', () => {
     const { editor, queries } = setup();
     slash(editor, queries, 'table');
-    expect(slash(editor, queries, 'table')).toBe(false);
-    expect(editor.getText()).toContain('/table');
+    for (const query of ['table', 'callout', 'h1', 'bul', 'toggle', 'code']) {
+      expect(slash(editor, queries, query)).toBe(false);
+      expect(editor.getText()).toContain(`/${query}`);
+      editor.commands.deleteRange({
+        from: editor.state.selection.from - query.length - 1,
+        to: editor.state.selection.from,
+      });
+    }
+    expect(tableShape(editor)).toHaveLength(3);
+  });
+
+  it('add and remove rows and columns from the keyboard', () => {
+    const { editor, element, queries } = setup();
+    slash(editor, queries, 'table');
+    const key = (combo: string) =>
+      editor.view.someProp('handleKeyDown', (f) =>
+        f(
+          editor.view,
+          new KeyboardEvent('keydown', {
+            key: combo.split('-').at(-1)!,
+            ctrlKey: true,
+            altKey: true,
+            shiftKey: combo.includes('Shift'),
+          }),
+        ),
+      );
+    key('ArrowDown');
+    key('ArrowRight');
+    expect(tableShape(editor)).toHaveLength(4);
+    expect(tableShape(editor)![0]).toHaveLength(4);
+    key('Shift-Backspace');
+    expect(tableShape(editor)![0]).toHaveLength(3);
+    const button = element.querySelector('[data-action="rowBelow"]')!;
+    expect(button.getAttribute('aria-keyshortcuts')).toBe(
+      'Control-Alt-ArrowDown',
+    );
+    expect(button.getAttribute('title')).toContain('Ctrl+Alt+↓');
+  });
+
+  it('hide the toolbar while the table is folded away in a toggle', () => {
+    const { editor, element, queries } = setup();
+    slash(editor, queries, 'toggle');
+    type(editor, 'Stats');
+    editor.commands.setTextSelection(
+      editor.state.doc.firstChild!.firstChild!.nodeSize + 3,
+    );
+    slash(editor, queries, 'table');
+    const bar = element.querySelector<HTMLElement>('.table-tools')!;
+    expect(bar.hidden).toBe(false);
+    click(element.querySelector('[data-type="details"] > button'));
+    type(editor, 'x');
+    expect(bar.hidden).toBe(true);
   });
 
   it('show a toolbar only while the cursor is in one, which adds and removes rows and columns', () => {

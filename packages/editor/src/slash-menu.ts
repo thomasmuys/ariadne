@@ -217,7 +217,7 @@ export function slashMenuOpen(editor: Editor): boolean {
 /** The size of a table the slash menu makes. */
 const TABLE = { rows: 3, cols: 3, withHeaderRow: true };
 
-/** Tables don't nest: the editor would allow it, but Markdown can't say it. */
+/** Whether the cursor is in a table. */
 function inTable(editor: Editor): boolean {
   const { $from } = editor.state.selection;
   for (let depth = $from.depth; depth > 0; depth--) {
@@ -252,6 +252,8 @@ export function applyBlockCommand(
 ): boolean {
   // A block that can't go here (a heading inside a list item) leaves the
   // typed text alone rather than deleting it and doing nothing.
+  // Table cells hold plain paragraphs, as in a Markdown table.
+  if (inTable(editor) && id !== 'text') return false;
   const tryChain = () => editor.can().chain().deleteRange(range);
   const fits: Record<string, () => boolean> = {
     text: () => editor.isActive('paragraph') || tryChain().setParagraph().run(),
@@ -262,7 +264,7 @@ export function applyBlockCommand(
       editor.isActive('blockquote') || tryChain().setBlockquote().run(),
     divider: () => tryChain().setHorizontalRule().run(),
     code: () => tryChain().setCodeBlock().run(),
-    table: () => !inTable(editor) && tryChain().insertTable(TABLE).run(),
+    table: () => tryChain().insertTable(TABLE).run(),
     callout: () => tryChain().setCallout().run(),
     toggle: () => tryChain().setDetails().run(),
   };

@@ -365,7 +365,7 @@ export function workspaceServer(pages: PageStore, tasks: TaskStore): McpServer {
     {
       title: 'Append to page',
       description:
-        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details><summary>Title</summary> … </details>), bold, italic and links. Link to another page with [Title](ariadne:page/<id>).',
+        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details> on its own line, then <summary>Title</summary>, the folded blocks, and </details> on its own line), bold, italic and links. Link to another page with [Title](ariadne:page/<id>).',
       inputSchema: {
         id: PageId,
         markdown: z.string().min(1).max(MAX_MARKDOWN),

@@ -3,8 +3,12 @@ import { common, createLowlight } from 'lowlight';
 
 const lowlight = createLowlight(common);
 
-/** Longest code that gets its language guessed; past this it stays plain. */
-const MAX_GUESSED = 5000;
+/**
+ * Longest code that gets its language guessed; past this it stays plain.
+ * Guessing tries every language, and the highlighter redoes every code
+ * block on each keystroke in one, so this stays small.
+ */
+const MAX_GUESSED = 1000;
 
 /**
  * Lowlight, except that guessing the language of a long block (which tries

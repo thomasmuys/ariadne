@@ -348,7 +348,7 @@ export function createPageEditor({
       CodeBlock,
       Callout,
       ...Toggle,
-      PageTable,
+      ...PageTable,
       TableTools,
       Collaboration.configure({
         document: doc,
@@ -516,7 +516,13 @@ export {
   type CalloutKind,
 } from './callout.ts';
 export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
-export { PageTable, TABLE_ACTIONS, tableAt, TableTools } from './table.ts';
+export {
+  keyLabel,
+  PageTable,
+  TABLE_ACTIONS,
+  tableAt,
+  TableTools,
+} from './table.ts';
 export { Toggle } from './toggle.ts';
 export { PageImage } from './image.ts';
 export { LinkCard, webUrl } from './link-card.ts';

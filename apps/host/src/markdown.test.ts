@@ -16,7 +16,7 @@ const schema = getSchema([
   CodeBlock,
   Callout,
   ...Toggle,
-  PageTable,
+  ...PageTable,
   TaskList,
   TaskItem.configure({ nested: true }),
 ]);
@@ -527,7 +527,7 @@ describe('tables, callouts and toggles', () => {
     expect(toMarkdown(doc)).toBe(markdown);
   });
 
-  it('reads toggles written on one line, nested, or left open', () => {
+  it('reads toggles with the summary on the opening line, nested, or closed after text', () => {
     const doc = pageFrom(
       [
         '<details open><summary>Outer</summary>',
@@ -535,7 +535,7 @@ describe('tables, callouts and toggles', () => {
         '<summary>Inner</summary>',
         'deep',
         '</details>',
-        'tail',
+        'tail </details>',
       ].join('\n'),
     );
     expect(toMarkdown(doc)).toBe(
@@ -557,14 +557,92 @@ describe('tables, callouts and toggles', () => {
     );
   });
 
-  it('keeps links in a summary as their text, and escapes < in it', () => {
+  it('keeps links in a summary as their text', () => {
     const doc = pageFrom(
-      '<details>\n<summary>See [x](ariadne:page/pg_1) \\< 3</summary>\n</details>',
+      '<details>\n<summary>See [x](ariadne:page/pg_1) < 3</summary>\n</details>',
     );
     editorJson(doc);
     expect(toMarkdown(doc)).toBe(
-      '<details>\n<summary>See x \\< 3</summary>\n\n</details>',
+      '<details>\n<summary>See x < 3</summary>\n\n</details>',
     );
+  });
+
+  it('reads a toggle written on one line', () => {
+    const doc = pageFrom(
+      '<details><summary>Hi</summary>body</details>\n\nNext para',
+    );
+    expect(toMarkdown(doc)).toBe(
+      '<details>\n<summary>Hi</summary>\n\nbody\n\n</details>\n\nNext para',
+    );
+  });
+
+  it('reads <details> without its closing tag, or with text after it, as text', () => {
+    for (const markdown of [
+      '<details> is an HTML tag.\n\n# Rest of doc',
+      '<details>\n<summary>Open</summary>\n\n# Rest of doc',
+    ]) {
+      const json = editorJson(pageFrom(markdown));
+      expect(
+        json.content.map((block) => (block as { type: string }).type),
+      ).not.toContain('details');
+      expect(json.content.at(-1)).toMatchObject({ type: 'heading' });
+    }
+  });
+
+  it('keeps text that looks like toggle tags inside a toggle', () => {
+    const doc = new Y.Doc();
+    prosemirrorJSONToYXmlFragment(
+      schema,
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'details',
+            content: [
+              {
+                type: 'detailsSummary',
+                content: [{ type: 'text', text: 'S </summary> x' }],
+              },
+              {
+                type: 'detailsContent',
+                content: [
+                  {
+                    type: 'paragraph',
+                    content: [{ type: 'text', text: '</details>' }],
+                  },
+                  {
+                    type: 'paragraph',
+                    content: [
+                      { type: 'text', text: 'a' },
+                      { type: 'hardBreak' },
+                      { type: 'text', text: '</details>' },
+                    ],
+                  },
+                  {
+                    type: 'paragraph',
+                    content: [
+                      { type: 'text', text: 'a' },
+                      { type: 'hardBreak' },
+                      { type: 'text', text: '- not a list' },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: '<details> tag' }],
+          },
+          { type: 'paragraph', content: [{ type: 'text', text: 'after' }] },
+        ],
+      },
+      doc.getXmlFragment('content'),
+    );
+    const markdown = toMarkdown(doc);
+    const again = pageFrom(markdown);
+    expect(editorJson(again)).toEqual(editorJson(doc));
+    expect(toMarkdown(again)).toBe(markdown);
   });
 
   it('escapes a paragraph that starts like a toggle', () => {
@@ -584,6 +662,56 @@ describe('tables, callouts and toggles', () => {
       ...Array(60).fill(row),
     ].join('\n');
     expect(() => fromMarkdown(markdown)).toThrow(MarkdownError);
+  });
+
+  it('reads backslashes, breaks and <br> in code in table cells back as written', () => {
+    const doc = new Y.Doc();
+    const cell = (content: unknown[]) => ({
+      type: 'tableCell',
+      content: [{ type: 'paragraph', content }],
+    });
+    prosemirrorJSONToYXmlFragment(
+      schema,
+      {
+        type: 'doc',
+        content: [
+          {
+            type: 'table',
+            content: [
+              {
+                type: 'tableRow',
+                content: [
+                  cell([
+                    { type: 'text', text: 'C:\\' },
+                    { type: 'hardBreak' },
+                    { type: 'text', text: 'b' },
+                  ]),
+                  cell([
+                    {
+                      type: 'text',
+                      text: 'use <br> tag',
+                      marks: [{ type: 'code' }],
+                    },
+                  ]),
+                  cell([{ type: 'text', text: 'x <br> y | z' }]),
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      doc.getXmlFragment('content'),
+    );
+    const markdown = toMarkdown(doc);
+    const again = pageFrom(markdown);
+    expect(editorJson(again)).toEqual(editorJson(doc));
+  });
+
+  it('does not read list items or lone pipes as tables', () => {
+    const list = editorJson(pageFrom('- a|b\n- |-'));
+    expect(list.content[0]).toMatchObject({ type: 'bulletList' });
+    const pipes = editorJson(pageFrom('|\n|'));
+    expect(pipes.content[0]).toMatchObject({ type: 'paragraph' });
   });
 
   it('reads an unclosed toggle or a lone pipe line quickly', () => {
