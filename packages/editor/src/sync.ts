@@ -17,17 +17,33 @@ export function fromBase64(text: string): Uint8Array {
   return bytes;
 }
 
+export interface UpdateBatcherOptions {
+  /** How long to wait after the last edit before sending. */
+  delayMs?: number;
+  /** Updates from this origin (the initial load) are not sent back. */
+  remoteOrigin?: unknown;
+  /**
+   * Largest merged update to send at once, in bytes. Bigger batches are sent
+   * as several smaller ones, in order. One edit bigger than this is still
+   * sent on its own.
+   */
+  maxBytes?: number;
+  /** Called when a send started by the timer fails. */
+  onError?: (error: unknown) => void;
+}
+
 /**
  * Collects a document's local updates and sends them in batches, so typing
- * does not cost one round trip per keystroke. Updates that arrive from
- * `remoteOrigin` (the initial load) are not sent back.
+ * does not cost one round trip per keystroke.
  */
 export class UpdateBatcher {
   #pending: Uint8Array[] = [];
+  #sending = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #inFlight: Promise<void> = Promise.resolve();
   #send: (update: Uint8Array) => Promise<void>;
   #delayMs: number;
+  #maxBytes: number;
   #doc: Y.Doc;
   #onUpdate: (update: Uint8Array, origin: unknown) => void;
 
@@ -37,28 +53,33 @@ export class UpdateBatcher {
     {
       delayMs = 400,
       remoteOrigin,
-    }: { delayMs?: number; remoteOrigin?: unknown } = {},
+      maxBytes = 1024 * 1024,
+      onError,
+    }: UpdateBatcherOptions = {},
   ) {
     this.#doc = doc;
     this.#send = send;
     this.#delayMs = delayMs;
+    this.#maxBytes = maxBytes;
     this.#onUpdate = (update, origin) => {
       if (remoteOrigin !== undefined && origin === remoteOrigin) return;
       this.#pending.push(update);
       clearTimeout(this.#timer);
-      this.#timer = setTimeout(() => void this.flush(), this.#delayMs);
+      this.#timer = setTimeout(() => {
+        this.flush().catch((error: unknown) => onError?.(error));
+      }, this.#delayMs);
     };
     doc.on('update', this.#onUpdate);
   }
 
   /** True while edits are waiting to be sent or are being sent. */
   get dirty(): boolean {
-    return this.#pending.length > 0;
+    return this.#pending.length > 0 || this.#sending > 0;
   }
 
   /**
-   * Sends everything collected so far as one merged update. Sends run one
-   * after another; a failed send keeps its updates for the next flush.
+   * Sends everything collected so far. Sends run one after another; a failed
+   * send keeps its updates, in order, for the next flush.
    */
   flush(): Promise<void> {
     clearTimeout(this.#timer);
@@ -66,14 +87,17 @@ export class UpdateBatcher {
     this.#inFlight = this.#inFlight
       .catch(() => undefined)
       .then(async () => {
-        if (this.#pending.length === 0) return;
-        const batch = this.#pending;
-        this.#pending = [];
-        try {
-          await this.#send(Y.mergeUpdates(batch));
-        } catch (error) {
-          this.#pending = [...batch, ...this.#pending];
-          throw error;
+        while (this.#pending.length > 0) {
+          const batch = this.#takeBatch();
+          this.#sending += 1;
+          try {
+            await this.#send(Y.mergeUpdates(batch));
+          } catch (error) {
+            this.#pending = [...batch, ...this.#pending];
+            throw error;
+          } finally {
+            this.#sending -= 1;
+          }
         }
       });
     return this.#inFlight;
@@ -83,5 +107,17 @@ export class UpdateBatcher {
   destroy(): void {
     clearTimeout(this.#timer);
     this.#doc.off('update', this.#onUpdate);
+  }
+
+  /** Takes updates from the front of the queue up to `maxBytes`. */
+  #takeBatch(): Uint8Array[] {
+    let size = 0;
+    let count = 0;
+    for (const update of this.#pending) {
+      if (count > 0 && size + update.length > this.#maxBytes) break;
+      size += update.length;
+      count += 1;
+    }
+    return this.#pending.splice(0, count);
   }
 }

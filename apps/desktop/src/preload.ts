@@ -27,8 +27,8 @@ const bridge: AriadneBridge = {
   onFlushRequest(flush) {
     ipcRenderer.on(FLUSH_CHANNEL, () => {
       void flush()
-        .catch(() => undefined)
-        .finally(() => ipcRenderer.send(FLUSHED_CHANNEL));
+        .catch(() => false)
+        .then((saved) => ipcRenderer.send(FLUSHED_CHANNEL, saved === true));
     });
   },
 };

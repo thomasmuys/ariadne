@@ -172,7 +172,7 @@ export class PageStore {
         .forEach((row, position) => {
           if (row.position !== position) {
             tx.update(pages)
-              .set({ position })
+              .set({ position, updatedAt: now() })
               .where(eq(pages.id, row.id))
               .run();
           }

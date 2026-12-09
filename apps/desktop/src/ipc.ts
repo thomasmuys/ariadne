@@ -35,6 +35,9 @@ export interface AriadneBridge {
     method: M,
     params?: RpcInput<M>,
   ): Promise<RpcResult<M>>;
-  /** Registers the function that saves pending edits before the window closes. */
-  onFlushRequest(flush: () => Promise<void>): void;
+  /**
+   * Registers the function that saves pending edits before the window closes.
+   * It resolves to false when some edits could not be saved.
+   */
+  onFlushRequest(flush: () => Promise<boolean>): void;
 }

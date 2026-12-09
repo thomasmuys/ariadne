@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   session,
   type IpcMainEvent,
@@ -48,35 +49,62 @@ function createWindow(): void {
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   // Give the page a moment to save pending edits before it closes.
   window.on('close', (event) => {
-    if (flushedWindows.has(window) || window.webContents.isCrashed()) return;
+    if (closableWindows.has(window) || window.webContents.isCrashed()) return;
     event.preventDefault();
-    void flushWindow(window).then(() => window.close());
+    void flushWindow(window).then(async (saved) => {
+      if (saved || (await confirmDiscard(window))) {
+        closableWindows.add(window);
+        window.close();
+      }
+    });
   });
   void window.loadFile(join(import.meta.dirname, 'index.html'));
 }
 
-/** Windows that have saved their pending edits and may close. */
-const flushedWindows = new WeakSet<BrowserWindow>();
+/** Windows that have saved their pending edits, or whose user chose to discard them. */
+const closableWindows = new WeakSet<BrowserWindow>();
 
-/** Asks a window to save pending edits; resolves when it has, or after 3 s. */
-function flushWindow(window: BrowserWindow): Promise<void> {
-  if (flushedWindows.has(window) || window.isDestroyed()) {
-    return Promise.resolve();
+/**
+ * Asks a window to save pending edits. Resolves to true once it has, and to
+ * false when it reports a failure or does not answer within 3 s.
+ */
+function flushWindow(window: BrowserWindow): Promise<boolean> {
+  if (closableWindows.has(window) || window.isDestroyed()) {
+    return Promise.resolve(true);
   }
   return new Promise((resolve) => {
-    const done = () => {
+    const done = (saved: boolean) => {
       clearTimeout(timer);
       ipcMain.off(FLUSHED_CHANNEL, onFlushed);
-      flushedWindows.add(window);
-      resolve();
+      resolve(saved);
     };
-    const onFlushed = (event: IpcMainEvent) => {
-      if (!window.isDestroyed() && event.sender === window.webContents) done();
+    const onFlushed = (event: IpcMainEvent, saved: unknown) => {
+      if (!window.isDestroyed() && event.sender === window.webContents) {
+        done(saved === true);
+      }
     };
-    const timer = setTimeout(done, 3000);
+    const timer = setTimeout(() => done(false), 3000);
     ipcMain.on(FLUSHED_CHANNEL, onFlushed);
     window.webContents.send(FLUSH_CHANNEL);
   });
+}
+
+/** Asks whether to close anyway when some edits could not be saved. */
+async function confirmDiscard(window?: BrowserWindow): Promise<boolean> {
+  const options = {
+    type: 'warning' as const,
+    buttons: ['Keep open', 'Quit anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    message: 'Some changes could not be saved',
+    detail:
+      'Ariadne could not reach its background service. If you quit now, recent edits will be lost.',
+  };
+  const { response } =
+    window && !window.isDestroyed()
+      ? await dialog.showMessageBox(window, options)
+      : await dialog.showMessageBox(options);
+  return response === 1;
 }
 
 function isOwnFrame(frame: WebFrameMain | null): boolean {
@@ -175,11 +203,20 @@ function run(): void {
     event.preventDefault();
     // Save every window's edits while the host connection is still open.
     void Promise.all([...ownWindows].map(flushWindow))
-      .then(() => {
-        client.stop();
-        return launcher.stop();
+      .then(async (results) => {
+        if (results.every(Boolean) || (await confirmDiscard())) {
+          for (const window of ownWindows) closableWindows.add(window);
+          return true;
+        }
+        quitting = false;
+        return false;
       })
-      .finally(() => app.quit());
+      .then(async (quit) => {
+        if (!quit) return;
+        client.stop();
+        await launcher.stop().catch(() => undefined);
+        app.quit();
+      });
   });
 }
 

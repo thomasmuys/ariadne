@@ -14,7 +14,7 @@ import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import { tokensMatch } from './token.ts';
 
 /** Largest message a client may send, in bytes. */
-const MAX_MESSAGE_BYTES = 1024 * 1024;
+const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 
 /** How long shutdown waits for clients and in-flight calls before forcing. */
 const SHUTDOWN_GRACE_MS = 1000;

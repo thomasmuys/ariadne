@@ -61,4 +61,42 @@ describe('UpdateBatcher', () => {
     expect(copy.getText('t').toString()).toBe('kept');
     batcher.destroy();
   });
+
+  it('splits a large backlog into sends under the size limit, in order', async () => {
+    const doc = new Y.Doc();
+    const sizes: number[] = [];
+    const copy = new Y.Doc();
+    const batcher = new UpdateBatcher(
+      doc,
+      async (u) => {
+        sizes.push(u.length);
+        Y.applyUpdate(copy, u);
+      },
+      { maxBytes: 2000, delayMs: 10_000 },
+    );
+    for (let i = 0; i < 10; i++)
+      doc.getText('t').insert(i * 500, 'x'.repeat(500));
+    await batcher.flush();
+    expect(sizes.length).toBeGreaterThan(1);
+    expect(copy.getText('t').toString()).toBe('x'.repeat(5000));
+    expect(batcher.dirty).toBe(false);
+    batcher.destroy();
+  });
+
+  it('reports a failed timed send instead of leaving it unhandled', async () => {
+    const doc = new Y.Doc();
+    const errors: unknown[] = [];
+    const batcher = new UpdateBatcher(
+      doc,
+      async () => {
+        throw new Error('offline');
+      },
+      { delayMs: 5, onError: (e) => errors.push(e) },
+    );
+    doc.getText('t').insert(0, 'x');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(errors).toHaveLength(1);
+    expect(batcher.dirty).toBe(true);
+    batcher.destroy();
+  });
 });

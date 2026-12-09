@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
+import * as Y from 'yjs';
 import { startHost, type RunningHost } from './server.ts';
 import { createHostToken } from './token.ts';
 
@@ -146,7 +147,7 @@ describe('host', () => {
     const closed = new Promise<number>((resolve) =>
       big.once('close', (code) => resolve(code)),
     );
-    big.send('x'.repeat(2 * 1024 * 1024));
+    big.send('x'.repeat(9 * 1024 * 1024));
     // 1009 (message too big), or 1006 where Windows resets the connection.
     expect([1006, 1009]).toContain(await closed);
 
@@ -215,4 +216,42 @@ describe('host', () => {
     });
     socket.close();
   });
+
+  it('loads a page whose stored state is larger than one update', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const socket = await connect(host.url);
+    const created = await call(socket, { id: '1', method: 'pages.create' });
+    const pageId = (created as { result: { id: string } }).result.id;
+    const doc = new Y.Doc();
+    // Three updates of ~2 MiB base64 each: every one fits, the total does not.
+    for (let i = 0; i < 3; i++) {
+      const before = Y.encodeStateVector(doc);
+      doc.getText('t').insert(0, randomText(1_500_000));
+      const update = Buffer.from(Y.encodeStateAsUpdate(doc, before)).toString(
+        'base64',
+      );
+      expect(
+        await call(socket, {
+          id: `u${i}`,
+          method: 'pages.update',
+          params: { id: pageId, update },
+        }),
+      ).toHaveProperty('result');
+    }
+    const loaded = await call(socket, {
+      id: 'l',
+      method: 'pages.load',
+      params: { id: pageId },
+    });
+    expect(loaded).toHaveProperty('result.state');
+    socket.close();
+  });
 });
+
+function randomText(length: number): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz ';
+  let text = '';
+  for (let i = 0; i < length; i++)
+    text += alphabet[(i * 7919) % alphabet.length];
+  return text;
+}

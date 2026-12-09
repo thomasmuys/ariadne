@@ -42,6 +42,22 @@ describe('PageStore', () => {
     expect(children(null)).toEqual(['C', 'A', 'B']);
   });
 
+  it('moves down within a parent and keeps the others in order', () => {
+    const a = store.create(null, 'A');
+    store.create(null, 'B');
+    store.create(null, 'C');
+    store.create(null, 'D');
+    store.move(a.id, null, 2);
+    expect(children(null)).toEqual(['B', 'C', 'A', 'D']);
+    expect(
+      store
+        .list()
+        .filter((p) => p.parentId === null)
+        .map((p) => p.position)
+        .sort(),
+    ).toEqual([0, 1, 2, 3]);
+  });
+
   it('moves into another parent and closes the gap it leaves', () => {
     const a = store.create(null, 'A');
     const b = store.create(null, 'B');

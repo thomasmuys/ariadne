@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
-/** Largest Yjs update a client may send in one call, as base64. */
-export const MAX_PAGE_UPDATE_BASE64 = 2 * 1024 * 1024;
+/**
+ * Largest Yjs update a client may send in one call, as base64. Must stay
+ * well under the host's WebSocket message limit (8 MiB).
+ */
+export const MAX_PAGE_UPDATE_BASE64 = 4 * 1024 * 1024;
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 export const PageId = z.uuid();
 export type PageId = z.infer<typeof PageId>;
@@ -19,12 +24,12 @@ export const Page = z.object({
 });
 export type Page = z.infer<typeof Page>;
 
-/** A Yjs update or state, base64-encoded for JSON. */
-export const YjsUpdate = z
-  .string()
-  .max(MAX_PAGE_UPDATE_BASE64)
-  .regex(/^[A-Za-z0-9+/]*={0,2}$/);
+/** A Yjs update from an editor, base64-encoded for JSON. */
+export const YjsUpdate = z.string().max(MAX_PAGE_UPDATE_BASE64).regex(BASE64);
 export type YjsUpdate = z.infer<typeof YjsUpdate>;
+
+/** A page's whole Yjs state from the host. Grows with the page, so no cap. */
+export const YjsState = z.string().regex(BASE64);
 
 export const PageMethods = {
   /** Every page, ordered by parent then position. */
@@ -36,10 +41,12 @@ export const PageMethods = {
     result: z.array(Page),
   },
   'pages.create': {
-    params: z.object({
-      parentId: PageId.nullable().default(null),
-      title: PageTitle.default(''),
-    }),
+    params: z
+      .object({
+        parentId: PageId.nullable().default(null),
+        title: PageTitle.default(''),
+      })
+      .prefault({}),
     result: Page,
   },
   'pages.rename': {
@@ -63,7 +70,7 @@ export const PageMethods = {
   /** The page's full Yjs state. */
   'pages.load': {
     params: z.object({ id: PageId }),
-    result: z.object({ state: YjsUpdate }),
+    result: z.object({ state: YjsState }),
   },
   /** Applies a Yjs update from the editor and stores the result. */
   'pages.update': {

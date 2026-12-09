@@ -21,6 +21,8 @@ export interface PageEditorOptions {
 export function createPageEditor({ element, doc }: PageEditorOptions): Editor {
   return new Editor({
     element,
+    // Styles live in the app's stylesheet so its CSP can forbid inline styles.
+    injectCSS: false,
     extensions: [
       // Yjs keeps its own history, so the starter kit's undo stack is off.
       StarterKit.configure({ undoRedo: false }),
