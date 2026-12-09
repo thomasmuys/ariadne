@@ -30,6 +30,7 @@ Node 24 and pnpm 10.
 - Heavy work (indexing, embeddings, agents, sync) runs in the host, never in the renderer.
 - Tests sit next to the code as `*.test.ts`.
 - Pull requests that change what the app does include a `## Try it` section with short steps for Thomas. The Windows build's release notes quote it.
+- CI minutes are a monthly budget (about 100 a day). Run `pnpm check` locally and push a pull request as few times as you can: ideally once to open it and once after the final rebase. Pull requests get the Linux check only; the Windows installer is built on merges to `main`, or on demand from Actions > Windows build > Run workflow, which a PR that changes packaging or the updater runs once on its branch.
 - Small pull requests, one task each. Branch names describe the work, for example `host/rpc-skeleton`.
 - Record a choice that is hard to reverse as a short dated entry in `DECISIONS.md`.
 - Read [docs/lessons.md](docs/lessons.md) before starting a task, and add to it when a review, CI failure or revert teaches something. Move a lesson here once it keeps coming up.

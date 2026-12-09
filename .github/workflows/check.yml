@@ -1,8 +1,10 @@
 name: Check
+# Actions minutes are a monthly budget (GitHub Pro, 3,000 minutes; Windows
+# minutes count double). Pull requests run on Linux only; Windows is covered
+# by the installer build on merges to main (windows-build.yml).
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 env:
@@ -13,12 +15,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   check:
-    name: Check (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: Check (ubuntu-latest)
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
