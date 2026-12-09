@@ -1,0 +1,378 @@
+import { TASK_STATUSES, type Task, type TaskStatus } from '@ariadne/contracts';
+import type { TaskControls } from './task-controls.ts';
+import { laneOf, SORT_LABELS } from './task-fields.ts';
+import { dropIndex, groupByStatus, STATUS_LABELS } from './task-moves.ts';
+import {
+  grouped,
+  laneFor,
+  scoped,
+  shownColumns,
+  statusTitle,
+  visible,
+  type TasksContext,
+} from './tasks-context.ts';
+
+export interface TasksBoard {
+  readonly element: HTMLElement;
+  /** Says how to move cards; shown above the board. */
+  readonly hint: HTMLElement;
+  /** The card being dragged, if any. Redraws wait while one is. */
+  readonly dragging: string | undefined;
+  /** Ends a drag the card never heard the end of. */
+  endStrayDrag(): void;
+  /** Draws the columns, or nothing when another layout shows. */
+  render(): void;
+}
+
+/**
+ * The tasks as a board: one column per status, or a row of columns per epic
+ * when grouped. Cards move by dragging or with Alt and the arrow keys.
+ */
+export function createTasksBoard(
+  context: TasksContext,
+  controls: TaskControls,
+  /** Draws what waited for the drag to end. */
+  drawWaiting: () => void,
+): TasksBoard {
+  const { root } = context;
+  const board = document.createElement('div');
+  board.className = 'task-board';
+  const hint = document.createElement('p');
+  hint.id = 'task-board-hint';
+  hint.className = 'task-board-hint';
+  hint.textContent =
+    'Drag cards to move them, or press Alt and an arrow key on a selected card.';
+  /** The card being dragged, if any. */
+  let dragging: string | undefined;
+
+  // A drag the card never hears the end of (its element went away, or the
+  // system cancelled it) must not leave the view frozen.
+  const stray = () => {
+    if (dragging) endDrag();
+  };
+  document.addEventListener('dragend', stray, true);
+  document.addEventListener('drop', () => setTimeout(stray, 0), true);
+  document.addEventListener('pointerdown', stray, true);
+
+  /** Ends a drag and draws anything that changed while it went on. */
+  function endDrag(): void {
+    dragging = undefined;
+    for (const marker of root.querySelectorAll('.drop-marker')) marker.remove();
+    for (const li of root.querySelectorAll('.task-card.dragging')) {
+      li.classList.remove('dragging');
+    }
+    drawWaiting();
+  }
+
+  /**
+   * Moves a card with Alt and an arrow key, and says where it went. Up and
+   * down swap it with the card shown next to it, wherever hidden cards sit.
+   */
+  function nudge(task: Task, key: string): boolean {
+    const { filters } = context;
+    const lane = laneFor(context, task);
+    const shown = shownColumns(context, lane);
+    const all = groupByStatus(context.tasks);
+    const index = shown[task.status].findIndex((t) => t.id === task.id);
+    const column = TASK_STATUSES.indexOf(task.status);
+    let status = task.status;
+    let to: number | undefined;
+    if (key === 'ArrowUp' || key === 'ArrowDown') {
+      if (filters.sort !== 'manual') {
+        context.announce(
+          `Sorted by ${SORT_LABELS[filters.sort].toLowerCase()}. Choose Manual order to reorder cards.`,
+        );
+        return true;
+      }
+      const down = key === 'ArrowDown';
+      const neighbour = shown[task.status][index + (down ? 1 : -1)];
+      if (!neighbour) return true;
+      const others = all[task.status].filter((t) => t.id !== task.id);
+      to = others.indexOf(neighbour) + (down ? 1 : 0);
+    } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const next = TASK_STATUSES[column + (key === 'ArrowLeft' ? -1 : 1)];
+      if (!next) return true;
+      status = next;
+      // Beside the card at the same height in the next column.
+      const beside = shown[next][index];
+      if (filters.sort === 'manual') {
+        to = beside ? all[next].indexOf(beside) : all[next].length;
+      }
+    } else return false;
+    // A question about open subtasks speaks for itself.
+    if (!context.move(task.id, status, to)) return true;
+    const column2 = shownColumns(context, lane)[status];
+    const at = column2.findIndex((t) => t.id === task.id);
+    context.announce(
+      `${task.key} moved to ${STATUS_LABELS[status]}, ${at + 1} of ${column2.length}.`,
+    );
+    return true;
+  }
+
+  /** Puts focus on another card with a plain arrow key. */
+  function step(task: Task, key: string): boolean {
+    const columns = shownColumns(context, laneFor(context, task));
+    const index = columns[task.status].findIndex((t) => t.id === task.id);
+    const column = TASK_STATUSES.indexOf(task.status);
+    let target: Task | undefined;
+    if (key === 'ArrowUp') target = columns[task.status][index - 1];
+    else if (key === 'ArrowDown') target = columns[task.status][index + 1];
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      // The nearest card in the next column that has any.
+      const delta = key === 'ArrowLeft' ? -1 : 1;
+      for (let c = column + delta; !target && TASK_STATUSES[c]; c += delta) {
+        const cards = columns[TASK_STATUSES[c] as TaskStatus];
+        target = cards[Math.min(index, cards.length - 1)];
+      }
+    } else return false;
+    // Nothing there: let the key scroll the page as usual.
+    if (!target) return false;
+    context.focusKey(`${target.id}:open`);
+    return true;
+  }
+
+  /**
+   * The rows of a grouped board: each epic the filters let through, in
+   * board order, then `none` for tasks in no epic if any show.
+   */
+  function lanes(): string[] {
+    const { tasks } = context;
+    const shown = visible(context);
+    // A task the filters let through keeps its row, even when the epic
+    // itself does not match them.
+    const wanted = new Set(
+      shown.map((t) => (t.kind === 'epic' ? t.id : laneOf(tasks, t))),
+    );
+    const ids = tasks
+      .filter((t) => t.kind === 'epic' && wanted.has(t.id))
+      .map((t) => t.id);
+    if (wanted.has('none')) ids.push('none');
+    return ids;
+  }
+
+  /** One row of a grouped board: the epic, its progress, and its columns. */
+  function lane(id: string): HTMLElement {
+    const { tasks } = context;
+    const epic = tasks.find((t) => t.id === id);
+    const section = document.createElement('section');
+    section.className = 'task-lane';
+    section.dataset.lane = id;
+    const head = document.createElement('div');
+    head.className = 'task-lane-head';
+    const title = document.createElement('h2');
+    title.id = `lane-${id}`;
+    if (epic) {
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'task-lane-open';
+      open.dataset.focusKey = `${epic.id}:lane`;
+      const key = document.createElement('span');
+      key.className = 'task-key';
+      key.textContent = epic.key;
+      const name = document.createElement('span');
+      name.textContent = epic.title || 'Untitled';
+      open.append(key, name);
+      open.addEventListener('click', () =>
+        context.run(context.openTask(epic.id)),
+      );
+      title.append(open);
+      head.append(title, ...controls.treeBadges(epic));
+      if (epic.status === 'done') section.dataset.done = 'true';
+    } else {
+      title.textContent = 'No epic';
+      head.append(title);
+    }
+    const members = scoped(context).filter(
+      (t) => t.kind !== 'epic' && laneOf(tasks, t) === id,
+    );
+    const all = groupByStatus(members);
+    const columns = shownColumns(context, id);
+    const row = document.createElement('div');
+    row.className = 'task-lane-columns';
+    row.append(
+      ...TASK_STATUSES.map((s) =>
+        boardColumn(s, columns[s], all[s].length, id),
+      ),
+    );
+    section.setAttribute('aria-labelledby', title.id);
+    section.append(head, row);
+    return section;
+  }
+
+  /**
+   * One status column of the board, or of one row of a grouped board. Cards
+   * only move within their row there: the row comes from the epic.
+   */
+  function boardColumn(
+    status: TaskStatus,
+    cards: Task[],
+    total: number,
+    lane?: string,
+  ): HTMLElement {
+    const column = document.createElement('section');
+    column.className = 'task-column';
+    column.dataset.status = status;
+    const title = document.createElement(lane === undefined ? 'h2' : 'h3');
+    title.id =
+      lane === undefined ? `board-${status}` : `board-${lane}-${status}`;
+    /** The dragged card belongs in this column's row. */
+    const accepts = () => {
+      if (lane === undefined) return true;
+      const task = context.tasks.find((t) => t.id === dragging);
+      return task !== undefined && laneOf(context.tasks, task) === lane;
+    };
+    title.textContent = statusTitle(context, status, cards.length, total);
+    const list = document.createElement('ul');
+    list.setAttribute('aria-labelledby', title.id);
+    list.append(...cards.map(card));
+    column.append(title, list);
+
+    const marker = document.createElement('li');
+    marker.className = 'drop-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    /** Where the dragged card would land at height `y`. */
+    const indexAt = (y: number) => {
+      const others = [
+        ...list.querySelectorAll<HTMLElement>('li.task-card'),
+      ].filter((li) => li.dataset.id !== dragging);
+      const index = dropIndex(
+        others.map((li) => {
+          const box = li.getBoundingClientRect();
+          return box.top + box.height / 2;
+        }),
+        y,
+      );
+      return { index, before: others[index] };
+    };
+    column.addEventListener('dragover', (event) => {
+      if (!dragging || !accepts()) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      for (const other of root.querySelectorAll('.drop-marker')) {
+        if (other !== marker) other.remove();
+      }
+      const { before } = indexAt(event.clientY);
+      if (before) list.insertBefore(marker, before);
+      else list.append(marker);
+    });
+    column.addEventListener('dragleave', (event) => {
+      // Crossing into a card inside the column keeps the marker.
+      const to = event.relatedTarget as Node | null;
+      if (to && !column.contains(to)) marker.remove();
+    });
+    column.addEventListener('drop', (event) => {
+      if (!dragging || !accepts()) return;
+      event.preventDefault();
+      const id = dragging;
+      // The cards on screen may be older than `tasks` (redraws wait for the
+      // drop), so land before the card the marker showed, wherever it is now.
+      const beforeId = indexAt(event.clientY).before?.dataset.id;
+      endDrag();
+      const others = groupByStatus(context.tasks)[status].filter(
+        (t) => t.id !== id,
+      );
+      const at = others.findIndex((t) => t.id === beforeId);
+      // Below the last card shown, not below every hidden one too.
+      const shownHere = shownColumns(context, lane)[status];
+      const last = shownHere.filter((t) => t.id !== id).at(-1);
+      const end = last ? others.indexOf(last) + 1 : others.length;
+      // A sorted column has no order of its own: the card only changes status.
+      if (context.filters.sort !== 'manual') context.move(id, status);
+      else context.move(id, status, at < 0 ? end : at);
+    });
+    return column;
+  }
+
+  function card(task: Task): HTMLLIElement {
+    const item = document.createElement('li');
+    item.className = 'task-card';
+    item.dataset.id = task.id;
+    item.draggable = true;
+    item.addEventListener('dragstart', (event) => {
+      dragging = task.id;
+      item.classList.add('dragging');
+      if (event.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', `${task.key} ${task.title}`);
+      }
+    });
+    item.addEventListener('dragend', () => {
+      if (dragging) endDrag();
+    });
+
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'task-card-open';
+    open.dataset.focusKey = `${task.id}:open`;
+    open.setAttribute('aria-describedby', hint.id);
+    open.setAttribute(
+      'aria-keyshortcuts',
+      'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight',
+    );
+    const key = document.createElement('span');
+    key.className = 'task-key';
+    key.textContent = task.key;
+    const title = document.createElement('span');
+    title.className = 'task-card-title';
+    title.textContent = context.typing.get(task.id) ?? task.title;
+    if (!title.textContent) {
+      title.textContent = 'Untitled';
+      title.dataset.empty = 'true';
+    }
+    open.append(key, title);
+    open.addEventListener('click', () =>
+      context.run(context.openTask(task.id)),
+    );
+    open.addEventListener('keydown', (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const handled = event.altKey
+        ? nudge(task, event.key)
+        : step(task, event.key);
+      if (handled) event.preventDefault();
+    });
+
+    const { priority, due, labelButton } = controls.fieldControls(
+      task,
+      task.id,
+    );
+    const fields = document.createElement('div');
+    fields.className = 'task-fields task-card-fields';
+    fields.append(priority, due, labelButton);
+    const marks = controls.treeBadges(task);
+    if (marks.length > 0) {
+      const tree = document.createElement('div');
+      tree.className = 'task-card-tree';
+      tree.append(...marks);
+      item.append(open, tree, fields);
+    } else item.append(open, fields);
+    return item;
+  }
+
+  return {
+    element: board,
+    hint,
+    get dragging() {
+      return dragging;
+    },
+    endStrayDrag: stray,
+    render() {
+      const shown = context.layout === 'board';
+      hint.hidden = !shown;
+      board.hidden = !shown;
+      board.classList.toggle('grouped', grouped(context));
+      if (!shown) {
+        board.replaceChildren();
+        return;
+      }
+      if (grouped(context)) {
+        board.replaceChildren(...lanes().map(lane));
+        return;
+      }
+      const all = groupByStatus(scoped(context));
+      const columns = shownColumns(context);
+      board.replaceChildren(
+        ...TASK_STATUSES.map((s) => boardColumn(s, columns[s], all[s].length)),
+      );
+    },
+  };
+}

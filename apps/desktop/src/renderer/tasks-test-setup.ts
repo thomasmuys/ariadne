@@ -1,0 +1,250 @@
+// Shared by the task view's tests: a fake host and helpers to drive the view.
+import type {
+  HostEvent,
+  PageRef,
+  Task,
+  TaskLabel,
+  TaskStatus,
+} from '@ariadne/contracts';
+import { toBase64 } from '@ariadne/editor';
+import { vi } from 'vitest';
+import * as Y from 'yjs';
+import { planMoveWithSubtasks } from './task-moves.ts';
+import { createTasksView, type TasksViewOptions } from './tasks-view.ts';
+
+let next = 1;
+export function task(
+  title: string,
+  status: TaskStatus,
+  position: number,
+): Task {
+  const n = next++;
+  return {
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    key: `T-${n}`,
+    title,
+    status,
+    position,
+    priority: 'none',
+    dueDate: null,
+    labels: [],
+    kind: 'task',
+    parentId: null,
+    doneAt: null,
+    projectId: null,
+    createdAt: '2026-12-09T00:00:00.000Z',
+    updatedAt: '2026-12-09T00:00:00.000Z',
+  };
+}
+
+/** A fake host that keeps tasks the way the real one does. */
+export function setup(
+  initial: Task[],
+  stored = new Map<string, string>(),
+  extra: Partial<TasksViewOptions> = {},
+) {
+  document.body.innerHTML = '<section id="tasks" hidden></section>';
+  let tasks = [...initial];
+  let labels: TaskLabel[] = [];
+  const calls: { method: string; params: unknown }[] = [];
+  const listeners = new Set<(event: HostEvent) => void>();
+  const mounted: string[] = [];
+  const errors: unknown[] = [];
+  const mentioned = new Map<string, PageRef[]>();
+  const openPage = vi.fn();
+  const onTasks = vi.fn();
+  const api = {
+    call: async (method: string, params?: unknown) => {
+      calls.push({ method, params });
+      const p = params as {
+        id: string;
+        title: string;
+        status: TaskStatus;
+        index: number;
+        name: string;
+        color: TaskLabel['color'];
+        priority?: Task['priority'];
+        dueDate?: string | null;
+        labels?: string[];
+        kind?: Task['kind'];
+        parentId?: string | null;
+        projectId?: string | null;
+        subtasks?: 'done' | 'open';
+      };
+      switch (method) {
+        case 'tasks.list':
+          return tasks;
+        case 'taskLabels.list':
+          return labels;
+        case 'taskLabels.create': {
+          const label: TaskLabel = {
+            id: `00000000-0000-4000-9000-${String(labels.length + 1).padStart(12, '0')}`,
+            name: p.name,
+            color: p.color ?? 'blue',
+          };
+          labels = [...labels, label];
+          return label;
+        }
+        case 'taskLabels.update':
+          labels = labels.map((l) =>
+            l.id === p.id ? { ...l, color: p.color } : l,
+          );
+          return labels.find((l) => l.id === p.id);
+        case 'taskLabels.delete':
+          labels = labels.filter((l) => l.id !== p.id);
+          tasks = tasks.map((t) => ({
+            ...t,
+            labels: t.labels.filter((l) => l !== p.id),
+          }));
+          return { deleted: p.id };
+        case 'tasks.setFields': {
+          tasks = tasks.map((t) =>
+            t.id === p.id
+              ? {
+                  ...t,
+                  ...(p.priority === undefined ? {} : { priority: p.priority }),
+                  ...(p.dueDate === undefined ? {} : { dueDate: p.dueDate }),
+                  ...(p.labels === undefined ? {} : { labels: p.labels }),
+                  ...(p.kind === undefined ? {} : { kind: p.kind }),
+                  ...(p.parentId === undefined ? {} : { parentId: p.parentId }),
+                  ...(p.projectId === undefined
+                    ? {}
+                    : { projectId: p.projectId }),
+                }
+              : t,
+          );
+          return tasks.find((t) => t.id === p.id);
+        }
+        case 'tasks.create': {
+          const created = {
+            ...task(p.title, 'todo', 99),
+            kind: p.kind ?? 'task',
+            parentId: p.parentId ?? null,
+            projectId: p.projectId ?? null,
+          };
+          tasks.push(created);
+          return created;
+        }
+        case 'tasks.rename': {
+          tasks = tasks.map((t) =>
+            t.id === p.id ? { ...t, title: p.title } : t,
+          );
+          return tasks.find((t) => t.id === p.id);
+        }
+        case 'tasks.move': {
+          const before = tasks;
+          tasks = planMoveWithSubtasks(
+            tasks,
+            p.id,
+            p.status,
+            p.index,
+            p.subtasks,
+          );
+          return tasks.filter((t, i) => t !== before[i]);
+        }
+        case 'tasks.delete':
+          tasks = tasks.filter((t) => t.id !== p.id);
+          return { deleted: p.id };
+        case 'tasks.load':
+          return { state: toBase64(Y.encodeStateAsUpdate(new Y.Doc())) };
+        case 'tasks.update':
+          return { updatedAt: '2026-12-09T00:00:00.000Z' };
+        case 'tasks.mentions':
+          return mentioned.get(p.id) ?? [];
+      }
+      throw new Error(`unexpected ${method}`);
+    },
+    onHostEvent: (l: (event: HostEvent) => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+  const root = document.querySelector<HTMLElement>('#tasks')!;
+  const view = createTasksView({
+    root,
+    api: api as never,
+    onError: (error) => errors.push(error),
+    openPage,
+    onTasks,
+    storage: {
+      getItem: (key) => stored.get(key) ?? null,
+      setItem: (key, value) => void stored.set(key, value),
+    },
+    mountEditor: (element, doc) => {
+      const text = doc.getText('test');
+      mounted.push(element.className);
+      element.textContent = text.toString();
+      return {
+        destroy: () => {
+          mounted.pop();
+          element.replaceChildren();
+        },
+        focus: () => {},
+        applyAiUpdate: (update) => Y.applyUpdate(doc, update),
+      };
+    },
+    ...extra,
+  });
+  const rows = (status: TaskStatus) =>
+    [
+      ...root.querySelectorAll<HTMLLIElement>(
+        `[data-status="${status}"] li.task`,
+      ),
+    ].map((li) => li.querySelector<HTMLInputElement>('.task-title')!.value);
+  const rowOf = (title: string) =>
+    [...root.querySelectorAll<HTMLLIElement>('li.task')].find(
+      (li) =>
+        li.querySelector<HTMLInputElement>('.task-title')!.value === title,
+    )!;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const cards = (status: TaskStatus) =>
+    [
+      ...root.querySelectorAll<HTMLElement>(
+        `.task-column[data-status="${status}"] .task-card-title`,
+      ),
+    ].map((span) => span.textContent);
+  const cardOf = (title: string) =>
+    [...root.querySelectorAll<HTMLLIElement>('li.task-card')].find(
+      (li) => li.querySelector('.task-card-title')!.textContent === title,
+    )!;
+  return {
+    cards,
+    cardOf,
+    stored,
+    api,
+    root,
+    view,
+    calls,
+    errors,
+    rows,
+    rowOf,
+    settle,
+    mounted,
+    emit: (event: HostEvent) => {
+      for (const l of listeners) l(event);
+    },
+    setTasks: (list: Task[]) => (tasks = list),
+    setLabels: (list: TaskLabel[]) => (labels = list),
+    mentioned,
+    openPage,
+    onTasks,
+  };
+}
+
+/** Fires a drag event at `target` with the pointer at height `y`. */
+export function drag(type: string, target: Element, y = 0): Event {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.assign(event, { clientY: y, dataTransfer: null });
+  target.dispatchEvent(event);
+  return event;
+}
+
+/** Gives each card a height of 20px, stacked from the top of its column. */
+export function stackCards(root: HTMLElement): void {
+  for (const list of root.querySelectorAll('.task-column ul')) {
+    [...list.querySelectorAll<HTMLElement>('li.task-card')].forEach((li, i) => {
+      li.getBoundingClientRect = () =>
+        ({ top: i * 20, height: 20, bottom: i * 20 + 20 }) as DOMRect;
+    });
+  }
+}
