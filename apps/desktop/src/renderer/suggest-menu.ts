@@ -42,6 +42,10 @@ export function createChoiceMenu<C>(
   root.classList.add('suggest-menu');
   // The editor keeps focus, even when the list's scrollbar is dragged.
   root.addEventListener('mousedown', (event) => event.preventDefault());
+  // A long list scrolls, and a scrolling region must be reachable by
+  // keyboard. Arrow keys in the editor move through it; while open, the
+  // editor takes Tab to choose, so this only matters if focus lands here.
+  root.tabIndex = 0;
   let query: SuggestQuery | undefined;
   let choices: C[] = [];
   let active = 0;

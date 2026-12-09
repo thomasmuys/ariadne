@@ -2,6 +2,7 @@ import {
   AI_EDIT_ORIGIN,
   applyAiUpdate,
   fromBase64,
+  refreshEditorLabel,
   toBase64,
   UpdateBatcher,
   type Editor,
@@ -129,6 +130,8 @@ export function createPageSessions(
 
     const page = shell.pages.find((p) => p.id === id);
     titleInput.value = page?.title ?? '';
+    // The editor is named after the title, which was only set now.
+    refreshEditorLabel(editor);
     pageView.hidden = false;
     localStorage.setItem(LAST_PAGE_KEY, id);
     showSave(batcher.dirty ? 'pending' : 'saved');
@@ -274,6 +277,7 @@ export function createPageSessions(
     showSave('pending');
     shell.renderTree();
     onTitleTyped();
+    refreshEditorLabel(current.editor);
     clearTimeout(renameTimer);
     renameTimer = setTimeout(() => void saveNow(), 400);
   });

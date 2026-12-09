@@ -1,5 +1,5 @@
 import type { Page } from '@ariadne/contracts';
-import { refreshPageLinks } from '@ariadne/editor';
+import { refreshEditorLabel, refreshPageLinks } from '@ariadne/editor';
 import {
   buildTree,
   dropZone,
@@ -88,6 +88,7 @@ export function createPageSidebar(
     const shown = shell.pages.find((p) => p.id === shell.current?.id);
     if (shown && titleInput.value !== shown.title) {
       titleInput.value = shown.title;
+      if (shell.current) refreshEditorLabel(shell.current.editor);
     }
     if (!shell.current && shell.opening === 0) {
       await openFirstShown();

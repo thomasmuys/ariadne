@@ -23,8 +23,11 @@ export interface HistoryViewOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   /** The page open in the editor, if any. */
   current(): HistoryPage | undefined;
-  /** Shows a version read-only inside `element`. Returns a cleanup. */
-  mountPreview(element: HTMLElement, doc: Y.Doc): () => void;
+  /**
+   * Shows a version read-only inside `element`, named `label` for screen
+   * readers. Returns a cleanup.
+   */
+  mountPreview(element: HTMLElement, doc: Y.Doc, label: string): () => void;
   /** A page's current title, for page links in a comparison. */
   pageTitle(id: string): string | undefined;
   /** Saves pending edits before a restore. Resolves false if that failed. */
@@ -194,7 +197,14 @@ export function createHistoryView({
     if (mode === 'preview') {
       const element = el('div', { className: 'history-preview' });
       body.append(element);
-      unmount = mountPreview(element, selectedDoc);
+      const when = selected
+        ? versionTime(selected.createdAt, new Date())
+        : 'an earlier version';
+      unmount = mountPreview(
+        element,
+        selectedDoc,
+        `${page.title.trim() || 'Untitled'} as of ${when}`,
+      );
       return;
     }
     const lines = diffLines(

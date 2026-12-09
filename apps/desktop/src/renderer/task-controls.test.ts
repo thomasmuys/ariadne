@@ -234,6 +234,8 @@ describe('priority, due date and labels', () => {
       .rowOf('Fix')
       .querySelector<HTMLButtonElement>('.task-labels')!;
     expect(button.textContent).toBe('+ Label');
+    // The name starts with the visible text, for voice control.
+    expect(button.getAttribute('aria-label')).toMatch(/^Label, add to T-\d+$/);
     button.click();
     const picker = t.root.querySelector<HTMLElement>('.label-picker')!;
     expect(picker.hidden).toBe(false);
@@ -294,6 +296,9 @@ describe('priority, due date and labels', () => {
     t.setLabels([bug]);
     await t.view.show();
     expect(t.rows('todo')).toEqual(['Fix']);
+    expect(
+      t.rowOf('Fix').querySelector('.task-labels')!.getAttribute('aria-label'),
+    ).toMatch(/^Bug, labels of T-\d+\. Change labels$/);
     t.setLabels([]);
     await t.view.refresh();
     expect(t.rows('todo')).toEqual(['Fix', 'Other']);

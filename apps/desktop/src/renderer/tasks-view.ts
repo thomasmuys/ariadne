@@ -49,7 +49,7 @@ export interface TasksViewOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   onError: (error: unknown) => void;
   /** Shows a task's description in an editor inside `element`. */
-  mountEditor(element: HTMLElement, doc: Y.Doc): MountedEditor;
+  mountEditor(element: HTMLElement, doc: Y.Doc, label: string): MountedEditor;
   /** Remembers the layout, the filters and the table's columns. Defaults to `localStorage`. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   /** Stars the open task; shown next to its title. */
