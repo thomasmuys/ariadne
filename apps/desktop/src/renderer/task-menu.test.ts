@@ -22,6 +22,7 @@ function task(
     labels: [],
     kind: 'task',
     parentId: null,
+    doneAt: null,
     createdAt: updatedAt,
     updatedAt,
   };

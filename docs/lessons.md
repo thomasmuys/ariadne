@@ -125,6 +125,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - An end-to-end run's `ARIADNE_DATA_DIR` holds the host's data but not the window's `localStorage` (layouts, filters, table columns): start Electron with `--user-data-dir=<fresh folder>` too, or settings from an earlier run change what a click does. Playwright's `fill` sets a date input; typed digits depend on the locale. (PR for #331, app run)
 - Bundling transformers.js: it imports `sharp` at the top and throws when the import is falsy, so a stub must export a function. Run the packaged host once (`ELECTRON_RUN_AS_NODE=1 electron out/host/main.mjs`) after adding a native or bundled dependency: only that run showed it. (PR for #343 build)
 - A packaged-build check that only starts the process misses lazily loaded native parts. Give the host a self-test mode that loads them and run it in the Windows build. (PR #375 review)
+- Changes the task view makes (status, due dates) raise no event in the same window, so the window's own task list (chips, the daily note's lists) goes stale. Reload it when leaving the task view. A host call that creates a page can also create its parent: refresh the tree rather than pushing the one page, or the new page is an orphan the tree leaves out. (PR for #340, app run)
 
 ## Factory process
 

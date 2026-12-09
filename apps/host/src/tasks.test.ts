@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { MAX_LABELS, TaskError, TaskStore, type TaskChange } from './tasks.ts';
@@ -291,5 +291,29 @@ describe('TaskStore', () => {
     expect(store.list().map((task) => task.position)).toEqual([
       0, 0, 1, 2, 3, 4,
     ]);
+  });
+
+  it('records when a task was finished, and forgets it when reopened', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-09T08:00:00.000Z') });
+    try {
+      const a = store.create('A');
+      const b = store.create('B', 'done');
+      expect(a.doneAt).toBeNull();
+      expect(b.doneAt).toBe('2026-12-09T08:00:00.000Z');
+
+      vi.setSystemTime(new Date('2026-12-09T09:00:00.000Z'));
+      store.move(a.id, 'done', 0);
+      expect(store.get(a.id).doneAt).toBe('2026-12-09T09:00:00.000Z');
+      // Moving within Done, or shifting under another task, keeps the time.
+      vi.setSystemTime(new Date('2026-12-09T10:00:00.000Z'));
+      store.move(a.id, 'done', 1);
+      expect(store.get(a.id).doneAt).toBe('2026-12-09T09:00:00.000Z');
+      expect(store.get(b.id).doneAt).toBe('2026-12-09T08:00:00.000Z');
+
+      store.move(a.id, 'doing', 0);
+      expect(store.get(a.id).doneAt).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

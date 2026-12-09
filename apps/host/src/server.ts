@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isAutomated } from './origins.ts';
 import { AiService, type ModelFactory } from './ai.ts';
+import { DailyNotes } from './daily.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { health } from './health.ts';
@@ -132,6 +133,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     );
   semantic?.follow(pageStore, taskStore);
   const templates = new TemplateService(database.db, pageStore, taskStore);
+  const daily = new DailyNotes(database.db, pageStore, taskStore, templates);
   const shortcutStore = new ShortcutStore(database.db);
   const fileStore = new FileStore(database.db);
   const linkPreviewer = new LinkPreviewer({
@@ -197,6 +199,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       );
       return { update: Buffer.from(update).toString('base64'), updatedAt };
     },
+    'daily.list': () => daily.list(),
+    'daily.open': ({ date, title }) => daily.open(date, title),
     'tasks.list': () => taskStore.list(),
     'tasks.create': ({ title, status, kind, parentId }, connection) =>
       taskStore.create(title, status, connection, { kind, parentId }),

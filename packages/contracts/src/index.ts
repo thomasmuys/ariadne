@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AiEvents, AiMethods } from './ai.ts';
 import { CaptureMethods } from './capture.ts';
+import { DailyMethods } from './daily.ts';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
 import { PageId, PageMethods } from './pages.ts';
@@ -10,6 +11,7 @@ import { TaskEvents, TaskMethods } from './tasks.ts';
 
 export * from './ai.ts';
 export * from './capture.ts';
+export * from './daily.ts';
 export * from './files.ts';
 export * from './links.ts';
 export * from './pages.ts';
@@ -184,6 +186,7 @@ export const RpcMethods = {
   ...PageMethods,
   ...SearchMethods,
   ...TaskMethods,
+  ...DailyMethods,
   ...CaptureMethods,
   ...ShortcutMethods,
   ...FileMethods,

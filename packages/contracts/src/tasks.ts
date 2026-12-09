@@ -101,6 +101,8 @@ export const Task = z.object({
   kind: TaskKind,
   /** The epic or task it belongs to, or null. */
   parentId: TaskId.nullable(),
+  /** When it last moved to Done, or null while it is not done. */
+  doneAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
