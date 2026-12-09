@@ -13,6 +13,8 @@ export const FLUSH_CHANNEL = 'ariadne:flush';
 export const FLUSHED_CHANNEL = 'ariadne:flushed';
 /** Opens a web link in the default browser. */
 export const OPEN_EXTERNAL_CHANNEL = 'ariadne:open-external';
+/** Asks the user to choose folders on disk, for a project to link. */
+export const PICK_FOLDERS_CHANNEL = 'ariadne:pick-folders';
 /** A window tells main which pages it has open. */
 export const WATCH_PAGES_CHANNEL = 'ariadne:watch-pages';
 /** Main passes on changes made elsewhere (`HostEvent`). */
@@ -59,6 +61,12 @@ export const RENDERER_METHODS = [
   'taskLabels.delete',
   'tasks.load',
   'tasks.update',
+  'projects.list',
+  'projects.create',
+  'projects.update',
+  'projects.addFolder',
+  'projects.removeFolder',
+  'projects.delete',
   'inbox.add',
   'shortcuts.list',
   'shortcuts.star',
@@ -113,6 +121,8 @@ export interface AriadneBridge {
   onFlushRequest(flush: () => Promise<boolean>): void;
   /** Opens an http(s) link in the default browser. */
   openExternal(url: string): Promise<void>;
+  /** Asks the user to choose folders; resolves to [] when they cancel. */
+  pickFolders(): Promise<string[]>;
   /** Asks to hear about changes to these pages made by other clients. */
   watchPages(ids: readonly string[]): void;
   /** Calls `listener` for changes made elsewhere. Returns an unsubscribe function. */

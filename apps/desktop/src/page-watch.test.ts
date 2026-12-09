@@ -68,4 +68,17 @@ describe('PageWatch', () => {
     ).toEqual({ type: 'event', event: 'shortcuts.changed', data: {} });
     expect(PageWatch.fromWindow('shortcuts.list', undefined)).toBeUndefined();
   });
+
+  it('tells other windows about projects, and what leaving one changed', () => {
+    const projects = { type: 'event', event: 'projects.changed', data: {} };
+    expect(
+      PageWatch.eventsFromWindow('projects.addFolder', { id: 'x', path: '/a' }),
+    ).toEqual([projects]);
+    expect(
+      PageWatch.eventsFromWindow('projects.delete', { id: 'x' }).map(
+        (e) => e.event,
+      ),
+    ).toEqual(['pages.changed', 'tasks.changed', 'projects.changed']);
+    expect(PageWatch.eventsFromWindow('projects.list', undefined)).toEqual([]);
+  });
 });

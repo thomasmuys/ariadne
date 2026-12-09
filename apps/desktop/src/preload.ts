@@ -7,6 +7,7 @@ import {
   FLUSH_CHANNEL,
   FLUSHED_CHANNEL,
   OPEN_EXTERNAL_CHANNEL,
+  PICK_FOLDERS_CHANNEL,
   GET_HOST_STATE_CHANNEL,
   HOST_EVENT_CHANNEL,
   HOST_STATE_CHANNEL,
@@ -36,6 +37,8 @@ const bridge: AriadneBridge = {
     ipcRenderer.invoke(RPC_CHANNEL, method, params) as never,
   openExternal: (url) =>
     ipcRenderer.invoke(OPEN_EXTERNAL_CHANNEL, url) as Promise<void>,
+  pickFolders: () =>
+    ipcRenderer.invoke(PICK_FOLDERS_CHANNEL) as Promise<string[]>,
   watchPages: (ids) => ipcRenderer.send(WATCH_PAGES_CHANNEL, [...ids]),
   onHostEvent(listener) {
     const handler = (_event: unknown, event: HostEvent) => listener(event);

@@ -1,0 +1,178 @@
+// @vitest-environment happy-dom
+import type { Project } from '@ariadne/contracts';
+import { describe, expect, it, vi } from 'vitest';
+import { createProjectsView } from './projects-view.ts';
+
+let n = 0;
+function project(name: string, folders: string[] = []): Project {
+  n += 1;
+  return {
+    id: `00000000-0000-4000-a000-${String(n).padStart(12, '0')}`,
+    name,
+    icon: '',
+    position: n,
+    folders: folders.map((path) => ({ path, missing: false })),
+    createdAt: '2026-12-09T00:00:00.000Z',
+    updatedAt: '2026-12-09T00:00:00.000Z',
+  };
+}
+
+function setup(initial: Project[] = [], picked: string[] = []) {
+  document.body.innerHTML = '<section id="projects" hidden></section>';
+  const root = document.querySelector<HTMLElement>('#projects')!;
+  let projects = [...initial];
+  const calls: { method: string; params: unknown }[] = [];
+  const errors: unknown[] = [];
+  const onSelect = vi.fn();
+  const api = {
+    pickFolders: async () => picked,
+    call: async (method: string, params?: unknown) => {
+      calls.push({ method, params });
+      const p = params as {
+        id: string;
+        name?: string;
+        icon?: string;
+        path: string;
+      };
+      const change = (id: string, edit: (project: Project) => Project) => {
+        projects = projects.map((x) => (x.id === id ? edit(x) : x));
+        return projects.find((x) => x.id === id);
+      };
+      switch (method) {
+        case 'projects.create': {
+          const created = project(p.name!);
+          projects.push(created);
+          return created;
+        }
+        case 'projects.update':
+          return change(p.id, (x) => ({
+            ...x,
+            ...(p.name === undefined ? {} : { name: p.name }),
+            ...(p.icon === undefined ? {} : { icon: p.icon }),
+          }));
+        case 'projects.addFolder':
+          if (!p.path.startsWith('/'))
+            throw new Error('A linked folder needs a full path');
+          return change(p.id, (x) => ({
+            ...x,
+            folders: [...x.folders, { path: p.path, missing: false }],
+          }));
+        case 'projects.removeFolder':
+          return change(p.id, (x) => ({
+            ...x,
+            folders: x.folders.filter((f) => f.path !== p.path),
+          }));
+        case 'projects.delete':
+          projects = projects.filter((x) => x.id !== p.id);
+          return { deleted: p.id };
+      }
+      throw new Error(`unexpected ${method}`);
+    },
+  };
+  const view = createProjectsView({
+    root,
+    api: api as never,
+    projects: () => projects,
+    onProject: (changed) => {
+      if (!projects.some((x) => x.id === changed.id)) projects.push(changed);
+    },
+    onDeleted: () => {},
+    onSelect,
+    onError: (error) => errors.push(error),
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const names = () =>
+    [...root.querySelectorAll<HTMLInputElement>('.project-name')].map(
+      (input) => input.value,
+    );
+  const folders = () =>
+    [...root.querySelectorAll('.folder-path')].map((el) => el.textContent);
+  return { root, view, calls, errors, settle, names, folders, onSelect };
+}
+
+describe('projects view', () => {
+  it('creates a project and moves focus to linking its folder', async () => {
+    const t = setup();
+    t.view.show();
+    const input = t.root.querySelector<HTMLInputElement>('.new-project input')!;
+    expect(document.activeElement).toBe(input);
+    input.value = '  Ember Run ';
+    t.root
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await t.settle();
+    expect(t.calls).toEqual([
+      { method: 'projects.create', params: { name: 'Ember Run' } },
+    ]);
+    expect(t.names()).toEqual(['Ember Run']);
+    expect(document.activeElement?.textContent).toBe('Link folder…');
+  });
+
+  it('links the folders the user picks and unlinks one', async () => {
+    const game = project('Game');
+    const t = setup([game], ['/games/a', '/games/b']);
+    t.view.show();
+    t.root.querySelector<HTMLButtonElement>('.link-folder')!.click();
+    await t.settle();
+    await t.settle();
+    expect(t.folders()).toEqual(['/games/a', '/games/b']);
+    t.root
+      .querySelector<HTMLButtonElement>('[aria-label="Unlink /games/a"]')!
+      .click();
+    await t.settle();
+    expect(t.folders()).toEqual(['/games/b']);
+    expect(t.errors).toEqual([]);
+  });
+
+  it('shows the folders that were linked when a later one fails', async () => {
+    const game = project('Game');
+    const t = setup([game], ['/games/a', 'relative']);
+    t.view.show();
+    t.root.querySelector<HTMLButtonElement>('.link-folder')!.click();
+    await t.settle();
+    await t.settle();
+    await t.settle();
+    expect(t.folders()).toEqual(['/games/a']);
+    expect(t.errors).toHaveLength(1);
+  });
+
+  it('saves a name on Enter and puts back an empty one', async () => {
+    const game = project('Game');
+    const t = setup([game]);
+    t.view.show();
+    const name = t.root.querySelector<HTMLInputElement>('.project-name')!;
+    name.focus();
+    name.value = '';
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(name.value).toBe('Game');
+    name.value = 'Game Two';
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(t.calls).toEqual([
+      { method: 'projects.update', params: { id: game.id, name: 'Game Two' } },
+    ]);
+  });
+
+  it('asks twice before deleting', async () => {
+    const t = setup([project('Game')]);
+    t.view.show();
+    const del = t.root.querySelector<HTMLButtonElement>('.project-delete')!;
+    del.click();
+    expect(t.calls).toEqual([]);
+    expect(del.textContent).toContain('Pages and tasks stay');
+    del.click();
+    await t.settle();
+    expect(t.calls.map((c) => c.method)).toEqual(['projects.delete']);
+    expect(t.names()).toEqual([]);
+  });
+
+  it('opens a project to work in', () => {
+    const game = project('Game');
+    const t = setup([game]);
+    t.view.show();
+    t.root
+      .querySelector<HTMLButtonElement>('[aria-label="Show only Game"]')!
+      .click();
+    expect(t.onSelect).toHaveBeenCalledWith(game.id);
+  });
+});

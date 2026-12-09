@@ -2864,3 +2864,171 @@ button.task-table-sort:focus-visible {
 .daily-empty {
   margin: 0;
 }
+
+/* Projects */
+
+.project-switch {
+  display: flex;
+  gap: 4px;
+  margin: 0 4px 4px;
+}
+
+#project-switch {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+#open-projects {
+  padding: 4px 8px;
+  color: var(--text-2);
+}
+
+#open-projects[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+#page-project-note {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+#page-project-note[hidden],
+#page-project[hidden] {
+  display: none;
+}
+
+#page-project {
+  max-width: 160px;
+  padding: 2px 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.row .project-badge {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The project list replaces the page view; the page stays open behind it. */
+main[data-view='projects'] > #page,
+main[data-view='projects'] > #empty {
+  display: none;
+}
+
+#projects {
+  max-width: calc(68ch + 64px);
+  margin: 0 auto;
+  padding: 48px 32px;
+}
+
+#projects[hidden] {
+  display: none;
+}
+
+#projects h1 {
+  margin: 0 0 8px;
+  font:
+    600 28px Georgia,
+    serif;
+}
+
+#projects h1:focus {
+  outline: none;
+}
+
+#projects input {
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.new-project {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 24px;
+}
+
+.new-project input {
+  flex: 1;
+}
+
+.project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project {
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.project-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#projects .project-icon {
+  width: 3.5em;
+  text-align: center;
+}
+
+#projects .project-name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.project-delete[data-armed='true'] {
+  color: #9b2c2c;
+  border-color: #9b2c2c;
+}
+
+.project-folders {
+  margin: 12px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.project-folders li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.folder-path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: Consolas, 'Cascadia Mono', monospace;
+  font-size: 12px;
+}
+
+.project-folders .badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #fbe9e7;
+  color: #9b2c2c;
+  font-size: 11px;
+}

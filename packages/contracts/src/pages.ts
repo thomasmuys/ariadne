@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProjectId } from './projects.ts';
 
 /**
  * Largest Yjs update a client may send in one call, as base64. Must stay
@@ -29,6 +30,8 @@ export const Page = z.object({
   position: z.number().int().nonnegative(),
   /** New page offers it as a starting point. */
   isTemplate: z.boolean(),
+  /** The project it belongs to, or null. A page's children share its project. */
+  projectId: ProjectId.nullable(),
   updatedAt: z.iso.datetime(),
 });
 export type Page = z.infer<typeof Page>;
@@ -124,6 +127,8 @@ export const PageMethods = {
       .object({
         parentId: PageId.nullable().default(null),
         title: PageTitle.default(''),
+        /** For a top-level page; a page inside another takes its parent's. */
+        projectId: ProjectId.nullable().default(null),
       })
       .prefault({}),
     result: Page,
@@ -137,6 +142,8 @@ export const PageMethods = {
     params: z.object({
       template: TemplateRef,
       parentId: PageId.nullable().default(null),
+      /** For a top-level page; the copied tasks join the page's project. */
+      projectId: ProjectId.nullable().default(null),
     }),
     result: z.object({ page: Page, tasksCreated: z.number().int() }),
   },
@@ -149,12 +156,18 @@ export const PageMethods = {
     params: z.object({ id: PageId, title: PageTitle }),
     result: Page,
   },
-  /** Moves a page under `parentId` (null for the top level) at `index`. */
+  /**
+   * Moves a page under `parentId` (null for the top level) at `index`. At
+   * the top level, `projectId` picks which project's pages it joins (left
+   * out, it stays in its own). Inside another page it takes that page's
+   * project. Pages inside it move along.
+   */
   'pages.move': {
     params: z.object({
       id: PageId,
       parentId: PageId.nullable(),
       index: z.number().int().nonnegative(),
+      projectId: ProjectId.nullable().optional(),
     }),
     result: z.array(Page),
   },
