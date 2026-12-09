@@ -5,6 +5,7 @@ import {
 } from '@ariadne/contracts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { DEFAULT_MCP_PORT, mcpToken } from './mcp.ts';
 import { startHost, type RunningHost } from './server.ts';
 import {
   createHostToken,
@@ -30,6 +31,12 @@ if (
   !(Number.isInteger(port) && port >= 0 && port <= 65535)
 ) {
   throw new Error(`ARIADNE_HOST_PORT is not a valid port: ${portSetting}`);
+}
+
+const mcpPortSetting = process.env.ARIADNE_MCP_PORT;
+const mcpPort = mcpPortSetting ? Number(mcpPortSetting) : DEFAULT_MCP_PORT;
+if (!(Number.isInteger(mcpPort) && mcpPort >= 0 && mcpPort <= 65535)) {
+  throw new Error(`ARIADNE_MCP_PORT is not a valid port: ${mcpPortSetting}`);
 }
 
 const migrationsDir = process.env.ARIADNE_MIGRATIONS_DIR;
@@ -85,6 +92,8 @@ const host = await startHost({
   databasePath: join(dataDir, 'workspace.sqlite'),
   token,
   ...(port === undefined ? {} : { port }),
+  // Agents read this token from <data dir>/mcp-token (see docs/mcp.md).
+  mcp: { token: () => mcpToken(join(dataDir, 'mcp-token')), port: mcpPort },
   // Packaged builds bundle the host and ship the migrations next to it.
   ...(migrationsDir ? { migrationsFolder: migrationsDir } : {}),
 });
@@ -106,6 +115,7 @@ if (stopRequested) {
   }
   if (!stopRequested) {
     console.log(`[host] listening on ${host.url}`);
+    if (host.mcpUrl) console.log(`[host] MCP server on ${host.mcpUrl}`);
     if (process.connected) process.send?.({ type: 'ready', url: host.url });
   }
 }

@@ -289,6 +289,11 @@ export function applyAiUpdate(
   const undo = yUndoPluginKey.getState(editor.state)?.undoManager;
   undo?.stopCapturing();
   Y.applyUpdate(doc, update, AI_EDIT_ORIGIN);
+  // The editor may answer with a fix of its own, such as an empty line after
+  // a list, which it only writes back on its next change. Write it now, so it
+  // joins the same undo step, then start a new step for whatever comes next.
+  // Done at once: a keystroke queued behind this would otherwise join it.
+  if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr);
   undo?.stopCapturing();
 }
 

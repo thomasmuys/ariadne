@@ -1,0 +1,398 @@
+import { MATCH_END, MATCH_START, PageId } from '@ariadne/contracts';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { randomBytes } from 'node:crypto';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { dirname } from 'node:path';
+import * as Y from 'yjs';
+import { z } from 'zod';
+import { AI_ORIGIN } from './ai-tools.ts';
+import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
+import { EditError, replaceText } from './page-edit.ts';
+import type { PageStore } from './pages.ts';
+import { tokensMatch } from './token.ts';
+
+/** Port the MCP server listens on by default, next to the host's own. */
+export const DEFAULT_MCP_PORT = 47701;
+
+/** Largest request body an agent may send. */
+const MAX_BODY_BYTES = 4 * 1024 * 1024;
+
+/** Largest Markdown one call may write. */
+const MAX_MARKDOWN = 200_000;
+
+/**
+ * The token agents use. Unlike the host's own token it survives restarts,
+ * so an agent configured once keeps working. Stored next to the workspace,
+ * readable only by the user.
+ */
+export function mcpToken(file: string): string {
+  if (existsSync(file)) {
+    const token = readFileSync(file, 'utf8').trim();
+    if (/^[A-Za-z0-9_-]{32,}$/.test(token)) {
+      // An older or copied file may be readable by others.
+      chmodSync(file, 0o600);
+      return token;
+    }
+  }
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const token = randomBytes(32).toString('base64url');
+  writeFileSync(file, `${token}\n`, { mode: 0o600 });
+  chmodSync(file, 0o600);
+  return token;
+}
+
+export interface McpOptions {
+  pages: PageStore;
+  /** The token, or a function that reads it once the port is bound. */
+  token: string | (() => string);
+  port?: number;
+}
+
+export interface RunningMcp {
+  url: string;
+  close(): Promise<void>;
+}
+
+/**
+ * Serves the workspace to agents (Claude Code, Codex, any MCP client) over
+ * streamable HTTP on localhost. Every request carries the token as a bearer
+ * header. Browsers are refused: they send an Origin header, agents do not.
+ */
+export async function startMcp({
+  pages,
+  token: tokenSource,
+  port = DEFAULT_MCP_PORT,
+}: McpOptions): Promise<RunningMcp> {
+  let token = '';
+  const server = createServer((req, res) => {
+    handle(req, res).catch((error: unknown) => {
+      console.error('[mcp] request failed', error);
+      if (!res.headersSent) reply(res, 500, 'Internal error');
+      else res.end();
+    });
+  });
+
+  let allowedHosts: Set<string> = new Set();
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+    if (path !== '/mcp') return reply(res, 404, 'Not found');
+    // A web page could otherwise reach localhost, or rebind a name to it.
+    if (req.headers.origin !== undefined) return reply(res, 403, 'Forbidden');
+    if (!allowedHosts.has(req.headers.host ?? '')) {
+      return reply(res, 403, 'Forbidden');
+    }
+    const auth = req.headers.authorization ?? '';
+    const scheme = /^bearer\s+/i.exec(auth);
+    const offered = scheme ? auth.slice(scheme[0].length).trim() : '';
+    if (!token || !tokensMatch(offered, token)) {
+      res.setHeader('WWW-Authenticate', 'Bearer');
+      return reply(res, 401, 'Unauthorized');
+    }
+    // Stateless: every call stands alone, so there is nothing to stream back
+    // or close.
+    if (req.method !== 'POST') return reply(res, 405, 'Method not allowed');
+
+    const body = await readJson(req);
+    if (body === undefined) return reply(res, 400, 'Bad request');
+
+    const mcp = workspaceServer(pages);
+    // No session id generator: stateless mode.
+    const transport = new StreamableHTTPServerTransport({
+      enableJsonResponse: true,
+    });
+    res.on('close', () => {
+      void transport.close();
+      void mcp.close();
+    });
+    await mcp.connect(transport);
+    await transport.handleRequest(req, res, body);
+  };
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  try {
+    token = typeof tokenSource === 'function' ? tokenSource() : tokenSource;
+  } catch (error) {
+    await closeServer(server);
+    throw error;
+  }
+  const actual = (server.address() as AddressInfo).port;
+  allowedHosts = new Set([`127.0.0.1:${actual}`, `localhost:${actual}`]);
+  return {
+    url: `http://127.0.0.1:${actual}/mcp`,
+    close: () => closeServer(server),
+  };
+}
+
+function reply(res: ServerResponse, status: number, message: string): void {
+  res.writeHead(status, { 'content-type': 'text/plain' }).end(message);
+}
+
+function closeServer(server: Server): Promise<void> {
+  server.closeAllConnections();
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) return undefined;
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+// ── Tools ──────────────────────────────────────────────────────────────────
+
+const text = (value: string) => ({
+  content: [{ type: 'text' as const, text: value }],
+});
+const failure = (message: string) => ({ ...text(message), isError: true });
+
+/** The tools an agent gets. Writes go through PageStore like the app's own. */
+export function workspaceServer(pages: PageStore): McpServer {
+  const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
+
+  const titleOf = (id: string) =>
+    pages.list().find((page) => page.id === id)?.title;
+
+  /** Runs a change on a page's document and stores it as one update. */
+  const change = (id: string, edit: (doc: Y.Doc) => void) => {
+    const doc = new Y.Doc();
+    try {
+      Y.applyUpdate(doc, pages.load(id));
+      const before = Y.encodeStateVector(doc);
+      edit(doc);
+      // Marked as an agent's change: open editors can undo it.
+      pages.applyUpdate(id, Y.encodeStateAsUpdate(doc, before), AI_ORIGIN);
+    } finally {
+      doc.destroy();
+    }
+  };
+
+  /** Turns expected failures (a missing page, text not found) into answers. */
+  const guard =
+    <A>(run: (args: A) => ReturnType<typeof text>) =>
+    (args: A) => {
+      try {
+        return run(args);
+      } catch (error) {
+        if (
+          error instanceof EditError ||
+          error instanceof MarkdownError ||
+          isBadRequest(error)
+        ) {
+          return failure((error as Error).message);
+        }
+        throw error;
+      }
+    };
+
+  server.registerTool(
+    'list_pages',
+    {
+      title: 'List pages',
+      description:
+        'List every page in the Ariadne workspace as an indented tree, with each page id.',
+      annotations: { readOnlyHint: true },
+    },
+    () => {
+      const all = pages.list();
+      const lines: string[] = [];
+      const walk = (parent: string | null, depth: number) => {
+        for (const page of all
+          .filter((p) => p.parentId === parent)
+          .sort((a, b) => a.position - b.position)) {
+          lines.push(
+            `${'  '.repeat(depth)}- ${page.title || 'Untitled'} (id: ${page.id})`,
+          );
+          walk(page.id, depth + 1);
+        }
+      };
+      walk(null, 0);
+      return text(lines.join('\n') || 'The workspace has no pages yet.');
+    },
+  );
+
+  server.registerTool(
+    'search_pages',
+    {
+      title: 'Search pages',
+      description:
+        'Find pages by words in their title or text. Returns ids, titles and a snippet with matches in **bold**.',
+      inputSchema: {
+        query: z.string().min(1).max(200),
+        limit: z.number().int().min(1).max(50).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ query, limit }) => {
+      const hits = pages.search(query, limit ?? 10);
+      if (hits.length === 0) return text(`No pages match “${query}”.`);
+      return text(
+        hits
+          .map(
+            (hit) =>
+              `- ${hit.title || 'Untitled'} (id: ${hit.id})${
+                hit.snippet
+                  ? `\n  ${hit.snippet.split(MATCH_START).join('**').split(MATCH_END).join('**')}`
+                  : ''
+              }`,
+          )
+          .join('\n'),
+      );
+    },
+  );
+
+  server.registerTool(
+    'read_page',
+    {
+      title: 'Read page',
+      description: 'Read a page as Markdown, with its title as a heading.',
+      inputSchema: { id: PageId },
+      annotations: { readOnlyHint: true },
+    },
+    guard(({ id }: { id: string }) => {
+      const doc = new Y.Doc();
+      try {
+        Y.applyUpdate(doc, pages.load(id));
+        return text(`# ${titleOf(id) || 'Untitled'}\n\n${toMarkdown(doc)}`);
+      } finally {
+        doc.destroy();
+      }
+    }),
+  );
+
+  server.registerTool(
+    'create_page',
+    {
+      title: 'Create page',
+      description:
+        'Create a page, at the top level or inside a parent page, optionally with Markdown content. Returns the new id.',
+      inputSchema: {
+        title: z.string().max(500),
+        parent_id: PageId.optional(),
+        markdown: z.string().max(MAX_MARKDOWN).optional(),
+      },
+    },
+    guard(
+      ({
+        title,
+        parent_id,
+        markdown,
+      }: {
+        title: string;
+        parent_id?: string | undefined;
+        markdown?: string | undefined;
+      }) => {
+        // Convert first, so bad Markdown leaves no empty page behind.
+        const blocks = markdown ? fromMarkdown(markdown) : [];
+        const page = pages.create(parent_id ?? null, title, AI_ORIGIN);
+        if (blocks.length > 0) {
+          change(page.id, (doc) =>
+            doc.getXmlFragment('content').insert(0, blocks),
+          );
+        }
+        return text(`Created “${page.title || 'Untitled'}” (id: ${page.id}).`);
+      },
+    ),
+  );
+
+  server.registerTool(
+    'append_to_page',
+    {
+      title: 'Append to page',
+      description:
+        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, bold, italic and links.',
+      inputSchema: {
+        id: PageId,
+        markdown: z.string().min(1).max(MAX_MARKDOWN),
+      },
+    },
+    guard(({ id, markdown }: { id: string; markdown: string }) => {
+      const blocks = fromMarkdown(markdown);
+      if (blocks.length === 0) return failure('There is nothing to add.');
+      change(id, (doc) => {
+        const content = doc.getXmlFragment('content');
+        content.insert(content.length, blocks);
+      });
+      return text(`Added ${blocks.length} block(s) to “${titleOf(id)}”.`);
+    }),
+  );
+
+  server.registerTool(
+    'replace_in_page',
+    {
+      title: 'Replace text in page',
+      description:
+        'Replace one exact piece of text on a page, keeping its formatting. `find` must appear exactly once, within one line. `replace` is plain text.',
+      inputSchema: {
+        id: PageId,
+        find: z.string().min(1).max(20_000),
+        replace: z.string().max(20_000),
+      },
+    },
+    guard(
+      ({
+        id,
+        find,
+        replace,
+      }: {
+        id: string;
+        find: string;
+        replace: string;
+      }) => {
+        change(id, (doc) => replaceText(doc, find, replace));
+        return text(`Replaced the text in “${titleOf(id)}”.`);
+      },
+    ),
+  );
+
+  server.registerTool(
+    'rename_page',
+    {
+      title: 'Rename page',
+      description: 'Change a page title.',
+      inputSchema: { id: PageId, title: z.string().max(500) },
+    },
+    guard(({ id, title }: { id: string; title: string }) => {
+      const page = pages.rename(id, title, AI_ORIGIN);
+      return text(`Renamed to “${page.title}”.`);
+    }),
+  );
+
+  return server;
+}
+
+function isBadRequest(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error as { code: unknown }).code === 'bad_request'
+  );
+}

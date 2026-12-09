@@ -14,6 +14,7 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
 import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
+import { startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import { tokensMatch } from './token.ts';
@@ -50,12 +51,16 @@ export interface HostOptions {
   migrationsFolder?: string;
   /** Builds AI models. Tests pass a fake; defaults to the real providers. */
   aiModel?: ModelFactory;
+  /** Serves the workspace to agents over MCP. Off unless given. */
+  mcp?: { token: string | (() => string); port?: number };
 }
 
 export interface RunningHost {
   /** The `ws://` address clients connect to. */
   url: string;
   port: number;
+  /** Where agents reach the MCP server, when it is running. */
+  mcpUrl?: string;
   /** Stops accepting connections, closes open ones and closes the database. */
   close(): Promise<void>;
 }
@@ -203,14 +208,28 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     });
   });
 
+  // Started once the app's own connections are handled, so a slow or
+  // failing MCP start never leaves the socket without handlers.
+  let mcp: RunningMcp | undefined;
+  if (options.mcp) {
+    try {
+      mcp = await startMcp({ pages: pageStore, ...options.mcp });
+    } catch (error) {
+      // Agents lose access, but the app itself keeps working.
+      console.warn('[host] MCP server not started:', (error as Error).message);
+    }
+  }
+
   const port = (wss.address() as AddressInfo).port;
   let closing: Promise<void> | undefined;
 
   return {
     url: `ws://127.0.0.1:${port}`,
     port,
+    ...(mcp ? { mcpUrl: mcp.url } : {}),
     close() {
       closing ??= (async () => {
+        await mcp?.close();
         for (const client of wss.clients) {
           client.close(1001, 'Host shutting down');
         }
