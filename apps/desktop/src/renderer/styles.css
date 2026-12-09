@@ -663,3 +663,12 @@ body.ai-open {
   padding: 0;
   font-size: 12px;
 }
+
+.ai-messages .ai-note {
+  align-self: center;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--selected);
+  border-radius: 999px;
+}

@@ -9,10 +9,12 @@ import {
   type ProviderId,
   type ProviderStatus,
 } from '@ariadne/contracts';
-import { APICallError, streamText, type LanguageModel } from 'ai';
+import { APICallError, isStepCount, streamText, type LanguageModel } from 'ai';
+import { pageTools } from './ai-tools.ts';
 import { eq } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import { providerKeys } from './db/schema.ts';
+import type { PageStore } from './pages.ts';
 import { RpcError } from './rpc.ts';
 
 /** Builds the model to call. Tests pass a fake one. */
@@ -54,9 +56,17 @@ export interface ChatRequest {
   model: string;
   system?: string | undefined;
   messages: ChatMessage[];
+  /** The open page, which the model may read and edit. */
+  pageId?: string | undefined;
 }
 
-type ChatEvent = Extract<HostEvent, { event: 'ai.delta' | 'ai.finished' }>;
+type ChatEvent = Extract<
+  HostEvent,
+  { event: 'ai.delta' | 'ai.note' | 'ai.finished' }
+>;
+
+/** Most model calls in one reply, counting each round of tool use. */
+const MAX_STEPS = 6;
 
 interface RunningChat {
   owner: unknown;
@@ -72,17 +82,22 @@ export class AiService {
   #model: ModelFactory;
   #running = new Map<ChatId, RunningChat>();
   #timeouts: ChatTimeouts;
+  #pages: PageStore | undefined;
 
   constructor({
     db,
     model = providerModel,
     timeouts = DEFAULT_TIMEOUTS,
+    pages,
   }: {
     db: WorkspaceDb;
     model?: ModelFactory;
     timeouts?: ChatTimeouts;
+    /** Lets the model read and edit the open page. */
+    pages?: PageStore;
   }) {
     this.#db = db;
+    this.#pages = pages;
     this.#model = model;
     this.#timeouts = timeouts;
   }
@@ -163,7 +178,7 @@ export class AiService {
   }
 
   async #stream(
-    { chatId, provider, system, messages }: ChatRequest,
+    { chatId, provider, system, messages, pageId }: ChatRequest,
     model: LanguageModel,
     key: string,
     signal: AbortSignal,
@@ -171,11 +186,21 @@ export class AiService {
   ): Promise<void> {
     let error: string | undefined;
     let stopped = false;
+    const tools =
+      pageId && this.#pages
+        ? pageTools(this.#pages, pageId, (text) =>
+            send({ type: 'event', event: 'ai.note', data: { chatId, text } }),
+          )
+        : undefined;
+    // Text from a later step starts a new paragraph.
+    let wrote = false;
+    let newStep = false;
     try {
       const result = streamText({
         model,
         ...(system ? { instructions: system } : {}),
         messages,
+        ...(tools ? { tools, stopWhen: isStepCount(MAX_STEPS) } : {}),
         abortSignal: signal,
         maxRetries: 1,
         timeout: this.#timeouts,
@@ -185,11 +210,12 @@ export class AiService {
       });
       for await (const part of result.fullStream) {
         if (part.type === 'text-delta' && part.text) {
-          send({
-            type: 'event',
-            event: 'ai.delta',
-            data: { chatId, text: part.text },
-          });
+          const text = newStep && wrote ? `\n\n${part.text}` : part.text;
+          wrote = true;
+          newStep = false;
+          send({ type: 'event', event: 'ai.delta', data: { chatId, text } });
+        } else if (part.type === 'finish-step') {
+          newStep = true;
         } else if (part.type === 'error') {
           error = describeError(part.error, provider, key);
         } else if (part.type === 'abort') {

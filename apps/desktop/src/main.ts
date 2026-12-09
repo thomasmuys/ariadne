@@ -281,7 +281,7 @@ function run(): void {
       contents.send(HOST_EVENT_CHANNEL, event);
   };
   client.onEvent((event) => {
-    if (event.event === 'ai.delta') {
+    if (event.event === 'ai.delta' || event.event === 'ai.note') {
       sendTo(chats.owner(event.data.chatId), event);
     } else if (event.event === 'ai.finished') {
       sendTo(chats.owner(event.data.chatId), event);

@@ -8,6 +8,7 @@ import {
 import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { AI_ORIGIN } from './ai-tools.ts';
 import { AiService, type ModelFactory } from './ai.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { health } from './health.ts';
@@ -93,6 +94,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   });
   const ai = new AiService({
     db: database.db,
+    pages: pageStore,
     ...(options.aiModel ? { model: options.aiModel } : {}),
   });
   const send = (connection: Connection, event: HostEvent) => {
@@ -158,6 +160,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
             data: {
               id: change.id,
               update: Buffer.from(change.update).toString('base64'),
+              ...(change.origin === AI_ORIGIN ? { by: 'ai' as const } : {}),
             },
           }
         : { type: 'event', event: 'pages.changed', data: {} };

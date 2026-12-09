@@ -4,7 +4,10 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiService, describeError, type ModelFactory } from './ai.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
+import { PageStore } from './pages.ts';
 import { RpcError } from './rpc.ts';
+import { pageText } from './search.ts';
+import * as Y from 'yjs';
 
 let database: OpenedDatabase;
 
@@ -265,6 +268,123 @@ describe('AiService', () => {
     });
     // The slot is free again.
     expect(ai.cancel(CHAT, 'owner')).toBe(false);
+  });
+
+  it('lets the model edit the open page, and says so', async () => {
+    const pages = new PageStore(database.db);
+    const page = pages.create(null, 'Plan');
+    const doc = new Y.Doc();
+    const p = new Y.XmlElement('paragraph');
+    p.insert(0, [new Y.XmlText('We ship on Friday.')]);
+    doc.getXmlFragment('content').push([p]);
+    pages.applyUpdate(page.id, Y.encodeStateAsUpdate(doc));
+    const changes: unknown[] = [];
+    pages.onChange((change) => changes.push(change.kind));
+
+    const step = (parts: LanguageModelV4StreamPart[], reason: string) => ({
+      stream: simulateReadableStream({
+        chunks: [
+          ...parts,
+          {
+            type: 'finish' as const,
+            finishReason: { unified: reason as 'stop', raw: reason },
+            usage,
+          },
+        ],
+      }),
+    });
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step(
+          [
+            { type: 'text-start', id: 'a' },
+            { type: 'text-delta', id: 'a', delta: 'On it.' },
+            { type: 'text-end', id: 'a' },
+            {
+              type: 'tool-call',
+              toolCallId: 'call-1',
+              toolName: 'replace_text',
+              input: JSON.stringify({
+                find: 'Friday',
+                replace: 'Monday',
+              }),
+            },
+          ],
+          'tool-calls',
+        ),
+        step(
+          [
+            { type: 'text-start', id: 'b' },
+            { type: 'text-delta', id: 'b', delta: 'Done.' },
+            { type: 'text-end', id: 'b' },
+          ],
+          'stop',
+        ),
+      ],
+    });
+    const ai = new AiService({ db: database.db, model: () => model, pages });
+    ai.setKey('anthropic', 'sk-ant-secret-key');
+    const { events, done, send } = collect();
+    ai.chat(
+      {
+        chatId: CHAT,
+        provider: 'anthropic',
+        model: 'claude-haiku-5-5',
+        messages: [{ role: 'user', content: 'Move it to Monday' }],
+        pageId: page.id,
+      },
+      'owner',
+      send,
+    );
+    await done;
+    expect(events.map((e) => [e.event, e.data])).toEqual([
+      ['ai.delta', { chatId: CHAT, text: 'On it.' }],
+      ['ai.note', { chatId: CHAT, text: 'Rewrote “Friday” in “Plan”' }],
+      ['ai.delta', { chatId: CHAT, text: '\n\nDone.' }],
+      ['ai.finished', { chatId: CHAT }],
+    ]);
+    const stored = new Y.Doc();
+    Y.applyUpdate(stored, pages.load(page.id));
+    expect(pageText(stored)).toBe('We ship on Monday.');
+    expect(changes).toEqual(['update']);
+    // The model saw what the tool did.
+    const second = model.doStreamCalls[1]!.prompt.at(-1);
+    expect(JSON.stringify(second)).toContain('Rewrote');
+  });
+
+  it('offers no tools without an open page', async () => {
+    const model = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: simulateReadableStream({
+          chunks: [
+            {
+              type: 'finish' as const,
+              finishReason: { unified: 'stop' as const, raw: 'stop' },
+              usage,
+            },
+          ],
+        }),
+      }),
+    });
+    const ai = new AiService({
+      db: database.db,
+      model: () => model,
+      pages: new PageStore(database.db),
+    });
+    ai.setKey('anthropic', 'sk-ant-secret-key');
+    const { done, send } = collect();
+    ai.chat(
+      {
+        chatId: CHAT,
+        provider: 'anthropic',
+        model: 'claude-haiku-5-5',
+        messages: [{ role: 'user', content: 'Hi' }],
+      },
+      'owner',
+      send,
+    );
+    await done;
+    expect(model.doStreamCalls[0]!.tools ?? []).toEqual([]);
   });
 
   it('explains refused keys and unknown models', () => {
