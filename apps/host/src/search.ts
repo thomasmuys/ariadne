@@ -1,0 +1,120 @@
+import {
+  MATCH_END,
+  MATCH_START,
+  PAGE_CONTENT_FIELD,
+  type PageSearchHit,
+} from '@ariadne/contracts';
+import * as Y from 'yjs';
+import type { WorkspaceDb } from './db/index.ts';
+
+/** Bumped when the way page text is extracted changes, to rebuild bodies. */
+const BODY_INDEX_VERSION = '1';
+const BODY_INDEX_KEY = 'search.body_version';
+
+/** The plain text of a page, one line per block. */
+export function pageText(doc: Y.Doc): string {
+  const lines: string[] = [];
+  const walk = (node: Y.XmlElement | Y.XmlFragment | Y.XmlText): void => {
+    if (node instanceof Y.XmlText) {
+      const delta = node.toDelta() as { insert?: unknown }[];
+      let line = '';
+      for (const op of delta) {
+        if (typeof op.insert === 'string') line += op.insert;
+      }
+      if (line.trim()) lines.push(line);
+      return;
+    }
+    for (const child of node.toArray()) {
+      if (
+        child instanceof Y.XmlElement ||
+        child instanceof Y.XmlText ||
+        child instanceof Y.XmlFragment
+      ) {
+        walk(child);
+      }
+    }
+  };
+  walk(doc.getXmlFragment(PAGE_CONTENT_FIELD));
+  return lines.join('\n');
+}
+
+/**
+ * Turns what the user typed into an FTS5 query: every word must match, and
+ * the last one may be a prefix. Returns undefined when there is no word.
+ */
+export function matchQuery(input: string): string | undefined {
+  const words = input.match(/[\p{L}\p{N}_]+/gu);
+  if (!words) return undefined;
+  // Quoting each word keeps FTS5 operators and syntax out of user input.
+  return words.map((word) => `"${word}"*`).join(' ');
+}
+
+interface HitRow {
+  id: string;
+  title: string;
+  snippet: string;
+}
+
+/** Full-text search over page titles and text, kept in the `page_search` table. */
+export class PageSearch {
+  #db: WorkspaceDb;
+
+  constructor(db: WorkspaceDb) {
+    this.#db = db;
+    this.#rebuildBodiesIfStale();
+  }
+
+  /** Stores the text of a page. Call inside the transaction that saved it. */
+  indexBody(id: string, doc: Y.Doc): void {
+    this.#db.$client
+      .prepare('UPDATE page_search SET body = ? WHERE page_id = ?')
+      .run(pageText(doc), id);
+  }
+
+  search(input: string, limit: number): PageSearchHit[] {
+    const query = matchQuery(input);
+    if (!query) return [];
+    // Title matches count ten times as much as body matches.
+    const rows = this.#db.$client
+      .prepare(
+        `SELECT page_id AS id, title,
+           snippet(page_search, 2, ?, ?, '…', 12) AS snippet
+         FROM page_search
+         WHERE page_search MATCH ?
+         ORDER BY bm25(page_search, 0, 10, 1)
+         LIMIT ?`,
+      )
+      .all(MATCH_START, MATCH_END, query, limit) as HitRow[];
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      snippet: row.snippet,
+    }));
+  }
+
+  /** Re-extracts every page's text after an upgrade changed how it is done. */
+  #rebuildBodiesIfStale(): void {
+    const sqlite = this.#db.$client;
+    const stored = sqlite
+      .prepare('SELECT value FROM workspace_meta WHERE key = ?')
+      .get(BODY_INDEX_KEY) as { value: string } | undefined;
+    if (stored?.value === BODY_INDEX_VERSION) return;
+    sqlite.transaction(() => {
+      const docs = sqlite
+        .prepare('SELECT page_id AS id, state FROM page_docs')
+        .all() as { id: string; state: Buffer }[];
+      for (const { id, state } of docs) {
+        const doc = new Y.Doc();
+        Y.applyUpdate(doc, new Uint8Array(state));
+        this.indexBody(id, doc);
+        doc.destroy();
+      }
+      sqlite
+        .prepare(
+          `INSERT INTO workspace_meta (key, value) VALUES (?, ?)
+           ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+        )
+        .run(BODY_INDEX_KEY, BODY_INDEX_VERSION);
+    })();
+  }
+}

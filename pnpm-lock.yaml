@@ -96,6 +96,9 @@ importers:
 
   packages/editor:
     dependencies:
+      '@ariadne/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@tiptap/core':
         specifier: 3.35.2
         version: 3.35.2(@tiptap/pm@3.35.2)

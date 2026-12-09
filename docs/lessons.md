@@ -32,6 +32,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Keep a page's edits in memory until the host confirms them. Switching pages or losing the host must not drop the only copy. (PR #307 review)
 - A counter like `dirty` that is read inside the send callback still counts that send. Report "saved" from a hook that runs after the flush loop ends. (PR #307 review)
 - A server reply to an older call can carry stale fields. Merge only the fields that call changes (a move changes position, not title). (PR #307 end-to-end run)
+- Drizzle has no FTS5 support: write a `--custom` migration for the virtual table and triggers, and use `db.$client` for the queries. Quote every user word before it reaches `MATCH`, or FTS5 syntax in the input becomes an error. (PR #296 search build)
 
 ## Factory process
 

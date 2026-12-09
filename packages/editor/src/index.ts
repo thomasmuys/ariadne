@@ -1,10 +1,11 @@
+import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { Editor } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
 import StarterKit from '@tiptap/starter-kit';
 import type * as Y from 'yjs';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
-export const PAGE_FRAGMENT = 'content';
+export const PAGE_FRAGMENT = PAGE_CONTENT_FIELD;
 
 export interface PageEditorOptions {
   /** Element the editor renders into. */

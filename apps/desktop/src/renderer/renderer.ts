@@ -10,6 +10,7 @@ import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
+import { createPalette, recentPages } from './palette.ts';
 import {
   buildTree,
   dropZone,
@@ -41,6 +42,7 @@ const pageView = $('#page');
 const titleInput = $<HTMLInputElement>('#page-title');
 const editorElement = $('#editor');
 const saveState = $('#save-state');
+const searchButton = $<HTMLButtonElement>('#open-search');
 
 /** An open page's document and the batcher that saves it. */
 interface Session {
@@ -70,6 +72,7 @@ function showHostState(state: HostConnectionState): void {
   const wasConnected = connected;
   connected = state.status === 'connected';
   newPageButton.disabled = !connected;
+  searchButton.disabled = !connected;
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
     void saveNow().then(refresh).catch(showError);
@@ -519,3 +522,41 @@ function showSave(state: 'saved' | 'pending' | 'saving' | 'failed'): void {
 
 newPageButton.addEventListener('click', () => run(createPage(null)));
 api.onFlushRequest(saveNow);
+
+// ── Search ─────────────────────────────────────────────────────────────────
+
+const palette = createPalette({
+  root: $('#palette'),
+  input: $<HTMLInputElement>('#palette-input'),
+  list: $<HTMLUListElement>('#palette-results'),
+  search: (query) => api.call('pages.search', { query }),
+  recent: () => recentPages(pages.map(withLocalTitle)),
+  open: (id) => {
+    focusedId = id;
+    run(openPage(id));
+  },
+  onError: showError,
+});
+
+function openSearch(): void {
+  if (!connected) return;
+  // Send typed text first, so search sees the latest words.
+  void saveNow();
+  palette.show();
+}
+
+searchButton.addEventListener('click', openSearch);
+document.addEventListener('keydown', (event) => {
+  const mod = navigator.platform.startsWith('Mac')
+    ? event.metaKey
+    : event.ctrlKey;
+  if (
+    mod &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === 'k'
+  ) {
+    event.preventDefault();
+    openSearch();
+  }
+});
