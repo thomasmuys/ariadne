@@ -15,6 +15,7 @@ import { describeHostState } from './describe-state.ts';
 import { prepareImage } from './images.ts';
 import { createAiPanel } from './ai-panel.ts';
 import { createPalette, recentPages } from './palette.ts';
+import { createTasksView } from './tasks-view.ts';
 import {
   buildTree,
   dropZone,
@@ -48,6 +49,8 @@ const editorElement = $('#editor');
 const saveState = $('#save-state');
 const searchButton = $<HTMLButtonElement>('#open-search');
 const aiButton = $<HTMLButtonElement>('#open-ai');
+const tasksButton = $<HTMLButtonElement>('#open-tasks');
+const mainArea = $('main');
 
 /** An open page's document and the batcher that saves it. */
 interface Session {
@@ -84,6 +87,7 @@ function showHostState(state: HostConnectionState): void {
   newPageButton.disabled = !connected;
   searchButton.disabled = !connected;
   aiButton.disabled = !connected;
+  tasksButton.disabled = !connected;
   if (!connected) palette.hide();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
@@ -92,6 +96,7 @@ function showHostState(state: HostConnectionState): void {
     void saveNow()
       .then(refresh)
       .then(() => (reconnected ? catchUp() : undefined))
+      .then(() => (tasksView.visible ? tasksView.refresh() : undefined))
       .catch(showError);
   }
 }
@@ -248,6 +253,7 @@ function renderNode(node: TreeNode): HTMLLIElement {
   row.addEventListener('click', (event) => {
     if ((event.target as HTMLElement).closest('button')) return;
     focusedId = id;
+    showPages();
     run(openPage(id));
   });
   item.addEventListener('focus', () => (focusedId = id));
@@ -327,6 +333,7 @@ async function onItemKey(
       return focusItem(items.at(-1));
     case 'Enter':
       event.preventDefault();
+      showPages();
       return openPage(id);
     case 'Delete':
       event.preventDefault();
@@ -386,6 +393,7 @@ async function createPage(parentId: string | null): Promise<void> {
   focusedId = page.id;
   renderTree();
   empty.hidden = true;
+  showPages();
   await openPage(page.id);
   titleInput.focus();
 }
@@ -643,6 +651,7 @@ const palette: ReturnType<typeof createPalette> = createPalette({
   recent: () => recentPages(pages.map(withLocalTitle)),
   open: (id) => {
     focusedId = id;
+    showPages();
     run(openPage(id).then(() => current?.editor.commands.focus('end')));
   },
   onError: showError,
@@ -765,4 +774,31 @@ editorElement.addEventListener('click', (event) => {
   if (isWeb && (mod || (link.matches('.link-card') && cardWasSelected))) {
     api.openExternal(link.href).catch(showError);
   }
+});
+
+// ── Tasks ──────────────────────────────────────────────────────────────────
+
+const tasksView = createTasksView({
+  root: $('#tasks'),
+  api,
+  onError: showError,
+});
+
+/** Shows the task list in place of the page; the page stays open behind it. */
+function showTasks(): void {
+  mainArea.dataset.view = 'tasks';
+  tasksButton.setAttribute('aria-pressed', 'true');
+  run(tasksView.show());
+}
+
+function showPages(): void {
+  if (!tasksView.visible) return;
+  delete mainArea.dataset.view;
+  tasksButton.setAttribute('aria-pressed', 'false');
+  tasksView.hide();
+}
+
+tasksButton.addEventListener('click', () => {
+  if (tasksView.visible) showPages();
+  else showTasks();
 });
