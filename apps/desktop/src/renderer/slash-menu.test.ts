@@ -30,7 +30,15 @@ describe('slash menu', () => {
       'Heading 3 Small section title',
     ]);
     expect(menu.shown?.()).toBe(true);
+    // Reachable by keyboard, and says which choice is highlighted.
+    expect(root.tabIndex).toBe(0);
+    expect(root.getAttribute('aria-activedescendant')).toBe(
+      root.querySelector('[aria-selected="true"]')!.id,
+    );
     expect(menu.onKey(key('ArrowDown'))).toBe(true);
+    expect(root.getAttribute('aria-activedescendant')).toBe(
+      root.querySelector('[aria-selected="true"]')!.id,
+    );
     expect(menu.onKey(key('Enter'))).toBe(true);
     expect(choose).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'heading2' }),

@@ -1,6 +1,7 @@
 import {
   applyAiUpdate,
   createPageEditor,
+  pageBodyLabel,
   dismissLinkMenu,
   dismissSlashMenu,
   dismissTaskMenu,
@@ -258,6 +259,7 @@ const sessions = createPageSessions(shell, {
       chooseImages,
       askEmbedUrl: () => askEmbedUrl(editor),
       openThreads: (ids) => commentsPanel.showThreads(ids),
+      label: () => pageBodyLabel(titleInput.value),
     });
     chips.watchSelection(editor);
     editor.on('update', () => commentsPanel.passagesChanged());
@@ -492,7 +494,7 @@ const tasksView = createTasksView({
   },
   // The view's copy is newer than any list still on its way.
   onTasks: (list) => chips.takeTasks(list),
-  mountEditor: (element, doc) => {
+  mountEditor: (element, doc, label) => {
     const editor = createPageEditor({
       element,
       doc,
@@ -500,6 +502,7 @@ const tasksView = createTasksView({
       onImageError: showError,
       previewLink: links.previewLink,
       ...chips.chipOptions,
+      label: () => label,
     });
     chips.setDescriptionEditor(editor);
     return {
@@ -583,10 +586,11 @@ const historyView = createHistoryView({
       title: titleInput.value,
       doc: shell.current.doc,
     },
-  mountPreview: (element, doc) => {
+  mountPreview: (element, doc, label) => {
     const editor = createPageEditor({
       element,
       doc,
+      label,
       pageTitle: links.pageTitle,
       openPage: (target) => {
         // After the click is handled: leaving History destroys this editor.

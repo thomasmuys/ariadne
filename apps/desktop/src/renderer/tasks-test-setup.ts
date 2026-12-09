@@ -50,6 +50,8 @@ export function setup(
   const calls: { method: string; params: unknown }[] = [];
   const listeners = new Set<(event: HostEvent) => void>();
   const mounted: string[] = [];
+  /** The names the description editors were given, in order. */
+  const editorLabels: string[] = [];
   const errors: unknown[] = [];
   const mentioned = new Map<string, PageRef[]>();
   /** Claude Code runs by task. */
@@ -175,9 +177,10 @@ export function setup(
       getItem: (key) => stored.get(key) ?? null,
       setItem: (key, value) => void stored.set(key, value),
     },
-    mountEditor: (element, doc) => {
+    mountEditor: (element, doc, label) => {
       const text = doc.getText('test');
       mounted.push(element.className);
+      editorLabels.push(label);
       element.textContent = text.toString();
       return {
         destroy: () => {
@@ -225,6 +228,7 @@ export function setup(
     rowOf,
     settle,
     mounted,
+    editorLabels,
     emit: (event: HostEvent) => {
       for (const l of listeners) l(event);
     },

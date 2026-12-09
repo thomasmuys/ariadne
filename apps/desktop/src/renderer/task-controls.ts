@@ -169,9 +169,10 @@ export function createTaskControls(
     labelButton.setAttribute('aria-haspopup', 'dialog');
     labelButton.setAttribute(
       'aria-label',
+      // Starts with the visible text, so voice control can say what it sees.
       own.length > 0
-        ? `${task.key} labels: ${own.map((l) => l.name).join(', ')}. Change labels`
-        : `Add labels to ${task.key}`,
+        ? `${own.map((l) => l.name).join(', ')}, labels of ${task.key}. Change labels`
+        : `Label, add to ${task.key}`,
     );
     if (own.length > 0) labelButton.append(...own.map(labelChip));
     else {

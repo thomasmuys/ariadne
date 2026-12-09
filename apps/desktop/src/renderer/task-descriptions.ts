@@ -23,8 +23,8 @@ export type SaveState = 'saved' | 'pending' | 'saving' | 'failed';
 
 export interface TaskDescriptionsOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
-  /** Shows `doc` in an editor. */
-  mountEditor(doc: Y.Doc): MountedEditor;
+  /** Shows task `id`'s description `doc` in an editor. */
+  mountEditor(doc: Y.Doc, id: string): MountedEditor;
   /** Called when the open description's save state changes. */
   onSaveState(state: SaveState): void;
   onError(error: unknown): void;
@@ -211,7 +211,7 @@ export function createTaskDescriptions({
         Y.applyUpdate(session.doc, update, FROM_HOST);
       }
     }
-    session.editor = mountEditor(session.doc);
+    session.editor = mountEditor(session.doc, id);
     current = session;
     onSaveState(session.batcher.dirty ? 'pending' : 'saved');
     // A kept copy may have missed changes made elsewhere while it was closed.

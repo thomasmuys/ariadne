@@ -169,6 +169,9 @@ describe('tasks view', () => {
     ).toBe('Sketch');
     expect(detail.querySelector('select')!.value).toBe('todo');
     expect(t.mounted).toEqual(['task-description']);
+    expect(t.editorLabels).toEqual([
+      expect.stringMatching(/^Description of T-\d+$/),
+    ]);
     expect(t.calls.some((c) => c.method === 'tasks.load')).toBe(true);
 
     detail.querySelector<HTMLButtonElement>('.task-back')!.click();
