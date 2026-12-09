@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildLabel,
   isAccessError,
+  isNewerVersion,
   isOlderVersion,
   UpdateController,
   type UpdateState,
@@ -68,6 +69,15 @@ function httpError(status: number): Error {
   return Object.assign(new Error(`HttpError: ${status} Not Found`), {
     statusCode: status,
   });
+}
+
+const noUpdate = {
+  isUpdateAvailable: false,
+  updateInfo: { version: '0.1.89' },
+};
+
+function update(version: string) {
+  return { isUpdateAvailable: true, updateInfo: { version } };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -211,6 +221,51 @@ describe('UpdateController', () => {
     answer(httpError(404));
     await Promise.all([old, fresh]);
     expect(controller.state.status).toBe('available');
+    // The updater would hand the old request to the new check: ask again.
+    expect(updater.check).toHaveBeenCalledTimes(2);
+  });
+
+  it("names the feed's latest build while none is downloaded", async () => {
+    const { controller, updater } = setup();
+    updater.check.mockResolvedValue(update('0.1.128'));
+    await controller.check({ quiet: true });
+    // 128 was withdrawn: Update now would fetch 126, so say so.
+    updater.check.mockResolvedValue(update('0.1.126'));
+    await controller.check({ quiet: true });
+    expect(controller.state).toMatchObject({ version: '0.1.126' });
+  });
+
+  it('does not take a failed background check for a failed install', async () => {
+    const { controller, updater, prepareInstall, restart } = setup();
+    updater.check.mockResolvedValue(update('0.1.126'));
+    await controller.check();
+    // The user kept the app open once: the build waits, downloaded.
+    prepareInstall.mockResolvedValueOnce(false);
+    await controller.update();
+    expect(controller.state.status).toBe('ready');
+    let fail!: () => void;
+    updater.check.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = () => {
+          // As electron-updater: the event first, then the rejection.
+          const error = new Error('getaddrinfo ENOTFOUND');
+          updater.emit('error', error);
+          reject(error);
+        };
+      }),
+    );
+    const background = controller.check({ quiet: true });
+    const installing = controller.update();
+    // The check fails once the host has stopped, right before the installer.
+    await new Promise((resolve) => setTimeout(resolve));
+    fail();
+    await Promise.all([background, installing]);
+    expect(updater.quitAndInstall).toHaveBeenCalledOnce();
+    expect(controller.state.status).toBe('installing');
+    expect(restart).not.toHaveBeenCalled();
+    // The installer's own failure is still caught.
+    updater.emit('error', new Error('spawn failed'));
+    expect(restart).toHaveBeenCalledOnce();
   });
 
   it('treats a release gone before the download as an error, not a token', async () => {
@@ -251,13 +306,146 @@ describe('UpdateController', () => {
   });
 
   it('keeps quiet about a failed background check', async () => {
-    const { controller, updater } = setup();
+    const { controller, updater, states } = setup();
+    updater.check.mockResolvedValue(noUpdate);
     await controller.check();
     updater.check.mockRejectedValue(new Error('getaddrinfo ENOTFOUND'));
     await controller.check({ quiet: true });
-    expect(controller.state.status).toBe('available');
+    expect(controller.state).toMatchObject({ status: 'idle', checked: true });
     await controller.check();
     expect(controller.state.status).toBe('error');
+    expect(states).toEqual(['checking', 'idle', 'checking', 'error']);
+  });
+
+  it('checks in the background without redrawing the line', async () => {
+    const { controller, updater, states } = setup();
+    updater.check.mockResolvedValue(noUpdate);
+    await controller.check({ quiet: true });
+    await controller.check({ quiet: true });
+    expect(updater.check).toHaveBeenCalledTimes(2);
+    // No "Checking…" flash, and no change when the answer is the same.
+    expect(states).toEqual(['idle']);
+  });
+
+  it('offers a newer build that appears while one is available', async () => {
+    const { controller, updater, states } = setup();
+    updater.check.mockResolvedValue(update('0.1.126'));
+    await controller.check({ quiet: true });
+    updater.check.mockResolvedValue(update('0.1.128'));
+    await controller.check({ quiet: true });
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'available',
+      version: '0.1.128',
+    });
+    expect(states).toEqual(['available', 'available']);
+    await controller.update();
+    expect(updater.download).toHaveBeenCalledOnce();
+    expect(updater.quitAndInstall).toHaveBeenCalledWith(true, true);
+    expect(controller.state).toMatchObject({ version: '0.1.128' });
+  });
+
+  it('offers a newer build in place of one already downloaded', async () => {
+    const { controller, updater } = setup({ prepared: false });
+    updater.check.mockResolvedValue(update('0.1.126'));
+    await controller.check({ quiet: true });
+    await controller.update();
+    expect(controller.state).toMatchObject({
+      status: 'ready',
+      version: '0.1.126',
+    });
+    updater.check.mockResolvedValue(update('0.1.128'));
+    await controller.check({ quiet: true });
+    expect(controller.state).toMatchObject({
+      status: 'available',
+      version: '0.1.128',
+    });
+    // Update now downloads the newer build rather than installing the old one.
+    await controller.update();
+    expect(updater.download).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the downloaded build when the feed has nothing newer', async () => {
+    const { controller, updater, states } = setup({ prepared: false });
+    updater.check.mockResolvedValue(update('0.1.126'));
+    await controller.check();
+    await controller.update();
+    states.length = 0;
+    await controller.check({ quiet: true });
+    updater.check.mockResolvedValue(update('0.1.120'));
+    await controller.check({ quiet: true });
+    updater.check.mockResolvedValue(noUpdate);
+    await controller.check({ quiet: true });
+    updater.check.mockRejectedValue(httpError(401));
+    await controller.check({ quiet: true });
+    expect(states).toEqual([]);
+    expect(controller.state).toMatchObject({
+      status: 'ready',
+      version: '0.1.126',
+    });
+  });
+
+  it('drops a newer build found once the download started', async () => {
+    const { controller, updater } = setup();
+    updater.check.mockResolvedValue(update('0.1.126'));
+    await controller.check();
+    let answer!: (value: Awaited<ReturnType<typeof updater.check>>) => void;
+    updater.check.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const background = controller.check({ quiet: true });
+    let finish!: () => void;
+    updater.download.mockReturnValue(
+      new Promise((r) => (finish = () => r([]))),
+    );
+    const updating = controller.update();
+    answer(update('0.1.128'));
+    await background;
+    expect(controller.state).toMatchObject({
+      status: 'downloading',
+      version: '0.1.126',
+    });
+    finish();
+    await updating;
+    expect(updater.quitAndInstall).toHaveBeenCalledOnce();
+  });
+
+  it('shares one request between a background check and a click', async () => {
+    const { controller, updater, states } = setup();
+    let answer!: (value: Awaited<ReturnType<typeof updater.check>>) => void;
+    updater.check.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const background = controller.check({ quiet: true });
+    const click = controller.check();
+    answer(update('0.1.128'));
+    await Promise.all([background, click]);
+    expect(updater.check).toHaveBeenCalledOnce();
+    expect(states).toEqual(['checking', 'available']);
+  });
+
+  it('checks on focus at most once in a while', async () => {
+    let now = 0;
+    const updater = new FakeUpdater();
+    updater.check.mockResolvedValue(noUpdate);
+    const controller = new UpdateController({
+      updater,
+      current: '0.1.89',
+      hasToken: () => false,
+      installerReady: () => true,
+      prepareInstall: async () => true,
+      restart: () => undefined,
+      now: () => now,
+    });
+    await controller.checkIfDue(1000);
+    now = 999;
+    await controller.checkIfDue(1000);
+    expect(updater.check).toHaveBeenCalledOnce();
+    // Any check counts, the timer's and the user's too.
+    now = 1500;
+    await controller.check();
+    now = 2000;
+    await controller.checkIfDue(1000);
+    expect(updater.check).toHaveBeenCalledTimes(2);
+    now = 2500;
+    await controller.checkIfDue(1000);
+    expect(updater.check).toHaveBeenCalledTimes(3);
   });
 
   it('does not check again while downloading', async () => {
@@ -313,5 +501,14 @@ describe('isOlderVersion', () => {
     expect(isOlderVersion('0.1.100', '0.1.92')).toBe(false);
     expect(isOlderVersion('0.0.0', '0.1.92')).toBe(false);
     expect(isOlderVersion('next', '0.1.92')).toBe(false);
+  });
+});
+
+describe('isNewerVersion', () => {
+  it('replaces an offered build only with a newer one', () => {
+    expect(isNewerVersion('0.1.128', '0.1.126')).toBe(true);
+    expect(isNewerVersion('0.1.126', '0.1.126')).toBe(false);
+    expect(isNewerVersion('0.1.120', '0.1.126')).toBe(false);
+    expect(isNewerVersion('1.0.0-beta', '0.1.126')).toBe(true);
   });
 });

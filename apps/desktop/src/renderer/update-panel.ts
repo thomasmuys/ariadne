@@ -24,9 +24,24 @@ export function createUpdatePanel(root: HTMLElement, api: UpdateApi): void {
   let state: UpdateState | undefined;
   let busy = false;
   let stale = false;
+  /** A pointer button went down on the line and is not up yet. */
+  let pressing = false;
   root.addEventListener('focusout', () => {
     if (stale) setTimeout(render);
   });
+  // A background check can change the line at any moment: never swap the
+  // button the user is pressing, or the click is lost. Redraw after it.
+  root.addEventListener('pointerdown', () => {
+    pressing = true;
+  });
+  const released = () => {
+    if (!pressing) return;
+    pressing = false;
+    if (stale) setTimeout(render);
+  };
+  document.addEventListener('pointerup', released);
+  document.addEventListener('pointercancel', released);
+  window.addEventListener('blur', released);
 
   const run = (action: () => Promise<void>) => {
     busy = true;
@@ -103,16 +118,22 @@ export function createUpdatePanel(root: HTMLElement, api: UpdateApi): void {
   }
 
   function render(): void {
-    // Never redraw under the user's typing; redraw once they leave the field.
+    // Never redraw under the user's typing or press; redraw once they leave
+    // the field or let go.
     if (
       !busy &&
-      document.activeElement instanceof HTMLInputElement &&
-      root.contains(document.activeElement)
+      (pressing ||
+        (document.activeElement instanceof HTMLInputElement &&
+          root.contains(document.activeElement)))
     ) {
       stale = true;
       return;
     }
     stale = false;
+    // Keyboard focus stays on the line's button when it changes.
+    const hadFocus =
+      document.activeElement instanceof HTMLButtonElement &&
+      root.contains(document.activeElement);
     root.replaceChildren();
     if (!state) {
       root.hidden = true;
@@ -186,6 +207,7 @@ export function createUpdatePanel(root: HTMLElement, api: UpdateApi): void {
       note.textContent = `Agent work is finishing on ${buildLabel(state.finishingOn)}. The background service moves to ${current} once it is done.`;
       root.append(note);
     }
+    if (hadFocus) root.querySelector('button')?.focus();
   }
 
   api.onUpdateState((next) => {
