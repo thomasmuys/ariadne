@@ -1,6 +1,6 @@
 import type { AgentRun } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
-import { RUN_STATUS_LABEL, RunList, runTime } from './runs.ts';
+import { runBadge, RunList, runTime } from './runs.ts';
 
 /** Whose runs a list shows: a task's, or a project's. */
 export type RunFilter = { taskId: string } | { projectId: string };
@@ -114,8 +114,9 @@ export function createRunLinks({
         title.className = 'run-link-title';
         title.textContent = run.title;
         const status = document.createElement('span');
-        status.className = `run-badge status-${run.status}`;
-        status.textContent = RUN_STATUS_LABEL[run.status];
+        const badge = runBadge(run);
+        status.className = badge.className;
+        status.textContent = badge.text;
         const time = document.createElement('span');
         time.className = 'run-link-time';
         time.textContent = runTime(run.createdAt);

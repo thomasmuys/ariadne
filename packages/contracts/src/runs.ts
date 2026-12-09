@@ -23,6 +23,7 @@ export const RunPrompt = z
   .pipe(z.string().min(1));
 
 /**
+ * - `queued`: waits in the queue for its turn.
  * - `running`: Claude Code is working.
  * - `waiting`: it asked for permission and waits for an answer.
  * - `done`: it finished its turn. A reply continues the same session.
@@ -31,6 +32,7 @@ export const RunPrompt = z
  * - `interrupted`: the host stopped while it worked. A reply resumes it.
  */
 export const RunStatus = z.enum([
+  'queued',
   'running',
   'waiting',
   'done',
@@ -53,6 +55,20 @@ export function isRunLive(status: RunStatus): boolean {
  */
 export const RunPermissionMode = z.enum(['ask', 'acceptEdits', 'plan']);
 export type RunPermissionMode = z.infer<typeof RunPermissionMode>;
+
+/**
+ * Where a queued run's work stands once it has stopped working:
+ * - `pending`: waits for the user to look at its changes.
+ * - `accepted`: its changes were committed and its branch kept (maybe with
+ *   a pull request).
+ * - `discarded`: its branch and changes were thrown away.
+ */
+export const RunReview = z.enum(['pending', 'accepted', 'discarded']);
+export type RunReview = z.infer<typeof RunReview>;
+
+/** Most queued runs that work at the same time. */
+export const MAX_RUN_QUEUE_LIMIT = 5;
+export const RunQueueLimit = z.number().int().min(1).max(MAX_RUN_QUEUE_LIMIT);
 
 /** A tool call waiting for the user's yes or no. */
 export const RunPermissionRequest = z.object({
@@ -88,6 +104,15 @@ export const AgentRun = z.object({
   costUsd: z.number().nonnegative().nullable(),
   /** Tool calls waiting for an answer, oldest first. Only while `waiting`. */
   pending: z.array(RunPermissionRequest),
+  /**
+   * The Git branch a queued run works on, in its own worktree so runs never
+   * get in each other's way or the user's. Null for runs started at once.
+   */
+  branch: z.string().nullable(),
+  /** Where a queued run's changes stand; null until it first stops working. */
+  review: RunReview.nullable(),
+  /** The pull request opened when the run was accepted, if one was. */
+  pullRequestUrl: z.string().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   /** When it last stopped working, if it has. */
@@ -155,6 +180,34 @@ export const RunFile = z.object({
 });
 export type RunFile = z.infer<typeof RunFile>;
 
+/** How many lines of a file a review diff adds and removes. */
+export const RunDiffFile = z.object({
+  path: z.string(),
+  /** Null for binary files. */
+  added: z.number().int().nonnegative().nullable(),
+  removed: z.number().int().nonnegative().nullable(),
+});
+export type RunDiffFile = z.infer<typeof RunDiffFile>;
+
+/** Longest diff `runs.review` returns, in characters. */
+export const MAX_RUN_DIFF_CHARS = 400_000;
+
+/** What a queued run did, for the user to accept, send back or discard. */
+export const RunReviewDetails = z.object({
+  /** Claude's own summary: the text of the run's last result. */
+  summary: z.string().nullable(),
+  files: z.array(RunDiffFile),
+  /** The changes as a unified diff, against where the branch started. */
+  diff: z.string(),
+  /** True when `diff` was cut at `MAX_RUN_DIFF_CHARS`. */
+  truncated: z.boolean(),
+  /** The last test or check command the run ran, and what it printed. */
+  tests: z
+    .object({ command: z.string(), output: z.string(), isError: z.boolean() })
+    .nullable(),
+});
+export type RunReviewDetails = z.infer<typeof RunReviewDetails>;
+
 /** Most events one `runs.get` returns; `more` says there are others. */
 export const MAX_RUN_EVENTS_PAGE = 500;
 
@@ -195,19 +248,28 @@ export const RunMethods = {
       prompt: RunPrompt,
       model: ModelId.optional(),
       permissionMode: RunPermissionMode.default('acceptEdits'),
+      /**
+       * Waits in the queue instead of starting at once, and works on a new
+       * branch in its own worktree. The folder must be in a Git repository.
+       */
+      queue: z.boolean().default(false),
     }),
     result: AgentRun,
   },
   /**
    * Sends the user's reply. A working run gets it as its next message (and
    * any pending permission request is declined); a finished, stopped or
-   * interrupted one resumes its session with it.
+   * interrupted one resumes its session with it. A queued run that waits for
+   * review is sent back: it goes through the queue again with the reply.
    */
   'runs.reply': {
     params: z.object({ id: RunId, text: RunPrompt }),
     result: AgentRun,
   },
-  /** Stops a working run. Does nothing to one that is not working. */
+  /**
+   * Stops a working run, or takes a queued one out of the queue. Does
+   * nothing to one that is neither.
+   */
   'runs.stop': {
     params: z.object({ id: RunId }),
     result: AgentRun,
@@ -222,6 +284,34 @@ export const RunMethods = {
       message: z.string().max(10_000).optional(),
     }),
     result: z.object({ answered: z.boolean() }),
+  },
+  /** A queued run's changes, summary and test output, for review. */
+  'runs.review': {
+    params: z.object({ id: RunId }),
+    result: RunReviewDetails,
+  },
+  /**
+   * Accepts a queued run's work: commits what it left uncommitted on its
+   * branch and removes its worktree, keeping the branch. With `pullRequest`
+   * it also pushes the branch and opens a pull request with `gh`.
+   */
+  'runs.accept': {
+    params: z.object({ id: RunId, pullRequest: z.boolean().default(false) }),
+    result: AgentRun,
+  },
+  /** Throws a queued run's work away: its worktree and its branch. */
+  'runs.discard': {
+    params: z.object({ id: RunId }),
+    result: AgentRun,
+  },
+  /** How many queued runs work at the same time. */
+  'runs.queueLimit': {
+    params: z.object({}).default({}),
+    result: z.object({ limit: RunQueueLimit }),
+  },
+  'runs.setQueueLimit': {
+    params: z.object({ limit: RunQueueLimit }),
+    result: z.object({ limit: RunQueueLimit }),
   },
   /** The runs whose `run.events` this client wants. Replaces the last list. */
   'runs.watch': {

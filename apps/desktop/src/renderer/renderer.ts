@@ -658,6 +658,7 @@ const runsView = createRunsView({
   editProjects: () => projects.showProjects(),
   openTask: (id) => showTasks(id),
   taskOf: (id) => shell.taskList.find((task) => task.id === id),
+  openUrl: (url) => void api.openExternal(url).catch(showError),
   onNotice: showNotice,
   onError: showError,
 });

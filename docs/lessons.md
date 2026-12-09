@@ -115,6 +115,9 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - An end-to-end run of agent runs needs no Claude account: a small script that speaks the Agent SDK's stream-json protocol (answer `initialize`, send `system/init`, `assistant`, a `can_use_tool` control request and `result`) stands in for `claude`, through `ARIADNE_CLAUDE_PATH` or first on `PATH`. (PR for #404, app run)
 - The stand-in for `claude` must be a file without a `.js` extension (a `#!/usr/bin/env node` script named `claude` works): the host refuses programs whose real path ends in `.js`, since an app's short PATH may lack `node`. (PR for #405, app run)
 
+- Runs that work side by side need their own copy of the folder: queued runs each get a Git worktree on a new branch, outside the user's folders (`<data>/worktrees/<run>`), and Claude Code starts in the same subfolder inside it. A review diff stages everything first (`git add --all`, then `git diff --cached <base>`), or files the run created never show. (PR for #337 build)
+- A reusable stand-in for `claude` that writes a file and runs "tests" is in the project files (`e2e/fake-claude`, with `e2e/run-queue.mjs` driving the queue end to end). It answers every `control_request` with success, sends `system/init` after `initialize`, and ends each turn with a `result` that lists the turn's `user_message_uuids`. (PR for #337, app run)
+
 ## Build, CI and end-to-end runs
 
 - After hand-editing dependency versions in a `package.json`, run `pnpm install` and commit the lockfile, and check with `pnpm install --frozen-lockfile` as CI does. (PR #300 CI)

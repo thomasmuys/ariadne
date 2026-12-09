@@ -1,6 +1,14 @@
 import type { AgentRun, RunEvent } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { RunEvents, RunList, prettyInput, toolSummary } from './runs.ts';
+import {
+  RunEvents,
+  RunList,
+  prettyInput,
+  runBadge,
+  splitDiff,
+  toolSummary,
+  toReview,
+} from './runs.ts';
 
 const RUN = '00000000-0000-4000-8000-0000000000a1';
 
@@ -14,7 +22,7 @@ function note(id: number): RunEvent {
   };
 }
 
-function run(
+function makeRun(
   updatedAt: string,
   status: AgentRun['status'] = 'running',
 ): AgentRun {
@@ -31,6 +39,9 @@ function run(
     error: null,
     costUsd: null,
     pending: [],
+    branch: null,
+    review: null,
+    pullRequestUrl: null,
     createdAt: '2026-12-09T10:00:00.000Z',
     updatedAt,
     endedAt: null,
@@ -86,9 +97,64 @@ describe('RunEvents', () => {
 describe('RunList', () => {
   it('never lets an older copy undo a newer one', () => {
     const list = new RunList();
-    expect(list.put(run('2026-12-09T10:00:05.000Z', 'done'))).toBe(true);
-    expect(list.put(run('2026-12-09T10:00:01.000Z', 'running'))).toBe(false);
+    expect(list.put(makeRun('2026-12-09T10:00:05.000Z', 'done'))).toBe(true);
+    expect(list.put(makeRun('2026-12-09T10:00:01.000Z', 'running'))).toBe(
+      false,
+    );
     expect(list.get(RUN)?.status).toBe('done');
     expect(list.shown('other')).toEqual([]);
+  });
+});
+
+describe('splitDiff', () => {
+  it('splits a diff by file and marks each line', () => {
+    const parts = splitDiff(
+      [
+        'diff --git a/a.ts b/a.ts',
+        'index 1..2 100644',
+        '--- a/a.ts',
+        '+++ b/a.ts',
+        '@@ -1,2 +1,2 @@',
+        ' keep',
+        '-old',
+        '+new',
+        'diff --git a/docs/x b/c.md b/docs/x b/c.md',
+        'new file mode 100644',
+        '@@ -0,0 +1 @@',
+        '+hello',
+        '',
+      ].join('\n'),
+    );
+    expect(parts.map((part) => part.path)).toEqual(['a.ts', 'docs/x b/c.md']);
+    expect(parts[0]!.lines.map((line) => line.kind)).toEqual([
+      'meta',
+      'meta',
+      'meta',
+      'hunk',
+      'context',
+      'remove',
+      'add',
+    ]);
+    expect(parts[1]!.lines.at(-1)).toEqual({ kind: 'add', text: '+hello' });
+    expect(splitDiff('')).toEqual([]);
+  });
+});
+
+describe('runBadge', () => {
+  it('shows where a stopped queued run’s work stands', () => {
+    const run: AgentRun = {
+      ...makeRun('2026-12-09T10:00:00.000Z'),
+      branch: 'ariadne/x',
+      review: 'pending',
+    };
+    expect(runBadge({ ...run, status: 'done' }).text).toBe('To review');
+    expect(runBadge({ ...run, status: 'running' }).text).toBe('Working');
+    expect(runBadge({ ...run, status: 'queued', review: null }).text).toBe(
+      'Queued',
+    );
+    expect(toReview({ ...run, status: 'done' })).toBe(true);
+    expect(toReview({ ...run, status: 'done', review: 'accepted' })).toBe(
+      false,
+    );
   });
 });

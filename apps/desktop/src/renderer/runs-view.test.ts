@@ -22,6 +22,23 @@ const project: Project = {
   folders: [{ path: '/work/game', missing: false }],
 } as unknown as Project;
 
+const REVIEW = {
+  summary: 'Added a jump sound.',
+  files: [{ path: 'src/jump.ts', added: 1, removed: 1 }],
+  diff: [
+    'diff --git a/src/jump.ts b/src/jump.ts',
+    'index 1..2 100644',
+    '--- a/src/jump.ts',
+    '+++ b/src/jump.ts',
+    '@@ -1 +1 @@',
+    '-const sound = null;',
+    "+const sound = 'boing';",
+    '',
+  ].join('\n'),
+  truncated: false,
+  tests: { command: 'pnpm test', output: '3 passed', isError: false },
+};
+
 let clock = 0;
 const at = () => new Date(Date.UTC(2026, 11, 9, 10, 0, clock++)).toISOString();
 
@@ -39,6 +56,9 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     error: null,
     costUsd: null,
     pending: [],
+    branch: null,
+    review: null,
+    pullRequestUrl: null,
     createdAt: '2026-12-09T09:00:00.000Z',
     updatedAt: at(),
     endedAt: null,
@@ -101,7 +121,22 @@ function setup({
             title: String(p['prompt']),
             taskId: (p['taskId'] as string | undefined) ?? null,
             createdAt: '2026-12-09T11:00:00.000Z',
+            ...(p['queue']
+              ? { status: 'queued' as const, branch: 'ariadne/new' }
+              : {}),
           });
+        case 'runs.queueLimit':
+          return { limit: 2 };
+        case 'runs.setQueueLimit':
+          return { limit: p['limit'] };
+        case 'runs.review':
+          return REVIEW;
+        case 'runs.accept':
+          state.run = makeRun({ ...state.run, review: 'accepted' });
+          return state.run;
+        case 'runs.discard':
+          state.run = makeRun({ ...state.run, review: 'discarded' });
+          return state.run;
         default:
           throw new Error(`unexpected ${method}`);
       }
@@ -498,5 +533,113 @@ describe('runs view', () => {
     expect(t.q('.run-title').textContent).toBe('Make the player jump');
     expect(t.watched.at(-1)).toEqual([RUN]);
     expect(localStorage.getItem(RUN_KEY)).toBe(RUN);
+  });
+
+  it('queues a run and stays on the form for the next one', async () => {
+    const t = setup({ remembered: '' });
+    await t.view.show();
+    await flush();
+    expect(t.q<HTMLSelectElement>('.new-run-limit').value).toBe('2');
+    t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
+    t.q('.new-run-queue').click();
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
+      projectId: PROJECT,
+      prompt: 'Add a jump sound',
+      permissionMode: 'acceptEdits',
+      queue: true,
+    });
+    expect(t.q('.new-run')).not.toBeNull();
+    expect(t.q<HTMLTextAreaElement>('.new-run-prompt').value).toBe('');
+    expect(t.q('.runs-groups').textContent).toContain('Queued (1)');
+
+    const limit = t.q<HTMLSelectElement>('.new-run-limit');
+    limit.value = '3';
+    limit.dispatchEvent(new Event('change'));
+    await flush();
+    expect(
+      t.calls.find((c) => c.method === 'runs.setQueueLimit')?.params,
+    ).toEqual({ limit: 3 });
+    expect(t.errors).toEqual([]);
+  });
+
+  it('shows a run to review on its changes, and keeps its branch', async () => {
+    const t = setup({
+      run: makeRun({
+        status: 'done',
+        branch: 'ariadne/jump',
+        review: 'pending',
+        endedAt: '2026-12-09T10:00:00.000Z',
+      }),
+      events: [text(1, 'Looking at the player code')],
+    });
+    await t.view.show();
+    await flush();
+    await flush();
+    expect(t.q('.runs-groups').textContent).toContain('To review (1)');
+    expect(t.q('.run-status').textContent).toBe('To review');
+    expect(t.q('.run-review').hidden).toBe(false);
+    expect(t.q('.run-scroll:not(.run-review)').hidden).toBe(true);
+    expect(t.q('.run-summary').textContent).toBe('Added a jump sound.');
+    expect(t.q('.run-review').textContent).toContain('pnpm test');
+    expect(t.q('.run-review').textContent).toContain('3 passed');
+    expect(t.q('.diff-add').textContent).toBe("+const sound = 'boing';");
+    expect(t.q('.diff-remove').textContent).toBe('-const sound = null;');
+    expect(t.q('.run-reply-input').getAttribute('placeholder')).toMatch(
+      /Send it back/,
+    );
+
+    // The conversation is a click away.
+    t.q('.run-tab:nth-child(2)').click();
+    expect(t.q('.run-review').hidden).toBe(true);
+    expect(t.q('.run-timeline').textContent).toContain('player code');
+    t.q('.run-tab:nth-child(1)').click();
+
+    t.q('.run-keep').click();
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.accept')?.params).toEqual({
+      id: RUN,
+      pullRequest: false,
+    });
+    expect(t.q('.run-status').textContent).toBe('Accepted');
+    expect(t.q('.run-review-actions').hidden).toBe(true);
+    expect(t.q('.run-reply').hidden).toBe(true);
+    expect(t.errors).toEqual([]);
+  });
+
+  it('discards only on a second click', async () => {
+    const t = setup({
+      run: makeRun({
+        status: 'done',
+        branch: 'ariadne/jump',
+        review: 'pending',
+      }),
+    });
+    await t.view.show();
+    await flush();
+    t.q('.run-discard').click();
+    await flush();
+    expect(t.calls.some((c) => c.method === 'runs.discard')).toBe(false);
+    expect(t.q('.run-discard').textContent).toBe('Click again to discard');
+    t.q('.run-discard').click();
+    await flush();
+    await flush();
+    expect(t.calls.some((c) => c.method === 'runs.discard')).toBe(true);
+    expect(t.q('.run-status').textContent).toBe('Discarded');
+  });
+
+  it('shows a queued run with a way out of the queue', async () => {
+    const t = setup({
+      run: makeRun({ status: 'queued', branch: 'ariadne/jump' }),
+    });
+    await t.view.show();
+    await flush();
+    expect(t.q('.runs-groups').textContent).toContain('Queued (1)');
+    expect(t.q('.run-stop').hidden).toBe(false);
+    expect(t.q('.run-stop').textContent).toBe('Remove from queue');
+    expect(t.q('.run-tabs').hidden).toBe(true);
+    expect(t.calls.some((c) => c.method === 'runs.review')).toBe(false);
   });
 });
