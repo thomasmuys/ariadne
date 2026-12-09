@@ -1,0 +1,467 @@
+import type { Page } from '@ariadne/contracts';
+import { refreshPageLinks } from '@ariadne/editor';
+import {
+  buildTree,
+  dropZone,
+  keyboardMove,
+  moveTarget,
+  pagesOf,
+  type MoveTarget,
+  type TreeNode,
+} from './page-tree.ts';
+import { $, LAST_PAGE_KEY, type Shell } from './shell.ts';
+import {
+  createTemplateMenu,
+  templateChoices,
+  type TemplateChoice,
+} from './template-menu.ts';
+
+export interface PageSidebarOptions {
+  /** Called when pages were listed, renamed or deleted, for favourites. */
+  onPagesChanged(): void;
+}
+
+export interface PageSidebar {
+  refresh(): Promise<void>;
+  renderTree(): void;
+  showEmpty(): void;
+  openFirstShown(): Promise<void>;
+  movePage(id: string, target: MoveTarget): Promise<void>;
+  /** Enables the page buttons while the host is connected. */
+  setConnected(connected: boolean): void;
+}
+
+/** Server pages, with titles the user is still typing kept over the stored ones. */
+export function withLocalTitle(shell: Shell, page: Page): Page {
+  const title = shell.pendingRenames.get(page.id);
+  return title === undefined ? page : { ...page, title };
+}
+
+const MOVE_KEYS = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowRight: 'in',
+  ArrowLeft: 'out',
+} as const;
+
+/**
+ * The page tree in the sidebar: listing, opening, adding (also from a
+ * template), moving by drag or keyboard, and deleting pages.
+ */
+export function createPageSidebar(
+  shell: Shell,
+  { onPagesChanged }: PageSidebarOptions,
+): PageSidebar {
+  const { api, run } = shell;
+  const tree = $<HTMLUListElement>('#page-tree');
+  const newPageButton = $<HTMLButtonElement>('#new-page');
+  const templateButton = $<HTMLButtonElement>('#new-from-template');
+  const pageTemplateToggle = $<HTMLButtonElement>('#page-template');
+  const empty = $('#empty');
+  const titleInput = $<HTMLInputElement>('#page-title');
+
+  /** Counts daily note lists asked for and applied, newest wins. */
+  let dailyRequests = 0;
+  let dailyApplied = 0;
+
+  async function refresh(): Promise<void> {
+    let listed: Page[];
+    let before: number;
+    do {
+      before = shell.renameCount;
+      listed = await api.call('pages.list');
+      // A rename landed while the list was on its way: it may be stale.
+    } while (before !== shell.renameCount);
+    shell.pages = listed.map((page) => withLocalTitle(shell, page));
+    const dailySequence = ++dailyRequests;
+    const notes = await api.call('daily.list');
+    // An older list that lands after a newer one must not replace it.
+    if (dailySequence > dailyApplied) {
+      dailyApplied = dailySequence;
+      shell.dailyNotes = notes;
+    }
+    renderTree();
+    shell.renderDaily();
+    // Deletes and renames made in this window raise no event here.
+    onPagesChanged();
+    // Renamed elsewhere: show the new title unless one is being typed here.
+    const shown = shell.pages.find((p) => p.id === shell.current?.id);
+    if (shown && titleInput.value !== shown.title) {
+      titleInput.value = shown.title;
+    }
+    if (!shell.current && shell.opening === 0) {
+      await openFirstShown();
+    } else if (!shell.pages.some((p) => p.id === shell.current?.id)) {
+      // Deleted elsewhere: there is nothing left to save its edits to.
+      await shell.closePage(false);
+    }
+    for (const session of shell.unsaved) {
+      if (!shell.pages.some((p) => p.id === session.id))
+        shell.dropSession(session);
+    }
+    for (const id of shell.pendingRenames.keys()) {
+      if (!shell.pages.some((p) => p.id === id))
+        shell.pendingRenames.delete(id);
+    }
+    showEmpty();
+    // Pages that link here may have been renamed or deleted.
+    if (shell.current) await shell.loadBacklinks();
+  }
+
+  /** Visible items in tree order, for arrow-key focus movement. */
+  function visibleItems(): HTMLLIElement[] {
+    return [...tree.querySelectorAll<HTMLLIElement>('li[role="treeitem"]')];
+  }
+
+  /** Opens the last page used if the sidebar shows it, else its first page. */
+  async function openFirstShown(): Promise<void> {
+    const shown = pagesOf(shell.pages, shell.selectedProject);
+    const last = localStorage.getItem(LAST_PAGE_KEY);
+    const first = buildTree(shown, projectOrder())[0]?.page.id;
+    const id = shown.some((p) => p.id === last) ? last : first;
+    if (id) await shell.openPage(id);
+  }
+
+  /** Says there are no pages, or none in the project shown. */
+  function showEmpty(): void {
+    const shown = pagesOf(shell.pages, shell.selectedProject);
+    empty.hidden = shown.length > 0 || shell.current !== undefined;
+    const project = shell.projects.find((p) => p.id === shell.selectedProject);
+    empty.textContent = project
+      ? `No pages in ${project.name} yet. Choose “New page” to start.`
+      : 'No pages yet. Choose “New page” to start.';
+  }
+
+  const projectOrder = () => shell.projects.map((project) => project.id);
+
+  function renderTree(): void {
+    const hadFocus = tree.contains(document.activeElement);
+    tree.replaceChildren(
+      ...buildTree(
+        pagesOf(shell.pages, shell.selectedProject),
+        projectOrder(),
+      ).map(renderNode),
+    );
+    // One tab stop for the whole tree (roving tabindex).
+    const items = visibleItems();
+    const target =
+      items.find((item) => item.dataset.id === shell.focusedId) ??
+      items.find((item) => item.dataset.id === shell.current?.id) ??
+      items[0];
+    if (target) {
+      target.tabIndex = 0;
+      if (hadFocus) target.focus();
+    }
+    // Titles may have changed: link chips show the current ones.
+    shell.titles = new Map(shell.pages.map((page) => [page.id, page.title]));
+    if (shell.current) refreshPageLinks(shell.current.editor);
+    showTemplateToggle();
+    shell.renderPageProject();
+    shell.renderHome();
+  }
+
+  function renderNode(node: TreeNode): HTMLLIElement {
+    const { current } = shell;
+    const item = document.createElement('li');
+    const id = node.page.id;
+    item.dataset.id = id;
+    item.setAttribute('role', 'treeitem');
+    item.tabIndex = -1;
+    item.setAttribute('aria-selected', String(id === current?.id));
+    if (node.children.length > 0) item.setAttribute('aria-expanded', 'true');
+
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.draggable = true;
+    row.classList.toggle('selected', id === current?.id);
+
+    const label = document.createElement('span');
+    label.className = 'label';
+    label.textContent = node.page.title || 'Untitled';
+    row.append(label);
+    if (node.page.isTemplate) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = 'Template';
+      row.append(badge);
+    }
+    // With every project shown, a top-level page says which one it is in.
+    const project =
+      shell.selectedProject === undefined && node.page.parentId === null
+        ? shell.projects.find((p) => p.id === node.page.projectId)
+        : undefined;
+    if (project) {
+      const badge = document.createElement('span');
+      badge.className = 'badge project-badge';
+      badge.textContent = project.icon || project.name;
+      badge.title = project.name;
+      row.append(badge);
+    }
+
+    const add = iconButton('+', 'Add a page inside', () => run(createPage(id)));
+    const remove = iconButton('×', 'Delete page', () =>
+      run(deletePage(remove, id)),
+    );
+    row.append(add, remove);
+
+    row.addEventListener('click', (event) => {
+      if ((event.target as HTMLElement).closest('button')) return;
+      shell.focusedId = id;
+      shell.showPages(id);
+      run(shell.openPage(id));
+    });
+    item.addEventListener('focus', () => (shell.focusedId = id));
+    item.addEventListener('keydown', (event) => {
+      if (event.target !== item) return;
+      run(onItemKey(event, id, remove));
+    });
+    wireDrag(row, id);
+
+    item.append(row);
+    if (node.children.length > 0) {
+      const group = document.createElement('ul');
+      group.setAttribute('role', 'group');
+      group.append(...node.children.map(renderNode));
+      item.append(group);
+    }
+    return item;
+  }
+
+  function iconButton(text: string, label: string, onClick: () => void) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'icon';
+    // Reached with the keyboard through the tree item's own keys instead.
+    button.tabIndex = -1;
+    button.textContent = text;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  async function onItemKey(
+    event: KeyboardEvent,
+    id: string,
+    remove: HTMLButtonElement,
+  ): Promise<void> {
+    const items = visibleItems();
+    const at = items.findIndex((item) => item.dataset.id === id);
+    const focusItem = (item: HTMLLIElement | undefined) => {
+      if (!item) return;
+      event.preventDefault();
+      for (const other of items) other.tabIndex = -1;
+      item.tabIndex = 0;
+      item.focus();
+    };
+
+    if (event.altKey && event.key in MOVE_KEYS) {
+      event.preventDefault();
+      const target = keyboardMove(
+        shell.pages,
+        id,
+        MOVE_KEYS[event.key as keyof typeof MOVE_KEYS],
+      );
+      if (target) await movePage(id, target);
+      return;
+    }
+    switch (event.key) {
+      case 'ArrowDown':
+        return focusItem(items[at + 1]);
+      case 'ArrowUp':
+        return focusItem(items[at - 1]);
+      case 'Home':
+        return focusItem(items[0]);
+      case 'End':
+        return focusItem(items.at(-1));
+      case 'Enter':
+        event.preventDefault();
+        shell.showPages(id);
+        return shell.openPage(id);
+      case 'Delete':
+        event.preventDefault();
+        return deletePage(remove, id);
+      case 'Insert':
+      case '+':
+        event.preventDefault();
+        return createPage(id);
+    }
+  }
+
+  let dragged: string | undefined;
+
+  function wireDrag(row: HTMLElement, id: string): void {
+    row.addEventListener('dragstart', (event) => {
+      dragged = id;
+      event.dataTransfer?.setData('text/plain', id);
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+    });
+    row.addEventListener('dragend', () => {
+      dragged = undefined;
+      clearDropMarks();
+    });
+    row.addEventListener('dragover', (event) => {
+      if (!dragged) return;
+      const zone = zoneOf(event, row);
+      if (!moveTarget(shell.pages, dragged, id, zone)) return;
+      event.preventDefault();
+      clearDropMarks();
+      row.dataset.drop = zone;
+    });
+    row.addEventListener('dragleave', () => delete row.dataset.drop);
+    row.addEventListener('drop', (event) => {
+      event.preventDefault();
+      const source = dragged;
+      clearDropMarks();
+      if (!source) return;
+      const target = moveTarget(shell.pages, source, id, zoneOf(event, row));
+      if (target) run(movePage(source, target));
+    });
+  }
+
+  function zoneOf(event: DragEvent, row: HTMLElement) {
+    const box = row.getBoundingClientRect();
+    return dropZone((event.clientY - box.top) / box.height);
+  }
+
+  function clearDropMarks(): void {
+    for (const row of tree.querySelectorAll<HTMLElement>('[data-drop]')) {
+      delete row.dataset.drop;
+    }
+  }
+
+  async function createPage(parentId: string | null): Promise<void> {
+    const page = await api.call('pages.create', {
+      parentId,
+      projectId: shell.selectedProject ?? null,
+    });
+    shell.pages.push(page);
+    shell.focusedId = page.id;
+    renderTree();
+    empty.hidden = true;
+    shell.showPages(page.id);
+    await shell.openPage(page.id);
+    titleInput.focus();
+  }
+
+  /** Creates a page from a template at the top level and opens it. */
+  async function createFromTemplate(choice: TemplateChoice): Promise<void> {
+    if (!choice.template) return createPage(null);
+    // The host copies what it has stored: send the template's last edits first.
+    if (choice.template.kind === 'page' && !(await shell.saveAll())) {
+      throw new Error('Could not save the template; try again in a moment.');
+    }
+    const { page } = await api.call('pages.createFromTemplate', {
+      template: choice.template,
+      projectId: shell.selectedProject ?? null,
+    });
+    // The host's own change event may have listed it already.
+    if (!shell.pages.some((p) => p.id === page.id)) shell.pages.push(page);
+    shell.focusedId = page.id;
+    renderTree();
+    empty.hidden = true;
+    shell.showPages(page.id);
+    await shell.openPage(page.id);
+    // The title is the template's: selected, so typing replaces it.
+    titleInput.focus();
+    titleInput.select();
+  }
+
+  /** Shows whether the open page is a template. */
+  function showTemplateToggle(): void {
+    const page =
+      shell.current && shell.pages.find((p) => p.id === shell.current?.id);
+    pageTemplateToggle.setAttribute(
+      'aria-pressed',
+      String(page?.isTemplate === true),
+    );
+  }
+
+  let templateToggleBusy = false;
+
+  async function toggleTemplate(): Promise<void> {
+    const page =
+      shell.current && shell.pages.find((p) => p.id === shell.current?.id);
+    if (!page || templateToggleBusy) return;
+    // One change at a time, so a double click can't send the same flip twice.
+    templateToggleBusy = true;
+    pageTemplateToggle.disabled = true;
+    let updated: Page;
+    try {
+      updated = await api.call('pages.setTemplate', {
+        id: page.id,
+        isTemplate: !page.isTemplate,
+      });
+    } finally {
+      templateToggleBusy = false;
+      pageTemplateToggle.disabled = !shell.connected;
+    }
+    // Keep a title typed meanwhile; only the flag changed.
+    shell.pages = shell.pages.map((p) =>
+      p.id === updated.id ? { ...p, isTemplate: updated.isTemplate } : p,
+    );
+    renderTree();
+    showTemplateToggle();
+  }
+
+  async function movePage(id: string, target: MoveTarget): Promise<void> {
+    const changed = await api.call('pages.move', { id, ...target });
+    // A move never changes titles, and a rename may have landed meanwhile.
+    const byId = new Map(changed.map((p) => [p.id, p]));
+    shell.pages = shell.pages.map((p) => {
+      const moved = byId.get(p.id);
+      return moved ? { ...moved, title: p.title } : p;
+    });
+    shell.focusedId = id;
+    renderTree();
+  }
+
+  /** First press arms the button, a second press within 3 s deletes. */
+  async function deletePage(button: HTMLButtonElement, id: string) {
+    if (button.dataset.armed !== 'true') {
+      button.dataset.armed = 'true';
+      button.textContent = 'Delete?';
+      shell.setStatus(
+        'Press Delete again to delete this page and its subpages.',
+      );
+      setTimeout(() => {
+        button.dataset.armed = 'false';
+        button.textContent = '×';
+      }, 3000);
+      return;
+    }
+    const { deleted } = await api.call('pages.delete', { id });
+    for (const gone of deleted) shell.pendingRenames.delete(gone);
+    for (const session of shell.unsaved) {
+      if (deleted.includes(session.id)) shell.dropSession(session);
+    }
+    if (shell.current && deleted.includes(shell.current.id)) {
+      await shell.closePage(false);
+    }
+    await refresh();
+  }
+
+  newPageButton.addEventListener('click', () => run(createPage(null)));
+  const templateMenu = createTemplateMenu({
+    button: templateButton,
+    menu: $('#template-menu'),
+    choices: () =>
+      templateChoices(shell.pages.map((page) => withLocalTitle(shell, page))),
+    choose: (choice) => run(createFromTemplate(choice)),
+  });
+  pageTemplateToggle.addEventListener('click', () => run(toggleTemplate()));
+
+  return {
+    refresh,
+    renderTree,
+    showEmpty,
+    openFirstShown,
+    movePage,
+    setConnected(connected) {
+      newPageButton.disabled = !connected;
+      templateButton.disabled = !connected;
+      pageTemplateToggle.disabled = !connected || templateToggleBusy;
+      if (!connected) templateMenu.close();
+    },
+  };
+}

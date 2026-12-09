@@ -1,0 +1,312 @@
+import type { Project } from '@ariadne/contracts';
+import { withLocalTitle } from './page-sidebar.ts';
+import type { MoveTarget } from './page-tree.ts';
+import { createProjectHome } from './project-home.ts';
+import { createProjectsView } from './projects-view.ts';
+import { $, PROJECT_KEY, type Shell } from './shell.ts';
+import type { TasksView } from './tasks-view.ts';
+
+export interface SidebarProjectsOptions {
+  tasksView: TasksView;
+  movePage(id: string, target: MoveTarget): Promise<void>;
+  /** Hides the comments panel when another view takes the page's place. */
+  hideComments(): void;
+}
+
+export interface SidebarProjects {
+  loadProjects(): Promise<void>;
+  /** The open page's project, in the menu beside its title. */
+  renderPageProject(): void;
+  renderHome(): void;
+  showProjects(): void;
+  hideProjects(): void;
+  hideHome(): void;
+  readonly projectsVisible: boolean;
+  /** Enables the project controls while the host is connected. */
+  setConnected(connected: boolean): void;
+}
+
+function projectLabel(project: Project): string {
+  return project.icon ? `${project.icon} ${project.name}` : project.name;
+}
+
+/**
+ * Projects in the main window: the sidebar's project menu, the project an
+ * open page is in, the Projects view and the chosen project's home.
+ */
+export function createSidebarProjects(
+  shell: Shell,
+  { tasksView, movePage, hideComments }: SidebarProjectsOptions,
+): SidebarProjects {
+  const { api, run } = shell;
+  const mainArea = $('main');
+  const projectSwitch = $<HTMLSelectElement>('#project-switch');
+  const projectsButton = $<HTMLButtonElement>('#open-projects');
+  const homeButton = $<HTMLButtonElement>('#open-home');
+  const pageProject = $<HTMLSelectElement>('#page-project');
+  const pageProjectNote = $('#page-project-note');
+
+  let projectsSequence = 0;
+
+  /** Loads the projects, and shows all of them if the chosen one is gone. */
+  async function loadProjects(): Promise<void> {
+    const sequence = ++projectsSequence;
+    const list = await api.call('projects.list');
+    if (sequence !== projectsSequence) return;
+    setProjects(list);
+  }
+
+  function setProjects(list: Project[]): void {
+    shell.projects = list;
+    renderProjectSwitch();
+    if (
+      shell.selectedProject !== undefined &&
+      !shell.projects.some((p) => p.id === shell.selectedProject)
+    ) {
+      run(selectProject(undefined));
+    } else {
+      shell.renderTree();
+      shell.showEmpty();
+    }
+    projectsView.render();
+    projectHome.render();
+    if (tasksView.visible) void tasksView.refresh().catch(shell.showError);
+  }
+
+  function renderProjectSwitch(): void {
+    const options = [
+      new Option('All projects', ''),
+      ...shell.projects.map((p) => new Option(projectLabel(p), p.id)),
+    ];
+    projectSwitch.replaceChildren(...options);
+    projectSwitch.value = shell.selectedProject ?? '';
+    homeButton.disabled = !homeEnabled();
+  }
+
+  /**
+   * Shows only project `id`'s pages and tasks, or everything when undefined.
+   * The open page stays open if it is in the project; otherwise the
+   * project's first page opens.
+   */
+  async function selectProject(id: string | undefined): Promise<void> {
+    shell.selectedProject = id;
+    if (id === undefined) localStorage.removeItem(PROJECT_KEY);
+    else localStorage.setItem(PROJECT_KEY, id);
+    renderProjectSwitch();
+    tasksView.setProject(id);
+    // The home follows the project chosen; with none there is no home.
+    if (id === undefined) hideHome();
+    shell.renderTree();
+    const page = shell.pages.find((p) => p.id === shell.current?.id);
+    if (id !== undefined && page && page.projectId !== id) {
+      await shell.closePage();
+      await shell.openFirstShown();
+    } else if (!shell.current && shell.opening === 0) {
+      await shell.openFirstShown();
+    }
+    shell.showEmpty();
+  }
+
+  projectSwitch.addEventListener('change', () =>
+    run(selectProject(projectSwitch.value || undefined)),
+  );
+
+  const isSubpage = () =>
+    shell.pages.find((p) => p.id === shell.current?.id)?.parentId != null;
+  let pageProjectBusy = false;
+
+  function renderPageProject(): void {
+    const { projects } = shell;
+    const page = shell.pages.find((p) => p.id === shell.current?.id);
+    if (!page) return;
+    const options = [
+      new Option('No project', ''),
+      ...projects.map((p) => new Option(projectLabel(p), p.id)),
+    ];
+    if (page.projectId && !projects.some((p) => p.id === page.projectId)) {
+      options.push(new Option('Project', page.projectId));
+    }
+    if (document.activeElement !== pageProject) {
+      pageProject.replaceChildren(...options);
+      pageProject.value = page.projectId ?? '';
+    }
+    pageProject.disabled = !shell.connected || pageProjectBusy;
+    // A subpage is in its top page's project: say so instead of a menu.
+    const subpage = isSubpage();
+    pageProject.hidden = subpage;
+    pageProjectNote.hidden = !subpage || page.projectId === null;
+    const project = projects.find((p) => p.id === page.projectId);
+    pageProjectNote.textContent = project
+      ? `In ${projectLabel(project)}, with its top page`
+      : '';
+  }
+
+  async function movePageToProject(projectId: string | null): Promise<void> {
+    const page = shell.pages.find((p) => p.id === shell.current?.id);
+    if (!page || page.parentId !== null || page.projectId === projectId) return;
+    pageProjectBusy = true;
+    pageProject.disabled = true;
+    try {
+      // Last among the project's top-level pages.
+      await movePage(page.id, {
+        parentId: null,
+        index: Number.MAX_SAFE_INTEGER,
+        projectId,
+      });
+    } catch (error) {
+      pageProject.value = page.projectId ?? '';
+      throw error;
+    } finally {
+      pageProjectBusy = false;
+      renderPageProject();
+    }
+    if (
+      shell.selectedProject !== undefined &&
+      projectId !== shell.selectedProject
+    ) {
+      const to = shell.projects.find((p) => p.id === projectId);
+      shell.showNotice(
+        `Moved to ${to ? to.name : 'no project'}. It stays open here; choose All projects to find it in the list.`,
+      );
+    }
+  }
+
+  pageProject.addEventListener('change', () =>
+    run(movePageToProject(pageProject.value || null)),
+  );
+
+  const projectsView = createProjectsView({
+    root: $('#projects'),
+    api,
+    projects: () => shell.projects,
+    onProject: (project) => {
+      projectsSequence += 1;
+      const { projects } = shell;
+      const known = projects.some((p) => p.id === project.id);
+      setProjects(
+        known
+          ? projects.map((p) => (p.id === project.id ? project : p))
+          : [...projects, project],
+      );
+    },
+    onDeleted: (id) => {
+      projectsSequence += 1;
+      setProjects(shell.projects.filter((p) => p.id !== id));
+      // Its pages and tasks are now in no project.
+      run(shell.refresh());
+      if (tasksView.visible) run(tasksView.refresh());
+      else run(shell.loadTasks());
+    },
+    onSelect: (id) => {
+      run(selectProject(id));
+      showHome();
+    },
+    onError: shell.showError,
+  });
+
+  function showProjects(): void {
+    if (!shell.connected) return;
+    shell.showPages();
+    hideComments();
+    mainArea.dataset.view = 'projects';
+    projectsButton.setAttribute('aria-pressed', 'true');
+    projectsView.show();
+  }
+
+  function hideProjects(): void {
+    if (!projectsView.visible) return;
+    projectsView.hide();
+    if (mainArea.dataset.view === 'projects') delete mainArea.dataset.view;
+    projectsButton.setAttribute('aria-pressed', 'false');
+  }
+
+  projectsButton.addEventListener('click', () => {
+    if (projectsView.visible) hideProjects();
+    else showProjects();
+  });
+
+  const projectHome = createProjectHome({
+    root: $('#project-home'),
+    project: () => shell.projects.find((p) => p.id === shell.selectedProject),
+    // Titles still being typed, as the sidebar shows them.
+    pages: () => shell.pages.map((page) => withLocalTitle(shell, page)),
+    tasks: () => shell.taskList,
+    tasksReady: () => shell.tasksReady,
+    openPage: (id) => {
+      shell.focusedId = id;
+      shell.renderTree();
+      shell.showPages(id);
+      // The clicked button is hidden now: keep the keyboard in the page.
+      run(
+        shell
+          .openPage(id)
+          .then(() => shell.current?.editor.commands.focus('start')),
+      );
+    },
+    openTask: (id) => shell.showTasks(id),
+    openFolder: (path) =>
+      api.openFolder(path).catch((error: unknown) => {
+        // Electron wraps errors thrown in the main process.
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(
+          message.replace(
+            /^Error invoking remote method '[^']+': (Error: )?/,
+            '',
+          ),
+        );
+      }),
+    editProjects: () => showProjects(),
+    onError: shell.showError,
+  });
+
+  /** Shows the chosen project's home in place of the page. */
+  function showHome(): void {
+    if (!shell.connected || shell.selectedProject === undefined) return;
+    shell.showPages();
+    hideComments();
+    mainArea.dataset.view = 'home';
+    homeButton.setAttribute('aria-pressed', 'true');
+    projectHome.show();
+    // Changes made in the task view raise no event here: list them as they are.
+    run(shell.loadTasks());
+  }
+
+  /** Home opens for a chosen project, and can always be closed once open. */
+  function homeEnabled(): boolean {
+    return (
+      (shell.connected && shell.selectedProject !== undefined) ||
+      document.querySelector('#project-home')?.hasAttribute('hidden') === false
+    );
+  }
+
+  function hideHome(): void {
+    if (!projectHome.visible) return;
+    projectHome.hide();
+    if (mainArea.dataset.view === 'home') delete mainArea.dataset.view;
+    homeButton.setAttribute('aria-pressed', 'false');
+    homeButton.disabled = !homeEnabled();
+  }
+
+  homeButton.addEventListener('click', () => {
+    if (projectHome.visible) shell.showPages();
+    else showHome();
+  });
+
+  return {
+    loadProjects,
+    renderPageProject,
+    renderHome: () => projectHome.render(),
+    showProjects,
+    hideProjects,
+    hideHome,
+    get projectsVisible() {
+      return projectsView.visible;
+    },
+    setConnected(connected) {
+      projectSwitch.disabled = !connected;
+      projectsButton.disabled = !connected;
+      homeButton.disabled = !homeEnabled();
+      pageProject.disabled = !connected || pageProjectBusy;
+    },
+  };
+}

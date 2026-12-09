@@ -1,0 +1,94 @@
+import type { DailyNote, Page, Project, Task } from '@ariadne/contracts';
+import type { Editor, UpdateBatcher } from '@ariadne/editor';
+import type * as Y from 'yjs';
+import type { AriadneBridge } from '../ipc.ts';
+
+/** Finds an element the window's HTML is known to have. */
+export const $ = <T extends HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!;
+
+/** True when the platform's command key (Cmd on macOS, else Ctrl) is down. */
+export function commandKey(event: KeyboardEvent | MouseEvent): boolean {
+  return navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
+}
+
+export const LAST_PAGE_KEY = 'ariadne:last-page';
+export const PROJECT_KEY = 'ariadne:project';
+/** Origin for updates that come from the host, so they are not sent back. */
+export const FROM_HOST = Symbol('host');
+
+/** An open page's document and the batcher that saves it. */
+export interface Session {
+  id: string;
+  doc: Y.Doc;
+  batcher: UpdateBatcher;
+}
+
+/**
+ * What the parts of the main window (sidebar, open page, links, task chips,
+ * projects, daily notes) share: the data they show and the actions that
+ * cross between them. `renderer.ts` makes it and wires the actions; the
+ * parts read and change it in place.
+ */
+export interface Shell {
+  readonly api: AriadneBridge;
+
+  /** Every page, with titles still being typed kept over stored ones. */
+  pages: Page[];
+  projects: Project[];
+  /** The project the sidebar and tasks show, or undefined for all of them. */
+  selectedProject: string | undefined;
+  connected: boolean;
+  /** The open page. */
+  current: (Session & { editor: Editor }) | undefined;
+  /** Pages closed with edits the host has not confirmed yet; retried on save. */
+  readonly unsaved: Set<Session>;
+  /** Titles typed but not yet stored, by page id. */
+  readonly pendingRenames: Map<string, string>;
+  /** The sidebar item that keeps the tree's tab stop. */
+  focusedId: string | undefined;
+  /** Opens in progress; while one runs, a refresh must not pick a page itself. */
+  opening: number;
+  /** Increases with every open, so a slower earlier open gives way. */
+  openSequence: number;
+  /** Counts renames the host has confirmed, to spot lists fetched before one. */
+  renameCount: number;
+  /** Every task as last loaded, for chips, the daily note and project home. */
+  taskList: readonly Task[];
+  /** Set once tasks have loaded; until then chips don't call tasks deleted. */
+  tasksReady: boolean;
+  /** Every daily note, oldest first, as last loaded with the page list. */
+  dailyNotes: DailyNote[];
+  /** Page titles by id as link chips show them, rebuilt with the tree. */
+  titles: Map<string, string>;
+
+  /** Reports a failed promise in the notice bar. */
+  run(work: Promise<unknown>): void;
+  showError(error: unknown): void;
+  showNotice(text: string): void;
+  /** Says something on the sidebar's status line. */
+  setStatus(text: string): void;
+
+  // Pages and the sidebar.
+  openPage(id: string): Promise<void>;
+  closePage(keepEdits?: boolean): Promise<void>;
+  dropSession(session: Session): void;
+  /** Saves pages and task descriptions. */
+  saveAll(): Promise<boolean>;
+  refresh(): Promise<void>;
+  renderTree(): void;
+  showEmpty(): void;
+  openFirstShown(): Promise<void>;
+  loadBacklinks(): Promise<void>;
+
+  // Views.
+  showPages(next?: string): void;
+  showTasks(taskId?: string): void;
+
+  // Tasks, daily notes and projects.
+  loadTasks(): Promise<void>;
+  renderDaily(): void;
+  renderPageProject(): void;
+  /** Draws the project home again if it shows. */
+  renderHome(): void;
+}
