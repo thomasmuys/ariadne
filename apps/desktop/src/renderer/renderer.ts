@@ -853,6 +853,7 @@ const palette: ReturnType<typeof createPalette> = createPalette({
       found.status === 'fulfilled' ? found.value.map(pageHit) : [],
     );
   },
+  related: (query) => api.call('search.meaning', { query }),
   recent: () => recentPages(pages.map(withLocalTitle)),
   open: (hit) => {
     if (hit.kind === 'task') {

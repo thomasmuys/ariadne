@@ -4,6 +4,7 @@ import { CaptureMethods } from './capture.ts';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
 import { PageId, PageMethods } from './pages.ts';
+import { SearchMethods } from './search.ts';
 import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
 
@@ -12,6 +13,7 @@ export * from './capture.ts';
 export * from './files.ts';
 export * from './links.ts';
 export * from './pages.ts';
+export * from './search.ts';
 export * from './shortcuts.ts';
 export * from './tasks.ts';
 
@@ -180,6 +182,7 @@ const NoParams = z
 export const RpcMethods = {
   health: { params: NoParams, result: HealthResponse },
   ...PageMethods,
+  ...SearchMethods,
   ...TaskMethods,
   ...CaptureMethods,
   ...ShortcutMethods,

@@ -63,6 +63,13 @@ jobs:
           kill "$pid" || true
           test -f "$data/workspace.sqlite"
           echo "Packaged host started and wrote its database."
+      - name: Check search by meaning works in the package
+        working-directory: apps/desktop/dist/win-unpacked
+        # Loads sqlite-vec and onnxruntime, downloads the model and checks
+        # that "enemy spawning" is close to a page about wave generation.
+        run: |
+          ELECTRON_RUN_AS_NODE=1 ARIADNE_DATA_DIR="$RUNNER_TEMP/ariadne-selftest" \
+            ARIADNE_SELFTEST=semantic ./ariadne.exe resources/app/out/host/main.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: ariadne-windows-installer

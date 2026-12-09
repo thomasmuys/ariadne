@@ -5,6 +5,7 @@ import {
 } from '@ariadne/contracts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { LocalEmbedder } from './embeddings.ts';
 import { DEFAULT_MCP_PORT, mcpToken } from './mcp.ts';
 import { startHost, type RunningHost } from './server.ts';
 import {
@@ -24,6 +25,20 @@ import {
  * local clients.
  */
 const dataDir = process.env.ARIADNE_DATA_DIR ?? join(homedir(), '.ariadne');
+
+// The Windows build checks that search by meaning runs, then stops.
+if (process.env.ARIADNE_SELFTEST === 'semantic') {
+  const { semanticSelfTest } = await import('./selftest.ts');
+  try {
+    console.log(
+      `[host] search by meaning works: ${await semanticSelfTest(join(dataDir, 'models'))}`,
+    );
+    process.exit(0);
+  } catch (error) {
+    console.error('[host] search by meaning does not work', error);
+    process.exit(1);
+  }
+}
 const portSetting = process.env.ARIADNE_HOST_PORT;
 const port = portSetting ? Number(portSetting) : undefined;
 if (
@@ -38,6 +53,9 @@ const mcpPort = mcpPortSetting ? Number(mcpPortSetting) : DEFAULT_MCP_PORT;
 if (!(Number.isInteger(mcpPort) && mcpPort >= 0 && mcpPort <= 65535)) {
   throw new Error(`ARIADNE_MCP_PORT is not a valid port: ${mcpPortSetting}`);
 }
+
+// `off` turns search by meaning off, so the model is never downloaded.
+const semanticOff = process.env.ARIADNE_SEMANTIC_SEARCH === 'off';
 
 const migrationsDir = process.env.ARIADNE_MIGRATIONS_DIR;
 const tokenSetting = process.env[HOST_TOKEN_ENV];
@@ -96,6 +114,10 @@ const host = await startHost({
   mcp: { token: () => mcpToken(join(dataDir, 'mcp-token')), port: mcpPort },
   // Packaged builds bundle the host and ship the migrations next to it.
   ...(migrationsDir ? { migrationsFolder: migrationsDir } : {}),
+  // The model is downloaded into the data folder once, then runs locally.
+  ...(semanticOff
+    ? {}
+    : { embedder: new LocalEmbedder({ cacheDir: join(dataDir, 'models') }) }),
 });
 running.host = host;
 

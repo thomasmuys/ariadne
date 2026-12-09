@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
+import type { MeaningResult } from '@ariadne/contracts';
 import { createPalette, pageHit, type PaletteHit } from './palette.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hit = (id: string): PaletteHit => pageHit({ id, title: id, snippet: '' });
 
-function setup(search: (query: string) => Promise<PaletteHit[]>) {
+function setup(
+  search: (query: string) => Promise<PaletteHit[]>,
+  related?: (query: string) => Promise<MeaningResult>,
+) {
   document.body.innerHTML = `
     <button id="before">before</button>
     <div id="palette" hidden><div><input id="q" /><ul id="list"></ul></div></div>`;
@@ -15,6 +19,7 @@ function setup(search: (query: string) => Promise<PaletteHit[]>) {
     input: document.querySelector<HTMLInputElement>('#q')!,
     list: document.querySelector<HTMLUListElement>('#list')!,
     search,
+    ...(related ? { related } : {}),
     recent: () => [hit('recent')],
     open: (found) => opened.push(found.id),
     onError: (error) => errors.push(error),
@@ -113,5 +118,77 @@ describe('palette', () => {
     palette.hide();
     await vi.runAllTimersAsync();
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe('palette with search by meaning', () => {
+  const meaning = (id: string) => ({
+    kind: 'page' as const,
+    id,
+    title: id,
+    snippet: '',
+    score: 0.4,
+  });
+
+  it('shows word matches first and adds related ones when they arrive', async () => {
+    let release: (result: MeaningResult) => void = () => undefined;
+    const { palette, type } = setup(
+      async (q) => [hit(q)],
+      () => new Promise((resolve) => (release = resolve)),
+    );
+    palette.show();
+    type('enemy spawning');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(titles()).toEqual(['enemy spawning']);
+
+    release({ hits: [meaning('waves')], state: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(titles()).toEqual(['enemy spawning', 'wavesRelated']);
+  });
+
+  it('does not make Enter wait for related matches', async () => {
+    const { palette, type, press, opened } = setup(
+      async (q) => [hit(q)],
+      () => new Promise(() => undefined),
+    );
+    palette.show();
+    type('loom');
+    press('Enter');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(opened).toEqual(['loom']);
+  });
+
+  it('says when related matches are not ready, and skips short queries', async () => {
+    const related = vi.fn(async () => ({
+      hits: [],
+      state: 'preparing' as const,
+    }));
+    const { palette, type } = setup(async () => [], related);
+    palette.show();
+    type('T-12');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(related).not.toHaveBeenCalled();
+    type('waves');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(document.querySelector('.palette-note')?.textContent).toBe(
+      'Related results appear once the search model is ready.',
+    );
+  });
+
+  it('drops related matches for an older query', async () => {
+    let release: (result: MeaningResult) => void = () => undefined;
+    const { palette, type } = setup(
+      async (q) => [hit(q)],
+      () => new Promise((resolve) => (release = resolve)),
+    );
+    palette.show();
+    type('waves');
+    await vi.advanceTimersByTimeAsync(100);
+    const first = release;
+    type('bread');
+    await vi.advanceTimersByTimeAsync(100);
+    first({ hits: [meaning('old')], state: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(titles()).toEqual(['bread']);
   });
 });

@@ -2,6 +2,14 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Search by meaning runs a local multilingual model into sqlite-vec
+
+The host embeds pages and tasks itself with `paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions, 8-bit quantized, about 120 MB), run by transformers.js on onnxruntime-node. Nothing leaves the machine: the model is downloaded from Hugging Face into `<data dir>/models` the first time, then loads from there. Thomas chose a multilingual model over the smaller English-only `all-MiniLM-L6-v2`, so Dutch and English notes find each other. `multilingual-e5-small` was tried first, but its scores sit between 0.74 and 0.85 for related and unrelated text alike, so no threshold separates them; this model gives unrelated text under 0.16 and related text 0.29 to 0.55, and hits need 0.25.
+
+Vectors live in a sqlite-vec `vec0` table (cosine distance) in the workspace database, one per passage of about 60 words, so long pages are matched by their best passage. The table is created at startup, not in a migration, because it needs the extension loaded; if sqlite-vec fails to load, keyword search still works. Changing the model (`Embedder.id`) drops the vectors and embeds everything again. `ARIADNE_SEMANTIC_SEARCH=off` keeps the model from ever downloading. A cloud embedder can be added behind the same `Embedder` interface. The model files are not pinned to a Hugging Face commit: transformers.js 4.3 then checks online on every load, even with the files cached, so the host could not start the model offline. A changed upstream model would need a new `Embedder.id` to re-embed.
+
+The AI panel's `search_workspace` tool sends the passages it finds to the chat provider the user picked, so the panel can now read beyond the open page. Embedding stays local; what reaches the chat provider is the same kind of content the panel already sends, quoted as untrusted.
+
 ## 2026-12-09: Epics and subtasks are tasks with a parent
 
 An epic is a task with `kind: 'epic'`; any task can sit inside another through `parent_id`. The chain goes at most epic, task, subtask: an epic stays at the top, and a subtask has no tasks of its own. The rules live in `placementProblem` in the contracts, so the host, the app and agents refuse the same things. Deleting a parent leaves its tasks at the top rather than deleting them. Progress counts the tasks directly inside. Moving a parent to Done never finishes its open tasks unless the caller asks (`subtasks: 'done'`); the app asks the user, agents pass it explicitly.

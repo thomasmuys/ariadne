@@ -11,6 +11,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { isAutomated } from './origins.ts';
 import { AiService, type ModelFactory } from './ai.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
+import type { Embedder } from './embeddings.ts';
 import { health } from './health.ts';
 import { addToInbox } from './inbox.ts';
 import { FileStore } from './files.ts';
@@ -18,6 +19,7 @@ import { LinkPreviewer } from './links.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
+import { SemanticIndex } from './semantic.ts';
 import { ShortcutStore } from './shortcuts.ts';
 import { TaskStore } from './tasks.ts';
 import { TemplateService } from './templates.ts';
@@ -59,6 +61,13 @@ export interface HostOptions {
   mcp?: { token: string | (() => string); port?: number };
   /** How long editing must pause before a page version is saved. For tests. */
   versionPauseMs?: number;
+  /**
+   * Model for search by meaning. Off unless given, so tests never load or
+   * download one.
+   */
+  embedder?: Embedder;
+  /** How long after a change search by meaning catches up. For tests. */
+  semanticDelayMs?: number;
 }
 
 export interface RunningHost {
@@ -104,6 +113,16 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       : { versionPauseMs: options.versionPauseMs },
   );
   const taskStore = new TaskStore(database.db);
+  const semantic =
+    options.embedder &&
+    new SemanticIndex(
+      database.db,
+      options.embedder,
+      options.semanticDelayMs === undefined
+        ? {}
+        : { delayMs: options.semanticDelayMs },
+    );
+  semantic?.follow(pageStore, taskStore);
   const templates = new TemplateService(database.db, pageStore, taskStore);
   const shortcutStore = new ShortcutStore(database.db);
   const fileStore = new FileStore(database.db);
@@ -115,6 +134,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     db: database.db,
     pages: pageStore,
     tasks: taskStore,
+    semantic,
     ...(options.aiModel ? { model: options.aiModel } : {}),
   });
   const send = (connection: Connection, event: HostEvent) => {
@@ -152,6 +172,10 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       return { watching: connection.watching.size };
     },
     'pages.search': ({ query, limit }) => pageStore.search(query, limit),
+    'search.meaning': async ({ query, limit }) =>
+      semantic
+        ? { hits: await semantic.search(query, limit), state: semantic.state }
+        : { hits: [], state: 'off' as const },
     'pages.links': ({ id }) => pageStore.links(id),
     'pages.history': ({ id }) => pageStore.history(id),
     'pages.version': ({ id, versionId }) => ({
@@ -352,6 +376,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       mcp = await startMcp({
         pages: pageStore,
         tasks: taskStore,
+        semantic,
         ...options.mcp,
       });
     } catch (error) {
@@ -388,6 +413,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         clearTimeout(graceTimer);
         // Edits still waiting for a pause become versions before the end.
         pageStore.flushHistory();
+        await semantic?.close();
         // Calls still running after the grace period will see a closed database.
         database.close();
       })();
