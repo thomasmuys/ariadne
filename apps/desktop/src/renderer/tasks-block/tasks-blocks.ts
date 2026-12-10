@@ -65,9 +65,7 @@ export function createTasksBlocks(
   let labelsReady = false;
   let labelsSequence = 0;
   let labelsLoading = false;
-  const confirm = createSubtasksConfirm();
-  /** The question on screen and the block that asked it. */
-  let asking: { view: BlockView } | undefined;
+  const question = subtasksQuestion();
 
   const data: BlockData = {
     tasks: () => withTicks(options.tasks(), ticks),
@@ -136,28 +134,14 @@ export function createTasksBlocks(
     }
     // The box goes back until the question is answered.
     view.draw();
-    const question = { view };
-    asking = question;
-    void confirm
-      .ask(
-        task.key,
-        task.title,
-        open.length,
-        task.kind === 'epic' ? 'task' : 'subtask',
-      )
-      .then((choice) => {
-        // A newer question replaced this one: it was cancelled.
-        if (asking !== question) return;
-        asking = undefined;
-        if (choice) send(task, 'done', choice);
-        // Back to the box, unless a newer question holds focus.
-        if (!confirm.open) view.focus(`${task.id}:done`);
-      });
+    question.ask(view, task, open.length, (choice) =>
+      send(task, 'done', choice),
+    );
   }
 
   const editor: TasksBlocks = {
     mount(dom, filter, setFilter) {
-      if (!confirm.element.isConnected) document.body.append(confirm.element);
+      question.attach();
       if (!labelsReady && !labelsLoading) options.run(loadLabels());
       const view: BlockView = createBlockView({
         dom,
@@ -174,7 +158,7 @@ export function createTasksBlocks(
           views.delete(view);
           view.destroy();
           // Closing the page closes the question it asked.
-          if (asking?.view === view) confirm.cancel();
+          question.closed(view);
         },
       };
     },
@@ -212,4 +196,46 @@ function withTicks(
     );
   }
   return list;
+}
+
+/**
+ * The question asked when a task with open subtasks is ticked off, shared
+ * by the blocks of a window. It goes when the block that asked it does.
+ */
+function subtasksQuestion() {
+  const confirm = createSubtasksConfirm();
+  /** The question on screen and the block that asked it. */
+  let asking: { view: BlockView } | undefined;
+  return {
+    attach() {
+      if (!confirm.element.isConnected) document.body.append(confirm.element);
+    },
+    ask(
+      view: BlockView,
+      task: Task,
+      open: number,
+      answer: (choice: SubtasksOnDone) => void,
+    ) {
+      const question = { view };
+      asking = question;
+      void confirm
+        .ask(
+          task.key,
+          task.title,
+          open,
+          task.kind === 'epic' ? 'task' : 'subtask',
+        )
+        .then((choice) => {
+          // A newer question replaced this one: it was cancelled.
+          if (asking !== question) return;
+          asking = undefined;
+          if (choice) answer(choice);
+          // Back to the box, unless a newer question holds focus.
+          if (!confirm.open) view.focus(`${task.id}:done`);
+        });
+    },
+    closed(view: BlockView) {
+      if (asking?.view === view) confirm.cancel();
+    },
+  };
 }
