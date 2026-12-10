@@ -3,7 +3,8 @@
  * a Remove or Delete waiting for its second press, a menu (`select`) in use
  * whose popup a redraw would close, or a button being pressed
  * (leaving a field saves it on the way to the click). Calls `redraw` once
- * the user lets go or leaves a field, to draw what waited.
+ * the user lets go or leaves a field, to draw what waited, but not when
+ * the field left is one a redraw took out.
  */
 export function holdRedraws(
   rows: HTMLElement,
@@ -40,8 +41,6 @@ export function holdRedraws(
 export interface DrawnState {
   /** Remembers `state`; true when it differs from what was drawn last. */
   changed(state: unknown): boolean;
-  /** Makes the next `changed` true, to put back what a refused change left. */
-  forget(): void;
 }
 
 export function drawnState(): DrawnState {
@@ -52,9 +51,6 @@ export function drawnState(): DrawnState {
       if (next === drawn) return false;
       drawn = next;
       return true;
-    },
-    forget() {
-      drawn = undefined;
     },
   };
 }

@@ -29,8 +29,6 @@ interface DialogScope {
   source: CalendarSource;
   /** Says what happened, or what went wrong, in the dialog. */
   tell(text: string, problem?: boolean): void;
-  /** Draws the rows again once the user lets them, to undo a refused edit. */
-  restore(): void;
 }
 
 /** When a calendar was last fetched, or why that failed. */
@@ -76,11 +74,6 @@ export function createCalendarsDialog(
       problem.textContent = isProblem ? text : '';
       status.textContent = isProblem ? '' : text;
     },
-    restore() {
-      drawn.forget();
-      // After the field that was left has let go of the focus.
-      setTimeout(() => draw(), 0);
-    },
   };
   const refresh = refreshButton(scope);
   const element = modalDialog(
@@ -112,7 +105,8 @@ export function createCalendarsDialog(
 
   function draw(force = false): void {
     if (element.hidden || (!force && busy())) return;
-    if (!drawn.changed(source.calendars) && !force) return;
+    const changed = drawn.changed(source.calendars);
+    if (!force && !changed) return;
     const focused = document.activeElement as HTMLElement | null;
     const key = rows.contains(focused) ? focused?.dataset.focusKey : undefined;
     rows.replaceChildren(...source.calendars.map((c) => calendarRow(scope, c)));
@@ -246,7 +240,14 @@ function refreshButton({ api, source, tell }: DialogScope): HTMLButtonElement {
 
 /** One calendar: its colour, name, site and last fetch, and Remove. */
 function calendarRow(scope: DialogScope, calendar: Calendar): HTMLLIElement {
-  const { api, source, tell, restore } = scope;
+  const { api, source, tell } = scope;
+  // A refused change leaves the stored calendar, so nothing redraws the row:
+  // put its values back here. Redrawing over the focused name would save the
+  // refused name again as the old field goes.
+  const putBack = () => {
+    if (name.dataset.typed !== 'true') name.value = calendar.name;
+    color.value = calendar.color;
+  };
   const update = (change: { name?: string; color?: LabelColor }) =>
     api.call('calendars.update', { id: calendar.id, ...change }).then(
       (updated) => {
@@ -255,7 +256,7 @@ function calendarRow(scope: DialogScope, calendar: Calendar): HTMLLIElement {
       },
       (error: unknown) => {
         tell(errorText(error), true);
-        restore();
+        putBack();
       },
     );
   const name = nameInput(
@@ -263,10 +264,13 @@ function calendarRow(scope: DialogScope, calendar: Calendar): HTMLLIElement {
     `Name of ${calendar.name}`,
     (typed) => {
       const parsed = CalendarName.safeParse(typed);
+      const stored = source.calendars.find((c) => c.id === calendar.id);
+      // Saved already: this field goes as the row is redrawn.
+      if (parsed.success && parsed.data === stored?.name) return;
       if (parsed.success) void update({ name: parsed.data });
       else {
         tell(parsed.error.issues[0]?.message ?? 'Give it a name.', true);
-        restore();
+        putBack();
       }
     },
     80,

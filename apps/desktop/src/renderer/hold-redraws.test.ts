@@ -40,7 +40,5 @@ describe('drawnState', () => {
     expect(drawn.changed([{ id: 1 }])).toBe(true);
     expect(drawn.changed([{ id: 1 }])).toBe(false);
     expect(drawn.changed([{ id: 2 }])).toBe(true);
-    drawn.forget();
-    expect(drawn.changed([{ id: 2 }])).toBe(true);
   });
 });

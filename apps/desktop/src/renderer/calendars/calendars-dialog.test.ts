@@ -96,4 +96,45 @@ describe('calendars dialog', () => {
       t.dialog.element.querySelector('[role="alert"]')?.textContent,
     ).toContain('busy');
   });
+
+  it('sends a refused rename once when the user pressed Enter', async () => {
+    const call = vi.fn(async () => {
+      throw new Error('The host is busy.');
+    });
+    const t = setUp(call);
+    const field = t.name();
+    field.focus();
+    field.value = 'Office';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await tick();
+    await tick();
+    expect(t.name().value).toBe('Work');
+    // Leaving the field now saves nothing more.
+    field.blur();
+    await tick();
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts back an empty name and a refused colour', async () => {
+    const call = vi.fn(async () => {
+      throw new Error('The host is busy.');
+    });
+    const t = setUp(call);
+    const field = t.name();
+    field.focus();
+    field.value = '  ';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.blur();
+    expect(t.name().value).toBe('Work');
+    expect(call).not.toHaveBeenCalled();
+
+    const color =
+      t.dialog.element.querySelector<HTMLSelectElement>('.calendar-color')!;
+    color.value = 'green';
+    color.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    await tick();
+    expect(color.value).toBe('blue');
+  });
 });
