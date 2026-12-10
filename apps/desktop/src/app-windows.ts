@@ -139,6 +139,12 @@ export class AppWindows {
       width: 1100,
       height: 720,
       title: 'Ariadne',
+      // The packaged Windows app gets the same icon from its .exe; this one
+      // also covers `pnpm dev` and Linux. Windows picks a size from the .ico.
+      icon: join(
+        import.meta.dirname,
+        process.platform === 'win32' ? 'icon.ico' : 'icon.png',
+      ),
       // Painted before the stylesheet loads: no white flash in the dark theme.
       backgroundColor: windowBackground(
         'main',
