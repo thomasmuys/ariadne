@@ -1,0 +1,51 @@
+/* Tasks selected for a change to all of them (task-selection/). */
+
+.task[data-selected='true'],
+.task-table tbody tr[data-selected='true'],
+.task-table tbody tr[data-selected='true']:hover {
+  background: var(--selected);
+}
+
+.task[data-selected='true'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.task-table tbody tr[data-selected='true'] > :first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.task-card[data-selected='true'] button.task-card-open {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  background: var(--selected);
+}
+
+/* The bar stays in sight at the bottom while the tasks scroll under it. */
+.task-bulk-bar {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--elevation-2);
+}
+
+.task-bulk-bar[hidden] {
+  display: none;
+}
+
+.task-bulk-count {
+  margin-right: var(--space-2);
+  font-weight: 600;
+}
+
+.task-bulk-bar input[type='date'] {
+  width: auto;
+}

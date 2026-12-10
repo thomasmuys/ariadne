@@ -186,6 +186,11 @@ const TASKS: readonly ShortcutEntry[] = [
   ),
   press('Calendar: move the task a day', 'Alt-ArrowLeft', 'Alt-ArrowRight'),
   press('Calendar: move the task a week', 'Alt-ArrowUp', 'Alt-ArrowDown'),
+  press('Select or unselect a task', 'Mod-Click', 'Shift-Space'),
+  press('Select every task from the last one clicked', 'Shift-Click'),
+  press('Select every task shown', 'Mod-a'),
+  press('Clear the selection', 'Escape'),
+  press('Undo the last change to the selected tasks', 'Mod-z'),
 ];
 
 /** As `browserShortcut` reads them: back and forward differ on macOS. */

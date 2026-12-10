@@ -25,6 +25,7 @@ import {
 } from './task-fields.ts';
 import { groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import type { TableSettings } from './task-table.ts';
+import { didAction } from './tips/actions.ts';
 
 export const LAYOUT_KEY = 'ariadne.tasks.layout';
 
@@ -95,6 +96,8 @@ export interface TasksContext {
    * view even if they no longer match, so they never vanish under the user.
    */
   readonly pinned: Set<string>;
+  /** The tasks selected for a change to all of them (`task-selection/`). */
+  selected: ReadonlySet<string>;
 
   /** Reports a failed promise through `onError`. */
   run(work: Promise<unknown>): void;
@@ -245,6 +248,7 @@ export function sendFields(
   onDone?: () => void,
 ): void {
   context.changes += 1;
+  didAction('task-field-set');
   if (isFiltered(context.filters)) context.pinned.add(task.id);
   context.api.call('tasks.setFields', { id: task.id, ...fields }).then(
     (changed) => {

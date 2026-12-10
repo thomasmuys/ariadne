@@ -5,6 +5,7 @@ import { isAutomated } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
+import { BulkTaskChanges } from './bulk.ts';
 import { ReminderClock } from './reminders.ts';
 import type { TaskStore } from './store.ts';
 import { TimeEntryStore } from './time.ts';
@@ -75,6 +76,7 @@ export function taskFeature(
     reminders,
     handlers: taskHandlers({
       tasks,
+      bulk: new BulkTaskChanges({ db, tasks }),
       time,
       pages,
       codeLinks: new CodeLinks({ tasks, projects }),
@@ -94,12 +96,14 @@ export function taskFeature(
  */
 function taskHandlers<C>({
   tasks,
+  bulk,
   time,
   pages,
   codeLinks,
   now,
 }: {
   tasks: TaskStore;
+  bulk: BulkTaskChanges;
   time: TimeEntryStore;
   pages: Pick<PageStore, 'list' | 'taskMentions'>;
   codeLinks: Pick<CodeLinks, 'forTask'>;
@@ -117,6 +121,15 @@ function taskHandlers<C>({
       tasks.move(id, { status, index, subtasks }, connection),
     'tasks.setFields': ({ id, ...fields }, connection) =>
       tasks.setFields(id, fields, connection),
+    'tasks.changeMany': ({ ids, change }, connection) =>
+      bulk.change(ids, change, connection),
+    'tasks.undoMany': ({ undo }, connection) => {
+      bulk.undo(undo, connection);
+      return {};
+    },
+    'tasks.deleteMany': ({ ids }, connection) => ({
+      deleted: bulk.delete(ids, connection),
+    }),
     'tasks.setBlock': ({ blocks, ...link }, connection) =>
       tasks.setBlock(link, blocks, connection),
     'tasks.delete': ({ id }, connection) => ({

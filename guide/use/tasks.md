@@ -17,6 +17,12 @@ The switch at the top right changes the layout. Each project remembers the one y
 - **Table**: sortable columns. Click a header to sort, and use **Columns** to hide and reorder them. Change cells in place.
 - **Calendar**: tasks on their due dates by **Month** or **Week**, with **Previous**, **Next** and **Today**. Drag a task to another day or onto **No date**. Events from your [calendars](/use/calendars) show beside them.
 
+## Change several tasks at once
+
+In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, Tab to a task's key (or a card) and press **Shift+Space**.
+
+A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (or type one in its date field), **Project**, or to add or take off a **Label**, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** removes the selected tasks for good once you press it again; that can't be undone. The calendar has no selection.
+
 ## Filter and save views
 
 **Filter** opens the filters: priority, due date, label, epic, sprint and your own fields. The button shows how many are on, and each one in use shows as a chip beside it, such as **Priority: Urgent**. Click a chip to remove that filter, or **Clear** to remove them all. Filters are kept when you restart.

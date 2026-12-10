@@ -26,6 +26,7 @@ import {
   openInside,
   planMoveWithSubtasks,
   withChanged,
+  withFields,
 } from './task-moves.ts';
 import { createTaskCalendar } from './task-calendar-view.ts';
 import { createLayoutSwitch, storedLayout } from './task-layout-switch.ts';
@@ -35,6 +36,7 @@ import { createTasksBoard } from './tasks-board.ts';
 import { sendFields, type TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './tasks-empty.ts';
 import { createTasksList } from './tasks-list.ts';
+import { createTaskSelection } from './task-selection/task-selection.ts';
 import { addOnEnter } from './new-task.ts';
 import { createViewHead, createViewToolbar } from './view-head.ts';
 import { el, isTextField } from './dom.ts';
@@ -153,6 +155,7 @@ export function createTasksView({
     changes: 0,
     typing: new Map(),
     pinned: new Set(),
+    selected: new Set(),
     run,
     announce: (text) => {
       announcer.textContent = text;
@@ -218,6 +221,7 @@ export function createTasksView({
   const layouts = [list, board, table, calendar].map((part) => part.element);
   const empty = createTasksEmpty(context, [...layouts, board.hint], add);
   const listPane = el('div', { className: 'task-list' });
+  const selection = createTaskSelection(context, listPane);
   listPane.append(
     head.element,
     viewTabs.element,
@@ -227,6 +231,7 @@ export function createTasksView({
     board.hint,
     ...layouts,
     announcer,
+    selection.bar,
   );
   const detail = createTaskDetail({
     context,
@@ -370,28 +375,12 @@ export function createTasksView({
     refreshTimer = setTimeout(() => run(refresh()), 100);
   });
 
-  /**
-   * Applies a task's priority, due date, labels, kind, parent, sprint,
-   * custom fields, blockers and repeat from the host, and only those: its status may have moved
-   * since, in a call still on its way.
-   */
+  /** Applies a task's fields (not its status) from the host. */
   function mergeFields(changed: Task): void {
     merge(
       context.tasks
         .filter((task) => task.id === changed.id)
-        .map((task) => ({
-          ...task,
-          priority: changed.priority,
-          dueDate: changed.dueDate,
-          labels: changed.labels,
-          kind: changed.kind,
-          parentId: changed.parentId,
-          sprintId: changed.sprintId,
-          fieldValues: changed.fieldValues,
-          blockedBy: changed.blockedBy,
-          repeat: changed.repeat,
-          remindAt: changed.remindAt,
-        })),
+        .map((task) => withFields(task, changed)),
     );
   }
 
@@ -512,7 +501,7 @@ export function createTasksView({
     const active = document.activeElement as HTMLElement | null;
     const focus = root.contains(active) ? active?.dataset.focusKey : undefined;
     // Only text fields have a caret; a checkbox throws on setSelectionRange.
-    const selection =
+    const caret =
       isTextField(active) && active.selectionStart !== null
         ? [active.selectionStart, active.selectionEnd]
         : undefined;
@@ -521,6 +510,7 @@ export function createTasksView({
     viewTabs.render();
     layoutSwitch.render();
     filterBar.render();
+    selection.render();
     list.render();
     board.render();
     table.render();
@@ -536,8 +526,8 @@ export function createTasksView({
         `[data-focus-key="${CSS.escape(focus)}"]`,
       );
       target?.focus();
-      if (isTextField(target) && selection) {
-        target.setSelectionRange(selection[0] ?? null, selection[1] ?? null);
+      if (isTextField(target) && caret) {
+        target.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
       }
     }
   }
@@ -560,6 +550,7 @@ export function createTasksView({
     },
     hide() {
       root.hidden = true;
+      selection.clear();
       viewTabs.close();
       // A question about subtasks has nothing to come back to.
       confirm.cancel();

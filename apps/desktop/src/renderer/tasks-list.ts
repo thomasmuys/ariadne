@@ -1,6 +1,7 @@
 import { TASK_STATUSES, type Task, type TaskStatus } from '@ariadne/contracts';
 import type { TaskControls } from './task-controls.ts';
 import { groupByStatus } from './task-moves.ts';
+import { markSelected } from './task-selection/task-selection.ts';
 import {
   laneFor,
   openKeyButton,
@@ -170,6 +171,7 @@ export function createTasksList({
     fields.className = 'task-row-fields';
     fields.append(labelButton, priority, due, status, del);
     item.append(done, key, main, fields);
+    markSelected(context, item, key);
     return item;
   }
 

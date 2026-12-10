@@ -68,6 +68,14 @@ describe('PageWatch', () => {
       event: 'tasks.changed',
       data: {},
     });
+    for (const method of [
+      'tasks.changeMany',
+      'tasks.undoMany',
+      'tasks.deleteMany',
+    ] as const)
+      expect(PageWatch.fromWindow(method, { ids: ['t1'] })).toMatchObject({
+        event: 'tasks.changed',
+      });
     expect(
       PageWatch.fromWindow('tasks.update', { id: 't1', update: 'AA==' }),
     ).toEqual({

@@ -89,6 +89,12 @@ In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row. T
 | Alt+arrow keys | Board: move the card                                                  |
 | Alt+← →        | Table: move the column (on its header); Calendar: move the task a day |
 | Alt+↑ ↓        | Calendar: move the task a week                                        |
+| Ctrl+click     | Select or unselect a task (list, board, table)                        |
+| Shift+click    | Select every task from the last one clicked                           |
+| Shift+Space    | Select or unselect the task whose key or card has focus               |
+| Ctrl+A         | Select every task shown                                               |
+| Esc            | Clear the selection                                                   |
+| Ctrl+Z         | Undo the last change to the selected tasks                            |
 
 ## Browser
 

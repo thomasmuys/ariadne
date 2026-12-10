@@ -2,10 +2,6 @@ import {
   CommentId,
   PAGE_CONTENT_FIELD,
   TaskId,
-  TaskKind,
-  TaskPriority,
-  TaskRepeat,
-  TaskStatus,
   type ConversationRef,
   type Task,
 } from '@ariadne/contracts';
@@ -17,35 +13,8 @@ import type { CommentStore } from '../comments.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { PageStore } from '../pages.ts';
 import type { TaskStore } from '../tasks/store.ts';
+import { TaskDiff, taskDiffs, type TrackedFields } from '../tasks/task-undo.ts';
 import { field } from './tools.ts';
-
-/** The task fields an update can change, as they are stored on a task. */
-const TaskFields = z.object({
-  title: z.string(),
-  status: TaskStatus,
-  position: z.number().int().nonnegative(),
-  priority: TaskPriority,
-  dueDate: z.string().nullable(),
-  labels: z.array(z.string()),
-  kind: TaskKind,
-  parentId: TaskId.nullable(),
-  projectId: z.string().nullable(),
-  blockedBy: z.array(TaskId),
-  repeat: TaskRepeat.nullable(),
-});
-type TaskFields = z.infer<typeof TaskFields>;
-const TRACKED = TaskFields.keyof().options;
-
-/**
- * One task an update changed: the fields it changed, as they were before
- * and as the update left them, so undo can leave alone what changed since.
- */
-export const TaskChange = z.object({
-  id: TaskId,
-  before: TaskFields.partial(),
-  after: TaskFields.partial(),
-});
-export type TaskChange = z.infer<typeof TaskChange>;
 
 /** What takes a change back, stored as JSON with the change, by its kind. */
 export const Undo = z.discriminatedUnion('kind', [
@@ -65,7 +34,7 @@ export const Undo = z.discriminatedUnion('kind', [
    */
   z.object({
     kind: z.literal('task-updated'),
-    tasks: z.array(TaskChange),
+    tasks: z.array(TaskDiff),
     copies: z.array(TaskId).optional(),
   }),
   z.object({ kind: z.literal('artifact-created') }),
@@ -278,7 +247,7 @@ const WATCHERS: Record<string, Watcher | undefined> = {
     return () => {
       if (!target) return undefined;
       const after = tasks.list();
-      const changed = taskChanges(before, after, target.id);
+      const changed = taskDiffs(before, after, new Set([target.id]));
       if (changed.length === 0) return undefined;
       const had = new Set(before.map((t) => t.id));
       const copies = after.filter((t) => !had.has(t.id)).map((t) => t.id);
@@ -375,63 +344,7 @@ export function reverseUpdate(
   }
 }
 
-/**
- * Each task whose fields changed, with those fields before and after, in
- * the order to put them back: by status and old place, so each lands where
- * it was. Others only shift as one moves, so only a task whose status
- * changed, or whose own place did, moves back.
- */
-function taskChanges(
-  before: Task[],
-  after: Task[],
-  targetId: string,
-): TaskChange[] {
-  const now = new Map(after.map((t) => [t.id, t]));
-  const changes: TaskChange[] = [];
-  for (const old of before) {
-    const task = now.get(old.id);
-    if (!task) continue;
-    const change: TaskChange = { id: old.id, before: {}, after: {} };
-    for (const key of TRACKED) {
-      // A move to another status goes back to its old place in it too.
-      const moved = key === 'position' && old.status !== task.status;
-      if (!moved && sameValue(old[key], task[key])) continue;
-      setField(change.before, key, old);
-      setField(change.after, key, task);
-    }
-    const shiftedOnly =
-      old.id !== targetId &&
-      Object.keys(change.before).length === 1 &&
-      'position' in change.before;
-    if (Object.keys(change.before).length > 0 && !shiftedOnly)
-      changes.push(change);
-  }
-  const place = (c: TaskChange) => [
-    c.before.status ?? c.after.status ?? '',
-    c.before.position ?? 0,
-  ];
-  return changes.sort((a, b) => {
-    const [sa, pa] = place(a);
-    const [sb, pb] = place(b);
-    return String(sa).localeCompare(String(sb)) || Number(pa) - Number(pb);
-  });
-}
-
-function setField(
-  into: TaskChange['before'],
-  key: keyof TaskFields,
-  from: TaskFields,
-): void {
-  (into as Record<string, unknown>)[key] = from[key];
-}
-
-/** Equal field values; labels and repeats compare by what they hold. */
-export const sameValue = (a: unknown, b: unknown): boolean =>
-  typeof a === 'object' && typeof b === 'object' && a !== null && b !== null
-    ? JSON.stringify(a) === JSON.stringify(b)
-    : a === b;
-
-const FIELD_WORDS: [keyof TaskFields, string][] = [
+const FIELD_WORDS: [keyof TrackedFields, string][] = [
   ['title', 'title'],
   ['priority', 'priority'],
   ['dueDate', 'due date'],
@@ -443,7 +356,7 @@ const FIELD_WORDS: [keyof TaskFields, string][] = [
 ];
 
 /** The changed fields in words, such as `status and priority`. */
-function fieldWords({ before }: TaskChange, copied: boolean): string {
+function fieldWords({ before }: TaskDiff, copied: boolean): string {
   // Finishing a repeating task hands its repeat to the copy: not a change
   // anyone asked for.
   const words = FIELD_WORDS.filter(

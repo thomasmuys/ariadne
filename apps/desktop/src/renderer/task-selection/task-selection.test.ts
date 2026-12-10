@@ -1,0 +1,294 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Picker } from '../picker/picker.ts';
+import { LAYOUT_KEY } from '../tasks-context.ts';
+import { setup, task } from '../tasks-test-setup.ts';
+
+type Harness = ReturnType<typeof setup>;
+
+const click = (target: Element, keys: MouseEventInit = {}) => {
+  target.dispatchEvent(
+    new MouseEvent('mousedown', { bubbles: true, cancelable: true, ...keys }),
+  );
+  target.dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, ...keys }),
+  );
+};
+
+const key = (target: EventTarget, init: KeyboardEventInit) =>
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+  );
+
+const bar = (t: Harness) =>
+  t.root.querySelector<HTMLElement>('.task-bulk-bar')!;
+
+/** Picks `value` in the bar's picker named by `label`. */
+function pick(t: Harness, label: string, value: string): void {
+  const picker = bar(t).querySelector<Picker>(`[aria-label^="${label}"]`)!;
+  picker.value = value;
+  picker.dispatchEvent(new Event('change'));
+}
+
+const selected = (t: Harness) =>
+  [...t.root.querySelectorAll<HTMLElement>('[data-selected="true"]')].map(
+    (row) =>
+      row.querySelector<HTMLTextAreaElement>('.task-title')?.value ??
+      row.querySelector('.task-card-title')?.textContent,
+  );
+
+const bulkCalls = (t: Harness) =>
+  t.calls.filter((c) => c.method.endsWith('Many'));
+
+afterEach(() => vi.useRealTimers());
+
+describe('selecting several tasks', () => {
+  it('sets the priority of three tasks at once, and undo puts them back', async () => {
+    const t = setup([
+      task('A', 'todo', 0),
+      task('B', 'todo', 1),
+      task('C', 'doing', 0),
+      task('D', 'doing', 1),
+    ]);
+    await t.view.show();
+    expect(bar(t).hidden).toBe(true);
+
+    click(t.rowOf('A').querySelector('.task-title')!, { ctrlKey: true });
+    click(t.rowOf('B').querySelector('.task-key')!, { metaKey: true });
+    click(t.rowOf('D'), { ctrlKey: true });
+    expect(selected(t)).toEqual(['A', 'B', 'D']);
+    expect(bar(t).hidden).toBe(false);
+    expect(bar(t).textContent).toContain('3 tasks selected');
+    expect(
+      t.rowOf('A').querySelector('.task-key')!.getAttribute('aria-description'),
+    ).toBe('Selected');
+    // A Ctrl-click selects: it opens nothing.
+    expect(t.root.querySelector<HTMLElement>('.task-detail')!.hidden).toBe(
+      true,
+    );
+
+    pick(t, 'Set the priority', 'priority:high');
+    await t.settle();
+    expect(bulkCalls(t)).toEqual([
+      {
+        method: 'tasks.changeMany',
+        params: {
+          ids: [
+            t.rowOf('A').dataset.id,
+            t.rowOf('B').dataset.id,
+            t.rowOf('D').dataset.id,
+          ],
+          change: { field: 'priority', priority: 'high' },
+        },
+      },
+    ]);
+    const priorities = () =>
+      ['A', 'B', 'C', 'D'].map(
+        (title) =>
+          t.rowOf(title).querySelector<Picker>('.task-priority')!.value,
+      );
+    expect(priorities()).toEqual(['high', 'high', 'none', 'high']);
+    // Still selected, for another change.
+    expect(selected(t)).toEqual(['A', 'B', 'D']);
+
+    bar(t)
+      .querySelector<HTMLButtonElement>(
+        'button[aria-keyshortcuts="Control+Z"]',
+      )!
+      .click();
+    await t.settle();
+    await t.settle();
+    expect(bulkCalls(t).at(-1)!.method).toBe('tasks.undoMany');
+    expect(priorities()).toEqual(['none', 'none', 'none', 'none']);
+  });
+
+  it('selects a range with Shift-click, all with Ctrl+A, and none with Escape', async () => {
+    const t = setup([
+      task('A', 'todo', 0),
+      task('B', 'todo', 1),
+      task('C', 'todo', 2),
+      task('D', 'done', 0),
+    ]);
+    await t.view.show();
+    click(t.rowOf('B'), { ctrlKey: true });
+    click(t.rowOf('D'), { shiftKey: true });
+    expect(selected(t)).toEqual(['B', 'C', 'D']);
+    // Ctrl-click takes one out again.
+    click(t.rowOf('C'), { ctrlKey: true });
+    expect(selected(t)).toEqual(['B', 'D']);
+
+    // Not while typing in a field: there Ctrl+A selects its text.
+    const title = t.rowOf('A').querySelector('.task-title')!;
+    expect(key(title, { key: 'a', ctrlKey: true })).toBe(true);
+    expect(selected(t)).toEqual(['B', 'D']);
+
+    key(document.body, { key: 'a', ctrlKey: true });
+    expect(selected(t)).toEqual(['A', 'B', 'C', 'D']);
+    key(document.body, { key: 'Escape' });
+    expect(selected(t)).toEqual([]);
+    expect(bar(t).hidden).toBe(true);
+  });
+
+  it('picks the focused task with Shift+Space', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
+    await t.view.show();
+    const keyButton = t.rowOf('B').querySelector<HTMLElement>('.task-key')!;
+    key(keyButton, { key: ' ', shiftKey: true });
+    expect(selected(t)).toEqual(['B']);
+  });
+
+  it('selects cards on the board and moves them to another status', async () => {
+    const t = setup(
+      [task('A', 'todo', 0), task('B', 'todo', 1), task('C', 'doing', 0)],
+      new Map([[LAYOUT_KEY, 'board']]),
+    );
+    await t.view.show();
+    click(t.cardOf('A').querySelector('.task-card-open')!, { ctrlKey: true });
+    click(t.cardOf('C').querySelector('.task-card-open')!, { shiftKey: true });
+    expect(selected(t)).toEqual(['A', 'B', 'C']);
+    expect(t.root.querySelector<HTMLElement>('.task-detail')!.hidden).toBe(
+      true,
+    );
+
+    pick(t, 'Set the status', 'status:done');
+    await t.settle();
+    expect(t.cards('done')).toEqual(['A', 'B', 'C']);
+  });
+
+  it('selects rows of the table in the order it shows them', async () => {
+    const t = setup(
+      [task('A', 'todo', 0), task('B', 'done', 0), task('C', 'todo', 1)],
+      new Map([[LAYOUT_KEY, 'table']]),
+    );
+    await t.view.show();
+    const row = (title: string) =>
+      [...t.root.querySelectorAll<HTMLElement>('.task-table tbody tr')].find(
+        (tr) =>
+          tr.querySelector<HTMLTextAreaElement>('.task-title')?.value === title,
+      )!;
+    click(row('A'), { ctrlKey: true });
+    click(row('C'), { shiftKey: true });
+    // To do comes first: B, in Done, is not between them.
+    expect(selected(t)).toEqual(['A', 'C']);
+  });
+
+  it('deletes the selected tasks on a second press', async () => {
+    const t = setup([
+      task('A', 'todo', 0),
+      task('B', 'todo', 1),
+      task('C', 'todo', 2),
+    ]);
+    await t.view.show();
+    click(t.rowOf('A'), { ctrlKey: true });
+    click(t.rowOf('C'), { ctrlKey: true });
+    const remove = [...bar(t).querySelectorAll('button')].find(
+      (b) => b.textContent === 'Delete',
+    )!;
+    remove.click();
+    expect(bulkCalls(t)).toEqual([]);
+    remove.click();
+    await t.settle();
+    await t.settle();
+    expect(bulkCalls(t).map((c) => c.method)).toEqual(['tasks.deleteMany']);
+    expect(t.rows('todo')).toEqual(['B']);
+    expect(bar(t).hidden).toBe(true);
+  });
+
+  it('drops tasks from the selection once they no longer show', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
+    await t.view.show();
+    click(t.rowOf('A'), { ctrlKey: true });
+    click(t.rowOf('B'), { ctrlKey: true });
+    t.setTasks(
+      [task('B2', 'todo', 0)].map((b) => ({
+        ...b,
+        id: t.rowOf('B').dataset.id!,
+      })),
+    );
+    await t.view.refresh();
+    expect(bar(t).textContent).toContain('1 task selected');
+  });
+
+  it('undoes the last change with Ctrl+Z, but not in a text field', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
+    await t.view.show();
+    key(document.body, { key: 'a', ctrlKey: true });
+    pick(t, 'Set the priority', 'priority:low');
+    await t.settle();
+    const title = t.rowOf('A').querySelector('.task-title')!;
+    key(title, { key: 'z', ctrlKey: true });
+    expect(bulkCalls(t).map((c) => c.method)).toEqual(['tasks.changeMany']);
+    key(document.body, { key: 'z', ctrlKey: true });
+    await t.settle();
+    await t.settle();
+    expect(bulkCalls(t).map((c) => c.method)).toEqual([
+      'tasks.changeMany',
+      'tasks.undoMany',
+    ]);
+  });
+
+  it('sends a typed due date once it is whole, or at once on Enter', async () => {
+    const t = setup([task('A', 'todo', 0)]);
+    await t.view.show();
+    click(t.rowOf('A'), { ctrlKey: true });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const field = bar(t).querySelector<HTMLInputElement>('input[type="date"]')!;
+    // Each digit of the year is a date on the way.
+    for (const day of [
+      '0002-01-05',
+      '0020-01-05',
+      '0202-01-05',
+      '2027-01-05',
+    ]) {
+      field.value = day;
+      field.dispatchEvent(new Event('change'));
+    }
+    expect(bulkCalls(t)).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    expect(bulkCalls(t).map((c) => c.params)).toEqual([
+      {
+        ids: [t.rowOf('A').dataset.id],
+        change: { field: 'dueDate', dueDate: '2027-01-05' },
+      },
+    ]);
+    // The answer lands, and the bar takes presses again.
+    await vi.advanceTimersByTimeAsync(10);
+    field.value = '2027-02-01';
+    field.dispatchEvent(new Event('change'));
+    key(field, { key: 'Enter' });
+    expect(bulkCalls(t)).toHaveLength(2);
+  });
+
+  it('leaves a title being edited to its own Shift-click', async () => {
+    const t = setup([task('A', 'todo', 0)]);
+    await t.view.show();
+    const title = t
+      .rowOf('A')
+      .querySelector<HTMLTextAreaElement>('.task-title')!;
+    title.focus();
+    click(title, { shiftKey: true });
+    expect(selected(t)).toEqual([]);
+  });
+
+  it('puts the focus on the next task after deleting from the bar', async () => {
+    const t = setup([
+      task('A', 'todo', 0),
+      task('B', 'todo', 1),
+      task('C', 'todo', 2),
+    ]);
+    await t.view.show();
+    click(t.rowOf('A'), { ctrlKey: true });
+    click(t.rowOf('B'), { ctrlKey: true });
+    const remove = [...bar(t).querySelectorAll('button')].find(
+      (b) => b.textContent === 'Delete',
+    )!;
+    remove.focus();
+    remove.click();
+    remove.click();
+    await t.settle();
+    await t.settle();
+    expect(document.activeElement).toBe(
+      t.rowOf('C').querySelector('.task-key'),
+    );
+  });
+});

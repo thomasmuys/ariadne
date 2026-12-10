@@ -3,6 +3,7 @@ import type { TaskControls } from './task-controls.ts';
 import { createTaskDrag } from './task-drag.ts';
 import { laneOf, sortLabel } from './task-fields.ts';
 import { dropIndex, groupByStatus, STATUS_LABELS } from './task-moves.ts';
+import { markSelected } from './task-selection/task-selection.ts';
 import {
   grouped,
   laneFor,
@@ -318,6 +319,7 @@ export function createTasksBoard(
       tree.append(...marks);
       item.append(open, tree, fields);
     } else item.append(open, fields);
+    markSelected(context, item, open);
     return item;
   }
 
