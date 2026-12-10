@@ -13,7 +13,7 @@ import { workspaceMeta } from '../db/schema.ts';
 
 const URL_KEY = 'ai.localServer';
 
-/** How Ask AI names the local server to the user. */
+/** How Settings name the local server to the user. */
 export const LOCAL_LABEL = 'The local model server';
 
 /** Said before a reply from a model that refused the page's tools. */

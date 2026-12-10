@@ -7,7 +7,7 @@ import {
   type HostFeature,
 } from '../host-feature.ts';
 
-/** Ask AI about the open page, with the user's own provider keys. */
+/** Asking a model with the user's own provider keys (Mail; any provider in #542). */
 export function aiFeature({
   db,
   workspace,

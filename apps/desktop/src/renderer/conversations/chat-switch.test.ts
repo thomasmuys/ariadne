@@ -123,4 +123,20 @@ describe('the assistant switch', () => {
     expect(panelRoot.hidden).toBe(true);
     expect(showView).toHaveBeenCalledTimes(1);
   });
+
+  it('opens a new conversation full screen with what the panel had typed', () => {
+    const { state, chat, panelRoot, viewRoot, showView } = setUp();
+    state.page = { id: 'p1', title: 'Level design' };
+    chat.toggle();
+    panelRoot.querySelector<HTMLTextAreaElement>('.chat-input')!.value =
+      'Plan the caves';
+    [...panelRoot.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Full screen')!
+      .click();
+    expect(showView).toHaveBeenCalledWith(undefined);
+    expect(panelRoot.hidden).toBe(true);
+    expect(
+      viewRoot.querySelector<HTMLTextAreaElement>('.chat-input')!.value,
+    ).toBe('Plan the caves');
+  });
 });

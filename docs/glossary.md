@@ -183,15 +183,15 @@ the query, from a model that runs on this computer. Shown under Related.
 _Avoid_: Semantic search (in UI text), vector search
 
 **Conversation**: A saved chat with the assistant about the whole workspace,
-in the Assistant view or the assistant panel. Its replies link the pages and tasks they read and list what they
-changed.
+in the Assistant view or the assistant panel. Its replies link the pages and
+tasks they read and list what they changed.
 _Avoid_: Chat (for the saved item), thread, session
 
 **Artifact**: A small, self-contained HTML page the AI made (a calculator, a
 chart, a little tool), kept as an item of its own and shown running in a
 sandboxed frame: from a reply in a dialog, and **embedded** in pages as
-a block (`/artifact` picks one). The Assistant view's **Artifacts** list shows them
-all, to open, rename or delete one; pages that embed a deleted one say so. It cannot reach the web unless the user presses **Allow web** on it,
+a block (`/artifact` picks one). The Assistant view's **Artifacts** list shows
+them all, to open, rename or delete one; pages that embed a deleted one say so. It cannot reach the web unless the user presses **Allow web** on it,
 and never the workspace.
 _Avoid_: Widget, app, applet, embed (for the item itself)
 

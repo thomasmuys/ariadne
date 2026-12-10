@@ -42,6 +42,8 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
   );
 
   let statuses: ProviderStatus[] = [];
+  /** Bumped by every read of the key statuses and every key saved. */
+  let statusSequence = 0;
   const start = lastAiChoice(storage);
   providerSelect.value = start.provider;
   fillModels(start.model);
@@ -103,6 +105,8 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
     if (id === 'local') return;
     try {
       const status = await api.call('ai.setKey', { provider: id, key });
+      // A read asked before this save is older than it.
+      statusSequence += 1;
       statuses = [...statuses.filter((s) => s.id !== status.id), status];
       keyInput.value = '';
       renderKey();
@@ -137,14 +141,18 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
   renderKey();
   return {
     async refresh() {
+      const sequence = ++statusSequence;
       try {
-        statuses = await api.call('ai.providers');
+        const answer = await api.call('ai.providers');
+        if (sequence !== statusSequence) return;
+        statuses = answer;
       } catch {
         // The host is away: About says so, and the next opening asks again.
         return;
       }
-      // A key being typed stays on screen.
-      if (!keyInput.value) renderKey();
+      // A key form the user opened or is typing in stays on screen.
+      if (!keyForm.contains(document.activeElement) && !keyInput.value)
+        renderKey();
       if (provider().id === 'local') await local.refresh();
     },
   };

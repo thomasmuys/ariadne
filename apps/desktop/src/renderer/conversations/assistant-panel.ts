@@ -24,8 +24,11 @@ export interface AssistantPanelOptions {
   page(): OpenPage | undefined;
   /** Saves pending edits, so the reply reads the latest text. */
   beforeSend(): Promise<unknown>;
-  /** Shows conversation `id` in the Assistant view; a new one when undefined. */
-  openFullScreen(id: string | undefined): void;
+  /**
+   * Shows conversation `id` in the Assistant view, or a new one when
+   * undefined, with `draft`, what was typed in the panel.
+   */
+  openFullScreen(id: string | undefined, draft: string): void;
   onError(error: unknown): void;
 }
 
@@ -92,8 +95,9 @@ export function createAssistantPanel(
     button(
       'Full screen',
       () => {
-        options.openFullScreen(pane.openId);
+        const draft = pane.composer.input.value;
         hide();
+        options.openFullScreen(pane.openId, draft);
       },
       {
         className: 'quiet small',
@@ -115,7 +119,8 @@ export function createAssistantPanel(
   root.addEventListener('focusin', () => about.render());
   root.addEventListener('pointerenter', () => about.render());
   root.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing)
+      return;
     event.preventDefault();
     if (listOpen) {
       showList(false);
@@ -192,11 +197,11 @@ function createPageToggle(page: () => OpenPage | undefined) {
       beforeSend: () => Promise<unknown>,
     ): Promise<ConversationPage | undefined> {
       render();
-      if (!checkbox.checked || !page()) return undefined;
+      // The page as asked about, even if another opens during the save.
+      const open = page();
+      if (!checkbox.checked || !open) return undefined;
       // A failed save still asks, about the text the host has.
       await beforeSend().catch(() => undefined);
-      const open = page();
-      if (!open) return undefined;
       const selection = open.selection?.slice(0, MAX_SELECTION_CHARS);
       return { id: open.id, ...(selection?.trim() ? { selection } : {}) };
     },

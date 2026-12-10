@@ -135,7 +135,7 @@ function setup(
 const texts = (root: HTMLElement, selector: string) =>
   [...root.querySelectorAll(selector)].map((e) => e.textContent);
 
-describe('the Chat view', () => {
+describe('the Assistant view', () => {
   beforeEach(() => vi.restoreAllMocks());
 
   it('says which saved conversation it shows, and stars it', async () => {

@@ -4,9 +4,9 @@ import { ModelId } from './models.ts';
 
 /**
  * Conversations: chats with the assistant about the whole workspace, in the
- * Assistant view or the side panel beside a page. The host keeps them and answers through the user's own Claude Code
- * sign-in, so replies use their Claude subscription, never an API key. The
- * model reads and changes pages and tasks with the tools agents get over MCP,
+ * Assistant view or the side panel beside a page. The host keeps them and
+ * answers through the user's own Claude Code sign-in, so replies use their
+ * Claude subscription, never an API key. The model reads and changes pages and tasks with the tools agents get over MCP,
  * and every change it makes can be undone.
  */
 

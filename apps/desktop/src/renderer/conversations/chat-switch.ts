@@ -101,6 +101,8 @@ export function createChatSwitch(options: ChatSwitchOptions): {
             : options.open(target),
         star: shortcuts.starButton('conversation'),
         openArtifacts: () => artifacts.browse(),
+        // One conversation on screen at a time: the view takes the panel's.
+        onOpen: () => panel.hide(),
         onShown: (id) => {
           shortcuts.setCurrent(id ? { kind: 'conversation', id } : undefined);
           if (id) shortcuts.opened({ kind: 'conversation', id });
@@ -126,7 +128,11 @@ export function createChatSwitch(options: ChatSwitchOptions): {
         : options.open(target),
     page: options.pageInFront,
     beforeSend: options.beforeSend,
-    openFullScreen: (id) => chatSwitch.show(id),
+    openFullScreen(id, draft) {
+      chatSwitch.show(id);
+      if (id) view.carryDraft(draft);
+      else view.startNew(draft);
+    },
     onError: options.onError,
   });
 

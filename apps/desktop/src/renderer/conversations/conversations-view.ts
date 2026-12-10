@@ -18,6 +18,8 @@ export interface ConversationsViewOptions {
    * it is visible: undefined for a new one not asked in yet.
    */
   onShown?(id: string | undefined): void;
+  /** Runs as the view comes on screen. */
+  onOpen?(): void;
   onError(error: unknown): void;
 }
 
@@ -31,6 +33,10 @@ export interface ConversationsView {
   catchUp(): Promise<void>;
   /** Picks the Claude model to ask with; undefined for Claude Code's default. */
   useModel(model: string | undefined): void;
+  /** Shows a new conversation, with `draft` in its question box. */
+  startNew(draft: string): void;
+  /** Puts `draft` in the question box, unless something is typed there. */
+  carryDraft(draft: string): void;
 }
 
 /**
@@ -44,6 +50,7 @@ export function createConversationsView({
   open,
   star,
   onShown = () => {},
+  onOpen,
   onError,
   openArtifacts,
 }: ConversationsViewOptions): ConversationsView {
@@ -71,6 +78,7 @@ export function createConversationsView({
     },
     async show(id) {
       const wasVisible = visible;
+      if (!wasVisible) onOpen?.();
       visible = true;
       root.hidden = false;
       if (id) pane.select(id);
@@ -92,6 +100,15 @@ export function createConversationsView({
     setConnected: (value) => pane.setConnected(value),
     useModel: (model) => pane.composer.useModel(model),
     catchUp: () => pane.catchUp(),
+    startNew(draft) {
+      pane.startNew();
+      pane.composer.input.value = draft;
+      pane.composer.input.focus();
+    },
+    carryDraft(draft) {
+      const { input } = pane.composer;
+      if (draft && !input.value.trim()) input.value = draft;
+    },
   };
 }
 

@@ -61,7 +61,7 @@ export function createTranscript(
         'li',
         { className: 'chat-message chat-question' },
         el('div', { className: 'chat-text', textContent: message.text }),
-        // The page it was asked beside, from the side panel.
+        // The page it was asked beside, titled as it was then.
         ...refs('About', message.reads, open),
       );
     return el(

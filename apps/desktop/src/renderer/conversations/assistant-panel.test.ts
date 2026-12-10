@@ -147,9 +147,36 @@ describe('the assistant panel', () => {
     t.panel.show();
     await t.ask('Shorten this');
     const id = (t.sent()[0]![1] as { id: string }).id;
+    t.root.querySelector<HTMLTextAreaElement>('.chat-input')!.value = 'More';
     t.pressed('Full screen');
-    expect(t.openFullScreen).toHaveBeenCalledWith(id);
+    expect(t.openFullScreen).toHaveBeenCalledWith(id, 'More');
     expect(t.root.hidden).toBe(true);
+  });
+
+  it('opens a new conversation full screen with what was typed', () => {
+    const t = setUp();
+    t.panel.show();
+    t.root.querySelector<HTMLTextAreaElement>('.chat-input')!.value = 'Draft';
+    t.pressed('Full screen');
+    expect(t.openFullScreen).toHaveBeenCalledWith(undefined, 'Draft');
+  });
+
+  it('closes the list on Escape, then the panel, and gives focus back', async () => {
+    const t = setUp();
+    t.before.focus();
+    t.panel.show();
+    await flush();
+    t.pressed('Conversations');
+    const escape = () =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    escape();
+    expect(t.root.querySelector<HTMLElement>('.chat-side')!.hidden).toBe(true);
+    expect(t.root.hidden).toBe(false);
+    escape();
+    expect(t.root.hidden).toBe(true);
+    expect(document.activeElement).toBe(t.before);
   });
 
   it('lists the conversations the Assistant view keeps, and opens one', async () => {
