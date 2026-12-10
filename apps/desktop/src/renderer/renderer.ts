@@ -1,5 +1,4 @@
 import {
-  applyAiUpdate,
   createPageEditor,
   pageBodyLabel,
   dismissLinkMenu,
@@ -391,30 +390,13 @@ const tasksView = createTasksView({
   openPage: (id) => leaveForPage(id),
   // The view's copy is newer than any list still on its way.
   onTasks: (list) => chips.takeTasks(list),
-  mountEditor: (element, doc, label) => {
-    const editor = createPageEditor({
-      element,
-      doc,
+  mountEditor: (element, doc, label) =>
+    chips.mountDescription(element, doc, label, {
       uploadImage,
       onImageError: showError,
       previewLink: links.previewLink,
-      ...chips.chipOptions,
       ...chat.editorOptions,
-      label: () => label,
-    });
-    chips.setDescriptionEditor(editor);
-    return {
-      destroy: () => {
-        if (chips.descriptionEditor === editor) {
-          chips.setDescriptionEditor(undefined);
-        }
-        editor.destroy();
-        element.replaceChildren();
-      },
-      focus: () => editor.commands.focus('end'),
-      applyAiUpdate: (update) => applyAiUpdate(editor, doc, update),
-    };
-  },
+    }),
   starButton: shortcuts.starButton('task'),
   onTasksChanged: () => shortcuts.changed(),
   onTaskShown: (id) => {
