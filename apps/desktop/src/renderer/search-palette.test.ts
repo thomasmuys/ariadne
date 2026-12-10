@@ -14,13 +14,17 @@ function setUp() {
     'pages.search': [{ id: 'p1', title: 'New task ideas', snippet: '' }],
     'tasks.list': [],
     'search.meaning': { state: 'ready', hits: [] },
+    'browserHistory.suggest': [],
   };
   const call = vi.fn(async (method: string) => answers[method]);
   const commands = createCommandRegistry(() => {});
   const newTask = vi.fn();
   commands.add({ id: 'tasks.new', title: 'New task', run: newTask });
+  const browserAction = vi.fn(async () => undefined);
+  const showView = vi.fn();
   const shell = {
-    api: { call },
+    api: { call, browserAction },
+    showView,
     commands,
     connected: true,
     pages: [],
@@ -44,7 +48,7 @@ function setUp() {
     );
   const enter = () =>
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-  return { call, newTask, type, rows, enter };
+  return { call, newTask, type, rows, enter, answers, browserAction, showView };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -66,4 +70,39 @@ describe('search palette', () => {
     expect(t.rows()).toEqual(['New task']);
     expect(t.call).not.toHaveBeenCalled();
   });
+
+  it('finds bookmarks and visited pages, and opens one in a tab of its profile', async () => {
+    const t = setUp();
+    t.answers['pages.search'] = [];
+    t.answers['browserHistory.suggest'] = [
+      { url: 'https://docs.godotengine.org/', title: 'Docs', bookmarked: true },
+      {
+        url: 'https://godotengine.org/',
+        title: 'Godot Engine',
+        bookmarked: false,
+        profile: 'p-1',
+        visitedAt: '2026-12-09T10:00:00.000Z',
+      },
+    ];
+    await t.type('godot');
+    expect(t.call).toHaveBeenCalledWith('browserHistory.suggest', {
+      query: 'godot',
+      limit: 5,
+    });
+    expect(t.rows()).toEqual([
+      'DocsBookmarkdocs.godotengine.org',
+      'Godot EngineVisitedgodotengine.org',
+    ]);
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.browserAction).toHaveBeenCalledWith({
+      type: 'open',
+      text: 'https://godotengine.org/',
+      profile: 'p-1',
+    });
+    expect(t.showView).toHaveBeenCalledWith('browser');
+  });
 });
+
+const input = () => document.querySelector<HTMLInputElement>('#palette-input')!;

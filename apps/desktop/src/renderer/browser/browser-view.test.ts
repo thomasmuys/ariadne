@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { HealthResponse, HostEvent } from '@ariadne/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   BrowserAction,
@@ -9,7 +10,15 @@ import type {
   BrowserProfiles,
   ProfileAction,
 } from '../../browser-tabs/profiles.ts';
+import type { AriadneBridge } from '../../ipc.ts';
 import { createBrowserView } from './browser-view.ts';
+
+const HEALTH: HealthResponse = {
+  status: 'ok',
+  protocolVersion: 1,
+  hostVersion: '0.1.0',
+  startedAt: '2026-12-09T10:00:00.000Z',
+};
 
 const ONE_PROFILE: BrowserProfiles = {
   version: 0,
@@ -38,7 +47,10 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   ...change,
 });
 
-function setUp(initial: BrowserState) {
+/** What the fake host answers, by method; tests set their own. */
+type Answers = Record<string, (params: unknown) => unknown>;
+
+function setUp(initial: BrowserState, answers: Answers = {}) {
   const root = document.createElement('section');
   document.body.append(root);
   const sent: BrowserAction[] = [];
@@ -47,6 +59,11 @@ function setUp(initial: BrowserState) {
   let openFind: () => void = () => undefined;
   let pushProfiles: (profiles: BrowserProfiles) => void = () => undefined;
   const profileActs: ProfileAction[] = [];
+  let hostEvent: (event: HostEvent) => void = () => undefined;
+  const call = vi.fn((method: string, params?: unknown) => {
+    const answer = answers[method];
+    return Promise.resolve(answer ? answer(params) : []);
+  });
   const api = {
     getBrowserProfiles: vi.fn(() => Promise.resolve(ONE_PROFILE)),
     onBrowserProfiles: (listener: (profiles: BrowserProfiles) => void) => {
@@ -77,7 +94,15 @@ function setUp(initial: BrowserState) {
       return () => undefined;
     },
     // Clipping has its own tests (clip-panel.test.ts).
-    call: vi.fn(),
+    // The fake answers any method; the view's own calls are typed.
+    call: call as unknown as AriadneBridge['call'],
+    getHostState: () =>
+      Promise.resolve({ status: 'connected' as const, health: HEALTH }),
+    onHostState: () => () => undefined,
+    onHostEvent: (listener: (event: HostEvent) => void) => {
+      hostEvent = listener;
+      return () => undefined;
+    },
     readClip: vi.fn(),
     // Downloads have their own tests (downloads-menu.test.ts).
     getDownloads: vi.fn(() =>
@@ -121,6 +146,8 @@ function setUp(initial: BrowserState) {
     push: (state: BrowserState) => push(state),
     pushProfiles: (profiles: BrowserProfiles) => pushProfiles(profiles),
     profileActs,
+    calls: call.mock.calls,
+    hostEvent: (event: HostEvent) => hostEvent(event),
     focusAddress: () => focusAddress(),
     openFind: () => openFind(),
     tabs: () =>
@@ -139,6 +166,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -161,6 +189,23 @@ describe('browser view', () => {
     ui.address.value = 'example.com';
     ui.address.dispatchEvent(new Event('input'));
     ui.root.querySelector<HTMLFormElement>('.browser-bar')!.requestSubmit();
+    expect(ui.acts()).toEqual([
+      { type: 'navigate', id: 'tab-1', text: 'example.com' },
+    ]);
+  });
+
+  it('loads the address on Enter, though the bar holds other fields', async () => {
+    const ui = setUp({ version: 1, tabs: [tab('tab-1')], activeId: 'tab-1' });
+    ui.view.show();
+    await flush();
+    ui.address.value = 'example.com';
+    ui.address.dispatchEvent(new Event('input'));
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      cancelable: true,
+    });
+    ui.address.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
     expect(ui.acts()).toEqual([
       { type: 'navigate', id: 'tab-1', text: 'example.com' },
     ]);
@@ -523,5 +568,227 @@ describe('browser view', () => {
     await flush();
     ui.focusAddress();
     expect(document.activeElement).toBe(ui.address);
+  });
+
+  it('bookmarks the page with the star, and follows other windows', async () => {
+    let bookmarks = [{ url: 'https://other.example/' }];
+    const ui = setUp(
+      {
+        version: 1,
+        tabs: [
+          tab('tab-1', { url: 'https://godotengine.org/', title: 'Godot' }),
+        ],
+        activeId: 'tab-1',
+      },
+      {
+        'bookmarks.list': () => bookmarks,
+        'bookmarks.add': () => ({}),
+        'bookmarks.remove': () => ({ removed: true }),
+      },
+    );
+    ui.view.show();
+    await flush();
+    const star = ui.buttonNamed('Bookmark this page');
+    expect(star.getAttribute('aria-pressed')).toBe('false');
+    star.click();
+    // Shown at once, before the host answers.
+    expect(star.getAttribute('aria-pressed')).toBe('true');
+    expect(star.textContent).toBe('★');
+    await flush();
+    expect(ui.calls).toContainEqual([
+      'bookmarks.add',
+      { url: 'https://godotengine.org/', title: 'Godot' },
+    ]);
+    star.click();
+    await flush();
+    expect(ui.calls).toContainEqual([
+      'bookmarks.remove',
+      { url: 'https://godotengine.org/' },
+    ]);
+    expect(star.getAttribute('aria-pressed')).toBe('false');
+
+    bookmarks = [{ url: 'https://godotengine.org/' }];
+    ui.hostEvent({ type: 'event', event: 'bookmarks.changed', data: {} });
+    await flush();
+    expect(star.getAttribute('aria-pressed')).toBe('true');
+    ui.push({ version: 2, tabs: [tab('tab-1')], activeId: 'tab-1' });
+    expect(star.disabled).toBe(true);
+  });
+
+  it('suggests bookmarks and visited pages under the address bar', async () => {
+    vi.useFakeTimers();
+    const ui = setUp(
+      {
+        version: 1,
+        tabs: [tab('tab-1', { profile: 'p-1' })],
+        activeId: 'tab-1',
+      },
+      {
+        'browserHistory.suggest': () => [
+          {
+            url: 'https://docs.godotengine.org/',
+            title: 'Docs',
+            bookmarked: true,
+          },
+          { url: 'https://godotengine.org/', title: '', bookmarked: false },
+        ],
+      },
+    );
+    ui.view.show();
+    await vi.runAllTimersAsync();
+    ui.address.focus();
+    ui.address.value = 'godot';
+    ui.address.dispatchEvent(new Event('input'));
+    await vi.runAllTimersAsync();
+    expect(ui.calls).toContainEqual([
+      'browserHistory.suggest',
+      { query: 'godot', profile: 'p-1' },
+    ]);
+    const list = ui.root.querySelector<HTMLElement>('[role="listbox"]')!;
+    expect(list.hidden).toBe(false);
+    expect(ui.address.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      [...list.querySelectorAll('[role="option"]')].map((o) => o.textContent),
+    ).toEqual([
+      'Docsdocs.godotengine.orgBookmark',
+      'godotengine.orggodotengine.org',
+    ]);
+
+    const key = (k: string) =>
+      ui.address.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(ui.address.getAttribute('aria-activedescendant')).toBe(
+      list.children[1]!.id,
+    );
+    ui.root.querySelector<HTMLFormElement>('.browser-bar')!.requestSubmit();
+    expect(ui.acts()).toEqual([
+      { type: 'navigate', id: 'tab-1', text: 'https://godotengine.org/' },
+    ]);
+    expect(list.hidden).toBe(true);
+    // Typing after picking one drops the pick at once, before new answers.
+    ui.address.value = 'godot';
+    ui.address.dispatchEvent(new Event('input'));
+    await vi.runAllTimersAsync();
+    key('ArrowDown');
+    ui.address.value = 'godot engine';
+    ui.address.dispatchEvent(new Event('input'));
+    ui.root.querySelector<HTMLFormElement>('.browser-bar')!.requestSubmit();
+    expect(ui.acts().at(-1)).toEqual({
+      type: 'navigate',
+      id: 'tab-1',
+      text: 'godot engine',
+    });
+  });
+
+  it('goes where was typed on Enter unless a suggestion was picked', async () => {
+    const ui = setUp(
+      { version: 1, tabs: [tab('tab-1')], activeId: 'tab-1' },
+      {
+        'browserHistory.suggest': () => [
+          {
+            url: 'https://godotengine.org/',
+            title: 'Godot',
+            bookmarked: false,
+          },
+        ],
+      },
+    );
+    ui.view.show();
+    await flush();
+    ui.address.focus();
+    ui.address.value = 'godot';
+    ui.address.dispatchEvent(new Event('input'));
+    ui.root.querySelector<HTMLFormElement>('.browser-bar')!.requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(ui.acts()).toEqual([
+      { type: 'navigate', id: 'tab-1', text: 'godot' },
+    ]);
+    // The search on its way when Enter went shows nothing afterwards.
+    expect(ui.root.querySelector<HTMLElement>('[role="listbox"]')!.hidden).toBe(
+      true,
+    );
+  });
+
+  it("lists the active profile's history to open and clear", async () => {
+    const ui = setUp(
+      {
+        version: 1,
+        tabs: [tab('tab-1', { url: 'https://example.com/', profile: 'p-1' })],
+        activeId: 'tab-1',
+      },
+      {
+        'browserHistory.list': () => [
+          {
+            id: 1,
+            profile: 'p-1',
+            url: 'https://godotengine.org/',
+            title: 'Godot Engine',
+            visitedAt: new Date().toISOString(),
+          },
+        ],
+        'browserHistory.clear': () => ({ removed: 1 }),
+      },
+    );
+    ui.view.show();
+    await flush();
+    ui.pushProfiles(TWO_PROFILES);
+    ui.buttonNamed('History').click();
+    await flush();
+    const panel = ui.root.querySelector<HTMLElement>('#browser-history')!;
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelector('.browser-site-label')?.textContent).toBe(
+      'History · Studio',
+    );
+    expect(ui.calls).toContainEqual([
+      'browserHistory.list',
+      { profile: 'p-1', query: '' },
+    ]);
+    const clear = ui.buttonNamed('Clear history of the last hour');
+    clear.click();
+    expect(ui.calls.map(([method]) => method)).not.toContain(
+      'browserHistory.clear',
+    );
+    ui.buttonNamed('Confirm clearing history of the last hour').click();
+    expect(ui.calls).toContainEqual([
+      'browserHistory.clear',
+      { profile: 'p-1', range: 'hour' },
+    ]);
+    panel.querySelector<HTMLButtonElement>('.browser-site-open')!.click();
+    expect(ui.acts()).toEqual([
+      { type: 'navigate', id: 'tab-1', text: 'https://godotengine.org/' },
+    ]);
+    expect(panel.hidden).toBe(true);
+  });
+
+  it('lists bookmarks to search, open and remove', async () => {
+    const ui = setUp(
+      { version: 1, tabs: [tab('tab-1')], activeId: 'tab-1' },
+      {
+        'bookmarks.list': () => [
+          {
+            id: '5b0c3f5e-3f4c-4a55-9b7e-4a0f3b1a2c3d',
+            url: 'https://godotengine.org/',
+            title: 'Godot Engine',
+            createdAt: '2026-12-09T10:00:00.000Z',
+          },
+        ],
+        'bookmarks.remove': () => ({ removed: true }),
+      },
+    );
+    ui.view.show();
+    await flush();
+    ui.buttonNamed('Bookmarks').click();
+    await flush();
+    const panel = ui.root.querySelector<HTMLElement>('#browser-bookmarks')!;
+    expect(panel.querySelector('.browser-site-title')?.textContent).toBe(
+      'Godot Engine',
+    );
+    ui.buttonNamed('Remove, Godot Engine').click();
+    await flush();
+    expect(ui.calls).toContainEqual([
+      'bookmarks.remove',
+      { url: 'https://godotengine.org/' },
+    ]);
   });
 });

@@ -258,7 +258,16 @@ _Avoid_: Web view, webview, embed
 **Clip**: What a browser tab adds to a page: a link card for the web page, or
 the text selected in it or its article, under a "From" line that links back to
 it. Clips go at the end of the page chosen in the Clip panel.
-_Avoid_: Bookmark, web clipper, snippet
+_Avoid_: Web clipper, snippet
+
+**Bookmark**: A web address the user starred in the browser's address bar,
+with its title. Bookmarks are the same in every browser profile.
+_Avoid_: Favourite (that is a starred page, task or conversation), saved site
+
+**Browsing history**: The pages the user's own browser tabs showed, one
+visit at a time, per browser profile, kept for 90 days. Agents' tabs are never
+recorded. The History list and the `browserHistory.*` methods show it.
+_Avoid_: History alone (that is a page's versions), recent sites
 
 **Time entry**: A stretch of time spent on a task, from a start to an end. A
 task's tracked time is the sum of its entries.

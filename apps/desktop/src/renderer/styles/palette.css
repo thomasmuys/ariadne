@@ -101,8 +101,10 @@ kbd {
   gap: var(--space-2);
 }
 
-/* Found by meaning: the typed words may not be in it. */
-#palette-results li[data-related='true'] {
+/* Found by meaning (the typed words may not be in it), or a site: a tag on
+   the right says so. */
+#palette-results li[data-related='true'],
+#palette-results li[data-kind='site'] {
   position: relative;
   padding-right: 72px;
 }

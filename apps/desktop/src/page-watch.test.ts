@@ -79,6 +79,12 @@ describe('PageWatch', () => {
       PageWatch.fromWindow('shortcuts.star', { kind: 'page', id: 'p1' }),
     ).toEqual({ type: 'event', event: 'shortcuts.changed', data: {} });
     expect(PageWatch.fromWindow('shortcuts.list', undefined)).toBeUndefined();
+    expect(
+      PageWatch.fromWindow('bookmarks.add', { url: 'https://a.example/' }),
+    ).toEqual({ type: 'event', event: 'bookmarks.changed', data: {} });
+    expect(
+      PageWatch.fromWindow('browserHistory.clear', { profile: 'personal' }),
+    ).toBeUndefined();
     expect(PageWatch.fromWindow('savedViews.update', { id: 'v1' })).toEqual({
       type: 'event',
       event: 'savedViews.changed',

@@ -56,7 +56,7 @@ export function activeTab(
  */
 export function profileBadge(
   profiles: BrowserProfiles | undefined,
-  tab: BrowserTab,
+  tab: Pick<BrowserTab, 'profile'>,
 ): string | undefined {
   if (!profiles || profiles.profiles.length < 2) return undefined;
   return profiles.profiles.find((profile) => profile.id === tab.profile)?.name;

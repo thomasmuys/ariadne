@@ -1,6 +1,7 @@
 import { aiFeature } from './ai/rpc.ts';
 import { artifactFeature } from './artifacts/rpc.ts';
 import { backupFeature } from './backups/rpc.ts';
+import { browserHistoryFeature } from './browser/history-rpc.ts';
 import { browserFeature } from './browser/rpc.ts';
 import { calendarFeature } from './calendars/rpc.ts';
 import { clipFeature } from './clips.ts';
@@ -52,6 +53,7 @@ export function startFeatures(context: HostContext) {
     conversationFeature(context),
     memoryFeature(context),
     browserFeature(),
+    browserHistoryFeature(context),
     backupFeature(context),
     artifactFeature(context),
     calendarFeature(context),

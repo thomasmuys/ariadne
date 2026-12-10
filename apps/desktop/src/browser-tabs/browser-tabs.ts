@@ -29,6 +29,7 @@ import { parseDownloadAction } from './downloads.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { setUpProfiles, type OnDownload } from './profile-sessions.ts';
+import { pageSeen } from './visits.ts';
 import { WindowTabs } from './window-tabs.ts';
 import { ZoomStore } from './zoom.ts';
 
@@ -102,6 +103,12 @@ export function setUpBrowserTabs(
     (profile) => {
       for (const own of tabs.values()) own.closeProfile(profile);
       zoomStore().forget(profile);
+      // A profile's history goes with it.
+      client
+        .call('browserHistory.clear', { profile, range: 'all' })
+        .catch((error: unknown) => {
+          console.warn('Could not clear the deleted profile’s history', error);
+        });
     },
     onDownload,
   );
@@ -132,6 +139,7 @@ export function setUpBrowserTabs(
       focusAddress: () => contents.send(BROWSER_FOCUS_ADDRESS_CHANNEL),
       openFind: () => contents.send(BROWSER_FIND_CHANNEL),
       zoom: zoomStore(),
+      onPage: (tab, navigated) => recordVisit(client, pageSeen(tab, navigated)),
     });
     tabs.set(window, created);
     window.once('closed', () => {
@@ -165,6 +173,16 @@ export function setUpBrowserTabs(
     },
   };
   serveAgents(client, agentWindows);
+}
+
+/** Adds a page to history; while the host is away, history misses it. */
+function recordVisit(
+  client: HostClient,
+  seen: ReturnType<typeof pageSeen>,
+): void {
+  if (!seen) return;
+  // Browsing goes on without the host: a missed visit is all that is lost.
+  client.call('browserHistory.record', seen).catch(() => undefined);
 }
 
 /**
