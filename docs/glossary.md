@@ -106,6 +106,14 @@ is saved with the page; agents read it as `[Task list](ariadne:tasks?…)`.
 Made with `/tasks`.
 _Avoid_: Database, query, to-do list (a to-do list is plain checkboxes)
 
+**Web embed**: A live web page shown inside a page, at a height the user
+picks, made with `/web`. It runs in a session of its own, apart from the app
+and the browser profiles, opens in a browser tab with one click, and shows a
+card with its address when the page can't load. Agents read it as
+`[Site](ariadne:web?height=480&url=…)`.
+_Avoid_: Iframe, web view (implementation words), link card (a card only
+previews a link)
+
 **Code link**: A commit whose message, or a pull request whose title, mentions a
 task's key (`T-42`). Read from the Git history of the linked folders of the
 task's project, and from GitHub; never stored.

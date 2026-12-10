@@ -24,6 +24,7 @@ export type SlashCommandId =
   | 'toggle'
   | 'image'
   | 'embed'
+  | 'web'
   | 'task'
   | 'tasks';
 
@@ -127,6 +128,12 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     title: 'Embed',
     hint: 'Video or link card',
     keywords: ['video', 'youtube', 'vimeo', 'link', 'url', 'card'],
+  },
+  {
+    id: 'web',
+    title: 'Web page',
+    hint: 'A live website in the page',
+    keywords: ['website', 'site', 'iframe', 'live', 'browser'],
   },
   {
     id: 'task',

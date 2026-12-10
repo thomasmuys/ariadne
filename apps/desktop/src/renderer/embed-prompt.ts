@@ -1,33 +1,44 @@
-import { embedFor } from '@ariadne/editor';
+import { embedFor, type EmbedKind } from '@ariadne/editor';
 
 export interface EmbedPrompt {
   /**
    * Shows the field near `at` and resolves to the address typed, or to
-   * undefined when the user cancels (Escape, or clicking elsewhere).
+   * undefined when the user cancels (Escape, or clicking elsewhere). `kind`
+   * says what it becomes: a video or link card, or a live web page.
    */
-  ask(at: {
-    left: number;
-    top: number;
-    bottom: number;
-  }): Promise<string | undefined>;
+  ask(
+    at: { left: number; top: number; bottom: number },
+    kind?: EmbedKind,
+  ): Promise<string | undefined>;
   /** Closes the field as a cancel. */
   cancel(): void;
 }
 
+/** What the field says for each kind of embed. */
+const WORDING: Record<EmbedKind, { placeholder: string; label: string }> = {
+  embed: {
+    placeholder: 'Paste a YouTube, Vimeo or web link',
+    label: 'Embed a link',
+  },
+  web: {
+    placeholder: "Paste the web page's address",
+    label: 'Show a live web page',
+  },
+};
+
 /**
- * A small field for the address an embed shows: a YouTube or Vimeo link
- * becomes a player, any other web link a card. Enter accepts, Escape cancels.
+ * A small field for the address an embed shows: for Embed, a YouTube or
+ * Vimeo link becomes a player and any other web link a card; for Web page,
+ * the page itself. Enter accepts, Escape cancels.
  */
 export function createEmbedPrompt(root: HTMLFormElement): EmbedPrompt {
   root.classList.add('embed-prompt', 'menu');
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', 'Embed a link');
   root.hidden = true;
   const input = document.createElement('input');
   input.type = 'text';
   input.inputMode = 'url';
   input.spellcheck = false;
-  input.placeholder = 'Paste a YouTube, Vimeo or web link';
   input.setAttribute('aria-label', 'Link to embed');
   const message = document.createElement('p');
   message.className = 'embed-message';
@@ -77,8 +88,10 @@ export function createEmbedPrompt(root: HTMLFormElement): EmbedPrompt {
   });
 
   return {
-    ask(at) {
+    ask(at, kind = 'embed') {
       close(undefined);
+      root.setAttribute('aria-label', WORDING[kind].label);
+      input.placeholder = WORDING[kind].placeholder;
       input.value = '';
       delete root.dataset.invalid;
       message.textContent = 'Enter to embed, Escape to cancel';

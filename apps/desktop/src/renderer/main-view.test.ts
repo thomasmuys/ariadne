@@ -121,6 +121,15 @@ describe('createMainViews', () => {
     expect(t.views.anyVisible).toBe(false);
   });
 
+  it('shows a view by its name, and ignores a name it does not know', () => {
+    const t = setUp();
+    t.views.show('nowhere');
+    expect(t.view.show).not.toHaveBeenCalled();
+    t.views.show('runs');
+    expect(t.view.show).toHaveBeenCalledWith(undefined);
+    expect(t.main.dataset.view).toBe('runs');
+  });
+
   it('leaves another view’s data-view alone when hidden', () => {
     const t = setUp();
     t.runs.show();

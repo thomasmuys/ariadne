@@ -11,12 +11,18 @@ import {
   insertPageLink,
   type LinkCardDetails,
   type LinkQuery,
+  type PageEditorOptions,
 } from '@ariadne/editor';
 import { createLinkMenu, type LinkChoice } from './link-menu.ts';
 import { $, commandKey, type Shell } from './shell.ts';
 import { el } from './dom.ts';
 
 export interface PageLinks {
+  /** What the page editor needs for links, link cards and web embeds. */
+  readonly editorOptions: Pick<
+    PageEditorOptions,
+    'linkMenu' | 'pageTitle' | 'previewLink' | 'openWebPage'
+  >;
   /** The `[[` menu that links to another page. */
   readonly linkMenu: ReturnType<typeof createLinkMenu>;
   /** A page's title as link chips show it, or undefined once it is deleted. */
@@ -29,9 +35,9 @@ export interface PageLinks {
 }
 
 /**
- * Links in the open page: web links and their cards, links to other pages
- * and conversations made with `[[`, and the list of pages that link to the
- * open one.
+ * Links in the open page: web links and their cards, web embeds' "Open in
+ * tab", links to other pages and conversations made with `[[`, and the list
+ * of pages that link to the open one.
  */
 export function createPageLinks(
   shell: Shell,
@@ -151,9 +157,12 @@ export function createPageLinks(
     );
   }
 
+  const openWebPage = webPageOpener(shell);
+  const pageTitle = (id: string) => shell.titles.get(id);
   return {
+    editorOptions: { linkMenu, pageTitle, previewLink, openWebPage },
     linkMenu,
-    pageTitle: (id) => shell.titles.get(id),
+    pageTitle,
     previewLink,
     loadBacklinks,
     showBacklinks,
@@ -180,4 +189,20 @@ function linkRange(
   return selection.empty && again?.query.startsWith(query.query)
     ? again.range
     : { from: selection.from, to: selection.to };
+}
+
+/**
+ * Opens an address in a new browser tab, and shows the tabs unless the user
+ * moved on to another page meanwhile.
+ */
+function webPageOpener(shell: Shell): (url: string) => void {
+  return (url) => {
+    const from = shell.current;
+    shell.api
+      .browserAction({ type: 'open', text: url })
+      .then(() => {
+        if (shell.current === from) shell.showView('browser');
+      })
+      .catch(shell.showError);
+  };
 }

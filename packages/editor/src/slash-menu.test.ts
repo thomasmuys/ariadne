@@ -142,6 +142,7 @@ describe('the slash menu', () => {
     expect(slashMenuOpen(editor)).toBe(false);
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('image');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('embed');
+    expect(slashCommands(editor).map((c) => c.id)).not.toContain('web');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('task');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('tasks');
     const full = setup({
@@ -277,6 +278,28 @@ describe('the slash menu', () => {
     slash(editor, queries, 'embed');
     await vi.waitFor(() => expect(blocks(editor)).toContain('linkCard'));
     expect(previewLink).toHaveBeenCalledWith('https://example.com/a');
+  });
+
+  it('shows a live web page for /web, asking for its address', async () => {
+    const askEmbedUrl = vi.fn(async () => ' https://thomas.itch.io/labyrinth ');
+    const { editor, queries } = setup({ askEmbedUrl });
+    expect(matchSlashCommands(slashCommands(editor), 'web')[0]?.id).toBe('web');
+    slash(editor, queries, 'web');
+    await vi.waitFor(() => expect(blocks(editor)).toContain('webEmbed'));
+    expect(askEmbedUrl).toHaveBeenCalledWith('web');
+    expect(editor.state.doc.firstChild?.attrs).toEqual({
+      url: 'https://thomas.itch.io/labyrinth',
+      height: 480,
+    });
+  });
+
+  it('adds nothing for /web when the address is not a web page', async () => {
+    const askEmbedUrl = vi.fn(async () => 'file:///etc/passwd');
+    const { editor, queries } = setup({ askEmbedUrl });
+    slash(editor, queries, 'web');
+    await vi.waitFor(() => expect(askEmbedUrl).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(blocks(editor)).toEqual(['paragraph']);
   });
 });
 

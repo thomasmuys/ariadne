@@ -1,6 +1,7 @@
 import {
   ARTIFACT_EMBED_NODE,
   TASKS_BLOCK_NODE,
+  WEB_EMBED_NODE,
   tasksBlockFilter,
   tasksBlockHref,
   PAGE_CONTENT_FIELD,
@@ -51,6 +52,31 @@ export function versionDetail(
     : who;
 }
 
+/** The one line a block with no text of its own stands for, if it is one. */
+function embedLine(block: Y.XmlElement): string | undefined {
+  const attr = (name: string) => String(block.getAttribute(name) ?? '');
+  switch (block.nodeName) {
+    case 'image':
+      return `[Image${imageAlt(block)}]`;
+    case 'videoEmbed':
+      return '[Video]';
+    case ARTIFACT_EMBED_NODE:
+      return `[Artifact: ${attr('title') || 'Untitled'}]`;
+    case TASKS_BLOCK_NODE:
+      // The filter is what changes; its link names it in full.
+      return `[${tasksBlockHref(tasksBlockFilter(block.getAttributes()))}]`;
+    case 'linkCard':
+      return `[Link: ${attr('url')}]`;
+    case WEB_EMBED_NODE:
+      // The address and the height are what change.
+      return `[Web page: ${attr('url')}, ${attr('height')} px]`;
+    case 'horizontalRule':
+      return '―――';
+    default:
+      return undefined;
+  }
+}
+
 /**
  * A page's content as lines to compare: one per paragraph, heading, list
  * item or code block, and one for each image, video or link card.
@@ -91,30 +117,10 @@ export function blockLines(
   const walk = (node: Y.XmlFragment | Y.XmlElement): void => {
     for (const child of node.toArray()) {
       if (!(child instanceof Y.XmlElement)) continue;
-      switch (child.nodeName) {
-        case 'image':
-          lines.push(`[Image${imageAlt(child)}]`);
-          continue;
-        case 'videoEmbed':
-          lines.push('[Video]');
-          continue;
-        case ARTIFACT_EMBED_NODE:
-          lines.push(
-            `[Artifact: ${String(child.getAttribute('title') ?? '') || 'Untitled'}]`,
-          );
-          continue;
-        case TASKS_BLOCK_NODE:
-          // The filter is what changes; its link names it in full.
-          lines.push(
-            `[${tasksBlockHref(tasksBlockFilter(child.getAttributes()))}]`,
-          );
-          continue;
-        case 'linkCard':
-          lines.push(`[Link: ${String(child.getAttribute('url') ?? '')}]`);
-          continue;
-        case 'horizontalRule':
-          lines.push('―――');
-          continue;
+      const embed = embedLine(child);
+      if (embed !== undefined) {
+        lines.push(embed);
+        continue;
       }
       const hasText = child
         .toArray()

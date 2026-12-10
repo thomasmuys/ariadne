@@ -55,10 +55,13 @@ export interface PageEditorOptions {
    */
   chooseImages?: () => Promise<File[]>;
   /**
-   * Asks for the address the slash menu's Embed shows, or resolves to
-   * undefined when the user cancels. Without it, Embed is not offered.
+   * Asks for the address the slash menu's Embed (a video or link card) or
+   * Web page shows, or resolves to undefined when the user cancels. Without
+   * it, neither is offered.
    */
-  askEmbedUrl?: () => Promise<string | undefined>;
+  askEmbedUrl?: (kind: EmbedKind) => Promise<string | undefined>;
+  /** Opens a web embed's address in a browser tab. Without it, no button. */
+  openWebPage?: (url: string) => void;
   /** Shows these comment threads when their passage is clicked. */
   openThreads?: (ids: string[]) => void;
   /** An embedded artifact as it is now, or undefined once it is deleted. */
@@ -75,6 +78,9 @@ export interface PageEditorOptions {
    */
   label?: () => string;
 }
+
+/** What the slash menu embeds: a video or link card, or a live web page. */
+export type EmbedKind = 'embed' | 'web';
 
 /** What a link card shows besides its address. */
 export interface LinkCardDetails {

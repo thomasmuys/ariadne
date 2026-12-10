@@ -1,0 +1,84 @@
+/* Web embeds: live web pages inside a page, each in a view of its own,
+   with a header for the site, its height and its buttons. */
+
+.web-embed {
+  margin: var(--space-3) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.page-editor .web-embed.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.web-embed-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--control-height) + var(--space-2));
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
+
+/* Takes what the controls leave, and wraps above them in a narrow page. */
+.web-embed-site {
+  flex: 1 1 12em;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+/* A field's box, in the theme's colours: native selects keep the OS's grey
+   in the dark scheme otherwise. */
+.web-embed-size {
+  height: var(--control-height-sm);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+/* A web page draws its own background; white is what most expect. A
+   webview lays its page out with flex, and fills the width it is given. */
+.web-embed-frame {
+  display: flex;
+  box-sizing: content-box;
+  border: 0;
+  background: #fff;
+}
+
+.web-embed-status {
+  display: block;
+}
+
+.page-editor .web-embed .link-card.web-embed-fallback {
+  width: calc(100% - 2 * var(--space-3));
+  margin: var(--space-3);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  text-align: left;
+}
+
+/* `.link-card` is a flex box, which would otherwise show it while hidden. */
+.page-editor .web-embed .link-card.web-embed-fallback[hidden] {
+  display: none;
+}
+
+.page-editor .web-embed .link-card.web-embed-fallback:disabled {
+  cursor: default;
+}
+
+.web-embed.missing {
+  padding: var(--space-3);
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}

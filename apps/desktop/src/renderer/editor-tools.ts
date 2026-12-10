@@ -4,6 +4,7 @@ import {
   slashCommands,
   toBase64,
   type Editor,
+  type EmbedKind,
 } from '@ariadne/editor';
 import { createEmbedPrompt } from './embed-prompt.ts';
 import { prepareImage } from './images.ts';
@@ -56,9 +57,12 @@ export function createEditorTools(shell: Shell) {
   const embedPrompt = createEmbedPrompt($<HTMLFormElement>('#embed-prompt'));
 
   /** Asks for the address to embed, under the cursor, then refocuses `editor`. */
-  async function askEmbedUrl(editor: Editor): Promise<string | undefined> {
+  async function askEmbedUrl(
+    editor: Editor,
+    kind: EmbedKind,
+  ): Promise<string | undefined> {
     const coords = editor.view.coordsAtPos(editor.state.selection.from);
-    const url = await embedPrompt.ask(coords);
+    const url = await embedPrompt.ask(coords, kind);
     // Back to the page, unless the user moved on to another field.
     const active = document.activeElement;
     const away =
