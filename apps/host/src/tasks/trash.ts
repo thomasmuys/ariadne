@@ -20,7 +20,7 @@ import {
   TrashSnapshot,
 } from './trash-snapshot.ts';
 
-type TrashRow = typeof taskTrash.$inferSelect;
+type TrashRow = Omit<typeof taskTrash.$inferSelect, 'taskIds' | 'snapshot'>;
 
 /** What moving tasks to the trash did. */
 export interface Trashed {
@@ -92,8 +92,16 @@ export class TaskTrash {
 
   /** The tasks in the trash, most recently trashed first. */
   list(): TrashedTask[] {
+    // Not the snapshots: this runs whenever tasks change.
     return this.#db
-      .select()
+      .select({
+        id: taskTrash.id,
+        number: taskTrash.number,
+        title: taskTrash.title,
+        projectId: taskTrash.projectId,
+        trashedAt: taskTrash.trashedAt,
+        subtasks: taskTrash.subtasks,
+      })
       .from(taskTrash)
       .orderBy(desc(taskTrash.trashedAt), asc(taskTrash.number))
       .all()

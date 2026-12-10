@@ -81,7 +81,8 @@ export function createTasksList({
             : `Moved ${task.key} to the trash.`,
           [task.id],
         );
-        if (neighbour) context.focusKey(`${neighbour.id}:title`);
+        // On its key, not its title, so Ctrl+Z reaches the Undo.
+        if (neighbour) context.focusKey(`${neighbour.id}:open`);
         else add.focus();
       }),
     );

@@ -125,6 +125,23 @@ describe('TaskTrash', () => {
     expect(time.running()).toBeNull();
   });
 
+  it('leaves out a choice taken off its field meanwhile', () => {
+    const game = projects.create('Game').id;
+    const engine = tasks.fields.create({
+      projectId: game,
+      name: 'Engine',
+      type: 'choice',
+      choices: ['Unity', 'Godot'],
+    });
+    const [unity, godot] = engine.choices;
+    const task = tasks.add('Level', { projectId: game }).id;
+    tasks.setFields(task, { fieldValues: { [engine.id]: godot!.id } });
+    tasks.trash.put([task]);
+    tasks.fields.update(engine.id, { choices: [unity!] });
+    tasks.trash.untrash([task]);
+    expect(tasks.get(task).fieldValues).toEqual({});
+  });
+
   it('leaves out what is gone by the time it comes back', () => {
     const game = projects.create('Game').id;
     const epic = tasks.add('Epic', { kind: 'epic', projectId: game }).id;

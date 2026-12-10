@@ -1,4 +1,5 @@
 import {
+  fieldValueProblem,
   TaskKind,
   TaskPriority,
   TaskRepeat,
@@ -21,7 +22,7 @@ import {
 } from '../db/schema.ts';
 import { setBlock } from './store/blocks.ts';
 import { checkPlacement } from './store/placement.ts';
-import { TaskError, type TaskRow, type Tx } from './store/rows.ts';
+import { now, TaskError, type TaskRow, type Tx } from './store/rows.ts';
 
 /*
  * What a deleted task leaves in the trash: its rows and those of the tasks
@@ -30,6 +31,9 @@ import { TaskError, type TaskRow, type Tx } from './store/rows.ts';
  * (a label, a custom field, the other side of a blocking link) stay gone.
  */
 
+// Snapshots are stored for 30 days: a field added here later needs a
+// `.default()` or `.optional()`, or older snapshots no longer parse and their
+// tasks can't be restored.
 const TaskRowShape = z.object({
   id: z.string(),
   number: z.number().int(),
@@ -262,13 +266,18 @@ function insertRest(
   }
 }
 
-/** Whether a field value's field still exists, in its task's project. */
-function fieldApplies(
-  tx: Tx,
-  value: { taskId: string; fieldId: string },
-): boolean {
+/**
+ * Whether a field value's field still exists, in its task's project, and
+ * still takes it (a choice removed meanwhile does not come back).
+ */
+function fieldApplies(tx: Tx, value: TrashSnapshot['values'][number]): boolean {
   const field = tx
-    .select({ projectId: customFields.projectId })
+    .select({
+      projectId: customFields.projectId,
+      name: customFields.name,
+      type: customFields.type,
+      choices: customFields.choices,
+    })
     .from(customFields)
     .where(eq(customFields.id, value.fieldId))
     .get();
@@ -278,7 +287,10 @@ function fieldApplies(
     .from(tasks)
     .where(eq(tasks.id, value.taskId))
     .get();
-  return task?.projectId === field.projectId;
+  return (
+    task?.projectId === field.projectId &&
+    fieldValueProblem(field, value.value) === undefined
+  );
 }
 
 /**
@@ -306,7 +318,10 @@ function placeInColumns(tx: Tx, restored: readonly TaskRow[]): void {
       });
     order.forEach((row, position) => {
       if (row.position === position) return;
-      tx.update(tasks).set({ position }).where(eq(tasks.id, row.id)).run();
+      tx.update(tasks)
+        .set({ position, updatedAt: now() })
+        .where(eq(tasks.id, row.id))
+        .run();
     });
   }
 }

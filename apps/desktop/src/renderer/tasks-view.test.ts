@@ -202,6 +202,31 @@ describe('tasks view', () => {
     expect(t.errors).toEqual([]);
   });
 
+  it('brings a deleted row back with Ctrl+Z from the row that took its place', async () => {
+    const notify = vi.fn();
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)], undefined, {
+      trash: { notify, changed: vi.fn() },
+    });
+    await t.view.show();
+    const del = t.rowOf('A').querySelector<HTMLButtonElement>('button.icon')!;
+    del.click();
+    del.click();
+    await t.settle();
+    // Focus lands on B's key, outside any text field.
+    expect(document.activeElement?.closest('li')).toBe(t.rowOf('B'));
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'z',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await t.settle();
+    await t.settle();
+    expect(t.rows('todo')).toEqual(['A', 'B']);
+  });
+
   it('fetches the list again when a change of its own lands meanwhile', async () => {
     const t = setup([task('Old', 'todo', 0)]);
     await t.view.show();
@@ -498,7 +523,7 @@ describe('a long list of tasks', () => {
     del.click();
     await t.settle();
     expect(document.activeElement).toBe(
-      t.root.querySelector(`[data-focus-key="${next.id}:title"]`),
+      t.root.querySelector(`[data-focus-key="${next.id}:open"]`),
     );
   });
 
