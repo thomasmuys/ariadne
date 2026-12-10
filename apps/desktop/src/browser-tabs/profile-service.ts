@@ -1,16 +1,16 @@
 import {
   ProfileList,
-  type BrowserProfile,
   type BrowserProfiles,
   type ProfileAction,
+  type SavedProfiles,
 } from './profiles.ts';
 import { AGENT_PROFILE_ID, profilePartition } from './profiles.ts';
 
 export interface ProfileServiceOptions<S> {
   /** The profiles saved last time. */
-  saved: BrowserProfile[];
+  saved: SavedProfiles;
   /** Saves the profiles; may throw (disk full). */
-  save: (profiles: BrowserProfile[]) => void;
+  save: (profiles: SavedProfiles) => void;
   newId: () => string;
   /** Tells every window about a change. */
   broadcast: (profiles: BrowserProfiles) => void;
@@ -40,6 +40,14 @@ export class ProfileService<S> {
     return this.#list.state();
   }
 
+  /**
+   * Where agents' tabs open: agents' own profile unless the user chose
+   * another in Settings. Each agent identity may override it later (#597).
+   */
+  agentProfile(): string {
+    return this.#list.state().agentProfile;
+  }
+
   /** Throws when a window names a profile that no longer exists. */
   check(profile: string): void {
     if (profile !== AGENT_PROFILE_ID && !this.#list.get(profile)) {
@@ -64,15 +72,13 @@ export class ProfileService<S> {
     if (action.type === 'create') list.create(action.name);
     else if (action.type === 'rename') {
       if (!list.rename(action.id, action.name)) return;
+    } else if (action.type === 'agent-profile') {
+      if (!list.setAgentProfile(action.id)) return;
     } else list.delete(action.id);
     try {
-      this.#options.save(list.state().profiles);
+      this.#options.save(list.saved());
     } catch (error) {
-      this.#list = new ProfileList(
-        before.profiles,
-        this.#options.newId,
-        before.version,
-      );
+      this.#list = new ProfileList(before, this.#options.newId, before.version);
       throw error;
     }
     this.#options.broadcast(list.state());

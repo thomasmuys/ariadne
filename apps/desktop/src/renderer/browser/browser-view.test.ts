@@ -23,6 +23,7 @@ const HEALTH: HealthResponse = {
 const ONE_PROFILE: BrowserProfiles = {
   version: 0,
   profiles: [{ id: 'personal', name: 'Personal' }],
+  agentProfile: 'agent',
 };
 const TWO_PROFILES: BrowserProfiles = {
   version: 1,
@@ -30,6 +31,7 @@ const TWO_PROFILES: BrowserProfiles = {
     { id: 'personal', name: 'Personal' },
     { id: 'p-1', name: 'Studio' },
   ],
+  agentProfile: 'agent',
 };
 
 const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({

@@ -19,17 +19,21 @@ describe('ProfileStore', () => {
   it('saves and loads the profiles', () => {
     const path = file();
     const store = new ProfileStore(path);
-    expect(store.load()).toEqual([]);
-    store.save([{ id: 'p-1', name: 'Studio' }]);
-    expect(new ProfileStore(path).load()).toEqual([
-      { id: 'p-1', name: 'Studio' },
-    ]);
+    expect(store.load()).toEqual({ profiles: [] });
+    store.save({
+      profiles: [{ id: 'p-1', name: 'Studio' }],
+      agentProfile: 'p-1',
+    });
+    expect(new ProfileStore(path).load()).toEqual({
+      profiles: [{ id: 'p-1', name: 'Studio' }],
+      agentProfile: 'p-1',
+    });
   });
 
   it('reads a broken, odd or huge file as no profiles', () => {
     const path = file();
     const store = new ProfileStore(path);
-    store.save([]);
+    store.save({ profiles: [] });
     for (const text of [
       '{',
       'null',
@@ -37,12 +41,16 @@ describe('ProfileStore', () => {
       JSON.stringify({ profiles: [{ id: 'p-1', name: 'x'.repeat(20_000) }] }),
     ]) {
       writeFileSync(path, text);
-      expect(store.load()).toEqual([]);
+      expect(store.load()).toEqual({ profiles: [] });
     }
+    // A file from before agents had a profile of their own reads too.
     writeFileSync(
       path,
       '{"profiles":[{"id":"p-1"},7,{"id":"p-2","name":"B"}]}',
     );
-    expect(store.load()).toEqual([{ id: 'p-2', name: 'B' }]);
+    expect(store.load()).toEqual({
+      profiles: [{ id: 'p-2', name: 'B' }],
+      agentProfile: undefined,
+    });
   });
 });

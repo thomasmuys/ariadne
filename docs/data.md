@@ -116,10 +116,10 @@ Open tabs are not reopened at the next start. What Ariadne keeps:
 - **History** is in the workspace (`browser_visits`): one row per visit with the profile, address, title and time, recorded by main for the user's own tabs only (never a tab an agent opened, even in the user's profile). A reload or a quick return merges into the last visit. Kept 90 days and at most 20,000 visits; **Clear** forgets the last hour, day or all of a profile's history; deleting a profile clears its history.
 - **Bookmarks** are in the workspace too (`bookmarks`), one list for every profile.
 
-- **Profiles** are persistent Electron partitions: Personal is `persist:browser`, others `persist:browser-<id>`. Each holds its cookies, site storage and cache on disk under `userData/Partitions/`. The profile list is `browser-profiles.json`. Deleting a profile clears its storage.
+- **Profiles** are persistent Electron partitions: Personal is `persist:browser`, others `persist:browser-<id>`. Each holds its cookies, site storage and cache on disk under `userData/Partitions/`. The profile list is `browser-profiles.json`, which also keeps `agentProfile`, where agents' tabs open. Deleting a profile clears its storage.
 - **Zoom** per site and profile in `browser-zoom.json` (sites at 100% are not kept).
 - **Downloads** go to the folder chosen in Settings (kept in `browser-downloads.json`) or the system's Downloads folder. The list of downloads is kept in memory for the session only.
-- **Agent tabs** use the profile `AGENT_TABS_PROFILE` names (`apps/desktop/src/browser-tabs/profiles.ts`). **Today that is the Personal profile, the user's signed-in one**: agents see the same sign-ins. A separate signed-out `agent` profile exists and is one line away. Agent tabs are marked, can only close their own tabs, and cannot download.
+- **Agent tabs** open in agents' own profile (`agent`, `persist:browser-agent`), signed out and never listed among the user's profiles, unless Settings › Browser points them at one of the user's profiles (`agentProfile`); deleting that profile sends them back to their own. Agent tabs are marked, can only close their own tabs, and cannot download.
 - **Web embeds** in pages share one persistent session of their own, `persist:web-embeds`, apart from every profile.
 - **Artifacts** run in `artifacts` or `artifacts-web`, which are in-memory sessions, from an opaque origin with no storage.
 

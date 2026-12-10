@@ -2,6 +2,9 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-10: Agents browse signed out by default, in a profile of their own
+
+Agents' tabs used to open in the Personal profile, signed in as Thomas, so a page an agent read could try to steer it into his mail or accounts. They now open in a built-in Agents profile (`agent`), signed out and never listed among his profiles; Settings › Browser can point them at one of his profiles instead, kept as `agentProfile` in `browser-profiles.json` (#715, approved with the #652 plan). Deleting that profile sends agents back to their own. Per-identity agent profiles (#597) override this choice rather than replace it.
 ## 2026-12-10: Deleted tasks leave the tasks table for a trash that keeps a snapshot
 
 Deleting a task (one, several from the bar, or an agent's `delete_task`) moves it and every task inside it to `task_trash` for 30 days (#654), next to deleted pages in the sidebar's Trash, with an Undo right after. Unlike pages, trashed tasks are not marked in place: each trash entry holds the rows of its tasks and everything hanging off them (description, labels, custom field values, blocking links on both sides, time entries, agent runs) as JSON, and the rows leave `tasks`. More than a dozen queries read `tasks` (lists, keys, blocking rules, reminders, repeats, sprints, timers, search by meaning, stars), and a missed filter would show a deleted task or let it block one; out of the table, nothing can see it. The price is that a restore re-inserts rows and drops links whose other side is gone, and that a new column on `tasks` must be added to the snapshot's Zod shape (`tasks/trash-snapshot.ts`, which typecheck holds to the table), with a default so snapshots taken before still parse. Undoing what the assistant created still deletes the task at once.

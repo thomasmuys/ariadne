@@ -122,6 +122,7 @@ export function setUpBrowserTabs(
       openFind: () => contents.send(BROWSER_FIND_CHANNEL),
       stepWindow: (step) => stepWindow(window, step),
       zoom: zoomStore(),
+      agentProfile: () => profiles().agentProfile(),
       onPage: (tab, navigated) => recordVisit(client, pageSeen(tab, navigated)),
     });
     tabs.set(window, created);
