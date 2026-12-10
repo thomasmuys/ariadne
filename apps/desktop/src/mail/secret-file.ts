@@ -1,6 +1,12 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { SecretBox } from '../update-token.ts';
+
+/** Electron's `safeStorage`, or a stand-in in tests. */
+export interface SecretBox {
+  isEncryptionAvailable(): boolean;
+  encryptString(plain: string): Buffer;
+  decryptString(encrypted: Buffer): string;
+}
 
 /**
  * One secret, encrypted by the OS (DPAPI on Windows, the Keychain on macOS,
