@@ -65,10 +65,12 @@ const SCRIPTS: Record<
   Exclude<InstallTool, 'gemini'>,
   { unix: string; windows: string }
 > = {
+  // As code.claude.com/docs/en/setup gives them.
   claude: {
     unix: 'curl -fsSL https://claude.ai/install.sh | bash',
     windows: 'irm https://claude.ai/install.ps1 | iex',
   },
+  // As OpenAI's Codex README gives them (github.com/openai/codex).
   codex: {
     unix: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
     windows: 'irm https://chatgpt.com/codex/install.ps1 | iex',

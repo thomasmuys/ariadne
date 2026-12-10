@@ -24,7 +24,7 @@ export type RunFix = Extract<ConnectionFix, { kind: 'run' }>;
 /** What the part uses of the window's bridge. */
 export type ToolInstallApi = Pick<
   AriadneBridge,
-  'call' | 'copyText' | 'onHostEvent'
+  'call' | 'copyText' | 'onHostEvent' | 'onHostState'
 >;
 
 export interface ToolInstallPart {
@@ -218,7 +218,17 @@ class InstallPart {
    */
   #follow(tool: InstallTool, finish: (result: InstallResult) => void): void {
     this.stopFollowing();
-    this.#following = this.#api.onHostEvent((event) => {
+    // A host that stops or restarts never says how the install ended.
+    const stopState = this.#api.onHostState((state) => {
+      if (state.status !== 'connected')
+        finish({
+          ok: false,
+          text: 'Ariadne lost touch with its background service while installing. Check again in a moment to see whether the tool is installed.',
+          version: null,
+          log: '',
+        });
+    });
+    const stopEvents = this.#api.onHostEvent((event) => {
       if (event.event === 'connections.installDone') {
         if (event.data.tool === tool) finish(event.data.result);
         return;
@@ -237,6 +247,10 @@ class InstallPart {
         .at(-1);
       if (last) this.#show(this.#latest, last.trim());
     });
+    this.#following = () => {
+      stopState();
+      stopEvents();
+    };
   }
 
   #showResult(plan: InstallPlan, result: InstallResult): void {

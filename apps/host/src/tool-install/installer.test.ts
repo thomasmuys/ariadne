@@ -91,7 +91,7 @@ describe('ToolInstaller', () => {
     finish({ code: 0, failure: undefined, log: '' });
     expect((await first.finished).ok).toBe(true);
     // Once done, it may run again.
-    const again = await tool.start('claude', 'update');
+    const again = await tool.start('claude', 'install');
     finish({ code: 0, failure: undefined, log: '' });
     expect((await again.finished).ok).toBe(true);
   });
@@ -126,5 +126,47 @@ describe('ToolInstaller', () => {
     });
     await install('claude', 'install');
     expect(heard.map((event) => event.text.length)).toEqual([4000, 4000, 1000]);
+  });
+
+  it('runs the plan the user was shown, without planning again', async () => {
+    let plans = 0;
+    const { tool } = installer({
+      probe: {
+        ...PROBE,
+        firstRunnable: (candidates) => {
+          plans += 1;
+          return Promise.resolve(candidates[0]);
+        },
+      },
+    });
+    const shown = await tool.plan('codex', 'install');
+    const counted = plans;
+    const { plan, finished } = await tool.start('codex', 'install');
+    await finished;
+    expect(plan).toEqual(shown);
+    expect(plans).toBe(counted);
+  });
+
+  it('says so when an update leaves the same version found', async () => {
+    const { install } = installer({
+      version: () => Promise.resolve('2.1.3'),
+    });
+    const result = await install('claude', 'update');
+    expect(result.ok).toBe(false);
+    expect(result.text).toContain('still finds Claude Code 2.1.3');
+  });
+
+  it('reports an update that moved the version on', async () => {
+    let version = '2.1.3';
+    const { install } = installer({
+      version: () => Promise.resolve(version),
+      run: () => {
+        version = '2.1.10';
+        return Promise.resolve({ code: 0, failure: undefined, log: '' });
+      },
+    });
+    expect((await install('claude', 'update')).text).toBe(
+      'Claude Code is at version 2.1.10 now.',
+    );
   });
 });

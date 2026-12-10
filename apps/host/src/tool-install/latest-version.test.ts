@@ -70,3 +70,14 @@ describe('latestVersions', () => {
     expect(calls).toBe(2);
   });
 });
+
+describe('latestVersions, with a long answer', () => {
+  it('stops reading an answer that is far too long', async () => {
+    const latest = latestVersions(() =>
+      Promise.resolve(
+        new Response(`{"version":"1.0.0","x":"${'x'.repeat(300_000)}"}`),
+      ),
+    );
+    expect(await latest('codex')).toBeUndefined();
+  });
+});

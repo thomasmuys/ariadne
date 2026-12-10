@@ -13,8 +13,8 @@ import type { InstallProbe, Npm } from './install-plan.ts';
  * same lookups Settings' check uses, so both agree on what is installed.
  */
 
-/** Longest `npm prefix -g` may take. */
-const NPM_TIMEOUT_MS = 15_000;
+/** Longest `npm prefix -g` may take: planning must answer within the app's 10 s. */
+const NPM_TIMEOUT_MS = 5_000;
 
 export function computerProbe(
   find: (tool: InstallTool) => Promise<string | undefined>,

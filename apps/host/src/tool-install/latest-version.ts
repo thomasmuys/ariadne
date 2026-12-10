@@ -69,10 +69,8 @@ async function lookUp(
       { signal },
     );
     if (!response.ok) return undefined;
-    const length = Number(response.headers.get('content-length') ?? 0);
-    if (length > MAX_ANSWER_BYTES) return undefined;
-    const text = await response.text();
-    if (text.length > MAX_ANSWER_BYTES) return undefined;
+    const text = await cappedText(response);
+    if (text === undefined) return undefined;
     const parsed: unknown = JSON.parse(text);
     const version =
       typeof parsed === 'object' && parsed !== null && 'version' in parsed
@@ -86,6 +84,25 @@ async function lookUp(
     // what the user would see without this lookup.
     return undefined;
   }
+}
+
+/** The answer's text, or undefined when it is longer than it should be. */
+async function cappedText(response: Response): Promise<string | undefined> {
+  if (!response.body) return '';
+  const reader = response.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_ANSWER_BYTES) {
+      await reader.cancel();
+      return undefined;
+    }
+    parts.push(value);
+  }
+  return Buffer.concat(parts).toString('utf8');
 }
 
 /** A release version: numbers, with an optional pre-release part. */

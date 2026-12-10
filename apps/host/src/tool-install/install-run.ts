@@ -1,5 +1,5 @@
 import { MAX_INSTALL_LOG_CHARS } from '@ariadne/contracts';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import type { InstallCommand } from './install-plan.ts';
 import { withPathFirst } from './install-probe.ts';
 
@@ -49,14 +49,7 @@ export function runInstaller(
     });
     const stop = (why: string) => {
       failure ??= why;
-      try {
-        // The whole group: `curl | bash` is three processes.
-        if (unix && child.pid !== undefined)
-          process.kill(-child.pid, 'SIGKILL');
-        else child.kill('SIGKILL');
-      } catch {
-        // It ended on its own in the meantime.
-      }
+      killTree(child.pid, unix, () => child.kill('SIGKILL'));
     };
     const timer = setTimeout(
       () =>
@@ -87,7 +80,43 @@ export function runInstaller(
       end(null);
     });
     child.on('close', (code) => end(code));
+    // Something the installer started can keep its output open after it
+    // exits; give that a moment, then end all the same.
+    child.on('exit', (code) => {
+      setTimeout(() => end(code), EXIT_GRACE_MS).unref();
+    });
   });
+}
+
+/** How long after the installer exits its output may stay open. */
+const EXIT_GRACE_MS = 3_000;
+
+/**
+ * Stops the installer and everything it started: `curl | bash` is three
+ * processes, and Windows' installer starts the tool's own setup.
+ */
+function killTree(
+  pid: number | undefined,
+  unix: boolean,
+  fallback: () => void,
+): void {
+  if (pid === undefined) return fallback();
+  if (!unix) {
+    execFile(
+      'taskkill',
+      ['/T', '/F', '/PID', String(pid)],
+      { windowsHide: true },
+      (error) => {
+        if (error) fallback();
+      },
+    );
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    // It ended on its own in the meantime.
+  }
 }
 
 /* eslint-disable no-control-regex -- terminal codes are control characters */

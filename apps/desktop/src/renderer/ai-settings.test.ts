@@ -10,6 +10,7 @@ import type {
   LocalServer,
 } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { HostConnectionState } from '../host-client.ts';
 import {
   checkConnections,
   resetConnectionChecks,
@@ -36,6 +37,10 @@ function setUp({
   install?: () => Promise<InstallResult>;
 } = {}) {
   const hostListeners = new Set<(event: HostEvent) => void>();
+  const stateListeners = new Set<(state: HostConnectionState) => void>();
+  const hostState = (state: HostConnectionState) => {
+    for (const listener of stateListeners) listener(state);
+  };
   const hostEvent = (event: HostEvent) => {
     for (const listener of hostListeners) listener(event);
   };
@@ -113,6 +118,10 @@ function setUp({
         copied.push(text);
         return Promise.resolve();
       },
+      onHostState: (listener) => {
+        stateListeners.add(listener);
+        return () => stateListeners.delete(listener);
+      },
       onHostEvent: (listener) => {
         hostListeners.add(listener);
         return () => hostListeners.delete(listener);
@@ -130,7 +139,18 @@ function setUp({
     select.value = provider;
     select.dispatchEvent(new Event('change'));
   };
-  return { settings, calls, opened, copied, store, q, flush, pick, hostEvent };
+  return {
+    settings,
+    calls,
+    opened,
+    copied,
+    store,
+    q,
+    flush,
+    pick,
+    hostEvent,
+    hostState,
+  };
 }
 
 /** What installing Codex runs, as the host plans it. */
@@ -664,5 +684,34 @@ describe('AI settings', () => {
     expect(details.querySelector('pre')!.textContent).toBe(
       'curl: (6) Could not resolve host\n',
     );
+  });
+
+  it('stops waiting when the host goes away mid-install', async () => {
+    const { settings, flush, hostState } = setUp({
+      statuses: withRow('codex', {
+        fixes: [
+          { kind: 'run', tool: 'codex', action: 'update', version: '9.0.0' },
+        ],
+      }),
+      plan: { ...CODEX_PLAN, action: 'update' },
+      install: () => new Promise(() => undefined),
+    });
+    await settings.refresh();
+    const codex = rowOf('codex');
+    codex.querySelector<HTMLButtonElement>('[data-key="run:update"]')!.click();
+    await flush();
+    codex.querySelector<HTMLButtonElement>('[data-key="install-go"]')!.click();
+    await flush();
+    hostState({ status: 'connecting' });
+    expect(codex.querySelector('.ai-install-said')!.textContent).toMatch(
+      /^Ariadne lost touch with its background service/,
+    );
+    // The row's button works again.
+    codex
+      .querySelector<HTMLButtonElement>('[data-key="install-close"]')!
+      .click();
+    codex.querySelector<HTMLButtonElement>('[data-key="run:update"]')!.click();
+    await flush();
+    expect(codex.querySelector<HTMLElement>('.ai-install')!.hidden).toBe(false);
   });
 });

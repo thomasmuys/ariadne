@@ -8,9 +8,14 @@ import {
   type InstallTool,
 } from '@ariadne/contracts';
 import { RpcError } from '../rpc.ts';
-import { planInstall, type InstallProbe } from './install-plan.ts';
+import {
+  planInstall,
+  type InstallCommand,
+  type InstallProbe,
+  type PlannedInstall,
+} from './install-plan.ts';
 import type { InstallRun, RunOptions } from './install-run.ts';
-import type { InstallCommand } from './install-plan.ts';
+import { isNewer } from './latest-version.ts';
 
 /**
  * Installing and updating AI tools: one at a time per tool, telling every
@@ -35,6 +40,11 @@ export class ToolInstaller {
   readonly #parts: InstallerParts;
   readonly #busy = new Set<InstallTool>();
   readonly #closing = new AbortController();
+  /**
+   * The last plan shown for each tool and step, so Install runs what the
+   * user agreed to, and answers without planning again.
+   */
+  readonly #shown = new Map<string, { at: number; planned: PlannedInstall }>();
 
   constructor(parts: InstallerParts) {
     this.#parts = parts;
@@ -42,7 +52,20 @@ export class ToolInstaller {
 
   /** What installing or updating `tool` would run here. */
   async plan(tool: InstallTool, action: InstallAction): Promise<InstallPlan> {
-    return (await planInstall(this.#parts.probe, tool, action)).plan;
+    const planned = fitted(await planInstall(this.#parts.probe, tool, action));
+    this.#shown.set(`${tool}:${action}`, { at: Date.now(), planned });
+    return planned.plan;
+  }
+
+  /** The plan shown a moment ago, else a new one. */
+  async #planned(
+    tool: InstallTool,
+    action: InstallAction,
+  ): Promise<PlannedInstall> {
+    const shown = this.#shown.get(`${tool}:${action}`);
+    this.#shown.delete(`${tool}:${action}`);
+    if (shown && Date.now() - shown.at < SHOWN_PLAN_MS) return shown.planned;
+    return fitted(await planInstall(this.#parts.probe, tool, action));
   }
 
   /**
@@ -59,7 +82,7 @@ export class ToolInstaller {
     this.#busy.add(tool);
     let planned;
     try {
-      planned = await planInstall(this.#parts.probe, tool, action);
+      planned = await this.#planned(tool, action);
     } catch (error) {
       this.#busy.delete(tool);
       throw error;
@@ -81,6 +104,8 @@ export class ToolInstaller {
     run: InstallCommand,
   ): Promise<InstallResult> {
     const { tool } = plan;
+    const before =
+      plan.action === 'update' ? await this.#parts.version(tool) : undefined;
     const ended = await this.#parts.run(run, {
       env: this.#parts.env,
       signal: this.#closing.signal,
@@ -94,7 +119,7 @@ export class ToolInstaller {
       ...(this.#parts.timeoutMs ? { timeoutMs: this.#parts.timeoutMs } : {}),
     });
     try {
-      return await this.#result(plan, ended);
+      return await this.#result(plan, ended, before);
     } catch (error) {
       return failure(
         `Ariadne could not check the result: ${error instanceof Error ? error.message : String(error)}`,
@@ -108,10 +133,16 @@ export class ToolInstaller {
     this.#closing.abort();
   }
 
-  async #result(plan: InstallPlan, ended: InstallRun): Promise<InstallResult> {
+  async #result(
+    plan: InstallPlan,
+    ended: InstallRun,
+    before: string | undefined,
+  ): Promise<InstallResult> {
     const name = CONNECTION_DEFAULT_NAMES[plan.tool];
     const failed = (text: string) => failure(text, ended.log);
-    if (ended.failure) return failed(ended.failure);
+    // Closing: start nothing more.
+    if (ended.failure || this.#closing.signal.aborted)
+      return failed(ended.failure ?? 'Ariadne closed while installing.');
     if (ended.code !== 0)
       return failed(
         `The ${plan.action === 'update' ? 'update' : 'installer'} stopped with an error (exit code ${ended.code}). What it printed is below.`,
@@ -120,6 +151,10 @@ export class ToolInstaller {
     if (!version)
       return failed(
         `The installer finished, but Ariadne can't find ${name}. It went to ${plan.where ?? 'its usual folder'}; restart Ariadne, and if it still isn't found, put that folder on your PATH.`,
+      );
+    if (before !== undefined && !isNewer(version, before))
+      return failed(
+        `The update finished, but Ariadne still finds ${name} ${version}. If it says it is up to date, the newest version may not have reached it yet; otherwise another copy of ${name} comes first on your PATH.`,
       );
     return {
       ok: true,
@@ -140,5 +175,23 @@ function failure(text: string, log: string): InstallResult {
     text: text.slice(0, MAX_INSTALL_TEXT_CHARS),
     version: null,
     log,
+  };
+}
+
+/** How long a shown plan is what Install runs. */
+const SHOWN_PLAN_MS = 10 * 60 * 1000;
+
+/** A plan with its texts cut to what the contract allows (paths can be long). */
+function fitted({ plan, run }: PlannedInstall): PlannedInstall {
+  const cut = (text: string | null) =>
+    text === null ? null : text.slice(0, MAX_INSTALL_TEXT_CHARS);
+  return {
+    plan: {
+      ...plan,
+      where: cut(plan.where),
+      blocked: cut(plan.blocked),
+      manual: plan.manual.slice(0, MAX_INSTALL_TEXT_CHARS),
+    },
+    run,
   };
 }
