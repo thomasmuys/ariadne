@@ -1,0 +1,96 @@
+import type { RunsContext } from './context.ts';
+import { el, option } from './dom.ts';
+
+export interface ProjectChoice {
+  /** The project and folder fields; the folder shows only when there is a choice. */
+  readonly fields: HTMLElement[];
+  /** The project chosen, or '' when no project links a folder. */
+  readonly projectId: string;
+  /** The folder chosen, when the project links more than one. */
+  readonly folder: string | undefined;
+  /** Whether any project links a folder. */
+  readonly any: boolean;
+  /** Redraws the choices, keeping the user's. */
+  render(): void;
+  /** Starts from `projectId` when it can run, whatever was picked before. */
+  pick(projectId: string): void;
+  /** Runs when the user picks another project. */
+  onChange(listener: () => void): void;
+}
+
+/** Where a new run works: a project that links a folder, and the folder. */
+export function createProjectChoice(context: RunsContext): ProjectChoice {
+  const projectSelect = el('select', { className: 'new-run-project' });
+  const folderSelect = el('select', { className: 'new-run-folder' });
+  const folderField = field('Folder', folderSelect);
+
+  /** Projects that link a folder: only those can run Claude Code. */
+  const runnable = () => context.projects().filter((p) => p.folders.length > 0);
+
+  function render(): void {
+    const choices = runnable();
+    // Keep the user's choice through redraws; start from the sidebar's.
+    const wanted =
+      projectSelect.value || context.selectedProject() || choices[0]?.id || '';
+    projectSelect.replaceChildren(
+      ...choices.map((p) =>
+        option(p.icon ? `${p.icon} ${p.name}` : p.name, p.id),
+      ),
+    );
+    projectSelect.value = choices.some((p) => p.id === wanted)
+      ? wanted
+      : (choices[0]?.id ?? '');
+    renderFolders();
+  }
+
+  function renderFolders(): void {
+    const project = context
+      .projects()
+      .find((p) => p.id === projectSelect.value);
+    const folders = project?.folders ?? [];
+    const wanted = folderSelect.value;
+    folderSelect.replaceChildren(
+      ...folders.map((folder) => option(folder.path, folder.path)),
+    );
+    if (folders.some((folder) => folder.path === wanted))
+      folderSelect.value = wanted;
+    folderField.hidden = folders.length < 2;
+  }
+
+  projectSelect.addEventListener('change', renderFolders);
+
+  return {
+    fields: [field('Project', projectSelect), folderField],
+    get projectId() {
+      return projectSelect.value;
+    },
+    get folder() {
+      return folderField.hidden ? undefined : folderSelect.value;
+    },
+    get any() {
+      return runnable().length > 0;
+    },
+    render,
+    pick(projectId) {
+      projectSelect.value = '';
+      render();
+      if (runnable().some((p) => p.id === projectId)) {
+        projectSelect.value = projectId;
+        renderFolders();
+      }
+    },
+    onChange(listener) {
+      projectSelect.addEventListener('change', listener);
+    },
+  };
+}
+
+/** A labelled field of the new run form. */
+export function field(text: string, control: HTMLElement): HTMLLabelElement {
+  return el(
+    'label',
+    { className: 'new-run-field' },
+    el('span', {}, text),
+    control,
+  );
+}

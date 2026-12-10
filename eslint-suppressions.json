@@ -113,30 +113,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/run-links.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/runs-view.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/runs.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/shortcuts.ts": {
     "max-lines-per-function": {
       "count": 1

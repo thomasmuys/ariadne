@@ -1,0 +1,123 @@
+import type { AgentRun } from '@ariadne/contracts';
+import { runTime } from '../run-time.ts';
+import { runBadge, toReview } from '../state/run-text.ts';
+import type { RunsContext } from './context.ts';
+import { el } from './dom.ts';
+import { holdWhilePressed } from './press-guard.ts';
+
+export interface RunListPane {
+  readonly element: HTMLElement;
+  render(): void;
+  /** Fetches the shown project's runs and draws them. */
+  load(): Promise<void>;
+  /** Drops the answer of a fetch on its way. */
+  cancel(): void;
+}
+
+interface RunListPaneOptions {
+  context: RunsContext;
+  /** Where a pressed button holds back redraws: the whole view. */
+  area: HTMLElement;
+  select(id: string): void;
+}
+
+/** The side list of runs: to review, queued, and the rest. */
+export function createRunListPane({
+  context,
+  area,
+  select,
+}: RunListPaneOptions): RunListPane {
+  const listElement = el('div', { className: 'runs-groups' });
+  const element = el('nav', { className: 'runs-side' }, listElement);
+  element.setAttribute('aria-label', 'Runs');
+  /** Bumped by every list fetch, and by leaving the view. */
+  let sequence = 0;
+  const guard = holdWhilePressed(area, render);
+
+  function item(run: AgentRun, all: boolean): HTMLLIElement {
+    const badge = runBadge(run);
+    const project = all
+      ? context.projects().find((p) => p.id === run.projectId)
+      : undefined;
+    const button = el(
+      'button',
+      { type: 'button', className: 'runs-item' },
+      el('span', { className: 'runs-item-title', textContent: run.title }),
+      el(
+        'span',
+        { className: 'runs-item-meta' },
+        el('span', { className: badge.className, textContent: badge.text }),
+        ` ${runTime(run.createdAt)}`,
+        all && run.projectId ? ` · ${project ? project.name : ''}` : '',
+      ),
+    );
+    button.dataset['runId'] = run.id;
+    button.setAttribute('aria-current', String(run.id === context.selected));
+    button.addEventListener('click', () => select(run.id));
+    return el('li', {}, button);
+  }
+
+  function render(): void {
+    if (guard.held()) return;
+    const focused = (document.activeElement as HTMLElement | null)?.dataset[
+      'runId'
+    ];
+    const shown = context.list.shown(context.selectedProject());
+    const all = context.selectedProject() === undefined;
+    const review = shown.filter(toReview);
+    // The queue in the order it runs: oldest first.
+    const queued = shown.filter((run) => run.status === 'queued').reverse();
+    const rest = shown.filter(
+      (run) => run.status !== 'queued' && !toReview(run),
+    );
+    const grouped = review.length > 0 || queued.length > 0;
+    const group = (name: string, runs: AgentRun[], empty?: string) => {
+      const ul = el(
+        'ul',
+        { className: 'runs-list' },
+        ...runs.map((run) => item(run, all)),
+      );
+      if (runs.length === 0 && empty)
+        ul.append(
+          el('li', { className: 'hint runs-empty', textContent: empty }),
+        );
+      if (!grouped) {
+        ul.setAttribute('aria-label', name);
+        return [ul];
+      }
+      const heading = el('h2', {
+        className: 'runs-group',
+        textContent: `${name} (${runs.length})`,
+      });
+      return [heading, ul];
+    };
+    listElement.replaceChildren(
+      ...(review.length > 0 ? group('To review', review) : []),
+      ...(queued.length > 0 ? group('Queued', queued) : []),
+      ...group('Runs', rest, grouped ? 'None.' : 'No runs yet.'),
+    );
+    if (focused)
+      listElement
+        .querySelector<HTMLElement>(`[data-run-id="${CSS.escape(focused)}"]`)
+        ?.focus();
+  }
+
+  return {
+    element,
+    render,
+    async load() {
+      const mine = ++sequence;
+      const projectId = context.selectedProject();
+      const runs = await context.api.call(
+        'runs.list',
+        projectId === undefined ? {} : { projectId },
+      );
+      if (mine !== sequence || !context.visible) return;
+      for (const run of runs) context.list.put(run);
+      render();
+    },
+    cancel() {
+      sequence += 1;
+    },
+  };
+}

@@ -8,7 +8,7 @@ import {
 } from '@ariadne/contracts';
 import type * as Y from 'yjs';
 import type { LabelPicker } from './label-picker.ts';
-import { createRunLinks } from './run-links.ts';
+import { createRunLinks } from './runs/run-links.ts';
 import { createTaskCodeLinks } from './task-code-links.ts';
 import type { StarButton } from './shortcuts.ts';
 import {
