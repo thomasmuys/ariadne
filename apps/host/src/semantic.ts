@@ -1,9 +1,4 @@
-import {
-  MATCH_END,
-  MATCH_START,
-  type MeaningHit,
-  type MeaningResult,
-} from '@ariadne/contracts';
+import type { MeaningHit, MeaningResult } from '@ariadne/contracts';
 import { createHash } from 'node:crypto';
 import * as sqliteVec from 'sqlite-vec';
 import * as Y from 'yjs';
@@ -12,6 +7,7 @@ import type { Embedder } from './embeddings.ts';
 import type { PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';
 import { pageText } from './search.ts';
+import { chunkText, snippet } from './semantic-text.ts';
 
 type Kind = 'page' | 'task';
 
@@ -28,12 +24,6 @@ interface Dirty {
 /** Longest wait between tries after the model failed. */
 const MAX_RETRY_MS = 30 * 60_000;
 
-/** Most words in one passage. The local model reads about 128 tokens. */
-const CHUNK_WORDS = 60;
-
-/** Most passages kept for one page, about 6,000 words. */
-const MAX_CHUNKS = 100;
-
 /** Passages embedded in one call to the model. */
 const BATCH = 16;
 
@@ -46,58 +36,10 @@ export const DEFAULT_MIN_SCORE = 0.25;
 /** Most passages one search looks at; sqlite-vec allows up to 4096. */
 const MAX_K = 4096;
 
-/** Longest snippet returned with a hit. */
-const SNIPPET_CHARS = 160;
-
 const MODEL_KEY = 'semantic.model';
 
 /** Longest `close` waits for a running pass. */
 const CLOSE_WAIT_MS = 1000;
-
-/**
- * Splits an item's text into passages of about `CHUNK_WORDS` words, keeping
- * lines together where they fit. Each passage starts with the title, so a
- * passage deep in a page still knows what the page is about.
- */
-export function chunkText(
-  title: string,
-  text: string,
-): { embed: string; text: string }[] {
-  const pieces: string[] = [];
-  let current: string[] = [];
-  const flush = () => {
-    if (current.length > 0) pieces.push(current.join(' '));
-    current = [];
-  };
-  for (const line of text.split(/\r\n|[\n\r\u2028\u2029]/)) {
-    const words = line.split(/\s+/).filter(Boolean);
-    if (words.length === 0) continue;
-    if (current.length + words.length > CHUNK_WORDS) flush();
-    for (let i = 0; i < words.length; i += CHUNK_WORDS) {
-      const part = words.slice(i, i + CHUNK_WORDS);
-      if (current.length + part.length > CHUNK_WORDS) flush();
-      current.push(...part);
-    }
-    if (pieces.length >= MAX_CHUNKS) break;
-  }
-  flush();
-  const heading = title.replace(/\s+/g, ' ').trim();
-  if (pieces.length === 0) {
-    return heading ? [{ embed: heading, text: '' }] : [];
-  }
-  return pieces.slice(0, MAX_CHUNKS).map((piece) => ({
-    embed: heading ? `${heading}\n${piece}` : piece,
-    text: piece,
-  }));
-}
-
-function snippet(raw: string): string {
-  // Clients read these as match markers; a meaning hit marks no words.
-  const text = raw.split(MATCH_START).join('').split(MATCH_END).join('');
-  return text.length > SNIPPET_CHARS
-    ? `${text.slice(0, SNIPPET_CHARS - 1).trimEnd()}…`
-    : text;
-}
 
 const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
 
@@ -212,10 +154,9 @@ export class SemanticIndex {
       }
       clearTimeout(this.#timer);
       this.#timer = undefined;
-      this.#start();
-      await this.#running;
+      await this.#start();
       // Items still waiting for a pause: give the clock a moment.
-      if (this.#timer !== undefined) {
+      if (this.#waiting()) {
         await new Promise((resolve) => setTimeout(resolve, 1));
       }
     }
@@ -241,7 +182,7 @@ export class SemanticIndex {
     const text = query.replace(/\s+/g, ' ').trim();
     if (!text || !this.#enabled || !this.#modelReady || this.#closed) return [];
     const [vector] = await this.#embedder.embed([text]);
-    if (!vector || this.#closed) return [];
+    if (!vector || this.#isClosed()) return [];
     const sqlite = this.#db.$client;
     const nearest = sqlite.prepare(
       `SELECT v.distance, c.kind, c.item_id AS itemId, c.text
@@ -369,13 +310,23 @@ export class SemanticIndex {
     if (this.#timer !== undefined) return;
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
-      this.#start();
+      void this.#start();
     }, delay);
-    this.#timer.unref?.();
+    this.#timer.unref();
   }
 
-  #start(): void {
-    if (this.#running || this.#closed) return;
+  /* Calls, so a check after `await` sees the change (see docs/lessons.md). */
+  #isClosed(): boolean {
+    return this.#closed;
+  }
+
+  #waiting(): boolean {
+    return this.#timer !== undefined;
+  }
+
+  /** Starts a pass unless one is running. Returns the running pass. */
+  #start(): Promise<void> | undefined {
+    if (this.#running || this.#closed) return this.#running;
     this.#running = this.#pass()
       .then(
         () => {
@@ -400,9 +351,9 @@ export class SemanticIndex {
           this.#timer = setTimeout(() => {
             this.#timer = undefined;
             this.#retrying = false;
-            this.#start();
+            void this.#start();
           }, this.#retryDelay);
-          this.#timer.unref?.();
+          this.#timer.unref();
           // A model download that fails is not tried every minute forever.
           this.#retryDelay = Math.min(this.#retryDelay * 2, MAX_RETRY_MS);
         } else if (this.#reconcile) {
@@ -414,6 +365,7 @@ export class SemanticIndex {
           this.#schedule(Math.max(0, due - Date.now()));
         }
       });
+    return this.#running;
   }
 
   /** Brings the index up to date with what is in the workspace. */
@@ -428,7 +380,7 @@ export class SemanticIndex {
       this.#reconcile = false;
       this.#findChanges();
     }
-    while (!this.#closed) {
+    while (!this.#isClosed()) {
       // Items still being edited wait; the next pass takes them.
       const now = Date.now();
       const next = [...this.#dirty].find(([, item]) => item.due <= now);
@@ -477,7 +429,7 @@ export class SemanticIndex {
       const key = keyOf(item.kind, item.id);
       const known = stored.get(key);
       stored.delete(key);
-      if (this.#checkAll || !known || known.title !== item.title) {
+      if (this.#checkAll || known?.title !== item.title) {
         this.#dirty.set(key, {
           kind: item.kind,
           id: item.id,
@@ -516,7 +468,9 @@ export class SemanticIndex {
     // embeds one passage, not the whole page. Every passage starts with the
     // title, so a new title embeds them all.
     const known =
-      stored?.title === source.title ? this.#vectors(kind, id) : new Map();
+      stored?.title === source.title
+        ? this.#vectors(kind, id)
+        : new Map<string, Float32Array>();
     const vectors: (Float32Array | undefined)[] = chunks.map((chunk) =>
       known.get(chunk.text),
     );
@@ -645,17 +599,4 @@ export interface MeaningSearch {
     limit?: number,
     keep?: MeaningFilter,
   ): Promise<MeaningHit[]>;
-}
-
-/** Hits as a short Markdown list, for agents and the AI panel. */
-export function meaningHitsText(hits: readonly MeaningHit[]): string {
-  return hits
-    .map((hit) => {
-      const name =
-        hit.kind === 'task'
-          ? `Task ${hit.key} ${hit.title || 'Untitled'}`
-          : `Page ${hit.title || 'Untitled'}`;
-      return `- ${name} (id: ${hit.id})${hit.snippet ? `\n  ${hit.snippet}` : ''}`;
-    })
-    .join('\n');
 }

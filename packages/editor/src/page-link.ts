@@ -62,7 +62,7 @@ export const PageLink = Node.create<PageLinkOptions, PageLinkStorage>({
         priority: 60,
         getAttrs: (element) => {
           const id = pageId(element.getAttribute('data-page-link'));
-          return id ? { pageId: id, title: element.textContent ?? '' } : false;
+          return id ? { pageId: id, title: element.textContent } : false;
         },
       },
     ];

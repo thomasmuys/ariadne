@@ -225,7 +225,7 @@ async function rollBack(
 ): Promise<WatchdogResult> {
   // The new build may have proven itself a moment ago.
   const trial = system.read();
-  if (!trial || trial.to !== seen.to) return 'done';
+  if (trial?.to !== seen.to) return 'done';
   // Say why first: the installer starts the old build before it exits, and
   // that build reads this record (and removes it) as it starts.
   const bad: Trial = { ...trial, state: 'bad', reason: trial.reason ?? reason };
@@ -243,7 +243,7 @@ async function rollBack(
   const state = installed ? 'rolled-back' : 'rollback-failed';
   // Once the old build has read the record, it is gone: leave it gone.
   const after = system.read();
-  if (after && after.to === trial.to) {
+  if (after?.to === trial.to) {
     try {
       system.write({ ...bad, state });
     } catch {
@@ -358,9 +358,9 @@ export class TrialGuard {
     file: string;
     trial: Trial;
     /** Called once the build has proven itself. */
-    onGood(): void;
+    onGood: () => void;
     /** Called after the record says bad: stop the host and quit. */
-    onBad(reason: string): void;
+    onBad: (reason: string) => void;
     /** How long the build gets in this process. */
     deadlineMs?: number;
     /** Why it would miss the deadline, when known (the host's last error). */
@@ -461,7 +461,7 @@ export class TrialGuard {
   #update(patch: Partial<Trial>, { dropPid = false } = {}): void {
     try {
       const current = readTrial(this.#file);
-      if (!current || current.to !== this.#trial.to) return;
+      if (current?.to !== this.#trial.to) return;
       if (current.state !== 'started') return;
       const next: Trial = { ...current, ...patch };
       if (dropPid) delete next.pid;

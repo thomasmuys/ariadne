@@ -219,12 +219,12 @@ export class ProjectStore {
     if (fields.icon !== undefined && fields.icon.trim() !== before.icon)
       set.icon = fields.icon.trim();
     if (Object.keys(set).length === 0) return this.#toProject(before);
-    const row = this.#db
+    const [row] = this.#db
       .update(projects)
       .set({ ...set, updatedAt: now() })
       .where(eq(projects.id, id))
       .returning()
-      .get();
+      .all();
     if (!row) throw new ProjectError('Project not found');
     this.#emit(origin);
     return this.#toProject(row);

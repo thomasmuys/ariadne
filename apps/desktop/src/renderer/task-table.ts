@@ -72,13 +72,14 @@ export function parseTableSettings(stored: string | null): TableSettings {
     hidden: [...DEFAULT_TABLE.hidden],
   });
   if (!stored) return fresh();
-  let raw: { order?: unknown; hidden?: unknown; sort?: unknown };
+  let parsed: unknown;
   try {
-    raw = JSON.parse(stored) as typeof raw;
+    parsed = JSON.parse(stored);
   } catch {
     return fresh();
   }
-  if (typeof raw !== 'object' || raw === null) return fresh();
+  if (typeof parsed !== 'object' || parsed === null) return fresh();
+  const raw: { order?: unknown; hidden?: unknown; sort?: unknown } = parsed;
   const known = Array.isArray(raw.order)
     ? [...new Set(raw.order.filter(isColumn))]
     : [];

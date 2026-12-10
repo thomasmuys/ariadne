@@ -186,6 +186,12 @@ export function createAiPanel(options: AiPanelOptions) {
   let statuses: ProviderStatus[] = [];
   let history: ChatMessage[] = [];
   let streaming: Streaming | undefined;
+  /**
+   * The reply still coming for `chatId`, if any. A call, not the variable:
+   * a stop or an answer can end it during any `await`.
+   */
+  const answering = (chatId: string): Streaming | undefined =>
+    streaming?.chatId === chatId ? streaming : undefined;
 
   for (const provider of PROVIDERS) {
     providerSelect.append(
@@ -242,11 +248,11 @@ export function createAiPanel(options: AiPanelOptions) {
     const hasKey = status?.hasKey === true;
     keyForm.hidden = hasKey && !forceForm;
     keyLabel.textContent = `${provider().label} API key`;
-    keyInput.placeholder = hasKey ? `Ends in ${status?.keyHint ?? ''}` : '';
+    keyInput.placeholder = hasKey ? `Ends in ${status.keyHint ?? ''}` : '';
     keyRemove.hidden = !hasKey;
     keyCancel.hidden = !hasKey;
     keyButton.textContent = hasKey
-      ? `Key ••••${status?.keyHint ?? ''}`
+      ? `Key ••••${status.keyHint ?? ''}`
       : 'No key';
     keyButton.hidden = !hasKey;
     renderSend();
@@ -264,7 +270,7 @@ export function createAiPanel(options: AiPanelOptions) {
   function addMessage(role: 'user' | 'assistant' | 'error', text: string) {
     const item = el('li', { className: `ai-${role}`, textContent: text });
     messagesList.append(item);
-    item.scrollIntoView?.({ block: 'end' });
+    item.scrollIntoView({ block: 'end' });
     return item;
   }
 
@@ -296,8 +302,9 @@ export function createAiPanel(options: AiPanelOptions) {
     try {
       await options.beforeSend?.().catch(() => undefined);
       // Stopped or dropped while saving: never ask.
-      if (streaming?.chatId !== chatId) return;
-      streaming.sent = true;
+      const chat = answering(chatId);
+      if (!chat) return;
+      chat.sent = true;
       const page = context();
       await api.call('ai.chat', {
         chatId,
@@ -308,9 +315,7 @@ export function createAiPanel(options: AiPanelOptions) {
         ...(page ? { pageId: page.id } : {}),
       });
     } catch (error) {
-      if (streaming?.chatId === chatId) {
-        finish({ chatId, error: errorText(error) });
-      }
+      if (answering(chatId)) finish({ chatId, error: errorText(error) });
     }
   }
 
@@ -319,8 +324,8 @@ export function createAiPanel(options: AiPanelOptions) {
     error?: string | undefined;
     cancelled?: boolean | undefined;
   }) {
-    const chat = streaming;
-    if (!chat || chat.chatId !== data.chatId) return;
+    const chat = answering(data.chatId);
+    if (!chat) return;
     streaming = undefined;
     delete chat.element.dataset.streaming;
     chat.element.removeAttribute('aria-busy');
@@ -345,7 +350,7 @@ export function createAiPanel(options: AiPanelOptions) {
       if (streaming?.chatId !== event.data.chatId) return;
       streaming.text += event.data.text;
       streaming.element.textContent = streaming.text;
-      streaming.element.scrollIntoView?.({ block: 'end' });
+      streaming.element.scrollIntoView({ block: 'end' });
     } else if (event.event === 'ai.note') {
       if (streaming?.chatId !== event.data.chatId) return;
       // Notes go above the reply that is still coming.

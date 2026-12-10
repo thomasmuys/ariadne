@@ -232,7 +232,7 @@ export class AiService {
         // prompt. Errors still arrive as parts below.
         onError: () => {},
       });
-      for await (const part of result.fullStream) {
+      for await (const part of result.stream) {
         if (part.type === 'text-delta' && part.text) {
           const text = newStep && wrote ? `\n\n${part.text}` : part.text;
           wrote = true;
