@@ -148,12 +148,26 @@ button.task-labels:focus-visible {
   opacity: 1;
 }
 
+.task-card-fields:not(:has(> :not([data-empty='true']))) {
+  interpolate-size: allow-keywords;
+}
+
 .task-card:not(:hover, :focus-within)
   .task-card-fields:not(:has(> :not([data-empty='true']))) {
   height: 0;
   margin-top: 0;
   padding-bottom: 0;
   overflow: hidden;
+}
+
+/* A pointer passing down a column doesn't open every card it crosses, which
+   would push the cards below around: the row opens once the pointer rests,
+   and at once for keyboard focus. */
+.task-card:hover:not(:focus-within) .task-card-fields {
+  transition:
+    height 0s 250ms,
+    margin-top 0s 250ms,
+    padding-bottom 0s 250ms;
 }
 
 .task-card-fields > * {
