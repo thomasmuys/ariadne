@@ -1,3 +1,4 @@
+import { didAction } from '../tips/actions.ts';
 import type { WindowKey } from '../../browser-tabs/shortcuts.ts';
 
 /** A command key a command can take: Ctrl (Cmd on macOS) plus this key. */
@@ -66,7 +67,9 @@ export function createCommandRegistry(
         fixed.push(command);
         if (key) {
           bindKey(key, () => {
-            if (canRun(command)) command.run();
+            if (!canRun(command)) return;
+            didAction(`key:${command.id}`);
+            command.run();
           });
         }
       }

@@ -1,3 +1,4 @@
+import { didAction } from './tips/actions.ts';
 import { dailyTitle, firstEmptyLine, localDay } from './daily-note.ts';
 import { createDailyPanel } from './daily-panel.ts';
 import { everyMidnight } from './midnight.ts';
@@ -89,7 +90,10 @@ export function createDailyNotes(shell: Shell): DailyNotes {
     }
   }
 
-  todayButton.addEventListener('click', () => run(openToday()));
+  todayButton.addEventListener('click', () => {
+    didAction('row:today');
+    run(openToday());
+  });
   shell.commands.add({
     id: 'today.open',
     title: 'Open Today',

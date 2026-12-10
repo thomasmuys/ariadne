@@ -11,6 +11,15 @@ This guide, built into the app. It matches the version you run and works offline
 - Links to other pages stay in Help; **‹ Back** returns to the page before, or to the contents. Links to websites open in your browser.
 - A page about a view or setting has a button at the top that opens it, such as **Open Settings: Backups**.
 
+## Tips
+
+Ariadne shows a tip only after you do something it could make quicker. For example, after you open pages from the sidebar a few times, a small card in the bottom right corner suggests Ctrl+K. Each tip shows once, and a tip about something you already use never shows.
+
+- On the card, **Learn more** opens the matching page of [Help](#help), and **Got it** puts the tip away. If you do what it suggests while it shows, it says so and goes away by itself.
+- **Show tips** sets how often: **When they help, at most one a day**, **Less often, at most one a week**, or **Never**.
+- **All tips** lists every tip with where it stands: **Not shown yet**, **Shown** or **You use this**. **Learn more** opens its page of Help.
+- **Show tips again** lets tips you have seen show once more, one at a time.
+
 ## What's new
 
 Every build of Ariadne since the v2 start, newest first, each with what it changed. Changes that only affect how Ariadne is built are counted on one line per build. After an update, the **Settings** button shows a dot and the builds that are new since the one you had carry a **New** label; opening the section clears the dot. The same list is in this guide under [What's new](/reference/whats-new).
@@ -25,6 +34,5 @@ Every build of Ariadne since the v2 start, newest first, each with what it chang
   - If the drive is too full, nothing downloads. The line says how much space the update needs and how much is free, for example "needs 460 MB, 180 MB free on C:". Free up some space, then choose **Check again**.
   - **Restart to update** installs a build that is already downloaded.
 - **See what's new** opens [What's new](#what-s-new).
-- **Tips**: short tips for getting more out of Ariadne.
 
 See [Install and update](/start/install#updates).

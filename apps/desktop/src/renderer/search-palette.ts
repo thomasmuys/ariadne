@@ -1,3 +1,4 @@
+import { didAction } from './tips/actions.ts';
 import { withLocalTitle } from './page-sidebar.ts';
 import {
   commandHits,
@@ -77,6 +78,9 @@ export function createSearchPalette(
   }
 
   searchButton.addEventListener('click', openSearch);
-  onCommandKey('k', openSearch);
+  onCommandKey('k', () => {
+    didAction('key:search');
+    openSearch();
+  });
   return palette;
 }

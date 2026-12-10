@@ -1,4 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { onAction, type TipAction } from '../tips/actions.ts';
 import {
   createCommandRegistry,
   keyLabel,
@@ -68,8 +70,13 @@ describe('createCommandRegistry', () => {
     press('d');
     expect(today.run).not.toHaveBeenCalled();
     connected = true;
+    const heard: TipAction[] = [];
+    const stop = onAction((action) => heard.push(action));
     press('d');
+    stop();
     expect(today.run).toHaveBeenCalledTimes(1);
+    // Tips hear that the key was used, so a tip about it never shows.
+    expect(heard).toEqual([`key:${today.id}`]);
   });
 
   it('refuses a second command with the same id or key', () => {

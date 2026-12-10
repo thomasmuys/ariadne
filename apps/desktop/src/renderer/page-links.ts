@@ -1,3 +1,4 @@
+import { didAction } from './tips/actions.ts';
 import { fileUrl, type Page, type PageRef } from '@ariadne/contracts';
 import {
   findLinkQuery,
@@ -92,7 +93,10 @@ export function createPageLinks(
     pages: () => shell.pages,
     ...items,
     currentId: () => shell.current?.id,
-    choose: (choice, query) => run(linkTo(choice, query)),
+    choose: (choice, query) => {
+      didAction('page-link-added');
+      run(linkTo(choice, query));
+    },
   });
 
   /** Puts a chip for the chosen item where `[[query` was typed. */
