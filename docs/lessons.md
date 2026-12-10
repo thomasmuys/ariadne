@@ -51,6 +51,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - `git check-ignore -z` works only with `--stdin`: given paths as arguments it exits 128, which reads like "not a repository" and quietly hides nothing. Feed the paths on standard input, and test what Git ignores with a real `git init` in a temp folder. A folder browser answers with the path as asked (what chips and links keep) but checks containment on the real path, links followed, so a link inside a linked folder can't lead out of it. (PR for #616 build)
 - To tell whether anything still refers to a stored file, search every value for its id rather than reading each feature's format: the assistant's undo records keep Yjs updates in base64 (`reply_changes.undo`), so a search of the raw rows alone misses them, and a test that only puts files in pages never notices. Decode long base64 runs too, and check again in the same transaction as the delete. (PR for #653 build)
 
+- A change applied to several tasks one after another must not meet a subtask before its parent when the parent's own change carries the subtask along (a project): changed first, the subtask leaves a parent still in the old project. Skip targets inside another target, and test with the subtask in an earlier status than its parent. Moving the chat's task undo into `tasks/task-undo.ts` let bulk changes share it (`taskDiffs`, `restoreTasks`). (PR for #611 review)
+
 ## Desktop app and views
 
 - Electron fires `before-quit` before windows get `close`: save renderer state from `before-quit` first, then stop the host connection. Found by quitting right after typing in an end-to-end run. (PR #307 build)
@@ -124,6 +126,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A form submits on Enter in a field only if it has a submit button or a single text field. Search fields in the browser bar's popovers made the address bar's Enter do nothing, which unit tests that call `requestSubmit` never see: the address field now submits on Enter itself. Only an app run found it. (PR for #614, app run)
 - `renderer.ts` sits at its 600-line budget, so wiring a new part of the window there means taking a line out. Put the part's own setup in its module (`rail/app-rail.ts` makes the rail's buttons, the sidebar toggle and the footer) and hand `renderer.ts` one object. Home opens by itself on a first start, so an end-to-end click on its rail button closes it: check its state before clicking. (PR for #605, app run)
 - A button that names a place (Home) opens it and never toggles back: the shared main-view rows toggle, so the second press of Home went back to the page, which read as Home being broken after quick capture. Pass `keepOpen` for such a view. A bug report's guessed cause (an event reopening the page) can be wrong: reproduce it before fixing. (PR for #658, app run)
+
+- A view's `document` listener outlives the view in tests: every earlier test's view still hears the keys, and one that calls `preventDefault` hides them from the next. Check the view's element is still `isConnected`. A new method a window calls that changes data needs its line in `PageWatch.fromWindow`, or the app's other windows never hear of it. (PR for #611 build and review)
 
 ## Editor and Markdown
 
