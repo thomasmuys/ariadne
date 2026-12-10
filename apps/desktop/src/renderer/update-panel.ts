@@ -1,5 +1,6 @@
 import type { AriadneBridge } from '../ipc.ts';
 import { buildLabel, type UpdateState } from '../update-state.ts';
+import { button, el } from './dom.ts';
 
 type UpdateApi = Pick<
   AriadneBridge,
@@ -86,43 +87,35 @@ export function createUpdatePanel(
     );
   };
 
-  function button(label: string, onClick: () => void): HTMLButtonElement {
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.textContent = label;
-    element.disabled = busy;
-    element.addEventListener('click', onClick);
-    return element;
-  }
+  /** A button for an update action; none works while one is running. */
+  const actionButton = (label: string, onClick: () => void) =>
+    button(label, onClick, { disabled: busy });
 
-  function text(content: string): HTMLSpanElement {
-    const span = document.createElement('span');
-    span.textContent = content;
-    return span;
-  }
+  const text = (content: string) => el('span', { textContent: content });
 
   function tokenForm(refused: boolean): HTMLFormElement {
-    const form = document.createElement('form');
-    form.className = 'update-token';
-    const intro = document.createElement('p');
+    const form = el('form', { className: 'update-token' });
+    const intro = el('p');
     intro.textContent = refused
       ? 'GitHub refused the update token. Paste a new one.'
       : 'To get updates, Ariadne needs a GitHub token that can read the ariadne repository (Contents: read-only).';
-    const input = document.createElement('input');
-    input.type = 'password';
-    input.autocomplete = 'off';
-    input.placeholder = 'github_pat_…';
+    const input = el('input', {
+      type: 'password',
+      autocomplete: 'off',
+      placeholder: 'github_pat_…',
+    });
     input.setAttribute('aria-label', 'GitHub token for updates');
-    const save = document.createElement('button');
-    save.type = 'submit';
-    save.textContent = 'Save';
-    save.disabled = busy;
-    const create = button('Create one on GitHub', () => {
+    const save = el('button', {
+      type: 'submit',
+      textContent: 'Save',
+      disabled: busy,
+    });
+    const create = actionButton('Create one on GitHub', () => {
       void api.openExternal(NEW_TOKEN_URL);
     });
     form.append(intro, input, save, create);
     if (tokenError) {
-      const error = document.createElement('p');
+      const error = el('p');
       error.className = 'update-error';
       error.setAttribute('role', 'alert');
       error.textContent = tokenError;
@@ -169,7 +162,7 @@ export function createUpdatePanel(
           text(
             state.checked ? `Up to date (${current}).` : `Ariadne ${current}.`,
           ),
-          button('Check for updates', () => run(api.checkForUpdates)),
+          actionButton('Check for updates', () => run(api.checkForUpdates)),
         );
         break;
       case 'checking':
@@ -181,13 +174,11 @@ export function createUpdatePanel(
       case 'available':
         root.append(
           text(`${capitalize(buildLabel(state.version))} is available.`),
-          button('Update now', () => run(api.updateNow)),
+          actionButton('Update now', () => run(api.updateNow)),
         );
         break;
       case 'downloading': {
-        const progress = document.createElement('progress');
-        progress.max = 100;
-        progress.value = state.percent;
+        const progress = el('progress', { max: 100, value: state.percent });
         progress.setAttribute('aria-label', 'Download progress');
         root.append(
           text(`Downloading ${buildLabel(state.version)}… ${state.percent}%`),
@@ -205,27 +196,27 @@ export function createUpdatePanel(
       case 'ready':
         root.append(
           text(`${capitalize(buildLabel(state.version))} is ready.`),
-          button('Restart to update', () => run(api.updateNow)),
+          actionButton('Restart to update', () => run(api.updateNow)),
         );
         break;
       case 'error':
         root.append(
           text(state.message),
-          button('Try again', () => run(api.checkForUpdates)),
+          actionButton('Try again', () => run(api.checkForUpdates)),
         );
         break;
     }
     if (state.rolledBack) {
-      const note = document.createElement('p');
-      note.className = 'update-rolled-back';
+      const note = el('p', { className: 'update-rolled-back' });
       note.setAttribute('role', 'status');
       note.textContent = `${capitalize(buildLabel(state.rolledBack.version))} did not start (${state.rolledBack.reason}), so Ariadne went back to ${current}.`;
       root.append(note);
     }
     if (state.finishingOn) {
-      const note = document.createElement('p');
-      note.className = 'update-finishing';
-      note.textContent = `Agent work is finishing on ${buildLabel(state.finishingOn)}. The background service moves to ${current} once it is done.`;
+      const note = el('p', {
+        className: 'update-finishing',
+        textContent: `Agent work is finishing on ${buildLabel(state.finishingOn)}. The background service moves to ${current} once it is done.`,
+      });
       root.append(note);
     }
     if (hadFocus) root.querySelector('button')?.focus();

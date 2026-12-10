@@ -13,6 +13,7 @@ import {
   type TaskLabel,
   type TaskPriority,
 } from '@ariadne/contracts';
+import { el, option } from './dom.ts';
 
 export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   none: 'No priority',
@@ -242,19 +243,14 @@ export function fillSelect<T extends string>(
   labels: Record<T, string>,
 ): HTMLSelectElement {
   select.replaceChildren(
-    ...values.map((value) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = labels[value];
-      return option;
-    }),
+    ...values.map((value) => option(labels[value], value)),
   );
   return select;
 }
 
 /** A label as a small coloured chip with its name. */
 export function labelChip(label: TaskLabel): HTMLSpanElement {
-  const chip = document.createElement('span');
+  const chip = el('span');
   chip.className = 'label-chip';
   chip.dataset.color = label.color;
   chip.textContent = label.name;

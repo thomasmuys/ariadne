@@ -16,6 +16,7 @@ import {
   visible,
   type TasksContext,
 } from './tasks-context.ts';
+import { el, option } from './dom.ts';
 
 export interface TaskFilterBar {
   readonly element: HTMLElement;
@@ -32,44 +33,31 @@ export function createTaskFilterBar(
   context: TasksContext,
   extra: HTMLElement,
 ): TaskFilterBar {
-  const filterBar = document.createElement('div');
-  filterBar.className = 'task-filters';
+  const filterBar = el('div', { className: 'task-filters' });
   filterBar.setAttribute('role', 'group');
   filterBar.setAttribute('aria-label', 'Filter and sort');
   const priorityFilter = fillSelect(
-    document.createElement('select'),
+    el('select'),
     PRIORITY_FILTERS,
     PRIORITY_FILTER_LABELS,
   );
   priorityFilter.setAttribute('aria-label', 'Filter by priority');
-  const dueFilter = fillSelect(
-    document.createElement('select'),
-    DUE_FILTERS,
-    DUE_FILTER_LABELS,
-  );
+  const dueFilter = fillSelect(el('select'), DUE_FILTERS, DUE_FILTER_LABELS);
   dueFilter.setAttribute('aria-label', 'Filter by due date');
-  const labelFilter = document.createElement('select');
+  const labelFilter = el('select');
   labelFilter.setAttribute('aria-label', 'Filter by label');
-  const epicFilter = document.createElement('select');
+  const epicFilter = el('select');
   epicFilter.setAttribute('aria-label', 'Filter by epic');
-  const groupSelect = fillSelect(
-    document.createElement('select'),
-    TASK_GROUPS,
-    GROUP_LABELS,
-  );
+  const groupSelect = fillSelect(el('select'), TASK_GROUPS, GROUP_LABELS);
   groupSelect.setAttribute('aria-label', 'Group the board');
-  const sortSelect = fillSelect(
-    document.createElement('select'),
-    TASK_SORTS,
-    SORT_LABELS,
-  );
+  const sortSelect = fillSelect(el('select'), TASK_SORTS, SORT_LABELS);
   sortSelect.setAttribute('aria-label', 'Sort by');
-  const clearFilters = document.createElement('button');
-  clearFilters.type = 'button';
-  clearFilters.className = 'clear-filters';
-  clearFilters.textContent = 'Clear filters';
-  const filterSummary = document.createElement('span');
-  filterSummary.className = 'filter-summary';
+  const clearFilters = el('button', {
+    type: 'button',
+    className: 'clear-filters',
+    textContent: 'Clear filters',
+  });
+  const filterSummary = el('span', { className: 'filter-summary' });
   filterSummary.setAttribute('aria-live', 'polite');
   filterBar.append(
     priorityFilter,
@@ -118,12 +106,7 @@ export function createTaskFilterBar(
     options: readonly [string, string][],
   ): void {
     select.replaceChildren(
-      ...options.map(([value, text]) => {
-        const option = document.createElement('option');
-        option.value = value;
-        option.textContent = text;
-        return option;
-      }),
+      ...options.map(([value, text]) => option(text, value)),
     );
   }
 

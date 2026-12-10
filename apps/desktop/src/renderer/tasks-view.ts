@@ -29,6 +29,7 @@ import type { TaskFieldChange, TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './tasks-empty.ts';
 import { createTasksList } from './tasks-list.ts';
 import { createViewHead, createViewToolbar } from './view-head.ts';
+import { el } from './dom.ts';
 
 export interface TasksViewOptions {
   root: HTMLElement;
@@ -163,14 +164,14 @@ export function createTasksView({
   const head = createViewHead();
   head.title.textContent = 'Tasks';
   const layoutSwitch = createLayoutSwitch(context);
-  const add = document.createElement('input');
-  add.className = 'new-task';
-  add.placeholder = 'Add a task and press Enter';
+  const add = el('input', {
+    className: 'new-task',
+    placeholder: 'Add a task and press Enter',
+  });
   add.setAttribute('aria-label', 'New task');
   add.maxLength = 500;
   // Says where a card went after a keyboard move.
-  const announcer = document.createElement('div');
-  announcer.className = 'visually-hidden';
+  const announcer = el('div', { className: 'visually-hidden' });
   announcer.setAttribute('role', 'status');
   // Asks what happens to open subtasks when their parent moves to Done.
   const confirm = createSubtasksConfirm();
@@ -191,8 +192,7 @@ export function createTasksView({
   const calendar = createTaskCalendar(context, controls, drawWaiting);
   const layouts = [list, board, table, calendar].map((part) => part.element);
   const empty = createTasksEmpty(context, [...layouts, board.hint], add);
-  const listPane = document.createElement('div');
-  listPane.className = 'task-list';
+  const listPane = el('div', { className: 'task-list' });
   listPane.append(
     head.element,
     toolbar,

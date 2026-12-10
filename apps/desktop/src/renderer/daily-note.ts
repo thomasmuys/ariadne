@@ -1,5 +1,6 @@
 import type { DailyNote, Task } from '@ariadne/contracts';
 import { createEmptyState } from './empty-state.ts';
+import { el } from './dom.ts';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -114,14 +115,13 @@ export function createDailyPanel({
   openToday,
   openTasks,
 }: DailyPanelOptions): DailyPanel {
-  const nav = document.createElement('div');
+  const nav = el('div');
   nav.className = 'daily-nav';
   const previous = navButton('Previous', 'previous', '‹ ', '');
   const today = navButton('Today', 'today');
   const next = navButton('Next', 'next', '', ' ›');
   nav.append(previous, today, next);
-  const lists = document.createElement('div');
-  lists.className = 'daily-tasks';
+  const lists = el('div', { className: 'daily-tasks' });
   root.replaceChildren(nav, lists);
 
   let targets: ReturnType<typeof neighbours> = {
@@ -142,12 +142,12 @@ export function createDailyPanel({
     before = '',
     after = '',
   ): HTMLButtonElement {
-    const button = document.createElement('button');
+    const button = el('button');
     button.type = 'button';
     button.className = `daily-${name}`;
     // Arrows are decoration; screen readers hear only the word.
     const arrow = (glyph: string) => {
-      const span = document.createElement('span');
+      const span = el('span');
       span.setAttribute('aria-hidden', 'true');
       span.textContent = glyph;
       return span;
@@ -205,36 +205,31 @@ export function createDailyPanel({
     kind: string,
   ): HTMLElement | undefined {
     if (tasks.length === 0 && empty === undefined) return undefined;
-    const element = document.createElement('section');
-    element.className = `daily-${kind}`;
+    const element = el('section', { className: `daily-${kind}` });
     const id = `daily-${kind}-heading`;
     element.setAttribute('aria-labelledby', id);
-    const title = document.createElement('h2');
-    title.id = id;
-    title.textContent = heading;
+    const title = el('h2', { id, textContent: heading });
     element.append(title);
     if (tasks.length === 0) {
-      const none = document.createElement('p');
-      none.className = 'daily-empty';
-      none.textContent = empty!;
+      const none = el('p', { className: 'daily-empty', textContent: empty! });
       element.append(none);
       return element;
     }
-    const list = document.createElement('ul');
+    const list = el('ul');
     for (const task of tasks) {
-      const item = document.createElement('li');
-      const button = document.createElement('button');
+      const item = el('li');
+      const button = el('button');
       button.type = 'button';
       button.dataset.taskId = task.id;
-      const key = document.createElement('span');
+      const key = el('span');
       key.className = 'task-key';
       key.textContent = task.key;
-      const label = document.createElement('span');
+      const label = el('span');
       label.className = 'label';
       label.textContent = task.title || 'Untitled';
       button.append(key, ' ', label);
       if (kind === 'overdue' && task.dueDate) {
-        const when = document.createElement('span');
+        const when = el('span');
         when.className = 'daily-when';
         when.textContent = `due ${task.dueDate}`;
         button.append(' ', when);
@@ -275,9 +270,10 @@ export function createDailyPanel({
       const isToday = day === todayDay;
       if (!tasksReady) {
         draw('loading', () => {
-          const loading = document.createElement('p');
-          loading.className = 'daily-empty';
-          loading.textContent = 'Loading tasks…';
+          const loading = el('p', {
+            className: 'daily-empty',
+            textContent: 'Loading tasks…',
+          });
           return [loading];
         });
       } else {

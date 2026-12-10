@@ -10,6 +10,7 @@ import {
   versionTime,
 } from './history.ts';
 import { createViewHead } from './view-head.ts';
+import { el } from './dom.ts';
 
 /** The page the history is for, as the renderer has it open. */
 export interface HistoryPage {
@@ -79,16 +80,6 @@ export function createHistoryView({
   onNotice,
   onError,
 }: HistoryViewOptions): HistoryView {
-  const el = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    props: Partial<HTMLElementTagNameMap[K]> = {},
-    ...children: (Node | string)[]
-  ): HTMLElementTagNameMap[K] => {
-    const node = Object.assign(document.createElement(tag), props);
-    node.append(...children);
-    return node;
-  };
-
   const back = el('button', {
     type: 'button',
     className: 'history-back quiet small',

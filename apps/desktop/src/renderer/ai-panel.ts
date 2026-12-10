@@ -7,6 +7,7 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createPanelHead } from './view-head.ts';
+import { el } from './dom.ts';
 
 /** The page the user has open, for the model to read. */
 export interface PageContext {
@@ -80,23 +81,6 @@ export function createAiPanel(options: AiPanelOptions) {
   const newId = options.newId ?? (() => crypto.randomUUID());
 
   root.replaceChildren();
-  const el = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    props: Record<string, unknown> = {},
-    ...children: (Node | string)[]
-  ): HTMLElementTagNameMap[K] => {
-    const node = document.createElement(tag);
-    for (const [name, value] of Object.entries(props)) {
-      if (name.startsWith('aria')) {
-        node.setAttribute(`aria-${name.slice(4).toLowerCase()}`, String(value));
-      } else {
-        (node as unknown as Record<string, unknown>)[name] = value;
-      }
-    }
-    node.append(...children);
-    return node;
-  };
-
   const head = createPanelHead(root, 'Ask AI', 'Close AI panel', hide);
   const providerSelect = el('select', { id: 'ai-provider' });
   const modelSelect = el('select', { id: 'ai-model' });
@@ -152,10 +136,8 @@ export function createAiPanel(options: AiPanelOptions) {
     }),
   );
 
-  const messagesList = el('ol', {
-    className: 'ai-messages',
-    ariaLive: 'polite',
-  });
+  const messagesList = el('ol', { className: 'ai-messages' });
+  messagesList.setAttribute('aria-live', 'polite');
   const empty = el('p', {
     className: 'ai-empty',
     textContent: 'Ask about the open page, or anything else.',
@@ -163,8 +145,8 @@ export function createAiPanel(options: AiPanelOptions) {
   const input = el('textarea', {
     rows: 3,
     placeholder: 'Ask a question',
-    ariaLabel: 'Message',
   });
+  input.setAttribute('aria-label', 'Message');
   const keyButton = el('button', {
     type: 'button',
     className: 'quiet small ai-key-button',

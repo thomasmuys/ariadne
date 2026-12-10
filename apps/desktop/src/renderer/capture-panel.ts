@@ -6,6 +6,7 @@ import {
   shortcutLabel,
   type CaptureShortcutState,
 } from '../capture-shortcut.ts';
+import { button as plainButton } from './dom.ts';
 
 type CaptureApi = Pick<
   AriadneBridge,
@@ -66,12 +67,7 @@ export function createCapturePanel({
   root.after(announcer);
 
   function action(label: string, onClick: () => void): HTMLButtonElement {
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.textContent = label;
-    element.disabled = recording?.busy ?? false;
-    element.addEventListener('click', onClick);
-    return element;
+    return plainButton(label, onClick, { disabled: recording?.busy ?? false });
   }
 
   /** Who holds a hotkey, as far as anyone can tell. */

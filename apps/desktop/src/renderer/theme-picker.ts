@@ -1,5 +1,6 @@
 import type { AriadneBridge } from '../ipc.ts';
 import { THEME_SOURCES, type ThemeSource } from '../theme.ts';
+import { el, option } from './dom.ts';
 
 type ThemeApi = Pick<AriadneBridge, 'getTheme' | 'onTheme' | 'setTheme'>;
 
@@ -14,16 +15,12 @@ const LABELS: Record<ThemeSource, string> = {
  * process applies and keeps the choice; the window's CSS follows on its own.
  */
 export function createThemePicker(root: HTMLElement, api: ThemeApi): void {
-  const label = document.createElement('label');
-  label.textContent = 'Theme';
-  const select = document.createElement('select');
+  const label = el('label', { textContent: 'Theme' });
+  const select = el('select');
   select.id = 'theme-select';
   label.htmlFor = select.id;
   for (const source of THEME_SOURCES) {
-    const option = document.createElement('option');
-    option.value = source;
-    option.textContent = LABELS[source];
-    select.append(option);
+    select.append(option(LABELS[source], source));
   }
   select.value = 'system';
   root.replaceChildren(label, select);
