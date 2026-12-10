@@ -111,6 +111,36 @@ describe('blocking links in the task view', () => {
     ).toBe('Save system');
   });
 
+  it('keeps the newer of two answers about the same task', async () => {
+    const { inventory, saves, music, all } = game();
+    const t = setup(all);
+    await t.view.show(saves.id);
+    const call = t.api.call;
+    const held: (() => void)[] = [];
+    // The first answer lands last.
+    t.api.call = (async (method: string, params?: unknown) => {
+      const answer = await call(method, params);
+      if (method !== 'tasks.setBlock') return answer;
+      await new Promise<void>((resolve) => held.push(resolve));
+      return answer;
+    }) as typeof call;
+    pick(t.root, `Add a task that blocks ${saves.key}`, inventory.id);
+    pick(t.root, `Add a task that blocks ${saves.key}`, music.id);
+    await t.settle();
+    expect(held).toHaveLength(2);
+    held[1]!();
+    await t.settle();
+    held[0]!();
+    await t.settle();
+    expect(
+      [
+        ...t.root.querySelectorAll(
+          '[data-side="blockedBy"] li .task-blocks-open',
+        ),
+      ].map((b) => b.textContent),
+    ).toEqual([`${inventory.key}Inventory`, `${music.key}Music`]);
+  });
+
   it('marks blocked tasks in the table, beside the key', async () => {
     const { inventory, saves } = game();
     const t = setup(
@@ -141,9 +171,8 @@ describe('blockChoices', () => {
     expect(blockChoices(tasks, inventory, 'blockedBy')).toEqual([
       {
         value: saves.id,
-        text: `${saves.key} Save system`,
+        text: `${saves.key} Save system (${inventory.key} blocks ${saves.key} already.)`,
         disabled: true,
-        title: `${inventory.key} blocks ${saves.key} already.`,
       },
       { value: music.id, text: `${music.key} Music` },
     ]);

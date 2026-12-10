@@ -1,9 +1,9 @@
-import { blockProblem, MAX_BLOCKERS, type BlockNode } from '@ariadne/contracts';
+import { blockRules, MAX_BLOCKERS, type BlockNode } from '@ariadne/contracts';
 import { and, eq, inArray } from 'drizzle-orm';
 import { taskBlocks, tasks } from '../../db/schema.ts';
 import { TaskError, type Tx } from './rows.ts';
 
-/** The ids of the tasks blocking each task (all, or just `ids`), by key. */
+/** The ids of the tasks blocking each task (all, or just `ids`), in key order. */
 export function blockersOf(
   tx: Tx,
   ids?: readonly string[],
@@ -44,16 +44,23 @@ function blockNodes(tx: Tx): BlockNode[] {
     }));
 }
 
+/** One blocking link. */
+interface Link {
+  blockerId: string;
+  blockedId: string;
+}
+
 /**
- * Makes `blockerId` block `blockedId`, or stops it. Returns whether that
- * changed anything.
+ * Adds or takes off links, all removals first, so a link that swaps sides
+ * is checked against what stays. `nodes` is read once and kept in step.
+ * Returns whether anything changed; a refused link throws.
  */
-export function setBlock(
+function writeLinks(
   tx: Tx,
-  { blockerId, blockedId }: { blockerId: string; blockedId: string },
-  blocks: boolean,
+  { remove, add }: { remove: readonly Link[]; add: readonly Link[] },
 ): boolean {
-  if (!blocks) {
+  let changed = false;
+  for (const { blockerId, blockedId } of remove) {
     const removed = tx
       .delete(taskBlocks)
       .where(
@@ -64,35 +71,51 @@ export function setBlock(
       )
       .returning({ id: taskBlocks.blockerId })
       .all();
-    return removed.length > 0;
+    if (removed.length > 0) changed = true;
   }
-  const nodes = blockNodes(tx);
-  const problem = blockProblem(nodes, blockerId, blockedId);
-  if (problem) throw new TaskError(problem);
-  const already = nodes
-    .find((node) => node.id === blockedId)
-    ?.blockedBy.includes(blockerId);
-  if (already) return false;
-  tx.insert(taskBlocks).values({ blockedId, blockerId }).run();
-  return true;
+  if (add.length === 0) return changed;
+  const nodes = new Map(blockNodes(tx).map((node) => [node.id, node]));
+  for (const link of add) {
+    const problem = blockRules([...nodes.values()]).problem(
+      link.blockerId,
+      link.blockedId,
+    );
+    if (problem) throw new TaskError(problem);
+    const blocked = nodes.get(link.blockedId);
+    if (!blocked || blocked.blockedBy.includes(link.blockerId)) continue;
+    tx.insert(taskBlocks).values(link).run();
+    nodes.set(blocked.id, {
+      ...blocked,
+      blockedBy: [...blocked.blockedBy, link.blockerId],
+    });
+    changed = true;
+  }
+  return changed;
 }
 
 /**
- * Gives task `id` exactly the blockers `wanted` (`side: 'blockedBy'`), or
- * makes it block exactly the tasks `wanted` (`side: 'blocks'`). Returns
- * whether anything changed.
+ * Makes `blockerId` block `blockedId`, or stops it. Returns whether that
+ * changed anything.
  */
-function replaceBlocks(
+export function setBlock(tx: Tx, link: Link, blocks: boolean): boolean {
+  return writeLinks(
+    tx,
+    blocks ? { remove: [], add: [link] } : { remove: [link], add: [] },
+  );
+}
+
+/** The links on one side of task `id` now, and those `wanted` there. */
+function sideChange(
   tx: Tx,
   id: string,
   side: 'blockedBy' | 'blocks',
   wanted: readonly string[],
-): boolean {
+): { remove: Link[]; add: Link[] } {
   const unique = [...new Set(wanted)];
   if (unique.length > MAX_BLOCKERS) {
     throw new TaskError(`Give at most ${MAX_BLOCKERS} tasks.`);
   }
-  const link = (other: string) =>
+  const link = (other: string): Link =>
     side === 'blockedBy'
       ? { blockerId: other, blockedId: id }
       : { blockerId: id, blockedId: other };
@@ -109,21 +132,16 @@ function replaceBlocks(
   )
     .all()
     .map((row) => row.other);
-  let changed = false;
-  // Old links go first, so a new one is checked against what stays.
-  for (const other of had) {
-    if (!unique.includes(other) && setBlock(tx, link(other), false))
-      changed = true;
-  }
-  for (const other of unique) {
-    if (setBlock(tx, link(other), true)) changed = true;
-  }
-  return changed;
+  return {
+    remove: had.filter((other) => !unique.includes(other)).map(link),
+    add: unique.filter((other) => !had.includes(other)).map(link),
+  };
 }
 
 /**
  * Replaces task `id`'s blockers, the tasks it blocks, or both, where given.
- * Returns whether anything changed.
+ * Every removal on both sides goes before any addition, so one call can
+ * turn a link round. Returns whether anything changed.
  */
 export function replaceLinks(
   tx: Tx,
@@ -136,9 +154,15 @@ export function replaceLinks(
     blocks?: readonly string[] | undefined;
   },
 ): boolean {
-  const blockers =
-    blockedBy !== undefined && replaceBlocks(tx, id, 'blockedBy', blockedBy);
-  const blocked =
-    blocks !== undefined && replaceBlocks(tx, id, 'blocks', blocks);
-  return blockers || blocked;
+  const changes = [
+    ...(blockedBy === undefined
+      ? []
+      : [sideChange(tx, id, 'blockedBy', blockedBy)]),
+    ...(blocks === undefined ? [] : [sideChange(tx, id, 'blocks', blocks)]),
+  ];
+  if (changes.length === 0) return false;
+  return writeLinks(tx, {
+    remove: changes.flatMap((change) => change.remove),
+    add: changes.flatMap((change) => change.add),
+  });
 }

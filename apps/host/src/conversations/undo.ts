@@ -147,6 +147,25 @@ function restoredFields(
 }
 
 /**
+ * Takes off first every blocking link the update added, on every task whose
+ * blockers still are what it set, so putting the old links back cannot meet
+ * a loop half undone. Returns those tasks.
+ */
+function unlinkAdded(tasks: TaskStore, changes: TaskChange[]): Set<string> {
+  const relinked = new Set<string>();
+  for (const { id, before, after } of changes) {
+    if (!before.blockedBy || !after.blockedBy) continue;
+    const now = tasks.get(id).blockedBy;
+    if (!sameValue(now, after.blockedBy)) continue;
+    relinked.add(id);
+    const kept = now.filter((blocker) => before.blockedBy?.includes(blocker));
+    if (kept.length < now.length)
+      tasks.setFields(id, { blockedBy: kept }, AGENT_ORIGIN);
+  }
+  return relinked;
+}
+
+/**
  * Puts back each field the update changed that still holds what the update
  * set, all or nothing, in the order the changes give.
  */
@@ -155,10 +174,13 @@ function restoreTasks({ db, tasks }: UndoStores, changes: TaskChange[]): void {
   const exists = (id: string) => ids.has(id);
   tasks.hold(() =>
     db.transaction(() => {
+      const relinked = unlinkAdded(tasks, changes);
       for (const { id, before, after } of changes) {
         const now = tasks.get(id);
         const still = <K extends keyof typeof before>(key: K) =>
-          key in before && sameValue(now[key], after[key]);
+          key === 'blockedBy'
+            ? relinked.has(id)
+            : key in before && sameValue(now[key], after[key]);
         const fields = restoredFields(before, still, exists);
         if (Object.keys(fields).length > 0)
           tasks.setFields(id, fields, AGENT_ORIGIN);

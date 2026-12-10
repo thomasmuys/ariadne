@@ -126,8 +126,8 @@ function subtaskRow(
 
 /**
  * One open task: its title, status, fields, the tasks inside it, its
- * blocking links, its description, the commits and pull requests that mention its key and the
- * pages that mention it.
+ * blocking links, its description, the commits and pull requests that
+ * mention its key and the pages that mention it.
  */
 export function createTaskDetail({
   context,

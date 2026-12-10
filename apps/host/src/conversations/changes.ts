@@ -275,9 +275,9 @@ const WATCHERS: Record<string, Watcher | undefined> = {
         ref: taskRef(tasks.get(target.id)),
         summary: own
           ? `Changed ${fieldWords(own)} of`
-          : changed.every((t) => 'blockedBy' in t.before)
-            ? 'Changed the tasks blocked by'
-            : 'Finished tasks inside',
+          : changed.some((t) => 'status' in t.before)
+            ? 'Finished tasks inside'
+            : 'Changed the tasks blocked by',
         undo: { kind: 'task-updated', tasks: changed },
       };
     };

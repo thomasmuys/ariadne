@@ -146,7 +146,7 @@ export const Task = z.object({
   sprintId: SprintId.nullable(),
   /** Its values for its project's custom fields, by field id. */
   fieldValues: FieldValues,
-  /** The tasks that block it, by key. It is blocked while one is not done. */
+  /** Its blockers' ids, in key order. It is blocked while one is not done. */
   blockedBy: z.array(TaskId).max(MAX_BLOCKERS),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

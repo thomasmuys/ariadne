@@ -1,6 +1,6 @@
 import {
   blockedTasks,
-  blockProblem,
+  blockRules,
   openBlockers,
   type Task,
 } from '@ariadne/contracts';
@@ -46,7 +46,7 @@ export function blockedMark(
 /**
  * The tasks that could go on `side` of `task`: those of its project (or
  * those in no project, for a task in none), with the ones the rules refuse
- * shown but not pickable.
+ * shown but not pickable, saying why in their text.
  */
 export function blockChoices(
   tasks: readonly Task[],
@@ -58,6 +58,7 @@ export function blockChoices(
       ? task.blockedBy
       : blockedTasks(tasks, task.id).map((t) => t.id),
   );
+  const rules = blockRules(tasks);
   return tasks
     .filter(
       (t) =>
@@ -66,11 +67,12 @@ export function blockChoices(
     .map((t) => {
       const problem =
         side === 'blockedBy'
-          ? blockProblem(tasks, t.id, task.id)
-          : blockProblem(tasks, task.id, t.id);
+          ? rules.problem(t.id, task.id)
+          : rules.problem(task.id, t.id);
       const text = named(t);
+      // Screen readers skip a disabled option's title: the text says why.
       return problem
-        ? { value: t.id, text, disabled: true, title: problem }
+        ? { value: t.id, text: `${text} (${problem})`, disabled: true }
         : { value: t.id, text };
     });
 }
@@ -108,6 +110,8 @@ export function createTaskBlocks(context: TasksContext): TaskBlocks {
   });
   element.append(heading, ...sides.map((s) => s.group));
   element.setAttribute('aria-labelledby', heading.id);
+  /** The last link change sent for each blocked task, to skip older answers. */
+  const sent = new Map<string, number>();
 
   /** Adds or takes off the link between the open task and `other`. */
   function send(task: Task, side: Side, other: string, blocks: boolean): void {
@@ -116,10 +120,13 @@ export function createTaskBlocks(context: TasksContext): TaskBlocks {
         ? { blockerId: other, blockedId: task.id }
         : { blockerId: task.id, blockedId: other };
     const otherKey = context.tasks.find((t) => t.id === other)?.key ?? 'it';
+    const sequence = (sent.get(link.blockedId) ?? 0) + 1;
+    sent.set(link.blockedId, sequence);
     context.changes += 1;
     context.api.call('tasks.setBlock', { ...link, blocks }).then(
       (changed) => {
-        context.mergeFields(changed);
+        // A newer change to the same task's blockers carries this one too.
+        if (sent.get(link.blockedId) === sequence) context.mergeFields(changed);
         context.announce(
           blocks
             ? side === 'blockedBy'

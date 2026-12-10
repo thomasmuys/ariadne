@@ -97,6 +97,15 @@ describe('blocking links', () => {
     expect(store.get(c.id).blockedBy).toEqual([a.id]);
   });
 
+  it('turns a link round in one call', () => {
+    const a = store.create('A');
+    const b = store.create('B');
+    store.setBlock({ blockerId: a.id, blockedId: b.id }, true);
+    store.setFields(a.id, { blockedBy: [b.id], blocks: [] });
+    expect(store.get(a.id).blockedBy).toEqual([b.id]);
+    expect(store.get(b.id).blockedBy).toEqual([]);
+  });
+
   it('keeps every link as it was when one in a set is refused', () => {
     const a = store.create('A');
     const b = store.create('B');
