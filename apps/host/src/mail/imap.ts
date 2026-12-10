@@ -35,6 +35,8 @@ export interface MovedMessage {
 export interface MailSession {
   inbox(): Promise<InboxState>;
   headers(uids: number[]): Promise<HeaderFetch[]>;
+  /** Whether each of `uids` is read on the server: one FLAGS fetch, no bodies. */
+  seen(uids: number[]): Promise<Map<number, boolean>>;
   /** The message's source, up to `maxBytes`; undefined when it is gone. */
   source(uid: number, maxBytes: number): Promise<Buffer | undefined>;
   /**
@@ -361,6 +363,20 @@ function imapSession(
             internalDate: date instanceof Date ? date : undefined,
           });
         }
+        return found;
+      }),
+    seen: (uids) =>
+      guard(async () => {
+        const found = new Map<number, boolean>();
+        if (uids.length === 0) return found;
+        await inboxOpen(client);
+        const asked = new Set(uids);
+        // One short range instead of a list of hundreds of UIDs.
+        const range = `${Math.min(...uids)}:${Math.max(...uids)}`;
+        const query = { uid: true, flags: true };
+        for await (const message of client.fetch(range, query, { uid: true }))
+          if (asked.has(message.uid))
+            found.set(message.uid, message.flags?.has('\\Seen') ?? false);
         return found;
       }),
     source: (uid, maxBytes) =>

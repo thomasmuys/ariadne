@@ -23,6 +23,8 @@ export interface ImapStandIn {
   add(message: StandInMessage): number;
   /** Takes a message out of a folder (`INBOX` by default). */
   remove(uid: number, folder?: string): void;
+  /** Sets or clears an inbox message's \\Seen flag, as another mail app would. */
+  setSeen(uid: number, seen: boolean): void;
   /** Starts the inbox over under a new UIDVALIDITY, as servers rarely do. */
   renumber(): void;
   /** What a folder holds now (`INBOX` by default): UIDs, seen flags, subjects. */
@@ -220,6 +222,10 @@ export async function startImapStandIn(
       const messages = folders.get(name)?.messages ?? [];
       const index = messages.findIndex((message) => message.uid === uid);
       if (index !== -1) messages.splice(index, 1);
+    },
+    setSeen(uid, seen) {
+      const message = inbox.messages.find((stored) => stored.uid === uid);
+      if (message) message.seen = seen;
     },
     renumber() {
       inbox.uidValidity += 1;

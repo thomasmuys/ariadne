@@ -361,6 +361,23 @@ describe('Mail view', () => {
     expect(app.openTask).toHaveBeenCalledWith('task-1');
   });
 
+  it('shows a read or unread from another mail app once a later check lists it', async () => {
+    const app = setUp(READY, [summary(1, 'Old', false)]);
+    void app.view.show();
+    await flush();
+    rows(app.root)[0]?.click();
+    // The list from before the open still says unread: the open wins.
+    app.emit({ type: 'event', event: 'mail.changed', data: { status: READY } });
+    app.gets.get(1)?.(message(1));
+    await flush();
+    expect(rows(app.root)[0]?.dataset['seen']).toBe('true');
+    // Marked unread on the phone, then checked: the host's list wins.
+    app.setList([summary(1, 'Old', false)]);
+    app.emit({ type: 'event', event: 'mail.changed', data: { status: READY } });
+    await flush();
+    expect(rows(app.root)[0]?.dataset['seen']).toBe('false');
+  });
+
   it('follows the host: new mail and errors show without a reload', async () => {
     const app = setUp(READY, [summary(1, 'Old')]);
     void app.view.show();
