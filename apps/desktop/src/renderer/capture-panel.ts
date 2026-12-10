@@ -23,6 +23,8 @@ export interface CapturePanelOptions {
   api: CaptureApi;
   /** `process.platform` as far as a window can tell. */
   platform: string;
+  /** Hears when another app holds the hotkey, for the Settings button. */
+  onAttention?: (reason: string | undefined) => void;
 }
 
 const MODIFIER_KEYS = new Set(['Control', 'Alt', 'Shift', 'Meta', 'AltGraph']);
@@ -38,7 +40,7 @@ export function windowPlatform(userAgent: string): string {
 }
 
 /**
- * Quick capture in the sidebar: a button that opens it from inside the app,
+ * Quick capture in Settings: a button that opens it from inside the app,
  * and a quiet line that shows its global hotkey. When another app holds the
  * hotkey, the line says so and offers to record another; nothing interrupts
  * the user at start.
@@ -48,6 +50,7 @@ export function createCapturePanel({
   root,
   api,
   platform,
+  onAttention = () => undefined,
 }: CapturePanelOptions): void {
   let state: CaptureShortcutState | undefined;
   /** Recording a new shortcut: what was said last, and whether a set runs. */
@@ -86,6 +89,14 @@ export function createCapturePanel({
   function apply(next: CaptureShortcutState): void {
     state = next;
     render();
+  }
+
+  function flag(): void {
+    onAttention(
+      state?.status === 'taken'
+        ? 'Another app holds the quick capture shortcut.'
+        : undefined,
+    );
   }
 
   function stopRecording(focusChange: boolean): void {
@@ -201,6 +212,7 @@ export function createCapturePanel({
   }
 
   function render(): void {
+    flag();
     const kbd = button.querySelector('kbd');
     if (kbd) {
       const shown = state?.status === 'on';
@@ -252,7 +264,7 @@ export function createCapturePanel({
     switch (state.status) {
       case 'on':
         root.append(
-          text(`Quick capture: ${state.label}`),
+          text(`Shortcut: ${state.label}`),
           action('Change', startRecording),
         );
         break;

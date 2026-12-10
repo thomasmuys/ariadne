@@ -1,15 +1,5 @@
 /* Daily notes */
 
-#open-today,
-#open-capture {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 4px 8px;
-  color: var(--text-2);
-  text-align: left;
-}
-
 #daily {
   margin: 8px 0 24px;
 }

@@ -13,7 +13,11 @@ describe('describeHostState', () => {
           startedAt: '2026-12-08T20:00:00Z',
         },
       }),
-    ).toEqual({ label: 'Connected to host 0.0.0', tone: 'ok' });
+    ).toEqual({
+      word: 'Connected',
+      label: 'Connected to host 0.0.0',
+      tone: 'ok',
+    });
   });
 
   it('says when agents cannot reach the workspace', () => {
@@ -29,6 +33,7 @@ describe('describeHostState', () => {
         },
       }),
     ).toEqual({
+      word: 'Agent access off',
       label: 'Connected to host 0.0.0. Agent access off: port 47701 is in use',
       tone: 'pending',
     });
@@ -39,5 +44,10 @@ describe('describeHostState', () => {
       describeHostState({ status: 'reconnecting', attempt: 3, retryInMs: 1500 })
         .label,
     ).toBe('Host unavailable, retrying in 2 s (attempt 3)');
+  });
+
+  it('keeps the footer to one short word when offline', () => {
+    expect(describeHostState({ status: 'stopped' }).word).toBe('Offline');
+    expect(describeHostState({ status: 'connecting' }).word).toBe('Starting');
   });
 });

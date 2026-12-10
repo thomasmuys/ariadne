@@ -1,18 +1,5 @@
 /* Tasks: the task list, board and open task. */
 
-#open-tasks,
-#open-runs {
-  margin: 0 4px 8px;
-  color: var(--text-2);
-  text-align: left;
-}
-
-#open-tasks[aria-pressed='true'],
-#open-runs[aria-pressed='true'] {
-  background: var(--selected);
-  color: var(--text);
-}
-
 /* The task list replaces the page view; the page stays open behind it. */
 main[data-view='tasks'] > #page,
 main[data-view='tasks'] > #empty {

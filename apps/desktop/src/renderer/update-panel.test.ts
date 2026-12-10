@@ -20,8 +20,9 @@ function setup(initial: UpdateState | undefined) {
     ),
     openExternal: vi.fn<(url: string) => Promise<void>>(async () => undefined),
   };
-  createUpdatePanel(root, api);
-  return { root, api, push: (state: UpdateState) => push(state) };
+  const onAttention = vi.fn<(reason: string | undefined) => void>();
+  createUpdatePanel(root, api, onAttention);
+  return { root, api, onAttention, push: (state: UpdateState) => push(state) };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
@@ -155,5 +156,19 @@ describe('update panel', () => {
     buttonNamed(root, 'Restart to update').focus();
     push({ current: '0.1.89', status: 'available', version: '0.1.128' });
     expect(document.activeElement).toBe(buttonNamed(root, 'Update now'));
+  });
+
+  it('flags Settings while an update waits for the user', async () => {
+    const { onAttention, push } = setup({
+      current: '0.1.89',
+      status: 'idle',
+      checked: false,
+    });
+    await tick();
+    expect(onAttention).toHaveBeenLastCalledWith(undefined);
+    push({ current: '0.1.89', status: 'ready', version: '0.1.92' });
+    expect(onAttention).toHaveBeenLastCalledWith(
+      'An update is ready to install.',
+    );
   });
 });
