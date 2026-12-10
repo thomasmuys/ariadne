@@ -1,0 +1,83 @@
+/* Blocking links: the Blocked mark on rows and cards, and the open task's
+   Blocked by and Blocks lists (task-blocks.ts). */
+
+.task-blocked {
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* Beside the key in the table's first column. */
+.task-table [data-column='key'] .task-blocked {
+  margin-left: 6px;
+}
+
+.task-blocks-side {
+  margin-top: 8px;
+}
+
+.task-blocks-side + .task-blocks-side {
+  margin-top: 16px;
+}
+
+.task-detail .task-blocks-side h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.task-blocks ul {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-blocks ul[hidden] {
+  display: none;
+}
+
+.task-blocks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+button.task-blocks-open {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 4px;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+}
+
+button.task-blocks-open:hover,
+button.task-blocks-open:focus-visible {
+  border-color: var(--border);
+}
+
+.task-blocks li[data-status='done'] button.task-blocks-open {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.task-blocks-status {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.task-blocks-add {
+  margin-top: 4px;
+  max-width: 100%;
+}

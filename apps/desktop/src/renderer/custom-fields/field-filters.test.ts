@@ -47,6 +47,7 @@ function task(title: string, fieldValues: Task['fieldValues'] = {}): Task {
     projectId: GAME,
     sprintId: null,
     fieldValues,
+    blockedBy: [],
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };

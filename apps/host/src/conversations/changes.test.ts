@@ -229,6 +229,31 @@ describe('recordChanges and undoChange', () => {
     });
   });
 
+  it('takes back blocking links the chat set, on both sides', async () => {
+    const inventory = tasks.add('Inventory');
+    const saves = tasks.add('Save system');
+    const menu = tasks.add('Menu');
+    await call('update_task', {
+      task: inventory.key,
+      blocks: [saves.key, menu.key],
+    });
+    expect(tasks.get(saves.id).blockedBy).toEqual([inventory.id]);
+    expect(recorded.at(-1)?.summary).toBe('Changed the tasks blocked by');
+    undoLast();
+    expect(tasks.list().map((t) => t.blockedBy)).toEqual([[], [], []]);
+  });
+
+  it('takes back a link the chat turned round', async () => {
+    const a = tasks.add('A');
+    const b = tasks.add('B');
+    tasks.setBlock({ blockerId: b.id, blockedId: a.id }, true);
+    await call('update_task', { task: a.key, blocked_by: [], blocks: [b.key] });
+    expect(tasks.get(b.id).blockedBy).toEqual([a.id]);
+    undoLast();
+    expect(tasks.get(a.id).blockedBy).toEqual([b.id]);
+    expect(tasks.get(b.id).blockedBy).toEqual([]);
+  });
+
   it('leaves what the user changed again since', async () => {
     const task = tasks.add('Book flights');
     await call('update_task', {

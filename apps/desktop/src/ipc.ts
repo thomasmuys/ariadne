@@ -39,6 +39,7 @@ export const RENDERER_METHODS = [
   'tasks.move',
   'tasks.delete',
   'tasks.setFields',
+  'tasks.setBlock',
   'taskLabels.list',
   'taskLabels.create',
   'taskLabels.update',

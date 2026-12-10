@@ -4,7 +4,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
-import type { TaskStore } from '../tasks/store.ts';
+import type { TaskFields, TaskStore } from '../tasks/store.ts';
 import { htmlHash, sameValue, type TaskChange, type Undo } from './changes.ts';
 
 export interface UndoStores {
@@ -125,26 +125,63 @@ function undoArtifact(
     });
 }
 
+/** The fields of `before` that `still` hold what the update set. */
+function restoredFields(
+  before: TaskChange['before'],
+  still: (key: keyof TaskChange['before']) => boolean,
+  exists: (id: string) => boolean,
+): TaskFields {
+  return {
+    ...(still('priority') ? { priority: before.priority } : {}),
+    ...(still('dueDate') ? { dueDate: before.dueDate } : {}),
+    ...(still('labels') ? { labels: before.labels } : {}),
+    ...(still('kind') ? { kind: before.kind } : {}),
+    ...(still('parentId') ? { parentId: before.parentId } : {}),
+    // A parent brings its project: going back out takes back that too.
+    ...(still('projectId') ? { projectId: before.projectId } : {}),
+    // A blocker deleted since stays gone.
+    ...(still('blockedBy')
+      ? { blockedBy: before.blockedBy?.filter(exists) }
+      : {}),
+  };
+}
+
+/**
+ * Takes off first every blocking link the update added, on every task whose
+ * blockers still are what it set, so putting the old links back cannot meet
+ * a loop half undone. Returns those tasks.
+ */
+function unlinkAdded(tasks: TaskStore, changes: TaskChange[]): Set<string> {
+  const relinked = new Set<string>();
+  for (const { id, before, after } of changes) {
+    if (!before.blockedBy || !after.blockedBy) continue;
+    const now = tasks.get(id).blockedBy;
+    if (!sameValue(now, after.blockedBy)) continue;
+    relinked.add(id);
+    const kept = now.filter((blocker) => before.blockedBy?.includes(blocker));
+    if (kept.length < now.length)
+      tasks.setFields(id, { blockedBy: kept }, AGENT_ORIGIN);
+  }
+  return relinked;
+}
+
 /**
  * Puts back each field the update changed that still holds what the update
  * set, all or nothing, in the order the changes give.
  */
 function restoreTasks({ db, tasks }: UndoStores, changes: TaskChange[]): void {
+  const ids = new Set(tasks.list().map((t) => t.id));
+  const exists = (id: string) => ids.has(id);
   tasks.hold(() =>
     db.transaction(() => {
+      const relinked = unlinkAdded(tasks, changes);
       for (const { id, before, after } of changes) {
         const now = tasks.get(id);
         const still = <K extends keyof typeof before>(key: K) =>
-          key in before && sameValue(now[key], after[key]);
-        const fields = {
-          ...(still('priority') ? { priority: before.priority } : {}),
-          ...(still('dueDate') ? { dueDate: before.dueDate } : {}),
-          ...(still('labels') ? { labels: before.labels } : {}),
-          ...(still('kind') ? { kind: before.kind } : {}),
-          ...(still('parentId') ? { parentId: before.parentId } : {}),
-          // A parent brings its project: going back out takes back that too.
-          ...(still('projectId') ? { projectId: before.projectId } : {}),
-        };
+          key === 'blockedBy'
+            ? relinked.has(id)
+            : key in before && sameValue(now[key], after[key]);
+        const fields = restoredFields(before, still, exists);
         if (Object.keys(fields).length > 0)
           tasks.setFields(id, fields, AGENT_ORIGIN);
         if (still('title') && before.title !== undefined)

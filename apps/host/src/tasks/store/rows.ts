@@ -31,10 +31,16 @@ export const boardOrder = (
   b: { status: TaskStatus; position: number },
 ) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.position - b.position;
 
+/** What a task carries beyond its own row. */
+export interface TaskExtras {
+  labels?: readonly string[] | undefined;
+  fieldValues?: FieldValues | undefined;
+  blockedBy?: readonly string[] | undefined;
+}
+
 export function toTask(
   row: TaskRow,
-  labels: readonly string[] = [],
-  fieldValues: FieldValues = {},
+  { labels = [], fieldValues = {}, blockedBy = [] }: TaskExtras = {},
 ): Task {
   return {
     id: row.id,
@@ -51,6 +57,7 @@ export function toTask(
     projectId: row.projectId,
     sprintId: row.sprintId,
     fieldValues: { ...fieldValues },
+    blockedBy: [...blockedBy],
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

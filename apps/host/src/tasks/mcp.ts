@@ -131,7 +131,7 @@ export function registerTaskTools(
     {
       title: 'List tasks',
       description:
-        'List tasks with their key, status, priority, due date, labels, custom fields, parent, subtask progress and id, in board order. Epics are marked. By default only open tasks (to do and doing). Filter by project, priority, due date, label, or by the epic or task they sit in.',
+        'List tasks with their key, status, priority, due date, labels, custom fields, parent, subtask progress, blocking links and id, in board order. Epics are marked. By default only open tasks (to do and doing). Filter by project, priority, due date, label, or by the epic or task they sit in.',
       inputSchema: ListInput,
       annotations: { readOnlyHint: true },
     },
@@ -155,7 +155,7 @@ export function registerTaskTools(
     {
       title: 'Read task',
       description:
-        'Read a task: its key, title, status, priority, due date, labels, custom fields and parent, its description as Markdown, the tasks inside it, and the pages that mention it.',
+        'Read a task: its key, title, status, priority, due date, labels, custom fields, parent and blocking links (the tasks blocking it, with their status, and the tasks it blocks), its description as Markdown, the tasks inside it, and the pages that mention it.',
       inputSchema: { task: TaskRef },
       annotations: { readOnlyHint: true },
     },
@@ -178,7 +178,7 @@ export function registerTaskTools(
     {
       title: 'Update task',
       description:
-        'Rename a task, move it to another status (todo, doing, done), for example to mark it done, or set its priority, due date, labels, custom fields, kind (task or epic) or parent. A moved task goes to the end of its new status unless `index` says where (0 is the top). Moving a task with open subtasks to done leaves them open unless `subtasks` is done.',
+        'Rename a task, move it to another status (todo, doing, done), for example to mark it done, or set its priority, due date, labels, custom fields, kind (task or epic), parent, or blocking links: `blocked_by` lists the tasks that must be done before it, `blocks` the tasks waiting on it. A task cannot block itself or a task that blocks it. A moved task goes to the end of its new status unless `index` says where (0 is the top). Moving a task with open subtasks to done leaves them open unless `subtasks` is done.',
       inputSchema: UpdateInput,
     },
     guard((args: TaskUpdate) => updateTask(tasks, args)),

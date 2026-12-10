@@ -8,9 +8,10 @@ import {
 import { z } from 'zod';
 import { AGENT_ORIGIN } from '../../origins.ts';
 import type { TaskStore } from '../store.ts';
-import { DueDateArg, LabelsArg, TaskRef, Title } from './args.ts';
+import { BlockRefsArg, DueDateArg, LabelsArg, TaskRef, Title } from './args.ts';
 import { fieldValuesByName, FieldValuesArg } from './fields.ts';
 import {
+  blocksText,
   failure,
   fieldsText,
   taskNames,
@@ -36,6 +37,12 @@ export const UpdateInput = {
   due_date: DueDateArg,
   labels: LabelsArg,
   fields: FieldValuesArg,
+  blocked_by: BlockRefsArg.describe(
+    'The tasks that block this one (keys or ids); replaces them all. [] removes them all.',
+  ),
+  blocks: BlockRefsArg.describe(
+    'The tasks this one blocks (keys or ids); replaces them all. [] removes them all.',
+  ),
 };
 
 /** What `update_task` was asked to change. */
@@ -49,7 +56,7 @@ export function updateTask(tasks: TaskStore, args: TaskUpdate): ToolResult {
   const { task: ref, ...changes } = args;
   if (Object.values(changes).every((value) => value === undefined)) {
     return failure(
-      'Give a new title, status, index, priority, due date, labels, fields, kind or parent.',
+      'Give a new title, status, index, priority, due date, labels, fields, kind, parent, blocked_by or blocks.',
     );
   }
   const task = tasks.find(ref);
@@ -66,6 +73,8 @@ function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
   const { parent } = args;
   const parentId =
     parent === undefined || parent === null ? parent : tasks.find(parent).id;
+  const ids = (refs: string[] | undefined) =>
+    refs?.map((ref) => tasks.find(ref).id);
   const fields = {
     // Before labels, so a wrong field name makes no labels.
     fieldValues: args.fields && fieldValuesByName(tasks, task, args.fields),
@@ -74,11 +83,15 @@ function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
     labels: args.labels && tasks.labelIds(args.labels, AGENT_ORIGIN),
     kind: args.kind,
     parentId,
+    blockedBy: ids(args.blocked_by),
+    blocks: ids(args.blocks),
   };
   if (Object.values(fields).every((value) => value === undefined)) return [];
   const before = fieldsText(task, taskNames(tasks));
+  const linksBefore = blocksText(task, tasks.list());
   const updated = tasks.setFields(task.id, fields, AGENT_ORIGIN);
   const after = fieldsText(updated, taskNames(tasks));
+  const linksAfter = blocksText(updated, tasks.list());
   const done: string[] = [];
   if (after !== before) {
     done.push(
@@ -86,6 +99,9 @@ function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
         ? `now has ${after}`
         : 'has no priority, due date, labels or custom fields',
     );
+  }
+  if (linksAfter !== linksBefore) {
+    done.push(linksAfter || 'has no blocking links');
   }
   if (updated.kind !== task.kind) {
     done.push(`is now ${updated.kind === 'epic' ? 'an epic' : 'a task'}`);

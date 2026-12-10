@@ -91,6 +91,8 @@ function taskHandlers<C>({
       tasks.move(id, { status, index, subtasks }, connection),
     'tasks.setFields': ({ id, ...fields }, connection) =>
       tasks.setFields(id, fields, connection),
+    'tasks.setBlock': ({ blocks, ...link }, connection) =>
+      tasks.setBlock(link, blocks, connection),
     'tasks.delete': ({ id }, connection) => ({
       deleted: tasks.delete(id, connection),
     }),

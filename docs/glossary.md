@@ -90,6 +90,11 @@ _Avoid_: Parent task, initiative
 `parentId` set).
 _Avoid_: Child task, checklist item
 
+**Blocker**: A task that blocks another (`blockedBy` on the task it
+blocks). A task is **blocked** while one of its blockers is not done. A task
+cannot block itself, nor a task that blocks it.
+_Avoid_: Dependency, prerequisite
+
 **Sprint**: A time box with a first and a last day that tasks are pulled
 into. It stays open until it is closed; closing it moves its unfinished tasks
 to another open sprint or back to the backlog. The current sprint is the open

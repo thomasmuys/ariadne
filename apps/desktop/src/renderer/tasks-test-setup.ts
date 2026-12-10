@@ -40,6 +40,7 @@ export function task(
     projectId: null,
     sprintId: null,
     fieldValues: {},
+    blockedBy: [],
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };
@@ -182,6 +183,22 @@ export function setup(
               : t,
           );
           return tasks.find((t) => t.id === p.id);
+        }
+        case 'tasks.setBlock': {
+          const link = params as {
+            blockerId: string;
+            blockedId: string;
+            blocks: boolean;
+          };
+          tasks = tasks.map((t) => {
+            if (t.id !== link.blockedId) return t;
+            const others = t.blockedBy.filter((id) => id !== link.blockerId);
+            return {
+              ...t,
+              blockedBy: link.blocks ? [...others, link.blockerId] : others,
+            };
+          });
+          return tasks.find((t) => t.id === link.blockedId);
         }
         case 'tasks.create': {
           const created = {

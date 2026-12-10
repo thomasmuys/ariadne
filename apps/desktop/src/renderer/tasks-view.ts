@@ -369,8 +369,8 @@ export function createTasksView({
   });
 
   /**
-   * Applies a task's priority, due date, labels, kind, parent, sprint and
-   * custom fields from the host, and only those: its status may have moved
+   * Applies a task's priority, due date, labels, kind, parent, sprint,
+   * custom fields and blockers from the host, and only those: its status may have moved
    * since, in a call still on its way.
    */
   function mergeFields(changed: Task): void {
@@ -386,6 +386,7 @@ export function createTasksView({
           parentId: changed.parentId,
           sprintId: changed.sprintId,
           fieldValues: changed.fieldValues,
+          blockedBy: changed.blockedBy,
         })),
     );
   }
