@@ -106,7 +106,7 @@ function judgeTrial(
     if (first.failed) trial.fail(first.failed);
     else if (first.loaded) trial.windowReady();
   };
-  windows.onFirstWindowChange(apply);
+  windows.setFirstWindowListener(apply);
   apply();
   const host = (state: HostConnectionState) =>
     state.status !== 'connected'

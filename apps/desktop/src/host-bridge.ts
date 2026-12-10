@@ -44,14 +44,14 @@ export function bridgeHost(bridge: Bridge): void {
   // Pages each window has open, so changes reach the windows showing them.
   const pages = watchFromWindows(bridge, {
     channel: WATCH_PAGES_CHANNEL,
-    ids: WatchedIds,
+    parse: (ids) => WatchedIds.safeParse(ids).data,
     watch: new PageWatch<WebContents>(),
     method: 'pages.watch',
   });
   // Runs each window shows, so their events reach those windows only.
   const runs = watchFromWindows(bridge, {
     channel: WATCH_RUNS_CHANNEL,
-    ids: WatchedRuns,
+    parse: (ids) => WatchedRuns.safeParse(ids).data,
     watch: new RunWatch<WebContents>(),
     method: 'runs.watch',
   });
@@ -122,7 +122,8 @@ function watchFromWindows<Watch extends WindowWatch>(
   { windows, client }: Bridge,
   options: {
     channel: string;
-    ids: typeof WatchedIds;
+    /** The ids a window sent, or undefined when they are not valid. */
+    parse: (ids: unknown) => string[] | undefined;
     watch: Watch;
     method: 'pages.watch' | 'runs.watch';
   },
@@ -139,8 +140,8 @@ function watchFromWindows<Watch extends WindowWatch>(
   };
   ipcMain.on(options.channel, (event, ids: unknown) => {
     if (!windows.isOwnFrame(event.senderFrame)) return;
-    const parsed = options.ids.safeParse(ids);
-    if (!parsed.success) return;
+    const parsed = options.parse(ids);
+    if (!parsed) return;
     const contents = event.sender;
     if (!known.has(contents)) {
       known.add(contents);
@@ -148,13 +149,26 @@ function watchFromWindows<Watch extends WindowWatch>(
         if (watch.remove(contents)) send();
       });
     }
-    if (watch.set(contents, parsed.data)) send();
+    if (watch.set(contents, parsed)) send();
   });
   return { watch, send };
 }
 
+interface ChatRouter {
+  /** Sends a chat event to its window; false for any other event. */
+  route(event: HostEvent): boolean;
+  /** Makes a window's call, keeping track of the chats it starts or cancels. */
+  call(
+    sender: WebContents,
+    method: RendererMethod,
+    params: unknown,
+  ): Promise<unknown>;
+  /** Replies stop with the connection that carried them. */
+  lost(): void;
+}
+
 /** Chat replies go only to the window that asked. */
-function routeChats(client: HostClient) {
+function routeChats(client: HostClient): ChatRouter {
   const chats = new ChatRoutes<WebContents>();
   const known = new WeakSet<WebContents>();
   const cancel = (chatId: string) => {

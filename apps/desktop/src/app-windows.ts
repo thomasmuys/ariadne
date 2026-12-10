@@ -46,8 +46,8 @@ export class AppWindows {
     return this.#first;
   }
 
-  /** Called whenever the first window loads or fails. */
-  onFirstWindowChange(listener: () => void): void {
+  /** Called whenever the first window loads or fails; replaces any earlier listener. */
+  setFirstWindowListener(listener: () => void): void {
     this.#onFirstChange = listener;
   }
 
@@ -176,12 +176,15 @@ export class AppWindows {
       first.loaded = true;
       changed();
     });
-    // Electron's listener takes five arguments; only two matter here.
-    contents.on('did-fail-load', (...[, , description, , mainFrame]) => {
-      if (!mainFrame || first.loaded) return;
-      first.failed ??= `its window did not load (${description})`;
-      changed();
-    });
+    contents.on(
+      'did-fail-load',
+      // eslint-disable-next-line max-params -- Electron's did-fail-load signature
+      (_event, _code, description, _url, mainFrame) => {
+        if (!mainFrame || first.loaded) return;
+        first.failed ??= `its window did not load (${description})`;
+        changed();
+      },
+    );
     contents.on('render-process-gone', (_event, details) => {
       first.failed ??= `its window stopped (${details.reason})`;
       changed();

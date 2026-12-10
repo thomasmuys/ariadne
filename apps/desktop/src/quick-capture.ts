@@ -18,10 +18,13 @@ import {
  * sidebar says so and offers another; a dialog at every start helped nobody,
  * since Windows cannot say which app holds a hotkey.
  */
-export function setUpQuickCapture(
-  windows: AppWindows,
-  capture: CaptureWindow,
-): { start: () => void } {
+export function setUpQuickCapture({
+  windows,
+  capture,
+}: {
+  windows: AppWindows;
+  capture: CaptureWindow;
+}): { start: () => void } {
   const shortcut = new CaptureShortcut({
     store: new CaptureShortcutStore(
       join(app.getPath('userData'), 'quick-capture.json'),

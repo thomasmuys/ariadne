@@ -12,7 +12,13 @@ import { ThemeStore } from './theme-store.ts';
  * no code to repaint; only their native background is set here. Call before
  * the first window, so it opens in the chosen theme.
  */
-export function setUpTheme(windows: AppWindows, capture: CaptureWindow): void {
+export function setUpTheme({
+  windows,
+  capture,
+}: {
+  windows: AppWindows;
+  capture: CaptureWindow;
+}): void {
   const store = new ThemeStore(join(app.getPath('userData'), 'theme.json'));
   nativeTheme.themeSource = store.get();
   // Keeps native backgrounds in step when the theme or the OS mode changes.

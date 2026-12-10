@@ -11,10 +11,13 @@ import { openLinkedFolder } from './open-folder.ts';
 import { isWebUrl } from './web-links.ts';
 
 /** What windows may ask of the computer: open a web link, pick or open folders. */
-export function handleDesktopActions(
-  windows: AppWindows,
-  client: HostClient,
-): void {
+export function handleDesktopActions({
+  windows,
+  client,
+}: {
+  windows: AppWindows;
+  client: HostClient;
+}): void {
   windows.handle(OPEN_EXTERNAL_CHANNEL, async (_event, url) => {
     if (typeof url !== 'string' || !isWebUrl(url)) {
       throw new Error('Only web links can be opened');

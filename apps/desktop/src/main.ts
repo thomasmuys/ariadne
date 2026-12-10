@@ -1,5 +1,5 @@
 import { app } from 'electron';
-import { registerFileScheme, setUpSession } from './app-session.ts';
+import { registerFileScheme, setUpSession } from './web-session.ts';
 import { setUpTheme } from './app-theme.ts';
 import { setUpUpdates } from './app-updates.ts';
 import { AppWindows } from './app-windows.ts';
@@ -33,10 +33,10 @@ function run(): void {
   });
 
   bridgeHost({ windows, capture, client });
-  handleDesktopActions(windows, client);
+  handleDesktopActions({ windows, client });
   const updates = setUpUpdates({ windows, client, launcher });
-  const quickCapture = setUpQuickCapture(windows, capture);
-  setUpTheme(windows, capture);
+  const quickCapture = setUpQuickCapture({ windows, capture });
+  setUpTheme({ windows, capture });
 
   // A second launch focuses this instance instead.
   app.on('second-instance', () => {
