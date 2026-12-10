@@ -198,8 +198,14 @@ function tabButton({
   item.tabIndex = selected ? 0 : -1;
   item.dataset.focusKey = `view:${id ?? 'own'}`;
   if (selected && edited) {
-    item.append(el('span', { className: 'saved-view-edited' }, 'Edited'));
-    item.setAttribute('aria-label', `${name}, edited`);
+    // No aria-label: the tab is named by what it shows, the name and the
+    // badge, with a comma only screen readers get between them. Chromium puts
+    // a space between flex items, so the name is "Bugs , Edited"; it is read
+    // the same as "Bugs, Edited".
+    item.append(
+      el('span', { className: 'visually-hidden' }, ','),
+      el('span', { className: 'saved-view-edited' }, 'Edited'),
+    );
   }
   return item;
 }
