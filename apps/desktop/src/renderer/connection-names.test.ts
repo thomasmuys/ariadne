@@ -28,8 +28,7 @@ function fakeHost() {
     },
     getHostState: () =>
       Promise.resolve({ status: 'connecting' } as HostConnectionState),
-    call: ((method: string) =>
-      new Promise((resolve) => pending.push(resolve))) as never,
+    call: (() => new Promise((resolve) => pending.push(resolve))) as never,
   };
   return {
     api,
