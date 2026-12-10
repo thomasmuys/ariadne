@@ -87,7 +87,7 @@ export function createTaskFilterBar(
   const onFilter = (change: Partial<TaskFilters>) => {
     context.filters = { ...context.filters, ...change };
     context.pinned.clear();
-    saveFilters(context);
+    context.remember();
     context.render();
   };
   priorityFilter.addEventListener('change', () =>

@@ -56,6 +56,11 @@ priority, a due date, labels and a description. Shown as a list, board,
 table or calendar.
 _Avoid_: Issue, ticket, todo
 
+**Saved view**: A named set of task view settings (layout, filters, sort
+and table columns), kept per project and shown as a tab above the tasks.
+The first tab, **All tasks**, shows the view's own settings.
+_Avoid_: Preset, perspective, filter set
+
 **Key**: A task's short handle, such as `T-42`. It never changes.
 _Avoid_: Number, task ID (the ID is the UUID)
 
