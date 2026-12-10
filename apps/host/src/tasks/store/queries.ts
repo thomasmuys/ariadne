@@ -1,5 +1,5 @@
 import type { TaskNode, TaskStatus } from '@ariadne/contracts';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, count, eq, inArray } from 'drizzle-orm';
 import {
   projects,
   taskLabelLinks,
@@ -36,6 +36,14 @@ export function column(tx: Tx, status: TaskStatus): TaskRow[] {
     .where(eq(tasks.status, status))
     .orderBy(asc(tasks.position))
     .all();
+}
+
+/** How many tasks have `status`: the position at the end of its column. */
+export function columnLength(tx: Tx, status: TaskStatus): number {
+  return (
+    tx.select({ n: count() }).from(tasks).where(eq(tasks.status, status)).get()
+      ?.n ?? 0
+  );
 }
 
 /** Numbers the tasks in `status` from 0 again, after some left it. */

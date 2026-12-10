@@ -1,0 +1,336 @@
+// Host speed checks in a large workspace (epic #651, issue #701). They time
+// the calls behind the app's speed budgets and count what each one sends, so
+// a change that sends a whole list again fails here, not only a slow one.
+// The full-app benchmark (`scripts/benchmark/`) times the app itself.
+import {
+  LATEST_RUN_EVENTS,
+  MAX_FILE_RESULTS,
+  MAX_FOLDER_ENTRIES,
+  MAX_RUN_EVENTS_PAGE,
+  type AgentRun,
+  type HostToken,
+  type Page,
+  type RpcResponse,
+  type Task,
+} from '@ariadne/contracts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openDatabase } from '../db/index.ts';
+import type { Embedder } from '../embeddings.ts';
+import { startHost, type RunningHost } from '../server.ts';
+import { connectClient } from '../test-client.ts';
+import { createHostToken } from '../token.ts';
+import { openWorkspace } from '../workspace.ts';
+import { seedWorkspace, type SeededWorkspace } from './seed.ts';
+import { CHECKED_WORKSPACE as SIZES, SEEDED } from './sizes.ts';
+
+/**
+ * Most milliseconds a call may take, the median of a few. Loose: several
+ * times what each takes today on a 4-core container (lists 10 to 50 ms,
+ * searches and run events under 10 ms, a broad file search 150 ms), so a
+ * call that starts doing far more work fails, not a busy machine.
+ */
+const LIMIT_MS = {
+  list: 400,
+  longPage: 300,
+  search: 150,
+  meaning: 500,
+  runEvents: 150,
+  findFile: 500,
+  change: 150,
+};
+
+/** Most bytes a client gets for one change to one task or page. */
+const CHANGE_BYTES = 4_096;
+
+const TIMES = 5;
+
+/**
+ * Where the linked folder is made. Kept between runs, since making and
+ * deleting 150,000 files takes longer than the checks and slows the disk for
+ * every other test.
+ */
+const FOLDERS = join(tmpdir(), 'ariadne-speed-check');
+
+/** Words hashed into a few dimensions: search by meaning without a model. */
+class HashEmbedder implements Embedder {
+  readonly id = 'hashed-words';
+  readonly dimensions = 32;
+  embed(texts: readonly string[]): Promise<Float32Array[]> {
+    return Promise.resolve(
+      texts.map((text) => {
+        const vector = new Float32Array(this.dimensions);
+        for (const word of text.toLowerCase().split(/\W+/).slice(0, 200)) {
+          let hash = 0;
+          for (const char of word) hash = (hash * 31 + char.charCodeAt(0)) | 0;
+          vector[Math.abs(hash) % this.dimensions]! += 1;
+        }
+        const length = Math.hypot(...vector) || 1;
+        return vector.map((value) => value / length);
+      }),
+    );
+  }
+}
+
+type Client = Awaited<ReturnType<typeof connectClient>> & {
+  /** Bytes of every message this client got, in order. */
+  received: number[];
+};
+
+let root: string;
+let seeded: SeededWorkspace;
+let host: RunningHost;
+let token: HostToken;
+let app: Client;
+let other: Client;
+
+/**
+ * Seeds the workspace into a file, then brings search by meaning up to
+ * date. Seeding with the index following every edit takes four times as long.
+ */
+async function seed(databasePath: string): Promise<SeededWorkspace> {
+  const opened = openDatabase(databasePath);
+  try {
+    const result = seedWorkspace({
+      db: opened.db,
+      workspace: openWorkspace(opened.db, {}),
+      sizes: SIZES,
+      foldersRoot: FOLDERS,
+    });
+    const { semantic } = openWorkspace(opened.db, {
+      embedder: new HashEmbedder(),
+    });
+    await semantic?.idle();
+    await semantic?.close();
+    return result;
+  } finally {
+    opened.close();
+  }
+}
+
+async function connect(): Promise<Client> {
+  const client = await connectClient(host.url, token);
+  const received: number[] = [];
+  client.socket.on('message', (data: Buffer) => received.push(data.length));
+  return { ...client, received };
+}
+
+function answer<T>(response: RpcResponse): T {
+  if (!('result' in response)) {
+    throw new Error(`Call failed: ${JSON.stringify(response)}`);
+  }
+  return response.result as T;
+}
+
+/**
+ * The answer to a call and the median time of `TIMES` calls, in ms. The
+ * median leaves out a first call that fills a cache (task search reads new
+ * descriptions into its index once).
+ */
+async function timed<T>(
+  method: string,
+  params?: unknown,
+): Promise<{ result: T; ms: number }> {
+  const samples: number[] = [];
+  let result: T | undefined;
+  for (let at = 0; at < TIMES; at++) {
+    const started = performance.now();
+    result = answer<T>(await app.call(method, params));
+    samples.push(performance.now() - started);
+  }
+  samples.sort((a, b) => a - b);
+  return { result: result as T, ms: samples[Math.floor(TIMES / 2)] ?? 0 };
+}
+
+/**
+ * Makes one change from the app and returns what the other client got for
+ * it, in bytes. A call from the other client after the change answers only
+ * once every event sent before it has arrived.
+ */
+async function changeSeenElsewhere(
+  method: string,
+  params: unknown,
+): Promise<{ ms: number; answerBytes: number; eventBytes: number }> {
+  await other.call('health');
+  const from = other.received.length;
+  const started = performance.now();
+  const response = await app.call(method, params);
+  const ms = performance.now() - started;
+  answer(response);
+  await other.call('health');
+  // The last message is the answer to the second `health`.
+  const events = other.received.slice(from, -1);
+  return {
+    ms,
+    answerBytes: JSON.stringify(response).length,
+    eventBytes: events.reduce((sum, bytes) => sum + bytes, 0),
+  };
+}
+
+/**
+ * Waits for search by meaning's start: it checks every page and task once,
+ * which would otherwise run under the timings.
+ */
+async function meaningReady(): Promise<void> {
+  const query = { query: 'ready', limit: 1 };
+  while (
+    answer<{ state: string }>(await app.call('search.meaning', query)).state !==
+    'ready'
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'speed-test-'));
+  const databasePath = join(root, 'workspace.sqlite');
+  seeded = await seed(databasePath);
+  token = createHostToken();
+  host = await startHost({
+    token,
+    databasePath,
+    port: 0,
+    embedder: new HashEmbedder(),
+    semanticStartMs: 0,
+  });
+  app = await connect();
+  other = await connect();
+  await meaningReady();
+}, 60_000);
+
+afterAll(async () => {
+  app?.socket.close();
+  other?.socket.close();
+  await host?.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('host speed in a large workspace', () => {
+  it('lists every page and task once, in time', async () => {
+    const pages = await timed<Page[]>('pages.list');
+    expect(pages.result).toHaveLength(SIZES.pages - SIZES.trashedPages);
+    expect(pages.ms).toBeLessThan(LIMIT_MS.list);
+    const tasks = await timed<Task[]>('tasks.list');
+    expect(tasks.result).toHaveLength(SIZES.tasks);
+    expect(tasks.ms).toBeLessThan(LIMIT_MS.list);
+  });
+
+  it('opens the long page', async () => {
+    const long = await timed<{ state: string }>('pages.load', {
+      id: seeded.longPageId,
+    });
+    expect(long.result.state.length).toBeGreaterThan(0);
+    expect(long.ms).toBeLessThan(LIMIT_MS.longPage);
+  });
+
+  it('searches pages and tasks by word, a page of hits at a time', async () => {
+    const limit = 20;
+    const pages = await timed<{ id: string }[]>('pages.search', {
+      query: 'room',
+      limit,
+    });
+    expect(pages.result).toHaveLength(limit);
+    expect(pages.ms).toBeLessThan(LIMIT_MS.search);
+    const tasks = await timed<{ id: string }[]>('tasks.search', {
+      query: 'fix',
+      limit,
+    });
+    expect(tasks.result).toHaveLength(limit);
+    expect(tasks.ms).toBeLessThan(LIMIT_MS.search);
+  });
+
+  it('searches by meaning, a page of hits at a time', async () => {
+    const limit = 10;
+    const meaning = await timed<{ hits: unknown[]; state: string }>(
+      'search.meaning',
+      { query: 'notes on the room and what to try next', limit },
+    );
+    expect(meaning.result.state).toBe('ready');
+    expect(meaning.result.hits).toHaveLength(limit);
+    expect(meaning.ms).toBeLessThan(LIMIT_MS.meaning);
+  });
+
+  it('opens the long run at its newest page of events', async () => {
+    const runs = answer<AgentRun[]>(await app.call('runs.list'));
+    const long = runs.find((run) => run.title === SEEDED.longRun);
+    expect(long).toBeDefined();
+    const opened = await timed<{ events: unknown[]; more: boolean }>(
+      'runs.get',
+      { id: long?.id, before: LATEST_RUN_EVENTS },
+    );
+    expect(opened.result.events).toHaveLength(MAX_RUN_EVENTS_PAGE);
+    expect(opened.result.more).toBe(true);
+    expect(opened.ms).toBeLessThan(LIMIT_MS.runEvents);
+    const attention = await timed<unknown[]>('runs.attention', {
+      since: new Date(0).toISOString(),
+    });
+    expect(attention.ms).toBeLessThan(LIMIT_MS.runEvents);
+  });
+
+  it('finds a file by name in the big folder once it is listed', async () => {
+    const projectId = seeded.filesProjectId;
+    const top = answer<{ entries: unknown[] }>(
+      await app.call('projectFiles.list', {
+        projectId,
+        path: seeded.folders[0],
+      }),
+    );
+    expect(top.entries.length).toBeLessThanOrEqual(MAX_FOLDER_ENTRIES);
+    // The first search lists the folder; the ones after use that listing.
+    const name = seeded.folderFileNames[2] ?? '';
+    answer(await app.call('projectFiles.search', { projectId, query: name }));
+    const exact = await timed<{ files: { path: string }[] }>(
+      'projectFiles.search',
+      { projectId, query: name },
+    );
+    expect(exact.result.files.map((file) => file.path)).toContainEqual(
+      expect.stringContaining(name),
+    );
+    expect(exact.ms).toBeLessThan(LIMIT_MS.findFile);
+    const broad = await timed<{ files: unknown[]; truncated: boolean }>(
+      'projectFiles.search',
+      { projectId, query: 'ts' },
+    );
+    expect(broad.result.files).toHaveLength(MAX_FILE_RESULTS);
+    expect(broad.result.truncated).toBe(true);
+    expect(broad.ms).toBeLessThan(LIMIT_MS.findFile);
+  });
+
+  it('tells other windows of a task change without sending the list', async () => {
+    const tasks = answer<Task[]>(await app.call('tasks.list'));
+    // The last task to do, moved to the end of another column: a move
+    // renumbers every task after the places it leaves and takes (#764).
+    const todo = tasks.filter((each) => each.status === 'todo');
+    const task = todo.reduce((last, each) =>
+      each.position > last.position ? each : last,
+    );
+    for (const [method, params] of [
+      ['tasks.rename', { id: task.id, title: 'Renamed in the speed check' }],
+      ['tasks.move', { id: task.id, status: 'doing', index: tasks.length }],
+      ['tasks.setFields', { id: task.id, priority: 'high' }],
+    ] as const) {
+      const change = await changeSeenElsewhere(method, params);
+      expect.soft(change.eventBytes, method).toBeGreaterThan(0);
+      expect.soft(change.eventBytes, method).toBeLessThan(CHANGE_BYTES);
+      expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
+      expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);
+    }
+  });
+
+  it('tells other windows of a page change without sending the list', async () => {
+    const pages = answer<Page[]>(await app.call('pages.list'));
+    const page = pages[Math.floor(pages.length / 2)];
+    for (const [method, params] of [
+      ['pages.rename', { id: page?.id, title: 'Renamed in the speed check' }],
+      ['pages.move', { id: page?.id, parentId: null, index: 0 }],
+    ] as const) {
+      const change = await changeSeenElsewhere(method, params);
+      expect.soft(change.eventBytes, method).toBeGreaterThan(0);
+      expect.soft(change.eventBytes, method).toBeLessThan(CHANGE_BYTES);
+      expect.soft(change.answerBytes, method).toBeLessThan(CHANGE_BYTES);
+      expect.soft(change.ms, method).toBeLessThan(LIMIT_MS.change);
+    }
+  });
+});
