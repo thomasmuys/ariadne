@@ -1,5 +1,4 @@
 import {
-  applyAiUpdate,
   createPageEditor,
   pageBodyLabel,
   dismissLinkMenu,
@@ -24,6 +23,7 @@ import { createPageSidebar } from './page-sidebar.ts';
 import { createNotice } from './notice.ts';
 import { createCommandRegistry } from './commands/registry.ts';
 import { createMainViews } from './main-view.ts';
+import { createHomeView, HOME_VIEW, opensHome } from './home/home-view.ts';
 import { addWindowCommands } from './window-commands.ts';
 import {
   createRunsView,
@@ -111,7 +111,10 @@ const shell: Shell = {
   loadTasks: () => chips.loadTasks(),
   renderDaily: () => daily.render(),
   renderPageProject: () => projects.renderPageProject(),
-  renderHome: () => projects.renderHome(),
+  renderHome: () => {
+    projects.renderHome();
+    home.render();
+  },
 };
 
 // ── Host connection ────────────────────────────────────────────────────────
@@ -139,6 +142,7 @@ function showHostState(state: HostConnectionState): void {
     // First connection, or back after a host restart: retry saves, refresh.
     const reconnected = everConnected;
     everConnected = true;
+    if (opensHome(!reconnected, mainArea.dataset.view)) homeSwitch.show();
     // Tasks load alongside the pages, so the first page's chips show them.
     const tasksLoaded = chips.loadTasks();
     void Promise.all([
@@ -349,6 +353,7 @@ const shortcuts = createShortcuts({
   root: $('#shortcuts'),
   api,
   open: openItem,
+  onChange: (lists) => home.setRecent(lists.recent),
   localTitle: (target) =>
     target.kind === 'page' ? shell.pendingRenames.get(target.id) : undefined,
   onError: showError,
@@ -385,30 +390,13 @@ const tasksView = createTasksView({
   openPage: (id) => leaveForPage(id),
   // The view's copy is newer than any list still on its way.
   onTasks: (list) => chips.takeTasks(list),
-  mountEditor: (element, doc, label) => {
-    const editor = createPageEditor({
-      element,
-      doc,
+  mountEditor: (element, doc, label) =>
+    chips.mountDescription(element, doc, label, {
       uploadImage,
       onImageError: showError,
       previewLink: links.previewLink,
-      ...chips.chipOptions,
       ...chat.editorOptions,
-      label: () => label,
-    });
-    chips.setDescriptionEditor(editor);
-    return {
-      destroy: () => {
-        if (chips.descriptionEditor === editor) {
-          chips.setDescriptionEditor(undefined);
-        }
-        editor.destroy();
-        element.replaceChildren();
-      },
-      focus: () => editor.commands.focus('end'),
-      applyAiUpdate: (update) => applyAiUpdate(editor, doc, update),
-    };
-  },
+    }),
   starButton: shortcuts.starButton('task'),
   onTasksChanged: () => shortcuts.changed(),
   onTaskShown: (id) => {
@@ -528,6 +516,25 @@ const views = createMainViews({
   run,
   commands: shell.commands,
 });
+
+// ── Home ───────────────────────────────────────────────────────────────────
+
+const homeSwitch = views.add(HOME_VIEW, (root) =>
+  createHomeView({
+    root,
+    api,
+    tasks: () => shell.taskList,
+    tasksReady: () => shell.tasksReady,
+    loadTasks: () => chips.loadTasks(),
+    open: openItem,
+    openTasks: () => showTasks(),
+    openRun: (id) => showRuns({ run: id }),
+    showRuns: () => showRuns(),
+    openToday: () => shell.commands.run('today.open'),
+    onError: showError,
+  }),
+);
+const home = homeSwitch.view;
 
 // ── Agent runs ─────────────────────────────────────────────────────────────
 

@@ -16,6 +16,8 @@ export interface ShortcutsOptions {
   /** A title typed but not saved yet, shown over the stored one. */
   localTitle?(target: ShortcutTarget): string | undefined;
   onError(error: unknown): void;
+  /** Called with both lists as drawn, local titles included, on each draw. */
+  onChange?(lists: Shortcuts): void;
 }
 
 /** A toggle that stars and unstars whatever it is pointed at. */
@@ -57,6 +59,7 @@ export function createShortcuts({
   open,
   localTitle = () => undefined,
   onError,
+  onChange,
 }: ShortcutsOptions): ShortcutsView {
   let lists: Shortcuts = { favourites: [], recent: [] };
   let current: ShortcutTarget | undefined;
@@ -108,6 +111,14 @@ export function createShortcuts({
     recent.fill(lists.recent, false);
     root.hidden = starred.length + lists.recent.length === 0;
     for (const button of buttons) button.sync();
+    const titled = (item: Shortcut) => ({
+      ...item,
+      title: localTitle(item) ?? item.title,
+    });
+    onChange?.({
+      favourites: starred.map(titled),
+      recent: lists.recent.map(titled),
+    });
   }
 
   function section(name: string, id: string) {

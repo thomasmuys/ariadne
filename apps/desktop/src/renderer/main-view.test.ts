@@ -81,6 +81,16 @@ describe('createMainViews', () => {
     expect(root.hasAttribute('hidden')).toBe(true);
   });
 
+  it('puts a row before the one it names', () => {
+    const t = setUp();
+    t.views.add(
+      { ...RUNS, name: 'home', before: 'open-search', after: 'open-ai' },
+      fakeView,
+    );
+    const ids = [...t.nav.children].map((row) => row.id);
+    expect(ids.slice(0, 3)).toEqual(['open-home', 'open-search', 'open-ai']);
+  });
+
   it('puts a row after the one it names, or at the end', () => {
     const t = setUp();
     t.views.add(

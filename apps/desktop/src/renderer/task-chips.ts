@@ -1,5 +1,7 @@
 import type { Task } from '@ariadne/contracts';
 import {
+  applyAiUpdate,
+  createPageEditor,
   findTaskQuery,
   followRange,
   insertTaskMention,
@@ -7,11 +9,14 @@ import {
   replaceSelectionWithTask,
   selectedTitle,
   type Editor,
+  type PageEditorOptions,
   type SuggestQuery,
   type TaskChipInfo,
   type TasksBlocks,
 } from '@ariadne/editor';
+import type * as Y from 'yjs';
 import { $, commandKey, isMac, type Shell } from './shell.ts';
+import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
 
@@ -40,8 +45,17 @@ export interface TaskChips {
   loadTasks(): Promise<void>;
   /** Takes a newer list of tasks (from the task view) over any on its way. */
   takeTasks(list: readonly Task[]): void;
-  /** Sets the task description editor whose chips also need redrawing. */
-  setDescriptionEditor(editor: Editor | undefined): void;
+  /**
+   * Shows a task's description in an editor with task chips, which redraw
+   * with the tasks until it is destroyed. `options` are the rest of what a
+   * page editor takes: images, links, conversations.
+   */
+  mountDescription(
+    element: HTMLElement,
+    doc: Y.Doc,
+    label: string,
+    options: Omit<PageEditorOptions, 'element' | 'doc' | 'label'>,
+  ): MountedEditor;
   readonly descriptionEditor: Editor | undefined;
   /** Shows "Make task" and "Comment" above text selected in `editor`. */
   watchSelection(editor: Editor): void;
@@ -322,8 +336,24 @@ export function createTaskChips(
     pageOptions: { taskMenu, tasksBlocks: blocks.editor },
     loadTasks,
     takeTasks,
-    setDescriptionEditor(editor) {
+    mountDescription(element, doc, label, options) {
+      const editor = createPageEditor({
+        element,
+        doc,
+        ...options,
+        ...chipOptions,
+        label: () => label,
+      });
       descriptionEditor = editor;
+      return {
+        destroy: () => {
+          if (descriptionEditor === editor) descriptionEditor = undefined;
+          editor.destroy();
+          element.replaceChildren();
+        },
+        focus: () => editor.commands.focus('end'),
+        applyAiUpdate: (update) => applyAiUpdate(editor, doc, update),
+      };
     },
     get descriptionEditor() {
       return descriptionEditor;

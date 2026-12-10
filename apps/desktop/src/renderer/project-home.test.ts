@@ -72,8 +72,8 @@ const task = (
 });
 
 function setup(runs?: ProjectHomeRuns, improve?: ProjectHomeImprove) {
-  document.body.innerHTML = '<section id="home" hidden></section>';
-  const root = document.querySelector<HTMLElement>('#home')!;
+  document.body.innerHTML = '<section id="project-home" hidden></section>';
+  const root = document.querySelector<HTMLElement>('#project-home')!;
   const top = page('Design', P1, null, 0);
   const state = {
     project: project(P1, 'Game', ['/work/game', '/mnt/gone']) as

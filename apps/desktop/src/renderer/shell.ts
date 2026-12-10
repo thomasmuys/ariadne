@@ -120,6 +120,6 @@ export interface Shell {
   loadTasks(): Promise<void>;
   renderDaily(): void;
   renderPageProject(): void;
-  /** Draws the project home again if it shows. */
+  /** Draws the project home and Home again where they show. */
   renderHome(): void;
 }

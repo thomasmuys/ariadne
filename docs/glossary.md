@@ -44,6 +44,11 @@ _Avoid_: Archive, recycle bin
 conversations the user starred or opened lately.
 _Avoid_: Bookmarks, pins
 
+**Home**: The view Ariadne opens on: tasks overdue and due today, runs that
+wait on the user or ended since the last visit, recent pages and
+conversations, and a capture box. Today's daily note is a link from it.
+_Avoid_: Dashboard, start page, Today (that is the daily note)
+
 **Backup**: A copy of the whole workspace in the folder the user chose, one
 per day. A **restore** replaces the workspace with a backup and keeps the data
 it replaces in `before-restore`.
@@ -130,6 +135,10 @@ Chat with (`AiChoice` in code). Chat only runs Claude models, so it uses
 Claude Code's default when the project's model is another provider's. The
 user can still pick another while working in the project.
 _Avoid_: Default model (that is each provider's first, or Claude Code's own)
+
+**Project home**: A project's own page of pages, open tasks, folders and
+latest runs, from the Project home row under the project switcher.
+_Avoid_: Home (that is the view the app opens on), dashboard
 
 **Linked folder**: A folder on this computer that a project points to, where
 its code lives. Ariadne remembers the path and never copies the folder.

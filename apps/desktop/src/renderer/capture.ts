@@ -11,6 +11,26 @@ const LABELS: Record<CaptureKind, { kind: string; placeholder: string }> = {
 
 const MAX_TASK_TITLE = TaskTitle.maxLength ?? 500;
 
+/** Why `text` can't be saved as `kind`, in words for the user, if it can't. */
+export function captureProblem(
+  kind: CaptureKind,
+  text: string,
+): string | undefined {
+  return kind === 'task' && text.length > MAX_TASK_TITLE
+    ? `A task title can be at most ${MAX_TASK_TITLE} characters.`
+    : undefined;
+}
+
+/** Saves captured text as a new task, or as a note at the end of Inbox. */
+export async function saveCapture(
+  api: Pick<AriadneBridge, 'call'>,
+  kind: CaptureKind,
+  text: string,
+): Promise<void> {
+  if (kind === 'task') await api.call('tasks.create', { title: text });
+  else await api.call('inbox.add', { text });
+}
+
 /**
  * The quick capture box: one line of text, Enter saves it as a note in the
  * Inbox, Tab switches to a task first, Escape closes. The text stays when
@@ -55,16 +75,16 @@ export function createCapture(
     if (saving) return;
     const text = input.value.trim();
     if (!text) return;
-    if (kind === 'task' && text.length > MAX_TASK_TITLE) {
-      showError(`A task title can be at most ${MAX_TASK_TITLE} characters.`);
+    const problem = captureProblem(kind, text);
+    if (problem) {
+      showError(problem);
       return;
     }
     saving = true;
     input.readOnly = true;
     showError(null);
     try {
-      if (kind === 'task') await api.call('tasks.create', { title: text });
-      else await api.call('inbox.add', { text });
+      await saveCapture(api, kind, text);
       reset();
       close();
     } catch (error) {
