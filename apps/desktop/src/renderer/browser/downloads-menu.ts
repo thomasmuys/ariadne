@@ -171,7 +171,12 @@ export function createDownloadsMenu(
   panel.hidden = true;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Downloads');
-  const popover = createPopoverMenu({ button: toggle, panel });
+  const popover = createPopoverMenu({
+    button: toggle,
+    panel,
+    // An earlier reason is stale by the time the list opens again.
+    onShow: () => (parts.message.hidden = true),
+  });
   const parts = menuDom(panel, () => {
     popover.hide(false);
     options.openSettings();
@@ -207,25 +212,28 @@ export function createDownloadsMenu(
     if (!state) return;
     const { downloads } = state;
     const ids = downloads.map((download) => download.id);
+    let gone = false;
     for (const [id, row] of rows) {
       if (ids.includes(id)) continue;
       row.item.remove();
       rows.delete(id);
+      gone = true;
     }
-    const wanted = downloads.map((download) => {
+    // A reason given for a row that went is about nothing on screen.
+    if (gone) parts.message.hidden = true;
+    // The list only grows at the top (newest first) and loses rows: new rows
+    // go in before the first kept one, and kept rows never move, since
+    // moving a node ends a press on it.
+    let before = parts.list.firstElementChild;
+    for (const download of downloads) {
       let row = rows.get(download.id);
       if (!row) {
         row = makeRow(download.id, send);
         row.item.tabIndex = -1;
         rows.set(download.id, row);
-      }
+        parts.list.insertBefore(row.item, before);
+      } else before = row.item.nextElementSibling;
       showRow(row, download);
-      return row.item;
-    });
-    // Moving a node ends a press on it: only reorder when the order changed.
-    const order = [...parts.list.children];
-    if (wanted.some((item, at) => order[at] !== item)) {
-      parts.list.append(...wanted);
     }
     parts.folder.textContent = `Saved to ${state.folder}`;
     parts.folder.title = state.folder;

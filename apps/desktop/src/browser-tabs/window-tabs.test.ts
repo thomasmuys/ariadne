@@ -269,7 +269,7 @@ describe('WindowTabs', () => {
     expect(t.views).toHaveLength(2);
   });
 
-  it('finds the tab a page belongs to, and drops tabs that only downloaded', () => {
+  it('finds the tab a page belongs to, and drops tabs that only downloaded', async () => {
     const t = setUp();
     t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
     t.tabs.act({ type: 'open', text: 'example.com' });
@@ -293,6 +293,26 @@ describe('WindowTabs', () => {
     );
     t.tabs.closeIfBlank(opened.id);
     expect(t.state().tabs.map((tab) => tab.id)).toEqual([mine!.id]);
+    // A page in an agent's tab opens agents' tabs, which can't download.
+    // Closed below before it loads, which ends the wait with an error.
+    const opening = t.tabs
+      .openForAgent('https://agent.example/', 10)
+      .catch(() => undefined);
+    const agentTab = t.state().tabs.find((tab) => tab.byAgent)!;
+    t.tabs.act({ type: 'select', id: agentTab.id });
+    const agentPage = t.views.at(-1)!.webContents;
+    t.tick(5000);
+    agentPage.openHandler!({
+      url: 'https://agent.example/file.zip',
+      disposition: 'foreground-tab',
+    });
+    expect(t.tabs.tabOf(asContents(t.views.at(-1)!.webContents))).toMatchObject(
+      { byAgent: true, url: 'https://agent.example/file.zip' },
+    );
+    for (const tab of t.state().tabs.filter((each) => each.byAgent)) {
+      t.tabs.act({ type: 'close', id: tab.id });
+    }
+    await opening;
     // A file typed into a new tab: the tab stays, empty again.
     t.tabs.act({ type: 'open', text: 'example.com/file.zip' });
     const typed = t.state().tabs[1]!;

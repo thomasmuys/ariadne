@@ -15,14 +15,16 @@ const MAX_NUMBERED = 999;
 const WINDOWS_DEVICES = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
 
 /**
- * File types that run code when opened: programs, installers, scripts and
- * shortcuts. Open only shows these in their folder.
+ * File types that run code when opened: programs, installers, scripts,
+ * shortcuts and disk images. Open only shows these in their folder.
  */
 const RUNNABLE = new Set([
   'app',
   'appimage',
   'application',
+  'appref-ms',
   'bat',
+  'chm',
   'cmd',
   'com',
   'command',
@@ -31,13 +33,19 @@ const RUNNABLE = new Set([
   'desktop',
   'dmg',
   'exe',
+  'fileloc',
   'gadget',
   'hta',
+  'img',
+  'inetloc',
   'inf',
   'ins',
+  'iso',
   'jar',
+  'jnlp',
   'js',
   'jse',
+  'library-ms',
   'lnk',
   'msc',
   'msi',
@@ -51,17 +59,26 @@ const RUNNABLE = new Set([
   'rpm',
   'run',
   'scf',
+  'scpt',
   'scr',
+  'searchconnector-ms',
+  'settingcontent-ms',
   'sh',
+  'terminal',
+  'tool',
   'url',
   'vb',
   'vbe',
   'vbs',
+  'vhd',
+  'vhdx',
   'webloc',
+  'workflow',
   'ws',
   'wsc',
   'wsf',
   'wsh',
+  'xll',
 ]);
 
 /** A name split before its extension: `.tar.gz` counts as one. */

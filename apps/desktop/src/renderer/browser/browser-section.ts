@@ -12,7 +12,7 @@ export const browserSection: SettingsSection = {
   label: 'Browser',
   group: 'Apps',
   description:
-    'Each browser profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser’s tab row.',
+    'Where browser downloads are saved. Each browser profile keeps its own sign-ins and cookies: add, rename or remove profiles from the profile menu at the end of the browser’s tab row.',
   keywords: ['profiles', 'cookies', 'sign-in', 'web', 'downloads', 'folder'],
   mount(root, { api, openView }) {
     root.append(

@@ -323,19 +323,19 @@ button.browser-profile-open[aria-current='true'] {
   height: 6px;
   appearance: none;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--radius-full);
   background: var(--border);
   overflow: hidden;
 }
 
 .browser-download-list progress::-webkit-progress-bar {
   background: var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius-full);
 }
 
 .browser-download-list progress::-webkit-progress-value {
   background: var(--accent);
-  border-radius: 3px;
+  border-radius: var(--radius-full);
 }
 
 .browser-download-list progress[hidden],

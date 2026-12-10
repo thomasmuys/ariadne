@@ -71,7 +71,16 @@ describe('freeFileName', () => {
 
 describe('isRunnable', () => {
   it('spots programs, installers and scripts', () => {
-    for (const name of ['setup.EXE', 'a.msi', 'run.sh', 'x.ps1', 'b.bat']) {
+    for (const name of [
+      'setup.EXE',
+      'a.msi',
+      'run.sh',
+      'x.ps1',
+      'b.bat',
+      'disk.iso',
+      'help.chm',
+      'go.terminal',
+    ]) {
       expect(isRunnable(name)).toBe(true);
     }
     for (const name of ['a.pdf', 'b.zip', 'c.png', 'README', 'exe']) {

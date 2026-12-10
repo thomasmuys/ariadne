@@ -2,7 +2,7 @@
 
 ## Browser
 
-Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
+Where browser downloads are saved. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
 
 Under **Downloads**, the folder [downloaded files](/use/browser#downloads) go to: your system's Downloads folder until you pick another. **Change folder…** picks another, such as one on a NAS; **Use the Downloads folder** goes back.
 

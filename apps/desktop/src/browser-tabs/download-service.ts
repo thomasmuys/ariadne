@@ -82,6 +82,8 @@ export class DownloadService {
   /** Paths of downloads still coming in, which `exists` can't see yet. */
   readonly #pending = new Set<string>();
   #version = 0;
+  /** A folder picker is open. */
+  #choosing = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: DownloadServiceOptions) {
@@ -158,7 +160,14 @@ export class DownloadService {
       return;
     }
     if (action.type === 'choose-folder') {
-      if (await this.#options.chooseFolder()) this.#send();
+      // One picker at a time, however many windows ask.
+      if (this.#choosing) return;
+      this.#choosing = true;
+      try {
+        if (await this.#options.chooseFolder()) this.#send();
+      } finally {
+        this.#choosing = false;
+      }
       return;
     }
     if (action.type === 'default-folder') {
@@ -171,9 +180,13 @@ export class DownloadService {
     );
     if (!entry) throw new Error('That download is no longer in the list.');
     if (action.type === 'resume') {
-      if (entry.download.status === 'paused' && entry.item.canResume()) {
-        entry.item.resume();
+      if (entry.download.status !== 'paused') return;
+      if (!entry.item.canResume()) {
+        throw new Error(
+          `${entry.download.name} can't resume. Start it again from the page.`,
+        );
       }
+      entry.item.resume();
       return;
     }
     if (action.type === 'cancel' || action.type === 'remove') {

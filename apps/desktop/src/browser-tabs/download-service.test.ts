@@ -188,6 +188,36 @@ describe('DownloadService', () => {
     expect(item.cancelled).toBe(true);
   });
 
+  it('says when a download cannot resume', async () => {
+    const t = setUp();
+    const item = t.start('a.zip');
+    item.paused = true;
+    item.resumable = false;
+    item.progress(10, 'interrupted');
+    await expect(t.service.act({ type: 'resume', id: 'd-1' })).rejects.toThrow(
+      /can't resume/,
+    );
+    expect(item.resumed).toBe(false);
+    t.service.dispose();
+  });
+
+  it('opens one folder picker at a time', async () => {
+    let finish: (chosen: boolean) => void = () => undefined;
+    const chooseFolder = vi.fn(
+      () => new Promise<boolean>((resolve) => (finish = resolve)),
+    );
+    const t = setUp({ chooseFolder });
+    const first = t.service.act({ type: 'choose-folder' });
+    await t.service.act({ type: 'choose-folder' });
+    expect(chooseFolder).toHaveBeenCalledTimes(1);
+    finish(false);
+    await first;
+    const again = t.service.act({ type: 'choose-folder' });
+    expect(chooseFolder).toHaveBeenCalledTimes(2);
+    finish(false);
+    await again;
+  });
+
   it('opens a finished file and shows it in its folder', async () => {
     const t = setUp();
     const item = t.start('a.pdf');

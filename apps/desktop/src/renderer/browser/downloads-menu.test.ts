@@ -176,6 +176,48 @@ describe('downloads menu', () => {
     expect(t.toggle.textContent).toBe('Downloading 75%');
   });
 
+  it('puts a new download on top without moving the others', async () => {
+    const t = setUp();
+    t.push(state(1, [download({ id: 'd-1', name: 'a.pdf', status: 'done' })]));
+    const row = t.rows()[0]!;
+    const moves = vi.fn();
+    new MutationObserver((records) => {
+      if (records.some((r) => [...r.removedNodes].includes(row))) moves();
+    }).observe(t.panel, { childList: true, subtree: true });
+    t.push(
+      state(2, [
+        download({ id: 'd-2', name: 'b.pdf' }),
+        download({ id: 'd-1', name: 'a.pdf', status: 'done' }),
+      ]),
+    );
+    expect(t.rows().map((r) => r.querySelector('span')!.textContent)).toEqual([
+      'b.pdf',
+      'a.pdf',
+    ]);
+    expect(t.rows()[1]).toBe(row);
+    await Promise.resolve();
+    expect(moves).not.toHaveBeenCalled();
+  });
+
+  it('hides a reason once its row goes or the list opens again', async () => {
+    const t = setUp();
+    t.push(state(1, [download({ status: 'done' })]));
+    t.toggle.click();
+    t.refuse('That download is no longer in the list.');
+    t.named('Open, report.pdf')!.click();
+    await flush();
+    const alert = t.panel.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.hidden).toBe(false);
+    t.push(state(2, [download({ id: 'd-2', status: 'done' })]));
+    expect(alert.hidden).toBe(true);
+    t.named('Open, report.pdf')!.click();
+    await flush();
+    expect(alert.hidden).toBe(false);
+    t.toggle.click();
+    t.toggle.click();
+    expect(alert.hidden).toBe(true);
+  });
+
   it('drops an older list that lands after a newer one', () => {
     const t = setUp();
     t.push(state(3, [download({ status: 'done' })]));

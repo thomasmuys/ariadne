@@ -268,11 +268,13 @@ export class WindowTabs {
     if (!this.#shown || opener !== this.#list.activeId) return;
     if (now - last < OPEN_INTERVAL_MS) return;
     this.#lastOpen.set(opener, now);
-    // The new page shares its opener's sign-ins, as a pop-up to sign in must.
-    const profile = this.#list.get(opener)?.profile;
+    // The new page shares its opener's sign-ins, as a pop-up to sign in must,
+    // and an agent's page opens agents' tabs, which can't download.
+    const from = this.#list.get(opener);
     const tab = this.#list.open({
       background,
-      ...(profile ? { profile } : {}),
+      byAgent: from?.byAgent ?? false,
+      ...(from ? { profile: from.profile } : {}),
     });
     if (!tab) return;
     this.#fromPage.add(tab.id);

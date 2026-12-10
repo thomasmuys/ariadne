@@ -37,7 +37,7 @@ Click a link to a file and it saves straight to your Downloads folder, or to the
 - Click **Downloads** at the right of the address bar to see this session's downloads. **Open** opens a file, **Show in folder** shows it in your file manager, **Cancel** stops one still coming in and **Remove** takes it off the list. **Clear list** removes every finished one. The files themselves stay in the folder.
 - Programs and scripts (such as `.exe`, `.msi` or `.bat` files) have only **Show in folder**, so a web page can't get one run with a single click. Open them from the folder if you trust them.
 - **Change** in the list takes you to Settings to pick another folder.
-- The list starts empty each time Ariadne starts.
+- The list starts empty each time Ariadne starts. Quitting Ariadne stops downloads still coming in.
 
 ## Agents in the browser
 
