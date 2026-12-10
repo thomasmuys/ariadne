@@ -6,7 +6,16 @@ import {
 import { eq } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import { workspaceMeta } from '../db/schema.ts';
+import { acpAccess } from '../acp/acp-access.ts';
+import { ANTIGRAVITY_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
+import { claudeAccess } from '../claude-code/claude-complete.ts';
+import { codexAccess } from '../codex/codex.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import {
+  connectionStatuses,
+  type ConnectionAccess,
+} from './connection-status.ts';
+import { LocalModels } from './local.ts';
 
 /** Where the names the user gave connections are kept, as JSON. */
 const NAMES_KEY = 'connections.names';
@@ -71,14 +80,31 @@ export class ConnectionNameStore {
   }
 }
 
-/** Connection names, told to every other client when one changes. */
+/**
+ * Connection names, told to every other client when one changes, and how
+ * each connection is set up. Its live test is the assistant's
+ * (`conversations/connection-test.ts`).
+ */
 export function connectionFeature({
   db,
   clients,
-}: HostContext): HostFeature<Extract<RpcMethodName, `connections.${string}`>> {
+  claude,
+}: HostContext): HostFeature<
+  Exclude<Extract<RpcMethodName, `connections.${string}`>, 'connections.test'>
+> {
   const store = new ConnectionNameStore(db);
+  const access: ConnectionAccess = {
+    claude: claudeAccess(claude),
+    codex: codexAccess(),
+    acp: {
+      gemini: acpAccess(GEMINI_CLI),
+      antigravity: acpAccess(ANTIGRAVITY_CLI),
+    },
+    local: new LocalModels({ db }),
+  };
   return {
     handlers: {
+      'connections.status': () => connectionStatuses(access),
       'connections.names': () => store.names(),
       'connections.rename': ({ id, name }, connection) => {
         const names = store.rename(id, name);

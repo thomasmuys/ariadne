@@ -1,6 +1,7 @@
 import type { ClaudeSignIn } from '@ariadne/contracts';
 import { execFile } from 'node:child_process';
 import { z } from 'zod';
+import { accountPart, planName } from '../account-text.ts';
 
 /**
  * Asking the installed Claude Code whether it is signed in, with
@@ -13,27 +14,53 @@ const STATUS_TIMEOUT_MS = 15_000;
 /** Most output read: the answer is a few hundred bytes. */
 const MAX_STATUS_BYTES = 64 * 1024;
 
+/** A text field it may leave out, or set to null; anything else is dropped. */
+const OptionalText = z.string().optional().catch(undefined);
+
 const AuthStatus = z.object({
   loggedIn: z.boolean(),
   authMethod: z.string().optional(),
   apiKeySource: z.string().optional(),
+  email: OptionalText,
+  orgName: OptionalText,
+  subscriptionType: OptionalText,
 });
 
-/** What `claude auth status --json` printed, as a sign-in state. */
-export function signInFromStatus(output: string): ClaudeSignIn {
+/** Who Claude Code is signed in as, as `claude auth status` says. */
+export interface ClaudeAuth {
+  state: ClaudeSignIn;
+  /** The account and plan, such as `ada@example.com · Max plan`. */
+  account: string | undefined;
+}
+
+/** What `claude auth status --json` printed, as a sign-in and account. */
+export function authFromStatus(output: string): ClaudeAuth {
   let json: unknown;
   try {
     json = JSON.parse(output);
   } catch {
     // Not JSON: a version without `auth status`, or a usage message.
-    return 'unknown';
+    return { state: 'unknown', account: undefined };
   }
   const status = AuthStatus.safeParse(json);
-  if (!status.success) return 'unknown';
+  if (!status.success) return { state: 'unknown', account: undefined };
   const { loggedIn, authMethod, apiKeySource } = status.data;
-  if (!loggedIn) return 'signedOut';
-  // Runs refuse an API key (see `signInProblem`), so it does not count.
-  return authMethod === 'api_key' || apiKeySource ? 'apiKey' : 'signedIn';
+  if (!loggedIn) return { state: 'signedOut', account: undefined };
+  const account = [
+    accountPart(status.data.email),
+    accountPart(status.data.orgName),
+    planName(status.data.subscriptionType),
+  ].filter(Boolean);
+  return {
+    // Runs refuse an API key (see `signInProblem`), so it does not count.
+    state: authMethod === 'api_key' || apiKeySource ? 'apiKey' : 'signedIn',
+    account: account.length > 0 ? account.join(' · ') : undefined,
+  };
+}
+
+/** What `claude auth status --json` printed, as a sign-in state. */
+export function signInFromStatus(output: string): ClaudeSignIn {
+  return authFromStatus(output).state;
 }
 
 /** Runs the program and settles with what it printed, or why it failed. */
@@ -71,8 +98,20 @@ export async function claudeSignIn(
   env: Record<string, string | undefined>,
   run: RunStatus = runStatus,
 ): Promise<ClaudeSignIn> {
-  if (!path) return 'notInstalled';
+  return (await claudeAuth(path, env, run)).state;
+}
+
+/** `claudeSignIn`, with the account and plan it is signed in to. */
+export async function claudeAuth(
+  path: string | undefined,
+  env: Record<string, string | undefined>,
+  run: RunStatus = runStatus,
+): Promise<ClaudeAuth> {
+  if (!path) return { state: 'notInstalled', account: undefined };
   const answer = await run(path, env);
-  if ('stdout' in answer) return signInFromStatus(answer.stdout);
-  return answer.notFound ? 'notInstalled' : 'unknown';
+  if ('stdout' in answer) return authFromStatus(answer.stdout);
+  return {
+    state: answer.notFound ? 'notInstalled' : 'unknown',
+    account: undefined,
+  };
 }

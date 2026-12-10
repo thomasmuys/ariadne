@@ -1,6 +1,8 @@
 import { PROVIDERS } from '@ariadne/contracts';
-import type { AriadneBridge } from '../ipc.ts';
-import { createAiSubscriptions } from './ai-subscriptions.ts';
+import {
+  createAiSubscriptions,
+  type SubscriptionsApi,
+} from './ai-subscriptions.ts';
 import { createLocalServerForm } from './ai-local-server.ts';
 import { nameOf, onConnectionNames } from './connection-names.ts';
 import { el } from './dom.ts';
@@ -10,12 +12,12 @@ import type { SettingsSection } from './settings/settings-section.ts';
 
 export interface AiSettingsOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call'>;
+  api: SubscriptionsApi;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
 }
 
 export interface AiSettings {
-  /** Asks the host about the sign-ins and the local server's models. */
+  /** Checks every connection and asks for the local server's models. */
   refresh(): Promise<void>;
 }
 
@@ -176,6 +178,10 @@ export const assistantSection: SettingsSection = {
     'local',
     'connection',
     'name',
+    'installed',
+    'version',
+    'test',
+    'antigravity',
   ],
   mount(root, { api }) {
     const holder = el('div', { id: 'ai-settings' });

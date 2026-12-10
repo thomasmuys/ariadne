@@ -1,8 +1,10 @@
-import { BrowserWindow, dialog, shell } from 'electron';
+import { BrowserWindow, clipboard, dialog, shell } from 'electron';
 import { realpath, stat } from 'node:fs/promises';
 import type { AppWindows } from './app-windows.ts';
 import type { HostClient } from './host-client.ts';
 import {
+  COPY_TEXT_CHANNEL,
+  MAX_COPY_CHARS,
   OPEN_EXTERNAL_CHANNEL,
   OPEN_FOLDER_CHANNEL,
   PICK_FOLDERS_CHANNEL,
@@ -10,7 +12,10 @@ import {
 import { openLinkedFolder } from './open-folder.ts';
 import { isWebUrl } from './web-links.ts';
 
-/** What windows may ask of the computer: open a web link, pick or open folders. */
+/**
+ * What windows may ask of the computer: open a web link, pick or open
+ * folders, copy text.
+ */
 export function handleDesktopActions({
   windows,
   client,
@@ -23,6 +28,11 @@ export function handleDesktopActions({
       throw new Error('Only web links can be opened');
     }
     await shell.openExternal(url);
+  });
+  windows.handle(COPY_TEXT_CHANNEL, async (_event, text) => {
+    if (typeof text !== 'string' || text.length > MAX_COPY_CHARS)
+      throw new Error('Only short text can be copied');
+    await clipboard.writeText(text);
   });
   windows.handle(PICK_FOLDERS_CHANNEL, async (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);

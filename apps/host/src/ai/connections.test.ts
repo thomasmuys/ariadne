@@ -107,4 +107,21 @@ describe('connection names', () => {
       database.close();
     }
   });
+
+  it('reports every connection, and tests one over RPC', async () => {
+    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
+    const app = await connectClient(host.url, TOKEN);
+    // What each tool says depends on this computer; the shape does not.
+    const rows = result<{ id: string }[]>(await app.call('connections.status'));
+    expect(rows.map((row) => row.id)).toEqual([
+      'claude',
+      'codex',
+      'gemini',
+      'antigravity',
+      'local',
+    ]);
+    expect(await app.call('connections.test', { id: 'openai' })).toMatchObject({
+      error: { code: 'invalid_params' },
+    });
+  });
 });

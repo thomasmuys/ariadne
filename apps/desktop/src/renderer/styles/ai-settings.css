@@ -88,6 +88,22 @@
   font-weight: 600;
 }
 
+/* The list's title, with Check again beside it. */
+.ai-subs-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.ai-subs-head .ai-subs-title {
+  margin-right: auto;
+}
+
+.ai-subs > .hint {
+  margin: var(--space-1) 0 0;
+}
+
 /* One row per subscription tool: its name, the account, its state. */
 .ai-subs-list {
   display: flex;
@@ -127,6 +143,75 @@
 
 .ai-sub-state {
   white-space: normal;
+}
+
+/* Not installed or not running: no fault, so no colour. */
+.ai-sub-state[data-state='off']::before {
+  background: var(--text-2);
+}
+
+/* What the check found: version, account, where it is installed. */
+.ai-sub-facts {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  list-style: none;
+  overflow-wrap: break-word;
+}
+
+.ai-sub-problem {
+  margin: var(--space-1) 0 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.ai-sub-problem[data-state='off'] {
+  color: var(--text-2);
+}
+
+/* Fixes and the live test: buttons with what they did beside them. */
+.ai-sub-fixes,
+.ai-sub-test {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+
+.ai-sub-fixes:not(:empty),
+.ai-sub-test {
+  margin-top: var(--space-2);
+}
+
+.ai-sub-test[hidden] {
+  display: none;
+}
+
+.ai-sub-fix {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  font-size: var(--text-sm);
+}
+
+.ai-sub-fix code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.ai-sub-copied,
+.ai-sub-tested {
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.ai-sub-tested[data-state='failed'] {
+  color: var(--danger);
 }
 
 /* The name a connection goes by in model pickers. */

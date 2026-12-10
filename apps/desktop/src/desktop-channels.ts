@@ -6,6 +6,11 @@ export const OPEN_EXTERNAL_CHANNEL = 'ariadne:open-external';
 export const PICK_FOLDERS_CHANNEL = 'ariadne:pick-folders';
 /** Shows a project's linked folder in the system file manager. */
 export const OPEN_FOLDER_CHANNEL = 'ariadne:open-folder';
+/** Puts text on the clipboard, which a window's own page may not do. */
+export const COPY_TEXT_CHANNEL = 'ariadne:copy-text';
+
+/** Longest text a window may put on the clipboard. */
+export const MAX_COPY_CHARS = 10_000;
 
 /** What windows ask of the computer: links, folders. */
 export interface DesktopApi {
@@ -15,6 +20,8 @@ export interface DesktopApi {
   pickFolders(): Promise<string[]>;
   /** Shows a folder some project links in the system file manager. */
   openFolder(path: string): Promise<void>;
+  /** Puts plain text on the clipboard, such as a command to run. */
+  copyText(text: string): Promise<void>;
 }
 
 export function desktopApi(ipc: RendererIpc): DesktopApi {
@@ -24,5 +31,6 @@ export function desktopApi(ipc: RendererIpc): DesktopApi {
     pickFolders: () => ipc.invoke(PICK_FOLDERS_CHANNEL) as Promise<string[]>,
     openFolder: (path) =>
       ipc.invoke(OPEN_FOLDER_CHANNEL, path) as Promise<void>,
+    copyText: (text) => ipc.invoke(COPY_TEXT_CHANNEL, text) as Promise<void>,
   };
 }

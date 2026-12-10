@@ -1,0 +1,315 @@
+import type { LocalServer } from '@ariadne/contracts';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import type { AcpAccess } from '../acp/acp-access.ts';
+import {
+  ANTIGRAVITY_CLI,
+  GEMINI_CLI,
+  type AcpAgent,
+} from '../acp/acp-agents.ts';
+import { fakeCodex } from '../runs/codex-stand-in.ts';
+import {
+  connectionStatuses,
+  forSettings,
+  type ConnectionAccess,
+} from './connection-status.ts';
+
+describe('forSettings', () => {
+  it('asks to check again instead of replying', () => {
+    expect(
+      forSettings(
+        'Codex is not signed in: run `codex login`, then reply to try again.',
+      ),
+    ).toBe('Codex is not signed in: run `codex login`, then check again.');
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('connectionStatuses', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'connection-status-'));
+  const home = join(dir, 'home');
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  function standIn(name: string, script: string): string {
+    const path = join(dir, name);
+    writeFileSync(path, `#!/bin/sh\n${script}\n`);
+    chmodSync(path, 0o755);
+    return path;
+  }
+
+  /** A tool that prints `version` and answers `auth status` with `auth`. */
+  const tool = (name: string, version: string, auth = '{}') =>
+    standIn(
+      name,
+      `[ "$1" = "--version" ] && { echo "${version}"; exit 0; }
+[ "$*" = "auth status --json" ] && { echo '${auth}'; exit 0; }
+exit 2`,
+    );
+
+  const acp = (
+    agent: AcpAgent,
+    program: string | undefined,
+    problem?: string,
+  ): AcpAccess => ({
+    agent: { ...agent, signInProblem: () => Promise.resolve(problem) },
+    find: () =>
+      Promise.resolve(program ? { command: program, args: [] } : undefined),
+    spawn: () => {
+      throw new Error('not started');
+    },
+    env: {},
+  });
+
+  const server = (fields: Partial<LocalServer>) => ({
+    server: () =>
+      Promise.resolve({
+        url: 'http://localhost:11434/v1',
+        models: [],
+        error: null,
+        ...fields,
+      }),
+  });
+
+  function access(fields: Partial<ConnectionAccess> = {}): ConnectionAccess {
+    const none = () => Promise.resolve(undefined);
+    return {
+      claude: { claudePath: none, env: {} },
+      codex: { path: none, spawn: fakeCodex(() => {}).spawn, env: {} },
+      acp: {
+        gemini: acp(GEMINI_CLI, undefined),
+        antigravity: acp(ANTIGRAVITY_CLI, undefined),
+      },
+      local: server({
+        error: 'Nothing answered at http://localhost:11434/v1.',
+      }),
+      home,
+      ...fields,
+    };
+  }
+
+  it('lists every connection, each not installed with its install page', async () => {
+    const rows = await connectionStatuses(access());
+    expect(rows.map((row) => row.id)).toEqual([
+      'claude',
+      'codex',
+      'gemini',
+      'antigravity',
+      'local',
+    ]);
+    expect(rows[0]).toEqual({
+      id: 'claude',
+      found: null,
+      version: null,
+      signedIn: null,
+      account: null,
+      problem: 'Claude Code is not installed on this computer.',
+      fixes: [
+        { kind: 'install', url: 'https://code.claude.com/docs/en/setup' },
+      ],
+    });
+    expect(rows[3]?.fixes).toEqual([
+      { kind: 'install', url: 'https://antigravity.google/docs/cli/install' },
+    ]);
+    expect(rows[4]).toMatchObject({
+      found: 'http://localhost:11434/v1',
+      problem: 'Nothing answered at http://localhost:11434/v1.',
+      fixes: [{ kind: 'install', url: 'https://ollama.com/download' }],
+    });
+  });
+
+  it('shows Claude Code signed in, with its version and account', async () => {
+    const path = tool(
+      'claude-in',
+      '2.1.341 (Claude Code)',
+      '{"loggedIn":true,"authMethod":"claude.ai","email":"ada@example.com","subscriptionType":"max"}',
+    );
+    const [claude] = await connectionStatuses(
+      access({ claude: { claudePath: () => Promise.resolve(path), env: {} } }),
+    );
+    expect(claude).toEqual({
+      id: 'claude',
+      found: path,
+      version: '2.1.341',
+      signedIn: true,
+      account: 'ada@example.com · Max plan',
+      problem: null,
+      fixes: [],
+    });
+  });
+
+  it('offers to sign Claude Code in, or to update one that cannot say', async () => {
+    const out = tool('claude-out', '2.1.0', '{"loggedIn":false}');
+    const key = tool(
+      'claude-key',
+      '2.1.0',
+      '{"loggedIn":true,"authMethod":"api_key","apiKeySource":"apiKeyHelper"}',
+    );
+    const old = tool('claude-old', '1.0.0', 'error: unknown command');
+    const claudeFor = async (path: string) =>
+      (
+        await connectionStatuses(
+          access({
+            claude: { claudePath: () => Promise.resolve(path), env: {} },
+          }),
+        )
+      )[0];
+    const signIn = {
+      kind: 'command',
+      command: 'claude auth login',
+      label: 'Sign in',
+    };
+    expect(await claudeFor(out)).toMatchObject({
+      signedIn: false,
+      problem: 'Claude Code is not signed in.',
+      fixes: [signIn],
+    });
+    expect(await claudeFor(key)).toMatchObject({
+      signedIn: false,
+      problem: expect.stringContaining('API key') as unknown,
+      fixes: [signIn],
+    });
+    expect(await claudeFor(old)).toMatchObject({
+      version: '1.0.0',
+      signedIn: null,
+      fixes: [{ kind: 'command', command: 'claude update', label: 'Update' }],
+    });
+  });
+
+  it('reads Codex sign-in from its app server', async () => {
+    const path = tool('codex', 'codex-cli 0.175.0');
+    const signedIn = fakeCodex(() => {}, {
+      account: { type: 'chatgpt', email: 'ada@example.com', planType: 'plus' },
+    });
+    const [, codex] = await connectionStatuses(
+      access({
+        codex: {
+          path: () => Promise.resolve(path),
+          spawn: signedIn.spawn,
+          env: {},
+        },
+      }),
+    );
+    expect(codex).toMatchObject({
+      found: path,
+      version: '0.175.0',
+      signedIn: true,
+      account: 'ada@example.com · Plus plan',
+      problem: null,
+    });
+    expect(signedIn.sent('thread/start')).toEqual([]);
+
+    const apiKey = fakeCodex(() => {}, { account: { type: 'apiKey' } });
+    const [, keyed] = await connectionStatuses(
+      access({
+        codex: {
+          path: () => Promise.resolve(path),
+          spawn: apiKey.spawn,
+          env: {},
+        },
+      }),
+    );
+    expect(keyed).toMatchObject({
+      signedIn: false,
+      account: null,
+      problem: expect.stringContaining('then check again') as unknown,
+      fixes: [
+        { kind: 'command', command: 'codex logout', label: 'Sign out' },
+        { kind: 'command', command: 'codex login', label: 'Sign in' },
+      ],
+    });
+  });
+
+  it('reads the ACP agents from their settings, without starting them', async () => {
+    writeFileSync(
+      join(home, '.gemini', 'google_accounts.json'),
+      '{"active":"ada@example.com","old":[]}',
+    );
+    const gemini = tool('gemini', '0.73.0');
+    const agy = tool('agy', '1.5.28');
+    const rows = await connectionStatuses(
+      access({
+        acp: {
+          gemini: acp(GEMINI_CLI, gemini),
+          antigravity: acp(ANTIGRAVITY_CLI, agy),
+        },
+      }),
+    );
+    expect(rows[2]).toMatchObject({
+      found: gemini,
+      version: '0.73.0',
+      signedIn: true,
+      account: 'ada@example.com',
+      problem: null,
+    });
+    // Its login is in the system keychain: only a test can tell.
+    expect(rows[3]).toMatchObject({
+      found: agy,
+      version: '1.5.28',
+      signedIn: null,
+      account: null,
+      problem: null,
+    });
+
+    const [, , refused] = await connectionStatuses(
+      access({
+        acp: {
+          gemini: acp(
+            GEMINI_CLI,
+            gemini,
+            'Gemini CLI is set up to use an API key, not your Google account: run `gemini` in a terminal, then reply to try again.',
+          ),
+          antigravity: acp(ANTIGRAVITY_CLI, undefined),
+        },
+      }),
+    );
+    expect(refused).toMatchObject({
+      signedIn: false,
+      account: null,
+      problem:
+        'Gemini CLI is set up to use an API key, not your Google account: run `gemini` in a terminal, then check again.',
+      fixes: [{ kind: 'command', command: 'gemini', label: 'Sign in' }],
+    });
+  });
+
+  it('counts the local server’s models', async () => {
+    const rows = await connectionStatuses(
+      access({ local: server({ models: ['llama3.2', 'qwen3'] }) }),
+    );
+    expect(rows[4]).toMatchObject({
+      account: '2 models',
+      problem: null,
+      fixes: [],
+    });
+    const [, , , , empty] = await connectionStatuses(
+      access({ local: server({}) }),
+    );
+    expect(empty?.problem).toContain('no models');
+  });
+
+  it('answers for a check that hangs or throws, without the others waiting', async () => {
+    const rows = await connectionStatuses(
+      access({
+        claude: { claudePath: () => new Promise(() => {}), env: {} },
+        codex: {
+          path: () => Promise.reject(new Error('disk gone')),
+          spawn: fakeCodex(() => {}).spawn,
+          env: {},
+        },
+        timeoutMs: 50,
+      }),
+    );
+    expect(rows[0]).toMatchObject({
+      problem: 'Claude Code did not answer in time. Check again, or update it.',
+      fixes: [{ kind: 'command', command: 'claude update', label: 'Update' }],
+    });
+    expect(rows[1]?.problem).toBe('Ariadne could not check Codex: disk gone');
+  });
+});

@@ -58,7 +58,84 @@ export function modelWithConnection(model: string, connection: string): string {
   return `${model} · ${connection}`;
 }
 
+/** Longest text a connection check reports in one field. */
+export const MAX_CONNECTION_TEXT_CHARS = 1000;
+
+const CheckText = z.string().max(MAX_CONNECTION_TEXT_CHARS);
+
+/**
+ * A step that fixes a problem a connection check found:
+ * - `install`: the tool's install page, opened in the browser.
+ * - `command`: a command to run in a terminal (sign in, sign out, update),
+ *   which Settings offers to copy.
+ */
+export const ConnectionFix = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('install'),
+    url: z.url({ protocol: /^https$/ }),
+  }),
+  z.object({
+    kind: z.literal('command'),
+    command: z.string().min(1).max(200),
+    /** What the command does, such as `Sign in`. */
+    label: z.string().min(1).max(60),
+  }),
+]);
+export type ConnectionFix = z.infer<typeof ConnectionFix>;
+
+/**
+ * How a connection is set up on this computer, as far as the host can tell
+ * without asking a model anything (so it costs no usage):
+ * - `found`: where the program is (the local server: its address); null
+ *   when it is not installed.
+ * - `version`: what the program says its version is.
+ * - `signedIn`: whether it is signed in to the user's own subscription;
+ *   null when it can't be told without a test, or there is nothing to sign
+ *   in to (the local server).
+ * - `account`: who it is signed in as, or the plan, where the tool says so.
+ * - `problem`: what stops it from working, in words for the user.
+ * - `fixes`: what the user can do about that problem.
+ */
+export const ConnectionStatus = z.object({
+  id: ConnectionId,
+  found: CheckText.nullable(),
+  version: z.string().max(100).nullable(),
+  signedIn: z.boolean().nullable(),
+  account: z.string().max(200).nullable(),
+  problem: CheckText.nullable(),
+  fixes: z.array(ConnectionFix).max(4),
+});
+export type ConnectionStatus = z.infer<typeof ConnectionStatus>;
+
+/**
+ * What a live test answered: whether the tool answered a one-word question
+ * the way the assistant asks it, what it said or why not, and how long it
+ * took.
+ */
+export const ConnectionTest = z.object({
+  ok: z.boolean(),
+  text: CheckText,
+  ms: z.number().int().nonnegative(),
+});
+export type ConnectionTest = z.infer<typeof ConnectionTest>;
+
 export const ConnectionMethods = {
+  /**
+   * How every connection is set up: installed, version, sign-in, account.
+   * Starts each tool briefly, but asks no model anything.
+   */
+  'connections.status': {
+    params: NoParams,
+    result: z.array(ConnectionStatus),
+  },
+  /**
+   * Asks one connection a one-word question, the way the assistant would,
+   * so it uses a little of the subscription.
+   */
+  'connections.test': {
+    params: z.object({ id: ConnectionId }),
+    result: ConnectionTest,
+  },
   /** The names the user gave connections. */
   'connections.names': {
     params: NoParams,
