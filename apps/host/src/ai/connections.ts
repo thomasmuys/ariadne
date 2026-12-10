@@ -14,7 +14,7 @@ import { RpcError } from '../rpc.ts';
 import { AddedConnections } from './added-connections.ts';
 import { signInFolderEnv, signOutArgs } from './sign-in-folder.ts';
 import { acpAccess } from '../acp/acp-access.ts';
-import { ANTIGRAVITY_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
+import { ANTIGRAVITY_CLI, COPILOT_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import { codexAccess } from '../codex/codex.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
@@ -112,6 +112,7 @@ export function connectionFeature({
     acp: {
       gemini: acpAccess(GEMINI_CLI),
       antigravity: acpAccess(ANTIGRAVITY_CLI),
+      copilot: acpAccess(COPILOT_CLI),
     },
     local: new LocalModels({ db }),
     latest: latestVersions(),

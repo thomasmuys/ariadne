@@ -20,7 +20,7 @@ Ariadne is the one app Thomas uses for nearly everything: building games and oth
 ## Principles
 
 - **One object model.** Pages, tasks, agent runs and chats are items in one store, linkable everywhere. Boards, lists and docs are views over those items.
-- **Subscriptions, never API keys.** Ariadne reaches each AI company through its own signed-in tool on this computer (Claude Code, Codex, Gemini CLI, Antigravity CLI), on the plan the user already pays for, or through a model server on the computer. It never asks for, stores or uses an API key, and refuses to go on when a tool would use one.
+- **Subscriptions, never API keys.** Ariadne reaches each AI company through its own signed-in tool on this computer (Claude Code, Codex, Gemini CLI, Antigravity CLI, Copilot CLI), on the plan the user already pays for, or through a model server on the computer. It never asks for, stores or uses an API key, and refuses to go on when a tool would use one.
 - **AI is a user of the same model.** Agents create tasks, write pages and link their runs through the same API and MCP tools a person uses.
 - **Local-first.** Data lives on Thomas's machines. Cloud services are optional integrations.
 - **Fast by design.** Heavy work happens in the host, never in the UI.

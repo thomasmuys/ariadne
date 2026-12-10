@@ -54,3 +54,46 @@ export function record(value: unknown): Record<string, unknown> {
     ? (value as Record<string, unknown>)
     : {};
 }
+
+/**
+ * A mode id as words can name it: the part after `#` for agents whose ids
+ * are links (Copilot CLI's `…/session-modes#autopilot`), cut short.
+ */
+export function modeName(id: string): string {
+  return id.slice(id.lastIndexOf('#') + 1).slice(0, 40);
+}
+
+/**
+ * Holds the session settings `wanted` names (ACP config options) at their
+ * values. `options` is what the agent said the session's settings are,
+ * when opening it; a setting it does not list is set anyway, since a
+ * resumed session may list none. Answers why one could not be set, in
+ * words, or undefined.
+ */
+export async function holdConfig(
+  rpc: LineRpc,
+  sessionId: string,
+  options: unknown,
+  wanted: Record<string, string> | undefined,
+): Promise<string | undefined> {
+  const listed = Array.isArray(options) ? options.map(record) : [];
+  for (const [configId, value] of Object.entries(wanted ?? {})) {
+    const current = listed.find((candidate) => candidate['id'] === configId)?.[
+      'currentValue'
+    ];
+    if (current === value) continue;
+    try {
+      await rpc.request('session/set_config_option', {
+        sessionId,
+        configId,
+        value,
+      });
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      const was =
+        typeof current === 'string' ? current.slice(0, 40) : 'unknown';
+      return `its ${configId} setting stayed ${was} (${why.slice(0, 200)})`;
+    }
+  }
+  return undefined;
+}

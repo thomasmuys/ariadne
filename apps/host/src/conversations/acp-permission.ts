@@ -15,14 +15,19 @@ const MAX_TITLE_CHARS = 200;
  * be one of the forms agents name an MCP tool by, exactly, for a tool in
  * `names`. The server's name is new for each reply.
  * Everything the agent sends is untrusted, so nothing is matched loosely.
+ * A call of another kind than MCP's is never Ariadne's, unless `onlyOurs`:
+ * the agent was offered Ariadne's tools alone (Copilot CLI gives MCP
+ * calls a kind it guesses from the tool's name, such as `edit`, and its
+ * permission requests name the tool without its server).
  */
 export function ariadneTool(
   toolCall: Record<string, unknown>,
   server: string,
   names: ReadonlySet<string>,
+  onlyOurs = false,
 ): string | undefined {
   const kind = toolCall['kind'];
-  if (kind !== undefined && kind !== MCP_KIND) return undefined;
+  if (!onlyOurs && kind !== undefined && kind !== MCP_KIND) return undefined;
   const mcp = record(record(record(toolCall['_meta'])['gemini-cli'])['mcp']);
   if (mcp['server_name'] !== undefined || mcp['tool_name'] !== undefined) {
     const tool = mcp['tool_name'];
@@ -36,12 +41,23 @@ export function ariadneTool(
   if (typeof id === 'string')
     for (const tool of names)
       if (id.startsWith(`mcp_${server}_${tool}__`)) return tool;
-  const title = toolCall['title'];
+  return toolByTitle(toolCall['title'], server, names, onlyOurs);
+}
+
+/** The tool a call's title names exactly, or undefined. */
+function toolByTitle(
+  title: unknown,
+  server: string,
+  names: ReadonlySet<string>,
+  onlyOurs: boolean,
+): string | undefined {
   if (typeof title !== 'string' || title.length > MAX_TITLE_CHARS)
     return undefined;
   const named = title.trim();
   for (const tool of names)
     if (titlesFor(server, tool).includes(named)) return tool;
+  // Copilot CLI's permission requests name the tool alone.
+  if (onlyOurs && names.has(named)) return named;
   return undefined;
 }
 
@@ -50,6 +66,7 @@ function titlesFor(server: string, tool: string): string[] {
   return [
     `mcp(${server}/${tool})`,
     `${server}/${tool}`,
+    `${server}-${tool}`,
     `mcp_${server}_${tool}`,
     `mcp__${server}__${tool}`,
     `${tool} (${server} MCP Server)`,

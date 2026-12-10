@@ -114,6 +114,7 @@ describe('connection names', () => {
       { value: 'codex', text: 'Plus' },
       { value: 'gemini', text: 'Gemini CLI' },
       { value: 'antigravity', text: 'Antigravity CLI' },
+      { value: 'copilot', text: 'Copilot CLI' },
     ]);
     expect(nameOf('claude-0a1b2c3d')).toBe('Work');
     expect(nameOf('codex-ffffffff')).toBe('Codex (removed)');

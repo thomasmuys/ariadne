@@ -13,6 +13,7 @@ import { Memory } from '../memory.ts';
 import { PageStore } from '../pages.ts';
 import {
   ANTIGRAVITY,
+  COPILOT,
   fakeAcp,
   says,
   type AcpPrompt,
@@ -26,6 +27,7 @@ import { Conversations, type ConversationChange } from './conversations.ts';
 const ID = '7f0c4a52-3b1e-4a8e-9d55-2f3c9a1b6e02';
 const GEMINI = { provider: 'gemini' } as const;
 const AGY = { provider: 'antigravity' } as const;
+const COPILOT_CHOICE = { provider: 'copilot' } as const;
 
 let database: OpenedDatabase;
 let pages: PageStore;
@@ -111,7 +113,7 @@ function replied(conversations: Conversations): Promise<ConversationMessage> {
 
 async function ask(
   conversations: Conversations,
-  ai: typeof GEMINI | typeof AGY = GEMINI,
+  ai: typeof GEMINI | typeof AGY | typeof COPILOT_CHOICE = GEMINI,
   text = 'Hello',
 ): Promise<ConversationMessage> {
   const reply = replied(conversations);
@@ -430,6 +432,81 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
   });
 });
 
+describe('the assistant through Copilot CLI', () => {
+  it('offers the model Ariadne’s tools alone, and takes its calls to them', async () => {
+    const answers: unknown[] = [];
+    const { conversations, agent } = create(async (_text, tools) => {
+      const { name } = endpointOf(agent);
+      // It guesses a kind from the tool's name, and its permission
+      // requests name the tool without its server.
+      tools.update({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_0',
+        title: `${name}-create_task`,
+        kind: 'edit',
+        status: 'pending',
+      });
+      for (const title of ['create_task', 'delete_page'])
+        answers.push(
+          (await tools.ask({ toolCallId: 'call_0', title, kind: 'other' }))[
+            'outcome'
+          ],
+        );
+      says(tools, 'Done');
+    }, COPILOT);
+    const message = await ask(conversations, COPILOT_CHOICE);
+    expect(message.error).toBeNull();
+    expect(message.text).toBe('Done');
+    expect(answers).toEqual([
+      { outcome: 'selected', optionId: 'proceed_once' },
+      { outcome: 'selected', optionId: 'cancel' },
+    ]);
+    const { name } = endpointOf(agent);
+    const args = agent.started[0]!.program.args;
+    expect(args.slice(0, 6)).toEqual([
+      'g.js',
+      '--acp',
+      '--stdio',
+      '--disable-builtin-mcps',
+      '--no-custom-instructions',
+      '--no-ask-user',
+    ]);
+    const offered = args.at(-1)!;
+    expect(offered).toMatch(/^--available-tools=/);
+    const names = offered.slice('--available-tools='.length).split(',');
+    expect(names).toContain(`${name}-create_task`);
+    expect(names.every((tool) => tool.startsWith(`${name}-`))).toBe(true);
+    expect(agent.sent('session/set_config_option')).toEqual([]);
+  });
+
+  it('turns allow-all off before it asks, and refuses when it stays on', async () => {
+    const { conversations, agent } = create(
+      (_text, tools) => says(tools, 'Hi'),
+      {
+        ...COPILOT,
+        config: { allow_all: 'on' },
+      },
+    );
+    expect((await ask(conversations, COPILOT_CHOICE)).error).toBeNull();
+    expect(agent.sent('session/set_config_option')[0]!.params).toMatchObject({
+      configId: 'allow_all',
+      value: 'off',
+    });
+    await conversations.close();
+
+    const stuck = create(() => {}, {
+      ...COPILOT,
+      config: { allow_all: 'on' },
+      refusedConfig: ['allow_all'],
+    });
+    const message = await ask(stuck.conversations, COPILOT_CHOICE);
+    expect(message.error).toContain(
+      'Copilot CLI did not switch to asking before it acts',
+    );
+    expect(stuck.agent.sent('session/prompt')).toEqual([]);
+  });
+});
+
 describe('which permission requests are for Ariadne’s tools', () => {
   const names = new Set(['list_pages', 'create_task']);
   const tool = (call: Record<string, unknown>) =>
@@ -459,6 +536,7 @@ describe('which permission requests are for Ariadne’s tools', () => {
       'mcp_ariadne_list_pages',
       'mcp__ariadne__create_task',
       'create_task (ariadne MCP Server)',
+      'ariadne-create_task',
     ])
       expect(tool({ title, kind: 'other' })).toBeDefined();
     for (const title of [
@@ -492,5 +570,18 @@ describe('which permission requests are for Ariadne’s tools', () => {
       expect(
         tool({ toolCallId, title: 'create_task(x)', kind: 'other' }),
       ).toBeUndefined();
+  });
+
+  it('takes any kind, and the bare name, from an agent offered Ariadne’s tools alone', () => {
+    const only = (call: Record<string, unknown>) =>
+      ariadneTool(call, 'ariadne', names, true);
+    expect(only({ title: 'ariadne-create_task', kind: 'edit' })).toBe(
+      'create_task',
+    );
+    expect(only({ title: 'create_task', kind: 'other' })).toBe('create_task');
+    for (const title of ['delete_page', 'github-create_task', 'bash'])
+      expect(only({ title, kind: 'execute' })).toBeUndefined();
+    // Without that, the bare name is no MCP tool's.
+    expect(tool({ title: 'create_task', kind: 'other' })).toBeUndefined();
   });
 });

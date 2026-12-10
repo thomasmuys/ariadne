@@ -1,6 +1,6 @@
 # AI
 
-Ariadne works with the AI subscriptions you already have, such as Claude, ChatGPT or Gemini, and with models on your own computer. It reaches each one through that company's own app on your computer, signed in to your plan. It never asks for an API key, and won't run a tool that is set up to use one.
+Ariadne works with the AI subscriptions you already have, such as Claude, ChatGPT, Gemini or GitHub Copilot, and with models on your own computer. It reaches each one through that company's own app on your computer, signed in to your plan. It never asks for an API key, and won't run a tool that is set up to use one.
 
 ## Assistant and subscriptions
 
@@ -10,13 +10,14 @@ Ariadne works with the AI subscriptions you already have, such as Claude, ChatGP
 - **Codex** (your ChatGPT subscription): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Choose **Sign in with ChatGPT** when you run `codex login`.
 - **Gemini CLI** (your Google account): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Choose **Sign in with Google** when you first run `gemini`.
 - **Antigravity CLI** (your Google account): [agent runs](/use/agent-runs).
+- **Copilot CLI** (your GitHub Copilot subscription): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Sign in with your GitHub account when you run `copilot login`.
 - **Local model server** (Ollama, LM Studio or similar): the assistant and Mail.
 
 Each row checks its tool when you open the section, without using any of your plan, and shows:
 
 - **Ready**, **Needs attention**, **Not installed**, or for the local server **Not running**.
-- The tool's **Version**, where it is **Installed at**, and who it is **Signed in as** where the tool says (your email and plan for Claude Code and Codex, your Google account for Gemini CLI). Antigravity CLI keeps its sign-in in your computer's keychain, so only **Test** can check it. For the local server, its **Address** and how many models it **Has**.
-- What is wrong, in red, with a way to fix it: **Install…** (see below), **Install page…** to open the tool's own install page, and a command such as `claude auth login` with **Copy**, to paste into a terminal. Ariadne refuses a tool set up with an API key; the row says so and how to sign in with your subscription instead.
+- The tool's **Version**, where it is **Installed at**, and who it is **Signed in as** where the tool says (your email and plan for Claude Code and Codex, your Google account for Gemini CLI). Antigravity CLI and Copilot CLI keep their sign-in in your computer's keychain, so only **Test** can check it. For the local server, its **Address** and how many models it **Has**.
+- What is wrong, in red, with a way to fix it: **Install…** (see below), **Install page…** to open the tool's own install page, and a command such as `claude auth login` with **Copy**, to paste into a terminal. Ariadne refuses a tool set up with an API key; the row says so and how to sign in with your subscription instead. For Copilot CLI that includes models you added yourself with `/model` (its own `providers.json`), since those use your own keys rather than your Copilot subscription.
 
 ### Install or update a tool
 
@@ -29,7 +30,7 @@ A tool that isn't on your computer yet has an **Install** button in its row, suc
 
 3. While it works, the row shows the installer's latest line, and **What the installer printed** shows all of it. When it is done, the row says which version is installed and checks the tool again. The next step is signing in: the keyboard lands on the **Sign in** command's **Copy**.
 
-Ariadne only uses each company's own method: Anthropic's installer for Claude Code and OpenAI's for Codex, which both go in your own user folder, and Google's npm package for Gemini CLI. Gemini CLI needs Node.js 20 or later. Ariadne never asks for admin rights: if npm would need them on your computer, or a program the installer needs is missing, the row says why and gives the command to **Copy** and run in a terminal instead. If an install fails, the row says so and opens what the installer printed. Antigravity CLI and the local model server keep their **Install page…** link for now.
+Ariadne only uses each company's own method: Anthropic's installer for Claude Code and OpenAI's for Codex, which both go in your own user folder, and Google's npm package for Gemini CLI. Gemini CLI needs Node.js 20 or later. Ariadne never asks for admin rights: if npm would need them on your computer, or a program the installer needs is missing, the row says why and gives the command to **Copy** and run in a terminal instead. If an install fails, the row says so and opens what the installer printed. Antigravity CLI, Copilot CLI and the local model server keep their **Install page…** link for now; Copilot CLI's row offers `copilot update` to **Copy** instead.
 
 To tell when an update is out, Ariadne asks npm for each tool's newest version, at most every few hours. That request sends nothing about you.
 
@@ -49,7 +50,7 @@ You can sign in to Claude Code, Codex or Gemini CLI with more than one account, 
 
 The connection then shows under its name in the **Agent** menu of a [new run](/use/agent-runs#agents-you-can-use) and in the assistant's [Model](/use/assistant#models) menu. A run stays on the connection it started on, replies too. Your first sign-in of each tool works as before.
 
-**Remove connection** (press it twice) removes one you added. For a folder Ariadne made, it signs the tool out there first and deletes the folder; a folder you gave stays as it is. It waits while a run is working on that connection. Antigravity CLI keeps one Google sign-in per computer, so it has no second connection; use Gemini CLI for a second Google account. Ariadne never stores your sign-in: each tool keeps it in its folder, and backups leave it out.
+**Remove connection** (press it twice) removes one you added. For a folder Ariadne made, it signs the tool out there first and deletes the folder; a folder you gave stays as it is. It waits while a run is working on that connection. Antigravity CLI keeps one Google sign-in per computer, and Copilot CLI one GitHub sign-in, so neither has a second connection; use Gemini CLI for a second Google account. Ariadne never stores your sign-in: each tool keeps it in its folder, and backups leave it out.
 
 **Default model** sets what [Mail](/use/mail), and [projects](/start/projects#choose-a-project-s-ai-model) without a model of their own, use:
 

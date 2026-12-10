@@ -70,7 +70,7 @@ export function createAddConnection(
       className: 'hint',
       id: 'ai-add-folder-hint',
       textContent:
-        'To use a folder you already sign in from, such as ~/.claude-work, give its full path. Antigravity CLI keeps one sign-in per computer, so it has no second connection.',
+        'To use a folder you already sign in from, such as ~/.claude-work, give its full path. Antigravity CLI and Copilot CLI keep one sign-in per computer, so they have no second connection.',
     }),
     el('div', { className: 'ai-add-actions' }, add, cancel),
     said,

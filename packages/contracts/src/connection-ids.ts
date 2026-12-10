@@ -1,10 +1,16 @@
 import { z } from 'zod';
 
 /**
- * The agent a run uses: its harness. `gemini` and `antigravity` speak the
- * Agent Client Protocol (ACP).
+ * The agent a run uses: its harness. `gemini`, `antigravity` and `copilot`
+ * speak the Agent Client Protocol (ACP).
  */
-export const RunHarness = z.enum(['claude', 'codex', 'gemini', 'antigravity']);
+export const RunHarness = z.enum([
+  'claude',
+  'codex',
+  'gemini',
+  'antigravity',
+  'copilot',
+]);
 export type RunHarness = z.infer<typeof RunHarness>;
 
 /*

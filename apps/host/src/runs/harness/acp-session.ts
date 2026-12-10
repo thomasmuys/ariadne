@@ -1,7 +1,9 @@
 import type { AcpAgent } from '../../acp/acp-agents.ts';
 import {
   AUTH_REQUIRED,
+  holdConfig,
   initializeAgent,
+  modeName,
   outcome as acpOutcome,
   PROTOCOL_VERSION,
 } from '../../acp/acp-protocol.ts';
@@ -44,11 +46,16 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
     throw new RunEnds(
       `${agent.name} speaks a version of the Agent Client Protocol Ariadne does not know (${String(init['protocolVersion']).slice(0, 20)}). Update it, or Ariadne, then reply to try again.`,
     );
-  const { id, modes } = await newOrResumed(
+  const { id, modes, config } = await newOrResumed(
     start,
     record(init['agentCapabilities']),
   );
   const agentPlans = await setMode(start, id, modes);
+  const held = await holdConfig(rpc, id, config, agent.config);
+  if (held !== undefined)
+    throw new RunEnds(
+      `${agent.name} did not switch to asking before it acts: ${held}. Change that setting, then reply to try again.`,
+    );
   const info = record(init['agentInfo']);
   const version =
     typeof info['version'] === 'string' ? info['version'].slice(0, 40) : '';
@@ -58,14 +65,22 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
   return { id, agentPlans };
 }
 
+/** A session the agent opened: its id, modes and settings. */
+interface Opened {
+  id: string;
+  modes: Record<string, unknown>;
+  /** Its settings (ACP config options), as the agent listed them. */
+  config: unknown;
+}
+
 /**
  * Starts the run's session, or resumes the one a reply continues. Answers
- * its id and modes.
+ * its id, modes and settings.
  */
 async function newOrResumed(
   start: SessionStart,
   capabilities: Record<string, unknown>,
-): Promise<{ id: string; modes: Record<string, unknown> }> {
+): Promise<Opened> {
   const { rpc, agent, sink, params } = start;
   const base = { cwd: params.cwd, mcpServers: [] };
   try {
@@ -73,7 +88,11 @@ async function newOrResumed(
       const resumed = await resume(start, capabilities, params.resume, base);
       if (resumed) {
         sink.session(params.resume);
-        return { id: params.resume, modes: record(resumed['modes']) };
+        return {
+          id: params.resume,
+          modes: record(resumed['modes']),
+          config: resumed['configOptions'],
+        };
       }
       sink.note(
         `${agent.name} could not resume its session, so this reply starts a new one.`,
@@ -84,7 +103,11 @@ async function newOrResumed(
     if (typeof id !== 'string' || !id || id.length > MAX_SESSION_ID_CHARS)
       throw new Error('it started no session');
     sink.session(id);
-    return { id, modes: record(created['modes']) };
+    return {
+      id,
+      modes: record(created['modes']),
+      config: created['configOptions'],
+    };
   } catch (error) {
     if (error instanceof LineRpcError && error.code === AUTH_REQUIRED)
       throw new RunEnds(`${agent.name} is not signed in: ${agent.signIn}`);
@@ -146,7 +169,7 @@ async function setMode(
     const failed = await switchMode(start, sessionId, wanted);
     if (failed === undefined) return permissionMode === 'plan';
     sink.note(
-      `${agent.name} did not switch to its ${wanted} mode (${failed}). Ariadne answers its permission requests for this run's mode instead.`,
+      `${agent.name} did not switch to its ${modeName(wanted)} mode (${failed}). Ariadne answers its permission requests for this run's mode instead.`,
     );
   }
   // Not in the run's mode: it must at least be in one that asks.
@@ -159,7 +182,7 @@ async function setMode(
   )
     return false;
   throw new RunEnds(
-    `${agent.name} works in its ${current.slice(0, 40)} mode, which may not ask before changes, and did not switch out of it. Change its default approval mode, then reply to try again.`,
+    `${agent.name} works in its ${modeName(current)} mode, which may not ask before changes, and did not switch out of it. Change its default approval mode, then reply to try again.`,
   );
 }
 

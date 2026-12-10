@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import type { AcpStart } from '../acp/acp-access.ts';
-import { ANTIGRAVITY_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
+import { ANTIGRAVITY_CLI, COPILOT_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
 import { spawnAgent, type SpawnAgent } from '../acp/acp-program.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
 import { CommentStore } from '../comments.ts';
@@ -24,7 +24,11 @@ import { Conversations } from './conversations.ts';
  * (Node 22 before 22.18 needs `--experimental-strip-types`.)
  */
 
-const AGENTS = { gemini: GEMINI_CLI, antigravity: ANTIGRAVITY_CLI };
+const AGENTS = {
+  gemini: GEMINI_CLI,
+  antigravity: ANTIGRAVITY_CLI,
+  copilot: COPILOT_CLI,
+};
 
 /** How much of a line the report keeps. */
 const MAX_LINE_CHARS = 2_000;
@@ -127,8 +131,10 @@ export async function checkAcpReply(
 
 async function main(argv: string[]): Promise<void> {
   const agent = argv[0];
-  if (agent !== 'gemini' && agent !== 'antigravity') {
-    console.error('Usage: node acp-reply-check.ts <gemini|antigravity>');
+  if (agent !== 'gemini' && agent !== 'antigravity' && agent !== 'copilot') {
+    console.error(
+      'Usage: node acp-reply-check.ts <gemini|antigravity|copilot>',
+    );
     process.exitCode = 2;
     return;
   }

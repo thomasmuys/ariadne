@@ -87,6 +87,7 @@ async function choiceFor(
       return { provider: 'claude', model: CLAUDE_TEST_MODEL };
     case 'codex':
     case 'gemini':
+    case 'copilot':
       return { provider: id };
     case 'local': {
       const server = await local.server();

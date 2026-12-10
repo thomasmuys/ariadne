@@ -262,6 +262,7 @@ describe('AI settings', () => {
       'Codex',
       'Gemini CLI',
       'Antigravity CLI',
+      'Copilot CLI',
       'Local model server',
     ]);
     const claude = rowOf('claude');

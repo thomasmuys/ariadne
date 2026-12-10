@@ -69,7 +69,7 @@ describe('added connections', () => {
     });
     // Its status row comes after the tools' own.
     const rows = result<{ id: string }[]>(await app.call('connections.status'));
-    expect(rows.map((row) => row.id).slice(5)).toEqual([work!.id]);
+    expect(rows.map((row) => row.id).slice(6)).toEqual([work!.id]);
   });
 
   it('uses a folder the user points at, and never deletes it', async () => {

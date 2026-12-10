@@ -58,6 +58,7 @@ const ACCOUNTS: Record<DefaultConnectionId, string> = {
   codex: RUN_HARNESSES.codex.account,
   gemini: RUN_HARNESSES.gemini.account,
   antigravity: RUN_HARNESSES.antigravity.account,
+  copilot: RUN_HARNESSES.copilot.account,
   local: 'Ollama, LM Studio or similar',
 };
 
@@ -68,6 +69,8 @@ const USED_FOR: Record<DefaultConnectionId, string> = {
   gemini: 'The assistant and agent runs.',
   antigravity:
     'Agent runs. It keeps one Google sign-in per computer, so it has one connection.',
+  copilot:
+    'The assistant and agent runs. It keeps one GitHub sign-in per computer, so it has one connection.',
   local:
     'The assistant and Mail. Pick it under Default model to set its address.',
 };

@@ -22,7 +22,7 @@ Until then, the step names one tool, says what is wrong with it and how to fix i
 claude auth login
 ```
 
-Come back to Ariadne and choose **Check again**; the step also checks again on its own when you switch back to Ariadne. If the tool is not installed, **How to install** opens its install page. Agent runs can use other agents too (Codex, Gemini CLI, Antigravity CLI); see [Agent runs](/use/agent-runs).
+Come back to Ariadne and choose **Check again**; the step also checks again on its own when you switch back to Ariadne. If the tool is not installed, **How to install** opens its install page. Agent runs can use other agents too (Codex, Gemini CLI, Antigravity CLI, Copilot CLI); see [Agent runs](/use/agent-runs).
 
 ## 4. Try quick capture
 

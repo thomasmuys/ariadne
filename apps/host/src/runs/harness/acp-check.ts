@@ -7,6 +7,7 @@ import { openSession } from './acp-session.ts';
 import {
   acpEnv,
   ANTIGRAVITY_CLI,
+  COPILOT_CLI,
   GEMINI_CLI,
   type AcpAgent,
 } from '../../acp/acp-agents.ts';
@@ -34,6 +35,7 @@ import {
 
 const AGENTS: Record<string, AcpAgent> = {
   antigravity: ANTIGRAVITY_CLI,
+  copilot: COPILOT_CLI,
   gemini: GEMINI_CLI,
 };
 

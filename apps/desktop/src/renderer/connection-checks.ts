@@ -28,6 +28,7 @@ export const ASSISTANT_CONNECTIONS: readonly ConnectionId[] = [
   'claude',
   'codex',
   'gemini',
+  'copilot',
   'local',
 ];
 

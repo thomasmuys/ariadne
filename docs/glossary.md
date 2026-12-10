@@ -225,13 +225,14 @@ a schedule or a task's run again (`SavedPrompt` in code). It belongs to one
 project, or to all of them.
 _Avoid_: Template, snippet (in the UI)
 
-**Harness**: The agent program a run uses (Claude Code, Codex, Gemini CLI
-or Antigravity CLI), each on the user's own installed and signed-in copy
+**Harness**: The agent program a run uses (Claude Code, Codex, Gemini CLI,
+Antigravity CLI or Copilot CLI), each on the user's own installed and signed-in copy
 (`RunHarness` in code). Shown to the user as the run's **agent**.
 _Avoid_: Provider (that is an AI API, with its key in Settings)
 
 **Connection**: A route Ariadne reaches models through: one signed-in tool
-on this computer (Claude Code, Codex, Gemini CLI, Antigravity CLI) or the
+on this computer (Claude Code, Codex, Gemini CLI, Antigravity CLI, Copilot
+CLI) or the
 local model server (`ConnectionId` in code; a model choice's `provider` is
 one). The same model can come through two connections, so pickers list
 models under their connection and show the chosen one as `Claude Opus 5.5 ·
@@ -247,8 +248,9 @@ _Avoid_: Provider in the UI, route (in code), account (that is who the tool
 is signed in as), profile (browser profiles)
 
 **ACP agent**: An agent program that speaks the Agent Client Protocol over
-stdio: Gemini CLI (`gemini --acp`) and Antigravity CLI (`agy acp`). Runs
-drive them all through one harness.
+stdio: Gemini CLI (`gemini --acp`), Antigravity CLI (`agy acp`) and
+GitHub Copilot CLI (`copilot --acp --stdio`). Runs drive them all through
+one harness.
 _Avoid_: Agent alone (that is an outside tool using Ariadne's MCP server)
 
 **Agent**: An outside AI tool, such as Claude Code, that reads and changes the

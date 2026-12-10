@@ -5,15 +5,17 @@ import {
   ANTIGRAVITY_SIGN_IN,
   antigravitySignInProblem,
 } from './antigravity-settings.ts';
+import { COPILOT_SIGN_IN, copilotSignInProblem } from './copilot-settings.ts';
 import { geminiSignInProblem } from './gemini-settings.ts';
 
 /**
  * The ACP agents a run can use, and what Ariadne knows about each: where it
  * is installed, how it starts in ACP mode, how it signs in. Runs only ever
- * use the agent's own sign-in to the user's Google account, never an API
- * key: Ariadne never picks an auth method for it (`authenticate`), strips
- * key variables from its environment, and checks what it is set up to use
- * where the agent keeps that in a file.
+ * use the agent's own sign-in to the user's account (Google, or GitHub for
+ * Copilot), never an API key or token: Ariadne never picks an auth method
+ * for it (`authenticate`), strips key and token variables from its
+ * environment, and checks what it is set up to use where the agent keeps
+ * that in a file.
  */
 export interface AcpAgent {
   /** Its name for the user, such as `Gemini CLI`. */
@@ -46,6 +48,12 @@ export interface AcpAgent {
   }): Promise<string | undefined>;
   /** Variables it gets on top of the host's own, without API keys. */
   extraEnv?: Record<string, string>;
+  /**
+   * Session settings (ACP config options) that runs and replies hold at
+   * these values, by id: one that would let the agent act without asking
+   * (Copilot CLI's `allow_all`). A session that keeps another value ends.
+   */
+  config?: Record<string, string>;
   /** How the assistant starts it for one reply. */
   reply: AcpReplyProfile;
 }
@@ -58,11 +66,26 @@ export interface AcpReplyProfile {
   /**
    * The arguments that start it as an ACP agent for a reply. `setup` is a
    * folder of the reply's own, outside the one it works in, holding
-   * `files`; `server` is the name of the reply's MCP server.
+   * `files`; `server` is the name of the reply's MCP server, and `tools`
+   * the names of its tools.
    */
-  args(setup: string, server: string): string[];
+  args(setup: string, server: string, tools: readonly string[]): string[];
   /** Files written to `setup` before it starts, by name. */
   files?(server: string): Record<string, string>;
+  /**
+   * True when `args` leave the model Ariadne's tools alone, so a call it
+   * makes is one of them whatever kind the agent gives it.
+   */
+  onlyAriadneTools?: boolean;
+}
+
+/** The run harnesses that are ACP agents. */
+export const ACP_HARNESSES = ['gemini', 'antigravity', 'copilot'] as const;
+export type AcpHarnessId = (typeof ACP_HARNESSES)[number];
+
+/** Whether `harness` is one of the ACP agents. */
+export function isAcpHarness(harness: string): harness is AcpHarnessId {
+  return (ACP_HARNESSES as readonly string[]).includes(harness);
 }
 
 /** Mode ids ACP agents use: Gemini CLI's and Antigravity CLI's. */
@@ -191,10 +214,81 @@ export const ANTIGRAVITY_CLI: AcpAgent = {
   },
 };
 
+/** Copilot CLI's mode ids, which are ACP's own links for each mode. */
+const COPILOT_MODE = 'https://agentclientprotocol.com/protocol/session-modes#';
+
+export const COPILOT_CLI: AcpAgent = {
+  name: 'Copilot CLI',
+  pathVariable: 'ARIADNE_COPILOT_PATH',
+  candidates(search) {
+    const { platform, env, home } = search;
+    const joinPath = joinFor(platform);
+    const candidates = onPath(search, 'copilot');
+    if (platform === 'win32') {
+      // WinGet's links folder, which is not always on an app's PATH, and
+      // npm's package, whose `copilot.cmd` needs a shell: start its script
+      // with node instead.
+      const localAppData = env['LOCALAPPDATA'];
+      if (localAppData)
+        candidates.push(
+          joinPath(localAppData, 'Microsoft', 'WinGet', 'Links', 'copilot.exe'),
+        );
+      const appData = env['APPDATA'];
+      if (appData)
+        candidates.push(
+          joinPath(
+            appData,
+            'npm',
+            'node_modules',
+            '@github',
+            'copilot',
+            'npm-loader.js',
+          ),
+        );
+    } else {
+      candidates.push(joinPath(home, '.local', 'bin', 'copilot'));
+      if (platform === 'darwin')
+        candidates.push('/opt/homebrew/bin/copilot', '/usr/local/bin/copilot');
+      else candidates.push('/usr/local/bin/copilot', '/usr/bin/copilot');
+    }
+    return [...new Set(candidates)];
+  },
+  args: ['--acp', '--stdio'],
+  notInstalled:
+    'Copilot CLI is not installed on this computer. Install it (https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli), sign in once by running `copilot login` in a terminal, then reply to try again.',
+  signIn: COPILOT_SIGN_IN,
+  // `agent` asks before it acts, `plan` plans; `autopilot` turns on
+  // allow-all and never asks, so runs leave it.
+  modes: {
+    ask: [`${COPILOT_MODE}agent`],
+    acceptEdits: [`${COPILOT_MODE}agent`],
+    plan: [`${COPILOT_MODE}plan`],
+  },
+  signInProblem: copilotSignInProblem,
+  // Manual: it asks before tools, paths and URLs, rather than letting a
+  // model judge (`auto`) or approving everything (`on`).
+  config: { allow_all: 'off' },
+  reply: {
+    // Its built-in MCP servers (GitHub's) and the user's instructions stay
+    // out, and the model is offered the reply's tools alone, which Copilot
+    // CLI names `<server>-<tool>` and takes only by full name. Checked on
+    // Copilot CLI 1.0.124: its own shell, file and agent tools are gone.
+    args: (_setup, server, tools) => [
+      '--acp',
+      '--stdio',
+      '--disable-builtin-mcps',
+      '--no-custom-instructions',
+      '--no-ask-user',
+      `--available-tools=${tools.map((tool) => `${server}-${tool}`).join(',')}`,
+    ],
+    onlyAriadneTools: true,
+  },
+};
+
 /**
  * Environment variables ACP agents never get from Ariadne. Each would make
- * them use an API key or a cloud project's billing instead of the user's
- * own Google sign-in. The rest are Ariadne's own and mean nothing to them.
+ * them use an API key, a token or a cloud project's billing instead of the
+ * user's own sign-in. The rest are Ariadne's own and mean nothing to them.
  */
 const BLOCKED_ENV = [
   'GEMINI_API_KEY',
@@ -206,15 +300,24 @@ const BLOCKED_ENV = [
   // Antigravity CLI: Application Default Credentials, and another endpoint.
   'AGY_ADC_AUTH',
   'GOOGLE_GEMINI_BASE_URL',
+  // Copilot CLI: a GitHub token that wins over its own login, a file of
+  // models the user brings, no GitHub at all, and approving every tool.
+  'COPILOT_GITHUB_TOKEN',
+  'GH_TOKEN',
+  'GITHUB_TOKEN',
+  'COPILOT_PROVIDERS_CONFIG',
+  'COPILOT_OFFLINE',
+  'COPILOT_ALLOW_ALL',
   'ELECTRON_RUN_AS_NODE',
 ];
 
 /**
- * Prefixes of variables ACP agents never get: Ariadne's own, and Antigravity
- * CLI's gateway settings (`AGY_LLM_GATEWAY_*`), which send its model calls to
- * another endpoint.
+ * Prefixes of variables ACP agents never get: Ariadne's own, and the
+ * settings that send model calls to another endpoint with the user's own
+ * key: Antigravity CLI's gateway (`AGY_LLM_GATEWAY_*`) and Copilot CLI's
+ * own provider (`COPILOT_PROVIDER_*`).
  */
-const BLOCKED_PREFIXES = ['ARIADNE_', 'AGY_LLM_GATEWAY_'];
+const BLOCKED_PREFIXES = ['ARIADNE_', 'AGY_LLM_GATEWAY_', 'COPILOT_PROVIDER_'];
 
 /** The environment an ACP agent starts with: the host's own, without API keys. */
 export function acpEnv(

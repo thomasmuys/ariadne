@@ -2,8 +2,8 @@ import type { AgentProgram, SpawnAgent } from '../acp/acp-program.ts';
 import type { LineChannel } from '../line-rpc.ts';
 
 /**
- * A stand-in ACP agent in tests, such as Gemini CLI started with `--acp`
- * or Antigravity CLI with `acp`:
+ * A stand-in ACP agent in tests, such as Gemini CLI started with `--acp`,
+ * Antigravity CLI with `acp` or Copilot CLI with `--acp --stdio`:
  * it answers the requests a run makes the way an ACP agent does, and plays
  * a script for each prompt.
  */
@@ -48,7 +48,29 @@ export interface FakeAcpOptions {
   mcpHttp?: boolean;
   /** What it says it is and how it signs in; Gemini CLI's when left out. */
   identity?: { agentInfo: Json; authMethods: Json[] };
+  /** Its session settings (ACP config options) and their values, by id. */
+  config?: Record<string, string>;
+  /** Settings it refuses to change. */
+  refusedConfig?: string[];
 }
+
+/** Copilot CLI's modes: ACP's own links for each. */
+const COPILOT_MODE = 'https://agentclientprotocol.com/protocol/session-modes#';
+
+/** What Copilot CLI's `copilot --acp --stdio` says it is, its modes and settings. */
+export const COPILOT: Pick<
+  FakeAcpOptions,
+  'identity' | 'modes' | 'currentMode' | 'config' | 'resume'
+> = {
+  identity: {
+    agentInfo: { name: 'Copilot', title: 'Copilot', version: '1.0.124' },
+    authMethods: [{ id: 'copilot-login', name: 'Log in with Copilot CLI' }],
+  },
+  modes: ['agent', 'plan', 'autopilot'].map((mode) => COPILOT_MODE + mode),
+  currentMode: `${COPILOT_MODE}agent`,
+  config: { model: 'auto', allow_all: 'off' },
+  resume: 'load',
+};
 
 /** What Antigravity CLI's `agy acp` says it is, its sign-ins and modes. */
 export const ANTIGRAVITY: Pick<FakeAcpOptions, 'identity' | 'modes'> = {
@@ -227,6 +249,13 @@ class FakeProcess {
       currentModeId: options.currentMode ?? 'default',
       availableModes: options.modes.map((id) => ({ id, name: id })),
     };
+    const configOptions =
+      options.config &&
+      Object.entries(options.config).map(([id, currentValue]) => ({
+        type: 'select',
+        id,
+        currentValue,
+      }));
     const refuse = (code: number, text: string) =>
       Object.assign(new Error(text), { code });
     switch (method) {
@@ -235,9 +264,13 @@ class FakeProcess {
       case 'session/new':
         if (options.authRequired)
           return refuse(-32000, 'Authentication required');
-        return { sessionId: `session-${++this.sessions.next}`, modes };
+        return {
+          sessionId: `session-${++this.sessions.next}`,
+          modes,
+          configOptions,
+        };
       case 'session/resume':
-        return { modes };
+        return { modes, configOptions };
       case 'session/load':
         // Replays the history before it answers.
         this.out({
@@ -250,7 +283,11 @@ class FakeProcess {
             },
           },
         });
-        return { modes };
+        return { modes, configOptions };
+      case 'session/set_config_option':
+        return options.refusedConfig?.includes(String(params['configId']))
+          ? refuse(-32603, 'Permission mode change was blocked by policy.')
+          : { configOptions };
       case 'session/set_mode':
         return options.refusedModes?.includes(String(params['modeId']))
           ? refuse(-32603, 'Internal error')

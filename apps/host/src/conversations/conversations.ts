@@ -23,7 +23,12 @@ import {
 import { findClaude, NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
 import { codexAccess, type CodexAccess } from '../codex/codex.ts';
 import { acpAccess, type AcpAccess, type AcpStart } from '../acp/acp-access.ts';
-import { ANTIGRAVITY_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
+import {
+  ANTIGRAVITY_CLI,
+  COPILOT_CLI,
+  GEMINI_CLI,
+  type AcpHarnessId,
+} from '../acp/acp-agents.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { Memory } from '../memory.ts';
@@ -33,7 +38,7 @@ import type { Runs } from '../runs/tracker.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { recordChanges, type NewChange } from './changes.ts';
-import { acpReply } from './acp-reply.ts';
+import { acpReply, onAcpAgent } from './acp-reply.ts';
 import { codexReply } from './codex-reply.ts';
 import { addMemoryTool } from './memory-tool.ts';
 import { promptFor, systemPrompt, type AskedPage } from './prompt.ts';
@@ -84,8 +89,8 @@ interface Live {
 /**
  * Chats with the AI about the whole workspace. The host keeps every
  * conversation and answers through the user's own Claude Code, Codex,
- * Gemini CLI or Antigravity CLI, so replies use their Claude, ChatGPT or
- * Google subscription, or through a local model from Settings > AI. Every
+ * Gemini CLI, Antigravity CLI or Copilot CLI, so replies use their Claude,
+ * ChatGPT, Google or GitHub Copilot subscription, or through a local model from Settings > AI. Every
  * way, replies get the same tools and go on when windows close.
  */
 export class Conversations {
@@ -107,7 +112,7 @@ export class Conversations {
     claudePath: () => Promise<string | undefined>;
     env: Record<string, string | undefined>;
     codex: CodexAccess;
-    acp: Record<'gemini' | 'antigravity', AcpAccess>;
+    acp: Record<AcpHarnessId, AcpAccess>;
     connections: ConnectionFinder;
     cwd: string;
     tracker: Runs | undefined;
@@ -154,7 +159,7 @@ export class Conversations {
     env?: Record<string, string | undefined>;
     /** The user's Codex, for replies on their ChatGPT plan. */
     codex?: CodexAccess;
-    /** How Gemini CLI and Antigravity CLI start: stand-ins in tests. */
+    /** How the ACP agents start: stand-ins in tests. */
     acp?: AcpStart;
     /** The connections the user added, each with its own sign-in folder. */
     connections?: ConnectionFinder;
@@ -183,6 +188,7 @@ export class Conversations {
       acp: {
         gemini: acpAccess(GEMINI_CLI, acp),
         antigravity: acpAccess(ANTIGRAVITY_CLI, acp),
+        copilot: acpAccess(COPILOT_CLI, acp),
       },
       connections,
       cwd,
@@ -499,7 +505,7 @@ export class Conversations {
         },
         model: ai.model,
       });
-    if (ai.provider === 'gemini' || ai.provider === 'antigravity') {
+    if (onAcpAgent(ai)) {
       const acp = this.#deps.acp[ai.provider];
       return acpReply({
         ...common,

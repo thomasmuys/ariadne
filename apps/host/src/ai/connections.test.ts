@@ -90,7 +90,7 @@ describe('connection names', () => {
           key: 'connections.names',
           value: JSON.stringify({
             claude: 'Work',
-            copilot: 'Copilot',
+            cursor: 'Cursor',
             codex: 4,
           }),
         })
@@ -105,7 +105,7 @@ describe('connection names', () => {
       const stored = database.db.select().from(workspaceMeta).all();
       expect(
         JSON.parse(stored.find((r) => r.key === 'connections.names')!.value),
-      ).toMatchObject({ copilot: 'Copilot' });
+      ).toMatchObject({ cursor: 'Cursor' });
     } finally {
       database.close();
     }
@@ -121,6 +121,7 @@ describe('connection names', () => {
       'codex',
       'gemini',
       'antigravity',
+      'copilot',
       'local',
     ]);
     expect(await app.call('connections.test', { id: 'openai' })).toMatchObject({
