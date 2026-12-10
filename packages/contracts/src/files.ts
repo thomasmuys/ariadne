@@ -51,6 +51,16 @@ export type StoredFile = z.infer<typeof StoredFile>;
 
 const Offset = z.number().int().min(0).max(MAX_UPLOAD_BYTES);
 
+/** A stored file nothing in the workspace refers to any more. */
+export const ArchivedFile = StoredFile.extend({
+  /** When it was first stored. */
+  addedAt: z.string(),
+});
+export type ArchivedFile = z.infer<typeof ArchivedFile>;
+
+/** Most files one Delete forever takes. */
+export const MAX_DELETE_FILES = 500;
+
 export const FileMethods = {
   /** Stores an image. The same bytes stored twice share one id. */
   'files.upload': {
@@ -106,5 +116,29 @@ export const FileMethods = {
       size: z.number().int().positive(),
       data: z.string().regex(BASE64),
     }),
+  },
+  /**
+   * The File archive: stored files nothing refers to any more (no page,
+   * trashed page, page version, task, conversation, undo record, artifact
+   * or link preview), newest first. Files whose bytes were stored again in
+   * the last few minutes are left out, since a page may be about to use
+   * them.
+   */
+  'files.archive': {
+    params: z
+      .undefined()
+      .or(z.null())
+      .transform(() => undefined),
+    result: z.array(ArchivedFile),
+  },
+  /**
+   * Deletes archived files for good, bytes and all, then compacts the
+   * workspace (`compacted` is false when it could not, as on a full disk).
+   * Files in use again, or just stored, are kept and left out of `deleted`.
+   * Refused while a backup is taken or a restore prepared.
+   */
+  'files.deleteForever': {
+    params: z.object({ ids: z.array(FileId).min(1).max(MAX_DELETE_FILES) }),
+    result: z.object({ deleted: z.array(FileId), compacted: z.boolean() }),
   },
 } as const;

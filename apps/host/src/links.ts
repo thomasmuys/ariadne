@@ -3,7 +3,7 @@ import {
   sniffImageType,
   type LinkPreview,
 } from '@ariadne/contracts';
-import { eq } from 'drizzle-orm';
+import { eq, lt } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import { linkPreviews } from './db/schema.ts';
 import type { FileStore } from './files/store.ts';
@@ -12,6 +12,12 @@ import { WebFetcher, type WebFetcherOptions } from './web-fetch.ts';
 
 /** How long a fetched preview is reused before the page is fetched again. */
 const PREVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * How long a preview nobody asked for is kept. It is fetched again after
+ * PREVIEW_TTL_MS anyway, so dropping it changes no card; it only lets the
+ * image it stored become unused.
+ */
+const STALE_PREVIEW_MS = 30 * 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = 8000;
 const MAX_HTML_BYTES = 1024 * 1024;
 const USER_AGENT = 'Mozilla/5.0 (compatible; AriadneLinkPreview/1.0)';
@@ -133,6 +139,15 @@ export class LinkPreviewer {
     this.#db = db;
     this.#files = files;
     this.#web = new WebFetcher({ ...web, userAgent: USER_AGENT });
+  }
+
+  /** Drops previews last fetched more than 30 days before `at`. */
+  forgetStale(at = new Date()): void {
+    const cutoff = new Date(at.getTime() - STALE_PREVIEW_MS).toISOString();
+    this.#db
+      .delete(linkPreviews)
+      .where(lt(linkPreviews.fetchedAt, cutoff))
+      .run();
   }
 
   async preview(url: string): Promise<LinkPreview> {

@@ -15,6 +15,12 @@ export interface UploadedFile {
   size: number;
 }
 
+/** A stored file the user picked to put back in a page. */
+export interface ArchivedFileChoice extends UploadedFile {
+  /** The name its block shows. */
+  name: string;
+}
+
 /** What `createPageEditor` takes. */
 export interface PageEditorOptions {
   /** Element the editor renders into. */
@@ -102,6 +108,12 @@ export interface PageEditorOptions {
    * offered.
    */
   chooseArtifact?: () => Promise<ChosenArtifact | undefined>;
+  /**
+   * Lets the user pick a file from the File archive (stored files no page
+   * uses any more) for the slash menu's Archived file, or resolves to
+   * undefined when they cancel. Without it, Archived file is not offered.
+   */
+  chooseArchivedFile?: () => Promise<ArchivedFileChoice | undefined>;
   /** Lets an embedded artifact reach the web, or takes that back. */
   setArtifactNetwork?: (id: string, network: boolean) => void;
   /** Draws live task lists in the page. Without it, `/tasks` is not offered. */

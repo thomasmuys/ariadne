@@ -11,6 +11,8 @@ export interface TrashViewOptions {
   onError(error: unknown): void;
   /** Project names by id, for pages trashed from a project. */
   projectName?(id: string): string | undefined;
+  /** Opens the File archive, where files no page uses any more wait. */
+  openArchive?(): void;
   /** Used for "days left"; tests pass a fixed clock. */
   now?(): number;
 }
@@ -198,6 +200,18 @@ function watchPointer(root: HTMLElement, released: () => void) {
   return state;
 }
 
+/** The way to the File archive, under the trash; hidden without one. */
+function archiveButton(openArchive: (() => void) | undefined) {
+  const archive = document.createElement('button');
+  archive.type = 'button';
+  archive.className = 'quiet small trash-archive';
+  archive.textContent = 'File archive';
+  archive.title = 'Files no page uses any more';
+  archive.hidden = !openArchive;
+  archive.addEventListener('click', () => openArchive?.());
+  return archive;
+}
+
 /**
  * The Trash section at the bottom of the sidebar: pages deleted in the last
  * 30 days, each with Restore and Delete forever, and Empty trash.
@@ -208,6 +222,7 @@ export function createTrashView({
   onRestored,
   onError,
   projectName = () => undefined,
+  openArchive,
   now = () => Date.now(),
 }: TrashViewOptions): TrashView {
   let items: TrashedPage[] = [];
@@ -239,6 +254,7 @@ export function createTrashView({
     compact: true,
   });
   root.replaceChildren(summary, note, list, none.element, empty, announcer);
+  empty.after(archiveButton(openArchive));
 
   const pointer = watchPointer(root, settled);
 

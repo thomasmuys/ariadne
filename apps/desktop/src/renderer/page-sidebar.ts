@@ -12,6 +12,7 @@ import {
   type TreeRow,
 } from './page-tree.ts';
 import { $, LAST_PAGE_KEY, type Shell } from './shell.ts';
+import { FILE_ARCHIVE_COMMAND } from './file-archive/file-archive.ts';
 import { createTrashView } from './trash-view.ts';
 import { templateChoices, type TemplateChoice } from './template-menu.ts';
 import { createMenuButton } from './menu-button.ts';
@@ -485,6 +486,7 @@ export function createPageSidebar(
     },
     onError: shell.showError,
     projectName: (id) => shell.projects.find((p) => p.id === id)?.name,
+    openArchive: () => shell.commands.run(FILE_ARCHIVE_COMMAND),
   });
 
   newPageButton.addEventListener('click', () => run(createPage(null)));

@@ -27,9 +27,23 @@ export interface FileSlice {
  */
 export class FileStore {
   #db: WorkspaceDb;
+  /** When the same bytes as a stored file were last stored again, in this run. */
+  readonly #storedAt = new Map<string, number>();
+  readonly #now: () => number;
 
-  constructor(db: WorkspaceDb) {
+  constructor(db: WorkspaceDb, now: () => number = () => Date.now()) {
     this.#db = db;
+    this.#now = now;
+  }
+
+  /**
+   * Whether the same bytes as this file were stored again less than `ms`
+   * ago (a picture pasted once more): a page is likely about to use it,
+   * though its edit has not reached the host yet.
+   */
+  storedWithin(id: string, ms: number): boolean {
+    const at = this.#storedAt.get(id);
+    return at !== undefined && this.#now() - at < ms;
   }
 
   /** Stores an image and returns its id. The bytes must be that type. */
@@ -58,6 +72,7 @@ export class FileStore {
         .where(eq(files.sha256, sha256))
         .get();
       if (existing) {
+        this.#storedAt.set(existing.id, this.#now());
         return { ...existing, type: StoredFileType.parse(existing.type) };
       }
       const id = randomUUID();

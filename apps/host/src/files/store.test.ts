@@ -122,4 +122,16 @@ describe('FileStore', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('remembers files whose bytes were stored again a moment ago', () => {
+    let clock = 1_000;
+    const timed = new FileStore(database.db, () => clock);
+    const { id } = timed.store(PNG);
+    expect(timed.storedWithin(id, 60_000)).toBe(false);
+    // The same bytes again keep the id, and count as just stored.
+    expect(timed.store(PNG).id).toBe(id);
+    expect(timed.storedWithin(id, 60_000)).toBe(true);
+    clock += 60_000;
+    expect(timed.storedWithin(id, 60_000)).toBe(false);
+  });
 });

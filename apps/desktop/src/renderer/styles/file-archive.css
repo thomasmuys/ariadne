@@ -1,0 +1,115 @@
+/* The File archive: files no page uses any more, to open, put back or
+   delete for good. */
+.dialog.file-archive {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(600px, 100%);
+  max-height: calc(100vh - 2 * var(--space-5));
+  overflow-y: auto;
+}
+
+.file-archive .dialog-title,
+.file-archive-intro,
+.file-archive-problem {
+  margin: 0;
+}
+
+.file-archive-intro,
+.file-archive-meta {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.file-archive-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-archive-list:empty,
+.file-archive-problem:empty {
+  display: none;
+}
+
+.file-archive-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+/* The thumbnail, or a badge for a file that is not an image. */
+.file-archive-preview {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--canvas);
+}
+
+.file-archive-badge {
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.file-archive-text {
+  display: flex;
+  flex: 1 1 10em;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.file-archive-name {
+  font-weight: 600;
+}
+
+.file-archive-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.file-archive button[data-armed='true'] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+}
+
+/* A row to pick is one button: the preview beside what the file is. */
+button.file-archive-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: auto;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  text-align: left;
+}
+
+button.file-archive-pick:hover {
+  background: var(--hover);
+}
+
+.file-archive-row:has(> .file-archive-pick) {
+  padding: 0;
+}
+
+.file-archive-problem {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.file-archive .dialog-actions button[hidden] {
+  display: none;
+}
