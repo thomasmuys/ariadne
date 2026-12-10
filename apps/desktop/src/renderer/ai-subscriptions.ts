@@ -42,7 +42,7 @@ const USED_FOR: Record<ConnectionId, string> = {
   claude: 'The assistant, Mail and agent runs.',
   codex: 'The assistant and agent runs.',
   gemini: 'The assistant and agent runs.',
-  antigravity: 'The assistant and agent runs.',
+  antigravity: 'Agent runs.',
   local:
     'The assistant and Mail. Pick it under Default model to set its address.',
 };

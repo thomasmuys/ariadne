@@ -48,7 +48,8 @@ export function statusWords(status: ConnectionStatus | undefined): StatusWords {
 /** What a live test found, in words. */
 export function testWords(test: ConnectionTest): string {
   const seconds = `${(test.ms / 1000).toFixed(1)} s`;
-  return test.ok
+  if (!test.ok) return `Test failed: ${test.text}`;
+  return test.asked
     ? `Works: it answered “${test.text}” in ${seconds}.`
-    : `Test failed: ${test.text}`;
+    : `Works: it started and opened a session in ${seconds}.`;
 }

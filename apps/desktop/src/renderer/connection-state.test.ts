@@ -87,11 +87,14 @@ describe('statusWords', () => {
 
 describe('testWords', () => {
   it('says what it answered and how fast, or why it failed', () => {
-    expect(testWords({ ok: true, text: 'Ready', ms: 2345 })).toBe(
+    expect(testWords({ ok: true, asked: false, text: '', ms: 900 })).toBe(
+      'Works: it started and opened a session in 0.9 s.',
+    );
+    expect(testWords({ ok: true, asked: true, text: 'Ready', ms: 2345 })).toBe(
       'Works: it answered “Ready” in 2.3 s.',
     );
-    expect(testWords({ ok: false, text: 'Not signed in.', ms: 10 })).toBe(
-      'Test failed: Not signed in.',
-    );
+    expect(
+      testWords({ ok: false, asked: true, text: 'Not signed in.', ms: 10 }),
+    ).toBe('Test failed: Not signed in.');
   });
 });

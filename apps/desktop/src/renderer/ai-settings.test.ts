@@ -13,7 +13,7 @@ function setUp({
   local = { url: 'http://localhost:11434/v1', models: [], error: null },
   stored = {},
   statuses = READY,
-  test = { ok: true, text: 'Ready', ms: 1234 },
+  test = { ok: true, asked: true, text: 'Ready', ms: 1234 },
   removed = false,
 }: {
   local?: LocalServer;
@@ -218,7 +218,7 @@ describe('AI settings', () => {
 
   it('says why a test failed', async () => {
     const { settings, flush } = setUp({
-      test: { ok: false, text: 'Codex is not signed in.', ms: 50 },
+      test: { ok: false, asked: true, text: 'Codex is not signed in.', ms: 50 },
     });
     await settings.refresh();
     const row = rowOf('codex');

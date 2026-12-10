@@ -5,6 +5,9 @@ import type { HostContext, HostFeature } from '../host-feature.ts';
 import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
+import { acpAccess } from '../acp/acp-access.ts';
+import { ANTIGRAVITY_CLI } from '../acp/acp-agents.ts';
+import { checkAcpSession } from '../acp/acp-session-check.ts';
 import { testConnection } from './connection-test.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
 
@@ -66,7 +69,14 @@ export function conversationFeature({
     handlers: {
       ...conversationHandlers(conversations),
       'connections.test': ({ id }) =>
-        testConnection(conversations, ai.local, id),
+        testConnection(
+          conversations,
+          {
+            local: ai.local,
+            antigravity: () => checkAcpSession(acpAccess(ANTIGRAVITY_CLI)),
+          },
+          id,
+        ),
     },
     // Replies on their way keep what they got so far.
     close: () => conversations.close(),

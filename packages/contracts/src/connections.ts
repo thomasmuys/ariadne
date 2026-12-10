@@ -108,12 +108,14 @@ export const ConnectionStatus = z.object({
 export type ConnectionStatus = z.infer<typeof ConnectionStatus>;
 
 /**
- * What a live test answered: whether the tool answered a one-word question
+ * What a live test found: whether the tool answered a one-word question
  * the way the assistant asks it, what it said or why not, and how long it
- * took.
+ * took. `asked` is false for a tool the assistant doesn't use yet
+ * (Antigravity CLI): its test only starts it and opens a session.
  */
 export const ConnectionTest = z.object({
   ok: z.boolean(),
+  asked: z.boolean(),
   text: CheckText,
   ms: z.number().int().nonnegative(),
 });
@@ -130,7 +132,8 @@ export const ConnectionMethods = {
   },
   /**
    * Asks one connection a one-word question, the way the assistant would,
-   * so it uses a little of the subscription.
+   * so it uses a little of the subscription; Antigravity CLI only opens a
+   * session.
    */
   'connections.test': {
     params: z.object({ id: ConnectionId }),

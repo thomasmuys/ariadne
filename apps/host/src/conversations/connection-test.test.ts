@@ -3,14 +3,20 @@ import { describe, expect, it } from 'vitest';
 import { testConnection } from './connection-test.ts';
 import type { Reply } from './reply.ts';
 
-const local = (fields: Partial<LocalServer> = {}) => ({
-  server: () =>
-    Promise.resolve({
-      url: 'http://localhost:11434/v1',
-      models: [],
-      error: null,
-      ...fields,
-    }),
+const local = (
+  fields: Partial<LocalServer> = {},
+  antigravity: string | undefined = undefined,
+) => ({
+  antigravity: () => Promise.resolve(antigravity),
+  local: {
+    server: () =>
+      Promise.resolve({
+        url: 'http://localhost:11434/v1',
+        models: [],
+        error: null,
+        ...fields,
+      }),
+  },
 });
 
 /** Answers every test with `reply`, noting who was asked. */
@@ -39,14 +45,37 @@ const clock = () => {
 describe('testConnection', () => {
   it('asks Claude its smallest model and the others their default', async () => {
     const ready = tester({ text: 'Ready' });
-    for (const id of ['claude', 'codex', 'gemini', 'antigravity'] as const)
+    for (const id of ['claude', 'codex', 'gemini'] as const)
       await testConnection(ready, local(), id);
     expect(ready.asked).toEqual([
       { provider: 'claude', model: 'haiku' },
       { provider: 'codex' },
       { provider: 'gemini' },
-      { provider: 'antigravity' },
     ]);
+  });
+
+  it('only opens a session with Antigravity CLI, asking nothing', async () => {
+    const ready = tester({ text: 'Ready' });
+    expect(
+      await testConnection(ready, local(), 'antigravity', clock()),
+    ).toEqual({ ok: true, asked: false, text: '', ms: 5 });
+    expect(
+      await testConnection(
+        ready,
+        local(
+          {},
+          'Antigravity CLI is not signed in: run `agy`, then reply to try again.',
+        ),
+        'antigravity',
+        clock(),
+      ),
+    ).toEqual({
+      ok: false,
+      asked: false,
+      text: 'Antigravity CLI is not signed in: run `agy`, then check again.',
+      ms: 5,
+    });
+    expect(ready.asked).toEqual([]);
   });
 
   it('passes with what it answered, on one line, and how long it took', async () => {
@@ -57,7 +86,7 @@ describe('testConnection', () => {
         'codex',
         clock(),
       ),
-    ).toEqual({ ok: true, text: 'Ready', ms: 5 });
+    ).toEqual({ ok: true, asked: true, text: 'Ready', ms: 5 });
   });
 
   it('fails with the reason, or when it answered nothing', async () => {
@@ -73,6 +102,7 @@ describe('testConnection', () => {
       ),
     ).toEqual({
       ok: false,
+      asked: true,
       text: 'Codex is not signed in: run `codex login`, then check again.',
       ms: 5,
     });
