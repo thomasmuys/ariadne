@@ -8,6 +8,7 @@ import type {
 import { tmpdir } from 'node:os';
 import type { AiService } from '../ai/ai.ts';
 import type { ArtifactStore } from '../artifacts/store.ts';
+import type { CommentStore } from '../comments.ts';
 import {
   claudeEnv,
   defaultQuery,
@@ -71,6 +72,7 @@ export class Conversations {
     pages: PageStore;
     tasks: TaskStore;
     artifacts: ArtifactStore;
+    comments: CommentStore;
     memory: Memory;
     tools: (around: ToolHook) => McpServer;
     ai: Pick<AiService, 'reply'>;
@@ -88,6 +90,7 @@ export class Conversations {
     pages,
     tasks,
     artifacts,
+    comments,
     memory,
     tools,
     ai,
@@ -104,6 +107,7 @@ export class Conversations {
     pages: PageStore;
     tasks: TaskStore;
     artifacts: ArtifactStore;
+    comments: CommentStore;
     /** Sent with every question; saves the facts replies suggest. */
     memory: Memory;
     /** The workspace tools agents get, made fresh for each reply. */
@@ -126,6 +130,7 @@ export class Conversations {
       pages,
       tasks,
       artifacts,
+      comments,
       memory,
       tools,
       ai,
@@ -243,8 +248,7 @@ export class Conversations {
   } {
     const change = this.#store.change(changeId);
     if (!change.undone) {
-      const { db, pages, tasks, artifacts } = this.#deps;
-      undoChange({ db, pages, tasks, artifacts }, change);
+      undoChange(this.#deps, change);
       this.#store.markUndone(changeId);
     }
     const found = this.#store.message(change.messageId);
@@ -363,12 +367,10 @@ export class Conversations {
   }): Promise<Reply> {
     if (live.abort.signal.aborted)
       return { text: '', reads: [], error: undefined };
-    const { pages, tasks, artifacts } = this.#deps;
+    const { pages, tasks } = this.#deps;
     const memory = this.#deps.memory.forPrompt();
     const server = this.#deps.tools(
-      recordChanges({ pages, tasks, artifacts }, (change) =>
-        changes.push(change),
-      ),
+      recordChanges(this.#deps, (change) => changes.push(change)),
     );
     addMemoryTool(server, suggested);
     const common = {

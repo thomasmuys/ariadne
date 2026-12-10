@@ -8,12 +8,12 @@ export interface ToolCall {
 }
 
 /** What a write tool changes, which caps how many one reply may make. */
-export type WriteKind = 'page' | 'task' | 'artifact';
+export type WriteKind = 'page' | 'task' | 'artifact' | 'comment';
 
 /**
  * Which of the agents' MCP tools the chat gets. It reads freely, and creates
- * and changes a few pages and tasks per reply, each of which the user can
- * undo from the reply (see `changes.ts`).
+ * and changes a few pages, tasks, artifacts and comments per reply, each of
+ * which the user can undo from the reply (see `changes.ts`).
  */
 export const TOOLS = {
   read: [
@@ -42,24 +42,26 @@ export const TOOLS = {
     update_task: 'task',
     create_artifact: 'artifact',
     update_artifact: 'artifact',
+    add_comment: 'comment',
+    reply_to_comment: 'comment',
   } as Record<string, WriteKind | undefined>,
   /**
    * Most writes per reply. Page edits also go through the open editor's
-   * Ctrl+Z; tasks and artifacts do not, so fewer of them.
+   * Ctrl+Z; tasks, artifacts and comments do not, so fewer of them.
    */
-  maxWrites: { page: 10, task: 5, artifact: 3 } satisfies Record<
+  maxWrites: { page: 10, task: 5, artifact: 3, comment: 5 } satisfies Record<
     WriteKind,
     number
   >,
   /** Most model turns in one reply, counting each round of tool use. */
   maxTurns: 16,
   /** Kept out of the model's sight altogether: no undo for these yet. */
-  hidden: ['delete_page', 'add_comment', 'reply_to_comment', 'resolve_comment'],
+  hidden: ['delete_page', 'resolve_comment'],
 };
 
 /** Said to the model for any tool outside the assistant's own. */
 export const NOT_ALLOWED =
-  'The chat may only read the workspace, and create and change pages, tasks and artifacts.';
+  'The chat may only read the workspace, create and change pages, tasks and artifacts, and comment on pages.';
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
@@ -68,7 +70,7 @@ export const NOT_ALLOWED =
  */
 export class ToolGate {
   readonly #memoryPageId: string | undefined;
-  readonly #writes = { page: 0, task: 0, artifact: 0 };
+  readonly #writes = { page: 0, task: 0, artifact: 0, comment: 0 };
 
   constructor(memoryPageId: string | undefined) {
     this.#memoryPageId = memoryPageId;
@@ -85,7 +87,7 @@ export class ToolGate {
     const kind = TOOLS.write[name];
     if (!kind) return NOT_ALLOWED;
     const memory = this.#memoryPageId;
-    if (kind === 'page' && memory && field(input, 'id') === memory)
+    if (memory && pageOf(kind, input) === memory)
       return 'Only the user changes their Memory page. Suggest a fact with suggest_memory instead.';
     if (this.#writes[kind] >= TOOLS.maxWrites[kind])
       return `That is the most changes to ${kind}s one reply may make. Tell the user what else you would change.`;
@@ -93,6 +95,13 @@ export class ToolGate {
     return undefined;
   }
 }
+
+/** The page a page edit or a new comment is on, which the model named. */
+const pageOf = (kind: WriteKind, input: unknown): string | undefined => {
+  if (kind === 'page') return field(input, 'id');
+  if (kind === 'comment') return field(input, 'page_id');
+  return undefined;
+};
 
 /** Whether the assistant offers workspace tool `name` at all. */
 export const offered = (name: string): boolean =>
@@ -128,6 +137,8 @@ const STEPS: Record<string, string | undefined> = {
   update_artifact: 'Changing an artifact',
   append_to_page: 'Editing a page',
   replace_in_page: 'Editing a page',
+  add_comment: 'Commenting on a page',
+  reply_to_comment: 'Replying to a comment',
   [SUGGEST_MEMORY]: 'Suggesting something to remember',
 };
 

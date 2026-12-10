@@ -7,9 +7,11 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { AiService, type ModelFactory } from '../ai/ai.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
+import { CommentStore } from '../comments.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
 import { Memory } from '../memory.ts';
+import { addText, editPage } from '../page-edit.ts';
 import { PageStore } from '../pages.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
@@ -58,6 +60,7 @@ let database: OpenedDatabase;
 let pages: PageStore;
 let tasks: TaskStore;
 let memory: Memory;
+let comments: CommentStore;
 let service: Conversations | undefined;
 let changes: ConversationChange[];
 
@@ -66,6 +69,7 @@ beforeEach(() => {
   pages = new PageStore(database.db);
   tasks = new TaskStore(database.db);
   memory = new Memory({ db: database.db, pages, tasks });
+  comments = new CommentStore(database.db);
   changes = [];
 });
 
@@ -97,8 +101,10 @@ function create(model: MockLanguageModelV4 | ModelFactory): {
     pages,
     tasks,
     artifacts,
+    comments,
     memory,
-    tools: (around) => workspaceServer({ pages, tasks, artifacts, around }),
+    tools: (around) =>
+      workspaceServer({ pages, tasks, artifacts, comments, around }),
     ai,
     query: () => {
       throw new Error('Claude Code is not used for providers');
@@ -206,11 +212,13 @@ describe('the assistant with a provider key or a local model', () => {
         'create_task',
         'update_task',
         'create_artifact',
+        'add_comment',
+        'reply_to_comment',
         'suggest_memory',
       ]),
     );
     expect(offered).not.toContain('delete_page');
-    expect(offered).not.toContain('add_comment');
+    expect(offered).not.toContain('resolve_comment');
     // The same instructions Claude gets, and the question.
     const prompt = JSON.stringify(model.doStreamCalls[0]!.prompt);
     expect(prompt).toContain('You are the assistant in Ariadne');
@@ -229,6 +237,10 @@ describe('the assistant with a provider key or a local model', () => {
             name: 'append_to_page',
             input: { id: memoryPage, markdown: 'Likes Unity.' },
           },
+          {
+            name: 'add_comment',
+            input: { page_id: memoryPage, quote: 'Godot', body: 'Sure?' },
+          },
         ]),
         step('Read it.'),
       ],
@@ -245,6 +257,51 @@ describe('the assistant with a provider key or a local model', () => {
     expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain(
       'Only the user changes their Memory page',
     );
+  });
+
+  it('comments on the page it is asked beside, and undoes one', async () => {
+    const page = pages.create(null, 'Pitch');
+    editPage(pages, page.id, (doc) =>
+      addText(doc, 'We are the best.\nNumbers later.', 'end'),
+    );
+    const comment = (quote: string, body: string) => ({
+      name: 'add_comment',
+      input: { page_id: page.id, quote, body },
+    });
+    const model = new MockLanguageModelV4({
+      doStream: [
+        step('', [
+          comment('the best', 'Say why.'),
+          comment('Numbers later', 'Give one number now.'),
+          ...Array.from({ length: 4 }, (_, i) =>
+            comment('We are', `Extra ${i + 1}`),
+          ),
+        ]),
+        step('Left five comments.'),
+      ],
+    });
+    const { conversations, ai } = create(model);
+    ai.setKey('openai', 'sk-openai-secret');
+    const reply = replied(conversations);
+    conversations.send(ID, 'Comment on the weak parts', {
+      ai: OPENAI,
+      page: { id: page.id },
+    });
+    const message = await reply;
+    // Five comments at most; the sixth is refused.
+    expect(message.changes.map((c) => [c.kind, c.summary, c.ref])).toEqual(
+      Array.from({ length: 5 }, () => [
+        'comment-added',
+        'Commented on',
+        { kind: 'page', id: page.id, title: 'Pitch' },
+      ]),
+    );
+    expect(comments.list(page.id)).toHaveLength(5);
+    const undone = conversations.undo(message.changes[0]!.id);
+    expect(undone.message.changes[0]!.undone).toBe(true);
+    expect(
+      comments.list(page.id).map((thread) => thread.comments[0]!.body),
+    ).toEqual(['Give one number now.', 'Extra 1', 'Extra 2', 'Extra 3']);
   });
 
   it('answers without tools when a local model refuses them, and says so', async () => {

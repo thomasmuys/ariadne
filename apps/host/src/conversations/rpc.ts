@@ -23,6 +23,7 @@ export function conversationFeature({
     pages,
     tasks,
     artifacts,
+    comments,
     memory,
     tools: (around) =>
       workspaceServer({

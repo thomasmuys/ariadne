@@ -171,15 +171,20 @@ export class CommentStore {
 
   /** One thread, or an error when it does not exist. */
   thread(threadId: string): CommentThread {
+    const thread = this.find(threadId);
+    if (!thread) throw new CommentError('Comment thread not found');
+    return thread;
+  }
+
+  /** One thread, or undefined when it does not exist. */
+  find(threadId: string): CommentThread | undefined {
     const rows = this.#db
       .select()
       .from(comments)
       .where(eq(comments.threadId, threadId))
       .orderBy(INSERTED)
       .all();
-    const [thread] = threads(rows);
-    if (!thread) throw new CommentError('Comment thread not found');
-    return thread;
+    return threads(rows)[0];
   }
 
   /** Starts a thread with id `id` on a passage already marked with it. */
@@ -357,16 +362,45 @@ export function commentOnPassage(
       thread = store.create(pageId, id, quote, body, origin);
     } catch (error) {
       // No thread: take the mark back off.
-      const undo = Y.encodeStateVector(doc);
-      doc.transact(() => {
-        for (const run of markedRuns(doc, id)) {
-          run.text.format(run.at, run.length, { [commentMarkKey(id)]: null });
-        }
-      });
-      pages.applyUpdate(pageId, Y.encodeStateAsUpdate(doc, undo), origin);
+      pages.applyUpdate(pageId, unmark(doc, id), origin);
       throw error;
     }
     return thread;
+  } finally {
+    doc.destroy();
+  }
+}
+
+/** The update that takes thread `threadId`'s mark off every passage in `doc`. */
+function unmark(doc: Y.Doc, threadId: string): Uint8Array {
+  const before = Y.encodeStateVector(doc);
+  doc.transact(() => {
+    for (const run of markedRuns(doc, threadId)) {
+      run.text.format(run.at, run.length, { [commentMarkKey(threadId)]: null });
+    }
+  });
+  return Y.encodeStateAsUpdate(doc, before);
+}
+
+/**
+ * Deletes a thread and takes its mark off the passage, the way
+ * `commentOnPassage` put them there. A page already gone keeps its marks;
+ * they show nothing without the thread.
+ */
+export function removeThread(
+  pages: PageStore,
+  store: CommentStore,
+  thread: CommentThread,
+  origin: unknown,
+): void {
+  const doc = new Y.Doc();
+  try {
+    if (pages.list().some((page) => page.id === thread.pageId)) {
+      Y.applyUpdate(doc, pages.load(thread.pageId));
+      if (markedRuns(doc, thread.id).length > 0)
+        pages.applyUpdate(thread.pageId, unmark(doc, thread.id), origin);
+    }
+    store.delete(thread.id, origin);
   } finally {
     doc.destroy();
   }

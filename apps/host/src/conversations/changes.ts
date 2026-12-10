@@ -1,4 +1,5 @@
 import {
+  CommentId,
   PAGE_CONTENT_FIELD,
   TaskId,
   TaskKind,
@@ -11,6 +12,7 @@ import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { z } from 'zod';
 import type { ArtifactStore } from '../artifacts/store.ts';
+import type { CommentStore } from '../comments.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { PageStore } from '../pages.ts';
 import type { TaskStore } from '../tasks/store.ts';
@@ -68,6 +70,14 @@ export const Undo = z.discriminatedUnion('kind', [
     renamed: z.string(),
     htmlHash: z.string(),
   }),
+  z.object({ kind: z.literal('comment-added'), threadId: CommentId }),
+  /** The reply, and whether it reopened a resolved thread. */
+  z.object({
+    kind: z.literal('comment-replied'),
+    threadId: CommentId,
+    commentId: CommentId,
+    reopened: z.boolean(),
+  }),
 ]);
 export type Undo = z.infer<typeof Undo>;
 
@@ -83,6 +93,7 @@ interface Stores {
   pages: PageStore;
   tasks: TaskStore;
   artifacts: ArtifactStore;
+  comments: CommentStore;
 }
 
 /** A short hash of an artifact's HTML, to tell whether it changed. */
@@ -111,9 +122,9 @@ const taskRef = (task: Task): ConversationRef => ({
 });
 
 /**
- * Records every change a tool call makes to pages, tasks and artifacts, with what
- * takes it back. A call that changes nothing records nothing; one that
- * fails part way still records what it did change.
+ * Records every change a tool call makes to pages, tasks, artifacts and
+ * comments, with what takes it back. A call that changes nothing records
+ * nothing; one that fails part way still records what it did change.
  */
 export function recordChanges(
   stores: Stores,
@@ -216,6 +227,41 @@ const WATCHERS: Record<string, Watcher | undefined> = {
       };
     };
   },
+  add_comment: (stores, args) => {
+    const pageId = field(args, 'page_id') ?? '';
+    const before = threadIds(stores.comments, pageId);
+    return () => {
+      const added = threadIds(stores.comments, pageId).find(
+        (id) => !before.includes(id),
+      );
+      if (added === undefined) return undefined;
+      return {
+        ref: pageRef(stores, pageId),
+        summary: 'Commented on',
+        undo: { kind: 'comment-added', threadId: added },
+      };
+    };
+  },
+  reply_to_comment: (stores, args) => {
+    const threadId = field(args, 'thread_id') ?? '';
+    const before = stores.comments.find(threadId);
+    return () => {
+      const after = stores.comments.find(threadId);
+      const known = new Set(before?.comments.map((c) => c.id));
+      const reply = after?.comments.find((c) => !known.has(c.id));
+      if (!before || !after || !reply) return undefined;
+      return {
+        ref: pageRef(stores, after.pageId),
+        summary: 'Replied to a comment on',
+        undo: {
+          kind: 'comment-replied',
+          threadId,
+          commentId: reply.id,
+          reopened: before.resolvedAt !== null && after.resolvedAt === null,
+        },
+      };
+    };
+  },
   update_task: ({ tasks }, args) => {
     const before = tasks.list();
     const target = findTask(tasks, field(args, 'task'));
@@ -234,6 +280,9 @@ const WATCHERS: Record<string, Watcher | undefined> = {
     };
   },
 };
+
+const threadIds = (comments: CommentStore, pageId: string): string[] =>
+  comments.list(pageId).map((thread) => thread.id);
 
 /** The task the model named, found the way the tools find it. */
 function findTask(tasks: TaskStore, ref: string | undefined): Task | undefined {
