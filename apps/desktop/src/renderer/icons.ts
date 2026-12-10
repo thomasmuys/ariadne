@@ -1,0 +1,62 @@
+/**
+ * Line icons for buttons that show a glyph instead of words. The design
+ * system allows only well-known glyphs to stand alone (docs/design.md,
+ * Button); every such button still carries its words as `aria-label` and
+ * tooltip, which `iconButton` and `setIcon` set together.
+ */
+import { el } from './dom.ts';
+
+/** The icons the app draws, as SVG path data in a 16 × 16 box. */
+const PATHS = {
+  back: 'M13 8H3M7 4 3 8l4 4',
+  forward: 'M3 8h10M9 4l4 4-4 4',
+  reload: 'M13 8a5 5 0 1 1-1.46-3.54M11.8 1.8v2.9H8.9',
+  stop: 'm4 4 8 8M12 4l-8 8',
+  plus: 'M8 3v10M3 8h10',
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** A decorative icon: hidden from screen readers, coloured like its text. */
+export function icon(name: IconName): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'icon-glyph');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.dataset.icon = name;
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', PATHS[name]);
+  svg.append(path);
+  return svg;
+}
+
+/**
+ * Shows `name` in `target` and names it `label`. The tooltip adds `keys`, the
+ * shortcut, in brackets when there is one.
+ */
+export function setIcon(
+  target: HTMLButtonElement,
+  name: IconName,
+  label: string,
+  keys?: string,
+): void {
+  if (target.firstElementChild?.getAttribute('data-icon') !== name) {
+    target.replaceChildren(icon(name));
+  }
+  target.setAttribute('aria-label', label);
+  target.title = keys ? `${label} (${keys})` : label;
+}
+
+/** A quiet, square button that shows an icon and is named `label`. */
+export function iconButton(
+  name: IconName,
+  label: string,
+  keys?: string,
+): HTMLButtonElement {
+  const element = el('button', { type: 'button', className: 'icon square' });
+  setIcon(element, name, label, keys);
+  return element;
+}

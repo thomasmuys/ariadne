@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { browserShortcut, windowKey, type KeyInput } from './shortcuts.ts';
+import {
+  browserShortcut,
+  shortcutLabel,
+  windowKey,
+  type KeyInput,
+  type ToolbarShortcut,
+} from './shortcuts.ts';
 
 const key = (k: string, mods: Partial<KeyInput> = {}): KeyInput => ({
   type: 'keyDown',
@@ -75,5 +81,32 @@ describe('windowKey', () => {
     expect(
       windowKey({ ...key('k', { control: true }), type: 'keyUp' }, false),
     ).toBeUndefined();
+  });
+});
+
+describe('shortcutLabel', () => {
+  /** The key press a label names, the way a person would press it. */
+  const press = (label: string): KeyInput => {
+    const [mods, k = ''] = label.startsWith('⌘')
+      ? ['⌘', label.slice(1)]
+      : (label.split('+') as [string, string]);
+    const name =
+      { Left: 'ArrowLeft', Right: 'ArrowRight' }[k] ?? k.toLowerCase();
+    return key(name, {
+      control: mods === 'Ctrl',
+      alt: mods === 'Alt',
+      meta: mods === '⌘',
+    });
+  };
+
+  it('names a key press that does what the button does', () => {
+    const all: ToolbarShortcut[] = ['back', 'forward', 'reload', 'new-tab'];
+    for (const mac of [false, true]) {
+      for (const shortcut of all) {
+        expect(browserShortcut(press(shortcutLabel(shortcut, mac)), mac)).toBe(
+          shortcut,
+        );
+      }
+    }
   });
 });

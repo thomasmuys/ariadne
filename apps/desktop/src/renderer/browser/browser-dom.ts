@@ -2,7 +2,17 @@ import type {
   BrowserAction,
   BrowserTab,
 } from '../../browser-tabs/browser-state.ts';
+import { shortcutLabel } from '../../browser-tabs/shortcuts.ts';
+import { iconButton, setIcon } from '../icons.ts';
 import { pageMessage } from './tab-display.ts';
+
+const mac = navigator.platform.startsWith('Mac');
+const KEYS = {
+  back: shortcutLabel('back', mac),
+  forward: shortcutLabel('forward', mac),
+  reload: shortcutLabel('reload', mac),
+  newTab: shortcutLabel('new-tab', mac),
+};
 
 /** The elements of the browser view. */
 export interface BrowserDom {
@@ -33,12 +43,7 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   strip.className = 'browser-tabs';
   strip.setAttribute('role', 'tablist');
   strip.setAttribute('aria-label', 'Tabs');
-  const newTab = Object.assign(document.createElement('button'), {
-    type: 'button' as const,
-    className: 'quiet small',
-    textContent: 'New tab',
-  });
-  newTab.title = 'New tab (Ctrl+T)';
+  const newTab = iconButton('plus', 'New tab', KEYS.newTab);
   const profiles = Object.assign(document.createElement('button'), {
     type: 'button' as const,
     className: 'quiet small',
@@ -53,23 +58,11 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   head.className = 'browser-head';
   head.append(strip, newTab, profileGroup);
 
-  const back = Object.assign(document.createElement('button'), {
-    type: 'button' as const,
-    className: 'quiet small',
-    textContent: 'Back',
-  });
-  const forward = Object.assign(document.createElement('button'), {
-    type: 'button' as const,
-    className: 'quiet small',
-    textContent: 'Forward',
-  });
-  const reload = Object.assign(document.createElement('button'), {
-    type: 'button' as const,
-    className: 'quiet small',
-    textContent: 'Reload',
-  });
+  const back = iconButton('back', 'Back', KEYS.back);
+  const forward = iconButton('forward', 'Forward', KEYS.forward);
+  const reload = iconButton('reload', 'Reload', KEYS.reload);
   const address = document.createElement('input');
-  address.className = 'browser-address';
+  address.className = 'field browser-address';
   address.setAttribute('aria-label', 'Address');
   address.placeholder = 'Type a web address or search';
   address.spellcheck = false;
@@ -145,7 +138,8 @@ export function showToolbar(
   dom.back.disabled = !tab?.canGoBack;
   dom.forward.disabled = !tab?.canGoForward;
   dom.reload.disabled = !tab?.url;
-  dom.reload.textContent = tab?.loading ? 'Stop' : 'Reload';
+  if (tab?.loading) setIcon(dom.reload, 'stop', 'Stop');
+  else setIcon(dom.reload, 'reload', 'Reload', KEYS.reload);
 }
 
 /** Says what the page area holds when no page shows there. */

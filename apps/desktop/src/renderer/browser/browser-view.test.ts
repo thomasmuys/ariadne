@@ -82,8 +82,11 @@ function setUp(initial: BrowserState) {
   };
   const view = createBrowserView({ root, api, clip, onError: vi.fn() });
   const address = root.querySelector<HTMLInputElement>('.browser-address')!;
+  /** A button by its accessible name: its `aria-label`, else its text. */
   const buttonNamed = (name: string) =>
-    [...root.querySelectorAll('button')].find((b) => b.textContent === name)!;
+    [...root.querySelectorAll('button')].find(
+      (b) => (b.getAttribute('aria-label') ?? b.textContent) === name,
+    )!;
   return {
     root,
     view,
@@ -191,6 +194,35 @@ describe('browser view', () => {
       { type: 'back', id: 'tab-1' },
       { type: 'stop', id: 'tab-1' },
     ]);
+  });
+
+  it('draws the toolbar as named icon buttons with tooltips', async () => {
+    const ui = setUp({
+      version: 1,
+      tabs: [tab('tab-1', { url: 'https://a.example/', loading: true })],
+      activeId: 'tab-1',
+    });
+    ui.view.show();
+    await flush();
+    for (const name of ['New tab', 'Back', 'Forward', 'Stop']) {
+      const named = ui.buttonNamed(name);
+      expect(named.textContent).toBe('');
+      expect(named.title.startsWith(name)).toBe(true);
+      expect(named.querySelector('svg')?.getAttribute('aria-hidden')).toBe(
+        'true',
+      );
+    }
+    expect(ui.buttonNamed('Back').title).toBe('Back (Alt+Left)');
+    expect(ui.address.classList.contains('field')).toBe(true);
+    const stop = ui.buttonNamed('Stop');
+    ui.push({
+      version: 2,
+      tabs: [tab('tab-1', { url: 'https://a.example/' })],
+      activeId: 'tab-1',
+    });
+    // The same button turns back into Reload, so focus stays on it.
+    expect(stop.getAttribute('aria-label')).toBe('Reload');
+    expect(stop.title).toBe('Reload (Ctrl+R)');
   });
 
   it('switches and closes tabs', async () => {
