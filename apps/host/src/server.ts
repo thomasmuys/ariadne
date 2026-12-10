@@ -221,13 +221,14 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   let access: AgentAccess | undefined;
   if (options.mcp) {
     try {
-      const { pages, tasks, comments, projects, semantic } = workspace;
+      const { pages, tasks, comments, projects, semantic, files } = workspace;
       mcp = await startMcp({
         pages,
         tasks,
         comments,
         projects,
         semantic,
+        files: (id) => files.info(id),
         runs,
         ...collectAgentTools(features),
         ...options.mcp,

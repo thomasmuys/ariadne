@@ -14,6 +14,7 @@ import { AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError } from './markdown/parse.ts';
 import { registerArtifactTools } from './artifacts/mcp.ts';
 import type { ArtifactStore } from './artifacts/store.ts';
+import type { FileLookup } from './files/markdown.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
 import { registerBrowserTools } from './browser/mcp.ts';
 import { registerCommentTools } from './mcp-comments.ts';
@@ -70,6 +71,8 @@ export interface McpOptions {
   artifacts?: ArtifactStore;
   /** A mail message's subject by its Message-ID, for links to it in pages. */
   mailSubject?: TitleLookup;
+  /** Stored files, so agents can place one in a page by its link. */
+  files?: FileLookup;
 }
 
 export interface RunningMcp {
@@ -83,17 +86,10 @@ export interface RunningMcp {
  * header. Browsers are refused: they send an Origin header, agents do not.
  */
 export async function startMcp({
-  pages,
-  tasks,
-  comments,
-  projects,
-  semantic,
   token: tokenSource,
   port = DEFAULT_MCP_PORT,
   runs,
-  browser,
-  artifacts,
-  mailSubject,
+  ...tools
 }: McpOptions): Promise<RunningMcp> {
   let token = '';
   const server = createServer((req, res) => {
@@ -130,16 +126,7 @@ export async function startMcp({
     const body = await readJson(req);
     if (body === undefined) return reply(res, 400, 'Bad request');
 
-    const mcp = workspaceServer({
-      pages,
-      tasks,
-      semantic,
-      comments,
-      projects,
-      browser,
-      artifacts,
-      mailSubject,
-    });
+    const mcp = workspaceServer(tools);
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,
@@ -220,6 +207,8 @@ export interface WorkspaceTools {
   browser?: BrowserTabs | undefined;
   /** Artifacts, which agents and the chat make and embed in pages. */
   artifacts?: ArtifactStore | undefined;
+  /** Stored files, so a link to one alone in its paragraph places it. */
+  files?: FileLookup | undefined;
 }
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
@@ -234,6 +223,7 @@ export function workspaceServer({
   mailSubject,
   browser,
   artifacts,
+  files,
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -406,7 +396,7 @@ export function workspaceServer({
     {
       title: 'Read page',
       description:
-        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>), links to mail messages as [Subject](ariadne:mail/<Message-ID>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, callouts are GitHub alerts (> [!WARNING]) and toggles are <details> with a <summary>. A live task list reads as [Task list](ariadne:tasks?<filter>), with its label by name (label=Bug).',
+        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>), links to mail messages as [Subject](ariadne:mail/<Message-ID>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, callouts are GitHub alerts (> [!WARNING]) and toggles are <details> with a <summary>. A live task list reads as [Task list](ariadne:tasks?<filter>), with its label by name (label=Bug). A file in the page (a PDF, audio, video or any other file) reads as [name](ariadne-file://files/<id>) alone in its paragraph.',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
@@ -456,7 +446,7 @@ export function workspaceServer({
     {
       title: 'Create page',
       description:
-        "Create a page, at the top level or inside a parent page, optionally with Markdown content. Give a project to put a top-level page in it; a page inside another joins the parent's project. Link to another page with [Title](ariadne:page/<id>). Returns the new id.",
+        "Create a page, at the top level or inside a parent page, optionally with Markdown content (the same Markdown as append_to_page). Give a project to put a top-level page in it; a page inside another joins the parent's project. Link to another page with [Title](ariadne:page/<id>). Returns the new id.",
       inputSchema: {
         title: z.string().max(500),
         parent_id: PageId.optional(),
@@ -487,7 +477,7 @@ export function workspaceServer({
         }
         // Convert first, so bad Markdown leaves no empty page behind.
         const blocks = markdown
-          ? fromMarkdown(markdown, { labels: labelNames(tasks) })
+          ? fromMarkdown(markdown, { labels: labelNames(tasks), files })
           : [];
         const page = pages.create(
           parent_id ?? null,
@@ -514,14 +504,17 @@ export function workspaceServer({
     {
       title: 'Append to page',
       description:
-        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details> on its own line, then <summary>Title</summary>, the folded blocks, and </details> on its own line), bold, italic and links. Link to another page with [Title](ariadne:page/<id>). Embed an artifact with [Title](ariadne:artifact/<id>) alone in its paragraph. Show a live list of tasks with [Task list](ariadne:tasks?status=open&epic=<id>) alone in its paragraph (filters: project, status open|todo|doing|done, label (its name, URL-encoded), epic, layout=board). Show a live web page with [Site name](ariadne:web?height=480&url=<URL-encoded address>) alone in its paragraph (height 160 to 1600 pixels).',
+        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details> on its own line, then <summary>Title</summary>, the folded blocks, and </details> on its own line), bold, italic and links. Link to another page with [Title](ariadne:page/<id>). Embed an artifact with [Title](ariadne:artifact/<id>) alone in its paragraph. Show a live list of tasks with [Task list](ariadne:tasks?status=open&epic=<id>) alone in its paragraph (filters: project, status open|todo|doing|done, label (its name, URL-encoded), epic, layout=board). Show a live web page with [Site name](ariadne:web?height=480&url=<URL-encoded address>) alone in its paragraph (height 160 to 1600 pixels). Place a file the workspace already stores with the [name](ariadne-file://files/<id>) link read_page shows for it, alone in its paragraph.',
       inputSchema: {
         id: PageId,
         markdown: z.string().min(1).max(MAX_MARKDOWN),
       },
     },
     guard(({ id, markdown }: { id: string; markdown: string }) => {
-      const blocks = fromMarkdown(markdown, { labels: labelNames(tasks) });
+      const blocks = fromMarkdown(markdown, {
+        labels: labelNames(tasks),
+        files,
+      });
       if (blocks.length === 0) return failure('There is nothing to add.');
       change(id, (doc) => {
         const content = doc.getXmlFragment('content');

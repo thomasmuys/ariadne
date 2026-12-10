@@ -1,4 +1,9 @@
-import { FILE_NODE, fileIdFromUrl, type FileId } from '@ariadne/contracts';
+import {
+  FILE_NODE,
+  fileIdFromUrl,
+  MAX_FILE_NAME_CHARS,
+  type FileId,
+} from '@ariadne/contracts';
 import { Node } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { createFileView, type FileShown } from './file-view.ts';
@@ -10,9 +15,6 @@ export interface FileBlockOptions {
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
-
-/** Longest file name a block keeps; names come from pasted HTML and agents too. */
-const MAX_NAME = 255;
 
 /** A size as a block keeps it: a whole number of bytes, or 0 when unknown. */
 function fileSize(value: unknown): number {
@@ -28,7 +30,7 @@ function shownOf(node: PMNode): FileShown | undefined {
   return {
     id,
     src,
-    name: text(node.attrs.name).slice(0, MAX_NAME) || 'File',
+    name: text(node.attrs.name).slice(0, MAX_FILE_NAME_CHARS) || 'File',
     type: text(node.attrs.type),
     size: fileSize(node.attrs.size),
   };
@@ -69,7 +71,10 @@ export const FileBlock = Node.create<FileBlockOptions>({
           if (!fileIdFromUrl(src ?? '')) return false;
           return {
             src,
-            name: (element.getAttribute('data-name') ?? '').slice(0, MAX_NAME),
+            name: (element.getAttribute('data-name') ?? '').slice(
+              0,
+              MAX_FILE_NAME_CHARS,
+            ),
             type: (element.getAttribute('data-type') ?? '').slice(0, 100),
             size: fileSize(element.getAttribute('data-size')),
           };

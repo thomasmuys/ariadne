@@ -9,6 +9,7 @@ import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
 import { commentPassages, CommentStore } from '../comments.ts';
+import { FileStore } from '../files/store.ts';
 import { AI_ORIGIN } from '../origins.ts';
 import {
   recordChanges,
@@ -24,6 +25,7 @@ let pages: PageStore;
 let tasks: TaskStore;
 let artifacts: ArtifactStore;
 let comments: CommentStore;
+let files: FileStore;
 let recorded: NewChange[];
 let client: Client;
 
@@ -33,12 +35,14 @@ beforeEach(async () => {
   tasks = new TaskStore(database.db);
   artifacts = new ArtifactStore(database.db);
   comments = new CommentStore(database.db);
+  files = new FileStore(database.db);
   recorded = [];
   const server = workspaceServer({
     pages,
     tasks,
     artifacts,
     comments,
+    files: (id) => files.info(id),
     around: recordChanges({ pages, tasks, artifacts, comments }, (change) =>
       recorded.push(change),
     ),
@@ -111,6 +115,33 @@ describe('recordChanges and undoChange', () => {
     expect(pageText(page.id)).toBe(
       '<paragraph>Ship <bold>Friday</bold></paragraph>',
     );
+  });
+
+  it('places a file the chat read in a page, and takes it off again', async () => {
+    const pdf = files.store(new TextEncoder().encode('%PDF-1.7 report'));
+    const source = pages.create(null, 'Inbox');
+    const block = new Y.XmlElement('file');
+    block.setAttribute('src', `ariadne-file://files/${pdf.id}`);
+    block.setAttribute('name', 'Q3 report.pdf');
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, pages.load(source.id));
+    doc.getXmlFragment('content').insert(0, [block]);
+    pages.applyUpdate(source.id, Y.encodeStateAsUpdate(doc));
+
+    const read = (await call('read_page', { id: source.id })) as {
+      content: { text: string }[];
+    };
+    const link = read.content[0]!.text.split('\n').at(-1)!;
+    expect(link).toBe(`[Q3 report.pdf](ariadne-file://files/${pdf.id})`);
+
+    const page = pages.create(null, 'Notes');
+    await call('append_to_page', { id: page.id, markdown: `Intro\n\n${link}` });
+    expect(recorded.map((c) => c.summary)).toEqual(['Added to']);
+    expect(pageText(page.id)).toBe(
+      `<paragraph>Intro</paragraph><file name="Q3 report.pdf" size="${pdf.size}" src="ariadne-file://files/${pdf.id}" type="application/pdf"></file>`,
+    );
+    undoLast();
+    expect(pageText(page.id)).toBe('');
   });
 
   it('gives a renamed page its old title back', async () => {
