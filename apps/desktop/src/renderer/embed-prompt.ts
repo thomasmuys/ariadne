@@ -19,7 +19,7 @@ export interface EmbedPrompt {
  * becomes a player, any other web link a card. Enter accepts, Escape cancels.
  */
 export function createEmbedPrompt(root: HTMLFormElement): EmbedPrompt {
-  root.classList.add('embed-prompt');
+  root.classList.add('embed-prompt', 'menu');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Embed a link');
   root.hidden = true;

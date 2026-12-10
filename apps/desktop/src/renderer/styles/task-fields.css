@@ -522,38 +522,3 @@ button.task-lane-open:focus-visible {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-
-/* Asks what happens to open subtasks when their parent is done. */
-.subtasks-confirm {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--scrim);
-}
-
-.subtasks-confirm[hidden] {
-  display: none;
-}
-
-.subtasks-confirm-box {
-  max-width: 420px;
-  padding: 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: 0 8px 24px var(--shadow-soft);
-}
-
-.subtasks-confirm-box p {
-  margin: 0 0 16px;
-}
-
-.subtasks-confirm-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-}

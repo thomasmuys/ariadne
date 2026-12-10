@@ -124,9 +124,9 @@ main {
 #add-comment {
   position: fixed;
   z-index: 20;
-  padding: 4px 10px;
-  font-size: 13px;
-  box-shadow: 0 6px 16px var(--shadow);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+  box-shadow: var(--elevation-2);
 }
 
 .suggest-menu {
@@ -158,23 +158,26 @@ main {
 }
 
 /* The field the slash menu's Embed asks for a link in. */
+/* A popover (.menu) holding one field. */
 .embed-prompt {
   position: fixed;
   z-index: 20;
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elevation-3);
+  padding: var(--space-2);
 }
 
 .embed-prompt input {
   width: 100%;
-  box-sizing: border-box;
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
 }
 
 .embed-prompt .embed-message {
-  margin: 6px 2px 0;
+  margin: var(--space-1) var(--space-1) 0;
   color: var(--text-2);
   font-size: var(--text-sm);
 }
