@@ -55,6 +55,12 @@ export const helpSection: SettingsSection = {
       context.open('help');
       if (page !== undefined) reader.showPage(page, anchor);
     });
+    context.commands.add({
+      id: 'help.open',
+      title: 'Open Help',
+      keywords: ['guide', 'documentation', 'docs', 'manual', 'F1'],
+      run: () => openHelp(),
+    });
     context.commands.addSource(() =>
       reader.pages().map((page) => ({
         id: `help.${page.path}`,
@@ -122,7 +128,9 @@ function createHelpReader(
   );
 
   const guide = loadGuide(context, status, () => {
-    if (wanted) showPage(wanted.page, wanted.anchor);
+    // What the user typed or asked for while it loaded wins over the contents.
+    if (search.value.trim()) showHits();
+    else if (wanted) showPage(wanted.page, wanted.anchor);
     else if (!page) showContents();
   });
   /** The page on screen, and the pages before it for Back. */

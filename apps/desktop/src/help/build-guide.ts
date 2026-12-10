@@ -67,6 +67,12 @@ export async function buildGuide(guideRoot: string): Promise<GuideBundle> {
   });
   const images: Record<string, string> = {};
   const known = new Set(pages.map((page) => page.path));
+  const anchors = new Map(
+    pages.map((page) => [
+      page.path,
+      new Set([...elements(page.blocks)].flatMap((node) => node.id ?? [])),
+    ]),
+  );
   for (const page of pages) {
     for (const element of elements(page.blocks)) {
       if (element.page !== undefined && leftOut.has(element.page)) {
@@ -77,6 +83,15 @@ export async function buildGuide(guideRoot: string): Promise<GuideBundle> {
       }
       if (element.page !== undefined && !known.has(element.page)) {
         throw new Error(`${page.path} links to ${element.page}, not in Help.`);
+      }
+      if (
+        element.page !== undefined &&
+        element.anchor !== undefined &&
+        !anchors.get(element.page)?.has(element.anchor)
+      ) {
+        throw new Error(
+          `${page.path} links to ${element.page}#${element.anchor}, a heading it doesn't have.`,
+        );
       }
       if (element.src !== undefined && !(element.src in images)) {
         const file = join(guideRoot, 'public', 'shots', element.src);
@@ -189,9 +204,11 @@ function leafOf(token: Token, page: string): GuideNode | undefined {
 
 function imageOf(token: Token, page: string): GuideElement {
   const source = token.attrGet('src') ?? '';
-  const match = /^\/shots\/([\w.-]+\.(png|jpg|jpeg|webp))$/i.exec(source);
+  const match = /^\/shots\/([\w.-]+\.png)$/i.exec(source);
   if (!match?.[1]) {
-    throw new Error(`${page} shows ${source}: Help shows /shots/ images only.`);
+    throw new Error(
+      `${page} shows ${source}: Help shows /shots/ PNG images only.`,
+    );
   }
   return { tag: 'img', children: [], src: match[1], alt: token.content };
 }
@@ -201,11 +218,9 @@ export function linkTarget(
   href: string,
   page: string,
 ): Pick<GuideElement, 'page' | 'anchor' | 'href'> {
-  if (/^(https|mailto):/i.test(href)) return { href };
+  if (/^https:/i.test(href)) return { href };
   if (/^[a-z][a-z\d+.-]*:/i.test(href)) {
-    throw new Error(
-      `${page} links to ${href}: only https and mailto leave Help.`,
-    );
+    throw new Error(`${page} links to ${href}: only https links leave Help.`);
   }
   const [path = '', anchor] = href.split('#', 2);
   const target =

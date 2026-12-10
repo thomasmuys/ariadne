@@ -101,6 +101,11 @@ describe('the bundled guide', () => {
       buildGuide(scratchGuide({ 'a.md': '# A\n\n[gone](/nowhere)\n' })),
     ).rejects.toThrow(/links to nowhere/);
     await expect(
+      buildGuide(
+        scratchGuide({ 'a.md': '# A\n\n[gone](/b#nope)\n', 'b.md': '# B\n' }),
+      ),
+    ).rejects.toThrow(/b#nope/);
+    await expect(
       buildGuide(scratchGuide({ 'a.md': '# A\n\n![shot](/shots/none.png)\n' })),
     ).rejects.toThrow(/none\.png/);
     await expect(
@@ -128,12 +133,10 @@ describe('guide links', () => {
       page: 'use/pages',
       anchor: 'trash',
     });
-    expect(linkTarget('mailto:a@b.test', 'use/pages')).toEqual({
-      href: 'mailto:a@b.test',
-    });
   });
 
-  it('refuses links that would leave Help other than https and mail', () => {
+  it('refuses links that would leave Help other than https', () => {
+    expect(() => linkTarget('mailto:a@b.test', 'use/pages')).toThrow();
     expect(() => linkTarget('javascript:alert(1)', 'use/pages')).toThrow();
     expect(() => linkTarget('file:///etc/passwd', 'use/pages')).toThrow();
     expect(() => linkTarget('http://example.com', 'use/pages')).toThrow();

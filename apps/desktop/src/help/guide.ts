@@ -46,7 +46,7 @@ export interface GuideElement {
   page?: string;
   /** The heading a link to a guide page points at. */
   anchor?: string;
-  /** A link outside the guide (`https:` or `mailto:` only). */
+  /** A link outside the guide (`https:` only). */
   href?: string;
   /** An image: its name in `GuideBundle.images`. */
   src?: string;

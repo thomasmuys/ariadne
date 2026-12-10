@@ -43,7 +43,10 @@ function renderElement(
   }
   const element = el(node.tag, {}, ...renderGuide(node.children, options));
   if (node.id) element.id = headingId(node.id);
-  return element;
+  // A wide table scrolls in its own box and stays a table to screen readers.
+  return node.tag === 'table'
+    ? el('div', { className: 'help-table' }, element)
+    : element;
 }
 
 function renderLink(

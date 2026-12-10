@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { SIDEBAR } from '../../../../../guide/.vitepress/sidebar.ts';
+import { pagePath } from '../../help/build-guide.ts';
 import { PAGE_COMMANDS } from './guide-actions.ts';
 import { renderGuide } from './guide-render.ts';
 
@@ -65,7 +66,7 @@ describe('guide page buttons', () => {
     const pages = SIDEBAR.flatMap((group) => [
       ...(group.link ? [group.link] : []),
       ...group.items.map((item) => item.link),
-    ]).map((link) => link.replace(/^\//, '').replace(/\/$/, '/index'));
+    ]).map(pagePath);
     for (const page of Object.keys(PAGE_COMMANDS))
       expect(pages).toContain(page);
   });

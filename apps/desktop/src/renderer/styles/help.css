@@ -158,9 +158,11 @@
   border-radius: var(--radius);
 }
 
-.help-article table {
-  display: block;
+.help-table {
   overflow-x: auto;
+}
+
+.help-article table {
   border-collapse: collapse;
   font-size: var(--text-base);
 }

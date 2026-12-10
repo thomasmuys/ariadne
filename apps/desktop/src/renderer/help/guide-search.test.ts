@@ -62,7 +62,7 @@ describe('guide search', () => {
     expect(hits.map((hit) => hit.section.anchor)).toEqual(['trash', 'search']);
   });
 
-  it('needs every word, in any case, and matches word starts', () => {
+  it('needs every word, in any case, found anywhere in a word', () => {
     expect(
       searchGuide(sections, 'TRASH days').map((hit) => hit.section.anchor),
     ).toEqual(['trash']);
