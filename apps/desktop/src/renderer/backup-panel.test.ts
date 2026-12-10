@@ -5,6 +5,7 @@ import type { HostConnectionState } from '../host-client.ts';
 import {
   backupAttention,
   createBackupPanel,
+  createRestoreDialog,
   lastBackupText,
 } from './backup-panel.ts';
 
@@ -79,7 +80,7 @@ function setup(
   createBackupPanel({
     root,
     api: api as never,
-    returnFocusTo: settingsButton,
+    dialog: createRestoreDialog(api as never, () => settingsButton.focus()),
     onAttention: (reason) => attention.push(reason),
   });
   const buttonNamed = (name: string) =>

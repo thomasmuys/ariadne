@@ -19,5 +19,15 @@ describe('mailSummary', () => {
     expect(mailSummary({ account, state: 'ready', syncedAt: null })).toBe(
       'Connected as thomas@example.com.',
     );
+    expect(
+      mailSummary({
+        account,
+        state: 'error',
+        error: 'The password was refused.',
+        syncedAt: null,
+      }),
+    ).toBe(
+      'thomas@example.com needs attention in Mail: The password was refused.',
+    );
   });
 });

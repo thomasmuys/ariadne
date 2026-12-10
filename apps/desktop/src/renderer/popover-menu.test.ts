@@ -4,11 +4,11 @@ import { createPopoverMenu } from './popover-menu.ts';
 
 function setup() {
   document.body.innerHTML = `
-    <button id="open-settings" aria-expanded="false">Settings</button>
-    <div id="settings" hidden><select id="theme-select"></select><button id="inside">Change</button></div>
+    <button id="open-menu" aria-expanded="false">Profiles</button>
+    <div id="menu" hidden><select id="theme-select"></select><button id="inside">Change</button></div>
     <button id="elsewhere">Tasks</button>`;
-  const button = document.querySelector<HTMLButtonElement>('#open-settings')!;
-  const panel = document.querySelector<HTMLElement>('#settings')!;
+  const button = document.querySelector<HTMLButtonElement>('#open-menu')!;
+  const panel = document.querySelector<HTMLElement>('#menu')!;
   const menu = createPopoverMenu({ button, panel });
   return { button, panel, menu };
 }

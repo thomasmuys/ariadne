@@ -22,8 +22,8 @@ export interface BackupPanelOptions {
   /** Where the Backups setting is drawn, in Settings. */
   root: HTMLElement;
   api: BackupPanelApi;
-  /** Takes the keyboard back when the restore dialog closes. */
-  returnFocusTo: HTMLElement;
+  /** Asks before a restore (`createRestoreDialog`). */
+  dialog: RestoreDialog;
   /** Hears when backups need the user (one failed), for the Settings button. */
   onAttention: (reason: string | undefined) => void;
 }
@@ -52,7 +52,7 @@ export function backupAttention(
 export function createBackupPanel({
   root,
   api,
-  returnFocusTo,
+  dialog,
   onAttention,
 }: BackupPanelOptions): void {
   let status: BackupStatus | undefined;
@@ -66,7 +66,6 @@ export function createBackupPanel({
   /** The backup picked in the restore list, kept across redraws. */
   let chosen: string | undefined;
   const announcer = statusLineAfter(root);
-  const dialog = createRestoreDialog(api, () => returnFocusTo.focus());
   const guard = holdWhilePressed(root, render);
   /** A redraw waits until the backup list loses focus. */
   let stale = false;
@@ -276,7 +275,16 @@ function restoreRow({
  * and reloads every window, so this dialog only ever closes on Cancel or a
  * failure.
  */
-function createRestoreDialog(api: BackupPanelApi, returnFocus: () => void) {
+export interface RestoreDialog {
+  open(backup: Backup, setAside: string | null): void;
+  /** Closes it, unless a restore is on its way. */
+  close(): void;
+}
+
+export function createRestoreDialog(
+  api: BackupPanelApi,
+  returnFocus: () => void,
+): RestoreDialog {
   const title = el('h2', { className: 'dialog-title', id: 'restore-title' });
   const text = el('p');
   const error = el('p', { className: 'backup-error' });
@@ -344,7 +352,7 @@ function createRestoreDialog(api: BackupPanelApi, returnFocus: () => void) {
     event.stopPropagation();
     close();
   });
-  return { open };
+  return { open, close };
 }
 
 /** Settings > Backups. */
@@ -356,12 +364,9 @@ export const backupsSection: SettingsSection = {
   mount(root, { api, attention, title }) {
     const holder = el('div', { id: 'backups' });
     root.append(holder);
-    createBackupPanel({
-      root: holder,
-      api,
-      // The button that opened the dialog may have been redrawn meanwhile.
-      returnFocusTo: title,
-      onAttention: attention,
-    });
+    // The button that opened the dialog may have been redrawn meanwhile.
+    const dialog = createRestoreDialog(api, () => title.focus());
+    createBackupPanel({ root: holder, api, dialog, onAttention: attention });
+    return { hide: () => dialog.close() };
   },
 };

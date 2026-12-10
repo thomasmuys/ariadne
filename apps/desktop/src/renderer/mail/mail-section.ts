@@ -5,9 +5,12 @@ import type { SettingsSection } from '../settings/settings-section.ts';
 /** What Settings says about the mail account. */
 export function mailSummary(status: MailStatus | undefined): string {
   if (!status) return 'Mail shows here once Ariadne is connected.';
-  return status.account
-    ? `Connected as ${status.account.user}.`
-    : 'No mail account connected.';
+  if (!status.account) return 'No mail account connected.';
+  const { user } = status.account;
+  // A failed sign-in must not read as a working account.
+  return status.state === 'error'
+    ? `${user} needs attention in Mail: ${status.error ?? 'it could not sync.'}`
+    : `Connected as ${user}.`;
 }
 
 /**

@@ -18,9 +18,9 @@ const FOCUSABLE =
   'button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex="0"]';
 
 /**
- * A popover opened by a button, such as the browser's profile menu. It closes on Escape, on the button,
- * on a click elsewhere in the window and when focus moves on to something
- * outside it, but not when the window loses focus (switching to another app)
+ * A popover opened by a button, such as the browser's profile menu. It
+ * closes on Escape, on the button, on a click elsewhere in the window and
+ * when focus moves on to something outside it, but not when the window loses focus (switching to another app)
  * or when a part inside redraws the control that had focus.
  */
 export function createPopoverMenu({

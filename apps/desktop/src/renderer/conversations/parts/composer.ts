@@ -165,7 +165,7 @@ export function createComposer({
 
 /**
  * Fills the model select: Claude on the user's own sign-in first, then
- * every provider from Settings > AI, and selects `choice`. Only the model
+ * every provider from Settings > Assistant and keys, and selects `choice`. Only the model
  * asked for now shows under its own name when a list lacks it.
  */
 function fillAssistantChoices(

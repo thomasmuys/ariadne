@@ -1,6 +1,6 @@
 import { MAX_RUN_QUEUE_LIMIT } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
-import { el, option } from '../dom.ts';
+import { button, el, option } from '../dom.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 
 interface QueueLimitContext {
@@ -30,6 +30,10 @@ export function createQueueLimit(context: QueueLimitContext): QueueLimit {
 
   function load(): void {
     const mine = ++sequence;
+    if (!context.connected()) {
+      select.disabled = true;
+      return;
+    }
     context.api.call('runs.queueLimit', {}).then(
       ({ limit }) => {
         if (mine !== sequence) return;
@@ -78,6 +82,9 @@ export const agentsSection: SettingsSection = {
   keywords: ['queue', 'runs', 'claude code', 'parallel'],
   mount(root, context) {
     const limit = createQueueLimit(context);
+    const improve = button('Improve Ariadne…', () =>
+      context.commands.run('improve.open'),
+    );
     root.append(
       el(
         'div',
@@ -88,6 +95,12 @@ export const agentsSection: SettingsSection = {
         }),
         limit.select,
       ),
+      el('p', {
+        className: 'settings-intro',
+        textContent:
+          'Improve Ariadne runs an agent on your copy of Ariadne’s source. It asks for that folder the first time and keeps it.',
+      }),
+      el('div', { className: 'settings-actions' }, improve),
     );
     return {
       show: () => limit.load(),

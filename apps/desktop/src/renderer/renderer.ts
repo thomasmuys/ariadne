@@ -469,6 +469,13 @@ const improve = createImprove({
   openRun: (started) => showRuns({ run: started.id }),
   changed: () => projects.renderHome(),
 });
+shell.commands.add({
+  id: 'improve.open',
+  title: 'Improve Ariadne',
+  keywords: ['source', 'folder', 'feedback'],
+  enabled: () => shell.connected,
+  run: () => improve.open(),
+});
 
 const projects = createSidebarProjects(shell, {
   tasksView,

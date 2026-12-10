@@ -63,6 +63,8 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
   const drawn: Pane[] = [];
   let visible = false;
   let current = sections[0]?.id ?? '';
+  /** The section on screen, told when it is left. */
+  let shown: Pane | undefined;
 
   for (const { group, sections: inGroup } of groupSections(sections)) {
     const heading = el('h2', {
@@ -101,8 +103,9 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
   function select(id: string, focus: 'row' | 'title' | 'none'): void {
     const chosen = drawn.find((entry) => entry.section.id === id);
     if (!chosen) return;
-    if (id !== current) leave();
+    if (shown !== chosen) leave();
     current = id;
+    shown = chosen;
     for (const entry of drawn) {
       const isChosen = entry === chosen;
       entry.pane.hidden = !isChosen;
@@ -116,7 +119,8 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
 
   /** The shown section closes what it opened (AGENTS.md: cancel what is closed). */
   function leave(): void {
-    drawn.find((entry) => entry.section.id === current)?.part.hide?.();
+    shown?.part.hide?.();
+    shown = undefined;
   }
 
   // Up and Down move between the sidebar's rows.
@@ -240,6 +244,8 @@ export function addSettings(
   options: AddSettingsOptions,
 ): (id?: string) => void {
   const { views, sections, button: settingsButton, ...shared } = options;
+  // Called only after `views.add` returns: no section opens Settings while
+  // it is mounted.
   const open = (id?: string) => settingsSwitch.show(id);
   const settingsSwitch = views.add<string, SettingsView>(
     SETTINGS_VIEW,

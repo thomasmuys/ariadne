@@ -42,7 +42,8 @@ main[data-view='settings'] > #empty {
 }
 
 .settings-row {
-  position: relative;
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
   width: 100%;
   border-color: transparent;
