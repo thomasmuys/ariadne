@@ -150,6 +150,7 @@ export const RENDERER_METHODS = [
   'conversations.stop',
   'conversations.rename',
   'conversations.delete',
+  'conversations.undo',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

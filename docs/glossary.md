@@ -103,8 +103,13 @@ _Avoid_: Semantic search (in UI text), vector search
 
 **Conversation**: A saved chat with the AI about the whole workspace, in the
 Chat view. Its replies link the pages and tasks they read and list what they
-created.
+changed.
 _Avoid_: Chat (for the saved item), thread, session
+
+**Reply change**: One change a reply in a conversation made to the workspace
+(a page created, added to, edited or renamed; a task created or updated),
+listed under the reply with **Undo**, which takes back exactly that change.
+_Avoid_: Edit, action
 
 **Browser tab**: A web page open inside Ariadne, in the Browser view. Tabs
 belong to a window, browse in their own session apart from the app, and close

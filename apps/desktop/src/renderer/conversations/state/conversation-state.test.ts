@@ -2,6 +2,8 @@ import type { Conversation, ConversationMessage } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { ConversationList, OpenConversation } from './conversation-state.ts';
 
+const PAGE = '00000000-0000-4000-8000-0000000000b1';
+
 const conversation = (
   id: string,
   updatedAt: string,
@@ -22,7 +24,7 @@ const message = (
   role,
   text: `m${id}`,
   reads: [],
-  created: [],
+  changes: [],
   error: null,
   at: '2026-12-01T00:00:00.000Z',
 });
@@ -79,5 +81,31 @@ describe('OpenConversation', () => {
     expect(open.live).toBeDefined();
     open.add(message(2, 'assistant'));
     expect(open.live).toBeUndefined();
+  });
+
+  it('keeps a change undone when an older copy of its reply comes later', () => {
+    const open = new OpenConversation('a', false);
+    const change = (undone: boolean) => ({
+      id: 7,
+      kind: 'page-edited' as const,
+      ref: { kind: 'page' as const, id: PAGE, title: 'Plan' },
+      summary: 'Added to',
+      undone,
+    });
+    open.add({ ...message(2, 'assistant'), changes: [change(true)] });
+    open.take([{ ...message(2, 'assistant'), changes: [change(false)] }]);
+    expect(open.messages()[0]!.changes).toEqual([change(true)]);
+  });
+
+  it('keeps streamed text when an earlier reply comes again after an undo', () => {
+    const open = new OpenConversation('a', false);
+    open.take([
+      message(1, 'user'),
+      message(2, 'assistant'),
+      message(3, 'user'),
+    ]);
+    open.progress({ text: 'Working' });
+    open.add(message(2, 'assistant'));
+    expect(open.live?.text).toBe('Working');
   });
 });

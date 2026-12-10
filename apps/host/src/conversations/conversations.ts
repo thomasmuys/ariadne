@@ -1,10 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type {
-  Conversation,
-  ConversationMessage,
-  Page,
-  Task,
-} from '@ariadne/contracts';
+import type { Conversation, ConversationMessage } from '@ariadne/contracts';
 import { tmpdir } from 'node:os';
 import {
   claudeEnv,
@@ -13,12 +8,17 @@ import {
 } from '../claude-code/claude-code.ts';
 import { findClaude, NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
 import type { WorkspaceDb } from '../db/index.ts';
+import type { ToolHook } from '../mcp-hook.ts';
+import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { Runs } from '../runs/tracker.ts';
+import type { TaskStore } from '../tasks/store.ts';
+import { recordChanges, type NewChange } from './changes.ts';
 import { promptFor, systemPrompt } from './prompt.ts';
 import { reply, type Reply } from './reply.ts';
 import { ConversationStore, titleFrom, type ConversationRow } from './store.ts';
 import { refOf } from './tools.ts';
+import { undoChange } from './undo.ts';
 
 /** Something about conversations changed, for the server to tell clients. */
 export type ConversationChange =
@@ -50,9 +50,10 @@ export class Conversations {
   readonly #live = new Map<string, Live>();
   readonly #listeners = new Set<(change: ConversationChange) => void>();
   readonly #deps: {
-    pages: () => Page[];
-    tasks: () => Task[];
-    tools: () => McpServer;
+    db: WorkspaceDb;
+    pages: PageStore;
+    tasks: TaskStore;
+    tools: (around: ToolHook) => McpServer;
     query: RunQuery;
     claudePath: () => Promise<string | undefined>;
     env: Record<string, string | undefined>;
@@ -76,11 +77,11 @@ export class Conversations {
     now = () => new Date(),
   }: {
     db: WorkspaceDb;
-    /** Names the pages and tasks a reply read or created. */
-    pages: () => Page[];
-    tasks: () => Task[];
+    /** Names what a reply read, and records and undoes what it changed. */
+    pages: PageStore;
+    tasks: TaskStore;
     /** The workspace tools agents get, made fresh for each reply. */
-    tools: () => McpServer;
+    tools: (around: ToolHook) => McpServer;
     query?: RunQuery;
     /** Claude Code to start, instead of looking for one. */
     claudePath?: string | undefined;
@@ -93,6 +94,7 @@ export class Conversations {
   }) {
     this.#store = new ConversationStore(db, now);
     this.#deps = {
+      db,
       pages,
       tasks,
       tools,
@@ -143,7 +145,7 @@ export class Conversations {
       role: 'user',
       text,
       reads: [],
-      created: [],
+      changes: [],
       error: null,
     });
     const live: Live = {
@@ -177,6 +179,25 @@ export class Conversations {
       await live.done;
     }
     return this.#conversation(this.#store.require(id));
+  }
+
+  /**
+   * Takes back one change a reply made, and tells clients about the reply
+   * as it is now. A change already undone stays as it is.
+   */
+  undo(changeId: number): {
+    conversationId: string;
+    message: ConversationMessage;
+  } {
+    const change = this.#store.change(changeId);
+    if (!change.undone) {
+      const { db, pages, tasks } = this.#deps;
+      undoChange({ db, pages, tasks }, change);
+      this.#store.markUndone(changeId);
+    }
+    const found = this.#store.message(change.messageId);
+    this.#emit({ kind: 'message', ...found });
+    return found;
   }
 
   rename(id: string, title: string): Conversation {
@@ -213,11 +234,12 @@ export class Conversations {
   ): Promise<void> {
     const id = row.id;
     const path = await this.#deps.claudePath();
+    const changes: NewChange[] = [];
     let result: Reply;
     if (!path) {
-      result = { text: '', reads: [], created: [], error: NO_CLAUDE_TEXT };
+      result = { text: '', reads: [], error: NO_CLAUDE_TEXT };
     } else if (live.abort.signal.aborted) {
-      result = { text: '', reads: [], created: [], error: undefined };
+      result = { text: '', reads: [], error: undefined };
     } else {
       const { pages, tasks } = this.#deps;
       result = await reply({
@@ -225,11 +247,14 @@ export class Conversations {
         claudePath: path,
         env: this.#deps.env,
         cwd: this.#deps.cwd,
-        server: this.#deps.tools(),
+        server: this.#deps.tools(
+          recordChanges({ pages, tasks }, (change) => changes.push(change)),
+        ),
         system: systemPrompt(this.#deps.now()),
         prompt,
         abort: live.abort,
-        refOf: (call, text) => refOf({ pages, tasks }, call, text),
+        refOf: (call) =>
+          refOf({ pages: () => pages.list(), tasks: () => tasks.list() }, call),
         onText: (text) =>
           this.#emit({ kind: 'progress', conversationId: id, text }),
         onStep: (step) =>
@@ -249,7 +274,7 @@ export class Conversations {
       role: 'assistant',
       text: result.text,
       reads: result.reads,
-      created: result.created,
+      changes,
       error: error ?? null,
     });
     this.#emit({ kind: 'message', conversationId: id, message });
@@ -263,7 +288,7 @@ export class Conversations {
         role: 'assistant',
         text: '',
         reads: [],
-        created: [],
+        changes: [],
         error: 'Something went wrong while answering. Ask again.',
       });
       this.#emit({ kind: 'message', conversationId: id, message });

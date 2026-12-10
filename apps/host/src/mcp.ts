@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError } from './markdown.ts';
 import { registerCommentTools } from './mcp-comments.ts';
+import { hookTools, type ToolHook } from './mcp-hook.ts';
 import {
   findProject,
   ProjectRef,
@@ -142,7 +143,13 @@ export async function startMcp({
     const body = await readJson(req);
     if (body === undefined) return reply(res, 400, 'Bad request');
 
-    const mcp = workspaceServer(pages, tasks, semantic, comments, projects);
+    const mcp = workspaceServer({
+      pages,
+      tasks,
+      semantic,
+      comments,
+      projects,
+    });
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,
@@ -207,15 +214,27 @@ const text = (value: string) => ({
 });
 const failure = (message: string) => ({ ...text(message), isError: true });
 
+export interface WorkspaceTools {
+  pages: PageStore;
+  tasks: TaskStore;
+  semantic?: MeaningSearch | undefined;
+  comments?: CommentStore | undefined;
+  projects?: ProjectStore | undefined;
+  /** Sees every call, such as to record what it changed. */
+  around?: ToolHook | undefined;
+}
+
 /** The tools an agent gets. Writes go through the stores like the app's own. */
-export function workspaceServer(
-  pages: PageStore,
-  tasks: TaskStore,
-  semantic?: MeaningSearch,
-  comments?: CommentStore,
-  projects?: ProjectStore,
-): McpServer {
+export function workspaceServer({
+  pages,
+  tasks,
+  semantic,
+  comments,
+  projects,
+  around,
+}: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
+  if (around) hookTools(server, around);
 
   /** The project an agent named, or undefined for the whole workspace. */
   const scope = (ref: string | undefined) =>
