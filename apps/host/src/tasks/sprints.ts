@@ -1,0 +1,120 @@
+import { sprintDatesProblem, type Sprint } from '@ariadne/contracts';
+import { and, asc, eq, ne } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import type { WorkspaceDb } from '../db/index.ts';
+import { sprints, tasks } from '../db/schema.ts';
+import { requireOpenSprint, requireSprint, toSprint } from './store/sprint.ts';
+import { now, TaskError } from './store/rows.ts';
+
+/** A sprint's name and dates, as `create` takes them. */
+export interface SprintFields {
+  name: string;
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * Sprints: time boxes tasks are pulled into, and closed when they end.
+ * Changes reach clients as task changes, through `changed`.
+ */
+export class SprintStore {
+  #db: WorkspaceDb;
+  #changed: (origin: unknown) => void;
+
+  constructor(db: WorkspaceDb, changed: (origin: unknown) => void) {
+    this.#db = db;
+    this.#changed = changed;
+  }
+
+  /** Every sprint, open and closed, by first day. */
+  list(): Sprint[] {
+    return this.#db
+      .select()
+      .from(sprints)
+      .orderBy(asc(sprints.startDate), asc(sprints.createdAt))
+      .all()
+      .map(toSprint);
+  }
+
+  create(fields: SprintFields, origin?: unknown): Sprint {
+    checkDates(fields);
+    const row = {
+      id: randomUUID(),
+      ...fields,
+      closedAt: null,
+      createdAt: now(),
+    };
+    this.#db.insert(sprints).values(row).run();
+    this.#changed(origin);
+    return toSprint(row);
+  }
+
+  /** Renames an open sprint or changes its dates. */
+  update(
+    id: string,
+    fields: { [K in keyof SprintFields]?: string | undefined },
+    origin?: unknown,
+  ): Sprint {
+    const sprint = this.#db.transaction((tx) => {
+      const before = requireOpenSprint(tx, id);
+      const next = {
+        name: fields.name ?? before.name,
+        startDate: fields.startDate ?? before.startDate,
+        endDate: fields.endDate ?? before.endDate,
+      };
+      checkDates(next);
+      tx.update(sprints).set(next).where(eq(sprints.id, id)).run();
+      return { ...before, ...next };
+    });
+    this.#changed(origin);
+    return toSprint(sprint);
+  }
+
+  /**
+   * Closes an open sprint. Its tasks that are not done move to sprint
+   * `carryTo`, or to the backlog when it is null; done ones stay.
+   */
+  close(
+    id: string,
+    carryTo: string | null,
+    origin?: unknown,
+  ): { sprint: Sprint; carried: number } {
+    const result = this.#db.transaction((tx) => {
+      const before = requireOpenSprint(tx, id);
+      if (carryTo === id) {
+        throw new TaskError('Pick another sprint for the tasks left over.');
+      }
+      if (carryTo !== null) requireOpenSprint(tx, carryTo);
+      const at = now();
+      const carried = tx
+        .update(tasks)
+        .set({ sprintId: carryTo, updatedAt: at })
+        .where(and(eq(tasks.sprintId, id), ne(tasks.status, 'done')))
+        .returning({ id: tasks.id })
+        .all().length;
+      tx.update(sprints).set({ closedAt: at }).where(eq(sprints.id, id)).run();
+      return { sprint: toSprint({ ...before, closedAt: at }), carried };
+    });
+    this.#changed(origin);
+    return result;
+  }
+
+  /** Deletes a sprint, open or closed; its tasks go back to the backlog. */
+  delete(id: string, origin?: unknown): string {
+    this.#db.transaction((tx) => {
+      requireSprint(tx, id);
+      tx.update(tasks)
+        .set({ sprintId: null, updatedAt: now() })
+        .where(eq(tasks.sprintId, id))
+        .run();
+      tx.delete(sprints).where(eq(sprints.id, id)).run();
+    });
+    this.#changed(origin);
+    return id;
+  }
+}
+
+function checkDates(dates: Pick<SprintFields, 'startDate' | 'endDate'>): void {
+  const problem = sprintDatesProblem(dates);
+  if (problem) throw new TaskError(problem);
+}

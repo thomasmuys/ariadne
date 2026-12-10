@@ -3,6 +3,7 @@ import type {
   AgentRun,
   HostEvent,
   PageRef,
+  Sprint,
   Task,
   TaskLabel,
   TaskStatus,
@@ -33,6 +34,7 @@ export function task(
     parentId: null,
     doneAt: null,
     projectId: null,
+    sprintId: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };
@@ -47,6 +49,7 @@ export function setup(
   document.body.innerHTML = '<section id="tasks" hidden></section>';
   let tasks = [...initial];
   let labels: TaskLabel[] = [];
+  let sprints: Sprint[] = [];
   const calls: { method: string; params: unknown }[] = [];
   const listeners = new Set<(event: HostEvent) => void>();
   const mounted: string[] = [];
@@ -74,6 +77,10 @@ export function setup(
         kind?: Task['kind'];
         parentId?: string | null;
         projectId?: string | null;
+        sprintId?: string | null;
+        carryTo?: string | null;
+        startDate: string;
+        endDate: string;
         subtasks?: 'done' | 'open';
       };
       switch (method) {
@@ -81,6 +88,34 @@ export function setup(
           return tasks;
         case 'taskLabels.list':
           return labels;
+        case 'sprints.list':
+          return sprints;
+        case 'sprints.create': {
+          const sprint: Sprint = {
+            id: `00000000-0000-4000-a000-${String(sprints.length + 1).padStart(12, '0')}`,
+            name: p.name,
+            startDate: p.startDate,
+            endDate: p.endDate,
+            closedAt: null,
+          };
+          sprints = [...sprints, sprint];
+          return sprint;
+        }
+        case 'sprints.close': {
+          const left = tasks.filter(
+            (t) => t.sprintId === p.id && t.status !== 'done',
+          );
+          tasks = tasks.map((t) =>
+            left.includes(t) ? { ...t, sprintId: p.carryTo ?? null } : t,
+          );
+          sprints = sprints.map((s) =>
+            s.id === p.id ? { ...s, closedAt: '2026-12-27T17:00:00.000Z' } : s,
+          );
+          return {
+            sprint: sprints.find((s) => s.id === p.id),
+            carried: left.length,
+          };
+        }
         case 'taskLabels.create': {
           const label: TaskLabel = {
             id: `00000000-0000-4000-9000-${String(labels.length + 1).padStart(12, '0')}`,
@@ -115,6 +150,7 @@ export function setup(
                   ...(p.projectId === undefined
                     ? {}
                     : { projectId: p.projectId }),
+                  ...(p.sprintId === undefined ? {} : { sprintId: p.sprintId }),
                 }
               : t,
           );
@@ -234,6 +270,7 @@ export function setup(
     },
     setTasks: (list: Task[]) => (tasks = list),
     setLabels: (list: TaskLabel[]) => (labels = list),
+    setSprints: (list: Sprint[]) => (sprints = list),
     mentioned,
     runs,
     openPage,

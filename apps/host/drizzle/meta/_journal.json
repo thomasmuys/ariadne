@@ -180,8 +180,15 @@
     {
       "idx": 25,
       "version": "6",
-      "when": 1796882256230,
-      "tag": "0025_message_memory",
+      "when": 1796882086138,
+      "tag": "0025_sprints",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1796882653520,
+      "tag": "0026_message_memory",
       "breakpoints": true
     }
   ]

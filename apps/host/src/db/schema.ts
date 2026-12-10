@@ -135,6 +135,19 @@ export const providerKeys = sqliteTable('provider_keys', {
   updatedAt: text('updated_at').notNull(),
 });
 
+/**
+ * Time boxes tasks are pulled into. A sprint without `closedAt` is open.
+ * Days are `YYYY-MM-DD`.
+ */
+export const sprints = sqliteTable('sprints', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+  closedAt: text('closed_at'),
+  createdAt: text('created_at').notNull(),
+});
+
 /** Tasks. Each status is its own ordered list. Descriptions live in `taskDocs`. */
 export const tasks = sqliteTable(
   'tasks',
@@ -165,6 +178,10 @@ export const tasks = sqliteTable(
     projectId: text('project_id').references(() => projects.id, {
       onDelete: 'set null',
     }),
+    /** The sprint it is in; deleting the sprint puts it back in the backlog. */
+    sprintId: text('sprint_id').references(() => sprints.id, {
+      onDelete: 'set null',
+    }),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -172,6 +189,7 @@ export const tasks = sqliteTable(
     index('tasks_status_position').on(table.status, table.position),
     index('tasks_parent').on(table.parentId),
     index('tasks_project').on(table.projectId),
+    index('tasks_sprint').on(table.sprintId),
   ],
 );
 

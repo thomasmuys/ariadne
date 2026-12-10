@@ -13,6 +13,7 @@ import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
 import { RunEvents, RunMethods } from './runs.ts';
 import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
+import { SprintMethods } from './sprints.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
 import { TimeEvents, TimeMethods } from './time.ts';
 
@@ -30,6 +31,7 @@ export * from './search.ts';
 export * from './projects.ts';
 export * from './runs.ts';
 export * from './shortcuts.ts';
+export * from './sprints.ts';
 export * from './tasks.ts';
 export * from './time.ts';
 
@@ -217,6 +219,7 @@ export const RpcMethods = {
   ...PageMethods,
   ...SearchMethods,
   ...TaskMethods,
+  ...SprintMethods,
   ...TimeMethods,
   ...DailyMethods,
   ...ProjectMethods,
