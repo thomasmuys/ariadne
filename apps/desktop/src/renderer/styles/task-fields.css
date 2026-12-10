@@ -129,6 +129,10 @@ button.task-labels:focus-visible {
   padding: 0 10px 8px;
 }
 
+.task-card-fields > * {
+  max-width: 100%;
+}
+
 .task-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -506,7 +510,7 @@ button.task-lane-open:focus-visible {
 
 .task-lane-columns {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(var(--board-column-min), 1fr));
   gap: 16px;
 }
 

@@ -12,12 +12,64 @@
 #sidebar header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-3) var(--space-3) var(--space-2);
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-2);
 }
 
 .brand {
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
+}
+
+button#toggle-sidebar {
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  font-size: var(--text-md);
+  line-height: 1;
+}
+
+/* Hidden sidebar (sidebar-toggle.ts): a rail with only the button that shows
+   it again and the host's status dot. Notices still show, over the view. */
+body.sidebar-collapsed {
+  --sidebar-column: var(--sidebar-rail);
+}
+
+body.sidebar-collapsed #sidebar > :not(header, .sidebar-foot, #notice),
+body.sidebar-collapsed #sidebar header > :not(#toggle-sidebar),
+body.sidebar-collapsed .sidebar-foot > :not(#host-status) {
+  display: none;
+}
+
+body.sidebar-collapsed #sidebar header,
+body.sidebar-collapsed .sidebar-foot {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+body.sidebar-collapsed .sidebar-foot {
+  margin-top: auto;
+}
+
+/* Only the dot shows; the word stays the status's accessible name. */
+body.sidebar-collapsed #host-status {
+  font-size: 0;
+}
+
+body.sidebar-collapsed #host-status::before {
+  margin: 0;
+}
+
+body.sidebar-collapsed #notice {
+  position: fixed;
+  left: calc(var(--sidebar-rail) + var(--space-3));
+  bottom: var(--space-3);
+  z-index: 40;
+  max-width: 320px;
+  margin: 0;
+  box-shadow: var(--elevation-2);
 }
 
 /* Navigation rows: flat, a hover background, the current place selected. */

@@ -86,6 +86,8 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A `WebContentsView` (a web tab) is drawn over the window's own page, above every menu and dialog in it. Hide it while one is open outside its view, and tell main where it goes from the view's own size and position. Chromium's Back skips history entries made without a user gesture, so an end-to-end run that clicks links through `executeJavaScript` passes `userGesture: true`. (PR for #446, app run)
 - Electron's `ipcRenderer` is an event emitter, so an eleventh view that follows host events printed a listener-leak warning. The preload keeps one IPC listener per channel and hands each event to a set of the views' listeners. Driving the app showed it; unit tests never load the preload. (PR for #349, app run)
 
+- A grid column of `1fr` never shrinks below its content's min-content width, so one wide child (a form, a long word) pushes the whole view sideways. Use `minmax(0, 1fr)` for the view's column and give board-like grids a minimum per column with `overflow-x: auto` on the grid itself. `overflow-wrap: anywhere` breaks words mid-letter whenever space is tight; `break-word` with `min-width: 0` on the flex item breaks only words that can't fit. A Playwright check for mid-word breaks: a `Range` over each word with more than one distinct `getClientRects()` top. (PR for #386, app run)
+
 ## Editor and Markdown
 
 - Tiptap injects a `<style>` tag unless `injectCSS: false`. Turn it off and ship the editor's core CSS in the stylesheet, so the CSP needs no `'unsafe-inline'`. (PR #307 review)

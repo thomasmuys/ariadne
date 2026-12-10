@@ -12,10 +12,12 @@
 }
 
 body {
+  /* The sidebar's column: its width, or the rail when it is hidden. */
+  --sidebar-column: var(--sidebar-width);
   margin: 0;
   height: 100vh;
   display: grid;
-  grid-template-columns: var(--sidebar-width) 1fr;
+  grid-template-columns: var(--sidebar-column) minmax(0, 1fr);
 }
 
 :focus-visible {
@@ -159,6 +161,13 @@ button.small {
   max-width: calc(var(--view-full) + 2 * var(--space-6));
 }
 
+/* A narrow window keeps its width for content, not for margins. */
+@media (width < 900px) {
+  .view {
+    padding-inline: var(--space-4);
+  }
+}
+
 /* Title on the left, quiet actions on the right; the row wraps rather than
    cutting a title short. */
 .view-head {
@@ -281,15 +290,15 @@ textarea.doc-title:focus-visible {
 }
 
 body.ai-open {
-  grid-template-columns: var(--sidebar-width) 1fr 360px;
+  grid-template-columns: var(--sidebar-column) minmax(0, 1fr) 360px;
 }
 
 body.comments-open {
-  grid-template-columns: var(--sidebar-width) 1fr 320px;
+  grid-template-columns: var(--sidebar-column) minmax(0, 1fr) 320px;
 }
 
 body.ai-open.comments-open {
-  grid-template-columns: var(--sidebar-width) 1fr 360px 320px;
+  grid-template-columns: var(--sidebar-column) minmax(0, 1fr) 360px 320px;
 }
 
 /* Title on the left, the close button on the right. */
@@ -325,7 +334,7 @@ button.panel-close {
   body.ai-open,
   body.comments-open,
   body.ai-open.comments-open {
-    grid-template-columns: var(--sidebar-width) 1fr;
+    grid-template-columns: var(--sidebar-column) minmax(0, 1fr);
   }
 
   .side-panel {
