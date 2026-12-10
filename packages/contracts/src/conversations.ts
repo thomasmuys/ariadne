@@ -31,9 +31,9 @@ export const ConversationTitle = z
   .transform((title) => title.trim())
   .pipe(z.string().min(1));
 
-/** A page or task a reply read or created, as it was titled then. */
+/** A page, task or artifact a reply read or created, as it was titled then. */
 export const ConversationRef = z.object({
-  kind: z.enum(['page', 'task']),
+  kind: z.enum(['page', 'task', 'artifact']),
   id: z.uuid(),
   /** A task's title starts with its key, such as `T-12`. */
   title: z.string().max(600),
@@ -52,6 +52,10 @@ export const ReplyChangeKind = z.enum([
   'task-created',
   /** Undo puts back the fields, title and place the update changed. */
   'task-updated',
+  /** Undo deletes the artifact; pages that embed it say it is gone. */
+  'artifact-created',
+  /** Undo puts back its title and HTML, unless it changed again since. */
+  'artifact-updated',
 ]);
 export type ReplyChangeKind = z.infer<typeof ReplyChangeKind>;
 

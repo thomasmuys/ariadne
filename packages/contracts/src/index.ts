@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AiEvents, AiMethods } from './ai.ts';
+import { ArtifactEvents, ArtifactMethods } from './artifacts.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { CaptureMethods } from './capture.ts';
@@ -23,6 +24,7 @@ import { TaskEvents, TaskMethods } from './tasks.ts';
 import { TimeEvents, TimeMethods } from './time.ts';
 
 export * from './ai.ts';
+export * from './artifacts.ts';
 export * from './backups.ts';
 export * from './browser.ts';
 export * from './capture.ts';
@@ -215,6 +217,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ConversationEvents,
   ...BrowserEvents,
   ...BackupEvents,
+  ...ArtifactEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -245,6 +248,7 @@ export const RpcMethods = {
   ...MemoryMethods,
   ...BrowserMethods,
   ...BackupMethods,
+  ...ArtifactMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

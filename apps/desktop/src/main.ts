@@ -1,5 +1,5 @@
 import { app } from 'electron';
-import { registerFileScheme, setUpSession } from './web-session.ts';
+import { registerAppSchemes, setUpSession } from './web-session.ts';
 import { setUpTheme } from './app-theme.ts';
 import { setUpUpdates } from './app-updates.ts';
 import { AppWindows } from './app-windows.ts';
@@ -18,7 +18,7 @@ import { setUpQuickCapture } from './quick-capture.ts';
  * those lives in its own module; this file only puts them together and runs
  * the app's start and quit.
  */
-registerFileScheme();
+registerAppSchemes();
 
 function run(): void {
   const launcher = createHostLauncher();

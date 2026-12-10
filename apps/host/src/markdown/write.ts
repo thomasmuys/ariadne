@@ -1,5 +1,10 @@
-import { COMMENT_MARK, PAGE_CONTENT_FIELD } from '@ariadne/contracts';
+import {
+  ARTIFACT_EMBED_NODE,
+  COMMENT_MARK,
+  PAGE_CONTENT_FIELD,
+} from '@ariadne/contracts';
 import * as Y from 'yjs';
+import { artifactMarkdown } from '../artifacts/markdown.ts';
 import {
   chipMarkdown,
   escape,
@@ -81,6 +86,7 @@ const WRITERS: Record<string, Writer> = {
   videoEmbed: (node) =>
     `[Video: ${attrText(node, 'provider')} ${attrText(node, 'videoId')}]`,
   linkCard,
+  [ARTIFACT_EMBED_NODE]: artifactMarkdown,
 };
 
 function block(node: Y.XmlElement, chips: Chips): string | undefined {

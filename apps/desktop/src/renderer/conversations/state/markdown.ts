@@ -11,6 +11,7 @@ export type LinkTarget =
   | { kind: 'page'; id: string }
   | { kind: 'task'; id: string }
   | { kind: 'conversation'; id: string }
+  | { kind: 'artifact'; id: string }
   | { kind: 'web'; url: string };
 
 export type Inline =
@@ -24,7 +25,7 @@ export type Block =
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const ITEM_LINK = new RegExp(
-  `^ariadne:(page|task|conversation)/(${UUID})$`,
+  `^ariadne:(page|task|conversation|artifact)/(${UUID})$`,
   'i',
 );
 
@@ -33,7 +34,8 @@ export function linkTarget(href: string): LinkTarget | undefined {
   const item = ITEM_LINK.exec(href.trim());
   if (item)
     return {
-      kind: item[1]!.toLowerCase() as 'page' | 'task' | 'conversation',
+      kind: item[1]!.toLowerCase() as
+        'page' | 'task' | 'conversation' | 'artifact',
       id: item[2]!.toLowerCase(),
     };
   if (/^https?:\/\/\S+$/i.test(href.trim()))

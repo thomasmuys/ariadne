@@ -1,4 +1,5 @@
 import {
+  ARTIFACT_EMBED_NODE,
   PAGE_CONTENT_FIELD,
   type PageVersion,
   type PageVersionAuthor,
@@ -93,6 +94,11 @@ export function blockLines(
           continue;
         case 'videoEmbed':
           lines.push('[Video]');
+          continue;
+        case ARTIFACT_EMBED_NODE:
+          lines.push(
+            `[Artifact: ${String(child.getAttribute('title') ?? '') || 'Untitled'}]`,
+          );
           continue;
         case 'linkCard':
           lines.push(`[Link: ${String(child.getAttribute('url') ?? '')}]`);

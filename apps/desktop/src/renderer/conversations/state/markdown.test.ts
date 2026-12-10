@@ -80,13 +80,17 @@ describe('parseInline', () => {
 });
 
 describe('linkTarget', () => {
-  it('opens tasks, pages, conversations and web links only', () => {
+  it('opens tasks, pages, conversations, artifacts and web links only', () => {
     expect(linkTarget(`ariadne:task/${PAGE}`)).toEqual({
       kind: 'task',
       id: PAGE,
     });
     expect(linkTarget(`ariadne:conversation/${PAGE}`)).toEqual({
       kind: 'conversation',
+      id: PAGE,
+    });
+    expect(linkTarget(`ariadne:artifact/${PAGE}`)).toEqual({
+      kind: 'artifact',
       id: PAGE,
     });
     expect(linkTarget('https://example.com/a')).toEqual({

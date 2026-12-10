@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import { artifactFromLine } from '../artifacts/markdown.ts';
 import { type Budget, count } from './parse/budget.ts';
 import { paragraph, plainRun, text } from './parse/inline.ts';
 import {
@@ -39,7 +40,8 @@ const MAX_DEPTH = 20;
  * numbered lists, quotes, code blocks and rules, with bold, italic, strike,
  * code, links and line breaks inside text. `[Title](ariadne:page/<id>)`
  * becomes a link to that page and `[T-12 Title](ariadne:task/<id>)` a task
- * chip. Anything else stays as text.
+ * chip; a link to `ariadne:artifact/<id>` alone in its paragraph embeds that
+ * artifact. Anything else stays as text.
  */
 export function fromMarkdown(markdown: string): Y.XmlElement[] {
   return parseBlocks(markdown.split(LINE_BREAK), 0, { blocks: 0 });
@@ -269,5 +271,7 @@ function paragraphBlock(source: Source, i: number): Read {
   ) {
     next++;
   }
-  return counted(source, paragraph(lines.slice(i, next)), next);
+  // A link to an artifact alone in its paragraph embeds the artifact.
+  const embed = next === i + 1 ? artifactFromLine(lines[i]!) : undefined;
+  return counted(source, embed ?? paragraph(lines.slice(i, next)), next);
 }

@@ -49,7 +49,7 @@ export interface Reply {
 /**
  * Asks Claude Code one question with the workspace tools and nothing else:
  * no file, shell or web tools, no user settings, and only Ariadne's own MCP
- * server. It reads freely and changes a few pages and tasks at most.
+ * server. It reads freely and changes a few pages, tasks and artifacts at most.
  */
 export async function reply(request: ReplyRequest): Promise<Reply> {
   const state = new ReplyState(request);
@@ -106,7 +106,7 @@ class ReplyState {
   readonly #texts: string[] = [];
   readonly #calls = new Map<string, ToolCall>();
   readonly #reads = new Map<string, ConversationRef>();
-  #writes = { page: 0, task: 0 };
+  #writes = { page: 0, task: 0, artifact: 0 };
   /** Text streamed since the model's last message started. */
   #streamed = false;
   #wrote = false;
@@ -115,7 +115,7 @@ class ReplyState {
     this.#request = request;
   }
 
-  /** Allows reading, and changing pages and tasks up to their caps; nothing else. */
+  /** Allows reading, and changing pages, tasks and artifacts up to their caps; nothing else. */
   readonly canUseTool: CanUseTool = (tool, input, { mcpServer }) => {
     const name = tool.startsWith('mcp__ariadne__')
       ? tool.slice('mcp__ariadne__'.length)
@@ -148,7 +148,7 @@ class ReplyState {
     return Promise.resolve({
       behavior: 'deny',
       message:
-        'The chat may only read the workspace, and create and change pages and tasks.',
+        'The chat may only read the workspace, and create and change pages, tasks and artifacts.',
     });
   };
 

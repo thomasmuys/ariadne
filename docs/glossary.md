@@ -149,8 +149,16 @@ Chat view. Its replies link the pages and tasks they read and list what they
 changed.
 _Avoid_: Chat (for the saved item), thread, session
 
+**Artifact**: A small, self-contained HTML page the AI made (a calculator, a
+chart, a little tool), kept as an item of its own and shown running in a
+sandboxed frame: from the Chat view in a dialog, and **embedded** in pages as
+a block. It cannot reach the web unless the user presses **Allow web** on it,
+and never the workspace.
+_Avoid_: Widget, app, applet, embed (for the item itself)
+
 **Reply change**: One change a reply in a conversation made to the workspace
-(a page created, added to, edited or renamed; a task created or updated),
+(a page created, added to, edited or renamed; a task created or updated; an
+artifact made or changed),
 listed under the reply with **Undo**, which takes back exactly that change.
 _Avoid_: Edit, action
 
