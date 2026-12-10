@@ -37,6 +37,10 @@ Ariadne is the one app Thomas uses for nearly everything: building games and oth
 | Jira                      | Issue keys, epics, statuses, sprints, links from commits to issues                                          |
 | ClickUp                   | Custom fields, many views of one list, time tracking                                                        |
 
+## Roadmap
+
+The big features Ariadne is working towards now, next and later are epics on the [roadmap](roadmap.md), each split into small issues that ship on their own.
+
 ## Milestone 1: daily driver
 
 A notes app used every day for game-design notes, built on the final architecture.
