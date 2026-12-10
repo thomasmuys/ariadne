@@ -96,7 +96,7 @@ main[data-view='projects'] > #empty {
   color: var(--text-2);
 }
 
-.project-ai select {
+.project-ai .picker {
   max-width: 100%;
 }
 

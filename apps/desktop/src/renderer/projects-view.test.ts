@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { Project } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
+import type { Picker } from './picker/picker.ts';
 import { createProjectsView } from './projects-view.ts';
 
 let n = 0;
@@ -186,14 +187,11 @@ describe('projects view', () => {
     const game = project('Game');
     const t = setup([game]);
     t.view.show();
-    expect(
-      t.root.querySelector<HTMLSelectElement>('.project-ai-model')!.value,
-    ).toBe('');
+    expect(t.root.querySelector<Picker>('.project-ai-model')!.value).toBe('');
     await t.settle();
     // The local server's models are offered too.
-    const select =
-      t.root.querySelector<HTMLSelectElement>('.project-ai-model')!;
-    expect([...select.options].map((o) => o.value)).toContain('local:qwen3:8b');
+    const select = t.root.querySelector<Picker>('.project-ai-model')!;
+    expect(select.choices.map((c) => c.value)).toContain('local:qwen3:8b');
     select.focus();
     select.value = 'claude:claude-haiku-5-5';
     select.dispatchEvent(new Event('change'));
@@ -210,9 +208,9 @@ describe('projects view', () => {
     // Redrawn once the field is left, with the stored model.
     select.blur();
     await t.settle();
-    expect(
-      t.root.querySelector<HTMLSelectElement>('.project-ai-model')!.value,
-    ).toBe('claude:claude-haiku-5-5');
+    expect(t.root.querySelector<Picker>('.project-ai-model')!.value).toBe(
+      'claude:claude-haiku-5-5',
+    );
   });
 
   it('asks twice before deleting', async () => {

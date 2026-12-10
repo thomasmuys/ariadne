@@ -1,11 +1,11 @@
 import {
-  RUN_HARNESSES,
   RunHarness,
   type AgentRun,
   type ImproveStatus,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { CommandRegistry } from '../commands/registry.ts';
+import { nameOf } from '../connection-names.ts';
 import { el, option } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { followHost, type FollowHostApi } from '../follow-host.ts';
@@ -206,7 +206,7 @@ function layout() {
   const agent = el(
     'select',
     { className: 'improve-agent', id: 'improve-agent' },
-    ...RunHarness.options.map((h) => option(RUN_HARNESSES[h].name, h)),
+    ...RunHarness.options.map((h) => option(nameOf(h), h)),
   );
   const error = el('p', { className: 'improve-error' });
   error.setAttribute('role', 'alert');

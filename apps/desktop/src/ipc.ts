@@ -92,6 +92,8 @@ export const RENDERER_METHODS = [
   'ai.localServer',
   'ai.setLocalServer',
   'ai.removedKeys',
+  'connections.names',
+  'connections.rename',
   'comments.list',
   'comments.create',
   'comments.reply',

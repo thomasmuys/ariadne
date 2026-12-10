@@ -187,6 +187,15 @@ or Antigravity CLI), each on the user's own installed and signed-in copy
 (`RunHarness` in code). Shown to the user as the run's **agent**.
 _Avoid_: Provider (that is an AI API, with its key in Settings)
 
+**Connection**: A route Ariadne reaches models through: one signed-in tool
+on this computer (Claude Code, Codex, Gemini CLI, Antigravity CLI) or the
+local model server (`ConnectionId` in code; a model choice's `provider` is
+one). The same model can come through two connections, so pickers list
+models under their connection and show the chosen one as `Claude Opus 5.5 ·
+Claude Code`. The user can name each one in Settings › AI › Connections.
+_Avoid_: Provider in the UI, route (in code), account (that is who the tool
+is signed in as)
+
 **ACP agent**: An agent program that speaks the Agent Client Protocol over
 stdio: Gemini CLI (`gemini --acp`) and Antigravity CLI (`agy acp`). Runs
 drive them all through one harness.

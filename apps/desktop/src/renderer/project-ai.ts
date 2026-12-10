@@ -4,7 +4,8 @@ import {
   type Project,
   type ProviderId,
 } from '@ariadne/contracts';
-import { el, option } from './dom.ts';
+import { modelVia, nameOf } from './connection-names.ts';
+import type { PickerChoice } from './picker/choices.ts';
 
 /**
  * A project's AI model, as the assistant and Mail start with it: the
@@ -93,101 +94,27 @@ export function choiceFrom(value: string): AiChoice | null {
 }
 
 /**
- * Fills `select` with every provider's models, grouped by provider, after
- * an option for none, and selects `choice`. `localModels` are the ones the
- * local server listed.
+ * Every provider's models, each under its connection's name and showing its
+ * route once picked, valued by `choiceValue`. A model typed in elsewhere,
+ * or no longer on the local server, still shows under its own name when it
+ * is `choice`. A provider without models is left out.
  */
-export function fillChoices(
-  select: HTMLSelectElement,
-  none: string,
-  choice: AiChoice | null,
-  localModels: readonly string[] = [],
-): void {
-  select.replaceChildren(
-    option(none, ''),
-    ...providerGroups(choice, localModels),
-  );
-  select.value = choice ? choiceValue(choice) : '';
-}
-
-/**
- * Every provider's models as option groups, valued by `choiceValue`; see
- * `providerChoices`.
- */
-export function providerGroups(
+export function modelChoices(
   choice: AiChoice | null,
   localModels: readonly string[],
-): HTMLOptGroupElement[] {
-  return providerChoices(choice, localModels).map(({ label, models }) =>
-    el('optgroup', { label }, ...models.map((m) => option(m.text, m.value))),
-  );
-}
-
-/**
- * Every provider's models, by provider, valued by `choiceValue`. A model
- * typed in elsewhere, or no longer on the local server, still shows under
- * its own name when it is `choice`. A provider without models is left out.
- */
-export function providerChoices(
-  choice: AiChoice | null,
-  localModels: readonly string[],
-): {
-  id: ProviderId;
-  label: string;
-  models: { value: string; text: string }[];
-}[] {
-  return PROVIDERS.flatMap((provider) => {
-    const models =
-      provider.id === 'local'
-        ? localModels.map((id) => ({ id, label: id }))
-        : provider.models.map((m) => ({ id: m.id, label: m.label }));
-    if (
-      choice?.provider === provider.id &&
-      !models.some((m) => m.id === choice.model)
-    )
-      models.push({ id: choice.model, label: choice.model });
-    if (models.length === 0) return [];
-    return {
-      id: provider.id,
-      label: provider.label,
-      models: models.map((m) => ({
-        value: choiceValue({ provider: provider.id, model: m.id }),
-        text: m.label,
-      })),
-    };
+): PickerChoice[] {
+  return PROVIDERS.flatMap(({ id, models }) => {
+    const listed =
+      id === 'local'
+        ? localModels.map((model) => ({ id: model, label: model }))
+        : [...models];
+    if (choice?.provider === id && !listed.some((m) => m.id === choice.model))
+      listed.push({ id: choice.model, label: choice.model });
+    return listed.map((m) => ({
+      value: choiceValue({ provider: id, model: m.id }),
+      text: m.label,
+      group: nameOf(id),
+      shown: modelVia(m.label, id),
+    }));
   });
-}
-
-/**
- * A project's AI model field in the Projects view. A select commits once,
- * so it saves on change; a failed save shows the stored model again.
- */
-export function projectAiField(
-  project: Project,
-  save: (ai: AiChoice | null) => Promise<unknown>,
-  /** The models the local server listed. */
-  localModels: readonly string[] = [],
-): HTMLElement {
-  const select = el('select', {
-    id: `project-ai-${project.id}`,
-    className: 'field project-ai-model',
-  });
-  select.dataset.focusKey = `${project.id}:ai`;
-  fillChoices(select, 'Last one used', project.ai, localModels);
-  select.addEventListener('change', () => {
-    void save(choiceFrom(select.value)).catch(() => {
-      fillChoices(select, 'Last one used', project.ai, localModels);
-    });
-  });
-  return el(
-    'div',
-    { className: 'project-ai' },
-    el('label', { htmlFor: select.id, textContent: 'AI model' }),
-    select,
-    el('span', {
-      className: 'hint',
-      textContent:
-        'Mail and the assistant start with it here. Claude models use your Claude subscription.',
-    }),
-  );
 }

@@ -1,9 +1,6 @@
-import {
-  RUN_HARNESSES,
-  type Project,
-  type RunSchedule,
-} from '@ariadne/contracts';
+import { type Project, type RunSchedule } from '@ariadne/contracts';
 import { deleteButton } from '../../armed-button.ts';
+import { nameOf } from '../../connection-names.ts';
 import { button, el } from '../../dom.ts';
 import { createEmptyState } from '../../empty-state.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
@@ -192,7 +189,7 @@ function scheduleRow(
     el(
       'span',
       { className: 'runs-item-meta' },
-      `${describeWhen(schedule.when)} · ${RUN_HARNESSES[schedule.harness].name}`,
+      `${describeWhen(schedule.when)} · ${nameOf(schedule.harness)}`,
       project ? ` · ${project.name}` : '',
     ),
     el('span', {

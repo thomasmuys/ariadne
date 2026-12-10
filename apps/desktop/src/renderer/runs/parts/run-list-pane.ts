@@ -1,4 +1,5 @@
-import { RUN_HARNESSES, toReview, type AgentRun } from '@ariadne/contracts';
+import { toReview, type AgentRun } from '@ariadne/contracts';
+import { nameOf } from '../../connection-names.ts';
 import { createEmptyState } from '../../empty-state.ts';
 import { runTime } from '../run-time.ts';
 import { runBadge } from '../state/run-text.ts';
@@ -78,7 +79,7 @@ export function createRunListPane({
         'span',
         { className: 'runs-item-meta' },
         el('span', { className: badge.className, textContent: badge.text }),
-        ` ${runTime(run.createdAt)} · ${RUN_HARNESSES[run.harness].name}`,
+        ` ${runTime(run.createdAt)} · ${nameOf(run.harness)}`,
         all && run.projectId ? ` · ${project ? project.name : ''}` : '',
       ),
     );

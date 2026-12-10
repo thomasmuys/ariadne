@@ -4,16 +4,19 @@ Ariadne works with the AI subscriptions you already have, such as Claude, ChatGP
 
 ## Assistant and subscriptions
 
-**Subscriptions** lists the tools Ariadne uses and what each is for:
+**Connections** lists the routes Ariadne reaches models through, and what each is for:
 
 - **Claude Code** (your Claude subscription): the [assistant](/use/assistant), [Mail](/use/mail) and agent runs. It shows whether Claude Code is signed in; **Check again** asks once more after you sign in.
 - **Codex** (ChatGPT), **Gemini CLI** and **Antigravity CLI** (Google): [agent runs](/use/agent-runs).
+- **Local model server** (Ollama, LM Studio or similar): the assistant and Mail.
 
-Sign each one in once in a terminal with the command shown, such as `claude auth login`.
+Sign each tool in once in a terminal with the command shown, such as `claude auth login`.
+
+The same model can come through more than one connection, so every model menu lists models under the connection they run through, and shows the one you picked with it, such as **Claude Opus 5.5 · Claude Code**. Under each connection, **Name in model pickers** lets you call it what you like, such as "Work Claude". Press Enter or click away to save; the new name shows in every model menu and in agent runs. Clear the field to go back to the tool's own name.
 
 **Default model** sets what [Mail](/use/mail), and [projects](/start/projects#choose-a-project-s-ai-model) without a model of their own, use:
 
-- **Runs on**: **Claude subscription**, or **On this computer** for a local model server such as Ollama or LM Studio. For a local server, fill in its **Model server address** and press **Save and check** to list its models. For the assistant to change pages and tasks, pick a model that supports tools, such as `qwen3:8b`.
+- **Runs on**: **Claude Code** for your Claude subscription, or **Local model server** for a model server such as Ollama or LM Studio. For a local server, fill in its **Model server address** and press **Save and check** to list its models. For the assistant to change pages and tasks, pick a model that supports tools, such as `qwen3:8b`.
 - **Model**: which of its models.
 
 If an older version of Ariadne had saved API keys, it deletes them when it updates and says so here once.

@@ -1,9 +1,9 @@
-import { PROVIDERS, type AssistantChoice } from '@ariadne/contracts';
+import type { AssistantChoice } from '@ariadne/contracts';
+import { modelVia, nameOf, onConnectionNames } from '../../connection-names.ts';
 import { el } from '../../dom.ts';
-import type { PickerChoice } from '../../picker/choices.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
-import { providerChoices } from '../../project-ai.ts';
+import { modelChoices } from '../../project-ai.ts';
 import {
   assistantChoiceFrom,
   assistantValue,
@@ -23,9 +23,8 @@ export interface Composer {
   setLocalModels(models: readonly string[]): void;
 }
 
-/** The Claude models the sign-in offers, after Claude Code's own default. */
-const CLAUDE_MODELS =
-  PROVIDERS.find((provider) => provider.id === 'claude')?.models ?? [];
+/** Claude Code's own choice of model, when the user picks none. */
+const DEFAULT_MODEL = 'Default model';
 
 /** Composers made so far, for ids that differ. */
 let composers = 0;
@@ -85,6 +84,8 @@ export function createComposer({
     if (refill) fill(refill.choice);
   });
   fill(undefined);
+  // A renamed connection shows its new name; what is picked stays.
+  onConnectionNames(() => fill('keep'));
   const element = el(
     'form',
     { className: 'chat-ask' },
@@ -164,40 +165,28 @@ export function createComposer({
 }
 
 /**
- * Fills the model picker: Claude on the user's own sign-in first, then
- * the local server's models, and picks `choice`. Only the model
- * asked for now shows under its own name when a list lacks it.
+ * Fills the model picker with every connection's models, under its name:
+ * Claude on the user's own sign-in first, with Claude Code's own default,
+ * then the local server's models, and picks `choice`. Only the model asked
+ * for now shows under its own name when a list lacks it.
  */
 function fillAssistantChoices(
   picker: Picker,
   choice: AssistantChoice | undefined,
   localModels: readonly string[],
 ): void {
-  const group = 'Claude sign-in';
-  const claude: PickerChoice[] = CLAUDE_MODELS.map((m) => ({
-    value: assistantValue({ provider: 'claude', model: m.id }),
-    text: m.label,
-    group,
-  }));
-  if (
-    choice?.provider === 'claude' &&
-    choice.model &&
-    !CLAUDE_MODELS.some((m) => m.id === choice.model)
-  )
-    claude.push({ value: assistantValue(choice), text: choice.model, group });
-  const providers = providerChoices(
-    choice && choice.provider !== 'claude' ? choice : null,
-    localModels,
-  )
-    // Claude is listed above, with Claude Code's own default.
-    .filter(({ id }) => id !== 'claude')
-    .flatMap(({ label, models }) =>
-      models.map((m) => ({ ...m, group: label })),
-    );
+  const model = choice?.model;
   picker.setChoices([
-    { value: '', text: "Claude Code's default", group },
-    ...claude,
-    ...providers,
+    {
+      value: '',
+      text: DEFAULT_MODEL,
+      group: nameOf('claude'),
+      shown: modelVia(DEFAULT_MODEL, 'claude'),
+    },
+    ...modelChoices(
+      choice && model ? { provider: choice.provider, model } : null,
+      localModels,
+    ),
   ]);
   picker.value = assistantValue(choice);
 }

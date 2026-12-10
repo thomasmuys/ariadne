@@ -2,6 +2,7 @@ import { PROVIDERS } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createAiSubscriptions } from './ai-subscriptions.ts';
 import { createLocalServerForm } from './ai-local-server.ts';
+import { nameOf, onConnectionNames } from './connection-names.ts';
 import { el } from './dom.ts';
 import { createPicker, type Picker } from './picker/picker.ts';
 import { AI_CHOICE_KEY, lastAiChoice } from './project-ai.ts';
@@ -127,11 +128,15 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
 
 /** The section's fields, before they do anything. */
 function settingsParts() {
-  const providerSelect = createPicker({
-    className: 'field',
-    choices: PROVIDERS.map((p) => ({ value: p.id, text: p.label })),
-  });
+  const providerSelect = createPicker({ className: 'field' });
   providerSelect.id = 'ai-provider';
+  // Each connection by the name the user gave it; what is picked stays.
+  const name = () =>
+    providerSelect.setChoices(
+      PROVIDERS.map((p) => ({ value: p.id, text: nameOf(p.id) })),
+    );
+  name();
+  onConnectionNames(name);
   const modelSelect = createPicker({ className: 'field' });
   modelSelect.id = 'ai-model';
   const field = (label: string, select: Picker) =>
@@ -169,6 +174,8 @@ export const assistantSection: SettingsSection = {
     'model',
     'ollama',
     'local',
+    'connection',
+    'name',
   ],
   mount(root, { api }) {
     const holder = el('div', { id: 'ai-settings' });

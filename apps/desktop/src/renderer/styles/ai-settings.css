@@ -128,3 +128,27 @@
 .ai-sub-state {
   white-space: normal;
 }
+
+/* The name a connection goes by in model pickers. */
+.ai-sub-name-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  margin-top: var(--space-2);
+}
+
+.ai-sub-name-field label {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.ai-sub-rename {
+  flex: 0 1 16rem;
+  min-width: 0;
+}
+
+.ai-sub-rename-error {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}

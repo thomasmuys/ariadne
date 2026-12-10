@@ -8,6 +8,7 @@ import { CalendarEvents, CalendarMethods } from './calendars.ts';
 import { CaptureMethods } from './capture.ts';
 import { ClipMethods } from './clips.ts';
 import { CommentEvents, CommentMethods } from './comments.ts';
+import { ConnectionEvents, ConnectionMethods } from './connections.ts';
 import { ConversationEvents, ConversationMethods } from './conversations.ts';
 import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
@@ -35,6 +36,7 @@ export * from './calendars.ts';
 export * from './capture.ts';
 export * from './clips.ts';
 export * from './comments.ts';
+export * from './connections.ts';
 export * from './conversations.ts';
 export * from './custom-fields.ts';
 export * from './daily.ts';
@@ -233,6 +235,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ArtifactEvents,
   ...CalendarEvents,
   ...MailEvents,
+  ...ConnectionEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -257,6 +260,7 @@ export const RpcMethods = {
   ...LinkMethods,
   ...ClipMethods,
   ...AiMethods,
+  ...ConnectionMethods,
   ...CommentMethods,
   ...RunMethods,
   ...ScheduleMethods,

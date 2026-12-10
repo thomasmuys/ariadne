@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
 /**
- * Who answers when the app asks an AI: `claude` is the user's Claude
- * subscription through their own signed-in Claude Code, and `local` a model
- * server on the user's own computer (Ollama, LM Studio), whose models come
- * from the server itself. Ariadne never takes an API key: each subscription
- * is reached through its company's own signed-in tool.
+ * Who answers when the app asks an AI, as the connection (`ConnectionId`)
+ * the model comes through: `claude` is the user's Claude subscription
+ * through their own signed-in Claude Code, and `local` a model server on
+ * the user's own computer (Ollama, LM Studio), whose models come from the
+ * server itself. Ariadne never takes an API key: each subscription is
+ * reached through its company's own signed-in tool.
  */
 export const ProviderId = z.enum(['claude', 'local']);
 export type ProviderId = z.infer<typeof ProviderId>;
@@ -24,23 +25,21 @@ export const ModelId = z
 /**
  * The models offered in the picker, best first. The first is each
  * provider's default. A local server lists its own models, so `local` has
- * none here.
+ * none here. A provider is shown by its connection's name.
  */
 export const PROVIDERS: readonly {
   id: ProviderId;
-  label: string;
   models: readonly { id: string; label: string }[];
 }[] = [
   {
     id: 'claude',
-    label: 'Claude subscription',
     models: [
       { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
       { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
       { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
     ],
   },
-  { id: 'local', label: 'On this computer', models: [] },
+  { id: 'local', models: [] },
 ];
 
 /** Where Ollama serves its OpenAI-compatible API. */

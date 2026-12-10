@@ -215,6 +215,7 @@ describe('the Assistant view', () => {
       return sent.at(-1)![1] as { ai?: unknown };
     };
     expect(model.value).toBe('');
+    expect(model.textContent).toBe('Default model · Claude Code');
     expect(await ask('One')).not.toHaveProperty('ai');
 
     view.useDefault({ provider: 'claude', model: 'claude-sonnet-5-5' });
@@ -234,7 +235,7 @@ describe('the Assistant view', () => {
     ).toHaveLength(1);
     // One the list lacks shows under its own name.
     view.useDefault({ provider: 'local', model: 'gemma-9' });
-    expect(model.textContent).toBe('gemma-9');
+    expect(model.textContent).toBe('gemma-9 · Local model server');
     view.useDefault(undefined);
     expect(model.value).toBe('');
   });

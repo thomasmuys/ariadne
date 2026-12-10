@@ -7,6 +7,11 @@ export interface PickerChoice {
   readonly title?: string;
   /** The heading it sits under; neighbours with the same one share it. */
   readonly group?: string;
+  /**
+   * What the button shows once it is picked, when the menu's `text` needs
+   * its heading to make sense (a model and its route).
+   */
+  readonly shown?: string;
 }
 
 /** How long typed letters stay together as one search. */
