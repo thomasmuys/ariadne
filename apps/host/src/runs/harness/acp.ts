@@ -51,7 +51,8 @@ export interface AcpHarnessOptions {
 }
 
 /**
- * An agent that speaks the Agent Client Protocol (Gemini CLI), started as the user's own installed program on its own sign-in.
+ * An agent that speaks the Agent Client Protocol (Gemini CLI, Antigravity
+ * CLI), started as the user's own installed program on its own sign-in.
  */
 export class AcpHarness implements Harness {
   readonly name: string;
