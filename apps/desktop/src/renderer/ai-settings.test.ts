@@ -30,6 +30,7 @@ function setUp({
         if (method === 'ai.localServer') return local;
         if (method === 'connections.rename') {
           const { id, name } = params as { id: string; name: string };
+          if (name === 'Offline') throw new Error('Not connected');
           return name ? { [id]: name } : {};
         }
         if (method === 'ai.setLocalServer')
@@ -171,5 +172,15 @@ describe('AI settings', () => {
     expect(renames().at(-1)!.params).toEqual({ id: 'claude', name: '' });
     expect(name.value).toBe('Claude Code');
     expect(q<Picker>('#ai-provider').textContent).toBe('Claude Code');
+
+    // A failed save keeps what was typed, to try again.
+    name.focus();
+    name.value = 'Offline';
+    name.blur();
+    await flush();
+    expect(name.value).toBe('Offline');
+    expect(q('#connection-name-claude-error').textContent).toBe(
+      'Not saved; try again',
+    );
   });
 });

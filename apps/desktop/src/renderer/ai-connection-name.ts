@@ -30,8 +30,12 @@ export function connectionNameField(
     placeholder: CONNECTION_DEFAULT_NAMES[id],
     value: nameOf(id),
   });
-  const status = el('span', { className: 'ai-sub-rename-error' });
+  const status = el('span', {
+    className: 'ai-sub-rename-error',
+    id: `connection-name-${id}-error`,
+  });
   status.setAttribute('role', 'status');
+  input.setAttribute('aria-describedby', status.id);
   /** The name on its way, so Enter and then leaving send it once. */
   let sending: string | undefined;
 
@@ -52,12 +56,13 @@ export function connectionNameField(
         typed === CONNECTION_DEFAULT_NAMES[id] ? '' : typed,
       );
       status.textContent = '';
+      if (document.activeElement !== input) input.value = nameOf(id);
     } catch {
+      // What was typed stays, to try again.
       status.textContent = 'Not saved; try again';
     } finally {
       sending = undefined;
     }
-    if (document.activeElement !== input) input.value = nameOf(id);
   }
 
   input.addEventListener('keydown', (event) => {

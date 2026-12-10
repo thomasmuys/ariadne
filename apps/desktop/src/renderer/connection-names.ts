@@ -1,6 +1,6 @@
 import {
   connectionName,
-  modelOnRoute,
+  modelWithConnection,
   type ConnectionId,
   type ConnectionNames,
 } from '@ariadne/contracts';
@@ -14,7 +14,11 @@ import type { AriadneBridge } from '../ipc.ts';
  */
 let names: ConnectionNames = {};
 const listeners = new Set<() => void>();
-/** Bumped by every load and change, so only the newest answer counts. */
+/**
+ * Bumped by every load and change, so a load's answer older than either is
+ * dropped. Changes themselves (events, rename answers) reach the window in
+ * the order the host made them, so the last one in wins.
+ */
 let asked = 0;
 
 /** What `id` is called here: the user's name for it, or its default. */
@@ -24,7 +28,7 @@ export function nameOf(id: ConnectionId): string {
 
 /** A chosen model with its route, such as `Claude Opus 5.5 · Claude Code`. */
 export function modelVia(model: string, id: ConnectionId): string {
-  return modelOnRoute(model, nameOf(id));
+  return modelWithConnection(model, nameOf(id));
 }
 
 /** Calls `listener` after each change of names; returns how to stop. */
@@ -48,9 +52,10 @@ export async function renameConnection(
   id: ConnectionId,
   name: string,
 ): Promise<void> {
-  const mine = ++asked;
+  asked += 1;
   const answer = await api.call('connections.rename', { id, name });
-  if (mine === asked) show(answer);
+  asked += 1;
+  show(answer);
 }
 
 function show(next: ConnectionNames): void {

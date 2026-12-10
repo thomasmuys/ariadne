@@ -28,10 +28,8 @@ function fakeHost() {
     },
     getHostState: () =>
       Promise.resolve({ status: 'connecting' } as HostConnectionState),
-    call: ((method: string, params: { name: string }) =>
-      method === 'connections.rename'
-        ? Promise.resolve({ claude: params.name })
-        : new Promise((resolve) => pending.push(resolve))) as never,
+    call: ((method: string) =>
+      new Promise((resolve) => pending.push(resolve))) as never,
   };
   return {
     api,
@@ -74,9 +72,16 @@ describe('connection names', () => {
     expect(nameOf('codex')).toBe('Plus');
 
     host.connect();
-    await renameConnection(host.api, 'claude', 'Mine');
+    const renamed = renameConnection(host.api, 'claude', 'Mine');
+    // Another window's rename is heard before this one's answer, which
+    // holds both and wins.
+    host.emit({ codex: 'Plus 2' });
+    host.answer(2, { claude: 'Mine', codex: 'Plus 2' });
+    await renamed;
+    // The load sent before the rename answers last and is dropped.
     host.answer(1, {});
     await flush();
     expect(nameOf('claude')).toBe('Mine');
+    expect(nameOf('codex')).toBe('Plus 2');
   });
 });

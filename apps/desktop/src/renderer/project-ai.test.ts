@@ -68,6 +68,24 @@ describe('modelChoices', () => {
     ]);
   });
 
+  it('tells the same model apart by its connection', () => {
+    const opus = modelChoices(null, ['claude-opus-5-5']).filter((c) =>
+      /opus/i.test(c.text),
+    );
+    expect(opus.map((c) => [c.value, c.group, c.shown])).toEqual([
+      [
+        'claude:claude-opus-5-5',
+        'Claude Code',
+        'Claude Opus 5.5 · Claude Code',
+      ],
+      [
+        'local:claude-opus-5-5',
+        'Local model server',
+        'claude-opus-5-5 · Local model server',
+      ],
+    ]);
+  });
+
   it('uses the names the user gave connections', () => {
     useConnectionNames({ claude: 'Work Claude' });
     const [first] = modelChoices(null, []);

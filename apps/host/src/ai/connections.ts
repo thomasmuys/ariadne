@@ -22,8 +22,35 @@ export class ConnectionNameStore {
     this.#db = db;
   }
 
-  /** Every name the user gave; an unreadable copy counts as none. */
+  /** Every name the user gave to a connection this build knows. */
   names(): ConnectionNames {
+    const names: ConnectionNames = {};
+    for (const [key, name] of Object.entries(this.#stored())) {
+      const one = ConnectionNames.safeParse({ [key]: name });
+      if (one.success) Object.assign(names, one.data);
+    }
+    return names;
+  }
+
+  /**
+   * Names `id`; an empty name puts its default back. Returns every name.
+   * Names of connections this build doesn't know (from a newer one) stay.
+   */
+  rename(id: ConnectionId, name: string): ConnectionNames {
+    const stored = this.#stored();
+    if (name) stored[id] = name;
+    else delete stored[id];
+    const value = JSON.stringify(stored);
+    this.#db
+      .insert(workspaceMeta)
+      .values({ key: NAMES_KEY, value })
+      .onConflictDoUpdate({ target: workspaceMeta.key, set: { value } })
+      .run();
+    return this.names();
+  }
+
+  /** The stored names as written; an unreadable copy counts as none. */
+  #stored(): Record<string, unknown> {
     const raw = this.#db
       .select({ value: workspaceMeta.value })
       .from(workspaceMeta)
@@ -31,26 +58,16 @@ export class ConnectionNameStore {
       .get()?.value;
     if (raw === undefined) return {};
     try {
-      const parsed = ConnectionNames.safeParse(JSON.parse(raw));
-      return parsed.success ? parsed.data : {};
+      const parsed: unknown = JSON.parse(raw);
+      return typeof parsed === 'object' &&
+        parsed !== null &&
+        !Array.isArray(parsed)
+        ? { ...(parsed as Record<string, unknown>) }
+        : {};
     } catch {
       // Written by hand or by a broken build: the defaults still work.
       return {};
     }
-  }
-
-  /** Names `id`; an empty name puts its default back. Returns every name. */
-  rename(id: ConnectionId, name: string): ConnectionNames {
-    const names = { ...this.names() };
-    if (name) names[id] = name;
-    else delete names[id];
-    const value = JSON.stringify(names);
-    this.#db
-      .insert(workspaceMeta)
-      .values({ key: NAMES_KEY, value })
-      .onConflictDoUpdate({ target: workspaceMeta.key, set: { value } })
-      .run();
-    return names;
   }
 }
 

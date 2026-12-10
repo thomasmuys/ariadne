@@ -77,4 +77,34 @@ describe('connection names', () => {
       database.close();
     }
   });
+
+  it('keeps names of connections it does not know, and skips them', () => {
+    const database = openDatabase(':memory:');
+    try {
+      database.db
+        .insert(workspaceMeta)
+        .values({
+          key: 'connections.names',
+          value: JSON.stringify({
+            claude: 'Work',
+            copilot: 'Copilot',
+            codex: 4,
+          }),
+        })
+        .run();
+      const store = new ConnectionNameStore(database.db);
+      expect(store.names()).toEqual({ claude: 'Work' });
+      expect(store.rename('local', 'Ollama')).toEqual({
+        claude: 'Work',
+        local: 'Ollama',
+      });
+      // A newer build's name is still there for it.
+      const stored = database.db.select().from(workspaceMeta).all();
+      expect(
+        JSON.parse(stored.find((r) => r.key === 'connections.names')!.value),
+      ).toMatchObject({ copilot: 'Copilot' });
+    } finally {
+      database.close();
+    }
+  });
 });

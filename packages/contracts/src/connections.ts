@@ -54,7 +54,7 @@ export function connectionName(
  * A model as a picker shows it once chosen, with the route it takes:
  * `Claude Opus 5.5 · Claude Code`.
  */
-export function modelOnRoute(model: string, connection: string): string {
+export function modelWithConnection(model: string, connection: string): string {
   return `${model} · ${connection}`;
 }
 
