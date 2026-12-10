@@ -27,6 +27,7 @@ import {
 import { registerTrashTools } from './mcp-trash.ts';
 import { registerTaskTools } from './tasks/mcp.ts';
 import { storedMarkdown } from './stored-markdown.ts';
+import { labelNames } from './tasks/label-names.ts';
 import { EditError, editPage, replaceText } from './page-edit.ts';
 import type { CommentStore } from './comments.ts';
 import type { PageStore } from './pages.ts';
@@ -395,7 +396,7 @@ export function workspaceServer({
     {
       title: 'Read page',
       description:
-        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, callouts are GitHub alerts (> [!WARNING]) and toggles are <details> with a <summary>. A live task list reads as [Task list](ariadne:tasks?<filter>).',
+        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, callouts are GitHub alerts (> [!WARNING]) and toggles are <details> with a <summary>. A live task list reads as [Task list](ariadne:tasks?<filter>), with its label by name (label=Bug).',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
@@ -474,7 +475,9 @@ export function workspaceServer({
           }
         }
         // Convert first, so bad Markdown leaves no empty page behind.
-        const blocks = markdown ? fromMarkdown(markdown) : [];
+        const blocks = markdown
+          ? fromMarkdown(markdown, { labels: labelNames(tasks) })
+          : [];
         const page = pages.create(
           parent_id ?? null,
           title,
@@ -500,14 +503,14 @@ export function workspaceServer({
     {
       title: 'Append to page',
       description:
-        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details> on its own line, then <summary>Title</summary>, the folded blocks, and </details> on its own line), bold, italic and links. Link to another page with [Title](ariadne:page/<id>). Embed an artifact with [Title](ariadne:artifact/<id>) alone in its paragraph. Show a live list of tasks with [Task list](ariadne:tasks?status=open&epic=<id>) alone in its paragraph (filters: project, status open|todo|doing|done, label, epic, layout=board). Show a live web page with [Site name](ariadne:web?height=480&url=<URL-encoded address>) alone in its paragraph (height 160 to 1600 pixels).',
+        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details> on its own line, then <summary>Title</summary>, the folded blocks, and </details> on its own line), bold, italic and links. Link to another page with [Title](ariadne:page/<id>). Embed an artifact with [Title](ariadne:artifact/<id>) alone in its paragraph. Show a live list of tasks with [Task list](ariadne:tasks?status=open&epic=<id>) alone in its paragraph (filters: project, status open|todo|doing|done, label (its name, URL-encoded), epic, layout=board). Show a live web page with [Site name](ariadne:web?height=480&url=<URL-encoded address>) alone in its paragraph (height 160 to 1600 pixels).',
       inputSchema: {
         id: PageId,
         markdown: z.string().min(1).max(MAX_MARKDOWN),
       },
     },
     guard(({ id, markdown }: { id: string; markdown: string }) => {
-      const blocks = fromMarkdown(markdown);
+      const blocks = fromMarkdown(markdown, { labels: labelNames(tasks) });
       if (blocks.length === 0) return failure('There is nothing to add.');
       change(id, (doc) => {
         const content = doc.getXmlFragment('content');

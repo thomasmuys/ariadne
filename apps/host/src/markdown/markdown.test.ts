@@ -413,7 +413,7 @@ describe('page links', () => {
 
   it('writes links with the page’s current title, or the stored one', () => {
     const doc = pageFrom(`See [Old](ariadne:page/${id}).`);
-    expect(toMarkdown(doc, () => 'New [draft]')).toBe(
+    expect(toMarkdown(doc, { titleOf: () => 'New [draft]' })).toBe(
       `See [New \\[draft\\]](ariadne:page/${id}).`,
     );
     expect(toMarkdown(doc)).toBe(`See [Old](ariadne:page/${id}).`);
@@ -421,7 +421,9 @@ describe('page links', () => {
 
   it('reads back what it writes, even with brackets in the title', () => {
     const doc = pageFrom(`See [x](ariadne:page/${id}).`);
-    const written = toMarkdown(doc, () => 'New [draft]\nversion');
+    const written = toMarkdown(doc, {
+      titleOf: () => 'New [draft]\nversion',
+    });
     const again = pageFrom(written);
     const link = (again.getXmlFragment('content').get(0) as Y.XmlElement)
       .toArray()
@@ -456,7 +458,7 @@ describe('conversation links', () => {
       `Asked in [Combat \\[ideas\\]](ariadne:conversation/${id}) and x.`,
     );
     // With the conversation's current title once it was renamed.
-    expect(toMarkdown(doc, undefined, undefined, () => 'Combat plan')).toBe(
+    expect(toMarkdown(doc, { conversationOf: () => 'Combat plan' })).toBe(
       `Asked in [Combat plan](ariadne:conversation/${id}) and x.`,
     );
   });
@@ -485,10 +487,9 @@ describe('task chips', () => {
   it('writes chips with the task’s current key and title, and reads them back', () => {
     const doc = pageFrom(`Do [T-1 Old](ariadne:task/${id}).`);
     expect(toMarkdown(doc)).toBe(`Do [T-1 Old](ariadne:task/${id}).`);
-    const written = toMarkdown(doc, undefined, () => ({
-      key: 'T-1',
-      title: 'New *bold*\n[draft]',
-    }));
+    const written = toMarkdown(doc, {
+      taskOf: () => ({ key: 'T-1', title: 'New *bold*\n[draft]' }),
+    });
     expect(written).toBe(
       `Do [T-1 New \\*bold\\* \\[draft\\]](ariadne:task/${id}).`,
     );
