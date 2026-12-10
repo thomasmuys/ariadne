@@ -1,0 +1,437 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { ConversationMessage } from '@ariadne/contracts';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ArtifactStore } from '../artifacts/store.ts';
+import { CommentStore } from '../comments.ts';
+import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { workspaceServer } from '../mcp.ts';
+import { Memory } from '../memory.ts';
+import { PageStore } from '../pages.ts';
+import {
+  ANTIGRAVITY,
+  fakeAcp,
+  says,
+  type AcpPrompt,
+  type FakeAcpOptions,
+  type PromptTools,
+} from '../runs/acp-stand-in.ts';
+import { TaskStore } from '../tasks/store.ts';
+import { ariadneTool } from './acp-permission.ts';
+import { Conversations, type ConversationChange } from './conversations.ts';
+
+const ID = '7f0c4a52-3b1e-4a8e-9d55-2f3c9a1b6e02';
+const GEMINI = { provider: 'gemini' } as const;
+const AGY = { provider: 'antigravity' } as const;
+
+let database: OpenedDatabase;
+let pages: PageStore;
+let tasks: TaskStore;
+let service: Conversations | undefined;
+let changes: ConversationChange[];
+let home: string;
+
+/** Gemini CLI's user settings, signed in as `selectedType`. */
+function signedIn(selectedType: string): void {
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(
+    join(home, '.gemini', 'settings.json'),
+    JSON.stringify({ security: { auth: { selectedType } } }),
+  );
+  writeFileSync(join(home, '.gemini', 'oauth_creds.json'), '{"x":1}');
+}
+
+beforeEach(() => {
+  database = openDatabase(':memory:');
+  pages = new PageStore(database.db);
+  tasks = new TaskStore(database.db);
+  changes = [];
+  home = mkdtempSync(join(tmpdir(), 'ariadne-acp-home-'));
+  signedIn('oauth-personal');
+});
+
+afterEach(async () => {
+  await service?.close();
+  service = undefined;
+  database.close();
+  rmSync(home, { recursive: true, force: true });
+});
+
+/** Conversations whose ACP agents are a stand-in playing `prompt`. */
+function create(
+  prompt: AcpPrompt,
+  options: FakeAcpOptions & { installed?: boolean } = {},
+) {
+  const agent = fakeAcp(prompt, options);
+  const memory = new Memory({ db: database.db, pages, tasks });
+  const artifacts = new ArtifactStore(database.db);
+  const comments = new CommentStore(database.db);
+  service = new Conversations({
+    db: database.db,
+    pages,
+    tasks,
+    artifacts,
+    comments,
+    memory,
+    tools: (around) =>
+      workspaceServer({ pages, tasks, artifacts, comments, around }),
+    ai: { reply: () => Promise.reject(new Error('No provider here')) },
+    query: () => {
+      throw new Error('Claude Code is not used here');
+    },
+    findClaudePath: () => Promise.resolve(undefined),
+    acp: {
+      find:
+        options.installed === false
+          ? () => Promise.resolve(undefined)
+          : agent.find,
+      spawn: agent.spawn,
+      home,
+      openTimeoutMs: 500,
+    },
+    now: () => new Date('2026-12-10T09:00:00.000Z'),
+  });
+  service.onChange((change) => changes.push(change));
+  return { conversations: service, agent };
+}
+
+function replied(conversations: Conversations): Promise<ConversationMessage> {
+  return new Promise((resolve) => {
+    const stop = conversations.onChange((change) => {
+      if (change.kind === 'message' && change.message.role === 'assistant') {
+        stop();
+        resolve(change.message);
+      }
+    });
+  });
+}
+
+async function ask(
+  conversations: Conversations,
+  ai: typeof GEMINI | typeof AGY = GEMINI,
+  text = 'Hello',
+): Promise<ConversationMessage> {
+  const reply = replied(conversations);
+  conversations.send(ID, text, { ai });
+  return reply;
+}
+
+/** The MCP server the agent was given in `session/new`. */
+function endpointOf(agent: ReturnType<typeof fakeAcp>): {
+  url: string;
+  authorization: string;
+} {
+  const params = agent.sent('session/new')[0]!.params;
+  const [server] = params['mcpServers'] as {
+    type: string;
+    name: string;
+    url: string;
+    headers: { name: string; value: string }[];
+  }[];
+  expect(server).toMatchObject({ type: 'http', name: 'ariadne' });
+  return {
+    url: server!.url,
+    authorization: server!.headers.find((h) => h.name === 'Authorization')!
+      .value,
+  };
+}
+
+async function connect(agent: ReturnType<typeof fakeAcp>): Promise<Client> {
+  const { url, authorization } = endpointOf(agent);
+  const client = new Client({ name: 'gemini', version: '1' });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { Authorization: authorization } },
+    }),
+  );
+  return client;
+}
+
+/** Calls one of Ariadne's tools the way the agent does, reporting it first. */
+async function callTool(
+  client: Client,
+  tools: PromptTools,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<string> {
+  tools.update({
+    sessionUpdate: 'tool_call',
+    toolCallId: `call-${name}`,
+    title: `${name} (ariadne MCP Server)`,
+    kind: 'other',
+    status: 'in_progress',
+  });
+  const result = (await client.callTool({ name, arguments: args })) as {
+    content: { text: string }[];
+  };
+  return result.content[0]?.text ?? '';
+}
+
+describe('the assistant through Gemini CLI and Antigravity CLI', () => {
+  it('reads and changes the workspace through its own MCP endpoint, with undo', async () => {
+    const page = pages.create(null, 'Inventory design');
+    let endpoint: { url: string; authorization: string } | undefined;
+    const { conversations, agent } = create(async (_text, tools) => {
+      endpoint = endpointOf(agent);
+      const client = await connect(agent);
+      const listed = await client.listTools();
+      expect(listed.tools.map((tool) => tool.name)).toContain('create_task');
+      expect(listed.tools.map((tool) => tool.name)).not.toContain(
+        'delete_page',
+      );
+      says(tools, 'Looking.');
+      expect(
+        await callTool(client, tools, 'search_pages', { query: 'Inventory' }),
+      ).toContain('Inventory design');
+      await callTool(client, tools, 'read_page', { id: page.id });
+      await callTool(client, tools, 'create_task', { title: 'Item slots' });
+      await client.close();
+      says(tools, 'Added a task.');
+    });
+    const message = await ask(conversations, GEMINI, 'Add a task');
+
+    expect(message.error).toBeNull();
+    expect(message.text).toBe('Looking.\n\nAdded a task.');
+    expect(tasks.list().map((task) => task.title)).toEqual(['Item slots']);
+    expect(message.changes.map((change) => change.kind)).toEqual([
+      'task-created',
+    ]);
+    expect(message.reads.map((ref) => ref.title)).toEqual(['Inventory design']);
+    expect(changes).toContainEqual({
+      kind: 'progress',
+      conversationId: ID,
+      step: 'Creating task “Item slots”',
+    });
+    expect(conversations.get(ID).conversation.ai).toEqual(GEMINI);
+
+    conversations.undo(message.changes[0]!.id);
+    expect(tasks.list()).toEqual([]);
+
+    // The endpoint dies with the reply, and so does the agent.
+    const late = await fetch(endpoint!.url, {
+      method: 'POST',
+      headers: { Authorization: endpoint!.authorization },
+    }).catch(() => undefined);
+    expect(late).toBeUndefined();
+    expect(agent.killed).toBeGreaterThan(0);
+  });
+
+  it('starts Gemini CLI with only Ariadne’s tools, in an empty folder', async () => {
+    const { conversations, agent } = create((_text, tools) =>
+      says(tools, 'Hi'),
+    );
+    await ask(conversations);
+
+    const { program, env } = agent.started[0]!;
+    const args = program.args;
+    expect(args).toEqual(
+      expect.arrayContaining([
+        '--acp',
+        '--skip-trust',
+        '--allowed-mcp-server-names',
+        'ariadne',
+        '--policy',
+      ]),
+    );
+    expect(env['GEMINI_CLI_NO_RELAUNCH']).toBe('true');
+    const cwd = agent.sent('session/new')[0]!.params['cwd'] as string;
+    // The policy file lies outside the folder the agent works in.
+    const policy = args[args.indexOf('--policy') + 1]!;
+    expect(policy.startsWith(cwd)).toBe(false);
+    // The system prompt goes first, the question last.
+    const prompt = agent.sent('session/prompt')[0]!.params['prompt'] as {
+      text: string;
+    }[];
+    expect(prompt[0]!.text).toContain('Ariadne');
+    expect(prompt.at(-1)!.text).toContain('Hello');
+  });
+
+  it('starts Antigravity CLI with a worker per session for HTTP MCP servers', async () => {
+    const { conversations, agent } = create(
+      (_text, tools) => says(tools, 'Hi'),
+      ANTIGRAVITY,
+    );
+    const message = await ask(conversations, AGY);
+    expect(message.error).toBeNull();
+    expect(agent.started[0]!.program.args).toEqual([
+      'g.js',
+      'acp',
+      '--process-per-session',
+    ]);
+  });
+
+  it('allows permission requests for Ariadne’s tools only', async () => {
+    const answers: unknown[] = [];
+    const { conversations } = create(async (_text, tools) => {
+      const mcp = {
+        toolCallId: 'a',
+        title: 'mcp(ariadne/list_pages)',
+        kind: 'other',
+      };
+      const shell = {
+        toolCallId: 'b',
+        title: 'list_pages',
+        kind: 'execute',
+      };
+      const other = {
+        toolCallId: 'c',
+        title: 'mcp(github/list_pages)',
+        kind: 'other',
+      };
+      for (const call of [mcp, shell, other])
+        answers.push((await tools.ask(call))['outcome']);
+      says(tools, 'Done');
+    }, ANTIGRAVITY);
+    await ask(conversations, AGY);
+    expect(answers).toEqual([
+      { outcome: 'selected', optionId: 'proceed_once' },
+      { outcome: 'selected', optionId: 'cancel' },
+      { outcome: 'selected', optionId: 'cancel' },
+    ]);
+  });
+
+  it('refuses anything else the agent asks of it', async () => {
+    let answer: Record<string, unknown> | undefined;
+    const { conversations } = create(async (_text, tools) => {
+      answer = await tools.request('fs/read_text_file', { path: '/etc/x' });
+      says(tools, 'Done');
+    });
+    await ask(conversations);
+    expect(answer?.['error']).toBeDefined();
+  });
+
+  it('refuses to answer with an API key, before starting the agent', async () => {
+    signedIn('gemini-api-key');
+    const { conversations, agent } = create(() => {});
+    const message = await ask(conversations);
+    expect(message.error).toContain('API key');
+    expect(agent.started).toEqual([]);
+  });
+
+  it('says when the agent is not installed, not signed in or too old', async () => {
+    const missing = create(() => {}, { installed: false });
+    expect((await ask(missing.conversations)).error).toContain(
+      'Gemini CLI is not installed',
+    );
+    await missing.conversations.close();
+
+    const signedOut = create(() => {}, { authRequired: true });
+    expect((await ask(signedOut.conversations)).error).toContain(
+      'Gemini CLI is not signed in',
+    );
+    await signedOut.conversations.close();
+
+    const old = create(() => {}, { mcpHttp: false });
+    const message = await ask(old.conversations);
+    expect(message.error).toContain('takes no MCP servers over HTTP');
+    expect(old.agent.sent('session/new')).toEqual([]);
+  });
+
+  it('ends a start that hangs, as when the agent waits for a sign-in', async () => {
+    const { conversations } = create(() => {}, { silent: true });
+    expect((await ask(conversations)).error).toContain('did not start in time');
+  });
+
+  it('puts an agent left in a mode that never asks into one that does', async () => {
+    const { conversations, agent } = create(
+      (_text, tools) => says(tools, 'Hi'),
+      {
+        modes: ['default', 'yolo'],
+        currentMode: 'yolo',
+      },
+    );
+    expect((await ask(conversations)).error).toBeNull();
+    expect(agent.sent('session/set_mode')[0]!.params['modeId']).toBe('default');
+
+    const stuck = create(() => {}, {
+      modes: ['default', 'yolo'],
+      currentMode: 'yolo',
+      refusedModes: ['default'],
+    });
+    const message = await ask(stuck.conversations);
+    expect(message.error).toContain('yolo mode');
+    expect(stuck.agent.sent('session/prompt')).toEqual([]);
+  });
+
+  it('says why when the agent stops or exits', async () => {
+    const limit = create(() => 'max_tokens');
+    expect((await ask(limit.conversations)).error).toBe(
+      "Gemini CLI stopped at the model's length limit.",
+    );
+    await limit.conversations.close();
+
+    const crashed = create((_text, tools) =>
+      tools.crash(3, 'boom\nout of memory'),
+    );
+    expect((await ask(crashed.conversations)).error).toBe(
+      'Gemini CLI stopped with code 3: out of memory.',
+    );
+  });
+
+  it('cancels and stops the agent when the user stops the reply', async () => {
+    let started: () => void = () => {};
+    const working = new Promise<void>((resolve) => (started = resolve));
+    const { conversations, agent } = create(async (_text, tools) => {
+      says(tools, 'Lo');
+      started();
+      await tools.cancelled;
+    });
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello', { ai: GEMINI });
+    await working;
+    await conversations.stop(ID);
+    const message = await reply;
+    expect(message.error).toBe('Stopped.');
+    expect(agent.sent('session/cancel')).toHaveLength(1);
+    expect(agent.killed).toBeGreaterThan(0);
+  });
+});
+
+describe('which permission requests are for Ariadne’s tools', () => {
+  const names = new Set(['list_pages', 'create_task']);
+  const tool = (call: Record<string, unknown>) =>
+    ariadneTool(call, 'ariadne', names);
+
+  it('reads Gemini CLI’s own note of the server and tool', () => {
+    const meta = (server: string, name: string) => ({
+      'gemini-cli': { mcp: { server_name: server, tool_name: name } },
+    });
+    expect(
+      tool({
+        title: '{}',
+        kind: 'other',
+        _meta: meta('ariadne', 'list_pages'),
+      }),
+    ).toBe('list_pages');
+    expect(
+      tool({ title: 'list_pages', _meta: meta('github', 'list_pages') }),
+    ).toBeUndefined();
+    expect(tool({ _meta: meta('ariadne', 'delete_page') })).toBeUndefined();
+  });
+
+  it('takes only the exact names agents give MCP tools', () => {
+    for (const title of [
+      'mcp(ariadne/list_pages)',
+      'ariadne/list_pages',
+      'mcp_ariadne_list_pages',
+      'mcp__ariadne__create_task',
+      'create_task (ariadne MCP Server)',
+    ])
+      expect(tool({ title, kind: 'other' })).toBeDefined();
+    for (const title of [
+      'list_pages',
+      'echo mcp(ariadne/list_pages)',
+      'mcp(ariadne/delete_page)',
+      'mcp(ariadne/list_pages) && rm -rf ~',
+      'x'.repeat(1_000),
+    ])
+      expect(tool({ title, kind: 'other' })).toBeUndefined();
+    expect(
+      tool({ title: 'mcp(ariadne/list_pages)', kind: 'execute' }),
+    ).toBeUndefined();
+    expect(tool({ title: 42 })).toBeUndefined();
+  });
+});

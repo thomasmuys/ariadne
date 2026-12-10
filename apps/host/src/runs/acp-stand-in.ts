@@ -44,6 +44,8 @@ export interface FakeAcpOptions {
   refusedModes?: string[];
   /** Never answers `initialize`, as when it waits for a sign-in. */
   silent?: boolean;
+  /** Whether it takes MCP servers over HTTP in `session/new`; it does when left out. */
+  mcpHttp?: boolean;
   /** What it says it is and how it signs in; Gemini CLI's when left out. */
   identity?: { agentInfo: Json; authMethods: Json[] };
 }
@@ -108,6 +110,28 @@ export async function shell(
     ],
   });
   return answer;
+}
+
+/** What the stand-in answers to `initialize`. */
+function initialized(options: FakeAcpOptions): Json {
+  return {
+    protocolVersion: options.protocolVersion ?? 1,
+    agentCapabilities: {
+      loadSession: options.resume === 'load',
+      sessionCapabilities:
+        options.resume === 'resume' || options.resume === undefined
+          ? { resume: {} }
+          : {},
+      mcpCapabilities: { http: options.mcpHttp ?? true, sse: false },
+    },
+    ...(options.identity ?? {
+      authMethods: [
+        { id: 'oauth-personal', name: 'Log in with Google' },
+        { id: 'gemini-api-key', name: 'Use Gemini API key' },
+      ],
+      agentInfo: { name: 'gemini-cli', version: '0.40.0' },
+    }),
+  };
 }
 
 /** One stand-in agent process. */
@@ -207,23 +231,7 @@ class FakeProcess {
       Object.assign(new Error(text), { code });
     switch (method) {
       case 'initialize':
-        return {
-          protocolVersion: options.protocolVersion ?? 1,
-          agentCapabilities: {
-            loadSession: options.resume === 'load',
-            sessionCapabilities:
-              options.resume === 'resume' || options.resume === undefined
-                ? { resume: {} }
-                : {},
-          },
-          ...(options.identity ?? {
-            authMethods: [
-              { id: 'oauth-personal', name: 'Log in with Google' },
-              { id: 'gemini-api-key', name: 'Use Gemini API key' },
-            ],
-            agentInfo: { name: 'gemini-cli', version: '0.40.0' },
-          }),
-        };
+        return initialized(options);
       case 'session/new':
         if (options.authRequired)
           return refuse(-32000, 'Authentication required');

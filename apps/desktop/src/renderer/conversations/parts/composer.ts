@@ -188,8 +188,9 @@ function sameList<T>(
 /**
  * Fills the model picker with every connection's models, under its name:
  * Claude on the user's own sign-in first, with Claude Code's own default,
- * then Codex on their ChatGPT sign-in, with Codex's own default, then the
- * local server's models, and picks `choice`. Only the model asked
+ * then Codex on their ChatGPT sign-in, with Codex's own default, then
+ * Gemini CLI and Antigravity CLI on their Google sign-in, each with its own
+ * default, then the local server's models, and picks `choice`. Only the model asked
  * for now shows under its own name when a list lacks it.
  */
 function fillAssistantChoices(
@@ -197,11 +198,12 @@ function fillAssistantChoices(
   choice: AssistantChoice | undefined,
   models: OfferedModels,
 ): void {
-  const model = choice?.model;
+  const asked =
+    choice?.provider === 'claude' || choice?.provider === 'local'
+      ? choice
+      : undefined;
   const others = modelChoices(
-    choice && model && choice.provider !== 'codex'
-      ? { provider: choice.provider, model }
-      : null,
+    asked?.model ? { provider: asked.provider, model: asked.model } : null,
     models.local,
   );
   const claude = others.filter((c) => c.value.startsWith('claude:'));
@@ -215,6 +217,12 @@ function fillAssistantChoices(
     },
     ...claude,
     ...codexChoices(choice, models.codex),
+    ...(['gemini', 'antigravity'] as const).map((provider) => ({
+      value: assistantValue({ provider }),
+      text: DEFAULT_MODEL,
+      group: nameOf(provider),
+      shown: modelVia(DEFAULT_MODEL, provider),
+    })),
     ...local,
   ]);
   picker.value = assistantValue(choice);

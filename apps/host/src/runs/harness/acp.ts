@@ -1,7 +1,6 @@
 import type { RunModel } from '@ariadne/contracts';
 import { homedir } from 'node:os';
-import type { AcpAgent } from '../../acp/acp-agents.ts';
-import type { AgentProgram, SpawnAgent } from '../../acp/acp-program.ts';
+import type { AcpAccess } from '../../acp/acp-access.ts';
 import { LineRpc, LineRpcError, type LineChannel } from '../../line-rpc.ts';
 import { cap, MAX_TEXT_CHARS } from '../records/text.ts';
 import {
@@ -36,18 +35,9 @@ const OPEN_TIMEOUT_MS = 60_000;
 const PLAN_TEXT =
   'Only read and plan in this session. Do not change files or run commands that change anything; end with your plan.';
 
-export interface AcpHarnessOptions {
-  agent: AcpAgent;
-  /** Looks for the agent to start, before each start. */
-  find: () => Promise<AgentProgram | undefined>;
-  spawn: SpawnAgent;
-  env: Record<string, string | undefined>;
+export interface AcpHarnessOptions extends AcpAccess {
   /** Ariadne's version, which the agent may log. */
   version?: string | undefined;
-  /** The home folder whose settings the agent reads. */
-  home?: string | undefined;
-  /** How long the agent may take to start; tests pass less. */
-  openTimeoutMs?: number | undefined;
 }
 
 /**

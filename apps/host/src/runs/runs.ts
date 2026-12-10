@@ -9,7 +9,6 @@ import type {
   RunReviewDetails,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
 import type { WorkspaceDb } from '../db/index.ts';
 import { branchName } from '../git.ts';
 import type { ProjectStore } from '../projects.ts';
@@ -26,20 +25,8 @@ import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
 import { codexAccess, type CodexAccess } from '../codex/codex.ts';
-import {
-  ANTIGRAVITY_CLI,
-  GEMINI_CLI,
-  acpEnv,
-  type AcpAgent,
-} from '../acp/acp-agents.ts';
-import {
-  findAgent,
-  findNode,
-  programFor,
-  spawnAgent,
-  type AgentProgram,
-  type SpawnAgent,
-} from '../acp/acp-program.ts';
+import { ANTIGRAVITY_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
+import { acpAccess, type AcpStart } from '../acp/acp-access.ts';
 import { AcpHarness } from './harness/acp.ts';
 import { ClaudeHarness } from './harness/claude.ts';
 import { CodexHarness } from './harness/codex.ts';
@@ -63,49 +50,6 @@ export interface StartRun {
   permissionMode: RunPermissionMode;
   /** Wait in the queue and work on a new branch in its own worktree. */
   queue?: boolean | undefined;
-}
-
-/** How ACP agents start: stand-ins in tests. */
-export interface AcpStart {
-  find?: (agent: AcpAgent) => Promise<AgentProgram | undefined>;
-  spawn?: SpawnAgent;
-  /** The home folder whose agent settings are read. */
-  home?: string;
-  /** How long an agent may take to start. */
-  openTimeoutMs?: number;
-}
-
-/**
- * An ACP agent's harness. `pathVariable` names a variable that gives the
- * program to start instead of looking for one (end-to-end runs).
- */
-function acpHarness(
-  agent: AcpAgent,
-  pathVariable: string,
-  start: AcpStart,
-): AcpHarness {
-  const { find } = start;
-  const given = process.env[pathVariable] || undefined;
-  return new AcpHarness({
-    agent,
-    // Looked for at each start, so installing the agent needs no restart.
-    find: find
-      ? () => find(agent)
-      : given
-        ? () => programFor(given, () => findNode())
-        : () =>
-            findAgent(
-              agent.candidates({
-                platform: process.platform,
-                env: process.env,
-                home: homedir(),
-              }),
-            ),
-    spawn: start.spawn ?? spawnAgent,
-    env: acpEnv(process.env),
-    home: start.home,
-    openTimeoutMs: start.openTimeoutMs,
-  });
 }
 
 /**
@@ -181,8 +125,8 @@ export class AgentRuns {
     this.#harnesses = {
       claude: this.#claude,
       codex: new CodexHarness(codexAccess(codex)),
-      gemini: acpHarness(GEMINI_CLI, 'ARIADNE_GEMINI_PATH', acp),
-      antigravity: acpHarness(ANTIGRAVITY_CLI, 'ARIADNE_ANTIGRAVITY_PATH', acp),
+      gemini: new AcpHarness(acpAccess(GEMINI_CLI, acp)),
+      antigravity: new AcpHarness(acpAccess(ANTIGRAVITY_CLI, acp)),
     };
     this.#sessions = new Sessions({
       records: this.#records,
