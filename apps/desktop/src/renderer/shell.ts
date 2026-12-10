@@ -12,6 +12,21 @@ export function commandKey(event: KeyboardEvent | MouseEvent): boolean {
   return navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
 }
 
+/** Runs `run` on the command key plus `key` (a lower-case letter), without Alt or Shift. */
+export function onCommandKey(key: string, run: () => void): void {
+  document.addEventListener('keydown', (event) => {
+    if (
+      commandKey(event) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === key
+    ) {
+      event.preventDefault();
+      run();
+    }
+  });
+}
+
 export const LAST_PAGE_KEY = 'ariadne:last-page';
 export const PROJECT_KEY = 'ariadne:project';
 /** Origin for updates that come from the host, so they are not sent back. */

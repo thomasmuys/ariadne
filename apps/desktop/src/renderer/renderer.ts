@@ -24,11 +24,18 @@ import { createBrowserView } from './browser/browser-view.ts';
 import { createMainView } from './main-view.ts';
 import { createRunsView, type RunsTarget } from './runs/runs-view.ts';
 import { taskPrompt } from './runs/task-prompt.ts';
-import { $, commandKey, FROM_HOST, PROJECT_KEY, type Shell } from './shell.ts';
+import {
+  $,
+  onCommandKey,
+  FROM_HOST,
+  PROJECT_KEY,
+  type Shell,
+} from './shell.ts';
 import { createSearchPalette } from './search-palette.ts';
 import { createShortcuts } from './shortcuts.ts';
 import { createSidebarFooter } from './sidebar-footer.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
+import { createSidebarToggle } from './sidebar-toggle.ts';
 import { createTaskChips } from './task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks-view.ts';
@@ -98,6 +105,7 @@ const shell: Shell = {
 // ── Host connection ────────────────────────────────────────────────────────
 
 const footer = createSidebarFooter(api);
+createSidebarToggle({ button: $('#toggle-sidebar'), sidebar: $('#sidebar') });
 
 function showHostState(state: HostConnectionState): void {
   footer.showHostState(state);
@@ -348,17 +356,8 @@ commentsButton.addEventListener('click', () => {
     return;
   commentsPanel.toggle();
 });
-document.addEventListener('keydown', (event) => {
-  if (
-    commandKey(event) &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key.toLowerCase() === 'j' &&
-    shell.connected
-  ) {
-    event.preventDefault();
-    aiPanel.toggle();
-  }
+onCommandKey('j', () => {
+  if (shell.connected) aiPanel.toggle();
 });
 
 // ── Images, slash menu and embeds ──────────────────────────────────────────

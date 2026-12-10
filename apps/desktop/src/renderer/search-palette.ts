@@ -5,7 +5,7 @@ import {
   recentPages,
   withTaskHits,
 } from './palette.ts';
-import { $, commandKey, type Shell } from './shell.ts';
+import { $, onCommandKey, type Shell } from './shell.ts';
 
 /**
  * The search palette (Ctrl K): pages by words and meaning, and tasks. Opens
@@ -64,16 +64,6 @@ export function createSearchPalette(
   }
 
   searchButton.addEventListener('click', openSearch);
-  document.addEventListener('keydown', (event) => {
-    if (
-      commandKey(event) &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === 'k'
-    ) {
-      event.preventDefault();
-      openSearch();
-    }
-  });
+  onCommandKey('k', openSearch);
   return palette;
 }
