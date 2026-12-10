@@ -1,4 +1,5 @@
 import {
+  isAddedConnection,
   MAX_ATTENTION_RUNS,
   MAX_RUN_EVENTS_PAGE,
   type AgentRun,
@@ -324,6 +325,10 @@ export class RunRecords {
       folder: row.folder,
       title: row.title,
       harness: row.harness,
+      connection:
+        row.connection !== null && isAddedConnection(row.connection)
+          ? row.connection
+          : row.harness,
       model: row.model,
       permissionMode: row.permissionMode,
       status: row.status,

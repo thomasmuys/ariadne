@@ -1,12 +1,22 @@
 import {
   CONNECTION_DEFAULT_NAMES,
-  ConnectionId,
+  DefaultConnectionId,
   RUN_HARNESSES,
+  type AddedConnection,
   type ConnectionFix,
+  type ConnectionId,
   type ConnectionStatus,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { createAddConnection } from './ai-connection-add.ts';
 import { connectionNameField } from './ai-connection-name.ts';
+import { armOnce } from './armed-button.ts';
+import {
+  addedConnections,
+  nameOf,
+  onConnectionNames,
+  removeConnection,
+} from './connection-names.ts';
 import {
   checkConnections,
   connectionAnchor,
@@ -39,7 +49,7 @@ export type SubscriptionsApi = Pick<
 >;
 
 /** The account each connection uses, after "Your". */
-const ACCOUNTS: Record<ConnectionId, string> = {
+const ACCOUNTS: Record<DefaultConnectionId, string> = {
   claude: RUN_HARNESSES.claude.account,
   codex: RUN_HARNESSES.codex.account,
   gemini: RUN_HARNESSES.gemini.account,
@@ -48,11 +58,12 @@ const ACCOUNTS: Record<ConnectionId, string> = {
 };
 
 /** What each connection is used for here. */
-const USED_FOR: Record<ConnectionId, string> = {
+const USED_FOR: Record<DefaultConnectionId, string> = {
   claude: 'The assistant, Mail and agent runs.',
   codex: 'The assistant and agent runs.',
   gemini: 'The assistant and agent runs.',
-  antigravity: 'Agent runs.',
+  antigravity:
+    'Agent runs. It keeps one Google sign-in per computer, so it has one connection.',
   local:
     'The assistant and Mail. Pick it under Default model to set its address.',
 };
@@ -69,7 +80,14 @@ export function createAiSubscriptions(api: SubscriptionsApi): AiSubscriptions {
     className: 'quiet small',
     textContent: 'Check again',
   });
-  const rows = ConnectionId.options.map((id) => createRow(api, id));
+  const defaults = DefaultConnectionId.options.map((id) => createRow(api, id));
+  /** Rows of added connections, by id, in the order they were added. */
+  const added = new Map<ConnectionId, Row>();
+  const list = el('ul', { className: 'ai-subs-list' });
+  const rows = () => [...defaults, ...added.values()];
+  const add = createAddConnection(api);
+  /** Whether Settings has asked for a check yet; none runs before. */
+  let checked = false;
   const element = el(
     'div',
     { className: 'ai-subs' },
@@ -84,37 +102,65 @@ export function createAiSubscriptions(api: SubscriptionsApi): AiSubscriptions {
       textContent:
         "Checking reads each tool's own setup and uses none of your plan. Test asks it for one word, which uses a little.",
     }),
-    el('ul', { className: 'ai-subs-list' }, ...rows.map((row) => row.element)),
+    list,
+    add,
   );
 
   /** Shows what the window's last check found, from here or elsewhere. */
   function showChecked(): void {
-    for (const row of rows) {
+    for (const row of rows()) {
       const status = statusOf(row.id);
       if (status) row.show(status);
     }
   }
   onConnectionChecks(showChecked);
 
+  /** Shows a row for each added connection: new ones in, removed ones out. */
+  function showAdded(): void {
+    const now = addedConnections();
+    for (const [id, row] of added)
+      if (!now.some((connection) => connection.id === id)) {
+        row.dispose();
+        row.element.remove();
+        added.delete(id);
+      }
+    const fresh = now.filter((connection) => !added.has(connection.id));
+    for (const connection of fresh)
+      added.set(connection.id, createRow(api, connection.id, connection));
+    // Put in place without taking out rows that stay, so focus stays put.
+    for (const row of rows())
+      if (row.element.parentElement !== list) list.append(row.element);
+    // A connection added here or in another window gets checked at once.
+    if (fresh.length > 0 && checked) void refresh();
+  }
+  showAdded();
+  // Settings lives as long as the window, so this follows for good.
+  onConnectionNames(showAdded);
+
   /** Counts checks, so only the newest answer is shown. */
   let asked = 0;
   async function refresh(): Promise<void> {
+    checked = true;
     const mine = ++asked;
     check.setAttribute('aria-disabled', 'true');
     let failed: string | undefined;
     try {
-      await checkConnections(api);
+      const answer = await checkConnections(api);
+      // A check that started before a connection was added doesn't know
+      // it; one more check does.
+      if (rows().some((row) => !answer.some((status) => status.id === row.id)))
+        await checkConnections(api);
     } catch (error) {
       failed = errorText(error);
     }
     if (mine !== asked) return;
     check.setAttribute('aria-disabled', 'false');
     if (failed === undefined) showChecked();
-    else for (const row of rows) row.show(failed);
+    else for (const row of rows()) row.show(failed);
   }
   check.addEventListener('click', () => {
     if (check.getAttribute('aria-disabled') === 'true') return;
-    for (const row of rows) row.show(undefined);
+    for (const row of rows()) row.show(undefined);
     void refresh();
   });
   return { element, refresh };
@@ -125,9 +171,14 @@ interface Row {
   element: HTMLLIElement;
   /** Shows a status, a check on its way (undefined), or why none came. */
   show(status: ConnectionStatus | undefined | string): void;
+  dispose(): void;
 }
 
-function createRow(api: SubscriptionsApi, id: ConnectionId): Row {
+function createRow(
+  api: SubscriptionsApi,
+  id: ConnectionId,
+  added?: AddedConnection,
+): Row {
   const state = el('span', { className: 'save-status ai-sub-state' });
   const facts = el('ul', { className: 'ai-sub-facts' });
   const problem = el('p', { className: 'ai-sub-problem', hidden: true });
@@ -145,32 +196,23 @@ function createRow(api: SubscriptionsApi, id: ConnectionId): Row {
   tested.setAttribute('role', 'status');
   test.setAttribute('aria-describedby', tested.id);
   const testing = el('div', { className: 'ai-sub-test' }, test, tested);
+  const { head, title } = rowHead(id, added, state);
+  const naming = connectionNameField(api, id);
   const element = el(
     'li',
     { className: 'ai-sub' },
-    el(
-      'div',
-      { className: 'ai-sub-head' },
-      // Where links to this row land (`assistant#connection-claude`).
-      el('span', {
-        className: 'ai-sub-name',
-        id: connectionAnchor(id),
-        tabIndex: -1,
-        textContent: CONNECTION_DEFAULT_NAMES[id],
-      }),
-      el('span', {
-        className: 'ai-sub-account',
-        textContent: `Your ${ACCOUNTS[id]}`,
-      }),
-      state,
-    ),
-    el('p', { className: 'hint', textContent: USED_FOR[id] }),
+    ...head,
     facts,
     problem,
     fixes,
     testing,
-    connectionNameField(api, id),
+    naming.element,
+    ...(added ? [removePart(api, added)] : []),
   );
+  // An added connection is called by its name, which the user can change.
+  const stopNaming = added
+    ? onConnectionNames(() => (title.textContent = nameOf(id)))
+    : () => true;
   element.dataset['connection'] = id;
   const drawn = drawnState();
   /** Counts tests, so only the newest answer is shown. */
@@ -251,7 +293,86 @@ function createRow(api: SubscriptionsApi, id: ConnectionId): Row {
   });
 
   show(undefined);
-  return { id, element, show };
+  return {
+    id,
+    element,
+    show,
+    dispose: () => {
+      stopNaming();
+      naming.stop();
+    },
+  };
+}
+
+/** A row's name, account, state and what it is for. */
+function rowHead(
+  id: ConnectionId,
+  added: AddedConnection | undefined,
+  state: HTMLElement,
+): { head: HTMLElement[]; title: HTMLElement } {
+  const tool = added?.harness ?? (id as DefaultConnectionId);
+  // Where links to this row land (`assistant#connection-claude`).
+  const title = el('span', {
+    className: 'ai-sub-name',
+    id: connectionAnchor(id),
+    tabIndex: -1,
+    textContent: added ? nameOf(id) : CONNECTION_DEFAULT_NAMES[tool],
+  });
+  const account = el('span', {
+    className: 'ai-sub-account',
+    textContent: added
+      ? `${CONNECTION_DEFAULT_NAMES[tool]} · another ${ACCOUNTS[tool]}`
+      : `Your ${ACCOUNTS[tool]}`,
+  });
+  const usedFor = el('p', {
+    className: added ? 'hint ai-sub-folder' : 'hint',
+    textContent: added ? addedHint(added) : USED_FOR[tool],
+  });
+  return {
+    head: [
+      el('div', { className: 'ai-sub-head' }, title, account, state),
+      usedFor,
+    ],
+    title,
+  };
+}
+
+/** What an added connection's row says about where its sign-in lives. */
+function addedHint({ harness, folder, own }: AddedConnection): string {
+  return own
+    ? `${USED_FOR[harness]} Its sign-in is kept apart, in a folder Ariadne made: ${folder}`
+    : `${USED_FOR[harness]} Its sign-in is kept in ${folder}.`;
+}
+
+/**
+ * Remove, on a second press. A folder Ariadne made goes with it (signed out
+ * first); a folder the user pointed at stays.
+ */
+function removePart(
+  api: SubscriptionsApi,
+  connection: AddedConnection,
+): HTMLElement {
+  const said = el('span', { className: 'ai-sub-copied' });
+  said.setAttribute('role', 'status');
+  const button = el('button', {
+    type: 'button',
+    className: 'quiet small',
+    textContent: 'Remove connection',
+  });
+  button.dataset['key'] = 'remove';
+  armOnce(button, {
+    armedText: connection.own
+      ? 'Remove? Signs out and deletes its folder'
+      : 'Remove? Its folder stays',
+    onConfirm: () => {
+      said.textContent = 'Removing…';
+      removeConnection(api, connection.id).then(
+        () => (said.textContent = ''),
+        (error: unknown) => (said.textContent = errorText(error)),
+      );
+    },
+  });
+  return el('div', { className: 'ai-sub-fixes' }, button, said);
 }
 
 /** The status dot for each state, as `.save-status` draws them. */

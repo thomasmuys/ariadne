@@ -1,9 +1,11 @@
 import {
   CONNECTION_DEFAULT_NAMES,
+  DefaultConnectionId,
   MAX_ACCOUNT_CHARS,
   MAX_CONNECTION_TEXT_CHARS,
   MAX_VERSION_CHARS,
   RUN_HARNESSES,
+  type AddedConnection,
   type ConnectionFix,
   type ConnectionId,
   type ConnectionStatus,
@@ -17,6 +19,7 @@ import { claudeAuth } from '../claude-code/claude-sign-in.ts';
 import { readCodexSignIn } from '../codex/codex-account.ts';
 import { codexSignInProblem, type CodexAccess } from '../codex/codex.ts';
 import { programVersion } from '../installed-program.ts';
+import { inFolder, signInFolderEnv, type Env } from './sign-in-folder.ts';
 
 /**
  * How each connection is set up on this computer, for Settings › AI: is
@@ -27,7 +30,7 @@ import { programVersion } from '../installed-program.ts';
  */
 
 /** Where each tool is installed from. */
-const INSTALL_PAGES: Record<ConnectionId, string> = {
+const INSTALL_PAGES: Record<DefaultConnectionId, string> = {
   claude: 'https://code.claude.com/docs/en/setup',
   codex: 'https://developers.openai.com/codex/cli',
   gemini: 'https://geminicli.com',
@@ -36,7 +39,7 @@ const INSTALL_PAGES: Record<ConnectionId, string> = {
 };
 
 /** How each tool updates itself, where it has a command for that. */
-const UPDATE_COMMANDS: Partial<Record<ConnectionId, string>> = {
+const UPDATE_COMMANDS: Partial<Record<DefaultConnectionId, string>> = {
   claude: 'claude update',
   codex: 'npm install -g @openai/codex@latest',
   gemini: 'npm install -g @google/gemini-cli@latest',
@@ -63,31 +66,77 @@ export interface ConnectionAccess {
   timeoutMs?: number;
 }
 
-/** Every connection's status, in the order Settings lists them. */
+/**
+ * One connection being checked: a tool's default one, or one the user
+ * added, which the tool runs for with its own sign-in folder.
+ */
+interface Target {
+  id: ConnectionId;
+  tool: DefaultConnectionId;
+  added?: AddedConnection | undefined;
+}
+
+/** What `target` sets over its tool's environment. */
+function envOf({ added }: Target): Env {
+  return added ? signInFolderEnv(added.harness, added.folder) : {};
+}
+
+/** `command`, run with `target`'s sign-in folder when it has its own. */
+function commandFor({ added }: Target, command: string): string {
+  return added ? inFolder(added.harness, added.folder, command) : command;
+}
+
+/**
+ * Every connection's status, in the order Settings lists them: the default
+ * ones, then those the user added.
+ */
 export function connectionStatuses(
   access: ConnectionAccess,
+  added: readonly AddedConnection[] = [],
 ): Promise<ConnectionStatus[]> {
-  const checks: Record<ConnectionId, () => Promise<ConnectionStatus>> = {
-    claude: () => claudeStatus(access),
-    codex: () => codexStatus(access),
-    gemini: () => acpStatus(access, 'gemini'),
-    antigravity: () => acpStatus(access, 'antigravity'),
-    local: () => localStatus(access),
-  };
+  const targets: Target[] = [
+    ...DefaultConnectionId.options.map((id) => ({ id, tool: id })),
+    ...added.map((connection) => ({
+      id: connection.id,
+      tool: connection.harness,
+      added: connection,
+    })),
+  ];
   return Promise.all(
-    (Object.keys(checks) as ConnectionId[]).map((id) =>
-      guarded(id, checks[id], access.timeoutMs ?? CHECK_TIMEOUT_MS),
+    targets.map((target) =>
+      guarded(
+        target,
+        () => check(access, target),
+        access.timeoutMs ?? CHECK_TIMEOUT_MS,
+      ),
     ),
   );
 }
 
+function check(
+  access: ConnectionAccess,
+  target: Target,
+): Promise<ConnectionStatus> {
+  switch (target.tool) {
+    case 'claude':
+      return claudeStatus(access, { ...target, tool: 'claude' });
+    case 'codex':
+      return codexStatus(access, { ...target, tool: 'codex' });
+    case 'gemini':
+    case 'antigravity':
+      return acpStatus(access, target, target.tool);
+    case 'local':
+      return localStatus(access);
+  }
+}
+
 /** A check that answers with its problem when it fails or takes too long. */
 async function guarded(
-  id: ConnectionId,
+  { id, tool }: Target,
   check: () => Promise<ConnectionStatus>,
   timeoutMs: number,
 ): Promise<ConnectionStatus> {
-  const name = CONNECTION_DEFAULT_NAMES[id];
+  const name = CONNECTION_DEFAULT_NAMES[tool];
   let timer: NodeJS.Timeout | undefined;
   try {
     return await Promise.race([
@@ -98,7 +147,7 @@ async function guarded(
             resolve(
               status(id, {
                 problem: `${name} did not answer in time. Check again, or update it.`,
-                fixes: updateFix(id),
+                fixes: updateFix(tool),
               }),
             ),
           timeoutMs,
@@ -137,20 +186,32 @@ function status(id: ConnectionId, fields: StatusFields): ConnectionStatus {
   };
 }
 
-function notInstalled(id: ConnectionId): ConnectionStatus {
+function notInstalled({ id, tool }: Target): ConnectionStatus {
   return status(id, {
-    problem: `${CONNECTION_DEFAULT_NAMES[id]} is not installed on this computer.`,
-    fixes: [{ kind: 'install', url: INSTALL_PAGES[id] }],
+    problem: `${CONNECTION_DEFAULT_NAMES[tool]} is not installed on this computer.`,
+    fixes: [{ kind: 'install', url: INSTALL_PAGES[tool] }],
   });
 }
 
-const signInFix = (id: Exclude<ConnectionId, 'local'>): ConnectionFix => ({
-  kind: 'command',
-  command: RUN_HARNESSES[id].signIn,
-  label: 'Sign in',
-});
+function signInFix(
+  target: Target & { tool: Exclude<DefaultConnectionId, 'local'> },
+): ConnectionFix {
+  return {
+    kind: 'command',
+    command: commandFor(target, RUN_HARNESSES[target.tool].signIn),
+    label: 'Sign in',
+  };
+}
 
-function updateFix(id: ConnectionId): ConnectionFix[] {
+function signOutFix(target: Target, command: string): ConnectionFix {
+  return {
+    kind: 'command',
+    command: commandFor(target, command),
+    label: 'Sign out',
+  };
+}
+
+function updateFix(id: DefaultConnectionId): ConnectionFix[] {
   const command = UPDATE_COMMANDS[id];
   return command ? [{ kind: 'command', command, label: 'Update' }] : [];
 }
@@ -165,40 +226,40 @@ export function forSettings(text: string): string {
     .replaceAll('then reply to try again', 'then check again');
 }
 
-async function claudeStatus({
-  claude,
-}: ConnectionAccess): Promise<ConnectionStatus> {
+async function claudeStatus(
+  { claude }: ConnectionAccess,
+  target: Target & { tool: 'claude' },
+): Promise<ConnectionStatus> {
+  const { id } = target;
   const path = await claude.claudePath();
-  if (!path) return notInstalled('claude');
+  if (!path) return notInstalled(target);
+  const env = { ...claude.env, ...envOf(target) };
   const [version, auth] = await Promise.all([
-    programVersion(path, [], claude.env),
-    claudeAuth(path, claude.env),
+    programVersion(path, [], env),
+    claudeAuth(path, env),
   ]);
   const found = { found: path, version, account: auth.account };
   switch (auth.state) {
     case 'notInstalled':
-      return notInstalled('claude');
+      return notInstalled(target);
     case 'signedIn':
-      return status('claude', { ...found, signedIn: true });
+      return status(id, { ...found, signedIn: true });
     case 'signedOut':
-      return status('claude', {
+      return status(id, {
         ...found,
         signedIn: false,
         problem: 'Claude Code is not signed in.',
-        fixes: [signInFix('claude')],
+        fixes: [signInFix(target)],
       });
     case 'apiKey':
-      return status('claude', {
+      return status(id, {
         ...found,
         signedIn: false,
         problem: `Claude Code is set up with an API key${auth.keySource ? ` (from ${auth.keySource})` : ''}, which Ariadne doesn't use. Sign out of it, remove the key from Claude Code's settings (\`apiKeyHelper\` or an \`env\` block), and sign in with your Claude subscription.`,
-        fixes: [
-          { kind: 'command', command: 'claude auth logout', label: 'Sign out' },
-          signInFix('claude'),
-        ],
+        fixes: [signOutFix(target, 'claude auth logout'), signInFix(target)],
       });
     case 'unknown':
-      return status('claude', {
+      return status(id, {
         ...found,
         problem:
           'Claude Code did not say whether it is signed in. Update it, then check again.',
@@ -207,17 +268,20 @@ async function claudeStatus({
   }
 }
 
-async function codexStatus({
-  codex,
-}: ConnectionAccess): Promise<ConnectionStatus> {
+async function codexStatus(
+  { codex }: ConnectionAccess,
+  target: Target & { tool: 'codex' },
+): Promise<ConnectionStatus> {
+  const { id } = target;
   const path = await codex.path();
-  if (!path) return notInstalled('codex');
+  if (!path) return notInstalled(target);
+  const env = { ...codex.env, ...envOf(target) };
   const [version, signIn] = await Promise.all([
-    programVersion(path, [], codex.env),
-    readCodexSignIn(codex, path),
+    programVersion(path, [], env),
+    readCodexSignIn({ spawn: codex.spawn, env }, path),
   ]);
   if ('error' in signIn)
-    return status('codex', {
+    return status(id, {
       found: path,
       version,
       problem: signIn.error,
@@ -227,33 +291,33 @@ async function codexStatus({
   const signedIn = problem === undefined;
   // Signed in some other way: sign out of that before signing in.
   const signOut: ConnectionFix[] =
-    signIn.read.account === null
-      ? []
-      : [{ kind: 'command', command: 'codex logout', label: 'Sign out' }];
-  return status('codex', {
+    signIn.read.account === null ? [] : [signOutFix(target, 'codex logout')];
+  return status(id, {
     found: path,
     version,
     signedIn,
     account: signedIn ? signIn.account : undefined,
     problem: problem && forSettings(problem),
-    fixes: signedIn ? [] : [...signOut, signInFix('codex')],
+    fixes: signedIn ? [] : [...signOut, signInFix(target)],
   });
 }
 
 async function acpStatus(
   access: ConnectionAccess,
-  id: 'gemini' | 'antigravity',
+  target: Target,
+  tool: 'gemini' | 'antigravity',
 ): Promise<ConnectionStatus> {
-  const acp = access.acp[id];
+  const { id } = target;
+  const acp = access.acp[tool];
   const program = await acp.find();
-  if (!program) return notInstalled(id);
+  if (!program) return notInstalled(target);
   const home = access.home ?? acp.home ?? homedir();
-  const env = { ...acp.env, ...acp.agent.extraEnv };
+  const env = { ...acp.env, ...acp.agent.extraEnv, ...envOf(target) };
   const [version, problem, account] = await Promise.all([
     programVersion(program.command, program.args, env),
     // Replies start in an empty folder of their own, with no project settings.
-    acp.agent.signInProblem?.({ cwd: tmpdir(), home }),
-    id === 'gemini' ? geminiAccount(home, acp.env) : undefined,
+    acp.agent.signInProblem?.({ cwd: tmpdir(), home, env }),
+    tool === 'gemini' ? geminiAccount(home, env) : undefined,
   ]);
   const found = [program.command, ...program.args].join(' ');
   if (problem !== undefined)
@@ -262,13 +326,13 @@ async function acpStatus(
       version,
       signedIn: false,
       problem: forSettings(problem),
-      fixes: [signInFix(id)],
+      fixes: [signInFix({ ...target, tool })],
     });
   // Antigravity keeps its login in the system keychain: only a test tells.
   return status(id, {
     found,
     version,
-    signedIn: id === 'gemini' ? true : null,
+    signedIn: tool === 'gemini' ? true : null,
     account: accountPart(account),
   });
 }

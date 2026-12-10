@@ -150,9 +150,15 @@ class AcpProcess implements HarnessProcess {
       this.#sink.fail(agent.notInstalled);
       return;
     }
+    const env = {
+      ...this.#options.env,
+      ...agent.extraEnv,
+      ...this.#params.env,
+    };
     const problem = await agent.signInProblem?.({
       cwd: this.#params.cwd,
       home: this.#options.home ?? homedir(),
+      env,
     });
     if (problem) {
       this.#sink.fail(problem);
@@ -161,10 +167,7 @@ class AcpProcess implements HarnessProcess {
     if (this.#aborted) return;
     const channel = this.#options.spawn(
       { command: program.command, args: [...program.args, ...agent.args] },
-      {
-        cwd: this.#params.cwd,
-        env: { ...this.#options.env, ...agent.extraEnv },
-      },
+      { cwd: this.#params.cwd, env },
     );
     this.#channel = channel;
     try {

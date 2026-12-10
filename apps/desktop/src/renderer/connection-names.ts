@@ -2,19 +2,23 @@ import {
   connectionName,
   modelWithConnection,
   RunHarness,
+  type AddedConnection,
   type ConnectionId,
   type ConnectionNames,
+  type ConnectionSetup,
+  type FolderHarness,
 } from '@ariadne/contracts';
 import { followHost, type FollowHostApi } from './follow-host.ts';
 import type { PickerChoice } from './picker/choices.ts';
 import type { AriadneBridge } from '../ipc.ts';
 
 /**
- * The names the user gave connections (Settings › AI), as this window last
- * heard them. One copy per window, like the theme: every picker and list
- * that names a route reads it here and redraws when it changes.
+ * The names the user gave connections and the connections they added
+ * (Settings › AI), as this window last heard them. One copy per window,
+ * like the theme: every picker and list that names a route reads it here
+ * and redraws when it changes.
  */
-let names: ConnectionNames = {};
+let setup: ConnectionSetup = { names: {}, added: [] };
 const listeners = new Set<() => void>();
 /**
  * Bumped by every load and change, so a load's answer older than either is
@@ -25,7 +29,12 @@ let asked = 0;
 
 /** What `id` is called here: the user's name for it, or its default. */
 export function nameOf(id: ConnectionId): string {
-  return connectionName(names, id);
+  return connectionName(setup, id);
+}
+
+/** The connections the user added, oldest first. */
+export function addedConnections(): readonly AddedConnection[] {
+  return setup.added;
 }
 
 /** A chosen model with its route, such as `Claude Opus 5.5 · Claude Code`. */
@@ -41,16 +50,37 @@ export function agentChoices(): PickerChoice[] {
   }));
 }
 
+/**
+ * Every connection an agent run can use, each by its name: each harness's
+ * own, followed by the ones the user added for it. Valued by connection id.
+ */
+export function runConnectionChoices(): PickerChoice[] {
+  return RunHarness.options.flatMap((harness) => [
+    { value: harness, text: nameOf(harness) },
+    ...setup.added
+      .filter((connection) => connection.harness === harness)
+      .map((connection) => ({ value: connection.id, text: connection.name })),
+  ]);
+}
+
 /** Calls `listener` after each change of names; returns how to stop. */
 export function onConnectionNames(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-/** Takes names the host sent, telling every listener. */
-export function useConnectionNames(next: ConnectionNames): void {
+/** Takes connections the host sent, telling every listener. */
+export function useConnectionSetup(next: ConnectionSetup): void {
   asked += 1;
   show(next);
+}
+
+/** Takes names alone, with no added connections (tests). */
+export function useConnectionNames(
+  names: ConnectionNames,
+  added: AddedConnection[] = [],
+): void {
+  useConnectionSetup({ names, added });
 }
 
 /**
@@ -62,15 +92,41 @@ export async function renameConnection(
   id: ConnectionId,
   name: string,
 ): Promise<void> {
+  await change(() => api.call('connections.rename', { id, name }));
+}
+
+/**
+ * Adds a connection for `harness`, in a sign-in folder Ariadne makes or the
+ * one given, and shows it here at once. Answers its id.
+ */
+export async function addConnection(
+  api: Pick<AriadneBridge, 'call'>,
+  params: { harness: FolderHarness; name: string; folder?: string },
+): Promise<ConnectionId | undefined> {
+  const before = new Set(setup.added.map((connection) => connection.id));
+  await change(() => api.call('connections.add', params));
+  return setup.added.find((connection) => !before.has(connection.id))?.id;
+}
+
+/** Removes an added connection and shows that here at once. */
+export async function removeConnection(
+  api: Pick<AriadneBridge, 'call'>,
+  id: AddedConnection['id'],
+): Promise<void> {
+  await change(() => api.call('connections.remove', { id }));
+}
+
+/** Sends a change, then shows the host's answer, which holds every change. */
+async function change(send: () => Promise<ConnectionSetup>): Promise<void> {
   asked += 1;
-  const answer = await api.call('connections.rename', { id, name });
+  const answer = await send();
   asked += 1;
   show(answer);
 }
 
-function show(next: ConnectionNames): void {
-  if (sameNames(names, next)) return;
-  names = next;
+function show(next: ConnectionSetup): void {
+  if (sameSetup(setup, next)) return;
+  setup = next;
   for (const listener of listeners) listener();
 }
 
@@ -83,13 +139,12 @@ export function followConnectionNames(
   onError: (error: unknown) => void,
 ): void {
   api.onHostEvent((event) => {
-    if (event.event === 'connections.changed')
-      useConnectionNames(event.data.names);
+    if (event.event === 'connections.changed') useConnectionSetup(event.data);
   });
   followHost(api, {
     load: () => {
       const mine = ++asked;
-      api.call('connections.names').then((answer) => {
+      api.call('connections.list').then((answer) => {
         if (mine === asked) show(answer);
       }, onError);
     },
@@ -97,9 +152,11 @@ export function followConnectionNames(
   });
 }
 
-function sameNames(a: ConnectionNames, b: ConnectionNames): boolean {
-  const keys = Object.keys(a) as ConnectionId[];
+function sameSetup(a: ConnectionSetup, b: ConnectionSetup): boolean {
+  const keys = Object.keys(a.names) as (keyof ConnectionNames)[];
   return (
-    keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k])
+    keys.length === Object.keys(b.names).length &&
+    keys.every((k) => a.names[k] === b.names[k]) &&
+    JSON.stringify(a.added) === JSON.stringify(b.added)
   );
 }

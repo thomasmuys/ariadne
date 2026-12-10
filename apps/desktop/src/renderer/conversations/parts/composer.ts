@@ -1,9 +1,16 @@
-import type {
-  AssistantChoice,
-  ConnectionId,
-  RunModel,
+import {
+  PROVIDERS,
+  type AddedConnection,
+  type AssistantChoice,
+  type ConnectionId,
+  type RunModel,
 } from '@ariadne/contracts';
-import { modelVia, nameOf, onConnectionNames } from '../../connection-names.ts';
+import {
+  addedConnections,
+  modelVia,
+  nameOf,
+  onConnectionNames,
+} from '../../connection-names.ts';
 import { el } from '../../dom.ts';
 import type { PickerChoice } from '../../picker/choices.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
@@ -230,6 +237,9 @@ function fillAssistantChoices(
       ...claude,
       ...codexChoices(choice, models.codex),
       ...acpChoices(choice),
+      ...addedConnections().flatMap((connection) =>
+        addedChoices(connection, models.codex),
+      ),
       ...local,
     ]),
   );
@@ -275,5 +285,29 @@ function codexChoices(
     text: m.label,
     group: nameOf('codex'),
     shown: modelVia(m.label, 'codex'),
+  }));
+}
+
+/**
+ * A connection the user added (another sign-in of the same tool): its
+ * tool's own default, then the models it offers there.
+ */
+function addedChoices(
+  connection: AddedConnection,
+  codexModels: readonly RunModel[],
+): PickerChoice[] {
+  const { id, harness } = connection;
+  const listed: readonly { id: string; label: string }[] =
+    harness === 'claude'
+      ? (PROVIDERS.find((provider) => provider.id === 'claude')?.models ?? [])
+      : harness === 'codex'
+        ? codexModels
+        : [];
+  return [{ id: undefined, label: DEFAULT_MODEL }, ...listed].map((m) => ({
+    // As `assistantValue` writes a choice on an added connection.
+    value: `${id}:${m.id ?? ''}`,
+    text: m.label,
+    group: nameOf(id),
+    shown: modelVia(m.label, id),
   }));
 }

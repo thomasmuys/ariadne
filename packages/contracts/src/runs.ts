@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ConnectionId, RunHarness } from './connection-ids.ts';
 import { ModelId } from './models.ts';
 import { FolderPath, ProjectId } from './projects.ts';
 import { TaskId } from './tasks.ts';
@@ -13,13 +14,6 @@ import { TaskId } from './tasks.ts';
 
 export const RunId = z.uuid();
 export type RunId = z.infer<typeof RunId>;
-
-/**
- * The agent a run uses: its harness. `gemini` and `antigravity` speak the
- * Agent Client Protocol (ACP).
- */
-export const RunHarness = z.enum(['claude', 'codex', 'gemini', 'antigravity']);
-export type RunHarness = z.infer<typeof RunHarness>;
 
 /** What the user sees of each harness, and how they differ. */
 export const RUN_HARNESSES: Record<
@@ -176,6 +170,12 @@ export const AgentRun = z.object({
   /** The first line of the first prompt, shortened. */
   title: z.string(),
   harness: RunHarness,
+  /**
+   * The connection it runs on: the harness's own (whose id is the
+   * harness's) or one the user added, with its own sign-in. Replies resume
+   * on the same one, since the session lives in its sign-in folder.
+   */
+  connection: ConnectionId,
   /** Null for the harness's own default model. */
   model: ModelId.nullable(),
   permissionMode: RunPermissionMode,
@@ -361,6 +361,11 @@ export const RunMethods = {
       taskId: TaskId.optional(),
       prompt: RunPrompt,
       harness: RunHarness.default('claude'),
+      /**
+       * An added connection of `harness` to run on; the harness's own when
+       * left out.
+       */
+      connection: ConnectionId.optional(),
       model: ModelId.optional(),
       permissionMode: RunPermissionMode.default('acceptEdits'),
       /**

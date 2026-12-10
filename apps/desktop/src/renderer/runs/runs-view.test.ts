@@ -54,6 +54,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     title: 'Make the player jump',
     model: null,
     harness: 'claude',
+    connection: 'claude',
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: 's1',
@@ -128,6 +129,8 @@ function setup({
           return makeRun({
             id: NEW_RUN,
             harness: p['harness'] as AgentRun['harness'],
+            connection: (p['connection'] ??
+              p['harness']) as AgentRun['connection'],
             model: (p['model'] as string | undefined) ?? null,
             title: String(p['prompt']),
             taskId: (p['taskId'] as string | undefined) ?? null,
@@ -509,7 +512,12 @@ describe('runs view', () => {
       'What should Codex do? (Ctrl+Enter to start)',
     );
     model.value = 'gpt-big';
-    t.state.run = makeRun({ id: NEW_RUN, harness: 'codex', model: 'gpt-big' });
+    t.state.run = makeRun({
+      id: NEW_RUN,
+      harness: 'codex',
+      connection: 'codex',
+      model: 'gpt-big',
+    });
     t.state.events = [text(1, 'Adding the sound')];
     t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
     t.q<HTMLFormElement>('.new-run').requestSubmit();
@@ -542,7 +550,11 @@ describe('runs view', () => {
     expect(t.q('.new-run-agent-hint').textContent).toBe(
       'Runs use the Gemini CLI installed on this computer and your Google account, never an API key. Sign in once with gemini in a terminal. Gemini reads a reply sent while it works once its current turn ends.',
     );
-    t.state.run = makeRun({ id: NEW_RUN, harness: 'gemini' });
+    t.state.run = makeRun({
+      id: NEW_RUN,
+      harness: 'gemini',
+      connection: 'gemini',
+    });
     t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
     t.q<HTMLFormElement>('.new-run').requestSubmit();
     await flush();
@@ -555,6 +567,47 @@ describe('runs view', () => {
     });
     await flush();
     expect(t.q('.run-folder').textContent).toBe('Gemini CLI · /work/game');
+  });
+
+  it('starts a run on a connection the user added, by its name', async () => {
+    useConnectionNames({}, [
+      {
+        id: 'claude-0a1b2c3d',
+        harness: 'claude',
+        name: 'Work',
+        folder: '/w',
+        own: true,
+      },
+    ]);
+    const t = setup({ remembered: '' });
+    await t.view.show();
+    await flush();
+    const harness = t.q<Picker>('.new-run-harness');
+    expect([...harness.choices].map((o) => o.text).slice(0, 2)).toEqual([
+      'Claude Code',
+      'Work',
+    ]);
+    harness.value = 'claude-0a1b2c3d';
+    harness.dispatchEvent(new Event('change'));
+    await flush();
+    expect(t.q('.new-run-agent-hint').textContent).toContain(
+      'signs in from a folder of its own',
+    );
+    t.state.run = makeRun({ id: NEW_RUN, connection: 'claude-0a1b2c3d' });
+    t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
+    t.q<HTMLFormElement>('.new-run').requestSubmit();
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
+      projectId: PROJECT,
+      prompt: 'Add a jump sound',
+      harness: 'claude',
+      connection: 'claude-0a1b2c3d',
+      permissionMode: 'acceptEdits',
+    });
+    await flush();
+    expect(t.q('.run-folder').textContent).toBe('Work · /work/game');
+    useConnectionNames({});
   });
 
   it('holds a model list that arrives while the user is in the model choice', async () => {

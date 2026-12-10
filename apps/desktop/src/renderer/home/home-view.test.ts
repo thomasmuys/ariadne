@@ -52,6 +52,7 @@ function run(title: string, fields: Partial<AgentRun>): AgentRun {
     title,
     model: null,
     harness: 'claude',
+    connection: 'claude',
     permissionMode: 'acceptEdits',
     status: 'done',
     sessionId: null,

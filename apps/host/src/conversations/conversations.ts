@@ -1,11 +1,17 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type {
-  AssistantChoice,
-  Conversation,
-  ConversationMessage,
-  ConversationPage,
+import {
+  connectionHarness,
+  type AssistantChoice,
+  type Conversation,
+  type ConversationMessage,
+  type ConversationPage,
 } from '@ariadne/contracts';
 import { tmpdir } from 'node:os';
+import {
+  connectionEnv,
+  type ConnectionFinder,
+  type Env,
+} from '../ai/sign-in-folder.ts';
 import type { AiService } from '../ai/ai.ts';
 import type { ArtifactStore } from '../artifacts/store.ts';
 import type { CommentStore } from '../comments.ts';
@@ -53,6 +59,8 @@ export type ConversationChange =
 const MAX_ANSWERING = 4;
 
 const STOPPED_TEXT = 'Stopped.';
+const REMOVED_CONNECTION_TEXT =
+  'The connection picked for this conversation was removed in Settings › AI. Pick another one below.';
 /** What a connection's live test asks: one word back, as little use as can be. */
 export const TEST_PROMPT =
   'This is a connection check. Reply with the single word "Ready" and nothing else. Do not use any tools.';
@@ -100,6 +108,7 @@ export class Conversations {
     env: Record<string, string | undefined>;
     codex: CodexAccess;
     acp: Record<'gemini' | 'antigravity', AcpAccess>;
+    connections: ConnectionFinder;
     cwd: string;
     tracker: Runs | undefined;
     now: () => Date;
@@ -121,6 +130,7 @@ export class Conversations {
     env = claudeEnv(process.env),
     codex = codexAccess(),
     acp = {},
+    connections = { find: () => undefined },
     cwd = tmpdir(),
     tracker,
     now = () => new Date(),
@@ -146,6 +156,8 @@ export class Conversations {
     codex?: CodexAccess;
     /** How Gemini CLI and Antigravity CLI start: stand-ins in tests. */
     acp?: AcpStart;
+    /** The connections the user added, each with its own sign-in folder. */
+    connections?: ConnectionFinder;
     cwd?: string;
     /** Counts replies as agent work, so an update waits for them. */
     tracker?: Runs | undefined;
@@ -172,6 +184,7 @@ export class Conversations {
         gemini: acpAccess(GEMINI_CLI, acp),
         antigravity: acpAccess(ANTIGRAVITY_CLI, acp),
       },
+      connections,
       cwd,
       tracker,
       now,
@@ -471,29 +484,51 @@ export class Conversations {
       onText: (text: string) => progress({ text }),
       onStep: (step: string) => progress({ step }),
     };
+    if (ai.provider === 'local')
+      return providerReply({ ...common, ai: this.#deps.ai, choice: ai });
+    // On an added connection, the tool signs in from that connection's folder.
+    const env = this.#envOf(ai);
+    if (env === undefined)
+      return { text: '', reads: [], error: REMOVED_CONNECTION_TEXT };
     if (ai.provider === 'codex')
       return codexReply({
         ...common,
-        codex: this.#deps.codex,
+        codex: {
+          ...this.#deps.codex,
+          env: { ...this.#deps.codex.env, ...env },
+        },
         model: ai.model,
       });
-    if (ai.provider === 'gemini' || ai.provider === 'antigravity')
-      return acpReply({ ...common, acp: this.#deps.acp[ai.provider] });
-    if (ai.provider !== 'claude')
-      return providerReply({ ...common, ai: this.#deps.ai, choice: ai });
+    if (ai.provider === 'gemini' || ai.provider === 'antigravity') {
+      const acp = this.#deps.acp[ai.provider];
+      return acpReply({
+        ...common,
+        acp: { ...acp, env: { ...acp.env, ...env } },
+      });
+    }
     const claudePath = await this.#deps.claudePath();
     if (!claudePath) return { text: '', reads: [], error: NO_CLAUDE_TEXT };
     const result = await reply({
       ...common,
       query: this.#deps.query,
       claudePath,
-      env: this.#deps.env,
+      env: { ...this.#deps.env, ...env },
       cwd: this.#deps.cwd,
       model: ai.model,
     });
     return result.text || result.error !== undefined
       ? result
       : { ...result, error: 'Claude Code ended without an answer.' };
+  }
+
+  /**
+   * What a reply on `ai`'s connection sets over its tool's environment;
+   * undefined once that connection is removed, or when it is another tool's.
+   */
+  #envOf(ai: AssistantChoice): Env | undefined {
+    if (!('connection' in ai) || ai.connection === undefined) return {};
+    if (connectionHarness(ai.connection) !== ai.provider) return undefined;
+    return connectionEnv(this.#deps.connections, ai.connection);
   }
 
   /** The page a question is about, as it reads now; none once it is gone. */

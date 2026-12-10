@@ -188,6 +188,59 @@ exit 2`,
     });
   });
 
+  it('checks each added connection in its own sign-in folder', async () => {
+    // Answers as whoever is signed in to the folder it was started with.
+    const path = standIn(
+      'claude-folders',
+      `[ "$1" = "--version" ] && { echo "2.1.341"; exit 0; }
+case "$CLAUDE_CONFIG_DIR" in
+  */work) echo '{"loggedIn":true,"authMethod":"claude.ai","email":"ada@work.example","subscriptionType":"team"}' ;;
+  *new) echo '{"loggedIn":false}' ;;
+  *) echo '{"loggedIn":true,"authMethod":"claude.ai","email":"ada@example.com","subscriptionType":"max"}' ;;
+esac`,
+    );
+    const rows = await connectionStatuses(
+      access({
+        claude: {
+          claudePath: () => Promise.resolve(path),
+          env: { CLAUDE_CONFIG_DIR: '/inherited' },
+        },
+      }),
+      [
+        {
+          id: 'claude-0a1b2c3d',
+          harness: 'claude',
+          name: 'Work',
+          folder: join(dir, 'work'),
+          own: false,
+        },
+        {
+          id: 'claude-4e5f6a7b',
+          harness: 'claude',
+          name: 'New',
+          folder: join(dir, "it's new"),
+          own: true,
+        },
+      ],
+    );
+    expect(rows.map((row) => [row.id, row.account])).toEqual([
+      ['claude', 'ada@example.com · Max plan'],
+      ['codex', null],
+      ['gemini', null],
+      ['antigravity', null],
+      ['local', null],
+      ['claude-0a1b2c3d', 'ada@work.example · Team plan'],
+      ['claude-4e5f6a7b', null],
+    ]);
+    expect(rows[6]?.fixes).toEqual([
+      {
+        kind: 'command',
+        command: `CLAUDE_CONFIG_DIR='${join(dir, "it'\\''s new")}' claude auth login`,
+        label: 'Sign in',
+      },
+    ]);
+  });
+
   it('cuts what a tool prints to fit, so one long field fails no row', async () => {
     const long = 'x'.repeat(90);
     const path = tool(

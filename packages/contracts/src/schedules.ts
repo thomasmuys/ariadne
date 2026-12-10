@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { ModelId } from './models.ts';
 import { NoParams } from './no-params.ts';
 import { FolderPath, ProjectId } from './projects.ts';
-import { RunHarness, RunId, RunPermissionMode, RunPrompt } from './runs.ts';
+import { RunHarness } from './connection-ids.ts';
+import { RunId, RunPermissionMode, RunPrompt } from './runs.ts';
 
 /**
  * Schedules: an agent run the host starts on its own at a set time, such as

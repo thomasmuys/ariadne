@@ -19,7 +19,10 @@ describe('connection names', () => {
     host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
     const app = await connectClient(host.url, TOKEN);
     const other = await connectClient(host.url, TOKEN);
-    expect(result(await app.call('connections.names'))).toEqual({});
+    expect(result(await app.call('connections.list'))).toEqual({
+      names: {},
+      added: [],
+    });
 
     expect(
       result(
@@ -28,17 +31,17 @@ describe('connection names', () => {
           name: '  Work\n Claude ',
         }),
       ),
-    ).toEqual({ claude: 'Work Claude' });
+    ).toEqual({ names: { claude: 'Work Claude' }, added: [] });
     await app.call('connections.rename', { id: 'local', name: 'Ollama' });
-    expect(result(await other.call('connections.names'))).toEqual({
-      claude: 'Work Claude',
-      local: 'Ollama',
+    expect(result(await other.call('connections.list'))).toEqual({
+      names: { claude: 'Work Claude', local: 'Ollama' },
+      added: [],
     });
     // Only the other client hears of it; the one that renamed has the answer.
     expect(other.events.at(-1)).toEqual({
       type: 'event',
       event: 'connections.changed',
-      data: { names: { claude: 'Work Claude', local: 'Ollama' } },
+      data: { names: { claude: 'Work Claude', local: 'Ollama' }, added: [] },
     });
     expect(app.events.filter((e) => e.event === 'connections.changed')).toEqual(
       [],
@@ -46,7 +49,7 @@ describe('connection names', () => {
 
     expect(
       result(await app.call('connections.rename', { id: 'claude', name: ' ' })),
-    ).toEqual({ local: 'Ollama' });
+    ).toEqual({ names: { local: 'Ollama' }, added: [] });
   });
 
   it('refuses a connection it does not know and a name too long', async () => {

@@ -39,6 +39,7 @@ export async function checkAcpSession(
     const problem = await agent.signInProblem?.({
       cwd,
       home: access.home ?? homedir(),
+      env: { ...access.env, ...agent.extraEnv },
     });
     if (problem) return problem;
     if (signal?.aborted) return STOPPED;

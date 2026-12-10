@@ -159,7 +159,7 @@ function runItem(
       'span',
       { className: 'runs-item-meta' },
       el('span', { className: badge.className, textContent: badge.text }),
-      ` ${runTime(run.createdAt)} · ${nameOf(run.harness)}`,
+      ` ${runTime(run.createdAt)} · ${nameOf(run.connection)}`,
       pairText(context, run),
       all && run.projectId ? ` · ${project ? project.name : ''}` : '',
     ),

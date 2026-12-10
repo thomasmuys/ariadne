@@ -266,6 +266,7 @@ describe('Claude Code runs on the project home', () => {
     title: `Run ${i}`,
     model: null,
     harness: 'claude',
+    connection: 'claude',
     permissionMode: 'acceptEdits',
     status: 'done',
     sessionId: null,

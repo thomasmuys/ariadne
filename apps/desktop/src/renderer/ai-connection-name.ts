@@ -1,6 +1,7 @@
 import {
   CONNECTION_DEFAULT_NAMES,
   ConnectionName,
+  isAddedConnection,
   MAX_CONNECTION_NAME_CHARS,
   type ConnectionId,
 } from '@ariadne/contracts';
@@ -16,18 +17,22 @@ import { el } from './dom.ts';
  * The field in Settings › AI › Connections where the user names a
  * connection, as every model picker shows it. It saves on Enter and when
  * left (never on `change`, which a redraw can swallow); Escape and an
- * empty name put back what was there, or the tool's own name.
+ * empty name put back what was there, or the tool's own name. An added
+ * connection always keeps a name of its own.
  */
 export function connectionNameField(
   api: Pick<AriadneBridge, 'call'>,
   id: ConnectionId,
-): HTMLElement {
+): { element: HTMLElement; stop: () => void } {
+  /** What an empty name stands for: the tool's own, or the name it has. */
+  const fallback = () =>
+    isAddedConnection(id) ? nameOf(id) : CONNECTION_DEFAULT_NAMES[id];
   const input = el('input', {
     type: 'text',
     className: 'field ai-sub-rename',
     id: `connection-name-${id}`,
     maxLength: MAX_CONNECTION_NAME_CHARS,
-    placeholder: CONNECTION_DEFAULT_NAMES[id],
+    placeholder: fallback(),
     value: nameOf(id),
   });
   const status = el('span', {
@@ -42,8 +47,7 @@ export function connectionNameField(
   async function save(): Promise<void> {
     const parsed = ConnectionName.safeParse(input.value);
     // Empty puts the tool's own name back, which is no name of the user's.
-    const typed =
-      (parsed.success && parsed.data) || CONNECTION_DEFAULT_NAMES[id];
+    const typed = (parsed.success && parsed.data) || fallback();
     if (typed === nameOf(id) || typed === sending) {
       if (typed === nameOf(id)) input.value = typed;
       return;
@@ -53,7 +57,9 @@ export function connectionNameField(
       await renameConnection(
         api,
         id,
-        typed === CONNECTION_DEFAULT_NAMES[id] ? '' : typed,
+        !isAddedConnection(id) && typed === CONNECTION_DEFAULT_NAMES[id]
+          ? ''
+          : typed,
       );
       status.textContent = '';
       if (document.activeElement !== input) input.value = nameOf(id);
@@ -75,15 +81,16 @@ export function connectionNameField(
   });
   input.addEventListener('blur', () => void save());
   // Renamed in another window: not under the user's hand while they type.
-  onConnectionNames(() => {
+  const stop = onConnectionNames(() => {
     if (document.activeElement !== input) input.value = nameOf(id);
   });
 
-  return el(
+  const element = el(
     'div',
     { className: 'ai-sub-name-field' },
     el('label', { htmlFor: input.id, textContent: 'Name in model pickers' }),
     input,
     status,
   );
+  return { element, stop: () => void stop() };
 }

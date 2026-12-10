@@ -137,6 +137,9 @@ export function create(
     worktrees?: string;
     codex?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['codex']>;
     acp?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['acp']>;
+    connections?: NonNullable<
+      ConstructorParameters<typeof AgentRuns>[0]['connections']
+    >;
   } = {},
 ) {
   service = new AgentRuns({

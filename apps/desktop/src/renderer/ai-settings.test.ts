@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import type {
+  AddedConnection,
   ConnectionStatus,
   ConnectionTest,
   LocalServer,
@@ -31,6 +32,8 @@ function setUp({
   const opened: string[] = [];
   const copied: string[] = [];
   const store = new Map<string, string>(Object.entries(stored));
+  /** Connections added through the form, as the host keeps them. */
+  const added: AddedConnection[] = [];
   const settings = createAiSettings({
     root: document.querySelector<HTMLElement>('#ai')!,
     api: {
@@ -39,7 +42,24 @@ function setUp({
         await Promise.resolve();
         if (method === 'connections.status') {
           if (statuses instanceof Error) throw statuses;
-          return statuses;
+          return [...statuses, ...added.map(signedOut)];
+        }
+        if (method === 'connections.add') {
+          const { harness, name } = params as AddedConnection;
+          if (name === 'Taken') throw new Error('That folder is taken.');
+          const id = `${harness}-0a1b2c3d` as const;
+          added.push({
+            id,
+            harness,
+            name,
+            folder: `/data/connections/${id}`,
+            own: true,
+          });
+          return { names: {}, added: [...added] };
+        }
+        if (method === 'connections.remove') {
+          added.splice(0);
+          return { names: {}, added: [] };
         }
         if (method === 'connections.test') {
           if (test instanceof Error) throw test;
@@ -50,7 +70,7 @@ function setUp({
         if (method === 'connections.rename') {
           const { id, name } = params as { id: string; name: string };
           if (name === 'Offline') throw new Error('Not connected');
-          return name ? { [id]: name } : {};
+          return { names: name ? { [id]: name } : {}, added: [] };
         }
         if (method === 'ai.setLocalServer')
           return {
@@ -100,6 +120,23 @@ const READY: ConnectionStatus[] = (
 /** `READY`, with connection `id` changed. */
 const withRow = (id: string, row: Partial<ConnectionStatus>) =>
   READY.map((status) => (status.id === id ? { ...status, ...row } : status));
+
+/** An added connection's row: signed out, with its sign-in command. */
+const signedOut = (connection: AddedConnection): ConnectionStatus => ({
+  id: connection.id,
+  found: '/usr/bin/claude',
+  version: '1.2.3',
+  signedIn: false,
+  account: null,
+  problem: 'Claude Code is not signed in.',
+  fixes: [
+    {
+      kind: 'command',
+      command: `CLAUDE_CONFIG_DIR='${connection.folder}' claude auth login`,
+      label: 'Sign in',
+    },
+  ],
+});
 
 /** The row of connection `id`. */
 const rowOf = (id: string) =>
@@ -370,5 +407,56 @@ describe('AI settings', () => {
     expect(q('#connection-name-claude-error').textContent).toBe(
       'Not saved; try again',
     );
+  });
+
+  it('adds a connection with its own sign-in, and removes it on a second press', async () => {
+    const { settings, calls, q, flush, copied } = setUp();
+    await settings.refresh();
+    q<HTMLButtonElement>('.ai-add-part > button').click();
+    const name = q<HTMLInputElement>('#ai-add-name');
+    expect(document.activeElement).toBe(name);
+    // A name is needed.
+    q<HTMLFormElement>('.ai-add').requestSubmit();
+    expect(q('.ai-add [role="status"]').textContent).toBe(
+      'Give it a name, such as Work.',
+    );
+    name.value = 'Taken';
+    q<HTMLFormElement>('.ai-add').requestSubmit();
+    await flush();
+    expect(q('.ai-add [role="status"]').textContent).toContain('taken');
+    expect(q<HTMLFormElement>('.ai-add').hidden).toBe(false);
+
+    name.value = ' Work ';
+    q<HTMLFormElement>('.ai-add').requestSubmit();
+    await flush();
+    await flush();
+    expect(calls.filter((c) => c.method === 'connections.add').at(-1)).toEqual({
+      method: 'connections.add',
+      params: { harness: 'claude', name: 'Work' },
+    });
+    expect(q<HTMLFormElement>('.ai-add').hidden).toBe(true);
+    const row = rowOf('claude-0a1b2c3d');
+    expect(row.querySelector('.ai-sub-name')!.textContent).toBe('Work');
+    expect(row.querySelector('.hint')!.textContent).toContain(
+      '/data/connections/claude-0a1b2c3d',
+    );
+    // Checked at once, with the sign-in command for its own folder to copy.
+    await flush();
+    await flush();
+    row.querySelector<HTMLButtonElement>('.ai-sub-fix button')!.click();
+    await flush();
+    expect(copied).toEqual([
+      "CLAUDE_CONFIG_DIR='/data/connections/claude-0a1b2c3d' claude auth login",
+    ]);
+
+    const remove = row.querySelector<HTMLButtonElement>('[data-key="remove"]')!;
+    remove.click();
+    expect(remove.textContent).toBe('Remove? Signs out and deletes its folder');
+    expect(calls.some((c) => c.method === 'connections.remove')).toBe(false);
+    remove.click();
+    await flush();
+    expect(
+      document.querySelector('[data-connection="claude-0a1b2c3d"]'),
+    ).toBeNull();
   });
 });

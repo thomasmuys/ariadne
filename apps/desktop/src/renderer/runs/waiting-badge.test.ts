@@ -28,6 +28,7 @@ function makeRun(id: string, second: number, ask?: string): AgentRun {
     title: 'Fix it',
     model: null,
     harness: 'claude',
+    connection: 'claude',
     permissionMode: 'ask',
     status: ask ? 'waiting' : 'running',
     sessionId: null,

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { NoParams } from './no-params.ts';
 import { FolderPath, ProjectId } from './projects.ts';
-import { AgentRun, RunHarness } from './runs.ts';
+import { RunHarness } from './connection-ids.ts';
+import { AgentRun } from './runs.ts';
 import { Task } from './tasks.ts';
 
 /** Longest improvement idea; the run's prompt adds its instructions to it. */

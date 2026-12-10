@@ -13,6 +13,7 @@ function run(fields: Partial<AgentRun>): AgentRun {
     title: `Run ${n}`,
     model: null,
     harness: 'claude',
+    connection: 'claude',
     permissionMode: 'acceptEdits',
     status: 'done',
     sessionId: null,

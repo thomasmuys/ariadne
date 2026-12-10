@@ -3,6 +3,7 @@ import {
   type RunModel,
   type RunPermissionMode,
 } from '@ariadne/contracts';
+import type { Env } from '../../ai/sign-in-folder.ts';
 import type { NewEvent, NewFile } from '../records/records.ts';
 
 /**
@@ -79,6 +80,11 @@ export interface HarnessStart {
   text: string;
   /** The agent's session to resume, if any. */
   resume?: string | undefined;
+  /**
+   * What the run's connection sets over the agent's own environment: an
+   * added connection's sign-in folder; nothing for the harness's own.
+   */
+  env?: Env | undefined;
 }
 
 export interface Harness {

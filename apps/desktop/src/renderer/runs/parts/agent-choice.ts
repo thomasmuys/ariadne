@@ -1,6 +1,17 @@
-import { RUN_HARNESSES, RunHarness, type RunModel } from '@ariadne/contracts';
+import {
+  connectionHarness,
+  isAddedConnection,
+  RUN_HARNESSES,
+  RunHarness,
+  type AddedConnectionId,
+  type RunModel,
+} from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
-import { agentChoices, onConnectionNames } from '../../connection-names.ts';
+import {
+  agentChoices,
+  onConnectionNames,
+  runConnectionChoices,
+} from '../../connection-names.ts';
 import { el } from '../../dom.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
 
@@ -11,6 +22,11 @@ export interface AgentChoice {
   /** How the chosen agent signs in, and how it differs from the others. */
   readonly hint: HTMLElement;
   readonly harness: RunHarness;
+  /**
+   * The connection the user added that the run uses; undefined for the
+   * agent's own (and always, without `connections`).
+   */
+  readonly connection: AddedConnectionId | undefined;
   /** The model picked; undefined for the agent's own default. */
   readonly model: string | undefined;
   /** Chooses an agent and model, as a schedule being edited has them. */
@@ -23,11 +39,21 @@ export interface AgentChoice {
   cancel(): void;
 }
 
-/** The choice of agent (harness) and model for a new run. */
-export function createAgentChoice(context: RunsContext): AgentChoice {
+/**
+ * The choice of agent (harness) and model for a new run. With
+ * `connections`, the agent list also offers the connections the user added
+ * (another sign-in of the same agent).
+ */
+export function createAgentChoice(
+  context: RunsContext,
+  { connections = false }: { connections?: boolean } = {},
+): AgentChoice {
   const harnessSelect = createPicker({ className: 'field new-run-harness' });
   // Each agent by its connection's name; what is picked stays.
-  const nameAgents = () => harnessSelect.setChoices(agentChoices());
+  const nameAgents = () =>
+    harnessSelect.setChoices(
+      connections ? runConnectionChoices() : agentChoices(),
+    );
   nameAgents();
   onConnectionNames(nameAgents);
   const modelSelect = createPicker({ className: 'field new-run-model' });
@@ -42,7 +68,12 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
   let wanted: string | undefined;
   const listeners: ((name: string) => void)[] = [];
 
-  const harness = () => RunHarness.parse(harnessSelect.value);
+  const harness = () => {
+    const value = harnessSelect.value;
+    return RunHarness.parse(
+      isAddedConnection(value) ? connectionHarness(value) : value,
+    );
+  };
 
   function showModels(models: readonly RunModel[]): void {
     // Not under the user's hand while they pick one.
@@ -66,14 +97,8 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
   }
 
   function showHint(): void {
-    const info = RUN_HARNESSES[harness()];
     hint.replaceChildren(
-      `Runs use the ${info.name} installed on this computer and your ${info.account}, never an API key. Sign in once with `,
-      el('code', { textContent: info.signIn }),
-      ' in a terminal.',
-      info.repliesMidTurn
-        ? ''
-        : ` ${info.speaker} reads a reply sent while it works once its current turn ends.`,
+      ...hintParts(harness(), isAddedConnection(harnessSelect.value)),
     );
   }
 
@@ -123,6 +148,10 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
     get harness() {
       return harness();
     },
+    get connection() {
+      const value = harnessSelect.value;
+      return isAddedConnection(value) ? value : undefined;
+    },
     get model() {
       return modelSelect.value || undefined;
     },
@@ -140,4 +169,24 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
       sequence += 1;
     },
   };
+}
+
+/** How the chosen agent signs in, and how it differs from the others. */
+function hintParts(harness: RunHarness, added: boolean): (string | Node)[] {
+  const info = RUN_HARNESSES[harness];
+  return [
+    `Runs use the ${info.name} installed on this computer and your ${info.account}, never an API key. `,
+    ...(added
+      ? [
+          'This connection signs in from a folder of its own; Settings › AI › Connections shows how.',
+        ]
+      : [
+          'Sign in once with ',
+          el('code', { textContent: info.signIn }),
+          ' in a terminal.',
+        ]),
+    info.repliesMidTurn
+      ? ''
+      : ` ${info.speaker} reads a reply sent while it works once its current turn ends.`,
+  ];
 }

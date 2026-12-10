@@ -483,6 +483,8 @@ export const agentRuns = sqliteTable(
     })
       .notNull()
       .default('claude'),
+    /** An added connection it runs on (`ai_connections`); null: the harness's. */
+    connection: text('connection'),
     model: text('model'),
     permissionMode: text('permission_mode', {
       enum: ['ask', 'acceptEdits', 'plan'],
