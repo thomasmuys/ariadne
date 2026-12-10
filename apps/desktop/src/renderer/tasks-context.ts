@@ -11,6 +11,7 @@ import {
   type TaskLabel,
   type TaskPriority,
   type TaskStatus,
+  type TasksLayout,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import {
@@ -22,14 +23,8 @@ import {
   type TaskFilters,
 } from './task-fields.ts';
 import { groupByStatus, STATUS_LABELS } from './task-moves.ts';
+import type { TableSettings } from './task-table.ts';
 
-/**
- * How the tasks are laid out: one list of sections, one column per status,
- * a table with a row per task and a column per field, or a calendar of due
- * dates.
- */
-export const TASK_LAYOUTS = ['list', 'board', 'table', 'calendar'] as const;
-export type TasksLayout = (typeof TASK_LAYOUTS)[number];
 export const LAYOUT_KEY = 'ariadne.tasks.layout';
 
 /** Fields `tasks.setFields` changes. */
@@ -77,6 +72,13 @@ export interface TasksContext {
   project: string | undefined;
   layout: TasksLayout;
   filters: TaskFilters;
+  /** The table's columns, which of them are hidden, and its sort. */
+  table: TableSettings;
+  /**
+   * The saved view shown, or undefined for the view's own settings, which
+   * storage keeps for the next start.
+   */
+  savedView: string | undefined;
   /** The task shown in the detail pane; set before its description loads. */
   openId: string | undefined;
   /** Counts changes this view made, to spot lists fetched before one landed. */
@@ -93,6 +95,11 @@ export interface TasksContext {
   run(work: Promise<unknown>): void;
   /** Says something to screen readers. */
   announce(text: string): void;
+  /**
+   * Keeps the layout, filters and columns after the user changed them: as
+   * unsaved changes to the saved view shown, or in storage.
+   */
+  remember(): void;
   /** Draws the view again, unless something holds redraws back. */
   render(): void;
   /** Fetches the tasks and labels again. */
@@ -193,8 +200,12 @@ export function statusTitle(
   })`;
 }
 
-/** Remembers the filters; they still work if storage fails. */
+/**
+ * Keeps filters that were cleaned up (a label that is gone) for the next
+ * start. A saved view keeps what it saved until the user saves it again.
+ */
 export function saveFilters(context: TasksContext): void {
+  if (context.savedView !== undefined) return;
   try {
     context.storage.setItem(FILTERS_KEY, JSON.stringify(context.filters));
   } catch {
@@ -216,4 +227,43 @@ export function openKeyButton(
   key.setAttribute('aria-label', `Open ${task.key}`);
   key.addEventListener('click', () => context.run(context.openTask(task.id)));
   return key;
+}
+
+/**
+ * Sends a change of a task's fields; the answer settles it. Under filters,
+ * the task stays in view even if it no longer matches.
+ */
+export function sendFields(
+  context: TasksContext,
+  task: Task,
+  fields: TaskFieldChange,
+  onDone?: () => void,
+): void {
+  context.changes += 1;
+  if (isFiltered(context.filters)) context.pinned.add(task.id);
+  context.api.call('tasks.setFields', { id: task.id, ...fields }).then(
+    (changed) => {
+      onDone?.();
+      context.mergeFields(changed);
+      if (
+        context.project !== undefined &&
+        changed.projectId !== task.projectId &&
+        changed.projectId !== context.project
+      ) {
+        context.announce(`${task.key} moved to another project.`);
+      }
+      // Tasks inside it moved along, and its parent may have changed.
+      if (
+        changed.projectId !== task.projectId ||
+        changed.sprintId !== task.sprintId
+      )
+        context.run(context.refresh());
+    },
+    (error: unknown) => {
+      onDone?.();
+      context.announce(`Could not change ${task.key}.`);
+      context.onError(error);
+      context.run(context.refresh());
+    },
+  );
 }

@@ -16,7 +16,9 @@ import { createSubtasksConfirm } from './subtasks-confirm.ts';
 import { createTaskControls } from './task-controls.ts';
 import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskDetail } from './task-detail.ts';
-import { isFiltered, storedFilters } from './task-fields.ts';
+import { createSavedViews } from './saved-views/saved-views.ts';
+import { createViewTabs } from './saved-views/view-tabs.ts';
+import { storedFilters } from './task-fields.ts';
 import { createTaskFilterBar } from './task-filter-bar.ts';
 import {
   groupByStatus,
@@ -25,9 +27,10 @@ import {
 } from './task-moves.ts';
 import { createTaskCalendar } from './task-calendar-view.ts';
 import { createLayoutSwitch, storedLayout } from './task-layout-switch.ts';
+import { storedTable } from './task-table.ts';
 import { createTaskTableView } from './task-table-view.ts';
 import { createTasksBoard } from './tasks-board.ts';
-import type { TaskFieldChange, TasksContext } from './tasks-context.ts';
+import { sendFields, type TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './tasks-empty.ts';
 import { createTasksList } from './tasks-list.ts';
 import { addOnEnter } from './new-task.ts';
@@ -41,7 +44,10 @@ export interface TasksViewOptions {
   onError: (error: unknown) => void;
   /** Shows a task's description in an editor inside `element`. */
   mountEditor(element: HTMLElement, doc: Y.Doc, label: string): MountedEditor;
-  /** Remembers the layout, the filters and the table's columns. Defaults to `localStorage`. */
+  /**
+   * Remembers the layout, the filters, the table's columns and the saved view
+   * each project shows. Defaults to `localStorage`.
+   */
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   /** Stars the open task; shown next to its title. */
   starButton?: StarButton;
@@ -136,6 +142,8 @@ export function createTasksView({
     project: undefined,
     layout: storedLayout(storage),
     filters: storedFilters(storage),
+    table: storedTable(storage),
+    savedView: undefined,
     openId: undefined,
     changes: 0,
     typing: new Map(),
@@ -144,12 +152,14 @@ export function createTasksView({
     announce: (text) => {
       announcer.textContent = text;
     },
+    remember: () => savedViews.remember(),
     render,
     refresh,
     merge,
     mergeFields,
     move,
-    setFields,
+    setFields: (task, fields, onDone) =>
+      sendFields(context, task, fields, onDone),
     openTask: (id) => detail.open(id),
     tasksChanged: () => onTasksChanged?.(),
     focusKey,
@@ -166,6 +176,8 @@ export function createTasksView({
       focusKey(`${id === context.openId ? 'detail' : id}:labels`),
   });
   const controls = createTaskControls(context, picker);
+  const savedViews = createSavedViews(context);
+  const viewTabs = createViewTabs(context, savedViews);
 
   const sprints = createSprintsDialog(context);
   const fieldsDialog = createFieldsDialog(context);
@@ -203,6 +215,7 @@ export function createTasksView({
   const listPane = el('div', { className: 'task-list' });
   listPane.append(
     head.element,
+    viewTabs.element,
     toolbar,
     add,
     empty.element,
@@ -301,6 +314,12 @@ export function createTasksView({
 
   addOnEnter(add, context);
 
+  /** Fetches the saved views, and draws if that changed what shows. */
+  async function loadViews(): Promise<void> {
+    await savedViews.load();
+    render();
+  }
+
   async function refresh(): Promise<void> {
     const ticket = ++requested;
     let listed: Task[];
@@ -343,6 +362,7 @@ export function createTasksView({
       // Pages that mention it were edited, renamed or deleted.
       run(detail.loadMentions());
     }
+    if (event.event === 'savedViews.changed') run(loadViews());
     if (event.event !== 'tasks.changed') return;
     // A burst of changes needs only one list.
     clearTimeout(refreshTimer);
@@ -455,41 +475,6 @@ export function createTasksView({
     return true;
   }
 
-  /** Sends a change of fields; the answer settles it. */
-  function setFields(
-    task: Task,
-    fields: TaskFieldChange,
-    onDone?: () => void,
-  ): void {
-    context.changes += 1;
-    if (isFiltered(context.filters)) context.pinned.add(task.id);
-    api.call('tasks.setFields', { id: task.id, ...fields }).then(
-      (changed) => {
-        onDone?.();
-        mergeFields(changed);
-        if (
-          context.project !== undefined &&
-          changed.projectId !== task.projectId &&
-          changed.projectId !== context.project
-        ) {
-          announcer.textContent = `${task.key} moved to another project.`;
-        }
-        // Tasks inside it moved along, and its parent may have changed.
-        if (
-          changed.projectId !== task.projectId ||
-          changed.sprintId !== task.sprintId
-        )
-          run(refresh());
-      },
-      (error: unknown) => {
-        onDone?.();
-        announcer.textContent = `Could not change ${task.key}.`;
-        onError(error);
-        run(refresh());
-      },
-    );
-  }
-
   function focusKey(key: string): void {
     root
       .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)
@@ -520,6 +505,7 @@ export function createTasksView({
         : undefined;
 
     root.dataset.layout = context.layout;
+    viewTabs.render();
     layoutSwitch.render();
     filterBar.render();
     list.render();
@@ -548,6 +534,8 @@ export function createTasksView({
       board.endStrayDrag();
       calendar.endStrayDrag();
       root.hidden = false;
+      // The saved view first, so the tasks never show in another layout.
+      await savedViews.load().catch(onError);
       await refresh();
       if (taskId && context.tasks.some((task) => task.id === taskId)) {
         await detail.open(taskId);
@@ -559,6 +547,7 @@ export function createTasksView({
     },
     hide() {
       root.hidden = true;
+      viewTabs.close();
       // A question about subtasks has nothing to come back to.
       confirm.cancel();
       sprints.close();
@@ -569,7 +558,7 @@ export function createTasksView({
       return !root.hidden;
     },
     async refresh() {
-      await refresh();
+      await Promise.all([refresh(), loadViews()]);
       if (context.openId) await detail.loadMentions();
     },
     saveNow: () => detail.descriptions.saveNow(),
@@ -584,6 +573,7 @@ export function createTasksView({
       context.project = id;
       // Pinned tasks belong to the filters of the project left behind.
       context.pinned.clear();
+      savedViews.projectChanged();
       if (context.openId && context.project !== undefined) {
         const open = context.tasks.find((t) => t.id === context.openId);
         if (open && open.projectId !== context.project) detail.close();

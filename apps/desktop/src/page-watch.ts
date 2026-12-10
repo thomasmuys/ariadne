@@ -98,6 +98,10 @@ export class PageWatch<Window> {
       case 'customFields.update':
       case 'customFields.delete':
         return { type: 'event', event: 'tasks.changed', data: {} };
+      case 'savedViews.create':
+      case 'savedViews.update':
+      case 'savedViews.delete':
+        return { type: 'event', event: 'savedViews.changed', data: {} };
       case 'shortcuts.star':
       case 'shortcuts.opened':
         return { type: 'event', event: 'shortcuts.changed', data: {} };

@@ -125,11 +125,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/task-table.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/tasks-board.ts": {
     "max-lines-per-function": {
       "count": 1

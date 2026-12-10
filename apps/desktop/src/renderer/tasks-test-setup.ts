@@ -4,6 +4,7 @@ import type {
   CustomField,
   HostEvent,
   PageRef,
+  SavedView,
   Sprint,
   Task,
   TaskLabel,
@@ -53,6 +54,7 @@ export function setup(
   let labels: TaskLabel[] = [];
   let sprints: Sprint[] = [];
   let fields: CustomField[] = [];
+  let savedViews: SavedView[] = [];
   const calls: { method: string; params: unknown }[] = [];
   const listeners = new Set<(event: HostEvent) => void>();
   const mounted: string[] = [];
@@ -100,6 +102,14 @@ export function setup(
         case 'customFields.delete': {
           const answer = customFieldCall(fields, method, params);
           fields = answer.fields;
+          return answer.result;
+        }
+        case 'savedViews.list':
+        case 'savedViews.create':
+        case 'savedViews.update':
+        case 'savedViews.delete': {
+          const answer = savedViewCall(savedViews, method, params);
+          savedViews = answer.views;
           return answer.result;
         }
         case 'sprints.create': {
@@ -285,6 +295,8 @@ export function setup(
     setLabels: (list: TaskLabel[]) => (labels = list),
     setSprints: (list: Sprint[]) => (sprints = list),
     setFields: (list: CustomField[]) => (fields = list),
+    setSavedViews: (list: SavedView[]) => (savedViews = list),
+    savedViews: () => savedViews,
     mentioned,
     runs,
     openPage,
@@ -357,6 +369,47 @@ function customFieldCall(
       };
     default:
       return { fields, result: fields };
+  }
+}
+
+/** The fake host's answer to a `savedViews.*` call, and the views after. */
+function savedViewCall(
+  views: SavedView[],
+  method: string,
+  params: unknown,
+): { views: SavedView[]; result: unknown } {
+  const p = (params ?? {}) as Partial<SavedView> & { id: string };
+  if (
+    p.name !== undefined &&
+    views.some((v) => v.name === p.name && v.id !== p.id)
+  ) {
+    throw new Error(`bad_request: There is already a view named ${p.name}.`);
+  }
+  switch (method) {
+    case 'savedViews.create': {
+      const view: SavedView = {
+        id: `00000000-0000-4000-e000-${String(views.length + 1).padStart(12, '0')}`,
+        projectId: p.projectId ?? null,
+        name: p.name ?? '',
+        settings: p.settings!,
+      };
+      return { views: [...views, view], result: view };
+    }
+    case 'savedViews.update': {
+      const next = views.map((v) =>
+        v.id === p.id
+          ? { ...v, name: p.name ?? v.name, settings: p.settings ?? v.settings }
+          : v,
+      );
+      return { views: next, result: next.find((v) => v.id === p.id) };
+    }
+    case 'savedViews.delete':
+      return {
+        views: views.filter((v) => v.id !== p.id),
+        result: { deleted: p.id },
+      };
+    default:
+      return { views, result: views };
   }
 }
 

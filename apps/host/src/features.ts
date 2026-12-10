@@ -13,6 +13,7 @@ import { memoryFeature } from './memory.ts';
 import { pageFeature } from './page-rpc.ts';
 import { projectFeature } from './project-rpc.ts';
 import { runFeature } from './runs/rpc.ts';
+import { savedViewFeature } from './tasks/saved-views.ts';
 import { searchFeature } from './search-rpc.ts';
 import { shortcutFeature } from './shortcut-rpc.ts';
 import { taskFeature } from './tasks/rpc.ts';
@@ -26,6 +27,7 @@ export function startFeatures(context: HostContext) {
     pageFeature(context),
     searchFeature(context),
     taskFeature(context),
+    savedViewFeature(context),
     dailyFeature(context),
     projectFeature(context),
     inboxFeature(context),

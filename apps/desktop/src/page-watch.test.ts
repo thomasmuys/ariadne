@@ -67,6 +67,12 @@ describe('PageWatch', () => {
       PageWatch.fromWindow('shortcuts.star', { kind: 'page', id: 'p1' }),
     ).toEqual({ type: 'event', event: 'shortcuts.changed', data: {} });
     expect(PageWatch.fromWindow('shortcuts.list', undefined)).toBeUndefined();
+    expect(PageWatch.fromWindow('savedViews.update', { id: 'v1' })).toEqual({
+      type: 'event',
+      event: 'savedViews.changed',
+      data: {},
+    });
+    expect(PageWatch.fromWindow('savedViews.list', undefined)).toBeUndefined();
   });
 
   it('tells other windows about projects, and what leaving one changed', () => {
