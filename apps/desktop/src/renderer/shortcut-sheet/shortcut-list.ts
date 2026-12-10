@@ -58,6 +58,7 @@ export function shortcutGroups({
     { title: 'Tables', entries: tables() },
     { title: 'Page tree', entries: PAGE_TREE },
     { title: 'Tasks', entries: TASKS },
+    { title: 'Mail', entries: MAIL },
     { title: 'Browser', entries: browser(mac) },
     { title: 'Comments', entries: COMMENTS },
     { title: 'Quick capture box', entries: CAPTURE_BOX },
@@ -222,7 +223,14 @@ const TABS_AND_LISTS: readonly ShortcutEntry[] = [
     'ArrowRight',
   ),
   press('Saved views: first or last', 'Home', 'End'),
-  press('Mail: next or previous message', 'ArrowUp', 'ArrowDown'),
+];
+
+/** Listened for in the Mail view (`MAIL_KEYS` in mail/message-moves.ts). */
+const MAIL: readonly ShortcutEntry[] = [
+  press('Next or previous message', 'ArrowUp', 'ArrowDown'),
+  press('Archive the message', 'e'),
+  press('Delete the message (moves it to Trash)', 'Delete'),
+  press('Mark the message unread', 'u'),
 ];
 
 const AGENTS: readonly ShortcutEntry[] = [

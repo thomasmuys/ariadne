@@ -13,6 +13,16 @@ Your password or sign-in is stored encrypted on this computer, so Mail opens wit
 
 Your inbox is listed newest first, unread in bold. Use ↑ and ↓ to move between messages. HTML mail hides pictures from the web until you press **Show images**.
 
+## Archive, delete and mark unread
+
+Each change happens in your real mailbox, so Outlook, Gmail and your phone see it too.
+
+- **Archive** (E) moves the message to your account's archive folder: **Archive** on Outlook and most servers, **All Mail** on Gmail. If the account has none, Ariadne makes an **Archive** folder.
+- **Delete** (the Delete key) moves the message to your account's Trash, such as **Deleted Items** on Outlook. Ariadne never erases mail; on an account without a Trash it leaves the message where it is and says so.
+- **Mark unread** (U) shows the message as unread again, here and in your other mail apps.
+
+The buttons sit above the open message. The keys work on the message you are reading, or on the row you moved to with ↑ and ↓. After archiving or deleting, the next message takes its place. A notice under the list offers **Undo** for a few seconds, which puts the message back in the inbox with its triage label and draft. You can also run **Archive message**, **Delete message** and **Mark message unread** from Ctrl+K.
+
 ## Triage and reply
 
 - **Triage** sorts unread mail into **Needs reply**, **FYI** and **Newsletter**, each with a one-line summary, and leaves it unread.

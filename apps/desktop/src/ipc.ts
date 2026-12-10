@@ -172,6 +172,9 @@ export const RENDERER_METHODS = [
   'mail.triage',
   'mail.writeDraft',
   'mail.saveDraft',
+  'mail.move',
+  'mail.undoMove',
+  'mail.markUnread',
   // Only the reader's Send button calls it, after the user presses it twice.
   'mail.send',
 ] as const;

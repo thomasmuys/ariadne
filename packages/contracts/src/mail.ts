@@ -206,6 +206,14 @@ export const MailTriageResult = z.object({
 });
 export type MailTriageResult = z.infer<typeof MailTriageResult>;
 
+/** Where a message can go out of the inbox: the archive or the Trash. */
+export const MailMoveTo = z.enum(['archive', 'trash']);
+export type MailMoveTo = z.infer<typeof MailMoveTo>;
+
+/** Where a moved message went, by the folder's own name (`Deleted Items`). */
+export const MailMoved = z.object({ folder: z.string() });
+export type MailMoved = z.infer<typeof MailMoved>;
+
 /** URL scheme the desktop app shows a message's HTML from, in a sandbox. */
 export const MAIL_URL_SCHEME = 'ariadne-mail';
 
@@ -303,6 +311,27 @@ export const MailMethods = {
   'mail.makeTask': {
     params: z.object({ id: MailMessageId }),
     result: z.object({ taskId: z.uuid(), key: z.string() }),
+  },
+  /**
+   * Moves a message to the account's archive (made if it has none) or its
+   * Trash. Delete never erases: an account without a Trash is refused.
+   */
+  'mail.move': {
+    params: z.object({ id: MailMessageId, to: MailMoveTo }),
+    result: MailMoved,
+  },
+  /**
+   * Takes a recent move back: the message returns to the inbox as it was
+   * listed. Its id in the list, or null until the next check lists it.
+   */
+  'mail.undoMove': {
+    params: z.object({ id: MailMessageId }),
+    result: z.object({ id: MailMessageId.nullable() }),
+  },
+  /** Marks a message unread in Ariadne and on the server. */
+  'mail.markUnread': {
+    params: z.object({ id: MailMessageId }),
+    result: z.null(),
   },
   /**
    * Signs in to a new account and keeps it if that works. Only the app's

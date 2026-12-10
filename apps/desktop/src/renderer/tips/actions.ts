@@ -15,6 +15,10 @@ export type TipAction =
   | 'slash-menu-used'
   /** A link added with `[[`. */
   | 'page-link-added'
+  /** A message archived, deleted or marked unread with the reader's button. */
+  | 'mail-button-used'
+  /** The same with E, Delete or U. */
+  | 'mail-key-used'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */

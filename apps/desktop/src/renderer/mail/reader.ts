@@ -5,10 +5,14 @@ import {
   type ReplyActions,
   type ReplyBox,
 } from './reply-box.ts';
+import { didAction } from '../tips/actions.ts';
+import type { MailAct } from './message-moves.ts';
 import { senderLine, subjectLine } from './sender.ts';
 
 export interface ReaderActions extends ReplyActions {
   makeTask(message: MailMessage): Promise<{ taskId: string; key: string }>;
+  /** Archives, deletes or marks the message unread. */
+  act(act: MailAct, id: number): void;
   openTask(taskId: string): void;
   onError(error: unknown): void;
 }
@@ -92,6 +96,30 @@ function taskButton(
   return task;
 }
 
+/** Archive, Delete and Mark unread, each with its key in the tooltip. */
+function moveButtons(
+  message: MailMessage,
+  actions: ReaderActions,
+): HTMLButtonElement[] {
+  const make = (text: string, act: MailAct, title: string) =>
+    button(
+      text,
+      () => {
+        didAction('mail-button-used');
+        actions.act(act, message.id);
+      },
+      {
+        className: 'quiet small',
+        title,
+      },
+    );
+  return [
+    make('Archive', 'archive', 'Move it to the account’s archive (E)'),
+    make('Delete', 'trash', 'Move it to the account’s Trash (Delete)'),
+    make('Mark unread', 'unread', 'Mark it unread here and on the server (U)'),
+  ];
+}
+
 /** Switches between the formatted message and its text, and loads pictures. */
 function formatButtons(shown: Shown): HTMLButtonElement[] {
   const label = () => (shown.asText ? 'Show formatted' : 'Show as text');
@@ -161,6 +189,7 @@ function messageHead(
     { className: 'mail-tools' },
     ...reply.starters,
     taskButton(message, actions, made),
+    ...moveButtons(message, actions),
     ...(message.html === null ? [] : formatButtons(shown)),
   );
   const meta = (textContent: string) =>

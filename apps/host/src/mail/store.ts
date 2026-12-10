@@ -31,6 +31,9 @@ export type StoredMessage = MailSummary & {
   repliedAt: string | null;
 };
 
+/** A message's whole stored row, kept so an undone move can put it back. */
+export type MessageRow = typeof mailMessages.$inferSelect;
+
 /** The connected account and its inbox list, in the workspace database. */
 export class MailStore {
   readonly #db: WorkspaceDb;
@@ -227,6 +230,40 @@ export class MailStore {
       .update(mailMessages)
       .set({ seen: true })
       .where(eq(mailMessages.id, id))
+      .run();
+  }
+
+  markUnseen(id: number): void {
+    this.#db
+      .update(mailMessages)
+      .set({ seen: false })
+      .where(eq(mailMessages.id, id))
+      .run();
+  }
+
+  /** Takes a message out of the list; its row, or undefined if it was gone. */
+  take(id: number): MessageRow | undefined {
+    return this.#db.transaction((tx) => {
+      const row = tx
+        .select()
+        .from(mailMessages)
+        .where(eq(mailMessages.id, id))
+        .get();
+      if (row) tx.delete(mailMessages).where(eq(mailMessages.id, id)).run();
+      return row;
+    });
+  }
+
+  /**
+   * Puts a taken row back under the UID the inbox now gives it, with its
+   * triage, draft and reply as they were. A sync that already listed that
+   * UID wins.
+   */
+  putBack(row: MessageRow, uid: number): void {
+    this.#db
+      .insert(mailMessages)
+      .values({ ...row, uid })
+      .onConflictDoNothing()
       .run();
   }
 }

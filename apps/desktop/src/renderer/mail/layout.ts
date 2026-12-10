@@ -5,6 +5,7 @@ import { createEmptyState, type EmptyState } from '../empty-state.ts';
 import { createViewHead } from '../view-head.ts';
 import { createConnectForm, type ConnectForm } from './connect-form.ts';
 import { createInboxList, type InboxList } from './inbox-list.ts';
+import { createUndoBar, type UndoBar } from './message-moves.ts';
 import { createReader, type Reader, type ReaderActions } from './reader.ts';
 
 /** What the user can do in the Mail view, for its parts to call. */
@@ -36,6 +37,7 @@ export interface MailLayout {
   list: InboxList;
   empty: EmptyState;
   reader: Reader;
+  undo: UndoBar;
 }
 
 /** The Triage button, busy while the host works through the inbox. */
@@ -117,7 +119,8 @@ export function createMailLayout(
     compact: true,
     hidden: true,
   });
-  list.element.append(empty.element);
+  const undo = createUndoBar();
+  list.element.append(empty.element, undo.element);
   const reader = createReader(actions);
   reader.show({ kind: 'none' });
   const columns = el(
@@ -151,5 +154,6 @@ export function createMailLayout(
     list,
     empty,
     reader,
+    undo,
   };
 }
