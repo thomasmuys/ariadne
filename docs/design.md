@@ -1,0 +1,124 @@
+# Design system
+
+How Ariadne looks and feels, and the rules every view follows. Read this before changing anything a user sees. [design/VISUAL-BASELINE.md](design/VISUAL-BASELINE.md) still holds the routes, required states and the keyboard and focus contract. Where the two differ on looks (colours, type, spacing, components), this file wins. Accessibility and focus rules from the baseline still apply in full.
+
+## Status
+
+The tokens exist and every sheet uses them where a value matched. The layout and component rules below are the **target**: views adopt them in their own pull requests, tracked as issues labelled `design`. Until a view is moved over, it may still differ. Known gaps today:
+
+- View titles are 28 px Georgia (tasks, projects), or 16 px (runs, history). Page and task titles are 28 px, not `--text-display`.
+- The sidebar order differs from the diagram, there is no Settings button yet (theme, quick capture shortcut, tips and updates sit loose in the sidebar), and the status reads "Connected to host" plus the version.
+- Tasks use the reading width, not `--view-wide`, in the list layout.
+- Menus and popovers use `--elevation-3`, and some (label picker, table columns) use `--radius`.
+- No narrow-window breakpoints exist yet.
+- Buttons have one style. Primary, quiet and danger variants don't exist yet.
+
+Don't restyle another view as a side effect: move a view to the target only in a pull request meant for it, and update this list when you do.
+
+## Principles
+
+- **Calm and readable first.** Writing is the main job, so the page is quiet: one serif reading column, few borders, and controls that stay out of the way until you need them.
+- **One way to do each thing.** A button, field, menu or panel looks and behaves the same in every view. Before inventing a style, reuse the pattern below.
+- **Hierarchy through type and space, not boxes.** Use size, weight and whitespace to group things. Add a border only where a boundary matters (fields, cards, panels).
+- **Colour carries meaning, not decoration.** The accent marks the current place and the main action. Status always comes with text.
+- **Both themes are first class.** Every change is checked in light and dark.
+
+## Tokens
+
+Every colour, size and shadow comes from a token in `apps/desktop/src/renderer/theme.css`. Never write a raw colour. For a size, use the token whenever one fits. `theme-contrast.test.ts` checks the contrast floors below on the tokens themselves.
+
+### Colour roles
+
+| Role            | Token                                                                                           | Use                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Canvas          | `--canvas`                                                                                      | Window background behind the sidebar and views                     |
+| Surface         | `--surface`                                                                                     | Pages, panels, cards, fields                                       |
+| Text            | `--text`                                                                                        | Body text and titles: at least 7:1 on canvas, surface and selected |
+| Secondary text  | `--text-2`                                                                                      | Metadata, hints, labels: at least 4.5:1 on the same                |
+| Accent          | `--accent`, `--on-accent`                                                                       | Links, focus ring, the current place, primary buttons              |
+| Selected        | `--selected`                                                                                    | The selected nav row, list item or toggle                          |
+| Border          | `--border`                                                                                      | Separators, cards, panels                                          |
+| Hover           | `--hover`, `--hover-strong`                                                                     | Hover backgrounds over any surface                                 |
+| Danger          | `--danger`, `--danger-bg`, `--danger-strong`                                                    | Destructive actions and errors                                     |
+| Depth           | `--shadow`, `--shadow-soft`, `--backdrop`, `--scrim`                                            | Only through the elevation tokens and dialogs                      |
+| Content colours | `--callout-*`, `--code-*`, `--label-*`, `--highlight*`, `--status-*`, `--priority-*`, `--epic*` | Inside documents and task fields only                              |
+
+The light theme is warm (green-grey text on off-white). The dark theme is neutral grey with no tint, and the green appears only as the accent. Add a new colour as a role in both themes, never as a one-off.
+
+### Type
+
+| Token            | Size  | Use                                                 |
+| ---------------- | ----- | --------------------------------------------------- |
+| `--text-xs`      | 11 px | Section labels (upper case), badges, key hints      |
+| `--text-sm`      | 12 px | Metadata, hints, dense table cells                  |
+| `--text-base`    | 14 px | Default interface text, buttons, fields, menus      |
+| `--text-md`      | 16 px | Panel and dialog titles                             |
+| `--text-lg`      | 20 px | Headings inside a view                              |
+| `--text-xl`      | 24 px | View titles (Tasks, Projects, Runs, History, Trash) |
+| `--text-display` | 32 px | A page's or task's title                            |
+| `--writing-size` | 18 px | Page body text, at line height 1.7                  |
+
+- `--font-ui` (Segoe UI, then the system sans) is for everything in the interface, including view titles.
+- `--font-writing` (Georgia) is for document content only: a page's title and body, and a task's description.
+- `--font-mono` is for code, keys like `T-12` and run output.
+- Weights: 400 for text, 600 for titles, section labels and the selected nav row. Don't use other weights.
+- A page's title is always larger than any heading inside the page.
+
+Some 13 px sizes are left over from before the scale. Move them to `--text-sm` or `--text-base` when you touch them.
+
+### Space, radius, elevation and size
+
+- **Spacing:** `--space-1` to `--space-7` are 4, 8, 12, 16, 24, 32 and 48 px. Use 8 between related controls, 16 between groups, 24 to 32 between sections, and 48 for a view's top padding.
+- **Radius:** `--radius-sm` (4 px) for chips inside text, key hints and small toggles. `--radius` (6 px) for buttons, fields and cards. `--radius-lg` (10 px) for menus, popovers, panels and dialogs. `--radius-full` for pills and status dots.
+- **Elevation:** `--elevation-1` for a card being dragged or lifted, `--elevation-2` for menus and popovers, `--elevation-3` for dialogs and the search palette. Anything that sits in the page's flow is flat and uses a border.
+- **Sizes:** controls are `--control-height` (30 px) high, or `--control-height-sm` (24 px) inside dense rows. The sidebar is `--sidebar-width` wide. Reading columns are `--measure` (68ch) wide, and list views are `--view-wide` (960 px).
+
+## Layout
+
+```
+┌───────────── sidebar ────────────┐┌──────────────────── view ────────────────────┐
+│ Ariadne              [New page ▾]││  View title                  [quiet actions] │
+│ Search                    Ctrl K ││  filters / toolbar                           │
+│ Ask AI                    Ctrl J ││                                              │
+│ Today                     Ctrl D ││  content                                     │
+│ Tasks                            ││                                              │
+│ Projects                         ││                                              │
+│ Claude Code                      ││                                              │
+│ ─────────                        ││                                              │
+│ Project  [All projects ▾]        ││                                              │
+│ FAVOURITES                       ││                                              │
+│ RECENT                           ││                                              │
+│ PAGES (tree)                     ││                                              │
+│ Trash                            ││                                              │
+│ ─────────                        ││                                              │
+│ ● Connected           [Settings] ││                                              │
+└──────────────────────────────────┘└──────────────────────────────────────────────┘
+```
+
+- **Sidebar.** Navigation rows are flat. They have no border, show a hover background, and use `--selected` with 600 weight for the current place. Keyboard hints sit right-aligned in `--text-xs`. The project switcher scopes the lists below it. Settings (theme, the quick capture shortcut, tips, version and updates) live behind one **Settings** button in the footer, not in the sidebar itself. The host status is a dot with a short word ("Connected", "Starting", "Offline"). Version details go in Settings.
+- **View header.** Every view starts the same way: the title on the left (`--text-xl`, 600, `--font-ui`, or `--text-display` in `--font-writing` for pages and tasks) and the view's actions on the right as quiet buttons, on one row. Filters and layout switches go on the row below. A status like "Saved" sits with the actions and keeps a fixed width, so nothing shifts.
+- **Widths.** Pages, a task, a project's home and Projects use the reading column (`--measure` plus padding). List views (tasks, runs, history, trash) use `--view-wide`. Board and table may use the full width. A view with several layouts keeps the same header position across them.
+- **Side panels** (AI, comments) open on the right with a border, a header row (title in `--text-md`, a close button) and their own scroll.
+- **Narrow windows.** Below 900 px, side panels overlay the view. Below 700 px, the sidebar collapses behind **Open navigation**. Rows wrap instead of truncating titles.
+
+## Components
+
+| Component            | Rules                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Button**           | Secondary by default: surface, border, `--radius`, `--control-height`, `--text-base`. **Primary**: accent fill with `--on-accent` text, at most one per view or dialog, for the action that moves forward (Create project, Send, Save key). **Quiet**: no border until hover; use it for toolbar and row actions. **Danger**: danger text, filled danger only in the confirm step. Actions have text labels. Only a few universally known icons may stand alone (close ×, star, the ▾ that opens a menu), and each has an `aria-label` and a tooltip with the same words. A disabled button stays visible at 50 % opacity. |
+| **Field**            | `--control-height`, `--radius`, surface background, a border, padding 0 `--space-2`, and the accent focus ring. A field always has a visible label or a placeholder that says what to type, plus an accessible name. In dense rows (task list, table) fields are quiet: no border until hover or focus.                                                                                                                                                                                                                                                                                                                    |
+| **Select**           | Same box as a field. Prefer a menu button where the options need description or icons.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Menu and popover** | `--surface`, border, `--radius-lg`, `--elevation-2`, 4 px inner padding. Items are 28 px high with `--radius-sm`, `--hover` on hover, and `--selected` for the active one. Esc closes the menu and focus returns to the opener.                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Dialog**           | Centred, `--radius-lg`, `--elevation-3`, `--backdrop` behind, title in `--text-md`. Actions sit bottom right, with the primary action last.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **Link**             | Accent colour and underlined, in documents and in the interface. A link that looks like a button is a button.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Section label**    | `--text-xs`, 600, upper case, letter spacing 0.04em, `--text-2`. Use it to name groups in the sidebar, a task's sections and filters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **Chip and badge**   | `--text-xs` or `--text-sm`, `--radius-full` for labels and status, `--radius-sm` for keys like `T-12`. A chip always has text, never colour alone.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Empty state**      | One sentence on what goes here, plus the action that adds the first item. Never an empty list with only headings.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Status**           | Dot plus word (Saved, Saving…, Offline). Colour never stands alone.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+## Using this in a pull request
+
+- Use tokens. A raw `px` font size, radius or shadow needs a reason in the PR.
+- Reuse the patterns above. If a view needs something new, add it here in the same PR.
+- Check light and dark, at 1280 and 760 px wide, with the quality-review tour, and attach before and after screenshots for visible changes.
+- Styles live in one sheet per feature in `apps/desktop/src/renderer/styles/` (see [engineering.md](engineering.md)). Shared component rules go in `base.css`.

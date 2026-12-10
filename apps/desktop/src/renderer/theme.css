@@ -6,6 +6,45 @@
  * The main process picks the scheme (`nativeTheme.themeSource`): Light, Dark
  * or Follow system. Every colour in the app comes from here.
  */
+/* Scales: type, spacing, radii, elevation and sizes (docs/design.md). */
+:root {
+  --font-ui: 'Segoe UI', system-ui, sans-serif;
+  --font-writing: Georgia, serif;
+  --font-mono: ui-monospace, Consolas, 'Cascadia Mono', monospace;
+
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-display: 32px;
+  --writing-size: 18px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  --elevation-1: 0 2px 6px var(--shadow-soft);
+  --elevation-2: 0 4px 16px var(--shadow-soft);
+  --elevation-3: 0 12px 32px var(--shadow);
+
+  --control-height: 30px;
+  --control-height-sm: 24px;
+  --sidebar-width: 240px;
+  --measure: 68ch;
+  --view-wide: 960px;
+}
+
 :root {
   color-scheme: light;
 

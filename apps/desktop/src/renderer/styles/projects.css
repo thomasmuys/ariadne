@@ -30,7 +30,7 @@
 }
 
 #page-project-note {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-2);
 }
 
@@ -42,7 +42,7 @@
 #page-project {
   max-width: 160px;
   padding: 2px 6px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-2);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -74,9 +74,7 @@ main[data-view='projects'] > #empty {
 
 #projects h1 {
   margin: 0 0 8px;
-  font:
-    600 28px Georgia,
-    serif;
+  font: 600 28px var(--font-writing);
 }
 
 #projects h1:focus {
@@ -115,7 +113,7 @@ main[data-view='projects'] > #empty {
   padding: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .project-head {
@@ -156,14 +154,14 @@ main[data-view='projects'] > #empty {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: Consolas, 'Cascadia Mono', monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
 }
 
 .project-folders .badge {
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--danger-bg);
   color: var(--danger);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }

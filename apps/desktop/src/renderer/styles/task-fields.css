@@ -48,7 +48,7 @@
 .task .task-status-select {
   flex: none;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-2);
   border: 1px solid transparent;
   border-radius: var(--radius);
@@ -106,7 +106,7 @@ button.task-labels {
   padding: 1px 4px;
   border-color: transparent;
   background: transparent;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-2);
 }
 
@@ -161,8 +161,8 @@ button.task-labels:focus-visible {
 .label-chip {
   display: inline-block;
   padding: 0 6px;
-  border-radius: 999px;
-  font-size: 12px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
   line-height: 18px;
   white-space: nowrap;
   color: var(--label-fg);
@@ -220,7 +220,7 @@ button.task-labels:focus-visible {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 4px 16px var(--shadow-soft);
+  box-shadow: var(--elevation-2);
 }
 
 .label-picker[hidden] {
@@ -256,7 +256,7 @@ button.task-labels:focus-visible {
 }
 
 .label-picker li select {
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .label-picker .icon {
@@ -279,7 +279,7 @@ button.task-labels:focus-visible {
 .label-picker-status {
   margin: 4px 0 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .label-picker-status:empty {
@@ -318,7 +318,7 @@ button.task-labels:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .task-tree {
@@ -335,10 +335,10 @@ button.task-labels:focus-visible {
 
 .task-kind {
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--epic-bg);
   color: var(--epic);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -348,7 +348,7 @@ button.task-parent {
   max-width: 16em;
   padding: 0 6px;
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-2);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -466,7 +466,7 @@ button.task-subtask-open:focus-visible {
 .task-subtask-status {
   margin-left: auto;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .new-subtask {
@@ -528,7 +528,7 @@ button.task-lane-open:focus-visible {
 
 .task-column h3 {
   margin: 4px 4px 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-2);
   text-transform: uppercase;

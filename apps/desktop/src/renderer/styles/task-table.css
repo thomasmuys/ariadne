@@ -35,7 +35,7 @@ button.task-table-sort {
   border-radius: 0;
   background: transparent;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -74,7 +74,7 @@ button.task-table-sort:focus-visible {
 .task-table select,
 .task-table input[type='date'] {
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-2);
   border: 1px solid transparent;
   border-radius: var(--radius);
@@ -137,7 +137,7 @@ button.task-table-sort:focus-visible {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 4px 16px var(--shadow-soft);
+  box-shadow: var(--elevation-2);
 }
 
 .table-columns li {

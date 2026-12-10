@@ -145,14 +145,14 @@ body.ai-open {
   background: none;
   color: var(--text-2);
   padding: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .ai-messages .ai-note {
   align-self: center;
   padding: 2px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--accent);
   background: var(--selected);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
 }

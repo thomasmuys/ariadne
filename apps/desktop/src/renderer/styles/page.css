@@ -31,9 +31,7 @@ main {
   min-width: 0;
   border: none;
   outline: none;
-  font:
-    600 28px Georgia,
-    serif;
+  font: 600 28px var(--font-writing);
   color: var(--text);
   background: transparent;
 }
@@ -45,7 +43,7 @@ main {
 #page-template {
   padding: 2px 8px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
@@ -57,7 +55,7 @@ main {
 
 #save-state {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
@@ -68,9 +66,7 @@ main {
 .page-editor {
   min-height: 50vh;
   margin-top: 16px;
-  font:
-    18px/1.7 Georgia,
-    serif;
+  font: var(--writing-size)/1.7 var(--font-writing);
   outline: none;
 }
 
@@ -163,8 +159,8 @@ main {
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px var(--shadow);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-3);
 }
 
 .suggest-menu li {
@@ -202,8 +198,8 @@ main {
   padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px var(--shadow);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-3);
 }
 
 .embed-prompt input {
@@ -214,7 +210,7 @@ main {
 .embed-prompt .embed-message {
   margin: 6px 2px 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .embed-prompt[data-invalid] .embed-message {
@@ -246,10 +242,7 @@ main {
   padding: 10px 12px;
   border-radius: var(--radius);
   background: var(--selected);
-  font:
-    14px/1.5 ui-monospace,
-    Consolas,
-    monospace;
+  font: var(--text-base)/1.5 var(--font-mono);
 }
 
 /* Code blocks: a language picker over highlighted code. */
@@ -268,12 +261,10 @@ main {
   right: 6px;
   padding: 1px 4px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
-  font:
-    12px system-ui,
-    sans-serif;
+  font: var(--text-sm) var(--font-ui);
 }
 
 .page-editor .code-block:hover .code-language,
@@ -363,9 +354,9 @@ main {
   height: 24px;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  font-size: 16px;
+  font-size: var(--text-md);
   line-height: 24px;
   cursor: pointer;
 }
@@ -402,7 +393,7 @@ main {
   margin-top: 2px;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
   cursor: pointer;
@@ -494,7 +485,7 @@ main {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 2px 6px var(--shadow-soft);
+  box-shadow: var(--elevation-1);
 }
 
 .table-tools[hidden] {
@@ -504,12 +495,10 @@ main {
 .table-tools button {
   padding: 2px 8px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
-  font:
-    12px/20px system-ui,
-    sans-serif;
+  font: var(--text-sm)/20px var(--font-ui);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -567,7 +556,7 @@ main {
   height: 22px;
   margin-left: -26px;
   transform: translateY(-50%);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-2);
   cursor: grab;
   opacity: 0.6;
@@ -576,9 +565,7 @@ main {
 .block-handle::before {
   content: '⋮⋮';
   display: block;
-  font:
-    14px/22px system-ui,
-    sans-serif;
+  font: var(--text-base)/22px var(--font-ui);
   letter-spacing: -3px;
   text-align: center;
 }
@@ -641,7 +628,7 @@ main {
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 li[role='treeitem']:focus {

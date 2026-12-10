@@ -8,7 +8,7 @@ main[data-view='history'] > #empty {
 #open-comments {
   white-space: nowrap;
   padding: 2px 10px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-2);
 }
 
@@ -40,7 +40,7 @@ main[data-view='history'] > #empty {
 .history-head h1 {
   flex: 1;
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -86,7 +86,7 @@ main[data-view='history'] > #empty {
 
 .history-who {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .history-pane {
@@ -153,16 +153,14 @@ main[data-view='history'] > #empty {
 
 .history-legend {
   margin: 0 0 16px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .history-diff {
   margin: 0;
   padding: 0;
   list-style: none;
-  font:
-    16px/1.6 Georgia,
-    serif;
+  font: var(--text-md)/1.6 var(--font-writing);
 }
 
 .history-diff li {
@@ -192,8 +190,5 @@ main[data-view='history'] > #empty {
 
 .history-diff li.folded {
   color: var(--text-2);
-  font:
-    12px/1.6 'Segoe UI',
-    system-ui,
-    sans-serif;
+  font: var(--text-sm)/1.6 var(--font-ui);
 }
