@@ -1,5 +1,6 @@
 import { TASK_STATUSES, type BulkTaskChange } from '@ariadne/contracts';
 import { isFiltered } from '../task-fields.ts';
+import { didAction } from '../tips/actions.ts';
 import { sortTable } from '../task-table.ts';
 import {
   grouped,
@@ -96,6 +97,7 @@ export function createTaskSelection(
   }
 
   function select(next: Selected): void {
+    if (next.ids.size > 1) didAction('tasks-selected');
     setState(next);
     context.render();
   }

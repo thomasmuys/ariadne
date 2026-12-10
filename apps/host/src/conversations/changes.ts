@@ -13,11 +13,7 @@ import type { CommentStore } from '../comments.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { PageStore } from '../pages.ts';
 import type { TaskStore } from '../tasks/store.ts';
-import {
-  TaskDiff,
-  taskDiffs,
-  type TrackedFields,
-} from '../tasks/task-undo.ts';
+import { TaskDiff, taskDiffs, type TrackedFields } from '../tasks/task-undo.ts';
 import { field } from './tools.ts';
 
 /** What takes a change back, stored as JSON with the change, by its kind. */

@@ -73,6 +73,13 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/mail', anchor: 'archive-delete-and-mark-unread' },
   },
   {
+    id: 'change-many-tasks',
+    when: { action: 'task-field-set', count: 8 },
+    learnedBy: 'tasks-selected',
+    text: 'Select several tasks with Shift-click or {key:a} and change them all at once from the bar.',
+    guide: { page: 'use/tasks', anchor: 'change-several-tasks-at-once' },
+  },
+  {
     id: 'shortcut-sheet',
     when: { action: 'key:search', count: 5 },
     learnedBy: 'key:shortcuts.show',

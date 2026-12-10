@@ -25,6 +25,7 @@ import {
 } from './task-fields.ts';
 import { groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import type { TableSettings } from './task-table.ts';
+import { didAction } from './tips/actions.ts';
 
 export const LAYOUT_KEY = 'ariadne.tasks.layout';
 
@@ -247,6 +248,7 @@ export function sendFields(
   onDone?: () => void,
 ): void {
   context.changes += 1;
+  didAction('task-field-set');
   if (isFiltered(context.filters)) context.pinned.add(task.id);
   context.api.call('tasks.setFields', { id: task.id, ...fields }).then(
     (changed) => {

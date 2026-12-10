@@ -19,6 +19,10 @@ export type TipAction =
   | 'mail-button-used'
   /** The same with E, Delete or U. */
   | 'mail-key-used'
+  /** One task's priority, due date or other field set from its own control. */
+  | 'task-field-set'
+  /** Two or more tasks selected for a change to all of them. */
+  | 'tasks-selected'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */
