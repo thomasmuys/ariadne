@@ -199,8 +199,8 @@ function createTurnInto(editor: () => Editor | undefined): Picker {
   const picker = createPicker({
     className: 'field small format-turn',
     placeholder: 'Turn into',
+    label: 'Turn into',
   });
-  picker.setAttribute('aria-label', 'Turn into');
   picker.title = 'Turn into a heading, list or quote';
   picker.addEventListener('change', () => {
     const current = editor();
