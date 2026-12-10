@@ -32,7 +32,7 @@ import {
 import { registerTrashTools } from './mcp-trash.ts';
 import { registerTaskTools } from './tasks/mcp.ts';
 import { storedMarkdown } from './stored-markdown.ts';
-import { EditError, replaceText } from './page-edit.ts';
+import { EditError, editPage, replaceText } from './page-edit.ts';
 import type { CommentStore } from './comments.ts';
 import type { PageStore } from './pages.ts';
 import type { ProjectStore } from './projects.ts';
@@ -244,18 +244,9 @@ export function workspaceServer({
     pages.list().find((page) => page.id === id)?.title;
 
   /** Runs a change on a page's document and stores it as one update. */
-  const change = (id: string, edit: (doc: Y.Doc) => void) => {
-    const doc = new Y.Doc();
-    try {
-      Y.applyUpdate(doc, pages.load(id));
-      const before = Y.encodeStateVector(doc);
-      edit(doc);
-      // Marked as an agent's change: open editors can undo it.
-      pages.applyUpdate(id, Y.encodeStateAsUpdate(doc, before), AGENT_ORIGIN);
-    } finally {
-      doc.destroy();
-    }
-  };
+  // Marked as an agent's change: open editors can undo it.
+  const change = (id: string, edit: (doc: Y.Doc) => void) =>
+    editPage(pages, id, edit, AGENT_ORIGIN);
 
   /** Turns expected failures (a missing page, text not found) into answers. */
   const guard =

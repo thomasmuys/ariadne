@@ -7,6 +7,7 @@ import {
   type CaptureShortcutState,
 } from '../capture-shortcut.ts';
 import { button as plainButton } from './dom.ts';
+import { errorText } from './error-text.ts';
 
 type CaptureApi = Pick<
   AriadneBridge,
@@ -135,13 +136,7 @@ export function createCapturePanel({
         if (!recording) return;
         recording.busy = false;
         refocus = true;
-        recording.message =
-          error instanceof Error
-            ? error.message.replace(
-                /^Error invoking remote method '[^']+': (Error: )?/,
-                '',
-              )
-            : String(error);
+        recording.message = errorText(error);
         render();
       });
   }

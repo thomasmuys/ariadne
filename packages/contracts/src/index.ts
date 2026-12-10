@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AiEvents, AiMethods } from './ai.ts';
 import { CaptureMethods } from './capture.ts';
+import { ClipMethods } from './clips.ts';
 import { CommentEvents, CommentMethods } from './comments.ts';
 import { ConversationEvents, ConversationMethods } from './conversations.ts';
 import { DailyMethods } from './daily.ts';
@@ -16,6 +17,7 @@ import { TimeEvents, TimeMethods } from './time.ts';
 
 export * from './ai.ts';
 export * from './capture.ts';
+export * from './clips.ts';
 export * from './comments.ts';
 export * from './conversations.ts';
 export * from './daily.ts';
@@ -220,6 +222,7 @@ export const RpcMethods = {
   ...ShortcutMethods,
   ...FileMethods,
   ...LinkMethods,
+  ...ClipMethods,
   ...AiMethods,
   ...CommentMethods,
   ...RunMethods,

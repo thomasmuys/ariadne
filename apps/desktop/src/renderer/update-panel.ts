@@ -1,6 +1,7 @@
 import type { AriadneBridge } from '../ipc.ts';
 import { buildLabel, type UpdateState } from '../update-state.ts';
 import { button, el } from './dom.ts';
+import { errorText } from './error-text.ts';
 
 type UpdateApi = Pick<
   AriadneBridge,
@@ -70,7 +71,7 @@ export function createUpdatePanel(
     render();
     void action()
       .catch((error: unknown) => {
-        showError(error instanceof Error ? error.message : String(error));
+        tokenError = errorText(error);
       })
       .finally(() => {
         busy = false;
@@ -79,13 +80,6 @@ export function createUpdatePanel(
   };
 
   let tokenError = '';
-  const showError = (message: string) => {
-    // Electron prefixes errors thrown in main with where they came from.
-    tokenError = message.replace(
-      /^Error invoking remote method '[^']+': (Error: )?/,
-      '',
-    );
-  };
 
   /** A button for an update action; none works while one is running. */
   const actionButton = (label: string, onClick: () => void) =>

@@ -116,6 +116,11 @@ belong to a window, browse in their own session apart from the app, and close
 with the window.
 _Avoid_: Web view, webview, embed
 
+**Clip**: What a browser tab adds to a page: a link card for the web page, or
+the text selected in it or its article, under a "From" line that links back to
+it. Clips go at the end of the page chosen in the Clip panel.
+_Avoid_: Bookmark, web clipper, snippet
+
 **Time entry**: A stretch of time spent on a task, from a start to an end. A
 task's tracked time is the sum of its entries.
 _Avoid_: Log, session

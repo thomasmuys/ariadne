@@ -38,8 +38,18 @@ function setUp(initial: BrowserState) {
       focusAddress = listener;
       return () => undefined;
     },
+    // Clipping has its own tests (clip-panel.test.ts).
+    call: vi.fn(),
+    readClip: vi.fn(),
   };
-  const view = createBrowserView({ root, api, onError: vi.fn() });
+  const clip = {
+    pages: () => [],
+    currentPage: () => undefined,
+    project: () => undefined,
+    onPageCreated: vi.fn(),
+    openPage: vi.fn(),
+  };
+  const view = createBrowserView({ root, api, clip, onError: vi.fn() });
   const address = root.querySelector<HTMLInputElement>('.browser-address')!;
   const buttonNamed = (name: string) =>
     [...root.querySelectorAll('button')].find((b) => b.textContent === name)!;

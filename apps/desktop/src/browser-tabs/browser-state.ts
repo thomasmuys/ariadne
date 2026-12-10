@@ -43,6 +43,25 @@ export type BrowserAction =
    */
   | { type: 'layout'; shown: boolean; bounds?: ViewBounds };
 
+/** What to clip from a tab's page: the text selected in it, or its article. */
+export type ClipMode = 'selection' | 'article';
+
+/** A window asks for a clip from one of its tabs. */
+export interface ClipRequest {
+  id: string;
+  mode: ClipMode;
+}
+
+/** What a tab's page gave for a clip, as untrusted Markdown. */
+export interface PageClip {
+  url: string;
+  title: string;
+  /** Empty when there was nothing to clip, such as no selection. */
+  markdown: string;
+  /** Part of the content was left out: the page is too long for one clip. */
+  truncated: boolean;
+}
+
 /** Longest address or search a window may send; longer text is cut. */
 export const MAX_ADDRESS_LENGTH = 2048;
 
@@ -104,4 +123,11 @@ export function parseBrowserAction(value: unknown): BrowserAction | undefined {
   }
   if (isTabActionType(type) && isId(id)) return { type, id };
   return undefined;
+}
+
+/** A window's clip request, or undefined when it is not one. */
+export function parseClipRequest(value: unknown): ClipRequest | undefined {
+  if (!isRecord(value) || !isId(value.id)) return undefined;
+  const { id, mode } = value;
+  return mode === 'selection' || mode === 'article' ? { id, mode } : undefined;
 }

@@ -1,8 +1,32 @@
 import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import * as Y from 'yjs';
+import type { PageStore } from './pages.ts';
 
 /** An edit the model asked for that cannot be done, in words for the model. */
 export class EditError extends Error {}
+
+/**
+ * Changes a stored page through a Yjs document and stores only what `edit`
+ * changed. `origin` says who made it (see `origins.ts`); left out, every
+ * client hears about it, the one that asked included.
+ */
+export function editPage<T>(
+  pages: PageStore,
+  id: string,
+  edit: (doc: Y.Doc) => T,
+  origin?: unknown,
+): T {
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, pages.load(id));
+    const before = Y.encodeStateVector(doc);
+    const result = edit(doc);
+    pages.applyUpdate(id, Y.encodeStateAsUpdate(doc, before), origin);
+    return result;
+  } finally {
+    doc.destroy();
+  }
+}
 
 /** Splits text into paragraphs at line breaks, dropping empty ones. */
 function paragraphs(text: string): string[] {
