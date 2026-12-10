@@ -8,7 +8,8 @@ import {
 } from '@tiptap/y-tiptap';
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
+import { fromMarkdown, MarkdownError } from './parse.ts';
+import { toMarkdown } from './write.ts';
 
 // As the page editor has it.
 const schema = getSchema([
@@ -321,6 +322,74 @@ describe('toMarkdown', () => {
     expect(editorJson(pageFrom(markdown)).content[0]).toMatchObject({
       type: 'paragraph',
     });
+  });
+});
+
+describe('toMarkdown for blocks agents only read', () => {
+  /** A page holding `nodes`, built the way y-prosemirror stores them. */
+  function pageOf(...nodes: Y.XmlElement[]): Y.Doc {
+    const doc = new Y.Doc();
+    doc.getXmlFragment('content').insert(0, nodes);
+    return doc;
+  }
+
+  function element(
+    name: string,
+    attributes: Record<string, unknown> = {},
+    text?: string,
+  ): Y.XmlElement {
+    const node = new Y.XmlElement(name);
+    for (const [key, value] of Object.entries(attributes))
+      node.setAttribute(key, value as string);
+    if (text !== undefined) node.insert(0, [new Y.XmlText(text)]);
+    return node;
+  }
+
+  it('writes images, videos and link cards', () => {
+    const doc = pageOf(
+      element('image', { alt: 'a *cat*', src: 'https://x.test/c.png' }),
+      element('videoEmbed', { provider: 'youtube', videoId: 'abc' }),
+      element('linkCard', { url: 'https://x.test', title: 'X [site]' }),
+      element('linkCard', { url: 'https://y.test' }),
+    );
+    expect(toMarkdown(doc)).toBe(
+      [
+        '![a \\*cat\\*](https://x.test/c.png)',
+        '[Video: youtube abc]',
+        '[X \\[site\\]](https://x.test)',
+        '[https://y.test](https://y.test)',
+      ].join('\n\n'),
+    );
+  });
+
+  it('writes numbers as they are and leaves out attributes it cannot read', () => {
+    const doc = pageOf(
+      element('videoEmbed', { provider: 'vimeo', videoId: 42 }),
+      element('image', { alt: { text: 'x' }, src: 'https://x.test/a.png' }),
+    );
+    expect(toMarkdown(doc)).toBe(
+      '[Video: vimeo 42]\n\n![](https://x.test/a.png)',
+    );
+  });
+
+  it('keeps the text of blocks it does not know', () => {
+    const wrapper = element('wrapper');
+    const doc = pageOf(element('mystery', {}, 'kept'), wrapper);
+    wrapper.insert(0, [element('paragraph', {}, 'inside')]);
+    expect(toMarkdown(doc)).toBe('kept\n\ninside');
+  });
+
+  it('keeps heading levels between 1 and 6, and a list’s start number', () => {
+    const list = element('orderedList', { start: 3 });
+    list.insert(0, [element('listItem'), element('listItem')]);
+    const doc = pageOf(
+      element('heading', { level: 9 }, 'deep'),
+      element('heading', { level: 0 }, 'none'),
+      list,
+    );
+    (list.get(0) as Y.XmlElement).insert(0, [element('paragraph', {}, 'c')]);
+    (list.get(1) as Y.XmlElement).insert(0, [element('paragraph', {}, 'd')]);
+    expect(toMarkdown(doc)).toBe('###### deep\n\n# none\n\n3. c\n4. d');
   });
 });
 

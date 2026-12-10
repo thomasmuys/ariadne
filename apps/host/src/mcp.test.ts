@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { AGENT_ORIGIN } from './origins.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
-import { fromMarkdown } from './markdown.ts';
+import { fromMarkdown } from './markdown/parse.ts';
 import { mcpToken, startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { Runs } from './runs/tracker.ts';

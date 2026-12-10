@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { Clipper } from './clips.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
-import { toMarkdown } from './markdown.ts';
+import { toMarkdown } from './markdown/write.ts';
 import { type PageChange, PageStore } from './pages.ts';
 
 const FILE_ID = '0123456789abcdef0123456789abcdef';
