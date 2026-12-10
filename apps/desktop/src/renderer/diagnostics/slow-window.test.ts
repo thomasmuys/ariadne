@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createSlowWatch,
   slowestScript,
+  timeOpen,
+  watchSlowWindow,
   type SlowWatch,
 } from './slow-window.ts';
 
@@ -68,6 +70,25 @@ describe('slow views', () => {
     opened.done(Promise.reject(new Error('offline')));
     await vi.runAllTimersAsync();
     expect(recorded()[0]?.[0]).toBe('Opening Agent runs took 500 ms');
+  });
+});
+
+describe('timeOpen', () => {
+  it("times what it opens through the main window's watch", async () => {
+    const started = watchSlowWindow({ call } as never, {
+      now: () => time,
+      afterPaint: (then) => then(),
+    });
+    const shown = timeOpen('Tasks', 'tasks', () => {
+      time += 350;
+      return Promise.resolve('shown');
+    });
+    expect(await shown).toBe('shown');
+    await vi.runAllTimersAsync();
+    started.stop();
+    expect(recorded()).toEqual([
+      ['Opening Tasks took 350 ms', { view: 'tasks', ms: '350' }],
+    ]);
   });
 });
 

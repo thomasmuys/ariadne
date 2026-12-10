@@ -1,4 +1,5 @@
 import { createPageEditor, pageBodyLabel, fromBase64 } from '@ariadne/editor';
+import { timeOpen } from './diagnostics/slow-window.ts';
 import { watchWindow } from './diagnostics/watch-window.ts';
 import type { ShortcutTarget } from '@ariadne/contracts';
 import * as Y from 'yjs';
@@ -403,7 +404,7 @@ function showTasks(taskId?: string, focus?: 'title'): void {
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
   if (!taskId) shortcuts.setCurrent(undefined);
-  run(tasksView.show(taskId, focus));
+  run(timeOpen('Tasks', 'tasks', () => tasksView.show(taskId, focus)));
 }
 
 /**

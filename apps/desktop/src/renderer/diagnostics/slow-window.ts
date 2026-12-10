@@ -280,6 +280,17 @@ export function openingView(
 }
 
 /**
+ * Opens a view through `open`, timed from now until what `open` returns
+ * settles and the window paints. Returns what `open` returned.
+ */
+export function timeOpen<T>(label: string, view: string, open: () => T): T {
+  const opened = openingView(label, view);
+  const result = open();
+  opened.done(result);
+  return result;
+}
+
+/**
  * Starts logging what is slow in the main window: views that open slowly
  * through `openingView`, and long frames Chromium reports while the user
  * types or scrolls. Starting again stops the watch before.

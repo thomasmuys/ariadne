@@ -18,7 +18,6 @@ import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskDetail } from './task-detail.ts';
 import { createSavedViews } from './saved-views/saved-views.ts';
 import { createViewTabs } from './saved-views/view-tabs.ts';
-import { openingView } from './diagnostics/slow-window.ts';
 import { storedFilters } from './task-fields.ts';
 import { createTaskFilterBar } from './task-filter-bar.ts';
 import {
@@ -544,7 +543,6 @@ export function createTasksView({
   return {
     async show(taskId, focus) {
       const shown = ++shows;
-      const opened = openingView('Tasks', 'tasks');
       board.endStrayDrag();
       calendar.endStrayDrag();
       root.hidden = false;
@@ -556,7 +554,6 @@ export function createTasksView({
         await detail.open(taskId, focus);
       } else if (context.openId) detail.close();
       else add.focus();
-      opened.done();
     },
     hide() {
       root.hidden = true;
