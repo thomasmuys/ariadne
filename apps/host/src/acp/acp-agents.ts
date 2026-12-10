@@ -136,12 +136,14 @@ const GEMINI_POLICY_FILE = 'ariadne-reply.toml';
  * Gemini CLI's policy for a reply. A rule for one server (`mcpName =
  * "ariadne"`) does not match its tools in 0.73, so the allow rule names
  * every MCP server: with `--allowed-mcp-server-names` that is the reply's.
+ * An admin's policy outranks this one, so the reply also stops the moment
+ * the agent calls a tool that is not Ariadne's.
  */
 const GEMINI_REPLY_POLICY = `# Written by Ariadne for one assistant reply.
 [[rule]]
 toolName = "*"
 decision = "deny"
-priority = 500
+priority = 998
 denyMessage = "Only Ariadne's tools are available here."
 
 [[rule]]

@@ -14,7 +14,8 @@ import {
   toolName,
   type AcpCall,
 } from './acp-calls.ts';
-import { AUTH_REQUIRED, openSession, outcome, RunEnds } from './acp-session.ts';
+import { AUTH_REQUIRED } from '../../acp/acp-protocol.ts';
+import { openSession, outcome, RunEnds } from './acp-session.ts';
 import { record } from './record.ts';
 import type {
   Harness,

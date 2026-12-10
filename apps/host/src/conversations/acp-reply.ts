@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ConversationRef } from '@ariadne/contracts';
+import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,8 +34,15 @@ export interface AcpReplyRequest {
   onStep(step: string): void;
 }
 
-/** The MCP server name the agent knows the reply's tools by. */
-const SERVER_NAME = 'ariadne';
+/**
+ * The MCP server name the agent knows the reply's tools by, new for each
+ * reply: a server the user set up themselves (Ariadne's own MCP endpoint
+ * is often called `ariadne`) can never pass for it.
+ */
+const serverName = () => `ariadne_${randomBytes(4).toString('hex')}`;
+
+/** How much of a foreign tool's title the error quotes. */
+const MAX_QUOTED_CHARS = 80;
 
 /**
  * How long the agent may take to start and open its session. One that
@@ -72,6 +80,7 @@ export async function acpReply(request: AcpReplyRequest): Promise<Reply> {
   const setup = join(folder, 'setup');
   let tools: ReplyTools | undefined;
   let endpoint: ReplyEndpoint | undefined;
+  const server = serverName();
   try {
     const problem = await agent.signInProblem?.({
       cwd: work,
@@ -81,13 +90,13 @@ export async function acpReply(request: AcpReplyRequest): Promise<Reply> {
     await mkdir(work);
     await mkdir(setup);
     for (const [name, text] of Object.entries(
-      agent.reply.files?.(SERVER_NAME) ?? {},
+      agent.reply.files?.(server) ?? {},
     ))
       await writeFile(join(setup, name), text);
     tools = await openReplyTools(request);
     endpoint = await serveReplyTools(tools);
-    const args = [...program.args, ...agent.reply.args(setup, SERVER_NAME)];
-    return await new AcpTurn(request, tools, endpoint).run(
+    const args = [...program.args, ...agent.reply.args(setup, server)];
+    return await new AcpTurn(request, tools, endpoint, server).run(
       { command: program.command, args },
       work,
     );
@@ -113,6 +122,9 @@ class AcpTurn {
   readonly #tools: ReplyTools;
   readonly #endpoint: ReplyEndpoint;
   readonly #name: string;
+  /** The reply's MCP server name, and its tools' names. */
+  readonly #server: string;
+  readonly #names: ReadonlySet<string>;
   #text = '';
   /** Set when a tool call came after text: the next text is a new paragraph. */
   #gap = false;
@@ -120,15 +132,20 @@ class AcpTurn {
   #sessionId: string | undefined;
   /** Set once the turn ended: the agent exiting after that is no failure. */
   #over = false;
+  /** Cancels the turn and stops the agent. */
+  #halt: () => void = () => {};
 
   constructor(
     request: AcpReplyRequest,
     tools: ReplyTools,
     endpoint: ReplyEndpoint,
+    server: string,
   ) {
     this.#request = request;
     this.#tools = tools;
     this.#endpoint = endpoint;
+    this.#server = server;
+    this.#names = new Set(tools.tools.map(({ name }) => name));
     this.#name = request.acp.agent.name;
   }
 
@@ -148,6 +165,7 @@ class AcpTurn {
         rpc.notify('session/cancel', { sessionId: this.#sessionId });
       channel.kill();
     };
+    this.#halt = stop;
     abort.signal.addEventListener('abort', stop, { once: true });
     try {
       rpc = this.#connect(channel);
@@ -252,7 +270,7 @@ class AcpTurn {
         mcpServers: [
           {
             type: 'http',
-            name: SERVER_NAME,
+            name: this.#server,
             url: this.#endpoint.url,
             headers: [
               {
@@ -306,19 +324,44 @@ class AcpTurn {
     if (data['sessionId'] !== this.#sessionId) return;
     const update = record(data['update']);
     const kind = update['sessionUpdate'];
-    if (kind === 'tool_call') {
-      if (this.#text) this.#gap = true;
+    if (kind === 'tool_call' || kind === 'tool_call_update') {
+      this.#toolCall(update, kind === 'tool_call');
       return;
     }
     if (kind !== 'agent_message_chunk') return;
     const content = record(update['content']);
     const text = content['text'];
     if (content['type'] !== 'text' || typeof text !== 'string' || !text) return;
-    if (this.#text.length >= MAX_REPLY_CHARS) return;
-    const words = (this.#gap ? '\n\n' : '') + text;
+    const room = MAX_REPLY_CHARS - this.#text.length;
+    if (room <= 0) return;
+    const words = ((this.#gap ? '\n\n' : '') + text).slice(0, room);
     this.#gap = false;
     this.#text += words;
     this.#request.onText(words);
+  }
+
+  /**
+   * Watches the agent's tool calls. Not every agent asks before each of its
+   * own tools, and not every one lets a client switch them off, so a call
+   * to anything but Ariadne's tools stops the reply at once.
+   */
+  #toolCall(update: Record<string, unknown>, started: boolean): void {
+    if (started && this.#text) this.#gap = true;
+    // Updates name the tool again only when it changes.
+    if (
+      !started &&
+      update['title'] === undefined &&
+      update['kind'] === undefined
+    )
+      return;
+    if (ariadneTool(update, this.#server, this.#names) !== undefined) return;
+    const title = update['title'];
+    const named =
+      typeof title === 'string' && title.trim()
+        ? ` (${title.trim().slice(0, MAX_QUOTED_CHARS)})`
+        : '';
+    this.#error ??= `${this.#name} started one of its own tools${named}, which the assistant may not use, so Ariadne stopped it.`;
+    this.#halt();
   }
 
   /**
@@ -333,8 +376,8 @@ class AcpTurn {
       return Promise.resolve({ outcome: { outcome: 'cancelled' } });
     const data = record(params);
     const toolCall = record(data['toolCall']);
-    const names = new Set(this.#tools.tools.map(({ name }) => name));
-    const allowed = ariadneTool(toolCall, SERVER_NAME, names) !== undefined;
+    const allowed =
+      ariadneTool(toolCall, this.#server, this.#names) !== undefined;
     const options = Array.isArray(data['options'])
       ? data['options'].map(record)
       : [];

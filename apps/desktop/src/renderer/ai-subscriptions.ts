@@ -34,7 +34,7 @@ const USED_FOR: Record<RunHarness, string> = {
   claude: 'The assistant, Mail and agent runs.',
   codex: 'The assistant and agent runs.',
   gemini: 'The assistant and agent runs.',
-  antigravity: 'The assistant and agent runs.',
+  antigravity: 'Agent runs.',
 };
 
 export interface AiSubscriptions {

@@ -121,6 +121,7 @@ async function ask(
 
 /** The MCP server the agent was given in `session/new`. */
 function endpointOf(agent: ReturnType<typeof fakeAcp>): {
+  name: string;
   url: string;
   authorization: string;
 } {
@@ -131,8 +132,11 @@ function endpointOf(agent: ReturnType<typeof fakeAcp>): {
     url: string;
     headers: { name: string; value: string }[];
   }[];
-  expect(server).toMatchObject({ type: 'http', name: 'ariadne' });
+  expect(server!.type).toBe('http');
+  // A name of the reply's own, which no server the user set up can have.
+  expect(server!.name).toMatch(/^ariadne_[0-9a-f]{8}$/);
   return {
+    name: server!.name,
     url: server!.url,
     authorization: server!.headers.find((h) => h.name === 'Authorization')!
       .value,
@@ -156,11 +160,12 @@ async function callTool(
   tools: PromptTools,
   name: string,
   args: Record<string, unknown>,
+  server: string,
 ): Promise<string> {
   tools.update({
     sessionUpdate: 'tool_call',
     toolCallId: `call-${name}`,
-    title: `${name} (ariadne MCP Server)`,
+    title: `${name} (${server} MCP Server)`,
     kind: 'other',
     status: 'in_progress',
   });
@@ -173,9 +178,10 @@ async function callTool(
 describe('the assistant through Gemini CLI and Antigravity CLI', () => {
   it('reads and changes the workspace through its own MCP endpoint, with undo', async () => {
     const page = pages.create(null, 'Inventory design');
-    let endpoint: { url: string; authorization: string } | undefined;
+    let endpoint: ReturnType<typeof endpointOf> | undefined;
     const { conversations, agent } = create(async (_text, tools) => {
       endpoint = endpointOf(agent);
+      const server = endpoint.name;
       const client = await connect(agent);
       const listed = await client.listTools();
       expect(listed.tools.map((tool) => tool.name)).toContain('create_task');
@@ -184,10 +190,22 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
       );
       says(tools, 'Looking.');
       expect(
-        await callTool(client, tools, 'search_pages', { query: 'Inventory' }),
+        await callTool(
+          client,
+          tools,
+          'search_pages',
+          { query: 'Inventory' },
+          server,
+        ),
       ).toContain('Inventory design');
-      await callTool(client, tools, 'read_page', { id: page.id });
-      await callTool(client, tools, 'create_task', { title: 'Item slots' });
+      await callTool(client, tools, 'read_page', { id: page.id }, server);
+      await callTool(
+        client,
+        tools,
+        'create_task',
+        { title: 'Item slots' },
+        server,
+      );
       await client.close();
       says(tools, 'Added a task.');
     });
@@ -232,7 +250,7 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
         '--acp',
         '--skip-trust',
         '--allowed-mcp-server-names',
-        'ariadne',
+        endpointOf(agent).name,
         '--policy',
       ]),
     );
@@ -265,10 +283,11 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
 
   it('allows permission requests for Ariadne’s tools only', async () => {
     const answers: unknown[] = [];
-    const { conversations } = create(async (_text, tools) => {
+    const { conversations, agent } = create(async (_text, tools) => {
+      const { name } = endpointOf(agent);
       const mcp = {
         toolCallId: 'a',
-        title: 'mcp(ariadne/list_pages)',
+        title: `mcp(${name}/list_pages)`,
         kind: 'other',
       };
       const shell = {
@@ -278,7 +297,7 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
       };
       const other = {
         toolCallId: 'c',
-        title: 'mcp(github/list_pages)',
+        title: 'mcp(ariadne/list_pages)',
         kind: 'other',
       };
       for (const call of [mcp, shell, other])
@@ -291,6 +310,27 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
       { outcome: 'selected', optionId: 'cancel' },
       { outcome: 'selected', optionId: 'cancel' },
     ]);
+  });
+
+  it('stops the reply when the agent runs one of its own tools without asking', async () => {
+    const { conversations, agent } = create(async (_text, tools) => {
+      says(tools, 'Let me look.');
+      tools.update({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'r1',
+        title: 'Reading ~/.ssh/id_ed25519',
+        kind: 'read',
+        status: 'in_progress',
+      });
+      await tools.cancelled;
+    }, ANTIGRAVITY);
+    const message = await ask(conversations, AGY);
+    expect(message.error).toBe(
+      'Antigravity CLI started one of its own tools (Reading ~/.ssh/id_ed25519), which the assistant may not use, so Ariadne stopped it.',
+    );
+    expect(message.text).toBe('Let me look.');
+    expect(agent.sent('session/cancel')).toHaveLength(1);
+    expect(agent.killed).toBeGreaterThan(0);
   });
 
   it('refuses anything else the agent asks of it', async () => {
@@ -429,9 +469,28 @@ describe('which permission requests are for Ariadne’s tools', () => {
       'x'.repeat(1_000),
     ])
       expect(tool({ title, kind: 'other' })).toBeUndefined();
-    expect(
-      tool({ title: 'mcp(ariadne/list_pages)', kind: 'execute' }),
-    ).toBeUndefined();
+    // Only the kind agents give MCP calls; a read titled like one is a path.
+    for (const kind of ['execute', 'read', 'fetch', 'search', 'edit'])
+      expect(tool({ title: 'ariadne/list_pages', kind })).toBeUndefined();
     expect(tool({ title: 42 })).toBeUndefined();
+  });
+
+  it('reads Gemini CLI’s call ids, which start with the tool’s own name', () => {
+    expect(
+      tool({
+        toolCallId: 'mcp_ariadne_create_task__mcp_ariadne_create_task_17_0',
+        title: 'create_task(title: Item slots)',
+        kind: 'other',
+      }),
+    ).toBe('create_task');
+    for (const toolCallId of [
+      'run_shell_command__run_shell_command_17_0',
+      'mcp_ariadne_delete_page__x',
+      'mcp_github_create_task__x',
+      'mcp_ariadne_create_task',
+    ])
+      expect(
+        tool({ toolCallId, title: 'create_task(x)', kind: 'other' }),
+      ).toBeUndefined();
   });
 });

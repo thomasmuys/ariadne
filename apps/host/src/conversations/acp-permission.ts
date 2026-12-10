@@ -1,16 +1,19 @@
 import { record } from '../acp/acp-protocol.ts';
 
-/** Tool kinds that act on the computer: never one of Ariadne's tools. */
-const ACTING_KINDS = new Set(['edit', 'delete', 'move', 'execute']);
+/** The kind agents give MCP tool calls; any other is one of their own. */
+const MCP_KIND = 'other';
 
 /** Longest title read; Ariadne's own are far shorter. */
 const MAX_TITLE_CHARS = 200;
 
 /**
- * Which of Ariadne's tools a permission request is for, or undefined when
- * it is for anything else. Gemini CLI names the MCP server and tool in
- * `_meta`; other agents only in the call's title, which must then be one
- * of the forms agents name an MCP tool by, exactly, for a tool in `names`.
+ * Which of Ariadne's tools a tool call or permission request is for, or
+ * undefined when it is for anything else. Gemini CLI names the MCP server
+ * and tool in a permission request's `_meta`, and starts a call's id with
+ * the tool's own name (`mcp_<server>_<tool>__`, 0.73) while its title shows
+ * the arguments; other agents name it only in the title, which must then
+ * be one of the forms agents name an MCP tool by, exactly, for a tool in
+ * `names`. The server's name is new for each reply.
  * Everything the agent sends is untrusted, so nothing is matched loosely.
  */
 export function ariadneTool(
@@ -19,7 +22,7 @@ export function ariadneTool(
   names: ReadonlySet<string>,
 ): string | undefined {
   const kind = toolCall['kind'];
-  if (typeof kind === 'string' && ACTING_KINDS.has(kind)) return undefined;
+  if (kind !== undefined && kind !== MCP_KIND) return undefined;
   const mcp = record(record(record(toolCall['_meta'])['gemini-cli'])['mcp']);
   if (mcp['server_name'] !== undefined || mcp['tool_name'] !== undefined) {
     const tool = mcp['tool_name'];
@@ -29,6 +32,10 @@ export function ariadneTool(
       ? tool
       : undefined;
   }
+  const id = toolCall['toolCallId'];
+  if (typeof id === 'string')
+    for (const tool of names)
+      if (id.startsWith(`mcp_${server}_${tool}__`)) return tool;
   const title = toolCall['title'];
   if (typeof title !== 'string' || title.length > MAX_TITLE_CHARS)
     return undefined;

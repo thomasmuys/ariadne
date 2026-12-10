@@ -13,7 +13,6 @@ import { record } from './record.ts';
 // session, and the agent's own mode for the run's permission mode. What the
 // agent answers comes from another program, so every field is checked.
 
-export { AUTH_REQUIRED };
 /** Longest session id kept from the agent. */
 const MAX_SESSION_ID_CHARS = 200;
 
