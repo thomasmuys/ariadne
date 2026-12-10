@@ -75,6 +75,60 @@ function hintLine(taskWords: boolean): (Node | string)[] {
 }
 
 /**
+ * Quick capture's task words: the chips under the box, the projects
+ * `#Name` picks (asked again each time the window shows) and the hint that
+ * a note's words would set a task's fields.
+ */
+function createCaptureWords(
+  api: Pick<AriadneBridge, 'call'>,
+  input: HTMLInputElement,
+  hint: HTMLElement,
+  kind: () => CaptureKind,
+) {
+  let projects: readonly Project[] = [];
+  let projectsAsked = 0;
+  let taskHint: boolean | undefined;
+  const chips = createTaskWordChips({
+    input,
+    projects: () => projects,
+    isTask: () => kind() === 'task',
+  });
+  hint.before(chips.element);
+
+  /** In a note, says when Tab would read the words. */
+  const showHint = () => {
+    const words =
+      kind() === 'note' &&
+      readTaskWords(input.value, { projects, now: new Date() }).read.length > 0;
+    if (words === taskHint) return;
+    taskHint = words;
+    hint.replaceChildren(...hintLine(words));
+  };
+  input.addEventListener('input', showHint);
+  const update = () => {
+    chips.update();
+    showHint();
+  };
+  return {
+    chips,
+    update,
+    async loadProjects() {
+      const asked = (projectsAsked += 1);
+      try {
+        const answer = await api.call('projects.list');
+        // Each show asks again; only the latest answer counts.
+        if (asked !== projectsAsked) return;
+        projects = answer;
+      } catch {
+        // Without them, `#Name` stays in the title; the save still works.
+        return;
+      }
+      update();
+    },
+  };
+}
+
+/**
  * The quick capture box: one line of text, Enter saves it as a note in the
  * Inbox, Tab switches to a task first, Escape closes. A task's words can
  * set its due date, reminder, project and priority, shown as chips in place
@@ -98,25 +152,8 @@ export function createCapture(
   const errorLine = root.querySelector<HTMLElement>('.capture-error')!;
   let kind: CaptureKind = 'note';
   let saving = false;
-  let projects: readonly Project[] = [];
-  const chips = createTaskWordChips({
-    input,
-    projects: () => projects,
-    isTask: () => kind === 'task',
-  });
-  hint.before(chips.element);
-
-  let taskHint: boolean | undefined;
-  /** In a note, says when Tab would read the words; drawn on typing. */
-  const showHint = () => {
-    const words =
-      kind === 'note' &&
-      readTaskWords(input.value, { projects, now: new Date() }).read.length > 0;
-    if (words === taskHint) return;
-    taskHint = words;
-    hint.replaceChildren(...hintLine(words));
-  };
-  input.addEventListener('input', showHint);
+  const words = createCaptureWords(api, input, hint, () => kind);
+  const { chips } = words;
 
   const showError = (message: string | null) => {
     errorLine.textContent = message ?? '';
@@ -127,29 +164,13 @@ export function createCapture(
     kindButton.textContent = LABELS[kind].kind;
     kindButton.dataset.kind = kind;
     input.placeholder = LABELS[kind].placeholder;
-    chips.update();
-    showHint();
+    words.update();
   };
   const reset = () => {
     input.value = '';
     chips.reset();
     setKind('note');
     showError(null);
-  };
-  let projectsAsked = 0;
-  const loadProjects = async () => {
-    const asked = (projectsAsked += 1);
-    try {
-      const answer = await api.call('projects.list');
-      // Each show asks again; only the latest answer counts.
-      if (asked !== projectsAsked) return;
-      projects = answer;
-    } catch {
-      // Without them, `#Name` stays in the title; the save still works.
-      return;
-    }
-    chips.update();
-    showHint();
   };
   const close = () => api.closeCapture();
 
@@ -218,7 +239,7 @@ export function createCapture(
       const end = input.value.length;
       input.setSelectionRange(end, end);
       // Projects may have changed while the window was hidden.
-      void loadProjects();
+      void words.loadProjects();
     },
     get kind() {
       return kind;

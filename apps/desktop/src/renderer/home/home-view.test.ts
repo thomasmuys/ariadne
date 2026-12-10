@@ -455,7 +455,7 @@ describe('Home', () => {
 
   it('reads a task’s date and priority from its words, but not a note’s', async () => {
     const t = setup();
-    t.home.show();
+    void t.home.show();
     const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
     input.value = 'Call the printer fri !urgent';
     input.dispatchEvent(new Event('input'));
