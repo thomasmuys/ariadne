@@ -1,0 +1,131 @@
+import {
+  CONVERSATION_LINK_PREFIX,
+  ConversationId,
+  PAGE_LINK_PREFIX,
+  PageId,
+  TASK_LINK_PREFIX,
+  TaskId,
+} from '@ariadne/contracts';
+import * as Y from 'yjs';
+
+/*
+ * Chips inside text, both ways: links to pages and conversations, and task
+ * chips. In Markdown each is a link with an `ariadne:<kind>/<id>` address.
+ */
+
+/** A page's current title, or undefined once it is deleted. */
+export type TitleOf = (id: string) => string | undefined;
+/** A task's current key and title, or undefined once it is deleted. */
+export type TaskOf = (id: string) => { key: string; title: string } | undefined;
+
+/** Where chips get the titles they show. */
+export interface Chips {
+  titleOf: TitleOf;
+  taskOf: TaskOf;
+  /** A conversation's current title, or undefined once it is deleted. */
+  conversationOf: TitleOf;
+}
+
+/** Characters that would start Markdown formatting in plain text. */
+export function escape(text: string): string {
+  return (
+    text
+      .replace(/([\\`*_~[\]])/g, '\\$1')
+      // Tags Ariadne reads (toggles, breaks in table cells) stay text.
+      .replace(/<(\/?details|br)\b/gi, '\\<$1')
+  );
+}
+
+/** A chip as a Markdown link, or nothing for any other inline node. */
+export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
+  const stored = (name: string) => {
+    const value = node.getAttribute(name) as unknown;
+    return typeof value === 'string' ? value : '';
+  };
+  switch (node.nodeName) {
+    case 'pageLink': {
+      const id = stored('pageId');
+      if (!PageId.safeParse(id).success) return '';
+      return pageLinkMarkdown(id, chips.titleOf(id) ?? stored('title'));
+    }
+    case 'conversationLink': {
+      const id = stored('conversationId');
+      if (!ConversationId.safeParse(id).success) return '';
+      const title = chips.conversationOf(id) ?? stored('title');
+      return linkMarkdown(CONVERSATION_LINK_PREFIX, id, title);
+    }
+    case 'taskMention': {
+      const id = stored('taskId');
+      if (!TaskId.safeParse(id).success) return '';
+      const task = chips.taskOf(id) ?? {
+        key: stored('key'),
+        title: stored('title'),
+      };
+      const title = oneLine(task.title);
+      return linkMarkdown(
+        TASK_LINK_PREFIX,
+        id,
+        task.key ? `${task.key} ${title}` : title,
+      );
+    }
+    default:
+      return '';
+  }
+}
+
+/** `[Title](ariadne:page/<id>)`, on one line: a line break would end it. */
+export function pageLinkMarkdown(id: string, title: string): string {
+  return linkMarkdown(PAGE_LINK_PREFIX, id, title);
+}
+
+const oneLine = (title: string) =>
+  title.replace(/\s+/g, ' ').trim() || 'Untitled';
+
+function linkMarkdown(prefix: string, id: string, title: string): string {
+  return `[${escape(oneLine(title))}](${prefix}${id})`;
+}
+
+/** The chip a Markdown link to `href` becomes, if it points at an item. */
+export function chipFromLink(
+  href: string,
+  label: string,
+): Y.XmlElement | undefined {
+  const text = label.replace(/\\(.)/g, '$1');
+  const page = linkedId(href, PAGE_LINK_PREFIX, PageId);
+  if (page) return chip('pageLink', { pageId: page, title: text });
+  const conversation = linkedId(href, CONVERSATION_LINK_PREFIX, ConversationId);
+  if (conversation) {
+    return chip('conversationLink', {
+      conversationId: conversation,
+      title: text,
+    });
+  }
+  const task = linkedId(href, TASK_LINK_PREFIX, TaskId);
+  if (!task) return undefined;
+  // The label's key and title are kept for a deleted task.
+  const match = /^(T-\d+)\s*([\s\S]*)$/.exec(text);
+  return chip('taskMention', {
+    taskId: task,
+    key: match ? match[1]! : '',
+    title: match ? match[2]! : text,
+  });
+}
+
+/** The id in an `ariadne:<kind>/<id>` link of one kind, if it is one. */
+function linkedId(
+  href: string,
+  prefix: string,
+  schema: { safeParse(id: string): { success: boolean } },
+): string | undefined {
+  if (!href.startsWith(prefix)) return undefined;
+  const id = href.slice(prefix.length);
+  return schema.safeParse(id).success ? id : undefined;
+}
+
+function chip(name: string, attributes: Record<string, string>): Y.XmlElement {
+  const element = new Y.XmlElement(name);
+  for (const [key, value] of Object.entries(attributes)) {
+    element.setAttribute(key, value);
+  }
+  return element;
+}

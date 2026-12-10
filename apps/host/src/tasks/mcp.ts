@@ -11,12 +11,8 @@ import {
 } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import {
-  fromMarkdown,
-  MarkdownError,
-  pageLinkMarkdown,
-  toMarkdown,
-} from '../markdown.ts';
+import { pageLinkMarkdown } from '../markdown-chips.ts';
+import { fromMarkdown, MarkdownError, toMarkdown } from '../markdown.ts';
 import { ProjectRef, projectName } from '../mcp-projects.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';

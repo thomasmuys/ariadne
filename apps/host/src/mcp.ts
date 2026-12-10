@@ -222,6 +222,8 @@ export interface WorkspaceTools {
   projects?: ProjectStore | undefined;
   /** Sees every call, such as to record what it changed. */
   around?: ToolHook | undefined;
+  /** A conversation's current title, for links to it in pages. */
+  conversationTitle?: ((id: string) => string | undefined) | undefined;
 }
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
@@ -232,6 +234,7 @@ export function workspaceServer({
   comments,
   projects,
   around,
+  conversationTitle,
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -404,12 +407,16 @@ export function workspaceServer({
     {
       title: 'Read page',
       description:
-        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, callouts are GitHub alerts (> [!WARNING]) and toggles are <details> with a <summary>.',
+        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, callouts are GitHub alerts (> [!WARNING]) and toggles are <details> with a <summary>.',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
     guard(({ id }: { id: string }) => {
-      const markdown = storedMarkdown(pages.load(id), { pages, tasks });
+      const markdown = storedMarkdown(pages.load(id), {
+        pages,
+        tasks,
+        conversationTitle,
+      });
       const title = pages.list().find((page) => page.id === id)?.title;
       const open =
         comments?.list(id).filter((thread) => !thread.resolvedAt).length ?? 0;

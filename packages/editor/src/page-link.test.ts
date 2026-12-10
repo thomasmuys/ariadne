@@ -37,7 +37,7 @@ function setup(titles: Record<string, string>) {
     element,
     extensions: [
       StarterKit,
-      PageLink.configure({ pageTitle: (id) => titles[id], openPage }),
+      PageLink.configure({ titleOf: (id) => titles[id], open: openPage }),
       PageLinkSuggest.configure({
         menu: { onQuery: (q) => queries.push(q), onKey },
       }),

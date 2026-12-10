@@ -10,13 +10,22 @@ export interface ConversationHead {
 /** How long Delete waits for its confirming second press. */
 const ARMED_MS = 4_000;
 
-/** The open conversation's title, with Rename and Delete. */
+/** A toggle that stars the conversation it is pointed at. */
+export interface ConversationStar {
+  readonly element: HTMLElement;
+  /** Points the toggle at a conversation, or hides it for none. */
+  show(id: string | undefined): void;
+}
+
+/** The open conversation's title, with its star, Rename and Delete. */
 export function createConversationHead({
   rename,
   remove,
+  star,
 }: {
   rename(id: string, title: string): void;
   remove(id: string): void;
+  star?: ConversationStar | undefined;
 }): ConversationHead {
   const title = el('h2', { className: 'chat-title' });
   const field = el('input', { className: 'chat-title-field', hidden: true });
@@ -36,6 +45,7 @@ export function createConversationHead({
     { className: 'chat-pane-head' },
     title,
     field,
+    ...(star ? [star.element] : []),
     renameButton,
     deleteButton,
   );
@@ -103,6 +113,7 @@ export function createConversationHead({
       }
       shown = conversation;
       title.textContent = conversation?.title ?? 'New conversation';
+      star?.show(conversation?.id);
       renameButton.hidden = !conversation || !field.hidden;
       deleteButton.hidden = !conversation;
     },

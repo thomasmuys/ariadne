@@ -11,6 +11,9 @@ import { z } from 'zod';
 export const ConversationId = z.uuid();
 export type ConversationId = z.infer<typeof ConversationId>;
 
+/** How a page links to a conversation: `[Title](ariadne:conversation/<id>)`. */
+export const CONVERSATION_LINK_PREFIX = 'ariadne:conversation/';
+
 /** Longest question, in characters. */
 export const MAX_CONVERSATION_TEXT_CHARS = 20_000;
 

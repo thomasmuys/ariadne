@@ -73,6 +73,11 @@ main {
   font-size: 0.8em;
 }
 
+/* A conversation link: the same chip, marked with a speech balloon. */
+.page-editor .conversation-link::before {
+  content: '\1F4AC\FE0E ';
+}
+
 .page-editor .page-link.missing {
   color: var(--text-2);
   text-decoration: line-through;

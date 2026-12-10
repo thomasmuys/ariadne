@@ -21,23 +21,34 @@ interface Row {
   number: number | null;
 }
 
+/** The table each kind of shortcut points into; trashed pages don't count. */
+const TABLE: Record<ShortcutKind, string> = {
+  page: 'live_pages',
+  task: 'tasks',
+  conversation: 'conversations',
+};
+
 /**
- * Joins a list with its pages and tasks; rows for deleted items and pages in
- * the trash drop out. A trashed page keeps its rows, for when it comes back.
+ * Joins a list with its pages, tasks and conversations; rows for deleted
+ * items and pages in the trash drop out. A trashed page keeps its rows, for
+ * when it comes back.
  */
 const resolved = (table: 'favourites' | 'recent_items', order: string) => `
   SELECT s.kind AS kind, s.item_id AS id,
-         COALESCE(p.title, t.title) AS title, t.number AS number
+         COALESCE(p.title, t.title, c.title) AS title, t.number AS number
   FROM ${table} s
   LEFT JOIN live_pages p ON s.kind = 'page' AND p.id = s.item_id
   LEFT JOIN tasks t ON s.kind = 'task' AND t.id = s.item_id
-  WHERE p.id IS NOT NULL OR t.id IS NOT NULL
+  LEFT JOIN conversations c ON s.kind = 'conversation' AND c.id = s.item_id
+  WHERE p.id IS NOT NULL OR t.id IS NOT NULL OR c.id IS NOT NULL
   ORDER BY ${order}`;
 
 const orphans = (table: 'favourites' | 'recent_items') => `
   DELETE FROM ${table}
   WHERE (kind = 'page' AND item_id NOT IN (SELECT id FROM pages))
-     OR (kind = 'task' AND item_id NOT IN (SELECT id FROM tasks))`;
+     OR (kind = 'task' AND item_id NOT IN (SELECT id FROM tasks))
+     OR (kind = 'conversation'
+         AND item_id NOT IN (SELECT id FROM conversations))`;
 
 function toShortcut(row: Row): Shortcut {
   return {
@@ -91,7 +102,7 @@ export class ShortcutStore {
     };
   }
 
-  /** Stars or unstars a page or task. A star goes to the end of Favourites. */
+  /** Stars or unstars a page, task or conversation. A star goes to the end of Favourites. */
   star(target: ShortcutTarget, starred: boolean, origin?: unknown): Shortcuts {
     const sqlite = this.#db.$client;
     const changed = sqlite.transaction(() => {
@@ -112,7 +123,7 @@ export class ShortcutStore {
         .prepare<[], { count: number; next: number }>(
           // Stars on pages in the trash don't show, so they don't count.
           `SELECT
-             COUNT(*) FILTER (WHERE kind = 'task' OR item_id IN
+             COUNT(*) FILTER (WHERE kind != 'page' OR item_id IN
                (SELECT id FROM live_pages)) AS count,
              COALESCE(MAX(position) + 1, 0) AS next
            FROM favourites`,
@@ -135,7 +146,7 @@ export class ShortcutStore {
     return this.list();
   }
 
-  /** Puts a page or task at the top of Recent and drops the oldest beyond the limit. */
+  /** Puts an item at the top of Recent and drops the oldest beyond the limit. */
   opened(target: ShortcutTarget, origin?: unknown): Shortcuts {
     const sqlite = this.#db.$client;
     const changed = sqlite.transaction(() => {
@@ -169,11 +180,7 @@ export class ShortcutStore {
 
   #mustExist({ kind, id }: ShortcutTarget): void {
     const found = this.#db.$client
-      .prepare(
-        kind === 'page'
-          ? 'SELECT 1 FROM live_pages WHERE id = ?'
-          : 'SELECT 1 FROM tasks WHERE id = ?',
-      )
+      .prepare(`SELECT 1 FROM ${TABLE[kind]} WHERE id = ?`)
       .get(id);
     if (!found) throw new RpcError('bad_request', `No such ${kind}`);
   }

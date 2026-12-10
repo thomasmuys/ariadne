@@ -1,8 +1,9 @@
 import type { Conversation } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
+import type { ConversationStar } from './parts/conversation-head.ts';
 import { createChatLayout, type ChatActions } from './parts/layout.ts';
 import { createUndo } from './parts/undo.ts';
-import type { OpenLink } from './parts/rich-text.ts';
+import type { LinkTarget } from './state/markdown.ts';
 import {
   applyEvent,
   ConversationList,
@@ -13,7 +14,14 @@ export interface ConversationsViewOptions {
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   /** Opens a page, a task or a web link from a reply. */
-  open: OpenLink;
+  open(target: Exclude<LinkTarget, { kind: 'conversation' }>): void;
+  /** Stars the open conversation into Favourites. */
+  star?: ConversationStar;
+  /**
+   * The saved conversation the view shows, each time that changes while
+   * it is visible: undefined for a new one not asked in yet.
+   */
+  onShown?(id: string | undefined): void;
   onError(error: unknown): void;
 }
 
@@ -36,12 +44,15 @@ export function createConversationsView({
   root,
   api,
   open,
+  star,
+  onShown = () => {},
   onError,
 }: ConversationsViewOptions): ConversationsView {
   const list = new ConversationList();
   let current = new OpenConversation(crypto.randomUUID(), true);
   let visible = false;
   let connected = false;
+  const shown = reporter(onShown);
   /** Bumped by every fetch of a conversation's messages, and by leaving. */
   let messagesSequence = 0;
   const undo = createUndo({
@@ -56,10 +67,11 @@ export function createConversationsView({
   const { heading, listPane, head, transcript, composer } = createChatLayout(
     root,
     {
-      open,
+      open: (target) =>
+        target.kind === 'conversation' ? openOne(target.id) : open(target),
       select: (id) => openOne(id),
       startNew: () => startNew(),
-      send,
+      star,
       ...hostActions(api, { open: () => current, took, onError }),
       ...undo,
     },
@@ -71,6 +83,7 @@ export function createConversationsView({
     listPane.render(list.shown(), current.isNew ? undefined : current.id);
 
   function render(): void {
+    if (visible) shown.report(current.isNew ? undefined : current.id);
     renderList();
     const answering = stored()?.status === 'answering';
     head.render(stored());
@@ -107,18 +120,6 @@ export function createConversationsView({
     void loadMessages().catch(onError);
   }
 
-  async function send(text: string): Promise<boolean> {
-    const target = current;
-    const params = { id: target.id, text };
-    const sent = await api
-      .call('conversations.send', params)
-      .catch((error: unknown) => void onError(error));
-    if (!sent) return false;
-    target.isNew = false;
-    took(sent);
-    return true;
-  }
-
   function took(conversation: Conversation): void {
     // The host also sends every change as an event, which may come before
     // or after this answer: an answer only fills in what no event has.
@@ -153,6 +154,7 @@ export function createConversationsView({
       // Answers on their way belong to a view nobody looks at now.
       if (visible) messagesSequence += 1;
       visible = false;
+      shown.report(undefined, { quiet: true });
       root.hidden = true;
     },
     setConnected(value) {
@@ -169,7 +171,19 @@ export function createConversationsView({
   };
 }
 
-/** Stopping a reply, and renaming and deleting a conversation. */
+/** Tells `onShown` about each change of the conversation shown, once. */
+function reporter(onShown: (id: string | undefined) => void) {
+  let reported: string | undefined;
+  return {
+    report(id: string | undefined, { quiet = false } = {}) {
+      if (id === reported) return;
+      reported = id;
+      if (!quiet) onShown(id);
+    },
+  };
+}
+
+/** Asking, stopping a reply, and renaming and deleting a conversation. */
 function hostActions(
   api: Pick<AriadneBridge, 'call'>,
   {
@@ -181,8 +195,18 @@ function hostActions(
     took: (conversation: Conversation) => void;
     onError: (error: unknown) => void;
   },
-): Pick<ChatActions, 'stop' | 'rename' | 'remove'> {
+): Pick<ChatActions, 'send' | 'stop' | 'rename' | 'remove'> {
   return {
+    async send(text) {
+      const target = open();
+      const sent = await api
+        .call('conversations.send', { id: target.id, text })
+        .catch((error: unknown) => void onError(error));
+      if (!sent) return false;
+      target.isNew = false;
+      took(sent);
+      return true;
+    },
     stop: () =>
       void api
         .call('conversations.stop', { id: open().id })

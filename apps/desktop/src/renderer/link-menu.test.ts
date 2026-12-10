@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import type { Page } from '@ariadne/contracts';
+import type { Conversation, Page } from '@ariadne/contracts';
 import type { LinkQuery } from '@ariadne/editor';
 import { describe, expect, it, vi } from 'vitest';
-import { createLinkMenu, linkChoices, matchPages } from './link-menu.ts';
+import { createLinkMenu, linkChoices, matchItems } from './link-menu.ts';
 
 let n = 0;
 function page(title: string, updatedAt = '2026-01-01T00:00:00.000Z'): Page {
@@ -20,7 +20,7 @@ function page(title: string, updatedAt = '2026-01-01T00:00:00.000Z'): Page {
 
 const titles = (list: Page[]) => list.map((p) => p.title);
 
-describe('matchPages', () => {
+describe('matchItems', () => {
   const pages = [
     page('Combat', '2026-01-01T00:00:00.000Z'),
     page('Boss combat', '2026-01-03T00:00:00.000Z'),
@@ -29,7 +29,7 @@ describe('matchPages', () => {
   ];
 
   it('ranks title starts, then word starts, then any match', () => {
-    expect(titles(matchPages(pages, 'com'))).toEqual([
+    expect(titles(matchItems(pages, 'com'))).toEqual([
       'Combat',
       'Boss combat',
       'Incombat notes',
@@ -37,7 +37,7 @@ describe('matchPages', () => {
   });
 
   it('lists recent pages for an empty query and leaves out one page', () => {
-    expect(titles(matchPages(pages, ' ', pages[2]!.id))).toEqual([
+    expect(titles(matchItems(pages, ' ', pages[2]!.id))).toEqual([
       'Boss combat',
       'Levels',
       'Combat',
@@ -60,6 +60,28 @@ describe('linkChoices', () => {
   });
 });
 
+describe('linkChoices with conversations', () => {
+  const conversation = (title: string, updatedAt: string): Conversation => ({
+    id: crypto.randomUUID(),
+    title,
+    status: 'idle',
+    createdAt: updatedAt,
+    updatedAt,
+  });
+
+  it('ranks conversations with pages by title, then by how recent', () => {
+    const pages = [page('Combat', '2026-01-01T00:00:00.000Z')];
+    const chat = conversation('Combat ideas', '2026-01-05T00:00:00.000Z');
+    const other = conversation('Boss combat', '2026-01-06T00:00:00.000Z');
+    expect(linkChoices(pages, 'comb', undefined, [other, chat])).toEqual([
+      { kind: 'conversation', conversation: chat },
+      { kind: 'page', page: pages[0] },
+      { kind: 'conversation', conversation: other },
+      { kind: 'create', title: 'comb' },
+    ]);
+  });
+});
+
 describe('createLinkMenu', () => {
   const pages = [
     page('Alpha', '2026-01-02T00:00:00.000Z'),
@@ -78,6 +100,7 @@ describe('createLinkMenu', () => {
     const menu = createLinkMenu({
       root,
       pages: () => pages,
+      conversations: () => [],
       currentId: () => undefined,
       choose,
     });

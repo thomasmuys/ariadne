@@ -5,6 +5,7 @@ import { createComposer, type Composer } from './composer.ts';
 import {
   createConversationHead,
   type ConversationHead,
+  type ConversationStar,
 } from './conversation-head.ts';
 import { createListPane, type ListPane } from './list-pane.ts';
 import type { OpenLink } from './rich-text.ts';
@@ -31,6 +32,8 @@ export interface ChatActions {
   undo(change: ReplyChange): void;
   /** Changes whose undo is on its way. */
   undoing: ReadonlySet<number>;
+  /** Stars the open conversation into Favourites. */
+  star?: ConversationStar | undefined;
 }
 
 /**

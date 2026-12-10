@@ -1,16 +1,16 @@
 import { z } from 'zod';
 
-/** How many opened pages and tasks the Recent list keeps. */
+/** How many opened pages, tasks and conversations the Recent list keeps. */
 export const MAX_RECENT = 10;
 
 /** Most favourites a workspace keeps, so the sidebar stays usable. */
 export const MAX_FAVOURITES = 100;
 
 /** What a sidebar shortcut points at. */
-export const ShortcutKind = z.enum(['page', 'task']);
+export const ShortcutKind = z.enum(['page', 'task', 'conversation']);
 export type ShortcutKind = z.infer<typeof ShortcutKind>;
 
-/** A page or a task, by id. */
+/** A page, a task or a conversation, by id. */
 export const ShortcutTarget = z.object({ kind: ShortcutKind, id: z.uuid() });
 export type ShortcutTarget = z.infer<typeof ShortcutTarget>;
 
@@ -30,7 +30,7 @@ export const Shortcuts = z.object({
 export type Shortcuts = z.infer<typeof Shortcuts>;
 
 export const ShortcutMethods = {
-  /** Favourites and Recent. Deleted pages and tasks are left out. */
+  /** Favourites and Recent. Deleted pages, tasks and conversations are left out. */
   'shortcuts.list': {
     params: z
       .undefined()
@@ -38,12 +38,12 @@ export const ShortcutMethods = {
       .transform(() => undefined),
     result: Shortcuts,
   },
-  /** Stars (`starred: true`) or unstars a page or task. */
+  /** Stars (`starred: true`) or unstars a page, task or conversation. */
   'shortcuts.star': {
     params: ShortcutTarget.extend({ starred: z.boolean() }),
     result: Shortcuts,
   },
-  /** Records that the user opened a page or task, for Recent. */
+  /** Records that the user opened a page, task or conversation, for Recent. */
   'shortcuts.opened': {
     params: ShortcutTarget,
     result: Shortcuts,

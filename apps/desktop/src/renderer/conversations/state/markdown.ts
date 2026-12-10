@@ -6,10 +6,11 @@
  * marker it already knows is missing.
  */
 
-/** Where a link goes: an item in the workspace, the web, or nowhere. */
+/** Where a link goes: an item in the workspace or the web. */
 export type LinkTarget =
   | { kind: 'page'; id: string }
   | { kind: 'task'; id: string }
+  | { kind: 'conversation'; id: string }
   | { kind: 'web'; url: string };
 
 export type Inline =
@@ -22,14 +23,17 @@ export type Block =
   | { kind: 'code'; text: string };
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const ITEM_LINK = new RegExp(`^ariadne:(page|task)/(${UUID})$`, 'i');
+const ITEM_LINK = new RegExp(
+  `^ariadne:(page|task|conversation)/(${UUID})$`,
+  'i',
+);
 
 /** Where `href` leads, or undefined for anything not safe to open. */
 export function linkTarget(href: string): LinkTarget | undefined {
   const item = ITEM_LINK.exec(href.trim());
   if (item)
     return {
-      kind: item[1]!.toLowerCase() as 'page' | 'task',
+      kind: item[1]!.toLowerCase() as 'page' | 'task' | 'conversation',
       id: item[2]!.toLowerCase(),
     };
   if (/^https?:\/\/\S+$/i.test(href.trim()))

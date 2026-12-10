@@ -1,6 +1,13 @@
-import { fileUrl, type Page, type PageRef } from '@ariadne/contracts';
+import {
+  fileUrl,
+  type Conversation,
+  type Page,
+  type PageRef,
+} from '@ariadne/contracts';
 import {
   findLinkQuery,
+  insertConversationLink,
+  type Editor,
   insertPageLink,
   type LinkCardDetails,
   type LinkQuery,
@@ -23,9 +30,13 @@ export interface PageLinks {
 
 /**
  * Links in the open page: web links and their cards, links to other pages
- * made with `[[`, and the list of pages that link to the open one.
+ * and conversations made with `[[`, and the list of pages that link to the
+ * open one.
  */
-export function createPageLinks(shell: Shell): PageLinks {
+export function createPageLinks(
+  shell: Shell,
+  conversations: () => readonly Conversation[],
+): PageLinks {
   const { api, run } = shell;
   const editorElement = $('#editor');
   const empty = $('#empty');
@@ -71,18 +82,19 @@ export function createPageLinks(shell: Shell): PageLinks {
   const linkMenu = createLinkMenu({
     root: $('#link-menu'),
     pages: () => shell.pages,
+    conversations,
     currentId: () => shell.current?.id,
     choose: (choice, query) => run(linkTo(choice, query)),
   });
 
-  /** Puts a chip for the chosen page where `[[query` was typed. */
+  /** Puts a chip for the chosen item where `[[query` was typed. */
   async function linkTo(choice: LinkChoice, query: LinkQuery): Promise<void> {
     const session = shell.current;
     if (!session) return;
-    let page: Page;
+    let page: Page | undefined;
     if (choice.kind === 'page') {
       page = choice.page;
-    } else {
+    } else if (choice.kind === 'create') {
       page = await api.call('pages.create', {
         parentId: null,
         title: choice.title,
@@ -93,21 +105,12 @@ export function createPageLinks(shell: Shell): PageLinks {
     }
     if (shell.current !== session) return;
     const { editor } = session;
-    // Creating the page took a moment, and typing or another window may have
-    // moved the text: find the `[[` at the cursor again, or link at the cursor.
-    const { selection } = editor.state;
-    const { $from } = selection;
-    const again = $from.parent.isTextblock
-      ? findLinkQuery(
-          $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'),
-          $from.pos,
-        )
-      : undefined;
-    const range =
-      selection.empty && again?.query.startsWith(query.query)
-        ? again.range
-        : { from: selection.from, to: selection.to };
-    insertPageLink(editor, range, page);
+    const range = linkRange(editor, query);
+    if (choice.kind === 'conversation') {
+      insertConversationLink(editor, range, choice.conversation);
+    } else if (page) {
+      insertPageLink(editor, range, page);
+    }
   }
 
   let backlinksSequence = 0;
@@ -155,4 +158,26 @@ export function createPageLinks(shell: Shell): PageLinks {
     loadBacklinks,
     showBacklinks,
   };
+}
+
+/**
+ * Where to put the chip. Creating a page takes a moment, and typing or
+ * another window may have moved the text: find the `[[` at the cursor
+ * again, or link at the cursor.
+ */
+function linkRange(
+  editor: Editor,
+  query: LinkQuery,
+): { from: number; to: number } {
+  const { selection } = editor.state;
+  const { $from } = selection;
+  const again = $from.parent.isTextblock
+    ? findLinkQuery(
+        $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'),
+        $from.pos,
+      )
+    : undefined;
+  return selection.empty && again?.query.startsWith(query.query)
+    ? again.range
+    : { from: selection.from, to: selection.to };
 }
