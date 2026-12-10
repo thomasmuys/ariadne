@@ -62,7 +62,13 @@ export async function syncInbox({
       });
     }
   }
-  const seen = await session.seen(keep.filter((uid) => known.has(uid)));
+  // New mail still comes in when a server can't say what is read.
+  const seen = await session
+    .seen(keep.filter((uid) => known.has(uid)))
+    .catch((error: unknown) => {
+      console.warn('[mail] could not read the read flags', error);
+      return new Map<number, boolean>();
+    });
   if (!current()) return;
   store.applySync({
     uidValidity: inbox.uidValidity,

@@ -1,6 +1,7 @@
 import type { MailSummary } from '@ariadne/contracts';
 
-interface Mark {
+/** One mark; `confirm` and `drop` take it, so a newer mark is never touched. */
+export interface Mark {
   seen: boolean;
   /** The list request the host's answer to the change came before; pending is Infinity. */
   after: number;
@@ -17,22 +18,27 @@ export class ReadMarks {
   readonly #marks = new Map<number, Mark>();
 
   /** Marked here; `after` is the list sequence once the host took it. */
-  set(id: number, seen: boolean, after = Infinity): void {
-    this.#marks.set(id, { seen, after });
+  set(id: number, seen: boolean, after = Infinity): Mark {
+    const mark = { seen, after };
+    this.#marks.set(id, mark);
+    return mark;
   }
 
   /** The host took the change: lists asked for after `after` show it. */
-  confirm(id: number, after: number): void {
-    const mark = this.#marks.get(id);
-    if (mark) mark.after = after;
+  confirm(mark: Mark, after: number): void {
+    mark.after = after;
   }
 
-  /** The change failed: the host's list stands. */
-  drop(id: number): void {
-    this.#marks.delete(id);
+  /** The change failed: the host's list stands, unless marked again since. */
+  drop(id: number, mark: Mark): void {
+    if (this.#marks.get(id) === mark) this.#marks.delete(id);
   }
 
-  /** `messages` as answered to list request `at`, with the marks it may lack. */
+  /**
+   * `messages` as answered to list request `at`, with the marks it may
+   * lack. Marks this answer already reflects are forgotten, so call it only
+   * with the answer the view shows.
+   */
   apply(messages: MailSummary[], at: number): MailSummary[] {
     for (const [id, mark] of this.#marks)
       if (at > mark.after) this.#marks.delete(id);

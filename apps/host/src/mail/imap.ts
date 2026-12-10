@@ -310,6 +310,14 @@ function imapSession(
             'The inbox changed on the server. Press Check now, then try again.',
           );
         if (!seen) return moveOne(client, uid, folder);
+        // Read on the server already: nothing to add, nor to take back.
+        const flags = await client.fetchOne(
+          String(uid),
+          { uid: true, flags: true },
+          { uid: true },
+        );
+        if (flags && flags.flags?.has('\\Seen'))
+          return moveOne(client, uid, folder);
         await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
         try {
           return await moveOne(client, uid, folder);

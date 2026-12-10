@@ -157,6 +157,18 @@ describe('MailMoves', () => {
     expect(subjects('Archive')).toEqual([]);
   });
 
+  it('leaves a message read elsewhere read on the server when a move fails', async () => {
+    await setUp();
+    await moves.move(idOf('Older'), 'archive');
+    server.dropFolder('Archive');
+    server.setSeen(2, true);
+    await mail.sync();
+    await expect(moves.move(idOf('Newer'), 'archive')).rejects.toThrow();
+    expect(server.messages()).toEqual([
+      expect.objectContaining({ subject: 'Newer', seen: true }),
+    ]);
+  });
+
   it('moves nothing when the inbox was renumbered since it was listed', async () => {
     await setUp();
     server.renumber();

@@ -184,15 +184,15 @@ export function createMessageActs(
   const reload = () => void options.loadList().catch(onError);
 
   function markUnread(id: number): void {
-    marks.set(id, false);
+    const mark = marks.set(id, false);
     state.messages = state.messages.map((m) =>
       m.id === id ? { ...m, seen: false } : m,
     );
     render();
     api.call('mail.markUnread', { id }).then(
-      () => marks.confirm(id, options.listSeq()),
+      () => marks.confirm(mark, options.listSeq()),
       (error: unknown) => {
-        marks.drop(id);
+        marks.drop(id, mark);
         onError(error);
         reload();
       },
