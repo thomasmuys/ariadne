@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import type { Task } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { dropIndex, groupByStatus, planMove } from './task-moves.ts';

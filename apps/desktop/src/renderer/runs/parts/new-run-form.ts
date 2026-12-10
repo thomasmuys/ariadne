@@ -5,7 +5,9 @@ import {
 } from '@ariadne/contracts';
 import { PERMISSION_MODE_LABEL } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
-import { el, option } from '../../dom.ts';
+import { el } from '../../dom.ts';
+import { labelled } from '../../picker/choices.ts';
+import { createPicker } from '../../picker/picker.ts';
 import { createAgentChoice } from './agent-choice.ts';
 import { createFormTask, type TaskLink } from './form-task.ts';
 import { createProjectChoice, field } from './project-choice.ts';
@@ -210,10 +212,11 @@ function layout(
   links: Pick<NewRunFormOptions, 'editProjects' | 'openQueueSettings'>,
 ) {
   const choice = createProjectChoice(context);
-  const modeSelect = el('select', { className: 'field new-run-mode' });
-  for (const mode of RunPermissionMode.options)
-    modeSelect.append(option(PERMISSION_MODE_LABEL[mode], mode));
-  modeSelect.value = 'acceptEdits';
+  const modeSelect = createPicker({
+    className: 'field new-run-mode',
+    choices: labelled(RunPermissionMode.options, PERMISSION_MODE_LABEL),
+    value: 'acceptEdits',
+  });
   const agent = createAgentChoice(context);
   const promptInput = el('textarea', {
     className: 'field new-run-prompt',

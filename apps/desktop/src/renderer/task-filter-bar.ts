@@ -7,7 +7,6 @@ import {
 import { sprintFilterOptions } from './sprints/sprint-text.ts';
 import {
   DUE_FILTER_LABELS,
-  fillSelect,
   GROUP_LABELS,
   isFiltered,
   PRIORITY_FILTER_LABELS,
@@ -23,7 +22,9 @@ import {
   visible,
   type TasksContext,
 } from './tasks-context.ts';
-import { el, option } from './dom.ts';
+import { el } from './dom.ts';
+import { labelled, type PickerChoice } from './picker/choices.ts';
+import { createPicker, type Picker } from './picker/picker.ts';
 
 export interface TaskFilterBar {
   readonly element: HTMLElement;
@@ -43,26 +44,29 @@ export function createTaskFilterBar(
   const filterBar = el('div', { className: 'task-filters' });
   filterBar.setAttribute('role', 'group');
   filterBar.setAttribute('aria-label', 'Filter and sort');
-  const priorityFilter = fillSelect(
-    el('select'),
-    PRIORITY_FILTERS,
-    PRIORITY_FILTER_LABELS,
+  /** A filter or order menu, named `label` for screen readers. */
+  const menu = (label: string, choices: readonly PickerChoice[] = []) => {
+    const picker = createPicker({ className: 'field small', choices });
+    picker.setAttribute('aria-label', label);
+    return picker;
+  };
+  const priorityFilter = menu(
+    'Filter by priority',
+    labelled(PRIORITY_FILTERS, PRIORITY_FILTER_LABELS),
   );
-  priorityFilter.setAttribute('aria-label', 'Filter by priority');
-  const dueFilter = fillSelect(el('select'), DUE_FILTERS, DUE_FILTER_LABELS);
-  dueFilter.setAttribute('aria-label', 'Filter by due date');
-  const labelFilter = el('select');
-  labelFilter.setAttribute('aria-label', 'Filter by label');
-  const epicFilter = el('select');
-  epicFilter.setAttribute('aria-label', 'Filter by epic');
-  const sprintFilter = el('select');
-  sprintFilter.setAttribute('aria-label', 'Filter by sprint');
-  const fieldFilter = el('select');
-  fieldFilter.setAttribute('aria-label', 'Filter by custom field');
-  const groupSelect = fillSelect(el('select'), TASK_GROUPS, GROUP_LABELS);
-  groupSelect.setAttribute('aria-label', 'Group the board');
-  const sortSelect = el('select');
-  sortSelect.setAttribute('aria-label', 'Sort by');
+  const dueFilter = menu(
+    'Filter by due date',
+    labelled(DUE_FILTERS, DUE_FILTER_LABELS),
+  );
+  const labelFilter = menu('Filter by label');
+  const epicFilter = menu('Filter by epic');
+  const sprintFilter = menu('Filter by sprint');
+  const fieldFilter = menu('Filter by custom field');
+  const groupSelect = menu(
+    'Group the board',
+    labelled(TASK_GROUPS, GROUP_LABELS),
+  );
+  const sortSelect = menu('Sort by');
   const clearFilters = el('button', {
     type: 'button',
     className: 'clear-filters',
@@ -126,14 +130,12 @@ export function createTaskFilterBar(
     priorityFilter.focus();
   });
 
-  /** Replaces a menu's options with `options`, as value and text. */
+  /** Replaces a menu's choices with `options`, as value and text. */
   function fillOptions(
-    select: HTMLSelectElement,
+    picker: Picker,
     options: readonly [string, string][],
   ): void {
-    select.replaceChildren(
-      ...options.map(([value, text]) => option(text, value)),
-    );
+    picker.setChoices(options.map(([value, text]) => ({ value, text })));
   }
 
   function render(): void {

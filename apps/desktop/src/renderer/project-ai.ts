@@ -112,15 +112,27 @@ export function fillChoices(
 }
 
 /**
- * Every provider's models as option groups, valued by `choiceValue`. A
- * model typed in elsewhere, or no longer on the local server, still shows
- * under its own name when it is `choice`. A provider without models is
- * left out.
+ * Every provider's models as option groups, valued by `choiceValue`; see
+ * `providerChoices`.
  */
 export function providerGroups(
   choice: AiChoice | null,
   localModels: readonly string[],
 ): HTMLOptGroupElement[] {
+  return providerChoices(choice, localModels).map(({ label, models }) =>
+    el('optgroup', { label }, ...models.map((m) => option(m.text, m.value))),
+  );
+}
+
+/**
+ * Every provider's models, by provider, valued by `choiceValue`. A model
+ * typed in elsewhere, or no longer on the local server, still shows under
+ * its own name when it is `choice`. A provider without models is left out.
+ */
+export function providerChoices(
+  choice: AiChoice | null,
+  localModels: readonly string[],
+): { label: string; models: { value: string; text: string }[] }[] {
   return PROVIDERS.flatMap((provider) => {
     const models =
       provider.id === 'local'
@@ -132,13 +144,13 @@ export function providerGroups(
     )
       models.push({ id: choice.model, label: choice.model });
     if (models.length === 0) return [];
-    return el(
-      'optgroup',
-      { label: provider.label },
-      ...models.map((m) =>
-        option(m.label, choiceValue({ provider: provider.id, model: m.id })),
-      ),
-    );
+    return {
+      label: provider.label,
+      models: models.map((m) => ({
+        value: choiceValue({ provider: provider.id, model: m.id }),
+        text: m.label,
+      })),
+    };
   });
 }
 

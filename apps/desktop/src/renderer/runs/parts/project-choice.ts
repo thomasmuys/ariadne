@@ -1,5 +1,6 @@
 import type { RunsContext } from './context.ts';
-import { el, option } from '../../dom.ts';
+import { el } from '../../dom.ts';
+import { createPicker } from '../../picker/picker.ts';
 
 export interface ProjectChoice {
   /** The project and folder fields; the folder shows only when there is a choice. */
@@ -20,8 +21,8 @@ export interface ProjectChoice {
 
 /** Where a new run works: a project that links a folder, and the folder. */
 export function createProjectChoice(context: RunsContext): ProjectChoice {
-  const projectSelect = el('select', { className: 'field new-run-project' });
-  const folderSelect = el('select', { className: 'field new-run-folder' });
+  const projectSelect = createPicker({ className: 'field new-run-project' });
+  const folderSelect = createPicker({ className: 'field new-run-folder' });
   const folderField = field('Folder', folderSelect);
 
   /** Projects that link a folder: only those can run Claude Code. */
@@ -32,10 +33,11 @@ export function createProjectChoice(context: RunsContext): ProjectChoice {
     // Keep the user's choice through redraws; start from the sidebar's.
     const wanted =
       projectSelect.value || context.selectedProject() || choices[0]?.id || '';
-    projectSelect.replaceChildren(
-      ...choices.map((p) =>
-        option(p.icon ? `${p.icon} ${p.name}` : p.name, p.id),
-      ),
+    projectSelect.setChoices(
+      choices.map((p) => ({
+        value: p.id,
+        text: p.icon ? `${p.icon} ${p.name}` : p.name,
+      })),
     );
     projectSelect.value = choices.some((p) => p.id === wanted)
       ? wanted
@@ -49,8 +51,8 @@ export function createProjectChoice(context: RunsContext): ProjectChoice {
       .find((p) => p.id === projectSelect.value);
     const folders = project?.folders ?? [];
     const wanted = folderSelect.value;
-    folderSelect.replaceChildren(
-      ...folders.map((folder) => option(folder.path, folder.path)),
+    folderSelect.setChoices(
+      folders.map((folder) => ({ value: folder.path, text: folder.path })),
     );
     if (folders.some((folder) => folder.path === wanted))
       folderSelect.value = wanted;

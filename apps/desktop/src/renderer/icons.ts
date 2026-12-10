@@ -14,6 +14,7 @@ const PATHS = {
   stop: 'm4 4 8 8M12 4l-8 8',
   plus: 'M8 3v10M3 8h10',
   check: 'm3.5 8.5 3 3 6-7',
+  chevronDown: 'm4 6 4 4 4-4',
 } as const;
 
 export type IconName = keyof typeof PATHS;

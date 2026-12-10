@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { Task } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
 import { createTasksView } from './tasks-view.ts';
 import { drag, setup, stackCards, task } from './tasks-test-setup.ts';
@@ -339,19 +340,17 @@ describe('board', () => {
           .querySelectorAll<HTMLElement>('.task-card-fields > *'),
       ].map((field) => [field.className, field.dataset.empty]);
     expect(empty('A')).toEqual([
-      ['task-priority', 'true'],
+      ['picker task-priority', 'true'],
       ['task-due', 'true'],
       ['task-labels', 'true'],
     ]);
     expect(empty('B')).toEqual([
-      ['task-priority', 'false'],
+      ['picker task-priority', 'false'],
       ['task-due', 'false'],
       ['task-labels', 'true'],
     ]);
     // Empty fields stay in the tab order, so the keyboard can reach them.
-    const priority = t
-      .cardOf('A')
-      .querySelector<HTMLSelectElement>('.task-priority')!;
+    const priority = t.cardOf('A').querySelector<Picker>('.task-priority')!;
     expect(priority.tabIndex).toBe(0);
     // Picking a priority shows it at once, before the host answers.
     priority.value = 'low';

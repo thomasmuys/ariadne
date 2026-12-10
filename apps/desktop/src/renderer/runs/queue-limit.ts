@@ -1,6 +1,7 @@
 import { MAX_RUN_QUEUE_LIMIT } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
-import { button, el, option } from '../dom.ts';
+import { button, el } from '../dom.ts';
+import { createPicker, type Picker } from '../picker/picker.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 
 interface QueueLimitContext {
@@ -11,7 +12,7 @@ interface QueueLimitContext {
 
 export interface QueueLimit {
   /** How many queued runs work at a time. */
-  readonly select: HTMLSelectElement;
+  readonly select: Picker;
   /** Loads the limit; the choice stays off until it arrives. */
   load(): void;
   /** Turns the choice off until the next load. */
@@ -20,10 +21,14 @@ export interface QueueLimit {
 
 /** The choice of how many queued runs work at a time, kept on the host. */
 export function createQueueLimit(context: QueueLimitContext): QueueLimit {
-  const select = el('select', { className: 'field queue-limit' });
+  const select = createPicker({
+    className: 'field queue-limit',
+    choices: Array.from({ length: MAX_RUN_QUEUE_LIMIT }, (_, at) => ({
+      value: String(at + 1),
+      text: String(at + 1),
+    })),
+  });
   select.id = 'queue-limit';
-  for (let n = 1; n <= MAX_RUN_QUEUE_LIMIT; n += 1)
-    select.append(option(String(n), String(n)));
   select.disabled = true;
   /** Bumped by every load or change of the limit. */
   let sequence = 0;

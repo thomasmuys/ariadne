@@ -3,6 +3,7 @@ import {
   placementProblem,
   progressOf,
   TASK_PRIORITIES,
+  TASK_STATUSES,
   type Task,
   type TaskKind,
   type TaskLabel,
@@ -16,14 +17,15 @@ import {
 import type { LabelPicker } from './label-picker.ts';
 import {
   dueText,
-  fillSelect,
   isOverdue,
   labelChip,
   PRIORITY_LABELS,
 } from './task-fields.ts';
-import { statusSelect } from './task-moves.ts';
+import { STATUS_LABELS } from './task-moves.ts';
 import { grouped, scoped, type TasksContext } from './tasks-context.ts';
-import { el, option } from './dom.ts';
+import { el } from './dom.ts';
+import { labelled, type PickerChoice } from './picker/choices.ts';
+import { createPicker, type Picker } from './picker/picker.ts';
 import { keepOnOneLine } from './view-head.ts';
 
 /** The controls a task shows in the list, on a card, in a table row and open. */
@@ -33,7 +35,7 @@ export interface TaskControls {
     task: Task,
     prefix: string,
   ): {
-    priority: HTMLSelectElement;
+    priority: Picker;
     due: HTMLInputElement;
     labelButton: HTMLButtonElement;
   };
@@ -42,9 +44,9 @@ export interface TaskControls {
     task: Task,
     prefix: string,
     lazy?: boolean,
-  ): { kind: HTMLSelectElement; parent: HTMLSelectElement };
+  ): { kind: Picker; parent: Picker };
   /** The project a task is in. */
-  projectSelect(task: Task): HTMLSelectElement;
+  projectPicker(task: Task): Picker;
   /** A task's value for one of its project's custom fields. */
   fieldInput: FieldInputs;
   /** Epic badge, parent chip and progress for a task. */
@@ -52,7 +54,7 @@ export interface TaskControls {
   /** A task's title, edited in place and stored when the field is left. */
   titleInput(task: Task): HTMLTextAreaElement;
   /** A menu that moves a task to another status. */
-  rowStatus(task: Task): HTMLSelectElement;
+  rowStatus(task: Task): Picker;
   /** Stores the title typed for `id`, if it differs from the stored one. */
   commitTitle(id: string): void;
 }
@@ -91,9 +93,11 @@ export function createTaskControls(
 
   function fieldControls(task: Task, prefix: string) {
     const today = context.today;
-    const priority = fillSelect(el('select'), TASK_PRIORITIES, PRIORITY_LABELS);
-    priority.className = 'task-priority';
-    priority.value = task.priority;
+    const priority = createPicker({
+      className: 'task-priority',
+      choices: labelled(TASK_PRIORITIES, PRIORITY_LABELS),
+      value: task.priority,
+    });
     priority.dataset.priority = task.priority;
     // "No priority" is an empty field: a card shows it on hover or focus.
     const markPriorityEmpty = () => {
@@ -200,26 +204,21 @@ export function createTaskControls(
    * The project a task is in. Moving one with a parent in another project
    * takes it out of that parent; a subtask follows its parent instead.
    */
-  function projectSelect(task: Task): HTMLSelectElement {
-    const select = el('select');
-    select.className = 'task-project-select';
+  function projectPicker(task: Task): Picker {
+    const select = createPicker({ className: 'task-project-select' });
     select.dataset.focusKey = 'detail:project';
     select.setAttribute('aria-label', `${task.key} project`);
-    const options: [string, string][] = [
-      ['', 'No project'],
-      ...context
-        .projects()
-        .map((p): [string, string] => [
-          p.id,
-          `${p.icon ? `${p.icon} ` : ''}${p.name}`,
-        ]),
+    const choices: PickerChoice[] = [
+      { value: '', text: 'No project' },
+      ...context.projects().map((p) => ({
+        value: p.id,
+        text: `${p.icon ? `${p.icon} ` : ''}${p.name}`,
+      })),
     ];
-    if (task.projectId && !options.some(([id]) => id === task.projectId)) {
-      options.push([task.projectId, 'Project']);
+    if (task.projectId && !choices.some((c) => c.value === task.projectId)) {
+      choices.push({ value: task.projectId, text: 'Project' });
     }
-    select.replaceChildren(
-      ...options.map(([value, text]) => option(text, value)),
-    );
+    select.setChoices(choices);
     select.value = task.projectId ?? '';
     select.addEventListener('change', () =>
       context.setFields(task, { projectId: select.value || null }),
@@ -229,15 +228,12 @@ export function createTaskControls(
 
   function treeControls(task: Task, prefix: string, lazy = false) {
     const { tasks } = context;
-    const kind = el('select');
-    kind.className = 'task-kind-select';
-    kind.dataset.focusKey = `${prefix}:kind`;
-    kind.setAttribute('aria-label', `${task.key} type`);
-    for (const [value, text] of [
-      ['task', 'Task'],
-      ['epic', 'Epic'],
-    ] as const) {
-      const choice = option(text, value);
+    const kinds = (
+      [
+        ['task', 'Task'],
+        ['epic', 'Epic'],
+      ] as const
+    ).map(([value, text]): PickerChoice => {
       // A kind the hierarchy refuses is shown but cannot be picked. An
       // epic leaves its parent, so only a task can be refused.
       const problem =
@@ -247,13 +243,17 @@ export function createTaskControls(
               kind: value,
               parentId: value === 'epic' ? null : task.parentId,
             });
-      if (problem) {
-        choice.disabled = true;
-        choice.title = problem;
-      }
-      kind.append(choice);
-    }
-    kind.value = task.kind;
+      return problem
+        ? { value, text, disabled: true, title: problem }
+        : { value, text };
+    });
+    const kind = createPicker({
+      className: 'task-kind-select',
+      choices: kinds,
+      value: task.kind,
+    });
+    kind.dataset.focusKey = `${prefix}:kind`;
+    kind.setAttribute('aria-label', `${task.key} type`);
     kind.addEventListener('change', () => {
       const next = kind.value as TaskKind;
       // An epic sits at the top, so it leaves its parent.
@@ -263,14 +263,13 @@ export function createTaskControls(
       });
     });
 
-    const parent = el('select');
-    parent.className = 'task-parent-select';
+    const parent = createPicker({ className: 'task-parent-select' });
     parent.dataset.focusKey = `${prefix}:parent`;
     parent.setAttribute('aria-label', `${task.key} parent`);
-    const none = option(
-      task.kind === 'epic' ? 'None (epics stay at the top)' : 'None',
-      '',
-    );
+    const none: PickerChoice = {
+      value: '',
+      text: task.kind === 'epic' ? 'None (epics stay at the top)' : 'None',
+    };
     const current = tasks.find((t) => t.id === task.parentId);
     const fill = (all: boolean) => {
       // Every option costs a check of the whole tree, so many rows list
@@ -279,15 +278,13 @@ export function createTaskControls(
         ? parentOptions(scoped(context), task.id, task.kind)
         : [];
       if (current && !options.includes(current)) options.unshift(current);
-      parent.replaceChildren(
+      parent.setChoices([
         none,
-        ...options.map((t) =>
-          option(
-            `${t.kind === 'epic' ? 'Epic ' : ''}${t.key} ${t.title || 'Untitled'}`,
-            t.id,
-          ),
-        ),
-      );
+        ...options.map((t) => ({
+          value: t.id,
+          text: `${t.kind === 'epic' ? 'Epic ' : ''}${t.key} ${t.title || 'Untitled'}`,
+        })),
+      ]);
       parent.value = task.parentId ?? '';
     };
     fill(!lazy);
@@ -393,9 +390,8 @@ export function createTaskControls(
     return title;
   }
 
-  function rowStatus(task: Task): HTMLSelectElement {
-    const status = statusSelect();
-    status.className = 'task-status-select';
+  function rowStatus(task: Task): Picker {
+    const status = statusPicker('task-status-select');
     status.value = task.status;
     status.dataset.focusKey = `${task.id}:status`;
     status.setAttribute('aria-label', `${task.key} status`);
@@ -408,13 +404,21 @@ export function createTaskControls(
   return {
     fieldControls,
     treeControls,
-    projectSelect,
+    projectPicker,
     fieldInput: createFieldInputs(context),
     treeBadges,
     titleInput,
     rowStatus,
     commitTitle,
   };
+}
+
+/** A menu of the statuses, with `className` after `picker`. */
+export function statusPicker(className: string): Picker {
+  return createPicker({
+    className,
+    choices: labelled(TASK_STATUSES, STATUS_LABELS),
+  });
 }
 
 /** `3/5` with a small bar, read out as "3 of 5 subtasks done". */

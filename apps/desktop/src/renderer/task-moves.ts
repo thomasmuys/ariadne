@@ -5,7 +5,6 @@ import {
   type Task,
   type TaskStatus,
 } from '@ariadne/contracts';
-import { el, option } from './dom.ts';
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   todo: 'To do',
@@ -87,13 +86,4 @@ export function dropIndex(middles: readonly number[], y: number): number {
   let index = 0;
   while (index < middles.length && (middles[index] ?? 0) < y) index += 1;
   return index;
-}
-
-/** A menu of the statuses. */
-export function statusSelect(): HTMLSelectElement {
-  const select = el('select');
-  for (const value of TASK_STATUSES) {
-    select.append(option(STATUS_LABELS[value], value));
-  }
-  return select;
 }

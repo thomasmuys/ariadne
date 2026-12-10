@@ -16,12 +16,12 @@ import {
   type MountedEditor,
   type TaskDescriptions,
 } from './task-descriptions.ts';
-import type { TaskControls } from './task-controls.ts';
+import { statusPicker, type TaskControls } from './task-controls.ts';
 import { isFiltered } from './task-fields.ts';
-import { STATUS_LABELS, statusSelect } from './task-moves.ts';
+import { STATUS_LABELS } from './task-moves.ts';
 import type { TasksContext } from './tasks-context.ts';
 import { keepOnOneLine, showSaveState } from './view-head.ts';
-import { sprintSelect } from './sprints/sprint-field.ts';
+import { sprintPicker } from './sprints/sprint-field.ts';
 import { createTaskTime } from './time/task-time.ts';
 import { el } from './dom.ts';
 
@@ -156,8 +156,7 @@ export function createTaskDetail({
   detailTitle.placeholder = 'Untitled';
   detailTitle.maxLength = 500;
   detailTitle.dataset.focusKey = 'detail:title';
-  const detailStatus = statusSelect();
-  detailStatus.className = 'field small';
+  const detailStatus = statusPicker('field small');
   detailStatus.dataset.focusKey = 'detail:status';
   const saveState = el('span', { className: 'save-status' });
   saveState.setAttribute('role', 'status');
@@ -441,13 +440,13 @@ export function createTaskDetail({
     labelsField.append(labelsName, labelButton);
     const { kind, parent } = controls.treeControls(task, 'detail');
     detailFields.replaceChildren(
-      named('Project', controls.projectSelect(task)),
+      named('Project', controls.projectPicker(task)),
       named('Type', kind),
       named('Parent', parent),
       // An epic spans sprints; its tasks go in them instead.
       ...(task.kind === 'epic'
         ? []
-        : [named('Sprint', sprintSelect(context, task))]),
+        : [named('Sprint', sprintPicker(context, task))]),
       named('Priority', priority),
       named('Due', due),
       labelsField,

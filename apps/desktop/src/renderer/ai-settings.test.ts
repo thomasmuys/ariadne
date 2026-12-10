@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { LocalServer, ProviderStatus } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
+import type { Picker } from './picker/picker.ts';
 import { createAiSettings } from './ai-settings.ts';
 
 const keyed: ProviderStatus[] = [
@@ -54,7 +55,7 @@ function setUp({
   const q = <T extends Element>(s: string) => document.querySelector<T>(s)!;
   const flush = () => new Promise((r) => setTimeout(r, 0));
   const pick = (provider: string) => {
-    const select = q<HTMLSelectElement>('#ai-provider');
+    const select = q<Picker>('#ai-provider');
     select.value = provider;
     select.dispatchEvent(new Event('change'));
   };
@@ -65,9 +66,7 @@ describe('AI settings', () => {
   it('asks for a key a provider lacks and stores it with the host', async () => {
     const { settings, calls, q, flush, pick } = setUp();
     await settings.refresh();
-    expect(q<HTMLSelectElement>('#ai-provider').labels?.[0]?.textContent).toBe(
-      'Provider',
-    );
+    expect(q<Picker>('#ai-provider').labels?.[0]?.textContent).toBe('Provider');
     expect(q<HTMLFormElement>('.ai-key').hidden).toBe(true);
     expect(q('.ai-key-button').textContent).toBe('Key ••••abcd');
 
@@ -86,12 +85,12 @@ describe('AI settings', () => {
   it('remembers the chosen provider and model for Mail and projects', () => {
     const { store, q, pick } = setUp();
     pick('openai');
-    const model = q<HTMLSelectElement>('#ai-model');
-    model.value = model.options[1]!.value;
+    const model = q<Picker>('#ai-model');
+    model.value = model.choices[1]!.value;
     model.dispatchEvent(new Event('change'));
     expect(JSON.parse(store.get('ariadne:ai-choice')!)).toEqual({
       provider: 'openai',
-      model: model.options[1]!.value,
+      model: model.choices[1]!.value,
     });
   });
 
@@ -105,7 +104,7 @@ describe('AI settings', () => {
       },
     });
     // The remembered model stays while the list loads.
-    expect(q<HTMLSelectElement>('#ai-model').value).toBe('qwen3:8b');
+    expect(q<Picker>('#ai-model').value).toBe('qwen3:8b');
     pick('local');
     await flush();
     const form = q<HTMLInputElement>('#ai-server-input').form!;
@@ -118,7 +117,7 @@ describe('AI settings', () => {
       method: 'ai.setLocalServer',
       params: { url: 'http://127.0.0.1:1234/v1' },
     });
-    const models = q<HTMLSelectElement>('#ai-model');
-    expect([...models.options].map((o) => o.value)).toEqual(['qwen3:8b']);
+    const models = q<Picker>('#ai-model');
+    expect([...models.choices].map((o) => o.value)).toEqual(['qwen3:8b']);
   });
 });

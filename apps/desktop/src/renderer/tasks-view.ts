@@ -286,7 +286,7 @@ export function createTasksView({
 
   /**
    * A field the user is in: a redraw would rebuild it, losing a half-typed
-   * date or closing an open menu.
+   * date or closing an open menu (any picker whose menu is open).
    */
   function editingField(): boolean {
     const active = document.activeElement;
@@ -294,7 +294,7 @@ export function createTasksView({
       active instanceof HTMLElement &&
       root.contains(active) &&
       active.matches(
-        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value',
+        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value, [aria-expanded="true"]',
       )
     );
   }

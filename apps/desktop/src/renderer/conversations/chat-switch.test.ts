@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { AiChoice } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
+import type { Picker } from '../picker/picker.ts';
 import type { MainViews } from '../main-view.ts';
 import type { OpenPage } from './assistant-panel.ts';
 import { createChatSwitch } from './chat-switch.ts';
@@ -79,9 +80,7 @@ function setUp() {
 describe('the assistant switch', () => {
   it("starts new conversations with the chosen project's model, in the view and the panel", () => {
     const { state, chat } = setUp();
-    const models = () => [
-      ...document.querySelectorAll<HTMLSelectElement>('.chat-model'),
-    ];
+    const models = () => [...document.querySelectorAll<Picker>('.chat-model')];
     expect(models()).toHaveLength(2);
     const [model] = models();
     // Claude models on the Claude sign-in.

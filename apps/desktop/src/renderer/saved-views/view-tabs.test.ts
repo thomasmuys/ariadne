@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { SavedView, SavedViewSettings, Task } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
+import type { Picker } from '../picker/picker.ts';
 import { FILTERS_KEY } from '../task-fields.ts';
 import { LAYOUT_KEY } from '../tasks-context.ts';
 import { setup, task } from '../tasks-test-setup.ts';
@@ -76,8 +77,8 @@ function typeName(root: HTMLElement, name: string): void {
 }
 
 function setPriority(root: HTMLElement, value: string): void {
-  const select = root.querySelector<HTMLSelectElement>(
-    'select[aria-label="Filter by priority"]',
+  const select = root.querySelector<Picker>(
+    '[aria-label="Filter by priority"]',
   )!;
   select.value = value;
   select.dispatchEvent(new Event('change'));

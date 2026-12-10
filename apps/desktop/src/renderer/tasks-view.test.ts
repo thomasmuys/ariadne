@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { PageRef, Task } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
 import { setup, task } from './tasks-test-setup.ts';
 
@@ -155,9 +156,7 @@ describe('tasks view', () => {
   it('changes status from the menu and deletes after a second press', async () => {
     const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
     await t.view.show();
-    const select = t
-      .rowOf('A')
-      .querySelector<HTMLSelectElement>('select.task-status-select')!;
+    const select = t.rowOf('A').querySelector<Picker>('.task-status-select')!;
     select.value = 'doing';
     select.dispatchEvent(new Event('change'));
     await t.settle();
@@ -236,7 +235,7 @@ describe('tasks view', () => {
     expect(
       detail.querySelector<HTMLTextAreaElement>('.task-detail-title')!.value,
     ).toBe('Sketch');
-    expect(detail.querySelector('select')!.value).toBe('todo');
+    expect(detail.querySelector<Picker>('.picker')!.value).toBe('todo');
     expect(t.mounted).toEqual(['task-description']);
     expect(t.editorLabels).toEqual([
       expect.stringMatching(/^Description of T-\d+$/),
@@ -341,9 +340,7 @@ describe('tasks view', () => {
     const sketch = task('Sketch', 'todo', 0);
     const t = setup([sketch]);
     await t.view.show(sketch.id);
-    const status = t.root.querySelector<HTMLSelectElement>(
-      '.task-detail select',
-    )!;
+    const status = t.root.querySelector<Picker>('.task-detail .picker')!;
     status.value = 'doing';
     status.dispatchEvent(new Event('change'));
     await t.settle();
@@ -609,10 +606,8 @@ describe('tasks of one project', () => {
       ],
     });
     await t.view.show(one.id);
-    const select = t.root.querySelector<HTMLSelectElement>(
-      '.task-project-select',
-    )!;
-    expect([...select.options].map((o) => o.textContent)).toEqual([
+    const select = t.root.querySelector<Picker>('.task-project-select')!;
+    expect([...select.choices].map((o) => o.text)).toEqual([
       'No project',
       '🎮 Game',
       'Other',

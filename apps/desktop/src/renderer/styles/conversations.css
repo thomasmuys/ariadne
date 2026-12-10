@@ -276,14 +276,6 @@ button.chat-item[aria-current='true'] {
   color: var(--text-2);
 }
 
-.chat-ask-row select {
-  max-width: 100%;
-  height: var(--control-height);
-  font: inherit;
-  border-radius: var(--radius);
-  padding: 0 var(--space-1);
-}
-
 .chat-input {
   flex: 1;
   min-height: 60px;
