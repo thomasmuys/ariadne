@@ -10,6 +10,7 @@ import { ConversationEvents, ConversationMethods } from './conversations.ts';
 import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
 import { FileMethods } from './files.ts';
+import { ImproveMethods } from './improve.ts';
 import { LinkMethods } from './links.ts';
 import { MemoryMethods } from './memory.ts';
 import { NoParams } from './no-params.ts';
@@ -34,6 +35,7 @@ export * from './conversations.ts';
 export * from './custom-fields.ts';
 export * from './daily.ts';
 export * from './files.ts';
+export * from './improve.ts';
 export * from './links.ts';
 export * from './memory.ts';
 export * from './models.ts';
@@ -249,6 +251,7 @@ export const RpcMethods = {
   ...BrowserMethods,
   ...BackupMethods,
   ...ArtifactMethods,
+  ...ImproveMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

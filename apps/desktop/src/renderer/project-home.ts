@@ -16,6 +16,12 @@ export interface ProjectHomeRuns {
   showAll(): void;
 }
 
+/** Improve Ariadne, offered on the built-in Ariadne project's home. */
+export interface ProjectHomeImprove {
+  isAriadne(projectId: string): boolean;
+  open(): void;
+}
+
 /** How many runs the home lists. */
 export const HOME_RUNS = 5;
 
@@ -36,6 +42,8 @@ export interface ProjectHomeOptions {
   editProjects: () => void;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
   runs?: ProjectHomeRuns;
+  /** Left out, the home offers no Improve Ariadne. */
+  improve?: ProjectHomeImprove;
   onError: (error: unknown) => void;
 }
 
@@ -89,6 +97,7 @@ export function createProjectHome({
   openFolder,
   editProjects,
   runs,
+  improve,
   onError,
 }: ProjectHomeOptions): ProjectHome {
   const runLinks: RunLinks | undefined = runs
@@ -267,6 +276,11 @@ export function createProjectHome({
     }
     const actions = el('div');
     actions.className = 'home-runs-actions';
+    if (improve?.isAriadne(p.id)) {
+      const b = homeButton('Improve Ariadne…', 'improve', () => improve.open());
+      b.className = 'home-improve primary';
+      actions.append(b);
+    }
     actions.append(start, all);
     s.append(runLinks.element, actions);
     return s;
