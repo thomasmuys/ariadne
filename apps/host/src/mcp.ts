@@ -21,6 +21,8 @@ import * as Y from 'yjs';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError } from './markdown.ts';
+import type { BrowserTabs } from './browser/bridge.ts';
+import { registerBrowserTools } from './browser/mcp.ts';
 import { registerCommentTools } from './mcp-comments.ts';
 import { hookTools, type ToolHook } from './mcp-hook.ts';
 import {
@@ -86,6 +88,8 @@ export interface McpOptions {
   port?: number;
   /** Counts agents' calls as work in progress, so updates wait for them. */
   runs?: Runs;
+  /** The app's web tabs; agents get browser tools when given. */
+  browser?: BrowserTabs;
 }
 
 export interface RunningMcp {
@@ -107,6 +111,7 @@ export async function startMcp({
   token: tokenSource,
   port = DEFAULT_MCP_PORT,
   runs,
+  browser,
 }: McpOptions): Promise<RunningMcp> {
   let token = '';
   const server = createServer((req, res) => {
@@ -149,6 +154,7 @@ export async function startMcp({
       semantic,
       comments,
       projects,
+      browser,
     });
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
@@ -224,6 +230,8 @@ export interface WorkspaceTools {
   around?: ToolHook | undefined;
   /** A conversation's current title, for links to it in pages. */
   conversationTitle?: ((id: string) => string | undefined) | undefined;
+  /** The app's web tabs. Only agents get them: the chat has no use for them yet. */
+  browser?: BrowserTabs | undefined;
 }
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
@@ -235,6 +243,7 @@ export function workspaceServer({
   projects,
   around,
   conversationTitle,
+  browser,
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -574,6 +583,7 @@ export function workspaceServer({
   registerTaskTools(server, tasks, pages, scope);
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);
+  if (browser) registerBrowserTools(server, browser);
   return server;
 }
 

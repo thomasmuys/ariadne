@@ -72,6 +72,17 @@ button.browser-tab-title[aria-busy='true'] {
   color: var(--text-2);
 }
 
+/* Tabs an agent opened say so, so the user can find and watch them. */
+.browser-tab-agent {
+  margin-right: var(--space-1);
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--selected);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
 .browser-bar {
   display: flex;
   align-items: center;

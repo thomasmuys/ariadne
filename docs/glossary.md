@@ -134,7 +134,8 @@ _Avoid_: Profile, custom instructions, context
 
 **Browser tab**: A web page open inside Ariadne, in the Browser view. Tabs
 belong to a window, browse in their own session apart from the app, and close
-with the window.
+with the window. Agents can list, open and read tabs through MCP; a tab an
+agent opened says **Agent** in the tab row.
 _Avoid_: Web view, webview, embed
 
 **Clip**: What a browser tab adds to a page: a link card for the web page, or
