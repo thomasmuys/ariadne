@@ -111,6 +111,28 @@ describe('artifact browser', () => {
     ).toBe(name);
   });
 
+  it('keeps a late answer from showing in the dialog opened after it', async () => {
+    const { browser, options } = setUp();
+    let fail: (error: Error) => void = () => {};
+    options.rename.mockImplementation(
+      () => new Promise<void>((_, reject) => (fail = reject)),
+    );
+    browser.browse();
+    const name = browser.element.querySelector<HTMLInputElement>(
+      'input[aria-label="Title of Loot chart"]',
+    )!;
+    name.value = 'Loot table';
+    key(name, 'Enter');
+    key(name, 'Escape');
+    browser.browse();
+    fail(new Error('That artifact is gone'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(browser.element.querySelector('[role="alert"]')?.textContent).toBe(
+      '',
+    );
+  });
+
   it('refuses a blank title and puts the old one back', () => {
     const { browser, options } = setUp();
     browser.browse();
@@ -149,6 +171,9 @@ describe('artifact browser', () => {
     const { browser, find, opener } = setUp();
     const picked = browser.pick();
     typeIn(find, 'sword');
+    expect(browser.element.querySelector('[role="status"]')?.textContent).toBe(
+      'No artifact matches.',
+    );
     expect(
       browser.element.querySelector('.empty-state-text')?.textContent,
     ).toBe('No artifact’s title holds “sword”.');

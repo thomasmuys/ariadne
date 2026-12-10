@@ -52,6 +52,8 @@ interface RowScope {
   options: ArtifactBrowserOptions;
   /** Says what happened, or what went wrong, in the dialog. */
   tell(text: string, problem?: boolean): void;
+  /** `tell` for an answer on its way: silent once the dialog was closed. */
+  later(): (text: string, problem?: boolean) => void;
   choose(artifact: ArtifactSummary): void;
   openOne(id: string): void;
 }
@@ -71,11 +73,19 @@ export function createArtifactBrowser(
   let opener: Element | null = null;
   /** What the rows show now. */
   let drawn = '';
+  /** Bumped on every open and close, so late answers stay out of the next. */
+  let sessions = 0;
   const scope: RowScope = {
     options,
     tell(text, isProblem = false) {
       problem.textContent = isProblem ? text : '';
       status.textContent = isProblem ? '' : text;
+    },
+    later() {
+      const asked = sessions;
+      return (text, isProblem) => {
+        if (asked === sessions) scope.tell(text, isProblem);
+      };
     },
     choose(artifact) {
       const done = picking;
@@ -127,6 +137,7 @@ export function createArtifactBrowser(
       : 'Calculators, charts and tools the chat made. Embed one in a page with /artifact.';
     cancel.textContent = picks ? 'Cancel' : 'Close';
     find.value = '';
+    sessions += 1;
     scope.tell('');
     element.hidden = false;
     setOthersInert(element, true);
@@ -137,6 +148,7 @@ export function createArtifactBrowser(
   function close(): void {
     if (element.hidden) return;
     element.hidden = true;
+    sessions += 1;
     setOthersInert(element, false);
     // Cancelled: nothing was picked.
     const done = picking;
@@ -145,7 +157,12 @@ export function createArtifactBrowser(
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
   }
 
-  find.addEventListener('input', () => draw(true));
+  find.addEventListener('input', () => {
+    draw(true);
+    // Say when nothing matches, as the list does for sighted users.
+    const none = matchArtifacts(options.artifacts(), find.value).length === 0;
+    scope.tell(none && find.value.trim() ? 'No artifact matches.' : '');
+  });
   find.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing || !picking) return;
     event.preventDefault();
@@ -195,6 +212,7 @@ function browserParts(onClose: () => void) {
   });
   find.setAttribute('aria-label', 'Find an artifact by its title');
   const rows = el('ul', { className: 'artifact-browser-list' });
+  rows.setAttribute('aria-labelledby', title.id);
   const empty = createEmptyState({ text: '', hidden: true });
   const problem = el('p', { className: 'artifact-browser-problem' });
   problem.setAttribute('role', 'alert');
@@ -254,9 +272,10 @@ function browseRow(scope: RowScope, artifact: ArtifactSummary): HTMLLIElement {
         tell('Give the artifact a title.', true);
         return;
       }
+      const told = scope.later();
       options.rename(artifact.id, typed).then(
-        () => tell('Renamed.'),
-        (error: unknown) => tell(errorText(error), true),
+        () => told('Renamed.'),
+        (error: unknown) => told(errorText(error), true),
       );
     },
     MAX_ARTIFACT_TITLE_CHARS,
@@ -269,9 +288,10 @@ function browseRow(scope: RowScope, artifact: ArtifactSummary): HTMLLIElement {
   open.setAttribute('aria-label', `Open ${artifact.title}`);
   open.dataset.focusKey = `artifact:${artifact.id}:open`;
   const remove = deleteButton(artifact.title, () => {
+    const told = scope.later();
     options.remove(artifact.id).then(
-      () => tell(`${artifact.title} deleted.`),
-      (error: unknown) => tell(errorText(error), true),
+      () => told(`${artifact.title} deleted.`),
+      (error: unknown) => told(errorText(error), true),
     );
   });
   remove.classList.add('danger');

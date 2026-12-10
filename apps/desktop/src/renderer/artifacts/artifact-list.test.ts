@@ -58,4 +58,11 @@ describe('ArtifactList', () => {
     list.put(artifact('2026-12-10T09:00:02.000Z', 'New'));
     expect(list.all().map((a) => a.title)).toEqual(['New', 'Old']);
   });
+
+  it('does not bring back one deleted before a late answer about it', () => {
+    const list = new ArtifactList();
+    list.remove(artifact('').id);
+    list.put(artifact('2026-12-10T09:00:02.000Z', 'Renamed'));
+    expect(list.get(artifact('').id)).toBeUndefined();
+  });
 });

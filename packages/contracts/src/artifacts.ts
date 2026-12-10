@@ -102,6 +102,7 @@ export const ArtifactMethods = {
       id: ArtifactId,
       title: z
         .string()
+        // Room for spaces and line breaks that `artifactTitle` folds away.
         .max(MAX_ARTIFACT_TITLE_CHARS * 2)
         .refine((title) => title.trim() !== '', 'Give it a title'),
     }),
