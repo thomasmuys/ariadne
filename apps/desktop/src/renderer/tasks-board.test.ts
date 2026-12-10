@@ -321,7 +321,7 @@ describe('board', () => {
     expect(document.activeElement).toBe(t.cardOf('A').querySelector('button'));
   });
 
-  it("marks a card's unset fields empty, so it shows only key and title", async () => {
+  it("marks a card's unset fields empty for the card to hide", async () => {
     const set: Task = {
       ...task('B', 'todo', 1),
       priority: 'high',

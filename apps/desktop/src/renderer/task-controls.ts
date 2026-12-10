@@ -96,15 +96,15 @@ export function createTaskControls(
     priority.value = task.priority;
     priority.dataset.priority = task.priority;
     // "No priority" is an empty field: a card shows it on hover or focus.
-    const markNone = () => {
+    const markPriorityEmpty = () => {
       priority.dataset.empty = priority.value === 'none' ? 'true' : 'false';
     };
-    markNone();
+    markPriorityEmpty();
     priority.dataset.focusKey = `${prefix}:priority`;
     priority.setAttribute('aria-label', `${task.key} priority`);
     priority.addEventListener('change', () => {
       priority.dataset.priority = priority.value;
-      markNone();
+      markPriorityEmpty();
       context.setFields(task, { priority: priority.value as TaskPriority });
     });
 
