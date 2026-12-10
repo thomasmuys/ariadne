@@ -33,14 +33,6 @@ button {
   cursor: pointer;
 }
 
-/* Native fields take the theme's colours; views style them further. */
-input,
-select,
-textarea {
-  color: var(--text);
-  background-color: var(--surface);
-}
-
 button:disabled {
   opacity: 0.5;
   cursor: default;
