@@ -8,7 +8,7 @@ This guide, built into the app. It matches the version you run and works offline
 
 - Open it with **F1**, from **Settings > Help**, or with Ctrl+K: type **help** and a topic, such as **Help: Tasks and boards**.
 - **Search help** finds pages and sections by their words. Press Enter to open the first one.
-- Links to other pages stay in Help; **‹ Back** returns to the page before, or to the contents. Links to websites open in your browser.
+- Links to other pages stay in Help; **‹ Back** returns to the page before, or to the contents. Links to websites open in a [browser](/use/browser) tab, or in your default browser if you chose that in [Settings > Browser](/settings/apps#browser).
 - A page about a view or setting has a button at the top that opens it, such as **Open Settings: Backups**.
 
 ## Tips

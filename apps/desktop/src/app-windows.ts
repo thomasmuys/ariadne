@@ -43,8 +43,8 @@ export class AppWindows {
 
   /**
    * `stateFile` keeps how the window was left, for the next start;
-   * `openWebLink` opens a web link clicked in a window's mail, PDFs or
-   * players where Settings › Browser says.
+   * `openWebLink` opens a web link clicked in a window's mail or PDFs
+   * where Settings › Browser says.
    */
   constructor(options: {
     onAllClosed: () => void;
@@ -206,10 +206,11 @@ export class AppWindows {
       if (this.#windows.size === 0) this.#onAllClosed();
     });
     // New windows never open inside the app shell. "Watch on YouTube" and
-    // similar links from a player open like any web link; nothing else may,
-    // since a player could call window.open without a click.
+    // similar links from a player open in the default browser; nothing else
+    // may open there. Not in a tab: a player could call window.open without
+    // a click, and a tab would take the user away from what they were doing.
     window.webContents.setWindowOpenHandler(({ url }) => {
-      if (isVideoSiteUrl(url)) this.#openWebLink(window, url);
+      if (isVideoSiteUrl(url)) void shell.openExternal(url);
       return { action: 'deny' };
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());

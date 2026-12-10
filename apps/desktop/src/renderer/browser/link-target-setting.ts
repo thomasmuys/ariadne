@@ -12,9 +12,9 @@ const CHOICES: readonly { value: LinkTarget; text: string }[] = [
 
 const NOTES: Record<LinkTarget, string> = {
   ariadne:
-    'Web links you click in pages, tasks, mail, chat and Help open in a new tab of Ariadne’s browser. Signing in to mail accounts and AI tools still opens your default browser.',
+    'Web links you click in pages, tasks, mail, the assistant and Help open in a new tab of Ariadne’s browser. Signing in to mail accounts and AI tools still opens your default browser.',
   system:
-    'Web links you click in pages, tasks, mail, chat and Help open in your computer’s default browser.',
+    'Web links you click in pages, tasks, mail, the assistant and Help open in your computer’s default browser.',
 };
 
 /**

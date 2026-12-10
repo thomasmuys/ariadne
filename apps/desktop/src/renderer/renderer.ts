@@ -493,7 +493,7 @@ const views = createMainViews({
   commands: shell.commands,
 });
 
-// A web link opened from this window's pages, tasks, mail or chat went to a tab.
+// A web link opened from this window's pages, tasks, mail or the assistant went to a tab.
 api.onShowBrowser(() => views.show('browser'));
 
 // ── Home ───────────────────────────────────────────────────────────────────

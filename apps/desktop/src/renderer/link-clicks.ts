@@ -22,7 +22,12 @@ export function openLinksOnClick(
     if (!link) return;
     event.preventDefault();
     const mod = commandKey(event);
-    const isWeb = /^https?:$/.test(new URL(link.href).protocol);
+    let isWeb = false;
+    try {
+      isWeb = /^https?:$/.test(new URL(link.href).protocol);
+    } catch {
+      // Not an address at all: nothing to open.
+    }
     if (isWeb && (mod || (link.matches('.link-card') && cardWasSelected))) {
       openWeb(link.href);
     }

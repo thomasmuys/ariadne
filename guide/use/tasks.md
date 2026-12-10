@@ -6,7 +6,7 @@ Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you 
 
 Type a title in **Add a task** and press Enter. Words in it can set the task's due date, reminder, project and priority as you type; see [Dates, projects and priority as you type](#dates-projects-and-priority-as-you-type). Click a title to rename it, and use each row's controls for status (**To do**, **Doing**, **Done**), priority (from **Low** to **Urgent**), due date and **+ Label**. A task due in the past turns red.
 
-Click a task's key to open it. There you can write a **Description**, set its fields and type, add subtasks, mark which tasks block it, see where it is **Mentioned in**, and follow its agent runs and code.
+Click a task's key to open it. There you can write a **Description**, set its fields and type, add subtasks, mark which tasks block it, see where it is **Mentioned in**, and follow its agent runs and code. Ctrl+click a web link in the description to open it in a [browser](/use/browser) tab.
 
 ## Dates, projects and priority as you type
 

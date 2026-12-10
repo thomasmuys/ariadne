@@ -6,8 +6,8 @@ import { mountLinkTargetSetting } from './link-target-setting.ts';
 
 /**
  * Settings > Browser: where web links open, the folder downloads go to and
- * the profile agents browse in. Profiles are added, renamed and removed from the profile menu
- * beside the browser's tabs, which this opens.
+ * the profile agents browse in. Profiles are added, renamed and removed from
+ * the profile menu beside the browser's tabs, which this opens.
  */
 export const browserSection: SettingsSection = {
   id: 'browser',
