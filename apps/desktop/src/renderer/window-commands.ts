@@ -1,4 +1,5 @@
 import type { RunsTarget } from './runs/runs-view.ts';
+import { addSampleCommand } from './sample/sample-command.ts';
 import { $, type Shell } from './shell.ts';
 
 export interface WindowCommandActions {
@@ -40,6 +41,7 @@ export function addWindowCommands(
     );
   }
 
+  addSampleCommand(shell);
   shell.commands.add(
     {
       id: 'assistant.toggle',

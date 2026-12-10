@@ -22,6 +22,7 @@ import { projectFileFeature } from './project-files/rpc.ts';
 import { projectFeature } from './project-rpc.ts';
 import { promptFeature } from './runs/prompt-rpc.ts';
 import { runFeature } from './runs/rpc.ts';
+import { sampleFeature } from './sample/rpc.ts';
 import { scheduleFeature } from './runs/schedule-rpc.ts';
 import { savedViewFeature } from './tasks/saved-views.ts';
 import { searchFeature } from './search-rpc.ts';
@@ -42,6 +43,7 @@ export function startFeatures(context: HostContext) {
     savedViewFeature(context),
     dailyFeature(context),
     projectFeature(context),
+    sampleFeature(context),
     projectFileFeature(context),
     inboxFeature(context),
     shortcutFeature(context),

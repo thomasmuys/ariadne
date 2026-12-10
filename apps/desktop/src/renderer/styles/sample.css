@@ -1,0 +1,28 @@
+/* Sample content: a short line and its buttons, in Home's guide and Settings. */
+.sample-control .sample-status {
+  margin: 0 0 var(--space-2);
+  max-width: 70ch;
+}
+
+.sample-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* In the guide it follows the steps, like one more row. */
+.setup-guide .sample-control {
+  margin-top: var(--space-1);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.setup-guide .sample-control .sample-status {
+  font-size: var(--text-sm);
+}
+
+.sample-remove[data-armed='true'] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+}

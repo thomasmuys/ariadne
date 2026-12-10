@@ -14,7 +14,7 @@ Ariadne opens on **Home**; the house at the top of the project rail brings you b
 
 ![Home with today's agenda and unread mail](/shots/home-agenda.png)
 
-On a new workspace Home also shows the **Get started** checklist; see [First start](/start/first-start).
+On a new workspace Home also shows the **Get started** checklist, with **Explore with sample content** to try Ariadne on a small demo project first; see [First start](/start/first-start).
 
 ## Today's daily note
 

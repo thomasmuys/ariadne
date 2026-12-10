@@ -10,3 +10,10 @@ Daily copies of your workspace in a folder you choose, and restoring one of them
 - After a restore, a line says how many copies from before a restore are kept (the last three) and how much space they take. **Show copies** opens their folder.
 
 See [Backups and restore](/use/backups) for the details, and [Where your data lives](/reference/data) for what is stored where.
+
+## Sample content
+
+A small demo project to explore Ariadne with; see [Explore with sample content](/start/first-start#explore-with-sample-content).
+
+- **Explore with sample content** adds it and opens its **Start here** page.
+- Once it is there, **Open sample content** opens that page again, and **Remove sample content** deletes everything the sample added, for good. Press it a second time to confirm. Your own pages and tasks stay.

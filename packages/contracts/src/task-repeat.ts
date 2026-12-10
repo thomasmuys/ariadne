@@ -84,7 +84,8 @@ const dayOf = (date: Date): string => date.toISOString().slice(0, 10);
 /** Monday is 0, Sunday 6. */
 const weekdayIndex = (date: Date): number => (date.getUTCDay() + 6) % 7;
 
-function addDays(day: string, days: number): string {
+/** A calendar day (`2026-12-10`) moved by `days`. */
+export function addDays(day: string, days: number): string {
   return dayOf(new Date(noon(day).getTime() + days * DAY_MS));
 }
 
