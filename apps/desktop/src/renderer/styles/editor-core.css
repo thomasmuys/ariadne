@@ -62,3 +62,10 @@ img.ProseMirror-separator {
 .ProseMirror-focused .ProseMirror-gapcursor {
   display: block;
 }
+
+/* Highlighted text in a page or task description. */
+.page-editor mark {
+  background: var(--text-highlight);
+  color: inherit;
+  border-radius: var(--radius-sm);
+}

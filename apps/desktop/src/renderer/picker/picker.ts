@@ -21,6 +21,8 @@ export interface PickerOptions {
   readonly value?: string;
   /** Its accessible name, when no label names it. */
   readonly label?: string;
+  /** What the button shows while no choice is picked. */
+  readonly placeholder?: string;
 }
 
 /**
@@ -42,6 +44,7 @@ export class Picker extends HTMLButtonElement {
   #active = -1;
   /** The value of the choice the keys are on, kept through new choices. */
   #activeValue: string | undefined;
+  #placeholder = '';
   #typed = '';
   #typedAt = 0;
   readonly #listId = `picker-list-${++lists}`;
@@ -90,6 +93,7 @@ export class Picker extends HTMLButtonElement {
       if (event.key === ' ') event.preventDefault();
     });
     picker.addEventListener('focusout', () => picker.close());
+    picker.#placeholder = options.placeholder ?? '';
     picker.setChoices(options.choices ?? []);
     if (options.value !== undefined) picker.value = options.value;
     return picker;
@@ -163,7 +167,7 @@ export class Picker extends HTMLButtonElement {
 
   #draw(): void {
     const choice = this.#choices[this.#index];
-    this.#text.textContent = choice?.shown ?? choice?.text ?? '';
+    this.#text.textContent = choice?.shown ?? choice?.text ?? this.#placeholder;
     if (!this.#list) return;
     this.#fill(this.#list);
     // New choices while open: the keys stay on their choice if it is still

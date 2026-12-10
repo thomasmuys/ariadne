@@ -101,7 +101,7 @@ function isMac(): boolean {
   return typeof navigator !== 'undefined' && navigator.platform.includes('Mac');
 }
 
-/** A key as people read it: `Ctrl+Alt+↓`. */
+/** A key as people read it: `Ctrl+Alt+↓`, `Ctrl+B`. */
 export function keyLabel(key: string): string {
   const names: Record<string, string> = {
     Mod: isMac() ? '⌘' : 'Ctrl',
@@ -112,10 +112,16 @@ export function keyLabel(key: string): string {
     ArrowLeft: '←',
     ArrowRight: '→',
   };
-  return key
-    .split('-')
-    .map((part) => names[part] ?? part)
-    .join('+');
+  return (
+    key
+      .split('-')
+      // A letter key reads as its key cap: Ctrl+B.
+      .map(
+        (part) =>
+          names[part] ?? (part.length === 1 ? part.toUpperCase() : part),
+      )
+      .join('+')
+  );
 }
 
 /**

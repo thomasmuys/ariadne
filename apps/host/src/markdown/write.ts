@@ -338,6 +338,8 @@ function marked(text: string, marks: Marks): string {
   if ('bold' in marks) out = `**${out}**`;
   if ('italic' in marks) out = `*${out}*`;
   if ('strike' in marks) out = `~~${out}~~`;
+  // A `=` at either end would join the markers (`===x==`).
+  if ('highlight' in marks) out = `==${out.replace(/^=|=$/g, '\\=')}==`;
   const link = marks.link as { href?: unknown } | undefined;
   if (link && typeof link.href === 'string') out = `[${out}](${link.href})`;
   return `${lead}${out}${trail}`;

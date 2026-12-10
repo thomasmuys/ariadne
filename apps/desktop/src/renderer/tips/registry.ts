@@ -80,6 +80,13 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/tasks', anchor: 'change-several-tasks-at-once' },
   },
   {
+    id: 'format-keys',
+    when: { action: 'format-bar-used', count: 4 },
+    learnedBy: 'format-key-used',
+    text: 'Press {key:b} for bold or {key:i} for italic without the toolbar. Each button shows its key when you point at it.',
+    guide: { page: 'use/pages', anchor: 'format-text' },
+  },
+  {
     id: 'shortcut-sheet',
     when: { action: 'key:search', count: 5 },
     learnedBy: 'key:shortcuts.show',

@@ -68,6 +68,7 @@ describe.each([
       expect(ratio('field-border', bg)).toBeGreaterThanOrEqual(3);
     }
     expect(ratio('epic', 'epic-bg')).toBeGreaterThanOrEqual(4.5);
+    expect(ratio('text', 'text-highlight')).toBeGreaterThanOrEqual(7);
     expect(ratio('danger', 'danger-bg')).toBeGreaterThanOrEqual(4.5);
     for (const label of labels) {
       expect(

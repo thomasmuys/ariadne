@@ -1,0 +1,82 @@
+/* The toolbar over selected text (format-bar/): a popover (docs/design.md,
+   Menu and popover) of quiet square buttons, Turn into and the editor's own
+   actions, or the link field in their place. */
+.format-bar {
+  position: fixed;
+  z-index: 20;
+  /* Its own width wherever it is placed; it wraps only in a tiny window. */
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-2));
+}
+
+.format-bar[hidden],
+.format-bar [hidden] {
+  display: none;
+}
+
+.format-row,
+.format-link,
+.format-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.format-link {
+  gap: var(--space-2);
+}
+
+.format-link input {
+  width: calc(var(--space-7) * 5);
+  max-width: 60vw;
+}
+
+.format-bar button.format-button {
+  font-family: var(--font-writing);
+  font-size: var(--text-md);
+}
+
+.format-bar button[data-mark='bold'] {
+  font-weight: 600;
+}
+
+.format-bar button[data-mark='italic'] {
+  font-style: italic;
+}
+
+.format-bar button[data-mark='strike'] {
+  text-decoration: line-through;
+}
+
+.format-bar button[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.format-divider {
+  align-self: stretch;
+  width: 1px;
+  margin: var(--space-1);
+  background: var(--border);
+}
+
+.format-turn {
+  margin: 0 var(--space-1);
+}
+
+.format-actions {
+  padding-left: var(--space-1);
+  border-left: 1px solid var(--border);
+}
+
+.format-bar button.format-action {
+  height: var(--control-height);
+  font-size: var(--text-sm);
+}
+
+.format-problem {
+  flex-basis: 100%;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}

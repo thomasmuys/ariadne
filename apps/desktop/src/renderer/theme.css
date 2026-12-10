@@ -89,6 +89,8 @@
   --highlight: #fbefc4;
   --highlight-strong: #f6dd85;
   --highlight-border: #e3c35a;
+  /* Text marked with the toolbar's Highlight, apart from comments */
+  --text-highlight: #f9d9e8;
 
   /* Code blocks */
   --code-comment: #536258;
@@ -166,6 +168,7 @@
     --highlight: #38300f;
     --highlight-strong: #4a3e0e;
     --highlight-border: #b8973a;
+    --text-highlight: #4d2a3c;
 
     --code-comment: #a8a8b0;
     --code-keyword: #d3a5f0;
