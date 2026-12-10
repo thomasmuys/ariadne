@@ -574,7 +574,7 @@ const projects = createSidebarProjects(shell, {
   },
 });
 
-// ── Claude Code runs ───────────────────────────────────────────────────────
+// ── Agent runs ─────────────────────────────────────────────────────────────
 
 const runsView = createRunsView({
   root: $('#runs'),
@@ -592,7 +592,7 @@ runsView.setConnected(shell.connected);
 // After the sidebar's own listener has switched the project.
 $('#project-switch').addEventListener('change', () => runsView.setProject());
 
-/** Claude Code runs, on `target` when given; the page stays open behind. */
+/** Agent runs, on `target` when given; the page stays open behind. */
 const runsSwitch = createMainView({
   name: 'runs',
   main: mainArea,

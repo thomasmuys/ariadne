@@ -1,7 +1,12 @@
-import { RunPermissionMode, type AgentRun } from '@ariadne/contracts';
+import {
+  RUN_HARNESSES,
+  RunPermissionMode,
+  type AgentRun,
+} from '@ariadne/contracts';
 import { PERMISSION_MODE_LABEL } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el, option } from '../../dom.ts';
+import { createAgentChoice } from './agent-choice.ts';
 import { createFormTask, type TaskLink } from './form-task.ts';
 import { createProjectChoice, field } from './project-choice.ts';
 import { createQueueLimit } from './queue-limit.ts';
@@ -30,8 +35,8 @@ export interface NewRunForm {
   focus(): void;
   /** Redraws the choices, once the user has left the form. */
   projectsChanged(): void;
-  /** Loads the queue limit. */
-  loadLimit(): void;
+  /** Loads the queue limit and the chosen agent's models. */
+  load(): void;
   setConnected(): void;
   /** The view is left: drops answers on their way. */
   cancel(): void;
@@ -53,7 +58,7 @@ export function createNewRunForm({
 }: NewRunFormOptions): NewRunForm {
   const parts = layout(context, editProjects);
   const { element, choice, promptInput, modeSelect } = parts;
-  const { startButton, queueButton, task, limit } = parts;
+  const { startButton, queueButton, task, limit, agent } = parts;
   /** Bumped whenever the form is filled in or cleared. */
   let sequence = 0;
   /** Projects changed while the user was in the form: redraw on leaving. */
@@ -101,6 +106,8 @@ export function createNewRunForm({
       const run = await context.api.call('runs.start', {
         projectId,
         prompt,
+        harness: agent.harness,
+        ...(agent.model === undefined ? {} : { model: agent.model }),
         permissionMode: RunPermissionMode.parse(modeSelect.value),
         ...(folder === undefined ? {} : { folder }),
         ...(forTask ? { taskId: forTask.id } : {}),
@@ -118,18 +125,7 @@ export function createNewRunForm({
     }
   }
 
-  const submit = (queue: boolean) => void start(queue).catch(context.onError);
-  queueButton.addEventListener('click', () => submit(true));
-  element.addEventListener('submit', (event) => {
-    event.preventDefault();
-    submit(false);
-  });
-  promptInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      submit(false);
-    }
-  });
+  onSubmit(parts, (queue) => void start(queue).catch(context.onError));
   task.onRemove(() => promptInput.focus());
 
   return {
@@ -173,13 +169,40 @@ export function createNewRunForm({
         render();
       else renderLater = true;
     },
-    loadLimit: limit.load,
+    load() {
+      limit.load();
+      agent.load();
+    },
     setConnected() {
       renderButtons();
       limit.disable();
     },
-    cancel: limit.cancel,
+    cancel() {
+      limit.cancel();
+      agent.cancel();
+    },
   };
+}
+
+/** Starts on Start or Ctrl+Enter in the prompt; queues on Add to queue. */
+function onSubmit(
+  parts: Pick<
+    ReturnType<typeof layout>,
+    'element' | 'promptInput' | 'queueButton'
+  >,
+  submit: (queue: boolean) => void,
+): void {
+  parts.queueButton.addEventListener('click', () => submit(true));
+  parts.element.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submit(false);
+  });
+  parts.promptInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      submit(false);
+    }
+  });
 }
 
 /** The form's fields, made once. */
@@ -189,11 +212,13 @@ function layout(context: RunsContext, editProjects: () => void) {
   for (const mode of RunPermissionMode.options)
     modeSelect.append(option(PERMISSION_MODE_LABEL[mode], mode));
   modeSelect.value = 'acceptEdits';
-  const promptInput = el('textarea', {
-    className: 'new-run-prompt',
-    rows: 6,
-    placeholder: 'What should Claude Code do? (Ctrl+Enter to start)',
-  });
+  const agent = createAgentChoice(context);
+  const promptInput = el('textarea', { className: 'new-run-prompt', rows: 6 });
+  const describe = (name: string) => {
+    promptInput.placeholder = `What should ${name} do? (Ctrl+Enter to start)`;
+  };
+  describe(RUN_HARNESSES[agent.harness].name);
+  agent.onChange(describe);
   const startButton = el('button', {
     type: 'submit',
     className: 'new-run-start primary',
@@ -208,7 +233,7 @@ function layout(context: RunsContext, editProjects: () => void) {
   const noFolders = el(
     'p',
     { className: 'hint new-run-none' },
-    'Claude Code works in a folder linked to a project. ',
+    'Agents work in a folder linked to a project. ',
     el('button', {
       type: 'button',
       className: 'new-run-link',
@@ -221,16 +246,16 @@ function layout(context: RunsContext, editProjects: () => void) {
     'form',
     { className: 'new-run' },
     el('h2', { textContent: 'New run' }),
-    el(
-      'p',
-      { className: 'hint' },
-      'Runs use the Claude Code installed on this computer and your Claude subscription, never an API key. Sign in once with ',
-      el('code', { textContent: 'claude auth login' }),
-      ' in a terminal.',
-    ),
+    agent.hint,
     noFolders,
     task.element,
     ...choice.fields,
+    el(
+      'div',
+      { className: 'new-run-agent' },
+      field('Agent', agent.harnessSelect),
+      field('Model', agent.modelSelect),
+    ),
     field('Permissions', modeSelect),
     field('What to do', promptInput),
     el('div', { className: 'new-run-actions' }, queueButton, startButton),
@@ -256,5 +281,6 @@ function layout(context: RunsContext, editProjects: () => void) {
     noFolders,
     task,
     limit,
+    agent,
   };
 }

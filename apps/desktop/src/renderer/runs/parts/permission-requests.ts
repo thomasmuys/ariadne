@@ -1,5 +1,5 @@
 import type { AgentRun, RunPermissionRequest } from '@ariadne/contracts';
-import { prettyInput, toolSummary } from '../state/run-text.ts';
+import { prettyInput, speakerOf, toolSummary } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 
@@ -16,7 +16,7 @@ interface PermissionRequestsOptions {
   fallbackFocus(): HTMLElement;
 }
 
-/** The permission requests Claude waits on, each with Allow and Deny. */
+/** The permission requests the agent waits on, each with Allow and Deny. */
 export function createPermissionRequests({
   context,
   fallbackFocus,
@@ -58,7 +58,7 @@ export function createPermissionRequests({
       { className: 'run-request' },
       el('h3', {
         tabIndex: -1,
-        textContent: `Claude wants to use ${pending.tool}${summary ? `: ${summary}` : ''}`,
+        textContent: `${speakerOf(run)} wants to use ${pending.tool}${summary ? `: ${summary}` : ''}`,
       }),
       el('pre', { textContent: prettyInput(pending.input) }),
       el('div', { className: 'run-request-actions' }, allow, deny),

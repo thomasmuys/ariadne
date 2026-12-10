@@ -50,6 +50,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     folder: '/work/game',
     title: 'Make the player jump',
     model: null,
+    harness: 'claude',
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: 's1',
@@ -119,6 +120,8 @@ function setup({
         case 'runs.start':
           return makeRun({
             id: NEW_RUN,
+            harness: p['harness'] as AgentRun['harness'],
+            model: (p['model'] as string | undefined) ?? null,
             title: String(p['prompt']),
             taskId: (p['taskId'] as string | undefined) ?? null,
             createdAt: '2026-12-09T11:00:00.000Z',
@@ -128,6 +131,13 @@ function setup({
           });
         case 'runs.queueLimit':
           return { limit: 2 };
+        case 'runs.models':
+          return {
+            models:
+              p['harness'] === 'codex'
+                ? [{ id: 'gpt-big', label: 'GPT Big' }]
+                : [{ id: 'opus', label: 'Opus' }],
+          };
         case 'runs.setQueueLimit':
           return { limit: p['limit'] };
         case 'runs.review':
@@ -425,10 +435,78 @@ describe('runs view', () => {
     expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
       projectId: PROJECT,
       prompt: 'Add a jump sound',
+      harness: 'claude',
       permissionMode: 'acceptEdits',
     });
     expect(localStorage.getItem(RUN_KEY)).toBe(NEW_RUN);
     expect(t.watched.at(-1)).toEqual([NEW_RUN]);
+  });
+
+  it('starts Codex with a model it lists, and shows who works', async () => {
+    const t = setup({ remembered: '' });
+    await t.view.show();
+    await flush();
+    const harness = t.q<HTMLSelectElement>('.new-run-harness');
+    const model = t.q<HTMLSelectElement>('.new-run-model');
+    const labels = (select: HTMLSelectElement) =>
+      [...select.options].map((o) => o.textContent);
+    expect(labels(harness)).toEqual(['Claude Code', 'Codex']);
+    expect(labels(model)).toEqual(['Default', 'Opus']);
+    expect(t.q('.new-run-agent-hint').textContent).toContain(
+      'claude auth login',
+    );
+    model.value = 'opus';
+    harness.value = 'codex';
+    harness.dispatchEvent(new Event('change'));
+    // Another agent's models: the pick goes back to its default.
+    expect(model.value).toBe('');
+    await flush();
+    expect(labels(model)).toEqual(['Default', 'GPT Big']);
+    expect(t.q('.new-run-agent-hint').textContent).toContain(
+      'your ChatGPT subscription, never an API key. Sign in once with codex login in a terminal. Codex reads a reply sent while it works once its current turn ends.',
+    );
+    expect(t.q<HTMLTextAreaElement>('.new-run-prompt').placeholder).toBe(
+      'What should Codex do? (Ctrl+Enter to start)',
+    );
+    model.value = 'gpt-big';
+    t.state.run = makeRun({ id: NEW_RUN, harness: 'codex', model: 'gpt-big' });
+    t.state.events = [text(1, 'Adding the sound')];
+    t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
+    t.q<HTMLFormElement>('.new-run').requestSubmit();
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
+      projectId: PROJECT,
+      prompt: 'Add a jump sound',
+      harness: 'codex',
+      model: 'gpt-big',
+      permissionMode: 'acceptEdits',
+    });
+    await flush();
+    expect(t.q('.run-folder').textContent).toBe('Codex (gpt-big) · /work/game');
+    expect(t.q('.run-timeline .run-who').textContent).toBe('Codex');
+    expect(t.q<HTMLTextAreaElement>('.run-reply textarea').placeholder).toBe(
+      'Message Codex: it reads this once its current turn ends (Ctrl+Enter to send)',
+    );
+    expect(t.q('.runs-item-meta').textContent).toContain('Codex');
+  });
+
+  it('holds a model list that arrives while the user is in the model choice', async () => {
+    const t = setup({ remembered: '' });
+    let open!: () => void;
+    t.gates['runs.models'] = new Promise((resolve) => (open = resolve));
+    await t.view.show();
+    await flush();
+    const model = t.q<HTMLSelectElement>('.new-run-model');
+    model.focus();
+    open();
+    await flush();
+    expect([...model.options].map((o) => o.textContent)).toEqual(['Default']);
+    model.blur();
+    expect([...model.options].map((o) => o.textContent)).toEqual([
+      'Default',
+      'Opus',
+    ]);
   });
 
   it('shows the empty state until the first run, with New run', async () => {
@@ -501,6 +579,7 @@ describe('runs view', () => {
     expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
       projectId: PROJECT,
       prompt: 'Work on task T-7: Jump higher\n\nTwice as high.',
+      harness: 'claude',
       permissionMode: 'plan',
       taskId: TASK,
     });
@@ -569,6 +648,7 @@ describe('runs view', () => {
     expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
       projectId: PROJECT,
       prompt: 'Add a jump sound',
+      harness: 'claude',
       permissionMode: 'acceptEdits',
       queue: true,
     });

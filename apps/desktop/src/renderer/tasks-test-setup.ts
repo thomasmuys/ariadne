@@ -54,7 +54,7 @@ export function setup(
   const editorLabels: string[] = [];
   const errors: unknown[] = [];
   const mentioned = new Map<string, PageRef[]>();
-  /** Claude Code runs by task. */
+  /** Agent runs by task. */
   const runs = new Map<string, AgentRun[]>();
   const openPage = vi.fn();
   const onTasks = vi.fn();

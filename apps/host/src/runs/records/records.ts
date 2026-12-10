@@ -267,6 +267,7 @@ export class RunRecords {
       taskId: row.taskId,
       folder: row.folder,
       title: row.title,
+      harness: row.harness,
       model: row.model,
       permissionMode: row.permissionMode,
       status: row.status,

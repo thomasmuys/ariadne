@@ -1,5 +1,5 @@
 import { isRunLive, type AgentRun } from '@ariadne/contracts';
-import { runBadge } from '../state/run-text.ts';
+import { agentLabel, runBadge } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 
@@ -23,7 +23,7 @@ interface RunHeaderOptions {
   runChanged(run: AgentRun): void;
 }
 
-/** The shown run's title, folder, task, status and Stop button. */
+/** The shown run's title, agent, folder, task, status and Stop button. */
 export function createRunHeader({
   context,
   openTask,
@@ -69,9 +69,11 @@ export function createRunHeader({
     element,
     render(run) {
       title.textContent = run.title;
-      folder.textContent = run.branch
-        ? `${run.folder} · branch ${run.branch}`
-        : run.folder;
+      folder.textContent = [
+        agentLabel(run),
+        run.folder,
+        ...(run.branch ? [`branch ${run.branch}`] : []),
+      ].join(' · ');
       task.hidden = !run.taskId || !openTask;
       if (run.taskId) {
         const known = taskOf?.(run.taskId);

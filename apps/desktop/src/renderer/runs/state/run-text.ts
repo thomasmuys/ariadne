@@ -1,5 +1,6 @@
 import {
   isRunLive,
+  RUN_HARNESSES,
   type AgentRun,
   type RunPermissionMode,
   type RunStatus,
@@ -45,7 +46,18 @@ export function toReview(run: AgentRun): boolean {
   );
 }
 
-/** What each permission mode lets Claude Code do without asking. */
+/** Who speaks for a run in its timeline and requests: Claude, Codex. */
+export function speakerOf(run: Pick<AgentRun, 'harness'> | undefined): string {
+  return RUN_HARNESSES[run?.harness ?? 'claude'].speaker;
+}
+
+/** The agent a run uses, with its model when one was picked. */
+export function agentLabel(run: Pick<AgentRun, 'harness' | 'model'>): string {
+  const { name } = RUN_HARNESSES[run.harness];
+  return run.model ? `${name} (${run.model})` : name;
+}
+
+/** What each permission mode lets the agent do without asking. */
 export const PERMISSION_MODE_LABEL: Record<RunPermissionMode, string> = {
   ask: 'Ask before any change',
   acceptEdits: 'Edit files, ask before commands',
@@ -58,6 +70,8 @@ const MAX_SUMMARY_CHARS = 160;
 /** The input field that says most about a call to each tool. */
 const SUMMARY_FIELD: Record<string, string> = {
   Bash: 'command',
+  Shell: 'command',
+  ApplyPatch: 'files',
   Read: 'file_path',
   Write: 'file_path',
   Edit: 'file_path',

@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isAutomated } from './origins.ts';
+import { runHandlers } from './runs/rpc.ts';
 import { AgentRuns, type RunQuery } from './runs/runs.ts';
 import { AiService, type ModelFactory } from './ai.ts';
 import { CodeLinks } from './code-links.ts';
@@ -283,21 +284,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'comments.delete': ({ id }, connection) => ({
       deleted: commentStore.delete(id, connection),
     }),
-    'runs.list': (filter) => agentRuns.list(filter),
-    'runs.get': ({ id, after }) => agentRuns.read(id, after),
-    'runs.start': (params) => agentRuns.start(params),
-    'runs.reply': ({ id, text }) => agentRuns.reply(id, text),
-    'runs.stop': ({ id }) => agentRuns.stop(id),
-    'runs.review': ({ id }) => agentRuns.review(id),
-    'runs.accept': ({ id, pullRequest }) => agentRuns.accept(id, pullRequest),
-    'runs.discard': ({ id }) => agentRuns.discard(id),
-    'runs.queueLimit': () => ({ limit: agentRuns.queueLimit() }),
-    'runs.setQueueLimit': ({ limit }) => ({
-      limit: agentRuns.setQueueLimit(limit),
-    }),
-    'runs.answer': ({ id, requestId, allow, message }) => ({
-      answered: agentRuns.answer(id, requestId, allow, message),
-    }),
+    ...runHandlers(agentRuns),
     'runs.watch': ({ ids }, connection) => {
       connection.watchingRuns = new Set(ids);
       return { watching: connection.watchingRuns.size };
