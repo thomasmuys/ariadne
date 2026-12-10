@@ -9,6 +9,7 @@ import { handleFiles } from './files/handlers.ts';
 import { setUpBrowserTabs } from './browser-tabs/browser-tabs.ts';
 import { CaptureWindow } from './capture-window.ts';
 import { handleDesktopActions } from './desktop-actions.ts';
+import { handleHelp } from './help/setup.ts';
 import { bridgeHost } from './host-bridge.ts';
 import { HostClient } from './host-client.ts';
 import { createHostLauncher } from './host-start.ts';
@@ -44,6 +45,7 @@ function run(): void {
   handleDesktopActions({ windows, client });
   handleBackups({ windows, client });
   handleFiles({ windows, client });
+  handleHelp(windows);
   handleMail({ windows, client });
   setUpBrowserTabs(windows, client);
   const updates = setUpUpdates({ windows, client, launcher });

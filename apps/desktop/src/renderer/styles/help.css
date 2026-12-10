@@ -1,0 +1,181 @@
+/*
+ * Settings > Help: the bundled user guide (help/help-section.ts). Pages read
+ * in the interface font at a comfortable size, in a column no wider than
+ * the reading measure.
+ */
+.help-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.help-search {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.help-action {
+  margin-left: auto;
+}
+
+.help-back[hidden],
+.help-status[hidden] {
+  display: none;
+}
+
+.help-status {
+  color: var(--text-2);
+}
+
+.help-contents {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+
+.help-contents h3 {
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.help-contents ul,
+.help-hits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-link,
+.help-hit {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: var(--space-1) var(--space-2);
+  border-color: transparent;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.help-link:hover,
+.help-hit:hover {
+  background: var(--hover);
+}
+
+.help-hit {
+  padding: var(--space-2);
+}
+
+.help-hit-title {
+  display: block;
+  font-weight: 600;
+}
+
+.help-hit-text {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.help-article {
+  max-width: var(--measure);
+  font-size: var(--text-md);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.help-article h1 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-xl);
+  font-weight: 600;
+}
+
+.help-article h2 {
+  margin: var(--space-6) 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.help-article h3,
+.help-article h4 {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.help-article :is(h1, h2, h3, h4):focus {
+  outline: none;
+}
+
+.help-article ul,
+.help-article ol {
+  padding-left: var(--space-5);
+}
+
+.help-article li + li {
+  margin-top: var(--space-1);
+}
+
+.help-article a {
+  color: var(--accent);
+}
+
+.help-article code {
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.help-article pre {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.help-article pre code {
+  padding: 0;
+  background: none;
+}
+
+.help-article img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.help-article table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: var(--text-base);
+}
+
+.help-article th,
+.help-article td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.help-article blockquote {
+  margin: var(--space-3) 0;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--border);
+  color: var(--text-2);
+}

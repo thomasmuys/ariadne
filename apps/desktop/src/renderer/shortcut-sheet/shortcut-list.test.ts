@@ -29,10 +29,12 @@ describe('shortcutGroups', () => {
       ['Mod-j'],
       ['Mod-d'],
       ['Mod-\\'],
+      ['F1'],
       [],
       ['Escape'],
     ]);
     expect(anywhere[1]?.what).toBe('Ask AI');
+    expect(anywhere[4]?.what).toBe('Open Help');
     expect(anywhere.some((entry) => entry.what === 'New page')).toBe(false);
   });
 
