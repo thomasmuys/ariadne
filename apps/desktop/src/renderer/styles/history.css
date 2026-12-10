@@ -1,0 +1,199 @@
+/* Page history replaces the page view; the page stays open behind it. */
+main[data-view='history'] > #page,
+main[data-view='history'] > #empty {
+  display: none;
+}
+
+#open-history,
+#open-comments {
+  white-space: nowrap;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+#open-history[aria-pressed='true'],
+#open-comments[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+#history {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+#history[hidden] {
+  display: none;
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.history-columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+}
+
+.history-list {
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.history-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 6px 10px;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+}
+
+.history-list button:hover {
+  background: var(--surface);
+}
+
+.history-list button[aria-current='true'] {
+  background: var(--selected);
+}
+
+.history-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.history-who {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.history-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.history-toolbar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.history-toolbar[hidden] {
+  display: none;
+}
+
+.history-modes {
+  display: flex;
+}
+
+.history-modes button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.history-modes button:last-child {
+  margin-left: -1px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.history-modes button[aria-pressed='true'] {
+  background: var(--selected);
+}
+
+.history-restore {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.history-body {
+  width: 100%;
+  max-width: calc(68ch + 64px);
+  margin: 0 auto;
+  padding: 24px 32px 48px;
+}
+
+.history-preview .page-editor {
+  margin-top: 0;
+}
+
+.history-empty,
+.history-legend {
+  color: var(--text-2);
+}
+
+.history-legend {
+  margin: 0 0 16px;
+  font-size: 12px;
+}
+
+.history-diff {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font:
+    16px/1.6 Georgia,
+    serif;
+}
+
+.history-diff li {
+  margin: 0 0 6px;
+  padding: 2px 8px;
+  border-left: 3px solid transparent;
+  white-space: pre-wrap;
+}
+
+.history-diff li.removed {
+  border-left-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.history-diff li.added {
+  border-left-color: var(--accent);
+  background: var(--selected);
+}
+
+.history-diff del {
+  color: var(--danger-strong);
+}
+
+.history-diff ins {
+  text-decoration: none;
+}
+
+.history-diff li.folded {
+  color: var(--text-2);
+  font:
+    12px/1.6 'Segoe UI',
+    system-ui,
+    sans-serif;
+}

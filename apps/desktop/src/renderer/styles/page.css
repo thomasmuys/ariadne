@@ -1,0 +1,658 @@
+/* The open page: header, editor, links, mentions, slash menu blocks, code, callouts, toggles, tables and block handles. */
+
+/* Page */
+
+main {
+  overflow: auto;
+  background: var(--surface);
+}
+
+#empty {
+  margin: 64px auto;
+  max-width: 40ch;
+  color: var(--text-2);
+}
+
+#page {
+  max-width: calc(68ch + 64px);
+  margin: 0 auto;
+  padding: 48px 32px;
+}
+
+.page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+#page-title {
+  flex: 1;
+  /* An input keeps a wide default size; let it shrink beside the buttons. */
+  min-width: 0;
+  border: none;
+  outline: none;
+  font:
+    600 28px Georgia,
+    serif;
+  color: var(--text);
+  background: transparent;
+}
+
+#page-title:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+#page-template {
+  padding: 2px 8px;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#page-template[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--selected);
+  color: var(--accent);
+}
+
+#save-state {
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#save-state[data-state='failed'] {
+  color: var(--danger);
+}
+
+.page-editor {
+  min-height: 50vh;
+  margin-top: 16px;
+  font:
+    18px/1.7 Georgia,
+    serif;
+  outline: none;
+}
+
+.page-editor p {
+  margin: 0 0 12px;
+}
+
+.page-editor a {
+  color: var(--accent);
+}
+
+/* A link to another page: a chip with that page's current title. */
+.page-editor .page-link {
+  padding: 1px 6px;
+  border-radius: var(--radius);
+  background: var(--selected);
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.page-editor .page-link::before {
+  content: '↗ ';
+  font-size: 0.8em;
+}
+
+.page-editor .page-link.missing {
+  color: var(--text-2);
+  text-decoration: line-through;
+  cursor: default;
+}
+
+.page-editor .page-link.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+/* A task mentioned in a page: its status, key and current title. */
+.page-editor .task-mention {
+  padding: 1px 6px;
+  border-radius: var(--radius);
+  background: var(--selected);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.page-editor .task-mention-status {
+  margin-right: 4px;
+  color: var(--accent);
+}
+
+.page-editor .task-mention-key {
+  margin-right: 4px;
+  color: var(--text-2);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-editor .task-mention[data-status='done'] .task-mention-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.page-editor .task-mention.missing {
+  color: var(--text-2);
+  text-decoration: line-through;
+  cursor: default;
+}
+
+.page-editor .task-mention.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+}
+
+#make-task,
+#add-comment {
+  position: fixed;
+  z-index: 20;
+  padding: 4px 10px;
+  font-size: 13px;
+  box-shadow: 0 6px 16px var(--shadow);
+}
+
+.suggest-menu {
+  position: fixed;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 40vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+.suggest-menu li {
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.suggest-menu li[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.suggest-menu li.create,
+.suggest-menu li.none {
+  color: var(--text-2);
+}
+
+.suggest-menu li.none {
+  cursor: default;
+}
+
+.suggest-menu li .hint {
+  margin-left: 6px;
+  color: var(--text-2);
+  font-size: 0.85em;
+}
+
+/* The field the slash menu's Embed asks for a link in. */
+.embed-prompt {
+  position: fixed;
+  z-index: 20;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+.embed-prompt input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.embed-prompt .embed-message {
+  margin: 6px 2px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.embed-prompt[data-invalid] .embed-message {
+  color: var(--danger);
+}
+
+/* Blocks the slash menu makes. */
+.page-editor blockquote {
+  margin: 0 0 12px;
+  padding-left: 14px;
+  border-left: 3px solid var(--border);
+  color: var(--text-2);
+}
+
+.page-editor hr {
+  margin: 20px 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.page-editor hr.ProseMirror-selectednode {
+  border-top-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.page-editor pre {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--selected);
+  font:
+    14px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+}
+
+/* Code blocks: a language picker over highlighted code. */
+.page-editor .code-block {
+  position: relative;
+  margin: 0 0 12px;
+}
+
+.page-editor .code-block pre {
+  margin: 0;
+}
+
+.page-editor .code-language {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font:
+    12px system-ui,
+    sans-serif;
+}
+
+.page-editor .code-block:hover .code-language,
+.page-editor .code-language:focus {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.page-editor .hljs-comment,
+.page-editor .hljs-quote {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+.page-editor .hljs-keyword,
+.page-editor .hljs-selector-tag,
+.page-editor .hljs-built_in,
+.page-editor .hljs-meta {
+  color: var(--code-keyword);
+}
+
+.page-editor .hljs-string,
+.page-editor .hljs-regexp,
+.page-editor .hljs-addition,
+.page-editor .hljs-symbol {
+  color: var(--code-string);
+}
+
+.page-editor .hljs-number,
+.page-editor .hljs-literal,
+.page-editor .hljs-variable,
+.page-editor .hljs-template-variable {
+  color: var(--code-number);
+}
+
+.page-editor .hljs-title,
+.page-editor .hljs-section,
+.page-editor .hljs-name,
+.page-editor .hljs-type {
+  color: var(--code-title);
+}
+
+.page-editor .hljs-attr,
+.page-editor .hljs-attribute,
+.page-editor .hljs-property {
+  color: var(--code-attr);
+}
+
+.page-editor .hljs-deletion {
+  color: var(--danger);
+}
+
+/* Callouts: an icon (click to change the kind) beside ordinary blocks. */
+.page-editor div[data-type='callout'] {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--callout, var(--callout-note));
+  border-radius: var(--radius);
+  background: var(--callout-bg, var(--callout-note-bg));
+}
+
+.page-editor div[data-type='callout'][data-kind='tip'] {
+  --callout: var(--callout-tip);
+  --callout-bg: var(--callout-tip-bg);
+}
+
+.page-editor div[data-type='callout'][data-kind='important'] {
+  --callout: var(--callout-important);
+  --callout-bg: var(--callout-important-bg);
+}
+
+.page-editor div[data-type='callout'][data-kind='warning'] {
+  --callout: var(--callout-warning);
+  --callout-bg: var(--callout-warning-bg);
+}
+
+.page-editor div[data-type='callout'][data-kind='caution'] {
+  --callout: var(--callout-caution);
+  --callout-bg: var(--callout-caution-bg);
+}
+
+.page-editor .callout-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 16px;
+  line-height: 24px;
+  cursor: pointer;
+}
+
+.page-editor .callout-icon:hover {
+  background: var(--hover-strong);
+}
+
+.page-editor .callout-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-editor .callout-content > :last-child {
+  margin-bottom: 0;
+}
+
+/* Toggles: an arrow that folds the blocks under the summary. */
+.page-editor div[data-type='details'] {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 12px;
+}
+
+.page-editor div[data-type='details'] > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-editor .toggle-button {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.page-editor .toggle-button::before {
+  content: '▸';
+  display: inline-block;
+  transition: transform 0.1s;
+}
+
+.page-editor div[data-type='details'].is-open > .toggle-button::before {
+  transform: rotate(90deg);
+}
+
+.page-editor .toggle-button:hover {
+  background: var(--selected);
+}
+
+.page-editor summary {
+  display: block;
+  font-weight: 600;
+  list-style: none;
+}
+
+.page-editor div[data-type='detailsContent'] {
+  margin-top: 6px;
+}
+
+.page-editor div[data-type='detailsContent'][hidden] {
+  display: none;
+}
+
+.page-editor div[data-type='detailsContent'] > :last-child {
+  margin-bottom: 0;
+}
+
+/* Tables, with a toolbar above the one the cursor is in. */
+.page-editor .tableWrapper {
+  margin: 36px 0 12px;
+  overflow-x: auto;
+}
+
+.page-editor table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.page-editor th,
+.page-editor td {
+  position: relative;
+  min-width: 60px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  vertical-align: top;
+  text-align: left;
+}
+
+.page-editor th {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.page-editor th > p,
+.page-editor td > p {
+  margin: 0;
+}
+
+.page-editor .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cell-selected);
+  pointer-events: none;
+}
+
+:has(> .table-tools) {
+  position: relative;
+}
+
+.table-tools {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  transform: translateY(calc(-100% - 4px));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 2px 6px var(--shadow-soft);
+}
+
+.table-tools[hidden] {
+  display: none;
+}
+
+.table-tools button {
+  padding: 2px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font:
+    12px/20px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.table-tools button:hover {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.table-tools button[data-action='deleteTable'] {
+  color: var(--danger);
+}
+
+.page-editor ul[data-type='taskList'] {
+  padding-left: 4px;
+  list-style: none;
+}
+
+.page-editor ul[data-type='taskList'] > li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.page-editor ul[data-type='taskList'] > li > label {
+  flex: none;
+}
+
+.page-editor ul[data-type='taskList'] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-editor ul[data-type='taskList'] > li[data-checked='true'] > div {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+/* A selected block (clicked handle, or moved by keyboard). */
+.page-editor > .ProseMirror-selectednode:not(img, hr) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
+/* The grip beside the block under the mouse: drag to move, click to select. */
+:has(> .block-handle) {
+  position: relative;
+}
+
+.block-handle {
+  position: absolute;
+  z-index: 5;
+  width: 18px;
+  height: 22px;
+  margin-left: -26px;
+  transform: translateY(-50%);
+  border-radius: 4px;
+  color: var(--text-2);
+  cursor: grab;
+  opacity: 0.6;
+}
+
+.block-handle::before {
+  content: '⋮⋮';
+  display: block;
+  font:
+    14px/22px system-ui,
+    sans-serif;
+  letter-spacing: -3px;
+  text-align: center;
+}
+
+.block-handle:hover,
+.block-handle.dragging {
+  background: var(--selected);
+  opacity: 1;
+}
+
+.block-handle.dragging {
+  cursor: grabbing;
+}
+
+.block-handle[hidden] {
+  display: none;
+}
+
+#backlinks,
+.task-mentions {
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+#backlinks h2,
+.task-detail .task-mentions h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+#backlinks ul,
+.task-mentions ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#backlinks button,
+.task-mentions button {
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+#backlinks button:hover,
+.task-mentions button:hover {
+  text-decoration: underline;
+}
+
+#notice {
+  margin: 8px 12px 0;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+}
+
+li[role='treeitem']:focus {
+  outline: none;
+}
+
+li[role='treeitem']:focus-visible > .row {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+li[role='treeitem']:focus-visible > .row .icon {
+  visibility: visible;
+}

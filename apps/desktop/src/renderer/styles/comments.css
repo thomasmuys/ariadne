@@ -1,0 +1,181 @@
+/* Comments */
+
+body.comments-open {
+  grid-template-columns: 240px 1fr 320px;
+}
+
+body.ai-open.comments-open {
+  grid-template-columns: 240px 1fr 360px 320px;
+}
+
+.page-editor .comment-passage {
+  background: var(--highlight);
+  border-bottom: 2px solid var(--highlight-border);
+  cursor: pointer;
+}
+
+.page-editor .comment-passage.is-active,
+.page-editor .comment-passage.is-pending {
+  background: var(--highlight-strong);
+}
+
+#comments-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+#comments-panel[hidden] {
+  display: none;
+}
+
+#comments-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+#comments-panel h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.comments-close {
+  padding: 0 10px;
+}
+
+.comments-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.comments-empty {
+  margin: 6px 2px;
+  color: var(--text-2);
+}
+
+.comment-threads {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.comment-thread,
+.comment-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.comment-thread.is-active {
+  border-color: var(--highlight-border);
+  box-shadow: 0 0 0 1px var(--highlight-border);
+}
+
+.comment-threads.is-resolved .comment-thread {
+  opacity: 0.8;
+}
+
+.comment-thread blockquote,
+.comment-composer blockquote {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 3px solid var(--highlight-border);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.comment-thread blockquote.is-gone {
+  border-left-color: var(--border);
+  text-decoration: line-through;
+}
+
+.comments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comment-meta {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.comment-meta strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.comments p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.comment-thread textarea,
+.comment-composer textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  resize: vertical;
+}
+
+.comment-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.comment-actions button[aria-disabled='true'] {
+  opacity: 0.6;
+}
+
+.comments-resolved-toggle {
+  align-self: flex-start;
+  color: var(--text-2);
+}
+
+.comment-show {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.comment-show:hover {
+  text-decoration: underline;
+}

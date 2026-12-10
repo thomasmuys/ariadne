@@ -1,5 +1,5 @@
 /*
- * Colour tokens for every window (styles.css, capture.css), and the theme's
+ * Colour tokens for every window (styles/, capture.css), and the theme's
  * colours for native fields. Light follows docs/design/VISUAL-BASELINE.md.
  * Dark uses neutral greys (no green tint): body text above 13:1 and secondary
  * text above 7:1 on the canvas, surface and selection. Green is the accent only.
