@@ -1,4 +1,4 @@
-import { readJsonFile, writeJsonFile } from './json-file.ts';
+import { readJsonFile, writeJsonFile } from '../json-file.ts';
 
 /** A window's or a screen's area, in device-independent pixels. */
 export interface Rect {
@@ -95,6 +95,12 @@ function fitInside(bounds: Rect, screen: Rect): Rect {
   };
 }
 
+/** How much of `bounds` lies on `screen`, in square pixels. */
+function area(bounds: Rect, screen: Rect): number {
+  const shared = overlap(bounds, screen);
+  return Math.max(0, shared.width) * Math.max(0, shared.height);
+}
+
 function centred(size: { width: number; height: number }, screen: Rect): Rect {
   const width = Math.min(size.width, screen.width);
   const height = Math.min(size.height, screen.height);
@@ -107,9 +113,10 @@ function centred(size: { width: number; height: number }, screen: Rect): Rect {
 }
 
 /**
- * Where to open the window: the saved bounds on the screen they were on,
- * fitted to it, or, when that screen is gone or the window would be out of
- * reach, the same size centred on the primary screen. `screens` are the work
+ * Where to open the window: the saved bounds as they were while its title
+ * bar is on a screen (shrunk onto that screen when bigger than it), or, when
+ * that screen is gone or the window would be out of reach, the same size
+ * centred on the primary screen. `screens` are the work
  * areas of the screens attached now.
  */
 export function placeWindow(
@@ -124,13 +131,15 @@ export function placeWindow(
       fullScreen: false,
     };
   }
-  const screen = screens.find((each) => grabbable(saved.bounds, each));
-  return {
-    ...saved,
-    bounds: screen
-      ? fitInside(saved.bounds, screen)
-      : centred(saved.bounds, primary),
-  };
+  const { bounds } = saved;
+  // The screen it mostly lies on, of those it can still be dragged on.
+  const screen = screens
+    .filter((each) => grabbable(bounds, each))
+    .sort((a, b) => area(bounds, b) - area(bounds, a))[0];
+  if (!screen) return { ...saved, bounds: centred(bounds, primary) };
+  const fits = bounds.width <= screen.width && bounds.height <= screen.height;
+  // Left as it was, even across two monitors or partly off screen.
+  return { ...saved, bounds: fits ? bounds : fitInside(bounds, screen) };
 }
 
 /** The main window's last state, kept as JSON in the app's data folder. */

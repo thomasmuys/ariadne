@@ -8,7 +8,7 @@ import {
   placeWindow,
   WindowStateStore,
   type WindowState,
-} from './window-state.ts';
+} from './store.ts';
 
 const primary = { x: 0, y: 0, width: 1920, height: 1040 };
 /** A second monitor to the right of the primary one. */
@@ -70,13 +70,22 @@ describe('placeWindow', () => {
     const saved = state({
       bounds: { x: -600, y: 200, width: 1200, height: 800 },
     });
-    // Moved back onto the screen, at the same size.
-    expect(placeWindow(saved, [primary], primary).bounds).toEqual({
-      x: 0,
-      y: 200,
-      width: 1200,
-      height: 800,
+    expect(placeWindow(saved, [primary], primary)).toEqual(saved);
+  });
+
+  it('keeps a window across two monitors where it was', () => {
+    const saved = state({
+      bounds: { x: 1500, y: 100, width: 1200, height: 800 },
     });
+    expect(placeWindow(saved, [primary, right], primary)).toEqual(saved);
+  });
+
+  it('shrinks a window onto the monitor it mostly lies on', () => {
+    const small = { x: 1920, y: 0, width: 1280, height: 680 };
+    const saved = state({
+      bounds: { x: 1800, y: 0, width: 1800, height: 1000 },
+    });
+    expect(placeWindow(saved, [primary, small], primary).bounds).toEqual(small);
   });
 
   it('recentres a window whose title bar is above every screen', () => {

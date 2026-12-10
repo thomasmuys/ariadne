@@ -15,8 +15,7 @@ import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';
 import { isVideoSiteUrl } from './web-links.ts';
-import { WindowStateKeeper } from './window-state-keeper.ts';
-import { DEFAULT_SIZE } from './window-state.ts';
+import { WindowStateKeeper } from './window-state/keeper.ts';
 
 /** How the first window's start went; an update's trial waits on it. */
 export interface FirstWindowState {
@@ -144,10 +143,11 @@ export class AppWindows {
   }
 
   create(): BrowserWindow {
-    // A window opened beside another (a run notice) does not cover it.
-    const place = this.count === 0 ? this.#state.place() : undefined;
+    // Only ever called with no window open, so the new one takes the place
+    // the last one was left in.
+    const place = this.#state.place();
     const window = new BrowserWindow({
-      ...(place?.bounds ?? DEFAULT_SIZE),
+      ...place.bounds,
       // Shown below, once maximized or full screen as it was left.
       show: false,
       title: 'Ariadne',
@@ -171,10 +171,13 @@ export class AppWindows {
         webviewTag: true,
       },
     });
-    this.#state.track(window, place?.bounds ?? window.getBounds());
+    // Again once created: with mixed scaling, Windows can size a window
+    // the constructor puts on another monitor by the primary one's scale.
+    window.setBounds(place.bounds);
+    this.#state.track(window, place.bounds);
     // Maximized first, so leaving full screen goes back to maximized.
-    if (place?.maximized) window.maximize();
-    if (place?.fullScreen) window.setFullScreen(true);
+    if (place.maximized) window.maximize();
+    if (place.fullScreen) window.setFullScreen(true);
     window.show();
     this.#windows.add(window);
     if (!this.#firstCreated) {

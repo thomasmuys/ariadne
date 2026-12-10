@@ -4,7 +4,7 @@ import {
   WindowStateStore,
   type Rect,
   type WindowState,
-} from './window-state.ts';
+} from './store.ts';
 
 /** How long a window must stay put before its new state is written. */
 const SAVE_DELAY_MS = 500;
@@ -26,8 +26,10 @@ const CHANGES = [
 export class WindowStateKeeper {
   readonly #store: WindowStateStore;
   /**
-   * Each window's bounds when last neither maximized nor full screen. Linux
-   * reports a window opened full screen as having full-screen normal bounds.
+   * Each window's bounds when last neither maximized nor full screen, for
+   * Linux: it reports a window opened full screen as having full-screen
+   * normal bounds. Windows and macOS report them right, and move them with
+   * a maximized window sent to another monitor.
    */
   readonly #normal = new WeakMap<BrowserWindow, Rect>();
   #latest: BrowserWindow | undefined;
@@ -54,11 +56,13 @@ export class WindowStateKeeper {
   track(window: BrowserWindow, normal: Rect): void {
     this.#watchShutdown();
     this.#normal.set(window, normal);
+    this.#latest = window;
     const changed = () => {
       this.#latest = window;
       if (isNormal(window)) this.#normal.set(window, window.getBounds());
       this.#schedule();
     };
+    // Electron types `on` per event name; these all pass no arguments.
     for (const event of CHANGES) window.on(event as 'resize', changed);
     window.on('focus', () => {
       this.#latest = window;
@@ -86,6 +90,13 @@ export class WindowStateKeeper {
     powerMonitor.on('shutdown', () => this.saveNow());
   }
 
+  #normalBounds(window: BrowserWindow): Rect {
+    if (isNormal(window)) return window.getBounds();
+    const kept =
+      process.platform === 'linux' ? this.#normal.get(window) : undefined;
+    return kept ?? window.getNormalBounds();
+  }
+
   #isLatest(window: BrowserWindow): boolean {
     return (
       this.#latest === undefined ||
@@ -107,9 +118,7 @@ export class WindowStateKeeper {
     if (window.isDestroyed() || window.isMinimized()) return;
     try {
       this.#store.set({
-        bounds: isNormal(window)
-          ? window.getBounds()
-          : (this.#normal.get(window) ?? window.getNormalBounds()),
+        bounds: this.#normalBounds(window),
         maximized: window.isMaximized(),
         fullScreen: window.isFullScreen(),
       });
