@@ -48,17 +48,9 @@ export function antigravitySettingsFiles(home: string): {
  * comment or a trailing comma sets nothing.
  */
 function cliSettings(text: string | undefined): Record<string, unknown> {
-  if (text === undefined) return {};
-  try {
-    const settings: unknown = JSON.parse(text);
-    return typeof settings === 'object' &&
-      settings !== null &&
-      !Array.isArray(settings)
-      ? (settings as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
+  return (
+    (text === undefined ? undefined : objectOf(text, { strict: true })) ?? {}
+  );
 }
 
 /**
@@ -101,6 +93,8 @@ export function antigravityProblemIn(
   if (problem) return problem;
   const settings = sharedSettings(shared);
   if (typeof settings === 'string') return settings;
+  // agy 1.5.28 has an `enableAdc` setting; that it sits in `userSettings`
+  // here is from Google's docs, not seen in a real file.
   if (fieldsOf(settings, 'userSettings')['enableAdc'] === true)
     return `Antigravity is set up to sign in with Application Default Credentials and a Google Cloud project, not your Google account (\`enableAdc\` in ${shared.name}): turn that off, ${ANTIGRAVITY_SIGN_IN}`;
   return undefined;

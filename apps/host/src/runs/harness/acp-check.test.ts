@@ -30,7 +30,10 @@ describe('checkAcpAgent', () => {
     expect(agent.sent('session/prompt')).toEqual([]);
     const answers = report.messages as { result?: Record<string, unknown> }[];
     expect(answers[1]?.result?.['modes']).toMatchObject({
-      availableModes: ANTIGRAVITY.modes?.map((id) => ({ id, name: id })),
+      availableModes: ['default', 'accept-edits', 'auto', 'plan'].map((id) => ({
+        id,
+        name: id,
+      })),
     });
   });
 
@@ -56,6 +59,19 @@ describe('checkAcpAgent', () => {
     expect(report.session).toEqual({
       error: 'it did not open a session in time',
     });
+  });
+
+  it('never starts an agent its settings send past the Google account', async () => {
+    const agent = fakeAcp(() => {}, ANTIGRAVITY);
+    const report = await check(agent, {
+      agent: {
+        ...ANTIGRAVITY_CLI,
+        signInProblem: () => Promise.resolve('Set up for a key.'),
+      },
+    });
+    expect(report.signInProblem).toBe('Set up for a key.');
+    expect(report.started).toBeNull();
+    expect(agent.started).toEqual([]);
   });
 
   it('says when the agent is not installed', async () => {

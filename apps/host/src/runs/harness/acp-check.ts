@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LineRpc } from '../../line-rpc.ts';
-import { openSession, RunEnds } from './acp-session.ts';
+import { openSession } from './acp-session.ts';
 import {
   acpEnv,
   ANTIGRAVITY_CLI,
@@ -41,6 +41,8 @@ const AGENTS: Record<string, AcpAgent> = {
 const OPEN_TIMEOUT_MS = 60_000;
 /** How much of a line the report keeps. */
 const MAX_LINE_CHARS = 2_000;
+/** How many lines the report keeps; the agent's output is untrusted. */
+const MAX_LINES = 200;
 
 export interface AcpCheck {
   agent: AcpAgent;
@@ -62,7 +64,7 @@ export interface AcpReport {
   session: { id: string; agentPlans: boolean } | { error: string } | null;
   /** What Ariadne noted, such as the version that started. */
   notes: string[];
-  /** Every message it wrote, in order. */
+  /** Every message it wrote, in order, up to `MAX_LINES` lines in all. */
   messages: unknown[];
   /** Lines on its stdout that are no JSON: none, for an ACP agent. */
   otherStdout: string[];
@@ -86,6 +88,8 @@ export async function checkAcpAgent(check: AcpCheck): Promise<AcpReport> {
     stderr: '',
     exitCode: null,
   };
+  // A run would not start it: never drive it on an API key, even to check.
+  if (report.signInProblem !== null) return report;
   const program = await check.find();
   if (!program) {
     report.session = { error: agent.notInstalled };
@@ -103,11 +107,12 @@ export async function checkAcpAgent(check: AcpCheck): Promise<AcpReport> {
     exited: channel.exited,
     onLine: (listener) =>
       channel.onLine((line) => {
-        try {
-          report.messages.push(JSON.parse(line));
-        } catch {
-          report.otherStdout.push(line.slice(0, MAX_LINE_CHARS));
-        }
+        if (report.messages.length + report.otherStdout.length < MAX_LINES)
+          try {
+            report.messages.push(JSON.parse(line));
+          } catch {
+            report.otherStdout.push(line.slice(0, MAX_LINE_CHARS));
+          }
         listener(line);
       }),
   };
@@ -154,10 +159,7 @@ export async function checkAcpAgent(check: AcpCheck): Promise<AcpReport> {
     ]);
   } catch (error) {
     report.session = {
-      error:
-        error instanceof RunEnds || error instanceof Error
-          ? error.message
-          : String(error),
+      error: error instanceof Error ? error.message : String(error),
     };
   } finally {
     clearTimeout(timer);
@@ -180,15 +182,15 @@ function homeEnv(home: string): Record<string, string> {
 
 async function main(argv: string[]): Promise<void> {
   const agent = AGENTS[argv[0] ?? ''];
-  if (!agent) {
+  const homeAt = argv.indexOf('--home');
+  const otherHome = homeAt >= 0 ? argv[homeAt + 1] : undefined;
+  if (!agent || (homeAt >= 0 && !otherHome)) {
     console.error(
       `Usage: node acp-check.ts <${Object.keys(AGENTS).join('|')}> [--home <folder>]`,
     );
     process.exitCode = 2;
     return;
   }
-  const homeAt = argv.indexOf('--home');
-  const otherHome = homeAt >= 0 ? argv[homeAt + 1] : undefined;
   const home = otherHome ?? homedir();
   const env = acpEnv({
     ...process.env,
