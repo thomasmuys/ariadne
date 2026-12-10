@@ -2,6 +2,7 @@ import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import type { WebSocket } from 'ws';
 import type { ModelFactory } from './ai/ai.ts';
 import type { WorkspaceDb } from './db/index.ts';
+import type { DiagnosticsLog } from './diagnostics/log.ts';
 import type { McpOptions } from './mcp.ts';
 import type { RpcHandlers } from './rpc.ts';
 import type { RunQuery } from './runs/runs.ts';
@@ -49,6 +50,8 @@ export interface HostContext {
   dataFolder: string | undefined;
   /** Stops the host so the app starts it again, as after a restore. */
   restart: () => void;
+  /** What went wrong, for the Diagnostics section and agents. */
+  diagnostics: DiagnosticsLog;
 }
 
 /**
@@ -68,7 +71,7 @@ export interface HostFeature<M extends RpcMethodName = RpcMethodName> {
 /** The parts of the MCP server that features add. */
 export type AgentTools = Pick<
   McpOptions,
-  'browser' | 'artifacts' | 'mailSubject'
+  'browser' | 'artifacts' | 'mailSubject' | 'diagnostics'
 >;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

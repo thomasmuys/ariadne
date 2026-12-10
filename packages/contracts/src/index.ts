@@ -14,6 +14,7 @@ import { ConnectionEvents, ConnectionMethods } from './connections.ts';
 import { ConversationEvents, ConversationMethods } from './conversations.ts';
 import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
+import { DiagnosticMethods } from './diagnostics.ts';
 import { FileMethods } from './files.ts';
 import { ImproveMethods } from './improve.ts';
 import { LinkMethods } from './links.ts';
@@ -46,6 +47,8 @@ export * from './connections.ts';
 export * from './conversations.ts';
 export * from './custom-fields.ts';
 export * from './daily.ts';
+export * from './diagnostics.ts';
+export * from './diagnostic-redact.ts';
 export * from './files.ts';
 export * from './file-types.ts';
 export * from './improve.ts';
@@ -285,6 +288,7 @@ export const RpcMethods = {
   ...ImproveMethods,
   ...CalendarMethods,
   ...MailMethods,
+  ...DiagnosticMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

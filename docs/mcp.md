@@ -55,36 +55,37 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 
 ## Tools
 
-| Tool                | What it does                                                       |
-| ------------------- | ------------------------------------------------------------------ |
-| `list_pages`        | The page tree with ids                                             |
-| `search_pages`      | Pages matching words in their title or text                        |
-| `search_by_meaning` | Pages and tasks about a topic, even in other words or languages    |
-| `read_page`         | A page as Markdown                                                 |
-| `create_page`       | A new page, optionally inside another and with Markdown content    |
-| `append_to_page`    | Markdown added to the end of a page                                |
-| `replace_in_page`   | One exact piece of text replaced, keeping its formatting           |
-| `rename_page`       | A new title                                                        |
-| `delete_page`       | A page and its subpages moved to the trash, restorable for 30 days |
-| `list_tasks`        | Open tasks (or one status, or all) with key, status and id         |
-| `search_tasks`      | Tasks matching a key or words in their title or description        |
-| `read_task`         | A task with its description as Markdown                            |
-| `create_task`       | A new task, optionally with a status and Markdown description      |
-| `update_task`       | A new title, or a move to another status or position               |
-| `list_comments`     | Open comment threads on every page, or all threads on one page     |
-| `add_comment`       | A comment on one exact passage of a page                           |
-| `reply_to_comment`  | A reply in a comment thread                                        |
-| `resolve_comment`   | A thread resolved, or reopened                                     |
-| `list_projects`     | Projects with ids, linked folders, and page and task counts        |
-| `find_project`      | The project whose linked folder holds a path                       |
-| `list_tabs`         | The web tabs open in Ariadne's browser, with ids and addresses     |
-| `open_tab`          | A web page opened in a new browser tab, once it has loaded         |
-| `read_tab`          | A tab's main text, or the text selected in it, as Markdown         |
-| `close_tab`         | A tab an agent opened, closed                                      |
-| `create_artifact`   | A small HTML page that runs live, with the line that embeds it     |
-| `update_artifact`   | An artifact's new HTML or title, in every page that embeds it      |
-| `list_artifacts`    | Artifacts with ids                                                 |
-| `read_artifact`     | An artifact's title and HTML                                       |
+| Tool                 | What it does                                                        |
+| -------------------- | ------------------------------------------------------------------- |
+| `list_pages`         | The page tree with ids                                              |
+| `search_pages`       | Pages matching words in their title or text                         |
+| `search_by_meaning`  | Pages and tasks about a topic, even in other words or languages     |
+| `read_page`          | A page as Markdown                                                  |
+| `create_page`        | A new page, optionally inside another and with Markdown content     |
+| `append_to_page`     | Markdown added to the end of a page                                 |
+| `replace_in_page`    | One exact piece of text replaced, keeping its formatting            |
+| `rename_page`        | A new title                                                         |
+| `delete_page`        | A page and its subpages moved to the trash, restorable for 30 days  |
+| `list_tasks`         | Open tasks (or one status, or all) with key, status and id          |
+| `search_tasks`       | Tasks matching a key or words in their title or description         |
+| `read_task`          | A task with its description as Markdown                             |
+| `create_task`        | A new task, optionally with a status and Markdown description       |
+| `update_task`        | A new title, or a move to another status or position                |
+| `list_comments`      | Open comment threads on every page, or all threads on one page      |
+| `add_comment`        | A comment on one exact passage of a page                            |
+| `reply_to_comment`   | A reply in a comment thread                                         |
+| `resolve_comment`    | A thread resolved, or reopened                                      |
+| `list_projects`      | Projects with ids, linked folders, and page and task counts         |
+| `find_project`       | The project whose linked folder holds a path                        |
+| `list_tabs`          | The web tabs open in Ariadne's browser, with ids and addresses      |
+| `open_tab`           | A web page opened in a new browser tab, once it has loaded          |
+| `read_tab`           | A tab's main text, or the text selected in it, as Markdown          |
+| `close_tab`          | A tab an agent opened, closed                                       |
+| `create_artifact`    | A small HTML page that runs live, with the line that embeds it      |
+| `update_artifact`    | An artifact's new HTML or title, in every page that embeds it       |
+| `list_artifacts`     | Artifacts with ids                                                  |
+| `read_artifact`      | An artifact's title and HTML                                        |
+| `recent_diagnostics` | The diagnostics log, newest first, by level, source, words and time |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
 

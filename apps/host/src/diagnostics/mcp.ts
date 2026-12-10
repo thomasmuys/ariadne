@@ -1,0 +1,81 @@
+import {
+  DiagnosticLevel,
+  DiagnosticSource,
+  MAX_DIAGNOSTIC_SEARCH,
+  diagnosticText,
+} from '@ariadne/contracts';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import type { DiagnosticsLog } from './log.ts';
+
+/** Most entries one call returns. */
+const MAX_ENTRIES = 50;
+/** Most text one call returns, in characters. */
+const MAX_CHARS = 30_000;
+
+/**
+ * Lets agents read the diagnostics log, read-only and already redacted, so
+ * they can see what went wrong before they try to fix it.
+ */
+export function registerDiagnosticsTools(
+  server: McpServer,
+  log: DiagnosticsLog,
+): void {
+  server.registerTool(
+    'recent_diagnostics',
+    {
+      title: 'Recent diagnostics',
+      description: `Read Ariadne's diagnostics log, newest first: errors, warnings and notes from the host (and areas such as backups, runs, mail, calendars, mcp), the desktop app ("app") and its windows ("window"). Secrets and personal text are already left out. Returns at most ${MAX_ENTRIES} entries.`,
+      inputSchema: {
+        level: DiagnosticLevel.optional().describe(
+          'The least serious level to include: "error", "warning" (warnings and errors) or "info" (everything, the default).',
+        ),
+        source: DiagnosticSource.optional().describe(
+          'Only entries from this source, such as "backups" or "window".',
+        ),
+        search: z
+          .string()
+          .max(MAX_DIAGNOSTIC_SEARCH)
+          .optional()
+          .describe('Text the message or a detail contains, in any case.'),
+        since: z.iso
+          .datetime()
+          .optional()
+          .describe('Only entries at or after this ISO time.'),
+        limit: z.number().int().min(1).max(MAX_ENTRIES).optional(),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({
+      limit = 20,
+      ...filter
+    }: {
+      level?: DiagnosticLevel | undefined;
+      source?: string | undefined;
+      search?: string | undefined;
+      since?: string | undefined;
+      limit?: number | undefined;
+    }) => {
+      const { entries, more } = log.list({ ...filter, limit });
+      if (entries.length === 0) return text('No diagnostics entries match.');
+      const lines: string[] = [];
+      let size = 0;
+      for (const entry of entries) {
+        const line = diagnosticText(entry);
+        if (size + line.length > MAX_CHARS) {
+          lines.push('Older entries were left out: narrow the filters.');
+          break;
+        }
+        lines.push(line);
+        size += line.length + 1;
+      }
+      if (more && lines.length === entries.length)
+        lines.push('Older entries match too: narrow the filters or set since.');
+      return text(lines.join('\n'));
+    },
+  );
+}
+
+const text = (value: string) => ({
+  content: [{ type: 'text' as const, text: value }],
+});

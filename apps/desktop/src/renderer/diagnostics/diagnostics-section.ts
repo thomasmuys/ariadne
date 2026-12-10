@@ -1,0 +1,242 @@
+import {
+  DIAGNOSTIC_LEVELS,
+  MAX_DIAGNOSTIC_SEARCH,
+  type DiagnosticEntry,
+  type DiagnosticFilter,
+  type DiagnosticLevel,
+} from '@ariadne/contracts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { button, el } from '../dom.ts';
+import { createEmptyState } from '../empty-state.ts';
+import { errorText } from '../error-text.ts';
+import { labelled } from '../picker/choices.ts';
+import { createPicker, type Picker } from '../picker/picker.ts';
+import type { SettingsSection } from '../settings/settings-section.ts';
+import { entriesText, entryRow, SHOW_LABELS } from './entry-row.ts';
+
+type DiagnosticsApi = Pick<
+  AriadneBridge,
+  'call' | 'copyDiagnostics' | 'exportDiagnostics'
+>;
+
+/** Entries one page lists; Show older adds the next page. */
+const PAGE = 100;
+/** How long typing pauses before the search runs. */
+const SEARCH_DELAY_MS = 250;
+const ALL_SOURCES = '';
+/** What Show starts at: warnings and errors. */
+const DEFAULT_LEVEL: DiagnosticLevel = 'warning';
+
+/** What stands in for an empty list. */
+export function emptyText(filter: DiagnosticFilter): string {
+  return filter.source || filter.search || filter.level !== DEFAULT_LEVEL
+    ? 'Nothing matches these filters in the last week.'
+    : 'Nothing has been logged in the last week.';
+}
+
+/** The line above the list: how many entries it shows. */
+export function statusText(count: number, more: boolean): string {
+  if (count === 0) return '';
+  const entries = count === 1 ? '1 entry' : `${count} entries`;
+  return `${entries}${more ? ' so far' : ''}, newest first.`;
+}
+
+/** A labelled picker in the filters row. */
+function filterField(label: string, picker: Picker, id: string): HTMLElement {
+  picker.id = id;
+  const name = el('label', { textContent: label });
+  name.htmlFor = id;
+  return el('div', { className: 'settings-field' }, name, picker);
+}
+
+/** The drawn section: filters, actions, the list and its status line. */
+function drawParts(root: HTMLElement) {
+  const level = createPicker({
+    className: 'field',
+    choices: labelled(DIAGNOSTIC_LEVELS, SHOW_LABELS),
+    value: DEFAULT_LEVEL,
+  });
+  const source = createPicker({ className: 'field' });
+  const search = el('input', {
+    className: 'field diagnostics-search',
+    type: 'search',
+    placeholder: 'Search messages and details',
+    maxLength: MAX_DIAGNOSTIC_SEARCH,
+  });
+  search.setAttribute('aria-label', 'Search diagnostics');
+  const status = el('p', { className: 'settings-intro diagnostics-status' });
+  status.setAttribute('aria-live', 'polite');
+  const list = el('ul', { className: 'diagnostics-list' });
+  const empty = createEmptyState({ text: '', hidden: true });
+  const older = el('button', {
+    type: 'button',
+    className: 'diagnostics-older',
+    textContent: 'Show older',
+    hidden: true,
+  });
+  const actions = el('div', { className: 'settings-actions' });
+  root.append(
+    el(
+      'div',
+      { className: 'diagnostics-filters' },
+      filterField('Show', level, 'diagnostics-level'),
+      filterField('Source', source, 'diagnostics-source'),
+      search,
+    ),
+    actions,
+    status,
+    empty.element,
+    list,
+    older,
+  );
+  return { level, source, search, status, list, empty, older, actions };
+}
+
+/**
+ * Settings > Diagnostics: the log of what went wrong in the host, the app
+ * and its windows, newest first, with filters, search, each entry's
+ * details, and Copy and Export.
+ */
+export function createDiagnostics(
+  root: HTMLElement,
+  api: DiagnosticsApi,
+  connectedAtStart = true,
+): { show(): void; hide(): void; setConnected(connected: boolean): void } {
+  const parts = drawParts(root);
+  let entries: DiagnosticEntry[] = [];
+  let more = false;
+  /** Entries the user opened, kept open across a reload. */
+  const opened = new Set<string>();
+  /** Bumped by every new list, so an older answer is dropped. */
+  let sequence = 0;
+  let shown = false;
+  let connected = connectedAtStart;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const copy = (text: string) =>
+    void api.copyDiagnostics(text).then(
+      () => say('Copied.'),
+      (error: unknown) => say(errorText(error)),
+    );
+  const say = (text: string) => (parts.status.textContent = text);
+
+  function filter(): DiagnosticFilter {
+    const query = parts.search.value.trim();
+    return {
+      level: parts.level.value as DiagnosticLevel,
+      ...(parts.source.value ? { source: parts.source.value } : {}),
+      ...(query ? { search: query } : {}),
+    };
+  }
+
+  function draw(): void {
+    parts.list.replaceChildren(
+      ...entries.map((entry) =>
+        entryRow(entry, {
+          open: opened.has(entry.id),
+          onToggle: (open) =>
+            open ? opened.add(entry.id) : opened.delete(entry.id),
+          copy,
+        }),
+      ),
+    );
+    parts.older.hidden = !more;
+    parts.empty.say(emptyText(filter()));
+    parts.empty.show(entries.length === 0);
+    say(statusText(entries.length, more));
+  }
+
+  function setSources(sources: readonly string[]): void {
+    const current = parts.source.value;
+    // A source picked before its entries aged out stays pickable.
+    const known =
+      current !== ALL_SOURCES && !sources.includes(current)
+        ? [...sources, current]
+        : sources;
+    parts.source.setChoices([
+      { value: ALL_SOURCES, text: 'All sources' },
+      ...known.map((name) => ({ value: name, text: name })),
+    ]);
+    parts.source.value = current;
+  }
+
+  /** Lists the newest entries that match, or the page after the last one. */
+  function load(next = false): void {
+    if (!connected) {
+      say("Ariadne's background service is not connected.");
+      return;
+    }
+    // Every load, Show older too, drops answers to the loads before it.
+    const mine = ++sequence;
+    const after = next ? entries.at(-1)?.id : undefined;
+    void api
+      .call('diagnostics.list', {
+        ...filter(),
+        limit: PAGE,
+        ...(after ? { after } : {}),
+      })
+      .then(
+        (page) => {
+          if (mine !== sequence || !shown) return;
+          entries = next ? [...entries, ...page.entries] : page.entries;
+          more = page.more;
+          setSources(page.sources);
+          draw();
+        },
+        (error: unknown) => {
+          if (mine === sequence && shown) say(errorText(error));
+        },
+      );
+  }
+
+  parts.actions.append(
+    button('Refresh', () => load()),
+    button('Copy shown', () => copy(entriesText(entries))),
+    button('Export…', () => {
+      void api.exportDiagnostics(filter()).then(
+        (count) =>
+          count !== undefined &&
+          say(`Exported ${count === 1 ? '1 entry' : `${count} entries`}.`),
+        (error: unknown) => say(errorText(error)),
+      );
+    }),
+  );
+  parts.level.addEventListener('change', () => load());
+  parts.source.addEventListener('change', () => load());
+  parts.search.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => load(), SEARCH_DELAY_MS);
+  });
+  parts.older.addEventListener('click', () => load(true));
+  setSources([]);
+
+  return {
+    show() {
+      shown = true;
+      load();
+    },
+    hide() {
+      shown = false;
+      sequence++;
+      clearTimeout(searchTimer);
+    },
+    setConnected(now) {
+      const back = now && !connected;
+      connected = now;
+      if (back && shown) load();
+    },
+  };
+}
+
+/** Settings > Diagnostics. */
+export const diagnosticsSection: SettingsSection = {
+  id: 'diagnostics',
+  label: 'Diagnostics',
+  group: 'Ariadne',
+  description:
+    'What went wrong in Ariadne over the last week, newest first. Secrets and the text of your pages and mail are left out.',
+  keywords: ['logs', 'events', 'errors', 'problems', 'troubleshooting'],
+  mount(root, { api, connected }) {
+    return createDiagnostics(root, api, connected());
+  },
+};

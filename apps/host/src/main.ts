@@ -5,6 +5,7 @@ import {
 } from '@ariadne/contracts';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { captureConsole, DiagnosticsLog } from './diagnostics/log.ts';
 import { LocalEmbedder } from './embeddings.ts';
 import { DEFAULT_MCP_PORT } from './mcp.ts';
 import { mcpToken } from './mcp-token.ts';
@@ -47,6 +48,10 @@ if (process.env.ARIADNE_SELFTEST === 'semantic') {
     process.exit(1);
   }
 }
+// What the host logs from here on is also kept for Settings > Diagnostics.
+const diagnostics = new DiagnosticsLog({ folder: dataDir });
+captureConsole(diagnostics, 'host');
+
 const portSetting = process.env.ARIADNE_HOST_PORT;
 const port = portSetting ? Number(portSetting) : undefined;
 if (
@@ -164,6 +169,7 @@ const host = await startHost({
   runs: new Runs(quietMs === undefined ? {} : { quietMs }),
   // After a restore: the app starts a new host, which swaps the backup in.
   onRestart: () => stop(),
+  diagnostics,
 });
 running.host = host;
 started(host);

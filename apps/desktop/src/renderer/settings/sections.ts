@@ -3,6 +3,7 @@ import { backupsSection } from '../backup-panel.ts';
 import { browserSection } from '../browser/browser-section.ts';
 import { calendarsSection } from '../calendars/calendars-section.ts';
 import { captureSection } from '../capture-panel.ts';
+import { diagnosticsSection } from '../diagnostics/diagnostics-section.ts';
 import { helpSection } from '../help/help-section.ts';
 import { tipsSection } from '../tips/tips-section.ts';
 import { mailSection } from '../mail/mail-section.ts';
@@ -33,4 +34,5 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   helpSection,
   tipsSection,
   whatsNewSection,
+  diagnosticsSection,
 ];

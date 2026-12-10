@@ -24,6 +24,20 @@ Ariadne shows a tip only after you do something it could make quicker. For examp
 
 Every build of Ariadne since the v2 start, newest first, each with what it changed. Changes that only affect how Ariadne is built are counted on one line per build. After an update, the **Settings** button shows a dot and the builds that are new since the one you had carry a **New** label; opening the section clears the dot. The same list is in this guide under [What's new](/reference/whats-new).
 
+## Diagnostics
+
+A log of what went wrong in Ariadne over the last week, so you can see why something isn't working, or share it when you ask for help. It lists problems from Ariadne's background service (the host), from the app and from its windows: an agent run or a backup that failed, mail or a calendar that could not be checked, an update that went wrong.
+
+![Settings > Diagnostics, with a failed agent run opened](/shots/diagnostics.png)
+
+- Entries are newest first, each with its time, **Error**, **Warning** or **Info**, where it comes from (such as **backups**, **runs**, **app** or **window**) and what happened. Click one to see its details, such as the error and the run it belongs to.
+- **Show** picks **Errors only**, **Warnings and errors** (the default) or **Everything**. **Source** shows one source, and the search field finds words in the messages and details.
+- **Show older** lists the next hundred entries. **Refresh** looks again.
+- **Copy entry** copies one entry, **Copy shown** the entries listed, and **Export…** saves every entry that matches the filters to a text file, or a JSON file if you name it `.json`.
+- Secrets are never kept: passwords, tokens, keys, cookies and the secret parts of links are replaced by their kind and size, such as `[secret, 32 chars]`. So are the text of your pages and mail, titles and prompts when Ariadne logs them, and e-mail addresses show as `[e-mail]`. An error message can still name a page or quote a few words, so look over an export before you share it.
+- The log is kept in `.ariadne/logs/` for a week, at most a few megabytes, so it survives a restart or a crash.
+- Agents you connect over MCP can read the same log with the `recent_diagnostics` tool (see [Connect agents over MCP](/reference/mcp)), to see what went wrong before they fix it. They can't change it.
+
 ## Updates
 
 - **Status**: whether the app is connected to its background service (the host), the same as the dot at the bottom of the sidebar (in the rail while the sidebar is hidden). If agent access could not start, for example because another program holds its port, it says so here.

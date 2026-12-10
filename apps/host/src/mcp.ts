@@ -8,6 +8,8 @@ import { registerArtifactTools } from './artifacts/mcp.ts';
 import type { ArtifactStore } from './artifacts/store.ts';
 import type { FileLookup } from './files/markdown.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
+import { registerDiagnosticsTools } from './diagnostics/mcp.ts';
+import type { DiagnosticsLog } from './diagnostics/log.ts';
 import { registerBrowserTools } from './browser/mcp.ts';
 import { registerCommentTools } from './mcp-comments.ts';
 import { hookTools, type ToolHook } from './mcp-hook.ts';
@@ -64,6 +66,8 @@ export interface McpOptions {
   mailSubject?: TitleLookup;
   /** Stored files, so agents can place one in a page by its link. */
   files?: FileLookup;
+  /** The diagnostics log; agents get a tool to read it when given. */
+  diagnostics?: DiagnosticsLog;
 }
 
 /**
@@ -111,6 +115,8 @@ export interface WorkspaceTools {
   artifacts?: ArtifactStore | undefined;
   /** Stored files, so a link to one alone in its paragraph places it. */
   files?: FileLookup | undefined;
+  /** The diagnostics log. Only agents get it, like the browser. */
+  diagnostics?: DiagnosticsLog | undefined;
 }
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
@@ -126,6 +132,7 @@ export function workspaceServer({
   browser,
   artifacts,
   files,
+  diagnostics,
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -473,6 +480,7 @@ export function workspaceServer({
   if (projects) registerProjectTools(server, projects, pages, tasks);
   if (browser) registerBrowserTools(server, browser);
   if (artifacts) registerArtifactTools(server, artifacts);
+  if (diagnostics) registerDiagnosticsTools(server, diagnostics);
   return server;
 }
 
