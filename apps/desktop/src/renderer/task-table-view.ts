@@ -1,15 +1,21 @@
 import { progressOf, type Task } from '@ariadne/contracts';
 import { progressMark, type TaskControls } from './task-controls.ts';
 import {
-  COLUMN_LABELS,
+  fieldIdOf,
+  fieldsInScope,
+  isFieldKey,
+} from './custom-fields/field-filters.ts';
+import {
+  columnLabel,
   FIXED_COLUMNS,
   moveShownColumn,
   nextSort,
   parseTableSettings,
   setHidden,
-  shownColumns as tableColumns,
+  shownColumns,
   sortTable,
   TABLE_KEY,
+  tableOrder,
   type TableColumn,
   type TableSettings,
 } from './task-table.ts';
@@ -24,7 +30,10 @@ export interface TaskTableView {
   render(): void;
 }
 
-/** The table: a row per task, a column per field, edited in place. */
+/**
+ * The table: a row per task, a column per field (custom fields of the
+ * project shown included), edited in place.
+ */
 export function createTaskTableView(
   context: TasksContext,
   controls: TaskControls,
@@ -71,6 +80,13 @@ export function createTaskTableView(
   tableEmpty.textContent = 'No tasks match the filters.';
   tableWrap.append(tableElement, tableEmpty);
 
+  /** The custom fields in view, whose columns the table can show. */
+  const fieldIds = () =>
+    fieldsInScope(context.fields, context.project).map((field) => field.id);
+  const tableColumns = (settings: TableSettings) =>
+    shownColumns(settings, fieldIds());
+  const label = (column: TableColumn) => columnLabel(column, context.fields);
+
   function saveTable(): void {
     try {
       storage.setItem(TABLE_KEY, JSON.stringify(table));
@@ -100,12 +116,11 @@ export function createTaskTableView(
     const head = el('tr');
     head.append(...columns.map(header));
     tableHead.replaceChildren(head);
-    const rows = sortTable(
-      visible(context),
-      table.sort,
-      context.tasks,
-      context.labels,
-    );
+    const rows = sortTable(visible(context), table.sort, {
+      all: context.tasks,
+      labels: context.labels,
+      fields: context.fields,
+    });
     tableBody.replaceChildren(...rows.map((task) => tableRow(task, columns)));
     tableEmpty.hidden = rows.length > 0;
     renderColumnsMenu();
@@ -131,7 +146,7 @@ export function createTaskTableView(
     button.dataset.focusKey = `column:${column}`;
     button.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
     button.title = 'Sort by this column. Alt and an arrow key move it.';
-    const name = el('span', { textContent: COLUMN_LABELS[column] });
+    const name = el('span', { textContent: label(column) });
     const arrow = el('span');
     arrow.className = 'task-table-arrow';
     arrow.setAttribute('aria-hidden', 'true');
@@ -145,7 +160,7 @@ export function createTaskTableView(
       setTable(next);
       context.announce(
         sort
-          ? `Sorted by ${COLUMN_LABELS[column].toLowerCase()}, ${sort.direction === 'asc' ? 'ascending' : 'descending'}.`
+          ? `Sorted by ${label(column).toLowerCase()}, ${sort.direction === 'asc' ? 'ascending' : 'descending'}.`
           : 'Back to board order.',
       );
     });
@@ -157,12 +172,13 @@ export function createTaskTableView(
         table,
         column,
         event.key === 'ArrowLeft' ? -1 : 1,
+        fieldIds(),
       );
       if (next === table) return;
       setTable(next);
       const shown = tableColumns(table);
       context.announce(
-        `${COLUMN_LABELS[column]} moved to column ${shown.indexOf(column) + 1} of ${shown.length}.`,
+        `${label(column)} moved to column ${shown.indexOf(column) + 1} of ${shown.length}.`,
       );
     });
     cell.append(button);
@@ -179,7 +195,10 @@ export function createTaskTableView(
     let tree: ReturnType<TaskControls['treeControls']> | undefined;
     const treeField = () =>
       (tree ??= controls.treeControls(task, `table:${task.id}`, true));
-    const content: Record<TableColumn, () => Node | undefined> = {
+    const content: Record<
+      Exclude<TableColumn, `field:${string}`>,
+      () => Node | undefined
+    > = {
       key: () => openKeyButton(context, task),
       title: () => controls.titleInput(task),
       status: () => controls.rowStatus(task),
@@ -209,7 +228,9 @@ export function createTaskTableView(
           cell.scope = 'row';
         }
         cell.dataset.column = column;
-        const node = content[column]();
+        const node = isFieldKey(column)
+          ? fieldCell(task, fieldIdOf(column))
+          : content[column]();
         if (node) cell.append(node);
         return cell;
       }),
@@ -217,15 +238,23 @@ export function createTaskTableView(
     return tr;
   }
 
+  /** A task's value for a custom field, when the field is its project's. */
+  function fieldCell(task: Task, id: string | undefined): Node | undefined {
+    const field = context.fields.find(
+      (f) => f.id === id && f.projectId === task.projectId,
+    );
+    return field && controls.fieldInput(task, field, task.id);
+  }
+
   /** A row per column: show or hide it, and move it up or down. */
   function renderColumnsMenu(): void {
-    const order = table.order;
+    const order = tableOrder(table, fieldIds());
     const shown = tableColumns(table);
     columnsList.replaceChildren(
       ...order.map((column) => {
         const item = el('li');
         item.dataset.column = column;
-        const label = el('label');
+        const name = el('label');
         const box = el('input', {
           type: 'checkbox',
           checked: !table.hidden.includes(column),
@@ -235,11 +264,11 @@ export function createTaskTableView(
         box.addEventListener('change', () => {
           setTable(setHidden(table, column, !box.checked));
           context.announce(
-            `${COLUMN_LABELS[column]} ${box.checked ? 'shown' : 'hidden'}.`,
+            `${label(column)} ${box.checked ? 'shown' : 'hidden'}.`,
           );
         });
-        label.append(box, ` ${COLUMN_LABELS[column]}`);
-        item.append(label);
+        name.append(box, ` ${label(column)}`);
+        item.append(name);
         const at = shown.indexOf(column);
         for (const [delta, text, word] of [
           [-1, '↑', 'up'],
@@ -250,17 +279,14 @@ export function createTaskTableView(
           button.className = 'icon';
           button.textContent = text;
           button.dataset.focusKey = `columns:${column}:${word}`;
-          button.setAttribute(
-            'aria-label',
-            `Move ${COLUMN_LABELS[column]} ${word}`,
-          );
+          button.setAttribute('aria-label', `Move ${label(column)} ${word}`);
           // Only shown columns move; there must be one to pass.
           button.disabled = at < 0 || !shown[at + delta];
           button.addEventListener('click', () => {
-            setTable(moveShownColumn(table, column, delta));
+            setTable(moveShownColumn(table, column, delta, fieldIds()));
             const now = tableColumns(table);
             context.announce(
-              `${COLUMN_LABELS[column]} moved to column ${now.indexOf(column) + 1} of ${now.length}.`,
+              `${label(column)} moved to column ${now.indexOf(column) + 1} of ${now.length}.`,
             );
             // At either end the button goes; stay in the same row.
             const same = root.querySelector<HTMLButtonElement>(

@@ -9,7 +9,7 @@ import { taskLabels } from '../../db/schema.ts';
 import { now, TaskError, toLabel, type LabelRow, type Tx } from './rows.ts';
 
 /** A label name as compared: spaces collapsed, any case. */
-const foldName = (name: string) =>
+export const foldName = (name: string) =>
   name.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Most labels a workspace can have; agents can make them too. */

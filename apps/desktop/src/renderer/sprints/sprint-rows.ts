@@ -1,26 +1,6 @@
 import type { Sprint, Task } from '@ariadne/contracts';
-import { armOnce } from '../armed-button.ts';
 import { el } from '../dom.ts';
 import { sprintDays, sprintProgress, sprintTiming } from './sprint-text.ts';
-
-/** A Delete button that acts on its second press (`armOnce`). */
-export function deleteButton(
-  name: string,
-  onConfirm: () => void,
-): HTMLButtonElement {
-  const element = el('button', {
-    type: 'button',
-    className: 'quiet small',
-    textContent: 'Delete',
-  });
-  element.setAttribute('aria-label', `Delete ${name}`);
-  armOnce(element, {
-    armedText: 'Confirm delete',
-    armedLabel: `Confirm delete ${name}`,
-    onConfirm,
-  });
-  return element;
-}
 
 /**
  * One sprint in the list: its name (and "Current" for the running one), its

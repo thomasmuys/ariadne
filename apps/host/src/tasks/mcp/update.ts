@@ -9,10 +9,11 @@ import { z } from 'zod';
 import { AGENT_ORIGIN } from '../../origins.ts';
 import type { TaskStore } from '../store.ts';
 import { DueDateArg, LabelsArg, TaskRef, Title } from './args.ts';
+import { fieldValuesByName, FieldValuesArg } from './fields.ts';
 import {
   failure,
   fieldsText,
-  labelNames,
+  taskNames,
   STATUS_LABEL,
   text,
   type ToolResult,
@@ -34,6 +35,7 @@ export const UpdateInput = {
   priority: TaskPriority.optional(),
   due_date: DueDateArg,
   labels: LabelsArg,
+  fields: FieldValuesArg,
 };
 
 /** What `update_task` was asked to change. */
@@ -47,7 +49,7 @@ export function updateTask(tasks: TaskStore, args: TaskUpdate): ToolResult {
   const { task: ref, ...changes } = args;
   if (Object.values(changes).every((value) => value === undefined)) {
     return failure(
-      'Give a new title, status, index, priority, due date, labels, kind or parent.',
+      'Give a new title, status, index, priority, due date, labels, fields, kind or parent.',
     );
   }
   const task = tasks.find(ref);
@@ -65,6 +67,8 @@ function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
   const parentId =
     parent === undefined || parent === null ? parent : tasks.find(parent).id;
   const fields = {
+    // Before labels, so a wrong field name makes no labels.
+    fieldValues: args.fields && fieldValuesByName(tasks, task, args.fields),
     priority: args.priority,
     dueDate: args.due_date,
     labels: args.labels && tasks.labelIds(args.labels, AGENT_ORIGIN),
@@ -72,13 +76,15 @@ function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
     parentId,
   };
   if (Object.values(fields).every((value) => value === undefined)) return [];
-  const before = fieldsText(task, labelNames(tasks));
+  const before = fieldsText(task, taskNames(tasks));
   const updated = tasks.setFields(task.id, fields, AGENT_ORIGIN);
-  const after = fieldsText(updated, labelNames(tasks));
+  const after = fieldsText(updated, taskNames(tasks));
   const done: string[] = [];
   if (after !== before) {
     done.push(
-      after ? `now has ${after}` : 'has no priority, due date or labels',
+      after
+        ? `now has ${after}`
+        : 'has no priority, due date, labels or custom fields',
     );
   }
   if (updated.kind !== task.kind) {

@@ -10,6 +10,7 @@ import type * as Y from 'yjs';
 import type { AriadneBridge } from '../ipc.ts';
 import { createLabelPicker } from './label-picker.ts';
 import type { StarButton } from './shortcuts.ts';
+import { createFieldsDialog } from './custom-fields/fields-dialog.ts';
 import { createSprintsDialog } from './sprints/sprints-dialog.ts';
 import { createSubtasksConfirm } from './subtasks-confirm.ts';
 import { createTaskControls } from './task-controls.ts';
@@ -129,6 +130,7 @@ export function createTasksView({
     tasks: [],
     labels: [],
     sprints: [],
+    fields: [],
     labelsLoaded: false,
     tasksLoaded: false,
     project: undefined,
@@ -166,7 +168,8 @@ export function createTasksView({
   const controls = createTaskControls(context, picker);
 
   const sprints = createSprintsDialog(context);
-  const head = createViewHead(sprints.opener);
+  const fieldsDialog = createFieldsDialog(context);
+  const head = createViewHead(fieldsDialog.opener, sprints.opener);
   head.title.textContent = 'Tasks';
   const layoutSwitch = createLayoutSwitch(context);
   const add = el('input', {
@@ -235,6 +238,7 @@ export function createTasksView({
     picker.element,
     confirm.element,
     sprints.element,
+    fieldsDialog.element,
   );
 
   // Only buttons: a menu or date field opens a native popup, and the
@@ -278,7 +282,7 @@ export function createTasksView({
       active instanceof HTMLElement &&
       root.contains(active) &&
       active.matches(
-        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select',
+        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value',
       )
     );
   }
@@ -302,13 +306,15 @@ export function createTasksView({
     let listed: Task[];
     let listedLabels: typeof context.labels;
     let listedSprints: typeof context.sprints;
+    let listedFields: typeof context.fields;
     let before: number;
     do {
       before = context.changes;
-      [listed, listedLabels, listedSprints] = await Promise.all([
+      [listed, listedLabels, listedSprints, listedFields] = await Promise.all([
         api.call('tasks.list'),
         api.call('taskLabels.list'),
         api.call('sprints.list'),
+        api.call('customFields.list'),
       ]);
       // A change of ours landed while the list was on its way: it may be stale.
     } while (before !== context.changes && ticket === requested);
@@ -316,6 +322,7 @@ export function createTasksView({
     context.tasks = listed;
     context.labels = listedLabels;
     context.sprints = listedSprints;
+    context.fields = listedFields;
     context.labelsLoaded = true;
     context.tasksLoaded = true;
     for (const id of context.typing.keys()) {
@@ -343,9 +350,9 @@ export function createTasksView({
   });
 
   /**
-   * Applies a task's priority, due date, labels, kind and parent from the
-   * host, and only those: its status may have moved since, in a call still
-   * on its way.
+   * Applies a task's priority, due date, labels, kind, parent, sprint and
+   * custom fields from the host, and only those: its status may have moved
+   * since, in a call still on its way.
    */
   function mergeFields(changed: Task): void {
     merge(
@@ -359,6 +366,7 @@ export function createTasksView({
           kind: changed.kind,
           parentId: changed.parentId,
           sprintId: changed.sprintId,
+          fieldValues: changed.fieldValues,
         })),
     );
   }
@@ -522,6 +530,7 @@ export function createTasksView({
     detail.renderFields();
     picker.render();
     sprints.render();
+    fieldsDialog.render();
 
     if (focus) {
       const target = root.querySelector<HTMLElement>(
@@ -553,6 +562,7 @@ export function createTasksView({
       // A question about subtasks has nothing to come back to.
       confirm.cancel();
       sprints.close();
+      fieldsDialog.close();
       if (context.openId) detail.close();
     },
     get visible() {

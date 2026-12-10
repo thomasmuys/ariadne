@@ -1,6 +1,8 @@
 import {
   currentSprint,
   TASK_STATUSES,
+  type CustomField,
+  type CustomFieldValue,
   type Project,
   type Sprint,
   type SubtasksOnDone,
@@ -38,6 +40,8 @@ export interface TaskFieldChange {
   parentId?: string | null;
   projectId?: string | null;
   sprintId?: string | null;
+  /** Custom field values by field id; null clears one. */
+  fieldValues?: Record<string, CustomFieldValue | null>;
 }
 
 /**
@@ -60,9 +64,14 @@ export interface TasksContext {
   labels: TaskLabel[];
   /** Every sprint, open and closed, by first day. */
   sprints: Sprint[];
+  /** Every project's custom fields. */
+  fields: CustomField[];
   /** Labels are known; until then a stored label filter is kept as is. */
   labelsLoaded: boolean;
-  /** Tasks and sprints are known; until then stored epic and sprint filters are kept. */
+  /**
+   * Tasks, sprints and custom fields are known; until then stored epic,
+   * sprint and field filters are kept.
+   */
   tasksLoaded: boolean;
   /** The project shown, or undefined for all of them. */
   project: string | undefined;
@@ -163,7 +172,11 @@ export function shownColumns(
         ),
   );
   for (const status of TASK_STATUSES) {
-    columns[status] = sortTasks(columns[status], context.filters.sort);
+    columns[status] = sortTasks(
+      columns[status],
+      context.filters.sort,
+      context.fields,
+    );
   }
   return columns;
 }

@@ -25,6 +25,7 @@ function task(
     doneAt: null,
     projectId: null,
     sprintId: null,
+    fieldValues: {},
     createdAt: updatedAt,
     updatedAt,
   };

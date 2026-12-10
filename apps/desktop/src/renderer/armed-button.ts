@@ -1,3 +1,5 @@
+import { el } from './dom.ts';
+
 /** How long a button stays armed for its second press. */
 const ARM_MS = 3000;
 
@@ -37,4 +39,27 @@ export function armOnce(
     onConfirm();
   });
   button.addEventListener('blur', disarm);
+}
+
+/**
+ * A quiet button, Delete unless `verb` says otherwise, that acts on its
+ * second press (`armOnce`); `name` is what it deletes, for screen readers.
+ */
+export function deleteButton(
+  name: string,
+  onConfirm: () => void,
+  verb = 'Delete',
+): HTMLButtonElement {
+  const element = el('button', {
+    type: 'button',
+    className: 'quiet small',
+    textContent: verb,
+  });
+  element.setAttribute('aria-label', `${verb} ${name}`);
+  armOnce(element, {
+    armedText: `Confirm ${verb.toLowerCase()}`,
+    armedLabel: `Confirm ${verb.toLowerCase()} ${name}`,
+    onConfirm,
+  });
+  return element;
 }
