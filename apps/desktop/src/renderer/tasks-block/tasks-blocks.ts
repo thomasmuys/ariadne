@@ -38,6 +38,8 @@ export interface TasksBlocksHandle {
   readonly editor: TasksBlocks;
   /** Draws every block again, after tasks changed. */
   refresh(): void;
+  /** Loads labels again, after a change elsewhere (labels change with tasks). */
+  reloadLabels(): void;
 }
 
 /** A tick on its way to the host, shown meanwhile. */
@@ -62,9 +64,10 @@ export function createTasksBlocks(
   let labels: readonly TaskLabel[] = [];
   let labelsReady = false;
   let labelsSequence = 0;
+  let labelsLoading = false;
   const confirm = createSubtasksConfirm();
-  /** The block whose tick the open question is about. */
-  let asking: BlockView | undefined;
+  /** The question on screen and the block that asked it. */
+  let asking: { view: BlockView } | undefined;
 
   const data: BlockData = {
     tasks: () => withTicks(options.tasks(), ticks),
@@ -80,7 +83,13 @@ export function createTasksBlocks(
 
   async function loadLabels(): Promise<void> {
     const sequence = ++labelsSequence;
-    const list = await api.call('taskLabels.list');
+    labelsLoading = true;
+    let list: readonly TaskLabel[];
+    try {
+      list = await api.call('taskLabels.list');
+    } finally {
+      if (sequence === labelsSequence) labelsLoading = false;
+    }
     if (sequence !== labelsSequence) return;
     labels = list;
     labelsReady = true;
@@ -127,7 +136,8 @@ export function createTasksBlocks(
     }
     // The box goes back until the question is answered.
     view.draw();
-    asking = view;
+    const question = { view };
+    asking = question;
     void confirm
       .ask(
         task.key,
@@ -136,15 +146,19 @@ export function createTasksBlocks(
         task.kind === 'epic' ? 'task' : 'subtask',
       )
       .then((choice) => {
-        if (asking === view) asking = undefined;
+        // A newer question replaced this one: it was cancelled.
+        if (asking !== question) return;
+        asking = undefined;
         if (choice) send(task, 'done', choice);
+        // Back to the box, unless a newer question holds focus.
+        if (!confirm.open) view.focus(`${task.id}:done`);
       });
   }
 
   const editor: TasksBlocks = {
     mount(dom, filter, setFilter) {
       if (!confirm.element.isConnected) document.body.append(confirm.element);
-      if (!labelsReady && labelsSequence === 0) options.run(loadLabels());
+      if (!labelsReady && !labelsLoading) options.run(loadLabels());
       const view: BlockView = createBlockView({
         dom,
         filter,
@@ -160,7 +174,7 @@ export function createTasksBlocks(
           views.delete(view);
           view.destroy();
           // Closing the page closes the question it asked.
-          if (asking === view) confirm.cancel();
+          if (asking?.view === view) confirm.cancel();
         },
       };
     },
@@ -175,11 +189,9 @@ export function createTasksBlocks(
 
   return {
     editor,
-    refresh() {
-      if (views.size === 0) return;
-      // Labels change with tasks (`tasks.changed`), so ask for them too.
-      options.run(loadLabels());
-      drawAll();
+    refresh: drawAll,
+    reloadLabels() {
+      if (views.size > 0) options.run(loadLabels());
     },
   };
 }

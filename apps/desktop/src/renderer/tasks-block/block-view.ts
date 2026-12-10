@@ -37,6 +37,8 @@ export interface BlockView {
   update(filter: TasksBlockFilter): void;
   /** Draws the tasks again, after they changed. */
   draw(): void;
+  /** Puts focus back on a control, such as a box, by its focus key. */
+  focus(key: string): void;
   destroy(): void;
 }
 
@@ -64,12 +66,16 @@ export function createBlockView(options: BlockViewOptions): BlockView {
   let pressed = false;
   let drawLater = false;
 
-  const selects = filterSelects(options, () => filter);
+  const selects = filterSelects(
+    options,
+    () => filter,
+    () => draw(),
+  );
   const head = el('div', { className: 'tasks-block-head' }, ...selects.all);
   const body = el('div', { className: 'tasks-block-body' });
   const region = el('div', { className: 'tasks-block-region' }, head, body);
   region.setAttribute('role', 'group');
-  region.setAttribute('aria-label', 'Task list');
+
   dom.replaceChildren(region);
 
   const release = () => {
@@ -77,7 +83,8 @@ export function createBlockView(options: BlockViewOptions): BlockView {
     pressed = false;
     if (drawLater) draw();
   };
-  dom.addEventListener('pointerdown', () => (pressed = true));
+  // Only rows move under a click; a select's popup may swallow the pointerup.
+  body.addEventListener('pointerdown', () => (pressed = true));
   document.addEventListener('pointerup', release);
   document.addEventListener('pointercancel', release);
 
@@ -139,11 +146,17 @@ export function createBlockView(options: BlockViewOptions): BlockView {
         : undefined;
     body.replaceChildren(content());
     dom.dataset.layout = filter.layout;
-    if (focus) {
-      body
-        .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focus)}"]`)
-        ?.focus();
-    }
+    region.setAttribute(
+      'aria-label',
+      filter.layout === 'board' ? 'Task board' : 'Task list',
+    );
+    if (focus) focusKey(focus);
+  }
+
+  function focusKey(key: string): void {
+    body
+      .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)
+      ?.focus();
   }
 
   draw();
@@ -156,6 +169,7 @@ export function createBlockView(options: BlockViewOptions): BlockView {
       draw();
     },
     draw,
+    focus: focusKey,
     destroy() {
       document.removeEventListener('pointerup', release);
       document.removeEventListener('pointercancel', release);
@@ -209,13 +223,18 @@ const note = (text: string) =>
 function filterSelects(
   { setFilter, data }: BlockViewOptions,
   current: () => TasksBlockFilter,
+  redraw: () => void,
 ) {
   const select = (name: string, key: keyof TasksBlockFilter) => {
     const element = el('select', { className: 'tasks-block-filter' });
     element.setAttribute('aria-label', name);
-    element.addEventListener('change', () =>
-      setFilter(tasksBlockFilter({ ...current(), [key]: element.value })),
-    );
+    element.addEventListener('change', () => {
+      setFilter(tasksBlockFilter({ ...current(), [key]: element.value }));
+      // A page that can't be edited keeps its filter: show that one again.
+      redraw();
+    });
+    // Choices skipped while it had focus are filled in once it lets go.
+    element.addEventListener('blur', redraw);
     return element;
   };
   const project = select('Project', 'project');
@@ -231,7 +250,11 @@ function filterSelects(
     value: string,
     loaded: boolean,
   ) => {
-    if (document.activeElement === element) return;
+    if (document.activeElement === element) {
+      // Its open menu stays; only the value follows an undo or another window.
+      if (choices.some(([id]) => id === value)) element.value = value;
+      return;
+    }
     if (!choices.some(([id]) => id === value)) {
       choices.push([value, loaded ? 'Deleted' : 'Loading…']);
     }

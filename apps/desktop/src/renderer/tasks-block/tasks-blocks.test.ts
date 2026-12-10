@@ -143,7 +143,7 @@ describe('a tasks block', () => {
   it('waits to redraw while a pointer is down in it', () => {
     const a = task('Slots', 'todo', 0);
     const s = setup([a]);
-    s.dom.dispatchEvent(new Event('pointerdown'));
+    s.box(a).dispatchEvent(new Event('pointerdown', { bubbles: true }));
     s.state.tasks = [{ ...a, title: 'Renamed' }];
     s.blocks.refresh();
     expect(s.titles()).toEqual(['Slots']);
@@ -177,6 +177,27 @@ describe('a tasks block', () => {
     expect(s.moves).toEqual([]);
   });
 
+  it('waits for no pointerup from a filter, whose menu may take it', () => {
+    const a = task('Slots', 'todo', 0);
+    const s = setup([a]);
+    s.dom
+      .querySelector('select')!
+      .dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    s.state.tasks = [{ ...a, title: 'Renamed' }];
+    s.blocks.refresh();
+    expect(s.titles()).toEqual(['Renamed']);
+  });
+
+  it('shows the saved filter again when a change is not taken', () => {
+    const s = setup([task('Slots', 'todo', 0)]);
+    const status = s.dom.querySelector<HTMLSelectElement>(
+      'select[aria-label="Status"]',
+    )!;
+    status.value = 'done';
+    status.dispatchEvent(new Event('change'));
+    expect(status.value).toBe('any');
+  });
+
   it('sends the answer about subtasks with the move', async () => {
     const parent = task('Inventory', 'todo', 0);
     const child = { ...task('Slots', 'todo', 1), parentId: parent.id };
@@ -194,6 +215,7 @@ describe('a tasks block', () => {
       status: 'done',
       subtasks: 'done',
     });
+    expect(document.activeElement).toBe(s.box(parent));
     // Both show as done while the move is on its way.
     expect(s.box(parent).checked).toBe(true);
     expect(s.box(child).checked).toBe(true);

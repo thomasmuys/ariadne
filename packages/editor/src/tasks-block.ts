@@ -114,7 +114,7 @@ export const TasksBlock = Node.create<{ blocks: TasksBlocks | undefined }>({
         // Its controls are the app's, not the editor's.
         stopEvent: (event) =>
           event.target instanceof Element &&
-          event.target.closest('input, select, button, a, label') !== null,
+          event.target.closest('input, select, button') !== null,
         ignoreMutation: () => true,
         destroy: () => view.destroy(),
       };

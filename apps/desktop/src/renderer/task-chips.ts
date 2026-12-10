@@ -96,10 +96,28 @@ export function createTaskChips(
     setTasks(list);
   }
 
+  /** The latest load still on its way, if any. */
+  let loading = 0;
+
   async function loadTasks(): Promise<void> {
     const sequence = ++tasksSequence;
-    const list = await api.call('tasks.list');
-    if (sequence === tasksSequence) setTasks(list);
+    loading = sequence;
+    const list = await api.call('tasks.list').finally(() => {
+      if (loading === sequence) loading = 0;
+    });
+    if (sequence !== tasksSequence) return;
+    setTasks(list);
+    blocks.reloadLabels();
+  }
+
+  /**
+   * Takes what a tick in a tasks block changed. A load on its way may hold
+   * someone else's changes too, so it is asked for again rather than dropped.
+   */
+  function takeTick(list: readonly Task[]): void {
+    const reload = loading !== 0;
+    takeTasks(list);
+    if (reload) run(loadTasks());
   }
 
   const chipOptions = {
@@ -115,7 +133,7 @@ export function createTaskChips(
     ready: () => shell.tasksReady,
     projects: () => shell.projects,
     pageProject: currentProject,
-    takeTasks,
+    takeTasks: takeTick,
     loadTasks,
     openTask,
     run,

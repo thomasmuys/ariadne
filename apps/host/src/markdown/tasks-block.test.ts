@@ -67,13 +67,22 @@ describe('tasks blocks in Markdown', () => {
     expect(toMarkdown(doc)).toBe(markdown);
   });
 
-  it('takes any label, and drops values it does not know', () => {
-    const doc = pageFrom('[Inventory work](ariadne:tasks?status=later&x=1)');
-    expect(editorJson(doc).content[0]).toMatchObject({
-      type: 'tasksBlock',
-      attrs: { status: 'any' },
-    });
-    expect(toMarkdown(doc)).toBe('[Task list](ariadne:tasks)');
+  it('takes any label for the link', () => {
+    const doc = pageFrom('[Inventory work](ariadne:tasks?status=done)');
+    expect(toMarkdown(doc)).toBe('[Task list](ariadne:tasks?status=done)');
+  });
+
+  it('keeps a link with text after it, or a filter it cannot read, as text', () => {
+    for (const line of [
+      '[Task list](ariadne:tasks?status=open) is what (we do)',
+      '[Task list](ariadne:tasks?status=later)',
+      '[Task list](ariadne:tasks?colour=red)',
+      '[Task list](ariadne:tasks?label=bug)',
+    ]) {
+      const doc = pageFrom(line);
+      expect(editorJson(doc).content[0]).toMatchObject({ type: 'paragraph' });
+      expect(toMarkdown(doc)).not.toBe('[Task list](ariadne:tasks)');
+    }
   });
 
   it('leaves other links, and one inside text, as text', () => {
