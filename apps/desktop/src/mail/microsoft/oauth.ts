@@ -4,10 +4,10 @@ import { z } from 'zod';
 
 /**
  * Ariadne's app registration in Microsoft Entra: a public client (no
- * secret) with the redirect URI `http://localhost`. Empty until it is
- * registered; Sign in with Microsoft then says it is not set up.
+ * secret) for work and personal accounts, with the redirect URI
+ * `http://localhost`. It names the app to Microsoft and grants nothing.
  */
-export const MICROSOFT_CLIENT_ID = '';
+export const MICROSOFT_CLIENT_ID = '54805996-e034-4dcb-a345-686f0fd51293';
 
 /** A mail server's host and port; contracts' `SmtpServer` fits IMAP too. */
 export type MailServer = SmtpServer;
