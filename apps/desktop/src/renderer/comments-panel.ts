@@ -10,6 +10,7 @@ import {
   type Editor,
 } from '@ariadne/editor';
 import type { AriadneBridge } from '../ipc.ts';
+import { createPanelHead } from './view-head.ts';
 
 export interface CommentsPanelOptions {
   root: HTMLElement;
@@ -82,23 +83,14 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
   let redrawWaiting = false;
 
   root.replaceChildren();
-  const header = document.createElement('header');
-  const heading = document.createElement('h2');
-  heading.textContent = 'Comments';
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'comments-close';
-  close.textContent = '×';
-  close.setAttribute('aria-label', 'Close comments');
-  close.addEventListener('click', () => hide());
-  header.append(heading, close);
+  const header = createPanelHead('Comments', 'Close comments', () => hide());
   const body = document.createElement('div');
   body.className = 'comments-body';
   /** Tells screen readers about comments that arrive from elsewhere. */
   const live = document.createElement('p');
   live.className = 'visually-hidden';
   live.setAttribute('role', 'status');
-  root.append(header, live, body);
+  root.append(header.element, live, body);
   /** Comment ids already shown for this page; undefined before its first load. */
   let seen: Set<string> | undefined;
   const announce = () => {

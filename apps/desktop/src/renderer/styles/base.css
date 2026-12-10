@@ -233,3 +233,114 @@ textarea.doc-title:focus-visible {
 .save-status[data-state='failed']::before {
   background: var(--danger);
 }
+
+/* Side panels (docs/design.md, Layout): a bordered column on the right with a
+   header row and its own scroll. Narrow windows lay them over the view. */
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.side-panel[hidden] {
+  display: none;
+}
+
+body.ai-open {
+  grid-template-columns: var(--sidebar-width) 1fr 360px;
+}
+
+body.comments-open {
+  grid-template-columns: var(--sidebar-width) 1fr 320px;
+}
+
+body.ai-open.comments-open {
+  grid-template-columns: var(--sidebar-width) 1fr 360px 320px;
+}
+
+/* Title on the left, the close button on the right. */
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--control-height) + 2 * var(--space-3));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-title,
+.dialog-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+button.panel-close {
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  font-size: var(--text-md);
+  line-height: 1;
+}
+
+@media (width < 900px) {
+  body.ai-open,
+  body.comments-open,
+  body.ai-open.comments-open {
+    grid-template-columns: var(--sidebar-width) 1fr;
+  }
+
+  .side-panel {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 30;
+    width: min(360px, 100vw);
+    box-shadow: var(--elevation-3);
+  }
+}
+
+/* Dialogs: centred over the backdrop, title, text, then actions bottom right
+   with the primary action last. */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: var(--backdrop);
+}
+
+.dialog-backdrop[hidden] {
+  display: none;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(440px, 100%);
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-3);
+}
+
+.dialog p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}

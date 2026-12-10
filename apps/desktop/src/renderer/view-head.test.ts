@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { keepOnOneLine, oneLine, showSaveState } from './view-head.ts';
+import {
+  createPanelHead,
+  keepOnOneLine,
+  oneLine,
+  showSaveState,
+} from './view-head.ts';
 
 describe('oneLine', () => {
   it('turns each run of line breaks into one space', () => {
@@ -49,5 +54,19 @@ describe('showSaveState', () => {
     expect(element.dataset.state).toBe('saving');
     showSaveState(element, 'failed');
     expect(element.textContent).toBe('Not saved yet, will retry');
+  });
+});
+
+describe('createPanelHead', () => {
+  it('names its close button with words, in its tooltip too', () => {
+    let closed = 0;
+    const head = createPanelHead('Comments', 'Close comments', () => closed++);
+    const close = head.element.querySelector('button')!;
+    expect(head.title.tagName).toBe('H2');
+    expect(head.title.textContent).toBe('Comments');
+    expect(close.getAttribute('aria-label')).toBe('Close comments');
+    expect(close.title).toBe('Close comments');
+    close.click();
+    expect(closed).toBe(1);
   });
 });

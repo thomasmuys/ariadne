@@ -78,3 +78,28 @@ export function createViewToolbar(...items: HTMLElement[]): HTMLElement {
   toolbar.append(...items);
   return toolbar;
 }
+
+/**
+ * A side panel's header row (docs/design.md, Layout): its title in an h2 and
+ * a close button whose name and tooltip say what it closes.
+ */
+export function createPanelHead(
+  titleText: string,
+  closeLabel: string,
+  onClose: () => void,
+): { element: HTMLElement; title: HTMLHeadingElement } {
+  const title = document.createElement('h2');
+  title.className = 'panel-title';
+  title.textContent = titleText;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'icon panel-close';
+  close.textContent = '×';
+  close.title = closeLabel;
+  close.setAttribute('aria-label', closeLabel);
+  close.addEventListener('click', onClose);
+  const element = document.createElement('header');
+  element.className = 'panel-head';
+  element.append(title, close);
+  return { element, title };
+}

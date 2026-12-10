@@ -6,6 +6,7 @@ import {
   type ProviderStatus,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { createPanelHead } from './view-head.ts';
 
 /** The page the user has open, for the model to read. */
 export interface PageContext {
@@ -96,15 +97,25 @@ export function createAiPanel(options: AiPanelOptions) {
     return node;
   };
 
-  const providerSelect = el('select', { ariaLabel: 'Provider' });
-  const modelSelect = el('select', { ariaLabel: 'Model' });
-  const closeButton = el('button', {
-    type: 'button',
-    className: 'ai-close',
-    ariaLabel: 'Close AI panel',
-    textContent: '×',
-  });
-  const header = el('header', {}, providerSelect, modelSelect, closeButton);
+  const head = createPanelHead('Ask AI', 'Close AI panel', () => hide());
+  const providerSelect = el('select', { id: 'ai-provider' });
+  const modelSelect = el('select', { id: 'ai-model' });
+  const settings = el(
+    'div',
+    { className: 'ai-settings' },
+    el(
+      'div',
+      { className: 'ai-field' },
+      el('label', { htmlFor: providerSelect.id, textContent: 'Provider' }),
+      providerSelect,
+    ),
+    el(
+      'div',
+      { className: 'ai-field' },
+      el('label', { htmlFor: modelSelect.id, textContent: 'Model' }),
+      modelSelect,
+    ),
+  );
 
   const keyLabel = el('label', { htmlFor: 'ai-key-input' });
   const keyInput = el('input', {
@@ -154,7 +165,10 @@ export function createAiPanel(options: AiPanelOptions) {
     placeholder: 'Ask a question',
     ariaLabel: 'Message',
   });
-  const keyButton = el('button', { type: 'button', className: 'ai-link' });
+  const keyButton = el('button', {
+    type: 'button',
+    className: 'quiet small ai-key-button',
+  });
   const newChat = el('button', { type: 'button', textContent: 'New chat' });
   const sendButton = el('button', {
     type: 'submit',
@@ -167,7 +181,7 @@ export function createAiPanel(options: AiPanelOptions) {
     input,
     el('div', { className: 'ai-row' }, keyButton, newChat, sendButton),
   );
-  root.append(header, keyForm, empty, messagesList, compose);
+  root.append(head.element, settings, keyForm, empty, messagesList, compose);
 
   let statuses: ProviderStatus[] = [];
   let history: ChatMessage[] = [];
@@ -351,7 +365,6 @@ export function createAiPanel(options: AiPanelOptions) {
     renderKey();
   });
   modelSelect.addEventListener('change', saveChoice);
-  closeButton.addEventListener('click', () => hide());
   keyButton.addEventListener('click', () => {
     renderKey(true);
     keyInput.focus();

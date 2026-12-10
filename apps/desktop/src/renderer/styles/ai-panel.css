@@ -1,48 +1,42 @@
 /* AI panel */
 
-body.ai-open {
-  grid-template-columns: var(--sidebar-width) 1fr 360px;
-}
-
-#ai-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-left: 1px solid var(--border);
-  background: var(--canvas);
-}
-
-#ai-panel[hidden] {
-  display: none;
-}
-
-#ai-panel header {
-  display: flex;
-  gap: 6px;
-  padding: 10px;
+/* Provider and model, each with its label above it. */
+.ai-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border-bottom: 1px solid var(--border);
 }
 
-#ai-panel select {
+.ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   min-width: 0;
-  flex: 1;
+}
+
+.ai-field label {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.ai-field select {
+  min-width: 0;
+  height: var(--control-height);
   font: inherit;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--field-border);
   border-radius: var(--radius);
-  padding: 3px 6px;
-}
-
-.ai-close {
-  padding: 0 10px;
+  padding: 0 var(--space-1);
 }
 
 .ai-key {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border-bottom: 1px solid var(--border);
 }
 
@@ -57,18 +51,18 @@ body.ai-open {
   background: var(--surface);
   border: 1px solid var(--field-border);
   border-radius: var(--radius);
-  padding: 6px 8px;
+  padding: var(--space-1) var(--space-2);
 }
 
 .ai-row {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   align-items: center;
   justify-content: flex-end;
 }
 
 .ai-empty {
-  margin: 16px 12px;
+  margin: var(--space-4) var(--space-3);
   color: var(--text-2);
 }
 
@@ -82,17 +76,17 @@ body.ai-open {
   overflow-y: auto;
   list-style: none;
   margin: 0;
-  padding: 10px;
+  padding: var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .ai-messages li {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.5;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius);
   user-select: text;
 }
@@ -121,8 +115,8 @@ body.ai-open {
 .ai-compose {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px;
+  gap: var(--space-2);
+  padding: var(--space-3);
   border-top: 1px solid var(--border);
 }
 
@@ -130,13 +124,9 @@ body.ai-open {
   resize: vertical;
 }
 
-.ai-link {
+.ai-key-button {
   margin-right: auto;
-  border: none;
-  background: none;
   color: var(--text-2);
-  padding: 0;
-  font-size: var(--text-sm);
 }
 
 .ai-messages .ai-note {

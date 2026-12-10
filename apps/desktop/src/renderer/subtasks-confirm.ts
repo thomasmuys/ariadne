@@ -26,17 +26,21 @@ export interface SubtasksConfirm {
  */
 export function createSubtasksConfirm(): SubtasksConfirm {
   const element = document.createElement('div');
-  element.className = 'subtasks-confirm';
+  element.className = 'subtasks-confirm dialog-backdrop';
   element.hidden = true;
   const box = document.createElement('div');
-  box.className = 'subtasks-confirm-box';
+  box.className = 'dialog';
   box.setAttribute('role', 'alertdialog');
   box.setAttribute('aria-modal', 'true');
+  const heading = document.createElement('h2');
+  heading.id = 'subtasks-confirm-title';
+  heading.className = 'dialog-title';
+  box.setAttribute('aria-labelledby', heading.id);
   const message = document.createElement('p');
   message.id = 'subtasks-confirm-message';
-  box.setAttribute('aria-labelledby', message.id);
+  box.setAttribute('aria-describedby', message.id);
   const buttons = document.createElement('div');
-  buttons.className = 'subtasks-confirm-buttons';
+  buttons.className = 'dialog-actions';
   const finish = document.createElement('button');
   finish.type = 'button';
   finish.className = 'primary';
@@ -45,8 +49,10 @@ export function createSubtasksConfirm(): SubtasksConfirm {
   const cancelButton = document.createElement('button');
   cancelButton.type = 'button';
   cancelButton.textContent = 'Cancel';
-  buttons.append(finish, leave, cancelButton);
-  box.append(message, buttons);
+  // The primary action goes last (docs/design.md, Dialog).
+  const order = [cancelButton, leave, finish];
+  buttons.append(...order);
+  box.append(heading, message, buttons);
   element.append(box);
 
   let settle: ((choice: SubtasksOnDone | undefined) => void) | undefined;
@@ -82,7 +88,6 @@ export function createSubtasksConfirm(): SubtasksConfirm {
     }
     // Keep Tab within the three buttons.
     if (event.key === 'Tab') {
-      const order = [finish, leave, cancelButton];
       const at = order.indexOf(document.activeElement as HTMLButtonElement);
       const next = order.at((at + (event.shiftKey ? -1 : 1)) % order.length);
       event.preventDefault();
@@ -98,6 +103,10 @@ export function createSubtasksConfirm(): SubtasksConfirm {
     ask(key, title, open, noun = 'subtask') {
       close(undefined);
       const what = `${open} open ${noun}${open === 1 ? '' : 's'}`;
+      heading.textContent =
+        open === 1
+          ? `Finish the open ${noun} too?`
+          : `Finish the open ${noun}s too?`;
       message.textContent = `${key} ${title || 'Untitled'} has ${what}. What should happen to ${open === 1 ? 'it' : 'them'}?`;
       finish.textContent = open === 1 ? 'Finish it too' : 'Finish them too';
       leave.textContent = open === 1 ? 'Leave it open' : 'Leave them open';
