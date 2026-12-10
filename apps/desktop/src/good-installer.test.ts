@@ -112,15 +112,11 @@ describe('fetchGoodInstaller', () => {
     const yml = `version: ${version}\npath: Ariadne-Setup-${version}.exe\nsha512: ${options.hash ?? sha512}\n`;
     return vi.fn(async (url: string, init?: RequestInit) => {
       const headers = (init?.headers ?? {}) as Record<string, string>;
-      // Signed storage refuses the GitHub token.
-      if (url === 'https://objects.example/signed') {
-        return headers.authorization
-          ? new Response(null, { status: 400 })
-          : new Response(exe);
+      // Releases are public: nothing sends a token.
+      if (headers.authorization !== undefined) {
+        return new Response(null, { status: 400 });
       }
-      if (headers.authorization !== 'Bearer t') {
-        return new Response(null, { status: 404 });
-      }
+      if (url === 'https://objects.example/signed') return new Response(exe);
       if (url === `${api}/releases/tags/build-92`) {
         if (options.release === false)
           return new Response(null, { status: 404 });
@@ -151,7 +147,6 @@ describe('fetchGoodInstaller', () => {
       goodDir,
       owner: 'o',
       repo: 'r',
-      token: 't',
       fetch,
     });
 

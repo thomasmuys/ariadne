@@ -20,7 +20,6 @@ export type UpdateState = {
 } & (
   | { status: 'idle'; checked: boolean }
   | { status: 'checking' }
-  | { status: 'needs-token'; refused: boolean }
   | { status: 'available'; version: string }
   | { status: 'downloading'; version: string; percent: number }
   | { status: 'installing'; version: string }
@@ -48,8 +47,6 @@ export interface UpdateControllerOptions {
   updater: UpdaterLike;
   /** The running app's version. */
   current: string;
-  /** Whether a GitHub token for the release feed is stored. */
-  hasToken(): boolean;
   /**
    * Saves every window's edits and stops the host. Resolves to false when the
    * user chose to keep the app open instead.
@@ -72,48 +69,16 @@ export interface UpdateControllerOptions {
   now?(): number;
 }
 
-type CheckAnswer =
-  | { result: Awaited<ReturnType<UpdaterLike['checkForUpdates']>> }
-  | { error: unknown };
-
 const DOWNLOAD_FAILED =
   'Could not download the update. Check your connection and try again.';
 const INSTALL_FAILED = 'Could not start the installer. Try again.';
-
-/**
- * Whether GitHub refused access: 404 for a private repository without a
- * token, 401 or 403 for a token it refuses. electron-updater wraps the
- * check's errors, so there only the message still carries the status. A
- * download only counts its own status: a 404 there is a release that went
- * away, not a token problem.
- */
-export function isAccessError(
-  error: unknown,
-  { during }: { during: 'check' | 'download' },
-): boolean {
-  if (!(error instanceof Error)) return false;
-  // GitHub's rate limit also answers 403.
-  if (/rate limit/i.test(error.message)) return false;
-  const status = (error as { statusCode?: unknown }).statusCode;
-  if (during === 'download') return status === 401 || status === 403;
-  if (status === 401 || status === 403 || status === 404) return true;
-  // A release without update files is not an access problem.
-  if (
-    (error as { code?: unknown }).code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND'
-  )
-    return false;
-  return /HttpError: (401|403|404)\b/.test(error.message);
-}
 
 export class UpdateController {
   readonly #options: UpdateControllerOptions;
   #state: UpdateState;
   readonly #listeners = new Set<(state: UpdateState) => void>();
-  /** Bumped when the feed changes, so an older check's answer is dropped. */
-  #generation = 0;
   /** The request to the feed on its way, shared by checks that overlap. */
   #asking: ReturnType<UpdaterLike['checkForUpdates']> | undefined;
-  #askingGeneration = 0;
   /** When the last request to the feed started. */
   #lastAsked = -Infinity;
 
@@ -143,24 +108,6 @@ export class UpdateController {
   }
 
   /**
-   * The feed changed (a new token): forget what the old one said, even an
-   * answer still on its way, and check again.
-   */
-  async feedChanged(): Promise<void> {
-    const { status, current } = this.#state;
-    if (
-      status === 'downloading' ||
-      status === 'installing' ||
-      status === 'ready'
-    )
-      return;
-    this.#generation++;
-    // A request on its way still asks the old feed: `#ask` waits it out.
-    this.#set({ current, status: 'idle', checked: false });
-    await this.check();
-  }
-
-  /**
    * Looks for a newer build. A quiet check (the timer, focusing the window)
    * runs in the background: the line only changes when the answer brings
    * something new, and a network failure keeps what was there. A check while
@@ -185,52 +132,35 @@ export class UpdateController {
     if (!quiet && !offered) this.#set({ current, status: 'checking' });
     // The answer only counts if nothing else changed the line meanwhile.
     const shown = this.#state;
-    const generation = this.#generation;
-    let answer: CheckAnswer;
+    let result: Awaited<ReturnType<UpdaterLike['checkForUpdates']>>;
     try {
-      answer = { result: await this.#ask() };
-    } catch (error) {
-      answer = { error };
-    }
-    if (generation !== this.#generation || this.#state !== shown) return;
-    if ('result' in answer) {
-      const { result } = answer;
-      if (result?.isUpdateAvailable) {
-        const { version } = result.updateInfo;
-        // Only a newer build replaces a downloaded one; the updater drops
-        // the older installer when it downloads this one. While nothing is
-        // downloaded, the line names what Update now would fetch: the feed's
-        // latest, even when a build offered before was withdrawn.
-        if (
-          before.status === 'ready' &&
-          !isNewerVersion(version, before.version)
-        )
-          return;
-        this.#setIfChanged({ current, status: 'available', version });
-      } else if (!offered) {
-        // Otherwise keep offering what was found before.
-        this.#setIfChanged({ current, status: 'idle', checked: true });
+      result = await this.#ask();
+    } catch {
+      // A build offered or downloaded stays on offer whatever went wrong, and
+      // a quiet check keeps showing what was there: offline for a moment.
+      if (this.#state === shown && !offered && !quiet) {
+        this.#set({
+          current,
+          status: 'error',
+          message:
+            'Could not check for updates. Check your connection and try again.',
+        });
       }
       return;
     }
-    // A build offered or downloaded stays on offer whatever went wrong; a
-    // refused token shows up when the user downloads.
-    if (offered) return;
-    const { error } = answer;
-    if (isAccessError(error, { during: 'check' })) {
-      this.#setIfChanged({
-        current,
-        status: 'needs-token',
-        refused: this.#options.hasToken(),
-      });
-    } else if (!quiet) {
-      // A quiet check keeps showing what was there: offline for a moment.
-      this.#set({
-        current,
-        status: 'error',
-        message:
-          'Could not check for updates. Check your connection and try again.',
-      });
+    if (this.#state !== shown) return;
+    if (result?.isUpdateAvailable) {
+      const { version } = result.updateInfo;
+      // Only a newer build replaces a downloaded one; the updater drops the
+      // older installer when it downloads this one. While nothing is
+      // downloaded, the line names what Update now would fetch: the feed's
+      // latest, even when a build offered before was withdrawn.
+      if (before.status === 'ready' && !isNewerVersion(version, before.version))
+        return;
+      this.#setIfChanged({ current, status: 'available', version });
+    } else if (!offered) {
+      // Otherwise keep offering what was found before.
+      this.#setIfChanged({ current, status: 'idle', checked: true });
     }
   }
 
@@ -249,22 +179,12 @@ export class UpdateController {
    * the user's click at the same moment make one request.
    */
   #ask(): ReturnType<UpdaterLike['checkForUpdates']> {
-    const generation = this.#generation;
-    if (this.#asking) {
-      if (this.#askingGeneration === generation) return this.#asking;
-      // That request still asks the old feed, and the updater hands it to
-      // any check until it ends: ask again once it has.
-      return this.#asking.then(
-        () => this.#ask(),
-        () => this.#ask(),
-      );
-    }
+    if (this.#asking) return this.#asking;
     this.#lastAsked = this.#options.now?.() ?? Date.now();
     const asking = this.#options.updater.checkForUpdates().finally(() => {
       if (this.#asking === asking) this.#asking = undefined;
     });
     this.#asking = asking;
-    this.#askingGeneration = generation;
     return asking;
   }
 
@@ -280,16 +200,8 @@ export class UpdateController {
     this.#set({ current, status: 'downloading', version, percent: 0 });
     try {
       await this.#options.updater.downloadUpdate();
-    } catch (error) {
-      this.#set(
-        isAccessError(error, { during: 'download' })
-          ? {
-              current,
-              status: 'needs-token',
-              refused: this.#options.hasToken(),
-            }
-          : { current, status: 'error', message: DOWNLOAD_FAILED },
-      );
+    } catch {
+      this.#set({ current, status: 'error', message: DOWNLOAD_FAILED });
       return;
     }
     await this.#install(version);

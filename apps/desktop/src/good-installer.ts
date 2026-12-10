@@ -100,10 +100,9 @@ export async function fetchGoodInstaller(options: {
   goodDir: string;
   owner: string;
   repo: string;
-  token: string | undefined;
   fetch: Fetch;
 }): Promise<string | undefined> {
-  const { version, goodDir, token } = options;
+  const { version, goodDir } = options;
   const build = /^0\.1\.(\d+)$/.exec(version)?.[1];
   if (!build) return undefined;
   const name = installerName(version);
@@ -111,7 +110,6 @@ export async function fetchGoodInstaller(options: {
     accept: 'application/vnd.github+json',
     'x-github-api-version': '2022-11-28',
   };
-  if (token) headers.authorization = `Bearer ${token}`;
   const release = await options.fetch(
     `https://api.github.com/repos/${options.owner}/${options.repo}/releases/tags/build-${build}`,
     { headers },
@@ -180,8 +178,8 @@ export async function fetchGoodInstaller(options: {
 }
 
 /**
- * GitHub answers an asset request with a redirect to signed storage, which
- * refuses the GitHub token: follow it without the token.
+ * GitHub answers an asset request with a redirect to signed storage: follow
+ * it only to an `https:` address, asking for the file alone.
  */
 async function fetchAsset(
   fetch: Fetch,
