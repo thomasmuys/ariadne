@@ -7,6 +7,7 @@ import {
   type MailMessage,
   type MailNew,
   type MailReply,
+  type MailSearchHit,
   type MailStatus,
   type MailSummary,
 } from '@ariadne/contracts';
@@ -17,6 +18,7 @@ import type { TaskStore } from '../tasks/store.ts';
 import { MailRefused, type MailSession, type OpenMailSession } from './imap.ts';
 import { replySubject, replyText } from './assist.ts';
 import { parseBody, parseHeaders, type MailThread } from './parse.ts';
+import { searchMail } from './search.ts';
 import type { SendMail } from './smtp.ts';
 import { MailStore, type NewMessage, type StoredMessage } from './store.ts';
 
@@ -106,21 +108,34 @@ export class Mail {
 
   status(): MailStatus {
     const stored = this.#store.account();
-    if (!stored) return { account: null, state: 'none', syncedAt: null };
+    if (!stored)
+      return { account: null, state: 'none', syncedAt: null, unread: 0 };
     const { host, port, user, smtp, signIn, syncedAt } = stored;
     const account = { host, port, user, smtp, signIn };
+    const unread = this.#store.unread();
     if (this.#secret === undefined)
-      return { account, state: 'locked', syncedAt };
+      return { account, state: 'locked', syncedAt, unread };
     return {
       account,
       state: this.#state,
       ...(this.#error ? { error: this.#error } : {}),
       syncedAt,
+      unread,
     };
   }
 
   list(): MailSummary[] {
     return this.#store.list();
+  }
+
+  /** Listed messages matching `query`, with the text of opened ones. */
+  search(query: string, limit: number): MailSearchHit[] {
+    return searchMail(
+      this.#store.list(),
+      query,
+      limit,
+      (id) => this.#bodies.get(id)?.body.text,
+    );
   }
 
   /** The subject of the message with this Message-ID, if the inbox keeps it. */

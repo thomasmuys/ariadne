@@ -4,7 +4,7 @@ Press **Ctrl+K**, or choose **Search** in the sidebar, from anywhere in Ariadne,
 
 ## Search
 
-Type words to find pages, tasks and conversations by their title and text; matches are highlighted. Sites from the browser's bookmarks and history show too, marked **Bookmark** or **Visited**, and open in a [browser](/use/browser#bookmarks-and-history) tab. Type a task key such as `T-12` to jump straight to it. Use ↑ and ↓ to move and Enter to open.
+Type words to find pages, tasks and conversations by their title and text; matches are highlighted. Messages in your inbox show too, marked **Mail**, found by subject, sender and the text Ariadne has read of them, and open in [Mail](/use/mail#read). Sites from the browser's bookmarks and history show too, marked **Bookmark** or **Visited**, and open in a [browser](/use/browser#bookmarks-and-history) tab. Type a task key such as `T-12` to jump straight to it. Use ↑ and ↓ to move and Enter to open.
 
 Search also works **by meaning**: a page about "the director sends bigger waves of monsters" shows up, marked **Related**, when you search for "enemy spawning", even across languages. The first start downloads the model for this (about 120 MB) in the background.
 

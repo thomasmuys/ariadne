@@ -91,7 +91,7 @@ button.nav-row[hidden] {
   display: none;
 }
 
-/* Runs waiting for the user, on the Agent runs row. */
+/* Runs waiting for the user on the Agent runs row, unread mail on Mail. */
 .nav-badge {
   min-width: 18px;
   padding: 0 var(--space-1);

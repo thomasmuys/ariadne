@@ -5,6 +5,8 @@ import {
   commandQuery,
   createPalette,
   type PaletteHit,
+  mailHit,
+  MAX_MAIL_HITS,
   MAX_SITE_HITS,
   pageHit,
   recentPages,
@@ -15,13 +17,14 @@ import {
 import { $, isMac, onCommandKey, type Shell } from './shell.ts';
 
 /**
- * The search palette (Ctrl K): pages by words and meaning, tasks, and the
- * window's commands (only those after `>`). Opens from the sidebar's Search
- * row or the shortcut.
+ * The search palette (Ctrl K): pages by words and meaning, tasks, mail,
+ * sites, and the window's commands (only those after `>`). Opens from the
+ * sidebar's Search row or the shortcut; `openMail` shows a message in Mail.
  */
 export function createSearchPalette(
   shell: Shell,
   searchButton: HTMLButtonElement,
+  openMail: (id: number) => void,
 ): ReturnType<typeof createPalette> {
   const { api, commands } = shell;
   const mac = isMac();
@@ -33,17 +36,20 @@ export function createSearchPalette(
       const only = commandQuery(query);
       if (only !== undefined) return commandHits(only, commands.list(), mac);
       // One failing list must not hide the others.
-      const [found, tasks, sites] = await Promise.allSettled([
+      const [found, tasks, sites, mail] = await Promise.allSettled([
         api.call('pages.search', { query }),
         api.call('tasks.list'),
         api.call('browserHistory.suggest', { query, limit: MAX_SITE_HITS }),
+        api.call('mail.search', { query, limit: MAX_MAIL_HITS }),
       ]);
       if (found.status === 'rejected' && tasks.status === 'rejected') {
         throw found.reason;
       }
-      for (const failed of [found, tasks, sites]) {
+      for (const failed of [found, tasks, sites, mail]) {
         if (failed.status === 'rejected') shell.showError(failed.reason);
       }
+      const mailHits =
+        mail.status === 'fulfilled' ? mail.value.map(mailHit) : [];
       const hits = withTaskHits(
         query,
         tasks.status === 'fulfilled' ? tasks.value : [],
@@ -54,7 +60,7 @@ export function createSearchPalette(
       return withCommandHits(
         query,
         commands.list(),
-        [...hits, ...siteHits],
+        [...hits, ...mailHits, ...siteHits],
         mac,
       );
     },
@@ -72,6 +78,10 @@ export function createSearchPalette(
       }
       if (hit.kind === 'site') {
         openSite(shell, hit);
+        return;
+      }
+      if (hit.kind === 'mail') {
+        openMail(Number(hit.id));
         return;
       }
       shell.focusedId = hit.id;
@@ -92,6 +102,10 @@ export function createSearchPalette(
     palette.show();
   }
 
+  // Nothing can be found while the host is away.
+  api.onHostState((state) => {
+    if (state.status !== 'connected') palette.hide();
+  });
   searchButton.addEventListener('click', openSearch);
   onCommandKey('k', () => {
     didAction('key:search');

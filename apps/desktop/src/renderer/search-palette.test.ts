@@ -15,6 +15,7 @@ function setUp() {
     'tasks.list': [],
     'search.meaning': { state: 'ready', hits: [] },
     'browserHistory.suggest': [],
+    'mail.search': [],
   };
   const call = vi.fn(async (method: string) => answers[method]);
   const commands = createCommandRegistry(() => {});
@@ -23,7 +24,7 @@ function setUp() {
   const browserAction = vi.fn(async () => undefined);
   const showView = vi.fn();
   const shell = {
-    api: { call, browserAction },
+    api: { call, browserAction, onHostState: () => () => undefined },
     showView,
     commands,
     connected: true,
@@ -34,7 +35,8 @@ function setUp() {
     showError: vi.fn(),
   } as unknown as Shell;
   const button = document.querySelector<HTMLButtonElement>('#search')!;
-  createSearchPalette(shell, button);
+  const openMail = vi.fn();
+  createSearchPalette(shell, button, openMail);
   const input = document.querySelector<HTMLInputElement>('#palette-input')!;
   const type = async (text: string) => {
     button.click();
@@ -48,7 +50,17 @@ function setUp() {
     );
   const enter = () =>
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-  return { call, newTask, type, rows, enter, answers, browserAction, showView };
+  return {
+    call,
+    newTask,
+    type,
+    rows,
+    enter,
+    answers,
+    browserAction,
+    showView,
+    openMail,
+  };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -102,6 +114,43 @@ describe('search palette', () => {
       profile: 'p-1',
     });
     expect(t.showView).toHaveBeenCalledWith('browser');
+  });
+
+  it('finds mail, marked Mail, after pages and opens it in Mail', async () => {
+    const t = setUp();
+    t.answers['mail.search'] = [
+      {
+        id: 7,
+        from: { name: 'Ann Lee', address: 'ann@example.com' },
+        subject: 'Lunch',
+        date: '2026-12-10T08:00:00.000Z',
+        seen: false,
+        snippet: '\u0002Ann\u0003 Lee',
+      },
+    ];
+    t.answers['pages.search'] = [
+      { id: 'p1', title: 'Annual plan', snippet: '' },
+    ];
+    await t.type('ann');
+    expect(t.call).toHaveBeenCalledWith('mail.search', {
+      query: 'ann',
+      limit: 5,
+    });
+    expect(t.rows()).toEqual(['Annual plan', 'LunchMailAnn Lee']);
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.openMail).toHaveBeenCalledWith(7);
+  });
+
+  it('still lists pages when mail search fails', async () => {
+    const t = setUp();
+    t.call.mockImplementation(async (method: string) => {
+      if (method === 'mail.search') throw new Error('mail is away');
+      return t.answers[method];
+    });
+    await t.type('new task');
+    expect(t.rows()).toEqual(['New task', 'New task ideas']);
   });
 });
 

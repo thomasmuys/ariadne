@@ -184,6 +184,7 @@ export const RENDERER_METHODS = [
   // holds the app password (see mail/credentials.ts).
   'mail.status',
   'mail.list',
+  'mail.search',
   'mail.get',
   'mail.sync',
   'mail.makeTask',
