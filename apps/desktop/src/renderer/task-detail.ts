@@ -154,6 +154,7 @@ export function createTaskDetail({
   detailTitle.maxLength = 500;
   detailTitle.dataset.focusKey = 'detail:title';
   const detailStatus = statusSelect();
+  detailStatus.className = 'field small';
   detailStatus.dataset.focusKey = 'detail:status';
   const saveState = el('span', { className: 'save-status' });
   saveState.setAttribute('role', 'status');
@@ -182,7 +183,10 @@ export function createTaskDetail({
   subtasksHead.append(subtasksLabel, subtasksProgress);
   const subtasksList = el('ul');
   subtasksList.setAttribute('aria-labelledby', subtasksLabel.id);
-  const addSubtask = el('input', { className: 'new-subtask', maxLength: 500 });
+  const addSubtask = el('input', {
+    className: 'new-subtask field',
+    maxLength: 500,
+  });
   addSubtask.dataset.focusKey = 'detail:add-subtask';
   subtasks.append(subtasksHead, subtasksList, addSubtask);
   const descriptionLabel = el('h2', { textContent: 'Description' });

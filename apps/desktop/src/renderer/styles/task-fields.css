@@ -41,10 +41,13 @@
   gap: 6px;
 }
 
-/* A row's menus and date share one quiet style; a border shows on hover. */
+/* A row's or card's menus and date share one quiet style; a border shows on
+   hover. */
 .task .task-priority,
 .task .task-due,
-.task .task-status-select {
+.task .task-status-select,
+.task-card .task-priority,
+.task-card .task-due {
   flex: none;
   font: inherit;
   font-size: var(--text-sm);
@@ -59,7 +62,11 @@
 .task:hover .task-status-select,
 .task .task-priority:focus-visible,
 .task .task-due:focus-visible,
-.task .task-status-select:focus-visible {
+.task .task-status-select:focus-visible,
+.task-card:hover .task-priority,
+.task-card:hover .task-due,
+.task-card .task-priority:focus-visible,
+.task-card .task-due:focus-visible {
   border-color: var(--border);
 }
 
@@ -127,6 +134,40 @@ button.task-labels:focus-visible {
 .task-card-fields {
   margin-top: -2px;
   padding: 0 10px 8px;
+}
+
+/* A card shows only what is set: "No priority", an empty date and "+ Label"
+   appear on hover or keyboard focus, as in the list. With all three empty the
+   row takes no room either; it stays in the tab order and opens on focus. */
+.task-card-fields > [data-empty='true'] {
+  opacity: 0;
+}
+
+.task-card:hover .task-card-fields > [data-empty='true'],
+.task-card:focus-within .task-card-fields > [data-empty='true'] {
+  opacity: 1;
+}
+
+.task-card-fields:not(:has(> :not([data-empty='true']))) {
+  interpolate-size: allow-keywords;
+}
+
+.task-card:not(:hover, :focus-within)
+  .task-card-fields:not(:has(> :not([data-empty='true']))) {
+  height: 0;
+  margin-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+/* A pointer passing down a column doesn't open every card it crosses, which
+   would push the cards below around: the row opens once the pointer rests,
+   and at once for keyboard focus. */
+.task-card:hover:not(:focus-within) .task-card-fields {
+  transition:
+    height 0s 250ms,
+    margin-top 0s 250ms,
+    padding-bottom 0s 250ms;
 }
 
 .task-card-fields > * {

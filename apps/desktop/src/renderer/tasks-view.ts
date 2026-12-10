@@ -185,7 +185,7 @@ export function createTasksView({
   head.title.textContent = 'Tasks';
   const layoutSwitch = createLayoutSwitch(context);
   const add = el('input', {
-    className: 'new-task',
+    className: 'new-task field',
     placeholder: 'Add a task and press Enter',
   });
   add.setAttribute('aria-label', 'New task');

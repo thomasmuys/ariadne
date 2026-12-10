@@ -321,6 +321,44 @@ describe('board', () => {
     expect(document.activeElement).toBe(t.cardOf('A').querySelector('button'));
   });
 
+  it("marks a card's unset fields empty for the card to hide", async () => {
+    const set: Task = {
+      ...task('B', 'todo', 1),
+      priority: 'high',
+      dueDate: '2026-12-24',
+    };
+    const t = setup(
+      [task('A', 'todo', 0), set],
+      new Map([[LAYOUT_KEY, 'board']]),
+    );
+    await t.view.show();
+    const empty = (title: string) =>
+      [
+        ...t
+          .cardOf(title)
+          .querySelectorAll<HTMLElement>('.task-card-fields > *'),
+      ].map((field) => [field.className, field.dataset.empty]);
+    expect(empty('A')).toEqual([
+      ['task-priority', 'true'],
+      ['task-due', 'true'],
+      ['task-labels', 'true'],
+    ]);
+    expect(empty('B')).toEqual([
+      ['task-priority', 'false'],
+      ['task-due', 'false'],
+      ['task-labels', 'true'],
+    ]);
+    // Empty fields stay in the tab order, so the keyboard can reach them.
+    const priority = t
+      .cardOf('A')
+      .querySelector<HTMLSelectElement>('.task-priority')!;
+    expect(priority.tabIndex).toBe(0);
+    // Picking a priority shows it at once, before the host answers.
+    priority.value = 'low';
+    priority.dispatchEvent(new Event('change'));
+    expect(priority.dataset.empty).toBe('false');
+  });
+
   it('shows changes from another window on the board', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const a = task('A', 'todo', 0);

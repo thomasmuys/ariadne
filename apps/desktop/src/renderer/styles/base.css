@@ -89,6 +89,26 @@ button.small {
   font-size: var(--text-sm);
 }
 
+/* Fields and selects (docs/design.md, Components): one box everywhere.
+   `small` is the compact size for headers and dense rows. */
+input.field,
+select.field {
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: var(--text-base);
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+}
+
+input.field.small,
+select.field.small {
+  height: var(--control-height-sm);
+  font-size: var(--text-sm);
+}
+
 /* Menus and popovers: one surface, radius and shadow. */
 .menu {
   padding: var(--space-1);
