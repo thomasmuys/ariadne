@@ -116,7 +116,7 @@ Some 13 px sizes are left over from before the scale. Move them to `--text-sm` o
 
 ## Using this in a pull request
 
-- Buttons: the plain `button` is secondary. Add `primary`, `quiet`, `danger` or `icon` as a class, and `small` for the compact size in headers and rows. Menus: add `menu` to the container and `menu-item` to each item. Fields get their border from the base rule (`--field-border`).
+- Buttons: the plain `button` is secondary. Add `primary`, `quiet`, `danger` or `icon` as a class, and `small` for the compact size in headers and rows. Menus: add `menu` to the container and `menu-item` to each item. Fields get their border from the base rule (`--field-border`); a standalone field or select gets the `field` class for the shared box, and `field small` in a header or dense row. A board card hides its empty fields until hover or focus, like a list row.
 - Use tokens. A raw `px` font size, radius or shadow needs a reason in the PR.
 - Reuse the patterns above. If a view needs something new, add it here in the same PR.
 - Check light and dark, at 1280 and 760 px wide, with the quality-review tour, and attach before and after screenshots for visible changes.

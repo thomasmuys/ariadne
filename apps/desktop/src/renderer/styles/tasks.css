@@ -12,12 +12,6 @@ main[data-view='tasks'] > #empty {
 
 #tasks .new-task {
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-  font: inherit;
-  color: var(--text);
-  background: var(--surface);
 }
 
 .task-status h2 {
@@ -124,7 +118,7 @@ button.task-open:focus-visible {
   color: var(--text-2);
 }
 
-.task-detail select {
+.task-detail select:not(.field) {
   font: inherit;
   color: var(--text-2);
 }

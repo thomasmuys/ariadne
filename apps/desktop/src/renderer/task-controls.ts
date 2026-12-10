@@ -95,16 +95,22 @@ export function createTaskControls(
     priority.className = 'task-priority';
     priority.value = task.priority;
     priority.dataset.priority = task.priority;
+    // "No priority" is an empty field: a card shows it on hover or focus.
+    const markNone = () => {
+      priority.dataset.empty = priority.value === 'none' ? 'true' : 'false';
+    };
+    markNone();
     priority.dataset.focusKey = `${prefix}:priority`;
     priority.setAttribute('aria-label', `${task.key} priority`);
     priority.addEventListener('change', () => {
       priority.dataset.priority = priority.value;
+      markNone();
       context.setFields(task, { priority: priority.value as TaskPriority });
     });
 
     const due = el('input', { type: 'date' });
     due.className = 'task-due';
-    // An empty field shows its placeholder in a row only on hover or focus.
+    // An empty field shows in a row or card only on hover or focus.
     const markEmpty = () => {
       due.dataset.empty = due.value ? 'false' : 'true';
     };
