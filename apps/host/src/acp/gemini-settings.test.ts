@@ -1,27 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  authOf,
-  settingsFiles,
-  signInWords,
-  withoutComments,
-} from './gemini-settings.ts';
-
-describe('withoutComments', () => {
-  it('takes out comments and keeps strings as they are', () => {
-    const text =
-      '{\n  // a comment\n  "url": "https://x/*y*/", /* block */ "q": "a\\"//b"\n}';
-    expect(JSON.parse(withoutComments(text))).toEqual({
-      url: 'https://x/*y*/',
-      q: 'a"//b',
-    });
-  });
-
-  it('ends on unclosed comments and strings', () => {
-    expect(withoutComments('{"a": 1} /* open')).toBe('{"a": 1} ');
-    expect(withoutComments('{"a')).toBe('{"a');
-    expect(withoutComments('"\\')).toBe('"\\');
-  });
-});
+import { authOf, settingsFiles, signInWords } from './gemini-settings.ts';
 
 describe('authOf', () => {
   it('reads the selected and enforced sign-in', () => {

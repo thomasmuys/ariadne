@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GEMINI_CLI, acpEnv } from './acp-agents.ts';
+import { ANTIGRAVITY_CLI, GEMINI_CLI, acpEnv } from './acp-agents.ts';
 import { isNodeScript, nodeCandidates, programFor } from './acp-program.ts';
 
 let dir: string;
@@ -82,6 +82,25 @@ describe('candidates', () => {
       'C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\@google\\gemini-cli\\dist\\index.js',
     ]);
   });
+
+  it('finds Antigravity CLI where its installer puts it', () => {
+    expect(ANTIGRAVITY_CLI.candidates(search)).toEqual([
+      '/bin/agy',
+      '/Users/me/.local/bin/agy',
+      '/opt/homebrew/bin/agy',
+      '/usr/local/bin/agy',
+    ]);
+    expect(
+      ANTIGRAVITY_CLI.candidates({
+        platform: 'win32',
+        env: { Path: 'C:\\bin', LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' },
+        home: 'C:\\Users\\me',
+      }),
+    ).toEqual([
+      'C:\\bin\\agy.exe',
+      'C:\\Users\\me\\AppData\\Local\\agy\\bin\\agy.exe',
+    ]);
+  });
 });
 
 describe('acpEnv', () => {
@@ -92,6 +111,8 @@ describe('acpEnv', () => {
         GEMINI_API_KEY: 'k',
         google_api_key: 'k',
         GOOGLE_GENAI_USE_VERTEXAI: 'true',
+        AGY_ADC_AUTH: 'true',
+        GOOGLE_GEMINI_BASE_URL: 'https://proxy',
         ARIADNE_TOKEN: 't',
         ELECTRON_RUN_AS_NODE: '1',
       }),
