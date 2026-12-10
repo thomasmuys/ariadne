@@ -22,18 +22,21 @@ function status(overrides: Partial<BackupStatus> = {}): BackupStatus {
         day: '2026-12-10',
         at: new Date(2026, 11, 10, 7, 12).toISOString(),
         bytes: 2048,
+        encrypted: false,
       },
       {
         name: 'ariadne-2026-12-09.sqlite',
         day: '2026-12-09',
         at: new Date(2026, 11, 9, 7, 10).toISOString(),
         bytes: 2000,
+        encrypted: false,
       },
     ],
     running: false,
     problem: null,
     setAsideFolder: '/home/thomas/.ariadne/before-restore',
     setAside: { count: 0, bytes: 0 },
+    encryption: 'off',
     ...overrides,
   };
 }
@@ -119,6 +122,9 @@ describe('lastBackupText', () => {
     expect(backupAttention(status())).toBeUndefined();
     expect(backupAttention(status({ problem: 'The last backup failed' }))).toBe(
       'A backup failed.',
+    );
+    expect(backupAttention(status({ encryption: 'locked' }))).toBe(
+      'Backups need the passphrase.',
     );
   });
 });
@@ -313,6 +319,7 @@ describe('backup panel', () => {
     await settle();
     expect(panel.api.restoreBackup).toHaveBeenCalledWith(
       'ariadne-2026-12-09.sqlite',
+      undefined,
     );
     expect(dialog.textContent).toContain('Agents are working');
 
@@ -320,5 +327,74 @@ describe('backup panel', () => {
     expect(dialog.hidden).toBe(true);
     expect(panel.root.inert).toBe(false);
     expect(document.activeElement?.id).toBe('open-settings');
+  });
+
+  it('asks for the passphrase of an encrypted backup this computer cannot open', async () => {
+    const encrypted = status({
+      encryption: 'locked',
+      backups: [
+        {
+          name: 'ariadne-2026-12-10.sqlite.enc',
+          day: '2026-12-10',
+          at: new Date(2026, 11, 10, 7, 12).toISOString(),
+          bytes: 2048,
+          encrypted: true,
+        },
+      ],
+    });
+    const panel = setup(encrypted);
+    await settle();
+    const select = panel.root.querySelector<Picker>('.picker')!;
+    expect(select.choices[0]?.text).toContain('(encrypted)');
+    panel.buttonNamed('Restore…')?.click();
+
+    const field = document.querySelector<HTMLInputElement>(
+      '#restore-passphrase',
+    )!;
+    expect(field.closest<HTMLElement>('.settings-field')?.hidden).toBe(false);
+    expect(document.activeElement).toBe(field);
+    field.value = 'correct horse';
+    panel.buttonNamed('Restore')?.click();
+    await settle();
+    expect(panel.api.restoreBackup).toHaveBeenCalledWith(
+      'ariadne-2026-12-10.sqlite.enc',
+      'correct horse',
+    );
+  });
+
+  it('asks for the passphrase once the one on this computer fails', async () => {
+    const encrypted = status({
+      encryption: 'on',
+      backups: [
+        {
+          name: 'ariadne-2026-12-10.sqlite.enc',
+          day: '2026-12-10',
+          at: new Date(2026, 11, 10, 7, 12).toISOString(),
+          bytes: 2048,
+          encrypted: true,
+        },
+      ],
+    });
+    const panel = setup(encrypted);
+    await settle();
+    panel.buttonNamed('Restore…')?.click();
+    const row = document
+      .querySelector('#restore-passphrase')!
+      .closest<HTMLElement>('.settings-field')!;
+    expect(row.hidden).toBe(true);
+
+    panel.api.restoreBackup.mockRejectedValueOnce(
+      new Error(
+        'bad_request: The passphrase on this computer does not open this backup.',
+      ),
+    );
+    panel.buttonNamed('Restore')?.click();
+    await settle();
+    expect(panel.api.restoreBackup).toHaveBeenCalledWith(
+      'ariadne-2026-12-10.sqlite.enc',
+      undefined,
+    );
+    expect(row.hidden).toBe(false);
+    expect(document.activeElement?.id).toBe('restore-passphrase');
   });
 });

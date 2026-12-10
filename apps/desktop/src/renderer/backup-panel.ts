@@ -1,11 +1,13 @@
 import {
   type Backup,
+  type BackupEncryption,
   type BackupStatus,
   KEPT_BACKUPS,
   KEPT_SET_ASIDE,
   sizeLabel,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { createBackupEncryption } from './backup-encryption.ts';
 import { button, el } from './dom.ts';
 import { errorText } from './error-text.ts';
 import { followHost, type FollowHostApi } from './follow-host.ts';
@@ -17,7 +19,11 @@ import type { SettingsSection } from './settings/settings-section.ts';
 
 type BackupPanelApi = Pick<
   AriadneBridge,
-  'call' | 'pickBackupFolder' | 'restoreBackup' | 'openSetAsideFolder'
+  | 'call'
+  | 'pickBackupFolder'
+  | 'restoreBackup'
+  | 'openSetAsideFolder'
+  | 'setBackupPassphrase'
 > &
   FollowHostApi;
 
@@ -29,6 +35,8 @@ export interface BackupPanelOptions {
   dialog: RestoreDialog;
   /** Hears when backups need the user (one failed), for the Settings button. */
   onAttention: (reason: string | undefined) => void;
+  /** Hears every status the panel shows. */
+  onStatus?: (status: BackupStatus) => void;
 }
 
 /** The status line: when the last backup ran, or that one runs now. */
@@ -54,6 +62,7 @@ export function setAsideText({ setAside }: BackupStatus): string {
 export function backupAttention(
   status: BackupStatus | undefined,
 ): string | undefined {
+  if (status?.encryption === 'locked') return 'Backups need the passphrase.';
   return status?.problem ? 'A backup failed.' : undefined;
 }
 
@@ -67,6 +76,7 @@ export function createBackupPanel({
   api,
   dialog,
   onAttention,
+  onStatus,
 }: BackupPanelOptions): void {
   let status: BackupStatus | undefined;
   /** Answers to older status requests are dropped (AGENTS.md: stale answers). */
@@ -91,6 +101,7 @@ export function createBackupPanel({
     status = next;
     loadProblem = '';
     onAttention(backupAttention(next));
+    onStatus?.(next);
     render();
   }
 
@@ -166,7 +177,7 @@ export function createBackupPanel({
         error,
       ];
     }
-    const setAside = status.setAsideFolder;
+    const { setAsideFolder: setAside, encryption } = status;
     return [
       ...folderLines(status.folder, status),
       el(
@@ -180,7 +191,7 @@ export function createBackupPanel({
         chosen,
         busy,
         onChoose: (name) => (chosen = name),
-        onRestore: (backup) => dialog.open(backup, setAside),
+        onRestore: (backup) => dialog.open(backup, { setAside, encryption }),
       }),
       ...setAsideRow(status, showCopies, busy),
       error,
@@ -289,7 +300,9 @@ function restoreRow({
     className: 'field',
     choices: backups.map((backup) => ({
       value: backup.name,
-      text: versionTime(backup.at),
+      text: backup.encrypted
+        ? `${versionTime(backup.at)} (encrypted)`
+        : versionTime(backup.at),
     })),
   });
   select.value = backups.some((b) => b.name === chosen)
@@ -317,7 +330,10 @@ function restoreRow({
  * failure.
  */
 export interface RestoreDialog {
-  open(backup: Backup, setAside: string | null): void;
+  open(
+    backup: Backup,
+    where: { setAside: string | null; encryption: BackupEncryption },
+  ): void;
   /** Closes it, unless a restore is on its way. */
   close(): void;
 }
@@ -330,6 +346,26 @@ export function createRestoreDialog(
   const text = el('p');
   const error = el('p', { className: 'backup-error' });
   error.setAttribute('role', 'alert');
+  // Asked for only when this computer's passphrase cannot open the backup.
+  const passphrase = el('input', {
+    id: 'restore-passphrase',
+    type: 'password',
+    className: 'field',
+    autocomplete: 'off',
+    spellcheck: false,
+  });
+  const passphraseRow = el(
+    'div',
+    { className: 'settings-field' },
+    el('label', {
+      htmlFor: passphrase.id,
+      textContent: 'Passphrase of this backup',
+    }),
+    passphrase,
+  );
+  passphrase.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') restore();
+  });
   const cancel = button('Cancel', () => close());
   const confirm = button('Restore', () => restore(), {
     className: 'danger confirm',
@@ -338,6 +374,7 @@ export function createRestoreDialog(
     title.id,
     title,
     text,
+    passphraseRow,
     error,
     el('div', { className: 'dialog-actions' }, cancel, confirm),
   );
@@ -353,19 +390,28 @@ export function createRestoreDialog(
     cancel.disabled = on;
   }
 
-  function open(next: Backup, setAside: string | null): void {
+  function open(
+    next: Backup,
+    {
+      setAside,
+      encryption,
+    }: { setAside: string | null; encryption: BackupEncryption },
+  ): void {
     backup = next;
+    passphrase.value = '';
+    passphraseRow.hidden = !next.encrypted || encryption === 'on';
     title.textContent = `Restore the backup from ${versionTime(next.at)}?`;
     text.textContent = `Ariadne replaces the whole workspace with this backup and restarts. The current data is kept in ${setAside ?? 'the data folder'}. Ariadne keeps the copies from the last ${KEPT_SET_ASIDE} restores and deletes older ones.`;
     error.hidden = true;
     setRestoring(false);
     element.hidden = false;
     setOthersInert(element, true);
-    cancel.focus();
+    (passphraseRow.hidden ? cancel : passphrase).focus();
   }
 
   function close(): void {
     if (restoring || element.hidden) return;
+    passphrase.value = '';
     element.hidden = true;
     setOthersInert(element, false);
     returnFocus();
@@ -375,13 +421,22 @@ export function createRestoreDialog(
     if (restoring || !backup) return;
     setRestoring(true);
     error.hidden = true;
+    const typed = passphraseRow.hidden ? '' : passphrase.value;
+    const encrypted = backup.encrypted;
     // On success every window reloads on the restored workspace.
-    api.restoreBackup(backup.name).catch((reason: unknown) => {
-      setRestoring(false);
-      error.textContent = errorText(reason);
-      error.hidden = false;
-      confirm.focus();
-    });
+    api
+      .restoreBackup(backup.name, typed || undefined)
+      .catch((reason: unknown) => {
+        setRestoring(false);
+        error.textContent = errorText(reason);
+        error.hidden = false;
+        // The passphrase this computer has may not be the one it was made with.
+        if (encrypted) {
+          passphraseRow.hidden = false;
+          passphrase.select();
+          passphrase.focus();
+        } else confirm.focus();
+      });
   }
 
   element.addEventListener('click', (event) => {
@@ -401,13 +456,25 @@ export const backupsSection: SettingsSection = {
   id: 'backups',
   label: 'Backups',
   group: 'Data',
-  keywords: ['restore', 'backup', 'folder'],
+  keywords: ['restore', 'backup', 'folder', 'encrypt', 'passphrase'],
   mount(root, { api, attention, title }) {
     const holder = el('div', { id: 'backups' });
-    root.append(holder);
+    const encryption = createBackupEncryption(api);
+    root.append(holder, encryption.element);
     // The button that opened the dialog may have been redrawn meanwhile.
     const dialog = createRestoreDialog(api, () => title.focus());
-    createBackupPanel({ root: holder, api, dialog, onAttention: attention });
-    return { hide: () => dialog.close() };
+    createBackupPanel({
+      root: holder,
+      api,
+      dialog,
+      onAttention: attention,
+      onStatus: encryption.update,
+    });
+    return {
+      hide: () => {
+        dialog.close();
+        encryption.close();
+      },
+    };
   },
 };

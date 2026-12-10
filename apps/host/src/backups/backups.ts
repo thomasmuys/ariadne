@@ -1,7 +1,9 @@
 import {
   type Backup,
+  type BackupEncryption,
   BackupName,
   type BackupStatus,
+  isEncryptedBackup,
   KEPT_BACKUPS,
   localDay,
 } from '@ariadne/contracts';
@@ -14,13 +16,24 @@ import { workspaceMeta } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
 import {
   checkBackup,
+  ENCRYPT_KEY,
   setAsideFolder,
   setAsideUsage,
   stagedRestorePath,
 } from './restore.ts';
+import {
+  DamagedBackup,
+  decryptFile,
+  encryptFile,
+  type ScryptCost,
+  WrongPassphrase,
+} from './encryption.ts';
 import { removeSecrets } from './secrets.ts';
 
 const FOLDER_KEY = 'backups.folder';
+
+const LOCKED_PROBLEM =
+  'Backups are encrypted, and this computer does not have the passphrase. Enter it under Encrypt backups to keep backing up.';
 
 export interface BackupsOptions {
   db: WorkspaceDb;
@@ -29,6 +42,8 @@ export interface BackupsOptions {
   /** Called whenever the status may have changed. */
   onChange: () => void;
   now?: () => Date;
+  /** scrypt's cost for new encrypted backups; tests make it cheap. */
+  cost?: ScryptCost;
 }
 
 /**
@@ -36,7 +51,8 @@ export interface BackupsOptions {
  * a NAS, and restoring one of them. The workspace is a single SQLite file
  * (attachments included), so a backup is a consistent snapshot of it taken
  * with SQLite's online backup while the host keeps working, less the
- * calendar links (see `removeSecrets`). One file per day, the last
+ * calendar links (see `removeSecrets`), and encrypted with a passphrase
+ * when the user set one (see `encryption.ts`). One file per day, the last
  * `KEPT_BACKUPS` days kept.
  */
 export class Backups {
@@ -51,12 +67,16 @@ export class Backups {
   #restoring = 0;
   #closed = false;
   #problem: string | null = null;
+  /** The passphrase for new backups, in memory only (see `ENCRYPT_KEY`). */
+  #passphrase: string | undefined;
+  readonly #cost: ScryptCost | undefined;
 
   constructor(options: BackupsOptions) {
     this.#db = options.db;
     this.#busy = options.busy;
     this.#onChange = options.onChange;
     this.#now = options.now ?? (() => new Date());
+    this.#cost = options.cost;
   }
 
   /** The workspace file, or undefined for one in memory. */
@@ -75,12 +95,33 @@ export class Backups {
   }
 
   folder(): string | null {
+    return this.#meta(FOLDER_KEY);
+  }
+
+  encryption(): BackupEncryption {
+    if (this.#meta(ENCRYPT_KEY) !== 'on') return 'off';
+    return this.#passphrase === undefined ? 'locked' : 'on';
+  }
+
+  #meta(key: string): string | null {
     const row = this.#db
       .select({ value: workspaceMeta.value })
       .from(workspaceMeta)
-      .where(eq(workspaceMeta.key, FOLDER_KEY))
+      .where(eq(workspaceMeta.key, key))
       .get();
     return row?.value ?? null;
+  }
+
+  #setMeta(key: string, value: string | null): void {
+    if (value === null) {
+      this.#db.delete(workspaceMeta).where(eq(workspaceMeta.key, key)).run();
+      return;
+    }
+    this.#db
+      .insert(workspaceMeta)
+      .values({ key, value })
+      .onConflictDoUpdate({ target: workspaceMeta.key, set: { value } })
+      .run();
   }
 
   async status(): Promise<BackupStatus> {
@@ -91,6 +132,7 @@ export class Backups {
     const folder = this.folder();
     const base = {
       folder,
+      encryption: this.encryption(),
       running: this.#running !== undefined,
       setAsideFolder: databasePath ? setAsideFolder(databasePath) : null,
       setAside,
@@ -111,16 +153,50 @@ export class Backups {
   async setFolder(folder: string): Promise<BackupStatus> {
     this.#refuseIfClosed();
     await checkFolder(folder);
-    this.#db
-      .insert(workspaceMeta)
-      .values({ key: FOLDER_KEY, value: folder })
-      .onConflictDoUpdate({ target: workspaceMeta.key, set: { value: folder } })
-      .run();
+    this.#setMeta(FOLDER_KEY, folder);
     this.#problem = null;
     this.#onChange();
     // The first backup starts at once, so the choice shows it works.
     void this.backUpIfDue();
     return this.status();
+  }
+
+  /**
+   * Encrypts new backups with `passphrase` from now on, or stops with null.
+   * Backups already in the folder stay as they are. The desktop app sends
+   * the passphrase again at every connect, which also unlocks a host that
+   * started without it.
+   */
+  setPassphrase(passphrase: string | null): Promise<BackupStatus> {
+    this.#refuseIfClosed();
+    // The user turned encryption on or chose a new passphrase, as opposed
+    // to the app handing over the one it keeps (at every connect).
+    const chosen =
+      passphrase !== null &&
+      this.encryption() !== 'locked' &&
+      passphrase !== this.#passphrase;
+    this.#setMeta(ENCRYPT_KEY, passphrase === null ? null : 'on');
+    this.#passphrase = passphrase ?? undefined;
+    this.#onChange();
+    const folder = this.folder();
+    // Today's backup again, so no plain one, or one under the old
+    // passphrase, stays the newest.
+    if (chosen && folder !== null) this.#again(folder);
+    // A backup skipped while the passphrase was missing goes now.
+    else void this.backUpIfDue();
+    return this.status();
+  }
+
+  /** Writes today's backup again once the work in flight is done. */
+  #again(folder: string): void {
+    const before = this.#inFlight();
+    const again: Promise<void> = (async () => {
+      await before;
+      await this.#start(folder);
+    })().finally(() => {
+      if (this.#checking === again) this.#checking = undefined;
+    });
+    this.#checking = again;
   }
 
   /** Backs up now, replacing today's backup; waits for one already running. */
@@ -130,6 +206,8 @@ export class Backups {
     if (folder === null) {
       throw new RpcError('bad_request', 'Choose a backup folder first.');
     }
+    if (this.encryption() === 'locked')
+      throw new RpcError('bad_request', LOCKED_PROBLEM);
     await this.#idle();
     await this.#start(folder);
     if (this.#problem !== null)
@@ -149,17 +227,19 @@ export class Backups {
     if (folder === null) return;
     // Tracked from the first await, so `close` also waits for a check that
     // has not started its backup yet.
-    this.#checking = this.#backUpIfDue(folder).finally(() => {
-      this.#checking = undefined;
+    const checking: Promise<void> = this.#backUpIfDue(folder).finally(() => {
+      // `#again` may have taken over meanwhile: leave its work tracked.
+      if (this.#checking === checking) this.#checking = undefined;
     });
-    await this.#checking;
+    this.#checking = checking;
+    await checking;
   }
 
   async #backUpIfDue(folder: string): Promise<void> {
-    const today = backupName(localDay(this.#now()));
+    const today = localDay(this.#now());
     try {
       const backups = await listBackups(folder);
-      if (backups.some((backup) => backup.name === today)) return;
+      if (backups.some((backup) => backup.day === today)) return;
     } catch {
       // `status` reports the folder it cannot read, and clears once it can.
       this.#onChange();
@@ -191,7 +271,10 @@ export class Backups {
    * Checks a backup and puts a copy where the next host start swaps it in.
    * Returns the folder the current data will be kept in.
    */
-  async restore(name: BackupName): Promise<{ setAside: string }> {
+  async restore(
+    name: BackupName,
+    passphrase?: string,
+  ): Promise<{ setAside: string }> {
     const databasePath = this.#databasePath;
     const folder = this.folder();
     if (databasePath === undefined || folder === null) {
@@ -209,18 +292,29 @@ export class Backups {
     this.#restoring += 1;
     try {
       await this.#idle();
-      await this.#stage(join(folder, name), stagedRestorePath(databasePath));
+      await this.#stage(
+        join(folder, name),
+        stagedRestorePath(databasePath),
+        passphrase,
+      );
     } finally {
       this.#restoring -= 1;
     }
     return { setAside: setAsideFolder(databasePath) };
   }
 
-  /** Checks the backup at `from` and copies it to `staged`. */
-  async #stage(from: string, staged: string): Promise<void> {
+  /**
+   * Checks the backup at `from` and copies it to `staged`, decrypting it
+   * with `passphrase` or the host's own when it is encrypted.
+   */
+  async #stage(
+    from: string,
+    staged: string,
+    passphrase: string | undefined,
+  ): Promise<void> {
     const partial = `${staged}.partial`;
     try {
-      await copyFile(from, partial);
+      await this.#readBackup(from, partial, passphrase);
       checkBackup(partial, this.#migrationCount());
       await rename(partial, staged);
     } catch (error) {
@@ -230,6 +324,45 @@ export class Backups {
         'bad_request',
         `Could not read the backup: ${folderProblem(error)}`,
       );
+    }
+  }
+
+  /** Copies the backup at `path` to `target`, decrypting it if it is encrypted. */
+  async #readBackup(
+    path: string,
+    target: string,
+    entered: string | undefined,
+  ): Promise<void> {
+    if (!isEncryptedBackup(path)) {
+      await copyFile(path, target);
+      return;
+    }
+    const passphrase = entered ?? this.#passphrase;
+    if (passphrase === undefined) {
+      throw new RpcError(
+        'bad_request',
+        'This backup is encrypted. Enter its passphrase to restore it.',
+      );
+    }
+    try {
+      await decryptFile(path, target, passphrase);
+    } catch (error) {
+      if (error instanceof WrongPassphrase) {
+        throw new RpcError(
+          'bad_request',
+          entered === undefined
+            ? 'The passphrase on this computer does not open this backup. Enter the one it was made with.'
+            : 'That passphrase does not open this backup.',
+        );
+      }
+      if (error instanceof DamagedBackup) {
+        console.warn('[backups] encrypted backup check failed', error.message);
+        throw new RpcError(
+          'bad_request',
+          'This backup is damaged or is not an Ariadne workspace.',
+        );
+      }
+      throw error;
     }
   }
 
@@ -268,6 +401,9 @@ export class Backups {
   }
 
   #start(folder: string): Promise<void> {
+    // Never a plain backup in place of an encrypted one: wait for the
+    // passphrase. The status says so through `encryption`.
+    if (this.encryption() === 'locked') return Promise.resolve();
     this.#running ??= this.#write(folder).finally(() => {
       this.#running = undefined;
       this.#onChange();
@@ -277,7 +413,10 @@ export class Backups {
   }
 
   async #write(folder: string): Promise<void> {
-    const name = backupName(localDay(this.#now()));
+    // Read once: the whole backup uses the passphrase it started with.
+    const passphrase = this.#passphrase;
+    const day = localDay(this.#now());
+    const name = backupName(day, passphrase !== undefined);
     // SQLite writes the snapshot locally; a network folder only gets a plain
     // copy, and the old file is replaced only once the new one is complete.
     const partial = join(folder, `.${name}.partial`);
@@ -294,8 +433,14 @@ export class Backups {
       } catch (error) {
         throw new SnapshotError(error);
       }
-      await copyFile(clean, partial);
+      if (passphrase === undefined) await copyFile(clean, partial);
+      else await encryptFile(clean, partial, passphrase, this.#cost);
       await rename(partial, join(folder, name));
+      // Today's backup in the other form, from before encryption changed.
+      // Best effort: should it stay, the next backup removes it.
+      await rm(join(folder, backupName(day, passphrase === undefined)), {
+        force: true,
+      }).catch(() => undefined);
       await prune(folder);
       this.#problem = null;
     } catch (error) {
@@ -315,9 +460,11 @@ export class Backups {
   }
 }
 
-function backupName(day: string): string {
-  return `ariadne-${day}.sqlite`;
+function backupName(day: string, encrypted: boolean): string {
+  return `ariadne-${day}.sqlite${encrypted ? '.enc' : ''}`;
 }
+
+const BACKUP_DAY = /^ariadne-(\d{4}-\d{2}-\d{2})\./;
 
 /** The backups in `folder`, newest first. Other files are left alone. */
 async function listBackups(folder: string): Promise<Backup[]> {
@@ -332,16 +479,17 @@ async function listBackups(folder: string): Promise<Backup[]> {
     if (!info?.isFile()) continue;
     backups.push({
       name,
-      day: name.slice('ariadne-'.length, -'.sqlite'.length),
+      day: BACKUP_DAY.exec(name)?.[1] ?? '',
       at: info.mtime.toISOString(),
       bytes: info.size,
+      encrypted: isEncryptedBackup(name),
     });
   }
   return backups;
 }
 
 /** Half-written copies a crash left behind (see `#write`). */
-const PARTIAL = /^\.ariadne-\d{4}-\d{2}-\d{2}\.sqlite\.partial$/;
+const PARTIAL = /^\.ariadne-\d{4}-\d{2}-\d{2}\.sqlite(\.enc)?\.partial$/;
 
 /**
  * Removes all but the newest `KEPT_BACKUPS` backups, and copies left
@@ -350,8 +498,13 @@ const PARTIAL = /^\.ariadne-\d{4}-\d{2}-\d{2}\.sqlite\.partial$/;
 async function prune(folder: string): Promise<void> {
   const backups = await listBackups(folder);
   const partials = (await readdir(folder)).filter((name) => PARTIAL.test(name));
+  // Counted by day: a day left with a plain and an encrypted file takes one slot.
+  const days = [...new Set(backups.map((backup) => backup.day))];
+  const kept = new Set(days.slice(0, KEPT_BACKUPS));
   for (const name of [
-    ...backups.slice(KEPT_BACKUPS).map((backup) => backup.name),
+    ...backups
+      .filter((backup) => !kept.has(backup.day))
+      .map((backup) => backup.name),
     ...partials,
   ]) {
     await rm(join(folder, name), { force: true });
