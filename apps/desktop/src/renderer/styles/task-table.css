@@ -59,7 +59,8 @@ button.task-table-sort:focus-visible {
 
 .task-table td[data-column='title'] {
   width: 100%;
-  min-width: 16ch;
+  /* Room for a few words a line once a long title wraps. */
+  min-width: 24ch;
 }
 
 .task-table .task-title {

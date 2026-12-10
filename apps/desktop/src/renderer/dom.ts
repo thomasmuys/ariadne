@@ -27,3 +27,12 @@ export function button(
   element.addEventListener('click', onClick);
   return element;
 }
+
+/** A field with a caret: a text input or a textarea. */
+export function isTextField(
+  node: Element | null,
+): node is HTMLInputElement | HTMLTextAreaElement {
+  return (
+    node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
+  );
+}

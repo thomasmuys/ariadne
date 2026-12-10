@@ -20,6 +20,7 @@ import {
 import { statusSelect } from './task-moves.ts';
 import { grouped, scoped, type TasksContext } from './tasks-context.ts';
 import { el, option } from './dom.ts';
+import { keepOnOneLine } from './view-head.ts';
 
 /** The controls a task shows in the list, on a card, in a table row and open. */
 export interface TaskControls {
@@ -43,7 +44,7 @@ export interface TaskControls {
   /** Epic badge, parent chip and progress for a task. */
   treeBadges(task: Task, withParent?: boolean): HTMLElement[];
   /** A task's title, edited in place and stored when the field is left. */
-  titleInput(task: Task): HTMLInputElement;
+  titleInput(task: Task): HTMLTextAreaElement;
   /** A menu that moves a task to another status. */
   rowStatus(task: Task): HTMLSelectElement;
   /** Stores the title typed for `id`, if it differs from the stored one. */
@@ -347,10 +348,12 @@ export function createTaskControls(
     );
   }
 
-  function titleInput(task: Task): HTMLInputElement {
+  function titleInput(task: Task): HTMLTextAreaElement {
     const { typing } = context;
-    const title = el('input');
+    // A textarea, so a long title wraps instead of being cut short.
+    const title = el('textarea');
     title.className = 'task-title';
+    keepOnOneLine(title);
     title.value = typing.get(task.id) ?? task.title;
     title.placeholder = 'Untitled';
     title.maxLength = 500;
@@ -358,14 +361,17 @@ export function createTaskControls(
     title.setAttribute('aria-label', `${task.key} title`);
     title.addEventListener('input', () => typing.set(task.id, title.value));
     // Commit on blur, not change: a row redrawn while typing gets a new
-    // input whose value was set in code, so change would never fire.
+    // field whose value was set in code, so change would never fire.
     title.addEventListener('blur', () => {
       if (!title.isConnected) return;
       typing.set(task.id, title.value);
       commitTitle(task.id);
     });
     title.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.isComposing) title.blur();
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        title.blur();
+      }
       if (event.key === 'Escape') {
         typing.delete(task.id);
         title.value = task.title;
