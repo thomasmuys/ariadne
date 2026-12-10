@@ -1,3 +1,5 @@
+import { DownloadMeter, type DownloadProgress } from './download-speed.ts';
+
 /**
  * The one-click update flow, kept free of Electron so it can be tested: check
  * for a newer build, download it on the user's click, then save, stop the
@@ -21,7 +23,15 @@ export type UpdateState = {
   | { status: 'idle'; checked: boolean }
   | { status: 'checking' }
   | { status: 'available'; version: string }
-  | { status: 'downloading'; version: string; percent: number }
+  | {
+      status: 'downloading';
+      version: string;
+      percent: number;
+      /** Averaged over the last few seconds; missing until measured. */
+      bytesPerSecond?: number;
+      /** Missing when it cannot be estimated. */
+      secondsLeft?: number;
+    }
   | { status: 'installing'; version: string }
   | { status: 'ready'; version: string }
   | { status: 'error'; message: string }
@@ -31,7 +41,7 @@ export type UpdateState = {
 export interface UpdaterLike {
   on(
     event: 'download-progress',
-    listener: (progress: { percent: number }) => void,
+    listener: (progress: DownloadProgress) => void,
   ): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
   off(event: 'error', listener: (error: Error) => void): unknown;
@@ -81,16 +91,25 @@ export class UpdateController {
   #asking: ReturnType<UpdaterLike['checkForUpdates']> | undefined;
   /** When the last request to the feed started. */
   #lastAsked = -Infinity;
+  readonly #meter: DownloadMeter;
 
   constructor(options: UpdateControllerOptions) {
     this.#options = options;
     this.#state = { current: options.current, status: 'idle', checked: false };
-    options.updater.on('download-progress', ({ percent }) => {
+    this.#meter = new DownloadMeter(() => options.now?.() ?? Date.now());
+    options.updater.on('download-progress', (progress) => {
       const state = this.#state;
       if (state.status !== 'downloading') return;
-      const rounded = Math.max(0, Math.min(100, Math.floor(percent)));
-      // Progress arrives many times a second; windows only need whole steps.
-      if (rounded !== state.percent) this.#set({ ...state, percent: rounded });
+      const percent = Math.max(0, Math.min(100, Math.floor(progress.percent)));
+      const { current, version } = state;
+      // Windows only need whole steps and a changed pace.
+      this.#setIfChanged({
+        current,
+        status: 'downloading',
+        version,
+        percent,
+        ...this.#meter.add(progress),
+      });
     });
     // Failures arrive through the promises below. The emitter still needs a
     // listener, or an 'error' event with none throws.
@@ -197,6 +216,7 @@ export class UpdateController {
     if (state.status === 'ready') return this.#install(state.version);
     if (state.status !== 'available') return;
     const { current, version } = state;
+    this.#meter.reset();
     this.#set({ current, status: 'downloading', version, percent: 0 });
     try {
       await this.#options.updater.downloadUpdate();

@@ -287,6 +287,10 @@ main[data-view='settings'] > #empty {
   max-width: 180px;
 }
 
+#update .update-pace {
+  font-variant-numeric: tabular-nums;
+}
+
 #update .update-finishing,
 #update .update-rolled-back {
   flex: 1 1 100%;

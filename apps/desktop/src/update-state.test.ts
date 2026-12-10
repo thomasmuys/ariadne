@@ -124,6 +124,52 @@ describe('UpdateController', () => {
     );
   });
 
+  it('adds a steady speed and the time left while downloading', async () => {
+    let now = 0;
+    const updater = new FakeUpdater();
+    const controller = new UpdateController({
+      updater,
+      current: '0.1.89',
+      installerReady: () => true,
+      prepareInstall: async () => false,
+      restart: () => undefined,
+      now: () => now,
+    });
+    await controller.check();
+    let finish!: () => void;
+    updater.download.mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve([]))),
+    );
+    const done = controller.update();
+    const mb = 1024 * 1024;
+    const total = 100 * mb;
+    for (let second = 1; second <= 3; second++) {
+      now = second * 1000;
+      updater.emit('download-progress', {
+        percent: second,
+        transferred: second * mb,
+        total,
+        bytesPerSecond: mb,
+      });
+    }
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'downloading',
+      version: '0.1.92',
+      percent: 3,
+      bytesPerSecond: mb,
+      secondsLeft: 97,
+    });
+    finish();
+    await done;
+    // Once downloaded, the line no longer shows a pace.
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'ready',
+      version: '0.1.92',
+    });
+  });
+
   it('keeps the download when the user keeps the app open', async () => {
     const { controller, updater } = setup({ prepared: false });
     await controller.check();

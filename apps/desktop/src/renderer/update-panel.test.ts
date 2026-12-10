@@ -52,6 +52,21 @@ describe('update panel', () => {
     });
     expect(root.querySelector('progress')!.value).toBe(40);
     expect(root.textContent).toContain('40%');
+    // No pace until it is measured.
+    expect(root.querySelector('.update-pace')).toBeNull();
+    push({
+      current: '0.1.89',
+      status: 'downloading',
+      version: '0.1.92',
+      percent: 41,
+      bytesPerSecond: 2.4 * 1024 * 1024,
+      secondsLeft: 28,
+    });
+    expect(root.querySelector('.update-pace')!.textContent).toBe(
+      '2.4 MB/s, about 30 s left',
+    );
+    push({ current: '0.1.89', status: 'installing', version: '0.1.92' });
+    expect(root.querySelector('.update-pace')).toBeNull();
   });
 
   it('says when agent work is still finishing on the older build', async () => {
