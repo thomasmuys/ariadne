@@ -15,6 +15,8 @@ import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';
 import { isVideoSiteUrl } from './web-links.ts';
+import { WindowStateKeeper } from './window-state-keeper.ts';
+import { DEFAULT_SIZE } from './window-state.ts';
 
 /** How the first window's start went; an update's trial waits on it. */
 export interface FirstWindowState {
@@ -35,9 +37,12 @@ export class AppWindows {
   readonly #first: FirstWindowState = { loaded: false, failed: undefined };
   #onFirstChange: () => void = () => undefined;
   readonly #onAllClosed: () => void;
+  readonly #state: WindowStateKeeper;
 
-  constructor(options: { onAllClosed: () => void }) {
+  /** `stateFile` keeps how the window was left, for the next start. */
+  constructor(options: { onAllClosed: () => void; stateFile: string }) {
     this.#onAllClosed = options.onAllClosed;
+    this.#state = new WindowStateKeeper(options.stateFile);
   }
 
   get count(): number {
@@ -117,6 +122,9 @@ export class AppWindows {
    * could not be saved. Resolves to true when the windows may close.
    */
   async saveAll(): Promise<boolean> {
+    // First, while the windows are surely still open: an update's installer
+    // may stop the app before they close.
+    this.#state.saveNow();
     if (!(await this.flushAll()) && !(await confirmDiscard())) return false;
     this.allowClose();
     return true;
@@ -136,9 +144,12 @@ export class AppWindows {
   }
 
   create(): BrowserWindow {
+    // A window opened beside another (a run notice) does not cover it.
+    const place = this.count === 0 ? this.#state.place() : undefined;
     const window = new BrowserWindow({
-      width: 1100,
-      height: 720,
+      ...(place?.bounds ?? DEFAULT_SIZE),
+      // Shown below, once maximized or full screen as it was left.
+      show: false,
       title: 'Ariadne',
       // The packaged Windows app gets the same icon from its .exe; this one
       // also covers `pnpm dev` and Linux. Windows picks a size from the .ico.
@@ -160,6 +171,11 @@ export class AppWindows {
         webviewTag: true,
       },
     });
+    this.#state.track(window, place?.bounds ?? window.getBounds());
+    // Maximized first, so leaving full screen goes back to maximized.
+    if (place?.maximized) window.maximize();
+    if (place?.fullScreen) window.setFullScreen(true);
+    window.show();
     this.#windows.add(window);
     if (!this.#firstCreated) {
       this.#firstCreated = true;

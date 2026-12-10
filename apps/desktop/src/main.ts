@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { join } from 'node:path';
 import { registerAppSchemes, setUpSession } from './web-session.ts';
 import { setUpTheme } from './app-theme.ts';
 import { setUpUpdates } from './app-updates.ts';
@@ -34,6 +35,7 @@ function run(): void {
   const windows = new AppWindows({
     // The hidden capture window must not keep the app running on its own.
     onAllClosed: () => capture.destroy(),
+    stateFile: join(app.getPath('userData'), 'window-state.json'),
   });
 
   const bridge = bridgeHost({ windows, capture, client });
