@@ -108,6 +108,24 @@ describe('projects view', () => {
     expect(document.activeElement?.textContent).toBe('Link folder…');
   });
 
+  it('shows the empty state until the first project, then the list', async () => {
+    const t = setup();
+    t.view.show();
+    const empty = t.root.querySelector<HTMLElement>('.empty-state')!;
+    const list = t.root.querySelector<HTMLElement>('.project-list')!;
+    expect(empty.hidden).toBe(false);
+    expect(list.hidden).toBe(true);
+    expect(empty.textContent).toContain('No projects yet.');
+    const input = t.root.querySelector<HTMLInputElement>('.new-project input')!;
+    input.value = 'Ember Run';
+    t.root
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await t.settle();
+    expect(empty.hidden).toBe(true);
+    expect(list.hidden).toBe(false);
+  });
+
   it('links the folders the user picks and unlinks one', async () => {
     const game = project('Game');
     const t = setup([game], ['/games/a', '/games/b']);
@@ -164,6 +182,12 @@ describe('projects view', () => {
     await t.settle();
     expect(t.calls.map((c) => c.method)).toEqual(['projects.delete']);
     expect(t.names()).toEqual([]);
+    expect(t.root.querySelector<HTMLElement>('.empty-state')!.hidden).toBe(
+      false,
+    );
+    expect(document.activeElement).toBe(
+      t.root.querySelector('.new-project input'),
+    );
   });
 
   it('opens a project to work in', () => {

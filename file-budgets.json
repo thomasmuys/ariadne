@@ -1,7 +1,7 @@
 {
   "apps/desktop/src/renderer/comments-panel.ts": 626,
   "apps/desktop/src/renderer/renderer.ts": 688,
-  "apps/desktop/src/renderer/tasks-view.ts": 626,
+  "apps/desktop/src/renderer/tasks-view.ts": 615,
   "apps/host/src/markdown.ts": 984,
   "apps/host/src/semantic.ts": 661,
   "apps/host/src/server.test.ts": 1308

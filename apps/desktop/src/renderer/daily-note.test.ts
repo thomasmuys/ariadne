@@ -108,12 +108,28 @@ describe('daily panel', () => {
     const openTask = vi.fn();
     const goTo = vi.fn();
     const openToday = vi.fn();
-    const panel = createDailyPanel({ root, openTask, goTo, openToday });
+    const openTasks = vi.fn();
+    const panel = createDailyPanel({
+      root,
+      openTask,
+      goTo,
+      openToday,
+      openTasks,
+    });
     const button = (name: string) =>
       root.querySelector<HTMLButtonElement>(`.daily-${name}`)!;
     const headings = () =>
       [...root.querySelectorAll('h2')].map((h) => h.textContent);
-    return { root, panel, openTask, goTo, openToday, button, headings };
+    return {
+      root,
+      panel,
+      openTask,
+      goTo,
+      openToday,
+      openTasks,
+      button,
+      headings,
+    };
   }
 
   const notes = [note('2026-12-07', 1), note('2026-12-09', 2)];
@@ -140,19 +156,45 @@ describe('daily panel', () => {
     expect(openTask).toHaveBeenCalledWith(due.id);
   });
 
-  it('says when nothing is due, and waits for tasks to load', () => {
-    const { root, panel, headings } = setup();
+  it('shows an empty state on a day without tasks, once they load', () => {
+    const { root, panel, headings, openTasks } = setup();
     const state = {
       day: '2026-12-09',
       today: '2026-12-09',
       notes,
-      tasks: [],
+      tasks: [] as Task[],
     };
     panel.show({ ...state, tasksReady: false });
     expect(root.textContent).toContain('Loading tasks…');
     panel.show({ ...state, tasksReady: true });
+    expect(headings()).toEqual([]);
+    expect(root.querySelector('.empty-state p')?.textContent).toBe(
+      'Nothing due today. Tasks due today, and the ones you finish, show up here.',
+    );
+    root.querySelector<HTMLButtonElement>('.empty-state button')!.click();
+    expect(openTasks).toHaveBeenCalled();
+    // Gone as soon as a task is due.
+    panel.show({
+      ...state,
+      tasks: [task(1, { dueDate: '2026-12-09' })],
+      tasksReady: true,
+    });
+    expect(root.querySelector('.empty-state')).toBeNull();
     expect(headings()).toEqual(['Due today']);
-    expect(root.textContent).toContain('Nothing due today.');
+  });
+
+  it('says only what happened on an older day without tasks', () => {
+    const { root, panel } = setup();
+    panel.show({
+      day: '2026-12-07',
+      today: '2026-12-09',
+      notes,
+      tasks: [],
+      tasksReady: true,
+    });
+    expect(root.querySelector('.empty-state')?.textContent).toBe(
+      'No tasks were due or finished on this day.',
+    );
   });
 
   it('moves between notes and back to today', () => {
@@ -175,7 +217,7 @@ describe('daily panel', () => {
       tasks: [],
       tasksReady: true,
     });
-    expect(headings()).toEqual(['Due']);
+    expect(headings()).toEqual([]);
     expect(button('previous').disabled).toBe(true);
     button('next').click();
     expect(goTo).toHaveBeenLastCalledWith(notes[1]);

@@ -27,6 +27,7 @@ export function createDailyNotes(shell: Shell): DailyNotes {
       run(shell.openPage(note.pageId));
     },
     openToday: () => run(openToday()),
+    openTasks: () => shell.showTasks(),
   });
 
   function renderDaily(): void {

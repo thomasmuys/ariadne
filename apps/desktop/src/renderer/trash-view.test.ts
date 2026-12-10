@@ -90,13 +90,30 @@ describe('trash view', () => {
     );
   });
 
-  it('says when the trash is empty and disables Empty trash', async () => {
+  it('shows the empty state in place of the list and Empty trash', async () => {
     const t = setup([]);
     await t.view.refresh();
-    expect(t.root.querySelector('.trash-none')?.textContent).toBe(
-      'Nothing in the trash.',
+    const none = t.root.querySelector<HTMLElement>('.empty-state')!;
+    expect(none.hidden).toBe(false);
+    expect(none.textContent).toBe(
+      'Nothing in the trash. Pages you delete stay here for 30 days.',
     );
-    expect(t.emptyButton().disabled).toBe(true);
+    expect(t.emptyButton().hidden).toBe(true);
+    expect(t.root.querySelector<HTMLElement>('.trash-note')!.hidden).toBe(true);
+  });
+
+  it('swaps the list for the empty state when the last page leaves', async () => {
+    const t = setup([item(A, 'Plans')]);
+    await t.view.refresh();
+    const none = t.root.querySelector<HTMLElement>('.empty-state')!;
+    expect(none.hidden).toBe(true);
+    expect(t.emptyButton().hidden).toBe(false);
+    t.emptyButton().focus();
+    t.buttonOf(A, 'Restore').click();
+    expect(none.hidden).toBe(false);
+    expect(t.emptyButton().hidden).toBe(true);
+    // Focus stays in the section instead of falling to the page.
+    expect(document.activeElement).toBe(t.root.querySelector('summary'));
   });
 
   it('restores a page and tells the window', async () => {
