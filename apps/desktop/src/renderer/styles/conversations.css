@@ -1,6 +1,7 @@
-/* The Chat view: saved conversations with the AI about the whole workspace. */
+/* The assistant: saved conversations about the whole workspace, full screen
+   in the Assistant view and beside a page in the side panel. */
 
-/* Chat replaces the page view; the page stays open behind it. */
+/* The view replaces the page view; the page stays open behind it. */
 main[data-view='chat'] > #page,
 main[data-view='chat'] > #empty {
   display: none;
@@ -295,4 +296,57 @@ button.chat-item[aria-current='true'] {
   .chat-columns {
     grid-template-columns: 180px minmax(0, 1fr);
   }
+}
+
+/* The side panel: the same conversation, narrower, with what it asks about. */
+.assistant-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+#ai-panel .chat-side {
+  flex: 0 1 auto;
+  max-height: 40%;
+  border-right: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+#ai-panel .chat-side[hidden],
+.assistant-page[hidden] {
+  display: none;
+}
+
+.assistant-page {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.assistant-page-title {
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+#ai-panel .chat-pane {
+  flex: 1;
+}
+
+#ai-panel .chat-pane-head,
+#ai-panel .chat-transcript,
+#ai-panel .chat-ask {
+  padding-left: var(--space-3);
+  padding-right: var(--space-3);
+}
+
+/* Room for Rename and Delete beside the title in the narrow panel. */
+#ai-panel .chat-title,
+#ai-panel .chat-title-field {
+  flex-basis: 12ch;
 }

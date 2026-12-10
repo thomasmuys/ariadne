@@ -1,0 +1,68 @@
+/* Settings' AI section: provider, model, keys and the local model server. */
+
+#ai-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Provider and model, each with its label above it. */
+.ai-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.ai-field label {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.ai-field select {
+  min-width: 0;
+}
+
+.ai-key {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ai-key[hidden] {
+  display: none;
+}
+
+/* What the local model server answered. */
+.ai-server-status {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  overflow-wrap: break-word;
+}
+
+.ai-server-status.error {
+  color: var(--danger);
+}
+
+.ai-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.ai-key-button {
+  margin-right: auto;
+  color: var(--text-2);
+}
+
+.ai-key-button[hidden] {
+  display: none;
+}

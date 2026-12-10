@@ -343,7 +343,7 @@ export class WindowTabs {
   }
 
   /**
-   * Hands the window's own command keys (search, Ask AI, Today, the
+   * Hands the window's own command keys (search, the assistant, Today, the
    * sidebar) from a page to the window, which would otherwise never see
    * them. Each but the sidebar's opens something there, so the window takes
    * focus first; hiding the sidebar leaves the keyboard in the page.

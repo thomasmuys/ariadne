@@ -4,7 +4,7 @@ import { ConversationList } from './state/conversation-state.ts';
 
 export interface ConversationLinksOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
-  /** Opens a conversation in the Chat view. */
+  /** Opens a conversation in the Assistant view. */
   open(id: string): void;
   /** Draws conversation chips again, after titles changed. */
   redraw(): void;
@@ -25,7 +25,7 @@ export interface ConversationLinks {
 
 /**
  * The conversations pages link to: their titles for chips and the `[[`
- * menu, kept current from host events. The Chat view keeps its own list.
+ * menu, kept current from host events. The assistant keeps its own list.
  */
 export function createConversationLinks({
   api,

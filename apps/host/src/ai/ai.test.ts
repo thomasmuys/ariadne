@@ -625,7 +625,7 @@ describe('complete', () => {
       });
     const ai = new AiService({ db: database.db, model: failing });
     await expect(ai.complete(choice, completion)).rejects.toThrow(
-      'Add your OpenAI key first, in Ask AI.',
+      'Add your OpenAI key first, in Settings under AI.',
     );
     ai.setKey('openai', 'sk-test-1234abcd');
     const error = await ai

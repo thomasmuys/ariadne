@@ -7,7 +7,7 @@ import type {
 } from '../state/conversation-state.ts';
 import { memorySuggestions, type MemoryAnswers } from './memory-suggestions.ts';
 import { replyChanges, type ReplyChangesOptions } from './reply-changes.ts';
-import { itemLink, richText } from './rich-text.ts';
+import { itemLink, richText, type OpenLink } from './rich-text.ts';
 
 export interface Transcript {
   readonly element: HTMLElement;
@@ -18,7 +18,29 @@ export interface Transcript {
 }
 
 const INTRO =
-  'Ask about anything in your workspace. Claude searches and reads your pages and tasks, answers with links to what it read, and can create and change pages and tasks, or make a small interactive tool such as a calculator, when you ask. Every change is listed under its reply, where you can undo it. When you tell it something worth remembering, it suggests saving it to your Memory page, which every chat keeps in mind. It uses your Claude Code sign-in, so replies count against your Claude subscription, not an API key.';
+  'Ask about anything in your workspace. Beside a page (Ctrl+J), the open page goes along with your question. Claude searches and reads your pages and tasks, answers with links to what it read, and can create and change pages and tasks, or make a small interactive tool such as a calculator, when you ask. Every change is listed under its reply, where you can undo it. When you tell it something worth remembering, it suggests saving it to your Memory page, which every conversation keeps in mind. It uses your Claude Code sign-in, so replies count against your Claude subscription, not an API key.';
+
+/** A line of links to the items a message is about or read. */
+function refs(
+  label: string,
+  items: ConversationRef[],
+  open: OpenLink,
+): HTMLElement[] {
+  if (items.length === 0) return [];
+  const links = items.flatMap((ref, index) => [
+    ...(index > 0 ? [', '] : []),
+    itemLink(ref.title, { kind: ref.kind, id: ref.id }, open),
+  ]);
+  return [
+    el(
+      'p',
+      { className: 'chat-refs' },
+      el('span', { className: 'chat-refs-label', textContent: label }),
+      ' ',
+      ...links,
+    ),
+  ];
+}
 
 /** The messages of the open conversation, as a log. */
 export function createTranscript(
@@ -33,35 +55,20 @@ export function createTranscript(
   /** Set while a redraw of the reply on its way waits for the next frame. */
   let liveFrame: number | undefined;
 
-  function refs(label: string, items: ConversationRef[]): HTMLElement[] {
-    if (items.length === 0) return [];
-    const links = items.flatMap((ref, index) => [
-      ...(index > 0 ? [', '] : []),
-      itemLink(ref.title, { kind: ref.kind, id: ref.id }, open),
-    ]);
-    return [
-      el(
-        'p',
-        { className: 'chat-refs' },
-        el('span', { className: 'chat-refs-label', textContent: label }),
-        ' ',
-        ...links,
-      ),
-    ];
-  }
-
   function messageItem(message: ConversationMessage): HTMLLIElement {
     if (message.role === 'user')
       return el(
         'li',
         { className: 'chat-message chat-question' },
         el('div', { className: 'chat-text', textContent: message.text }),
+        // The page it was asked beside, titled as it was then.
+        ...refs('About', message.reads, open),
       );
     return el(
       'li',
       { className: 'chat-message chat-answer' },
       ...(message.text ? [richText(message.text, open)] : []),
-      ...refs('Read', message.reads),
+      ...refs('Read', message.reads, open),
       ...replyChanges(message.changes, options),
       ...memorySuggestions(message, options),
       ...(message.error

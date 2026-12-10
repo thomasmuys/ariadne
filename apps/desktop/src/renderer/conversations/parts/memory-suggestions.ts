@@ -122,7 +122,7 @@ function rowButton(
   return button;
 }
 
-/** Saving and dismissing what replies suggested remembering, in the Chat view. */
+/** Saving and dismissing what replies suggested remembering, under replies. */
 export function createMemoryAnswers({
   api,
   onError,
@@ -136,7 +136,7 @@ export function createMemoryAnswers({
   /** The open conversation. */
   open: () => OpenConversation;
   openPage(id: string): void;
-  /** Whether the Chat view is shown: Memory opens only from there. */
+  /** Whether the conversation is on screen: Memory opens only from there. */
   visible(): boolean;
   redraw(): void;
 }): MemoryAnswers {
@@ -168,7 +168,7 @@ export function createMemoryAnswers({
       api
         .call('memory.open')
         .then((page) => {
-          // Left the Chat view meanwhile: the user has moved on.
+          // Left the conversation meanwhile: the user has moved on.
           if (visible()) openPage(page.id);
         })
         .catch(onError)

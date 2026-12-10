@@ -234,7 +234,7 @@ export class AiService {
     if (!access)
       throw new RpcError(
         'bad_request',
-        `Add your ${label(choice.provider)} key first, in Ask AI.`,
+        `Add your ${label(choice.provider)} key first, in Settings under AI.`,
       );
     const model = this.#model(choice.provider, choice.model, access);
     let text = '';

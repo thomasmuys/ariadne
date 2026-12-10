@@ -23,7 +23,7 @@ _Avoid_: Scratchpad
 
 **Page link**: A chip in a page that points to another page. The page it
 points to lists the linking page as a **backlink**. A **conversation link**
-is the same chip pointing to a conversation, which opens in the Chat view.
+is the same chip pointing to a conversation, which opens in the Assistant view.
 _Avoid_: Reference, wiki link
 
 **Version**: A saved copy of a page's content in its history, made when a
@@ -130,10 +130,10 @@ _Avoid_: Commit reference, smart commit
 and tasks can belong to one; a page's children share its project.
 _Avoid_: Workspace (that is all of Ariadne's data), space
 
-**Project's AI model**: The provider and model a project starts Ask AI and
-Chat with (`AiChoice` in code). Chat only runs Claude models, so it uses
-Claude Code's default when the project's model is another provider's. The
-user can still pick another while working in the project.
+**Project's AI model**: The provider and model a project starts the
+assistant and Mail with (`AiChoice` in code). The assistant only runs Claude
+models, so it uses Claude Code's default when the project's model is another
+provider's. The user can still pick another while working in the project.
 _Avoid_: Default model (that is each provider's first, or Claude Code's own)
 
 **Project home**: A project's own page of pages, open tasks, folders and
@@ -160,7 +160,7 @@ _Avoid_: Job, session (that is the agent's own)
 **Harness**: The agent program a run uses (Claude Code, Codex, Gemini CLI
 or Antigravity CLI), each on the user's own installed and signed-in copy
 (`RunHarness` in code). Shown to the user as the run's **agent**.
-_Avoid_: Provider (that is an AI API in the chat and AI panel)
+_Avoid_: Provider (that is an AI API, with its key in Settings)
 
 **ACP agent**: An agent program that speaks the Agent Client Protocol over
 stdio: Gemini CLI (`gemini --acp`) and Antigravity CLI (`agy acp`). Runs
@@ -169,26 +169,29 @@ _Avoid_: Agent alone (that is an outside tool using Ariadne's MCP server)
 
 **Agent**: An outside AI tool, such as Claude Code, that reads and changes the
 workspace through Ariadne's MCP server.
-_Avoid_: Bot, assistant
+_Avoid_: Bot, assistant (that is the AI inside Ariadne)
 
-**AI panel**: The side panel where the user asks the AI about the page that is
-open; it can add comments, tasks and edits.
-_Avoid_: Copilot, assistant
+**Assistant**: The AI the user talks to in conversations, through their
+Claude Code sign-in. It shows full screen in the **Assistant view** (`chat`
+in code) or in the **assistant panel**, the side panel beside a page, which
+sends the open page along with a question. The sidebar row and Ctrl+J open
+the panel beside a page and the view anywhere else.
+_Avoid_: Chat, Ask AI, AI panel, copilot
 
 **Search by meaning**: Search that finds pages and tasks close in meaning to
 the query, from a model that runs on this computer. Shown under Related.
 _Avoid_: Semantic search (in UI text), vector search
 
-**Conversation**: A saved chat with the AI about the whole workspace, in the
-Chat view. Its replies link the pages and tasks they read and list what they
-changed.
+**Conversation**: A saved chat with the assistant about the whole workspace,
+in the Assistant view or the assistant panel. Its replies link the pages and
+tasks they read and list what they changed.
 _Avoid_: Chat (for the saved item), thread, session
 
 **Artifact**: A small, self-contained HTML page the AI made (a calculator, a
 chart, a little tool), kept as an item of its own and shown running in a
-sandboxed frame: from the Chat view in a dialog, and **embedded** in pages as
-a block (`/artifact` picks one). The Chat view's **Artifacts** list shows them
-all, to open, rename or delete one; pages that embed a deleted one say so. It cannot reach the web unless the user presses **Allow web** on it,
+sandboxed frame: from a reply in a dialog, and **embedded** in pages as
+a block (`/artifact` picks one). The Assistant view's **Artifacts** list shows
+them all, to open, rename or delete one; pages that embed a deleted one say so. It cannot reach the web unless the user presses **Allow web** on it,
 and never the workspace.
 _Avoid_: Widget, app, applet, embed (for the item itself)
 
@@ -198,8 +201,8 @@ artifact made or changed),
 listed under the reply with **Undo**, which takes back exactly that change.
 _Avoid_: Edit, action
 
-**Memory**: Facts and preferences the AI keeps in mind in every chat and in
-the AI panel, on an ordinary page titled "Memory" that the user reads and
+**Memory**: Facts and preferences the assistant keeps in mind in every
+conversation, on an ordinary page titled "Memory" that the user reads and
 edits. A reply can only **suggest** a fact to remember; it goes on the page
 when the user presses **Save to memory** under the reply.
 _Avoid_: Profile, custom instructions, context

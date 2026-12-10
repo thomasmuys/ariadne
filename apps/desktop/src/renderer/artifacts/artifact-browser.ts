@@ -60,7 +60,7 @@ interface RowScope {
 
 /**
  * Every artifact the chat made, in a modal dialog: to open, rename or
- * delete one (from the Chat view), or to pick one to embed in a page (the
+ * delete one (from the Assistant view), or to pick one to embed in a page (the
  * slash menu's Artifact). A field above the list finds one by its title.
  */
 export function createArtifactBrowser(

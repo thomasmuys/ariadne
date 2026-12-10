@@ -10,7 +10,7 @@ export interface LocalServerFormOptions {
 }
 
 /**
- * The AI panel's settings for a model server on this computer: its address,
+ * Settings' fields for a model server on this computer: its address,
  * a check that it answers, and the models it has. Shown in place of the key
  * form when the provider is "On this computer".
  */
@@ -38,6 +38,8 @@ export function createLocalServerForm({
     work: () => Promise<LocalServer>,
     byUser = false,
   ): Promise<void> {
+    // A background check must not drop a save the user started.
+    if (!byUser && saving !== 0) return;
     const mine = ++asked;
     if (byUser) {
       saving = mine;
@@ -110,16 +112,10 @@ export function createLocalServerForm({
   return {
     form,
     button,
-    input,
     /** Asks the host for the server's models again. */
     refresh: () => ask(() => api.call('ai.localServer')),
     /** The models the server listed when last asked. */
     models: (): readonly string[] => server?.models ?? [],
-    /** Drops answers still on their way, when the panel closes. */
-    cancel(): void {
-      asked++;
-      saving = 0;
-    },
     /** Shows or hides the form and its button, as the provider changes. */
     show(visible: boolean): void {
       shown = visible;

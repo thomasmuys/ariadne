@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/ai-panel.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/capture-panel.ts": {
     "complexity": {
       "count": 1

@@ -1,8 +1,10 @@
 export interface SettingsMenuOptions {
   /** The footer's Settings button. */
   button: HTMLButtonElement;
-  /** The popover it opens: theme, quick capture, backups, tips, version and updates. */
+  /** The popover it opens: theme, quick capture, AI, backups, tips, version and updates. */
   panel: HTMLElement;
+  /** Runs each time the popover opens, to load what it shows. */
+  onShow?(): void;
 }
 
 export interface SettingsMenu {
@@ -29,6 +31,7 @@ const FOCUSABLE =
 export function createSettingsMenu({
   button,
   panel,
+  onShow,
 }: SettingsMenuOptions): SettingsMenu {
   const reasons = new Map<string, string>();
 
@@ -36,6 +39,7 @@ export function createSettingsMenu({
     if (!panel.hidden) return;
     panel.hidden = false;
     button.setAttribute('aria-expanded', 'true');
+    onShow?.();
     panel.querySelector<HTMLElement>(FOCUSABLE)?.focus();
   }
 

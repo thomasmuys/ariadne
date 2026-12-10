@@ -26,6 +26,8 @@ export interface MainViewSpec {
   /** The sidebar row's text and tooltip. */
   label: string;
   title: string;
+  /** The row's keyboard shortcut, shown at its end, such as `Ctrl J`. */
+  shortcut?: string;
   /** The id of the sidebar row this one follows; the end when left out. */
   after?: string;
   /** The id of the sidebar row this one comes before, instead of `after`. */
@@ -66,13 +68,23 @@ export interface MainViewsOptions {
   commands: CommandRegistry;
 }
 
+export interface MainViewHooks {
+  /** Runs each time the view is hidden. */
+  afterHide?(): void;
+  /**
+   * Runs instead of the row's own toggle when the row is clicked; `toggle`
+   * is that toggle.
+   */
+  rowClick?(toggle: () => void): void;
+}
+
 /** The views that take the page's place, each registered from its own module. */
 export interface MainViews {
-  /** Registers a view; `afterHide` runs each time it is hidden. */
+  /** Registers a view. */
   add<T, V extends MainAreaView<T>>(
     spec: MainViewSpec,
     mount: (root: HTMLElement) => V,
-    afterHide?: () => void,
+    hooks?: MainViewHooks,
   ): MainViewSwitch<T, V>;
   /** Shows the registered view named `name`, such as `browser`. */
   show(name: string): void;
@@ -105,7 +117,7 @@ export function createMainViews(options: MainViewsOptions): MainViews {
   function add<T, V extends MainAreaView<T>>(
     spec: MainViewSpec,
     mount: (root: HTMLElement) => V,
-    afterHide?: () => void,
+    { afterHide, rowClick }: MainViewHooks = {},
   ): MainViewSwitch<T, V> {
     const { name, needsHost } = spec;
     const root = el('section', {
@@ -116,13 +128,22 @@ export function createMainViews(options: MainViewsOptions): MainViews {
     root.setAttribute('aria-label', spec.region);
     main.append(root);
     const view = mount(root);
-    const row = button(
-      spec.label,
-      () => {
-        if (view.visible) options.showPages();
-        else show();
-      },
-      { id: `open-${name}`, className: 'nav-row', title: spec.title },
+    const toggle = () => {
+      if (view.visible) options.showPages();
+      else show();
+    };
+    const row = button('', () => (rowClick ? rowClick(toggle) : toggle()), {
+      id: `open-${name}`,
+      className: 'nav-row',
+      title: spec.title,
+    });
+    row.append(
+      ...(spec.shortcut
+        ? [
+            el('span', { textContent: spec.label }),
+            el('kbd', { textContent: spec.shortcut }),
+          ]
+        : [spec.label]),
     );
     row.disabled = needsHost;
     row.setAttribute('aria-pressed', 'false');

@@ -2,7 +2,8 @@ import type { RunsTarget } from './runs/runs-view.ts';
 import { $, type Shell } from './shell.ts';
 
 export interface WindowCommandActions {
-  toggleAi(): void;
+  /** Ctrl+J: the assistant panel beside a page, the Assistant view elsewhere. */
+  toggleAssistant(): void;
   /** Shows the tasks, or task `id` with its title focused for `title`. */
   showTasks(id?: string, focus?: 'title'): void;
   showRuns(target?: RunsTarget): void;
@@ -10,12 +11,12 @@ export interface WindowCommandActions {
 
 /**
  * The palette commands for what the main window itself switches between:
- * Ask AI (Ctrl+J), the tasks, a new task and a new agent run. Views and
+ * the assistant (Ctrl+J), the tasks, a new task and a new agent run. Views and
  * sidebar parts add their own commands where they are made.
  */
 export function addWindowCommands(
   shell: Shell,
-  { toggleAi, showTasks, showRuns }: WindowCommandActions,
+  { toggleAssistant, showTasks, showRuns }: WindowCommandActions,
 ): void {
   const mainArea = $('main');
   const enabled = () => shell.connected;
@@ -41,12 +42,12 @@ export function addWindowCommands(
 
   shell.commands.add(
     {
-      id: 'ai.toggle',
-      title: 'Ask AI',
-      keywords: ['assistant', 'question', 'panel'],
+      id: 'assistant.toggle',
+      title: 'Ask the assistant',
+      keywords: ['ai', 'chat', 'question', 'panel'],
       key: 'j',
       enabled,
-      run: toggleAi,
+      run: toggleAssistant,
     },
     {
       id: 'tasks.open',

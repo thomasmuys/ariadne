@@ -135,7 +135,7 @@ function setup(
 const texts = (root: HTMLElement, selector: string) =>
   [...root.querySelectorAll(selector)].map((e) => e.textContent);
 
-describe('the Chat view', () => {
+describe('the Assistant view', () => {
   beforeEach(() => vi.restoreAllMocks());
 
   it('says which saved conversation it shows, and stars it', async () => {
@@ -196,7 +196,7 @@ describe('the Chat view', () => {
     const { root, view, call } = setup();
     await view.show();
     const input = root.querySelector('textarea')!;
-    const model = root.querySelector<HTMLSelectElement>('#chat-model')!;
+    const model = root.querySelector<HTMLSelectElement>('.chat-model')!;
     const newConversation = [...root.querySelectorAll('button')].find(
       (button) => button.textContent === 'New conversation',
     )!;

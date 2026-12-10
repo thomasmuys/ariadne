@@ -164,12 +164,31 @@ describe('createMainViews', () => {
   it('runs a view’s own step each time it is hidden', () => {
     const t = setUp();
     const afterHide = vi.fn();
-    const chat = t.views.add({ ...RUNS, name: 'chat' }, fakeView, afterHide);
+    const chat = t.views.add({ ...RUNS, name: 'chat' }, fakeView, {
+      afterHide,
+    });
     chat.hide();
     expect(afterHide).not.toHaveBeenCalled();
     chat.show();
     t.views.hideAll();
     expect(afterHide).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a row’s shortcut and lets the view decide what its row does', () => {
+    const t = setUp();
+    const rowClick = vi.fn();
+    t.views.add(
+      { ...RUNS, name: 'chat', label: 'Assistant', shortcut: 'Ctrl J' },
+      fakeView,
+      { rowClick },
+    );
+    t.views.setConnected(true);
+    const row = document.querySelector<HTMLButtonElement>('#open-chat')!;
+    expect(row.querySelector('kbd')?.textContent).toBe('Ctrl J');
+    expect(row.textContent).toBe('AssistantCtrl J');
+    row.click();
+    expect(rowClick).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('#chat')!.hasAttribute('hidden')).toBe(true);
   });
 
   it('needs the host when asked to, and turns its row off without it', () => {

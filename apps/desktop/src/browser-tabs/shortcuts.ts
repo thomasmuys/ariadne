@@ -17,7 +17,7 @@ export interface KeyInput {
 
 /**
  * The window's own command keys, with Ctrl (Cmd on macOS): K (search),
- * J (Ask AI), D (Today), slash (the shortcut sheet) and backslash (hide the
+ * J (the assistant), D (Today), slash (the shortcut sheet) and backslash (hide the
  * sidebar). The renderer listens for them with `onCommandKey` and
  * `sidebar-toggle.ts`; a web page with focus would swallow them, so its tab
  * passes them on (`windowKey`).

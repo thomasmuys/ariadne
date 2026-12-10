@@ -4,6 +4,7 @@ import { createArtifacts, type Artifacts } from '../artifacts/artifacts.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { chatModelOf, followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
+import { createAssistantPanel, type OpenPage } from './assistant-panel.ts';
 import {
   createConversationLinks,
   type ConversationLinks,
@@ -14,19 +15,23 @@ import {
   type ConversationsViewOptions,
 } from './conversations-view.ts';
 
-/** The Chat view's sidebar row, after Ask AI, and its root. */
+/**
+ * The Assistant view's sidebar row, after Search, and its root. The row and
+ * Ctrl+J open the side panel beside a page, and the view elsewhere.
+ */
 export const CHAT_VIEW: MainViewSpec = {
   name: 'chat',
-  label: 'Chat',
-  title: 'Ask about your whole workspace; conversations are kept',
-  after: 'open-ai',
-  region: 'Chat',
+  label: 'Assistant',
+  title: 'Ask about the open page or your whole workspace',
+  shortcut: 'Ctrl J',
+  after: 'open-search',
+  region: 'Assistant',
   className: 'view wide',
   needsHost: true,
 };
 
 export interface ChatSwitchOptions {
-  /** Where the Chat view registers itself. */
+  /** Where the Assistant view registers itself. */
   views: MainViews;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   shortcuts: Pick<ShortcutsView, 'starButton' | 'setCurrent' | 'opened'>;
@@ -41,6 +46,14 @@ export interface ChatSwitchOptions {
   editors(): (Editor | undefined)[];
   /** The page that stays open behind the view, if any. */
   currentPage(): string | undefined;
+  /** The side panel's root. */
+  panelRoot: HTMLElement;
+  /** The page in front, when nothing else shows in its place. */
+  pageInFront(): OpenPage | undefined;
+  /** Saves pending edits, so a reply reads the latest text. */
+  beforeSend(): Promise<unknown>;
+  /** Whether the host is connected now. */
+  connected(): boolean;
   /**
    * The chosen project and its model. Questions start with that model when
    * it is a Claude one, and with Claude Code's default otherwise.
@@ -51,10 +64,11 @@ export interface ChatSwitchOptions {
 }
 
 /**
- * The Chat view in the main window: the view itself with its star, the
- * sidebar row that switches to it, Recent following the conversation it
- * shows, the conversation titles that link chips in pages show, and the
- * artifacts replies make, which pages embed.
+ * The assistant in the main window: the Assistant view with its star, the
+ * side panel beside pages, the sidebar row and Ctrl+J that open them,
+ * Recent following the conversation the view shows, the conversation titles
+ * that link chips in pages show, and the artifacts replies make, which
+ * pages embed.
  */
 export function createChatSwitch(options: ChatSwitchOptions): {
   view: ConversationsView;
@@ -63,9 +77,11 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   artifacts: Artifacts;
   /** What page editors need for conversation chips and artifact embeds. */
   editorOptions: ConversationLinks['chipOptions'] & Artifacts['editorOptions'];
-  /** Shows the Chat view, on conversation `id` when given. */
+  /** Shows the Assistant view, on conversation `id` when given. */
   show(id?: string): void;
   hide(): void;
+  /** Ctrl+J: the side panel beside a page, the view elsewhere. */
+  toggle(): void;
   /** Loads conversation titles again on each new connection. */
   setConnected(connected: boolean): void;
   /** The chosen project, or its model, changed. */
@@ -85,19 +101,48 @@ export function createChatSwitch(options: ChatSwitchOptions): {
             : options.open(target),
         star: shortcuts.starButton('conversation'),
         openArtifacts: () => artifacts.browse(),
+        // One conversation on screen at a time: the view takes the panel's.
+        onOpen: () => panel.hide(),
         onShown: (id) => {
           shortcuts.setCurrent(id ? { kind: 'conversation', id } : undefined);
           if (id) shortcuts.opened({ kind: 'conversation', id });
         },
         onError: options.onError,
       }),
-    () => {
-      // The page behind is current again in Recent and Favourites.
-      const page = options.currentPage();
-      shortcuts.setCurrent(page ? { kind: 'page', id: page } : undefined);
+    {
+      afterHide: () => {
+        // The page behind is current again in Recent and Favourites.
+        const page = options.currentPage();
+        shortcuts.setCurrent(page ? { kind: 'page', id: page } : undefined);
+      },
+      rowClick: () => toggle(),
     },
   );
   const { view } = chatSwitch;
+  const panel = createAssistantPanel({
+    root: options.panelRoot,
+    api: options.api,
+    open: (target) =>
+      target.kind === 'artifact'
+        ? artifacts.open(target.id)
+        : options.open(target),
+    page: options.pageInFront,
+    beforeSend: options.beforeSend,
+    openFullScreen(id, draft) {
+      chatSwitch.show(id);
+      if (id) view.carryDraft(draft);
+      else view.startNew(draft);
+    },
+    onError: options.onError,
+  });
+
+  /** Beside a page the panel, anywhere else the full view. */
+  function toggle(): void {
+    if (!options.connected()) return;
+    if (view.visible) chatSwitch.hide();
+    else if (panel.visible || options.pageInFront()) panel.toggle();
+    else chatSwitch.show();
+  }
   const links = createConversationLinks({
     api: options.api,
     open: (id) => chatSwitch.show(id),
@@ -107,11 +152,13 @@ export function createChatSwitch(options: ChatSwitchOptions): {
       }
     },
   });
-  const projectChanged = followProjectAi(options.projectAi, (choice) =>
-    view.useModel(chatModelOf(choice)),
-  );
+  const projectChanged = followProjectAi(options.projectAi, (choice) => {
+    view.useModel(chatModelOf(choice));
+    panel.useModel(chatModelOf(choice));
+  });
   projectChanged();
   let connected = false;
+  let everConnected = false;
   return {
     projectChanged,
     view,
@@ -121,10 +168,17 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     // The view itself hears of it through the views' own `setConnected`.
     setConnected(value) {
       artifacts.setConnected(value);
-      if (value && !connected) options.run(links.load());
+      panel.setConnected(value);
+      if (value && !connected) {
+        options.run(links.load());
+        // What was streaming into the panel while the host was away.
+        if (everConnected) options.run(panel.catchUp());
+      }
+      everConnected ||= value;
       connected = value;
     },
     show: (id) => chatSwitch.show(id),
     hide: () => chatSwitch.hide(),
+    toggle,
   };
 }
