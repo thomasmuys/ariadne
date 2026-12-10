@@ -16,6 +16,7 @@ function makeRun(
     title: 'Fix it',
     model: null,
     harness: 'claude',
+    connection: 'claude',
     permissionMode: 'acceptEdits',
     status,
     sessionId: null,

@@ -78,10 +78,12 @@ async function hasLogin(geminiHome: string): Promise<boolean> {
  * Why a run must not start with how Gemini CLI is set up to sign in, in
  * words for the user; undefined when it signs in with a Google account.
  */
-export async function geminiSignInProblem(
-  where: { cwd: string; home: string },
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<string | undefined> {
+export async function geminiSignInProblem(where: {
+  cwd: string;
+  home: string;
+  env?: NodeJS.ProcessEnv | undefined;
+}): Promise<string | undefined> {
+  const env = where.env ?? process.env;
   // Gemini CLI keeps its folder here instead, when this is set.
   const geminiHome = env['GEMINI_CLI_HOME'] || where.home;
   let selected: string | undefined;

@@ -4,7 +4,11 @@ import type {
   ConnectionTest,
   LocalServer,
 } from '@ariadne/contracts';
-import { MAX_CONNECTION_TEXT_CHARS } from '@ariadne/contracts';
+import {
+  connectionHarness,
+  isAddedConnection,
+  MAX_CONNECTION_TEXT_CHARS,
+} from '@ariadne/contracts';
 import { forSettings } from '../ai/connection-status.ts';
 import type { Reply } from './reply.ts';
 
@@ -70,6 +74,14 @@ async function choiceFor(
   id: Exclude<ConnectionId, 'antigravity'>,
   local: { server(): Promise<LocalServer> },
 ): Promise<AssistantChoice | string> {
+  if (isAddedConnection(id)) {
+    const provider = connectionHarness(id);
+    if (provider === 'claude')
+      return { provider, model: CLAUDE_TEST_MODEL, connection: id };
+    if (provider === 'codex' || provider === 'gemini')
+      return { provider, connection: id };
+    return 'Ariadne does not know that connection.';
+  }
   switch (id) {
     case 'claude':
       return { provider: 'claude', model: CLAUDE_TEST_MODEL };

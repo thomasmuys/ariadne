@@ -87,7 +87,7 @@ class ClaudeProcess implements HarnessProcess {
       // load as they do in a terminal.
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code' },
-      env: harness.env,
+      env: { ...harness.env, ...params.env },
       ...(params.model ? { model: params.model } : {}),
       ...(params.resume ? { resume: params.resume } : {}),
     };

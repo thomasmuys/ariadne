@@ -10,7 +10,7 @@ export const OPEN_FOLDER_CHANNEL = 'ariadne:open-folder';
 export const COPY_TEXT_CHANNEL = 'ariadne:copy-text';
 
 /** Longest text a window may put on the clipboard. */
-export const MAX_COPY_CHARS = 10_000;
+export const MAX_COPY_CHARS = 20_000;
 
 /** What windows ask of the computer: links, folders. */
 export interface DesktopApi {

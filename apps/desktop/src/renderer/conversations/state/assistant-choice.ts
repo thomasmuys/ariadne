@@ -1,4 +1,8 @@
-import { AssistantChoice } from '@ariadne/contracts';
+import {
+  AssistantChoice,
+  connectionHarness,
+  isAddedConnection,
+} from '@ariadne/contracts';
 import { choiceValue } from '../../project-ai.ts';
 
 /**
@@ -7,10 +11,14 @@ import { choiceValue } from '../../project-ai.ts';
  * sign-in, `codex:` for Codex's default and `codex:<model>` for one of its
  * models on the user's ChatGPT sign-in, `gemini:` and `antigravity:` for
  * those tools' own default on the user's Google sign-in, and
- * `local:<model>` for a model on the local server.
+ * `local:<model>` for a model on the local server. On a connection the
+ * user added, its id stands in for the tool's: `claude-0a1b2c3d:` for
+ * Claude Code's default there, `claude-0a1b2c3d:<model>` for a model.
  */
 export function assistantValue(choice: AssistantChoice | undefined): string {
   if (!choice) return '';
+  if ('connection' in choice && choice.connection)
+    return `${choice.connection}:${'model' in choice ? (choice.model ?? '') : ''}`;
   if (choice.provider === 'claude')
     return choice.model ? `claude:${choice.model}` : '';
   if (choice.provider === 'codex') return `codex:${choice.model ?? ''}`;
@@ -28,10 +36,20 @@ export function assistantChoiceFrom(
 ): AssistantChoice | undefined {
   const colon = value.indexOf(':');
   if (colon < 0) return undefined;
-  const provider = value.slice(0, colon);
+  const route = value.slice(0, colon);
   const model = value.slice(colon + 1);
+  if (isAddedConnection(route)) {
+    const parsed = AssistantChoice.safeParse({
+      provider: connectionHarness(route),
+      connection: route,
+      ...(model ? { model } : {}),
+    });
+    return parsed.success ? parsed.data : undefined;
+  }
   const parsed = AssistantChoice.safeParse(
-    !model && NO_MODEL.has(provider) ? { provider } : { provider, model },
+    !model && NO_MODEL.has(route)
+      ? { provider: route }
+      : { provider: route, model },
   );
   return parsed.success ? parsed.data : undefined;
 }

@@ -44,8 +44,10 @@ export function speakerOf(run: Pick<AgentRun, 'harness'> | undefined): string {
 }
 
 /** The agent a run uses, with its model when one was picked. */
-export function agentLabel(run: Pick<AgentRun, 'harness' | 'model'>): string {
-  const name = nameOf(run.harness);
+export function agentLabel(
+  run: Pick<AgentRun, 'connection' | 'model'>,
+): string {
+  const name = nameOf(run.connection);
   return run.model ? `${name} (${run.model})` : name;
 }
 

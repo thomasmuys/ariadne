@@ -32,4 +32,19 @@ describe('assistant choices as select values', () => {
     expect(assistantChoiceFrom('local:../keys')).toBeUndefined();
     expect(assistantChoiceFrom('codex:../keys')).toBeUndefined();
   });
+
+  it('names a connection the user added in place of its tool', () => {
+    const work = { provider: 'claude', connection: 'claude-0a1b2c3d' } as const;
+    expect(assistantValue(work)).toBe('claude-0a1b2c3d:');
+    expect(assistantChoiceFrom('claude-0a1b2c3d:')).toEqual(work);
+    expect(assistantChoiceFrom('claude-0a1b2c3d:claude-haiku-5-5')).toEqual({
+      ...work,
+      model: 'claude-haiku-5-5',
+    });
+    expect(assistantChoiceFrom('gemini-0a1b2c3d:')).toEqual({
+      provider: 'gemini',
+      connection: 'gemini-0a1b2c3d',
+    });
+    expect(assistantChoiceFrom('claude-0a1b2c3d:../keys')).toBeUndefined();
+  });
 });

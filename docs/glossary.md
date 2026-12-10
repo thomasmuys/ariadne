@@ -231,8 +231,13 @@ local model server (`ConnectionId` in code; a model choice's `provider` is
 one). The same model can come through two connections, so pickers list
 models under their connection and show the chosen one as `Claude Opus 5.5 ·
 Claude Code`. The user can name each one in Settings › AI › Connections.
+Each tool has a **default connection** (whose id is the harness's, using
+the tool's own sign-in) and can have **added connections** (`AddedConnection`,
+ids like `claude-0a1b2c3d`), each with its own **sign-in folder**: the
+folder the tool keeps its login in, set per run through `CLAUDE_CONFIG_DIR`,
+`CODEX_HOME` or `GEMINI_CLI_HOME`. A run records its connection.
 _Avoid_: Provider in the UI, route (in code), account (that is who the tool
-is signed in as)
+is signed in as), profile (browser profiles)
 
 **ACP agent**: An agent program that speaks the Agent Client Protocol over
 stdio: Gemini CLI (`gemini --acp`) and Antigravity CLI (`agy acp`). Runs

@@ -1,4 +1,9 @@
-import type { ConnectionNames, HostEvent } from '@ariadne/contracts';
+import type {
+  AddedConnection,
+  ConnectionNames,
+  ConnectionSetup,
+  HostEvent,
+} from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { HostConnectionState } from '../host-client.ts';
 import {
@@ -7,16 +12,17 @@ import {
   nameOf,
   onConnectionNames,
   renameConnection,
+  runConnectionChoices,
   useConnectionNames,
 } from './connection-names.ts';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** A host whose `connections.names` answers wait until `answer` is called. */
+/** A host whose `connections.list` answers wait until `answer` is called. */
 function fakeHost() {
   const events: ((event: HostEvent) => void)[] = [];
   const states: ((state: HostConnectionState) => void)[] = [];
-  const pending: ((names: ConnectionNames) => void)[] = [];
+  const pending: ((setup: ConnectionSetup) => void)[] = [];
   const api = {
     onHostEvent: (listener: (event: HostEvent) => void) => {
       events.push(listener);
@@ -36,9 +42,17 @@ function fakeHost() {
       states.forEach((s) => s({ status: 'connected' } as HostConnectionState)),
     emit: (names: ConnectionNames) =>
       events.forEach((e) =>
-        e({ type: 'event', event: 'connections.changed', data: { names } }),
+        e({
+          type: 'event',
+          event: 'connections.changed',
+          data: { names, added: [] },
+        }),
       ),
-    answer: (at: number, names: ConnectionNames) => pending[at]?.(names),
+    answer: (
+      at: number,
+      names: ConnectionNames,
+      added: AddedConnection[] = [],
+    ) => pending[at]?.({ names, added }),
   };
 }
 
@@ -82,5 +96,26 @@ describe('connection names', () => {
     await flush();
     expect(nameOf('claude')).toBe('Mine');
     expect(nameOf('codex')).toBe('Plus 2');
+  });
+
+  it('lists added connections after each agent’s own, and names a removed one by its tool', () => {
+    useConnectionNames({ codex: 'Plus' }, [
+      {
+        id: 'claude-0a1b2c3d',
+        harness: 'claude',
+        name: 'Work',
+        folder: '/w',
+        own: true,
+      },
+    ]);
+    expect(runConnectionChoices()).toEqual([
+      { value: 'claude', text: 'Claude Code' },
+      { value: 'claude-0a1b2c3d', text: 'Work' },
+      { value: 'codex', text: 'Plus' },
+      { value: 'gemini', text: 'Gemini CLI' },
+      { value: 'antigravity', text: 'Antigravity CLI' },
+    ]);
+    expect(nameOf('claude-0a1b2c3d')).toBe('Work');
+    expect(nameOf('codex-ffffffff')).toBe('Codex (removed)');
   });
 });

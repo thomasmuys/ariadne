@@ -16,6 +16,7 @@ function makeRun(second: number, fields: Partial<AgentRun> = {}): AgentRun {
     title: 'Fix the login form',
     model: null,
     harness: 'claude',
+    connection: 'claude',
     permissionMode: 'ask',
     status: 'running',
     sessionId: null,

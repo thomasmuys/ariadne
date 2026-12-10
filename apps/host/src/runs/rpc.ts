@@ -2,6 +2,7 @@ import type { RpcMethodName } from '@ariadne/contracts';
 import { join } from 'node:path';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import type { RpcHandlers } from '../rpc.ts';
+import { AddedConnections } from '../ai/added-connections.ts';
 import { AgentRuns } from './runs.ts';
 
 type RunMethod = Extract<RpcMethodName, `runs.${string}`>;
@@ -28,6 +29,7 @@ export function runFeature({
     ...(dataFolder === undefined
       ? {}
       : { worktrees: join(dataFolder, 'worktrees') }),
+    connections: new AddedConnections({ db, dataFolder }),
     ...claude,
   });
   // Run changes go to every client, the one that asked too, since runs

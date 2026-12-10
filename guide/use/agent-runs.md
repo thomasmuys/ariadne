@@ -4,7 +4,9 @@
 
 ## Agents you can use
 
-Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in, and shows under the name you gave its connection in [Settings › AI](/settings/ai#assistant-and-subscriptions), if any:
+Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in, and shows under the name you gave its connection in [Settings › AI](/settings/ai#assistant-and-subscriptions), if any. A second account of the same tool, such as a work account next to your personal one, shows as its own entry once you [add it as a connection](/settings/ai#more-than-one-account-of-a-tool); a run and its replies stay on the connection it started on.
+
+The agents:
 
 | Agent           | Install                                                                | Sign in once in a terminal                                                                     |
 | --------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

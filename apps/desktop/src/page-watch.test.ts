@@ -51,18 +51,18 @@ describe('PageWatch', () => {
         { update: 'AA==', updatedAt: '2026-12-09T10:00:00.000Z' },
       ),
     ).toEqual(updated('p1'));
-    // A rename's answer holds every name, which the other windows show.
-    expect(
-      PageWatch.fromWindow(
-        'connections.rename',
-        { id: 'claude', name: 'Work' },
-        { claude: 'Work' },
-      ),
-    ).toEqual({
-      type: 'event',
-      event: 'connections.changed',
-      data: { names: { claude: 'Work' } },
-    });
+    // A change's answer holds every connection, which other windows show.
+    const setup = { names: { claude: 'Work' }, added: [] };
+    for (const [method, params] of [
+      ['connections.rename', { id: 'claude', name: 'Work' }],
+      ['connections.add', { harness: 'codex', name: 'Work' }],
+      ['connections.remove', { id: 'codex-0a1b2c3d' }],
+    ] as const)
+      expect(PageWatch.fromWindow(method, params, setup)).toEqual({
+        type: 'event',
+        event: 'connections.changed',
+        data: setup,
+      });
     expect(PageWatch.fromWindow('tasks.move', { id: 't1' })).toEqual({
       type: 'event',
       event: 'tasks.changed',

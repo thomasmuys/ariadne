@@ -237,3 +237,55 @@
   color: var(--danger);
   font-size: var(--text-sm);
 }
+
+/* An added connection's folder is one long word: break it only there. */
+.ai-sub-folder {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Add connection: a button, then a small form in its place. */
+.ai-add-part {
+  margin-top: var(--space-2);
+}
+
+.ai-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ai-add[hidden],
+.ai-add-part > button[hidden] {
+  display: none;
+}
+
+.ai-add-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+
+.ai-add-field label {
+  flex: 0 0 8rem;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.ai-add-field .field {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.ai-add .hint {
+  margin: 0;
+}
+
+.ai-add-actions {
+  display: flex;
+  gap: var(--space-2);
+}

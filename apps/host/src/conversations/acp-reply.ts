@@ -85,6 +85,7 @@ export async function acpReply(request: AcpReplyRequest): Promise<Reply> {
     const problem = await agent.signInProblem?.({
       cwd: work,
       home: request.acp.home ?? homedir(),
+      env: { ...request.acp.env, ...agent.extraEnv },
     });
     if (problem) return { text: '', reads: [], error: problem };
     await mkdir(work);

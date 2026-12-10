@@ -185,7 +185,12 @@ function typeInto(id: string, text: string): void {
 
 function create(
   query: RunQuery,
-  extra: { findClaudePath?: () => Promise<string | undefined> } = {},
+  extra: {
+    findClaudePath?: () => Promise<string | undefined>;
+    connections?: NonNullable<
+      ConstructorParameters<typeof Conversations>[0]['connections']
+    >;
+  } = {},
 ): Conversations {
   service = new Conversations({
     db: database.db,
@@ -324,6 +329,37 @@ describe('Conversations', () => {
       provider: 'claude',
       model: 'claude-haiku-5-5',
     });
+  });
+
+  it('answers on an added connection from its own sign-in folder', async () => {
+    const query = fakeClaude(() => [assistant({ type: 'text', text: 'Hi' })]);
+    const work = {
+      id: 'claude-0a1b2c3d' as const,
+      harness: 'claude' as const,
+      name: 'Work',
+      folder: '/home/ada/.claude-work',
+      own: false,
+    };
+    let kept: typeof work | undefined = work;
+    const conversations = create(query, {
+      connections: { find: (id) => (id === work.id ? kept : undefined) },
+    });
+    const ai = { provider: 'claude' as const, connection: work.id };
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello', { ai });
+    await reply;
+    expect(query.calls[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe(
+      work.folder,
+    );
+    expect(conversations.get(ID).conversation.ai).toEqual(ai);
+
+    // Removed: the reply says so, and nothing answers on another sign-in.
+    kept = undefined;
+    const again = replied(conversations);
+    await idle(conversations);
+    conversations.send(ID, 'Hello again', { ai });
+    expect((await again).error).toContain('was removed');
+    expect(query.calls).toHaveLength(1);
   });
 
   it('sends the page a question is about, and lists it on the question', async () => {

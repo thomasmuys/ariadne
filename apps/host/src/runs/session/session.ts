@@ -4,6 +4,7 @@ import type {
   RunStatus,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
+import type { Env } from '../../ai/sign-in-folder.ts';
 import type {
   Harness,
   HarnessProcess,
@@ -43,6 +44,20 @@ async function within(promise: Promise<unknown>, ms: number): Promise<void> {
   clearTimeout(timer);
 }
 
+const REMOVED_CONNECTION_TEXT =
+  'The connection this run used was removed in Settings › AI. Start a new run to go on.';
+
+/** A run that cannot start: it fails with `text` and has nothing to stop. */
+function refused(sink: HarnessSink, text: string): HarnessProcess {
+  sink.fail(text);
+  return {
+    send: () => false,
+    end: () => {},
+    abort: () => {},
+    done: Promise.resolve(),
+  };
+}
+
 interface PendingRequest {
   request: RunPermissionRequest;
   resolve: (answer: ToolAnswer) => void;
@@ -79,6 +94,7 @@ export class Sessions {
   readonly #onEnd: () => void;
   readonly #live = new Map<string, Live>();
   readonly #closed: () => boolean;
+  readonly #envOf: (row: RunRow) => Env | undefined;
 
   constructor(options: {
     records: RunRecords;
@@ -89,6 +105,11 @@ export class Sessions {
     closed: () => boolean;
     /** Called after a run's agent exits and its end is recorded. */
     onEnd: () => void;
+    /**
+     * What the run's connection sets over its agent's environment (its
+     * sign-in folder); undefined once that connection is removed.
+     */
+    envOf: (row: RunRow) => Env | undefined;
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
@@ -96,6 +117,7 @@ export class Sessions {
     this.#now = options.now;
     this.#onEnd = options.onEnd;
     this.#closed = options.closed;
+    this.#envOf = options.envOf;
   }
 
   /** Whether the run's agent is working now. */
@@ -125,16 +147,21 @@ export class Sessions {
       done: Promise.resolve(),
     };
     this.#live.set(row.id, live);
-    live.process = live.harness.start(
-      {
-        cwd: row.workdir ?? row.folder,
-        model: row.model,
-        permissionMode: row.permissionMode,
-        text,
-        resume: sessionId,
-      },
-      this.#sink(live),
-    );
+    const env = this.#envOf(row);
+    live.process =
+      env === undefined
+        ? refused(this.#sink(live), REMOVED_CONNECTION_TEXT)
+        : live.harness.start(
+            {
+              cwd: row.workdir ?? row.folder,
+              model: row.model,
+              permissionMode: row.permissionMode,
+              text,
+              resume: sessionId,
+              env,
+            },
+            this.#sink(live),
+          );
     const endWork = this.#tracker?.begin();
     live.done = this.#follow(live, live.process).finally(() => endWork?.());
   }

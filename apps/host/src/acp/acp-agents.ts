@@ -41,6 +41,8 @@ export interface AcpAgent {
   signInProblem?(where: {
     cwd: string;
     home: string;
+    /** The agent's environment, such as a connection's sign-in folder. */
+    env?: NodeJS.ProcessEnv | undefined;
   }): Promise<string | undefined>;
   /** Variables it gets on top of the host's own, without API keys. */
   extraEnv?: Record<string, string>;

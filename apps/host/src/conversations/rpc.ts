@@ -1,4 +1,5 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
+import { AddedConnections } from '../ai/added-connections.ts';
 import { AiService } from '../ai/ai.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
@@ -21,6 +22,7 @@ export function conversationFeature({
   tracker,
   claude,
   aiModel,
+  dataFolder,
 }: HostContext): HostFeature<ConversationMethod | 'connections.test'> {
   const {
     pages,
@@ -62,6 +64,7 @@ export function conversationFeature({
       }),
     ai,
     tracker,
+    connections: new AddedConnections({ db, dataFolder }),
     ...claude,
   });
   conversations.onChange((change) =>

@@ -205,6 +205,7 @@ function startParams(
     projectId,
     prompt,
     harness: agent.harness,
+    ...(agent.connection === undefined ? {} : { connection: agent.connection }),
     ...(agent.model === undefined ? {} : { model: agent.model }),
     permissionMode: RunPermissionMode.parse(modeSelect.value),
     ...(folder === undefined ? {} : { folder }),
@@ -258,7 +259,7 @@ function layout(
     choices: labelled(RunPermissionMode.options, PERMISSION_MODE_LABEL),
     value: 'acceptEdits',
   });
-  const agent = createAgentChoice(context);
+  const agent = createAgentChoice(context, { connections: true });
   const also = createAlsoChoice(context);
   const promptInput = el('textarea', {
     className: 'field new-run-prompt',

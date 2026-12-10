@@ -19,7 +19,10 @@ import { assistantChoiceFrom } from '../state/assistant-choice.ts';
 
 /** The connection a picker value answers through. */
 function connectionOf(value: string): ConnectionId {
-  return assistantChoiceFrom(value)?.provider ?? 'claude';
+  const choice = assistantChoiceFrom(value);
+  if (choice && 'connection' in choice && choice.connection)
+    return choice.connection;
+  return choice?.provider ?? 'claude';
 }
 
 /**

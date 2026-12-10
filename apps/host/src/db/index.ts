@@ -10,6 +10,7 @@ import { hasKeyTable, wipeFreePages } from './forget-keys.ts';
 import { withSecureDelete } from './secure-delete.ts';
 import * as browserTables from './browser-schema.ts';
 import * as calendarTables from './calendars-schema.ts';
+import * as connectionTables from './connections-schema.ts';
 import * as customFieldTables from './custom-fields-schema.ts';
 import * as mailTables from './mail-schema.ts';
 import * as promptTables from './prompts-schema.ts';
@@ -27,6 +28,7 @@ const schema = {
   ...scheduleTables,
   ...promptTables,
   ...browserTables,
+  ...connectionTables,
   ...taskTrashTables,
 };
 

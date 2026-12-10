@@ -218,7 +218,7 @@ class CodexProcess implements HarnessProcess {
     if (this.#aborted) return;
     const channel = this.#options.spawn(path, {
       cwd: this.#params.cwd,
-      env: this.#options.env,
+      env: { ...this.#options.env, ...this.#params.env },
     });
     this.#channel = channel;
     try {

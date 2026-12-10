@@ -47,6 +47,7 @@ export * from './colors.ts';
 export * from './clips.ts';
 export * from './project-files.ts';
 export * from './comments.ts';
+export * from './connection-ids.ts';
 export * from './connections.ts';
 export * from './conversations.ts';
 export * from './custom-fields.ts';

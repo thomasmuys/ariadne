@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { NoParams } from './no-params.ts';
-import { RUN_HARNESSES, RunHarness } from './runs.ts';
+import {
+  AddedConnectionId,
+  ConnectionId,
+  connectionHarness,
+  DefaultConnectionId,
+  FolderHarness,
+  isAddedConnection,
+} from './connection-ids.ts';
+import { FolderPath } from './projects.ts';
+import { RUN_HARNESSES } from './runs.ts';
 
 /**
  * Connections: the routes Ariadne reaches a model through. Each is one
@@ -9,15 +18,15 @@ import { RUN_HARNESSES, RunHarness } from './runs.ts';
  * through more than one route, so every model choice names its connection,
  * and the user can give each connection a name of their own.
  *
- * Today every tool has exactly one connection, whose id is the harness's;
- * the local server's is `local`. A stored model choice's `provider` is a
- * connection id.
+ * Every tool has a **default connection**, whose id is the harness's and
+ * which uses the tool's own sign-in folder; the local server's is `local`.
+ * Claude Code, Codex and Gemini CLI can have **added connections** too, each
+ * with a sign-in folder of its own, so two accounts of the same tool work
+ * side by side. Antigravity CLI keeps one Google login per computer, so it
+ * stays at one.
  */
-export const ConnectionId = z.enum([...RunHarness.options, 'local']);
-export type ConnectionId = z.infer<typeof ConnectionId>;
-
 /** What a connection is called until the user names it. */
-export const CONNECTION_DEFAULT_NAMES: Record<ConnectionId, string> = {
+export const CONNECTION_DEFAULT_NAMES: Record<DefaultConnectionId, string> = {
   claude: RUN_HARNESSES.claude.name,
   codex: RUN_HARNESSES.codex.name,
   gemini: RUN_HARNESSES.gemini.name,
@@ -35,19 +44,55 @@ export const ConnectionName = z
   .transform((name) => name.replace(/\s+/g, ' ').trim())
   .pipe(z.string().max(MAX_CONNECTION_NAME_CHARS));
 
-/** The names the user gave connections; one left out has its default. */
+/**
+ * The names the user gave default connections; one left out has its
+ * default. Added connections carry their own.
+ */
 export const ConnectionNames = z.partialRecord(
-  ConnectionId,
+  DefaultConnectionId,
   z.string().min(1).max(MAX_CONNECTION_NAME_CHARS),
 );
 export type ConnectionNames = z.infer<typeof ConnectionNames>;
 
-/** What a connection is called: the user's name for it, or its default. */
-export function connectionName(
+/**
+ * A connection the user added: a tool, a name and its sign-in folder.
+ * `own` is true for a folder Ariadne made in its data folder (removing the
+ * connection deletes it); false for one the user pointed at, which Ariadne
+ * never deletes. Ariadne keeps no token: the tool keeps its sign-in there.
+ */
+export const AddedConnection = z.object({
+  id: AddedConnectionId,
+  harness: FolderHarness,
+  name: z.string().min(1).max(MAX_CONNECTION_NAME_CHARS),
+  folder: FolderPath,
+  own: z.boolean(),
+});
+export type AddedConnection = z.infer<typeof AddedConnection>;
+
+/** Most connections the user can add. */
+export const MAX_ADDED_CONNECTIONS = 20;
+
+/** Every connection's name, and the connections the user added. */
+export const ConnectionSetup = z.object({
   names: ConnectionNames,
+  added: z.array(AddedConnection).max(MAX_ADDED_CONNECTIONS),
+});
+export type ConnectionSetup = z.infer<typeof ConnectionSetup>;
+
+/**
+ * What a connection is called: the user's name for it, or its default. An
+ * added connection that is gone is called after its tool.
+ */
+export function connectionName(
+  setup: ConnectionSetup,
   id: ConnectionId,
 ): string {
-  return names[id] ?? CONNECTION_DEFAULT_NAMES[id];
+  if (!isAddedConnection(id))
+    return setup.names[id] ?? CONNECTION_DEFAULT_NAMES[id];
+  return (
+    setup.added.find((connection) => connection.id === id)?.name ??
+    `${CONNECTION_DEFAULT_NAMES[connectionHarness(id)]} (removed)`
+  );
 }
 
 /**
@@ -79,7 +124,8 @@ export const ConnectionFix = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('command'),
-    command: z.string().min(1).max(200),
+    /** Long enough for a sign-in folder's path in front of the command. */
+    command: z.string().min(1).max(17_000),
     /** What the command does, such as `Sign in`. */
     label: z.string().min(1).max(60),
   }),
@@ -142,24 +188,49 @@ export const ConnectionMethods = {
     params: z.object({ id: ConnectionId }),
     result: ConnectionTest,
   },
-  /** The names the user gave connections. */
-  'connections.names': {
+  /** Every connection's name, and the connections the user added. */
+  'connections.list': {
     params: NoParams,
-    result: ConnectionNames,
+    result: ConnectionSetup,
   },
-  /** Names a connection; an empty name puts its default back. */
+  /**
+   * Names a connection; an empty name puts a default connection's own name
+   * back (an added one must keep a name).
+   */
   'connections.rename': {
     params: z.object({ id: ConnectionId, name: ConnectionName }),
-    result: ConnectionNames,
+    result: ConnectionSetup,
+  },
+  /**
+   * Adds a connection for `harness`. Without `folder`, Ariadne makes a
+   * sign-in folder of its own for it, readable by the user only; with one,
+   * it uses that folder (which must exist), such as `~/.claude-work`.
+   */
+  'connections.add': {
+    params: z.object({
+      harness: FolderHarness,
+      name: ConnectionName.pipe(z.string().min(1, 'Give it a name')),
+      folder: FolderPath.optional(),
+    }),
+    result: ConnectionSetup,
+  },
+  /**
+   * Removes an added connection. Refused while a run that uses it is
+   * working, waiting or queued. A folder Ariadne made is signed out of and
+   * deleted; a folder the user pointed at stays as it is.
+   */
+  'connections.remove': {
+    params: z.object({ id: AddedConnectionId }),
+    result: ConnectionSetup,
   },
 } as const;
 
 /** Events the host pushes about connections. */
 export const ConnectionEvents = [
-  /** A connection was renamed; carries every name. */
+  /** A connection was added, renamed or removed; carries them all. */
   z.object({
     type: z.literal('event'),
     event: z.literal('connections.changed'),
-    data: z.object({ names: ConnectionNames }),
+    data: ConnectionSetup,
   }),
 ] as const;

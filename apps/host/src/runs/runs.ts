@@ -1,11 +1,14 @@
-import type {
-  AgentRun,
-  RunEvent,
-  RunFile,
-  RunHarness,
-  RunModel,
-  RunPermissionMode,
-  RunReviewDetails,
+import {
+  connectionHarness,
+  isAddedConnection,
+  type AgentRun,
+  type ConnectionId,
+  type RunEvent,
+  type RunFile,
+  type RunHarness,
+  type RunModel,
+  type RunPermissionMode,
+  type RunReviewDetails,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
@@ -33,6 +36,11 @@ import type { Harness } from './harness/harness.ts';
 import { checkFolder, folderFor } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
+import {
+  connectionEnv,
+  type ConnectionFinder,
+  type Env,
+} from '../ai/sign-in-folder.ts';
 
 export type { RunChange, RunQuery };
 
@@ -45,6 +53,8 @@ export interface StartRun {
   taskId?: string | undefined;
   prompt: string;
   harness?: RunHarness | undefined;
+  /** An added connection of `harness`; the harness's own when left out. */
+  connection?: ConnectionId | undefined;
   model?: string | undefined;
   permissionMode: RunPermissionMode;
   /** Wait in the queue and work on a new branch in its own worktree. */
@@ -70,6 +80,7 @@ export class AgentRuns {
   readonly #review: RunReview;
   readonly #harnesses: Record<RunHarness, Harness>;
   readonly #claude: ClaudeHarness;
+  readonly #connections: ConnectionFinder;
   /** Each harness's models: a list on its way, or kept once it came. */
   readonly #models = new Map<RunHarness, Promise<RunModel[]>>();
   #closed = false;
@@ -87,6 +98,7 @@ export class AgentRuns {
     acp = {},
     now = () => new Date(),
     worktrees,
+    connections = { find: () => undefined },
   }: {
     db: WorkspaceDb;
     projects: ProjectStore;
@@ -106,7 +118,10 @@ export class AgentRuns {
     now?: () => Date;
     /** The folder queued runs' worktrees go in. Without it, nothing queues. */
     worktrees?: string | undefined;
+    /** The connections the user added, each with its own sign-in folder. */
+    connections?: ConnectionFinder;
   }) {
+    this.#connections = connections;
     this.#projects = projects;
     this.#tasks = tasks;
     this.#now = now;
@@ -134,6 +149,7 @@ export class AgentRuns {
       now,
       closed: () => this.#closed,
       onEnd: () => this.#queue.pump(),
+      envOf: (row) => this.#envOf(row.connection),
     });
     this.#queue = new RunQueue({
       db,
@@ -224,6 +240,7 @@ export class AgentRuns {
       params.folder,
     );
     this.#refuseIfClosed();
+    this.#checkConnection(params);
     if (params.taskId !== undefined) {
       // A run belongs with its task: the task's list and its project's home.
       const task = this.#tasks.get(params.taskId);
@@ -245,6 +262,8 @@ export class AgentRuns {
         {
           ...params,
           harness: params.alsoRun.harness,
+          // The second agent signs in with its tool's own connection.
+          connection: undefined,
           model: params.alsoRun.model,
           alsoRun: undefined,
         },
@@ -376,6 +395,10 @@ export class AgentRuns {
       folder,
       title,
       harness: params.harness ?? 'claude',
+      connection:
+        params.connection !== undefined && isAddedConnection(params.connection)
+          ? params.connection
+          : null,
       model: params.model ?? null,
       permissionMode: params.permissionMode,
       status: params.queue ? 'queued' : 'running',
@@ -390,6 +413,20 @@ export class AgentRuns {
           }
         : {}),
     });
+  }
+
+  /** Refuses a connection of another harness, or one that was removed. */
+  #checkConnection({ harness = 'claude', connection }: StartRun): void {
+    if (connection === undefined) return;
+    if (connectionHarness(connection) !== harness)
+      throw new RunError('That connection is not for this agent');
+    if (this.#envOf(connection) === undefined)
+      throw new RunError('That connection was removed. Pick another one.');
+  }
+
+  /** What a run on `connection` sets over its agent's environment. */
+  #envOf(connection: string | null): Env | undefined {
+    return connectionEnv(this.#connections, connection);
   }
 
   #refuseIfClosed(): void {

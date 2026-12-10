@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AddedConnectionId } from './connection-ids.ts';
 import { MemorySuggestion } from './memory.ts';
 import { AiChoice, ModelId } from './models.ts';
 
@@ -45,12 +46,24 @@ export type ConversationPage = z.infer<typeof ConversationPage>;
  * sign-in, a model on their ChatGPT plan through their own Codex sign-in
  * (`model` left out for each tool's own default), Gemini CLI or Antigravity
  * CLI on their Google sign-in with its own default model, or a model on
- * the local server. Never an API key.
+ * the local server. Never an API key. `connection` names an added
+ * connection of that tool, with its own sign-in; left out, the tool's own.
  */
 export const AssistantChoice = z.union([
-  z.object({ provider: z.literal('claude'), model: ModelId.optional() }),
-  z.object({ provider: z.literal('codex'), model: ModelId.optional() }),
-  z.object({ provider: z.literal('gemini') }),
+  z.object({
+    provider: z.literal('claude'),
+    model: ModelId.optional(),
+    connection: AddedConnectionId.optional(),
+  }),
+  z.object({
+    provider: z.literal('codex'),
+    model: ModelId.optional(),
+    connection: AddedConnectionId.optional(),
+  }),
+  z.object({
+    provider: z.literal('gemini'),
+    connection: AddedConnectionId.optional(),
+  }),
   z.object({ provider: z.literal('antigravity') }),
   AiChoice,
 ]);

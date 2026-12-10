@@ -22,6 +22,20 @@ Each row checks its tool when you open the section, without using any of your pl
 
 The same model can come through more than one connection, so every model menu lists models under the connection they run through, and shows the one you picked with it, such as **Claude Opus 5.5 · Claude Code**. Under each connection, **Name in model pickers** lets you call it what you like, such as "Work Claude". Press Enter or click away to save; the new name shows in every model menu and in agent runs. Clear the field to go back to the tool's own name.
 
+### More than one account of a tool
+
+You can sign in to Claude Code, Codex or Gemini CLI with more than one account, such as a personal and a work one, and use both side by side. Each extra sign-in is its own connection.
+
+1. Under the list, choose **Add connection…**.
+2. Pick the **Tool**, give it a **Name** such as "Work", and choose **Add**. Leave **Sign-in folder** empty and Ariadne makes a folder for its sign-in; or give the full path of a folder you already sign in from, such as `~/.claude-work`.
+3. The new row shows **Sign in** with a command such as `CLAUDE_CONFIG_DIR='…' claude auth login`. **Copy** it, run it in a terminal and sign in with the other account, then choose **Check again**. The row shows who it is signed in as.
+
+![A second Claude Code connection, signed in to a work account](/shots/ai-connections.png)
+
+The connection then shows under its name in the **Agent** menu of a [new run](/use/agent-runs#agents-you-can-use) and in the assistant's [Model](/use/assistant#models) menu. A run stays on the connection it started on, replies too. Your first sign-in of each tool works as before.
+
+**Remove connection** (press it twice) removes one you added. For a folder Ariadne made, it signs the tool out there first and deletes the folder; a folder you gave stays as it is. It waits while a run is working on that connection. Antigravity CLI keeps one Google sign-in per computer, so it has no second connection; use Gemini CLI for a second Google account. Ariadne never stores your sign-in: each tool keeps it in its folder, and backups leave it out.
+
 **Default model** sets what [Mail](/use/mail), and [projects](/start/projects#choose-a-project-s-ai-model) without a model of their own, use:
 
 - **Runs on**: **Claude Code** for your Claude subscription, or **Local model server** for a model server such as Ollama or LM Studio. For a local server, fill in its **Model server address** and press **Save and check** to list its models. For the assistant to change pages and tasks, pick a model that supports tools, such as `qwen3:8b`.

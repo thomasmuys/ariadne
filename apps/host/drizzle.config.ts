@@ -11,6 +11,7 @@ export default defineConfig({
     './src/db/schedules-schema.ts',
     './src/db/prompts-schema.ts',
     './src/db/browser-schema.ts',
+    './src/db/connections-schema.ts',
     './src/db/task-trash-schema.ts',
   ],
   out: './drizzle',
