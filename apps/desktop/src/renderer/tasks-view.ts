@@ -29,7 +29,7 @@ import type { TaskFieldChange, TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './tasks-empty.ts';
 import { createTasksList } from './tasks-list.ts';
 import { createViewHead, createViewToolbar } from './view-head.ts';
-import { el } from './dom.ts';
+import { el, isTextField } from './dom.ts';
 
 export interface TasksViewOptions {
   root: HTMLElement;
@@ -540,7 +540,7 @@ export function createTasksView({
     const focus = root.contains(active) ? active?.dataset.focusKey : undefined;
     // Only text fields have a caret; a checkbox throws on setSelectionRange.
     const selection =
-      active instanceof HTMLInputElement && active.selectionStart !== null
+      isTextField(active) && active.selectionStart !== null
         ? [active.selectionStart, active.selectionEnd]
         : undefined;
 
@@ -560,7 +560,7 @@ export function createTasksView({
         `[data-focus-key="${CSS.escape(focus)}"]`,
       );
       target?.focus();
-      if (target instanceof HTMLInputElement && selection) {
+      if (isTextField(target) && selection) {
         target.setSelectionRange(selection[0] ?? null, selection[1] ?? null);
       }
     }
