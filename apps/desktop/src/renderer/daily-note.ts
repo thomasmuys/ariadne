@@ -1,4 +1,5 @@
 import type { DailyNote, Task } from '@ariadne/contracts';
+import { createEmptyState } from './empty-state.ts';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -82,6 +83,8 @@ export interface DailyPanelOptions {
   goTo(note: DailyNote): void;
   /** Opens today's note, making it if needed. */
   openToday(): void;
+  /** Opens the task view, where the first task is added. */
+  openTasks(): void;
 }
 
 export interface DailyPanel {
@@ -109,6 +112,7 @@ export function createDailyPanel({
   openTask,
   goTo,
   openToday,
+  openTasks,
 }: DailyPanelOptions): DailyPanel {
   const nav = document.createElement('div');
   nav.className = 'daily-nav';
@@ -243,6 +247,20 @@ export function createDailyPanel({
     return element;
   }
 
+  /** One empty state instead of empty lists, on a day without tasks. */
+  function nothingThisDay(isToday: boolean): HTMLElement {
+    // Compact: the task box around it is already the frame.
+    return createEmptyState(
+      isToday
+        ? {
+            compact: true,
+            text: 'Nothing due today. Tasks due today, and the ones you finish, show up here.',
+            action: { label: 'Open tasks', run: openTasks },
+          }
+        : { compact: true, text: 'No tasks were due or finished on this day.' },
+    ).element;
+  }
+
   return {
     show({ day, today: todayDay, notes, tasks, tasksReady }) {
       targets = neighbours(notes, day);
@@ -270,17 +288,25 @@ export function createDailyPanel({
             list.map((t) => [t.id, t.key, t.title, t.dueDate]),
           ),
         ]);
+        const none = [due, overdue, done].every((list) => list.length === 0);
         draw(key, () =>
-          [
-            section(
-              isToday ? 'Due today' : 'Due',
-              due,
-              isToday ? 'Nothing due today.' : 'Nothing was due.',
-              'due',
-            ),
-            section('Overdue', overdue, undefined, 'overdue'),
-            section(isToday ? 'Done today' : 'Done', done, undefined, 'done'),
-          ].filter((element) => element !== undefined),
+          none
+            ? [nothingThisDay(isToday)]
+            : [
+                section(
+                  isToday ? 'Due today' : 'Due',
+                  due,
+                  isToday ? 'Nothing due today.' : 'Nothing was due.',
+                  'due',
+                ),
+                section('Overdue', overdue, undefined, 'overdue'),
+                section(
+                  isToday ? 'Done today' : 'Done',
+                  done,
+                  undefined,
+                  'done',
+                ),
+              ].filter((element) => element !== undefined),
         );
       }
       root.hidden = false;

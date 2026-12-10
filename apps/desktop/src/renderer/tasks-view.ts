@@ -14,13 +14,7 @@ import { createSubtasksConfirm } from './subtasks-confirm.ts';
 import { createTaskControls } from './task-controls.ts';
 import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskDetail } from './task-detail.ts';
-import {
-  FILTERS_KEY,
-  isFiltered,
-  NO_FILTERS,
-  parseFilters,
-  type TaskFilters,
-} from './task-fields.ts';
+import { isFiltered, storedFilters } from './task-fields.ts';
 import { createTaskFilterBar } from './task-filter-bar.ts';
 import {
   groupByStatus,
@@ -32,6 +26,7 @@ import { createLayoutSwitch, storedLayout } from './task-layout-switch.ts';
 import { createTaskTableView } from './task-table-view.ts';
 import { createTasksBoard } from './tasks-board.ts';
 import type { TaskFieldChange, TasksContext } from './tasks-context.ts';
+import { createTasksEmpty } from './tasks-empty.ts';
 import { createTasksList } from './tasks-list.ts';
 import { createViewHead, createViewToolbar } from './view-head.ts';
 
@@ -119,13 +114,6 @@ export function createTasksView({
   /** Moves sent and not answered yet; only the last answer is applied. */
   let movesInFlight = 0;
 
-  let initialFilters: TaskFilters = { ...NO_FILTERS };
-  try {
-    initialFilters = parseFilters(storage.getItem(FILTERS_KEY));
-  } catch {
-    // Storage unavailable: show everything.
-  }
-
   const run = (work: Promise<unknown>) => void work.catch(onError);
   const context: TasksContext = {
     root,
@@ -140,7 +128,7 @@ export function createTasksView({
     tasksLoaded: false,
     project: undefined,
     layout: storedLayout(storage),
-    filters: initialFilters,
+    filters: storedFilters(storage),
     openId: undefined,
     changes: 0,
     typing: new Map(),
@@ -201,17 +189,17 @@ export function createTasksView({
   };
   const board = createTasksBoard(context, controls, drawWaiting);
   const calendar = createTaskCalendar(context, controls, drawWaiting);
+  const layouts = [list, board, table, calendar].map((part) => part.element);
+  const empty = createTasksEmpty(context, [...layouts, board.hint]);
   const listPane = document.createElement('div');
   listPane.className = 'task-list';
   listPane.append(
     head.element,
     toolbar,
     add,
-    list.element,
+    empty.element,
     board.hint,
-    board.element,
-    table.element,
-    calendar.element,
+    ...layouts,
     announcer,
   );
   const detail = createTaskDetail({
@@ -563,6 +551,7 @@ export function createTasksView({
     board.render();
     table.render();
     calendar.render();
+    empty.render();
     detail.renderFields();
     picker.render();
 

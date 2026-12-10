@@ -1,5 +1,6 @@
 import { TRASH_DAYS, type Page, type TrashedPage } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { createEmptyState } from './empty-state.ts';
 
 export interface TrashViewOptions {
   /** The `<details>` element the trash is drawn in. */
@@ -197,14 +198,6 @@ function watchPointer(root: HTMLElement, released: () => void) {
   return state;
 }
 
-/** The line that stands in for an empty list. */
-function nothing(): HTMLLIElement {
-  const none = document.createElement('li');
-  none.className = 'trash-none';
-  none.textContent = 'Nothing in the trash.';
-  return none;
-}
-
 /**
  * The Trash section at the bottom of the sidebar: pages deleted in the last
  * 30 days, each with Restore and Delete forever, and Empty trash.
@@ -240,7 +233,12 @@ export function createTrashView({
     settled,
   });
   empty.classList.add('trash-empty');
-  root.replaceChildren(summary, note, list, empty, announcer);
+  // Nothing adds to the trash from here, so it has no action.
+  const none = createEmptyState({
+    text: `Nothing in the trash. Pages you delete stay here for ${TRASH_DAYS} days.`,
+    compact: true,
+  });
+  root.replaceChildren(summary, note, list, none.element, empty, announcer);
 
   const pointer = watchPointer(root, settled);
 
@@ -275,13 +273,15 @@ export function createTrashView({
     const visible = shown();
     count.textContent = visible.length > 0 ? ` (${visible.length})` : '';
     const focused = focusIn(list);
-    list.replaceChildren(
-      ...(visible.length > 0 ? visible.map(entry) : [nothing()]),
-    );
+    list.replaceChildren(...visible.map(entry));
+    const nothing = visible.length === 0;
+    // Empty trash is gone with the last page: keep focus in the section.
+    if (nothing && document.activeElement === empty) summary.focus();
+    for (const element of [note, list, empty]) element.hidden = nothing;
+    none.show(nothing);
     for (const button of root.querySelectorAll('button')) {
       button.disabled = !connected;
     }
-    empty.disabled = !connected || visible.length === 0;
     if (focused) refocus(list, focused, summary);
   }
 

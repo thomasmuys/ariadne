@@ -30,6 +30,29 @@ describe('tasks view', () => {
     expect(add.value).toBe('');
   });
 
+  it('shows the empty state in every layout until the first task', async () => {
+    const t = setup([]);
+    await t.view.show();
+    const empty = t.root.querySelector<HTMLElement>('.empty-state')!;
+    const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
+    expect(empty.hidden).toBe(false);
+    expect(empty.textContent).toContain('No tasks yet.');
+    expect(document.activeElement).toBe(add);
+    // No status sections, columns or table with nothing in them.
+    expect(t.root.querySelector<HTMLElement>('.task-sections')!.hidden).toBe(
+      true,
+    );
+    t.root
+      .querySelector<HTMLButtonElement>('button[data-layout="board"]')!
+      .click();
+    expect(t.root.querySelector<HTMLElement>('.task-board')!.hidden).toBe(true);
+
+    add.value = 'Playtest';
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(empty.hidden).toBe(true);
+  });
+
   it('finishes and reopens a task with its checkbox', async () => {
     const t = setup([task('Sketch', 'todo', 0)]);
     await t.view.show();

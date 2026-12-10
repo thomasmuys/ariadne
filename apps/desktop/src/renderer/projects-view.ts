@@ -1,5 +1,6 @@
 import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { createEmptyState } from './empty-state.ts';
 import { createViewHead } from './view-head.ts';
 
 export interface ProjectsViewOptions {
@@ -62,10 +63,21 @@ export function createProjectsView({
   const list = document.createElement('ul');
   list.className = 'project-list';
   list.setAttribute('aria-label', 'Projects');
+  // The name field above is the action that adds the first one.
+  const empty = createEmptyState({
+    text: 'No projects yet. Name your first one above and press Create project.',
+  });
   const announcer = document.createElement('p');
   announcer.className = 'visually-hidden';
   announcer.setAttribute('role', 'status');
-  root.replaceChildren(head.element, intro, form, list, announcer);
+  root.replaceChildren(
+    head.element,
+    intro,
+    form,
+    list,
+    empty.element,
+    announcer,
+  );
 
   /** A redraw waits while a field is being typed in or a button is down. */
   let renderLater = false;
@@ -315,12 +327,8 @@ export function createProjectsView({
     const focus = root.contains(active) ? active?.dataset.focusKey : undefined;
     const all = projects();
     list.replaceChildren(...all.map(item));
-    if (all.length === 0) {
-      const none = document.createElement('li');
-      none.className = 'hint';
-      none.textContent = 'No projects yet.';
-      list.append(none);
-    }
+    list.hidden = all.length === 0;
+    empty.show(all.length === 0);
     if (focus) {
       root
         .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focus)}"]`)

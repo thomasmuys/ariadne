@@ -77,6 +77,7 @@ function setup({
   events = [] as RunEvent[],
   files = [] as RunFile[],
   remembered = RUN,
+  listed = true,
 } = {}) {
   document.body.innerHTML = '<section id="runs" hidden></section>';
   localStorage.clear();
@@ -97,7 +98,7 @@ function setup({
       await gates[method];
       switch (method) {
         case 'runs.list':
-          return [run];
+          return listed ? [run] : [];
         case 'runs.get': {
           const after = (p['after'] as number) ?? 0;
           return {
@@ -428,6 +429,23 @@ describe('runs view', () => {
     });
     expect(localStorage.getItem(RUN_KEY)).toBe(NEW_RUN);
     expect(t.watched.at(-1)).toEqual([NEW_RUN]);
+  });
+
+  it('shows the empty state until the first run, with New run', async () => {
+    const t = setup({ remembered: '', listed: false });
+    await t.view.show();
+    await flush();
+    const empty = t.q('.runs-side .empty-state');
+    expect(empty.textContent).toContain('No runs yet.');
+    expect(t.root.querySelector('.runs-list')).toBeNull();
+    empty.querySelector('button')!.click();
+    expect(t.q('.new-run').contains(document.activeElement)).toBe(true);
+    t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
+    t.q<HTMLFormElement>('.new-run').requestSubmit();
+    await flush();
+    await flush();
+    expect(t.root.querySelector('.runs-side .empty-state')).toBeNull();
+    expect(t.root.querySelector('.runs-item')).not.toBeNull();
   });
 
   it('stops following runs when hidden and ignores their events', async () => {

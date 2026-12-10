@@ -138,6 +138,16 @@ export function parseFilters(stored: string | null): TaskFilters {
   };
 }
 
+/** The filters `storage` kept, or none when it can't be read. */
+export function storedFilters(storage: Pick<Storage, 'getItem'>): TaskFilters {
+  try {
+    return parseFilters(storage.getItem(FILTERS_KEY));
+  } catch {
+    // Storage unavailable: show everything.
+    return { ...NO_FILTERS };
+  }
+}
+
 /**
  * The epic a task belongs to for grouping: the epic itself for an epic, the
  * nearest epic above it otherwise, or `none`.
