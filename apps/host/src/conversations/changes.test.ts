@@ -144,6 +144,16 @@ describe('recordChanges and undoChange', () => {
     expect(pageText(page.id)).toBe('');
   });
 
+  it('places a stored file in a task description', async () => {
+    const pdf = files.store(new TextEncoder().encode('%PDF-1.7 spec'));
+    const link = `[Spec.pdf](ariadne-file://files/${pdf.id})`;
+    await call('create_task', { title: 'Review', description: link });
+    const read = (await call('read_task', { task: 'T-1' })) as {
+      content: { text: string }[];
+    };
+    expect(read.content[0]!.text).toContain(`\n\n${link}`);
+  });
+
   it('gives a renamed page its old title back', async () => {
     const page = pages.create(null, 'Draft');
     await call('rename_page', { id: page.id, title: 'Final' });

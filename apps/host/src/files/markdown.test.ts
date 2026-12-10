@@ -1,5 +1,5 @@
 import { fileUrl, type StoredFile } from '@ariadne/contracts';
-import { FileBlock } from '@ariadne/editor';
+import { Callout, FileBlock, Toggle } from '@ariadne/editor';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
@@ -19,12 +19,18 @@ const CLIP: StoredFile = {
   type: 'video/mp4',
   size: 2_000_000,
 };
+const PNG: StoredFile = {
+  id: '7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2918',
+  type: 'image/png',
+  size: 900,
+};
 const MISSING = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 
-const stored: FileLookup = (id) => [PDF, CLIP].find((file) => file.id === id);
+const stored: FileLookup = (id) =>
+  [PDF, CLIP, PNG].find((file) => file.id === id);
 
 // As the page editor has it, for the blocks these tests make.
-const schema = getSchema([StarterKit, FileBlock]);
+const schema = getSchema([StarterKit, FileBlock, Callout, ...Toggle]);
 
 /** Writes Markdown into a page the way an agent would, with the store. */
 function pageFrom(markdown: string, files: FileLookup = stored): Y.Doc {
@@ -137,5 +143,33 @@ describe('file links in Markdown', () => {
     const doc = pageFrom(`[${'a'.repeat(400)}\tb](${fileUrl(PDF.id)})`);
     const [block] = blocks(doc) as { attrs: { name: string } }[];
     expect(block!.attrs.name).toBe('a'.repeat(255));
+  });
+
+  it('places files inside callouts and toggles, and reads them back', () => {
+    const markdown = [
+      '> [!NOTE]',
+      `> [Q3 report.pdf](${fileUrl(PDF.id)})`,
+      '',
+      '<details>',
+      '<summary>Clips</summary>',
+      '',
+      `[Launch clip](${fileUrl(CLIP.id)})`,
+      '',
+      '</details>',
+    ].join('\n');
+    const doc = pageFrom(markdown);
+    const [callout, toggle] = blocks(doc) as {
+      content: { content?: unknown[] }[];
+    }[];
+    expect(callout!.content).toEqual([fileBlock(PDF, 'Q3 report.pdf')]);
+    expect(toggle!.content[1]!.content).toEqual([
+      fileBlock(CLIP, 'Launch clip'),
+    ]);
+    expect(toMarkdown(doc)).toBe(markdown);
+  });
+
+  it('places a stored image linked as a file as a file block', () => {
+    const doc = pageFrom(`[chart.png](${fileUrl(PNG.id)})`);
+    expect(blocks(doc)).toEqual([fileBlock(PNG, 'chart.png')]);
   });
 });

@@ -566,7 +566,7 @@ export function workspaceServer({
   );
 
   registerTrashTools(server, pages);
-  registerTaskTools(server, tasks, pages, scope);
+  registerTaskTools(server, tasks, pages, scope, files);
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);
   if (browser) registerBrowserTools(server, browser);

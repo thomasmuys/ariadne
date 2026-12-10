@@ -12,6 +12,7 @@ import {
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { pageLinkMarkdown } from '../markdown/chips.ts';
+import type { FileLookup } from '../files/markdown.ts';
 import { fromMarkdown, MarkdownError } from '../markdown/parse.ts';
 import { toMarkdown } from '../markdown/write.ts';
 import { ProjectRef, projectName } from '../mcp-projects.ts';
@@ -91,6 +92,8 @@ interface TaskTools {
   pages: Pick<PageStore, 'taskMentions'>;
   /** The project an agent named; undefined means the whole workspace. */
   scope: (ref: string | undefined) => Project | undefined;
+  /** Stored files, so a description can place one by its link. */
+  files: FileLookup | undefined;
 }
 
 /** Turns errors an agent can fix into tool failures it can read. */
@@ -123,8 +126,9 @@ export function registerTaskTools(
     if (ref === undefined) return undefined;
     throw new ProjectError('Projects are not available here.');
   },
+  files?: FileLookup,
 ): void {
-  const tools: TaskTools = { tasks, pages, scope };
+  const tools: TaskTools = { tasks, pages, scope, files };
 
   server.registerTool(
     'list_tasks',
@@ -291,12 +295,12 @@ function readTask({ tasks, pages }: TaskTools, ref: string): ToolResult {
 }
 
 function createTask(
-  { tasks, scope }: TaskTools,
+  { tasks, scope, files }: TaskTools,
   { title, description, parent, project: ref, due_date, ...fields }: CreateArgs,
 ): ToolResult {
   // Convert first, so bad Markdown leaves no task behind.
   const blocks = description
-    ? fromMarkdown(description, { labels: labelNames(tasks) })
+    ? fromMarkdown(description, { labels: labelNames(tasks), files })
     : [];
   const project = scope(ref);
   const parentTask = parent ? tasks.find(parent) : undefined;

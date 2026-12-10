@@ -1,10 +1,10 @@
 import {
   FILE_NODE,
   FILE_URL_SCHEME,
-  FileId,
   fileIdFromUrl,
   fileUrl,
   MAX_FILE_NAME_CHARS,
+  type FileId,
   type StoredFile,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
@@ -34,7 +34,8 @@ export function fileMarkdown(node: Y.XmlElement): string | undefined {
 /**
  * The file block a paragraph line stands for, when it is just a link to a
  * file the host stores. Its type and size come from the store, never from
- * the Markdown, and nothing is fetched: any other link stays text.
+ * the Markdown, and nothing is fetched: any other link stays text. A plain
+ * link to a stored image makes a file block too, as the page wrote it.
  */
 export function fileFromLine(
   line: string,
@@ -42,7 +43,7 @@ export function fileFromLine(
 ): Y.XmlElement | undefined {
   const link = soleLink(line, FILE_LINK);
   if (!link) return undefined;
-  const id = FileId.safeParse(link.rest).data;
+  const id = fileIdFromUrl(FILE_LINK + link.rest);
   const stored = id && lookup(id);
   if (!stored) return undefined;
   const element = new Y.XmlElement(FILE_NODE);
