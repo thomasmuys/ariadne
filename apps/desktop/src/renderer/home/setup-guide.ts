@@ -5,10 +5,9 @@ import { holdWhilePressed } from '../press-guard.ts';
 import { createSampleControl } from '../sample/sample-control.ts';
 import { createSetupFacts, type SetupGuideApi } from './setup-facts.ts';
 import {
-  CLAUDE_SETUP_URL,
+  aiReady,
   setupProgress,
   setupSteps,
-  type SetupAction,
   type SetupStep,
 } from './setup-steps.ts';
 
@@ -45,7 +44,7 @@ function withCode(text: string): (Node | string)[] {
 
 function stepRow(
   step: SetupStep,
-  act: (does: SetupAction) => void,
+  act: (action: NonNullable<SetupStep['action']>) => void,
   checking: boolean,
 ): HTMLLIElement {
   const state = step.done === undefined ? 'checking' : String(step.done);
@@ -65,9 +64,10 @@ function stepRow(
   row.dataset.done = state;
   if (step.action) {
     const { label, does } = step.action;
-    const busy = checking && does === 'checkSignIn';
+    const busy = checking && does === 'checkAi';
+    const chosen = step.action;
     const action = button(busy ? 'Checking…' : label, () => {
-      if (!busy) act(does);
+      if (!busy) act(chosen);
     });
     action.className = 'quiet small';
     action.dataset.focusKey = `setup:${step.id}`;
@@ -80,7 +80,7 @@ function stepRow(
 /**
  * The first-start guide at the top of Home: a short checklist that gets a
  * new workspace to a working setup. Each step ticks off from the real
- * state (Claude Code is asked whether it is signed in), and the guide can be
+ * state (every AI connection is checked, as Settings does), and the guide can be
  * hidden for good. A workspace found fully set up on a first look never
  * shows it.
  */
@@ -132,11 +132,11 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
     if (byUser || hadFocus) options.afterHide();
   }
 
-  function act(does: SetupAction): void {
+  function act({ does, url }: NonNullable<SetupStep['action']>): void {
     if (does === 'projects') options.editProjects();
     else if (does === 'capture') api.openCapture();
-    else if (does === 'checkSignIn') void loader.checkSignIn();
-    else void api.openExternal(CLAUDE_SETUP_URL).catch(options.onError);
+    else if (does === 'checkAi') void loader.checkConnections();
+    else if (url) void api.openExternal(url).catch(options.onError);
   }
 
   /** The step whose button had focus is done: go on to the next one. */
@@ -167,8 +167,8 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
     if (steps.some((step) => step.done === false)) shownUndone = true;
     // Until a step is found undone, wait for every answer before showing.
     if (!shownUndone) return;
-    // Only the Claude Code step's button shows a check on its way.
-    const checking = loader.checking() && facts.signIn !== 'signedIn';
+    // Only the AI step's button shows a check on its way.
+    const checking = loader.checking() && !aiReady(facts.connections);
     const shown = JSON.stringify([steps, checking]);
     if (shown === drawn) return;
     drawn = shown;

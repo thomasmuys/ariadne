@@ -83,9 +83,6 @@ function runHandlers<C>(
     'runs.models': async ({ harness }) => ({
       models: await agentRuns.models(harness),
     }),
-    'runs.claudeSignIn': async () => ({
-      state: await agentRuns.claudeSignIn(),
-    }),
     'runs.start': (params) => agentRuns.start(params),
     'runs.reply': ({ id, text }) => agentRuns.reply(id, text),
     'runs.stop': ({ id }) => agentRuns.stop(id),

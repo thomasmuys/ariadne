@@ -5,7 +5,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   authFromStatus,
   claudeAuth,
-  claudeSignIn,
   signInFromStatus,
 } from './claude-sign-in.ts';
 
@@ -84,7 +83,12 @@ describe('authFromStatus', () => {
   });
 });
 
-describe('claudeSignIn', () => {
+/** Only the sign-in state of `claudeAuth`'s answer. */
+const claudeSignIn = async (
+  ...args: Parameters<typeof claudeAuth>
+): Promise<string> => (await claudeAuth(...args)).state;
+
+describe('claudeAuth', () => {
   it('says not installed when there is no Claude Code', async () => {
     expect(await claudeSignIn(undefined, {})).toBe('notInstalled');
     expect(await claudeSignIn(join(tmpdir(), 'no-such-claude-here'), {})).toBe(

@@ -12,15 +12,17 @@ A project keeps the pages, tasks and agent runs of one goal together, such as a 
 
 Agent runs work in a project's folder, such as a code repository. In **Projects**, choose **Link folder…** under the project and pick the folder.
 
-## 3. Sign in to Claude Code
+## 3. Connect an AI tool
 
-The assistant and Claude Code agent runs use your Claude subscription through Claude Code. [Install Claude Code](https://code.claude.com/docs/en/setup), then run this once in a terminal:
+The assistant answers through an AI tool on your own subscription: Claude Code, Codex or Gemini CLI, or a model server on your computer. This step is done as soon as one of them is ready, and it shows the same state as [Settings › AI](/settings/ai#assistant-and-subscriptions).
+
+Until then, the step names one tool, says what is wrong with it and how to fix it: a tool that is installed but needs attention comes first, otherwise Claude Code. For example, if Claude Code is installed but not signed in, run this once in a terminal:
 
 ```sh
 claude auth login
 ```
 
-Come back to Ariadne and choose **Check again**. Other agents (Codex, Gemini CLI, Antigravity CLI) are optional; see [Agent runs](/use/agent-runs).
+Come back to Ariadne and choose **Check again**; the step also checks again on its own when you switch back to Ariadne. If the tool is not installed, **How to install** opens its install page. Agent runs can use other agents too (Codex, Gemini CLI, Antigravity CLI); see [Agent runs](/use/agent-runs).
 
 ## 4. Try quick capture
 

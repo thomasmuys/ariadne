@@ -69,6 +69,19 @@ describe('groupSections', () => {
 });
 
 describe('settings view', () => {
+  it('opens on a part of a section named after #, and takes focus there', () => {
+    const t = setUp([
+      section('appearance', 'General'),
+      section('backups', 'Data'),
+    ]);
+    t.view.show('backups#backups-control');
+    expect(t.pane('backups').hidden).toBe(false);
+    expect(document.activeElement?.id).toBe('backups-control');
+    // A part that isn't there leaves the focus on the section's title.
+    t.view.show('appearance#nothing');
+    expect(document.activeElement?.id).toBe('settings-appearance-title');
+  });
+
   it('lists the sections under their groups and shows the first one', () => {
     const t = setUp([
       section('backups', 'Data'),

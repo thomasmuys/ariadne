@@ -98,8 +98,7 @@ function setup({
         return Promise.resolve([]);
       if (method === 'ai.localServer') return Promise.resolve({ models: [] });
       if (method in answers) return Promise.resolve(answers[method]);
-      if (method === 'runs.claudeSignIn')
-        return Promise.resolve({ state: 'signedOut' });
+      if (method === 'connections.status') return Promise.resolve([]);
       return Promise.resolve({});
     }),
     getCaptureShortcut: () =>

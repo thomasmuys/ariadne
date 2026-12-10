@@ -5,15 +5,10 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import type {
-  ClaudeSignIn,
-  RunModel,
-  RunPermissionMode,
-} from '@ariadne/contracts';
+import type { RunModel, RunPermissionMode } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
 import { signInProblem, type RunQuery } from '../../claude-code/claude-code.ts';
 import { NO_CLAUDE_TEXT } from '../../claude-code/claude-program.ts';
-import { claudeSignIn } from '../../claude-code/claude-sign-in.ts';
 import { InputQueue } from '../../claude-code/input-queue.ts';
 import {
   assistantEvents,
@@ -65,11 +60,6 @@ export class ClaudeHarness implements Harness {
 
   start(params: HarnessStart, sink: HarnessSink): HarnessProcess {
     return new ClaudeProcess(this.#options, params, sink);
-  }
-
-  /** Whether the Claude Code a run would start is signed in. */
-  async signIn(): Promise<ClaudeSignIn> {
-    return claudeSignIn(await this.#options.path(), this.#options.env);
   }
 }
 

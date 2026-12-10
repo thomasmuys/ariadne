@@ -1,4 +1,8 @@
-import type { AssistantChoice, RunModel } from '@ariadne/contracts';
+import type {
+  AssistantChoice,
+  ConnectionId,
+  RunModel,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { ConversationStar } from './parts/conversation-head.ts';
 import { createChatLayout } from './parts/layout.ts';
@@ -14,6 +18,8 @@ export interface ConversationsViewOptions {
   star?: ConversationStar;
   /** Lists every artifact replies made. */
   openArtifacts(): void;
+  /** Shows connection `id`'s row in Settings, where its problem is fixed. */
+  openConnection(id: ConnectionId): void;
   /**
    * The saved conversation the view shows, each time that changes while
    * it is visible: undefined for a new one not asked in yet.
@@ -58,6 +64,7 @@ export function createConversationsView({
   onOpen,
   onError,
   openArtifacts,
+  openConnection,
 }: ConversationsViewOptions): ConversationsView {
   let visible = false;
   const shown = reporter(onShown);
@@ -66,6 +73,7 @@ export function createConversationsView({
     open,
     star,
     askLabel: 'Ask about your workspace',
+    openConnection,
     visible: () => visible,
     renderList: (list, openId) => layout.listPane.render(list, openId),
     onRender: (id) => shown.report(id),

@@ -1,5 +1,6 @@
 import type {
   AssistantChoice,
+  ConnectionId,
   Conversation,
   ConversationPage,
 } from '@ariadne/contracts';
@@ -34,6 +35,8 @@ export interface ConversationPaneOptions {
   aboutPage?: () => Promise<ConversationPage | undefined>;
   /** What the question box says it is for. */
   askLabel: string;
+  /** Shows connection `id`'s row in Settings, where its problem is fixed. */
+  openConnection(id: ConnectionId): void;
   /** Whether the pane is on screen: answers for a hidden one are dropped. */
   visible(): boolean;
   /** Draws the list of conversations beside the pane, on every change. */
@@ -89,6 +92,7 @@ export function createConversationPane(
     if (visible()) render();
   };
   const actions = {
+    openConnection: options.openConnection,
     open: (target: LinkTarget) =>
       target.kind === 'conversation' ? select(target.id) : options.open(target),
     ...createUndo({ api, onError, open: () => current, redraw }),

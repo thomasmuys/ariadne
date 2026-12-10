@@ -15,12 +15,14 @@ Ask things like "What did I decide about the inventory system?" or "Add three ta
 
 ## Models
 
-By default the assistant uses your Claude subscription through Claude Code (see [First start](/start/first-start#_3-sign-in-to-claude-code)). The **Model** menu under the question box picks who answers. It lists models under the connection they run through, and shows the one you picked with it, such as **Claude Opus 5.5 · Claude Code**; you can [rename connections](/settings/ai#assistant-and-subscriptions).
+By default the assistant uses your Claude subscription through Claude Code (see [First start](/start/first-start#_3-connect-an-ai-tool)). The **Model** menu under the question box picks who answers. It lists models under the connection they run through, and shows the one you picked with it, such as **Claude Opus 5.5 · Claude Code**; you can [rename connections](/settings/ai#assistant-and-subscriptions).
 
 - **Claude Code**: its **Default model** or a Claude model, on your Claude subscription.
 - **Codex**: its **Default model** or one of the models Codex lists, on your ChatGPT plan. Install [Codex](https://developers.openai.com/codex/cli) and run `codex login` once in a terminal, choosing **Sign in with ChatGPT**. The assistant gets only Ariadne's own tools through Codex: it can't run commands, change files on your computer or search the web, and it doesn't use other tools you added to Codex. Codex can still look at pictures on your computer when it's asked to.
 - **Gemini CLI**: its **Default model**, on your Google account. Install [Gemini CLI](https://geminicli.com) and run `gemini` once in a terminal, choosing **Sign in with Google**. The assistant gets only Ariadne's own tools through Gemini CLI: its own file, command and web search tools and the other tools you added to it are switched off, and if it still starts one of them, Ariadne stops the answer.
 - **Local model server**: a model from a server on your computer, set up in [Settings › AI](/settings/ai).
+
+When the assistant opens, Ariadne checks each connection the same way **Settings › AI** does. A connection that isn't installed, isn't running or needs attention says so in its heading in the **Model** menu, such as **Codex · Not installed**, and pointing at one of its models shows what is wrong. You can still pick it. While the model you picked can't answer, a line under the question box says why, and **Fix in Settings** opens that connection in Settings, where its fix is.
 
 Whichever you pick, the assistant reads and changes your pages and tasks the same way, and every change shows under **Changed** with **Undo**. A project can choose which model the assistant starts with; see [Projects](/start/projects#choose-a-project-s-ai-model). Each conversation remembers its model.
 

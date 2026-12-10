@@ -1,12 +1,5 @@
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -736,48 +729,5 @@ describe('AgentRuns', () => {
     expect(() => runs.get('00000000-0000-4000-8000-000000000009')).toThrow(
       RunError,
     );
-  });
-});
-
-describe.skipIf(process.platform === 'win32')('claudeSignIn', () => {
-  it('asks the Claude Code a run would start, with its environment', async () => {
-    const claude = join(dir, 'claude');
-    const calls = join(dir, 'calls');
-    // Signed in only when the API key was kept out, as for a run.
-    writeFileSync(
-      claude,
-      `#!/bin/sh
-echo x >> "${calls}"
-sleep 0.2
-[ -z "$ANTHROPIC_API_KEY" ] && echo '{"loggedIn":true,"authMethod":"claude.ai"}' || echo '{"loggedIn":false}'
-`,
-    );
-    chmodSync(claude, 0o755);
-    const runs = create(
-      fakeClaude(function* () {}),
-      { claudePath: claude },
-    );
-
-    // Two windows asking at once share one check.
-    const answers = await Promise.all([
-      runs.claudeSignIn(),
-      runs.claudeSignIn(),
-    ]);
-    expect(answers).toEqual(['signedIn', 'signedIn']);
-    expect(readFileSync(calls, 'utf8')).toBe('x\n');
-
-    // A later check asks again: the user may have signed in meanwhile.
-    await runs.claudeSignIn();
-    expect(readFileSync(calls, 'utf8')).toBe('x\nx\n');
-  });
-
-  it('says not installed when no Claude Code is found', async () => {
-    const runs = create(
-      fakeClaude(function* () {}),
-      {
-        findClaudePath: () => Promise.resolve(undefined),
-      },
-    );
-    expect(await runs.claudeSignIn()).toBe('notInstalled');
   });
 });

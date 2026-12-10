@@ -276,6 +276,23 @@ button.chat-item[aria-current='true'] {
   color: var(--text-2);
 }
 
+/* Why the picked model's connection can't answer, beside the model picker. */
+.chat-connection-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.chat-connection-note[hidden] {
+  display: none;
+}
+
 .chat-input {
   flex: 1;
   min-height: 60px;

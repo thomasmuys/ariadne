@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type {
-  ClaudeSignIn,
+  ConnectionId,
+  ConnectionStatus,
   HostEvent,
   Project,
   SampleContent,
@@ -8,6 +9,10 @@ import type {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CaptureShortcutState } from '../../capture-shortcut.ts';
 import { CAPTURED_KEY } from '../capture.ts';
+import {
+  checkConnections,
+  resetConnectionChecks,
+} from '../connection-checks.ts';
 import { createSetupGuide, SETUP_HIDDEN_KEY } from './setup-guide.ts';
 import { setupSteps } from './setup-steps.ts';
 
@@ -35,10 +40,52 @@ const ON: CaptureShortcutState = {
   status: 'on',
 };
 
+/** How a stand-in AI tool is set up. */
+type Tool = 'ready' | 'signedOut' | 'missing';
+
+/** A connection's status as the host words it (see connection-status.ts). */
+function status(id: ConnectionId, tool: Tool): ConnectionStatus {
+  const name = id === 'local' ? 'Local model server' : id;
+  const base = {
+    id,
+    found: tool === 'missing' && id !== 'local' ? null : `/bin/${id}`,
+    version: '1.0',
+    signedIn: tool === 'ready',
+    account: null,
+    problem: null,
+    fixes: [],
+  };
+  if (tool === 'ready') return base;
+  if (tool === 'signedOut')
+    return {
+      ...base,
+      problem: `${name} is not signed in.`,
+      fixes: [{ kind: 'command', command: `${id} login`, label: 'Sign in' }],
+    };
+  return {
+    ...base,
+    problem: `${name} is not installed on this computer.`,
+    fixes: [{ kind: 'install', url: `https://example.com/${id}` }],
+  };
+}
+
+const ALL: ConnectionId[] = [
+  'claude',
+  'codex',
+  'gemini',
+  'antigravity',
+  'local',
+];
+
+/** Every connection: the ones named as given, the rest not installed. */
+function statuses(tools: Partial<Record<ConnectionId, Tool>>) {
+  return ALL.map((id) => status(id, tools[id] ?? 'missing'));
+}
+
 /** What the stand-in host knows; tests change it between looks. */
 interface World {
   projects: Project[];
-  signIn: ClaudeSignIn;
+  tools: Partial<Record<ConnectionId, Tool>>;
   /** Top-level page titles. */
   pages: string[];
   sample: SampleContent | null;
@@ -48,7 +95,7 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
   document.body.innerHTML = '<div id="root"></div>';
   const state: World = {
     projects: [],
-    signIn: 'signedOut',
+    tools: { claude: 'signedOut' },
     pages: [],
     sample: null,
     ...world,
@@ -63,8 +110,8 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
           );
         case 'projects.list':
           return Promise.resolve(state.projects);
-        case 'runs.claudeSignIn':
-          return Promise.resolve({ state: state.signIn });
+        case 'connections.status':
+          return Promise.resolve(statuses(state.tools));
         case 'sample.get':
           return Promise.resolve(state.sample);
         case 'sample.add':
@@ -134,35 +181,63 @@ const settle = async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  resetConnectionChecks();
+});
 
 describe('setupSteps', () => {
-  it('words each Claude Code answer, with the command to run', () => {
+  it('is done when any connection the assistant uses is ready', () => {
     const facts = {
       projects: [],
       captured: false,
       shortcut: undefined,
     };
-    const claude = (signIn: ClaudeSignIn | undefined) =>
-      setupSteps({ ...facts, signIn }, null).find((s) => s.id === 'claude')!;
-    expect(claude(undefined)).toMatchObject({
+    const ai = (connections: ConnectionStatus[] | 'failed' | undefined) =>
+      setupSteps({ ...facts, connections }, null).find((s) => s.id === 'ai')!;
+    expect(ai(undefined)).toMatchObject({
       done: undefined,
       detail: 'Checking…',
     });
-    expect(claude('signedIn')).toMatchObject({ done: true });
-    expect(claude('signedIn').action).toBeUndefined();
-    expect(claude('signedOut').detail).toContain('`claude auth login`');
-    expect(claude('signedOut').action?.label).toBe('Check again');
-    expect(claude('apiKey').detail).toContain('API key');
-    expect(claude('notInstalled').action?.label).toBe('How to install');
-    expect(claude('unknown').action?.label).toBe('Check again');
+    const codex = ai(statuses({ claude: 'signedOut', codex: 'ready' }));
+    expect(codex).toMatchObject({ done: true });
+    expect(codex.detail).toContain('Codex');
+    expect(codex.action).toBeUndefined();
+    // Antigravity CLI is not one the assistant offers.
+    expect(ai(statuses({ antigravity: 'ready' })).done).toBe(false);
+    expect(ai('failed')).toMatchObject({
+      done: false,
+      action: { label: 'Check again' },
+    });
+  });
+
+  it('names the problem and fix of the connection it suggests', () => {
+    const facts = { projects: [], captured: false, shortcut: undefined };
+    const ai = (connections: ConnectionStatus[]) =>
+      setupSteps({ ...facts, connections }, null).find((s) => s.id === 'ai')!;
+    // Nothing installed: Claude Code, with its install page.
+    expect(ai(statuses({}))).toMatchObject({
+      detail:
+        'claude is not installed on this computer. Install it, or set up another AI tool in Settings.',
+      action: {
+        label: 'How to install',
+        does: 'install',
+        url: 'https://example.com/claude',
+      },
+    });
+    // An installed tool that needs attention comes before a missing one.
+    expect(ai(statuses({ gemini: 'signedOut' }))).toMatchObject({
+      detail:
+        'gemini is not signed in. Run `gemini login` in a terminal, then check again.',
+      action: { label: 'Check again', does: 'checkAi' },
+    });
   });
 
   it('names the capture shortcut, and asks for no API key', () => {
     const steps = setupSteps(
       {
         projects: undefined,
-        signIn: undefined,
+        connections: undefined,
         captured: false,
         shortcut: ON,
       },
@@ -185,7 +260,7 @@ describe('the first-start guide', () => {
       { title: 'Create a project', done: 'false', action: 'Open Projects' },
       { title: 'Link a folder', done: 'false', action: 'Open Projects' },
       {
-        title: 'Sign in to Claude Code',
+        title: 'Connect an AI tool',
         done: 'false',
         action: 'Check again',
       },
@@ -206,7 +281,7 @@ describe('the first-start guide', () => {
   });
 
   it('opens the place each step is done in', async () => {
-    const t = setup({ signIn: 'notInstalled' });
+    const t = setup({ tools: {} });
     t.guide.show();
     await settle();
     t.press('Open Projects');
@@ -215,7 +290,7 @@ describe('the first-start guide', () => {
     expect(t.api.openCapture).toHaveBeenCalled();
     t.press('How to install');
     expect(t.api.openExternal).toHaveBeenCalledWith(
-      'https://code.claude.com/docs/en/setup',
+      'https://example.com/claude',
     );
   });
 
@@ -239,23 +314,23 @@ describe('the first-start guide', () => {
     expect(t.rows()[1]!.action).toBeUndefined();
   });
 
-  it('checks Claude Code again on request, keeping focus on the button', async () => {
+  it('checks the AI tools again on request, keeping focus on the button', async () => {
     const t = setup();
     t.guide.show();
     await settle();
     const check = () =>
       [...t.guide.element.querySelectorAll('button')].find(
-        (b) => b.dataset.focusKey === 'setup:claude',
+        (b) => b.dataset.focusKey === 'setup:ai',
       )!;
     check().focus();
-    t.state.signIn = 'signedIn';
+    t.state.tools = { claude: 'ready' };
     check().click();
     expect(check().textContent).toBe('Checking…');
     expect(check().getAttribute('aria-disabled')).toBe('true');
     expect(document.activeElement).toBe(check());
     await vi.waitFor(() => expect(t.rows()[2]!.done).toBe('true'));
     expect(
-      t.api.call.mock.calls.filter(([m]) => m === 'runs.claudeSignIn'),
+      t.api.call.mock.calls.filter(([m]) => m === 'connections.status'),
     ).toHaveLength(2);
     // Its button went with it: focus moves on to the next step's.
     expect(document.activeElement?.textContent).toBe('Open quick capture');
@@ -265,9 +340,32 @@ describe('the first-start guide', () => {
     const t = setup();
     t.guide.show();
     await settle();
-    t.state.signIn = 'signedIn';
+    t.state.tools = { claude: 'ready' };
     window.dispatchEvent(new Event('focus'));
     await vi.waitFor(() => expect(t.rows()[2]!.done).toBe('true'));
+  });
+
+  it('ticks off the AI step when Settings checks and finds one ready', async () => {
+    const t = setup();
+    t.guide.show();
+    await settle();
+    expect(t.rows()[2]!.done).toBe('false');
+    t.state.tools = { gemini: 'ready' };
+    // Settings' Check again, in the same window.
+    await checkConnections(t.api as never);
+    expect(t.rows()[2]!.done).toBe('true');
+  });
+
+  it('says so when the host could not check', async () => {
+    const t = setup();
+    const host = t.api.call.getMockImplementation()!;
+    t.api.call.mockImplementation(((method: string) =>
+      method === 'connections.status'
+        ? Promise.reject(new Error('Not connected'))
+        : host(method)) as typeof host);
+    t.guide.show();
+    await settle();
+    expect(t.rows()[2]).toMatchObject({ done: 'false', action: 'Check again' });
   });
 
   it('ticks quick capture once something was captured', async () => {
@@ -301,7 +399,7 @@ describe('the first-start guide', () => {
   it('never shows in a workspace already set up', async () => {
     const stored = new Map([[CAPTURED_KEY, '2026-12-01T00:00:00.000Z']]);
     const t = setup(
-      { projects: [project(1, ['/work'])], signIn: 'signedIn' },
+      { projects: [project(1, ['/work'])], tools: { claude: 'ready' } },
       stored,
     );
     t.guide.show();
@@ -314,7 +412,7 @@ describe('the first-start guide', () => {
   it('says all set once the last step is done, until hidden', async () => {
     const stored = new Map<string, string>();
     const t = setup(
-      { projects: [project(1, ['/work'])], signIn: 'signedIn' },
+      { projects: [project(1, ['/work'])], tools: { claude: 'ready' } },
       stored,
     );
     t.guide.show();
@@ -368,14 +466,17 @@ describe('the first-start guide', () => {
   });
 
   it('asks again on focus only about steps not done', async () => {
-    const t = setup({ signIn: 'signedIn', projects: [project(1, ['/w'])] });
+    const t = setup({
+      tools: { claude: 'ready' },
+      projects: [project(1, ['/w'])],
+    });
     t.guide.show();
     await settle();
     t.api.call.mockClear();
     window.dispatchEvent(new Event('focus'));
     await settle();
     const methods = t.api.call.mock.calls.map(([m]) => m);
-    expect(methods).not.toContain('runs.claudeSignIn');
+    expect(methods).not.toContain('connections.status');
     expect(methods).not.toContain('projects.list');
   });
 
@@ -404,7 +505,7 @@ describe('the first-start guide', () => {
 
   it('shows itself in a set-up workspace that only has the sample project', async () => {
     const t = setup({
-      signIn: 'signedIn',
+      tools: { claude: 'ready' },
       projects: [project(90)],
       sample: { projectId: ID(90), startPageId: ID(91) },
     });

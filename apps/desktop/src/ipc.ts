@@ -131,7 +131,6 @@ export const RENDERER_METHODS = [
   'runs.attention',
   'runs.get',
   'runs.models',
-  'runs.claudeSignIn',
   'runs.start',
   'runs.reply',
   'runs.stop',

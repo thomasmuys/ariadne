@@ -65,6 +65,7 @@ function setUp() {
     pageInFront: () => state.page,
     beforeSend: () => Promise.resolve(),
     connected: () => true,
+    openSettings: () => {},
     projectAi: () => ({
       key: `${state.project}|${state.choice?.model}`,
       choice: state.choice,
