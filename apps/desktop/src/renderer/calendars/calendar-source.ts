@@ -14,6 +14,8 @@ export interface CalendarSource {
    * unless they are loaded or loading.
    */
   want(from: string, to: string): void;
+  /** Loads the calendars and follows their changes, without any events. */
+  watch(): void;
   /**
    * The calendar is not shown: changes from the host wait for the next
    * `want` instead of redrawing the view.
@@ -106,7 +108,16 @@ export function createCalendarSource({
     changed();
   }
 
+  function watch(): void {
+    active = true;
+    if (!listed || stale) {
+      stale = false;
+      loadList();
+    }
+  }
+
   return {
+    watch,
     get calendars() {
       return calendars.map((c) => {
         const sent = pending.get(c.id);
@@ -117,11 +128,7 @@ export function createCalendarSource({
       return events;
     },
     want(from, to) {
-      active = true;
-      if (!listed || stale) {
-        stale = false;
-        loadList();
-      }
+      watch();
       if (range?.from === from && range.to === to) return;
       range = { from, to };
       loadEvents();
@@ -151,11 +158,7 @@ export function createCalendarSource({
           },
         )
         .finally(() => {
-          const now = pending.get(id);
-          if (!now) return;
-          if (now.count > 1) now.count -= 1;
-          else pending.delete(id);
-          changed();
+          if (settle(pending, id)) changed();
         });
     },
     merge,
@@ -165,4 +168,16 @@ export function createCalendarSource({
       changed();
     },
   };
+}
+
+/** An answer about calendar `id` is in: forget its change after the last one. */
+function settle(
+  pending: Map<string, { shown: boolean; count: number }>,
+  id: string,
+): boolean {
+  const now = pending.get(id);
+  if (!now) return false;
+  if (now.count > 1) now.count -= 1;
+  else pending.delete(id);
+  return true;
 }

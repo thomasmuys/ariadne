@@ -38,6 +38,8 @@ export interface MainViewSpec {
   className?: string;
   /** The row is off while the host is away, unless the view shows. */
   needsHost: boolean;
+  /** More words the palette finds its Open command by. */
+  keywords?: readonly string[];
 }
 
 /** A main-area view that needs nothing but the shell (see `views.ts`). */
@@ -76,6 +78,11 @@ export interface MainViewHooks {
    * is that toggle.
    */
   rowClick?(toggle: () => void): void;
+  /**
+   * A button elsewhere that opens the view in place of a new sidebar row,
+   * such as the footer's Settings button.
+   */
+  row?: HTMLButtonElement;
 }
 
 /** The views that take the page's place, each registered from its own module. */
@@ -117,7 +124,7 @@ export function createMainViews(options: MainViewsOptions): MainViews {
   function add<T, V extends MainAreaView<T>>(
     spec: MainViewSpec,
     mount: (root: HTMLElement) => V,
-    { afterHide, rowClick }: MainViewHooks = {},
+    { afterHide, rowClick, row: ownRow }: MainViewHooks = {},
   ): MainViewSwitch<T, V> {
     const { name, needsHost } = spec;
     const root = el('section', {
@@ -132,26 +139,11 @@ export function createMainViews(options: MainViewsOptions): MainViews {
       if (view.visible) options.showPages();
       else show();
     };
-    const row = button('', () => (rowClick ? rowClick(toggle) : toggle()), {
-      id: `open-${name}`,
-      className: 'nav-row',
-      title: spec.title,
-    });
-    row.append(
-      ...(spec.shortcut
-        ? [
-            el('span', { textContent: spec.label }),
-            el('kbd', { textContent: spec.shortcut }),
-          ]
-        : [spec.label]),
-    );
+    const onRowClick = () => (rowClick ? rowClick(toggle) : toggle());
+    const row = ownRow ?? newRow(spec, onRowClick);
+    if (ownRow) ownRow.addEventListener('click', onRowClick);
     row.disabled = needsHost;
     row.setAttribute('aria-pressed', 'false');
-    const before = spec.before && nav.querySelector(`#${spec.before}`);
-    const after = spec.after && nav.querySelector(`#${spec.after}`);
-    if (before) before.before(row);
-    else if (after) after.after(row);
-    else nav.append(row);
 
     function show(target?: T): void {
       if (needsHost && !connected()) return;
@@ -175,12 +167,35 @@ export function createMainViews(options: MainViewsOptions): MainViews {
     options.commands.add({
       id: `view.${name}`,
       title: `Open ${spec.label}`,
-      keywords: ['go', 'show', 'view'],
+      keywords: ['go', 'show', 'view', ...(spec.keywords ?? [])],
       enabled: () => !needsHost || connected(),
       run: () => show(),
     });
     entries.push({ name, view, row, show: () => show(), hide, needsHost });
     return { view, show, hide };
+  }
+
+  /** The sidebar row that opens the view, placed by `before` or `after`. */
+  function newRow(spec: MainViewSpec, onClick: () => void): HTMLButtonElement {
+    const row = button('', onClick, {
+      id: `open-${spec.name}`,
+      className: 'nav-row',
+      title: spec.title,
+    });
+    row.append(
+      ...(spec.shortcut
+        ? [
+            el('span', { textContent: spec.label }),
+            el('kbd', { textContent: spec.shortcut }),
+          ]
+        : [spec.label]),
+    );
+    const before = spec.before && nav.querySelector(`#${spec.before}`);
+    const after = spec.after && nav.querySelector(`#${spec.after}`);
+    if (before) before.before(row);
+    else if (after) after.after(row);
+    else nav.append(row);
+    return row;
   }
 
   return {

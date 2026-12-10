@@ -10,7 +10,7 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
-import { createSettingsMenu } from '../settings-menu.ts';
+import { createPopoverMenu } from '../popover-menu.ts';
 import { newerState, profileBadge } from './tab-display.ts';
 
 export interface ProfileMenuOptions {
@@ -175,7 +175,7 @@ export function createProfileMenu(options: ProfileMenuOptions): ProfileMenu {
   panel.hidden = true;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Profiles');
-  const popover = createSettingsMenu({ button: toggle, panel });
+  const popover = createPopoverMenu({ button: toggle, panel });
   const { list, newName, form, message } = menuDom(panel);
   const rows = new Map<string, Row>();
   let profiles: BrowserProfiles | undefined;

@@ -37,6 +37,8 @@ import {
 import { createSearchPalette } from './search-palette.ts';
 import { createShortcuts } from './shortcuts.ts';
 import { createSidebarFooter } from './sidebar-footer.ts';
+import { addSettings } from './settings/settings-view.ts';
+import { SETTINGS_SECTIONS } from './settings/sections.ts';
 import { projectAi } from './project-ai.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
 import { createSidebarToggle } from './sidebar-toggle.ts';
@@ -112,7 +114,7 @@ const shell: Shell = {
 
 // ── Host connection ────────────────────────────────────────────────────────
 
-const footer = createSidebarFooter(api, shell.commands, showError);
+const footer = createSidebarFooter(api);
 createSidebarToggle({ button: $('#toggle-sidebar'), sidebar: $('#sidebar') });
 
 function showHostState(state: HostConnectionState): void {
@@ -467,6 +469,13 @@ const improve = createImprove({
   openRun: (started) => showRuns({ run: started.id }),
   changed: () => projects.renderHome(),
 });
+shell.commands.add({
+  id: 'improve.open',
+  title: 'Improve Ariadne',
+  keywords: ['source', 'folder', 'feedback'],
+  enabled: () => shell.connected,
+  run: () => improve.open(),
+});
 
 const projects = createSidebarProjects(shell, {
   tasksView,
@@ -510,11 +519,21 @@ const homeSwitch = views.add(HOME_VIEW, (root) =>
     showRuns: () => showRuns(),
     openToday: () => shell.commands.run('today.open'),
     editProjects: () => projects.showProjects(),
-    openAiSettings: () => shell.commands.run('settings.open'),
+    openAiSettings: () => openSettings('assistant'),
     onError: showError,
   }),
 );
 const home = homeSwitch.view;
+
+const openSettings = addSettings({
+  views,
+  sections: [...SETTINGS_SECTIONS, footer.aboutSection],
+  button: $<HTMLButtonElement>('#open-settings'),
+  api,
+  commands: shell.commands,
+  connected: () => shell.connected,
+  onError: showError,
+});
 
 // ── Agent runs ─────────────────────────────────────────────────────────────
 
@@ -522,6 +541,7 @@ const agentRuns = createAgentRuns({
   shell,
   views,
   editProjects: () => projects.showProjects(),
+  openQueueSettings: () => openSettings('agents'),
   openTask: (id) => showTasks(id),
   improve: () => improve.open(),
   saveTasks: () => tasksView.saveNow(),

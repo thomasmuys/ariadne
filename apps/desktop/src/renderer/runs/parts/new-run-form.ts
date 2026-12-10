@@ -9,7 +9,6 @@ import { el, option } from '../../dom.ts';
 import { createAgentChoice } from './agent-choice.ts';
 import { createFormTask, type TaskLink } from './form-task.ts';
 import { createProjectChoice, field } from './project-choice.ts';
-import { createQueueLimit } from './queue-limit.ts';
 
 /** A new run to fill in, such as one for a task. */
 export interface NewRunDraft {
@@ -35,7 +34,7 @@ export interface NewRunForm {
   focus(): void;
   /** Redraws the choices, once the user has left the form. */
   projectsChanged(): void;
-  /** Loads the queue limit and the chosen agent's models. */
+  /** Loads the chosen agent's models. */
   load(): void;
   setConnected(): void;
   /** The view is left: drops answers on their way. */
@@ -46,6 +45,8 @@ interface NewRunFormOptions {
   context: RunsContext;
   /** Opens the projects list, to link a folder. */
   editProjects: () => void;
+  /** Opens Settings > Agents, where the queue's limit is set. */
+  openQueueSettings: () => void;
   /** A run started from the form; `queued` when it went to the queue. */
   started(run: AgentRun, queued: boolean): void;
 }
@@ -54,11 +55,12 @@ interface NewRunFormOptions {
 export function createNewRunForm({
   context,
   editProjects,
+  openQueueSettings,
   started,
 }: NewRunFormOptions): NewRunForm {
-  const parts = layout(context, editProjects);
+  const parts = layout(context, { editProjects, openQueueSettings });
   const { element, choice, promptInput, modeSelect } = parts;
-  const { startButton, queueButton, task, limit, agent } = parts;
+  const { startButton, queueButton, task, agent } = parts;
   /** Bumped whenever the form is filled in or cleared. */
   let sequence = 0;
   /** Projects changed while the user was in the form: redraw on leaving. */
@@ -170,15 +172,12 @@ export function createNewRunForm({
       else renderLater = true;
     },
     load() {
-      limit.load();
       agent.load();
     },
     setConnected() {
       renderButtons();
-      limit.disable();
     },
     cancel() {
-      limit.cancel();
       agent.cancel();
     },
   };
@@ -206,7 +205,10 @@ function onSubmit(
 }
 
 /** The form's fields, made once. */
-function layout(context: RunsContext, editProjects: () => void) {
+function layout(
+  context: RunsContext,
+  links: Pick<NewRunFormOptions, 'editProjects' | 'openQueueSettings'>,
+) {
   const choice = createProjectChoice(context);
   const modeSelect = el('select', { className: 'field new-run-mode' });
   for (const mode of RunPermissionMode.options)
@@ -232,7 +234,6 @@ function layout(context: RunsContext, editProjects: () => void) {
     className: 'new-run-queue',
     textContent: 'Add to queue',
   });
-  const limit = createQueueLimit(context);
   const noFolders = el(
     'p',
     { className: 'hint new-run-none' },
@@ -241,7 +242,7 @@ function layout(context: RunsContext, editProjects: () => void) {
       type: 'button',
       className: 'new-run-link',
       textContent: 'Link a folder',
-      onclick: () => editProjects(),
+      onclick: () => links.editProjects(),
     }),
   );
   const task = createFormTask();
@@ -266,12 +267,12 @@ function layout(context: RunsContext, editProjects: () => void) {
       'p',
       { className: 'hint new-run-queue-hint' },
       'A queued run waits its turn, then works on a new Git branch in its own copy of the folder, so you can review its changes later. ',
-      el(
-        'label',
-        { className: 'new-run-limit-field' },
-        'Queued runs at a time ',
-        limit.select,
-      ),
+      el('button', {
+        type: 'button',
+        className: 'new-run-link',
+        textContent: 'How many run at a time',
+        onclick: () => links.openQueueSettings(),
+      }),
     ),
   );
   return {
@@ -283,7 +284,6 @@ function layout(context: RunsContext, editProjects: () => void) {
     queueButton,
     noFolders,
     task,
-    limit,
     agent,
   };
 }

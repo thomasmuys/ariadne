@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { createSettingsMenu } from './settings-menu.ts';
+import { createPopoverMenu } from './popover-menu.ts';
 
 function setup() {
   document.body.innerHTML = `
-    <button id="open-settings" aria-expanded="false">Settings</button>
-    <div id="settings" hidden><select id="theme-select"></select><button id="inside">Change</button></div>
+    <button id="open-menu" aria-expanded="false">Profiles</button>
+    <div id="menu" hidden><select id="theme-select"></select><button id="inside">Change</button></div>
     <button id="elsewhere">Tasks</button>`;
-  const button = document.querySelector<HTMLButtonElement>('#open-settings')!;
-  const panel = document.querySelector<HTMLElement>('#settings')!;
-  const menu = createSettingsMenu({ button, panel });
+  const button = document.querySelector<HTMLButtonElement>('#open-menu')!;
+  const panel = document.querySelector<HTMLElement>('#menu')!;
+  const menu = createPopoverMenu({ button, panel });
   return { button, panel, menu };
 }
 
@@ -22,8 +22,8 @@ const key = (target: HTMLElement, name: string) =>
     }),
   );
 
-describe('settings menu', () => {
-  it('opens on its button with focus on the first setting', () => {
+describe('popover menu', () => {
+  it('opens on its button with focus on the first control', () => {
     const { button, panel } = setup();
     button.click();
     expect(panel.hidden).toBe(false);
@@ -85,19 +85,5 @@ describe('settings menu', () => {
       }),
     );
     expect(panel.hidden).toBe(true);
-  });
-
-  it('marks the button while something inside needs the user', () => {
-    const { button, menu } = setup();
-    menu.flag('update', 'An update is ready to install.');
-    menu.flag('capture', 'Another app holds the quick capture shortcut.');
-    expect(button.dataset.attention).toBe('true');
-    expect(button.getAttribute('aria-description')).toBe(
-      'An update is ready to install. Another app holds the quick capture shortcut.',
-    );
-    menu.flag('update', undefined);
-    menu.flag('capture', undefined);
-    expect(button.dataset.attention).toBeUndefined();
-    expect(button.hasAttribute('aria-description')).toBe(false);
   });
 });

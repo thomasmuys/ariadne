@@ -26,6 +26,7 @@ function setUp(call: CalendarApi['call']) {
     },
     events: [],
     want: () => {},
+    watch: () => {},
     pause: () => {},
     setShown: () => {},
     merge(calendar: Calendar) {

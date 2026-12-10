@@ -164,6 +164,7 @@ function setup({
   };
   const errors: unknown[] = [];
   const openTask = vi.fn();
+  const openQueueSettings = vi.fn();
   const shown: string[] = [];
   const view = createRunsView({
     root,
@@ -171,6 +172,7 @@ function setup({
     projects: () => [project],
     selectedProject: () => PROJECT,
     editProjects: vi.fn(),
+    openQueueSettings,
     openTask,
     taskOf: (id: string) =>
       id === TASK ? { key: 'T-7', title: 'Jump higher' } : undefined,
@@ -194,6 +196,7 @@ function setup({
     errors,
     q,
     openTask,
+    openQueueSettings,
     shown,
   };
 }
@@ -693,7 +696,6 @@ describe('runs view', () => {
     const t = setup({ remembered: '' });
     await t.view.show();
     await flush();
-    expect(t.q<HTMLSelectElement>('.new-run-limit').value).toBe('2');
     t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
     t.q('.new-run-queue').click();
     await flush();
@@ -709,13 +711,10 @@ describe('runs view', () => {
     expect(t.q<HTMLTextAreaElement>('.new-run-prompt').value).toBe('');
     expect(t.q('.runs-groups').textContent).toContain('Queued (1)');
 
-    const limit = t.q<HTMLSelectElement>('.new-run-limit');
-    limit.value = '3';
-    limit.dispatchEvent(new Event('change'));
-    await flush();
-    expect(
-      t.calls.find((c) => c.method === 'runs.setQueueLimit')?.params,
-    ).toEqual({ limit: 3 });
+    // How many run at a time is set in Settings > Agents.
+    t.q('.new-run-queue-hint .new-run-link').click();
+    expect(t.openQueueSettings).toHaveBeenCalled();
+    expect(t.calls.some((c) => c.method === 'runs.queueLimit')).toBe(false);
     expect(t.errors).toEqual([]);
   });
 
