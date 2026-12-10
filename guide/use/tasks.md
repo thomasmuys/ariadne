@@ -8,6 +8,10 @@ Type a title in **Add a task** and press Enter. Click a title to rename it, and 
 
 Click a task's key to open it. There you can write a **Description**, set its fields and type, add subtasks, mark which tasks block it, see where it is **Mentioned in**, and follow its agent runs and code.
 
+## Delete and restore tasks
+
+Press × on a task's row, then **Delete?** to confirm, to move it and its subtasks to the **Trash** at the bottom of the sidebar. Right after, a notice offers **Undo**, and **Ctrl+Z** in the task view does the same while it shows: the task comes back where it was. Trashed tasks stay 30 days, listed with their key next to deleted pages. **Restore** puts a task back in its status at its old place, under its parent if that still exists, with its description, labels, custom fields, blocking links and time entries; a label, field or blocking task you deleted meanwhile stays gone. **Delete forever** and **Empty trash** ask once more before removing them for good. Agents can move tasks to the trash too, but only you can empty it.
+
 ## Layouts
 
 The switch at the top right changes the layout. Each project remembers the one you used.
@@ -21,7 +25,7 @@ The switch at the top right changes the layout. Each project remembers the one y
 
 In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, Tab to a task's key (or a card) and press **Shift+Space**.
 
-A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (or type one in its date field), **Project**, or to add or take off a **Label**, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** removes the selected tasks for good once you press it again; that can't be undone. The calendar has no selection.
+A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (or type one in its date field), **Project**, or to add or take off a **Label**, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** moves the selected tasks to the [Trash](#delete-and-restore-tasks) once you press it again, with an **Undo** right after. The calendar has no selection.
 
 ## Filter and save views
 

@@ -7,6 +7,7 @@ import {
   TaskKind,
   TaskPriority,
   TaskStatus,
+  TRASH_DAYS,
   type Project,
 } from '@ariadne/contracts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -199,6 +200,28 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
       listFields(tasks, tools.scope(project), tools.scope),
     ),
   );
+
+  // Emptying the trash stays with the user: it cannot be undone.
+  server.registerTool(
+    'delete_task',
+    {
+      title: 'Delete task',
+      description: `Move a task and every task inside it to the trash. The user can restore them from the trash in the app for ${TRASH_DAYS} days, with their description, labels and links; after that they are deleted for good.`,
+      inputSchema: { task: TaskRef },
+      annotations: { destructiveHint: true, idempotentHint: false },
+    },
+    guard(({ task }: { task: string }) => deleteTask(tasks, task)),
+  );
+}
+
+function deleteTask(tasks: TaskStore, ref: string): ToolResult {
+  const task = tasks.find(ref);
+  const inside = tasks.trash.put([task.id], AGENT_ORIGIN).deleted.length - 1;
+  const also =
+    inside === 0
+      ? ''
+      : ` and ${inside === 1 ? 'one task' : `${inside} tasks`} inside it`;
+  return text(`Moved ${task.key} “${task.title}”${also} to the trash.`);
 }
 
 function listTasks({ tasks, scope }: TaskTools, args: ListArgs): ToolResult {

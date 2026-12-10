@@ -1,4 +1,10 @@
-import { TRASH_DAYS, type Page, type TrashedPage } from '@ariadne/contracts';
+import {
+  TRASH_DAYS,
+  type Page,
+  type Task,
+  type TrashedPage,
+  type TrashedTask,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createEmptyState } from './empty-state.ts';
 
@@ -8,6 +14,8 @@ export interface TrashViewOptions {
   api: Pick<AriadneBridge, 'call'>;
   /** Called after pages came back from the trash, to list them again. */
   onRestored(pages: Page[]): Promise<void>;
+  /** Called after tasks came back from the trash, to list them again. */
+  onTasksRestored(tasks: Task[]): Promise<void>;
   onError(error: unknown): void;
   /** Project names by id, for pages trashed from a project. */
   projectName?(id: string): string | undefined;
@@ -39,17 +47,57 @@ export function daysLeft(trashedAt: string, now: number): string {
   return `${left} days left`;
 }
 
-/** The line under a trashed page: its subpages, project and time left. */
+/** A page or a task in the trash, as the list shows it. */
+export interface TrashEntry {
+  kind: 'page' | 'task';
+  id: string;
+  /** Its title, after its key for a task. */
+  name: string;
+  projectId: string | null;
+  trashedAt: string;
+  /** How many pages or tasks inside it went with it. */
+  inside: number;
+}
+
+/** Trashed pages and tasks in one list, most recently trashed first. */
+export function trashEntries(
+  pages: readonly TrashedPage[],
+  tasks: readonly TrashedTask[],
+): TrashEntry[] {
+  const entries: TrashEntry[] = [
+    ...pages.map((page) => ({
+      kind: 'page' as const,
+      id: page.id,
+      name: page.title || 'Untitled',
+      projectId: page.projectId,
+      trashedAt: page.trashedAt,
+      inside: page.subpages,
+    })),
+    ...tasks.map((task) => ({
+      kind: 'task' as const,
+      id: task.id,
+      name: `${task.key} ${task.title || 'Untitled'}`,
+      projectId: task.projectId,
+      trashedAt: task.trashedAt,
+      inside: task.subtasks,
+    })),
+  ];
+  // ISO times in one format sort as text.
+  return entries.sort((a, b) => b.trashedAt.localeCompare(a.trashedAt));
+}
+
+/** The line under a trashed page or task: what is inside, project, time left. */
 export function trashMeta(
-  item: TrashedPage,
+  entry: TrashEntry,
   now: number,
   project: string | undefined,
 ): string {
   const parts: string[] = [];
-  if (item.subpages === 1) parts.push('With 1 subpage');
-  else if (item.subpages > 1) parts.push(`With ${item.subpages} subpages`);
+  const noun = entry.kind === 'page' ? 'subpage' : 'subtask';
+  if (entry.inside === 1) parts.push(`With 1 ${noun}`);
+  else if (entry.inside > 1) parts.push(`With ${entry.inside} ${noun}s`);
   if (project) parts.push(`From ${project}`);
-  parts.push(daysLeft(item.trashedAt, now));
+  parts.push(daysLeft(entry.trashedAt, now));
   return parts.join(' · ');
 }
 
@@ -115,27 +163,28 @@ function skeleton() {
   summary.append(heading, count);
   const note = document.createElement('p');
   note.className = 'trash-note';
-  note.textContent = `Deleted pages stay here for ${TRASH_DAYS} days.`;
+  note.textContent = `Deleted pages and tasks stay here for ${TRASH_DAYS} days.`;
   const list = document.createElement('ul');
   list.className = 'trash-list';
-  list.setAttribute('aria-label', 'Pages in the trash');
+  list.setAttribute('aria-label', 'Pages and tasks in the trash');
   const announcer = document.createElement('div');
   announcer.className = 'visually-hidden';
   announcer.setAttribute('role', 'status');
   return { summary, count, note, list, announcer };
 }
 
-/** One trashed page with its Restore and Delete forever buttons. */
-function trashEntry(
-  item: TrashedPage,
+/** One trashed page or task with its Restore and Delete forever buttons. */
+function trashRow(
+  item: TrashEntry,
   meta: string,
   restore: () => void,
   remove: (title: string) => HTMLButtonElement,
 ): HTMLLIElement {
-  const title = item.title || 'Untitled';
+  const title = item.name;
   const li = document.createElement('li');
   li.className = 'trash-item';
   li.dataset.id = item.id;
+  li.dataset.kind = item.kind;
   const label = document.createElement('span');
   label.className = 'label';
   label.textContent = title;
@@ -212,20 +261,59 @@ function archiveButton(openArchive: (() => void) | undefined) {
   return archive;
 }
 
+/** What Restore, Delete forever and Empty trash ask of the host. */
+function trashWrites({
+  api,
+  announce,
+  onRestored,
+  onTasksRestored,
+}: Pick<TrashViewOptions, 'api' | 'onRestored' | 'onTasksRestored'> & {
+  announce: (text: string) => void;
+}) {
+  return {
+    async untrash(item: TrashEntry): Promise<void> {
+      if (item.kind === 'page') {
+        const { restored } = await api.call('pages.untrash', { id: item.id });
+        announce(`Restored ${item.name}`);
+        await onRestored(restored);
+        return;
+      }
+      const { restored } = await api.call('tasks.untrash', { ids: [item.id] });
+      announce(`Restored ${item.name}`);
+      await onTasksRestored(restored);
+    },
+    async deleteForever(item: TrashEntry): Promise<void> {
+      const { id } = item;
+      if (item.kind === 'page') await api.call('pages.deleteForever', { id });
+      else await api.call('tasks.deleteForever', { id });
+      announce(`Deleted ${item.name} for good`);
+    },
+    async empty(seen: readonly TrashEntry[]): Promise<void> {
+      const ids = (kind: TrashEntry['kind']) =>
+        seen.filter((item) => item.kind === kind).map((item) => item.id);
+      await Promise.all([
+        api.call('pages.emptyTrash', { ids: ids('page') }),
+        api.call('tasks.emptyTrash', { ids: ids('task') }),
+      ]);
+    },
+  };
+}
+
 /**
- * The Trash section at the bottom of the sidebar: pages deleted in the last
- * 30 days, each with Restore and Delete forever, and Empty trash.
+ * The Trash section at the bottom of the sidebar: pages and tasks deleted in
+ * the last 30 days, each with Restore and Delete forever, and Empty trash.
  */
 export function createTrashView({
   root,
   api,
   onRestored,
+  onTasksRestored,
   onError,
   projectName = () => undefined,
   openArchive,
   now = () => Date.now(),
 }: TrashViewOptions): TrashView {
-  let items: TrashedPage[] = [];
+  let items: TrashEntry[] = [];
   /** Counts fetches and writes, so an older answer never replaces a newer one. */
   let requested = 0;
   /** Pages being restored or deleted: hidden until the host has answered. */
@@ -236,6 +324,7 @@ export function createTrashView({
 
   const { summary, count, note, list, announcer } = skeleton();
   const announce = (text: string) => (announcer.textContent = text);
+  const writes = trashWrites({ api, announce, onRestored, onTasksRestored });
   const settled = () => {
     if (redrawLater) render();
   };
@@ -250,7 +339,7 @@ export function createTrashView({
   empty.classList.add('trash-empty');
   // Nothing adds to the trash from here, so it has no action.
   const none = createEmptyState({
-    text: `Nothing in the trash. Pages you delete stay here for ${TRASH_DAYS} days.`,
+    text: `Nothing in the trash. Pages and tasks you delete stay here for ${TRASH_DAYS} days.`,
     compact: true,
   });
   root.replaceChildren(summary, note, list, none.element, empty, announcer);
@@ -260,21 +349,21 @@ export function createTrashView({
 
   const shown = () => items.filter((item) => !pending.has(item.id));
 
-  const entry = (item: TrashedPage) =>
-    trashEntry(
+  const entry = (item: TrashEntry) =>
+    trashRow(
       item,
       trashMeta(
         item,
         now(),
         item.projectId ? projectName(item.projectId) : undefined,
       ),
-      () => void change([item.id], () => untrash(item)),
+      () => void change([item.id], () => writes.untrash(item)),
       (title) =>
         confirmButton({
           text: 'Delete forever',
           ask: 'Delete forever?',
           name: title,
-          act: () => void change([item.id], () => deleteForever(item)),
+          act: () => void change([item.id], () => writes.deleteForever(item)),
           announce,
           settled,
         }),
@@ -303,10 +392,13 @@ export function createTrashView({
 
   async function refresh(): Promise<void> {
     const ticket = ++requested;
-    const result = await api.call('pages.listTrash');
+    const [pages, tasks] = await Promise.all([
+      api.call('pages.listTrash'),
+      api.call('tasks.listTrash'),
+    ]);
     // A newer fetch or a write started since: its answer wins.
     if (ticket !== requested) return;
-    items = result;
+    items = trashEntries(pages, tasks);
     render();
   }
 
@@ -326,24 +418,16 @@ export function createTrashView({
     }
   }
 
-  async function untrash(item: TrashedPage): Promise<void> {
-    const { restored } = await api.call('pages.untrash', { id: item.id });
-    announce(`Restored ${item.title || 'Untitled'}`);
-    await onRestored(restored);
-  }
-
-  async function deleteForever(item: TrashedPage): Promise<void> {
-    await api.call('pages.deleteForever', { id: item.id });
-    announce(`Deleted ${item.title || 'Untitled'} for good`);
-  }
-
   async function emptyTrash(): Promise<void> {
-    // Only what the user saw: pages trashed since then stay.
-    const ids = shown().map((item) => item.id);
-    await change(ids, async () => {
-      await api.call('pages.emptyTrash', { ids });
-      announce('Emptied the trash');
-    });
+    // Only what the user saw: things trashed since then stay.
+    const seen = shown();
+    await change(
+      seen.map((item) => item.id),
+      async () => {
+        await writes.empty(seen);
+        announce('Emptied the trash');
+      },
+    );
   }
 
   render();

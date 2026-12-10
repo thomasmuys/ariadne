@@ -1,11 +1,4 @@
-import {
-  createPageEditor,
-  pageBodyLabel,
-  dismissLinkMenu,
-  dismissSlashMenu,
-  dismissTaskMenu,
-  fromBase64,
-} from '@ariadne/editor';
+import { createPageEditor, pageBodyLabel, fromBase64 } from '@ariadne/editor';
 import { reportWindowErrors } from './diagnostics/report-errors.ts';
 import type { ShortcutTarget } from '@ariadne/contracts';
 import * as Y from 'yjs';
@@ -16,7 +9,7 @@ import { createCommentsPanel } from './comments-panel.ts';
 import { followConnectionNames } from './connection-names.ts';
 import { createChatSwitch } from './conversations/chat-switch.ts';
 import { createDailyNotes } from './daily-notes.ts';
-import { createEditorTools } from './editor-tools.ts';
+import { closeMenusOnLeave, createEditorTools } from './editor-tools.ts';
 import { createHistorySwitch } from './history-switch.ts';
 import { createMailSwitch } from './mail/mail-switch.ts';
 import { createPageLinks } from './page-links.ts';
@@ -280,6 +273,7 @@ const sessions = createPageSessions(shell, {
 
 const sidebar = createPageSidebar(shell, {
   onPagesChanged: () => shortcuts.changed(),
+  onTasksRestored: () => tasksView.refresh(),
 });
 
 /** Saves pages and task descriptions. Resolves false if anything failed. */
@@ -351,18 +345,11 @@ const chips = createTaskChips(shell, {
   startComment: () => commentsPanel.startComment(),
 });
 
-// Clicking elsewhere closes the menus, as Escape does; the menus themselves
-// keep the editor focused.
-editorElement.addEventListener('focusout', () => {
-  if (shell.current) {
-    dismissLinkMenu(shell.current.editor);
-    dismissTaskMenu(shell.current.editor);
-    dismissSlashMenu(shell.current.editor);
-  }
-  links.linkMenu.hide();
-  chips.taskMenu.hide();
-  slashMenu.hide();
-});
+closeMenusOnLeave(shell, editorElement, [
+  links.linkMenu,
+  chips.taskMenu,
+  slashMenu,
+]);
 
 // ── Tasks ──────────────────────────────────────────────────────────────────
 
@@ -382,6 +369,7 @@ const tasksView = createTasksView({
     }),
   starButton: shortcuts.starButton('task'),
   onTasksChanged: () => shortcuts.changed(),
+  trash: { notify: showNotice, changed: () => run(sidebar.refreshTrash()) },
   onTaskShown: (id) => {
     appHistory.taskShown(id);
     shortcuts.setCurrent(id ? { kind: 'task', id } : undefined);

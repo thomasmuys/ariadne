@@ -76,7 +76,7 @@ Press **Template** on any page to make it a template: it gets a badge in the tre
 
 ## Trash
 
-Press × on a page, or **Delete** in the tree, to move it and its subpages to the **Trash** at the bottom of the sidebar. Trashed pages stay 30 days. **Restore** puts a page back where it was, with its history; **Delete forever** and **Empty trash** ask once more before removing them for good.
+Press × on a page, or **Delete** in the tree, to move it and its subpages to the **Trash** at the bottom of the sidebar. Trashed pages stay 30 days. **Restore** puts a page back where it was, with its history; **Delete forever** and **Empty trash** ask once more before removing them for good. [Deleted tasks](/use/tasks#delete-and-restore-tasks) wait in the same Trash, with their key before their title, and **Empty trash** removes them too.
 
 ## File archive
 

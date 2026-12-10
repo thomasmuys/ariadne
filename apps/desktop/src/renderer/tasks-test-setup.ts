@@ -1,17 +1,18 @@
 // Shared by the task view's tests: a fake host and helpers to drive the view.
-import type {
-  AgentRun,
-  BulkTaskChange,
-  Calendar,
-  CalendarEvent,
-  CustomField,
-  HostEvent,
-  PageRef,
-  SavedView,
-  Sprint,
-  Task,
-  TaskLabel,
-  TaskStatus,
+import {
+  descendantsOf,
+  type AgentRun,
+  type BulkTaskChange,
+  type Calendar,
+  type CalendarEvent,
+  type CustomField,
+  type HostEvent,
+  type PageRef,
+  type SavedView,
+  type Sprint,
+  type Task,
+  type TaskLabel,
+  type TaskStatus,
 } from '@ariadne/contracts';
 import { toBase64 } from '@ariadne/editor';
 import { vi } from 'vitest';
@@ -64,6 +65,27 @@ export function setup(
   const calls: { method: string; params: unknown }[] = [];
   /** The tasks before each change `tasks.undoMany` can take back. */
   const undos = new Map<string, Task[]>();
+  /** Trash entries: each deleted task with the tasks inside it. */
+  const trashed = new Map<string, Task[]>();
+  const toTrash = (ids: readonly string[]) => {
+    const roots = ids.filter(
+      (id) =>
+        !ids.some((other) =>
+          descendantsOf(tasks, other).some((t) => t.id === id),
+        ),
+    );
+    const deleted: string[] = [];
+    for (const id of roots) {
+      const group = [id, ...descendantsOf(tasks, id).map((t) => t.id)];
+      trashed.set(
+        id,
+        tasks.filter((t) => group.includes(t.id)),
+      );
+      deleted.push(...group);
+    }
+    tasks = tasks.filter((t) => !deleted.includes(t.id));
+    return { deleted, trashed: roots };
+  };
   const listeners = new Set<(event: HostEvent) => void>();
   let calendars: Calendar[] = [];
   let calendarEvents: CalendarEvent[] = [];
@@ -237,11 +259,20 @@ export function setup(
           return tasks.filter((t, i) => t !== before[i]);
         }
         case 'tasks.delete':
-          tasks = tasks.filter((t) => t.id !== p.id);
-          return { deleted: p.id };
+          return { deleted: toTrash([p.id]).deleted };
+        case 'tasks.deleteMany':
+          return toTrash((params as { ids: string[] }).ids);
+        case 'tasks.untrash': {
+          const { ids } = params as { ids: string[] };
+          if (ids.some((id) => !trashed.has(id)))
+            throw new Error('That task is no longer in the trash.');
+          const restored = ids.flatMap((id) => trashed.get(id) ?? []);
+          for (const id of ids) trashed.delete(id);
+          tasks = [...tasks, ...restored];
+          return { restored };
+        }
         case 'tasks.changeMany':
-        case 'tasks.undoMany':
-        case 'tasks.deleteMany': {
+        case 'tasks.undoMany': {
           const answer = bulkCall(tasks, undos, method, params);
           tasks = answer.tasks;
           return answer.result;
@@ -405,11 +436,6 @@ function bulkCall(
     if (!before) throw new Error('That change can no longer be undone.');
     return { tasks: before, result: {} };
   }
-  if (method === 'tasks.deleteMany')
-    return {
-      tasks: tasks.filter((t) => !ids.includes(t.id)),
-      result: { deleted: ids },
-    };
   let next = tasks;
   for (const id of ids) {
     if (change?.field === 'status') {

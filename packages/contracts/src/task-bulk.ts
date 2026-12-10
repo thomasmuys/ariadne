@@ -16,7 +16,7 @@ import {
 export const MAX_BULK_TASKS = 1000;
 
 /** The tasks a change applies to: each once. */
-const BulkIds = z
+export const BulkIds = z
   .array(TaskId)
   .min(1)
   .max(MAX_BULK_TASKS)
@@ -67,9 +67,16 @@ export const TaskBulkMethods = {
     params: z.object({ undo: BulkUndoId }),
     result: z.object({}),
   },
-  /** Deletes every task named, for good; tasks inside them move to the top. */
+  /**
+   * Moves every task named, and the tasks inside them, to the trash, all or
+   * nothing. `deleted` lists every task that left the list, `trashed` the
+   * trash entries made, which `tasks.untrash` takes to bring them back.
+   */
   'tasks.deleteMany': {
     params: z.object({ ids: BulkIds }),
-    result: z.object({ deleted: z.array(TaskId) }),
+    result: z.object({
+      deleted: z.array(TaskId),
+      trashed: z.array(TaskId),
+    }),
   },
 } as const;

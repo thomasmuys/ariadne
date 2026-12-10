@@ -94,6 +94,7 @@ describe('MCP server', () => {
       'create_page',
       'create_task',
       'delete_page',
+      'delete_task',
       'list_pages',
       'list_task_fields',
       'list_tasks',
@@ -180,6 +181,27 @@ describe('MCP server', () => {
       isError: true,
     });
     expect(await call('delete_page', { id: page.id })).toMatchObject({
+      isError: true,
+    });
+  });
+
+  it('moves a task an agent deletes to the trash, which only the user empties', async () => {
+    const task = tasks.add('Old idea');
+    tasks.add('Step', { parentId: task.id });
+    await connect();
+    expect(await call('delete_task', { task: 'T-1' })).toEqual({
+      text: 'Moved T-1 “Old idea” and one task inside it to the trash.',
+      isError: false,
+    });
+    expect(tasks.list()).toEqual([]);
+    expect(tasks.trash.list()).toEqual([
+      expect.objectContaining({ id: task.id, subtasks: 1 }),
+    ]);
+    // A task in the trash is missing for agents.
+    expect(await call('read_task', { task: task.id })).toMatchObject({
+      isError: true,
+    });
+    expect(await call('delete_task', { task: 'T-1' })).toMatchObject({
       isError: true,
     });
   });

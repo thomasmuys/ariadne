@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import type { TrashedPage } from '@ariadne/contracts';
+import type { TrashedPage, TrashedTask } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTrashView, daysLeft } from './trash-view.ts';
 
 const A = '00000000-0000-4000-8000-000000000001';
 const B = '00000000-0000-4000-8000-000000000002';
+const T = '00000000-0000-4000-8000-000000000003';
 const NOW = Date.parse('2026-12-09T12:00:00.000Z');
 
 const item = (id: string, title: string, subpages = 0): TrashedPage => ({
@@ -15,15 +16,41 @@ const item = (id: string, title: string, subpages = 0): TrashedPage => ({
   subpages,
 });
 
-/** A fake host with a trash; `hold` keeps the next answers until released. */
-function setup(initial: TrashedPage[]) {
+const task = (
+  id: string,
+  title: string,
+  subtasks = 0,
+  trashedAt = '2026-12-08T12:00:00.000Z',
+): TrashedTask => ({
+  id,
+  key: 'T-7',
+  title,
+  projectId: null,
+  trashedAt,
+  subtasks,
+});
+
+/** A fake host with a trash of pages and tasks. */
+function setup(initial: TrashedPage[], initialTasks: TrashedTask[] = []) {
   document.body.innerHTML = '<details id="trash" open></details>';
   const root = document.querySelector<HTMLDetailsElement>('#trash')!;
   let trash = [...initial];
+  let tasks = [...initialTasks];
   const call = vi.fn(async (method: string, params?: unknown) => {
     await Promise.resolve();
-    const { id } = (params ?? {}) as { id?: string };
+    const { id, ids } = (params ?? {}) as { id?: string; ids?: string[] };
     switch (method) {
+      case 'tasks.listTrash':
+        return structuredClone(tasks);
+      case 'tasks.untrash':
+        tasks = tasks.filter((t) => !ids?.includes(t.id));
+        return { restored: [] };
+      case 'tasks.deleteForever':
+        tasks = tasks.filter((t) => t.id !== id);
+        return { deleted: [id] };
+      case 'tasks.emptyTrash':
+        tasks = tasks.filter((t) => !ids?.includes(t.id));
+        return { deleted: ids };
       case 'pages.listTrash':
         return structuredClone(trash);
       case 'pages.untrash':
@@ -41,11 +68,13 @@ function setup(initial: TrashedPage[]) {
     throw new Error(`Unexpected ${method}`);
   });
   const onRestored = vi.fn(async () => undefined);
+  const onTasksRestored = vi.fn(async () => undefined);
   const onError = vi.fn();
   const view = createTrashView({
     root,
     api: { call: call as never },
     onRestored,
+    onTasksRestored,
     onError,
     now: () => NOW,
   });
@@ -66,6 +95,7 @@ function setup(initial: TrashedPage[]) {
     view,
     call,
     onRestored,
+    onTasksRestored,
     onError,
     titles,
     buttonOf,
@@ -96,7 +126,7 @@ describe('trash view', () => {
     const none = t.root.querySelector<HTMLElement>('.empty-state')!;
     expect(none.hidden).toBe(false);
     expect(none.textContent).toBe(
-      'Nothing in the trash. Pages you delete stay here for 30 days.',
+      'Nothing in the trash. Pages and tasks you delete stay here for 30 days.',
     );
     expect(t.emptyButton().hidden).toBe(true);
     expect(t.root.querySelector<HTMLElement>('.trash-note')!.hidden).toBe(true);
@@ -159,6 +189,53 @@ describe('trash view', () => {
     await t.settle();
     await t.settle();
     expect(t.call).toHaveBeenCalledWith('pages.emptyTrash', { ids: [A, B] });
+    expect(t.titles()).toEqual([]);
+  });
+
+  it('lists trashed tasks among the pages, newest first', async () => {
+    const t = setup(
+      [item(A, 'Plans')],
+      [task(T, 'Write post', 1), task(B, 'Old', 0, '2026-12-01T12:00:00.000Z')],
+    );
+    await t.view.refresh();
+    expect(t.titles()).toEqual(['T-7 Write post', 'Plans', 'T-7 Old']);
+    expect(t.root.querySelector('.trash-meta')?.textContent).toBe(
+      'With 1 subtask · 29 days left',
+    );
+    expect(t.buttonOf(T, 'Restore').getAttribute('aria-label')).toBe(
+      'Restore, T-7 Write post',
+    );
+  });
+
+  it('restores a task and deletes another for good', async () => {
+    vi.useFakeTimers();
+    const t = setup(
+      [item(A, 'Plans')],
+      [task(T, 'Write post'), task(B, 'Old')],
+    );
+    await t.view.refresh();
+    t.buttonOf(T, 'Restore').click();
+    await vi.runAllTimersAsync();
+    expect(t.call).toHaveBeenCalledWith('tasks.untrash', { ids: [T] });
+    expect(t.onTasksRestored).toHaveBeenCalled();
+    expect(t.onRestored).not.toHaveBeenCalled();
+    const remove = t.buttonOf(B, 'Delete forever');
+    remove.click();
+    remove.click();
+    await vi.runAllTimersAsync();
+    expect(t.call).toHaveBeenCalledWith('tasks.deleteForever', { id: B });
+    expect(t.titles()).toEqual(['Plans']);
+  });
+
+  it('empties trashed pages and tasks together', async () => {
+    const t = setup([item(A, 'Plans')], [task(T, 'Write post')]);
+    await t.view.refresh();
+    t.emptyButton().click();
+    t.emptyButton().click();
+    await t.settle();
+    await t.settle();
+    expect(t.call).toHaveBeenCalledWith('pages.emptyTrash', { ids: [A] });
+    expect(t.call).toHaveBeenCalledWith('tasks.emptyTrash', { ids: [T] });
     expect(t.titles()).toEqual([]);
   });
 

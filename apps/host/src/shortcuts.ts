@@ -30,8 +30,8 @@ const TABLE: Record<ShortcutKind, string> = {
 
 /**
  * Joins a list with its pages, tasks and conversations; rows for deleted
- * items and pages in the trash drop out. A trashed page keeps its rows, for
- * when it comes back.
+ * items and things in the trash drop out. A trashed page or task keeps its
+ * rows, for when it comes back.
  */
 const resolved = (table: 'favourites' | 'recent_items', order: string) => `
   SELECT s.kind AS kind, s.item_id AS id,
@@ -46,7 +46,9 @@ const resolved = (table: 'favourites' | 'recent_items', order: string) => `
 const orphans = (table: 'favourites' | 'recent_items') => `
   DELETE FROM ${table}
   WHERE (kind = 'page' AND item_id NOT IN (SELECT id FROM pages))
-     OR (kind = 'task' AND item_id NOT IN (SELECT id FROM tasks))
+     OR (kind = 'task' AND item_id NOT IN (SELECT id FROM tasks)
+         AND item_id NOT IN
+           (SELECT value FROM task_trash, json_each(task_trash.task_ids)))
      OR (kind = 'conversation'
          AND item_id NOT IN (SELECT id FROM conversations))`;
 

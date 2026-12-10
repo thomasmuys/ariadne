@@ -312,7 +312,7 @@ describe('epics and subtasks', () => {
     expect(t.cards('todo')).toEqual(['Hit boxes']);
   });
 
-  it('lifts the tasks of a deleted parent to the top at once', async () => {
+  it('takes the tasks inside a deleted parent to the trash with it', async () => {
     const { all, hit, draw } = tree();
     const t = setup(all);
     await t.view.show();
@@ -322,7 +322,7 @@ describe('epics and subtasks', () => {
     del.click();
     del.click();
     await t.settle();
-    expect(t.rowOf('Draw boxes').querySelector('.task-parent')).toBeNull();
+    expect(t.rows('todo')).not.toContain('Draw boxes');
     expect(t.errors).toEqual([]);
     expect(draw.parentId).toBe(hit.id);
   });

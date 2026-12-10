@@ -5,6 +5,7 @@ import { shiftAllowed, type WindowKey } from '../browser-tabs/shortcuts.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import type { CommandRegistry } from './commands/registry.ts';
 import { dialogOpen } from './modal.ts';
+import type { ShowNotice } from './notice.ts';
 
 /** Finds an element the window's HTML is known to have. */
 export const $ = <T extends HTMLElement>(selector: string) =>
@@ -103,7 +104,8 @@ export interface Shell {
   /** Reports a failed promise in the notice bar. */
   run(work: Promise<unknown>): void;
   showError(error: unknown): void;
-  showNotice(text: string): void;
+  /** Says something in the notice bar, with a button such as Undo if given. */
+  showNotice: ShowNotice;
 
   // Pages and the sidebar.
   openPage(id: string): Promise<void>;

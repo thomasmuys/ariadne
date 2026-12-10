@@ -86,6 +86,13 @@ function focusAfter(
     pane.querySelector<HTMLElement>('.new-task')?.focus();
 }
 
+/** Moves tasks `ids` to the trash, and offers to bring them back. */
+async function trashTasks(context: TasksContext, ids: string[]): Promise<void> {
+  const { trashed } = await context.api.call('tasks.deleteMany', { ids });
+  context.tasksChanged();
+  context.deleted(`Moved ${tasksWord(ids.length)} to the trash.`, trashed);
+}
+
 /** How a change's words name a label or project. */
 const names = (context: TasksContext) => ({
   label: (id: string) =>
@@ -180,10 +187,8 @@ export function createTaskSelection(
       const next = nextShown(shownOrder(context), state.ids);
       context.changes += 1;
       try {
-        await context.api.call('tasks.deleteMany', { ids });
-        context.announce(`${tasksWord(ids.length)} deleted.`);
+        await trashTasks(context, ids);
         setState(NOTHING);
-        context.tasksChanged();
       } finally {
         await context.refresh();
       }
@@ -212,7 +217,8 @@ export function createTaskSelection(
     selected: () => state,
     select,
     undo: () => {
-      if (undo === undefined || busy || state.ids.size === 0) return false;
+      if (undo === undefined || busy || state.ids.size === 0)
+        return context.undoDelete();
       context.run(undoLast());
       return true;
     },

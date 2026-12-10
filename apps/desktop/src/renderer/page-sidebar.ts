@@ -24,6 +24,8 @@ import { createPageIconControl } from './page-icons/page-icon-control.ts';
 export interface PageSidebarOptions {
   /** Called when pages were listed, renamed or deleted, for favourites. */
   onPagesChanged(): void;
+  /** Called after tasks came back from the trash: the task view lists them. */
+  onTasksRestored(): Promise<void>;
 }
 
 export interface PageSidebar {
@@ -34,6 +36,8 @@ export interface PageSidebar {
   movePage(id: string, target: MoveTarget): Promise<void>;
   /** Enables the page buttons while the host is connected. */
   setConnected(connected: boolean): void;
+  /** Lists the trash again, after this window deleted or restored tasks. */
+  refreshTrash(): Promise<void>;
 }
 
 /** Server pages, with titles the user is still typing kept over the stored ones. */
@@ -55,7 +59,7 @@ const MOVE_KEYS = {
  */
 export function createPageSidebar(
   shell: Shell,
-  { onPagesChanged }: PageSidebarOptions,
+  { onPagesChanged, onTasksRestored }: PageSidebarOptions,
 ): PageSidebar {
   const { api, run } = shell;
   const tree = $<HTMLUListElement>('#page-tree');
@@ -484,6 +488,11 @@ export function createPageSidebar(
           : 'Restored from the trash.',
       );
     },
+    onTasksRestored: async () => {
+      await Promise.all([shell.loadTasks(), onTasksRestored()]);
+      onPagesChanged();
+      shell.showNotice('Restored from the trash.');
+    },
     onError: shell.showError,
     projectName: (id) => shell.projects.find((p) => p.id === id)?.name,
     openArchive: () => shell.commands.run(FILE_ARCHIVE_COMMAND),
@@ -506,12 +515,19 @@ export function createPageSidebar(
   });
   pageTemplateToggle.addEventListener('click', () => run(toggleTemplate()));
 
+  // Tasks deleted or restored elsewhere: by another window or an agent.
+  api.onHostEvent((event) => {
+    if (event.event === 'tasks.changed' && shell.connected)
+      run(trash.refresh());
+  });
+
   return {
     refresh,
     renderTree,
     showEmpty,
     openFirstShown,
     movePage,
+    refreshTrash: () => trash.refresh(),
     setConnected(connected) {
       newPageButton.disabled = !connected;
       templateButton.disabled = !connected;
