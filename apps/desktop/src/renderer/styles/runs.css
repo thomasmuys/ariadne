@@ -581,7 +581,3 @@ button.run-pr-link {
 .new-run-queue-hint {
   margin-top: 8px;
 }
-
-.new-run-limit-field {
-  white-space: nowrap;
-}

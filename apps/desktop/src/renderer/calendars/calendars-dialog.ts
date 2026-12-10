@@ -42,10 +42,13 @@ export function syncText(calendar: Calendar): string {
   return `Updated ${at}.`;
 }
 
+/** Dialogs made so far, for each one's own title id. */
+let dialogs = 0;
+
 /**
  * The calendars the user subscribes to: a form to add one by its link, and
  * each one's name, colour, last fetch and a Remove button. A modal dialog
- * over the task view.
+ * over the task view or Settings.
  */
 export function createCalendarsDialog(
   api: CalendarApi,
@@ -53,7 +56,8 @@ export function createCalendarsDialog(
 ): CalendarsDialog {
   const title = el('h2', {
     className: 'dialog-title',
-    id: 'calendars-title',
+    // Settings and the task calendar each have one.
+    id: `calendars-title-${++dialogs}`,
     textContent: 'Calendars',
     tabIndex: -1,
   });

@@ -1,0 +1,266 @@
+import { button, el } from '../dom.ts';
+import type { MainAreaView, MainViews, MainViewSpec } from '../main-view.ts';
+import { createViewHead } from '../view-head.ts';
+import {
+  groupSections,
+  type SettingsContext,
+  type SettingsPart,
+  type SettingsSection,
+} from './settings-section.ts';
+
+export const SETTINGS_VIEW: MainViewSpec = {
+  name: 'settings',
+  label: 'Settings',
+  title: 'Settings',
+  region: 'Settings',
+  className: 'view wide',
+  needsHost: false,
+  keywords: ['preferences', 'options', 'configuration'],
+};
+
+/** Settings, shown on a section by its id; the first one by default. */
+export interface SettingsView extends MainAreaView<string> {
+  /** The section shown, or shown last. */
+  readonly current: string;
+  show(target?: string): void;
+}
+
+export interface SettingsViewOptions {
+  root: HTMLElement;
+  sections: readonly SettingsSection[];
+  /** What each section gets, less what the view adds for each one. */
+  context: Omit<SettingsContext, 'attention' | 'title'>;
+  /** Marks the button that opens Settings; `undefined` clears it. */
+  flag(reason: string | undefined): void;
+}
+
+interface Pane {
+  section: SettingsSection;
+  row: HTMLButtonElement;
+  pane: HTMLElement;
+  title: HTMLHeadingElement;
+  part: SettingsPart;
+}
+
+/**
+ * The Settings page: a sidebar of sections in groups, and the chosen
+ * section beside it. Every section is drawn once at start, so one that
+ * needs the user (a failed backup) can say so while Settings is closed.
+ */
+export function createSettingsView(options: SettingsViewOptions): SettingsView {
+  const { root, sections, context } = options;
+  const head = createViewHead();
+  head.title.textContent = 'Settings';
+  const nav = el('nav', { className: 'settings-nav' });
+  nav.setAttribute('aria-label', 'Settings sections');
+  const panes = el('div', { className: 'settings-panes' });
+  root.append(
+    head.element,
+    el('div', { className: 'settings-body' }, nav, panes),
+  );
+
+  const reasons = new Map<string, string>();
+  const drawn: Pane[] = [];
+  let visible = false;
+  let current = sections[0]?.id ?? '';
+
+  for (const { group, sections: inGroup } of groupSections(sections)) {
+    const heading = el('h2', {
+      className: 'settings-group',
+      textContent: group,
+    });
+    nav.append(heading, ...inGroup.map((section) => draw(section).row));
+  }
+
+  function draw(section: SettingsSection): Pane {
+    const { row, pane, title, body } = paneParts(section, () =>
+      select(section.id, 'row'),
+    );
+    panes.append(pane);
+    const part =
+      section.mount(body, {
+        ...context,
+        attention: (reason) => attention(section.id, reason),
+        title,
+      }) ?? {};
+    const entry = { section, row, pane, title, part };
+    drawn.push(entry);
+    return entry;
+  }
+
+  function attention(id: string, reason: string | undefined): void {
+    if (reason === undefined) reasons.delete(id);
+    else reasons.set(id, reason);
+    const row = drawn.find((entry) => entry.section.id === id)?.row;
+    if (row) markAttention(row, reason);
+    const all = [...reasons.values()].join(' ');
+    options.flag(all || undefined);
+  }
+
+  /** Shows section `id`; `focus` says what takes the keyboard. */
+  function select(id: string, focus: 'row' | 'title' | 'none'): void {
+    const chosen = drawn.find((entry) => entry.section.id === id);
+    if (!chosen) return;
+    if (id !== current) leave();
+    current = id;
+    for (const entry of drawn) {
+      const isChosen = entry === chosen;
+      entry.pane.hidden = !isChosen;
+      if (isChosen) entry.row.setAttribute('aria-current', 'page');
+      else entry.row.removeAttribute('aria-current');
+    }
+    chosen.part.show?.();
+    if (focus === 'row') chosen.row.focus();
+    else if (focus === 'title') chosen.title.focus();
+  }
+
+  /** The shown section closes what it opened (AGENTS.md: cancel what is closed). */
+  function leave(): void {
+    drawn.find((entry) => entry.section.id === current)?.part.hide?.();
+  }
+
+  // Up and Down move between the sidebar's rows.
+  nav.addEventListener('keydown', (event) => {
+    const next = nextRow(drawn, event);
+    if (next) select(next.section.id, 'row');
+  });
+  addSectionCommands(context, sections);
+
+  return {
+    get visible() {
+      return visible;
+    },
+    get current() {
+      return current;
+    },
+    show(target) {
+      visible = true;
+      root.hidden = false;
+      const known = drawn.some((entry) => entry.section.id === target);
+      select(known && target ? target : current, known ? 'title' : 'row');
+    },
+    hide() {
+      if (!visible) return;
+      leave();
+      visible = false;
+      root.hidden = true;
+    },
+    setConnected(connected) {
+      for (const { part } of drawn) part.setConnected?.(connected);
+      if (visible && connected) select(current, 'none');
+    },
+  };
+}
+
+/** A section's sidebar row and its pane, with the title and an empty body. */
+function paneParts(section: SettingsSection, onSelect: () => void) {
+  const row = button(section.label, onSelect, {
+    className: 'settings-row',
+    id: `settings-row-${section.id}`,
+  });
+  const title = el('h2', {
+    className: 'settings-title',
+    id: `settings-${section.id}-title`,
+    textContent: section.label,
+    tabIndex: -1,
+  });
+  const pane = el(
+    'section',
+    { className: 'settings-pane', id: `settings-${section.id}`, hidden: true },
+    title,
+  );
+  pane.setAttribute('aria-labelledby', title.id);
+  if (section.description) {
+    pane.append(
+      el('p', {
+        className: 'settings-intro',
+        textContent: section.description,
+      }),
+    );
+  }
+  const body = el('div', { className: 'settings-fields' });
+  pane.append(body);
+  return { row, pane, title, body };
+}
+
+/** The row Up or Down moves to from the focused one, wrapping around. */
+function nextRow(
+  drawn: readonly Pane[],
+  event: KeyboardEvent,
+): Pane | undefined {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return undefined;
+  const at = drawn.findIndex((entry) => entry.row === document.activeElement);
+  if (at < 0) return undefined;
+  event.preventDefault();
+  const step = event.key === 'ArrowDown' ? 1 : -1;
+  return drawn[(at + step + drawn.length) % drawn.length];
+}
+
+/** A palette command for each section: "Open Settings: Backups". */
+function addSectionCommands(
+  context: Pick<SettingsContext, 'commands' | 'open'>,
+  sections: readonly SettingsSection[],
+): void {
+  for (const section of sections) {
+    context.commands.add({
+      id: `settings.${section.id}`,
+      title: `Open Settings: ${section.label}`,
+      keywords: ['settings', 'preferences', ...(section.keywords ?? [])],
+      run: () => context.open(section.id),
+    });
+  }
+}
+
+/** Marks a button while something behind it needs the user. */
+function markAttention(target: HTMLElement, reason: string | undefined): void {
+  if (reason) {
+    target.dataset.attention = 'true';
+    target.setAttribute('aria-description', reason);
+  } else {
+    delete target.dataset.attention;
+    target.removeAttribute('aria-description');
+  }
+}
+
+export interface AddSettingsOptions extends Omit<
+  SettingsContext,
+  'attention' | 'title' | 'open' | 'openView'
+> {
+  views: MainViews;
+  sections: readonly SettingsSection[];
+  /** The sidebar footer's Settings button, which opens and closes the view. */
+  button: HTMLButtonElement;
+}
+
+/**
+ * Adds Settings to the main area, opened by the footer's button and the
+ * palette. Returns what opens it, on section `id` when given.
+ */
+export function addSettings(
+  options: AddSettingsOptions,
+): (id?: string) => void {
+  const { views, sections, button: settingsButton, ...shared } = options;
+  const open = (id?: string) => settingsSwitch.show(id);
+  const settingsSwitch = views.add<string, SettingsView>(
+    SETTINGS_VIEW,
+    (root) =>
+      createSettingsView({
+        root,
+        sections,
+        context: { ...shared, open, openView: (name) => views.show(name) },
+        flag: (reason) => flagButton(settingsButton, reason),
+      }),
+    { row: settingsButton },
+  );
+  return open;
+}
+
+/** Marks the Settings button, with a tooltip, while a section needs the user. */
+function flagButton(
+  target: HTMLButtonElement,
+  reason: string | undefined,
+): void {
+  markAttention(target, reason);
+  if (reason) target.title = reason;
+  else target.removeAttribute('title');
+}

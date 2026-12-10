@@ -2,6 +2,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { THEME_SOURCES, type ThemeSource } from '../theme.ts';
 import type { Command, CommandRegistry } from './commands/registry.ts';
 import { el, option } from './dom.ts';
+import type { SettingsSection } from './settings/settings-section.ts';
 
 type ThemeApi = Pick<AriadneBridge, 'getTheme' | 'onTheme' | 'setTheme'>;
 
@@ -99,3 +100,17 @@ export function createThemePicker(
     })
     .catch(() => undefined);
 }
+
+/** Settings > Appearance: the theme. */
+export const appearanceSection: SettingsSection = {
+  id: 'appearance',
+  label: 'Appearance',
+  group: 'General',
+  keywords: ['theme', 'dark', 'light'],
+  mount(root, { api, commands }) {
+    const theme = document.createElement('div');
+    theme.id = 'theme';
+    root.append(theme);
+    createThemePicker(theme, api, commands);
+  },
+};

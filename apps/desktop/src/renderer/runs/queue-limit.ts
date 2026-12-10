@@ -1,6 +1,13 @@
 import { MAX_RUN_QUEUE_LIMIT } from '@ariadne/contracts';
-import type { RunsContext } from './context.ts';
-import { el, option } from '../../dom.ts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { el, option } from '../dom.ts';
+import type { SettingsSection } from '../settings/settings-section.ts';
+
+interface QueueLimitContext {
+  api: Pick<AriadneBridge, 'call'>;
+  connected(): boolean;
+  onError(error: unknown): void;
+}
 
 export interface QueueLimit {
   /** How many queued runs work at a time. */
@@ -9,13 +16,12 @@ export interface QueueLimit {
   load(): void;
   /** Turns the choice off until the next load. */
   disable(): void;
-  /** Drops answers on their way. */
-  cancel(): void;
 }
 
 /** The choice of how many queued runs work at a time, kept on the host. */
-export function createQueueLimit(context: RunsContext): QueueLimit {
-  const select = el('select', { className: 'field small new-run-limit' });
+export function createQueueLimit(context: QueueLimitContext): QueueLimit {
+  const select = el('select', { className: 'field queue-limit' });
+  select.id = 'queue-limit';
   for (let n = 1; n <= MAX_RUN_QUEUE_LIMIT; n += 1)
     select.append(option(String(n), String(n)));
   select.disabled = true;
@@ -29,7 +35,7 @@ export function createQueueLimit(context: RunsContext): QueueLimit {
         if (mine !== sequence) return;
         // Not under the user's hand while they pick one.
         if (document.activeElement !== select) select.value = String(limit);
-        select.disabled = !context.connected;
+        select.disabled = !context.connected();
       },
       (error: unknown) => {
         if (mine === sequence) context.onError(error);
@@ -56,10 +62,38 @@ export function createQueueLimit(context: RunsContext): QueueLimit {
     select,
     load,
     disable() {
-      select.disabled = true;
-    },
-    cancel() {
       sequence += 1;
+      select.disabled = true;
     },
   };
 }
+
+/** Settings > Agents: how many queued runs work at a time. */
+export const agentsSection: SettingsSection = {
+  id: 'agents',
+  label: 'Agents',
+  group: 'AI',
+  description:
+    'A queued run waits its turn, then works on a new Git branch in its own copy of the folder.',
+  keywords: ['queue', 'runs', 'claude code', 'parallel'],
+  mount(root, context) {
+    const limit = createQueueLimit(context);
+    root.append(
+      el(
+        'div',
+        { className: 'settings-field' },
+        el('label', {
+          htmlFor: limit.select.id,
+          textContent: 'Queued runs at a time',
+        }),
+        limit.select,
+      ),
+    );
+    return {
+      show: () => limit.load(),
+      setConnected: (connected) => {
+        if (!connected) limit.disable();
+      },
+    };
+  },
+};

@@ -30,6 +30,8 @@ export interface RunsViewOptions {
   selectedProject: () => string | undefined;
   /** Opens the projects list, to link a folder. */
   editProjects: () => void;
+  /** Opens Settings > Agents, where the queue's limit is set. */
+  openQueueSettings: () => void;
   /** Opens a run's task in the task view. */
   openTask?: (id: string) => void;
   /** A task's key and title, if the window knows the task. */
@@ -162,6 +164,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
   const form = createNewRunForm({
     context,
     editProjects: options.editProjects,
+    openQueueSettings: options.openQueueSettings,
     started,
   });
   const { newButton, pane, heading } = layout(options, runList.element);

@@ -6,8 +6,9 @@ import {
   shortcutLabel,
   type CaptureShortcutState,
 } from '../capture-shortcut.ts';
-import { button as plainButton } from './dom.ts';
+import { button as plainButton, el } from './dom.ts';
 import { errorText } from './error-text.ts';
+import type { SettingsSection } from './settings/settings-section.ts';
 
 type CaptureApi = Pick<
   AriadneBridge,
@@ -286,3 +287,31 @@ export function createCapturePanel({
     })
     .catch(() => undefined);
 }
+
+/** Settings > Quick capture: open it, and its global hotkey. */
+export const captureSection: SettingsSection = {
+  id: 'capture',
+  label: 'Quick capture',
+  group: 'General',
+  description:
+    'Jot down a note or a task from anywhere, without leaving what you are doing.',
+  keywords: ['hotkey', 'shortcut', 'capture'],
+  mount(root, { api, attention }) {
+    const open = el(
+      'button',
+      { id: 'open-capture', type: 'button' },
+      el('span', { textContent: 'Open quick capture' }),
+      ' ',
+      el('kbd', { hidden: true }),
+    );
+    const line = el('div', { id: 'capture-shortcut', hidden: true });
+    root.append(open, line);
+    createCapturePanel({
+      button: open,
+      root: line,
+      api,
+      platform: windowPlatform(navigator.userAgent),
+      onAttention: attention,
+    });
+  },
+};

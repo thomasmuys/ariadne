@@ -1,40 +1,33 @@
-export interface SettingsMenuOptions {
-  /** The footer's Settings button. */
+export interface PopoverMenuOptions {
+  /** The button that opens and closes the popover. */
   button: HTMLButtonElement;
-  /** The popover it opens: theme, notifications, quick capture, AI, backups, tips, version and updates. */
+  /** The popover. */
   panel: HTMLElement;
   /** Runs each time the popover opens, to load what it shows. */
   onShow?(): void;
 }
 
-export interface SettingsMenu {
+export interface PopoverMenu {
   readonly open: boolean;
   show(): void;
   /** Hides the popover; `returnFocus` puts the keyboard back on the button. */
   hide(returnFocus: boolean): void;
-  /**
-   * Marks the Settings button while something inside needs the user (an
-   * update is ready, the capture shortcut is taken). `undefined` clears it.
-   */
-  flag(key: string, reason: string | undefined): void;
 }
 
 const FOCUSABLE =
   'button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex="0"]';
 
 /**
- * The sidebar footer's Settings popover. It closes on Escape, on the button,
+ * A popover opened by a button, such as the browser's profile menu. It closes on Escape, on the button,
  * on a click elsewhere in the window and when focus moves on to something
  * outside it, but not when the window loses focus (switching to another app)
  * or when a part inside redraws the control that had focus.
  */
-export function createSettingsMenu({
+export function createPopoverMenu({
   button,
   panel,
   onShow,
-}: SettingsMenuOptions): SettingsMenu {
-  const reasons = new Map<string, string>();
-
+}: PopoverMenuOptions): PopoverMenu {
   function show(): void {
     if (!panel.hidden) return;
     panel.hidden = false;
@@ -91,27 +84,11 @@ export function createSettingsMenu({
     hide(false);
   });
 
-  function flag(key: string, reason: string | undefined): void {
-    if (reason === undefined) reasons.delete(key);
-    else reasons.set(key, reason);
-    const text = [...reasons.values()].join(' ');
-    if (text) {
-      button.dataset.attention = 'true';
-      button.title = text;
-      button.setAttribute('aria-description', text);
-    } else {
-      delete button.dataset.attention;
-      button.removeAttribute('title');
-      button.removeAttribute('aria-description');
-    }
-  }
-
   return {
     get open() {
       return !panel.hidden;
     },
     show,
     hide,
-    flag,
   };
 }

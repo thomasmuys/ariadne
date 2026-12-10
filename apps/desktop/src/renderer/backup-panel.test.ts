@@ -79,7 +79,7 @@ function setup(
   createBackupPanel({
     root,
     api: api as never,
-    settingsButton,
+    returnFocusTo: settingsButton,
     onAttention: (reason) => attention.push(reason),
   });
   const buttonNamed = (name: string) =>

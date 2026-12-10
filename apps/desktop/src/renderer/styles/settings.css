@@ -1,0 +1,293 @@
+/*
+ * Settings: a sidebar of sections in groups, and the chosen section beside
+ * it (settings/settings-view.ts). The page stays open behind it.
+ */
+main[data-view='settings'] > #page,
+main[data-view='settings'] > #empty {
+  display: none;
+}
+
+#settings[hidden] {
+  display: none;
+}
+
+.settings-body {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+/* The section list stays in view while a long section scrolls. */
+.settings-nav {
+  position: sticky;
+  top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-group {
+  margin: var(--space-4) 0 var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.settings-group:first-child {
+  margin-top: 0;
+}
+
+.settings-row {
+  position: relative;
+  justify-content: flex-start;
+  width: 100%;
+  border-color: transparent;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.settings-row:hover {
+  background: var(--hover);
+}
+
+.settings-row[aria-current='page'] {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+/* Something in the section needs the user; the row also says it in words. */
+.settings-row[data-attention='true']::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: var(--measure);
+}
+
+.settings-pane[hidden] {
+  display: none;
+}
+
+.settings-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.settings-title:focus {
+  outline: none;
+}
+
+.settings-intro,
+.settings-status {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.settings-status {
+  color: var(--text);
+}
+
+.settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.settings-fields p {
+  margin: 0;
+}
+
+.settings-subhead {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.settings-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.settings-field select {
+  min-width: 80px;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+#settings .setting-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+#settings .setting-check input {
+  margin: 3px 0 0;
+}
+
+/* A narrow window lists the sections above the chosen one. */
+@media (width < 900px) {
+  .settings-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .settings-nav {
+    position: static;
+    flex-flow: row wrap;
+  }
+
+  .settings-group {
+    display: none;
+  }
+
+  .settings-row {
+    width: auto;
+  }
+}
+
+#open-capture,
+#open-shortcuts {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  font-size: var(--text-base);
+}
+
+.tips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+#update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+#update[data-status='available'],
+#update[data-status='ready'],
+#update[data-status='error'] {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+#update[data-status='idle'] button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+}
+
+#update[hidden] {
+  display: none;
+}
+
+#update progress {
+  width: 100%;
+}
+
+#capture-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+#capture-shortcut[hidden] {
+  display: none;
+}
+
+#capture-shortcut[data-status='taken'] {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+#capture-shortcut > button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+}
+
+#capture-shortcut .capture-recorder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+#capture-shortcut .capture-recorder input {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+#capture-shortcut .capture-error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--danger);
+}
+
+#theme {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-base);
+}
+
+#theme select {
+  flex: 1;
+  max-width: 180px;
+}
+
+#update .update-finishing,
+#update .update-rolled-back {
+  flex: 1 1 100%;
+  margin: 0;
+}

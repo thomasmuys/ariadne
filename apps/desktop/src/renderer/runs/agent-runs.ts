@@ -15,6 +15,8 @@ export interface AgentRunsOptions {
   shell: Shell;
   views: MainViews;
   editProjects: () => void;
+  /** Opens Settings > Agents, where the queue's limit is set. */
+  openQueueSettings: () => void;
   openTask: (id: string) => void;
   improve: () => void;
   /** Saves the open task's description, so a run from it gets the latest. */
@@ -46,6 +48,7 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
       projects: () => shell.projects,
       selectedProject: () => shell.selectedProject,
       editProjects: options.editProjects,
+      openQueueSettings: options.openQueueSettings,
       openTask: options.openTask,
       taskOf: (id) => shell.taskList.find((task) => task.id === id),
       openUrl: (url) => void api.openExternal(url).catch(onError),

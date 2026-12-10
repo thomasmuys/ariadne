@@ -1,5 +1,6 @@
 import type { AriadneBridge } from '../../ipc.ts';
 import { el } from '../dom.ts';
+import type { SettingsSection } from '../settings/settings-section.ts';
 
 export type NoticeSettingApi = Pick<
   AriadneBridge,
@@ -52,3 +53,16 @@ export function createNoticeSetting(
   });
   void reload(++sequence);
 }
+
+/** Settings > Notifications: desktop notifications about agent runs. */
+export const notificationsSection: SettingsSection = {
+  id: 'notifications',
+  label: 'Notifications',
+  group: 'General',
+  keywords: ['notify', 'alerts', 'runs'],
+  mount(root, { api }) {
+    const holder = el('div', { id: 'notifications' });
+    root.append(holder);
+    createNoticeSetting(holder, api);
+  },
+};

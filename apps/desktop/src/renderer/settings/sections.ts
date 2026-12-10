@@ -1,0 +1,30 @@
+import { assistantSection } from '../ai-settings.ts';
+import { backupsSection } from '../backup-panel.ts';
+import { browserSection } from '../browser/browser-section.ts';
+import { calendarsSection } from '../calendars/calendars-section.ts';
+import { captureSection } from '../capture-panel.ts';
+import { mailSection } from '../mail/mail-section.ts';
+import { notificationsSection } from '../runs/notice-setting.ts';
+import { agentsSection } from '../runs/queue-limit.ts';
+import { shortcutsSection } from '../shortcut-sheet/shortcuts-section.ts';
+import { appearanceSection } from '../theme-picker.ts';
+import type { SettingsSection } from './settings-section.ts';
+
+/**
+ * Every section of Settings, each declared by its feature. Within a group
+ * they show in this order. A new setting goes in its feature's section, or
+ * a new section here: never a menu or popover of its own (AGENTS.md).
+ * About comes last and is the sidebar footer's, which knows the host status.
+ */
+export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
+  appearanceSection,
+  notificationsSection,
+  captureSection,
+  shortcutsSection,
+  assistantSection,
+  agentsSection,
+  browserSection,
+  mailSection,
+  calendarsSection,
+  backupsSection,
+];

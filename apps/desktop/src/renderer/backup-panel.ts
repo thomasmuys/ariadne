@@ -10,6 +10,7 @@ import { followHost, type FollowHostApi } from './follow-host.ts';
 import { versionTime } from './history.ts';
 import { modalDialog, setOthersInert } from './modal.ts';
 import { holdWhilePressed } from './press-guard.ts';
+import type { SettingsSection } from './settings/settings-section.ts';
 
 type BackupPanelApi = Pick<
   AriadneBridge,
@@ -18,11 +19,11 @@ type BackupPanelApi = Pick<
   FollowHostApi;
 
 export interface BackupPanelOptions {
-  /** Where the Backups setting is drawn, inside the Settings popover. */
+  /** Where the Backups setting is drawn, in Settings. */
   root: HTMLElement;
   api: BackupPanelApi;
   /** Takes the keyboard back when the restore dialog closes. */
-  settingsButton: HTMLElement;
+  returnFocusTo: HTMLElement;
   /** Hears when backups need the user (one failed), for the Settings button. */
   onAttention: (reason: string | undefined) => void;
 }
@@ -51,7 +52,7 @@ export function backupAttention(
 export function createBackupPanel({
   root,
   api,
-  settingsButton,
+  returnFocusTo,
   onAttention,
 }: BackupPanelOptions): void {
   let status: BackupStatus | undefined;
@@ -65,7 +66,7 @@ export function createBackupPanel({
   /** The backup picked in the restore list, kept across redraws. */
   let chosen: string | undefined;
   const announcer = statusLineAfter(root);
-  const dialog = createRestoreDialog(api, () => settingsButton.focus());
+  const dialog = createRestoreDialog(api, () => returnFocusTo.focus());
   const guard = holdWhilePressed(root, render);
   /** A redraw waits until the backup list loses focus. */
   let stale = false;
@@ -345,3 +346,22 @@ function createRestoreDialog(api: BackupPanelApi, returnFocus: () => void) {
   });
   return { open };
 }
+
+/** Settings > Backups. */
+export const backupsSection: SettingsSection = {
+  id: 'backups',
+  label: 'Backups',
+  group: 'Data',
+  keywords: ['restore', 'backup', 'folder'],
+  mount(root, { api, attention, title }) {
+    const holder = el('div', { id: 'backups' });
+    root.append(holder);
+    createBackupPanel({
+      root: holder,
+      api,
+      // The button that opened the dialog may have been redrawn meanwhile.
+      returnFocusTo: title,
+      onAttention: attention,
+    });
+  },
+};

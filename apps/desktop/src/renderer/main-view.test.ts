@@ -191,6 +191,31 @@ describe('createMainViews', () => {
     expect(document.querySelector('#chat')!.hasAttribute('hidden')).toBe(true);
   });
 
+  it('can open from a button elsewhere instead of a new row', () => {
+    const t = setUp();
+    const footer = document.createElement('button');
+    footer.id = 'open-settings';
+    document.body.append(footer);
+    const settings = fakeView();
+    t.views.add(
+      {
+        ...RUNS,
+        name: 'settings',
+        label: 'Settings',
+        needsHost: false,
+        keywords: ['preferences'],
+      },
+      () => settings,
+      { row: footer },
+    );
+    expect(t.nav.querySelectorAll('#open-settings')).toHaveLength(0);
+    footer.click();
+    expect(settings.visible).toBe(true);
+    expect(footer.getAttribute('aria-pressed')).toBe('true');
+    const open = t.commands.all().find((c) => c.id === 'view.settings');
+    expect(open?.keywords).toContain('preferences');
+  });
+
   it('needs the host when asked to, and turns its row off without it', () => {
     const t = setUp();
     t.setConnected(false);

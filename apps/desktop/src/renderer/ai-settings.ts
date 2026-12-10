@@ -4,6 +4,7 @@ import { createLocalServerForm } from './ai-local-server.ts';
 import { el, option } from './dom.ts';
 import { errorText } from './error-text.ts';
 import { AI_CHOICE_KEY, lastAiChoice } from './project-ai.ts';
+import type { SettingsSection } from './settings/settings-section.ts';
 
 export interface AiSettingsOptions {
   root: HTMLElement;
@@ -233,3 +234,18 @@ function settingsParts() {
     }),
   };
 }
+
+/** Settings > Assistant and keys. */
+export const assistantSection: SettingsSection = {
+  id: 'assistant',
+  label: 'Assistant and keys',
+  group: 'AI',
+  keywords: ['ai', 'api key', 'model', 'provider', 'ollama', 'local'],
+  mount(root, { api, onError }) {
+    const holder = el('div', { id: 'ai-settings' });
+    root.append(holder);
+    const ai = createAiSettings({ root: holder, api, onError });
+    // Keys are kept by the host, so it says which providers have one.
+    return { show: () => void ai.refresh() };
+  },
+};
