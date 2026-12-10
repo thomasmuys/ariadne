@@ -3,8 +3,6 @@
   "apps/desktop/src/renderer/renderer.ts": 724,
   "apps/desktop/src/renderer/runs-view.ts": 1409,
   "apps/desktop/src/renderer/tasks-view.ts": 665,
-  "apps/host/src/agent-runs.test.ts": 1265,
-  "apps/host/src/agent-runs.ts": 1479,
   "apps/host/src/markdown.ts": 984,
   "apps/host/src/mcp-tasks.ts": 648,
   "apps/host/src/semantic.ts": 661,

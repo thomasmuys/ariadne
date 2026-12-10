@@ -256,20 +256,6 @@
       "count": 1
     }
   },
-  "apps/host/src/agent-runs.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 7
-    },
-    "complexity": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "apps/host/src/ai-tools.ts": {
     "@typescript-eslint/require-await": {
       "count": 7

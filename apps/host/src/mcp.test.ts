@@ -18,7 +18,7 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown } from './markdown.ts';
 import { mcpToken, startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
-import { Runs } from './runs.ts';
+import { Runs } from './runs/tracker.ts';
 import { pageText } from './search.ts';
 import { TaskStore } from './tasks.ts';
 

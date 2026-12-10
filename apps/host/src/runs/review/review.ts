@@ -1,0 +1,212 @@
+import {
+  MAX_RUN_DIFF_CHARS,
+  type AgentRun,
+  type RunEvent,
+  type RunReviewDetails,
+} from '@ariadne/contracts';
+import {
+  commitAll,
+  deleteBranch,
+  diffSince,
+  mainRoot,
+  openPullRequest,
+  removeWorktree,
+  repositoryOf,
+} from '../../git.ts';
+import { gitWork, repositoryFor } from '../queue/git-work.ts';
+import type { RunRecords, RunRow } from '../records/records.ts';
+import { RunError } from '../run-error.ts';
+
+/** Longest pull request description, taken from the run's summary. */
+const MAX_PR_BODY_CHARS = 20_000;
+
+/**
+ * Commands that look like running tests or checks, whose output a review
+ * shows. Matched against a command the host already cut short.
+ */
+const TEST_COMMAND =
+  /\b(?:test|tests|check|vitest|jest|pytest|mocha|rspec|phpunit|ctest|tox)\b/i;
+
+/** The last test or check command in a run's tool calls, newest first. */
+export function lastTestRun(
+  events: readonly RunEvent[],
+): RunReviewDetails['tests'] {
+  const results = new Map<string, { text: string; isError: boolean }>();
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i]!;
+    if (event.kind === 'toolResult') {
+      results.set(event.toolUseId, event);
+      continue;
+    }
+    if (event.kind !== 'tool' || event.name !== 'Bash') continue;
+    const command = bashCommand(event.input);
+    if (!TEST_COMMAND.test(command)) continue;
+    const result = results.get(event.toolUseId);
+    if (!result) continue;
+    return { command, output: result.text, isError: result.isError };
+  }
+  return null;
+}
+
+/** The command of a Bash tool call from its stored input. */
+function bashCommand(input: string): string {
+  try {
+    const parsed = JSON.parse(input) as { command?: unknown };
+    if (typeof parsed.command === 'string') return parsed.command;
+  } catch {
+    // Cut short: look at the text as it is.
+  }
+  return input;
+}
+
+/**
+ * Reviewing the work of queued runs: its changes, summary and last tests,
+ * then accepting it (keeping the branch, maybe as a pull request) or
+ * discarding it.
+ */
+export class RunReview {
+  readonly #records: RunRecords;
+  readonly #working: (id: string) => boolean;
+  /** Runs being accepted or discarded, so a second click waits its turn. */
+  readonly #settling = new Set<string>();
+
+  constructor(options: {
+    records: RunRecords;
+    /** Whether the run is working or about to: its work is not ready yet. */
+    working: (id: string) => boolean;
+  }) {
+    this.#records = options.records;
+    this.#working = options.working;
+  }
+
+  /** Whether the run's work is being accepted or discarded now. */
+  isSettling(id: string): boolean {
+    return this.#settling.has(id);
+  }
+
+  /**
+   * A queued run's changes against where its branch started, its summary
+   * and its last test output.
+   */
+  async review(id: string): Promise<RunReviewDetails> {
+    const row = this.#records.require(id);
+    const { branch, baseCommit } = row;
+    if (branch === null || baseCommit === null)
+      throw new RunError('This run has no branch of its own to review');
+    if (row.review === 'discarded')
+      throw new RunError('This run’s work was discarded');
+    if (this.#working(id))
+      throw new RunError('Wait until the run stops working');
+    const diff = await gitWork(async () => {
+      if (row.worktree !== null)
+        return diffSince(
+          { worktree: row.worktree },
+          baseCommit,
+          MAX_RUN_DIFF_CHARS,
+        );
+      const repository = await repositoryFor(row.folder);
+      if (!repository)
+        throw new RunError('The folder is no longer in a Git repository');
+      return diffSince(
+        { root: repository.root, branch },
+        baseCommit,
+        MAX_RUN_DIFF_CHARS,
+      );
+    });
+    const events = this.#records.reviewEvents(id);
+    const summary = events.findLast((event) => event.kind === 'result');
+    return {
+      summary: summary?.kind === 'result' ? summary.text || null : null,
+      ...diff,
+      tests: lastTestRun(events),
+    };
+  }
+
+  /**
+   * Accepts a queued run's work: commits what is left on its branch and
+   * removes its worktree, keeping the branch. With `pullRequest`, pushes the
+   * branch and opens a pull request.
+   */
+  async accept(id: string, pullRequest: boolean): Promise<AgentRun> {
+    return this.#conclude(id, async (row, root) => {
+      await commitAll(row.worktree!, row.title);
+      let url: string | null = null;
+      if (pullRequest) {
+        const summary = (await this.review(id)).summary ?? row.title;
+        url = await openPullRequest(
+          root,
+          row.baseBranch,
+          row.branch!,
+          row.title,
+          summary.slice(0, MAX_PR_BODY_CHARS),
+        );
+      }
+      await removeWorktree(root, row.worktree!);
+      this.#records.update(id, {
+        review: 'accepted',
+        worktree: null,
+        workdir: null,
+        pullRequestUrl: url,
+      });
+      this.#records.note(
+        id,
+        url
+          ? `Accepted: opened a pull request for ${row.branch}.`
+          : `Accepted: kept the branch ${row.branch}.`,
+      );
+    });
+  }
+
+  /** Throws a queued run's work away: its worktree and its branch. */
+  async discard(id: string): Promise<AgentRun> {
+    return this.#conclude(id, async (row, root) => {
+      await removeWorktree(root, row.worktree!);
+      await deleteBranch(root, row.branch!);
+      this.#records.update(id, {
+        review: 'discarded',
+        worktree: null,
+        workdir: null,
+      });
+      this.#records.note(id, `Discarded the branch ${row.branch}.`);
+    });
+  }
+
+  /** Accepts or discards a run waiting for review, one at a time. */
+  async #conclude(
+    id: string,
+    work: (row: RunRow, root: string) => Promise<void>,
+  ): Promise<AgentRun> {
+    const row = this.#records.require(id);
+    if (row.branch === null)
+      throw new RunError('Only queued runs have work to review');
+    if (
+      row.review !== 'pending' ||
+      row.worktree === null ||
+      row.status === 'queued' ||
+      this.#working(id)
+    )
+      throw new RunError('This run has no work waiting for review');
+    if (this.#settling.has(id))
+      throw new RunError('This run is already being handled');
+    this.#settling.add(id);
+    try {
+      await gitWork(async () => {
+        // From the worktree itself, so a moved or unlinked folder can still
+        // be cleaned up.
+        const root =
+          (await mainRoot(row.worktree!)) ??
+          (await repositoryOf(row.folder))?.root;
+        if (!root)
+          throw new RunError('The folder is no longer in a Git repository');
+        // A reply may have sent it back meanwhile.
+        const now = this.#records.require(id);
+        if (now.review !== 'pending' || now.status === 'queued')
+          throw new RunError('This run has no work waiting for review');
+        await work(now, root);
+      });
+    } finally {
+      this.#settling.delete(id);
+    }
+    return this.#records.announce(id);
+  }
+}
