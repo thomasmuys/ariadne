@@ -19,7 +19,7 @@ const BUG = '3a2b1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d';
 const FIRST = '7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a';
 const ODD = '9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b';
 
-/** Labels as the host knows them; `none` is a label actually called that. */
+/** Labels as the host knows them, names folded as the task store folds them. */
 function labelsOf(names: Record<string, string>): LabelNames {
   const fold = (name: string) => name.replace(/\s+/g, ' ').trim().toLowerCase();
   return {
@@ -148,6 +148,26 @@ describe('tasks blocks in Markdown', () => {
     expect(toMarkdown(doc, { labels })).toBe(
       '[Task list](ariadne:tasks?label=Good+first+issue)',
     );
+    // A `+` in a name is written encoded, so it reads back as itself.
+    const cpp = labelsOf({ [ODD]: 'C++' });
+    const written = toMarkdown(
+      pageFrom(`[Task list](ariadne:tasks?label=${ODD})`),
+      { labels: cpp },
+    );
+    expect(written).toBe('[Task list](ariadne:tasks?label=C%2B%2B)');
+    expect(labelOf(pageFrom(written, cpp))).toBe(ODD);
+  });
+
+  it('keeps a link naming more than one label as text', () => {
+    for (const query of [
+      'label=Bug&label=Good+first+issue',
+      `label=${BUG}&label=Bug`,
+      'label=Bug&label=bug',
+    ]) {
+      expect(labelOf(pageFrom(`[x](ariadne:tasks?${query})`, labels))).toBe(
+        'paragraph',
+      );
+    }
   });
 
   it('keeps a label given by id, none, or a name it does not know', () => {

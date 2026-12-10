@@ -144,6 +144,15 @@ describe('MCP server', () => {
       '# Bugs\n\n[Task list](ariadne:tasks?status=open&label=Bug)',
     );
 
+    // The same holds in a task's description.
+    await call('create_task', {
+      title: 'Triage',
+      description: '[Task board](ariadne:tasks?layout=board&label=BUG)',
+    });
+    expect((await call('read_task', { task: 'T-2' })).text).toContain(
+      '\n\n[Task board](ariadne:tasks?layout=board&label=Bug)',
+    );
+
     // A label it does not know makes no block that shows every task.
     await call('append_to_page', {
       id,

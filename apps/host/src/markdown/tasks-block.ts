@@ -48,6 +48,7 @@ function labelName(
   label: TasksBlockFilter['label'],
   labels: LabelNames,
 ): string | undefined {
+  if (label === 'any' || label === 'none') return undefined;
   const name = labels.nameOf(label);
   if (name === undefined || isChoice(name)) return undefined;
   return labels.idOf(name) === label ? name : undefined;
@@ -78,8 +79,9 @@ export function tasksBlockFromLine(
   const link = soleLink(line, TASKS_BLOCK_LINK);
   if (!link || !QUERY.test(link.rest)) return undefined;
   const params = new URLSearchParams(link.rest.slice(1));
-  const label = params.get('label');
-  if (label !== null && !isChoice(label)) {
+  const [label, ...more] = params.getAll('label');
+  if (more.length > 0) return undefined;
+  if (label !== undefined && !isChoice(label)) {
     const id = labels?.idOf(label);
     if (id === undefined) return undefined;
     params.set('label', id);

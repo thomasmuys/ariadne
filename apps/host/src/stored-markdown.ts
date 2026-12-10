@@ -1,8 +1,8 @@
 import * as Y from 'yjs';
 import type { TitleOf } from './markdown/chips.ts';
-import type { LabelNames } from './markdown/tasks-block.ts';
 import { toMarkdown } from './markdown/write.ts';
 import type { PageStore } from './pages.ts';
+import { labelNames } from './tasks/label-names.ts';
 import type { TaskStore } from './tasks/store.ts';
 
 /**
@@ -14,7 +14,7 @@ export function storedMarkdown(
   state: Uint8Array,
   stores: {
     pages: Pick<PageStore, 'list'>;
-    tasks: Pick<TaskStore, 'list' | 'labels' | 'findLabel'>;
+    tasks: Pick<TaskStore, 'list' | 'labels'>;
     conversationTitle?: TitleOf | undefined;
   },
 ): string {
@@ -34,18 +34,4 @@ export function storedMarkdown(
   } finally {
     doc.destroy();
   }
-}
-
-/** The workspace's task labels both ways, for tasks blocks in Markdown. */
-export function labelNames(
-  tasks: Pick<TaskStore, 'labels' | 'findLabel'>,
-): LabelNames {
-  let names: Map<string, string> | undefined;
-  return {
-    idOf: (name) => tasks.findLabel(name)?.id,
-    nameOf: (id) => {
-      names ??= new Map(tasks.labels().map((label) => [label.id, label.name]));
-      return names.get(id);
-    },
-  };
 }

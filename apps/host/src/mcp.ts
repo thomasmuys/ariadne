@@ -26,7 +26,8 @@ import {
 } from './mcp-projects.ts';
 import { registerTrashTools } from './mcp-trash.ts';
 import { registerTaskTools } from './tasks/mcp.ts';
-import { labelNames, storedMarkdown } from './stored-markdown.ts';
+import { storedMarkdown } from './stored-markdown.ts';
+import { labelNames } from './tasks/label-names.ts';
 import { EditError, editPage, replaceText } from './page-edit.ts';
 import type { CommentStore } from './comments.ts';
 import type { PageStore } from './pages.ts';

@@ -15,10 +15,10 @@ import { pageLinkMarkdown } from '../markdown/chips.ts';
 import { fromMarkdown, MarkdownError } from '../markdown/parse.ts';
 import { toMarkdown } from '../markdown/write.ts';
 import { ProjectRef, projectName } from '../mcp-projects.ts';
-import { labelNames } from '../stored-markdown.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import { ProjectError } from '../projects.ts';
+import { labelNames } from './label-names.ts';
 import { TaskError, type TaskFilter, type TaskStore } from './store.ts';
 import {
   failure,

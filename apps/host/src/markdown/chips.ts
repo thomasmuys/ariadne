@@ -25,6 +25,7 @@ export interface Chips {
   taskOf: TaskOf;
   /** A conversation's current title, or undefined once it is deleted. */
   conversationOf: TitleOf;
+  /** Label names, so a tasks block's link names its label. */
   labels?: LabelNames | undefined;
 }
 
