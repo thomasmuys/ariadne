@@ -26,17 +26,26 @@ Every build of Ariadne since the v2 start, newest first, each with what it chang
 
 ## Diagnostics
 
-A log of what went wrong in Ariadne over the last week, so you can see why something isn't working, or share it when you ask for help. It lists problems from Ariadne's background service (the host), from the app and from its windows: an agent run or a backup that failed, mail or a calendar that could not be checked, an update that went wrong.
+A log of what went wrong, or was slow, in Ariadne over the last week, so you can see why something isn't working, or share it when you ask for help. It lists problems from Ariadne's background service (the host), from the app and from its windows: an agent run or a backup that failed, mail or a calendar that could not be checked, an update that went wrong.
 
 ![Settings > Diagnostics, with a failed agent run opened](/shots/diagnostics.png)
 
-- Entries are newest first, each with its time, **Error**, **Warning** or **Info**, where it comes from (such as **backups**, **runs**, **app** or **window**) and what happened. Click one to see its details, such as the error and the run it belongs to.
-- **Show** picks **Errors only**, **Warnings and errors** (the default) or **Everything**. **Source** shows one source, and the search field finds words in the messages and details.
+- Entries are newest first, each with its time, **Error**, **Warning**, **Info** or **Slow**, where it comes from (such as **backups**, **runs**, **app** or **window**) and what happened. Click one to see its details, such as the error and the run it belongs to.
+- **Show** picks **Errors only**, **Warnings and errors** (the default), **Slow** or **Everything**. **Source** shows one source, and the search field finds words in the messages and details.
+- **Slow** lists what took longer than it should on your computer, each marked **Slow**, so a slowdown can be found and fixed even when it only happens with your projects:
+  - a view or page that took over 300 ms to open, such as "Opening Tasks took 420 ms" (source **window**)
+  - long pauses while you typed or scrolled, added up every few seconds, such as "3 long frames while typing in a page, longest 180 ms", with the part of Ariadne that took longest
+  - a request to Ariadne's background service that took over 200 ms, by its name only (source **host**); requests that wait on the internet, an AI or another program by design, such as sending mail or asking the assistant, are left out
+  - a start of the background service that took over a second, with how long each step took
+
+![Settings > Diagnostics showing only what was slow](/shots/diagnostics-slow.png)
+
+- Like the rest of the log, slow entries leave out what you were working on and stay on your computer. Each source keeps at most 20 a minute, so a slow minute never crowds out an error.
 - **Show older** lists the next hundred entries. **Refresh** looks again.
 - **Copy entry** copies one entry, **Copy shown** the entries listed, and **Export…** saves every entry that matches the filters to a text file, or a JSON file if you name it `.json`.
 - Secrets are never kept: passwords, tokens, keys, cookies and the secret parts of links are replaced by their kind and size, such as `[secret, 32 chars]`. So are the text of your pages and mail, titles and prompts when Ariadne logs them, and e-mail addresses show as `[e-mail]`. An error message can still name a page or quote a few words, so look over an export before you share it.
 - The log is kept in `.ariadne/logs/` for a week, at most a few megabytes, so it survives a restart or a crash.
-- Agents you connect over MCP can read the same log with the `recent_diagnostics` tool (see [Connect agents over MCP](/reference/mcp)), to see what went wrong before they fix it. They can't change it.
+- Agents you connect over MCP can read the same log with the `recent_diagnostics` tool (see [Connect agents over MCP](/reference/mcp)), to see what went wrong, or what was slow, before they fix it. They can't change it.
 
 ## Updates
 

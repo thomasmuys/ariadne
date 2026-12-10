@@ -71,8 +71,10 @@ _Avoid_: Export, snapshot (in the UI), sync
 **Diagnostics**: The log of what went wrong in the host, the app and its
 windows over the last week, each **entry** with a time, a level (error,
 warning, info), a **source** (`backups`, `runs`, `app`, `window`…), a message
-and details, redacted before it is kept. Settings › Diagnostics lists it and
-agents read it with `recent_diagnostics`.
+and details, redacted before it is kept. A **slow** entry (its kind) says what
+took longer than its budget: a host call, opening a view, long frames while
+typing or scrolling. Settings › Diagnostics lists it and agents read it with
+`recent_diagnostics`.
 _Avoid_: Event log, console, telemetry
 
 **Calendar**: An outside calendar (Outlook, Google, iCloud) the workspace

@@ -92,6 +92,45 @@ describe('Settings > Diagnostics', () => {
     expect(root.querySelectorAll('.diagnostic')).toHaveLength(1);
   });
 
+  it('lists only what was slow under Show > Slow, each marked Slow', async () => {
+    const { root, calls, part, find } = mount();
+    part.show();
+    const level = find<Picker>('#diagnostics-level');
+    level.value = 'slow';
+    level.dispatchEvent(new Event('change'));
+    expect(calls[1]?.params).toEqual({
+      level: 'info',
+      kind: 'slow',
+      limit: 100,
+    });
+    calls[1]?.answer({ entries: [], more: false, sources: [] });
+    await flush();
+    expect(root.textContent).toContain('Nothing was slow in the last week.');
+
+    level.dispatchEvent(new Event('change'));
+    calls[2]?.answer({
+      entries: [
+        entry(1, {
+          level: 'info',
+          kind: 'slow',
+          source: 'window',
+          message: 'Opening Tasks took 420 ms',
+        }),
+      ],
+      more: false,
+      sources: ['window'],
+    });
+    await flush();
+    const summary = root.querySelector<HTMLElement>('.diagnostic-summary');
+    expect(summary?.dataset['kind']).toBe('slow');
+    expect(summary?.querySelector('.diagnostic-level')?.textContent).toBe(
+      'Slow',
+    );
+    expect(summary?.querySelector('.diagnostic-message')?.textContent).toBe(
+      'Opening Tasks took 420 ms',
+    );
+  });
+
   it('searches once typing pauses, and shows older entries on demand', async () => {
     vi.useFakeTimers();
     const { root, calls, part, find, buttonNamed } = mount();

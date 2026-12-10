@@ -7,6 +7,7 @@ import {
   redactText,
   splitSourceTag,
   type DiagnosticFilter,
+  type DiagnosticKind,
   type DiagnosticLevel,
   type DiagnosticSource,
 } from '@ariadne/contracts';
@@ -41,11 +42,21 @@ const MAX_ENTRIES = 10_000;
 const MAX_LINE = 64 * 1024;
 /** Most entries one source may add a minute; a loop must not fill the log. */
 const MAX_PER_MINUTE = 60;
+/**
+ * Most slow entries one source may add a minute, counted apart from its
+ * other entries, so a busy minute never crowds out an error.
+ */
+const MAX_SLOW_PER_MINUTE = 20;
 /** How long after a failed write the log tries the disk again. */
 const RETRY_MS = 60_000;
 
+/** An entry's kind, which may be left out or undefined. */
+interface RawKind {
+  kind?: DiagnosticKind | undefined;
+}
+
 /** An entry as a caller gives it, before redaction. */
-export interface RawDiagnostic {
+export interface RawDiagnostic extends RawKind {
   level: DiagnosticLevel;
   source: DiagnosticSource;
   message: string;
@@ -94,6 +105,7 @@ export class DiagnosticsLog {
       source: raw.source,
       message: redactText(raw.message, MAX_DIAGNOSTIC_MESSAGE),
       details: raw.details && redactDetails(raw.details),
+      kind: raw.kind,
     });
   }
 
@@ -137,9 +149,9 @@ export class DiagnosticsLog {
     return { entries, more, sources };
   }
 
-  #add(fields: Omit<DiagnosticEntry, 'id' | 'at'>): void {
+  #add(fields: Omit<DiagnosticEntry, 'id' | 'at' | 'kind'> & RawKind): void {
     const now = this.#now();
-    if (!this.#allow(fields.source, now)) return;
+    if (!this.#allow(fields.source, fields.kind, now)) return;
     const entry: DiagnosticEntry = {
       id: randomUUID(),
       at: now.toISOString(),
@@ -149,6 +161,7 @@ export class DiagnosticsLog {
       ...(fields.details && Object.keys(fields.details).length > 0
         ? { details: fields.details }
         : {}),
+      ...(fields.kind ? { kind: fields.kind } : {}),
     };
     this.#entries.push(entry);
     if (this.#entries.length > MAX_ENTRIES)
@@ -156,16 +169,17 @@ export class DiagnosticsLog {
     this.#write(entry);
   }
 
-  /** Whether `source` may add another entry this minute. */
-  #allow(source: string, now: Date): boolean {
+  /** Whether `source` may add another entry of `kind` this minute. */
+  #allow(source: string, kind: DiagnosticKind | undefined, now: Date): boolean {
     const minute = Math.floor(now.getTime() / 60_000);
     if (minute !== this.#minute) {
       this.#minute = minute;
       this.#perSource.clear();
     }
-    const count = (this.#perSource.get(source) ?? 0) + 1;
-    this.#perSource.set(source, count);
-    return count <= MAX_PER_MINUTE;
+    const key = kind ? `${source} ${kind}` : source;
+    const count = (this.#perSource.get(key) ?? 0) + 1;
+    this.#perSource.set(key, count);
+    return count <= (kind === 'slow' ? MAX_SLOW_PER_MINUTE : MAX_PER_MINUTE);
   }
 
   #write(entry: DiagnosticEntry): void {

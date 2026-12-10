@@ -1,9 +1,7 @@
 import {
-  DIAGNOSTIC_LEVELS,
   MAX_DIAGNOSTIC_SEARCH,
   type DiagnosticEntry,
   type DiagnosticFilter,
-  type DiagnosticLevel,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
@@ -12,7 +10,12 @@ import { errorText } from '../error-text.ts';
 import { labelled } from '../picker/choices.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
-import { entriesText, entryRow, SHOW_LABELS } from './entry-row.ts';
+import {
+  entriesText,
+  entryRow,
+  SHOW_LABELS,
+  type ShowChoice,
+} from './entry-row.ts';
 
 type DiagnosticsApi = Pick<
   AriadneBridge,
@@ -25,11 +28,25 @@ const PAGE = 100;
 const SEARCH_DELAY_MS = 250;
 const ALL_SOURCES = '';
 /** What Show starts at: warnings and errors. */
-const DEFAULT_LEVEL: DiagnosticLevel = 'warning';
+const DEFAULT_SHOW: ShowChoice = 'warning';
+/** Show's choices, in the order the picker lists them. */
+const SHOW_CHOICES: readonly ShowChoice[] = [
+  'error',
+  'warning',
+  'slow',
+  'info',
+];
+
+/** What a Show choice asks the log for: Slow lists slow entries of any level. */
+export function showFilter(show: ShowChoice): DiagnosticFilter {
+  return show === 'slow' ? { level: 'info', kind: 'slow' } : { level: show };
+}
 
 /** What stands in for an empty list. */
 export function emptyText(filter: DiagnosticFilter): string {
-  return filter.source || filter.search || filter.level !== DEFAULT_LEVEL
+  if (filter.kind === 'slow' && !filter.source && !filter.search)
+    return 'Nothing was slow in the last week.';
+  return filter.source || filter.search || filter.level !== DEFAULT_SHOW
     ? 'Nothing matches these filters in the last week.'
     : 'Nothing has been logged in the last week.';
 }
@@ -53,8 +70,8 @@ function filterField(label: string, picker: Picker, id: string): HTMLElement {
 function drawParts(root: HTMLElement) {
   const level = createPicker({
     className: 'field',
-    choices: labelled(DIAGNOSTIC_LEVELS, SHOW_LABELS),
-    value: DEFAULT_LEVEL,
+    choices: labelled(SHOW_CHOICES, SHOW_LABELS),
+    value: DEFAULT_SHOW,
   });
   const source = createPicker({ className: 'field' });
   const search = el('input', {
@@ -123,7 +140,7 @@ export function createDiagnostics(
   function filter(): DiagnosticFilter {
     const query = parts.search.value.trim();
     return {
-      level: parts.level.value as DiagnosticLevel,
+      ...showFilter(parts.level.value as ShowChoice),
       ...(parts.source.value ? { source: parts.source.value } : {}),
       ...(query ? { search: query } : {}),
     };
@@ -234,8 +251,16 @@ export const diagnosticsSection: SettingsSection = {
   label: 'Diagnostics',
   group: 'Ariadne',
   description:
-    'What went wrong in Ariadne over the last week, newest first. Secrets and the text of your pages and mail are left out.',
-  keywords: ['logs', 'events', 'errors', 'problems', 'troubleshooting'],
+    'What went wrong or was slow in Ariadne over the last week, newest first. Secrets and the text of your pages and mail are left out.',
+  keywords: [
+    'logs',
+    'events',
+    'errors',
+    'problems',
+    'troubleshooting',
+    'slow',
+    'performance',
+  ],
   mount(root, { api, connected }) {
     return createDiagnostics(root, api, connected());
   },

@@ -20,6 +20,14 @@ export type DiagnosticLevel = z.infer<typeof DiagnosticLevel>;
 export const DiagnosticSource = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 export type DiagnosticSource = z.infer<typeof DiagnosticSource>;
 
+/**
+ * What kind of entry it is, besides its level: `slow` marks something that
+ * took longer than its budget (a host call, opening a view, a long frame).
+ */
+export const DIAGNOSTIC_KINDS = ['slow'] as const;
+export const DiagnosticKind = z.enum(DIAGNOSTIC_KINDS);
+export type DiagnosticKind = z.infer<typeof DiagnosticKind>;
+
 /** The sources a client may write as: the app and its windows. */
 export const CLIENT_DIAGNOSTIC_SOURCES = ['app', 'window'] as const;
 
@@ -50,6 +58,7 @@ export const DiagnosticEntry = z.object({
   source: DiagnosticSource,
   message: z.string().max(MAX_DIAGNOSTIC_MESSAGE),
   details: DiagnosticDetails.optional(),
+  kind: DiagnosticKind.optional(),
 });
 export type DiagnosticEntry = z.infer<typeof DiagnosticEntry>;
 
@@ -58,6 +67,8 @@ export const DiagnosticFilter = z.object({
   /** The least serious level to include: `warning` means warnings and errors. */
   level: DiagnosticLevel.optional(),
   source: DiagnosticSource.optional(),
+  /** Only entries of this kind, such as `slow`. */
+  kind: DiagnosticKind.optional(),
   /** Text the message, source or a detail contains, in any case. */
   search: z.string().max(MAX_DIAGNOSTIC_SEARCH).optional(),
   /** Only entries at or after this time. */
@@ -77,6 +88,7 @@ export function matchesDiagnostic(
 ): boolean {
   if (filter.level && !atLeast(entry.level, filter.level)) return false;
   if (filter.source && entry.source !== filter.source) return false;
+  if (filter.kind && entry.kind !== filter.kind) return false;
   if (filter.since && Date.parse(entry.at) < Date.parse(filter.since))
     return false;
   const search = filter.search?.trim().toLowerCase();
@@ -92,7 +104,8 @@ export function matchesDiagnostic(
  * each detail indented under it.
  */
 export function diagnosticText(entry: DiagnosticEntry): string {
-  const head = `- ${entry.at} ${entry.level} [${entry.source}] ${entry.message}`;
+  const kind = entry.kind ? ` ${entry.kind}` : '';
+  const head = `- ${entry.at} ${entry.level}${kind} [${entry.source}] ${entry.message}`;
   const details = Object.entries(entry.details ?? {}).map(
     ([name, value]) => `    ${name}: ${value.replaceAll('\n', '\n      ')}`,
   );
@@ -125,6 +138,7 @@ export const DiagnosticMethods = {
         .record(z.string().min(1).max(80), z.string().max(8000))
         .refine((d) => Object.keys(d).length <= MAX_DIAGNOSTIC_DETAILS)
         .optional(),
+      kind: DiagnosticKind.optional(),
     }),
     result: z.object({}),
   },

@@ -5,10 +5,15 @@ import {
 } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 
-/** What the Show filter offers: the least serious level to list. */
-export const SHOW_LABELS: Record<DiagnosticLevel, string> = {
+/**
+ * What the Show filter offers: the least serious level to list, or only
+ * what was slow.
+ */
+export type ShowChoice = DiagnosticLevel | 'slow';
+export const SHOW_LABELS: Record<ShowChoice, string> = {
   error: 'Errors only',
   warning: 'Warnings and errors',
+  slow: 'Slow',
   info: 'Everything',
 };
 
@@ -63,12 +68,13 @@ export function entryRow(
     }),
     el('span', {
       className: 'diagnostic-level',
-      textContent: LEVEL_WORDS[entry.level],
+      textContent: entry.kind === 'slow' ? 'Slow' : LEVEL_WORDS[entry.level],
     }),
     el('span', { className: 'diagnostic-source', textContent: entry.source }),
     el('span', { className: 'diagnostic-message', textContent: entry.message }),
   );
   summary.dataset['level'] = entry.level;
+  if (entry.kind) summary.dataset['kind'] = entry.kind;
   const details = el('details', { className: 'diagnostic', open }, summary);
   details.addEventListener('toggle', () => onToggle(details.open));
   const fields = Object.entries(entry.details ?? {});

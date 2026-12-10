@@ -1,5 +1,6 @@
 import { createPageEditor, pageBodyLabel, fromBase64 } from '@ariadne/editor';
-import { reportWindowErrors } from './diagnostics/report-errors.ts';
+import { timeOpen } from './diagnostics/slow-window.ts';
+import { watchWindow } from './diagnostics/watch-window.ts';
 import type { ShortcutTarget } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
@@ -53,7 +54,7 @@ declare global {
 // shares `shell` between them, and switches between the views.
 
 const api = window.ariadne;
-reportWindowErrors(api);
+watchWindow(api);
 const { showNotice, showError, run } = createNotice($('#notice'));
 const titleInput = $<HTMLTextAreaElement>('#page-title');
 const editorElement = $('#editor');
@@ -403,7 +404,7 @@ function showTasks(taskId?: string, focus?: 'title'): void {
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
   if (!taskId) shortcuts.setCurrent(undefined);
-  run(tasksView.show(taskId, focus));
+  run(timeOpen('Tasks', 'tasks', () => tasksView.show(taskId, focus)));
 }
 
 /**

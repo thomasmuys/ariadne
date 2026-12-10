@@ -88,6 +88,29 @@ describe('diagnostics over RPC and MCP', () => {
     client.socket.close();
   });
 
+  it('keeps slow entries from a window and lists them under their kind', async () => {
+    const client = await connectClient(host.url, TOKEN);
+    await client.call('diagnostics.record', {
+      level: 'info',
+      kind: 'slow',
+      source: 'window',
+      message: 'Opening Tasks took 420 ms',
+      details: { view: 'tasks', ms: '420' },
+    });
+    log.record({ level: 'info', source: 'window', message: 'not slow' });
+
+    const listed = result<{ entries: DiagnosticEntry[] }>(
+      await client.call('diagnostics.list', { level: 'info', kind: 'slow' }),
+    );
+    expect(listed.entries.map((e) => [e.kind, e.message])).toEqual([
+      ['slow', 'Opening Tasks took 420 ms'],
+    ]);
+    const text = await recentDiagnostics({ kind: 'slow' });
+    expect(text).toContain('info slow [window] Opening Tasks took 420 ms');
+    expect(text).not.toContain('not slow');
+    client.socket.close();
+  });
+
   it('refuses a client that writes as the host', async () => {
     const client = await connectClient(host.url, TOKEN);
     const answer = await client.call('diagnostics.record', {

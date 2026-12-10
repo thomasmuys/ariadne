@@ -1,4 +1,5 @@
 import {
+  DiagnosticKind,
   DiagnosticLevel,
   DiagnosticSource,
   MAX_DIAGNOSTIC_SEARCH,
@@ -25,13 +26,16 @@ export function registerDiagnosticsTools(
     'recent_diagnostics',
     {
       title: 'Recent diagnostics',
-      description: `Read Ariadne's diagnostics log, newest first: errors, warnings and notes from the host (and areas such as backups, runs, mail, calendars, mcp), the desktop app ("app") and its windows ("window"). Secrets and personal text are already left out. Returns at most ${MAX_ENTRIES} entries.`,
+      description: `Read Ariadne's diagnostics log, newest first: errors, warnings, notes and slowdowns from the host (and areas such as backups, runs, mail, calendars, mcp), the desktop app ("app") and its windows ("window"). Secrets and personal text are already left out. Returns at most ${MAX_ENTRIES} entries.`,
       inputSchema: {
         level: DiagnosticLevel.optional().describe(
           'The least serious level to include: "error", "warning" (warnings and errors) or "info" (everything, the default).',
         ),
         source: DiagnosticSource.optional().describe(
           'Only entries from this source, such as "backups" or "window".',
+        ),
+        kind: DiagnosticKind.optional().describe(
+          'Only entries of this kind: "slow" lists what took longer than its budget (a host call over 200 ms, a view that opened over 300 ms, long frames while typing or scrolling).',
         ),
         search: z
           .string()
@@ -52,6 +56,7 @@ export function registerDiagnosticsTools(
     }: {
       level?: DiagnosticLevel | undefined;
       source?: string | undefined;
+      kind?: DiagnosticKind | undefined;
       search?: string | undefined;
       since?: string | undefined;
       limit?: number | undefined;
