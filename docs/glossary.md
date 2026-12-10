@@ -215,9 +215,10 @@ one runs at a time; starting another stops it.
 _Avoid_: Stopwatch, clock
 
 **Mail account**: The one IMAP account the Mail view reads, connected with its
-server, its SMTP server for replies, a user name and an app password. The
-password stays in the computer's keychain, not in the workspace.
-_Avoid_: Mailbox, email integration
+server, its SMTP server for replies, a user name and an app password, or with
+**Sign in with Microsoft** for Outlook.com and Microsoft 365. The password or
+Microsoft sign-in stays in the computer's keychain, not in the workspace.
+_Avoid_: Mailbox, email integration, Outlook login
 
 **Message**: One mail in the account's inbox. Opening it in Ariadne marks it
 read in Ariadne; **Make task** turns it into a task with its sender and text.
