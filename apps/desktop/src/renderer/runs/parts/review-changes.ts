@@ -1,6 +1,6 @@
 import { isRunLive, type AgentRun } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
-import { el } from './dom.ts';
+import { el } from '../../dom.ts';
 import { reviewDetails } from './review-details.ts';
 
 export interface ReviewChanges {

@@ -1,6 +1,6 @@
 import type { AgentRun } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
-import { el } from './dom.ts';
+import { el } from '../../dom.ts';
 
 /** How long Discard waits for its second click. */
 const DISCARD_ARM_MS = 5_000;

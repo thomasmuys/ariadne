@@ -45,16 +45,16 @@ The light theme is warm (green-grey text on off-white). The dark theme is neutra
 
 ### Type
 
-| Token            | Size  | Use                                            |
-| ---------------- | ----- | ---------------------------------------------- |
-| `--text-xs`      | 11 px | Section labels (upper case), badges, key hints |
-| `--text-sm`      | 12 px | Metadata, hints, dense table cells             |
-| `--text-base`    | 14 px | Default interface text, buttons, fields, menus |
-| `--text-md`      | 16 px | Panel and dialog titles                        |
-| `--text-lg`      | 20 px | Headings inside a view                         |
-| `--text-xl`      | 24 px | View titles (Tasks, Projects, Runs, History)   |
-| `--text-display` | 32 px | A page's or task's title                       |
-| `--writing-size` | 18 px | Page body text, at line height 1.7             |
+| Token            | Size  | Use                                                |
+| ---------------- | ----- | -------------------------------------------------- |
+| `--text-xs`      | 11 px | Section labels (upper case), badges, key hints     |
+| `--text-sm`      | 12 px | Metadata, hints, dense table cells                 |
+| `--text-base`    | 14 px | Default interface text, buttons, fields, menus     |
+| `--text-md`      | 16 px | Panel and dialog titles                            |
+| `--text-lg`      | 20 px | Headings inside a view                             |
+| `--text-xl`      | 24 px | View titles (Tasks, Projects, Runs, Chat, History) |
+| `--text-display` | 32 px | A page's or task's title                           |
+| `--writing-size` | 18 px | Page body text, at line height 1.7                 |
 
 - `--font-ui` (Segoe UI, then the system sans) is for everything in the interface, including view titles.
 - `--font-writing` (Georgia) is for document content only: a page's title and body, and a task's description.
@@ -95,7 +95,7 @@ Some 13 px sizes are left over from before the scale. Move them to `--text-sm` o
 
 - **Sidebar.** Navigation rows are flat. They have no border, show a hover background, and use `--selected` with 600 weight for the current place. Keyboard hints sit right-aligned in `--text-xs`. The project switcher scopes the lists below it. Settings (theme, the quick capture shortcut, tips, version and updates) live behind one **Settings** button in the footer, not in the sidebar itself. The host status is a dot with a short word ("Connected", "Starting", "Offline"). Version details go in Settings.
 - **View header.** Every view starts the same way: the title on the left (`--text-xl`, 600, `--font-ui`) and the view's actions on the right as quiet buttons, on one row (`.view-head`, `.view-title`, `.view-actions`; `createViewHead` in `view-head.ts` builds it). Filters and layout switches go on the row below (`.view-toolbar`). A page's or task's title is `--text-display` in `--font-writing` and wraps instead of being cut short (`textarea.doc-title`), so it takes its own row under the header row, which holds the context on the left (`.view-meta`: back, key, project) and the actions on the right. A status like "Saved" is a dot and a word (`.save-status`), first in the actions with a fixed width, so nothing shifts.
-- **Widths.** Every view is a `.view`: the reading column (`--measure` plus padding) for pages, a task, a project's home and Projects. `.view.wide` (`--view-wide`) is for runs and history, whose list and pane fill the window's height in one bordered box. `.view.full` (`--view-full`) is the widest; tasks use it in every layout, so switching layouts never moves the header. Trash lives in the sidebar, not in a view.
+- **Widths.** Every view is a `.view`: the reading column (`--measure` plus padding) for pages, a task, a project's home and Projects. `.view.wide` (`--view-wide`) is for runs, chat and history, whose list and pane fill the window's height in one bordered box. `.view.full` (`--view-full`) is the widest; tasks use it in every layout, so switching layouts never moves the header. Trash lives in the sidebar, not in a view.
 - **Side panels** (AI, comments) open on the right with a border, a header row (title in `--text-md`, a close button named for what it closes) and their own scroll (`.side-panel`, `.panel-head`; `createPanelHead` in `view-head.ts` builds the header). Settings inside a panel, like the AI provider and model, have visible labels. Content inside a panel is padded `--space-3`.
 - **Narrow windows.** Below 900 px, side panels overlay the view. Below 700 px, the sidebar collapses behind **Open navigation**. Rows wrap instead of truncating titles.
 

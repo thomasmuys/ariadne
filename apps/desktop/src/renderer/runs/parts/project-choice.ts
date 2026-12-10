@@ -1,5 +1,5 @@
 import type { RunsContext } from './context.ts';
-import { el, option } from './dom.ts';
+import { el, option } from '../../dom.ts';
 
 export interface ProjectChoice {
   /** The project and folder fields; the folder shows only when there is a choice. */

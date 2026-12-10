@@ -1,7 +1,7 @@
 import { RunPermissionMode, type AgentRun } from '@ariadne/contracts';
 import { PERMISSION_MODE_LABEL } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
-import { el, option } from './dom.ts';
+import { el, option } from '../../dom.ts';
 import { createFormTask, type TaskLink } from './form-task.ts';
 import { createProjectChoice, field } from './project-choice.ts';
 import { createQueueLimit } from './queue-limit.ts';

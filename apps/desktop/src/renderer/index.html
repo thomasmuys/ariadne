@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="styles/comments.css" />
     <link rel="stylesheet" href="styles/project-home.css" />
     <link rel="stylesheet" href="styles/runs.css" />
+    <link rel="stylesheet" href="styles/conversations.css" />
     <link rel="stylesheet" href="styles/trash.css" />
   </head>
   <body>
@@ -57,6 +58,16 @@
         </button>
         <button id="open-ai" class="nav-row" type="button" disabled>
           <span>Ask AI</span><kbd>Ctrl J</kbd>
+        </button>
+        <button
+          id="open-chat"
+          class="nav-row"
+          type="button"
+          aria-pressed="false"
+          title="Ask about your whole workspace; conversations are kept"
+          disabled
+        >
+          Chat
         </button>
         <button id="open-today" class="nav-row" type="button" disabled>
           <span>Today</span><kbd>Ctrl D</kbd>
@@ -236,6 +247,7 @@
         aria-label="Claude Code runs"
         hidden
       ></section>
+      <section id="chat" class="view wide" aria-label="Chat" hidden></section>
     </main>
     <aside id="ai-panel" class="side-panel" hidden></aside>
     <aside id="comments-panel" class="side-panel" hidden></aside>

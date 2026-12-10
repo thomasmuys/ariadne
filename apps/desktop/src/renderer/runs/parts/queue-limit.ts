@@ -1,6 +1,6 @@
 import { MAX_RUN_QUEUE_LIMIT } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
-import { el, option } from './dom.ts';
+import { el, option } from '../../dom.ts';
 
 export interface QueueLimit {
   /** How many queued runs work at a time. */

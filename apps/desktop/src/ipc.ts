@@ -125,6 +125,12 @@ export const RENDERER_METHODS = [
   'runs.discard',
   'runs.queueLimit',
   'runs.setQueueLimit',
+  'conversations.list',
+  'conversations.get',
+  'conversations.send',
+  'conversations.stop',
+  'conversations.rename',
+  'conversations.delete',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

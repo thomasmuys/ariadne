@@ -1,7 +1,7 @@
 import { isRunLive, type AgentRun } from '@ariadne/contracts';
 import { toReview } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
-import { el } from './dom.ts';
+import { el } from '../../dom.ts';
 
 export interface ReplyForm {
   readonly element: HTMLElement;

@@ -1,7 +1,7 @@
 import type { AgentRun, RunPermissionRequest } from '@ariadne/contracts';
 import { prettyInput, toolSummary } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
-import { el } from './dom.ts';
+import { el } from '../../dom.ts';
 
 export interface PermissionRequests {
   readonly element: HTMLElement;

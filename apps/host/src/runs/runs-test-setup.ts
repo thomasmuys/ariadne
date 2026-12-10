@@ -8,7 +8,7 @@ import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
-import { claudeEnv, type RunQuery } from './session/claude-code.ts';
+import { claudeEnv, type RunQuery } from '../claude-code/claude-code.ts';
 import { AgentRuns } from './runs.ts';
 import { Runs } from './tracker.ts';
 

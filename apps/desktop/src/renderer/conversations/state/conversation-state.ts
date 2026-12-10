@@ -1,0 +1,138 @@
+import type {
+  Conversation,
+  ConversationMessage,
+  HostEvent,
+} from '@ariadne/contracts';
+
+/** Most recently active first, as the host lists them. */
+export function sortConversations(list: Conversation[]): Conversation[] {
+  return [...list].sort(
+    (a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt) ||
+      b.createdAt.localeCompare(a.createdAt),
+  );
+}
+
+/**
+ * The conversations the view knows: a fetched list and the changes pushed
+ * since. Every pushed change bumps `version`, so a list fetched before it
+ * is known to be stale and fetched again rather than drawn.
+ */
+export class ConversationList {
+  #items = new Map<string, Conversation>();
+  #version = 0;
+
+  get version(): number {
+    return this.#version;
+  }
+
+  shown(): Conversation[] {
+    return sortConversations([...this.#items.values()]);
+  }
+
+  get(id: string): Conversation | undefined {
+    return this.#items.get(id);
+  }
+
+  /** Takes a fetched list; false when changes came in since it was asked for. */
+  take(list: Conversation[], askedAt: number): boolean {
+    if (askedAt !== this.#version) return false;
+    this.#items = new Map(list.map((c) => [c.id, c]));
+    return true;
+  }
+
+  put(conversation: Conversation): void {
+    this.#version += 1;
+    this.#items.set(conversation.id, conversation);
+  }
+
+  remove(id: string): void {
+    this.#version += 1;
+    this.#items.delete(id);
+  }
+}
+
+/** Most of a reply on its way that is shown. */
+export const MAX_LIVE_CHARS = 50_000;
+
+/** What a reply on its way has shown so far. */
+export interface LiveReply {
+  text: string;
+  step: string | undefined;
+}
+
+/**
+ * The open conversation's messages, from a fetch and from pushed events in
+ * any order: messages never change once stored, so each id is kept once.
+ */
+export class OpenConversation {
+  readonly id: string;
+  /** Not stored yet: nothing was asked in it. */
+  isNew: boolean;
+  live: LiveReply | undefined;
+  #messages = new Map<number, ConversationMessage>();
+
+  constructor(id: string, isNew: boolean) {
+    this.id = id;
+    this.isNew = isNew;
+  }
+
+  messages(): ConversationMessage[] {
+    return [...this.#messages.values()].sort((a, b) => a.id - b.id);
+  }
+
+  take(messages: ConversationMessage[]): void {
+    for (const message of messages) this.add(message);
+  }
+
+  add(message: ConversationMessage): void {
+    this.#messages.set(message.id, message);
+    // The stored reply replaces what streamed in.
+    if (message.role === 'assistant') this.live = undefined;
+  }
+
+  progress({
+    text,
+    step,
+  }: {
+    text?: string | undefined;
+    step?: string | undefined;
+  }): void {
+    const live = (this.live ??= { text: '', step: undefined });
+    // The host keeps no more than this of a reply either.
+    if (text) live.text = (live.text + text).slice(0, MAX_LIVE_CHARS);
+    if (step) live.step = step;
+  }
+}
+
+/**
+ * Takes a host event into the view's state. Says what to draw again: the
+ * whole view, only the list, only the reply on its way, or a new
+ * conversation because the open one was deleted; undefined for events about
+ * other things.
+ */
+export function applyEvent(
+  event: HostEvent,
+  list: ConversationList,
+  open: OpenConversation,
+): 'all' | 'list' | 'live' | 'gone' | undefined {
+  switch (event.event) {
+    case 'conversations.changed':
+      list.put(event.data.conversation);
+      // The open conversation's messages stay as they are for any other.
+      return event.data.conversation.id === open.id ? 'all' : 'list';
+    case 'conversations.deleted':
+      list.remove(event.data.id);
+      return event.data.id === open.id ? 'gone' : 'list';
+    case 'conversation.message':
+      if (event.data.conversationId !== open.id) return undefined;
+      open.add(event.data.message);
+      return 'all';
+    case 'conversation.progress':
+      if (event.data.conversationId !== open.id) return undefined;
+      open.progress(event.data);
+      return 'live';
+    default:
+      return undefined;
+  }
+}

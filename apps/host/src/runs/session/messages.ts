@@ -3,6 +3,7 @@ import type { RunFile } from '@ariadne/contracts';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type { NewEvent, NewFile } from '../records/records.ts';
 import { cap, json } from '../records/text.ts';
+import { claudeErrorText } from '../../claude-code/claude-code.ts';
 
 // What a run keeps of the messages Claude Code sends: they become events
 // and changed files, cut to sizes worth storing.
@@ -29,20 +30,6 @@ const FILE_TOOLS: Record<string, { field: string; change: RunFile['change'] }> =
     NotebookEdit: { field: 'notebook_path', change: 'edited' },
   };
 
-/** Words for the user about errors Claude Code reports on its messages. */
-const ERROR_TEXT: Record<string, string> = {
-  authentication_failed:
-    'Claude Code is not signed in. Run `claude auth login` in a terminal, then reply to try again.',
-  oauth_org_not_allowed:
-    'This Claude account cannot use Claude Code. Sign in with another one (`claude auth login`), then reply to try again.',
-  billing_error:
-    'Your Claude plan does not cover this. Check your subscription, then reply to try again.',
-  rate_limit:
-    'Claude usage limit reached. Reply later to continue where it stopped.',
-  overloaded: 'Claude is overloaded right now. Reply to try again.',
-  model_not_found: 'Claude Code does not know this model.',
-};
-
 /** What Claude wrote and which tools it called, and any error on it. */
 export function assistantEvents(
   message: AssistantMessage,
@@ -64,9 +51,7 @@ export function assistantEvents(
       if (file) files.push(file);
     }
   }
-  const error = message.error
-    ? (ERROR_TEXT[message.error] ?? `Claude Code reported ${message.error}.`)
-    : undefined;
+  const error = message.error ? claudeErrorText(message.error) : undefined;
   return { events, files, error };
 }
 

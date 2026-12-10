@@ -1,0 +1,236 @@
+import type {
+  CanUseTool,
+  Options,
+  SDKMessage,
+} from '@anthropic-ai/claude-agent-sdk';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ConversationRef } from '@ariadne/contracts';
+import { randomUUID } from 'node:crypto';
+import {
+  claudeErrorText,
+  signInProblem,
+  type RunQuery,
+} from '../claude-code/claude-code.ts';
+import { InputQueue } from '../claude-code/input-queue.ts';
+import { toolStep, TOOLS, type ToolCall } from './tools.ts';
+
+/** Most model turns in one reply, counting each round of tool use. */
+const MAX_TURNS = 16;
+/** Longest reply kept, in characters. */
+const MAX_REPLY_CHARS = 50_000;
+
+export interface ReplyRequest {
+  query: RunQuery;
+  claudePath: string;
+  env: Record<string, string | undefined>;
+  /** Where Claude Code starts; it gets no file tools, so it reads nothing there. */
+  cwd: string;
+  /** The workspace tools, made for this reply. */
+  server: McpServer;
+  system: string;
+  prompt: string;
+  abort: AbortController;
+  /** Names the page or task a finished tool call read or created. */
+  refOf(call: ToolCall, result: string): ConversationRef | undefined;
+  onText(text: string): void;
+  onStep(step: string): void;
+}
+
+export interface Reply {
+  text: string;
+  reads: ConversationRef[];
+  created: ConversationRef[];
+  error: string | undefined;
+}
+
+/**
+ * Asks Claude Code one question with the workspace tools and nothing else:
+ * no file, shell or web tools, no user settings, and only Ariadne's own MCP
+ * server. It reads freely and creates a few pages and tasks at most.
+ */
+export async function reply(request: ReplyRequest): Promise<Reply> {
+  const state = new ReplyState(request);
+  const input = new InputQueue();
+  input.push({
+    type: 'user',
+    message: { role: 'user', content: request.prompt },
+    parent_tool_use_id: null,
+    uuid: randomUUID(),
+    origin: { kind: 'human' },
+  });
+  const options: Options = {
+    cwd: request.cwd,
+    env: request.env,
+    abortController: request.abort,
+    pathToClaudeCodeExecutable: request.claudePath,
+    systemPrompt: request.system,
+    tools: [],
+    settingSources: [],
+    strictMcpConfig: true,
+    persistSession: false,
+    includePartialMessages: true,
+    maxTurns: MAX_TURNS,
+    mcpServers: {
+      ariadne: { type: 'sdk', name: 'ariadne', instance: request.server },
+    },
+    // Every call goes through canUseTool: an allowedTools entry would skip it.
+    disallowedTools: TOOLS.hidden.map(qualified),
+    canUseTool: state.canUseTool,
+  };
+  try {
+    for await (const message of request.query({ prompt: input, options })) {
+      state.handle(message);
+      if (message.type === 'result' || state.error !== undefined) break;
+    }
+  } catch (error) {
+    if (!request.abort.signal.aborted && state.error === undefined)
+      state.error = `Claude Code stopped: ${error instanceof Error ? error.message : String(error)}`;
+  } finally {
+    input.end();
+    // Leave nothing running once the reply is read.
+    request.abort.abort();
+  }
+  return state.result();
+}
+
+const qualified = (name: string) => `mcp__ariadne__${name}`;
+
+/** What one reply has gathered so far from Claude Code's messages. */
+class ReplyState {
+  error: string | undefined;
+  readonly #request: ReplyRequest;
+  readonly #texts: string[] = [];
+  readonly #calls = new Map<string, ToolCall>();
+  readonly #reads = new Map<string, ConversationRef>();
+  readonly #created: ConversationRef[] = [];
+  #creates = { page: 0, task: 0 };
+  /** Text streamed since the model's last message started. */
+  #streamed = false;
+  #wrote = false;
+
+  constructor(request: ReplyRequest) {
+    this.#request = request;
+  }
+
+  /** Allows creating pages and tasks up to their caps; anything else no. */
+  readonly canUseTool: CanUseTool = (tool, _input, { mcpServer }) => {
+    const name = tool.startsWith('mcp__ariadne__')
+      ? tool.slice('mcp__ariadne__'.length)
+      : undefined;
+    // Older Claude Code sends no source; with strictMcpConfig and no
+    // settings, Ariadne's own server is the only one there is.
+    const ours = mcpServer === undefined || mcpServer.source === 'sdk';
+    if (name !== undefined && ours) {
+      if (TOOLS.read.includes(name))
+        return Promise.resolve({ behavior: 'allow' });
+      const kind = TOOLS.create[name];
+      // Counted when allowed, so a create that then fails still counts.
+      if (kind && this.#creates[kind] < TOOLS.maxCreates[kind]) {
+        this.#creates[kind] += 1;
+        return Promise.resolve({ behavior: 'allow' });
+      }
+      if (kind)
+        return Promise.resolve({
+          behavior: 'deny',
+          message: `That is the most ${kind}s one reply may create. Tell the user what else you would create.`,
+        });
+    }
+    return Promise.resolve({
+      behavior: 'deny',
+      message:
+        'The chat may only read the workspace and create pages and tasks.',
+    });
+  };
+
+  handle(message: SDKMessage): void {
+    if (message.type === 'system' && message.subtype === 'init') {
+      // Stop before the first request rather than bill an API account.
+      this.error = signInProblem(message.apiKeySource);
+    } else if (message.type === 'stream_event') {
+      this.#stream(message.event);
+    } else if (message.type === 'assistant') {
+      this.#assistant(message);
+    } else if (message.type === 'user') {
+      this.#toolResults(message);
+    } else if (message.type === 'result') {
+      if (message.subtype !== 'success')
+        this.error = message.errors.join('\n') || 'Claude Code failed.';
+      else if (message.is_error)
+        this.error = message.result || 'Claude Code failed.';
+    }
+  }
+
+  result(): Reply {
+    return {
+      text: this.#texts.join('\n\n').slice(0, MAX_REPLY_CHARS),
+      reads: [...this.#reads.values()],
+      created: this.#created,
+      error: this.error,
+    };
+  }
+
+  #stream(event: Extract<SDKMessage, { type: 'stream_event' }>['event']) {
+    if (event.type === 'message_start') {
+      this.#streamed = false;
+    } else if (
+      event.type === 'content_block_delta' &&
+      event.delta.type === 'text_delta' &&
+      event.delta.text
+    ) {
+      // Text from a later step starts a new paragraph.
+      const gap = this.#wrote && !this.#streamed ? '\n\n' : '';
+      this.#streamed = true;
+      this.#wrote = true;
+      this.#request.onText(gap + event.delta.text);
+    }
+  }
+
+  #assistant(message: Extract<SDKMessage, { type: 'assistant' }>): void {
+    if (message.parent_tool_use_id !== null) return;
+    for (const block of message.message.content) {
+      if (block.type === 'text' && block.text.trim()) {
+        this.#texts.push(block.text.trim());
+      } else if (block.type === 'tool_use') {
+        const call = {
+          name: block.name.replace(/^mcp__ariadne__/, ''),
+          input: block.input,
+        };
+        this.#calls.set(block.id, call);
+        const step = toolStep(call);
+        if (step) this.#request.onStep(step);
+      }
+    }
+    if (message.error) this.error = claudeErrorText(message.error);
+  }
+
+  #toolResults(message: Extract<SDKMessage, { type: 'user' }>): void {
+    if ('isReplay' in message) return;
+    const content = message.message.content;
+    if (!Array.isArray(content)) return;
+    for (const block of content) {
+      if (block.type !== 'tool_result' || block.is_error === true) continue;
+      const call = this.#calls.get(block.tool_use_id);
+      if (!call) continue;
+      const ref = this.#request.refOf(call, resultText(block.content));
+      if (!ref) continue;
+      if (call.name in TOOLS.create) this.#created.push(ref);
+      else this.#reads.set(`${ref.kind}:${ref.id}`, ref);
+    }
+  }
+}
+
+/** The text of a tool result's content, which is a string or blocks. */
+function resultText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return (content as unknown[])
+    .map((block) =>
+      typeof block === 'object' &&
+      block !== null &&
+      'text' in block &&
+      typeof block.text === 'string'
+        ? block.text
+        : '',
+    )
+    .join('\n');
+}
