@@ -6,6 +6,7 @@ import type {
   ReplyChange,
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Picker } from '../picker/picker.ts';
 import {
   createConversationsView,
   type ConversationsViewOptions,
@@ -199,7 +200,7 @@ describe('the Assistant view', () => {
     const { root, view, call } = setup();
     await view.show();
     const input = root.querySelector('textarea')!;
-    const model = root.querySelector<HTMLSelectElement>('.chat-model')!;
+    const model = root.querySelector<Picker>('.chat-model')!;
     const newConversation = [...root.querySelectorAll('button')].find(
       (button) => button.textContent === 'New conversation',
     )!;
@@ -233,12 +234,10 @@ describe('the Assistant view', () => {
     });
     // The Anthropic key's Claude reads apart from the sign-in's.
     model.value = 'anthropic:claude-opus-5-5';
-    expect(model.selectedOptions[0]!.textContent).toBe(
-      'Claude Opus 5.5 (API key)',
-    );
+    expect(model.textContent).toBe('Claude Opus 5.5 (API key)');
     // One the list lacks shows under its own name.
     view.useDefault({ provider: 'google', model: 'gemini-9' });
-    expect(model.selectedOptions[0]!.textContent).toBe('gemini-9');
+    expect(model.textContent).toBe('gemini-9');
     view.useDefault(undefined);
     expect(model.value).toBe('');
   });
@@ -251,7 +250,7 @@ describe('the Assistant view', () => {
     ]);
     view.useDefault({ provider: 'claude', model: 'claude-haiku-5-5' });
     await view.show(ID);
-    const model = root.querySelector<HTMLSelectElement>('.chat-model')!;
+    const model = root.querySelector<Picker>('.chat-model')!;
     expect(model.value).toBe('openai:gpt-6.2-sol');
     // A new default leaves a conversation that has asked as it is.
     view.useDefault({ provider: 'local', model: 'gemma3' });
@@ -266,7 +265,7 @@ describe('the Assistant view', () => {
     ]);
     await view.show(ID);
     await flush();
-    const model = root.querySelector<HTMLSelectElement>('.chat-model')!;
+    const model = root.querySelector<Picker>('.chat-model')!;
     expect(model.value).toBe('openai:gpt-6.2-sol');
     // The side panel asked a local model in the same conversation.
     emit({
@@ -282,9 +281,9 @@ describe('the Assistant view', () => {
     // New local models wait until the user leaves the picker.
     model.focus();
     view.setLocalModels(['qwen3:8b']);
-    expect(model.querySelector('[value="local:qwen3:8b"]')).toBeNull();
+    expect(model.choices.map((c) => c.value)).not.toContain('local:qwen3:8b');
     model.blur();
-    expect(model.querySelector('[value="local:qwen3:8b"]')).not.toBeNull();
+    expect(model.choices.map((c) => c.value)).toContain('local:qwen3:8b');
     expect(model.value).toBe('google:gemini-4-neon');
   });
 

@@ -34,6 +34,8 @@ export class Picker extends HTMLButtonElement {
   #choices: readonly PickerChoice[] = [];
   #value = '';
   #list: HTMLElement | undefined;
+  /** The open menu's options, by choice. */
+  #items: HTMLElement[] = [];
   #active = -1;
   #typed = '';
   #typedAt = 0;
@@ -194,29 +196,56 @@ export class Picker extends HTMLButtonElement {
     }
   }
 
+  /**
+   * Draws the choices into `list`. Choices that name a `group` sit under
+   * its heading, in a `group` named by it, as an `<optgroup>`'s would.
+   */
   #fill(list: HTMLElement): void {
-    list.replaceChildren(
-      ...this.#choices.map((choice, index) => {
-        const item = el('div', {
-          id: `${list.id}-${index}`,
-          className: 'menu-item picker-option',
-        });
-        item.setAttribute('role', 'option');
-        item.setAttribute('aria-selected', String(index === this.#active));
-        if (choice.value === this.#value) item.dataset.current = 'true';
-        if (choice.disabled) item.setAttribute('aria-disabled', 'true');
-        if (choice.title) item.title = choice.title;
-        item.append(
-          icon('check'),
-          el('span', { className: 'picker-text', textContent: choice.text }),
-        );
-        item.addEventListener('click', () => this.#pick(index));
-        item.addEventListener('pointermove', () => {
-          if (!choice.disabled && index !== this.#active) this.#activate(index);
-        });
-        return item;
-      }),
+    this.#items = this.#choices.map((choice, index) =>
+      this.#option(choice, `${list.id}-${index}`, index),
     );
+    const children: HTMLElement[] = [];
+    let group: { name: string; element: HTMLElement } | undefined;
+    for (const [index, item] of this.#items.entries()) {
+      const name = this.#choices[index]?.group;
+      if (name !== group?.name) {
+        group = name === undefined ? undefined : this.#group(name, item.id);
+        if (group) children.push(group.element);
+      }
+      if (group) group.element.append(item);
+      else children.push(item);
+    }
+    list.replaceChildren(...children);
+  }
+
+  #group(name: string, firstId: string) {
+    const heading = el('div', {
+      id: `${firstId}-group`,
+      className: 'menu-group',
+      textContent: name,
+    });
+    const element = el('div', {}, heading);
+    element.setAttribute('role', 'group');
+    element.setAttribute('aria-labelledby', heading.id);
+    return { name, element };
+  }
+
+  #option(choice: PickerChoice, id: string, index: number): HTMLElement {
+    const item = el('div', { id, className: 'menu-item picker-option' });
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', String(index === this.#active));
+    if (choice.value === this.#value) item.dataset.current = 'true';
+    if (choice.disabled) item.setAttribute('aria-disabled', 'true');
+    if (choice.title) item.title = choice.title;
+    item.append(
+      icon('check'),
+      el('span', { className: 'picker-text', textContent: choice.text }),
+    );
+    item.addEventListener('click', () => this.#pick(index));
+    item.addEventListener('pointermove', () => {
+      if (!choice.disabled && index !== this.#active) this.#activate(index);
+    });
+    return item;
   }
 
   #place(list: HTMLElement): void {
@@ -236,10 +265,10 @@ export class Picker extends HTMLButtonElement {
     const list = this.#list;
     if (!list || index < 0) return;
     this.#active = index;
-    for (const [at, item] of [...list.children].entries()) {
+    for (const [at, item] of this.#items.entries()) {
       item.setAttribute('aria-selected', String(at === index));
     }
-    const item = list.children[index];
+    const item = this.#items[index];
     if (!item) return;
     this.setAttribute('aria-activedescendant', item.id);
     item.scrollIntoView({ block: 'nearest' });

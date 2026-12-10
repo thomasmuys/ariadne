@@ -1,7 +1,9 @@
 import { PROVIDERS, type AssistantChoice } from '@ariadne/contracts';
-import { el, option } from '../../dom.ts';
+import { el } from '../../dom.ts';
+import type { PickerChoice } from '../../picker/choices.ts';
+import { createPicker, type Picker } from '../../picker/picker.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
-import { providerGroups } from '../../project-ai.ts';
+import { providerChoices } from '../../project-ai.ts';
 import {
   assistantChoiceFrom,
   assistantValue,
@@ -55,11 +57,9 @@ export function createComposer({
     className: 'primary',
     textContent: 'Send',
   });
-  const modelSelect = el('select', {
-    // The Assistant view and the side panel each have one.
-    id: `chat-model-${++composers}`,
-    className: 'chat-model',
-  });
+  const modelSelect = createPicker({ className: 'field chat-model' });
+  // The Assistant view and the side panel each have one.
+  modelSelect.id = `chat-model-${++composers}`;
   let localModels: readonly string[] = [];
   /**
    * A refill held back while the user is in the picker: rebuilding the
@@ -164,40 +164,42 @@ export function createComposer({
 }
 
 /**
- * Fills the model select: Claude on the user's own sign-in first, then
- * every provider from Settings > Assistant and keys, and selects `choice`. Only the model
+ * Fills the model picker: Claude on the user's own sign-in first, then
+ * every provider from Settings > Assistant and keys, and picks `choice`. Only the model
  * asked for now shows under its own name when a list lacks it.
  */
 function fillAssistantChoices(
-  select: HTMLSelectElement,
+  picker: Picker,
   choice: AssistantChoice | undefined,
   localModels: readonly string[],
 ): void {
-  const claude = CLAUDE_MODELS.map((m) => ({ id: m.id, label: m.label }));
+  const group = 'Claude sign-in';
+  const claude: PickerChoice[] = CLAUDE_MODELS.map((m) => ({
+    value: assistantValue({ provider: 'claude', model: m.id }),
+    text: m.label,
+    group,
+  }));
   if (
     choice?.provider === 'claude' &&
     choice.model &&
-    !claude.some((m) => m.id === choice.model)
+    !CLAUDE_MODELS.some((m) => m.id === choice.model)
   )
-    claude.push({ id: choice.model, label: choice.model });
-  select.replaceChildren(
-    el(
-      'optgroup',
-      { label: 'Claude sign-in' },
-      option("Claude Code's default", ''),
-      ...claude.map((m) =>
-        option(m.label, assistantValue({ provider: 'claude', model: m.id })),
-      ),
-    ),
-    ...providerGroups(
-      choice && choice.provider !== 'claude' ? choice : null,
-      localModels,
-    ),
+    claude.push({ value: assistantValue(choice), text: choice.model, group });
+  const providers = providerChoices(
+    choice && choice.provider !== 'claude' ? choice : null,
+    localModels,
+  ).flatMap(({ label, models }) =>
+    models.map((m) => ({
+      ...m,
+      // A picked choice shows without its group: tell the two Claudes apart.
+      text: m.value.startsWith('anthropic:') ? `${m.text} (API key)` : m.text,
+      group: label,
+    })),
   );
-  // A picked option shows without its group: tell the two Claudes apart.
-  for (const item of select.querySelectorAll<HTMLOptionElement>(
-    'option[value^="anthropic:"]',
-  ))
-    item.textContent = `${item.textContent} (API key)`;
-  select.value = assistantValue(choice);
+  picker.setChoices([
+    { value: '', text: "Claude Code's default", group },
+    ...claude,
+    ...providers,
+  ]);
+  picker.value = assistantValue(choice);
 }

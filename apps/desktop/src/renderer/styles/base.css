@@ -200,6 +200,21 @@ button.picker > .icon-glyph {
   font-size: var(--text-base);
 }
 
+/* A group's heading in a menu, as a section label. */
+.picker-list .menu-group {
+  padding: 6px 10px 2px;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.picker-list [role='group'] + [role='group'] {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
 .picker-option {
   display: flex;
   align-items: center;

@@ -5,6 +5,8 @@ export interface PickerChoice {
   /** Shown but not pickable; `title` can say why. */
   readonly disabled?: boolean;
   readonly title?: string;
+  /** The heading it sits under; neighbours with the same one share it. */
+  readonly group?: string;
 }
 
 /** How long typed letters stay together as one search. */

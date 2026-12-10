@@ -260,6 +260,30 @@ describe('picker', () => {
     expect(picker.open).toBe(true);
   });
 
+  it('shows grouped choices under their headings', () => {
+    const { picker } = setup();
+    picker.setChoices([
+      { value: '', text: 'Default', group: 'Claude sign-in' },
+      { value: 'c:o', text: 'Opus', group: 'Claude sign-in' },
+      { value: 'g:x', text: 'Gemini', group: 'Google' },
+      { value: 'n', text: 'None' },
+    ]);
+    press(picker, 'End');
+    const groups = [...list()!.querySelectorAll('[role="group"]')];
+    expect(
+      groups.map(
+        (g) =>
+          document.getElementById(g.getAttribute('aria-labelledby')!)
+            ?.textContent,
+      ),
+    ).toEqual(['Claude sign-in', 'Google']);
+    expect(groups[0]!.querySelectorAll('[role="option"]')).toHaveLength(2);
+    expect(list()!.lastElementChild!.textContent).toBe('None');
+    expect(active(picker)).toBe('None');
+    press(picker, 'ArrowUp');
+    expect(active(picker)).toBe('Gemini');
+  });
+
   it('stays shut while disabled', () => {
     const { picker } = setup();
     picker.disabled = true;
