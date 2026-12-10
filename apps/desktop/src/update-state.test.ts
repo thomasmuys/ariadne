@@ -5,6 +5,7 @@ import {
   isNewerVersion,
   isOlderVersion,
   UpdateController,
+  type UpdateControllerOptions,
   type UpdateState,
 } from './update-state.ts';
 
@@ -31,7 +32,12 @@ class FakeUpdater extends EventEmitter {
 function setup({
   prepared = true,
   installer = true,
-}: { prepared?: boolean; installer?: boolean } = {}) {
+  fit,
+}: {
+  prepared?: boolean;
+  installer?: boolean;
+  fit?: UpdateControllerOptions['fit'];
+} = {}) {
   const updater = new FakeUpdater();
   const prepareInstall = vi.fn(async () => prepared);
   const restart = vi.fn();
@@ -48,6 +54,7 @@ function setup({
     startTrial,
     cancelTrial,
     installTimeoutMs: 50,
+    ...(fit ? { fit } : {}),
   });
   const states: UpdateState['status'][] = [];
   controller.onState((state) => states.push(state.status));
@@ -525,6 +532,128 @@ describe('UpdateController', () => {
   it('survives an error event with no other listener', () => {
     const { updater } = setup();
     expect(() => updater.emit('error', new Error('boom'))).not.toThrow();
+  });
+});
+
+describe('UpdateController: size and free space', () => {
+  const MB = 1024 * 1024;
+  const fits = {
+    size: 85 * MB,
+    installSize: 310 * MB,
+    space: 'ok',
+    drive: 'C:',
+  } as const;
+  const short = {
+    size: 85 * MB,
+    installSize: 310 * MB,
+    space: 'short',
+    drive: 'C:',
+    needed: 459 * MB,
+    free: 180 * MB,
+  } as const;
+
+  it('offers a build with its size and whether it fits', async () => {
+    const fit = vi.fn(async () => fits);
+    const { controller } = setup({ fit });
+    await controller.check();
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'available',
+      version: '0.1.92',
+      ...fits,
+    });
+    expect(fit).toHaveBeenCalledWith({ version: '0.1.92' }, false);
+  });
+
+  it('refuses to download when there is too little room', async () => {
+    const fit = vi
+      .fn<NonNullable<UpdateControllerOptions['fit']>>()
+      .mockResolvedValueOnce(fits)
+      .mockResolvedValueOnce(short);
+    const { controller, updater, prepareInstall } = setup({ fit });
+    await controller.check();
+    await controller.update();
+    expect(updater.download).not.toHaveBeenCalled();
+    expect(prepareInstall).not.toHaveBeenCalled();
+    expect(controller.state).toMatchObject({
+      status: 'available',
+      version: '0.1.92',
+      ...short,
+    });
+  });
+
+  it('offers the update again once space is freed', async () => {
+    const fit = vi
+      .fn<NonNullable<UpdateControllerOptions['fit']>>()
+      .mockResolvedValueOnce(short)
+      .mockResolvedValue(fits);
+    const { controller, updater } = setup({ fit });
+    await controller.check();
+    expect(controller.state).toMatchObject({ space: 'short' });
+    await controller.check();
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'available',
+      version: '0.1.92',
+      ...fits,
+    });
+    await controller.update();
+    expect(updater.download).toHaveBeenCalledOnce();
+  });
+
+  it('checks only the install room for a build already downloaded', async () => {
+    const fit = vi
+      .fn<NonNullable<UpdateControllerOptions['fit']>>()
+      .mockResolvedValue(fits);
+    const { controller, prepareInstall } = setup({ fit, prepared: false });
+    await controller.check();
+    await controller.update();
+    expect(controller.state.status).toBe('ready');
+    fit.mockResolvedValueOnce(short);
+    await controller.update();
+    expect(fit).toHaveBeenLastCalledWith({ version: '0.1.92' }, true);
+    expect(prepareInstall).toHaveBeenCalledOnce();
+    expect(controller.state).toMatchObject({ status: 'ready', space: 'short' });
+    // Check again measures the install once more.
+    await controller.check();
+    expect(controller.state).toMatchObject({ status: 'ready', space: 'ok' });
+  });
+
+  it('updates anyway when the space cannot be measured', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fit = vi.fn(async () => {
+      throw new Error('EPERM');
+    });
+    const { controller, updater } = setup({ fit });
+    await controller.check();
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'available',
+      version: '0.1.92',
+    });
+    await controller.update();
+    expect(updater.download).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('starts one download when Update now is clicked twice', async () => {
+    let measured: () => void = () => undefined;
+    const fit = vi
+      .fn<NonNullable<UpdateControllerOptions['fit']>>()
+      .mockResolvedValueOnce(fits)
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            measured = () => resolve(fits);
+          }),
+      );
+    const { controller, updater } = setup({ fit });
+    await controller.check();
+    const first = controller.update();
+    const second = controller.update();
+    measured();
+    await Promise.all([first, second]);
+    expect(updater.download).toHaveBeenCalledOnce();
   });
 });
 

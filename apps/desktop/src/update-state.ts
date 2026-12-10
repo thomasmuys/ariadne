@@ -4,6 +4,7 @@ import {
   type DownloadPace,
   type DownloadProgress,
 } from './download-speed.ts';
+import type { UpdateFit, UpdateInfoLike } from './update-fit.ts';
 
 /**
  * The one-click update flow, kept free of Electron so it can be tested: check
@@ -27,7 +28,7 @@ export type UpdateState = {
 } & (
   | { status: 'idle'; checked: boolean }
   | { status: 'checking' }
-  | { status: 'available'; version: string }
+  | ({ status: 'available'; version: string } & UpdateFit)
   | {
       status: 'downloading';
       version: string;
@@ -38,7 +39,7 @@ export type UpdateState = {
       secondsLeft?: number;
     }
   | { status: 'installing'; version: string }
-  | { status: 'ready'; version: string }
+  | ({ status: 'ready'; version: string } & UpdateFit)
   | { status: 'error'; message: string }
 );
 
@@ -52,7 +53,7 @@ export interface UpdaterLike {
   off(event: 'error', listener: (error: Error) => void): unknown;
   checkForUpdates(): Promise<{
     isUpdateAvailable: boolean;
-    updateInfo: { version: string };
+    updateInfo: UpdateInfoLike;
   } | null>;
   downloadUpdate(): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
@@ -80,6 +81,11 @@ export interface UpdateControllerOptions {
   cancelTrial?(): void;
   /** How long to wait for the app to quit into the installer. */
   installTimeoutMs?: number;
+  /**
+   * Sizes the update and checks it fits on disk; `downloaded` when only the
+   * install still needs room. Without it, nothing is checked.
+   */
+  fit?(info: UpdateInfoLike, downloaded: boolean): Promise<UpdateFit>;
   /** The clock, for tests. */
   now?(): number;
 }
@@ -100,6 +106,10 @@ export class UpdateController {
   /** When the last request to the feed started. */
   #lastAsked = -Infinity;
   readonly #meter = new DownloadMeter(() => this.#now());
+  /** What the feed said about the build on offer. */
+  #info: UpdateInfoLike | undefined;
+  /** A click on Update now is checking the space before it downloads. */
+  #starting = false;
   /** Drops the speed of a download that stopped reporting. */
   #stalled: ReturnType<typeof setTimeout> | undefined;
 
@@ -179,10 +189,7 @@ export class UpdateController {
     ) {
       return;
     }
-    const offered =
-      before.status === 'available' || before.status === 'ready'
-        ? before.version
-        : undefined;
+    const offered = offeredVersion(before);
     if (!quiet && !offered) this.#set({ current, status: 'checking' });
     // The answer only counts if nothing else changed the line meanwhile.
     const shown = this.#state;
@@ -204,17 +211,55 @@ export class UpdateController {
     }
     if (this.#state !== shown) return;
     if (result?.isUpdateAvailable) {
-      const { version } = result.updateInfo;
-      // Only a newer build replaces a downloaded one; the updater drops the
-      // older installer when it downloads this one. While nothing is
-      // downloaded, the line names what Update now would fetch: the feed's
-      // latest, even when a build offered before was withdrawn.
-      if (before.status === 'ready' && !isNewerVersion(version, before.version))
-        return;
-      this.#setIfChanged({ current, status: 'available', version });
+      await this.#offer(result.updateInfo, shown);
     } else if (!offered) {
       // Otherwise keep offering what was found before.
       this.#setIfChanged({ current, status: 'idle', checked: true });
+    }
+  }
+
+  /**
+   * Offers the feed's latest build with its size and whether it fits, unless
+   * the line changed while that was measured. Only a newer build replaces a
+   * downloaded one; the updater drops the older installer when it downloads
+   * this one. While nothing is downloaded, the line names what Update now
+   * would fetch: the feed's latest, even when a build offered before was
+   * withdrawn.
+   */
+  async #offer(info: UpdateInfoLike, shown: UpdateState): Promise<void> {
+    const { current } = shown;
+    const { version } = info;
+    if (shown.status === 'ready' && !isNewerVersion(version, shown.version)) {
+      // Check again after freeing space: measure the install once more.
+      if (shown.space !== 'short') return;
+      const fit = await this.#fit(this.#info, true);
+      if (this.#state !== shown) return;
+      this.#setIfChanged({
+        current,
+        status: 'ready',
+        version: shown.version,
+        ...fit,
+      });
+      return;
+    }
+    const fit = await this.#fit(info, false);
+    if (this.#state !== shown) return;
+    this.#info = info;
+    this.#setIfChanged({ current, status: 'available', version, ...fit });
+  }
+
+  /** The build on offer's size and space; nothing when it cannot tell. */
+  async #fit(
+    info: UpdateInfoLike | undefined,
+    downloaded: boolean,
+  ): Promise<UpdateFit> {
+    if (!info || !this.#options.fit) return {};
+    try {
+      return await this.#options.fit(info, downloaded);
+    } catch (error) {
+      // Not knowing the space must not block an update that may well fit.
+      console.warn('[updates] could not measure the update', error);
+      return {};
     }
   }
 
@@ -248,9 +293,17 @@ export class UpdateController {
    */
   async update(): Promise<void> {
     const state = this.#state;
-    if (state.status === 'ready') return this.#install(state.version);
-    if (state.status !== 'available') return;
+    if (state.status !== 'ready' && state.status !== 'available') return;
     const { current, version } = state;
+    // Without a way to measure, the download starts on the click itself.
+    const fit = this.#options.fit ? await this.#fitBeforeUpdate(state) : {};
+    if (!fit) return;
+    if (fit.space === 'short') {
+      // Refuse before anything downloads or stops, and say why.
+      this.#set({ current, status: state.status, version, ...fit });
+      return;
+    }
+    if (state.status === 'ready') return this.#install(version);
     this.#meter.reset();
     this.#set({ current, status: 'downloading', version, percent: 0 });
     try {
@@ -262,6 +315,28 @@ export class UpdateController {
       clearTimeout(this.#stalled);
     }
     await this.#install(version);
+  }
+
+  /**
+   * Measures the room again right before Update now does anything. Undefined
+   * when another click is already measuring, or a check offered another
+   * build meanwhile: that one is the user's to start.
+   */
+  async #fitBeforeUpdate(
+    state: UpdateState & { status: 'available' | 'ready' },
+  ): Promise<UpdateFit | undefined> {
+    if (this.#starting) return undefined;
+    this.#starting = true;
+    let fit: UpdateFit;
+    try {
+      fit = await this.#fit(this.#info, state.status === 'ready');
+    } finally {
+      this.#starting = false;
+    }
+    const now = this.#state;
+    return now.status === state.status && offeredVersion(now) === state.version
+      ? fit
+      : undefined;
   }
 
   async #install(version: string): Promise<void> {
@@ -331,6 +406,13 @@ export class UpdateController {
     this.#state = state;
     for (const listener of this.#listeners) listener(state);
   }
+}
+
+/** The build on offer or downloaded, if any. */
+function offeredVersion(state: UpdateState): string | undefined {
+  return state.status === 'available' || state.status === 'ready'
+    ? state.version
+    : undefined;
 }
 
 function sameState(a: UpdateState, b: UpdateState): boolean {

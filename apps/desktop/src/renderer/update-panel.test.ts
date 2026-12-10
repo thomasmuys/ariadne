@@ -21,6 +21,7 @@ function setup(initial: UpdateState | undefined) {
   return { root, api, onAttention, push: (state: UpdateState) => push(state) };
 }
 
+const MB = 1024 * 1024;
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 const buttonNamed = (root: HTMLElement, name: string) =>
   [...root.querySelectorAll('button')].find((b) => b.textContent === name)!;
@@ -163,5 +164,44 @@ describe('update panel', () => {
     expect(onAttention).toHaveBeenLastCalledWith(
       'An update is ready to install.',
     );
+  });
+
+  it("shows the update's size and that it fits before Update now", async () => {
+    const { root } = setup({
+      current: '0.1.89',
+      status: 'available',
+      version: '0.1.92',
+      size: 85 * MB,
+      installSize: 310 * MB,
+      space: 'ok',
+      drive: 'C:',
+    });
+    await tick();
+    expect(root.querySelector('.update-fit')!.textContent).toBe(
+      '85 MB download, about 310 MB installed. Enough free space on C:.',
+    );
+    expect(buttonNamed(root, 'Update now')).toBeDefined();
+  });
+
+  it('offers Check again instead of an update that does not fit', async () => {
+    const { root, api } = setup({
+      current: '0.1.89',
+      status: 'available',
+      version: '0.1.92',
+      size: 85 * MB,
+      space: 'short',
+      drive: 'C:',
+      needed: 420 * MB,
+      free: 180 * MB,
+    });
+    await tick();
+    const note = root.querySelector<HTMLElement>('.update-fit')!;
+    expect(note.dataset.space).toBe('short');
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.textContent).toContain('needs 420 MB, 180 MB free on C:');
+    expect(buttonNamed(root, 'Update now')).toBeUndefined();
+    buttonNamed(root, 'Check again').click();
+    expect(api.checkForUpdates).toHaveBeenCalledOnce();
+    expect(api.updateNow).not.toHaveBeenCalled();
   });
 });

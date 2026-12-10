@@ -1,5 +1,6 @@
 import { paceLabel } from '../download-speed.ts';
 import type { AriadneBridge } from '../ipc.ts';
+import { fitNote, type UpdateFit } from '../update-fit.ts';
 import { buildLabel, type UpdateState } from '../update-state.ts';
 import { button, el } from './dom.ts';
 
@@ -70,6 +71,27 @@ export function createUpdatePanel(
 
   const text = (content: string) => el('span', { textContent: content });
 
+  /**
+   * Update now, or Check again while the update does not fit: a click would
+   * only be refused again.
+   */
+  const offerButton = (fit: UpdateFit, label: string) =>
+    fit.space === 'short'
+      ? actionButton('Check again', () => run(api.checkForUpdates))
+      : actionButton(label, () => run(api.updateNow));
+
+  /** The update's size and whether it fits, under the line. */
+  const appendFit = (fit: UpdateFit) => {
+    const note = fitNote(fit);
+    if (!note) return;
+    const line = el('p', { className: 'update-fit', textContent: note });
+    if (fit.space === 'short') {
+      line.dataset.space = 'short';
+      line.setAttribute('role', 'status');
+    }
+    root.append(line);
+  };
+
   function render(): void {
     // Never redraw under the user's press; redraw once they let go.
     if (!busy && pressing) {
@@ -104,8 +126,9 @@ export function createUpdatePanel(
       case 'available':
         root.append(
           text(`${capitalize(buildLabel(state.version))} is available.`),
-          actionButton('Update now', () => run(api.updateNow)),
+          offerButton(state, 'Update now'),
         );
+        appendFit(state);
         break;
       case 'downloading': {
         const progress = el('progress', { max: 100, value: state.percent });
@@ -132,8 +155,9 @@ export function createUpdatePanel(
       case 'ready':
         root.append(
           text(`${capitalize(buildLabel(state.version))} is ready.`),
-          actionButton('Restart to update', () => run(api.updateNow)),
+          offerButton(state, 'Restart to update'),
         );
+        appendFit(state);
         break;
       case 'error':
         root.append(

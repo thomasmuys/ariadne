@@ -225,6 +225,16 @@ main[data-view='settings'] > #empty {
   width: 100%;
 }
 
+#update .update-fit {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-2);
+}
+
+#update .update-fit[data-space='short'] {
+  color: var(--danger);
+}
+
 #capture-shortcut {
   display: flex;
   flex-wrap: wrap;
