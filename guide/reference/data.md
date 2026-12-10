@@ -7,7 +7,7 @@ Ariadne keeps your workspace on your own computer. Nothing is stored in the clou
 | Your workspace: pages, tasks, projects, conversations, attachments | `~/.ariadne` (`%USERPROFILE%\.ariadne` on Windows), as one SQLite file |
 | The token agents use to connect over MCP                           | `~/.ariadne/mcp-token`                                                 |
 | The data from before a restore                                     | `~/.ariadne/before-restore/`                                           |
-| Window layout, filters and table columns                           | the app's own folder (`%APPDATA%\Ariadne` on Windows)                  |
+| Window size and place, layout, filters and table columns           | the app's own folder (`%APPDATA%\Ariadne` on Windows)                  |
 | Daily backups                                                      | the folder you chose in [Settings › Data › Backups](/settings/data)    |
 
 AI sign-ins are only sent to the service they belong to. Mail passwords and Microsoft sign-ins are encrypted with your operating system's key store and only sent to your mail server.
