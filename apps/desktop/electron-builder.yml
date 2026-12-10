@@ -28,6 +28,8 @@ nsis:
   artifactName: Ariadne-Setup-${version}.${ext}
   shortcutName: Ariadne
   uninstallDisplayName: Ariadne
+  # A real uninstall also removes the update and host folders in %LOCALAPPDATA%.
+  include: installer/uninstall.nsh
 linux:
   target: dir
 mac:
