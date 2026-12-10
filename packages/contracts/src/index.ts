@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AiEvents, AiMethods } from './ai.ts';
+import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { CaptureMethods } from './capture.ts';
 import { ClipMethods } from './clips.ts';
@@ -10,6 +11,7 @@ import { DailyMethods } from './daily.ts';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
 import { MemoryMethods } from './memory.ts';
+import { NoParams } from './no-params.ts';
 import { PageId, PageMethods } from './pages.ts';
 import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
@@ -20,6 +22,7 @@ import { TaskEvents, TaskMethods } from './tasks.ts';
 import { TimeEvents, TimeMethods } from './time.ts';
 
 export * from './ai.ts';
+export * from './backups.ts';
 export * from './browser.ts';
 export * from './capture.ts';
 export * from './clips.ts';
@@ -207,13 +210,9 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...RunEvents,
   ...ConversationEvents,
   ...BrowserEvents,
+  ...BackupEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
-
-/** Params for methods that take none. Generic clients often send `{}` or `null`. */
-const NoParams = z
-  .union([z.undefined(), z.null(), z.object({}).strict()])
-  .transform(() => undefined);
 
 /**
  * Every method the host serves, with the schema of its params and its result.
@@ -240,6 +239,7 @@ export const RpcMethods = {
   ...ConversationMethods,
   ...MemoryMethods,
   ...BrowserMethods,
+  ...BackupMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

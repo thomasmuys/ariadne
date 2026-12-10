@@ -1,3 +1,4 @@
+import { backupApi } from './backup-channels.ts';
 import type { RendererIpc } from './bridge-ipc.ts';
 import { browserApi } from './browser-tabs/channels.ts';
 import { captureApi } from './capture-channels.ts';
@@ -106,6 +107,11 @@ export const RENDERER_METHODS = [
   'conversations.undo',
   'conversations.answerMemory',
   'memory.open',
+  // `backups.restore` stays in main: it restarts the host and reloads every
+  // window (see backups.ts).
+  'backups.status',
+  'backups.setFolder',
+  'backups.run',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
@@ -145,6 +151,7 @@ const BRIDGE_PARTS = [
   themeApi,
   updateApi,
   browserApi,
+  backupApi,
 ] as const;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

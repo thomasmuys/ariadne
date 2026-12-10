@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PageId } from './pages.ts';
+import { NoParams } from './no-params.ts';
 
 /** AI providers the host can call. */
 export const ProviderId = z.enum(['anthropic', 'openai', 'google']);
@@ -84,9 +85,7 @@ export const ProviderKey = z
 export const AiMethods = {
   /** Which providers have a key. */
   'ai.providers': {
-    params: z
-      .union([z.undefined(), z.null(), z.object({}).strict()])
-      .transform(() => undefined),
+    params: NoParams,
     result: z.array(ProviderStatus),
   },
   /** Stores a provider's key, or removes it when `key` is null. */
