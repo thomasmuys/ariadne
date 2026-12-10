@@ -126,6 +126,34 @@ describe('MCP server', () => {
     expect(origins).toEqual([AGENT_ORIGIN]);
   });
 
+  it('lets an agent add a task list for a label by name, and read it back', async () => {
+    await connect();
+    await call('create_task', { title: 'Fix login', labels: ['Bug'] });
+    const bug = tasks.findLabel('Bug')!;
+    const created = await call('create_page', {
+      title: 'Bugs',
+      markdown: '[Open bugs](ariadne:tasks?status=open&label=bug)',
+    });
+    const id = /id: ([\w-]+)/.exec(created.text)![1]!;
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, pages.load(id));
+    const block = doc.getXmlFragment('content').get(0) as Y.XmlElement;
+    expect(block.nodeName).toBe('tasksBlock');
+    expect(block.getAttribute('label')).toBe(bug.id);
+    expect((await call('read_page', { id })).text).toBe(
+      '# Bugs\n\n[Task list](ariadne:tasks?status=open&label=Bug)',
+    );
+
+    // A label it does not know makes no block that shows every task.
+    await call('append_to_page', {
+      id,
+      markdown: '[Task list](ariadne:tasks?label=Feature)',
+    });
+    expect((await call('read_page', { id })).text).toMatch(
+      /label=Bug\)\n\nTask list$/,
+    );
+  });
+
   it('moves a page an agent deletes to the trash', async () => {
     const page = pages.create(null, 'Old plan');
     pages.create(page.id, 'Inside');

@@ -7,13 +7,7 @@ import {
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import { artifactMarkdown } from '../artifacts/markdown.ts';
-import {
-  chipMarkdown,
-  escape,
-  type Chips,
-  type TaskOf,
-  type TitleOf,
-} from './chips.ts';
+import { chipMarkdown, escape, type Chips } from './chips.ts';
 import { tasksBlockMarkdown } from './tasks-block.ts';
 import { webEmbedMarkdown } from './web-embed.ts';
 
@@ -35,15 +29,20 @@ interface Op {
 /**
  * The page as Markdown. Blocks it cannot express become plain text. Chips
  * become links (`[Title](ariadne:page/<id>)`, `[T-12 Title](ariadne:task/<id>)`,
- * `ariadne:conversation/<id>`) with the current title from the lookups.
+ * `ariadne:conversation/<id>`) with the current title from the lookups, and
+ * tasks blocks name their label when `labels` knows it.
  */
 export function toMarkdown(
   doc: Y.Doc,
-  titleOf: TitleOf = () => undefined,
-  taskOf: TaskOf = () => undefined,
-  conversationOf: TitleOf = () => undefined,
+  lookups: { [K in keyof Chips]?: Chips[K] | undefined } = {},
 ): string {
-  const chips = { titleOf, taskOf, conversationOf };
+  const none = () => undefined;
+  const chips: Chips = {
+    titleOf: lookups.titleOf ?? none,
+    taskOf: lookups.taskOf ?? none,
+    conversationOf: lookups.conversationOf ?? none,
+    labels: lookups.labels,
+  };
   return blocks(doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray(), chips)
     .join('\n\n')
     .trim();
@@ -91,7 +90,7 @@ const WRITERS: Record<string, Writer> = {
     `[Video: ${attrText(node, 'provider')} ${attrText(node, 'videoId')}]`,
   linkCard,
   [ARTIFACT_EMBED_NODE]: artifactMarkdown,
-  [TASKS_BLOCK_NODE]: tasksBlockMarkdown,
+  [TASKS_BLOCK_NODE]: (node, chips) => tasksBlockMarkdown(node, chips.labels),
   [WEB_EMBED_NODE]: webEmbedMarkdown,
 };
 

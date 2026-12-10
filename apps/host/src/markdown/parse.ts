@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { artifactFromLine } from '../artifacts/markdown.ts';
-import { tasksBlockFromLine } from './tasks-block.ts';
+import { type LabelNames, tasksBlockFromLine } from './tasks-block.ts';
 import { webEmbedFromLine } from './web-embed.ts';
 import { type Budget, count } from './parse/budget.ts';
 import { paragraph, plainRun, text } from './parse/inline.ts';
@@ -44,17 +44,30 @@ const MAX_DEPTH = 20;
  * becomes a link to that page and `[T-12 Title](ariadne:task/<id>)` a task
  * chip; a link to `ariadne:artifact/<id>` alone in its paragraph embeds that
  * artifact, one to `ariadne:tasks?…` makes a tasks block and one to
- * `ariadne:web?…` a web embed. Anything else stays as text.
+ * `ariadne:web?…` a web embed. Anything else stays as text. With `labels`,
+ * a tasks block may name its label (`label=Bug`).
  */
-export function fromMarkdown(markdown: string): Y.XmlElement[] {
-  return parseBlocks(markdown.split(LINE_BREAK), 0, { blocks: 0 });
+export function fromMarkdown(
+  markdown: string,
+  { labels }: { labels?: LabelNames | undefined } = {},
+): Y.XmlElement[] {
+  return parseBlocks(markdown.split(LINE_BREAK), 0, {
+    budget: { blocks: 0 },
+    labels,
+  });
+}
+
+/** What every level of one parse shares. */
+interface Shared {
+  budget: Budget;
+  /** Resolves a tasks block's label given by name (`label=Bug`). */
+  labels: LabelNames | undefined;
 }
 
 /** The lines being read, and how deep inside quotes and toggles they are. */
-interface Source {
+interface Source extends Shared {
   lines: string[];
   depth: number;
-  budget: Budget;
   /** Where each toggle in `lines` ends, found once when the first appears. */
   toggles?: Map<number, number>;
 }
@@ -82,9 +95,9 @@ const READERS: Reader[] = [
 function parseBlocks(
   lines: string[],
   depth: number,
-  budget: Budget,
+  { budget, labels }: Shared,
 ): Y.XmlElement[] {
-  const source: Source = { lines, depth, budget };
+  const source: Source = { lines, depth, budget, labels };
   const out: Y.XmlElement[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -196,7 +209,7 @@ function toggle(source: Source, i: number): Read | undefined {
 
 /** Blocks one level deeper, with an empty paragraph standing in for none. */
 function nestedBlocks(source: Source, lines: string[]): Y.XmlElement[] {
-  const blocks = parseBlocks(lines, source.depth + 1, source.budget);
+  const blocks = parseBlocks(lines, source.depth + 1, source);
   return blocks.length > 0 ? blocks : [paragraph([])];
 }
 
@@ -281,7 +294,7 @@ function paragraphBlock(source: Source, i: number): Read {
   const embed =
     next === i + 1
       ? (artifactFromLine(line) ??
-        tasksBlockFromLine(line) ??
+        tasksBlockFromLine(line, source.labels) ??
         webEmbedFromLine(line))
       : undefined;
   return counted(source, embed ?? paragraph(lines.slice(i, next)), next);

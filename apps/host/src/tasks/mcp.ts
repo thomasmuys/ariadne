@@ -15,6 +15,7 @@ import { pageLinkMarkdown } from '../markdown/chips.ts';
 import { fromMarkdown, MarkdownError } from '../markdown/parse.ts';
 import { toMarkdown } from '../markdown/write.ts';
 import { ProjectRef, projectName } from '../mcp-projects.ts';
+import { labelNames } from '../stored-markdown.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import { ProjectError } from '../projects.ts';
@@ -267,7 +268,10 @@ function readTask({ tasks, pages }: TaskTools, ref: string): ToolResult {
   const names = taskNames(tasks);
   const children = childrenOf(all, task.id).map((t) => line(t, names, all));
   const body = tasks.readDescription(task.id, (doc) =>
-    toMarkdown(doc, undefined, (id) => byId.get(id)),
+    toMarkdown(doc, {
+      taskOf: (id) => byId.get(id),
+      labels: labelNames(tasks),
+    }),
   );
   const mentions = pages
     .taskMentions(task.id)
@@ -291,7 +295,9 @@ function createTask(
   { title, description, parent, project: ref, due_date, ...fields }: CreateArgs,
 ): ToolResult {
   // Convert first, so bad Markdown leaves no task behind.
-  const blocks = description ? fromMarkdown(description) : [];
+  const blocks = description
+    ? fromMarkdown(description, { labels: labelNames(tasks) })
+    : [];
   const project = scope(ref);
   const parentTask = parent ? tasks.find(parent) : undefined;
   if (project && parentTask && parentTask.projectId !== project.id) {

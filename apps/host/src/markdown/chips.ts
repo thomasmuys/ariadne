@@ -7,6 +7,7 @@ import {
   TaskId,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
+import type { LabelNames } from './tasks-block.ts';
 
 /*
  * Chips inside text, both ways: links to pages and conversations, and task
@@ -18,12 +19,13 @@ export type TitleOf = (id: string) => string | undefined;
 /** A task's current key and title, or undefined once it is deleted. */
 export type TaskOf = (id: string) => { key: string; title: string } | undefined;
 
-/** Where chips get the titles they show. */
+/** Where chips get the titles they show, and tasks blocks label names. */
 export interface Chips {
   titleOf: TitleOf;
   taskOf: TaskOf;
   /** A conversation's current title, or undefined once it is deleted. */
   conversationOf: TitleOf;
+  labels?: LabelNames | undefined;
 }
 
 /** Characters that would start Markdown formatting in plain text. */
