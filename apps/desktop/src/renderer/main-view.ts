@@ -84,6 +84,11 @@ export interface MainViewHooks {
    * such as the footer's Settings button.
    */
   row?: HTMLButtonElement;
+  /**
+   * The row only opens the view, for a row that names a place: pressed while
+   * the view shows, it keeps the view instead of going back to the page.
+   */
+  keepOpen?: boolean;
 }
 
 /** The views that take the page's place, each registered from its own module. */
@@ -125,7 +130,7 @@ export function createMainViews(options: MainViewsOptions): MainViews {
   function add<T, V extends MainAreaView<T>>(
     spec: MainViewSpec,
     mount: (root: HTMLElement) => V,
-    { afterHide, rowClick, row: ownRow }: MainViewHooks = {},
+    { afterHide, rowClick, row: ownRow, keepOpen }: MainViewHooks = {},
   ): MainViewSwitch<T, V> {
     const { name, needsHost } = spec;
     const root = el('section', {
@@ -137,8 +142,8 @@ export function createMainViews(options: MainViewsOptions): MainViews {
     main.append(root);
     const view = mount(root);
     const toggle = () => {
-      if (view.visible) options.showPages();
-      else show();
+      if (!view.visible) show();
+      else if (!keepOpen) options.showPages();
     };
     const onRowClick = () => (rowClick ? rowClick(toggle) : toggle());
     const row =
