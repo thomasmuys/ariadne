@@ -18,8 +18,16 @@ export function conversationFeature({
   claude,
   aiModel,
 }: HostContext): HostFeature<ConversationMethod> {
-  const { pages, tasks, semantic, comments, projects, memory, artifacts } =
-    workspace;
+  const {
+    pages,
+    tasks,
+    semantic,
+    comments,
+    projects,
+    memory,
+    artifacts,
+    files,
+  } = workspace;
   const mail = new MailStore(db);
   const conversations: Conversations = new Conversations({
     db,
@@ -36,6 +44,7 @@ export function conversationFeature({
         comments,
         projects,
         artifacts,
+        files: (id) => files.info(id),
         conversationTitle: (id) => conversations.title(id),
         mailSubject: (messageId) => mail.subjectOf(messageId),
         around,

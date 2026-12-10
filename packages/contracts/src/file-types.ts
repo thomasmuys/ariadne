@@ -122,6 +122,9 @@ export function sniffFileType(bytes: Uint8Array): StoredFileType {
 /** Name of the page block that holds a stored file other than an image. */
 export const FILE_NODE = 'file';
 
+/** Longest file name a file block keeps; names come from pasted HTML and agents too. */
+export const MAX_FILE_NAME_CHARS = 255;
+
 const KB = 1024;
 const MB = 1024 * KB;
 const GB = 1024 * MB;

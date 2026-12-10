@@ -1,5 +1,6 @@
 import * as Y from 'yjs';
 import { artifactFromLine } from '../artifacts/markdown.ts';
+import { fileFromLine, type FileLookup } from '../files/markdown.ts';
 import { type LabelNames, tasksBlockFromLine } from './tasks-block.ts';
 import { webEmbedFromLine } from './web-embed.ts';
 import { type Budget, count } from './parse/budget.ts';
@@ -45,15 +46,20 @@ const MAX_DEPTH = 20;
  * chip; a link to `ariadne:artifact/<id>` alone in its paragraph embeds that
  * artifact, one to `ariadne:tasks?…` makes a tasks block and one to
  * `ariadne:web?…` a web embed. Anything else stays as text. With `labels`,
- * a tasks block may name its label (`label=Bug`).
+ * a tasks block may name its label (`label=Bug`); with `files`, a link to
+ * `ariadne-file://files/<id>` alone in its paragraph places that stored file.
  */
 export function fromMarkdown(
   markdown: string,
-  { labels }: { labels?: LabelNames | undefined } = {},
+  {
+    labels,
+    files,
+  }: { labels?: LabelNames | undefined; files?: FileLookup | undefined } = {},
 ): Y.XmlElement[] {
   return parseBlocks(markdown.split(LINE_BREAK), 0, {
     budget: { blocks: 0 },
     labels,
+    files,
   });
 }
 
@@ -62,6 +68,8 @@ interface Shared {
   budget: Budget;
   /** Resolves a tasks block's label given by name (`label=Bug`). */
   labels: LabelNames | undefined;
+  /** Finds stored files, for links that place one; none are placed without it. */
+  files: FileLookup | undefined;
 }
 
 /** The lines being read, and how deep inside quotes and toggles they are. */
@@ -95,9 +103,9 @@ const READERS: Reader[] = [
 function parseBlocks(
   lines: string[],
   depth: number,
-  { budget, labels }: Shared,
+  { budget, labels, files }: Shared,
 ): Y.XmlElement[] {
-  const source: Source = { lines, depth, budget, labels };
+  const source: Source = { lines, depth, budget, labels, files };
   const out: Y.XmlElement[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -288,14 +296,16 @@ function paragraphBlock(source: Source, i: number): Read {
     next++;
   }
   // A link to an artifact alone in its paragraph embeds the artifact, one
-  // to `ariadne:tasks?…` makes a tasks block and one to `ariadne:web?…` a
-  // web embed.
+  // to `ariadne:tasks?…` makes a tasks block, one to `ariadne:web?…` a web
+  // embed and one to a stored file a file block.
   const line = lines[i]!;
+  const { labels, files } = source;
   const embed =
     next === i + 1
       ? (artifactFromLine(line) ??
-        tasksBlockFromLine(line, source.labels) ??
-        webEmbedFromLine(line))
+        tasksBlockFromLine(line, labels) ??
+        webEmbedFromLine(line) ??
+        (files && fileFromLine(line, files)))
       : undefined;
   return counted(source, embed ?? paragraph(lines.slice(i, next)), next);
 }

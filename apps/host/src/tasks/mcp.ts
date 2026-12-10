@@ -12,6 +12,7 @@ import {
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { pageLinkMarkdown } from '../markdown/chips.ts';
+import type { FileLookup } from '../files/markdown.ts';
 import { fromMarkdown, MarkdownError } from '../markdown/parse.ts';
 import { toMarkdown } from '../markdown/write.ts';
 import { ProjectRef, projectName } from '../mcp-projects.ts';
@@ -86,11 +87,13 @@ type SearchArgs = z.infer<z.ZodObject<typeof SearchInput>>;
 type CreateArgs = z.infer<z.ZodObject<typeof CreateInput>>;
 
 /** What the task tools work with. */
-interface TaskTools {
+export interface TaskTools {
   tasks: TaskStore;
   pages: Pick<PageStore, 'taskMentions'>;
   /** The project an agent named; undefined means the whole workspace. */
   scope: (ref: string | undefined) => Project | undefined;
+  /** Stored files, so a description can place one by its link. */
+  files?: FileLookup | undefined;
 }
 
 /** Turns errors an agent can fix into tool failures it can read. */
@@ -115,16 +118,8 @@ const guard =
  * Task tools for agents. Every write goes through TaskStore with the agent
  * origin, so open apps update at once and know an agent made the change.
  */
-export function registerTaskTools(
-  server: McpServer,
-  tasks: TaskStore,
-  pages: Pick<PageStore, 'taskMentions'>,
-  scope: TaskTools['scope'] = (ref) => {
-    if (ref === undefined) return undefined;
-    throw new ProjectError('Projects are not available here.');
-  },
-): void {
-  const tools: TaskTools = { tasks, pages, scope };
+export function registerTaskTools(server: McpServer, tools: TaskTools): void {
+  const { tasks } = tools;
 
   server.registerTool(
     'list_tasks',
@@ -194,7 +189,7 @@ export function registerTaskTools(
       annotations: { readOnlyHint: true },
     },
     guard(({ project }: { project?: string | undefined }) =>
-      listFields(tasks, scope(project), scope),
+      listFields(tasks, tools.scope(project), tools.scope),
     ),
   );
 }
@@ -291,12 +286,12 @@ function readTask({ tasks, pages }: TaskTools, ref: string): ToolResult {
 }
 
 function createTask(
-  { tasks, scope }: TaskTools,
+  { tasks, scope, files }: TaskTools,
   { title, description, parent, project: ref, due_date, ...fields }: CreateArgs,
 ): ToolResult {
   // Convert first, so bad Markdown leaves no task behind.
   const blocks = description
-    ? fromMarkdown(description, { labels: labelNames(tasks) })
+    ? fromMarkdown(description, { labels: labelNames(tasks), files })
     : [];
   const project = scope(ref);
   const parentTask = parent ? tasks.find(parent) : undefined;
