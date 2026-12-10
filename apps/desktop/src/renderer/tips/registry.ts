@@ -1,0 +1,82 @@
+import type { TipAction } from './actions.ts';
+
+/**
+ * A tip Ariadne shows once, when something the user did says it would help.
+ * A feature may add one here (AGENTS.md): what makes it useful, what shows
+ * it is learned, its words and the Help section that says more.
+ */
+export interface Tip {
+  /** Stable and unique: it names the tip in saved state. */
+  id: string;
+  /** Shown once `action` happened `count` times. */
+  when: { action: TipAction; count: number };
+  /** Doing this means the user knows it: the tip never shows again. */
+  learnedBy: TipAction;
+  /**
+   * The words, with `{key:x}` for Ctrl plus x (⌘ on macOS), such as
+   * `{key:k}`; the coach writes the key the way this computer shows it.
+   */
+  text: string;
+  /** Where Help says more: a guide page and a heading on it. */
+  guide: { page: string; anchor?: string };
+}
+
+/** Every tip, in the order they are offered when several could show. */
+export const TIPS: readonly Tip[] = [
+  {
+    id: 'search-key',
+    when: { action: 'page-opened-from-tree', count: 5 },
+    learnedBy: 'key:search',
+    text: 'Press {key:k} and type a few letters to open any page, task or command.',
+    guide: { page: 'use/search' },
+  },
+  {
+    id: 'slash-menu',
+    when: { action: 'page-created', count: 2 },
+    learnedBy: 'slash-menu-used',
+    text: 'Type / in a page for headings, lists, tables, callouts and more.',
+    guide: { page: 'use/pages', anchor: 'write' },
+  },
+  {
+    id: 'today-key',
+    when: { action: 'row:today', count: 3 },
+    learnedBy: 'key:today.open',
+    text: "Press {key:d} to open today's note from anywhere.",
+    guide: { page: 'use/home' },
+  },
+  {
+    id: 'assistant-key',
+    when: { action: 'row:chat', count: 3 },
+    learnedBy: 'key:assistant.toggle',
+    text: 'Press {key:j} to open the assistant beside the page you are on.',
+    guide: { page: 'use/assistant' },
+  },
+  {
+    id: 'page-links',
+    when: { action: 'page-created', count: 4 },
+    learnedBy: 'page-link-added',
+    text: 'Type [[ and part of a title to link another page, or /task to mention a task.',
+    guide: { page: 'use/pages', anchor: 'link-pages-tasks-and-conversations' },
+  },
+  {
+    id: 'move-pages',
+    when: { action: 'page-created', count: 6 },
+    learnedBy: 'page-moved',
+    text: 'Drag pages in the sidebar to reorder or nest them. Alt+arrow keys work too.',
+    guide: { page: 'use/pages', anchor: 'create-and-organise-pages' },
+  },
+  {
+    id: 'shortcut-sheet',
+    when: { action: 'key:search', count: 5 },
+    learnedBy: 'key:shortcuts.show',
+    text: 'Press {key:/} to see every keyboard shortcut.',
+    guide: { page: 'reference/shortcuts' },
+  },
+];
+
+/** A tip's words with its keys written for this computer. */
+export function tipText(tip: Tip, key: (letter: string) => string): string {
+  return tip.text.replace(/\{key:(.)\}/g, (_match, letter: string) =>
+    key(letter),
+  );
+}

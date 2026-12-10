@@ -1,0 +1,85 @@
+import { button, el } from '../dom.ts';
+
+export interface TipCardContent {
+  text: string;
+  learnMore(): void;
+}
+
+/** The quiet hint in the window's corner, never a dialog. */
+export interface TipCard {
+  readonly element: HTMLElement;
+  /** Whether a tip shows now. */
+  readonly showing: boolean;
+  show(content: TipCardContent): void;
+  /** The user just did what the tip says: it says so, then goes. */
+  learned(): void;
+  hide(): void;
+}
+
+/** How long the card thanks the user before it goes. */
+const THANKS_MS = 2500;
+
+/**
+ * A small card at the bottom right that says one tip, with Learn more and
+ * Got it. It takes no focus and blocks nothing: screen readers hear its
+ * words once, as a status, and its buttons are in the tab order.
+ */
+export function createTipCard(): TipCard {
+  const text = el('p', { className: 'tip-text' });
+  const status = el('div', {}, text);
+  status.setAttribute('role', 'status');
+  const learnMore = button('Learn more', () => current?.learnMore(), {
+    className: 'quiet small',
+  });
+  const gotIt = button('Got it', () => hide(), { className: 'small' });
+  const actions = el('div', { className: 'tip-actions' }, learnMore, gotIt);
+  const element = el(
+    'aside',
+    { className: 'tip-card', hidden: true },
+    el('p', { className: 'tip-label', textContent: 'Tip' }),
+    status,
+    actions,
+  );
+  element.setAttribute('aria-label', 'Tip');
+
+  let current: TipCardContent | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Where the keyboard was before it came to the card, to give it back. */
+  let returnTo: HTMLElement | undefined;
+  element.addEventListener('focusin', (event) => {
+    const from = event.relatedTarget;
+    if (from instanceof HTMLElement && !element.contains(from)) returnTo = from;
+  });
+
+  function hide(): void {
+    clearTimeout(timer);
+    // Give the keyboard back to where it was, not to the body.
+    const hadFocus = element.contains(document.activeElement);
+    current = undefined;
+    element.hidden = true;
+    if (hadFocus && returnTo?.isConnected) returnTo.focus();
+    returnTo = undefined;
+  }
+
+  return {
+    element,
+    get showing() {
+      return current !== undefined;
+    },
+    show(content) {
+      clearTimeout(timer);
+      current = content;
+      text.textContent = content.text;
+      actions.hidden = false;
+      element.hidden = false;
+    },
+    learned() {
+      if (!current) return;
+      text.textContent = "That's the one. This tip won't show again.";
+      actions.hidden = true;
+      clearTimeout(timer);
+      timer = setTimeout(hide, THANKS_MS);
+    },
+    hide,
+  };
+}

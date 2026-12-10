@@ -1,3 +1,4 @@
+import { didAction } from './tips/actions.ts';
 import { fileUrl, type FileId } from '@ariadne/contracts';
 import {
   runSlashCommand,
@@ -67,6 +68,7 @@ export function createEditorTools(shell: Shell) {
     choose: (command, query) => {
       if (shell.current) {
         runSlashCommand(shell.current.editor, query.range, command.id);
+        didAction('slash-menu-used');
       }
     },
   });

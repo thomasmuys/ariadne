@@ -1,0 +1,35 @@
+/**
+ * What the user just did, as tips hear it. Features say what happened with
+ * `didAction`; the tips coach (`coach.ts`) counts it, shows a tip once an
+ * action shows the tip would help, and marks a tip learned once the user
+ * does what it suggests. Saying it costs a DOM event and nothing more, so a
+ * feature never needs to know which tips exist.
+ */
+export type TipAction =
+  /** A page opened by clicking or pressing Enter on it in the sidebar. */
+  | 'page-opened-from-tree'
+  | 'page-created'
+  /** A page dragged or moved with Alt+arrow keys in the tree. */
+  | 'page-moved'
+  /** A block chosen from the slash menu. */
+  | 'slash-menu-used'
+  /** A link added with `[[`. */
+  | 'page-link-added'
+  /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
+  | `key:${string}`
+  /** A sidebar row clicked: `row:chat`, `row:today`. */
+  | `row:${string}`;
+
+const EVENT = 'ariadne:did';
+
+export function didAction(action: TipAction): void {
+  document.dispatchEvent(new CustomEvent<TipAction>(EVENT, { detail: action }));
+}
+
+/** Calls `listener` for every action, until the returned function is called. */
+export function onAction(listener: (action: TipAction) => void): () => void {
+  const handler = (event: Event) =>
+    listener((event as CustomEvent<TipAction>).detail);
+  document.addEventListener(EVENT, handler);
+  return () => document.removeEventListener(EVENT, handler);
+}

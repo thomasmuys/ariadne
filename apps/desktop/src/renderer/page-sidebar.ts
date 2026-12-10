@@ -1,3 +1,4 @@
+import { didAction } from './tips/actions.ts';
 import type { Page } from '@ariadne/contracts';
 import { refreshEditorLabel, refreshPageLinks } from '@ariadne/editor';
 import {
@@ -228,6 +229,7 @@ export function createPageSidebar(
       if ((event.target as HTMLElement).closest('button')) return;
       shell.focusedId = id;
       shell.showPages(id);
+      didAction('page-opened-from-tree');
       run(shell.openPage(id));
     });
     item.addEventListener('focus', () => {
@@ -296,6 +298,7 @@ export function createPageSidebar(
       case 'Enter':
         event.preventDefault();
         shell.showPages(id);
+        didAction('page-opened-from-tree');
         return shell.openPage(id);
       case 'Delete':
         event.preventDefault();
@@ -353,6 +356,7 @@ export function createPageSidebar(
       projectId: shell.selectedProject ?? null,
     });
     shell.pages.push(page);
+    didAction('page-created');
     shell.focusedId = page.id;
     renderTree();
     empty.hidden = true;
@@ -423,6 +427,7 @@ export function createPageSidebar(
 
   async function movePage(id: string, target: MoveTarget): Promise<void> {
     const changed = await api.call('pages.move', { id, ...target });
+    didAction('page-moved');
     // A move never changes titles, and a rename may have landed meanwhile.
     const byId = new Map(changed.map((p) => [p.id, p]));
     shell.pages = shell.pages.map((p) => {

@@ -8,15 +8,9 @@ import { createUpdatePanel } from './update-panel.ts';
 
 export interface SidebarFooter {
   showHostState(state: HostConnectionState): void;
-  /** Settings > Updates: the full host status, the build and its updates, tips. */
+  /** Settings > Updates: the full host status, the build and its updates. */
   readonly aboutSection: SettingsSection;
 }
-
-const TIPS = [
-  'Drag pages to reorder or nest them. Alt + arrow keys work too.',
-  'Type / in a page for headings, lists and more.',
-  'Type [[ to link another page, and /task or a key like T-12 to mention a task.',
-];
 
 /**
  * The sidebar's footer: the host status as a dot and a word, and the button
@@ -33,24 +27,13 @@ export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
     id: 'about',
     label: 'Updates',
     group: 'Ariadne',
-    keywords: ['about', 'version', 'update', 'tips', 'status'],
+    keywords: ['about', 'version', 'update', 'status'],
     mount(root, { attention, open }) {
       const update = el('div', { id: 'update', hidden: true });
-      const tips = el(
-        'ul',
-        { className: 'tips' },
-        ...TIPS.map((tip) => el('li', { textContent: tip })),
-      );
       const whatsNew = button("See what's new", () => open('whats-new'), {
         id: 'open-whats-new',
       });
-      root.append(
-        details,
-        update,
-        whatsNew,
-        el('h3', { className: 'settings-subhead', textContent: 'Tips' }),
-        tips,
-      );
+      root.append(details, update, whatsNew);
       createUpdatePanel(update, api, attention);
     },
   };

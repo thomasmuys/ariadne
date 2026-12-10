@@ -10,6 +10,6 @@ Every setting lives in **Settings**: click **Settings** at the bottom of the sid
 | [AI](/settings/ai)           | Assistant and subscriptions, Agents                          |
 | [Apps](/settings/apps)       | Browser, Mail, Calendars                                     |
 | [Data](/settings/data)       | Backups                                                      |
-| [Ariadne](/settings/ariadne) | Help, What's new, Updates                                    |
+| [Ariadne](/settings/ariadne) | Help, Tips, What's new, Updates                              |
 
 Some views link straight to their section, such as **How many run at a time** under the agent run form.

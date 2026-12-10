@@ -1,3 +1,4 @@
+import { didAction } from './tips/actions.ts';
 import type { CommandRegistry } from './commands/registry.ts';
 import { button, el } from './dom.ts';
 import type { Shell } from './shell.ts';
@@ -140,7 +141,12 @@ export function createMainViews(options: MainViewsOptions): MainViews {
       else show();
     };
     const onRowClick = () => (rowClick ? rowClick(toggle) : toggle());
-    const row = ownRow ?? newRow(spec, onRowClick);
+    const row =
+      ownRow ??
+      newRow(spec, () => {
+        didAction(`row:${name}`);
+        onRowClick();
+      });
     if (ownRow) ownRow.addEventListener('click', onRowClick);
     row.disabled = needsHost;
     row.setAttribute('aria-pressed', 'false');
