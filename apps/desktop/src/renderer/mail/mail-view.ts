@@ -1,8 +1,18 @@
-import type { MailStatus, MailSummary } from '@ariadne/contracts';
+import type {
+  AiChoice,
+  MailStatus,
+  MailSummary,
+  MailTriageResult,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
 import type { MainAreaView, MainViewPlugin } from '../main-view.ts';
-import { createMailLayout, type MailLayout } from './layout.ts';
+import { lastAiChoice, projectAi } from '../project-ai.ts';
+import {
+  createMailLayout,
+  type MailActions,
+  type MailLayout,
+} from './layout.ts';
 import { mailScreen, statusProblem, statusWord } from './status-line.ts';
 
 export interface MailViewOptions {
@@ -13,7 +23,25 @@ export interface MailViewOptions {
     'call' | 'onHostEvent' | 'connectMail' | 'disconnectMail'
   >;
   openTask(taskId: string): void;
+  /** The model triage and drafts use: the project's, else the last one used. */
+  aiChoice(): AiChoice;
   onError(error: unknown): void;
+}
+
+/** What to tell the user after a press of Triage. */
+export function triageOutcome({
+  triaged,
+  skipped,
+  error,
+}: MailTriageResult): string {
+  const parts = [
+    triaged === 0 && !error && skipped === 0
+      ? 'No unread mail to triage.'
+      : `Triaged ${triaged} ${triaged === 1 ? 'message' : 'messages'}.`,
+    skipped > 0 ? `${skipped} could not be read; try again later.` : '',
+    error ?? '',
+  ];
+  return parts.filter(Boolean).join(' ');
 }
 
 /** What the view shows; `draw` puts it on screen. */
@@ -40,6 +68,30 @@ function draw(layout: MailLayout, state: MailState): void {
   if (screen === 'connect') layout.form.show(status?.account ?? null);
   layout.list.render(messages, state.openId);
   layout.empty.show(screen === 'inbox' && messages.length === 0);
+}
+
+/**
+ * What the user does with messages: tasks, triage and replies, the last two
+ * with the model chosen at the time.
+ */
+function messageActions(
+  api: Pick<AriadneBridge, 'call'>,
+  { aiChoice, openTask }: Pick<MailViewOptions, 'aiChoice' | 'openTask'>,
+): Pick<
+  MailActions,
+  'makeTask' | 'openTask' | 'triage' | 'writeDraft' | 'saveDraft' | 'send'
+> {
+  return {
+    makeTask: (message) => api.call('mail.makeTask', { id: message.id }),
+    openTask,
+    triage: () =>
+      api
+        .call('mail.triage', { ai: aiChoice() })
+        .then(triageOutcome, errorText),
+    writeDraft: (id) => api.call('mail.writeDraft', { id, ai: aiChoice() }),
+    saveDraft: (id, draft) => api.call('mail.saveDraft', { id, draft }),
+    send: (id, text) => api.call('mail.send', { id, text }),
+  };
 }
 
 /**
@@ -139,8 +191,7 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
       render();
     },
     open,
-    makeTask: (message) => api.call('mail.makeTask', { id: message.id }),
-    openTask: options.openTask,
+    ...messageActions(api, options),
     onError,
   });
 
@@ -168,6 +219,7 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
         .catch(onError);
     },
     hide() {
+      layout.reader.flush();
       state.visible = false;
       root.hidden = true;
       // Drop answers to requests made while the view showed.
@@ -195,6 +247,9 @@ export const mailView: MainViewPlugin = {
       root,
       api: shell.api,
       openTask: (taskId) => shell.showTasks(taskId),
+      aiChoice: () =>
+        projectAi(shell.projects, shell.selectedProject).choice ??
+        lastAiChoice(localStorage),
       onError: (error) => shell.showError(error),
     }),
 };

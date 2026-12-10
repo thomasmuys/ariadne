@@ -139,6 +139,11 @@ export const RENDERER_METHODS = [
   'mail.get',
   'mail.sync',
   'mail.makeTask',
+  'mail.triage',
+  'mail.writeDraft',
+  'mail.saveDraft',
+  // Only the reader's Send button calls it, after the user presses it twice.
+  'mail.send',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

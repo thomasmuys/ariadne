@@ -46,5 +46,8 @@ export function statusProblem(
   // keychain that can't be read.
   if (status?.state === 'locked')
     return 'Ariadne needs this account’s app password on this computer.';
+  // Accounts connected before replies could be sent have no SMTP server.
+  if (status?.account && !status.account.smtp)
+    return 'Add the SMTP server to send replies from Ariadne.';
   return undefined;
 }

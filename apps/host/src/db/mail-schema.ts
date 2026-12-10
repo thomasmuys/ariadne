@@ -16,6 +16,9 @@ export const mailAccounts = sqliteTable('mail_accounts', {
   /** The inbox's UIDVALIDITY when it last synced; UIDs from another are void. */
   uidValidity: text('uid_validity'),
   syncedAt: text('synced_at'),
+  /** Where replies go out; null for accounts connected before replies. */
+  smtpHost: text('smtp_host'),
+  smtpPort: integer('smtp_port'),
 });
 
 /** The newest messages in the account's inbox, headers only. */
@@ -29,6 +32,14 @@ export const mailMessages = sqliteTable(
     subject: text('subject').notNull(),
     date: text('date').notNull(),
     seen: integer('seen', { mode: 'boolean' }).notNull(),
+    /** `MailTriage`, or null until triage looked at it. */
+    triage: text('triage'),
+    /** Triage's one-line summary, written by the model. */
+    summary: text('summary'),
+    /** The reply draft the user is writing; null for none. */
+    draft: text('draft'),
+    /** When a reply was sent from Ariadne. */
+    repliedAt: text('replied_at'),
   },
   (table) => [index('mail_messages_date').on(table.date)],
 );

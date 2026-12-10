@@ -8,7 +8,12 @@ import type {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMailView, type MailViewOptions } from './mail-view.ts';
 
-const account = { host: 'imap.example.com', port: 993, user: 'me@example.com' };
+const account = {
+  host: 'imap.example.com',
+  port: 993,
+  user: 'me@example.com',
+  smtp: { host: 'smtp.example.com', port: 465 },
+};
 const READY: MailStatus = { account, state: 'ready', syncedAt: null };
 const NONE: MailStatus = { account: null, state: 'none', syncedAt: null };
 
@@ -18,6 +23,9 @@ const summary = (id: number, subject: string, seen = false): MailSummary => ({
   subject,
   date: '2026-12-10T09:00:00.000Z',
   seen,
+  triage: null,
+  summary: null,
+  replied: false,
 });
 
 const message = (
@@ -31,6 +39,12 @@ const message = (
   remoteImages: false,
   truncated: false,
   attachments: [],
+  reply: {
+    to: { name: 'Ann Lee', address: 'ann@example.com' },
+    subject: `Re: Subject ${id}`,
+    draft: null,
+    sentAt: null,
+  },
   ...overrides,
 });
 
@@ -53,6 +67,8 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
         return new Promise((resolve) => gets.set(params?.id ?? 0, resolve));
       case 'mail.makeTask':
         return Promise.resolve({ taskId: 'task-1', key: 'T-7' });
+      case 'mail.triage':
+        return Promise.resolve({ triaged: 2, skipped: 1 });
       default:
         return Promise.reject(new Error(method));
     }
@@ -71,7 +87,13 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
     disconnectMail: vi.fn(() => Promise.resolve(NONE)),
   } as unknown as MailViewOptions['api'];
   const openTask = vi.fn();
-  const view = createMailView({ root, api, openTask, onError: vi.fn() });
+  const view = createMailView({
+    root,
+    api,
+    openTask,
+    aiChoice: () => ({ provider: 'anthropic', model: 'claude-haiku-5-5' }),
+    onError: vi.fn(),
+  });
   return {
     root,
     view,
@@ -107,8 +129,9 @@ describe('Mail view', () => {
     );
     expect(app.connectMail).not.toHaveBeenCalled();
 
-    (app.root.querySelector('#mail-host') as HTMLInputElement).value =
-      'imap.gmail.com';
+    const host = app.root.querySelector('#mail-host') as HTMLInputElement;
+    host.value = 'imap.gmail.com';
+    host.dispatchEvent(new Event('input'));
     (app.root.querySelector('#mail-user') as HTMLInputElement).value =
       'me@example.com';
     const password = app.root.querySelector(
@@ -118,7 +141,12 @@ describe('Mail view', () => {
     form.requestSubmit();
     expect(password.value).toBe('');
     expect(app.connectMail).toHaveBeenCalledWith({
-      account: { host: 'imap.gmail.com', port: 993, user: 'me@example.com' },
+      account: {
+        host: 'imap.gmail.com',
+        port: 993,
+        user: 'me@example.com',
+        smtp: { host: 'smtp.gmail.com', port: 465 },
+      },
       password: 'abcd efgh',
     });
     await flush();
@@ -223,5 +251,47 @@ describe('Mail view', () => {
     const problem = app.root.querySelector<HTMLElement>('.mail-problem');
     expect(problem?.hidden).toBe(false);
     expect(problem?.textContent).toContain('cannot find');
+  });
+
+  it('triages with the chosen model and shows labels and summaries', async () => {
+    const app = setUp(READY, [summary(1, 'Lunch?')]);
+    void app.view.show();
+    await flush();
+    const triage = [...app.root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Triage',
+    );
+    app.setList([
+      {
+        ...summary(1, 'Lunch?'),
+        triage: 'needs_reply',
+        summary: 'Ann asks about Friday.',
+      },
+    ]);
+    triage?.click();
+    expect(triage?.getAttribute('aria-disabled')).toBe('true');
+    await flush();
+    expect(app.call).toHaveBeenCalledWith('mail.triage', {
+      ai: { provider: 'anthropic', model: 'claude-haiku-5-5' },
+    });
+    expect(app.root.querySelector('.mail-triage-note')?.textContent).toBe(
+      'Triaged 2 messages. 1 could not be read; try again later.',
+    );
+    app.emit({ type: 'event', event: 'mail.changed', data: { status: READY } });
+    await flush();
+    expect(rows(app.root)[0]?.textContent).toContain('Needs reply');
+    expect(rows(app.root)[0]?.getAttribute('aria-label')).toBe(
+      'Unread, Ann Lee, Lunch?, Ann asks about Friday., Needs reply, ' +
+        (rows(app.root)[0]?.querySelector('.mail-item-time')?.textContent ??
+          ''),
+    );
+  });
+
+  it('asks for an SMTP server on an account connected without one', async () => {
+    const app = setUp({ ...READY, account: { ...account, smtp: null } });
+    void app.view.show();
+    await flush();
+    expect(app.root.querySelector('.mail-problem')?.textContent).toContain(
+      'Add the SMTP server',
+    );
   });
 });

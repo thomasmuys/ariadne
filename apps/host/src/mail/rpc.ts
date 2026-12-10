@@ -1,29 +1,43 @@
 import type { RpcMethodName } from '@ariadne/contracts';
+import { AiService } from '../ai/ai.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import { MailAssistant } from './assistant.ts';
 import { openImapSession } from './imap.ts';
 import { Mail } from './mail.ts';
+import { sendWithSmtp } from './smtp.ts';
 
 type MailMethod = Extract<RpcMethodName, `mail.${string}`>;
 
 /**
- * Mail: one IMAP account's inbox. Every client hears each change, since
- * the app's windows share one connection.
+ * Mail: one IMAP account's inbox, triage and replies. Every client hears
+ * each change, since the app's windows share one connection.
  */
 export function mailFeature({
   db,
   workspace,
   clients,
+  aiModel,
 }: HostContext): HostFeature<MailMethod> {
+  const changed = () =>
+    clients.broadcast({
+      type: 'event',
+      event: 'mail.changed',
+      data: { status: mail.status() },
+    });
   const mail = new Mail({
     db,
     tasks: workspace.tasks,
     open: openImapSession,
-    changed: (status) =>
-      clients.broadcast({
-        type: 'event',
-        event: 'mail.changed',
-        data: { status },
-      }),
+    send: sendWithSmtp,
+    changed,
+  });
+  const assistant = new MailAssistant({
+    db,
+    mail,
+    ai: new AiService({ db, ...(aiModel ? { model: aiModel } : {}) }),
+    semantic: workspace.semantic,
+    memory: workspace.memory,
+    changed,
   });
   return {
     handlers: {
@@ -31,11 +45,18 @@ export function mailFeature({
       'mail.list': () => mail.list(),
       'mail.get': ({ id }) => mail.get(id),
       'mail.sync': () => mail.sync(),
+      'mail.triage': ({ ai }) => assistant.triage(ai),
+      'mail.writeDraft': ({ id, ai }) => assistant.writeDraft(id, ai),
+      'mail.saveDraft': ({ id, draft }) => mail.saveDraft(id, draft),
+      'mail.send': ({ id, text }) => mail.send(id, text),
       'mail.makeTask': ({ id }) => mail.makeTask(id),
       'mail.connect': (login) => mail.connect(login),
       'mail.unlock': ({ password }) => mail.unlock(password),
       'mail.disconnect': () => mail.disconnect(),
     },
-    close: () => mail.close(),
+    close: () => {
+      assistant.close();
+      return mail.close();
+    },
   };
 }

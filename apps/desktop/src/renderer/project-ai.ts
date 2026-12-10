@@ -1,4 +1,9 @@
-import { AiChoice, PROVIDERS, type Project } from '@ariadne/contracts';
+import {
+  AiChoice,
+  PROVIDERS,
+  type Project,
+  type ProviderId,
+} from '@ariadne/contracts';
 import { el, option } from './dom.ts';
 
 /**
@@ -13,6 +18,33 @@ export interface ProjectAi {
   key: string;
   /** The project's model; null when it has none or no project is chosen. */
   choice: AiChoice | null;
+}
+
+/** Where the AI panel keeps the last provider and model the user picked. */
+export const AI_CHOICE_KEY = 'ariadne:ai-choice';
+
+/**
+ * The provider and model the user last picked in the AI panel, or the
+ * first offered when there is none.
+ */
+export function lastAiChoice(storage: Pick<Storage, 'getItem'>): {
+  provider: ProviderId;
+  model: string;
+} {
+  try {
+    const raw = JSON.parse(storage.getItem(AI_CHOICE_KEY) ?? '{}') as {
+      provider?: unknown;
+      model?: unknown;
+    };
+    const provider = PROVIDERS.find((p) => p.id === raw.provider);
+    if (provider && typeof raw.model === 'string') {
+      return { provider: provider.id, model: raw.model };
+    }
+  } catch {
+    // Unreadable: fall through to the default.
+  }
+  const first = PROVIDERS[0]!;
+  return { provider: first.id, model: first.models[0]!.id };
 }
 
 /** The chosen project's model, as the AI panel and chat follow it. */

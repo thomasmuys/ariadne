@@ -5,6 +5,8 @@ import { TaskStore } from '../tasks/store.ts';
 import { openImapSession, transport } from './imap.ts';
 import { startImapStandIn, type ImapStandIn } from './imap-stand-in.ts';
 import { Mail } from './mail.ts';
+import { sendWithSmtp } from './smtp.ts';
+import { startSmtpStandIn, type SmtpStandIn } from './smtp-stand-in.ts';
 import { MAX_MAIL_MESSAGES, MAX_MAIL_SOURCE_BYTES } from '@ariadne/contracts';
 
 const USER = 'me@example.com';
@@ -28,6 +30,7 @@ function raw({
 
 let database: OpenedDatabase;
 let server: ImapStandIn;
+let smtp: SmtpStandIn;
 let tasks: TaskStore;
 let statuses: MailStatus[];
 let mail: Mail;
@@ -37,12 +40,18 @@ function makeMail(): Mail {
     db: database.db,
     tasks,
     open: openImapSession,
+    send: sendWithSmtp,
     changed: (status) => statuses.push(status),
   });
 }
 
 const login = (password = PASSWORD) => ({
-  account: { host: '127.0.0.1', port: server.port, user: USER },
+  account: {
+    host: '127.0.0.1',
+    port: server.port,
+    user: USER,
+    smtp: { host: '127.0.0.1', port: smtp.port },
+  },
   password,
 });
 
@@ -50,6 +59,7 @@ beforeEach(async () => {
   database = openDatabase(':memory:');
   tasks = new TaskStore(database.db);
   statuses = [];
+  smtp = await startSmtpStandIn({ user: USER, password: PASSWORD });
   server = await startImapStandIn({
     user: USER,
     password: PASSWORD,
@@ -75,6 +85,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await mail.close();
   await server.close();
+  await smtp.close();
   database.close();
 });
 
@@ -91,7 +102,12 @@ describe('Mail', () => {
   it('connects, then lists the inbox newest first with decoded headers', async () => {
     const status = await mail.connect(login());
     expect(status).toMatchObject({
-      account: { host: '127.0.0.1', port: server.port, user: USER },
+      account: {
+        host: '127.0.0.1',
+        port: server.port,
+        user: USER,
+        smtp: { host: '127.0.0.1', port: smtp.port },
+      },
       state: 'ready',
     });
     expect(status.syncedAt).not.toBeNull();
@@ -277,18 +293,95 @@ describe('Mail', () => {
   });
 });
 
+describe('replies', () => {
+  async function connected(extra?: string) {
+    if (extra) server.add({ raw: extra });
+    await mail.connect(login());
+    return mail.list();
+  }
+
+  const question = [
+    'From: Ann Lee <ann@example.com>',
+    'Reply-To: Ann at work <ann@work.example>',
+    `To: ${USER}`,
+    'Subject: Lunch?',
+    'Date: Thu, 10 Dec 2026 09:30:00 +0000',
+    'Message-ID: <q1@example.com>',
+    'References: <q0@example.com>',
+    '',
+    'Shall we meet on Friday?',
+    '',
+  ].join('\n');
+
+  it('answers the Reply-To address and keeps the thread', async () => {
+    const list = await connected(question);
+    const lunch = list.find((m) => m.subject === 'Lunch?');
+    if (!lunch) throw new Error('no message');
+    const reply = await mail.send(lunch.id, 'Friday works.\nAnn? See you.');
+    expect(reply).toMatchObject({
+      to: { name: 'Ann at work', address: 'ann@work.example' },
+      subject: 'Re: Lunch?',
+      draft: null,
+    });
+    expect(reply.sentAt).not.toBeNull();
+    expect(smtp.received).toHaveLength(1);
+    const [sent] = smtp.received;
+    expect(sent?.from).toBe(USER);
+    expect(sent?.to).toEqual(['ann@work.example']);
+    expect(sent?.raw).toContain('Subject: Re: Lunch?');
+    expect(sent?.raw).toContain('In-Reply-To: <q1@example.com>');
+    expect(sent?.raw).toContain(
+      'References: <q0@example.com> <q1@example.com>',
+    );
+    expect(sent?.raw).toContain('Friday works.');
+    expect(sent?.raw).toContain('> Shall we meet on Friday?');
+    expect(mail.list().find((m) => m.id === lunch.id)?.replied).toBe(true);
+  });
+
+  it('keeps a draft, and keeps the text when sending fails', async () => {
+    const [newest] = await connected();
+    if (!newest) throw new Error('no message');
+    expect(mail.saveDraft(newest.id, 'Thanks!').draft).toBe('Thanks!');
+    expect(mail.saveDraft(newest.id, '  ').draft).toBeNull();
+    await smtp.close();
+    await expect(mail.send(newest.id, 'Second try')).rejects.toThrow(
+      /could not send/,
+    );
+    expect((await mail.get(newest.id)).reply.draft).toBe('Second try');
+    expect(mail.list().find((m) => m.id === newest.id)?.replied).toBe(false);
+  });
+
+  it('asks for the SMTP server when the account has none', async () => {
+    await mail.connect({
+      ...login(),
+      account: { ...login().account, smtp: null },
+    });
+    const [newest] = mail.list();
+    if (!newest) throw new Error('no message');
+    await expect(mail.send(newest.id, 'Hi')).rejects.toThrow(/SMTP server/);
+    expect(smtp.received).toEqual([]);
+  });
+
+  it('opens a message for triage without marking it seen', async () => {
+    const list = await connected();
+    const unread = list.find((m) => !m.seen);
+    if (!unread) throw new Error('no message');
+    const opened = await mail.open(unread.id);
+    expect(opened.body.text).toContain('Hello there');
+    expect(mail.list().find((m) => m.id === unread.id)?.seen).toBe(false);
+  });
+});
+
 describe('transport', () => {
   it('sends the password only over TLS, except on this computer', () => {
-    expect(
-      transport({ host: 'imap.example.com', port: 993, user: 'u' }),
-    ).toEqual({ secure: true });
-    expect(
-      transport({ host: 'imap.example.com', port: 143, user: 'u' }),
-    ).toEqual({
+    expect(transport({ host: 'imap.example.com', port: 993 })).toEqual({
+      secure: true,
+    });
+    expect(transport({ host: 'imap.example.com', port: 143 })).toEqual({
       secure: false,
       doSTARTTLS: true,
     });
-    expect(transport({ host: 'localhost', port: 1143, user: 'u' })).toEqual({
+    expect(transport({ host: 'localhost', port: 1143 })).toEqual({
       secure: false,
     });
   });

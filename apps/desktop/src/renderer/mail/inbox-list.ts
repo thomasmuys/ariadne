@@ -1,4 +1,4 @@
-import type { MailSummary } from '@ariadne/contracts';
+import type { MailSummary, MailTriage } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { runTime } from '../runs/run-time.ts';
@@ -11,6 +11,44 @@ export interface InboxList {
 /** The sender as the list shows it: the name, else the address. */
 export function senderName(message: MailSummary): string {
   return message.from.name || message.from.address || 'Unknown sender';
+}
+
+/** What triage's labels say on screen. */
+export const TRIAGE_WORDS: Record<MailTriage, string> = {
+  needs_reply: 'Needs reply',
+  fyi: 'FYI',
+  newsletter: 'Newsletter',
+};
+
+/** The words a screen reader hears for a row, in the order it shows them. */
+export function rowLabel(message: MailSummary): string {
+  return [
+    message.seen ? '' : 'Unread',
+    senderName(message),
+    message.subject || '(no subject)',
+    message.summary ?? '',
+    message.triage ? TRIAGE_WORDS[message.triage] : '',
+    message.replied ? 'Replied' : '',
+    runTime(message.date),
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** The chips under a row's subject: triage's label and whether it was answered. */
+function chips(message: MailSummary): HTMLElement[] {
+  const found: HTMLElement[] = [];
+  if (message.triage) {
+    const chip = el('span', {
+      className: 'mail-chip',
+      textContent: TRIAGE_WORDS[message.triage],
+    });
+    chip.dataset['triage'] = message.triage;
+    found.push(chip);
+  }
+  if (message.replied)
+    found.push(el('span', { className: 'mail-chip', textContent: 'Replied' }));
+  return found;
 }
 
 /**
@@ -52,14 +90,21 @@ export function createInboxList({
         }),
       ),
       el('span', { className: 'mail-item-subject', textContent: subject }),
+      ...(message.summary
+        ? [
+            el('span', {
+              className: 'mail-item-summary',
+              textContent: message.summary,
+            }),
+          ]
+        : []),
+      ...(message.triage || message.replied
+        ? [el('span', { className: 'mail-item-chips' }, ...chips(message))]
+        : []),
     );
     row.dataset['mailId'] = String(message.id);
     row.dataset['seen'] = String(message.seen);
-    if (!message.seen)
-      row.setAttribute(
-        'aria-label',
-        `Unread, ${senderName(message)}, ${subject}, ${runTime(message.date)}`,
-      );
+    row.setAttribute('aria-label', rowLabel(message));
     row.setAttribute('aria-current', String(message.id === openId));
     row.addEventListener('click', () => open(message.id));
     return el('li', {}, row);

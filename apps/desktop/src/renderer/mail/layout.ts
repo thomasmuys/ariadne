@@ -10,6 +10,8 @@ import { createReader, type Reader, type ReaderActions } from './reader.ts';
 /** What the user can do in the Mail view, for its parts to call. */
 export interface MailActions extends ReaderActions {
   check(): void;
+  /** Labels unread mail with AI; resolves with what to tell the user. */
+  triage(): Promise<string>;
   disconnect(): void;
   connect(login: MailLogin): Promise<void>;
   /** Shows the connect form again over a failing account, or hides it. */
@@ -33,9 +35,37 @@ export interface MailLayout {
   reader: Reader;
 }
 
+/** The Triage button, busy while the host works through the inbox. */
+function triageButton(actions: MailActions, note: HTMLElement) {
+  const triage = button(
+    'Triage',
+    () => {
+      if (triage.getAttribute('aria-disabled') === 'true') return;
+      triage.setAttribute('aria-disabled', 'true');
+      triage.textContent = 'Triaging…';
+      void actions
+        .triage()
+        .then((outcome) => (note.textContent = outcome))
+        .finally(() => {
+          triage.removeAttribute('aria-disabled');
+          triage.textContent = 'Triage';
+        });
+    },
+    {
+      className: 'quiet small',
+      title:
+        'Label unread mail as Needs reply, FYI or Newsletter with a one-line summary, using the project’s AI model',
+    },
+  );
+  return triage;
+}
+
 function headParts(actions: MailActions) {
   const word = el('span', { className: 'mail-status' });
   word.setAttribute('role', 'status');
+  const note = el('span', { className: 'mail-triage-note' });
+  note.setAttribute('role', 'status');
+  const triage = triageButton(actions, note);
   const check = button('Check now', () => actions.check(), {
     className: 'quiet small',
   });
@@ -47,9 +77,9 @@ function headParts(actions: MailActions) {
     armedLabel: 'Disconnect, press again to forget this account in Ariadne',
     onConfirm: () => actions.disconnect(),
   });
-  const head = createViewHead(word, check, disconnect);
+  const head = createViewHead(note, word, triage, check, disconnect);
   head.title.textContent = 'Mail';
-  return { head, word, accountButtons: [check, disconnect] };
+  return { head, word, accountButtons: [triage, check, disconnect] };
 }
 
 /**

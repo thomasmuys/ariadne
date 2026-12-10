@@ -132,6 +132,25 @@ describe('parseBody', () => {
       html: '<p>Hello</p>',
       remoteImages: false,
       attachments: [{ name: 'plan.pdf', size: 5 }],
+      thread: { replyTo: undefined, messageId: undefined, references: [] },
+    });
+  });
+
+  it('keeps what a reply needs, and only well-formed message ids', async () => {
+    const body = await parseBody(
+      message(
+        [
+          'Reply-To: Desk <desk@example.com>',
+          'Message-ID: <m2@example.com>',
+          `References: <m0@example.com> <${'x'.repeat(300)}@example.com> <m1@example.com>`,
+        ].join('\n'),
+        'Hi',
+      ),
+    );
+    expect(body.thread).toEqual({
+      replyTo: { name: 'Desk', address: 'desk@example.com' },
+      messageId: '<m2@example.com>',
+      references: ['<m0@example.com>', '<m1@example.com>'],
     });
   });
 

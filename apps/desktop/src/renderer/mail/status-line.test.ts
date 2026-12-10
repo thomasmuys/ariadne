@@ -2,7 +2,12 @@ import type { MailStatus } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { mailScreen, statusProblem, statusWord } from './status-line.ts';
 
-const account = { host: 'imap.example.com', port: 993, user: 'me@example.com' };
+const account = {
+  host: 'imap.example.com',
+  port: 993,
+  user: 'me@example.com',
+  smtp: { host: 'smtp.example.com', port: 465 },
+};
 const status = (overrides: Partial<MailStatus>): MailStatus => ({
   account,
   state: 'ready',

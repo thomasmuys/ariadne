@@ -86,6 +86,15 @@ export async function parseHeaders(raw: Buffer): Promise<MailHeaders> {
   };
 }
 
+/** What a reply needs from the message it answers. */
+export interface MailThread {
+  /** The Reply-To address, if the message names one. */
+  replyTo: MailAddress | undefined;
+  messageId: string | undefined;
+  /** The message's own References, oldest first, capped. */
+  references: string[];
+}
+
 /** A message's body as the reader shows it. */
 export interface MailBody {
   to: string;
@@ -93,6 +102,31 @@ export interface MailBody {
   html: string | null;
   remoteImages: boolean;
   attachments: { name: string; size: number }[];
+  thread: MailThread;
+}
+
+/** A Message-ID as it goes in a header: one `<…>` without spaces. */
+const MESSAGE_ID = /^<[^<>\s]{1,250}>$/;
+/** Most References a reply carries on. */
+const MAX_REFERENCES = 20;
+
+function thread(parsed: ParsedMail): MailThread {
+  const references = (
+    Array.isArray(parsed.references)
+      ? parsed.references
+      : parsed.references
+        ? [parsed.references]
+        : []
+  ).filter((id) => MESSAGE_ID.test(id));
+  const replyTo = parsed.replyTo ? firstAddress(parsed.replyTo) : undefined;
+  return {
+    replyTo: replyTo?.address ? replyTo : undefined,
+    messageId:
+      parsed.messageId && MESSAGE_ID.test(parsed.messageId)
+        ? parsed.messageId
+        : undefined,
+    references: references.slice(-MAX_REFERENCES),
+  };
 }
 
 /** Reads a message's whole source: its text, safe HTML and attachments. */
@@ -115,6 +149,7 @@ export async function parseBody(source: Buffer): Promise<MailBody> {
         name: oneLine(attachment.filename) || 'Attachment',
         size: attachment.size,
       })),
+    thread: thread(parsed),
   };
 }
 

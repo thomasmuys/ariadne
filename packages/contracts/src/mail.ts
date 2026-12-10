@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AiChoice } from './models.ts';
 import { NoParams } from './no-params.ts';
 
 /**
@@ -14,16 +15,25 @@ export const MAX_MAIL_FIELD_CHARS = 500;
 /** Most messages the host keeps a list of: the newest in the inbox. */
 export const MAX_MAIL_MESSAGES = 500;
 
+const ServerName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(253)
+  .regex(/^[A-Za-z0-9.-]+$/, 'Give the server name, like imap.gmail.com');
+const Port = z.number().int().min(1).max(65_535);
+
+/** The server replies are sent through, with the same user and password. */
+export const SmtpServer = z.object({ host: ServerName, port: Port });
+export type SmtpServer = z.infer<typeof SmtpServer>;
+
 /** The IMAP server and user name, without the password. */
 export const MailAccount = z.object({
-  host: z
-    .string()
-    .trim()
-    .min(1)
-    .max(253)
-    .regex(/^[A-Za-z0-9.-]+$/, 'Give the server name, like imap.gmail.com'),
-  port: z.number().int().min(1).max(65_535),
+  host: ServerName,
+  port: Port,
   user: z.string().trim().min(1).max(320),
+  /** Null for an account connected before replies could be sent. */
+  smtp: SmtpServer.nullable(),
 });
 export type MailAccount = z.infer<typeof MailAccount>;
 
@@ -66,6 +76,13 @@ export const MailAddress = z.object({
 });
 export type MailAddress = z.infer<typeof MailAddress>;
 
+/** What triage made of a message. */
+export const MailTriage = z.enum(['needs_reply', 'fyi', 'newsletter']);
+export type MailTriage = z.infer<typeof MailTriage>;
+
+/** Longest one-line summary triage keeps, in characters. */
+export const MAX_MAIL_SUMMARY_CHARS = 200;
+
 /** A message as the inbox lists it. */
 export const MailSummary = z.object({
   id: MailMessageId,
@@ -74,8 +91,33 @@ export const MailSummary = z.object({
   date: z.iso.datetime(),
   /** Opened in Ariadne or marked seen on the server. */
   seen: z.boolean(),
+  /** Null until triage has looked at it. */
+  triage: MailTriage.nullable(),
+  /** Triage's one-line summary; written by the model, so untrusted. */
+  summary: z.string().nullable(),
+  /** A reply was sent from Ariadne. */
+  replied: z.boolean(),
 });
 export type MailSummary = z.infer<typeof MailSummary>;
+
+/** Longest reply the user can send, in characters. */
+export const MAX_MAIL_REPLY_CHARS = 20_000;
+
+export const MailReplyText = z.string().max(MAX_MAIL_REPLY_CHARS);
+
+/**
+ * A reply to a message: who it goes to (taken from the message's headers,
+ * never from the model), its subject, and the saved draft.
+ */
+export const MailReply = z.object({
+  to: MailAddress,
+  subject: z.string(),
+  /** Null when there is no draft. */
+  draft: MailReplyText.nullable(),
+  /** When a reply was sent from Ariadne. */
+  sentAt: z.iso.datetime().nullable(),
+});
+export type MailReply = z.infer<typeof MailReply>;
 
 /** Largest message body the host fetches, in bytes. */
 export const MAX_MAIL_SOURCE_BYTES = 5_000_000;
@@ -92,8 +134,22 @@ export const MailMessage = MailSummary.extend({
   /** The message was too large to fetch in full. */
   truncated: z.boolean(),
   attachments: z.array(z.object({ name: z.string(), size: z.number() })),
+  reply: MailReply,
 });
 export type MailMessage = z.infer<typeof MailMessage>;
+
+/** Most unread messages one press of Triage looks at, newest first. */
+export const MAX_MAIL_TRIAGE = 50;
+
+/** What a press of Triage did. */
+export const MailTriageResult = z.object({
+  triaged: z.number().int().nonnegative(),
+  /** Messages the model gave no usable answer for. */
+  skipped: z.number().int().nonnegative(),
+  /** Why triage stopped early, in words for the user. */
+  error: z.string().optional(),
+});
+export type MailTriageResult = z.infer<typeof MailTriageResult>;
 
 /** URL scheme the desktop app shows a message's HTML from, in a sandbox. */
 export const MAIL_URL_SCHEME = 'ariadne-mail';
@@ -172,6 +228,32 @@ export const MailMethods = {
   },
   /** Checks the server for new mail now. */
   'mail.sync': { params: NoParams, result: MailStatus },
+  /**
+   * Labels the newest unread messages that have no label yet, with the
+   * given model. The inbox's `mail.changed` events show each as it lands.
+   */
+  'mail.triage': {
+    params: z.object({ ai: AiChoice }),
+    result: MailTriageResult,
+  },
+  /** Has the model write a reply draft, saves it and returns it. */
+  'mail.writeDraft': {
+    params: z.object({ id: MailMessageId, ai: AiChoice }),
+    result: MailReply,
+  },
+  /** Saves the user's edits to a draft; null drops the draft. */
+  'mail.saveDraft': {
+    params: z.object({ id: MailMessageId, draft: MailReplyText.nullable() }),
+    result: MailReply,
+  },
+  /**
+   * Sends `text` as the reply through the account's SMTP server. Only the
+   * user's press of Send calls it; nothing in the host sends by itself.
+   */
+  'mail.send': {
+    params: z.object({ id: MailMessageId, text: MailReplyText.min(1) }),
+    result: MailReply,
+  },
   /** Turns a message into a task with its sender and text in the description. */
   'mail.makeTask': {
     params: z.object({ id: MailMessageId }),

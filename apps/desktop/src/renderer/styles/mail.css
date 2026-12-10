@@ -247,6 +247,102 @@ button.mail-item[data-seen='false'] .mail-item-subject {
   overflow-wrap: break-word;
 }
 
+/* Triage: what a press of Triage did, beside the view's actions. */
+.mail-triage-note {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.mail-item-summary {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.mail-item-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: 2px;
+}
+
+/* A label chip: always text, coloured like a task's labels. */
+.mail-chip {
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  color: var(--label-fg);
+  background: var(--label-bg);
+  border-radius: var(--radius-full);
+}
+
+.mail-chip[data-triage='needs_reply'] {
+  color: var(--label-orange-fg);
+  background: var(--label-orange-bg);
+}
+
+.mail-chip[data-triage='newsletter'] {
+  color: var(--label-blue-fg);
+  background: var(--label-blue-bg);
+}
+
+/* The reply under the message's header: a plain text field and its actions. */
+.mail-reply-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mail-reply-area:has(.mail-reply:not([hidden])) {
+  margin-top: var(--space-2);
+}
+
+.mail-reply {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mail-reply label {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.mail-reply-text {
+  min-height: 8lh;
+  max-height: 40vh;
+  padding: var(--space-2);
+  font: inherit;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+
+.mail-reply-text[aria-busy='true'] {
+  color: var(--text-2);
+}
+
+.mail-reply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.mail-reply-status {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.mail-reply-status:empty {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .mail-columns {
     grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
