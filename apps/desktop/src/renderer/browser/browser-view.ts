@@ -4,6 +4,7 @@ import type {
 } from '../../browser-tabs/browser-state.ts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { createBrowserDom, showMessage, showToolbar } from './browser-dom.ts';
+import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
 import { watchPagePlacement } from './page-placement.ts';
 import { activeTab, newerState } from './tab-display.ts';
 import { createTabStrip } from './tab-strip.ts';
@@ -17,7 +18,11 @@ export interface BrowserViewOptions {
     | 'onBrowserState'
     | 'browserAction'
     | 'onBrowserFocusAddress'
+    | 'readClip'
+    | 'call'
   >;
+  /** Where clips can go and how to open them. */
+  clip: Omit<ClipPanelOptions, 'panel' | 'toggle' | 'api' | 'activeTab'>;
   onError(error: unknown): void;
 }
 
@@ -58,6 +63,13 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     const id = state?.activeId;
     if (id) act({ type, id });
   };
+  const clipPanel = createClipPanel({
+    ...options.clip,
+    panel: dom.clipPanel,
+    toggle: dom.clip,
+    api,
+    activeTab: () => activeTab(state),
+  });
   const tabs = createTabStrip({
     root: dom.strip,
     panelId: dom.page.id,
@@ -110,6 +122,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     if (!editing) address.value = tab?.url ?? '';
     showToolbar(dom, tab);
     showMessage(dom, tab);
+    clipPanel.render();
     sendLayout();
   }
 

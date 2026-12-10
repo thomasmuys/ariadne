@@ -7,7 +7,7 @@ import type {
   SetCaptureShortcutResult,
 } from './capture-shortcut.ts';
 import type { ThemeSource } from './theme.ts';
-import type { BrowserState } from './browser-tabs/browser-state.ts';
+import type { BrowserState, PageClip } from './browser-tabs/browser-state.ts';
 import {
   CAPTURE_SHORTCUT_CHANNEL,
   CLOSE_CAPTURE_CHANNEL,
@@ -33,6 +33,7 @@ import {
   SET_THEME_CHANNEL,
   THEME_CHANNEL,
   BROWSER_ACTION_CHANNEL,
+  BROWSER_CLIP_CHANNEL,
   BROWSER_FOCUS_ADDRESS_CHANNEL,
   BROWSER_STATE_CHANNEL,
   GET_BROWSER_STATE_CHANNEL,
@@ -129,6 +130,8 @@ const bridge: AriadneBridge = {
     ipcRenderer.on(BROWSER_FOCUS_ADDRESS_CHANNEL, handler);
     return () => ipcRenderer.off(BROWSER_FOCUS_ADDRESS_CHANNEL, handler);
   },
+  readClip: (request) =>
+    ipcRenderer.invoke(BROWSER_CLIP_CHANNEL, request) as Promise<PageClip>,
   onFlushRequest(flush) {
     ipcRenderer.on(FLUSH_CHANNEL, () => {
       void flush()

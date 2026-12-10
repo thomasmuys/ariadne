@@ -5,13 +5,18 @@ import type {
   WebContents,
   WebContentsView,
 } from 'electron';
+import { MAX_CLIP_MARKDOWN } from '@ariadne/contracts';
 import { addressUrl, webUrl } from './address.ts';
 import type {
   BrowserAction,
   BrowserState,
   BrowserTab,
+  ClipMode,
+  PageClip,
   ViewBounds,
 } from './browser-state.ts';
+import { clipScript, parseClipText } from './clip-reader.ts';
+import { withTimeout } from '../with-timeout.ts';
 import { browserShortcut, type BrowserShortcut } from './shortcuts.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
 
@@ -21,6 +26,14 @@ const ERR_ABORTED = -3;
 const MAX_TITLE_LENGTH = 500;
 /** How long after opening a window a page must wait to open another. */
 const OPEN_INTERVAL_MS = 1000;
+/**
+ * The JavaScript world clips are read in: apart from the page's own (0) and
+ * from Electron's for preloads (999), so the page's scripts can't change
+ * what the reader calls.
+ */
+const CLIP_WORLD = 1047;
+/** How long a page may take to give a clip; a busy page may never answer. */
+const CLIP_TIMEOUT_MS = 10_000;
 
 export interface WindowTabsOptions {
   window: BrowserWindow;
@@ -83,6 +96,24 @@ export class WindowTabs {
     else if (action.type === 'select') this.#list.select(action.id);
     else this.#onTab(action.type, action.id);
     this.#sync();
+  }
+
+  /** Reads the text selected in a tab's page, or its article, for a clip. */
+  async clip(id: string, mode: ClipMode): Promise<PageClip> {
+    const tab = this.#list.get(id);
+    const contents = this.#views.get(id)?.webContents;
+    if (!tab?.url || tab.error || !contents || contents.isDestroyed()) {
+      throw new Error('This tab shows no page to clip.');
+    }
+    const read = contents.executeJavaScriptInIsolatedWorld(CLIP_WORLD, [
+      { code: clipScript(mode) },
+    ]) as Promise<unknown>;
+    const text = parseClipText(
+      await withTimeout(read, CLIP_TIMEOUT_MS),
+      MAX_CLIP_MARKDOWN,
+    );
+    if (!text) throw new Error('The page did not answer. Try again.');
+    return { url: tab.url, title: tab.title, ...text };
   }
 
   /** Closes every tab's page; the window is gone or going. */

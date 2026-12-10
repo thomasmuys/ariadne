@@ -5,6 +5,7 @@ import { createProjectHome, type ProjectHomeRuns } from './project-home.ts';
 import { createProjectsView } from './projects-view.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
+import { errorText } from './error-text.ts';
 
 export interface SidebarProjectsOptions {
   tasksView: TasksView;
@@ -252,14 +253,7 @@ export function createSidebarProjects(
     openTask: (id) => shell.showTasks(id),
     openFolder: (path) =>
       api.openFolder(path).catch((error: unknown) => {
-        // Electron wraps errors thrown in the main process.
-        const message = error instanceof Error ? error.message : String(error);
-        throw new Error(
-          message.replace(
-            /^Error invoking remote method '[^']+': (Error: )?/,
-            '',
-          ),
-        );
+        throw new Error(errorText(error));
       }),
     editProjects: () => showProjects(),
     runs: { api, ...runs },

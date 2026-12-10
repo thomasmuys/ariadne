@@ -1,5 +1,6 @@
 import type { Project } from '@ariadne/contracts';
 import { basename, extname } from 'node:path';
+import { withTimeout } from './with-timeout.ts';
 
 /** How long to wait for a folder on a share that may be gone. */
 export const FOLDER_CHECK_MS = 3000;
@@ -86,20 +87,4 @@ export async function openLinkedFolder(
   }
   const failure = await deps.openPath(real);
   if (failure) throw new Error(`Could not open ${path}: ${failure}`);
-}
-
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => resolve(undefined), ms);
-    work.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        reject(error instanceof Error ? error : new Error(String(error)));
-      },
-    );
-  });
 }

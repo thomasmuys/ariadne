@@ -36,6 +36,13 @@ class FakeContents extends EventEmitter {
     this.calls.push('close');
   };
   isDestroyed = () => this.destroyed;
+  /** What the page's isolated world gives back for a script. */
+  scriptAnswer: Promise<unknown> = Promise.resolve(undefined);
+  scripts: { world: number; code: string }[] = [];
+  executeJavaScriptInIsolatedWorld(world: number, scripts: { code: string }[]) {
+    this.scripts.push(...scripts.map(({ code }) => ({ world, code })));
+    return this.scriptAnswer;
+  }
   setWindowOpenHandler(handler: FakeContents['openHandler']) {
     this.openHandler = handler;
   }
@@ -257,5 +264,73 @@ describe('WindowTabs', () => {
     t.tabs.dispose();
     expect(t.views.every((view) => view.webContents.destroyed)).toBe(true);
     expect(t.windowContents.listenerCount('before-input-event')).toBe(0);
+  });
+
+  describe('clip', () => {
+    function withPage() {
+      const t = setUp();
+      t.tabs.act({ type: 'open', text: 'example.com' });
+      const { id } = t.state().tabs[0]!;
+      const contents = t.views[0]!.webContents;
+      contents.url = 'https://example.com/';
+      contents.emit('page-title-updated', {}, 'Example');
+      contents.emit('did-stop-loading');
+      return { t, id, contents };
+    }
+
+    it("reads the page in its own world and adds the tab's address and title", async () => {
+      const { t, id, contents } = withPage();
+      contents.scriptAnswer = Promise.resolve({
+        markdown: 'Hello',
+        truncated: false,
+      });
+      await expect(t.tabs.clip(id, 'selection')).resolves.toEqual({
+        url: 'https://example.com/',
+        title: 'Example',
+        markdown: 'Hello',
+        truncated: false,
+      });
+      expect(contents.scripts).toHaveLength(1);
+      expect(contents.scripts[0]!.world).not.toBe(0);
+      expect(contents.scripts[0]!.code).toContain('"selection"');
+    });
+
+    it('cuts an answer longer than a clip may be', async () => {
+      const { t, id, contents } = withPage();
+      contents.scriptAnswer = Promise.resolve({
+        markdown: 'x'.repeat(300_000),
+        truncated: false,
+      });
+      const clip = await t.tabs.clip(id, 'article');
+      expect(clip.markdown).toHaveLength(200_000);
+      expect(clip.truncated).toBe(true);
+    });
+
+    it('refuses a tab without a page, and a page that gives no clip', async () => {
+      const t = setUp();
+      t.tabs.act({ type: 'open' });
+      await expect(
+        t.tabs.clip(t.state().tabs[0]!.id, 'article'),
+      ).rejects.toThrow('This tab shows no page to clip.');
+      const { t: other, id, contents } = withPage();
+      contents.scriptAnswer = Promise.resolve({ markdown: 3 });
+      await expect(other.tabs.clip(id, 'article')).rejects.toThrow(
+        'The page did not answer. Try again.',
+      );
+    });
+
+    it('gives up on a page that never answers', async () => {
+      vi.useFakeTimers();
+      try {
+        const { t, id, contents } = withPage();
+        contents.scriptAnswer = new Promise(() => undefined);
+        const clip = t.tabs.clip(id, 'article');
+        const failed = expect(clip).rejects.toThrow('did not answer');
+        await vi.advanceTimersByTimeAsync(10_000);
+        await failed;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

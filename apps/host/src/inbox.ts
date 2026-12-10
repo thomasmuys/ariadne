@@ -1,6 +1,5 @@
 import { INBOX_TITLE } from '@ariadne/contracts';
-import * as Y from 'yjs';
-import { addText } from './page-edit.ts';
+import { addText, editPage } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
 
 /**
@@ -22,14 +21,6 @@ export function addToInbox(
         page.title.trim().toLowerCase() === INBOX_TITLE.toLowerCase(),
     );
   const page = existing ?? pages.create(null, INBOX_TITLE);
-  const doc = new Y.Doc();
-  try {
-    Y.applyUpdate(doc, pages.load(page.id));
-    const before = Y.encodeStateVector(doc);
-    addText(doc, text, 'end');
-    pages.applyUpdate(page.id, Y.encodeStateAsUpdate(doc, before));
-  } finally {
-    doc.destroy();
-  }
+  editPage(pages, page.id, (doc) => addText(doc, text, 'end'));
   return { pageId: page.id, created: !existing };
 }

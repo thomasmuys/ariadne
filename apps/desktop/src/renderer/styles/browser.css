@@ -113,3 +113,104 @@ button.browser-tab-title[aria-busy='true'] {
 .browser-message button[hidden] {
   display: none;
 }
+
+/* The page area and, beside it, the clip panel. Pages are drawn over the
+   window, so the panel narrows the page area instead of lying over it. */
+.browser-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.browser-body > .browser-page {
+  min-width: 0;
+}
+
+.browser-clip {
+  flex: none;
+  width: 300px;
+}
+
+.clip-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  overflow-y: auto;
+}
+
+/* A section label (docs/design.md, Components). */
+.clip-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.clip-body > input {
+  height: var(--control-height);
+}
+
+.clip-pages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clip-page {
+  height: 28px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.clip-page:hover {
+  background: var(--hover);
+}
+
+.clip-page[aria-selected='true'] {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.clip-empty {
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.clip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.clip-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.clip-status button[hidden] {
+  display: none;
+}
+
+@media (width < 900px) {
+  /* Shared side panels lie over the view here, which would put this one
+     under the page. */
+  #browser .side-panel {
+    position: static;
+    width: min(260px, 45%);
+    box-shadow: none;
+  }
+}
