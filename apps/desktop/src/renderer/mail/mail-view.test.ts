@@ -50,6 +50,17 @@ const message = (
   ...overrides,
 });
 
+const PAGE = {
+  id: 'page-9',
+  title: 'Invoices',
+  parentId: null,
+  projectId: 'project-1',
+  position: 0,
+  icon: null,
+  isTemplate: false,
+  updatedAt: '2026-12-10T10:00:00.000Z',
+};
+
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 function setUp(initial: MailStatus, list: MailSummary[] = []) {
@@ -57,9 +68,10 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
   document.body.replaceChildren(root);
   let status = initial;
   const listeners: ((event: HostEvent) => void)[] = [];
+  let attach = () => Promise.resolve(null);
   let sendNew = () => Promise.resolve({ sentAt: '2026-12-10T10:00:00.000Z' });
   const gets = new Map<number, (message: MailMessage) => void>();
-  const call = vi.fn((method: string, params?: { id: number }) => {
+  const call = vi.fn((method: string, params?: object) => {
     switch (method) {
       case 'mail.status':
       case 'mail.sync':
@@ -67,13 +79,19 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
       case 'mail.list':
         return Promise.resolve(list);
       case 'mail.get':
-        return new Promise((resolve) => gets.set(params?.id ?? 0, resolve));
+        return new Promise((resolve) =>
+          gets.set((params as { id: number } | undefined)?.id ?? 0, resolve),
+        );
       case 'mail.makeTask':
         return Promise.resolve({ taskId: 'task-1', key: 'T-7' });
       case 'mail.triage':
         return Promise.resolve({ triaged: 2, skipped: 1 });
       case 'mail.sendNew':
         return sendNew();
+      case 'pages.create':
+        return Promise.resolve(PAGE);
+      case 'mail.attachToPage':
+        return attach();
       default:
         return Promise.reject(new Error(method));
     }
@@ -109,11 +127,16 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
     disconnectMail: vi.fn(() => Promise.resolve(NONE)),
   } as unknown as MailViewOptions['api'];
   const openTask = vi.fn();
+  const onPageCreated = vi.fn();
   const view = createMailView({
     root,
     api,
     openTask,
     aiChoice: () => ({ provider: 'claude', model: 'claude-haiku-5-5' }),
+    pages: () => [],
+    project: () => 'project-1',
+    onPageCreated,
+    openPage: vi.fn(),
     onError: vi.fn(),
   });
   return {
@@ -125,6 +148,9 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
     cancelMicrosoft,
     finishMicrosoft: () => finishMicrosoft(),
     openTask,
+    onPageCreated,
+    failAttaching: () =>
+      (attach = () => Promise.reject(new Error('bad_request: File is empty'))),
     gets,
     setList: (next: MailSummary[]) => (list = next),
     failSending: () =>
@@ -575,5 +601,74 @@ describe('New mail', () => {
     });
     await flush();
     expect(document.activeElement).toBe(host);
+  });
+
+  describe('Mail view attachments', () => {
+    beforeEach(() => document.body.replaceChildren());
+
+    async function addToNewPage(app: ReturnType<typeof setUp>) {
+      void app.view.show(1);
+      await flush();
+      app.gets.get(1)?.(
+        message(1, { attachments: [{ name: 'bill.pdf', size: 900 }] }),
+      );
+      await flush();
+      document.body.append(app.root);
+      app.root
+        .querySelector<HTMLButtonElement>('[aria-label="Add to page bill.pdf"]')
+        ?.click();
+      const find = app.root.querySelector<HTMLInputElement>(
+        '.mail-attach-to input',
+      )!;
+      find.value = 'Invoices';
+      find.dispatchEvent(new Event('input'));
+      find.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+      await flush();
+      await flush();
+      return () =>
+        app.root.querySelector('.mail-attachment-area [role=status]')
+          ?.textContent;
+    }
+
+    it('makes the new page in the chosen project, then adds the file to it', async () => {
+      const app = setUp(READY, [summary(1, 'Bill')]);
+      const status = await addToNewPage(app);
+      expect(app.call).toHaveBeenCalledWith('pages.create', {
+        title: 'Invoices',
+        projectId: 'project-1',
+      });
+      expect(app.call).toHaveBeenCalledWith('mail.attachToPage', {
+        id: 1,
+        index: 0,
+        pageId: 'page-9',
+      });
+      expect(app.onPageCreated).toHaveBeenCalled();
+      expect(status()).toBe('Added bill.pdf to “Invoices”. Open page');
+      // The page made here is offered before the sidebar's list has it.
+      app.root
+        .querySelector<HTMLButtonElement>('[aria-label="Add to page bill.pdf"]')
+        ?.click();
+      const find = app.root.querySelector<HTMLInputElement>(
+        '.mail-attach-to input',
+      )!;
+      find.value = 'Invo';
+      find.dispatchEvent(new Event('input'));
+      expect(
+        [...app.root.querySelectorAll('[role=option]')].map(
+          (o) => o.textContent,
+        ),
+      ).toEqual(['Invoices', 'New page “Invo”']);
+    });
+
+    it('says the page was made when the file could not be added to it', async () => {
+      const app = setUp(READY, [summary(1, 'Bill')]);
+      app.failAttaching();
+      const status = await addToNewPage(app);
+      expect(status()).toBe(
+        'Made “Invoices”, but the file could not be added: File is empty',
+      );
+    });
   });
 });

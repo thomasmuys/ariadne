@@ -22,20 +22,42 @@ export interface OpenFileDeps {
   showItemInFolder: (path: string) => void;
 }
 
-/** Reads a whole stored file from the host, part by part. */
-async function readAll(files: StoredFiles, id: FileId): Promise<Uint8Array[]> {
+/** Reads part of a file from `offset`: its bytes there, and its whole size. */
+export type ReadPart = (
+  offset: number,
+) => Promise<{ size: number; data: Uint8Array }>;
+
+/** Reads a whole file from the host, part by part. */
+export async function readAll(read: ReadPart): Promise<Uint8Array[]> {
   const parts: Uint8Array[] = [];
   let offset = 0;
   let size = 1;
   while (offset < size) {
-    const part = await files.read(id, offset, FILE_PART_BYTES);
+    const part = await read(offset);
     size = part.size;
     // Every pass must move on, whatever the host answers.
-    if (part.data.length === 0) throw new Error('The stored file ended early');
+    if (part.data.length === 0) throw new Error('The file ended early');
     parts.push(part.data);
     offset += part.data.length;
   }
   return parts;
+}
+
+/**
+ * Opens a copy written to `path` with the computer's own app, or only
+ * shows it in its folder when it would run.
+ */
+export async function openCopy(
+  path: string,
+  name: string,
+  deps: Pick<OpenFileDeps, 'openPath' | 'showItemInFolder'>,
+): Promise<void> {
+  if (isRunnable(path)) {
+    deps.showItemInFolder(path);
+    return;
+  }
+  const failure = await deps.openPath(path);
+  if (failure) throw new Error(`Could not open ${name}: ${failure}`);
 }
 
 /**
@@ -54,12 +76,10 @@ export async function openStoredFile(
   const path = join(deps.folder, id, safeFileName(name));
   const { size } = await deps.files.info(id);
   if ((await deps.sizeOf(path)) !== size) {
-    await deps.write(path, await readAll(deps.files, id));
+    await deps.write(
+      path,
+      await readAll((offset) => deps.files.read(id, offset, FILE_PART_BYTES)),
+    );
   }
-  if (isRunnable(path)) {
-    deps.showItemInFolder(path);
-    return;
-  }
-  const failure = await deps.openPath(path);
-  if (failure) throw new Error(`Could not open ${name}: ${failure}`);
+  await openCopy(path, name, deps);
 }

@@ -1,5 +1,6 @@
 import { mailUrl, type MailMessage } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
+import { createAttachmentList, type AttachmentActions } from './attachments.ts';
 import {
   createReplyBox,
   type ReplyActions,
@@ -9,7 +10,7 @@ import { didAction } from '../tips/actions.ts';
 import type { MailAct } from './message-moves.ts';
 import { senderLine, subjectLine } from './sender.ts';
 
-export interface ReaderActions extends ReplyActions {
+export interface ReaderActions extends ReplyActions, AttachmentActions {
   makeTask(message: MailMessage): Promise<{ taskId: string; key: string }>;
   /** Archives, deletes or marks the message unread. */
   act(act: MailAct, id: number): void;
@@ -36,12 +37,6 @@ function fullDate(iso: string): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
-}
-
-function size(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
 /** What the reader shows of the open message, and how to show it again. */
@@ -166,13 +161,6 @@ function notes(shown: Shown): HTMLElement[] {
     );
   if (message.truncated)
     note('mail-note', 'This message is too large to show in full.');
-  if (message.attachments.length > 0)
-    note(
-      'mail-meta',
-      `Attachments: ${message.attachments
-        .map((file) => `${file.name} (${size(file.size)})`)
-        .join(', ')}`,
-    );
   return found;
 }
 
@@ -182,6 +170,7 @@ function messageHead(
   reply: ReplyBox,
 ): HTMLElement {
   const { message } = shown;
+  const attachments = createAttachmentList(message, actions);
   const made = el('p', { className: 'mail-made', hidden: true });
   made.setAttribute('role', 'status');
   const tools = el(
@@ -207,6 +196,7 @@ function messageHead(
     tools,
     made,
     ...notes(shown),
+    ...(attachments ? [attachments] : []),
     reply.element,
   );
 }

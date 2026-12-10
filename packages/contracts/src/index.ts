@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AiMethods } from './ai.ts';
 import { ArtifactEvents, ArtifactMethods } from './artifacts.ts';
 import { MailEvents, MailMethods } from './mail.ts';
+import { MailAttachmentMethods } from './mail-attachments.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { BookmarkEvents, BrowserHistoryMethods } from './browser-history.ts';
@@ -56,6 +57,7 @@ export * from './file-types.ts';
 export * from './improve.ts';
 export * from './links.ts';
 export * from './mail.ts';
+export * from './mail-attachments.ts';
 export * from './memory.ts';
 export * from './models.ts';
 export * from './pages.ts';
@@ -295,6 +297,7 @@ export const RpcMethods = {
   ...ImproveMethods,
   ...CalendarMethods,
   ...MailMethods,
+  ...MailAttachmentMethods,
   ...DiagnosticMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;

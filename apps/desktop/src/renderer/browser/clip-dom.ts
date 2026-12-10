@@ -93,7 +93,7 @@ export function nextTarget(
  * option. A press on one calls `choose`; the field keeps focus.
  */
 export function drawTargets(
-  dom: ClipDom,
+  dom: Pick<ClipDom, 'find' | 'list'>,
   targets: readonly ClipTarget[],
   chosen: string | undefined,
   choose: (key: string) => void,

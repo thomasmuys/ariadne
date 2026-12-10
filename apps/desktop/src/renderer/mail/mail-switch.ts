@@ -27,6 +27,9 @@ export interface MailSwitchOptions {
     | 'run'
     | 'commands'
     | 'connected'
+    | 'pages'
+    | 'refresh'
+    | 'leaveForPage'
   >;
   /** The editors whose mail chips follow the inbox. */
   editors(): (Editor | undefined)[];
@@ -55,6 +58,10 @@ export function createMailSwitch({
       root,
       api: shell.api,
       openTask: (taskId) => shell.showTasks(taskId),
+      pages: () => shell.pages,
+      project: () => shell.selectedProject,
+      onPageCreated: () => shell.run(shell.refresh()),
+      openPage: (id) => shell.leaveForPage(id),
       aiChoice: () =>
         projectAi(shell.projects, shell.selectedProject).choice ??
         lastAiChoice(localStorage),

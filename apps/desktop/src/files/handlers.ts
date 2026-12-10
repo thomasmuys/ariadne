@@ -50,11 +50,26 @@ async function markAsDownloaded(path: string): Promise<void> {
   }
 }
 
+/** Writes a copy to `path`, creating its folder, marked as downloaded. */
+export async function writeDownloaded(
+  path: string,
+  parts: Uint8Array[],
+): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, parts);
+  await markAsDownloaded(path);
+}
+
 /**
- * Lets windows open the files pages hold with the computer's own apps.
- * Copies go to a folder of the app's own (not the shared temp folder, where
- * another user could plant a file under the same name), emptied at start.
+ * The folder copies opened with the computer's own apps go to: one of the
+ * app's own (not the shared temp folder, where another user could plant a
+ * file under the same name), emptied at start.
  */
+export function openedFilesFolder(): string {
+  return join(app.getPath('userData'), 'Opened files');
+}
+
+/** Lets windows open the files pages hold with the computer's own apps. */
 export function handleFiles({
   windows,
   client,
@@ -62,7 +77,7 @@ export function handleFiles({
   windows: AppWindows;
   client: HostClient;
 }): void {
-  const folder = join(app.getPath('userData'), 'Opened files');
+  const folder = openedFilesFolder();
   // Copies from earlier runs: an open app may still hold one on Windows.
   void rm(folder, { recursive: true, force: true }).catch(() => undefined);
   windows.handle(OPEN_FILE_CHANNEL, async (_event, file) => {
@@ -70,11 +85,7 @@ export function handleFiles({
       files: storedFiles(client),
       folder,
       sizeOf: async (path) => (await stat(path).catch(() => undefined))?.size,
-      write: async (path, parts) => {
-        await mkdir(dirname(path), { recursive: true });
-        await writeFile(path, parts);
-        await markAsDownloaded(path);
-      },
+      write: writeDownloaded,
       openPath: (path) => shell.openPath(path),
       showItemInFolder: (path) => shell.showItemInFolder(path),
     });

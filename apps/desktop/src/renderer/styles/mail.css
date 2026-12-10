@@ -449,3 +449,67 @@ button.mail-item[data-seen='false'] .mail-item-subject {
   line-height: 1.5;
   resize: vertical;
 }
+
+/* Attachments: one row per file, as a file block's head shows it, with
+ * Open, Save… and Add to page…. The page finder opens under the list. */
+.mail-attachment-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.mail-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mail-attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--text-sm);
+}
+
+/* Takes what the buttons leave, and wraps above them in a narrow window. */
+.mail-attachment-name {
+  flex: 1 1 12em;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.mail-attachment-size {
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.mail-attachment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+/* Too large or empty: the buttons stay in the tab order but look off.
+ * A busy button keeps its look, so a press doesn't flicker. */
+.mail-attachment[data-unfit] .mail-attachment-actions button {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mail-attach-to {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 28rem;
+}

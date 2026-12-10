@@ -1,5 +1,6 @@
 import type {
   AiChoice,
+  Page,
   MailStatus,
   MailSummary,
   MailTriageResult,
@@ -8,6 +9,8 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
 import { pastAddresses } from './address-book.ts';
 import { recipientsPhrase } from './compose-box.ts';
+import { clipTargets } from '../browser/clip-targets.ts';
+import type { AttachmentActions } from './attachments.ts';
 import type { MainAreaView } from '../main-view.ts';
 import {
   createMailLayout,
@@ -32,8 +35,17 @@ export interface MailViewOptions {
     | 'signInWithMicrosoft'
     | 'cancelMicrosoftSignIn'
     | 'disconnectMail'
+    | 'openMailAttachment'
+    | 'saveMailAttachment'
   >;
   openTask(taskId: string): void;
+  /** Every page, as the sidebar shows them, for Add to page…. */
+  pages(): readonly Page[];
+  /** The project a new page joins, if one is chosen. */
+  project(): string | undefined;
+  /** The view made a page: the sidebar should show it. */
+  onPageCreated(): void;
+  openPage(id: string): void;
   /** The model triage and drafts use: the project's, else the last one used. */
   aiChoice(): AiChoice;
   onError(error: unknown): void;
@@ -150,6 +162,54 @@ function messageActions(
     saveDraft: (id, draft) => api.call('mail.saveDraft', { id, draft }),
     send: (id, text) => api.call('mail.send', { id, text }),
     sendNew: (draft) => api.call('mail.sendNew', draft),
+  };
+}
+
+/**
+ * Opening, saving and adding attachments to a page. Pages made here wait
+ * in `made` until the sidebar's list has them.
+ */
+function attachmentActions(
+  api: MailViewOptions['api'],
+  options: Pick<
+    MailViewOptions,
+    'pages' | 'project' | 'onPageCreated' | 'openPage'
+  >,
+): AttachmentActions {
+  let made: Page[] = [];
+  return {
+    openAttachment: (attachment) => api.openMailAttachment(attachment),
+    saveAttachment: (attachment) => api.saveMailAttachment(attachment),
+    pageTargets(query) {
+      const pages = options.pages();
+      made = made.filter((page) => !pages.some((each) => each.id === page.id));
+      return clipTargets([...pages, ...made], query, []);
+    },
+    async attachToPage({ id, index }, target) {
+      let pageId: string;
+      if (target.kind === 'page') pageId = target.id;
+      else {
+        const page = await api.call('pages.create', {
+          title: target.title,
+          projectId: options.project() ?? null,
+        });
+        made.push(page);
+        options.onPageCreated();
+        pageId = page.id;
+      }
+      try {
+        await api.call('mail.attachToPage', { id, index, pageId });
+      } catch (error) {
+        // The page stays: say so, so it isn't a surprise in the sidebar.
+        if (target.kind === 'page') throw error;
+        throw new Error(
+          `Made “${target.title}”, but the file could not be added: ${errorText(error)}`,
+          { cause: error },
+        );
+      }
+      return pageId;
+    },
+    openPage: (id) => options.openPage(id),
   };
 }
 
@@ -380,6 +440,7 @@ export function createMailView(options: MailViewOptions): MailView {
     composed,
     addresses: () => pastAddresses(state.messages),
     ...messageActions(api, options),
+    ...attachmentActions(api, options),
     onError,
   });
 

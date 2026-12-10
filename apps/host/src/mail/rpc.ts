@@ -3,6 +3,7 @@ import { AiService } from '../ai/ai.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { MailAssistant } from './assistant.ts';
+import { MailAttachments } from './attachments.ts';
 import { openImapSession } from './imap.ts';
 import { Mail } from './mail.ts';
 import { MailMoves } from './moves.ts';
@@ -35,6 +36,12 @@ export function mailFeature({
     changed,
   });
   const moves = new MailMoves({ db, mail });
+  const attachments = new MailAttachments({
+    db,
+    mail,
+    files: workspace.files,
+    pages: workspace.pages,
+  });
   const assistant = new MailAssistant({
     db,
     mail,
@@ -66,13 +73,25 @@ export function mailFeature({
         await moves.markUnread(id);
         return null;
       },
+      'mail.readAttachment': async ({ id, index, offset, length }) => {
+        const part = await attachments.read({ id, index }, offset, length);
+        return { ...part, data: part.data.toString('base64') };
+      },
+      'mail.attachToPage': async ({ id, index, pageId }) => ({
+        pageId,
+        file: await attachments.addToPage({ id, index }, pageId),
+      }),
       'mail.connect': (login) => mail.connect(login),
       'mail.unlock': ({ secret }) => mail.unlock(secret),
-      'mail.disconnect': () => mail.disconnect(),
+      'mail.disconnect': () => {
+        attachments.close();
+        return mail.disconnect();
+      },
     },
     agentTools: { mailSubject: (messageId) => mail.subjectOf(messageId) },
     close: () => {
       assistant.close();
+      attachments.close();
       return mail.close();
     },
   };
