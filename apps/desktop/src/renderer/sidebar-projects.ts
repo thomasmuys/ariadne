@@ -10,7 +10,9 @@ import { createProjectsView } from './projects-view.ts';
 import type { Command } from './commands/registry.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
-import { createMenuButton, type MenuChoice } from './menu-button.ts';
+import { setIcon } from './icons.ts';
+import { movedProjects } from './rail/rail-moves.ts';
+import { createProjectRail } from './rail/project-rail.ts';
 
 export interface SidebarProjectsOptions {
   tasksView: TasksView;
@@ -46,34 +48,6 @@ function projectLabel(project: Project): string {
   return project.icon ? `${project.icon} ${project.name}` : project.name;
 }
 
-/** The project switcher's entry that opens the Projects view. */
-const EDIT_PROJECTS = 'edit';
-
-/** An entry in the project switcher: a project's id, or `''` for all. */
-export interface SwitchChoice extends MenuChoice {
-  id: string;
-}
-
-/**
- * What the project switcher offers: all projects, each project with its
- * icon, the one shown checked, then a way to create and edit them.
- */
-export function switchChoices(
-  projects: readonly Project[],
-  selected: string | undefined,
-): SwitchChoice[] {
-  return [
-    { id: '', label: 'All projects', checked: selected === undefined },
-    ...projects.map((project, index) => ({
-      id: project.id,
-      label: projectLabel(project),
-      checked: project.id === selected,
-      ...(index === 0 ? { group: 'Projects' } : {}),
-    })),
-    { id: EDIT_PROJECTS, label: 'Create or edit projects…' },
-  ];
-}
-
 /**
  * Commands to switch to each project but `selected`, and to all of them when
  * one is chosen. `pick` takes a project's id, or `''` for all.
@@ -102,8 +76,9 @@ export function switchCommands(
 }
 
 /**
- * Projects in the main window: the sidebar's project menu, the project an
- * open page is in, the Projects view and the chosen project's home.
+ * Projects in the main window: the project rail, the chosen project's name
+ * atop the sidebar, the project an open page is in, the Projects view and
+ * the chosen project's home.
  */
 export function createSidebarProjects(
   shell: Shell,
@@ -119,9 +94,9 @@ export function createSidebarProjects(
 ): SidebarProjects {
   const { api, run } = shell;
   const mainArea = $('main');
-  const projectSwitch = $<HTMLButtonElement>('#project-switch');
-  const projectSwitchLabel = $('#project-switch .label');
+  const sidebarProject = $('#sidebar-project');
   const projectsButton = $<HTMLButtonElement>('#open-projects');
+  setIcon(projectsButton, 'plus', 'Create or edit projects');
   const homeButton = $<HTMLButtonElement>('#open-project-home');
   const pageProject = $<HTMLSelectElement>('#page-project');
   const pageProjectNote = $('#page-project-note');
@@ -138,7 +113,7 @@ export function createSidebarProjects(
 
   function setProjects(list: Project[]): void {
     shell.projects = list;
-    renderProjectSwitch();
+    renderChosen();
     if (
       shell.selectedProject !== undefined &&
       !shell.projects.some((p) => p.id === shell.selectedProject)
@@ -154,11 +129,13 @@ export function createSidebarProjects(
     if (tasksView.visible) void tasksView.refresh().catch(shell.showError);
   }
 
-  function renderProjectSwitch(): void {
+  /** The rail's tiles and the chosen project's name atop the sidebar. */
+  function renderChosen(): void {
     const project = shell.projects.find((p) => p.id === shell.selectedProject);
-    projectSwitchLabel.textContent = project
+    sidebarProject.textContent = project
       ? projectLabel(project)
       : 'All projects';
+    rail.render();
     renderHomeButton();
   }
 
@@ -171,7 +148,7 @@ export function createSidebarProjects(
     shell.selectedProject = id;
     if (id === undefined) localStorage.removeItem(PROJECT_KEY);
     else localStorage.setItem(PROJECT_KEY, id);
-    renderProjectSwitch();
+    renderChosen();
     tasksView.setProject(id);
     projectChanged();
     switched();
@@ -188,14 +165,52 @@ export function createSidebarProjects(
     shell.showEmpty();
   }
 
-  const projectMenu = createMenuButton({
-    button: projectSwitch,
-    menu: $('#project-menu'),
-    choices: () => switchChoices(shell.projects, shell.selectedProject),
-    choose: ({ id }) => {
-      if (id === EDIT_PROJECTS) showProjects();
-      else run(selectProject(id || undefined));
-    },
+  /**
+   * Shows `list` at once while the host saves a change from the rail, and
+   * the host's answer after; a failed save shows the projects as they were.
+   */
+  async function saveFromRail(
+    list: Project[],
+    save: () => Promise<unknown>,
+  ): Promise<void> {
+    const before = shell.projects;
+    const sequence = ++projectsSequence;
+    setProjects(list);
+    try {
+      await save();
+    } catch (error) {
+      if (sequence === projectsSequence) setProjects(before);
+      throw error;
+    }
+    // Later changes may have landed meanwhile: ask for the whole list.
+    if (sequence === projectsSequence) await loadProjects();
+  }
+
+  const rail = createProjectRail({
+    pinnedList: $<HTMLUListElement>('#pinned-projects'),
+    pinnedDivider: $('#pinned-divider'),
+    list: $<HTMLUListElement>('#rail-projects'),
+    allProjects: $<HTMLButtonElement>('#all-projects'),
+    menu: $('#project-rail-menu'),
+    projects: () => shell.projects,
+    selected: () => shell.selectedProject,
+    select: (id) => run(selectProject(id)),
+    pin: (project, pinned) =>
+      run(
+        saveFromRail(
+          shell.projects.map((p) =>
+            p.id === project.id ? { ...p, pinned } : p,
+          ),
+          () => api.call('projects.update', { id: project.id, pinned }),
+        ),
+      ),
+    move: (project, index) =>
+      run(
+        saveFromRail(movedProjects(shell.projects, project.id, index), () =>
+          api.call('projects.move', { id: project.id, index }),
+        ),
+      ),
+    edit: (project) => showProjects(project.id),
   });
 
   const isSubpage = () =>
@@ -293,13 +308,14 @@ export function createSidebarProjects(
     onError: shell.showError,
   });
 
-  function showProjects(): void {
+  /** Shows the Projects view, on project `id`'s name when given. */
+  function showProjects(id?: string): void {
     if (!shell.connected) return;
     shell.showPages();
     hideComments();
     mainArea.dataset.view = 'projects';
     projectsButton.setAttribute('aria-pressed', 'true');
-    projectsView.show();
+    projectsView.show(id);
   }
 
   function hideProjects(): void {
@@ -318,7 +334,7 @@ export function createSidebarProjects(
     title: 'Open Projects',
     keywords: ['go', 'show', 'view', 'manage', 'folders'],
     enabled: () => shell.connected,
-    run: showProjects,
+    run: () => showProjects(),
   });
   shell.commands.addSource(() =>
     shell.connected
@@ -348,7 +364,7 @@ export function createSidebarProjects(
     },
     openTask: (id) => shell.showTasks(id),
     files: api,
-    editProjects: () => showProjects(),
+    editProjects: () => showProjects(shell.selectedProject),
     runs: { api, ...runs },
     improve,
     onError: shell.showError,
@@ -406,8 +422,7 @@ export function createSidebarProjects(
       return projectsView.visible;
     },
     setConnected(connected) {
-      projectSwitch.disabled = !connected;
-      if (!connected) projectMenu.close();
+      rail.setConnected(connected);
       projectsButton.disabled = !connected;
       renderHomeButton();
       pageProject.disabled = !connected || pageProjectBusy;

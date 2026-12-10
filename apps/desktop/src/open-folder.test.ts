@@ -6,6 +6,8 @@ const project: Project = {
   id: '00000000-0000-4000-a000-000000000001',
   name: 'Game',
   icon: '',
+  color: null,
+  pinned: false,
   position: 0,
   folders: [{ path: '/work/game', missing: false }],
   ai: null,

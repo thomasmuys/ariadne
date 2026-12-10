@@ -24,6 +24,9 @@ export const projects = sqliteTable('projects', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   icon: text('icon').notNull().default(''),
+  /** The rail tile's colour (`LabelColor`); null for one from the name. */
+  color: text('color'),
+  pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
   position: integer('position').notNull(),
   /** The AI panel's and chat's starting provider and model; null for none. */
   aiProvider: text('ai_provider'),

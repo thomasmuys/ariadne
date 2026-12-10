@@ -21,7 +21,6 @@ export const HOME_VIEW: MainViewSpec = {
   name: 'home',
   label: 'Home',
   title: 'What needs you today',
-  before: 'open-search',
   region: 'Home',
   className: 'view',
   needsHost: true,

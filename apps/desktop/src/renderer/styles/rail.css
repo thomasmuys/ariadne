@@ -1,0 +1,195 @@
+/* The project rail (docs/design.md, Project rail): square tiles on the
+ * window's left edge. Hide the sidebar and Home at the top, the projects in
+ * a list that scrolls on its own (pinned first), Settings at the bottom. */
+
+#app-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding: var(--space-2) 0;
+  border-right: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.rail-top,
+.rail-bottom {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.rail-bottom {
+  padding-top: var(--space-2);
+}
+
+/* Only the projects scroll; the rest of the rail stays where it is. */
+.rail-projects {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 0;
+  padding: 2px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+.rail-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail-list[hidden] {
+  display: none;
+}
+
+.rail-divider {
+  flex: none;
+  width: 24px;
+  margin: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.rail-divider[hidden] {
+  display: none;
+}
+
+/* A square button: a quiet glyph (Home, Settings) or a project's tile. */
+button.rail-button,
+button.rail-tile {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--rail-tile);
+  height: var(--rail-tile);
+  padding: 0;
+  border-radius: var(--radius-lg);
+}
+
+button.rail-button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+}
+
+button.rail-button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+button.rail-button[aria-pressed='true'],
+button.rail-button[aria-current='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+button.rail-button .icon-glyph {
+  width: 18px;
+  height: 18px;
+}
+
+/* A project: its icon or first letter on its colour (`data-color`). */
+button.rail-tile {
+  border-color: transparent;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1;
+}
+
+button.rail-tile:hover:not(:disabled) {
+  border-color: var(--color-fg);
+}
+
+.rail-tile-icon {
+  font-size: 18px;
+  font-weight: 400;
+}
+
+/* The chosen project, and All projects when none is: a bar on the rail's
+   edge beside it, like the current place in a list. */
+#app-rail [aria-current='true']::before {
+  content: '';
+  position: absolute;
+  left: calc((var(--app-rail) - var(--rail-tile)) / -2);
+  top: 6px;
+  bottom: 6px;
+  width: 4px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--accent);
+}
+
+button.rail-tile[aria-current='true'] {
+  border-color: var(--accent);
+}
+
+/* Where a dragged tile will land. */
+button.rail-tile[data-drop='before'] {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+
+button.rail-tile[data-drop='after'] {
+  box-shadow: 0 3px 0 var(--accent);
+}
+
+/* Something in Settings needs the user: an update, a taken shortcut. */
+#open-settings[data-attention='true']::after {
+  content: '';
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+/* The host's status as a dot, only while the sidebar, which says it in
+   words, is hidden. The word stays its accessible name. */
+#rail-host-status {
+  display: none;
+  margin: 0 0 var(--space-1);
+  width: 8px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  font-size: 0;
+}
+
+body.sidebar-collapsed #rail-host-status {
+  display: block;
+}
+
+#rail-host-status[data-tone='ok'] {
+  background: var(--status-ok);
+}
+
+#rail-host-status[data-tone='pending'] {
+  background: var(--status-pending);
+}
+
+#rail-host-status[data-tone='off'] {
+  background: var(--status-off);
+}
+
+/* A project's right-click menu, beside its tile. */
+#project-rail-menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 160px;
+}

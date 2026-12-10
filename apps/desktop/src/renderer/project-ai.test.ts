@@ -17,6 +17,8 @@ function project(ai: AiChoice | null): Project {
     id: GAME,
     name: 'Game',
     icon: '',
+    color: null,
+    pinned: false,
     position: 0,
     folders: [],
     ai,

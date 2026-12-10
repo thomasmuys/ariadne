@@ -6,6 +6,8 @@ export interface IconPickerOptions {
   parent: HTMLElement;
   /** Saves the chosen icon, or `''` to take it away. */
   pick(icon: string): void;
+  /** What screen readers call the picker; `Page icon` when left out. */
+  label?: string;
 }
 
 export interface IconPicker {
@@ -25,13 +27,14 @@ const STEPS: Readonly<Record<string, number>> = {
 };
 
 /**
- * A popover to choose a page's icon: a field for any emoji (typed or
+ * A popover to choose a page's or project's icon: a field for any emoji (typed or
  * pasted), a grid of suggestions and Remove. Escape, a click elsewhere or
  * focus leaving it closes it.
  */
 export function createIconPicker({
   parent,
   pick,
+  label = 'Page icon',
 }: IconPickerOptions): IconPicker {
   let opener: HTMLElement | undefined;
 
@@ -59,7 +62,7 @@ export function createIconPicker({
   });
   const root = el('div', { className: 'menu icon-picker', hidden: true });
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', 'Page icon');
+  root.setAttribute('aria-label', label);
   root.append(field, grid, remove);
   parent.append(root);
 

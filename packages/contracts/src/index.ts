@@ -53,6 +53,7 @@ export * from './memory.ts';
 export * from './models.ts';
 export * from './pages.ts';
 export * from './search.ts';
+export * from './colors.ts';
 export * from './projects.ts';
 export * from './runs.ts';
 export * from './run-attention.ts';

@@ -118,6 +118,7 @@ export class PageWatch<Window> {
         return { type: 'event', event: 'shortcuts.changed', data: {} };
       case 'projects.create':
       case 'projects.update':
+      case 'projects.move':
       case 'projects.addFolder':
       case 'projects.removeFolder':
       case 'projects.delete':

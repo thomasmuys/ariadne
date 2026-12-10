@@ -232,12 +232,12 @@ export interface AddSettingsOptions extends Omit<
 > {
   views: MainViews;
   sections: readonly SettingsSection[];
-  /** The sidebar footer's Settings button, which opens and closes the view. */
+  /** The rail's Settings button, which opens and closes the view. */
   button: HTMLButtonElement;
 }
 
 /**
- * Adds Settings to the main area, opened by the footer's button and the
+ * Adds Settings to the main area, opened by the rail's button and the
  * palette. Returns what opens it, on section `id` when given.
  */
 export function addSettings(
@@ -261,12 +261,14 @@ export function addSettings(
   return open;
 }
 
-/** Marks the Settings button, with a tooltip, while a section needs the user. */
+/**
+ * Marks the Settings button, with a tooltip, while a section needs the
+ * user; the tooltip goes back to the button's name after.
+ */
 function flagButton(
   target: HTMLButtonElement,
   reason: string | undefined,
 ): void {
   markAttention(target, reason);
-  if (reason) target.title = reason;
-  else target.removeAttribute('title');
+  target.title = reason ?? target.getAttribute('aria-label') ?? '';
 }

@@ -132,6 +132,44 @@ describe('ProjectStore', () => {
     expect(projects.get(game.id).ai).toBeNull();
   });
 
+  it('keeps a tile colour and a pin until they are changed back', () => {
+    const { id } = projects.create('Game');
+    expect(projects.get(id)).toMatchObject({ color: null, pinned: false });
+    const heard: unknown[] = [];
+    projects.onChange(() => heard.push('changed'));
+    projects.update(id, { color: 'teal', pinned: true });
+    expect(projects.get(id)).toMatchObject({ color: 'teal', pinned: true });
+    projects.update(id, { color: 'teal', pinned: true });
+    expect(heard).toHaveLength(1);
+    projects.update(id, { color: null, pinned: false });
+    expect(projects.get(id)).toMatchObject({ color: null, pinned: false });
+  });
+
+  it('reads a tile colour it does not know as the one from the name', () => {
+    const { id } = projects.create('Game');
+    database.db.$client
+      .prepare('UPDATE projects SET color = ? WHERE id = ?')
+      .run('chartreuse', id);
+    expect(projects.get(id).color).toBeNull();
+  });
+
+  it('moves a project in the rail order and closes the gap', () => {
+    const a = projects.create('A');
+    projects.create('B');
+    projects.create('C');
+    const heard: unknown[] = [];
+    projects.onChange(() => heard.push('changed'));
+    const names = (list: { name: string }[]) => list.map((p) => p.name);
+    expect(names(projects.move(a.id, 2))).toEqual(['B', 'C', 'A']);
+    expect(projects.list().map((p) => p.position)).toEqual([0, 1, 2]);
+    expect(names(projects.move(a.id, 0))).toEqual(['A', 'B', 'C']);
+    // Past the end means last; where it already is changes nothing.
+    expect(names(projects.move(a.id, 99))).toEqual(['B', 'C', 'A']);
+    projects.move(a.id, 2);
+    expect(heard).toHaveLength(3);
+    expect(() => projects.move(crypto.randomUUID(), 0)).toThrow(ProjectError);
+  });
+
   it('keeps top-level pages in order per project', () => {
     const a = projects.create('A');
     pages.create(null, 'loose 1');

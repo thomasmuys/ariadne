@@ -23,6 +23,12 @@ const PATHS = {
   /** Two arrows chasing each other: a task that repeats. */
   repeat:
     'M2.5 7.5v-1A2.5 2.5 0 0 1 5 4h8.5M11 1.5 13.5 4 11 6.5M13.5 8.5v1A2.5 2.5 0 0 1 11 12H2.5M5 14.5 2.5 12 5 9.5',
+  /** The rail's global icons (docs/design.md, Project rail). */
+  home: 'M2 7.5 8 2.5l6 5M3.75 6.25V13.5h3v-3.5h2.5v3.5h3V6.25',
+  grid: 'M2.5 2.5h4.25v4.25H2.5zM9.25 2.5h4.25v4.25H9.25zM2.5 9.25h4.25v4.25H2.5zM9.25 9.25h4.25v4.25H9.25z',
+  settings:
+    'M8 5.75a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 1 0 0-4.5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4',
+  sidebar: 'M2.5 3h11v10h-11zM6.5 3v10',
 } as const;
 
 export type IconName = keyof typeof PATHS;

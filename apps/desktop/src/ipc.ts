@@ -65,6 +65,7 @@ export const RENDERER_METHODS = [
   'projects.list',
   'projects.create',
   'projects.update',
+  'projects.move',
   'projects.addFolder',
   'projects.removeFolder',
   'projects.delete',

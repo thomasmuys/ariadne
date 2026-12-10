@@ -5,6 +5,7 @@ import {
   FieldValues,
   MAX_PROJECT_FIELDS,
 } from './custom-fields.ts';
+import { LabelColor } from './colors.ts';
 import { ProjectId } from './projects.ts';
 import { PageRef, YjsState, YjsUpdate } from './pages.ts';
 import { SprintId } from './sprints.ts';
@@ -37,21 +38,6 @@ export const TaskDueDate = z.iso.date();
 
 export const TaskLabelId = z.uuid();
 export type TaskLabelId = z.infer<typeof TaskLabelId>;
-
-/** The colours a label can have; clients map each to a theme colour. */
-export const LABEL_COLORS = [
-  'gray',
-  'red',
-  'orange',
-  'yellow',
-  'green',
-  'teal',
-  'blue',
-  'purple',
-  'pink',
-] as const;
-export const LabelColor = z.enum(LABEL_COLORS);
-export type LabelColor = z.infer<typeof LabelColor>;
 
 /** Where code links come from: local Git history, or GitHub. */
 export const CodeLinkSource = z.enum(['commits', 'pullRequests']);

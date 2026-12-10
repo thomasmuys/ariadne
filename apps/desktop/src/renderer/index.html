@@ -14,27 +14,54 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <nav id="app-rail" aria-label="Apps and projects">
+      <div class="rail-top">
+        <button id="toggle-sidebar" class="rail-button" type="button"></button>
+        <button
+          id="open-home"
+          class="rail-button"
+          type="button"
+          disabled
+        ></button>
+        <button
+          id="all-projects"
+          class="rail-button"
+          type="button"
+          disabled
+        ></button>
+      </div>
+      <hr class="rail-divider" />
+      <div class="rail-projects">
+        <ul
+          id="pinned-projects"
+          class="rail-list"
+          aria-label="Pinned projects"
+          hidden
+        ></ul>
+        <hr id="pinned-divider" class="rail-divider" hidden />
+        <ul id="rail-projects" class="rail-list" aria-label="Projects"></ul>
+        <button
+          id="open-projects"
+          class="rail-button"
+          type="button"
+          aria-pressed="false"
+          disabled
+        ></button>
+      </div>
+      <div class="rail-bottom">
+        <p id="rail-host-status" data-tone="pending">Starting</p>
+        <button id="open-settings" class="rail-button" type="button"></button>
+      </div>
+      <div
+        id="project-rail-menu"
+        class="menu"
+        aria-label="Project"
+        hidden
+      ></div>
+    </nav>
     <aside id="sidebar">
       <header>
-        <button id="toggle-sidebar" class="icon" type="button"></button>
-        <div class="project-switch">
-          <button
-            id="project-switch"
-            class="quiet"
-            type="button"
-            title="Switch project"
-            disabled
-          >
-            <span class="label">All projects</span
-            ><span class="visually-hidden">, switch project</span>
-          </button>
-          <div
-            id="project-menu"
-            class="menu"
-            aria-label="Switch project"
-            hidden
-          ></div>
-        </div>
+        <h2 id="sidebar-project" class="sidebar-project">All projects</h2>
         <div class="new-page">
           <button id="new-page" type="button" disabled>New page</button>
           <button
@@ -70,16 +97,6 @@
         >
           Tasks
         </button>
-        <button
-          id="open-projects"
-          class="nav-row"
-          type="button"
-          aria-pressed="false"
-          title="Create projects and link their folders"
-          disabled
-        >
-          Projects
-        </button>
       </nav>
       <div class="sidebar-lists">
         <button
@@ -100,7 +117,6 @@
       <p id="notice" role="status" hidden></p>
       <footer class="sidebar-foot">
         <p id="host-status" data-tone="pending">Starting</p>
-        <button id="open-settings" class="quiet" type="button">Settings</button>
       </footer>
     </aside>
     <main>
