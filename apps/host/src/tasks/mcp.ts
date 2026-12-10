@@ -192,19 +192,9 @@ export function registerTaskTools(
       annotations: { readOnlyHint: true },
     },
     guard(({ project }: { project?: string | undefined }) =>
-      listFields(tasks, scope(project), (id) => safeScope(scope, id)),
+      listFields(tasks, scope(project), scope),
     ),
   );
-}
-
-/** The project with id `id`, or undefined when it cannot be found. */
-function safeScope(scope: TaskTools['scope'], id: string): Project | undefined {
-  try {
-    return scope(id);
-  } catch {
-    // Named by its id instead.
-    return undefined;
-  }
 }
 
 function listTasks({ tasks, scope }: TaskTools, args: ListArgs): ToolResult {

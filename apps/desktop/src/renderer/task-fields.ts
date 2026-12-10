@@ -17,6 +17,7 @@ import {
 import {
   byField,
   fieldIdOf,
+  fieldName,
   isFieldFilter,
   isFieldKey,
   matchesFieldFilter,
@@ -78,8 +79,7 @@ export function sortLabel(
   sort: TaskSort,
   fields: readonly CustomField[],
 ): string {
-  if (!isFieldSort(sort)) return SORT_LABELS[sort];
-  return fields.find((f) => f.id === fieldIdOf(sort))?.name ?? 'Field';
+  return isFieldSort(sort) ? fieldName(sort, fields) : SORT_LABELS[sort];
 }
 
 export const COLOR_LABELS: Record<LabelColor, string> = {

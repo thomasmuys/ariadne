@@ -10,6 +10,7 @@ import {
   compareValues,
   fieldIdOf,
   fieldKey,
+  fieldName,
   isFieldKey,
   sortValue,
   type FieldKey,
@@ -50,8 +51,7 @@ export function columnLabel(
   column: TableColumn,
   fields: readonly CustomField[],
 ): string {
-  if (!isFieldKey(column)) return COLUMN_LABELS[column];
-  return fields.find((f) => f.id === fieldIdOf(column))?.name ?? 'Field';
+  return isFieldKey(column) ? fieldName(column, fields) : COLUMN_LABELS[column];
 }
 
 /** The key opens a task, so it always shows. */

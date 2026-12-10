@@ -183,4 +183,72 @@ describe('custom fields in the task view', () => {
     });
     expect(filter.hidden).toBe(true);
   });
+
+  it('adds two choices quickly without losing the first, and renames one', async () => {
+    const t = await gameTable();
+    t.opener.click();
+    t.input('.field-new-name').value = 'Engine';
+    t.input('.field-new-choices').value = 'Unity';
+    t.dialog.querySelector('form')!.requestSubmit();
+    await t.settle();
+    await t.settle();
+    const add = t.input('.field-add-choice');
+    for (const name of ['Godot', 'Bevy']) {
+      add.value = name;
+      add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    }
+    for (let i = 0; i < 6; i += 1) await t.settle();
+    const choices = () =>
+      [
+        ...t.dialog.querySelectorAll<HTMLInputElement>('.field-choice input'),
+      ].map((i) => i.value);
+    expect(choices()).toEqual(['Unity', 'Godot', 'Bevy']);
+
+    const unity = t.input('.field-choice input');
+    unity.focus();
+    unity.value = 'Unity 6';
+    unity.dispatchEvent(new Event('input'));
+    unity.blur();
+    for (let i = 0; i < 4; i += 1) await t.settle();
+    expect(choices()).toEqual(['Unity 6', 'Godot', 'Bevy']);
+    expect(t.errors).toEqual([]);
+  });
+
+  it('keeps typing in another row when a save lands, and drops unreadable numbers', async () => {
+    const t = await gameTable();
+    t.setFields([
+      {
+        id: '00000000-0000-4000-b000-000000000001',
+        projectId: GAME,
+        name: 'Points',
+        type: 'number',
+        choices: [],
+      },
+    ]);
+    await t.view.refresh();
+    t.opener.click();
+    t.input('.field-new-name').value = 'Notes';
+    t.input('.field-new-type').value = 'text';
+    const name = t.input('.field-name');
+    name.value = 'Poin';
+    name.dispatchEvent(new Event('input'));
+    t.dialog.querySelector('form')!.requestSubmit();
+    await t.settle();
+    await t.settle();
+    // The half-typed name survives the new field's arrival.
+    expect(t.input('.field-name').value).toBe('Poin');
+
+    [...t.dialog.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Done')!
+      .click();
+    await t.view.show(t.tasks[0]!.id);
+    const points = t.root.querySelector<HTMLInputElement>(
+      '.task-detail .task-field-value[data-type="number"]',
+    )!;
+    points.focus();
+    Object.defineProperty(points, 'validity', { value: { badInput: true } });
+    points.blur();
+    await t.settle();
+    expect(t.calls.some((c) => c.method === 'tasks.setFields')).toBe(false);
+  });
 });

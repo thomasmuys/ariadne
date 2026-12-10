@@ -208,4 +208,19 @@ describe('custom fields', () => {
     expect(tasks.fields.list()).toEqual([]);
     expect(tasks.get(task.id).fieldValues).toEqual({});
   });
+
+  it('deletes a task’s values with the task', () => {
+    const notes = tasks.fields.create({
+      projectId: game,
+      name: 'Notes',
+      type: 'text',
+    });
+    const task = tasks.create('A', 'todo', undefined, { projectId: game });
+    tasks.setFields(task.id, { fieldValues: { [notes.id]: 'Hi' } });
+    tasks.delete(task.id);
+    const left = database.db.$client
+      .prepare('SELECT count(*) AS n FROM task_field_values')
+      .get() as { n: number };
+    expect(left.n).toBe(0);
+  });
 });

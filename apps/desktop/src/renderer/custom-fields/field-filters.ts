@@ -35,6 +35,10 @@ export function fieldIdOf(key: string): string | undefined {
   return key.startsWith('field:') ? key.slice(6) : undefined;
 }
 
+/** The name of the field `key` names, as a sort or column shows it. */
+export const fieldName = (key: FieldKey, fields: readonly CustomField[]) =>
+  fields.find((f) => f.id === fieldIdOf(key))?.name ?? 'Field';
+
 /** True for a stored `field:<id>` that could name a field. */
 export const isFieldKey = (value: unknown): value is FieldKey =>
   typeof value === 'string' &&

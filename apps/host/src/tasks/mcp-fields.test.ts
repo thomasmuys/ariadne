@@ -51,31 +51,32 @@ describe('custom fields for agents', () => {
       choices: ['Unity', 'Godot'],
     });
     tasks.fields.create({ projectId: game.id, name: 'Points', type: 'number' });
+    tasks.fields.create({ projectId: game.id, name: 'Build', type: 'text' });
     const task = tasks.create('Port', 'todo', undefined, {
       projectId: game.id,
     });
 
     expect((await call('list_task_fields', { project: 'game' })).text).toBe(
-      'Custom fields of 🎮 Game:\n- Engine (choice: Unity, Godot)\n- Points (number)',
+      'Custom fields of 🎮 Game:\n- Engine (choice: Unity, Godot)\n- Points (number)\n- Build (text)',
     );
     expect((await call('list_task_fields')).text).toBe(
-      'Custom fields by project:\n\n🎮 Game:\n- Engine (choice: Unity, Godot)\n- Points (number)',
+      'Custom fields by project:\n\n🎮 Game:\n- Engine (choice: Unity, Godot)\n- Points (number)\n- Build (text)',
     );
 
     expect(
       await call('update_task', {
         task: task.key,
-        fields: { engine: 'godot', Points: '3' },
+        fields: { engine: 'godot', Points: '3', Build: 42 },
       }),
     ).toEqual({
-      text: `${task.key} now has Engine: Godot, Points: 3.`,
+      text: `${task.key} now has Engine: Godot, Points: 3, Build: 42.`,
       isError: false,
     });
     expect((await call('read_task', { task: task.key })).text).toContain(
-      'Status: To do, Engine: Godot, Points: 3',
+      'Status: To do, Engine: Godot, Points: 3, Build: 42',
     );
     expect((await call('list_tasks')).text).toContain(
-      '{Engine: Godot, Points: 3}',
+      '{Engine: Godot, Points: 3, Build: 42}',
     );
 
     expect(
@@ -90,11 +91,14 @@ describe('custom fields for agents', () => {
     expect(
       await call('update_task', { task: task.key, fields: { Size: 'L' } }),
     ).toEqual({
-      text: `${task.key}'s project has no field called “Size”. Its fields: Engine, Points.`,
+      text: `${task.key}'s project has no field called “Size”. Its fields: Engine, Points, Build.`,
       isError: true,
     });
     expect(
       await call('update_task', { task: task.key, fields: { Engine: null } }),
-    ).toEqual({ text: `${task.key} now has Points: 3.`, isError: false });
+    ).toEqual({
+      text: `${task.key} now has Points: 3, Build: 42.`,
+      isError: false,
+    });
   });
 });

@@ -40,18 +40,21 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
   opener.setAttribute('aria-haspopup', 'dialog');
   const { title, project, projectField, noProject, empty, problem, status } =
     dialogParts();
+  const failed = (error: unknown) => {
+    problem.textContent = messageOf(error);
+  };
   const rows = createFieldRows(context, {
     saved: (field, text) => {
-      if (field) {
-        context.fields = context.fields.map((f) =>
-          f.id === field.id ? field : f,
-        );
-      }
+      context.fields = context.fields.map((f) =>
+        f.id === field.id ? field : f,
+      );
       tell(text);
     },
-    failed: (error) => {
-      problem.textContent = messageOf(error);
+    deleted: (id, text) => {
+      context.fields = context.fields.filter((f) => f.id !== id);
+      tell(text);
     },
+    failed,
   });
   const form = createNewFieldForm(context, {
     project: () => project.value,
@@ -59,9 +62,7 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
       context.fields = [...context.fields, field];
       tell(`${field.name} added.`);
     },
-    failed: (error) => {
-      problem.textContent = messageOf(error);
-    },
+    failed,
   });
   const main = el(
     'section',
@@ -88,13 +89,17 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
     problem.textContent = '';
     status.textContent = text;
     context.changes += 1;
-    draw(true);
+    if (!element.hidden) draw();
     context.run(context.refresh());
   }
 
-  /** Draws the fields; unless `force`, waits while the user is in a row. */
+  const busy = holdRedraws(rows.element, () => {
+    if (!element.hidden) draw();
+  });
+
+  /** Draws the fields; unless `force`, waits while a redraw would lose something. */
   function draw(force = false): void {
-    if (!force && rows.element.contains(document.activeElement)) return;
+    if (!force && busy()) return;
     const projects = context.projects();
     const chosen = project.value;
     project.replaceChildren(
@@ -111,10 +116,10 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
     const key = rows.element.contains(focus) ? focus?.dataset.focusKey : '';
     rows.render(project.value || undefined);
     empty.hidden = !has || rows.element.childElementCount > 0;
-    if (key) {
-      rows.element
-        .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)
-        ?.focus();
+    if (key) context.focusKey(key);
+    // A deleted field or removed choice took the focus with it.
+    if (!element.hidden && !element.contains(document.activeElement)) {
+      title.focus();
     }
   }
 
@@ -122,13 +127,6 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
     problem.textContent = '';
     draw(true);
   });
-  // A change that waited for the user to leave a row.
-  rows.element.addEventListener('focusout', () =>
-    setTimeout(() => {
-      if (!element.hidden) draw();
-    }, 0),
-  );
-
   function open(): void {
     project.value = context.project ?? '';
     problem.textContent = '';
@@ -164,6 +162,29 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
     },
     close,
   };
+}
+
+/**
+ * Tells when a redraw of `rows` would lose something: typing not saved yet,
+ * a Remove or Delete waiting for its second press, or a button being pressed
+ * (leaving a field saves it on the way to the click). Calls `redraw` once
+ * the user lets go or leaves a field, to draw what waited.
+ */
+function holdRedraws(rows: HTMLElement, redraw: () => void): () => boolean {
+  let pressing = false;
+  const later = () => setTimeout(redraw, 0);
+  rows.addEventListener('focusout', later);
+  rows.addEventListener('pointerdown', () => {
+    pressing = true;
+  });
+  document.addEventListener('pointerup', () => {
+    if (!pressing) return;
+    pressing = false;
+    later();
+  });
+  return () =>
+    pressing ||
+    rows.querySelector('[data-typed="true"], [data-armed="true"]') !== null;
 }
 
 /** The dialog's heading, project menu and lines of text. */

@@ -8,6 +8,7 @@ import {
 } from '@ariadne/contracts';
 import { z } from 'zod';
 import { projectName } from '../../mcp-projects.ts';
+import { foldName } from '../store/labels.ts';
 import { TaskError, type TaskStore } from '../store.ts';
 import { text, type ToolResult } from './text.ts';
 
@@ -25,8 +26,6 @@ export const FieldValuesArg = z
     'Custom fields of the task\'s project, by name, such as {"Engine": "Godot", "Points": 3}. A choice field takes the name of one of its choices; null clears a field. list_task_fields shows the fields.',
   );
 
-const fold = (name: string) => name.replace(/\s+/g, ' ').trim().toLowerCase();
-
 /**
  * The values an agent named, by field id, for `task`'s project. Choices are
  * named, and a number may come as text; anything else the store checks.
@@ -40,7 +39,7 @@ export function fieldValuesByName(
     task.projectId === null ? [] : tasks.fields.list(task.projectId);
   const values: Record<string, CustomFieldValue | null> = {};
   for (const [name, value] of Object.entries(byName)) {
-    const field = fields.find((f) => fold(f.name) === fold(name));
+    const field = fields.find((f) => foldName(f.name) === foldName(name));
     if (!field) {
       throw new TaskError(
         fields.length === 0
@@ -57,13 +56,14 @@ function fieldValue(
   field: CustomField,
   value: string | number,
 ): CustomFieldValue {
+  if (field.type === 'text') return String(value);
   if (field.type === 'number' && typeof value === 'string' && value.trim()) {
     const number = Number(value);
     if (Number.isFinite(number)) return number;
   }
   if (field.type !== 'choice' || value === '') return value;
   const choice = field.choices.find(
-    (c) => fold(c.name) === fold(String(value)),
+    (c) => foldName(c.name) === foldName(String(value)),
   );
   if (!choice) {
     throw new TaskError(

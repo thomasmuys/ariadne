@@ -105,6 +105,13 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
       });
     }
     const leave = () => {
+      // Unreadable text (`1e`, half a date) reads as empty: never a clear.
+      if (input.validity.badInput) {
+        clearTimeout(timers.get(key));
+        typing.delete(key);
+        input.value = stored(task, field);
+        return;
+      }
       typing.set(key, input.value);
       commit(task, field, true);
       if (!typing.has(key)) input.value = stored(task, field);
