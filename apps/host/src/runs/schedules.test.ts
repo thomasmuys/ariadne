@@ -217,6 +217,56 @@ describe('schedules', () => {
     expect(await call('schedules.list', {})).toEqual([]);
   });
 
+  it('leaves a schedule changed during a check for its new time', async () => {
+    let release!: () => void;
+    const first = new Promise<void>((resolve) => (release = resolve));
+    const started: string[] = [];
+    open({
+      start: async ({ prompt }) => {
+        if (started.length === 0) await first;
+        started.push(prompt);
+        return runs.start({ projectId, prompt, permissionMode: 'plan' });
+      },
+    });
+    await newSchedule({ prompt: 'Triage' });
+    const moved = await newSchedule({ prompt: 'Changelog' });
+    const edited = await newSchedule({ prompt: 'Old words' });
+    clock = at(10, 9, 0, 5);
+    const check = feature.scheduler.check();
+    await Promise.resolve();
+    // While the first run starts, one moves to the evening, one is reworded.
+    const fields = {
+      projectId,
+      folder: null,
+      harness: 'claude',
+      model: null,
+      permissionMode: 'plan',
+      queue: false,
+    } as const;
+    await call('schedules.update', {
+      id: moved.id,
+      ...fields,
+      prompt: 'Changelog',
+      when: daily('18:00'),
+    });
+    await call('schedules.update', {
+      id: edited.id,
+      ...fields,
+      prompt: 'New words',
+      when: daily('09:00'),
+    });
+    release();
+    await check;
+    // Saving moved both on: the reworded one to tomorrow at 09:00.
+    expect(started).toEqual(['Triage']);
+    const after = await call('schedules.list', {});
+    expect(after.map((s) => s.nextRunAt)).toEqual([
+      at(11, 9).toISOString(),
+      at(10, 18).toISOString(),
+      at(11, 9).toISOString(),
+    ]);
+  });
+
   it('waits for a run being started when the host stops', async () => {
     let release!: () => void;
     const starting = new Promise<void>((resolve) => (release = resolve));

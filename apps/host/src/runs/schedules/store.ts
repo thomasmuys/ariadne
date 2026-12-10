@@ -160,24 +160,32 @@ export class ScheduleStore {
   }
 
   /**
-   * Moves a due schedule on to its next time after `now`, before its run
-   * starts, so a run is never started twice for one time. Times missed while
-   * the computer was off fold into this one. False when the schedule was
-   * deleted or paused meanwhile.
+   * Moves a schedule that is still due at `now` on to its next time after
+   * `now`, before its run starts, so a run is never started twice for one
+   * time. Times missed while the computer was off fold into this one.
+   * Returns the schedule as it stands now, to start from; undefined when it
+   * was deleted, paused or moved to a later time since the check read it.
    */
-  advance(id: string, now: Date): boolean {
+  advance(id: string, now: Date): RunSchedule | undefined {
     const row = this.#db
       .select()
       .from(runSchedules)
-      .where(eq(runSchedules.id, id))
+      .where(
+        and(
+          eq(runSchedules.id, id),
+          eq(runSchedules.paused, false),
+          lte(runSchedules.nextRunAt, now.toISOString()),
+        ),
+      )
       .get();
-    if (!row || row.paused) return false;
+    if (!row) return undefined;
+    const schedule = scheduleOf(row);
     this.#set(
       id,
-      { nextRunAt: nextRunAt(scheduleOf(row).when, now).toISOString() },
+      { nextRunAt: nextRunAt(schedule.when, now).toISOString() },
       { touch: false },
     );
-    return true;
+    return schedule;
   }
 
   /** What came of a run's start: the run, or why it could not start. */

@@ -52,8 +52,9 @@ export function createSchedulesPane({
   const { listPart, listElement, newButton, empty } = listLayout(() => edit());
   const form = createScheduleForm({
     context,
-    saved(schedule) {
+    saved(schedule, current) {
       put(schedule);
+      if (!current) return;
       showList();
       context.onNotice(`Schedule saved. ${describeNext(schedule)}.`);
     },
@@ -149,8 +150,8 @@ export function createSchedulesPane({
   return {
     element,
     open() {
-      if (element.firstChild !== listPart) element.replaceChildren(listPart);
-      render();
+      // A form being filled in stays, as the new run form keeps its draft.
+      if (element.firstChild !== form.element) render();
       load();
     },
     load,
@@ -259,7 +260,7 @@ function listLayout(onNew: () => void) {
     el('p', {
       className: 'hint',
       textContent:
-        'Ariadne starts each run at its time on this computer and tells you about it like any other run. A time missed while the computer was off runs once, when Ariadne starts again.',
+        'Ariadne starts each run at its time on this computer and tells you about it like any other run. A time missed while the computer slept or was off runs once, when it wakes or Ariadne starts again.',
     }),
     empty.element,
     listElement,

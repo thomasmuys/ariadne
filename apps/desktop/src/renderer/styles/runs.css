@@ -641,3 +641,7 @@ button.run-pr-link {
   gap: 8px;
   margin-bottom: 12px;
 }
+
+button.runs-schedules[aria-pressed='true'] {
+  background: var(--selected);
+}

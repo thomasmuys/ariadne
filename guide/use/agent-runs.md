@@ -48,7 +48,7 @@ A schedule starts a run on its own, for routines like "every weekday at 08:00, t
 
 Tick **Add each run to the queue** to have each run work on its own branch for review, as [Add to queue](#queue-and-review) does; otherwise it starts at once, like **Start**.
 
-At its time, Ariadne starts the run. It shows in the list and notifies you like any other run, and **Last run** on the schedule opens it. Ariadne has to be running for a schedule to start: if the computer was off or asleep at that time, the run starts once when Ariadne next starts, however many times were missed.
+At its time, Ariadne starts the run. It shows in the list and notifies you like any other run, and **Last run** on the schedule opens it. Ariadne has to be running for a schedule to start. If the computer was asleep at that time, the run starts when it wakes; if it was off or Ariadne was closed, it starts once when Ariadne next starts, however many times were missed. Times follow the computer's clock as it was when you saved the schedule: after moving to another time zone, open the schedule and save it again.
 
 Each schedule shows when it runs next. **Pause** stops it until you press **Resume**, which skips the times passed while it was paused. **Edit** changes it, and **Delete**, pressed twice, removes it; runs it already started stay. If a run could not start (say the folder is gone), the schedule says why and tries again at its next time.
 

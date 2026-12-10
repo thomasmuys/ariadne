@@ -41,11 +41,18 @@ function makeSchedule(fields: Partial<RunSchedule> = {}): RunSchedule {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function setup(listed: RunSchedule[] = [makeSchedule()]) {
+function setup(
+  listed: RunSchedule[] = [makeSchedule()],
+  selected: string | undefined = PROJECT,
+) {
   document.body.innerHTML = '<section id="runs" hidden></section>';
   localStorage.clear();
   const root = document.querySelector<HTMLElement>('#runs')!;
-  const state = { schedules: listed };
+  const state = {
+    schedules: listed,
+    /** While set, creating a schedule waits for it. */
+    gate: undefined as Promise<void> | undefined,
+  };
   const calls: { method: string; params: Record<string, unknown> }[] = [];
   const listeners = new Set<(event: HostEvent) => void>();
   const api = {
@@ -88,6 +95,9 @@ function setup(listed: RunSchedule[] = [makeSchedule()]) {
         case 'schedules.list':
           return Promise.resolve(state.schedules);
         case 'schedules.create':
+          return (state.gate ?? Promise.resolve()).then(() =>
+            makeSchedule({ ...params, title: String(params['prompt']) }),
+          );
         case 'schedules.update':
           return Promise.resolve(
             makeSchedule({ ...params, title: String(params['prompt']) }),
@@ -113,7 +123,7 @@ function setup(listed: RunSchedule[] = [makeSchedule()]) {
     root,
     api: api as never,
     projects: () => [project],
-    selectedProject: () => PROJECT,
+    selectedProject: () => selected,
     editProjects: vi.fn(),
     openQueueSettings: vi.fn(),
     onNotice: (text) => notices.push(text),
@@ -219,6 +229,14 @@ describe('schedules in Agent runs', () => {
     expect(t.notices[0]).toMatch(/^Schedule saved\. Next /);
   });
 
+  it('offers Add schedule under All projects too', async () => {
+    const t = setup([], undefined);
+    await openSchedules(t);
+    t.q<HTMLButtonElement>('.schedule-new').click();
+    expect(t.q<Picker>('.new-run-project').value).toBe(PROJECT);
+    expect(t.q<HTMLButtonElement>('.schedule-save').disabled).toBe(false);
+  });
+
   it('edits a schedule with its own fields filled in', async () => {
     const t = setup([makeSchedule({ harness: 'claude', model: 'old-model' })]);
     await openSchedules(t);
@@ -244,6 +262,62 @@ describe('schedules in Agent runs', () => {
     });
     // Focus goes back to the row's Edit button.
     expect(document.activeElement?.getAttribute('data-action')).toBe('edit');
+  });
+
+  it("asks for a project when the schedule's own can no longer run", async () => {
+    const t = setup([
+      makeSchedule({ projectId: '00000000-0000-4000-8000-000000000009' }),
+    ]);
+    await openSchedules(t);
+    t.q<HTMLButtonElement>('[data-action="edit"]').click();
+    expect(t.q('.schedule-unmatched').hidden).toBe(false);
+    expect(t.q<HTMLButtonElement>('.schedule-save').disabled).toBe(true);
+    const projects = t.q<Picker>('.new-run-project');
+    projects.dispatchEvent(new Event('change'));
+    expect(t.q('.schedule-unmatched').hidden).toBe(true);
+    expect(t.q<HTMLButtonElement>('.schedule-save').disabled).toBe(false);
+  });
+
+  it('keeps the user on a form opened while an older save was on its way', async () => {
+    const t = setup();
+    await openSchedules(t);
+    let answer!: () => void;
+    t.state.gate = new Promise<void>((resolve) => (answer = resolve));
+    const create = t.calls.length;
+    t.q<HTMLButtonElement>('.schedule-new').click();
+    t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'First';
+    t.q<HTMLFormElement>('.schedule-form').requestSubmit();
+    await flush();
+    expect(t.calls.length).toBeGreaterThan(create);
+    // Cancel, then edit another schedule while the first save is out.
+    t.q<HTMLButtonElement>('.schedule-form button.quiet').click();
+    t.q<HTMLButtonElement>('[data-action="edit"]').click();
+    t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Typing';
+    expect(t.q<HTMLButtonElement>('.schedule-save').disabled).toBe(false);
+    answer();
+
+    await flush();
+    expect(
+      t.q<HTMLTextAreaElement>('.schedule-form .new-run-prompt').value,
+    ).toBe('Typing');
+    expect(t.notices).toEqual([]);
+  });
+
+  it('saves Default when the user picks it over the saved model', async () => {
+    const t = setup([makeSchedule({ model: 'old-model' })]);
+    await openSchedules(t);
+    t.q<HTMLButtonElement>('[data-action="edit"]').click();
+    const model = t.q<Picker>('.new-run-model');
+    model.value = '';
+    model.dispatchEvent(new Event('change'));
+    // The model list arrives after the pick.
+    await flush();
+    expect(model.value).toBe('');
+    t.q<HTMLFormElement>('.schedule-form').requestSubmit();
+    await flush();
+    expect(
+      t.calls.find((c) => c.method === 'schedules.update')?.params,
+    ).toMatchObject({ model: null });
   });
 
   it('pauses and deletes a schedule', async () => {

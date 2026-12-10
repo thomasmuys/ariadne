@@ -254,8 +254,10 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     openSelected();
   }
 
-  const openSelected = () =>
+  const openSelected = () => {
+    schedulesButton.setAttribute('aria-pressed', String(context.schedules));
     showSelected({ context, pane, onShow: options.onShow }, panes);
+  };
 
   function started(run: AgentRun, queued: boolean): void {
     context.list.put(run);
@@ -346,7 +348,12 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       runPane.setConnected();
       form.setConnected();
       // Never offer a limit that was not loaded from the host.
-      if (next && context.visible && context.selected === undefined)
+      if (
+        next &&
+        context.visible &&
+        context.selected === undefined &&
+        !context.schedules
+      )
         form.load();
       newButton.disabled = !next;
       schedulesPane.setConnected();

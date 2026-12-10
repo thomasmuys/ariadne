@@ -70,16 +70,18 @@ export class Scheduler {
 
   async #startDue(): Promise<void> {
     const now = this.#now();
-    for (const schedule of this.#store.due(now)) {
+    for (const { id } of this.#store.due(now)) {
       if (this.#closed) return;
-      if (!this.#store.advance(schedule.id, now)) continue;
+      // Read again: the user may have changed it while an earlier run started.
+      const fresh = this.#store.advance(id, now);
+      if (!fresh) continue;
       try {
-        const run = await this.#start(schedule);
-        this.#store.started(schedule.id, { runId: run.id });
+        const run = await this.#start(fresh);
+        this.#store.started(id, { runId: run.id });
       } catch (error) {
         // Said where the schedule is listed, not in a dialog: the user may
         // be away, and the next time tries again.
-        this.#store.started(schedule.id, { problem: thrownText(error) });
+        this.#store.started(id, { problem: thrownText(error) });
       }
       this.#changed();
     }

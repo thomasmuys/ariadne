@@ -29,8 +29,11 @@ export interface ScheduleForm {
 
 interface ScheduleFormOptions {
   context: RunsContext;
-  /** The host saved the schedule. */
-  saved(schedule: RunSchedule): void;
+  /**
+   * The host saved the schedule. `current` is false when the form was
+   * closed, opened again or left while the save was on its way.
+   */
+  saved(schedule: RunSchedule, current: boolean): void;
   /** The user left the form without saving. */
   closed(): void;
 }
@@ -44,13 +47,25 @@ export function createScheduleForm({
   const parts = layout(context, closed);
   const { element, choice, agent, saveButton } = parts;
   let editing: string | undefined;
-  let saving = false;
+  /** Bumped by every open of the form and by leaving the view. */
+  let opened = 0;
+  /** The opening whose save is on its way, if one is. */
+  let saving: number | undefined;
+  /** The schedule's own project or folder can no longer run: pick another. */
+  let unmatched = false;
   let renderLater = false;
 
   function renderButtons(): void {
-    saveButton.disabled = saving || !context.connected || !choice.any;
+    saveButton.disabled =
+      saving === opened || unmatched || !context.connected || !choice.any;
     parts.noFolders.hidden = choice.any;
+    parts.unmatched.hidden = !unmatched;
   }
+
+  choice.onChange(() => {
+    unmatched = false;
+    renderButtons();
+  });
 
   function fields(): ScheduleFields | undefined {
     const prompt = parts.promptInput.value.trim();
@@ -75,7 +90,7 @@ export function createScheduleForm({
 
   async function save(): Promise<void> {
     const input = fields();
-    if (!input || saving || !context.connected) {
+    if (!input || saving === opened || unmatched || !context.connected) {
       if (!input)
         (parts.promptInput.value.trim()
           ? parts.timeInput
@@ -84,16 +99,17 @@ export function createScheduleForm({
       return;
     }
     const id = editing;
-    saving = true;
+    const mine = opened;
+    saving = mine;
     renderButtons();
     try {
       const schedule =
         id === undefined
           ? await context.api.call('schedules.create', input)
           : await context.api.call('schedules.update', { id, ...input });
-      saved(schedule);
+      saved(schedule, mine === opened && context.visible);
     } finally {
-      saving = false;
+      if (saving === mine) saving = undefined;
       renderButtons();
     }
   }
@@ -116,11 +132,13 @@ export function createScheduleForm({
       return editing;
     },
     open(schedule) {
+      opened += 1;
       editing = schedule?.id;
       parts.heading.textContent = schedule ? 'Edit schedule' : 'New schedule';
       saveButton.textContent = schedule ? 'Save' : 'Add schedule';
-      fill(parts, schedule, context.selectedProject());
-      agent.load();
+      const matched = fill(parts, schedule, context.selectedProject());
+      // A new schedule starts from the first project that can run.
+      unmatched = schedule !== undefined && !matched;
       renderButtons();
     },
     projectsChanged() {
@@ -135,6 +153,7 @@ export function createScheduleForm({
       parts.promptInput.focus();
     },
     cancel() {
+      opened += 1;
       agent.cancel();
     },
   };
@@ -161,15 +180,21 @@ function newSchedule(projectId: string): Omit<RunSchedule, 'id' | 'title'> {
   };
 }
 
-/** Puts a schedule's fields in the form, or a new one's defaults. */
+/**
+ * Puts a schedule's fields in the form, or a new one's defaults. False when
+ * the schedule's project or folder is no longer one it can run in.
+ */
 function fill(
   parts: ReturnType<typeof layout>,
   schedule: RunSchedule | undefined,
   selectedProject: string | undefined,
-): void {
+): boolean {
   const values = schedule ?? newSchedule(selectedProject ?? '');
   const { when } = values;
-  parts.choice.pick(values.projectId, values.folder);
+  const matched = parts.choice.pick(
+    values.projectId,
+    schedule ? values.folder : undefined,
+  );
   parts.agent.set(values.harness, values.model);
   parts.modeSelect.value = values.permissionMode;
   parts.queueBox.checked = values.queue;
@@ -178,6 +203,7 @@ function fill(
   parts.daySelect.value = String(when.weekday ?? new Date().getDay());
   parts.timeInput.value = when.time;
   parts.showDay();
+  return matched;
 }
 
 /** The form's fields, made once. */
@@ -221,6 +247,11 @@ function layout(context: RunsContext, closed: () => void) {
     className: 'hint new-run-none',
     textContent: 'Agents work in a folder linked to a project. Link one first.',
   });
+  const unmatched = el('p', {
+    className: 'hint schedule-unmatched',
+    textContent:
+      "This schedule's project or folder no longer links a folder it can run in. Pick one to save it.",
+  });
   const heading = el('h2', { textContent: 'New schedule' });
   const saveButton = el('button', {
     type: 'submit',
@@ -232,6 +263,7 @@ function layout(context: RunsContext, closed: () => void) {
     { className: 'new-run schedule-form' },
     heading,
     noFolders,
+    unmatched,
     ...choice.fields,
     el(
       'div',
@@ -274,6 +306,7 @@ function layout(context: RunsContext, closed: () => void) {
     queueBox,
     promptInput,
     noFolders,
+    unmatched,
     saveButton,
   };
 }

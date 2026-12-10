@@ -107,6 +107,10 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
     modelSelect.value = '';
     changed();
   });
+  // The user's own pick, Default too, wins over the saved model.
+  modelSelect.addEventListener('change', () => {
+    wanted = undefined;
+  });
   modelSelect.addEventListener('blur', () => {
     if (later) showModels(later);
   });
