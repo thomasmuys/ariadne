@@ -103,6 +103,9 @@ describe('cleanUpAfterUpdate', () => {
       ),
     ).toBe('@ariadnedesktop-updater');
     expect(updaterCacheDirName('updaterCacheDirName: @a/../x')).toBeUndefined();
+    // Windows drops trailing dots: '...' would be the parent folder.
+    expect(updaterCacheDirName("updaterCacheDirName: '...'")).toBeUndefined();
+    expect(updaterCacheDirName("updaterCacheDirName: '@...'")).toBeUndefined();
     expect(updaterCacheDirName('updaterCacheDirName: ../x')).toBeUndefined();
     expect(updaterCacheDirName('updaterCacheDirName: ..')).toBeUndefined();
     expect(windowsPendingDir('a', { LOCALAPPDATA: '/l' }, '/h')).toBe(
@@ -121,6 +124,7 @@ describe('removeUpdaterLeftovers', () => {
     mkdirSync(pending, { recursive: true });
     for (const file of [
       join(updaterDir, 'installer.exe'),
+      join(updaterDir, 'current.blockmap'),
       join(pending, 'temp-Ariadne-Setup-0.1.120.exe'),
       join(pending, '0-temp-Ariadne-Setup-0.1.120.exe'),
       join(pending, 'Ariadne-Setup-0.1.121.exe'),
@@ -129,7 +133,7 @@ describe('removeUpdaterLeftovers', () => {
       writeFileSync(file, 'x');
     }
     removeUpdaterLeftovers(updaterDir);
-    expect(existsSync(join(updaterDir, 'installer.exe'))).toBe(false);
+    expect(readdirSync(updaterDir)).toEqual(['pending']);
     expect(readdirSync(pending).sort()).toEqual([
       'Ariadne-Setup-0.1.121.exe',
       'update-info.json',

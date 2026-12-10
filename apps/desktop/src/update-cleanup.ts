@@ -9,11 +9,10 @@ import { join } from 'node:path';
  */
 export function updaterCacheDirName(appUpdateYml: string): string | undefined {
   const match =
-    /^updaterCacheDirName:\s*['"]?(@?[A-Za-z0-9._-]+)['"]?\s*$/m.exec(
+    /^updaterCacheDirName:\s*['"]?(@?[A-Za-z0-9][A-Za-z0-9._-]*)['"]?\s*$/m.exec(
       appUpdateYml,
     );
-  const name = match?.[1];
-  return name && name !== '.' && name !== '..' ? name : undefined;
+  return match?.[1];
 }
 
 /**
@@ -66,10 +65,10 @@ export function windowsPendingDir(
  * Removes files in electron-updater's folder that nothing uses. Call at
  * launch, before any download starts.
  *
- * - `installer.exe`: every install copies its installer there, as the base
- *   for partial downloads. Ariadne downloads whole installers (private
- *   releases cannot serve partial ones) and keeps its own copy for rollbacks,
- *   so this one only takes space.
+ * - `installer.exe` and `current.blockmap`: every install copies its
+ *   installer there, as the base for partial downloads. Ariadne downloads
+ *   whole installers (private releases cannot serve partial ones) and keeps
+ *   its own copy for rollbacks, so these only take space.
  * - `pending/temp-*`: a download cut off by quitting the app. electron-updater
  *   only overwrites it when the next download starts.
  *

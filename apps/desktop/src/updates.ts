@@ -109,7 +109,11 @@ export async function startUpdates(options: {
   const { autoUpdater } = await import('electron-updater');
 
   let pendingDir: string | undefined;
+  /** Whether `pending` holds a download being made or waiting to install. */
+  let downloadInUse = () => false;
   const cleanUp = (retries: number) => {
+    // A retry must not take a download the user started meanwhile.
+    if (retries < CLEANUP_RETRIES && downloadInUse()) return;
     try {
       const yml = readFileSync(
         join(process.resourcesPath, 'app-update.yml'),
@@ -185,7 +189,7 @@ export async function startUpdates(options: {
   autoUpdater.disableDifferentialDownload = true;
   configure();
 
-  const controller = new UpdateController({
+  const controller: UpdateController = new UpdateController({
     updater: autoUpdater,
     current: version,
     hasToken: () => tokens.has(),
@@ -228,6 +232,8 @@ export async function startUpdates(options: {
       app.exit(0);
     },
   });
+  downloadInUse = () =>
+    ['downloading', 'ready', 'installing'].includes(controller.state.status);
   // Said until a build at least as new as the failed one runs, so the user
   // knows why the update is offered again.
   const rollbackFile = join(userData, 'rolled-back.json');
