@@ -54,11 +54,11 @@ export function createSetupFacts({
   const facts: SetupFacts = {
     projects: undefined,
     signIn: undefined,
-    assistant: undefined,
+    provider: undefined,
     captured: storage.getItem(CAPTURED_KEY) !== null,
     shortcut: undefined,
   };
-  const asked = { projects: 0, signIn: 0, assistant: 0 };
+  const asked = { projects: 0, signIn: 0, provider: 0 };
   let checks = 0;
 
   /** Asks for one kind of answer; only the latest asked is kept. */
@@ -99,9 +99,9 @@ export function createSetupFacts({
   }
 
   /** Whether a provider has a key, or else a local server lists a model. */
-  const loadAssistant = () =>
+  const loadProvider = () =>
     load(
-      'assistant',
+      'provider',
       async () => {
         const providers = await api.call('ai.providers');
         if (providers.some((p) => p.hasKey)) return true;
@@ -128,7 +128,7 @@ export function createSetupFacts({
     const projectsDone = facts.projects?.some((p) => p.folders.length > 0);
     if (!undoneOnly || !projectsDone) void loadProjects();
     if (!undoneOnly || facts.signIn !== 'signedIn') void checkSignIn();
-    if (!undoneOnly || facts.assistant !== true) void loadAssistant();
+    if (!undoneOnly || facts.provider !== true) void loadProvider();
     lookForInbox().catch(onError);
   }
 
@@ -152,16 +152,16 @@ export function createSetupFacts({
         changed();
       }, onError);
     },
-    // A key added in the Ask AI panel beside Home raises no event.
+    // A key added in Settings beside Home raises no event.
     pollKeys() {
-      if (facts.assistant !== false) return;
+      if (facts.provider !== false) return;
       api.call('ai.providers').then(
         (providers) => {
-          if (facts.assistant !== false || !providers.some((p) => p.hasKey))
+          if (facts.provider !== false || !providers.some((p) => p.hasKey))
             return;
           // Counts as the latest answer: one asked earlier must not undo it.
-          asked.assistant += 1;
-          facts.assistant = true;
+          asked.provider += 1;
+          facts.provider = true;
           changed();
         },
         () => {

@@ -93,7 +93,7 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
   };
   const options = {
     editProjects: vi.fn(),
-    openAssistant: vi.fn(),
+    openAiSettings: vi.fn(),
     afterHide: vi.fn(),
   };
   const guide = createSetupGuide({
@@ -143,7 +143,7 @@ describe('setupSteps', () => {
   it('words each Claude Code answer, with the command to run', () => {
     const facts = {
       projects: [],
-      assistant: false,
+      provider: false,
       captured: false,
       shortcut: undefined,
     };
@@ -166,12 +166,12 @@ describe('setupSteps', () => {
     const steps = setupSteps({
       projects: undefined,
       signIn: undefined,
-      assistant: false,
+      provider: false,
       captured: false,
       shortcut: ON,
     });
-    expect(steps.find((s) => s.id === 'assistant')!.detail).toBe(
-      'Add an API key for Anthropic, OpenAI or Google, or a local model server, in Ask AI.',
+    expect(steps.find((s) => s.id === 'provider')!.detail).toBe(
+      'Add an API key for Anthropic, OpenAI or Google, or a local model server, in Settings. Mail and projects use it.',
     );
     expect(steps.find((s) => s.id === 'capture')!.detail).toBe(
       'Press Alt+Shift+Space anywhere to jot down a note or a task.',
@@ -194,9 +194,9 @@ describe('the first-start guide', () => {
         action: 'Check again',
       },
       {
-        title: 'Choose an assistant provider',
+        title: 'Choose an AI provider',
         done: 'false',
-        action: 'Open Ask AI',
+        action: 'Open Settings',
       },
       {
         title: 'Try quick capture',
@@ -220,8 +220,8 @@ describe('the first-start guide', () => {
     await settle();
     t.press('Open Projects');
     expect(t.editProjects).toHaveBeenCalled();
-    t.press('Open Ask AI');
-    expect(t.openAssistant).toHaveBeenCalled();
+    t.press('Open Settings');
+    expect(t.openAiSettings).toHaveBeenCalled();
     t.press('Open quick capture');
     expect(t.api.openCapture).toHaveBeenCalled();
     t.press('How to install');
@@ -269,7 +269,7 @@ describe('the first-start guide', () => {
       t.api.call.mock.calls.filter(([m]) => m === 'runs.claudeSignIn'),
     ).toHaveLength(2);
     // Its button went with it: focus moves on to the next step's.
-    expect(document.activeElement?.textContent).toBe('Open Ask AI');
+    expect(document.activeElement?.textContent).toBe('Open Settings');
   });
 
   it('looks again when the window gets focus back, as after a terminal', async () => {
@@ -287,7 +287,7 @@ describe('the first-start guide', () => {
     await vi.waitFor(() => expect(t.rows()[3]!.done).toBe('true'));
   });
 
-  it('notices a key added in Ask AI beside it', async () => {
+  it('notices a key added in Settings beside it', async () => {
     vi.useFakeTimers();
     const t = setup();
     t.guide.show();

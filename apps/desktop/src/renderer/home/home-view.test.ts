@@ -110,7 +110,7 @@ function setup({
     openToday: vi.fn(),
     loadTasks: vi.fn(() => Promise.resolve()),
     editProjects: vi.fn(),
-    openAssistant: vi.fn(),
+    openAiSettings: vi.fn(),
   };
   let clock = NOW;
   const home = createHomeView({

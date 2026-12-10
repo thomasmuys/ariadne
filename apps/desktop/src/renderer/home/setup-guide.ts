@@ -21,8 +21,8 @@ export interface SetupGuideOptions {
   api: SetupGuideApi;
   /** Opens Projects, where projects are made and folders linked. */
   editProjects(): void;
-  /** Opens Ask AI, where a provider's key goes. */
-  openAssistant(): void;
+  /** Opens Settings, where a provider's key goes. */
+  openAiSettings(): void;
   /** Where focus goes once the guide is hidden. */
   afterHide(): void;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
@@ -136,7 +136,7 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
 
   function act(does: SetupAction): void {
     if (does === 'projects') options.editProjects();
-    else if (does === 'assistant') options.openAssistant();
+    else if (does === 'provider') options.openAiSettings();
     else if (does === 'capture') api.openCapture();
     else if (does === 'checkSignIn') void loader.checkSignIn();
     else void api.openExternal(CLAUDE_SETUP_URL).catch(options.onError);
@@ -160,7 +160,7 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
       return;
     }
     if (!visible || guard.held()) return;
-    if (facts.assistant === true) stop();
+    if (facts.provider === true) stop();
     loader.readCaptured();
     const steps = setupSteps(facts);
     const { done, known } = setupProgress(steps);

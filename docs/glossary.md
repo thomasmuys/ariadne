@@ -50,7 +50,7 @@ conversations, and a capture box. Today's daily note is a link from it.
 _Avoid_: Dashboard, start page, Today (that is the daily note)
 
 **First-start guide**: The checklist at the top of Home in a new workspace:
-create a project, link a folder, sign in to Claude Code, choose an assistant
+create a project, link a folder, sign in to Claude Code, choose an AI
 provider and try quick capture. Each step ticks off from the real state, and
 the guide stays gone once hidden.
 _Avoid_: Onboarding, wizard, tour

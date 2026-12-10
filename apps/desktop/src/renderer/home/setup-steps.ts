@@ -11,7 +11,7 @@ export interface SetupFacts {
   projects: readonly Project[] | undefined;
   signIn: ClaudeSignIn | undefined;
   /** Whether a provider has a key or the local server lists a model. */
-  assistant: boolean | undefined;
+  provider: boolean | undefined;
   /** Whether anything was ever saved through quick capture. */
   captured: boolean;
   /** The quick capture hotkey, to name it in the step. */
@@ -19,10 +19,10 @@ export interface SetupFacts {
 }
 
 export type SetupAction =
-  'projects' | 'checkSignIn' | 'installClaude' | 'assistant' | 'capture';
+  'projects' | 'checkSignIn' | 'installClaude' | 'provider' | 'capture';
 
 export interface SetupStep {
-  id: 'project' | 'folder' | 'claude' | 'assistant' | 'capture';
+  id: 'project' | 'folder' | 'claude' | 'provider' | 'capture';
   title: string;
   /** Undefined while the guide is still asking. */
   done: boolean | undefined;
@@ -38,7 +38,7 @@ export const CLAUDE_SETUP_URL = 'https://code.claude.com/docs/en/setup';
 const SIGN_IN_TEXT: Record<ClaudeSignIn, string> = {
   signedIn: 'Signed in with your Claude subscription.',
   signedOut:
-    'Run `claude auth login` in a terminal, then come back here. Agent runs use your Claude subscription.',
+    'Run `claude auth login` in a terminal, then come back here. Agent runs and the assistant use your Claude subscription.',
   apiKey:
     'Claude Code would use an API key, which agent runs refuse. Run `claude auth login` to use your Claude subscription.',
   notInstalled:
@@ -103,13 +103,13 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
     ...projectSteps(facts.projects),
     claudeStep(facts.signIn),
     {
-      id: 'assistant',
-      title: 'Choose an assistant provider',
-      done: facts.assistant,
-      detail: `Add an API key for ${keyProviders()}, or a local model server, in Ask AI.`,
-      ...(facts.assistant
+      id: 'provider',
+      title: 'Choose an AI provider',
+      done: facts.provider,
+      detail: `Add an API key for ${keyProviders()}, or a local model server, in Settings. Mail and projects use it.`,
+      ...(facts.provider
         ? {}
-        : { action: { label: 'Open Ask AI', does: 'assistant' } }),
+        : { action: { label: 'Open Settings', does: 'provider' } }),
     },
     {
       id: 'capture',
