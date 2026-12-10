@@ -20,6 +20,7 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   canGoForward: false,
   error: undefined,
   byAgent: false,
+  profile: 'personal',
   ...change,
 });
 

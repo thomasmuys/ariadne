@@ -1,3 +1,5 @@
+import { isProfileId } from './profiles.ts';
+
 /**
  * What crosses between the main process and a window about browser tabs.
  * Pure: the renderer imports its types, main parses what windows send.
@@ -16,6 +18,8 @@ export interface BrowserTab {
   error: string | undefined;
   /** An agent opened it; the tab row says so, so the user can watch. */
   byAgent: boolean;
+  /** The id of the profile whose cookies and sign-ins the page uses. */
+  profile: string;
 }
 
 /** A window's tabs. `version` grows with every change, so a window keeps the newest. */
@@ -35,7 +39,8 @@ export interface ViewBounds {
 
 /** What a window asks of its tabs. */
 export type BrowserAction =
-  | { type: 'open'; text?: string }
+  /** A new tab, in `profile` or else the one `profileForNewTab` picks. */
+  | { type: 'open'; text?: string; profile?: string }
   | { type: 'navigate'; id: string; text: string }
   | { type: TabActionType; id: string }
   /**
@@ -108,9 +113,13 @@ export function parseBrowserAction(value: unknown): BrowserAction | undefined {
   if (!isRecord(value) || typeof value.type !== 'string') return undefined;
   const { type, id, text } = value;
   if (type === 'open') {
-    return typeof text === 'string'
-      ? { type, text: text.slice(0, MAX_ADDRESS_LENGTH) }
-      : { type };
+    return {
+      type,
+      ...(typeof text === 'string'
+        ? { text: text.slice(0, MAX_ADDRESS_LENGTH) }
+        : {}),
+      ...(isProfileId(value.profile) ? { profile: value.profile } : {}),
+    };
   }
   if (type === 'navigate') {
     if (!isId(id) || typeof text !== 'string') return undefined;

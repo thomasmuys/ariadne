@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AGENT_PROFILE_ID, DEFAULT_PROFILE } from './profiles.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
 
 const ids = (list: TabList) => list.state().tabs.map((tab) => tab.id);
@@ -51,6 +52,18 @@ describe('TabList', () => {
     expect(list.update(a.id, { title: 'Docs' })).toBe(true);
     expect(list.state().version).toBe(version + 1);
     expect(list.close('missing')).toBe(false);
+  });
+
+  it("opens new tabs in the active tab's profile, never in agents' own", () => {
+    const list = new TabList();
+    expect(list.open()!.profile).toBe(DEFAULT_PROFILE.id);
+    list.open({ profile: 'p-studio' });
+    expect(list.open()!.profile).toBe('p-studio');
+    list.open({ profile: AGENT_PROFILE_ID });
+    expect(list.open()!.profile).toBe(DEFAULT_PROFILE.id);
+    // A background tab is not the active one: its profile does not count.
+    list.open({ profile: 'p-studio', background: true });
+    expect(list.open()!.profile).toBe(DEFAULT_PROFILE.id);
   });
 
   it(`refuses more than ${MAX_TABS} tabs`, () => {

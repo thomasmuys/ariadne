@@ -1,10 +1,7 @@
 import {
-  app,
   BrowserWindow,
-  session,
   WebContentsView,
   type IpcMainInvokeEvent,
-  type Session,
 } from 'electron';
 import type { AppWindows } from '../app-windows.ts';
 import type { HostClient } from '../host-client.ts';
@@ -17,53 +14,23 @@ import {
 } from './channels.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
+import { setUpProfiles } from './profile-sessions.ts';
 import { WindowTabs } from './window-tabs.ts';
-
-/** Cookies and storage of web tabs, kept apart from the app's own session. */
-export const BROWSER_PARTITION = 'persist:browser';
-
-/** Permissions web pages get; everything else is refused. */
-const ALLOWED_PERMISSIONS = new Set([
-  'fullscreen',
-  'clipboard-sanitized-write',
-]);
-
-/**
- * The browsing session, set up once: few permissions, and a user agent
- * without Electron's and the app's names, which some sites refuse.
- */
-function browserSession(): Session {
-  const browsing = session.fromPartition(BROWSER_PARTITION);
-  browsing.setPermissionRequestHandler((_contents, permission, callback) =>
-    callback(ALLOWED_PERMISSIONS.has(permission)),
-  );
-  browsing.setPermissionCheckHandler((_contents, permission) =>
-    ALLOWED_PERMISSIONS.has(permission),
-  );
-  const hidden = [`Electron/`, `${app.getName()}/`];
-  browsing.setUserAgent(
-    browsing
-      .getUserAgent()
-      .split(' ')
-      .filter((part) => !hidden.some((name) => part.startsWith(name)))
-      .join(' '),
-  );
-  // Downloads keep Electron's default: the user picks where to save each one.
-  return browsing;
-}
 
 /**
  * Web tabs in the app's windows: each window gets its own tabs the first
- * time it or an agent asks, and they close with it. The browsing session is
- * made on first use, once the app is ready. Agents reach the tabs through
- * the host, which this app serves them for.
+ * time it or an agent asks, and they close with it. Each tab browses in a
+ * profile's session, made on first use once the app is ready. Agents reach
+ * the tabs through the host, which this app serves them for.
  */
 export function setUpBrowserTabs(
   windows: AppWindows,
   client: HostClient,
 ): void {
-  let browsing: Session | undefined;
   const tabs = new Map<BrowserWindow, WindowTabs>();
+  const profiles = setUpProfiles(windows, (profile) => {
+    for (const own of tabs.values()) own.closeProfile(profile);
+  });
 
   function tabsOf(event: IpcMainInvokeEvent): WindowTabs {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -74,14 +41,13 @@ export function setUpBrowserTabs(
   function tabsOfWindow(window: BrowserWindow): WindowTabs {
     const existing = tabs.get(window);
     if (existing) return existing;
-    const viewSession = (browsing ??= browserSession());
     const contents = window.webContents;
     const created = new WindowTabs({
       window,
-      createView: () =>
+      createView: (profile) =>
         new WebContentsView({
           webPreferences: {
-            session: viewSession,
+            session: profiles.sessionOf(profile),
             sandbox: true,
             contextIsolation: true,
             nodeIntegration: false,
@@ -103,6 +69,9 @@ export function setUpBrowserTabs(
   windows.handle(BROWSER_ACTION_CHANNEL, (event, value) => {
     const action = parseBrowserAction(value);
     if (!action) throw new Error('Not a browser action');
+    if (action.type === 'open' && action.profile) {
+      profiles.check(action.profile);
+    }
     tabsOf(event).act(action);
   });
   windows.handle(BROWSER_CLIP_CHANNEL, (event, value) => {

@@ -15,17 +15,15 @@ const FLOATING_GAP = 12;
 
 /**
  * Keeps main told where the browser view's page area is. Pages are drawn
- * over the window, above any menu or dialog, so while one is open outside
- * the view the page is hidden instead.
+ * over the window, above any menu or dialog, so while one is open (the
+ * view's own profile menu included) the page is hidden instead.
  */
 export function watchPagePlacement(options: {
-  /** The browser view, whose own menus never hide the page. */
-  root: HTMLElement;
   page: HTMLElement;
   visible(): boolean;
   send(action: BrowserAction): void;
 }): () => void {
-  const { root, page, visible, send } = options;
+  const { page, visible, send } = options;
   let last = '';
   let watching = false;
   // Menus and dialogs open by losing `hidden` or by being added. Watched only
@@ -34,7 +32,7 @@ export function watchPagePlacement(options: {
 
   function covered(): boolean {
     for (const element of document.querySelectorAll<HTMLElement>(OVERLAYS)) {
-      if (root.contains(element) || element.closest('[hidden]')) continue;
+      if (element.closest('[hidden]')) continue;
       if (element.checkVisibility()) return true;
     }
     return false;

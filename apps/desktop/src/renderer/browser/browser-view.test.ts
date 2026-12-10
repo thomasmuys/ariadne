@@ -5,7 +5,23 @@ import type {
   BrowserState,
   BrowserTab,
 } from '../../browser-tabs/browser-state.ts';
+import type {
+  BrowserProfiles,
+  ProfileAction,
+} from '../../browser-tabs/profiles.ts';
 import { createBrowserView } from './browser-view.ts';
+
+const ONE_PROFILE: BrowserProfiles = {
+  version: 0,
+  profiles: [{ id: 'personal', name: 'Personal' }],
+};
+const TWO_PROFILES: BrowserProfiles = {
+  version: 1,
+  profiles: [
+    { id: 'personal', name: 'Personal' },
+    { id: 'p-1', name: 'Studio' },
+  ],
+};
 
 const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   id,
@@ -16,6 +32,7 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   canGoForward: false,
   error: undefined,
   byAgent: false,
+  profile: 'personal',
   ...change,
 });
 
@@ -25,7 +42,20 @@ function setUp(initial: BrowserState) {
   const sent: BrowserAction[] = [];
   let push: (state: BrowserState) => void = () => undefined;
   let focusAddress: () => void = () => undefined;
+  let pushProfiles: (profiles: BrowserProfiles) => void = () => undefined;
+  const profileActs: ProfileAction[] = [];
   const api = {
+    getBrowserProfiles: vi.fn(() => Promise.resolve(ONE_PROFILE)),
+    onBrowserProfiles: (listener: (profiles: BrowserProfiles) => void) => {
+      pushProfiles = listener;
+      return () => undefined;
+    },
+    browserProfileAction: (action: ProfileAction) => {
+      profileActs.push(action);
+      return action.type === 'create' && action.name === 'Taken'
+        ? Promise.reject(new Error('There is already a profile called Taken.'))
+        : Promise.resolve();
+    },
     getBrowserState: vi.fn(() => Promise.resolve(initial)),
     onBrowserState: (listener: (state: BrowserState) => void) => {
       push = listener;
@@ -61,6 +91,8 @@ function setUp(initial: BrowserState) {
     address,
     buttonNamed,
     push: (state: BrowserState) => push(state),
+    pushProfiles: (profiles: BrowserProfiles) => pushProfiles(profiles),
+    profileActs,
     focusAddress: () => focusAddress(),
     tabs: () =>
       [...root.querySelectorAll('[role="tab"]')].map((t) => t.textContent),
@@ -99,7 +131,7 @@ describe('browser view', () => {
     await flush();
     ui.address.value = 'example.com';
     ui.address.dispatchEvent(new Event('input'));
-    ui.root.querySelector('form')!.requestSubmit();
+    ui.root.querySelector<HTMLFormElement>('.browser-bar')!.requestSubmit();
     expect(ui.acts()).toEqual([
       { type: 'navigate', id: 'tab-1', text: 'example.com' },
     ]);
@@ -203,6 +235,109 @@ describe('browser view', () => {
     expect(ui.tabs()).toEqual(['Mine', 'AgentDocs']);
     const docs = ui.root.querySelectorAll<HTMLElement>('[role="tab"]')[1]!;
     expect(docs.title).toBe('Opened by an agent: Docs\nhttps://docs.example/');
+  });
+
+  describe('profiles', () => {
+    const menuButton = (ui: ReturnType<typeof setUp>) =>
+      ui.root.querySelector<HTMLButtonElement>('[aria-haspopup]')!;
+
+    it('names each tab’s profile once there are two', async () => {
+      const ui = setUp({
+        version: 1,
+        tabs: [
+          tab('tab-1', { title: 'Mail' }),
+          tab('tab-2', { title: 'Mail', profile: 'p-1' }),
+        ],
+        activeId: 'tab-2',
+      });
+      ui.view.show();
+      await flush();
+      expect(ui.tabs()).toEqual(['Mail', 'Mail']);
+      expect(menuButton(ui).textContent).toBe('Personal ▾');
+      ui.pushProfiles(TWO_PROFILES);
+      expect(ui.tabs()).toEqual(['PersonalMail', 'StudioMail']);
+      // New tabs open in the active tab's profile.
+      expect(menuButton(ui).textContent).toBe('Studio ▾');
+      const studio = ui.root.querySelectorAll<HTMLElement>('[role="tab"]')[1]!;
+      expect(studio.title).toBe('Mail\nStudio profile');
+      // An older answer to the first load does not undo the push.
+      ui.pushProfiles(ONE_PROFILE);
+      expect(ui.tabs()).toEqual(['PersonalMail', 'StudioMail']);
+    });
+
+    it('opens a new tab in the profile picked, and hides the page meanwhile', async () => {
+      const ui = setUp({ version: 1, tabs: [tab('tab-1')], activeId: 'tab-1' });
+      ui.view.show();
+      await flush();
+      ui.pushProfiles(TWO_PROFILES);
+      menuButton(ui).click();
+      await flush();
+      const layouts = ui.sent.filter((a) => a.type === 'layout');
+      expect(layouts.at(-1)).toEqual({ type: 'layout', shown: true });
+      ui.buttonNamed('Studio').click();
+      expect(ui.acts()).toEqual([{ type: 'open', profile: 'p-1' }]);
+      expect(
+        ui.root.querySelector<HTMLElement>('.browser-profiles')!.hidden,
+      ).toBe(true);
+    });
+
+    it('adds, renames and deletes profiles, and says why one was refused', async () => {
+      const ui = setUp({ version: 1, tabs: [tab('tab-1')], activeId: 'tab-1' });
+      ui.view.show();
+      await flush();
+      ui.pushProfiles(TWO_PROFILES);
+      menuButton(ui).click();
+      const name = ui.root.querySelector<HTMLInputElement>(
+        '.browser-profile-add input',
+      )!;
+      name.value = 'Taken';
+      ui.root
+        .querySelector<HTMLFormElement>('.browser-profile-add')!
+        .requestSubmit();
+      await flush();
+      const alert = ui.root.querySelector<HTMLElement>('[role="alert"]')!;
+      expect(alert.textContent).toBe(
+        'There is already a profile called Taken.',
+      );
+      expect(name.value).toBe('Taken');
+      name.value = 'Club';
+      ui.root
+        .querySelector<HTMLFormElement>('.browser-profile-add')!
+        .requestSubmit();
+      await flush();
+      expect(alert.hidden).toBe(true);
+      expect(name.value).toBe('');
+
+      ui.root
+        .querySelector<HTMLButtonElement>('[aria-label="Rename, Studio"]')!
+        .click();
+      const field = ui.root.querySelector<HTMLInputElement>(
+        '[aria-label="Name of Studio"]',
+      )!;
+      expect(document.activeElement).toBe(field);
+      field.value = 'Studio work';
+      // A change pushed meanwhile leaves the field being typed in.
+      ui.pushProfiles({ ...TWO_PROFILES, version: 2 });
+      expect(field.hidden).toBe(false);
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+      const remove = ui.root.querySelector<HTMLButtonElement>(
+        '[aria-label="Delete, Studio"]',
+      )!;
+      remove.click();
+      // The first press only arms the button.
+      expect(ui.profileActs).toHaveLength(3);
+      remove.click();
+      expect(ui.profileActs).toEqual([
+        { type: 'create', name: 'Taken' },
+        { type: 'create', name: 'Club' },
+        { type: 'rename', id: 'p-1', name: 'Studio work' },
+        { type: 'delete', id: 'p-1' },
+      ]);
+      expect(
+        ui.root.querySelector('[aria-label="Delete, Personal"]'),
+      ).toBeNull();
+    });
   });
 
   it('places the page while shown and hides it under a menu or when left', async () => {

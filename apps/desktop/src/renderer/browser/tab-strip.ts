@@ -1,4 +1,7 @@
-import type { BrowserState } from '../../browser-tabs/browser-state.ts';
+import type {
+  BrowserState,
+  BrowserTab,
+} from '../../browser-tabs/browser-state.ts';
 import { tabLabel } from './tab-display.ts';
 
 export interface TabStripOptions {
@@ -15,6 +18,8 @@ interface TabItem {
   tab: HTMLButtonElement;
   /** In the tab while an agent's: says so, so the user can find and watch it. */
   agent: HTMLElement;
+  /** In the tab while there are profiles to tell apart: the tab's. */
+  profile: HTMLElement;
   label: HTMLElement;
   close: HTMLButtonElement;
 }
@@ -25,7 +30,11 @@ interface TabItem {
  * Left and Right move between tabs.
  */
 export function createTabStrip(options: TabStripOptions): {
-  render(state: BrowserState): void;
+  /** Draws the tabs; `profileOf` names a tab's profile, if it shows one. */
+  render(
+    state: BrowserState,
+    profileOf: (tab: BrowserTab) => string | undefined,
+  ): void;
 } {
   const { root } = options;
   const items = new Map<string, TabItem>();
@@ -42,6 +51,8 @@ export function createTabStrip(options: TabStripOptions): {
     const agent = document.createElement('span');
     agent.className = 'browser-tab-agent';
     agent.textContent = 'Agent';
+    const profile = document.createElement('span');
+    profile.className = 'browser-tab-profile';
     const label = document.createElement('span');
     label.className = 'browser-tab-label';
     tab.append(label);
@@ -58,7 +69,7 @@ export function createTabStrip(options: TabStripOptions): {
     close.textContent = '×';
     close.addEventListener('click', () => options.close(id));
     item.append(tab, close);
-    return { item, tab, agent, label, close };
+    return { item, tab, agent, profile, label, close };
   }
 
   function moveFocus(event: KeyboardEvent, id: string): void {
@@ -72,7 +83,21 @@ export function createTabStrip(options: TabStripOptions): {
     options.select(next);
   }
 
-  function render(state: BrowserState): void {
+  function showProfile(entry: TabItem, profile: string | undefined): void {
+    if (profile === undefined) {
+      entry.profile.remove();
+      return;
+    }
+    if (entry.profile.textContent !== profile) {
+      entry.profile.textContent = profile;
+    }
+    if (!entry.profile.isConnected) entry.label.before(entry.profile);
+  }
+
+  function render(
+    state: BrowserState,
+    profileOf: (tab: BrowserTab) => string | undefined,
+  ): void {
     const ids = state.tabs.map((tab) => tab.id);
     for (const [id, { item }] of items) {
       if (!ids.includes(id)) {
@@ -93,8 +118,11 @@ export function createTabStrip(options: TabStripOptions): {
         if (tab.byAgent) entry.tab.prepend(entry.agent);
         else entry.agent.remove();
       }
+      const profile = profileOf(tab);
+      showProfile(entry, profile);
       entry.tab.title = [
         tab.byAgent ? `Opened by an agent: ${label}` : label,
+        profile && `${profile} profile`,
         tab.url,
       ]
         .filter(Boolean)

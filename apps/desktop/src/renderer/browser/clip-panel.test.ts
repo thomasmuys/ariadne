@@ -31,6 +31,7 @@ const TAB: BrowserTab = {
   canGoForward: false,
   error: undefined,
   byAgent: false,
+  profile: 'personal',
 };
 
 function setUp(options: { current?: string; tab?: BrowserTab } = {}) {

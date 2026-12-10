@@ -2,6 +2,7 @@ import type {
   BrowserState,
   BrowserTab,
 } from '../../browser-tabs/browser-state.ts';
+import type { BrowserProfiles } from '../../browser-tabs/profiles.ts';
 
 /** What a tab is called: its page's title, else its host, else "New tab". */
 export function tabLabel(tab: BrowserTab): string {
@@ -16,10 +17,10 @@ export function tabLabel(tab: BrowserTab): string {
 }
 
 /** The newer of two states; main numbers them as it sends them. */
-export function newerState(
-  current: BrowserState | undefined,
-  next: BrowserState,
-): BrowserState {
+export function newerState<T extends { version: number }>(
+  current: T | undefined,
+  next: T,
+): T {
   return current && current.version >= next.version ? current : next;
 }
 
@@ -47,4 +48,16 @@ export function activeTab(
   state: BrowserState | undefined,
 ): BrowserTab | undefined {
   return state?.tabs.find((tab) => tab.id === state.activeId);
+}
+
+/**
+ * The profile name a tab shows, once there is more than one profile to tell
+ * apart. Agents' own profile shows none: the tab already says Agent.
+ */
+export function profileBadge(
+  profiles: BrowserProfiles | undefined,
+  tab: BrowserTab,
+): string | undefined {
+  if (!profiles || profiles.profiles.length < 2) return undefined;
+  return profiles.profiles.find((profile) => profile.id === tab.profile)?.name;
 }
