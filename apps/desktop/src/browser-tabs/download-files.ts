@@ -1,0 +1,121 @@
+/**
+ * Names for downloaded files: safe on every system, never over an existing
+ * file, and which ones the app won't open with a click. Pure, so the rules
+ * are tested on their own.
+ */
+
+/** Longest file name kept, in characters; most file systems allow 255 bytes. */
+export const MAX_FILE_NAME = 120;
+/** Used when a page gives no usable name. */
+const FALLBACK_NAME = 'download';
+/** Most numbered names tried before a name gets the time instead. */
+const MAX_NUMBERED = 999;
+
+/** Names Windows keeps for devices, with or without an extension. */
+const WINDOWS_DEVICES = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+
+/**
+ * File types that run code when opened: programs, installers, scripts and
+ * shortcuts. Open only shows these in their folder.
+ */
+const RUNNABLE = new Set([
+  'app',
+  'appimage',
+  'application',
+  'bat',
+  'cmd',
+  'com',
+  'command',
+  'cpl',
+  'deb',
+  'desktop',
+  'dmg',
+  'exe',
+  'gadget',
+  'hta',
+  'inf',
+  'ins',
+  'jar',
+  'js',
+  'jse',
+  'lnk',
+  'msc',
+  'msi',
+  'msix',
+  'msp',
+  'pif',
+  'pkg',
+  'ps1',
+  'psm1',
+  'reg',
+  'rpm',
+  'run',
+  'scf',
+  'scr',
+  'sh',
+  'url',
+  'vb',
+  'vbe',
+  'vbs',
+  'webloc',
+  'ws',
+  'wsc',
+  'wsf',
+  'wsh',
+]);
+
+/** A name split before its extension: `.tar.gz` counts as one. */
+function splitName(name: string): { stem: string; extension: string } {
+  const double = /\.tar\.[a-z0-9]+$/i.exec(name);
+  const dot = double ? double.index : name.lastIndexOf('.');
+  // A leading dot (".env") starts the name, not an extension.
+  if (dot <= 0) return { stem: name, extension: '' };
+  return { stem: name.slice(0, dot), extension: name.slice(dot) };
+}
+
+/**
+ * A page's suggested name as a file name every system takes: no folders,
+ * no characters Windows refuses, not a device name, not too long.
+ */
+export function safeFileName(suggested: string): string {
+  let name = '';
+  for (const char of suggested) {
+    // Control characters and those Windows refuses in names.
+    name += char < ' ' || '/\\:*?"<>|\u007f'.includes(char) ? '_' : char;
+  }
+  // Windows drops trailing dots and spaces, which would change the name.
+  name = name.trim().replace(/[. ]+$/, '');
+  if (!name || /^\.+$/.test(name)) return FALLBACK_NAME;
+  if (WINDOWS_DEVICES.test(name)) name = `_${name}`;
+  const chars = [...name];
+  if (chars.length <= MAX_FILE_NAME) return name;
+  const { stem, extension } = splitName(name);
+  const kept = [...extension].length < 20 ? extension : '';
+  return [...stem].slice(0, MAX_FILE_NAME - [...kept].length).join('') + kept;
+}
+
+/**
+ * The first of `name`, `name (1)`, `name (2)` and so on that `taken` says
+ * is free, so a download never replaces a file. `now` stands in after
+ * `MAX_NUMBERED` tries.
+ */
+export function freeFileName(
+  name: string,
+  taken: (name: string) => boolean,
+  now: () => number = Date.now,
+): string {
+  if (!taken(name)) return name;
+  const { stem, extension } = splitName(name);
+  for (let number = 1; number <= MAX_NUMBERED; number += 1) {
+    const candidate = `${stem} (${number})${extension}`;
+    if (!taken(candidate)) return candidate;
+  }
+  return `${stem} (${now()})${extension}`;
+}
+
+/** Whether opening the file would run code, so Open only shows it. */
+export function isRunnable(name: string): boolean {
+  const dot = name.lastIndexOf('.');
+  if (dot < 0) return false;
+  return RUNNABLE.has(name.slice(dot + 1).toLowerCase());
+}

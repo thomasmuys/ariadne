@@ -30,6 +30,9 @@ export interface BrowserDom {
   zoom: HTMLButtonElement;
   /** Opens the clip panel. */
   clip: HTMLButtonElement;
+  /** Opens the downloads list; shows progress while files come in. */
+  downloads: HTMLButtonElement;
+  downloadMenu: HTMLElement;
   bar: HTMLFormElement;
   /** Under the address bar: the find bar, hidden until Ctrl+F. */
   find: HTMLElement;
@@ -83,9 +86,19 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
     textContent: 'Clip',
     title: 'Clip this page into a page',
   });
+  const downloads = Object.assign(document.createElement('button'), {
+    type: 'button' as const,
+    className: 'quiet small',
+  });
+  const downloadMenu = document.createElement('div');
+  downloadMenu.id = 'browser-downloads';
+  downloadMenu.className = 'menu browser-downloads';
+  const downloadGroup = document.createElement('div');
+  downloadGroup.className = 'browser-download-group';
+  downloadGroup.append(downloads, downloadMenu);
   const bar = document.createElement('form');
   bar.className = 'browser-bar';
-  bar.append(back, forward, reload, address, zoom, clip);
+  bar.append(back, forward, reload, address, zoom, clip, downloadGroup);
   const find = document.createElement('div');
   find.className = 'browser-find';
   find.hidden = true;
@@ -112,7 +125,7 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   body.append(page, clipPanel);
   root.replaceChildren(head, bar, find, body);
   const dom = { strip, newTab, back, forward, reload, address, clip, bar };
-  const tools = { zoom, find };
+  const tools = { zoom, find, downloads, downloadMenu };
   const parts = { page, clipPanel, message, messageText, messageAction };
   return { ...dom, ...parts, ...tools, profiles, profileMenu };
 }

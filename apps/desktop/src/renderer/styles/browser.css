@@ -225,6 +225,158 @@ button.browser-profile-open[aria-current='true'] {
   display: none;
 }
 
+/* Downloads: a quiet button after Clip, shown once there is a download,
+   with progress in its words, and the list in a popover under it. */
+.browser-download-group {
+  position: relative;
+  flex: none;
+}
+
+.browser-download-group > button {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-download-group > button[hidden] {
+  display: none;
+}
+
+.browser-downloads {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 360px;
+  max-width: 80vw;
+  max-height: 70vh;
+}
+
+.browser-downloads[hidden] {
+  display: none;
+}
+
+/* A section label (docs/design.md, Components). */
+.browser-download-label {
+  margin: var(--space-1) var(--space-2) 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.browser-download-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.browser-download-folder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browser-download-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.browser-download-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.browser-download-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.browser-download-name {
+  overflow-wrap: break-word;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.browser-download-line {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-download-list progress {
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  border: none;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.browser-download-list progress::-webkit-progress-bar {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+.browser-download-list progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 3px;
+}
+
+.browser-download-list progress[hidden],
+.browser-download-actions button[hidden],
+.browser-download-error[hidden],
+.browser-download-foot button[hidden] {
+  display: none;
+}
+
+.browser-download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.browser-download-error {
+  margin: 0 var(--space-2);
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.browser-download-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Settings > Browser: the downloads folder. */
+.settings-download-folder {
+  overflow-wrap: anywhere;
+}
+
+.settings-download-error {
+  color: var(--danger);
+}
+
+.settings-download-error[hidden],
+#settings-browser .settings-actions button[hidden] {
+  display: none;
+}
+
 /* The find bar (Ctrl+F) under the address bar; the page area moves down. */
 .browser-find {
   display: flex;

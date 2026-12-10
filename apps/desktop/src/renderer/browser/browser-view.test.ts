@@ -79,6 +79,17 @@ function setUp(initial: BrowserState) {
     // Clipping has its own tests (clip-panel.test.ts).
     call: vi.fn(),
     readClip: vi.fn(),
+    // Downloads have their own tests (downloads-menu.test.ts).
+    getDownloads: vi.fn(() =>
+      Promise.resolve({
+        version: 0,
+        folder: '/home/me/Downloads',
+        defaultFolder: true,
+        downloads: [],
+      }),
+    ),
+    onDownloads: () => () => undefined,
+    downloadAction: vi.fn(() => Promise.resolve()),
   };
   const clip = {
     pages: () => [],
@@ -87,7 +98,14 @@ function setUp(initial: BrowserState) {
     onPageCreated: vi.fn(),
     openPage: vi.fn(),
   };
-  const view = createBrowserView({ root, api, clip, onError: vi.fn() });
+  const view = createBrowserView({
+    root,
+    api,
+    clip,
+    openSettings: vi.fn(),
+    onNotice: vi.fn(),
+    onError: vi.fn(),
+  });
   const address = root.querySelector<HTMLInputElement>('.browser-address')!;
   /** A button by its accessible name: its `aria-label`, else its text. */
   const buttonNamed = (name: string) =>
