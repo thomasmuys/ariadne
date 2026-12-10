@@ -12,17 +12,24 @@ import {
   type RpcMethodName,
 } from '@ariadne/contracts';
 import { APICallError, isStepCount, streamText, type LanguageModel } from 'ai';
-import { LocalModels, localChatError, refusedTools } from './ai-local.ts';
-import { pageTools } from './ai-tools.ts';
-import type { MeaningSearch } from './semantic.ts';
-import type { CommentStore } from './comments.ts';
+import {
+  LOCAL_LABEL,
+  LocalModels,
+  NO_TOOLS_NOTE,
+  localChatError,
+  localModel,
+  refusedTools,
+} from './local.ts';
+import { pageTools } from './tools.ts';
+import type { MeaningSearch } from '../semantic.ts';
+import type { CommentStore } from '../comments.ts';
 import { eq } from 'drizzle-orm';
-import type { WorkspaceDb } from './db/index.ts';
-import { providerKeys } from './db/schema.ts';
-import type { Memory } from './memory.ts';
-import type { PageStore } from './pages.ts';
-import { RpcError, type RpcHandlers } from './rpc.ts';
-import type { TaskStore } from './tasks/store.ts';
+import type { WorkspaceDb } from '../db/index.ts';
+import { providerKeys } from '../db/schema.ts';
+import type { Memory } from '../memory.ts';
+import type { PageStore } from '../pages.ts';
+import { RpcError, type RpcHandlers } from '../rpc.ts';
+import type { TaskStore } from '../tasks/store.ts';
 
 /**
  * Builds the model to call. `access` is the API key, or for a local server
@@ -43,13 +50,7 @@ export const providerModel: ModelFactory = (provider, model, access) => {
     case 'google':
       return createGoogleGenerativeAI({ apiKey: access })(model);
     case 'local':
-      // Local servers speak Chat Completions, not the newer Responses API,
-      // and ignore the key the client insists on sending.
-      return createOpenAI({
-        baseURL: access,
-        apiKey: 'local',
-        name: 'local',
-      }).chat(model);
+      return localModel(access, model);
   }
 };
 
@@ -188,7 +189,7 @@ export class AiService {
     if (this.#running.size >= MAX_RUNNING_CHATS) {
       throw new RpcError('bad_request', 'Too many replies at once');
     }
-    const key = provider === 'local' ? this.local.url() : this.#key(provider);
+    const key = this.#access(provider);
     if (!key) {
       throw new RpcError('bad_request', `Add a ${label(provider)} key first`);
     }
@@ -251,10 +252,7 @@ export class AiService {
       send({
         type: 'event',
         event: 'ai.note',
-        data: {
-          chatId,
-          text: 'This model cannot use tools, so it answers from the page text and cannot change the page.',
-        },
+        data: { chatId, text: NO_TOOLS_NOTE },
       });
       pass = await this.#pass({ request, model, signal, send });
     }
@@ -282,15 +280,15 @@ export class AiService {
   /** The tools for the open page, if there is one. */
   #tools({ chatId, pageId }: ChatRequest, send: (event: ChatEvent) => void) {
     if (!pageId || !this.#pages) return undefined;
-    return pageTools(
-      this.#pages,
+    return pageTools({
+      pages: this.#pages,
       pageId,
-      (text) =>
+      note: (text) =>
         send({ type: 'event', event: 'ai.note', data: { chatId, text } }),
-      this.#tasks,
-      this.#semantic,
-      this.#comments,
-    );
+      tasks: this.#tasks,
+      semantic: this.#semantic,
+      comments: this.#comments,
+    });
   }
 
   /** Streams one answer to the client. Errors come back, not thrown. */
@@ -348,7 +346,9 @@ export class AiService {
     return { error, stopped, wrote };
   }
 
-  #key(provider: ProviderId): string | undefined {
+  /** The key, or for the local server its address. */
+  #access(provider: ProviderId): string | undefined {
+    if (provider === 'local') return this.local.url();
     return this.#db
       .select({ key: providerKeys.key })
       .from(providerKeys)
@@ -390,7 +390,7 @@ function status(id: KeyProviderId, key: string | undefined): ProviderStatus {
 }
 
 function label(provider: ProviderId): string {
-  if (provider === 'local') return 'The local model server';
+  if (provider === 'local') return LOCAL_LABEL;
   return PROVIDERS.find((p) => p.id === provider)?.label ?? provider;
 }
 
@@ -400,24 +400,29 @@ export function describeError(
   { provider, model }: Pick<ChatRequest, 'provider' | 'model'>,
   key: string,
 ): string {
-  const name = label(provider);
   const cause =
     error instanceof Error && 'lastError' in error ? error.lastError : error;
   if (provider === 'local') {
-    const local = localChatError(cause, key, model);
-    if (local) return local;
-  } else if (APICallError.isInstance(cause)) {
+    // A local server's address is no secret, and blanking it hides the cause.
+    return localChatError(cause, key, model) ?? failure(LOCAL_LABEL, cause);
+  }
+  const name = label(provider);
+  if (APICallError.isInstance(cause)) {
     if (cause.statusCode === 401 || cause.statusCode === 403) {
       return `${name} refused the key. Check it in AI settings.`;
     }
     if (cause.statusCode === 404) return `${name} does not know that model.`;
   }
+  return failure(name, cause, key);
+}
+
+/** The reason for any provider's failure, with `secret` blanked out. */
+function failure(name: string, cause: unknown, secret?: string): string {
   if (APICallError.isInstance(cause) && cause.statusCode === 429)
     return `${name} is rate limiting requests. Try again shortly.`;
   const message = cause instanceof Error ? cause.message : String(cause);
-  // A local server's address is no secret, and blanking it hides the cause.
   const clean = (
-    provider === 'local' ? message : message.split(key).join('…')
+    secret === undefined ? message : message.split(secret).join('…')
   ).slice(0, 300);
   return `${name} failed: ${clean || 'unknown error'}`;
 }

@@ -2,13 +2,13 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AiService } from './ai.ts';
-import { LocalModels } from './ai-local.ts';
-import { openDatabase, type OpenedDatabase } from './db/index.ts';
+import { LocalModels } from './local.ts';
+import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import {
   startLocalModelStandIn,
   type LocalModelStandIn,
 } from './local-model-stand-in.ts';
-import { PageStore } from './pages.ts';
+import { PageStore } from '../pages.ts';
 
 let database: OpenedDatabase;
 let server: LocalModelStandIn | undefined;
