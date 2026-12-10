@@ -25,7 +25,10 @@ import type { HostClient } from './host-client.ts';
 const NO_PROXY = 'http://0.0.0.0:0';
 
 /** The partitions artifact views may use. */
-const PARTITIONS = new Set([artifactPartition(false), artifactPartition(true)]);
+const PARTITIONS = new Set<string>([
+  artifactPartition(false),
+  artifactPartition(true),
+]);
 
 /**
  * Whether an artifact view, or a frame in it, may go to `url`: only to
@@ -50,6 +53,8 @@ export function lockArtifactView(
   const partition = params.partition ?? '';
   if (!PARTITIONS.has(partition)) return false;
   if (!artifactIdFromUrl(params.src ?? '')) return false;
+  // Start from nothing, so no key the page set (a preload, Node, web
+  // security, experimental features) survives into the view.
   for (const key of Object.keys(preferences)) {
     delete (preferences as Record<string, unknown>)[key];
   }
@@ -78,14 +83,35 @@ function guardView(contents: WebContents): void {
     if (!viewMayNavigate(event.url)) event.preventDefault();
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
+  // Electron would otherwise pick the first Bluetooth device it finds.
+  contents.on('select-bluetooth-device', (event, _devices, callback) => {
+    event.preventDefault();
+    callback('');
+  });
 }
 
-/** No permissions at all: no camera, microphone, notifications or fullscreen. */
+/**
+ * No permissions at all: no camera, microphone, notifications or
+ * fullscreen, and no USB, HID or serial device, chosen or not.
+ */
 function denyPermissions(target: Session): void {
   target.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false),
   );
   target.setPermissionCheckHandler(() => false);
+  target.setDevicePermissionHandler(() => false);
+  target.on('select-hid-device', (event, _details, callback) => {
+    event.preventDefault();
+    callback();
+  });
+  target.on('select-serial-port', (event, _ports, _contents, callback) => {
+    event.preventDefault();
+    callback('');
+  });
+  target.on('select-usb-device', (event, _details, callback) => {
+    event.preventDefault();
+    callback();
+  });
 }
 
 /**
@@ -104,6 +130,10 @@ export function setUpArtifactViews(client: HostClient): void {
           // Loopback too: Chromium otherwise skips the proxy for it.
           proxyBypassRules: '<-loopback>',
         });
+    // Failing closed: without its proxy the session serves nothing.
+    ready.catch((error: unknown) => {
+      console.error('Artifacts stay off: their session has no proxy.', error);
+    });
     serveArtifacts(target, web, client, ready);
   }
   // Every webview is an artifact view: windows refuse any other (below).

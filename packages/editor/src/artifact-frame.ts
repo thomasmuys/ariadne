@@ -52,6 +52,8 @@ export function createArtifactFrame(): ArtifactFrame {
   /** A fresh view in place of the current one, which stops with it. */
   function replace(): void {
     const next = createView();
+    // Keep the size it had, so the page does not jump while it loads.
+    next.style.height = element.style.height;
     element.replaceWith(next);
     element = next;
     loaded = partition = '';

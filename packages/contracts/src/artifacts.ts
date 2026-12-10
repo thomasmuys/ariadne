@@ -69,7 +69,9 @@ export function artifactIdFromUrl(url: string): ArtifactId | undefined {
  * one whose connections all go to a proxy that does not exist, so even
  * WebRTC, which no Content-Security-Policy covers, reaches nothing.
  */
-export function artifactPartition(network: boolean): string {
+export function artifactPartition(
+  network: boolean,
+): 'artifacts' | 'artifacts-web' {
   return network ? 'artifacts-web' : 'artifacts';
 }
 

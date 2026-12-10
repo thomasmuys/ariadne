@@ -29,6 +29,27 @@ export function artifactPolicy(network: boolean): string {
   ].join('; ');
 }
 
+/**
+ * Features an artifact's page may not use. In a view it is a top-level page,
+ * where these are on unless the response turns them off.
+ */
+export const ARTIFACT_PERMISSIONS = [
+  'bluetooth',
+  'camera',
+  'display-capture',
+  'fullscreen',
+  'geolocation',
+  'hid',
+  'idle-detection',
+  'local-fonts',
+  'microphone',
+  'payment',
+  'serial',
+  'usb',
+]
+  .map((feature) => `${feature}=()`)
+  .join(', ');
+
 const notFound = () => new Response(null, { status: 404 });
 
 /**
@@ -71,9 +92,11 @@ export function serveArtifacts(
           'x-content-type-options': 'nosniff',
           'referrer-policy': 'no-referrer',
           'x-dns-prefetch-control': 'off',
+          'permissions-policy': ARTIFACT_PERMISSIONS,
         },
       });
     } catch {
+      // Gone, unreachable host, or a session without its proxy.
       return notFound();
     }
   });
