@@ -1,0 +1,95 @@
+/*
+ * The agenda: today's events on Home and today's daily note, each with its
+ * calendar's colour (calendars.css) as a bar, and a Meeting note button.
+ */
+.agenda[hidden] {
+  display: none;
+}
+
+.agenda-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agenda-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+  min-height: var(--control-height-sm);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.agenda-item[data-mark='now'] {
+  background: var(--calendar-bg);
+  color: var(--calendar-fg);
+}
+
+.agenda-item[data-past] .agenda-event {
+  color: var(--text-2);
+}
+
+.agenda-dot {
+  flex: none;
+  align-self: stretch;
+  width: 3px;
+  border-radius: var(--radius-full);
+  background: var(--calendar-fg);
+}
+
+.agenda-event {
+  display: flex;
+  flex: 1 1 24ch;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.agenda-when {
+  flex: none;
+  min-width: 11ch;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.agenda-title {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.agenda-where {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.agenda-item[data-mark='now'] .agenda-where {
+  color: inherit;
+}
+
+.agenda-mark {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-full);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.agenda-item[data-mark='next'] .agenda-mark {
+  color: var(--accent);
+}
+
+.agenda-note {
+  flex: none;
+}
+
+/* On a daily note it sits in a box like the task lists (daily-note.css). */
+.daily-agenda .hint {
+  margin: 0;
+}

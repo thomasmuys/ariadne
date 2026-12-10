@@ -1,8 +1,7 @@
 import { CAPTURED_KEY } from '../capture.ts';
-import { button, el } from '../dom.ts';
+import { button, el, keepingFocus } from '../dom.ts';
 import { icon } from '../icons.ts';
 import { holdWhilePressed } from '../press-guard.ts';
-import { keepingFocus } from './home-lists.ts';
 import { createSetupFacts, type SetupGuideApi } from './setup-facts.ts';
 import {
   CLAUDE_SETUP_URL,

@@ -162,6 +162,7 @@ describe('calendar links in backups', () => {
           id: 'review',
           title: 'Design review',
           location: '',
+          attendees: [],
           allDay: true,
           start: '2026-12-11',
           end: '2026-12-12',
@@ -179,13 +180,17 @@ describe('calendar links in backups', () => {
 
     // The link the user has now, not the one from the day of the backup.
     expect(links()).toEqual({ Work: OUTLOOK, Family: GOOGLE });
+    // Added in the same millisecond, they list in no fixed order.
     expect(
-      calendars.list().map(({ name, hasLink, site }) => [name, hasLink, site]),
+      calendars
+        .list()
+        .map(({ name, hasLink, site }) => [name, hasLink, site])
+        .sort(),
     ).toEqual([
-      ['Work', true, 'outlook.office365.com'],
       ['Family', true, 'calendar.google.com'],
       // Removed since the backup: back, waiting for its link.
       ['Gone', false, ''],
+      ['Work', true, 'outlook.office365.com'],
     ]);
     // Its events from the last fetch came along.
     expect(

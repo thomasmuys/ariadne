@@ -1,9 +1,5 @@
-import {
-  createDailyPanel,
-  dailyTitle,
-  firstEmptyLine,
-  localDay,
-} from './daily-note.ts';
+import { dailyTitle, firstEmptyLine, localDay } from './daily-note.ts';
+import { createDailyPanel } from './daily-panel.ts';
 import { everyMidnight } from './midnight.ts';
 import { $, type Shell } from './shell.ts';
 
@@ -19,16 +15,20 @@ export function createDailyNotes(shell: Shell): DailyNotes {
   const mainArea = $('main');
   const todayButton = $<HTMLButtonElement>('#open-today');
 
+  const openPage = (id: string) => {
+    shell.focusedId = id;
+    shell.showPages(id);
+    run(shell.openPage(id));
+  };
   const dailyPanel = createDailyPanel({
     root: $('#daily'),
+    api,
     openTask: (id) => shell.showTasks(id),
-    goTo: (note) => {
-      shell.focusedId = note.pageId;
-      shell.showPages(note.pageId);
-      run(shell.openPage(note.pageId));
-    },
+    openPage,
+    goTo: (note) => openPage(note.pageId),
     openToday: () => run(openToday()),
     openTasks: () => shell.showTasks(),
+    onError: (error) => shell.showError(error),
   });
 
   function renderDaily(): void {

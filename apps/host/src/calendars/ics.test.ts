@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_EVENTS, NotACalendar, parseCalendar } from './ics.ts';
+import {
+  MAX_ATTENDEES,
+  MAX_EVENTS,
+  NotACalendar,
+  parseCalendar,
+} from './ics.ts';
 
 /** An Outlook feed, as Outlook writes zones: a Windows name with its rules. */
 const ROMANCE = `BEGIN:VTIMEZONE
@@ -27,6 +32,46 @@ const DECEMBER = {
 };
 
 describe('parseCalendar', () => {
+  it('lists attendees by name, or by address when they have none', async () => {
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:review',
+        'SUMMARY:Review',
+        'DTSTART:20261210T090000Z',
+        'DTEND:20261210T100000Z',
+        'ORGANIZER;CN=Ada:mailto:ada@example.com',
+        'ATTENDEE;CN="Lovelace, Ada";ROLE=CHAIR:mailto:ada@example.com',
+        'ATTENDEE;RSVP=TRUE:mailto:Bob@Example.com',
+        'ATTENDEE;CN="Lovelace, Ada":mailto:ada@example.com',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(events[0]?.attendees).toEqual(['Lovelace, Ada', 'Bob@Example.com']);
+  });
+
+  it(`keeps at most ${MAX_ATTENDEES} attendees`, async () => {
+    const many = Array.from(
+      { length: MAX_ATTENDEES + 10 },
+      (_, i) => `ATTENDEE:mailto:p${i}@example.com`,
+    );
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:all-hands',
+        'SUMMARY:All hands',
+        'DTSTART:20261210T090000Z',
+        'DTEND:20261210T100000Z',
+        ...many,
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(events[0]?.attendees).toHaveLength(MAX_ATTENDEES);
+    expect(events[0]?.attendees[0]).toBe('p0@example.com');
+  });
+
   it('expands a weekly meeting with a skipped and a moved occurrence', async () => {
     const { name, events } = await parseCalendar(
       feed(

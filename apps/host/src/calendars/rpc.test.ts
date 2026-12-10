@@ -1,4 +1,5 @@
 import {
+  PAGE_CONTENT_FIELD,
   RpcMethods,
   type HostEvent,
   type RpcInput,
@@ -9,8 +10,12 @@ import {
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
 import { openDatabase } from '../db/index.ts';
+import { fromMarkdown } from '../markdown/parse.ts';
+import { toMarkdown } from '../markdown/write.ts';
 import { WebFetcher } from '../web-fetch.ts';
+import { openWorkspace, type Workspace } from '../workspace.ts';
 import { calendarFeature } from './rpc.ts';
 
 /** A day `days` from today, as ICS writes it (`20261210`) and as a date. */
@@ -29,6 +34,8 @@ const feed = (name: string, title: string) =>
     'BEGIN:VEVENT',
     'UID:review',
     `SUMMARY:${title}`,
+    'ATTENDEE;CN=Ada Lovelace:mailto:ada@example.com',
+    'ATTENDEE:mailto:bob@example.com',
     `DTSTART:${day(1).ics}T090000Z`,
     `DTEND:${day(1).ics}T100000Z`,
     'END:VEVENT',
@@ -48,6 +55,7 @@ let gate: Promise<void> | undefined;
 let server: Server;
 let base: string;
 let opened: ReturnType<typeof openDatabase>;
+let workspace: Workspace;
 let heard: HostEvent[];
 let feature: ReturnType<typeof calendarFeature>;
 
@@ -80,9 +88,14 @@ beforeEach(async () => {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   opened = openDatabase(':memory:');
+  workspace = openWorkspace(opened.db, {});
   heard = [];
   feature = calendarFeature(
-    { db: opened.db, clients: { broadcast: (event) => heard.push(event) } },
+    {
+      db: opened.db,
+      workspace,
+      clients: { broadcast: (event) => heard.push(event) },
+    },
     { web: new WebFetcher({ userAgent: 'test', allowAddress: () => true }) },
   );
 });
@@ -275,6 +288,7 @@ describe('calendars', () => {
     await feature.close?.();
     feature = calendarFeature({
       db: opened.db,
+      workspace,
       clients: { broadcast: () => undefined },
     });
     pages['/work.ics'] = { status: 200, body: feed('Work', 'Design review') };
@@ -282,5 +296,142 @@ describe('calendars', () => {
       url: `${base}/work.ics`,
     });
     expect(added.problem).toMatch(/only fetches calendars from the internet/);
+  });
+});
+
+/** A page's text as Markdown. */
+function markdownOf(id: string): string {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, workspace.pages.load(id));
+  const text = toMarkdown(doc);
+  doc.destroy();
+  return text;
+}
+
+describe('meeting notes', () => {
+  async function review() {
+    pages['/work.ics'] = { status: 200, body: feed('Work', 'Design review') };
+    await call('calendars.add', { url: `${base}/work.ics` });
+    const events = await call('calendars.events', {
+      from: day(0).date,
+      to: day(6).date,
+    });
+    const event = events.find((e) => e.title === 'Design review');
+    if (!event) throw new Error('No review event');
+    return event;
+  }
+
+  it('makes a page from the meeting template, links it and opens it again', async () => {
+    const event = await review();
+    expect(event.attendees).toEqual(['Ada Lovelace', 'bob@example.com']);
+    expect(event.notePageId).toBeNull();
+    heard = [];
+
+    const first = await call('calendars.meetingNote', {
+      calendarId: event.calendarId,
+      eventId: event.id,
+      timeZone: 'Europe/Brussels',
+    });
+    expect(first.created).toBe(true);
+    const when = new Intl.DateTimeFormat('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    })
+      .format(new Date(`${day(1).date}T12:00:00Z`))
+      .replace(',', '');
+    expect(first.page.title).toBe(`Design review, ${when}`);
+    const parent = workspace.pages
+      .list()
+      .find((page) => page.id === first.page.parentId);
+    expect(parent?.title).toBe('Meetings');
+    // 09:00 UTC is 10:00 in Brussels, in winter and summer alike an hour on.
+    const text = markdownOf(first.page.id);
+    expect(text).toMatch(/^\*\*Date:\*\* .+, 1[01]:00 to 1[12]:00$/m);
+    expect(text).toContain(`**Date:** ${when}`);
+    expect(text).toContain('**Attendees:** Ada Lovelace, bob@example.com');
+    expect(text).toContain('## Agenda');
+    expect(heard.some((e) => e.event === 'calendars.changed')).toBe(true);
+
+    const [linked] = await call('calendars.events', {
+      from: day(1).date,
+      to: day(1).date,
+    });
+    expect(linked?.notePageId).toBe(first.page.id);
+
+    const second = await call('calendars.meetingNote', {
+      calendarId: event.calendarId,
+      eventId: event.id,
+      timeZone: 'Europe/Brussels',
+    });
+    expect(second).toMatchObject({
+      created: false,
+      page: { id: first.page.id },
+    });
+  });
+
+  it('keeps the link through a fetch and makes a new note once the old one is in the trash', async () => {
+    const event = await review();
+    const params = {
+      calendarId: event.calendarId,
+      eventId: event.id,
+      timeZone: 'UTC',
+    };
+    const first = await call('calendars.meetingNote', params);
+    await call('calendars.refresh');
+    expect((await call('calendars.meetingNote', params)).page.id).toBe(
+      first.page.id,
+    );
+
+    workspace.pages.delete(first.page.id);
+    const [shown] = await call('calendars.events', {
+      from: day(1).date,
+      to: day(1).date,
+    });
+    expect(shown?.notePageId).toBeNull();
+    const again = await call('calendars.meetingNote', params);
+    expect(again.created).toBe(true);
+    expect(again.page.id).not.toBe(first.page.id);
+  });
+
+  it("uses the user's own Meeting notes template, adding the lines it lacks", async () => {
+    const event = await review();
+    const template = workspace.pages.create(null, 'meeting  NOTES');
+    workspace.pages.setTemplate(template.id, true);
+    const doc = new Y.Doc();
+    doc
+      .getXmlFragment(PAGE_CONTENT_FIELD)
+      .insert(0, fromMarkdown('## Our notes'));
+    workspace.pages.applyUpdate(template.id, Y.encodeStateAsUpdate(doc));
+    doc.destroy();
+
+    const { page } = await call('calendars.meetingNote', {
+      calendarId: event.calendarId,
+      eventId: event.id,
+      timeZone: 'UTC',
+    });
+    expect(markdownOf(page.id)).toMatch(
+      /^\*\*Date:\*\* .+, 09:00 to 10:00\n\n\*\*Attendees:\*\* Ada Lovelace, bob@example\.com\n\n## Our notes$/,
+    );
+  });
+
+  it('refuses an unknown time zone and an event the calendar dropped', async () => {
+    const event = await review();
+    await expect(
+      call('calendars.meetingNote', {
+        calendarId: event.calendarId,
+        eventId: event.id,
+        timeZone: 'Mars/Olympus',
+      }),
+    ).rejects.toThrow(/Unknown time zone/);
+    await expect(
+      call('calendars.meetingNote', {
+        calendarId: event.calendarId,
+        eventId: 'gone',
+        timeZone: 'UTC',
+      }),
+    ).rejects.toThrow(/no longer in the calendar/);
   });
 });

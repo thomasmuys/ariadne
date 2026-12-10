@@ -288,6 +288,13 @@
       "when": 1796925311827,
       "tag": "0040_run_schedules",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1796925793235,
+      "tag": "0041_meeting_notes",
+      "breakpoints": true
     }
   ]
 }

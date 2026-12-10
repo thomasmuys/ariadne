@@ -56,8 +56,19 @@ main[data-view='home'] > #empty {
   white-space: nowrap;
 }
 
-.home-runs-all {
+.home-runs-all,
+.home-more {
   margin-top: var(--space-2);
+}
+
+/* Mail's sender column. */
+.home-mail-from {
+  flex: 0 1 18ch;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The first-start guide: a bordered card above the capture box. */
