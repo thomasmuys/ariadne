@@ -39,15 +39,29 @@ export class Picker extends HTMLButtonElement {
   #typedAt = 0;
   readonly #listId = `picker-list-${++lists}`;
   readonly #text = el('span', { className: 'picker-text' });
-  readonly #outside = (event: Event) => {
+  /** Closes on a press outside the button, its labels and its menu. */
+  readonly #pressOutside = (event: Event) => {
+    const target = event.target;
+    const inside = [this, ...this.labels, this.#list].some(
+      (node) => target instanceof Node && node?.contains(target),
+    );
+    if (!inside) this.close();
+  };
+  /**
+   * Closes when what holds the button scrolls, so the menu never floats
+   * away from it; a transcript scrolling elsewhere leaves it open.
+   */
+  readonly #scrolled = (event: Event) => {
     const target = event.target;
     if (
-      target instanceof Node &&
-      (this.contains(target) || this.#list?.contains(target))
+      target === document ||
+      (target instanceof Node && target.contains(this))
     )
-      return;
-    this.close();
+      this.close();
   };
+  readonly #resized = () => this.close();
+
+  static readonly observedAttributes = ['disabled'];
 
   /** A picker with `options` set; see the class. */
   static create(options: PickerOptions = {}): Picker {
@@ -115,9 +129,15 @@ export class Picker extends HTMLButtonElement {
     this.setAttribute('aria-expanded', 'false');
     this.removeAttribute('aria-controls');
     this.removeAttribute('aria-activedescendant');
-    document.removeEventListener('pointerdown', this.#outside, true);
-    document.removeEventListener('scroll', this.#outside, true);
-    window.removeEventListener('resize', this.#outside);
+    document.removeEventListener('pointerdown', this.#pressOutside, true);
+    document.removeEventListener('scroll', this.#scrolled, true);
+    window.removeEventListener('resize', this.#resized);
+  }
+
+  // Turned off while open (an answer starts), the menu closes, as a
+  // select's does.
+  attributeChangedCallback(): void {
+    if (this.disabled) this.close();
   }
 
   // A redraw that takes the button out takes its menu with it.
@@ -131,7 +151,11 @@ export class Picker extends HTMLButtonElement {
 
   #draw(): void {
     this.#text.textContent = this.#choices[this.#index]?.text ?? '';
-    if (this.#list) this.#fill(this.#list);
+    if (!this.#list) return;
+    this.#fill(this.#list);
+    // New choices while open: the keys go on from the value, or the top.
+    const current = this.#index;
+    this.#activate(current === -1 ? edge(this.#choices, 1) : current);
   }
 
   #show(at?: number): void {
@@ -139,8 +163,7 @@ export class Picker extends HTMLButtonElement {
     const list = el('div', { id: this.#listId, className: 'menu picker-list' });
     list.setAttribute('role', 'listbox');
     list.tabIndex = -1;
-    const name = this.getAttribute('aria-label');
-    if (name) list.setAttribute('aria-label', name);
+    this.#name(list);
     list.popover = 'manual';
     // The focus stays on the button while the mouse picks.
     list.addEventListener('mousedown', (event) => event.preventDefault());
@@ -155,9 +178,20 @@ export class Picker extends HTMLButtonElement {
     this.#place(list);
     const current = this.#index;
     this.#activate(at ?? (current === -1 ? edge(this.#choices, 1) : current));
-    document.addEventListener('pointerdown', this.#outside, true);
-    document.addEventListener('scroll', this.#outside, true);
-    window.addEventListener('resize', this.#outside);
+    document.addEventListener('pointerdown', this.#pressOutside, true);
+    document.addEventListener('scroll', this.#scrolled, true);
+    window.addEventListener('resize', this.#resized);
+  }
+
+  /** Names the menu like the button: its `aria-label`, or its label. */
+  #name(list: HTMLElement): void {
+    const name = this.getAttribute('aria-label');
+    const label = this.labels[0];
+    if (name) list.setAttribute('aria-label', name);
+    else if (label) {
+      label.id ||= `${this.#listId}-label`;
+      list.setAttribute('aria-labelledby', label.id);
+    }
   }
 
   #fill(list: HTMLElement): void {
@@ -213,7 +247,7 @@ export class Picker extends HTMLButtonElement {
 
   #pick(index: number): void {
     const choice = this.#choices[index];
-    if (!choice || choice.disabled) return;
+    if (!choice || choice.disabled || this.disabled) return;
     this.close();
     if (choice.value === this.#value) return;
     this.#value = choice.value;
@@ -233,6 +267,7 @@ export class Picker extends HTMLButtonElement {
   }
 
   #key(event: KeyboardEvent): void {
+    if (this.disabled) return;
     const typing =
       event.key.length === 1 &&
       !event.ctrlKey &&

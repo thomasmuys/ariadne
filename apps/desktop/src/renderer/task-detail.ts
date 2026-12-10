@@ -440,7 +440,7 @@ export function createTaskDetail({
     labelsField.append(labelsName, labelButton);
     const { kind, parent } = controls.treeControls(task, 'detail');
     detailFields.replaceChildren(
-      named('Project', controls.projectSelect(task)),
+      named('Project', controls.projectPicker(task)),
       named('Type', kind),
       named('Parent', parent),
       // An epic spans sprints; its tasks go in them instead.

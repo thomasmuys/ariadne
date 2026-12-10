@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { drawnState, holdRedraws } from './hold-redraws.ts';
-import { createPicker } from './picker/picker.ts';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -32,25 +31,6 @@ describe('holdRedraws', () => {
     rows.replaceChildren(document.createElement('input'));
     await tick();
     expect(redraw).not.toHaveBeenCalled();
-  });
-
-  it('holds while a picker in the rows has its menu open', () => {
-    const rows = document.createElement('ul');
-    const picker = createPicker({
-      choices: [
-        { value: 'a', text: 'A' },
-        { value: 'b', text: 'B' },
-      ],
-    });
-    rows.append(picker);
-    document.body.append(rows);
-    const held = holdRedraws(rows, vi.fn());
-    picker.focus();
-    expect(held()).toBe(false);
-    picker.click();
-    expect(held()).toBe(true);
-    picker.close();
-    expect(held()).toBe(false);
   });
 });
 

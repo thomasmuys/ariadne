@@ -46,7 +46,7 @@ export interface TaskControls {
     lazy?: boolean,
   ): { kind: Picker; parent: Picker };
   /** The project a task is in. */
-  projectSelect(task: Task): Picker;
+  projectPicker(task: Task): Picker;
   /** A task's value for one of its project's custom fields. */
   fieldInput: FieldInputs;
   /** Epic badge, parent chip and progress for a task. */
@@ -204,23 +204,21 @@ export function createTaskControls(
    * The project a task is in. Moving one with a parent in another project
    * takes it out of that parent; a subtask follows its parent instead.
    */
-  function projectSelect(task: Task): Picker {
+  function projectPicker(task: Task): Picker {
     const select = createPicker({ className: 'task-project-select' });
     select.dataset.focusKey = 'detail:project';
     select.setAttribute('aria-label', `${task.key} project`);
-    const options: [string, string][] = [
-      ['', 'No project'],
-      ...context
-        .projects()
-        .map((p): [string, string] => [
-          p.id,
-          `${p.icon ? `${p.icon} ` : ''}${p.name}`,
-        ]),
+    const choices: PickerChoice[] = [
+      { value: '', text: 'No project' },
+      ...context.projects().map((p) => ({
+        value: p.id,
+        text: `${p.icon ? `${p.icon} ` : ''}${p.name}`,
+      })),
     ];
-    if (task.projectId && !options.some(([id]) => id === task.projectId)) {
-      options.push([task.projectId, 'Project']);
+    if (task.projectId && !choices.some((c) => c.value === task.projectId)) {
+      choices.push({ value: task.projectId, text: 'Project' });
     }
-    select.setChoices(options.map(([value, text]) => ({ value, text })));
+    select.setChoices(choices);
     select.value = task.projectId ?? '';
     select.addEventListener('change', () =>
       context.setFields(task, { projectId: select.value || null }),
@@ -406,7 +404,7 @@ export function createTaskControls(
   return {
     fieldControls,
     treeControls,
-    projectSelect,
+    projectPicker,
     fieldInput: createFieldInputs(context),
     treeBadges,
     titleInput,

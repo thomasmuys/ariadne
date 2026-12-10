@@ -176,6 +176,90 @@ describe('picker', () => {
     expect(list()).toBeNull();
   });
 
+  it('jumps by page and to the ends, and Alt+Up picks', () => {
+    const many = Array.from({ length: 30 }, (_, at) => ({
+      value: String(at),
+      text: `Item ${at}`,
+    }));
+    const { picker, changes } = setup();
+    picker.setChoices(many);
+    press(picker, 'End');
+    expect(active(picker)).toBe('Item 29');
+    press(picker, 'PageUp');
+    expect(active(picker)).toBe('Item 19');
+    press(picker, 'Home');
+    press(picker, 'PageDown');
+    expect(active(picker)).toBe('Item 10');
+    press(picker, 'ArrowUp', { altKey: true });
+    expect(picker.open).toBe(false);
+    expect(changes).toEqual(['10']);
+    press(picker, 'Home');
+    expect(active(picker)).toBe('Item 0');
+  });
+
+  it('takes a space as part of a name being typed, and picks with it otherwise', () => {
+    vi.useFakeTimers();
+    const { picker, changes } = setup();
+    picker.setChoices([
+      { value: 'a', text: 'Apple' },
+      { value: 'n', text: 'New York' },
+      { value: 'w', text: 'New Zealand' },
+    ]);
+    picker.value = 'a';
+    for (const key of 'new z') press(picker, key);
+    expect(active(picker)).toBe('New Zealand');
+    expect(picker.open).toBe(true);
+    vi.advanceTimersByTime(1000);
+    press(picker, ' ');
+    expect(changes).toEqual(['w']);
+  });
+
+  it('keeps the keys on the value when the choices change while open', () => {
+    const { picker } = setup('d');
+    press(picker, 'ArrowDown');
+    expect(active(picker)).toBe('Cherry');
+    picker.setChoices(FRUIT.slice(0, 2));
+    expect(picker.value).toBe('a');
+    expect(active(picker)).toBe('Apple');
+    expect(options()).toHaveLength(2);
+  });
+
+  it('closes when turned off while open, and then picks nothing', () => {
+    const { picker, changes } = setup();
+    picker.click();
+    const banana = options()[1]!;
+    picker.disabled = true;
+    expect(picker.open).toBe(false);
+    banana.click();
+    press(picker, 'ArrowDown');
+    expect(changes).toEqual([]);
+    expect(picker.open).toBe(false);
+  });
+
+  it('closes when what holds it scrolls, not when something else does', () => {
+    const { picker } = setup();
+    const elsewhere = document.createElement('div');
+    document.body.append(elsewhere);
+    picker.click();
+    elsewhere.dispatchEvent(new Event('scroll'));
+    expect(picker.open).toBe(true);
+    document.body.dispatchEvent(new Event('scroll'));
+    expect(picker.open).toBe(false);
+  });
+
+  it('names its menu after the label around it', () => {
+    const label = document.createElement('label');
+    document.body.append(label);
+    const picker = createPicker({ choices: FRUIT });
+    label.append('Fruit', picker);
+    picker.click();
+    expect(list()!.getAttribute('aria-labelledby')).toBe(label.id);
+    expect(label.id).not.toBe('');
+    // A press on the label's own text is not outside: it toggles shut.
+    label.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(picker.open).toBe(true);
+  });
+
   it('stays shut while disabled', () => {
     const { picker } = setup();
     picker.disabled = true;

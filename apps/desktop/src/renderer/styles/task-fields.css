@@ -48,7 +48,6 @@
 .task-card .task-priority,
 .task-card .task-due {
   flex: none;
-  padding: 1px var(--space-1);
   font: inherit;
   font-size: var(--text-sm);
   color: var(--text-2);
@@ -68,6 +67,12 @@
 .task-card .task-priority:focus-visible,
 .task-card .task-due:focus-visible {
   border-color: var(--border);
+}
+
+/* A row's or card's pickers keep the date field's height. */
+.task .picker,
+.task-card .picker {
+  padding: 1px var(--space-1);
 }
 
 /* No due date: the field keeps its place but shows only on hover or focus,
