@@ -8,6 +8,7 @@ import {
   createBackupPanel,
   createRestoreDialog,
   lastBackupText,
+  setAsideText,
 } from './backup-panel.ts';
 
 const FOLDER = '/Volumes/nas/ariadne';
@@ -32,6 +33,7 @@ function status(overrides: Partial<BackupStatus> = {}): BackupStatus {
     running: false,
     problem: null,
     setAsideFolder: '/home/thomas/.ariadne/before-restore',
+    setAside: { count: 0, bytes: 0 },
     ...overrides,
   };
 }
@@ -76,6 +78,7 @@ function setup(
     },
     pickBackupFolder: vi.fn(() => Promise.resolve<string | null>(FOLDER)),
     restoreBackup: vi.fn(() => Promise.resolve()),
+    openSetAsideFolder: vi.fn(() => Promise.resolve()),
   };
   const attention: (string | undefined)[] = [];
   createBackupPanel({
@@ -120,7 +123,46 @@ describe('lastBackupText', () => {
   });
 });
 
+describe('setAsideText', () => {
+  it('counts the copies from before a restore and their size', () => {
+    expect(setAsideText(status())).toBe('');
+    expect(
+      setAsideText(status({ setAside: { count: 1, bytes: 5 * 1024 ** 2 } })),
+    ).toBe(
+      '1 copy from before a restore, 5.0 MB. Ariadne keeps the copies from the last 3 restores.',
+    );
+    expect(
+      setAsideText(status({ setAside: { count: 3, bytes: 2.5 * 1024 ** 3 } })),
+    ).toBe(
+      '3 copies from before a restore, 2.5 GB. Ariadne keeps the copies from the last 3 restores.',
+    );
+  });
+});
+
 describe('backup panel', () => {
+  it('shows the copies from before a restore and opens their folder', async () => {
+    const panel = setup(status());
+    await settle();
+    expect(panel.buttonNamed('Show copies')).toBeUndefined();
+
+    panel.setStatus(status({ setAside: { count: 2, bytes: 3 * 1024 ** 2 } }));
+    panel.fire({ type: 'event', event: 'backups.changed', data: {} });
+    await settle();
+    expect(panel.root.textContent).toContain(
+      '2 copies from before a restore, 3.0 MB.',
+    );
+    panel.buttonNamed('Show copies')?.click();
+    await settle();
+    expect(panel.api.openSetAsideFolder).toHaveBeenCalledTimes(1);
+
+    panel.api.openSetAsideFolder.mockRejectedValueOnce(
+      new Error('Could not open the folder'),
+    );
+    panel.buttonNamed('Show copies')?.click();
+    await settle();
+    expect(panel.root.textContent).toContain('Could not open the folder');
+  });
+
   it('offers to choose a folder, then shows it with the backups', async () => {
     const panel = setup(status({ folder: null, backups: [] }));
     await settle();

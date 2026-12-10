@@ -24,7 +24,7 @@ The host is its own process, run on the Node inside Electron (`ELECTRON_RUN_AS_N
 | `models/`                                | The search-by-meaning model (`Xenova/paraphrase-multilingual-MiniLM-L12-v2`, 8-bit), downloaded once from Hugging Face and run locally. Not downloaded when `ARIADNE_SEMANTIC_SEARCH=off` |
 | `worktrees/`                             | Git worktrees of queued agent runs, each on its own branch. Removed when the run is accepted or discarded                                                                                 |
 | `workspace.sqlite.restore`               | A checked backup waiting to be swapped in at the next host start. Only there between **Restore** and the restart                                                                          |
-| `before-restore/workspace-<time>.sqlite` | The workspace as it was before each restore. **Never removed automatically**                                                                                                              |
+| `before-restore/workspace-<time>.sqlite` | The workspace as it was before each restore. Every start keeps the newest three (and the one `before-restore/last` names) and deletes older ones (`pruneSetAside`)                        |
 
 ## The workspace database
 
@@ -164,7 +164,7 @@ Ariadne never reads an AI tool's credentials. It only asks whether it is signed 
 
 **Not included.** Calendar links; anything in `userData` (window and view preferences, browser profiles with their cookies and sign-ins, the mail secret); `models/`, `worktrees/` and `before-restore/`; the AI tools' sign-ins; the files in projects' linked folders. **Backups are not encrypted**: anyone who can read the backup folder can read the workspace.
 
-**Restore.** **Restore…** checks the backup (`quick_check`, that it is an Ariadne workspace, that this build knows all its migrations), copies it next to the workspace as `workspace.sqlite.restore` and restarts the host. The next start moves the current file (with its WAL) into `before-restore/`, gives the restored file the current calendar links, swaps it in and migrates it. A restore is refused while agents are at work. A calendar only the backup has (a restore on a new computer) comes back without its link and asks for it.
+**Restore.** **Restore…** checks the backup (`quick_check`, that it is an Ariadne workspace, that this build knows all its migrations), copies it next to the workspace as `workspace.sqlite.restore` and restarts the host. The next start moves the current file (with its WAL) into `before-restore/`, gives the restored file the current calendar links, swaps it in, deletes all but the newest three copies in `before-restore/` and migrates it. A restore is refused while agents are at work. A calendar only the backup has (a restore on a new computer) comes back without its link and asks for it.
 
 ## Updates and the changelog
 

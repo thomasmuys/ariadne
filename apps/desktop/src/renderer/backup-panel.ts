@@ -2,6 +2,8 @@ import {
   type Backup,
   type BackupStatus,
   KEPT_BACKUPS,
+  KEPT_SET_ASIDE,
+  sizeLabel,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { button, el } from './dom.ts';
@@ -15,7 +17,7 @@ import type { SettingsSection } from './settings/settings-section.ts';
 
 type BackupPanelApi = Pick<
   AriadneBridge,
-  'call' | 'pickBackupFolder' | 'restoreBackup'
+  'call' | 'pickBackupFolder' | 'restoreBackup' | 'openSetAsideFolder'
 > &
   FollowHostApi;
 
@@ -36,6 +38,16 @@ export function lastBackupText(status: BackupStatus, now = new Date()): string {
   return newest
     ? `Last backup: ${versionTime(newest.at, now)}`
     : 'No backup yet.';
+}
+
+/**
+ * How many copies from before a restore are kept and their size, or '' when
+ * there are none.
+ */
+export function setAsideText({ setAside }: BackupStatus): string {
+  if (setAside.count === 0) return '';
+  const copies = setAside.count === 1 ? '1 copy' : `${setAside.count} copies`;
+  return `${copies} from before a restore, ${sizeLabel(setAside.bytes)}. Ariadne keeps the copies from the last ${KEPT_SET_ASIDE} restores.`;
 }
 
 /** What the Settings button says while backups need the user. */
@@ -60,7 +72,7 @@ export function createBackupPanel({
   /** Answers to older status requests are dropped (AGENTS.md: stale answers). */
   let sequence = 0;
   let busy = false;
-  /** Why the last Choose folder or Back up now failed. */
+  /** Why the last button's work failed. */
   let message = '';
   /** Why the status could not be loaded; cleared by the next answer. */
   let loadProblem = '';
@@ -99,7 +111,10 @@ export function createBackupPanel({
     render();
   }
 
-  function act(work: () => Promise<BackupStatus | null>, done: string): void {
+  function act(
+    work: () => Promise<BackupStatus | null | void>,
+    done: string,
+  ): void {
     if (busy) return;
     busy = true;
     message = '';
@@ -128,6 +143,7 @@ export function createBackupPanel({
     }, 'Backups now go to the chosen folder.');
   const backUpNow = () =>
     act(() => api.call('backups.run'), 'Backed up the workspace.');
+  const showCopies = () => act(() => api.openSetAsideFolder(), '');
 
   function render(): void {
     if (guard.held()) return;
@@ -152,13 +168,7 @@ export function createBackupPanel({
     }
     const setAside = status.setAsideFolder;
     return [
-      el('p', {
-        className: 'backup-folder',
-        textContent: status.folder,
-        title: status.folder,
-      }),
-      el('p', { textContent: lastBackupText(status) }),
-      errorLine(status.problem ?? ''),
+      ...folderLines(status.folder, status),
       el(
         'div',
         { className: 'backup-actions' },
@@ -172,6 +182,7 @@ export function createBackupPanel({
         onChoose: (name) => (chosen = name),
         onRestore: (backup) => dialog.open(backup, setAside),
       }),
+      ...setAsideRow(status, showCopies, busy),
       error,
     ];
   }
@@ -182,6 +193,33 @@ export function createBackupPanel({
     events: ['backups.changed'],
     onError: loadFailed,
   });
+}
+
+/** The backup folder, when the last backup ran and why it failed. */
+function folderLines(folder: string, status: BackupStatus): HTMLElement[] {
+  return [
+    el('p', { className: 'backup-folder', textContent: folder, title: folder }),
+    el('p', { textContent: lastBackupText(status) }),
+    errorLine(status.problem ?? ''),
+  ];
+}
+
+/** The copies from before a restore and Show copies; nothing when there are none. */
+function setAsideRow(
+  status: BackupStatus,
+  onShow: () => void,
+  busy: boolean,
+): HTMLElement[] {
+  const text = setAsideText(status);
+  if (!text) return [];
+  return [
+    el(
+      'div',
+      { className: 'backup-set-aside' },
+      el('p', { textContent: text }),
+      action('show-copies', 'Show copies', onShow, busy),
+    ),
+  ];
 }
 
 /** A hidden line after `element` that screen readers announce. */
@@ -318,7 +356,7 @@ export function createRestoreDialog(
   function open(next: Backup, setAside: string | null): void {
     backup = next;
     title.textContent = `Restore the backup from ${versionTime(next.at)}?`;
-    text.textContent = `Ariadne replaces the whole workspace with this backup and restarts. Nothing is deleted: the current data is kept in ${setAside ?? 'the data folder'}.`;
+    text.textContent = `Ariadne replaces the whole workspace with this backup and restarts. The current data is kept in ${setAside ?? 'the data folder'}. Ariadne keeps the copies from the last ${KEPT_SET_ASIDE} restores and deletes older ones.`;
     error.hidden = true;
     setRestoring(false);
     element.hidden = false;

@@ -12,7 +12,12 @@ import { isAbsolute, join } from 'node:path';
 import type { WorkspaceDb } from '../db/index.ts';
 import { workspaceMeta } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
-import { checkBackup, setAsideFolder, stagedRestorePath } from './restore.ts';
+import {
+  checkBackup,
+  setAsideFolder,
+  setAsideUsage,
+  stagedRestorePath,
+} from './restore.ts';
 import { removeSecrets } from './secrets.ts';
 
 const FOLDER_KEY = 'backups.folder';
@@ -68,12 +73,16 @@ export class Backups {
   }
 
   async status(): Promise<BackupStatus> {
-    const folder = this.folder();
     const databasePath = this.#databasePath;
+    const setAside = databasePath
+      ? await setAsideUsage(databasePath)
+      : { count: 0, bytes: 0 };
+    const folder = this.folder();
     const base = {
       folder,
       running: this.#running !== undefined,
       setAsideFolder: databasePath ? setAsideFolder(databasePath) : null,
+      setAside,
     };
     if (folder === null) return { ...base, backups: [], problem: null };
     try {
