@@ -1,0 +1,140 @@
+/* The Files section of a project's home: linked folders as a tree, files
+   found by name, and the panel that links a file into a page. */
+
+.home-files .file-search {
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+
+.file-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file-list[hidden] {
+  display: none;
+}
+
+/* A folder's contents sit under its name. */
+.file-list .file-list {
+  padding-left: var(--space-4);
+}
+
+/* The name on the left, the row's quiet actions on the right; in a narrow
+   window the actions wrap under the name together. */
+.file-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+
+.file-row:hover {
+  background: var(--hover);
+  border-radius: var(--radius);
+}
+
+button.file-item {
+  display: flex;
+  flex: 1 1 16rem;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  background: none;
+  border-color: transparent;
+}
+
+.file-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Where a found file sits inside its linked folder. */
+.file-detail {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A folder's name, marked with a triangle that turns when it opens. */
+button.file-folder::before {
+  content: '▸';
+  color: var(--text-2);
+  transition: transform 0.1s;
+}
+
+button.file-folder[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+
+button.file-folder:disabled::before {
+  visibility: hidden;
+}
+
+/* A linked folder's root: its full path. */
+button.file-folder.folder-path {
+  flex: 1 1 16rem;
+}
+
+.file-actions {
+  display: flex;
+  gap: var(--space-1);
+  /* Hidden with opacity, not visibility, so screen readers still reach them. */
+  opacity: 0;
+}
+
+.file-row:hover .file-actions,
+.file-row:focus-within .file-actions {
+  opacity: 1;
+}
+
+.file-row .badge {
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+
+.file-hint {
+  padding: var(--space-1) var(--space-2);
+  margin: 0;
+}
+
+.file-link-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2) var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.file-link-title {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.file-link-pages {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.file-link-panel > button {
+  align-self: flex-end;
+}
+
+/* A file in the tree lines up with the folders beside it. */
+.file-roots button.file-item:not(.file-folder)::before {
+  content: '▸';
+  visibility: hidden;
+}

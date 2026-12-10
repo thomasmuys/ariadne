@@ -5,6 +5,7 @@ import { captureApi } from './capture-channels.ts';
 import { desktopApi } from './desktop-channels.ts';
 import { filesApi } from './files/channels.ts';
 import { helpApi } from './help/guide-channels.ts';
+import { projectFilesApi } from './project-files/channels.ts';
 import { hostApi } from './host-channels.ts';
 import { mailApi } from './mail/channels.ts';
 import { runNoticesApi } from './run-notices/channels.ts';
@@ -97,6 +98,9 @@ export const RENDERER_METHODS = [
   'links.preview',
   'clips.link',
   'clips.text',
+  'projectFiles.list',
+  'projectFiles.search',
+  'projectFiles.linkInPage',
   'ai.localServer',
   'ai.setLocalServer',
   'ai.removedKeys',
@@ -209,6 +213,7 @@ const BRIDGE_PARTS = [
   browserApi,
   backupApi,
   filesApi,
+  projectFilesApi,
   mailApi,
   runNoticesApi,
   helpApi,

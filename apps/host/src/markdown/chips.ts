@@ -1,6 +1,8 @@
 import {
   CONVERSATION_LINK_PREFIX,
   ConversationId,
+  FILE_LINK_NODE,
+  fileNameOf,
   MessageIdHeader,
   messageIdFromLink,
   messageLinkHref,
@@ -9,13 +11,16 @@ import {
   TASK_LINK_PREFIX,
   TaskId,
 } from '@ariadne/contracts';
+import { isAbsolute } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as Y from 'yjs';
 import type { LabelNames } from './tasks-block.ts';
 
 /*
  * Chips inside text, both ways: links to pages, conversations and mail
  * messages, and task chips. In Markdown each is a link with an
- * `ariadne:<kind>/<id>` address.
+ * `ariadne:<kind>/<id>` address. A chip that opens a file in a project's
+ * folder is a `file:` link.
  */
 
 /** A page's current title, or undefined once it is deleted. */
@@ -69,6 +74,8 @@ export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
       const subject = chips.mailOf(id) ?? stored('title');
       return `[${escape(oneLine(subject))}](${messageLinkHref(id)})`;
     }
+    case FILE_LINK_NODE:
+      return fileLinkMarkdown(stored('path'), stored('title'));
     case 'taskMention': {
       const id = stored('taskId');
       if (!TaskId.safeParse(id).success) return '';
@@ -86,6 +93,13 @@ export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
     default:
       return '';
   }
+}
+
+/** `[name](file:///…)`: a link to the file agents can follow. */
+function fileLinkMarkdown(path: string, title: string): string {
+  if (!isAbsolute(path)) return '';
+  const name = oneLine(title || fileNameOf(path));
+  return `[${escape(name)}](${pathToFileURL(path).href})`;
 }
 
 /** `[Title](ariadne:page/<id>)`, on one line: a line break would end it. */
@@ -115,6 +129,8 @@ export function chipFromLink(
       title: text,
     });
   }
+  const path = filePath(href);
+  if (path) return chip(FILE_LINK_NODE, { path, title: text });
   const message = messageIdFromLink(href);
   if (message) return chip('mailLink', { messageId: message, title: text });
   const task = linkedId(href, TASK_LINK_PREFIX, TaskId);
@@ -126,6 +142,20 @@ export function chipFromLink(
     key: match ? match[1]! : '',
     title: match ? match[2]! : text,
   });
+}
+
+/**
+ * The absolute path in a `file:///` link, if it is one. Links without the
+ * three slashes (`file:a.md`, a share's `file://server/…`) stay links.
+ */
+function filePath(href: string): string | undefined {
+  if (!href.startsWith('file:///')) return undefined;
+  try {
+    const path = fileURLToPath(href);
+    return isAbsolute(path) && !path.includes('\0') ? path : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The id in an `ariadne:<kind>/<id>` link of one kind, if it is one. */

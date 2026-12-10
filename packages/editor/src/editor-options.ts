@@ -60,6 +60,8 @@ export interface PageEditorOptions {
   openMail?: (messageId: string) => void;
   /** False until the inbox has loaded, so mail chips don't look gone. */
   mailReady?: () => boolean;
+  /** Opens a file in a project's folder when its chip is clicked. */
+  openProjectFile?: (path: string) => void;
   /** Shows the pages to link to after `[[`. Without it, `[[` is just text. */
   linkMenu?: PageLinkMenu;
   /** A task as task chips show it, or undefined once it is gone. */

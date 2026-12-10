@@ -31,8 +31,7 @@ main[data-view='project-home'] > #empty {
 }
 
 .home-pages,
-.home-tasks,
-.home-folders {
+.home-tasks {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -40,20 +39,6 @@ main[data-view='project-home'] > #empty {
 
 .home-pages .home-pages {
   padding-left: 20px;
-}
-
-.home-folders li {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.home-folders .badge {
-  padding: 0 6px;
-  border-radius: var(--radius-full);
-  background: var(--danger-bg);
-  color: var(--danger);
-  font-size: var(--text-xs);
 }
 
 button.home-item {

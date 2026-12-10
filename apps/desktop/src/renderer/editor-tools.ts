@@ -58,6 +58,8 @@ export function createEditorTools(shell: Shell) {
       }),
     openFile: (file: { id: FileId; name: string }) =>
       shell.run(shell.api.openFile(file)),
+    openProjectFile: (path: string) =>
+      shell.run(shell.api.openProjectFile({ path, show: false })),
     chooseFiles,
     onImageError: (error: unknown) => shell.showError(error),
   } satisfies Partial<PageEditorOptions>;

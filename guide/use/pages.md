@@ -29,6 +29,7 @@ See [Keyboard shortcuts](/reference/shortcuts#writing-in-a-page) for formatting 
 
 - Type `[[` and part of a title to link a page or an assistant conversation. The chip follows renames.
 - A page lists the pages that link to it under **Linked from** at the bottom.
+- To link a file from a project's folder, use **Link in page…** under **Files** on the [project home](/start/projects#files). Clicking its chip opens the file in its usual app.
 - Type `/task` and a title to create a task and mention it, or type a task key such as `T-12` followed by a space. Select text and press **Ctrl+Shift+Enter** (or **Make task**) to turn it into a task. Chips show when a task is done.
 
 ## Live content in pages

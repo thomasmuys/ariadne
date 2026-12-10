@@ -6,6 +6,7 @@ import {
   HOME_RUNS,
   openTasksOf,
   type ProjectHomeImprove,
+  type ProjectHomeOptions,
   type ProjectHomeRuns,
 } from './project-home.ts';
 
@@ -101,6 +102,11 @@ function setup(runs?: ProjectHomeRuns, improve?: ProjectHomeImprove) {
   const openFolder = vi.fn<(path: string) => Promise<void>>(
     async () => undefined,
   );
+  const files = {
+    call: vi.fn(async () => ({ entries: [], truncated: false })),
+    openFolder,
+    openProjectFile: vi.fn(async () => undefined),
+  } as unknown as ProjectHomeOptions['files'];
   const editProjects = vi.fn();
   const errors: unknown[] = [];
   const home = createProjectHome({
@@ -111,7 +117,7 @@ function setup(runs?: ProjectHomeRuns, improve?: ProjectHomeImprove) {
     tasksReady: () => state.tasksReady,
     openPage,
     openTask,
-    openFolder,
+    files,
     editProjects,
     ...(runs ? { runs } : {}),
     ...(improve ? { improve } : {}),
@@ -154,9 +160,12 @@ describe('project home', () => {
     ]);
     expect(texts('.home-pages .home-pages button')).toEqual(['Levels']);
     expect(texts('.home-task-title')).toEqual(['Build level', 'Write intro']);
-    expect(texts('.home-folders button')).toEqual(['/work/game', '/mnt/gone']);
-    expect(texts('.home-folders .badge')).toEqual(['Not found']);
-    expect(texts('h2')).toEqual(['Pages 3', 'Open tasks 2', 'Folders 2']);
+    expect(texts('.file-roots > li .file-folder')).toEqual([
+      '/work/game',
+      '/mnt/gone',
+    ]);
+    expect(texts('.file-roots .badge')).toEqual(['Not found']);
+    expect(texts('h2')).toEqual(['Pages 3', 'Open tasks 2', 'Files']);
   });
 
   it('opens each item on click', async () => {
@@ -168,7 +177,9 @@ describe('project home', () => {
     expect(openPage).toHaveBeenCalledWith(state.pages[2]!.id);
     root.querySelector<HTMLButtonElement>('.home-tasks button')!.click();
     expect(openTask).toHaveBeenCalledWith(state.tasks[2]!.id);
-    root.querySelector<HTMLButtonElement>('.home-folders button')!.click();
+    root
+      .querySelector<HTMLButtonElement>('[aria-label^="Show /work/game"]')!
+      .click();
     expect(openFolder).toHaveBeenCalledWith('/work/game');
     root.querySelector<HTMLButtonElement>('.link-folder')!.click();
     expect(editProjects).toHaveBeenCalled();
@@ -178,7 +189,9 @@ describe('project home', () => {
     const { home, root, openFolder, errors } = setup();
     openFolder.mockRejectedValueOnce(new Error('gone'));
     home.show();
-    root.querySelector<HTMLButtonElement>('.home-folders button')!.click();
+    root
+      .querySelector<HTMLButtonElement>('[aria-label^="Show /work/game"]')!
+      .click();
     await Promise.resolve();
     await Promise.resolve();
     expect(errors).toHaveLength(1);
@@ -233,7 +246,8 @@ describe('project home', () => {
   it('draws nothing while hidden', () => {
     const { home, root } = setup();
     home.render();
-    expect(root.querySelector('.home-section')).toBeNull();
+    expect(root.querySelector('.home-body .home-section')).toBeNull();
+    expect(root.querySelector('.file-roots li')).toBeNull();
     home.show();
     home.hide();
     expect(home.visible).toBe(false);
