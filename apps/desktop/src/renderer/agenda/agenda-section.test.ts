@@ -45,13 +45,19 @@ function setup({
   calendars = [work],
   events = [] as CalendarEvent[],
   addCalendar = undefined as (() => void) | undefined,
+  /** How many `calendars.events` calls fail before one works. */
+  failures = 0,
 } = {}) {
+  const errors: unknown[] = [];
   const listeners = new Set<(event: HostEvent) => void>();
   /** The meeting note answer, held until the test lets it go. */
   let release: (() => void) | undefined;
   const call = vi.fn((method: string, params?: unknown) => {
     if (method === 'calendars.list') return Promise.resolve(calendars);
-    if (method === 'calendars.events') return Promise.resolve(events);
+    if (method === 'calendars.events') {
+      if (failures-- > 0) return Promise.reject(new Error('offline'));
+      return Promise.resolve(events);
+    }
     if (method === 'calendars.meetingNote') {
       const { eventId } = params as { eventId: string };
       return new Promise((resolve) => {
@@ -73,9 +79,7 @@ function setup({
     className: 'home-section',
     openPage,
     ...(addCalendar ? { addCalendar } : {}),
-    onError: (error) => {
-      throw error;
-    },
+    onError: (error) => errors.push(error),
     now: () => NOW,
   });
   made.push(agenda);
@@ -92,6 +96,7 @@ function setup({
     agenda,
     call,
     openPage,
+    errors,
     texts,
     noteButton,
     release: () => release?.(),
@@ -131,12 +136,32 @@ describe('agenda', () => {
     expect(items[2]?.querySelector('.visually-hidden')?.textContent).toMatch(
       /^Now: .*Review, Room 4 \(Work\)$/,
     );
-    // All-day events get no meeting note.
-    expect(t.texts('.agenda-note')).toEqual(['Meeting note', 'Meeting note']);
+    expect(t.texts('.agenda-note')).toEqual([
+      'Meeting note',
+      'Meeting note',
+      'Meeting note',
+    ]);
     expect(t.call).toHaveBeenCalledWith('calendars.events', {
       from: '2026-12-10',
       to: '2026-12-10',
     });
+  });
+
+  it('says when the events could not load, and tries again', async () => {
+    const t = setup({ events: [event('Review', at(10), at(11))], failures: 1 });
+    t.agenda.show();
+    await flush();
+    await flush();
+    expect(t.errors).toHaveLength(1);
+    expect(t.texts('.empty-state-text')).toEqual([
+      "Today's events could not load.",
+    ]);
+    t.agenda.element
+      .querySelector<HTMLButtonElement>('.empty-state button')!
+      .click();
+    await flush();
+    await flush();
+    expect(t.texts('.agenda-title')).toEqual(['Review']);
   });
 
   it('says so on a day without events', async () => {
@@ -183,6 +208,7 @@ describe('agenda', () => {
     });
     t.release();
     await flush();
+    expect(t.errors).toEqual([]);
     expect(t.openPage).toHaveBeenCalledWith('page-of-Review');
     expect(t.noteButton('Review')!.textContent).toBe('Meeting note');
   });

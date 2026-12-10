@@ -30,6 +30,8 @@ function setUp(call: CalendarApi['call'], first: Calendar = work) {
     watch: () => {},
     pause: () => {},
     ready: true,
+    failed: false,
+    retry: () => {},
     setShown: () => {},
     merge(calendar: Calendar) {
       calendars = calendars.map((c) => (c.id === calendar.id ? calendar : c));

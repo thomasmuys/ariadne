@@ -1,7 +1,8 @@
 import type { MailStatus, MailSummary } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
-import { button, el } from '../dom.ts';
-import { homeSection, keepingFocus } from './home-lists.ts';
+import { button, el, keepingFocus } from '../dom.ts';
+import { holdWhilePressed } from '../press-guard.ts';
+import { homeSection } from './home-lists.ts';
 
 /** Most unread messages Home lists. */
 export const HOME_MAIL = 3;
@@ -86,21 +87,29 @@ export function createHomeMail({
   /** Bumped by every load and by hiding, so an older answer never lands last. */
   let seq = 0;
   let drawn = '';
+  /** The latest answer, drawn once no button is held down. */
+  let latest: ReturnType<typeof unreadMail> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const guard = holdWhilePressed(body, () => draw());
 
   async function load(): Promise<void> {
     const asked = ++seq;
     const status: MailStatus = await api.call('mail.status');
     if (asked !== seq) return;
     if (!status.account) {
+      latest = undefined;
       element.hidden = true;
       return;
     }
     const messages = await api.call('mail.list');
     if (asked !== seq) return;
-    draw(unreadMail(messages));
+    latest = unreadMail(messages);
+    draw();
   }
 
-  function draw({ count: unread, newest }: ReturnType<typeof unreadMail>) {
+  function draw(): void {
+    if (!latest || !visible || guard.held()) return;
+    const { count: unread, newest } = latest;
     element.hidden = false;
     const key = JSON.stringify([
       unread,
@@ -119,9 +128,10 @@ export function createHomeMail({
   }
 
   api.onHostEvent((event) => {
-    if (event.event === 'mail.changed' && visible) {
-      void load().catch(onError);
-    }
+    if (event.event !== 'mail.changed' || !visible) return;
+    // Triage changes messages in a burst: load once it settles.
+    clearTimeout(timer);
+    timer = setTimeout(() => void load().catch(onError), 100);
   });
 
   return {
@@ -133,6 +143,7 @@ export function createHomeMail({
     hide() {
       visible = false;
       seq += 1;
+      clearTimeout(timer);
     },
   };
 }

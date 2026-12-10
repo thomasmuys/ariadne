@@ -4,9 +4,8 @@ import {
 } from '../calendars/calendar-source.ts';
 import { describeEvent } from '../calendars/day-events.ts';
 import { localDay } from '../daily-note.ts';
-import { button, el } from '../dom.ts';
+import { button, el, keepingFocus } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
-import { keepingFocus } from '../home/home-lists.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { agendaRows, type AgendaRow } from './agenda.ts';
 
@@ -37,6 +36,8 @@ export interface Agenda {
 }
 
 let agendas = 0;
+/** What `drawn` holds while the agenda says "Loading…". */
+const LOADING = 'loading';
 
 /** The words a screen reader hears for a row, and its tooltip. */
 function rowText(row: AgendaRow): string {
@@ -47,7 +48,7 @@ function rowText(row: AgendaRow): string {
 
 /**
  * Today's events from the user's calendars, in time order, with the one
- * under way (or the next) marked. Each timed event has a Meeting note
+ * under way (or the next) marked. Each event has a Meeting note
  * button that makes its note, or opens the one it has.
  */
 export function createAgenda(options: AgendaOptions): Agenda {
@@ -78,12 +79,17 @@ export function createAgenda(options: AgendaOptions): Agenda {
 
   function draw(): void {
     if (!visible || guard.held()) return;
-    const { calendars, events, ready } = source;
+    const { calendars, events, failed } = source;
+    const ready = source.ready || failed;
+    // A new day's events are on their way: keep the rows (and focus) until
+    // they arrive, rather than flash "Loading…".
+    if (!ready && drawn !== undefined && drawn !== LOADING) return;
     const rows = ready
       ? agendaRows(events, calendars, { day, now: now() })
       : [];
     const key = JSON.stringify([
       ready,
+      failed,
       calendars.length,
       rows.map((r) => [
         r.event.calendarId,
@@ -99,11 +105,13 @@ export function createAgenda(options: AgendaOptions): Agenda {
       ]),
     ]);
     if (key === drawn) return;
-    drawn = key;
+    drawn = ready ? key : LOADING;
     const none = ready && calendars.length === 0;
     element.hidden = none && !options.addCalendar;
     const parts = agendaContent({
-      ready: source.ready,
+      ready,
+      failed,
+      retry: () => source.retry(),
       none,
       rows,
       addCalendar: options.addCalendar,
@@ -172,6 +180,9 @@ const noteKey = (row: AgendaRow) => `${row.event.calendarId}/${row.event.id}`;
 /** What the agenda draws: its state, and what a row's button does. */
 interface ContentState {
   ready: boolean;
+  /** The calendars or events could not load. */
+  failed: boolean;
+  retry(): void;
   /** No calendar is added. */
   none: boolean;
   rows: AgendaRow[];
@@ -184,6 +195,15 @@ interface ContentState {
 function agendaContent(state: ContentState): HTMLElement[] {
   const { ready, none, rows, addCalendar } = state;
   if (!ready) return [el('p', { className: 'hint', textContent: 'Loading…' })];
+  if (state.failed) {
+    return [
+      createEmptyState({
+        compact: true,
+        text: "Today's events could not load.",
+        action: { label: 'Try again', run: () => state.retry() },
+      }).element,
+    ];
+  }
   if (none) {
     return addCalendar
       ? [
@@ -243,7 +263,7 @@ function agendaItem(row: AgendaRow, state: ContentState): HTMLLIElement {
   li.dataset.color = row.calendar.color;
   if (row.past) li.dataset.past = '';
   if (row.mark) li.dataset.mark = row.mark;
-  if (!row.event.allDay) li.append(noteButton(row, state));
+  li.append(noteButton(row, state));
   return li;
 }
 

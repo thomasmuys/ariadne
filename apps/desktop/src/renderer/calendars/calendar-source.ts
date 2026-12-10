@@ -14,6 +14,10 @@ export interface CalendarSource {
    * when there are any calendars: a view can say there are none.
    */
   readonly ready: boolean;
+  /** The last load failed; `want` or `retry` tries again. */
+  readonly failed: boolean;
+  /** Loads the calendars and their events again, after a failure. */
+  retry(): void;
   /**
    * Loads the calendars the first time, and the events of `from` to `to`
    * unless they are loaded or loading.
@@ -61,6 +65,13 @@ export function createCalendarSource({
   const pending = new Map<string, { shown: boolean; count: number }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let listed = false;
+  let failed = false;
+
+  function fail(error: unknown): void {
+    failed = true;
+    onError(error);
+    changed();
+  }
   /** The calendar is shown and wants changes as they come. */
   let active = false;
   /** The host changed calendars while paused. */
@@ -80,11 +91,12 @@ export function createCalendarSource({
         return;
       }
       calendars = list;
+      failed = false;
       loaded ??= '';
       // Their events changed too, or were waiting for the list.
       loadEvents();
       changed();
-    }, onError);
+    }, fail);
   }
 
   /** Loads the events of the days asked for, when there are calendars. */
@@ -97,7 +109,7 @@ export function createCalendarSource({
       events = list;
       loaded = days;
       changed();
-    }, onError);
+    }, fail);
   }
 
   api.onHostEvent((event: HostEvent) => {
@@ -135,6 +147,10 @@ export function createCalendarSource({
     get events() {
       return events;
     },
+    get failed() {
+      return failed;
+    },
+    retry: () => loadList(),
     get ready() {
       return loaded !== undefined && (!calendars.length || loaded === asked());
     },
@@ -151,24 +167,11 @@ export function createCalendarSource({
       if (listed) stale = true;
     },
     setShown(id, shown) {
-      pending.set(id, { shown, count: (pending.get(id)?.count ?? 0) + 1 });
       listSeq += 1;
-      changed();
-      api
-        .call('calendars.update', { id, shown })
-        .then(
-          (calendar) => {
-            // Only the last answer is the state the user chose.
-            if (pending.get(id)?.count === 1) merge(calendar);
-          },
-          (error: unknown) => {
-            onError(error);
-            loadList();
-          },
-        )
-        .finally(() => {
-          if (settle(pending, id)) changed();
-        });
+      sendShown(
+        { api, pending, id, shown },
+        { merge, loadList, changed, onError },
+      );
     },
     merge,
     replace(list) {
@@ -177,6 +180,45 @@ export function createCalendarSource({
       changed();
     },
   };
+}
+
+/** Sends a calendar's show or hide; only the last answer is kept. */
+function sendShown(
+  {
+    api,
+    pending,
+    id,
+    shown,
+  }: {
+    api: CalendarApi;
+    pending: Map<string, { shown: boolean; count: number }>;
+    id: string;
+    shown: boolean;
+  },
+  then: {
+    merge(calendar: Calendar): void;
+    loadList(): void;
+    changed(): void;
+    onError(error: unknown): void;
+  },
+): void {
+  pending.set(id, { shown, count: (pending.get(id)?.count ?? 0) + 1 });
+  then.changed();
+  api
+    .call('calendars.update', { id, shown })
+    .then(
+      (calendar) => {
+        // Only the last answer is the state the user chose.
+        if (pending.get(id)?.count === 1) then.merge(calendar);
+      },
+      (error: unknown) => {
+        then.onError(error);
+        then.loadList();
+      },
+    )
+    .finally(() => {
+      if (settle(pending, id)) then.changed();
+    });
 }
 
 /** The calendars with the show or hide changes still on their way. */

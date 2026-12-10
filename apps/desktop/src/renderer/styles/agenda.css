@@ -89,22 +89,7 @@
   flex: none;
 }
 
-/* On a daily note, the agenda is a box like the task lists below it. */
-.daily-agenda {
-  margin-top: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.daily-agenda h2 {
-  margin: 0 0 4px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-
+/* On a daily note it sits in a box like the task lists (daily-note.css). */
 .daily-agenda .hint {
   margin: 0;
 }

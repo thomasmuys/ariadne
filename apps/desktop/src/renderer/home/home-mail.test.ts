@@ -37,6 +37,8 @@ const connected: MailStatus = {
 };
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** Past the wait that gathers a burst of mail events into one load. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
 function setup(status: MailStatus, inbox: MailSummary[]) {
   const listeners = new Set<(event: HostEvent) => void>();
@@ -92,6 +94,21 @@ describe('unreadMail', () => {
 });
 
 describe('Home mail', () => {
+  it('waits for a held button before redrawing the rows', async () => {
+    const t = setup(connected, [message('Hi', '2026-12-10T08:00:00.000Z')]);
+    t.mail.show();
+    await flush();
+    const row = t.mail.element.querySelector('.home-item')!;
+    row.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    t.state.inbox = [];
+    t.changed();
+    await settle();
+    expect(t.mail.element.querySelector('.home-item')).toBe(row);
+    document.dispatchEvent(new Event('pointerup'));
+    await flush();
+    expect(t.texts('.hint')).toEqual(['No unread mail.']);
+  });
+
   it('stays hidden while no mail account is connected', async () => {
     const t = setup({ account: null, state: 'none', syncedAt: null }, []);
     t.mail.show();
@@ -130,13 +147,18 @@ describe('Home mail', () => {
     await flush();
     t.state.inbox = [];
     t.changed();
-    await flush();
+    t.changed();
+    await settle();
     expect(t.texts('.hint')).toEqual(['No unread mail.']);
+    // Two events, one load.
+    expect(t.call.mock.calls.filter(([m]) => m === 'mail.list')).toHaveLength(
+      2,
+    );
 
     t.mail.hide();
     const calls = t.call.mock.calls.length;
     t.changed();
-    await flush();
+    await settle();
     expect(t.call.mock.calls.length).toBe(calls);
   });
 });

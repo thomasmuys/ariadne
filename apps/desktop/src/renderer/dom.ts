@@ -36,3 +36,16 @@ export function isTextField(
     node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
   );
 }
+
+/** Redraws inside `area`, then focuses the row (by `data-focus-key`) that had focus. */
+export function keepingFocus(area: HTMLElement, redraw: () => void): void {
+  const focused = area.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.focusKey
+    : undefined;
+  redraw();
+  if (focused) {
+    area
+      .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focused)}"]`)
+      ?.focus();
+  }
+}

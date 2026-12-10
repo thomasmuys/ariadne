@@ -1,7 +1,7 @@
 import type { Shortcut, ShortcutTarget, Task } from '@ariadne/contracts';
 import { createAgenda } from '../agenda/agenda-section.ts';
 import { dayTasks, localDay } from '../daily-note.ts';
-import { button, el } from '../dom.ts';
+import { button, el, keepingFocus } from '../dom.ts';
 import type { MainAreaView, MainViewSpec } from '../main-view.ts';
 import { everyMidnight } from '../midnight.ts';
 import { holdWhilePressed } from '../press-guard.ts';
@@ -12,7 +12,6 @@ import { createHomeMail } from './home-mail.ts';
 import { createSetupGuide, type SetupGuideOptions } from './setup-guide.ts';
 import {
   homeSection,
-  keepingFocus,
   recentItems,
   recentSection,
   taskSections,
@@ -150,10 +149,10 @@ function createHomeFeeds(options: HomeOptions, now: () => Date) {
 
 /**
  * Home, where the app opens: today's events, tasks overdue and due today,
- * unread mail, runs that wait on the user or ended since the last visit, recent pages and conversations,
- * a capture box and, in a new workspace, the first-start guide. It draws
- * from what the window already loaded, except
- * the runs, which it lists and follows itself.
+ * unread mail, runs that wait on the user or ended since the last visit,
+ * recent pages and conversations, a capture box and, in a new workspace,
+ * the first-start guide. Tasks and Recent come from what the window already
+ * loaded; events, mail and runs it loads and follows itself.
  */
 export function createHomeView(options: HomeOptions): HomeView {
   const { root, api, storage = localStorage, now = () => new Date() } = options;
