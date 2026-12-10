@@ -19,11 +19,119 @@
   padding: 2px 4px;
 }
 
-.task-filters .clear-filters {
-  font-size: 13px;
+/* The Filter button, the chips of filters in use and Clear. */
+.task-filter-menu,
+.filter-chips,
+.task-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-.task-filters .clear-filters[hidden] {
+.task-filter-group {
+  position: relative;
+}
+
+.task-filter-group > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* How many filters are on, like a nav row's badge. */
+.filter-count {
+  min-width: 18px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.filter-count[hidden] {
+  display: none;
+}
+
+/* The popover: a filter's name beside its menu. */
+.task-filter-panel {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  width: 320px;
+  max-width: 80vw;
+  padding: var(--space-3);
+}
+
+.task-filter-panel[hidden],
+.task-filter-row[hidden] {
+  display: none;
+}
+
+.task-filter-row {
+  display: contents;
+}
+
+/* A section label (docs/design.md, Components). */
+.task-filter-name {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.task-filter-panel .picker {
+  width: 100%;
+}
+
+/* A filter in use; a click removes it. */
+button.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--selected);
+  font-size: var(--text-sm);
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+button.filter-chip:hover {
+  background: color-mix(in srgb, var(--selected) 88%, var(--text));
+}
+
+/* No empty gap after the Filter button. */
+.filter-chips:empty {
+  display: none;
+}
+
+button.filter-chip > .icon-glyph {
+  width: 12px;
+  height: 12px;
+  color: var(--text-2);
+}
+
+/* Clear reads as a link (docs/design.md, Link). */
+button.clear-filters {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+}
+
+button.clear-filters[hidden] {
   display: none;
 }
 

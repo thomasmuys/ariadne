@@ -25,6 +25,7 @@ import {
 import { el } from './dom.ts';
 import { labelled, type PickerChoice } from './picker/choices.ts';
 import { createPicker, type Picker } from './picker/picker.ts';
+import { createTaskFilterMenu } from './task-filter-menu.ts';
 
 export interface TaskFilterBar {
   readonly element: HTMLElement;
@@ -67,68 +68,52 @@ export function createTaskFilterBar(
     labelled(TASK_GROUPS, GROUP_LABELS),
   );
   const sortSelect = menu('Sort by');
-  const clearFilters = el('button', {
-    type: 'button',
-    className: 'clear-filters',
-    textContent: 'Clear filters',
-  });
-  const filterSummary = el('span', { className: 'filter-summary' });
-  filterSummary.setAttribute('aria-live', 'polite');
-  filterBar.append(
-    priorityFilter,
-    dueFilter,
-    labelFilter,
-    epicFilter,
-    sprintFilter,
-    fieldFilter,
-    sortSelect,
-    groupSelect,
-    extra,
-    clearFilters,
-    filterSummary,
-  );
-
   const onFilter = (change: Partial<TaskFilters>) => {
     context.filters = { ...context.filters, ...change };
     context.pinned.clear();
     context.remember();
     context.render();
   };
-  priorityFilter.addEventListener('change', () =>
-    onFilter({ priority: priorityFilter.value as TaskFilters['priority'] }),
+  const filterMenu = createTaskFilterMenu(
+    [
+      {
+        key: 'priority',
+        name: 'Priority',
+        picker: priorityFilter,
+        named: true,
+      },
+      { key: 'due', name: 'Due date', picker: dueFilter, named: false },
+      { key: 'label', name: 'Label', picker: labelFilter, named: true },
+      { key: 'epic', name: 'Epic', picker: epicFilter, named: true },
+      { key: 'sprint', name: 'Sprint', picker: sprintFilter, named: true },
+      { key: 'field', name: 'Custom field', picker: fieldFilter, named: false },
+    ],
+    onFilter,
   );
-  dueFilter.addEventListener('change', () =>
-    onFilter({ due: dueFilter.value as TaskFilters['due'] }),
+  const filterSummary = el('span', { className: 'filter-summary' });
+  filterSummary.setAttribute('aria-live', 'polite');
+  const order = el(
+    'div',
+    { className: 'task-order' },
+    sortSelect,
+    groupSelect,
+    extra,
   );
-  labelFilter.addEventListener('change', () =>
-    onFilter({ label: labelFilter.value }),
-  );
-  epicFilter.addEventListener('change', () =>
-    onFilter({ epic: epicFilter.value }),
-  );
-  sprintFilter.addEventListener('change', () =>
-    onFilter({ sprint: sprintFilter.value }),
-  );
-  fieldFilter.addEventListener('change', () =>
-    onFilter({ field: fieldFilter.value }),
-  );
-  sortSelect.addEventListener('change', () =>
-    onFilter({ sort: sortSelect.value as TaskFilters['sort'] }),
-  );
-  groupSelect.addEventListener('change', () =>
-    onFilter({ group: groupSelect.value as TaskFilters['group'] }),
-  );
-  clearFilters.addEventListener('click', () => {
-    onFilter({
-      priority: 'any',
-      due: 'any',
-      label: 'any',
-      epic: 'any',
-      sprint: 'any',
-      field: 'any',
-    });
-    priorityFilter.focus();
-  });
+  filterBar.append(filterMenu.element, filterSummary, order);
+
+  const pickers: [Picker, keyof TaskFilters][] = [
+    [priorityFilter, 'priority'],
+    [dueFilter, 'due'],
+    [labelFilter, 'label'],
+    [epicFilter, 'epic'],
+    [sprintFilter, 'sprint'],
+    [fieldFilter, 'field'],
+    [sortSelect, 'sort'],
+    [groupSelect, 'group'],
+  ];
+  for (const [picker, key] of pickers) {
+    picker.addEventListener('change', () => onFilter({ [key]: picker.value }));
+  }
 
   /** Replaces a menu's choices with `options`, as value and text. */
   function fillOptions(
@@ -194,7 +179,7 @@ export function createTaskFilterBar(
     groupSelect.hidden = layout !== 'board';
     // The table sorts by its headers instead.
     sortSelect.hidden = layout === 'table';
-    clearFilters.hidden = !isFiltered(context.filters);
+    filterMenu.render(context.filters);
     const shown = visible(context).length;
     filterSummary.textContent = isFiltered(context.filters)
       ? `Showing ${shown} of ${tasks.length} tasks`

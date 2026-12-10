@@ -19,7 +19,7 @@ The switch at the top right changes the layout. Each project remembers the one y
 
 ## Filter and save views
 
-The filter row narrows tasks by priority, due date, label, sprint and your own fields. **Clear filters** shows everything again. Filters are kept when you restart.
+**Filter** opens the filters: priority, due date, label, epic, sprint and your own fields. The button shows how many are on, and each one in use shows as a chip beside it, such as **Priority: Urgent**. Click a chip to remove that filter, or **Clear** to remove them all. Filters are kept when you restart.
 
 **Save view** stores the layout, filters and columns as a tab, such as "Bugs this sprint". When you change a saved view, its tab says **Edited**: **Save changes** keeps it and **Revert** goes back.
 
@@ -33,7 +33,7 @@ Open a task and set **Type** to **Epic**, then type tasks under **Tasks** to mak
 
 ## Custom fields
 
-**Fields** at the top right adds fields of your own to the project's tasks, such as an **Engine** choice of Unity or Godot. Fields show as table columns, in the filter row and on the open task.
+**Fields** at the top right adds fields of your own to the project's tasks, such as an **Engine** choice of Unity or Godot. Fields show as table columns, under **Filter** and on the open task.
 
 ## Time tracking
 
