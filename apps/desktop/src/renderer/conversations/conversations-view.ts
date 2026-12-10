@@ -2,6 +2,7 @@ import type { Conversation } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { ConversationStar } from './parts/conversation-head.ts';
 import { createChatLayout, type ChatActions } from './parts/layout.ts';
+import { createMemoryAnswers } from './parts/memory-suggestions.ts';
 import { createUndo } from './parts/undo.ts';
 import type { LinkTarget } from './state/markdown.ts';
 import {
@@ -55,13 +56,17 @@ export function createConversationsView({
   const shown = reporter(onShown);
   /** Bumped by every fetch of a conversation's messages, and by leaving. */
   let messagesSequence = 0;
-  const undo = createUndo({
+  const redraw = () => {
+    if (visible) render();
+  };
+  const undo = createUndo({ api, onError, open: () => current, redraw });
+  const memory = createMemoryAnswers({
     api,
     onError,
     open: () => current,
-    redraw: () => {
-      if (visible) render();
-    },
+    openPage: (id) => open({ kind: 'page', id }),
+    visible: () => visible,
+    redraw,
   });
 
   const { heading, listPane, head, transcript, composer } = createChatLayout(
@@ -74,6 +79,7 @@ export function createConversationsView({
       star,
       ...hostActions(api, { open: () => current, took, onError }),
       ...undo,
+      ...memory,
     },
   );
 

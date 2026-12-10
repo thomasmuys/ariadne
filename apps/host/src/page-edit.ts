@@ -36,7 +36,8 @@ function paragraphs(text: string): string[] {
     .filter(Boolean);
 }
 
-function paragraph(text: string): Y.XmlElement {
+/** A paragraph of plain text, ready to insert into a page. */
+export function paragraph(text: string): Y.XmlElement {
   const element = new Y.XmlElement('paragraph');
   element.insert(0, [new Y.XmlText(text)]);
   return element;

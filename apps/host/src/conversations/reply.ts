@@ -12,7 +12,7 @@ import {
   type RunQuery,
 } from '../claude-code/claude-code.ts';
 import { InputQueue } from '../claude-code/input-queue.ts';
-import { toolStep, TOOLS, type ToolCall } from './tools.ts';
+import { field, toolStep, TOOLS, type ToolCall } from './tools.ts';
 
 /** Most model turns in one reply, counting each round of tool use. */
 const MAX_TURNS = 16;
@@ -29,6 +29,8 @@ export interface ReplyRequest {
   server: McpServer;
   system: string;
   prompt: string;
+  /** The Memory page, which the model may suggest additions to but not change. */
+  memoryPageId?: string | undefined;
   abort: AbortController;
   /** Names the page or task a finished tool call read. */
   refOf(call: ToolCall): ConversationRef | undefined;
@@ -111,7 +113,7 @@ class ReplyState {
   }
 
   /** Allows reading, and changing pages and tasks up to their caps; nothing else. */
-  readonly canUseTool: CanUseTool = (tool, _input, { mcpServer }) => {
+  readonly canUseTool: CanUseTool = (tool, input, { mcpServer }) => {
     const name = tool.startsWith('mcp__ariadne__')
       ? tool.slice('mcp__ariadne__'.length)
       : undefined;
@@ -119,9 +121,16 @@ class ReplyState {
     // settings, Ariadne's own server is the only one there is.
     const ours = mcpServer === undefined || mcpServer.source === 'sdk';
     if (name !== undefined && ours) {
-      if (TOOLS.read.includes(name))
+      if (TOOLS.read.includes(name) || TOOLS.suggest.includes(name))
         return Promise.resolve({ behavior: 'allow' });
       const kind = TOOLS.write[name];
+      const memory = this.#request.memoryPageId;
+      if (kind === 'page' && memory && field(input, 'id') === memory)
+        return Promise.resolve({
+          behavior: 'deny',
+          message:
+            'Only the user changes their Memory page. Suggest a fact with suggest_memory instead.',
+        });
       // Counted when allowed, so a change that then fails still counts.
       if (kind && this.#writes[kind] < TOOLS.maxWrites[kind]) {
         this.#writes[kind] += 1;
