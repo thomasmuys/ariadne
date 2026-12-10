@@ -6,12 +6,16 @@
  */
 import { el } from './dom.ts';
 
+/** A cross: stop loading, or remove a chip. */
+const CROSS = 'm4 4 8 8M12 4l-8 8';
+
 /** The icons the app draws, as SVG path data in a 16 × 16 box. */
 const PATHS = {
   back: 'M13 8H3M7 4 3 8l4 4',
   forward: 'M3 8h10M9 4l4 4-4 4',
   reload: 'M13 8a5 5 0 1 1-1.46-3.54M11.8 1.8v2.9H8.9',
-  stop: 'm4 4 8 8M12 4l-8 8',
+  stop: CROSS,
+  close: CROSS,
   plus: 'M8 3v10M3 8h10',
   check: 'm3.5 8.5 3 3 6-7',
   chevronDown: 'm4 6 4 4 4-4',
