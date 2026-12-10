@@ -20,7 +20,7 @@ import {
   type CommentChange,
 } from './comments.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
-import { toMarkdown } from './markdown.ts';
+import { toMarkdown } from './markdown/write.ts';
 import { startMcp, type RunningMcp } from './mcp.ts';
 import { AGENT_ORIGIN, AI_ORIGIN } from './origins.ts';
 import { EditError } from './page-edit.ts';

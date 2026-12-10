@@ -5,7 +5,7 @@ import {
   type RpcMethodName,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
-import { fromMarkdown, MarkdownError } from './markdown.ts';
+import { fromMarkdown, MarkdownError } from './markdown/parse.ts';
 import { editPage } from './page-edit.ts';
 import type { HostContext, HostFeature } from './host-feature.ts';
 import type { PageStore } from './pages.ts';

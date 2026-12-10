@@ -9,7 +9,7 @@ import {
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
-import { fromMarkdown } from './markdown.ts';
+import { fromMarkdown } from './markdown/parse.ts';
 import { TASK_MENTION_NODE } from './page-links.ts';
 import { PageError, type PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';

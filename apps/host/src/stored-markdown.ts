@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
-import type { TitleOf } from './markdown-chips.ts';
-import { toMarkdown } from './markdown.ts';
+import type { TitleOf } from './markdown/chips.ts';
+import { toMarkdown } from './markdown/write.ts';
 import type { PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';
 

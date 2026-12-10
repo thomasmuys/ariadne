@@ -20,7 +20,7 @@ import { dirname } from 'node:path';
 import * as Y from 'yjs';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from './origins.ts';
-import { fromMarkdown, MarkdownError } from './markdown.ts';
+import { fromMarkdown, MarkdownError } from './markdown/parse.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
 import { registerBrowserTools } from './browser/mcp.ts';
 import { registerCommentTools } from './mcp-comments.ts';

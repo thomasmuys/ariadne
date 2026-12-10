@@ -202,26 +202,6 @@
       "count": 1
     }
   },
-  "apps/host/src/markdown.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 7
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "apps/host/src/mcp-comments.ts": {
     "max-lines-per-function": {
       "count": 1
