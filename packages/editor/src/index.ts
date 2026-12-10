@@ -14,9 +14,8 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import Collaboration from '@tiptap/extension-collaboration';
 import Highlight from '@tiptap/extension-highlight';
 import StarterKit from '@tiptap/starter-kit';
-import { yUndoPluginKey } from '@tiptap/y-tiptap';
-import * as Y from 'yjs';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { AI_EDIT_ORIGIN } from './ai-edits.ts';
 import { ArtifactEmbed } from './artifact.ts';
 import { BlockHandle } from './block-handle.ts';
 import { Callout } from './callout.ts';
@@ -55,12 +54,6 @@ export type {
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
 export const PAGE_FRAGMENT = PAGE_CONTENT_FIELD;
-
-/**
- * Origin for edits the AI made to the page. Ctrl+Z undoes them like the
- * user's own; other people's edits stay out of the undo stack.
- */
-export const AI_EDIT_ORIGIN = Symbol('ai-edit');
 
 /** The accessible name of a page's editor, after the page's title. */
 export function pageBodyLabel(title: string): string {
@@ -471,26 +464,7 @@ export function createPageEditor({
   return editor;
 }
 
-/**
- * Applies a change the AI made as its own undo step, so Ctrl+Z takes back
- * exactly that change and not the typing before it.
- */
-export function applyAiUpdate(
-  editor: Editor,
-  doc: Y.Doc,
-  update: Uint8Array,
-): void {
-  const undo = yUndoPluginKey.getState(editor.state)?.undoManager;
-  undo?.stopCapturing();
-  Y.applyUpdate(doc, update, AI_EDIT_ORIGIN);
-  // The editor may answer with a fix of its own, such as an empty line after
-  // a list, which it only writes back on its next change. Write it now, so it
-  // joins the same undo step, then start a new step for whatever comes next.
-  // Done at once: a keystroke queued behind this would otherwise join it.
-  if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr);
-  undo?.stopCapturing();
-}
-
+export { AI_EDIT_ORIGIN, applyAiUpdate } from './ai-edits.ts';
 export {
   blockAtY,
   BlockHandle,
@@ -521,21 +495,8 @@ export {
 export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
 /** The highlight mark, which host tests need in the page's schema. */
 export { default as Highlight } from '@tiptap/extension-highlight';
-export {
-  applyLink,
-  BLOCK_KINDS,
-  blockKind,
-  canTurnInto,
-  FORMAT_MARKS,
-  LINK_KEY,
-  linkHref,
-  removeLink,
-  selectedLink,
-  toggleFormat,
-  turnInto,
-  type BlockKind,
-  type FormatMark,
-} from './formatting.ts';
+/** The selection toolbar's marks, links and Turn into. */
+export * from './formatting.ts';
 export {
   beginComment,
   cancelComment,
