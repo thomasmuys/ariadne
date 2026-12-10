@@ -46,7 +46,7 @@ const LAYOUT_NAMES: Record<TasksLayout, string> = {
 
 export interface TasksViewOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openExternal'>;
   onError: (error: unknown) => void;
   /** Shows a task's description in an editor inside `element`. */
   mountEditor(element: HTMLElement, doc: Y.Doc, label: string): MountedEditor;

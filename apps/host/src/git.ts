@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
+import { z } from 'zod';
 
 /**
  * Git and the GitHub CLI for queued runs: each works on its own branch in
@@ -122,6 +123,7 @@ async function run(
   name: 'git' | 'gh',
   args: readonly string[],
   cwd: string,
+  timeout = GIT_TIMEOUT_MS,
 ): Promise<string> {
   const program = await findProgram(name);
   if (!program) throw new GitError(MISSING[name]);
@@ -132,7 +134,7 @@ async function run(
       {
         cwd,
         env: gitEnv(),
-        timeout: GIT_TIMEOUT_MS,
+        timeout,
         maxBuffer: MAX_OUTPUT_BYTES,
         windowsHide: true,
         encoding: 'utf8',
@@ -413,4 +415,124 @@ export async function openPullRequest(
     .find((line) => /^https:\/\/\S+$/.test(line));
   if (!url) throw new GitError('gh did not say where the pull request is.');
   return url;
+}
+
+/** A commit whose message mentions something, as `git log` tells it. */
+export interface LoggedCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  /** When it was written, as ISO 8601 in UTC. */
+  at: string;
+}
+
+/** Longest commit subject or pull request title kept. */
+const MAX_TITLE_CHARS = 300;
+/** A pull request search goes over the network: give up on it sooner. */
+const GH_SEARCH_TIMEOUT_MS = 20_000;
+/** Separates fields and records in `git log` output; never in a message. */
+const FIELD = '\x1f';
+const RECORD = '\x1e';
+
+/**
+ * The newest commits on any branch of the repository at `root` whose message
+ * matches `pattern`, an extended regular expression, at most `limit`.
+ */
+export async function commitsMatching(
+  root: string,
+  pattern: string,
+  limit: number,
+): Promise<LoggedCommit[]> {
+  const out = await git(
+    root,
+    'log',
+    '--all',
+    '--extended-regexp',
+    `--grep=${pattern}`,
+    `--max-count=${limit}`,
+    `--format=%H${FIELD}%an${FIELD}%aI${FIELD}%s${RECORD}`,
+  );
+  const commits: LoggedCommit[] = [];
+  for (const record of out.split(RECORD)) {
+    const [sha, author, at, subject] = record.trim().split(FIELD);
+    if (!sha || !/^[0-9a-f]{40,64}$/.test(sha) || at === undefined) continue;
+    const date = new Date(at);
+    if (Number.isNaN(date.getTime())) continue;
+    commits.push({
+      sha,
+      author: (author ?? '').slice(0, MAX_TITLE_CHARS),
+      at: date.toISOString(),
+      subject: (subject ?? '').slice(0, MAX_TITLE_CHARS),
+    });
+  }
+  return commits;
+}
+
+/** Where `origin` of the repository at `root` points, if it has one. */
+export async function originUrl(root: string): Promise<string | undefined> {
+  const url = await git(root, 'remote', 'get-url', 'origin').catch(() => '');
+  return url.trim() || undefined;
+}
+
+/** A pull request as `gh` tells it. */
+export interface FoundPullRequest {
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed' | 'merged';
+}
+
+/** What `gh pr list --json number,title,url,state` prints. */
+const GhPullRequests = z.array(
+  z.object({
+    number: z.number().int().positive(),
+    title: z.string(),
+    url: z.url({ protocol: /^https$/ }),
+    state: z.string(),
+  }),
+);
+
+/**
+ * Pull requests of the GitHub repository at `root` whose title has `words`,
+ * through the GitHub CLI and the account it is signed in with. Throws
+ * `GitError` when `gh` is missing, signed out or the repository is not on
+ * GitHub.
+ */
+export async function pullRequestsTitled(
+  root: string,
+  words: string,
+  limit: number,
+): Promise<FoundPullRequest[]> {
+  const out = await run(
+    'gh',
+    [
+      'pr',
+      'list',
+      '--state',
+      'all',
+      '--search',
+      `"${words.replace(/"/g, '')}" in:title`,
+      '--limit',
+      String(limit),
+      '--json',
+      'number,title,url,state',
+    ],
+    root,
+    GH_SEARCH_TIMEOUT_MS,
+  );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(out);
+  } catch {
+    throw new GitError('gh did not answer with a list of pull requests.');
+  }
+  const list = GhPullRequests.safeParse(parsed);
+  if (!list.success)
+    throw new GitError('gh did not answer with a list of pull requests.');
+  return list.data.slice(0, limit).map(({ number, title, url, state }) => ({
+    number,
+    title: title.slice(0, MAX_TITLE_CHARS),
+    url,
+    state: state === 'MERGED' ? 'merged' : state === 'OPEN' ? 'open' : 'closed',
+  }));
 }
