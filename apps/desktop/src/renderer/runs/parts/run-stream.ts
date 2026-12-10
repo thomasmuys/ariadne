@@ -116,7 +116,9 @@ export function createRunStream({
     const first = before();
     const id = context.selected;
     if (!older || loadingOlder === sequence || first === undefined) return;
-    if (!context.visible || id === undefined) return;
+    // Offline it would fail on every scroll; the catch-up on reconnecting
+    // shows a page, and the view asks again then.
+    if (!context.visible || !context.connected || id === undefined) return;
     const mine = sequence;
     loadingOlder = mine;
     try {

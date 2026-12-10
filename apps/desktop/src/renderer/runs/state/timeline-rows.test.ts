@@ -61,6 +61,15 @@ describe('TimelineRows', () => {
     expect(shape(rows.rows)).toEqual(['1', '2:10,13', '11', '12?:12']);
   });
 
+  it('keeps a call’s results together across three pages', () => {
+    const rows = new TimelineRows();
+    rows.append([output(30, 'a'), text(31)]);
+    rows.prepend([output(20, 'a'), text(21)]);
+    expect(shape(rows.rows)).toEqual(['20?:20,30', '21', '31']);
+    rows.prepend([call(10, 'a')]);
+    expect(shape(rows.rows)).toEqual(['10:20,30', '21', '31']);
+  });
+
   it('gives a new array of rows after each change', () => {
     const rows = new TimelineRows();
     const before = rows.rows;

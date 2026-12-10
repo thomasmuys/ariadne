@@ -71,8 +71,9 @@ export class TimelineRows {
     const older = new TimelineRows();
     older.append(events);
     const taken = new Set<TimelineRow>();
-    for (const row of older.#rows) {
-      if (row.kind !== 'tool' || !row.call) continue;
+    // Results shown alone further down join the older row of their call,
+    // or the older results alone, so one call's results stay together.
+    for (const row of older.#tools.values()) {
       const alone = this.#tools.get(row.toolUseId);
       if (!alone || alone.call) continue;
       row.results.push(...alone.results);

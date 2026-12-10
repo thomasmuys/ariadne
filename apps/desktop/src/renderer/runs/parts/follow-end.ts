@@ -22,6 +22,12 @@ export function followEnd(scroller: HTMLElement): FollowEnd {
     pinned = scroller.scrollTop;
   }
 
+  // The user's own scrolling is never ours, even downwards.
+  for (const input of ['wheel', 'pointerdown', 'keydown', 'touchstart']) {
+    scroller.addEventListener(input, () => (pinned = undefined), {
+      passive: true,
+    });
+  }
   scroller.addEventListener('scroll', () => {
     const gap =
       scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
@@ -40,6 +46,7 @@ export function followEnd(scroller: HTMLElement): FollowEnd {
     },
     follow() {
       stick = true;
+      pinned = undefined;
     },
   };
 }

@@ -150,8 +150,6 @@ export function createVirtualList<T>(
   /** Draws what came into view since the last draw. */
   function follow(): void {
     if (!virtual() || container.getClientRects().length === 0) return;
-    // Rows drawn may have changed height since (a tool's output opened).
-    measure(drawn, measured);
     const now = spanInView(heights());
     if (now.start !== span.start || now.end !== span.end) draw(false);
   }
@@ -169,7 +167,12 @@ export function createVirtualList<T>(
   );
   // Shown again after being hidden, or the window resized.
   if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(() => follow()).observe(container);
+    // A drawn row that grew or shrank (a tool's output opened) resizes the
+    // list: measure again then, not on every scroll.
+    new ResizeObserver(() => {
+      if (virtual()) measure(drawn, measured);
+      follow();
+    }).observe(container);
   }
   window.addEventListener('resize', follow);
 
