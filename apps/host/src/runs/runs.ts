@@ -237,6 +237,11 @@ export class AgentRuns {
     return this.#records.list(filter);
   }
 
+  /** The runs that need a look: waiting on the user, or ended after `since`. */
+  attention(since: string): AgentRun[] {
+    return this.#records.attention(since);
+  }
+
   get(id: string): AgentRun {
     return this.#records.get(id);
   }

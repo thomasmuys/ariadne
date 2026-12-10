@@ -1,5 +1,4 @@
-import { isRunLive, type AgentRun } from '@ariadne/contracts';
-import { toReview } from '../state/run-text.ts';
+import { isRunLive, toReview, type AgentRun } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 import { createReviewActions } from './review-actions.ts';

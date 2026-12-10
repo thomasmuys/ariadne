@@ -1,6 +1,6 @@
 import type { AgentRun } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { prettyInput, runBadge, toolSummary, toReview } from './run-text.ts';
+import { prettyInput, runBadge, toolSummary } from './run-text.ts';
 
 const RUN = '00000000-0000-4000-8000-0000000000a1';
 
@@ -65,10 +65,6 @@ describe('runBadge', () => {
     expect(runBadge({ ...run, status: 'running' }).text).toBe('Working');
     expect(runBadge({ ...run, status: 'queued', review: null }).text).toBe(
       'Queued',
-    );
-    expect(toReview({ ...run, status: 'done' })).toBe(true);
-    expect(toReview({ ...run, status: 'done', review: 'accepted' })).toBe(
-      false,
     );
   });
 });

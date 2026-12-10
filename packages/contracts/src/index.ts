@@ -47,6 +47,7 @@ export * from './pages.ts';
 export * from './search.ts';
 export * from './projects.ts';
 export * from './runs.ts';
+export * from './run-attention.ts';
 export * from './saved-views.ts';
 export * from './shortcuts.ts';
 export * from './sprints.ts';

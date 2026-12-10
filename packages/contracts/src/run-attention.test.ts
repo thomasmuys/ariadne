@@ -1,6 +1,6 @@
-import type { AgentRun } from '@ariadne/contracts';
+import type { AgentRun } from './runs.ts';
 import { describe, expect, it } from 'vitest';
-import { attentionRuns, needsUser } from './run-attention.ts';
+import { attentionRuns, needsUser, toReview } from './run-attention.ts';
 
 let n = 0;
 function run(fields: Partial<AgentRun>): AgentRun {
@@ -30,6 +30,14 @@ function run(fields: Partial<AgentRun>): AgentRun {
 }
 
 const SINCE = '2026-12-09T20:00:00.000Z';
+
+describe('toReview', () => {
+  it('is true once a queued run with pending work stopped working', () => {
+    expect(toReview(run({ status: 'done', review: 'pending' }))).toBe(true);
+    expect(toReview(run({ status: 'running', review: 'pending' }))).toBe(false);
+    expect(toReview(run({ status: 'done', review: 'accepted' }))).toBe(false);
+  });
+});
 
 describe('needsUser', () => {
   it('is true for a question waiting and for work to review', () => {

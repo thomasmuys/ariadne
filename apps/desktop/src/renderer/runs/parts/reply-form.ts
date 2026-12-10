@@ -1,5 +1,10 @@
-import { isRunLive, RUN_HARNESSES, type AgentRun } from '@ariadne/contracts';
-import { speakerOf, toReview } from '../state/run-text.ts';
+import {
+  isRunLive,
+  RUN_HARNESSES,
+  toReview,
+  type AgentRun,
+} from '@ariadne/contracts';
+import { speakerOf } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 

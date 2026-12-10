@@ -1,4 +1,4 @@
-import type { AgentRun } from '@ariadne/contracts';
+import { attentionRuns, type AgentRun } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { RunList } from './state/run-list.ts';
@@ -7,11 +7,12 @@ import { runBadge } from './state/run-text.ts';
 import { el } from '../dom.ts';
 
 /**
- * Whose runs a list shows: a task's, a project's, or every run. `{}` is the
- * only empty filter meant: it asks the host for every run.
+ * Which runs a list shows: a task's, a project's, or those that need a look
+ * (wait on the user, or ended after `attentionSince`, an ISO time), which
+ * the host picks and caps.
  */
 export type RunFilter =
-  { taskId: string } | { projectId: string } | Record<never, never>;
+  { taskId: string } | { projectId: string } | { attentionSince: string };
 
 export interface RunLinksOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -23,8 +24,6 @@ export interface RunLinksOptions {
   empty: string;
   /** Most runs shown. All when left out. */
   limit?: number;
-  /** Which of the filter's runs show, in what order; newest first when left out. */
-  pick?: (runs: readonly AgentRun[]) => AgentRun[];
 }
 
 export interface RunLinks {
@@ -42,7 +41,24 @@ export interface RunLinks {
 export function matches(filter: RunFilter, run: AgentRun): boolean {
   if ('taskId' in filter) return run.taskId === filter.taskId;
   if ('projectId' in filter) return run.projectId === filter.projectId;
+  // Any run may come to need a look; `ordered` leaves out those that don't.
   return true;
+}
+
+/** The filter's runs in the order they show: newest first, or by attention. */
+function ordered(filter: RunFilter, runs: AgentRun[]): AgentRun[] {
+  return 'attentionSince' in filter
+    ? attentionRuns(runs, filter.attentionSince)
+    : runs;
+}
+
+function fetchRuns(
+  api: RunLinksOptions['api'],
+  filter: RunFilter,
+): Promise<AgentRun[]> {
+  return 'attentionSince' in filter
+    ? api.call('runs.attention', { since: filter.attentionSince })
+    : api.call('runs.list', filter);
 }
 
 function sameFilter(a: RunFilter | undefined, b: RunFilter | undefined) {
@@ -60,7 +76,6 @@ export function createRunLinks({
   label,
   empty,
   limit,
-  pick = (runs) => [...runs],
 }: RunLinksOptions): RunLinks {
   const element = el('ul', { className: 'run-links' });
   element.setAttribute('aria-label', label);
@@ -96,7 +111,8 @@ export function createRunLinks({
     const focused = element.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset['runId']
       : undefined;
-    const shown = pick(
+    const shown = ordered(
+      filter,
       runs.shown(undefined).filter((run) => matches(filter!, run)),
     );
     const cut = limit === undefined ? shown : shown.slice(0, limit);
@@ -139,7 +155,7 @@ export function createRunLinks({
     const mine = ++sequence;
     const fetching: Promise<void> = (async () => {
       try {
-        const list = await api.call('runs.list', wanted);
+        const list = await fetchRuns(api, wanted);
         if (mine !== sequence || !sameFilter(wanted, filter)) return;
         for (const run of list) runs.put(run);
         loaded = true;
@@ -171,7 +187,7 @@ export function createRunLinks({
     element,
     async show(next) {
       // The same list again: only a list that never arrived loads again.
-      // It redraws, since what `pick` chooses may have changed meanwhile.
+      // It redraws, since the times it shows may have moved on.
       if (sameFilter(next, filter)) {
         render();
         if (next && !loaded) await load();

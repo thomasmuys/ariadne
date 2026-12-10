@@ -1,5 +1,18 @@
-import { type AgentRun, isRunLive } from '@ariadne/contracts';
-import { toReview } from './state/run-text.ts';
+import { type AgentRun, isRunLive } from './runs.ts';
+
+/**
+ * Which runs need the user: the rule Home, the runs view and the host's
+ * `runs.attention` query share, so they always agree.
+ */
+
+/** Whether a run's work waits for the user's review. */
+export function toReview(run: AgentRun): boolean {
+  return (
+    run.review === 'pending' &&
+    run.status !== 'queued' &&
+    !isRunLive(run.status)
+  );
+}
 
 /** Whether a run waits on the user: a question to answer or work to review. */
 export function needsUser(run: AgentRun): boolean {
@@ -7,8 +20,8 @@ export function needsUser(run: AgentRun): boolean {
 }
 
 /**
- * The runs Home lists: those that wait on the user, oldest ask first, then
- * those that stopped working after `since` (an ISO time), latest first.
+ * The runs that need a look: those that wait on the user, oldest ask first,
+ * then those that stopped working after `since` (an ISO time), latest first.
  */
 export function attentionRuns(
   runs: readonly AgentRun[],

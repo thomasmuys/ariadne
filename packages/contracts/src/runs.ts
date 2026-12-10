@@ -297,6 +297,9 @@ export const RunReviewDetails = z.object({
 });
 export type RunReviewDetails = z.infer<typeof RunReviewDetails>;
 
+/** Most runs `runs.attention` returns. */
+export const MAX_ATTENTION_RUNS = 50;
+
 /** Most events one `runs.get` returns; `more` says there are others. */
 export const MAX_RUN_EVENTS_PAGE = 500;
 
@@ -310,6 +313,15 @@ export const RunMethods = {
       })
       .default({}),
     result: z.array(AgentRun),
+  },
+  /**
+   * The runs that need a look, as `attentionRuns` orders them: those that
+   * wait on the user, then those that ended after `since`. At most
+   * `MAX_ATTENTION_RUNS`, so Home loads as fast with thousands of runs.
+   */
+  'runs.attention': {
+    params: z.object({ since: z.iso.datetime() }),
+    result: z.array(AgentRun).max(MAX_ATTENTION_RUNS),
   },
   /** A run with its events after `after` (all when left out) and its files. */
   'runs.get': {
