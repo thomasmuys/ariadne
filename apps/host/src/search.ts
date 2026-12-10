@@ -53,6 +53,22 @@ export function pageText(doc: Y.Doc): string {
 }
 
 /**
+ * The plain text of a stored Yjs state, as `pageText` reads it; empty when
+ * the state can't be read, so one damaged document can't stop an index.
+ */
+export function stateText(state: Uint8Array): string {
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, state);
+    return pageText(doc);
+  } catch {
+    return '';
+  } finally {
+    doc.destroy();
+  }
+}
+
+/**
  * Turns what the user typed into an FTS5 query: every word must match, as a
  * word or the start of one. Returns undefined when there is no word.
  */
@@ -136,12 +152,12 @@ export class PageSearch {
       const read = sqlite.prepare(
         'SELECT state FROM page_docs WHERE page_id = ?',
       );
+      const write = sqlite.prepare(
+        'UPDATE page_search SET body = ? WHERE page_id = ?',
+      );
       for (const { id } of ids) {
         const { state } = read.get(id) as { state: Buffer };
-        const doc = new Y.Doc();
-        Y.applyUpdate(doc, new Uint8Array(state));
-        this.indexBody(id, doc);
-        doc.destroy();
+        write.run(stateText(state), id);
       }
       sqlite
         .prepare(

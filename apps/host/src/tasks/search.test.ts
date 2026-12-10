@@ -22,6 +22,7 @@ describe('TaskSearch', () => {
   });
   afterEach(() => database.close());
 
+  const keysOf = (hits: { key: string }[]) => hits.map((hit) => hit.key);
   const keys = (query: string, limit = 5) =>
     search.search(query, { limit }).map((hit) => hit.key);
 
@@ -94,7 +95,7 @@ describe('TaskSearch', () => {
     expect(keys('timetable')).toEqual(['T-1']);
   });
 
-  it('reads descriptions left stale at start', () => {
+  it('reads every description left stale, and skips a damaged one', () => {
     const task = store.add('Ferry');
     describe_(task.id, 'timetable');
     const sqlite = database.db.$client;
@@ -105,9 +106,16 @@ describe('TaskSearch', () => {
         'INSERT OR IGNORE INTO task_search_stale SELECT task_id FROM task_docs',
       )
       .run();
+    const broken = store.add('Timetable copy');
+    sqlite
+      .prepare('UPDATE task_docs SET state = ? WHERE task_id = ?')
+      .run(Buffer.from([1, 2, 3]), broken.id);
     const fresh = new TaskSearch(database.db);
+    expect(keysOf(fresh.search('timetable', { limit: 5 }))).toEqual([
+      'T-2',
+      'T-1',
+    ]);
     expect(sqlite.prepare('SELECT * FROM task_search_stale').all()).toEqual([]);
-    expect(fresh.search('timetable', { limit: 5 })).toHaveLength(1);
   });
 
   it('searches one project, its keys included', () => {
@@ -139,8 +147,21 @@ describe('TaskSearch', () => {
         insert.run(randomUUID(), n, title, n % 3 ? 'todo' : 'done', n, at, at);
       }
     })();
+    // Descriptions, as the host reads them in.
+    sqlite
+      .prepare(
+        "UPDATE task_search SET body = 'Notes on the spool, the shuttle and the loom ' || rowid",
+      )
+      .run();
     const times: number[] = [];
-    for (const query of ['weav', 'thread', 'T-9999', 's', 'spinning 42']) {
+    for (const query of [
+      'weav',
+      'thread',
+      'T-9999',
+      's',
+      'spinning 42',
+      'spoo',
+    ]) {
       const started = performance.now();
       expect(search.search(query, { limit: 5 }).length).toBeGreaterThan(0);
       times.push(performance.now() - started);
