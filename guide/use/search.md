@@ -1,0 +1,13 @@
+# Search and commands
+
+Press **Ctrl+K**, or choose **Search** in the sidebar, from anywhere in Ariadne, including over a web page.
+
+## Search
+
+Type words to find pages, tasks and conversations by their title and text; matches are highlighted. Type a task key such as `T-12` to jump straight to it. Use ↑ and ↓ to move and Enter to open.
+
+Search also works **by meaning**: a page about "the director sends bigger waves of monsters" shows up, marked **Related**, when you search for "enemy spawning", even across languages. The first start downloads the model for this (about 120 MB) in the background.
+
+## Commands
+
+Type `>` to list every command, such as **New task**, **Open Today**, **Switch to dark theme**, **Switch to project…** or **Backups**. Commands that have a key show it. Settings sections can be reached this way too: `> backups` opens **Settings › Data › Backups**.

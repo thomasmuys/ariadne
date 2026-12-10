@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - guide
 
 # Packages whose install scripts may run: Electron downloads its binary, esbuild
 # checks its platform binary.

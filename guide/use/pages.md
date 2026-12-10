@@ -1,0 +1,54 @@
+# Pages
+
+Pages hold your notes, documents and plans. They save as you type: the header says **Editing…** and then **Saved**.
+
+![A page with the icon picker open](/shots/page.png)
+
+## Create and organise pages
+
+- Choose **New page**, type a title and press Enter to start writing.
+- **New page ▾** starts a page from a template, such as **Game design doc** or **Daily note**, or one of **Your templates**.
+- Drag a page in the sidebar onto another to nest it, or onto its top or bottom edge to reorder it. With a page selected in the tree, **Alt+arrow keys** do the same, **Insert** adds a subpage and **Delete** moves it to the trash.
+- **Add icon** in the header gives the page an emoji, shown in the tree, in links and in search.
+- The menu above the title moves the page into a [project](/start/projects).
+- Long page trees stay fast: the tree draws only the rows you can see.
+
+## Write
+
+Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), code blocks with highlighting (`/code`), images (`/image`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`) and artifacts (`/artifact`).
+
+- Paste or drop **images** to add them inline.
+- Paste a **YouTube or Vimeo** link on its own line to play it inline, with its timestamp.
+- Paste any other **link** on an empty line to get a card with its title, description and image. Pasted after text, it stays a link; Ctrl+click opens it.
+- Hover a block and drag its **⋮⋮** grip to move it; a heading moves with its section. **Alt+Shift+↑/↓** moves the block under the cursor.
+- In a table, Tab moves between cells, and the toolbar above it adds and removes rows and columns.
+
+See [Keyboard shortcuts](/reference/shortcuts#writing-in-a-page) for formatting keys.
+
+## Link pages, tasks and conversations
+
+- Type `[[` and part of a title to link a page or an assistant conversation. The chip follows renames.
+- A page lists the pages that link to it under **Linked from** at the bottom.
+- Type `/task` and a title to create a task and mention it, or type a task key such as `T-12` followed by a space. Select text and press **Ctrl+Shift+Enter** (or **Make task**) to turn it into a task. Chips show when a task is done.
+
+## Live content in pages
+
+- **Task lists** (`/tasks`) show tasks filtered by status, epic or label, as a list or a board. Tick them off in the page.
+- **Web pages** (`/web`) show a live site, such as your store page, at **Small**, **Medium**, **Large** or **Tall**. **Open in tab** opens it in the [browser](/use/browser).
+- **Artifacts** are small apps the [assistant](/use/assistant#artifacts) made, such as a calculator. They run sandboxed and **Offline** until you press **Allow web**.
+
+## Comments
+
+Select text and choose **Comment** (or press **Ctrl+Alt+M**), write, and press **Ctrl+Enter**. The passage is highlighted and the **Comments** panel shows the thread. Agents and the assistant can read and answer comments. **Resolve** closes a thread; resolved ones stay under **Resolved**.
+
+## History
+
+**History** in the header lists earlier versions, including the one from before each change an agent or the assistant made. **Compare with now** shows what changed, and **Restore this version** puts it back. Ctrl+Z undoes a restore.
+
+## Templates
+
+Press **Template** on any page to make it a template: it gets a badge in the tree and shows under **New page ▾ › Your templates**. A new page from a template gets fresh copies of the tasks it mentions. Press **Template** again to make it an ordinary page.
+
+## Trash
+
+Press × on a page, or **Delete** in the tree, to move it and its subpages to the **Trash** at the bottom of the sidebar. Trashed pages stay 30 days. **Restore** puts a page back where it was, with its history; **Delete forever** and **Empty trash** ask once more before removing them for good.
