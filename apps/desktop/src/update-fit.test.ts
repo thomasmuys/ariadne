@@ -57,6 +57,7 @@ describe('driveOf', () => {
     expect(driveOf('C:\\Users\\thomas\\AppData\\Local')).toBe('C:');
     expect(driveOf('d:/Apps/Ariadne')).toBe('D:');
     expect(driveOf('\\\\nas\\share\\apps\\Ariadne')).toBe('\\\\NAS\\SHARE');
+    expect(driveOf('\\\\?\\C:\\Program Files\\Ariadne')).toBe('C:');
     expect(driveOf('/home/thomas')).toBe('/');
   });
 });
@@ -75,6 +76,7 @@ function options(over: Partial<MeasureOptions> = {}): MeasureOptions {
     downloadDir:
       'C:\\Users\\thomas\\AppData\\Local\\@ariadnedesktop-updater\\pending',
     installDir: 'C:\\Users\\thomas\\AppData\\Local\\Programs\\@ariadnedesktop',
+    runtimeDir: 'C:\\Users\\thomas\\AppData\\Local\\ariadne-host',
     installedBytes: async () => 300 * MB,
     freeSpace: async () => 10_000 * MB,
     ...over,
@@ -91,27 +93,28 @@ describe('measureUpdate', () => {
     });
   });
 
-  it('refuses when the download and the install do not fit together', async () => {
-    // 84.5 MB + 300 MB, plus the 64 MB margin: 448.5 MB.
+  it('refuses when the download, install and copy do not fit together', async () => {
+    // 88,604,160 + 2 × 314,572,800 = 717,749,760 bytes, plus a tenth.
     const fit = await measureUpdate(
       options({ freeSpace: async () => 180 * MB }),
     );
     expect(fit).toMatchObject({
       space: 'short',
       drive: 'C:',
-      needed: 88_604_160 + 300 * MB + 64 * MB,
+      needed: 789_524_736,
       free: 180 * MB,
     });
   });
 
   it('checks each drive for its own part', async () => {
     const free = vi.fn(async (dir: string) =>
-      dir.startsWith('C:') ? 200 * MB : 330 * MB,
+      dir.startsWith('C:') ? 500 * MB : 330 * MB,
     );
     const fit = await measureUpdate(
       options({ installDir: 'D:\\Ariadne', freeSpace: free }),
     );
-    // C: holds the download (84.5 MB + 64 MB), D: the install (364 MB).
+    // C: holds the download and the service's copy (448.5 MB with the
+    // margin), D: the install (364 MB).
     expect(fit).toMatchObject({
       space: 'short',
       drive: 'D:',
@@ -129,9 +132,10 @@ describe('measureUpdate', () => {
 
   it('only needs room for the install once the download is done', async () => {
     const fit = await measureUpdate(
-      options({ downloaded: true, freeSpace: async () => 380 * MB }),
+      options({ downloaded: true, freeSpace: async () => 700 * MB }),
     );
-    expect(fit).toMatchObject({ space: 'ok', drive: 'C:' });
+    // 2 × 300 MB + 64 MB; the download is no longer named.
+    expect(fit).toEqual({ installSize: 300 * MB, space: 'ok', drive: 'C:' });
   });
 
   it('checks no space when it knows neither size', async () => {

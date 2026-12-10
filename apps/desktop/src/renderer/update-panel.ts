@@ -85,11 +85,12 @@ export function createUpdatePanel(
     const note = fitNote(fit);
     if (!note) return;
     const line = el('p', { className: 'update-fit', textContent: note });
-    if (fit.space === 'short') {
-      line.dataset.space = 'short';
-      line.setAttribute('role', 'status');
-    }
     root.append(line);
+    if (fit.space !== 'short') return;
+    line.dataset.space = 'short';
+    // Focus stays on the line's button, now Check again: it reads the why.
+    line.id = 'update-fit-note';
+    root.querySelector('button')?.setAttribute('aria-describedby', line.id);
   };
 
   function render(): void {

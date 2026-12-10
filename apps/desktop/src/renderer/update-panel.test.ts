@@ -197,7 +197,9 @@ describe('update panel', () => {
     await tick();
     const note = root.querySelector<HTMLElement>('.update-fit')!;
     expect(note.dataset.space).toBe('short');
-    expect(note.getAttribute('role')).toBe('status');
+    expect(
+      buttonNamed(root, 'Check again').getAttribute('aria-describedby'),
+    ).toBe(note.id);
     expect(note.textContent).toContain('needs 420 MB, 180 MB free on C:');
     expect(buttonNamed(root, 'Update now')).toBeUndefined();
     buttonNamed(root, 'Check again').click();

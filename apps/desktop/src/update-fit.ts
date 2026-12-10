@@ -60,7 +60,9 @@ export function spaceMargin(bytes: number): number {
 }
 
 /** "C:" for `C:\Users\…`, the share for a network path, "/" elsewhere. */
-export function driveOf(dir: string): string {
+export function driveOf(path: string): string {
+  // Updates are Windows-only; `\\?\C:\…` is still C:.
+  const dir = path.replace(/^[\\/]{2}[?.][\\/]/, '');
   const letter = /^[a-z]:/i.exec(dir);
   if (letter) return letter[0].toUpperCase();
   const share = /^[\\/]{2}[^\\/]+[\\/][^\\/]+/.exec(dir);
@@ -75,6 +77,11 @@ export interface MeasureOptions {
   downloadDir: string;
   /** The folder the app is installed in. */
   installDir: string;
+  /**
+   * Where the new build copies itself at its first start, so its background
+   * service runs from outside the install folder (`host-runtime.ts`).
+   */
+  runtimeDir: string;
   /** Bytes this build takes installed, if it can be measured. */
   installedBytes(): Promise<number | undefined>;
   /** Bytes free on the drive that holds `dir`. */
@@ -82,9 +89,10 @@ export interface MeasureOptions {
 }
 
 /**
- * Sizes the update and checks that the download and the install fit, each
- * on its own drive or together on a shared one, with a margin. Says nothing
- * about space when it knows neither size.
+ * Sizes the update and checks that the download, the install and the
+ * service's copy of it fit, each on its own drive or together on a shared
+ * one, with a margin. Says nothing about space when it knows neither size.
+ * Once downloaded, the download is on disk and no longer named.
  */
 export async function measureUpdate(
   options: MeasureOptions,
@@ -92,7 +100,7 @@ export async function measureUpdate(
   const size = downloadSize(options.info);
   const installSize = await options.installedBytes();
   const fit: UpdateFit = {
-    ...(size === undefined ? {} : { size }),
+    ...(size === undefined || options.downloaded ? {} : { size }),
     ...(installSize === undefined ? {} : { installSize }),
   };
   const needs = new Map<string, { dir: string; bytes: number }>();
@@ -107,6 +115,7 @@ export async function measureUpdate(
   };
   if (!options.downloaded) need(options.downloadDir, size);
   need(options.installDir, installSize);
+  need(options.runtimeDir, installSize);
   if (needs.size === 0) return fit;
   for (const [drive, { dir, bytes }] of needs) {
     const needed = bytes + spaceMargin(bytes);

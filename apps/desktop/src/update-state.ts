@@ -199,6 +199,8 @@ export class UpdateController {
     } catch {
       // A build offered or downloaded stays on offer whatever went wrong, and
       // a quiet check keeps showing what was there: offline for a moment.
+      // Check again after freeing space still measures the disk.
+      if (this.#state === shown) await this.#remeasure(shown);
       if (this.#state === shown && !offered && !quiet) {
         this.#set({
           current,
@@ -230,22 +232,26 @@ export class UpdateController {
     const { current } = shown;
     const { version } = info;
     if (shown.status === 'ready' && !isNewerVersion(version, shown.version)) {
-      // Check again after freeing space: measure the install once more.
-      if (shown.space !== 'short') return;
-      const fit = await this.#fit(this.#info, true);
-      if (this.#state !== shown) return;
-      this.#setIfChanged({
-        current,
-        status: 'ready',
-        version: shown.version,
-        ...fit,
-      });
+      await this.#remeasure(shown);
       return;
     }
     const fit = await this.#fit(info, false);
     if (this.#state !== shown) return;
     this.#info = info;
     this.#setIfChanged({ current, status: 'available', version, ...fit });
+  }
+
+  /**
+   * Measures again the build on offer that did not fit, for Check again
+   * after the user freed space. Needs no answer from the feed.
+   */
+  async #remeasure(shown: UpdateState): Promise<void> {
+    if (shown.status !== 'available' && shown.status !== 'ready') return;
+    if (shown.space !== 'short') return;
+    const { current, status, version } = shown;
+    const fit = await this.#fit(this.#info, status === 'ready');
+    if (this.#state !== shown) return;
+    this.#setIfChanged({ current, status, version, ...fit });
   }
 
   /** The build on offer's size and space; nothing when it cannot tell. */
@@ -333,10 +339,9 @@ export class UpdateController {
     } finally {
       this.#starting = false;
     }
-    const now = this.#state;
-    return now.status === state.status && offeredVersion(now) === state.version
-      ? fit
-      : undefined;
+    // Anything new meanwhile (another build, a newer measure) is the user's
+    // to act on.
+    return this.#state === state ? fit : undefined;
   }
 
   async #install(version: string): Promise<void> {

@@ -23,6 +23,7 @@ import {
   TrialGuard,
   writeTrial,
 } from './update-rollback.ts';
+import { windowsRuntimeRoot } from './host-runtime.ts';
 import { measureUpdate } from './update-fit.ts';
 import { folderSize, freeSpace } from './update-space.ts';
 import { isOlderVersion, UpdateController } from './update-state.ts';
@@ -198,7 +199,19 @@ export async function startUpdates(options: {
         // Where electron-updater downloads to, or the folder it goes in.
         downloadDir: pendingDir ?? localData,
         installDir,
-        installedBytes: () => (installedBytes ??= folderSize(installDir)),
+        runtimeDir: windowsRuntimeRoot(
+          process.env,
+          app.getPath('home'),
+          'ariadne',
+        ),
+        installedBytes: () => {
+          // A folder that could not be read is tried again next time.
+          installedBytes ??= folderSize(installDir).then((bytes) => {
+            if (bytes === undefined) installedBytes = undefined;
+            return bytes;
+          });
+          return installedBytes;
+        },
         freeSpace,
       }),
     installerReady: () => {

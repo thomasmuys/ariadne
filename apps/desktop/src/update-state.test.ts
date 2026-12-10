@@ -619,6 +619,40 @@ describe('UpdateController: size and free space', () => {
     expect(controller.state).toMatchObject({ status: 'ready', space: 'ok' });
   });
 
+  it('measures again on Check again even when the feed is out of reach', async () => {
+    const fit = vi
+      .fn<NonNullable<UpdateControllerOptions['fit']>>()
+      .mockResolvedValueOnce(short)
+      .mockResolvedValue(fits);
+    const { controller, updater } = setup({ fit });
+    await controller.check();
+    updater.check.mockRejectedValueOnce(new Error('offline'));
+    await controller.check();
+    expect(controller.state).toMatchObject({
+      status: 'available',
+      space: 'ok',
+    });
+  });
+
+  it('offers a newer build in place of a downloaded one that did not fit', async () => {
+    const fit = vi
+      .fn<NonNullable<UpdateControllerOptions['fit']>>()
+      .mockResolvedValue(fits);
+    const { controller, updater } = setup({ fit, prepared: false });
+    await controller.check();
+    await controller.update();
+    fit.mockResolvedValueOnce(short);
+    await controller.update();
+    expect(controller.state).toMatchObject({ status: 'ready', space: 'short' });
+    updater.check.mockResolvedValueOnce(update('0.1.93'));
+    await controller.check();
+    expect(controller.state).toMatchObject({
+      status: 'available',
+      version: '0.1.93',
+      space: 'ok',
+    });
+  });
+
   it('updates anyway when the space cannot be measured', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const fit = vi.fn(async () => {
