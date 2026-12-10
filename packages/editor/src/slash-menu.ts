@@ -23,6 +23,7 @@ export type SlashCommandId =
   | 'callout'
   | 'toggle'
   | 'image'
+  | 'file'
   | 'embed'
   | 'web'
   | 'artifact'
@@ -123,6 +124,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     title: 'Image',
     hint: 'Upload a picture',
     keywords: ['picture', 'photo', 'upload'],
+  },
+  {
+    id: 'file',
+    title: 'File',
+    // Not "video": that word finds Embed, for YouTube and Vimeo links.
+    hint: 'PDF, sound clip or any other file',
+    keywords: ['pdf', 'audio', 'mp3', 'attachment', 'document', 'upload'],
   },
   {
     id: 'embed',

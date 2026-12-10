@@ -362,6 +362,19 @@ describe('toMarkdown for blocks agents only read', () => {
     );
   });
 
+  it('writes files as links to the stored file, by name', () => {
+    const id = '0b7c3a2e-8f6d-4c1a-9e5b-2d4f6a8c0e1f';
+    const src = `ariadne-file://files/${id}`;
+    const doc = pageOf(
+      element('file', { src, name: 'Q3 [final]\nreport.pdf', size: 12 }),
+      element('file', { src, name: '' }),
+      element('file', { src: 'file:///etc/passwd', name: 'passwd' }),
+    );
+    expect(toMarkdown(doc)).toBe(
+      [`[Q3 \\[final\\] report.pdf](${src})`, `[File](${src})`].join('\n\n'),
+    );
+  });
+
   it('writes numbers as they are and leaves out attributes it cannot read', () => {
     const doc = pageOf(
       element('videoEmbed', { provider: 'vimeo', videoId: 42 }),

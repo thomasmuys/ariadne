@@ -1,19 +1,22 @@
-import { fileUrl } from '@ariadne/contracts';
+import { fileUrl, type FileId } from '@ariadne/contracts';
 import {
   runSlashCommand,
   slashCommands,
   toBase64,
   type Editor,
   type EmbedKind,
+  type PageEditorOptions,
 } from '@ariadne/editor';
 import { createEmbedPrompt } from './embed-prompt.ts';
+import { uploadFile } from './file-upload.ts';
 import { prepareImage } from './images.ts';
 import { $, type Shell } from './shell.ts';
 import { createSlashMenu } from './slash-menu.ts';
 
 /**
- * What the page editor needs besides the page: storing and picking images,
- * the slash menu, and the prompt for an address to embed.
+ * What the page editor needs besides the page: storing, picking and opening
+ * images and other files, the slash menu, and the prompt for an address to
+ * embed.
  */
 export function createEditorTools(shell: Shell) {
   /** Stores a pasted or dropped image and returns the URL the page shows. */
@@ -31,18 +34,32 @@ export function createEditorTools(shell: Shell) {
     }
   }
 
-  /** Opens the file picker for the slash menu's Image; none if cancelled. */
-  function chooseImages(): Promise<File[]> {
+  /** Opens the file picker for the slash menu's Image or File; none if cancelled. */
+  function chooseFiles(accept: 'image' | 'any'): Promise<File[]> {
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = 'image/*';
+      if (accept === 'image') input.accept = 'image/*';
       input.multiple = true;
       input.addEventListener('change', () => resolve([...(input.files ?? [])]));
       input.addEventListener('cancel', () => resolve([]));
       input.click();
     });
   }
+
+  /** Everything the editors need to take, pick and open files. */
+  const fileOptions = {
+    uploadImage,
+    uploadFile: (file: File) =>
+      uploadFile(shell.api, file).catch((error: unknown) => {
+        shell.showError(error);
+        return undefined;
+      }),
+    openFile: (file: { id: FileId; name: string }) =>
+      shell.run(shell.api.openFile(file)),
+    chooseFiles,
+    onImageError: (error: unknown) => shell.showError(error),
+  } satisfies Partial<PageEditorOptions>;
 
   const slashMenu = createSlashMenu({
     root: $('#slash-menu'),
@@ -71,7 +88,7 @@ export function createEditorTools(shell: Shell) {
     return url;
   }
 
-  return { uploadImage, chooseImages, slashMenu, embedPrompt, askEmbedUrl };
+  return { fileOptions, slashMenu, embedPrompt, askEmbedUrl };
 }
 
 export type EditorTools = ReturnType<typeof createEditorTools>;

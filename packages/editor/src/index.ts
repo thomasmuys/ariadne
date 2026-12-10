@@ -1,5 +1,9 @@
 import {
   ARTIFACT_EMBED_NODE,
+  FILE_NODE,
+  fileKind,
+  IMAGE_TYPES,
+  MAX_FILE_BYTES,
   PAGE_CONTENT_FIELD,
   TASKS_BLOCK_NODE,
   WEB_EMBED_NODE,
@@ -7,15 +11,9 @@ import {
 } from '@ariadne/contracts';
 import { Editor, type Range } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { TextSelection } from '@tiptap/pm/state';
 import Collaboration from '@tiptap/extension-collaboration';
 import StarterKit from '@tiptap/starter-kit';
-import {
-  absolutePositionToRelativePosition,
-  relativePositionToAbsolutePosition,
-  ySyncPluginKey,
-  yUndoPluginKey,
-} from '@tiptap/y-tiptap';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { ArtifactEmbed } from './artifact.ts';
@@ -37,12 +35,9 @@ import { TaskMention, TaskMentionSuggest } from './task-mention.ts';
 import { TasksBlock } from './tasks-block.ts';
 import { PageTable, TableTools } from './table.ts';
 import { Toggle } from './toggle.ts';
-import {
-  imageFiles,
-  isImageOnlyPaste,
-  linkOnlyPaste,
-  videoOnlyPaste,
-} from './paste.ts';
+import { FileBlock } from './file-block.ts';
+import { linkOnlyPaste, pastedFiles, videoOnlyPaste } from './paste.ts';
+import { createPlacer } from './placing.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
 import { WebEmbed } from './web-embed.ts';
 import type { PageEditorOptions } from './editor-options.ts';
@@ -52,6 +47,7 @@ export type {
   EmbedKind,
   LinkCardDetails,
   PageEditorOptions,
+  UploadedFile,
 } from './editor-options.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
@@ -91,6 +87,7 @@ export function embedFor(
 interface SlashActions {
   commands: SlashCommand[];
   image?: (at: number) => Promise<void>;
+  file?: (at: number) => Promise<void>;
   embed?: (at: number) => Promise<void>;
   web?: (at: number) => Promise<void>;
   artifact?: (at: number) => Promise<void>;
@@ -119,6 +116,7 @@ export function runSlashCommand(
   const actions = slashActions.get(editor);
   switch (id) {
     case 'image':
+    case 'file':
     case 'embed':
     case 'web':
     case 'artifact': {
@@ -150,6 +148,8 @@ export function createPageEditor({
   element,
   doc,
   uploadImage,
+  uploadFile,
+  openFile,
   onImageError = (error) =>
     console.error('[editor] image insert failed', error),
   previewLink,
@@ -160,7 +160,7 @@ export function createPageEditor({
   tasksReady = () => true,
   taskMenu,
   slashMenu,
-  chooseImages,
+  chooseFiles,
   askEmbedUrl,
   chooseArtifact,
   openWebPage,
@@ -172,21 +172,7 @@ export function createPageEditor({
   label,
   ...links
 }: PageEditorOptions): Editor {
-  const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
-  const mapping = () => ySyncPluginKey.getState(editor.state)?.binding.mapping;
-  /** A position that survives edits made meanwhile, here or elsewhere. */
-  const remember = (pos: number) => {
-    const map = mapping();
-    return map
-      ? absolutePositionToRelativePosition(pos, fragment, map)
-      : undefined;
-  };
-  const recall = (spot: ReturnType<typeof remember>): number | null => {
-    const map = mapping();
-    return spot && map
-      ? relativePositionToAbsolutePosition(doc, fragment, spot, map)
-      : null;
-  };
+  const { remember, recall, insertBlockAt } = createPlacer(() => editor, doc);
 
   /**
    * Shows a card for `url` at once, then fills in its title and image when
@@ -215,16 +201,43 @@ export function createPageEditor({
   };
 
   /**
-   * Uploads images one by one and inserts each at `at`. The spot is kept as a
-   * Yjs position, so edits made meanwhile (typing, undo, another window)
-   * can't misplace it, and the user's cursor stays where it is.
+   * Whether a file goes in as an image: the types pages show as images, and
+   * GIFs only when small enough to keep their animation. Anything else
+   * (SVG, HEIC, a Photoshop file) is a file block like any other file.
    */
-  const insertImages = async (files: File[], at: number): Promise<void> => {
+  const isImage = (file: File) =>
+    (IMAGE_TYPES as readonly string[]).includes(file.type) &&
+    (file.type !== 'image/gif' || file.size <= MAX_FILE_BYTES);
+  /** Whether the app takes this file: images and other files apart. */
+  const accepted = (file: File) =>
+    isImage(file) ? !!uploadImage : !!uploadFile;
+
+  /** The block a dropped, pasted or picked file becomes, once stored. */
+  const fileBlock = async (file: File): Promise<PMNode | undefined> => {
+    if (isImage(file) && uploadImage) {
+      const src = await uploadImage(file);
+      return src
+        ? editor.schema.nodes.image!.create({ src, alt: '' })
+        : undefined;
+    }
+    const stored = await uploadFile?.(file);
+    if (!stored) return undefined;
+    // An image that came without its type still shows as an image.
+    return fileKind(stored.type) === 'image'
+      ? editor.schema.nodes.image!.create({ src: stored.src, alt: '' })
+      : editor.schema.nodes[FILE_NODE]!.create({ ...stored, name: file.name });
+  };
+
+  /**
+   * Uploads files one by one and inserts each at `at`: images as images,
+   * anything else as a file block. The spot is kept as a Yjs position, so
+   * edits made meanwhile can't misplace it, and the cursor stays put.
+   */
+  const insertFiles = async (files: File[], at: number): Promise<void> => {
     let spot = remember(at);
     for (const file of files) {
-      const src = await uploadImage?.(file);
-      if (!src || editor.isDestroyed) continue;
-      const node = editor.schema.nodes.image!.create({ src, alt: '' });
+      const node = await fileBlock(file);
+      if (!node || editor.isDestroyed) continue;
       const end = insertBlockAt(
         recall(spot) ?? editor.state.doc.content.size,
         node,
@@ -233,52 +246,17 @@ export function createPageEditor({
     }
   };
 
-  /** Inserts a block node at or next to `pos`. Returns the position after it. */
-  const insertBlockAt = (pos: number, node: PMNode): number => {
-    const { state } = editor;
-    const $pos = state.doc.resolve(Math.min(pos, state.doc.content.size));
-    // On an empty line, the block takes the line's place.
-    if ($pos.parent.isTextblock && $pos.parent.content.size === 0) {
-      try {
-        const tr = state.tr.replaceWith($pos.before(), $pos.after(), node);
-        if (tr.docChanged && tr.doc.nodeAt($pos.before())?.eq(node)) {
-          // The cursor was on that line: move it past the block, so typing
-          // goes on below it instead of replacing it.
-          const { from } = state.selection;
-          if (from >= $pos.before() && from <= $pos.after()) {
-            const after = $pos.before() + node.nodeSize;
-            if (!tr.doc.resolve(after).nodeAfter?.isTextblock) {
-              tr.insert(after, state.schema.nodes.paragraph!.create());
-            }
-            tr.setSelection(TextSelection.create(tr.doc, after + 1));
-          }
-          editor.view.dispatch(tr);
-          return $pos.before() + node.nodeSize;
-        }
-      } catch {
-        // Not allowed there: insert next to the line instead.
-      }
-    }
-    // Otherwise put it before or after the paragraph it lands in.
-    let at = $pos.pos;
-    if ($pos.parent.isTextblock) {
-      at =
-        $pos.parentOffset === 0 && $pos.parent.content.size > 0
-          ? $pos.before()
-          : $pos.after();
-    }
-    try {
-      const tr = state.tr.insert(at, node);
-      if (tr.docChanged) {
-        editor.view.dispatch(tr);
-        return at + node.nodeSize;
-      }
-    } catch {
-      // Not allowed there (an odd nesting): fall through to the end.
-    }
-    const end = state.doc.content.size;
-    editor.view.dispatch(state.tr.insert(end, node));
-    return end + node.nodeSize;
+  /** Asks the app for files to put where a slash command was typed. */
+  const pickFiles = async (accept: 'image' | 'any', at: number) => {
+    const spot = remember(at);
+    const files = ((await chooseFiles?.(accept)) ?? []).filter(
+      (file) =>
+        accepted(file) && (accept === 'any' || file.type.startsWith('image/')),
+    );
+    if (files.length === 0 || editor.isDestroyed) return;
+    await insertFiles(files, recall(spot) ?? editor.state.selection.from).catch(
+      onImageError,
+    );
   };
 
   const editor: Editor = new Editor({
@@ -305,6 +283,7 @@ export function createPageEditor({
         yUndoOptions: { trackedOrigins: [AI_EDIT_ORIGIN] },
       }),
       PageImage,
+      FileBlock.configure({ openFile }),
       VideoEmbed,
       LinkCard,
       ...itemLinks(links),
@@ -362,22 +341,20 @@ export function createPageEditor({
           void insertLinkCard(link, $from.pos).catch(onImageError);
           return true;
         }
-        if (!uploadImage || !isImageOnlyPaste(event.clipboardData)) {
-          return false;
-        }
-        const files = imageFiles(event.clipboardData?.files);
-        void insertImages(files, view.state.selection.from).catch(onImageError);
+        const files = pastedFiles(event.clipboardData).filter(accepted);
+        if (files.length === 0) return false;
+        void insertFiles(files, view.state.selection.from).catch(onImageError);
         return true;
       },
       handleDrop: (view, event, _slice, moved) => {
-        const files = imageFiles(event.dataTransfer?.files);
-        if (moved || !uploadImage || files.length === 0) return false;
+        const files = [...(event.dataTransfer?.files ?? [])].filter(accepted);
+        if (moved || files.length === 0) return false;
         event.preventDefault();
         const at = view.posAtCoords({
           left: event.clientX,
           top: event.clientY,
         });
-        void insertImages(files, at?.pos ?? view.state.selection.from).catch(
+        void insertFiles(files, at?.pos ?? view.state.selection.from).catch(
           onImageError,
         );
         return true;
@@ -388,7 +365,8 @@ export function createPageEditor({
   slashActions.set(editor, {
     commands: SLASH_COMMANDS.filter(
       ({ id }) =>
-        (id !== 'image' || (!!uploadImage && !!chooseImages)) &&
+        (id !== 'image' || (!!uploadImage && !!chooseFiles)) &&
+        (id !== 'file' || (!!uploadFile && !!chooseFiles)) &&
         ((id !== 'embed' && id !== 'web') || !!askEmbedUrl) &&
         (id !== 'artifact' || !!chooseArtifact) &&
         (id !== 'task' || !!taskMenu) &&
@@ -403,15 +381,8 @@ export function createPageEditor({
       insertBlockAt(range.from, node);
       return true;
     },
-    image: async (at) => {
-      const spot = remember(at);
-      const files = imageFiles(await chooseImages?.());
-      if (files.length === 0 || editor.isDestroyed) return;
-      await insertImages(
-        files,
-        recall(spot) ?? editor.state.selection.from,
-      ).catch(onImageError);
-    },
+    image: (at) => pickFiles('image', at),
+    file: (at) => pickFiles('any', at),
     web: async (at) => {
       const spot = remember(at);
       const url = webUrl((await askEmbedUrl?.('web'))?.trim());
@@ -573,7 +544,9 @@ export {
 export { embedSrc, parseVideoUrl, VideoEmbed, watchUrl } from './video.ts';
 export { ArtifactEmbed, refreshArtifactEmbeds } from './artifact.ts';
 export { WebEmbed } from './web-embed.ts';
-export { isImageOnlyPaste, linkOnlyPaste, videoOnlyPaste } from './paste.ts';
+export { linkOnlyPaste, pastedFiles, videoOnlyPaste } from './paste.ts';
+export { FileBlock } from './file-block.ts';
+export { fileTypeLabel } from './file-view.ts';
 export {
   TasksBlock,
   type TasksBlocks,

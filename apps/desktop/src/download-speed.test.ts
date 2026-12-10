@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   DownloadMeter,
   paceLabel,
-  sizeLabel,
   speedLabel,
   timeLeftLabel,
 } from './download-speed.ts';
@@ -124,14 +123,5 @@ describe('labels', () => {
     expect(paceLabel({ bytesPerSecond: 2.4 * MB, secondsLeft: 0 })).toBe(
       '2.4 MB/s',
     );
-  });
-});
-
-describe('sizeLabel', () => {
-  it('rounds sizes to calm steps', () => {
-    expect(sizeLabel(300)).toBe('1 KB');
-    expect(sizeLabel(2.44 * 1024 * 1024)).toBe('2.4 MB');
-    expect(sizeLabel(312 * 1024 * 1024)).toBe('312 MB');
-    expect(sizeLabel(1.25 * 1024 * 1024 * 1024)).toBe('1.3 GB');
   });
 });

@@ -1,3 +1,5 @@
+import { sizeLabel } from '@ariadne/contracts';
+
 /**
  * The download speed and time left shown while an update downloads, kept
  * free of Electron so main can measure and the update line can format it.
@@ -76,17 +78,6 @@ export class DownloadMeter {
 
 function isCount(value: number | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
-}
-
-const KB = 1024;
-const MB = 1024 * KB;
-const GB = 1024 * MB;
-
-/** "850 KB", "2.4 MB", "85 MB", "1.2 GB": a size in calm, rounded steps. */
-export function sizeLabel(bytes: number): string {
-  if (bytes < MB) return `${Math.max(1, Math.round(bytes / KB))} KB`;
-  const [value, unit] = bytes < GB ? [bytes / MB, 'MB'] : [bytes / GB, 'GB'];
-  return `${value < 9.95 ? value.toFixed(1) : Math.round(value)} ${unit}`;
 }
 
 /** "850 KB/s", "2.4 MB/s", "12 MB/s". */

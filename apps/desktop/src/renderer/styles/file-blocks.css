@@ -1,0 +1,85 @@
+/*
+ * Files in pages: a head with the name, type, size and Open, above a PDF
+ * to read or a player. Any other file is just the head, as a card.
+ */
+.file-block {
+  margin: var(--space-3) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+  font-family: var(--font-ui);
+}
+
+.page-editor .file-block.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.file-block-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: calc(var(--control-height) + var(--space-2));
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* Something shows below the head: a line between them. */
+.file-block:is([data-kind='pdf'], [data-kind='audio'], [data-kind='video'])
+  .file-block-head {
+  border-bottom: 1px solid var(--border);
+}
+
+/* Takes what the button leaves, and wraps above it in a narrow page. */
+.file-block-name {
+  flex: 1 1 12em;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.file-block-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.file-block-details {
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* Chromium's own viewer, with pages to scroll, zoom and search. */
+.file-block-pdf {
+  display: block;
+  box-sizing: content-box;
+  width: 100%;
+  height: min(70vh, 720px);
+  border: 0;
+  background: var(--canvas);
+}
+
+.file-block-player {
+  display: block;
+  width: 100%;
+}
+
+audio.file-block-player {
+  padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
+}
+
+/* Black bars, as every player has them, in both themes. */
+video.file-block-player {
+  max-height: 480px;
+  background: #000;
+}
+
+.file-block.missing {
+  padding: var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}

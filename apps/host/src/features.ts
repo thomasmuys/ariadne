@@ -7,7 +7,7 @@ import { clipFeature } from './clips.ts';
 import { commentFeature } from './comment-rpc.ts';
 import { conversationFeature } from './conversations/rpc.ts';
 import { dailyFeature } from './daily.ts';
-import { fileFeature } from './files.ts';
+import { fileFeature } from './files/rpc.ts';
 import type { HostContext } from './host-feature.ts';
 import { improveFeature } from './improve/rpc.ts';
 import { inboxFeature } from './inbox.ts';

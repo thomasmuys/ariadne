@@ -3,6 +3,7 @@ import type { RendererIpc } from './bridge-ipc.ts';
 import { browserApi } from './browser-tabs/channels.ts';
 import { captureApi } from './capture-channels.ts';
 import { desktopApi } from './desktop-channels.ts';
+import { filesApi } from './files/channels.ts';
 import { hostApi } from './host-channels.ts';
 import { mailApi } from './mail/channels.ts';
 import { runNoticesApi } from './run-notices/channels.ts';
@@ -80,6 +81,10 @@ export const RENDERER_METHODS = [
   'timeEntries.update',
   'timeEntries.delete',
   'files.upload',
+  'files.begin',
+  'files.append',
+  'files.finish',
+  'files.cancel',
   'links.preview',
   'clips.link',
   'clips.text',
@@ -192,6 +197,7 @@ const BRIDGE_PARTS = [
   updateApi,
   browserApi,
   backupApi,
+  filesApi,
   mailApi,
   runNoticesApi,
 ] as const;

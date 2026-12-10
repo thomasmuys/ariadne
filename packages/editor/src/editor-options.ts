@@ -1,9 +1,19 @@
+import type { FileId } from '@ariadne/contracts';
 import type * as Y from 'yjs';
 import type { ArtifactInfo } from './artifact-frame.ts';
 import type { PageLinkMenu } from './page-link.ts';
 import type { SuggestMenu } from './suggest.ts';
 import type { TaskChipInfo } from './task-mention.ts';
 import type { TasksBlocks } from './tasks-block.ts';
+
+/** A file the host stored for a file block, as `uploadFile` reports it. */
+export interface UploadedFile {
+  /** The `ariadne-file:` URL the page shows it from. */
+  src: string;
+  /** Its type, read by the host from its bytes. */
+  type: string;
+  size: number;
+}
 
 /** What `createPageEditor` takes. */
 export interface PageEditorOptions {
@@ -17,7 +27,15 @@ export interface PageEditorOptions {
    * undefined to skip it. Without this, images are not accepted.
    */
   uploadImage?: (file: File) => Promise<string | undefined>;
-  /** Called when an uploaded image could not be inserted. */
+  /**
+   * Stores a pasted or dropped file that is not an image (a PDF, a clip, a
+   * zip) and says what the host made of it, or undefined to skip it.
+   * Without this, such files are not accepted.
+   */
+  uploadFile?: (file: File) => Promise<UploadedFile | undefined>;
+  /** Opens a file block's file with the computer's own app. */
+  openFile?: (file: { id: FileId; name: string }) => void;
+  /** Called when an uploaded image or file could not be inserted. */
   onImageError?: (error: unknown) => void;
   /**
    * Fetches what a link card shows. Without this, pasted links stay links.
@@ -57,11 +75,11 @@ export interface PageEditorOptions {
   /** Shows the blocks to make after `/`. Without it, `/` is just text. */
   slashMenu?: SuggestMenu;
   /**
-   * Lets the user pick image files for the slash menu's Image, or resolves
-   * to none when they cancel. Without it (or `uploadImage`), Image is not
-   * offered.
+   * Lets the user pick files for the slash menu's Image (images only) or
+   * File (any file), or resolves to none when they cancel. Without it (or
+   * the upload it needs), neither is offered.
    */
-  chooseImages?: () => Promise<File[]>;
+  chooseFiles?: (accept: 'image' | 'any') => Promise<File[]>;
   /**
    * Asks for the address the slash menu's Embed (a video or link card) or
    * Web page shows, or resolves to undefined when the user cancels. Without
