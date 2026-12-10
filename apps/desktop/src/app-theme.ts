@@ -2,7 +2,11 @@ import { app, nativeTheme } from 'electron';
 import { join } from 'node:path';
 import type { AppWindows } from './app-windows.ts';
 import type { CaptureWindow } from './capture-window.ts';
-import { GET_THEME_CHANNEL, SET_THEME_CHANNEL, THEME_CHANNEL } from './ipc.ts';
+import {
+  GET_THEME_CHANNEL,
+  SET_THEME_CHANNEL,
+  THEME_CHANNEL,
+} from './theme-channels.ts';
 import { isThemeSource } from './theme.ts';
 import { ThemeStore } from './theme-store.ts';
 

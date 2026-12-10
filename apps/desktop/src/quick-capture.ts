@@ -10,7 +10,7 @@ import {
   GET_CAPTURE_SHORTCUT_CHANNEL,
   OPEN_CAPTURE_CHANNEL,
   SET_CAPTURE_SHORTCUT_CHANNEL,
-} from './ipc.ts';
+} from './capture-channels.ts';
 
 /**
  * Quick capture: the global hotkey and the IPC that opens, closes and

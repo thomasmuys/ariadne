@@ -6,6 +6,7 @@ import {
 import { eq } from 'drizzle-orm';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
+import type { HostContext, HostFeature } from './host-feature.ts';
 import { workspaceMeta } from './db/schema.ts';
 import { editPage, paragraph } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
@@ -144,4 +145,11 @@ function listItem(text: string): Y.XmlElement {
   const item = new Y.XmlElement('listItem');
   item.insert(0, [paragraph(text)]);
   return item;
+}
+
+/** The Memory page the AI keeps in mind. */
+export function memoryFeature({
+  workspace: { memory },
+}: HostContext): HostFeature<'memory.open'> {
+  return { handlers: { 'memory.open': () => memory.open() } };
 }

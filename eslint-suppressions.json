@@ -256,9 +256,6 @@
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

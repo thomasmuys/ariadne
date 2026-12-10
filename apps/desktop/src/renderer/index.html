@@ -8,29 +8,8 @@
     />
     <title>Ariadne</title>
     <link rel="stylesheet" href="theme.css" />
-    <!-- Later sheets win ties, so keep this order (docs/engineering.md). -->
-    <link rel="stylesheet" href="styles/base.css" />
-    <link rel="stylesheet" href="styles/sidebar.css" />
-    <link rel="stylesheet" href="styles/page.css" />
-    <link rel="stylesheet" href="styles/editor-core.css" />
-    <link rel="stylesheet" href="styles/palette.css" />
-    <link rel="stylesheet" href="styles/media-blocks.css" />
-    <link rel="stylesheet" href="styles/ai-panel.css" />
-    <link rel="stylesheet" href="styles/tasks.css" />
-    <link rel="stylesheet" href="styles/history.css" />
-    <link rel="stylesheet" href="styles/task-fields.css" />
-    <link rel="stylesheet" href="styles/task-table.css" />
-    <link rel="stylesheet" href="styles/task-calendar.css" />
-    <link rel="stylesheet" href="styles/task-time.css" />
-    <link rel="stylesheet" href="styles/sprints.css" />
-    <link rel="stylesheet" href="styles/daily-note.css" />
-    <link rel="stylesheet" href="styles/projects.css" />
-    <link rel="stylesheet" href="styles/comments.css" />
-    <link rel="stylesheet" href="styles/project-home.css" />
-    <link rel="stylesheet" href="styles/runs.css" />
-    <link rel="stylesheet" href="styles/conversations.css" />
-    <link rel="stylesheet" href="styles/trash.css" />
-    <link rel="stylesheet" href="styles/browser.css" />
+    <!-- Every other sheet, bundled from styles/index.css in cascade order. -->
+    <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <aside id="sidebar">
@@ -63,16 +42,6 @@
         <button id="open-ai" class="nav-row" type="button" disabled>
           <span>Ask AI</span><kbd>Ctrl J</kbd>
         </button>
-        <button
-          id="open-chat"
-          class="nav-row"
-          type="button"
-          aria-pressed="false"
-          title="Ask about your whole workspace; conversations are kept"
-          disabled
-        >
-          Chat
-        </button>
         <button id="open-today" class="nav-row" type="button" disabled>
           <span>Today</span><kbd>Ctrl D</kbd>
         </button>
@@ -94,25 +63,6 @@
           disabled
         >
           Projects
-        </button>
-        <button
-          id="open-runs"
-          class="nav-row"
-          type="button"
-          aria-pressed="false"
-          title="Start and follow Claude Code and Codex runs in your project folders"
-          disabled
-        >
-          Agent runs
-        </button>
-        <button
-          id="open-browser"
-          class="nav-row"
-          type="button"
-          aria-pressed="false"
-          title="Browse the web in tabs inside Ariadne"
-        >
-          Browser
         </button>
       </nav>
       <div class="sidebar-lists">
@@ -254,14 +204,6 @@
         aria-label="Project home"
         hidden
       ></section>
-      <section
-        id="runs"
-        class="view wide"
-        aria-label="Agent runs"
-        hidden
-      ></section>
-      <section id="chat" class="view wide" aria-label="Chat" hidden></section>
-      <section id="browser" aria-label="Browser" hidden></section>
     </main>
     <aside id="ai-panel" class="side-panel" hidden></aside>
     <aside id="comments-panel" class="side-panel" hidden></aside>

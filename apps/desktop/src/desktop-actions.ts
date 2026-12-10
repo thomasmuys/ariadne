@@ -6,7 +6,7 @@ import {
   OPEN_EXTERNAL_CHANNEL,
   OPEN_FOLDER_CHANNEL,
   PICK_FOLDERS_CHANNEL,
-} from './ipc.ts';
+} from './desktop-channels.ts';
 import { openLinkedFolder } from './open-folder.ts';
 import { isWebUrl } from './web-links.ts';
 

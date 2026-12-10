@@ -1,0 +1,33 @@
+import type { RpcMethodName } from '@ariadne/contracts';
+import type { HostContext, HostFeature } from './host-feature.ts';
+
+type ProjectMethod = Extract<RpcMethodName, `projects.${string}`>;
+
+/** Projects and their linked folders. */
+export function projectFeature({
+  workspace: { projects },
+  clients,
+}: HostContext): HostFeature<ProjectMethod> {
+  projects.onChange(({ origin }) =>
+    clients.broadcast(
+      { type: 'event', event: 'projects.changed', data: {} },
+      (connection) => connection !== origin,
+    ),
+  );
+  return {
+    handlers: {
+      'projects.list': () => projects.list(),
+      'projects.create': ({ name, icon, folders }, connection) =>
+        projects.create(name, icon, folders, connection),
+      'projects.update': ({ id, ...fields }, connection) =>
+        projects.update(id, fields, connection),
+      'projects.addFolder': ({ id, path }, connection) =>
+        projects.addFolder(id, path, connection),
+      'projects.removeFolder': ({ id, path }, connection) =>
+        projects.removeFolder(id, path, connection),
+      'projects.delete': ({ id }, connection) => ({
+        deleted: projects.delete(id, connection),
+      }),
+    },
+  };
+}

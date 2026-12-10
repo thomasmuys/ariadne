@@ -2,12 +2,34 @@ import {
   MAX_FILE_BYTES,
   sniffImageType,
   type ImageType,
+  type RpcMethodName,
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
 import { createHash, randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from './db/index.ts';
 import { files } from './db/schema.ts';
+import type { HostContext, HostFeature } from './host-feature.ts';
 import { RpcError } from './rpc.ts';
+
+/** Stored files: windows upload images, main reads them for `ariadne-file:`. */
+export function fileFeature({
+  workspace,
+}: HostContext): HostFeature<Extract<RpcMethodName, `files.${string}`>> {
+  return {
+    handlers: {
+      'files.upload': ({ type, data }) => ({
+        id: workspace.files.put(type, Buffer.from(data, 'base64')),
+      }),
+      'files.get': ({ id }) => {
+        const file = workspace.files.get(id);
+        return {
+          type: file.type,
+          data: Buffer.from(file.data).toString('base64'),
+        };
+      },
+    },
+  };
+}
 
 /** Stored files, such as images pasted into pages. */
 export class FileStore {

@@ -1,17 +1,77 @@
 import type { RpcMethodName } from '@ariadne/contracts';
+import { join } from 'node:path';
+import type { HostContext, HostFeature } from '../host-feature.ts';
 import type { RpcHandlers } from '../rpc.ts';
-import type { AgentRuns } from './runs.ts';
+import { AgentRuns } from './runs.ts';
 
-/** `runs.watch` keeps state on the connection, so the server answers it. */
-type RunMethod = Exclude<
-  Extract<RpcMethodName, `runs.${string}`>,
-  'runs.watch'
->;
+type RunMethod = Extract<RpcMethodName, `runs.${string}`>;
+
+/** Claude Code and Codex runs in the user's project folders. */
+export function runFeature({
+  db,
+  workspace,
+  clients,
+  tracker,
+  claude,
+  dataFolder,
+}: HostContext): HostFeature<RunMethod> {
+  const agentRuns = new AgentRuns({
+    db,
+    projects: workspace.projects,
+    tasks: workspace.tasks,
+    tracker,
+    // Queued runs' worktrees live with the workspace, out of the user's
+    // folders. A workspace in memory (tests) has nowhere to keep them.
+    ...(dataFolder === undefined
+      ? {}
+      : { worktrees: join(dataFolder, 'worktrees') }),
+    ...claude,
+  });
+  // Run changes go to every client, the one that asked too, since runs
+  // change on their own and its other windows share its connection. Events
+  // within a run only go to clients that follow it.
+  agentRuns.onChange((change) => {
+    if (change.kind === 'run') {
+      clients.broadcast({
+        type: 'event',
+        event: 'runs.changed',
+        data: { run: change.run },
+      });
+      return;
+    }
+    clients.broadcast(
+      {
+        type: 'event',
+        event: 'run.events',
+        data: {
+          runId: change.runId,
+          events: change.events,
+          files: change.files,
+        },
+      },
+      (connection) => connection.watchingRuns.has(change.runId),
+    );
+  });
+  return {
+    handlers: {
+      ...runHandlers(agentRuns),
+      'runs.watch': ({ ids }, connection) => {
+        connection.watchingRuns = new Set(ids);
+        return { watching: connection.watchingRuns.size };
+      },
+    },
+    // Working runs become interrupted; a reply resumes them later.
+    close: () => agentRuns.close(),
+  };
+}
+
+/** `runs.watch` keeps state on the connection, so `runFeature` answers it. */
+type RunStoreMethod = Exclude<RunMethod, 'runs.watch'>;
 
 /** The `runs.*` RPC methods: thin adapters over agent runs. */
-export function runHandlers<C>(
+function runHandlers<C>(
   agentRuns: AgentRuns,
-): Pick<RpcHandlers<C>, RunMethod> {
+): Pick<RpcHandlers<C>, RunStoreMethod> {
   return {
     'runs.list': (filter) => agentRuns.list(filter),
     'runs.get': ({ id, after }) => agentRuns.read(id, after),

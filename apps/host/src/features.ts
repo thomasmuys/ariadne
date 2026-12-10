@@ -1,0 +1,42 @@
+import { aiFeature } from './ai-rpc.ts';
+import { browserFeature } from './browser/rpc.ts';
+import { clipFeature } from './clips.ts';
+import { commentFeature } from './comment-rpc.ts';
+import { conversationFeature } from './conversations/rpc.ts';
+import { dailyFeature } from './daily.ts';
+import { fileFeature } from './files.ts';
+import type { HostContext } from './host-feature.ts';
+import { inboxFeature } from './inbox.ts';
+import { linkFeature } from './links.ts';
+import { memoryFeature } from './memory.ts';
+import { pageFeature } from './page-rpc.ts';
+import { projectFeature } from './project-rpc.ts';
+import { runFeature } from './runs/rpc.ts';
+import { searchFeature } from './search-rpc.ts';
+import { shortcutFeature } from './shortcut-rpc.ts';
+import { taskFeature } from './tasks/rpc.ts';
+
+/**
+ * Every part of the host, each from its own module. A new feature adds one
+ * line here; `startHost` serves their methods and closes them in this order.
+ */
+export function startFeatures(context: HostContext) {
+  return [
+    pageFeature(context),
+    searchFeature(context),
+    taskFeature(context),
+    dailyFeature(context),
+    projectFeature(context),
+    inboxFeature(context),
+    shortcutFeature(context),
+    fileFeature(context),
+    linkFeature(context),
+    clipFeature(context),
+    aiFeature(context),
+    commentFeature(context),
+    runFeature(context),
+    conversationFeature(context),
+    memoryFeature(context),
+    browserFeature(),
+  ] as const;
+}

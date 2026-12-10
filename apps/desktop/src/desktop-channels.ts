@@ -1,0 +1,28 @@
+import type { RendererIpc } from './bridge-ipc.ts';
+
+/** Opens a web link in the default browser. */
+export const OPEN_EXTERNAL_CHANNEL = 'ariadne:open-external';
+/** Asks the user to choose folders on disk, for a project to link. */
+export const PICK_FOLDERS_CHANNEL = 'ariadne:pick-folders';
+/** Shows a project's linked folder in the system file manager. */
+export const OPEN_FOLDER_CHANNEL = 'ariadne:open-folder';
+
+/** What windows ask of the computer: links, folders. */
+export interface DesktopApi {
+  /** Opens an http(s) link in the default browser. */
+  openExternal(url: string): Promise<void>;
+  /** Asks the user to choose folders; resolves to [] when they cancel. */
+  pickFolders(): Promise<string[]>;
+  /** Shows a folder some project links in the system file manager. */
+  openFolder(path: string): Promise<void>;
+}
+
+export function desktopApi(ipc: RendererIpc): DesktopApi {
+  return {
+    openExternal: (url) =>
+      ipc.invoke(OPEN_EXTERNAL_CHANNEL, url) as Promise<void>,
+    pickFolders: () => ipc.invoke(PICK_FOLDERS_CHANNEL) as Promise<string[]>,
+    openFolder: (path) =>
+      ipc.invoke(OPEN_FOLDER_CHANNEL, path) as Promise<void>,
+  };
+}

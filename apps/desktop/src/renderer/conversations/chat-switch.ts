@@ -1,6 +1,6 @@
 import { refreshConversationLinks, type Editor } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
-import { createMainView } from '../main-view.ts';
+import type { MainViews, MainViewSpec } from '../main-view.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
 import {
   createConversationLinks,
@@ -12,19 +12,24 @@ import {
   type ConversationsViewOptions,
 } from './conversations-view.ts';
 
+/** The Chat view's sidebar row, after Ask AI, and its root. */
+export const CHAT_VIEW: MainViewSpec = {
+  name: 'chat',
+  label: 'Chat',
+  title: 'Ask about your whole workspace; conversations are kept',
+  after: 'open-ai',
+  region: 'Chat',
+  className: 'view wide',
+  needsHost: true,
+};
+
 export interface ChatSwitchOptions {
-  root: HTMLElement;
-  main: HTMLElement;
-  /** The sidebar row that opens the Chat view. */
-  button: HTMLButtonElement;
+  /** Where the Chat view registers itself. */
+  views: MainViews;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   shortcuts: Pick<ShortcutsView, 'starButton' | 'setCurrent' | 'opened'>;
   /** Opens a page, task or web link from a reply. */
   open: ConversationsViewOptions['open'];
-  /** Leaves whatever else shows for the page. */
-  showPages(): void;
-  beforeShow(): void;
-  connected(): boolean;
   /** The editors whose conversation chips follow renames and deletes. */
   editors(): (Editor | undefined)[];
   /** The page that stays open behind the view, if any. */
@@ -48,27 +53,27 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   setConnected(connected: boolean): void;
 } {
   const { shortcuts } = options;
-  const view = createConversationsView({
-    root: options.root,
-    api: options.api,
-    open: options.open,
-    star: shortcuts.starButton('conversation'),
-    onShown: (id) => {
-      shortcuts.setCurrent(id ? { kind: 'conversation', id } : undefined);
-      if (id) shortcuts.opened({ kind: 'conversation', id });
+  const chatSwitch = options.views.add(
+    CHAT_VIEW,
+    (root) =>
+      createConversationsView({
+        root,
+        api: options.api,
+        open: options.open,
+        star: shortcuts.starButton('conversation'),
+        onShown: (id) => {
+          shortcuts.setCurrent(id ? { kind: 'conversation', id } : undefined);
+          if (id) shortcuts.opened({ kind: 'conversation', id });
+        },
+        onError: options.onError,
+      }),
+    () => {
+      // The page behind is current again in Recent and Favourites.
+      const page = options.currentPage();
+      shortcuts.setCurrent(page ? { kind: 'page', id: page } : undefined);
     },
-    onError: options.onError,
-  });
-  const chatSwitch = createMainView({
-    name: 'chat',
-    main: options.main,
-    button: options.button,
-    view,
-    showPages: options.showPages,
-    beforeShow: options.beforeShow,
-    connected: options.connected,
-    run: options.run,
-  });
+  );
+  const { view } = chatSwitch;
   const links = createConversationLinks({
     api: options.api,
     open: (id) => chatSwitch.show(id),
@@ -82,18 +87,12 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   return {
     view,
     links,
+    // The view itself hears of it through the views' own `setConnected`.
     setConnected(value) {
-      view.setConnected(value);
       if (value && !connected) options.run(links.load());
       connected = value;
     },
     show: (id) => chatSwitch.show(id),
-    hide() {
-      if (!view.visible) return;
-      chatSwitch.hide();
-      // The page behind is current again in Recent and Favourites.
-      const page = options.currentPage();
-      shortcuts.setCurrent(page ? { kind: 'page', id: page } : undefined);
-    },
+    hide: () => chatSwitch.hide(),
   };
 }

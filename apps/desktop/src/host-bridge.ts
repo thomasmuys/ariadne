@@ -8,12 +8,11 @@ import {
   GET_HOST_STATE_CHANNEL,
   HOST_EVENT_CHANNEL,
   HOST_STATE_CHANNEL,
-  mayCall,
-  type RendererMethod,
   RPC_CHANNEL,
   WATCH_PAGES_CHANNEL,
   WATCH_RUNS_CHANNEL,
-} from './ipc.ts';
+} from './host-channels.ts';
+import { mayCall, type RendererMethod } from './ipc.ts';
 import { PageWatch } from './page-watch.ts';
 import { RunWatch } from './run-watch.ts';
 

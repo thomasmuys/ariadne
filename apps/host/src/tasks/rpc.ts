@@ -1,10 +1,12 @@
-import type { RpcMethodName } from '@ariadne/contracts';
-import type { CodeLinks } from '../code-links.ts';
+import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
+import { CodeLinks } from '../code-links.ts';
+import type { HostContext, HostFeature } from '../host-feature.ts';
+import { isAutomated } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import type { TaskStore } from './store.ts';
-import type { TimeEntryStore } from './time.ts';
+import { TimeEntryStore } from './time.ts';
 
 type TaskMethod = Extract<
   RpcMethodName,
@@ -15,10 +17,56 @@ type TaskMethod = Extract<
 >;
 
 /**
+ * Tasks, their labels, sprints and time entries. Every client keeps the task list
+ * current; there are few enough tasks and description edits that no watch
+ * list is needed yet.
+ */
+export function taskFeature({
+  db,
+  workspace,
+  clients,
+}: HostContext): HostFeature<TaskMethod> {
+  const { tasks, pages, projects } = workspace;
+  const time = new TimeEntryStore(db);
+  time.follow(tasks);
+  tasks.onChange((change) => {
+    const event: HostEvent =
+      change.kind === 'description'
+        ? {
+            type: 'event',
+            event: 'task.updated',
+            data: {
+              id: change.id,
+              update: Buffer.from(change.update).toString('base64'),
+              ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
+            },
+          }
+        : { type: 'event', event: 'tasks.changed', data: {} };
+    clients.broadcast(event, (connection) => connection !== change.origin);
+  });
+  // Every client, the maker too: its other windows show the timer as well.
+  time.onChange(({ taskIds }) =>
+    clients.broadcast({
+      type: 'event',
+      event: 'timeEntries.changed',
+      data: { taskIds },
+    }),
+  );
+  return {
+    handlers: taskHandlers({
+      tasks,
+      time,
+      pages,
+      codeLinks: new CodeLinks({ tasks, projects }),
+    }),
+  };
+}
+
+/**
  * The `tasks.*`, `taskLabels.*`, `sprints.*` and `timeEntries.*` RPC
  * methods: thin adapters over the task, sprint and time entry stores.
  */
-export function taskHandlers<C>({
+function taskHandlers<C>({
   tasks,
   time,
   pages,
