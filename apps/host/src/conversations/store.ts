@@ -1,4 +1,5 @@
 import {
+  AssistantChoice,
   ConversationRef,
   MemorySuggestion,
   type ConversationMessage,
@@ -59,6 +60,13 @@ function suggestions(json: string): MemorySuggestion[] {
   return found.success ? found.data : [];
 }
 
+/** Who answered last; null for none, or one written by a newer build that does not parse. */
+export function storedChoice(json: string | null): AssistantChoice | null {
+  if (json === null) return null;
+  const found = AssistantChoice.safeParse(parsed(json));
+  return found.success ? found.data : null;
+}
+
 type ChangeRow = typeof replyChanges.$inferSelect;
 
 /** A stored change as clients see it; one that does not parse is left out. */
@@ -109,9 +117,18 @@ export class ConversationStore {
 
   create(id: string, title: string): ConversationRow {
     const now = this.#now().toISOString();
-    const row = { id, title, createdAt: now, updatedAt: now };
+    const row = { id, title, ai: null, createdAt: now, updatedAt: now };
     this.#db.insert(conversations).values(row).run();
     return row;
+  }
+
+  /** Remembers who answers in conversation `id`. */
+  choose(id: string, ai: AssistantChoice): void {
+    this.#db
+      .update(conversations)
+      .set({ ai: JSON.stringify(ai) })
+      .where(eq(conversations.id, id))
+      .run();
   }
 
   rename(id: string, title: string): ConversationRow {

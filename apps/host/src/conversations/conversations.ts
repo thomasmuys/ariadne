@@ -1,10 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {
+  AssistantChoice,
   Conversation,
   ConversationMessage,
   ConversationPage,
 } from '@ariadne/contracts';
 import { tmpdir } from 'node:os';
+import type { AiService } from '../ai/ai.ts';
 import type { ArtifactStore } from '../artifacts/store.ts';
 import {
   claudeEnv,
@@ -23,9 +25,15 @@ import type { TaskStore } from '../tasks/store.ts';
 import { recordChanges, type NewChange } from './changes.ts';
 import { addMemoryTool } from './memory-tool.ts';
 import { promptFor, systemPrompt, type AskedPage } from './prompt.ts';
+import { providerReply } from './provider-reply.ts';
 import { reply, type Reply } from './reply.ts';
-import { ConversationStore, titleFrom, type ConversationRow } from './store.ts';
-import { refOf } from './tools.ts';
+import {
+  ConversationStore,
+  storedChoice,
+  titleFrom,
+  type ConversationRow,
+} from './store.ts';
+import { refOf, type ToolCall } from './tools.ts';
 import { undoChange } from './undo.ts';
 
 /** Something about conversations changed, for the server to tell clients. */
@@ -51,7 +59,8 @@ interface Live {
 /**
  * Chats with the AI about the whole workspace. The host keeps every
  * conversation and answers through the user's own Claude Code, so replies
- * use their Claude subscription and go on when windows close.
+ * use their Claude subscription, or through a provider from Settings > AI.
+ * Either way replies get the same tools and go on when windows close.
  */
 export class Conversations {
   readonly #store: ConversationStore;
@@ -64,6 +73,7 @@ export class Conversations {
     artifacts: ArtifactStore;
     memory: Memory;
     tools: (around: ToolHook) => McpServer;
+    ai: Pick<AiService, 'reply'>;
     query: RunQuery;
     claudePath: () => Promise<string | undefined>;
     env: Record<string, string | undefined>;
@@ -80,6 +90,7 @@ export class Conversations {
     artifacts,
     memory,
     tools,
+    ai,
     query = defaultQuery,
     claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
     findClaudePath = findClaude,
@@ -97,6 +108,8 @@ export class Conversations {
     memory: Memory;
     /** The workspace tools agents get, made fresh for each reply. */
     tools: (around: ToolHook) => McpServer;
+    /** Answers with a provider key or a local model. */
+    ai: Pick<AiService, 'reply'>;
     query?: RunQuery;
     /** Claude Code to start, instead of looking for one. */
     claudePath?: string | undefined;
@@ -115,6 +128,7 @@ export class Conversations {
       artifacts,
       memory,
       tools,
+      ai,
       query,
       // Looked for at each reply, so installing Claude Code needs no restart.
       claudePath: claudePath
@@ -153,13 +167,17 @@ export class Conversations {
 
   /**
    * Stores a question, starting the conversation if it is new, and answers
-   * it with `model`, or Claude Code's own default when left out. A question
-   * asked beside a `page` sends that page along and lists it on the question.
+   * it with `ai`, or Claude Code's own default when left out. The
+   * conversation remembers who answered. A question asked beside a `page`
+   * sends that page along and lists it on the question.
    */
   send(
     id: string,
     text: string,
-    { model, page }: { model?: string; page?: ConversationPage } = {},
+    {
+      ai = { provider: 'claude' },
+      page,
+    }: { ai?: AssistantChoice; page?: ConversationPage } = {},
   ): Conversation {
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
     if (this.#live.has(id))
@@ -171,6 +189,7 @@ export class Conversations {
       );
     const asked = page && this.#askedPage(page);
     const row = this.#store.find(id) ?? this.#store.create(id, titleFrom(text));
+    this.#store.choose(id, ai);
     const history = this.#store.messages(id);
     const question = this.#store.append(id, {
       role: 'user',
@@ -190,7 +209,7 @@ export class Conversations {
     const conversation = this.#announce(id);
     const endWork = this.#deps.tracker?.begin();
     const prompt = promptFor(history, text, asked);
-    live.done = this.#answer(row, live, prompt, model)
+    live.done = this.#answer(row, live, prompt, ai)
       .catch((error: unknown) => {
         console.error('[host] a reply failed', error);
         this.#storeFailure(id);
@@ -291,45 +310,19 @@ export class Conversations {
     row: ConversationRow,
     live: Live,
     prompt: string,
-    model: string | undefined,
+    ai: AssistantChoice,
   ): Promise<void> {
     const id = row.id;
-    const path = await this.#deps.claudePath();
     const changes: NewChange[] = [];
     const suggested: string[] = [];
-    let result: Reply;
-    if (!path) {
-      result = { text: '', reads: [], error: NO_CLAUDE_TEXT };
-    } else if (live.abort.signal.aborted) {
-      result = { text: '', reads: [], error: undefined };
-    } else {
-      const { pages, tasks, artifacts } = this.#deps;
-      const memory = this.#deps.memory.forPrompt();
-      const server = this.#deps.tools(
-        recordChanges({ pages, tasks, artifacts }, (change) =>
-          changes.push(change),
-        ),
-      );
-      addMemoryTool(server, suggested);
-      result = await reply({
-        query: this.#deps.query,
-        claudePath: path,
-        env: this.#deps.env,
-        cwd: this.#deps.cwd,
-        server,
-        system: systemPrompt(this.#deps.now(), memory?.text),
-        memoryPageId: memory?.pageId,
-        prompt,
-        model,
-        abort: live.abort,
-        refOf: (call) =>
-          refOf({ pages: () => pages.list(), tasks: () => tasks.list() }, call),
-        onText: (text) =>
-          this.#emit({ kind: 'progress', conversationId: id, text }),
-        onStep: (step) =>
-          this.#emit({ kind: 'progress', conversationId: id, step }),
-      });
-    }
+    const result = await this.#reply({
+      id,
+      live,
+      prompt,
+      ai,
+      changes,
+      suggested,
+    });
     // Deleted while it answered: nothing to keep.
     if (!this.#store.find(id)) return;
     const error =
@@ -337,8 +330,7 @@ export class Conversations {
         ? STOPPED_TEXT
         : live.ending === 'shutdown'
           ? SHUTDOWN_TEXT
-          : (result.error ??
-            (result.text ? undefined : 'Claude Code ended without an answer.'));
+          : result.error;
     const message = this.#store.append(id, {
       role: 'assistant',
       text: result.text,
@@ -348,6 +340,66 @@ export class Conversations {
       error: error ?? null,
     });
     this.#emit({ kind: 'message', conversationId: id, message });
+  }
+
+  /**
+   * One reply from Claude Code or a provider, with the same tools: changes
+   * they make go to `changes`, facts they suggest to `suggested`.
+   */
+  async #reply({
+    id,
+    live,
+    prompt,
+    ai,
+    changes,
+    suggested,
+  }: {
+    id: string;
+    live: Live;
+    prompt: string;
+    ai: AssistantChoice;
+    changes: NewChange[];
+    suggested: string[];
+  }): Promise<Reply> {
+    if (live.abort.signal.aborted)
+      return { text: '', reads: [], error: undefined };
+    const { pages, tasks, artifacts } = this.#deps;
+    const memory = this.#deps.memory.forPrompt();
+    const server = this.#deps.tools(
+      recordChanges({ pages, tasks, artifacts }, (change) =>
+        changes.push(change),
+      ),
+    );
+    addMemoryTool(server, suggested);
+    const common = {
+      server,
+      system: systemPrompt(this.#deps.now(), memory?.text),
+      memoryPageId: memory?.pageId,
+      prompt,
+      abort: live.abort,
+      refOf: (call: ToolCall) =>
+        refOf({ pages: () => pages.list(), tasks: () => tasks.list() }, call),
+      onText: (text: string) =>
+        this.#emit({ kind: 'progress', conversationId: id, text }),
+      onStep: (step: string) =>
+        this.#emit({ kind: 'progress', conversationId: id, step }),
+    };
+    if (ai.provider !== 'claude')
+      return providerReply({ ...common, ai: this.#deps.ai, choice: ai });
+    // Looked for at each reply, so installing Claude Code needs no restart.
+    const claudePath = await this.#deps.claudePath();
+    if (!claudePath) return { text: '', reads: [], error: NO_CLAUDE_TEXT };
+    const result = await reply({
+      ...common,
+      query: this.#deps.query,
+      claudePath,
+      env: this.#deps.env,
+      cwd: this.#deps.cwd,
+      model: ai.model,
+    });
+    return result.text || result.error !== undefined
+      ? result
+      : { ...result, error: 'Claude Code ended without an answer.' };
   }
 
   /** The page a question is about, as it reads now; none once it is gone. */
@@ -384,6 +436,7 @@ export class Conversations {
   #conversation(row: ConversationRow): Conversation {
     return {
       ...row,
+      ai: storedChoice(row.ai),
       status: this.#live.has(row.id) ? 'answering' : 'idle',
     };
   }

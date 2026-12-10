@@ -1,6 +1,11 @@
-import { PROVIDERS } from '@ariadne/contracts';
+import { PROVIDERS, type AssistantChoice } from '@ariadne/contracts';
 import { el, option } from '../../dom.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
+import { providerGroups } from '../../project-ai.ts';
+import {
+  assistantChoiceFrom,
+  assistantValue,
+} from '../state/assistant-choice.ts';
 
 export interface Composer {
   readonly element: HTMLElement;
@@ -8,13 +13,15 @@ export interface Composer {
   /** Shows Send, or Stop while the open conversation answers. */
   render(state: { answering: boolean; connected: boolean }): void;
   /**
-   * Picks the Claude model to ask with; undefined for Claude Code's own
-   * default. A model the list lacks is added under its own name.
+   * Picks who answers; undefined for Claude Code's own default. A model
+   * the list lacks is added under its own name.
    */
-  useModel(model: string | undefined): void;
+  useChoice(choice: AssistantChoice | undefined): void;
+  /** The models the local server lists, offered after the providers'. */
+  setLocalModels(models: readonly string[]): void;
 }
 
-/** The Claude models chat offers, after Claude Code's own default. */
+/** The Claude models the sign-in offers, after Claude Code's own default. */
 const CLAUDE_MODELS =
   PROVIDERS.find((provider) => provider.id === 'anthropic')?.models ?? [];
 
@@ -31,8 +38,8 @@ export function createComposer({
   stop,
   label,
 }: {
-  /** Sends `text` for `model` to answer; resolves true once the host has it. */
-  send(text: string, model: string | undefined): Promise<boolean>;
+  /** Sends `text` for `ai` to answer; resolves true once the host has it. */
+  send(text: string, ai: AssistantChoice | undefined): Promise<boolean>;
   stop(): void;
   /** What the box is for, such as "Ask about your workspace". */
   label: string;
@@ -48,13 +55,15 @@ export function createComposer({
     className: 'primary',
     textContent: 'Send',
   });
-  const modelSelect = el(
-    'select',
+  const modelSelect = el('select', {
     // The Assistant view and the side panel each have one.
-    { id: `chat-model-${++composers}`, className: 'chat-model' },
-    option("Claude Code's default", ''),
-    ...CLAUDE_MODELS.map((model) => option(model.label, model.id)),
-  );
+    id: `chat-model-${++composers}`,
+    className: 'chat-model',
+  });
+  let localModels: readonly string[] = [];
+  const fill = (choice: AssistantChoice | undefined) =>
+    fillAssistantChoices(modelSelect, choice, localModels);
+  fill(undefined);
   const element = el(
     'form',
     { className: 'chat-ask' },
@@ -92,8 +101,8 @@ export function createComposer({
     sending = true;
     button.disabled = true;
     try {
-      const model = modelSelect.value || undefined;
-      if ((await send(text, model)) && input.value.trim() === text)
+      const ai = assistantChoiceFrom(modelSelect.value);
+      if ((await send(text, ai)) && input.value.trim() === text)
         input.value = '';
     } finally {
       sending = false;
@@ -119,18 +128,45 @@ export function createComposer({
       shown = state;
       draw();
     },
-    useModel(model) {
-      // Only the model asked for now stays when the list lacks it.
-      modelSelect.querySelector('[data-extra]')?.remove();
-      if (
-        model &&
-        ![...modelSelect.options].some((item) => item.value === model)
-      ) {
-        const extra = option(model, model);
-        extra.dataset.extra = 'true';
-        modelSelect.append(extra);
-      }
-      modelSelect.value = model ?? '';
+    useChoice: fill,
+    setLocalModels(models) {
+      localModels = models;
+      // What is picked now stays picked.
+      fill(assistantChoiceFrom(modelSelect.value));
     },
   };
+}
+
+/**
+ * Fills the model select: Claude on the user's own sign-in first, then
+ * every provider from Settings > AI, and selects `choice`. Only the model
+ * asked for now shows under its own name when a list lacks it.
+ */
+function fillAssistantChoices(
+  select: HTMLSelectElement,
+  choice: AssistantChoice | undefined,
+  localModels: readonly string[],
+): void {
+  const claude = CLAUDE_MODELS.map((m) => ({ id: m.id, label: m.label }));
+  if (
+    choice?.provider === 'claude' &&
+    choice.model &&
+    !claude.some((m) => m.id === choice.model)
+  )
+    claude.push({ id: choice.model, label: choice.model });
+  select.replaceChildren(
+    el(
+      'optgroup',
+      { label: 'Claude sign-in' },
+      option("Claude Code's default", ''),
+      ...claude.map((m) =>
+        option(m.label, assistantValue({ provider: 'claude', model: m.id })),
+      ),
+    ),
+    ...providerGroups(
+      choice && choice.provider !== 'claude' ? choice : null,
+      localModels,
+    ),
+  );
+  select.value = assistantValue(choice);
 }

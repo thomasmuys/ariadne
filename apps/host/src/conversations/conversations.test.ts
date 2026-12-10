@@ -17,6 +17,7 @@ import { Memory } from '../memory.ts';
 import { PageStore } from '../pages.ts';
 import { Runs } from '../runs/tracker.ts';
 import { TaskStore } from '../tasks/store.ts';
+import { AiService } from '../ai/ai.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
 import { conversationEvent } from './rpc.ts';
@@ -190,6 +191,7 @@ function create(
     artifacts,
     memory,
     tools: (around) => workspaceServer({ pages, tasks, artifacts, around }),
+    ai: new AiService({ db: database.db }),
     query,
     findClaudePath: () => Promise.resolve('/found/claude'),
     env: claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-secret' }),
@@ -307,9 +309,16 @@ describe('Conversations', () => {
     const query = fakeClaude(() => [assistant({ type: 'text', text: 'Hi' })]);
     const conversations = create(query);
     const reply = replied(conversations);
-    conversations.send(ID, 'Hello', { model: 'claude-haiku-5-5' });
+    conversations.send(ID, 'Hello', {
+      ai: { provider: 'claude', model: 'claude-haiku-5-5' },
+    });
     await reply;
     expect(query.calls[0]!.options.model).toBe('claude-haiku-5-5');
+    // The conversation remembers who answers.
+    expect(conversations.get(ID).conversation.ai).toEqual({
+      provider: 'claude',
+      model: 'claude-haiku-5-5',
+    });
   });
 
   it('sends the page a question is about, and lists it on the question', async () => {
@@ -641,6 +650,7 @@ describe('Conversations', () => {
       tools: () => {
         throw new Error('no tools');
       },
+      ai: new AiService({ db: database.db }),
       query: fakeClaude(() => []),
       findClaudePath: () => Promise.resolve('/found/claude'),
     });

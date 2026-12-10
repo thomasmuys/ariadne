@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { MemorySuggestion } from './memory.ts';
-import { ModelId } from './models.ts';
+import { AiChoice, ModelId } from './models.ts';
 
 /**
  * Conversations: chats with the assistant about the whole workspace, in the
  * Assistant view or the side panel beside a page. The host keeps them and
- * answers through the user's own Claude Code sign-in, so replies use their
- * Claude subscription, never an API key. The model reads and changes pages and tasks with the tools agents get over MCP,
- * and every change it makes can be undone.
+ * answers through the user's own Claude Code sign-in, or with a provider key
+ * or local model from Settings > AI. Every provider reads and changes pages
+ * and tasks with the tools agents get over MCP, and every change it makes
+ * can be undone.
  */
 
 export const ConversationId = z.uuid();
@@ -38,6 +39,17 @@ export const ConversationPage = z.object({
   selection: z.string().max(MAX_SELECTION_CHARS).optional(),
 });
 export type ConversationPage = z.infer<typeof ConversationPage>;
+
+/**
+ * Who answers in a conversation: Claude through the user's own Claude Code
+ * sign-in (`model` left out for Claude Code's default), or a provider from
+ * Settings > AI with its key, or a model on the local server.
+ */
+export const AssistantChoice = z.union([
+  z.object({ provider: z.literal('claude'), model: ModelId.optional() }),
+  AiChoice,
+]);
+export type AssistantChoice = z.infer<typeof AssistantChoice>;
 
 export const ConversationTitle = z
   .string()
@@ -94,6 +106,8 @@ export const Conversation = z.object({
   id: ConversationId,
   title: z.string(),
   status: ConversationStatus,
+  /** Who answered last; null until a reply was asked for. */
+  ai: AssistantChoice.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -140,8 +154,8 @@ export const ConversationMethods = {
     params: z.object({
       id: ConversationId,
       text: ConversationText,
-      /** A Claude model for this reply; left out, Claude Code's own default. */
-      model: ModelId.optional(),
+      /** Who answers; left out, Claude Code's own default. */
+      ai: AssistantChoice.optional(),
       /** The page the question is about, from the assistant panel. */
       page: ConversationPage.optional(),
     }),

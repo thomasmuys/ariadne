@@ -2,7 +2,11 @@ import { refreshConversationLinks, type Editor } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
 import { createArtifacts, type Artifacts } from '../artifacts/artifacts.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
-import { chatModelOf, followProjectAi, type ProjectAi } from '../project-ai.ts';
+import {
+  assistantChoiceOf,
+  followProjectAi,
+  type ProjectAi,
+} from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
 import { createAssistantPanel, type OpenPage } from './assistant-panel.ts';
 import {
@@ -55,8 +59,8 @@ export interface ChatSwitchOptions {
   /** Whether the host is connected now. */
   connected(): boolean;
   /**
-   * The chosen project and its model. Questions start with that model when
-   * it is a Claude one, and with Claude Code's default otherwise.
+   * The chosen project and its model, which new conversations start with;
+   * Claude Code's default when it has none.
    */
   projectAi(): ProjectAi;
   run(work: Promise<unknown>): void;
@@ -139,6 +143,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   /** Beside a page the panel, anywhere else the full view. */
   function toggle(): void {
     if (!options.connected()) return;
+    loadLocalModels();
     if (view.visible) chatSwitch.hide();
     else if (panel.visible || options.pageInFront()) panel.toggle();
     else chatSwitch.show();
@@ -153,9 +158,22 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     },
   });
   const projectChanged = followProjectAi(options.projectAi, (choice) => {
-    view.useModel(chatModelOf(choice));
-    panel.useModel(chatModelOf(choice));
+    view.useDefault(assistantChoiceOf(choice));
+    panel.useDefault(assistantChoiceOf(choice));
   });
+  /** Bumped by every load of the local server's models. */
+  let localSequence = 0;
+  /** Offers the local server's models, as they are when the assistant opens. */
+  function loadLocalModels(): void {
+    const sequence = ++localSequence;
+    options.run(
+      options.api.call('ai.localServer').then(({ models }) => {
+        if (sequence !== localSequence) return;
+        view.setLocalModels(models);
+        panel.setLocalModels(models);
+      }),
+    );
+  }
   projectChanged();
   let connected = false;
   let everConnected = false;
@@ -171,13 +189,17 @@ export function createChatSwitch(options: ChatSwitchOptions): {
       panel.setConnected(value);
       if (value && !connected) {
         options.run(links.load());
+        loadLocalModels();
         // What was streaming into the panel while the host was away.
         if (everConnected) options.run(panel.catchUp());
       }
       everConnected ||= value;
       connected = value;
     },
-    show: (id) => chatSwitch.show(id),
+    show(id) {
+      loadLocalModels();
+      chatSwitch.show(id);
+    },
     hide: () => chatSwitch.hide(),
     toggle,
   };

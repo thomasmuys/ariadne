@@ -1,4 +1,8 @@
-import { MAX_SELECTION_CHARS, type ConversationPage } from '@ariadne/contracts';
+import {
+  MAX_SELECTION_CHARS,
+  type AssistantChoice,
+  type ConversationPage,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { createPanelHead } from '../view-head.ts';
@@ -39,8 +43,10 @@ export interface AssistantPanel {
   toggle(): void;
   setConnected(connected: boolean): void;
   catchUp(): Promise<void>;
-  /** Picks the Claude model to ask with; undefined for Claude Code's default. */
-  useModel(model: string | undefined): void;
+  /** Who answers in conversations that have not asked anyone yet. */
+  useDefault(choice: AssistantChoice | undefined): void;
+  /** The models the local server lists. */
+  setLocalModels(models: readonly string[]): void;
 }
 
 /**
@@ -165,7 +171,8 @@ export function createAssistantPanel(
     toggle: () => (root.hidden ? show() : hide()),
     setConnected: (connected) => pane.setConnected(connected),
     catchUp: () => pane.catchUp(),
-    useModel: (model) => pane.composer.useModel(model),
+    useDefault: (choice) => pane.useDefault(choice),
+    setLocalModels: (models) => pane.composer.setLocalModels(models),
   };
 }
 

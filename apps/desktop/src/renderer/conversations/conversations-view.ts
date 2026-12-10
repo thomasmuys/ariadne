@@ -1,3 +1,4 @@
+import type { AssistantChoice } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { ConversationStar } from './parts/conversation-head.ts';
 import { createChatLayout } from './parts/layout.ts';
@@ -31,8 +32,10 @@ export interface ConversationsView {
   setConnected(connected: boolean): void;
   /** Loads again what changed while the host was away. */
   catchUp(): Promise<void>;
-  /** Picks the Claude model to ask with; undefined for Claude Code's default. */
-  useModel(model: string | undefined): void;
+  /** Who answers in conversations that have not asked anyone yet. */
+  useDefault(choice: AssistantChoice | undefined): void;
+  /** The models the local server lists. */
+  setLocalModels(models: readonly string[]): void;
   /** Shows a new conversation, with `draft` in its question box. */
   startNew(draft: string): void;
   /** Puts `draft` in the question box, unless something is typed there. */
@@ -98,7 +101,8 @@ export function createConversationsView({
       root.hidden = true;
     },
     setConnected: (value) => pane.setConnected(value),
-    useModel: (model) => pane.composer.useModel(model),
+    useDefault: (choice) => pane.useDefault(choice),
+    setLocalModels: (models) => pane.composer.setLocalModels(models),
     catchUp: () => pane.catchUp(),
     startNew(draft) {
       pane.startNew();

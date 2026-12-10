@@ -18,6 +18,7 @@ const conversation = (fields: Partial<Conversation> = {}): Conversation => ({
   id: ID,
   title: 'Inventory',
   status: 'idle',
+  ai: null,
   createdAt: '2026-12-09T09:00:00.000Z',
   updatedAt: '2026-12-09T09:00:00.000Z',
   ...fields,
@@ -170,7 +171,9 @@ describe('the Assistant view', () => {
   it('starts a new conversation and lists it once asked', async () => {
     const { root, view, call, emit } = setup();
     await view.show();
-    expect(texts(root, '.chat-intro')[0]).toMatch(/Claude subscription/);
+    expect(texts(root, '.chat-intro')[0]).toMatch(
+      /Claude subscription.*local model/,
+    );
     expect(texts(root, '.chat-list-empty')[0]).toMatch(/kept here/);
 
     const input = root.querySelector('textarea')!;
@@ -192,7 +195,7 @@ describe('the Assistant view', () => {
     expect(root.querySelector('button[type=submit]')!.textContent).toBe('Stop');
   });
 
-  it("asks with the model picked, or Claude Code's default", async () => {
+  it("asks whoever is picked, or Claude Code's default", async () => {
     const { root, view, call } = setup();
     await view.show();
     const input = root.querySelector('textarea')!;
@@ -200,27 +203,56 @@ describe('the Assistant view', () => {
     const newConversation = [...root.querySelectorAll('button')].find(
       (button) => button.textContent === 'New conversation',
     )!;
-    const ask = async (text: string) => {
+    // A new conversation starts with the default; `pick` changes it.
+    const ask = async (text: string, pick?: string) => {
       newConversation.click();
+      if (pick) model.value = pick;
       input.value = text;
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       await flush();
       const sent = call.mock.calls.filter(([m]) => m === 'conversations.send');
-      return sent.at(-1)![1] as { model?: string };
+      return sent.at(-1)![1] as { ai?: unknown };
     };
     expect(model.value).toBe('');
-    expect(await ask('One')).not.toHaveProperty('model');
+    expect(await ask('One')).not.toHaveProperty('ai');
 
-    view.useModel('claude-sonnet-5-5');
-    expect((await ask('Two')).model).toBe('claude-sonnet-5-5');
-    // The user can still pick another.
-    model.value = 'claude-haiku-5-5';
-    expect((await ask('Three')).model).toBe('claude-haiku-5-5');
+    view.useDefault({ provider: 'claude', model: 'claude-sonnet-5-5' });
+    expect((await ask('Two')).ai).toEqual({
+      provider: 'claude',
+      model: 'claude-sonnet-5-5',
+    });
+    // Any provider from Settings, and the local server's models.
+    expect((await ask('Three', 'openai:gpt-6.2-astra')).ai).toEqual({
+      provider: 'openai',
+      model: 'gpt-6.2-astra',
+    });
+    view.setLocalModels(['qwen3:8b']);
+    expect((await ask('Four', 'local:qwen3:8b')).ai).toEqual({
+      provider: 'local',
+      model: 'qwen3:8b',
+    });
     // One the list lacks shows under its own name.
-    view.useModel('opus');
-    expect(model.selectedOptions[0]!.textContent).toBe('opus');
-    view.useModel(undefined);
+    view.useDefault({ provider: 'google', model: 'gemini-9' });
+    expect(model.selectedOptions[0]!.textContent).toBe('gemini-9');
+    view.useDefault(undefined);
     expect(model.value).toBe('');
+  });
+
+  it('keeps who answers in each conversation, whatever the default', async () => {
+    const other = '00000000-0000-4000-8000-0000000000a2';
+    const { root, view } = setup([
+      conversation({ ai: { provider: 'openai', model: 'gpt-6.2-sol' } }),
+      conversation({ id: other, title: 'Quests' }),
+    ]);
+    view.useDefault({ provider: 'claude', model: 'claude-haiku-5-5' });
+    await view.show(ID);
+    const model = root.querySelector<HTMLSelectElement>('.chat-model')!;
+    expect(model.value).toBe('openai:gpt-6.2-sol');
+    // A new default leaves a conversation that has asked as it is.
+    view.useDefault({ provider: 'local', model: 'gemma3' });
+    expect(model.value).toBe('openai:gpt-6.2-sol');
+    await view.show(other);
+    expect(model.value).toBe('local:gemma3');
   });
 
   it('streams a reply, then shows it with links to what it read', async () => {
