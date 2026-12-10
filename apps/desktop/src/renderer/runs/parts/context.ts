@@ -1,0 +1,24 @@
+import type { Project } from '@ariadne/contracts';
+import type { AriadneBridge } from '../../../ipc.ts';
+import type { RunList } from '../state/run-list.ts';
+
+export type RunsApi = Pick<AriadneBridge, 'call' | 'onHostEvent' | 'watchRuns'>;
+
+/**
+ * What the runs view's parts share. The view changes the fields as the user
+ * moves around, so parts read them live, never from a copy.
+ */
+export interface RunsContext {
+  readonly api: RunsApi;
+  /** The runs the view knows, by id. */
+  readonly list: RunList;
+  readonly projects: () => readonly Project[];
+  /** The project the sidebar shows, or undefined for all of them. */
+  readonly selectedProject: () => string | undefined;
+  readonly onNotice: (text: string) => void;
+  readonly onError: (error: unknown) => void;
+  visible: boolean;
+  connected: boolean;
+  /** The run shown, or undefined for the new run form. */
+  selected: string | undefined;
+}

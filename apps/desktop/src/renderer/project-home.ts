@@ -1,7 +1,7 @@
 import type { Page, Project, Task } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { buildTree, type TreeNode } from './page-tree.ts';
-import { createRunLinks, type RunLinks } from './run-links.ts';
+import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 
 /** Claude Code runs on the home: the latest few, and ways to start more. */
 export interface ProjectHomeRuns {

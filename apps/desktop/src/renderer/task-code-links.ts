@@ -1,6 +1,6 @@
 import type { CodeLink, CodeLinkSource } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
-import { runTime } from './runs.ts';
+import { runTime } from './runs/run-time.ts';
 
 export interface CodeLinksOptions {
   api: Pick<AriadneBridge, 'call' | 'openExternal'>;
