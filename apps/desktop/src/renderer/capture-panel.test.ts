@@ -43,8 +43,10 @@ function setup(initial: CaptureShortcutState) {
         }),
     ),
   };
-  createCapturePanel({ button, root, api, platform: 'win32' });
+  const onAttention = vi.fn<(reason: string | undefined) => void>();
+  createCapturePanel({ button, root, api, platform: 'win32', onAttention });
   return {
+    onAttention,
     button,
     root,
     api,
@@ -67,7 +69,7 @@ describe('capture panel', () => {
     await tick();
     expect(button.querySelector('kbd')!.hidden).toBe(false);
     expect(button.querySelector('kbd')!.textContent).toBe('Alt Shift Space');
-    expect(root.textContent).toContain('Quick capture: Alt+Shift+Space');
+    expect(root.textContent).toContain('Shortcut: Alt+Shift+Space');
     button.click();
     expect(api.openCapture).toHaveBeenCalledOnce();
   });
@@ -113,7 +115,7 @@ describe('capture panel', () => {
       },
     });
     await tick();
-    expect(root.textContent).toContain('Quick capture: Ctrl+Alt+Shift+K');
+    expect(root.textContent).toContain('Shortcut: Ctrl+Alt+Shift+K');
     expect(document.activeElement).toBe(buttonNamed(root, 'Change'));
   });
 
@@ -173,7 +175,7 @@ describe('capture panel', () => {
     buttonNamed(root, 'Change').click();
     keydown(root.querySelector('input')!, { key: 'Escape', code: 'Escape' });
     expect(root.querySelector('input')).toBeNull();
-    expect(root.textContent).toContain('Quick capture: Alt+Shift+Space');
+    expect(root.textContent).toContain('Shortcut: Alt+Shift+Space');
 
     buttonNamed(root, 'Change').click();
     buttonNamed(root, 'Turn off').click();
@@ -199,7 +201,7 @@ describe('capture panel', () => {
     expect(root.querySelector('input')).toBe(input);
     expect(document.activeElement).toBe(input);
     keydown(input, { key: 'Escape', code: 'Escape' });
-    expect(root.textContent).toContain('Quick capture: Ctrl+Alt+Shift+K');
+    expect(root.textContent).toContain('Shortcut: Ctrl+Alt+Shift+K');
   });
 
   it('keeps a pushed state over an older first answer', async () => {
@@ -218,5 +220,15 @@ describe('windowPlatform', () => {
     expect(windowPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe(
       'win32',
     );
+  });
+
+  it('flags Settings while another app holds the hotkey', async () => {
+    const { onAttention, push } = setup(TAKEN);
+    await tick();
+    expect(onAttention).toHaveBeenLastCalledWith(
+      'Another app holds the quick capture shortcut.',
+    );
+    push(ON);
+    expect(onAttention).toHaveBeenLastCalledWith(undefined);
   });
 });

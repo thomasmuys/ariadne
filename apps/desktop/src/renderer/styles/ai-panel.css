@@ -1,16 +1,7 @@
 /* AI panel */
 
 body.ai-open {
-  grid-template-columns: 240px 1fr 360px;
-}
-
-#open-ai {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 4px 8px;
-  color: var(--text-2);
-  text-align: left;
+  grid-template-columns: var(--sidebar-width) 1fr 360px;
 }
 
 #ai-panel {

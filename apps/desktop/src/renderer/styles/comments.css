@@ -1,11 +1,11 @@
 /* Comments */
 
 body.comments-open {
-  grid-template-columns: 240px 1fr 320px;
+  grid-template-columns: var(--sidebar-width) 1fr 320px;
 }
 
 body.ai-open.comments-open {
-  grid-template-columns: 240px 1fr 360px 320px;
+  grid-template-columns: var(--sidebar-width) 1fr 360px 320px;
 }
 
 .page-editor .comment-passage {

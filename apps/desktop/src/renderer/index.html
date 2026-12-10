@@ -51,21 +51,28 @@
           ></div>
         </div>
       </header>
-      <div class="project-switch">
-        <select id="project-switch" aria-label="Show project" disabled>
-          <option value="">All projects</option>
-        </select>
+      <nav class="sidebar-nav" aria-label="Main">
+        <button id="open-search" class="nav-row" type="button" disabled>
+          <span>Search</span><kbd>Ctrl K</kbd>
+        </button>
+        <button id="open-ai" class="nav-row" type="button" disabled>
+          <span>Ask AI</span><kbd>Ctrl J</kbd>
+        </button>
+        <button id="open-today" class="nav-row" type="button" disabled>
+          <span>Today</span><kbd>Ctrl D</kbd>
+        </button>
         <button
-          id="open-home"
+          id="open-tasks"
+          class="nav-row"
           type="button"
           aria-pressed="false"
-          title="This project's pages, open tasks and folders"
           disabled
         >
-          Home
+          Tasks
         </button>
         <button
           id="open-projects"
+          class="nav-row"
           type="button"
           aria-pressed="false"
           title="Create projects and link their folders"
@@ -73,45 +80,90 @@
         >
           Projects
         </button>
+        <button
+          id="open-runs"
+          class="nav-row"
+          type="button"
+          aria-pressed="false"
+          title="Start and follow Claude Code runs in your project folders"
+          disabled
+        >
+          Claude Code
+        </button>
+      </nav>
+      <div class="sidebar-lists">
+        <div class="project-switch">
+          <label for="project-switch">Project</label>
+          <select id="project-switch" disabled>
+            <option value="">All projects</option>
+          </select>
+        </div>
+        <button
+          id="open-home"
+          class="nav-row"
+          type="button"
+          aria-pressed="false"
+          title="This project's pages, open tasks and folders"
+          hidden
+        >
+          Home
+        </button>
+        <nav id="shortcuts" aria-label="Favourites and recent" hidden></nav>
+        <h2 class="sidebar-heading" id="pages-heading">Pages</h2>
+        <ul id="page-tree" role="tree" aria-labelledby="pages-heading"></ul>
+        <details id="trash"></details>
       </div>
-      <button id="open-search" type="button" disabled>
-        Search <kbd>Ctrl K</kbd>
-      </button>
-      <button id="open-ai" type="button" disabled>
-        Ask AI <kbd>Ctrl J</kbd>
-      </button>
-      <button id="open-tasks" type="button" aria-pressed="false" disabled>
-        Tasks
-      </button>
-      <button
-        id="open-runs"
-        type="button"
-        aria-pressed="false"
-        title="Start and follow Claude Code runs in your project folders"
-        disabled
-      >
-        Claude Code
-      </button>
-      <button id="open-today" type="button" disabled>
-        Today <kbd>Ctrl D</kbd>
-      </button>
-      <button id="open-capture" type="button">
-        Quick capture <kbd hidden></kbd>
-      </button>
-      <nav id="shortcuts" aria-label="Favourites and recent" hidden></nav>
-      <h2 class="sidebar-heading" id="pages-heading">Pages</h2>
-      <ul id="page-tree" role="tree" aria-labelledby="pages-heading"></ul>
-      <p class="hint">
-        Drag to reorder or nest. Alt + arrow keys work too. Ctrl + K searches.
-        Type / in a page for headings, lists and more, [[ to link another page,
-        and /task or a key like T-12 to mention a task.
-      </p>
-      <details id="trash"></details>
-      <p id="host-status" data-tone="pending">Starting…</p>
-      <div id="update" hidden></div>
-      <div id="capture-shortcut" hidden></div>
-      <div id="theme"></div>
       <p id="notice" role="status" hidden></p>
+      <footer class="sidebar-foot">
+        <p id="host-status" data-tone="pending">Starting</p>
+        <button
+          id="open-settings"
+          class="quiet"
+          type="button"
+          aria-expanded="false"
+          aria-controls="settings"
+        >
+          Settings
+        </button>
+        <div
+          id="settings"
+          class="menu"
+          role="dialog"
+          aria-labelledby="settings-title"
+          hidden
+        >
+          <h2 id="settings-title">Settings</h2>
+          <section aria-labelledby="settings-appearance">
+            <h3 id="settings-appearance">Appearance</h3>
+            <div id="theme"></div>
+          </section>
+          <section aria-labelledby="settings-capture">
+            <h3 id="settings-capture">Quick capture</h3>
+            <button id="open-capture" type="button">
+              <span>Open quick capture</span> <kbd hidden></kbd>
+            </button>
+            <div id="capture-shortcut" hidden></div>
+          </section>
+          <section aria-labelledby="settings-tips">
+            <h3 id="settings-tips">Tips</h3>
+            <ul class="tips">
+              <li>
+                Drag pages to reorder or nest them. Alt + arrow keys work too.
+              </li>
+              <li>Type / in a page for headings, lists and more.</li>
+              <li>
+                Type [[ to link another page, and /task or a key like T-12 to
+                mention a task.
+              </li>
+            </ul>
+          </section>
+          <section aria-labelledby="settings-about">
+            <h3 id="settings-about">About</h3>
+            <p id="host-details">Starting the host…</p>
+            <div id="update" hidden></div>
+          </section>
+        </div>
+      </footer>
     </aside>
     <main>
       <p id="empty" hidden>No pages yet. Choose “New page” to start.</p>

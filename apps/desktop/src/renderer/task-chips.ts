@@ -174,7 +174,7 @@ export function createTaskChips(
     }
     addTask(task);
     if (shell.current !== session || editor.isDestroyed) {
-      shell.setStatus(`Created ${task.key}.`);
+      shell.showNotice(`Created ${task.key}.`);
       return;
     }
     replaceSelectionWithTask(editor, { ...now, text: title }, task);

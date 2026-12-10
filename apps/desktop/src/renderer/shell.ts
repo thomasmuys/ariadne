@@ -66,8 +66,6 @@ export interface Shell {
   run(work: Promise<unknown>): void;
   showError(error: unknown): void;
   showNotice(text: string): void;
-  /** Says something on the sidebar's status line. */
-  setStatus(text: string): void;
 
   // Pages and the sidebar.
   openPage(id: string): Promise<void>;
