@@ -38,8 +38,9 @@ export class Backups {
   readonly #onChange: () => void;
   readonly #now: () => Date;
   #running: Promise<void> | undefined;
-  /** A scheduled check reading the folder, then any backup it starts. */
+  /** A check whether a backup is due, then any backup it starts. */
   #checking: Promise<void> | undefined;
+  #closed = false;
   #problem: string | null = null;
 
   constructor(options: BackupsOptions) {
@@ -86,6 +87,7 @@ export class Backups {
 
   /** Chooses the backup folder. */
   async setFolder(folder: string): Promise<BackupStatus> {
+    this.#refuseIfClosed();
     await checkFolder(folder);
     this.#db
       .insert(workspaceMeta)
@@ -102,6 +104,7 @@ export class Backups {
   /** Backs up now, replacing today's backup; waits for one already running. */
   async run(): Promise<BackupStatus> {
     const folder = this.folder();
+    this.#refuseIfClosed();
     if (folder === null) {
       throw new RpcError('bad_request', 'Choose a backup folder first.');
     }
@@ -112,10 +115,16 @@ export class Backups {
     return this.status();
   }
 
-  /** Backs up unless today already has a backup. Never throws. */
+  /**
+   * Backs up unless today already has a backup; with a check or backup
+   * already in progress, waits for that one instead. Never throws.
+   */
   async backUpIfDue(): Promise<void> {
+    if (this.#closed) return;
+    const inFlight = this.#inFlight();
+    if (inFlight) return inFlight;
     const folder = this.folder();
-    if (folder === null || this.#running || this.#checking) return;
+    if (folder === null) return;
     // Tracked from the first await, so `close` also waits for a check that
     // has not started its backup yet.
     this.#checking = this.#backUpIfDue(folder).finally(() => {
@@ -193,15 +202,30 @@ export class Backups {
     return { setAside: setAsideFolder(databasePath) };
   }
 
-  /** Waits for a backup in progress, so the database can close. */
+  /**
+   * Starts no more backups and waits for any check or backup in progress, so
+   * the database can close.
+   */
   async close(): Promise<void> {
+    this.#closed = true;
     await this.#idle();
   }
 
-  /** Waits until no check or backup is in progress. */
+  /** Waits until no check or backup is in progress, including ones started meanwhile. */
   async #idle(): Promise<void> {
-    await this.#checking;
-    await this.#running;
+    for (let work = this.#inFlight(); work; work = this.#inFlight()) {
+      await work;
+    }
+  }
+
+  #inFlight(): Promise<void> | undefined {
+    return this.#checking ?? this.#running;
+  }
+
+  #refuseIfClosed(): void {
+    if (this.#closed) {
+      throw new RpcError('bad_request', 'Ariadne is shutting down.');
+    }
   }
 
   #migrationCount(): number {
@@ -225,10 +249,11 @@ export class Backups {
     const name = backupName(localDay(this.#now()));
     // SQLite writes the snapshot locally; a network folder only gets a plain
     // copy, and the old file is replaced only once the new one is complete.
-    const scratch = await mkdtemp(join(tmpdir(), 'ariadne-backup-'));
     const partial = join(folder, `.${name}.partial`);
-    const snapshot = join(scratch, name);
+    let scratch: string | undefined;
     try {
+      scratch = await mkdtemp(join(tmpdir(), 'ariadne-backup-'));
+      const snapshot = join(scratch, name);
       await this.#db.$client.backup(snapshot).catch((error: unknown) => {
         throw new SnapshotError(error);
       });
@@ -244,7 +269,11 @@ export class Backups {
           : `The last backup failed: ${folderProblem(error)}`;
       await rm(partial, { force: true }).catch(() => undefined);
     } finally {
-      await rm(scratch, { recursive: true, force: true });
+      if (scratch !== undefined) {
+        await rm(scratch, { recursive: true, force: true }).catch(
+          () => undefined,
+        );
+      }
     }
   }
 }
