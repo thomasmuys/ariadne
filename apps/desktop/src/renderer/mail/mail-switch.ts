@@ -18,7 +18,13 @@ export interface MailSwitchOptions {
   views: MainViews;
   shell: Pick<
     Shell,
-    'api' | 'projects' | 'selectedProject' | 'showTasks' | 'showError' | 'run'
+    | 'api'
+    | 'projects'
+    | 'selectedProject'
+    | 'showTasks'
+    | 'showError'
+    | 'run'
+    | 'commands'
   >;
   /** The editors whose mail chips follow the inbox. */
   editors(): (Editor | undefined)[];
@@ -51,6 +57,22 @@ export function createMailSwitch({
         lastAiChoice(localStorage),
       onError: (error) => shell.showError(error),
     }),
+  );
+  const view = mailSwitch.view;
+  shell.commands.add(
+    ...(
+      [
+        ['archive', 'Archive message', ['mail', 'done']],
+        ['trash', 'Delete message', ['mail', 'trash', 'remove']],
+        ['unread', 'Mark message unread', ['mail', 'new']],
+      ] as const
+    ).map(([act, title, keywords]) => ({
+      id: `mail.${act}`,
+      title,
+      keywords,
+      enabled: () => view.canAct(),
+      run: () => view.act(act),
+    })),
   );
   const links = createMailLinks({
     api: shell.api,

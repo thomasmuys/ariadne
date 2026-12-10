@@ -2,10 +2,12 @@ import { createServer, type Server, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
 
 /**
- * A stand-in IMAP server for tests and end-to-end runs: one user, one
- * inbox, plain text on loopback. It speaks just enough IMAP4rev1 for
- * imapflow to sign in, open the inbox read-only, search it and fetch
- * headers and sources. Never point it at anything but this computer.
+ * A stand-in IMAP server for tests and end-to-end runs: one user, an inbox
+ * and a few folders, plain text on loopback. It speaks just enough
+ * IMAP4rev1 (with MOVE, UIDPLUS and SPECIAL-USE) for imapflow to sign in,
+ * list folders, open them, search, fetch headers and sources, move
+ * messages and change their \Seen flag. Never point it at anything but
+ * this computer.
  */
 
 export interface StandInMessage {
@@ -19,9 +21,16 @@ export interface ImapStandIn {
   port: number;
   /** Adds a message to the inbox and returns its UID. */
   add(message: StandInMessage): number;
-  remove(uid: number): void;
+  /** Takes a message out of a folder (`INBOX` by default). */
+  remove(uid: number, folder?: string): void;
   /** Starts the inbox over under a new UIDVALIDITY, as servers rarely do. */
   renumber(): void;
+  /** What a folder holds now (`INBOX` by default): UIDs, seen flags, subjects. */
+  messages(folder?: string): { uid: number; seen: boolean; subject: string }[];
+  /** The folders other than the inbox, by name. */
+  folders(): string[];
+  /** Deletes a folder, as the user might in another app. */
+  dropFolder(name: string): void;
   /** How many sign-ins it accepted. */
   readonly logins: number;
   close(): Promise<void>;
@@ -33,6 +42,15 @@ export interface ImapStandInOptions {
   password: string;
   messages?: StandInMessage[];
   port?: number;
+  /**
+   * Folders beside the inbox and their special use (`\\Archive`,
+   * `\\Trash`, `\\All`, or none). Left out: Archive and Trash.
+   */
+  folders?: { name: string; use?: string }[];
+  /** Leave out UIDPLUS, so a MOVE doesn't say where the message went. */
+  noUidPlus?: boolean;
+  /** Leave out MOVE, as old servers do. */
+  noMove?: boolean;
 }
 
 interface Stored {
@@ -41,6 +59,20 @@ interface Stored {
   seen: boolean;
   internalDate: Date;
 }
+
+/** A folder: its messages, UIDs and special use. */
+interface Folder {
+  name: string;
+  use: string | undefined;
+  uidValidity: number;
+  nextUid: number;
+  messages: Stored[];
+}
+
+const DEFAULT_FOLDERS = [
+  { name: 'Archive', use: '\\Archive' },
+  { name: 'Trash', use: '\\Trash' },
+];
 
 /** Largest command it reads, literals included; a client past it is dropped. */
 const MAX_COMMAND_BYTES = 1_000_000;
@@ -132,13 +164,21 @@ function words(line: string): string[] {
 export async function startImapStandIn(
   options: ImapStandInOptions,
 ): Promise<ImapStandIn> {
-  let uidValidity = 1;
-  let nextUid = 1;
   let logins = 0;
-  const inbox: Stored[] = [];
+  const folder = (name: string, use?: string): Folder => ({
+    name,
+    use,
+    uidValidity: 1,
+    nextUid: 1,
+    messages: [],
+  });
+  const inbox = folder('INBOX');
+  const folders = new Map<string, Folder>([['INBOX', inbox]]);
+  for (const { name, use } of options.folders ?? DEFAULT_FOLDERS)
+    folders.set(name, folder(name, use));
   const add = (message: StandInMessage) => {
-    const uid = nextUid++;
-    inbox.push({
+    const uid = inbox.nextUid++;
+    inbox.messages.push({
       uid,
       raw: crlf(message.raw),
       seen: message.seen ?? false,
@@ -159,9 +199,14 @@ export async function startImapStandIn(
         if (ok) logins += 1;
         return ok;
       },
-      inbox: () => inbox,
-      uidValidity: () => uidValidity,
-      nextUid: () => nextUid,
+      folders,
+      capabilities: CAPABILITIES.split(' ')
+        .filter(
+          (name) =>
+            !(options.noUidPlus && name === 'UIDPLUS') &&
+            !(options.noMove && name === 'MOVE'),
+        )
+        .join(' '),
     });
   });
   server.on('error', () => undefined);
@@ -171,14 +216,23 @@ export async function startImapStandIn(
   return {
     port: (server.address() as AddressInfo).port,
     add,
-    remove(uid) {
-      const index = inbox.findIndex((message) => message.uid === uid);
-      if (index !== -1) inbox.splice(index, 1);
+    remove(uid, name = 'INBOX') {
+      const messages = folders.get(name)?.messages ?? [];
+      const index = messages.findIndex((message) => message.uid === uid);
+      if (index !== -1) messages.splice(index, 1);
     },
     renumber() {
-      uidValidity += 1;
-      for (const message of inbox) message.uid = nextUid++;
+      inbox.uidValidity += 1;
+      for (const message of inbox.messages) message.uid = inbox.nextUid++;
     },
+    messages: (name = 'INBOX') =>
+      (folders.get(name)?.messages ?? []).map(({ uid, seen, raw }) => ({
+        uid,
+        seen,
+        subject: /^Subject: (.*)$/im.exec(raw.toString('utf8'))?.[1] ?? '',
+      })),
+    folders: () => [...folders.keys()].filter((name) => name !== 'INBOX'),
+    dropFolder: (name) => void folders.delete(name),
     get logins() {
       return logins;
     },
@@ -192,9 +246,16 @@ export async function startImapStandIn(
 
 interface Mailbox {
   check(user: string, password: string): boolean;
-  inbox(): Stored[];
-  uidValidity(): number;
-  nextUid(): number;
+  folders: Map<string, Folder>;
+  capabilities: string;
+}
+
+/** One connection's state: signed in, and the folder it has open. */
+interface Session {
+  signedIn: boolean;
+  selected: Folder | undefined;
+  readOnly: boolean;
+  end(): void;
 }
 
 interface Command {
@@ -203,10 +264,11 @@ interface Command {
   args: string[];
   mailbox: Mailbox;
   send: (text: string | Buffer) => void;
-  session: { signedIn: boolean; end(): void };
+  session: Session;
 }
 
-const CAPABILITIES = 'IMAP4rev1 LITERAL+ SASL-IR AUTH=XOAUTH2';
+const CAPABILITIES =
+  'IMAP4rev1 LITERAL+ SASL-IR AUTH=XOAUTH2 MOVE UIDPLUS SPECIAL-USE';
 
 /** Commands that work before signing in. */
 const OPEN_COMMANDS = new Set([
@@ -217,20 +279,28 @@ const OPEN_COMMANDS = new Set([
   'AUTHENTICATE',
 ]);
 
-function signedIn({ tag, send, session }: Command, ok: boolean): void {
+function signedIn({ tag, send, session, mailbox }: Command, ok: boolean): void {
   session.signedIn = ok;
   send(
     ok
-      ? `${tag} OK [CAPABILITY ${CAPABILITIES}] Signed in\r\n`
+      ? `${tag} OK [CAPABILITY ${mailbox.capabilities}] Signed in\r\n`
       : `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`,
   );
 }
 
+/** A folder by name; INBOX in any case, as IMAP has it. */
+function folderNamed(mailbox: Mailbox, name: string): Folder | undefined {
+  return mailbox.folders.get(name.toUpperCase() === 'INBOX' ? 'INBOX' : name);
+}
+
 const COMMANDS: Record<string, (command: Command) => void> = {
-  CAPABILITY: ({ tag, send }) =>
-    send(`* CAPABILITY ${CAPABILITIES}\r\n${tag} OK done\r\n`),
+  CAPABILITY: ({ tag, send, mailbox }) =>
+    send(`* CAPABILITY ${mailbox.capabilities}\r\n${tag} OK done\r\n`),
   NOOP: ({ tag, send }) => send(`${tag} OK done\r\n`),
-  CLOSE: ({ tag, send }) => send(`${tag} OK done\r\n`),
+  CLOSE: ({ tag, send, session }) => {
+    session.selected = undefined;
+    send(`${tag} OK done\r\n`);
+  },
   LOGOUT: ({ tag, send, session }) => {
     send(`* BYE\r\n${tag} OK done\r\n`);
     session.end();
@@ -249,26 +319,52 @@ const COMMANDS: Record<string, (command: Command) => void> = {
       kind.toUpperCase() === 'XOAUTH2' && command.mailbox.check(user, token),
     );
   },
-  // `LIST "" ""` asks for the delimiter; anything else finds the inbox.
-  LIST: ({ tag, args, send }) =>
-    send(
-      `${
-        args[1] === ''
-          ? '* LIST (\\Noselect) "/" ""'
-          : '* LIST (\\HasNoChildren) "/" INBOX'
-      }\r\n${tag} OK done\r\n`,
-    ),
+  // `LIST "" ""` asks for the delimiter; anything else lists every folder.
+  LIST: ({ tag, args, send, mailbox }) => {
+    const lines =
+      args[1] === ''
+        ? ['* LIST (\\Noselect) "/" ""']
+        : [...mailbox.folders.values()].map(
+            ({ name, use }) =>
+              `* LIST (\\HasNoChildren${use ? ` ${use}` : ''}) "/" "${name}"`,
+          );
+    send(`${lines.join('\r\n')}\r\n${tag} OK done\r\n`);
+  },
+  CREATE: ({ tag, args, send, mailbox }) => {
+    const name = args[0] ?? '';
+    if (!name || folderNamed(mailbox, name)) {
+      send(`${tag} NO [ALREADYEXISTS] Folder exists\r\n`);
+      return;
+    }
+    mailbox.folders.set(name, {
+      name,
+      use: undefined,
+      uidValidity: 1,
+      nextUid: 1,
+      messages: [],
+    });
+    send(`${tag} OK Created\r\n`);
+  },
+  SUBSCRIBE: ({ tag, send }) => send(`${tag} OK done\r\n`),
   SELECT: (command) => open(command),
   EXAMINE: (command) => open(command),
-  UID: ({ tag, args, mailbox, send }) => uidCommand(tag, args, mailbox, send),
+  UID: (command) => uidCommand(command),
 };
 
-function open({ tag, command, mailbox, send }: Command): void {
+function open({ tag, command, args, mailbox, send, session }: Command): void {
+  const found = folderNamed(mailbox, args[0] ?? '');
+  if (!found) {
+    session.selected = undefined;
+    send(`${tag} NO No such folder\r\n`);
+    return;
+  }
+  session.selected = found;
+  session.readOnly = command === 'EXAMINE';
   send(
-    `* FLAGS (\\Seen)\r\n* ${mailbox.inbox().length} EXISTS\r\n* 0 RECENT\r\n` +
-      `* OK [UIDVALIDITY ${mailbox.uidValidity()}] UIDs valid\r\n` +
-      `* OK [UIDNEXT ${mailbox.nextUid()}] Predicted next UID\r\n` +
-      `${tag} OK ${command === 'EXAMINE' ? '[READ-ONLY]' : '[READ-WRITE]'} Opened\r\n`,
+    `* FLAGS (\\Seen \\Deleted)\r\n* ${found.messages.length} EXISTS\r\n* 0 RECENT\r\n` +
+      `* OK [UIDVALIDITY ${found.uidValidity}] UIDs valid\r\n` +
+      `* OK [UIDNEXT ${found.nextUid}] Predicted next UID\r\n` +
+      `${tag} OK ${session.readOnly ? '[READ-ONLY]' : '[READ-WRITE]'} Opened\r\n`,
   );
 }
 
@@ -279,9 +375,14 @@ function serve(socket: Socket, mailbox: Mailbox): void {
   const send = (text: string | Buffer) => {
     if (!socket.destroyed) socket.write(text);
   };
-  send(`* OK [CAPABILITY ${CAPABILITIES}] Stand-in ready\r\n`);
+  send(`* OK [CAPABILITY ${mailbox.capabilities}] Stand-in ready\r\n`);
 
-  const session = { signedIn: false, end: () => socket.end() };
+  const session: Session = {
+    signedIn: false,
+    selected: undefined,
+    readOnly: true,
+    end: () => socket.end(),
+  };
   const run = (line: string) => {
     const [tag = '*', name = '', ...args] = words(line);
     const command = name.toUpperCase();
@@ -336,29 +437,125 @@ function serve(socket: Socket, mailbox: Mailbox): void {
   }
 }
 
-function uidCommand(
-  tag: string,
-  [sub = '', set = '', ...items]: string[],
-  mailbox: Mailbox,
-  send: (text: string | Buffer) => void,
+/** The Message-ID header of a stored message, as written. */
+function messageIdOf(message: Stored): string {
+  return (
+    /^Message-ID:\s*(.*)$/im.exec(message.raw.toString('utf8'))?.[1]?.trim() ??
+    ''
+  );
+}
+
+/** UID SEARCH: ALL, `UID <set>`, or `HEADER Message-ID <value>`. */
+function search(folder: Folder, criteria: string[]): number[] {
+  const all = folder.messages.map((message) => message.uid);
+  const [kind = 'ALL', ...rest] = criteria;
+  switch (kind.toUpperCase()) {
+    case 'UID':
+      return inSet(rest[0] ?? '', all);
+    case 'HEADER':
+      return rest[0]?.toUpperCase() === 'MESSAGE-ID'
+        ? folder.messages
+            .filter((message) => messageIdOf(message) === (rest[1] ?? ''))
+            .map((message) => message.uid)
+        : [];
+    default:
+      return all;
+  }
+}
+
+/** UID MOVE: takes messages out of the open folder into another. */
+function move(
+  { tag, send, mailbox }: Command,
+  from: Folder,
+  set: string,
+  to: string,
 ): void {
-  const inbox = mailbox.inbox();
-  const all = inbox.map((message) => message.uid);
-  if (sub.toUpperCase() === 'SEARCH') {
+  const target = folderNamed(mailbox, to);
+  if (!target || target === from) {
+    send(`${tag} NO [TRYCREATE] No such folder\r\n`);
+    return;
+  }
+  const moving = inSet(
+    set,
+    from.messages.map((message) => message.uid),
+  );
+  const newUids: number[] = [];
+  for (const uid of moving) {
+    const at = from.messages.findIndex((message) => message.uid === uid);
+    const [message] = from.messages.splice(at, 1);
+    if (!message) continue;
+    const moved = { ...message, uid: target.nextUid++ };
+    target.messages.push(moved);
+    newUids.push(moved.uid);
+    send(`* ${at + 1} EXPUNGE\r\n`);
+  }
+  const copyUid = mailbox.capabilities.includes('UIDPLUS')
+    ? `* OK [COPYUID ${target.uidValidity} ${moving.join(',')} ${newUids.join(',')}] Moved\r\n`
+    : '';
+  // Before the tagged answer, as most servers send it.
+  send(`${copyUid}${tag} OK Move done\r\n`);
+}
+
+/** UID STORE <set> +FLAGS or -FLAGS, for \Seen only. */
+function store(
+  { tag, send }: Command,
+  folder: Folder,
+  set: string,
+  [change = '', ...flags]: string[],
+): void {
+  const seen = flags.join(' ').includes('\\Seen');
+  const silent = change.toUpperCase().endsWith('.SILENT');
+  for (const uid of inSet(
+    set,
+    folder.messages.map((message) => message.uid),
+  )) {
+    const message = folder.messages.find((stored) => stored.uid === uid);
+    if (!message) continue;
+    if (seen) message.seen = change.startsWith('+');
+    if (!silent)
+      send(
+        `* ${folder.messages.indexOf(message) + 1} FETCH (UID ${uid} FLAGS (${message.seen ? '\\Seen' : ''}))\r\n`,
+      );
+  }
+  send(`${tag} OK Store done\r\n`);
+}
+
+function uidCommand(command: Command): void {
+  const { tag, args, send, session } = command;
+  const [sub = '', set = '', ...items] = args;
+  const folder = session.selected;
+  if (!folder) {
+    send(`${tag} BAD Open a folder first\r\n`);
+    return;
+  }
+  const name = sub.toUpperCase();
+  if (name === 'SEARCH') {
+    const found = search(folder, [set, ...items].filter(Boolean));
     send(
-      `* SEARCH${all.map((uid) => ` ${uid}`).join('')}\r\n${tag} OK Search done\r\n`,
+      `* SEARCH${found.map((uid) => ` ${uid}`).join('')}\r\n${tag} OK Search done\r\n`,
     );
     return;
   }
-  if (sub.toUpperCase() !== 'FETCH') {
+  if ((name === 'MOVE' || name === 'STORE') && session.readOnly) {
+    send(`${tag} NO [READ-ONLY] The folder is open read-only\r\n`);
+    return;
+  }
+  if (name === 'MOVE') return move(command, folder, set, items[0] ?? '');
+  if (name === 'STORE') return store(command, folder, set, items);
+  if (name !== 'FETCH') {
     send(`${tag} BAD Not supported by the stand-in\r\n`);
     return;
   }
   const query = items.join(' ').toUpperCase();
+  const all = folder.messages.map((message) => message.uid);
   for (const uid of inSet(set, all)) {
-    const message = inbox.find((stored) => stored.uid === uid);
+    const message = folder.messages.find((stored) => stored.uid === uid);
     if (message)
-      for (const part of fetchParts(message, inbox.indexOf(message) + 1, query))
+      for (const part of fetchParts(
+        message,
+        folder.messages.indexOf(message) + 1,
+        query,
+      ))
         send(part);
   }
   send(`${tag} OK Fetch done\r\n`);

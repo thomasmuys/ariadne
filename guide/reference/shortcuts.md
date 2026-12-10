@@ -120,7 +120,15 @@ In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row. T
 | --------- | ---------------------------------------------- |
 | ← →       | Browser tabs and saved views: next or previous |
 | Home, End | Saved views: first or last                     |
-| ↑ ↓       | Mail: next or previous message                 |
+
+## Mail
+
+| Keys   | What it does                           |
+| ------ | -------------------------------------- |
+| ↑ ↓    | Next or previous message               |
+| E      | Archive the message                    |
+| Delete | Delete the message (moves it to Trash) |
+| U      | Mark the message unread                |
 
 ## Quick capture box
 

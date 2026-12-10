@@ -66,6 +66,13 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/pages', anchor: 'create-and-organise-pages' },
   },
   {
+    id: 'mail-keys',
+    when: { action: 'mail-button-used', count: 3 },
+    learnedBy: 'mail-key-used',
+    text: 'In Mail, press E to archive, Delete to delete and U to mark a message unread.',
+    guide: { page: 'use/mail', anchor: 'archive-delete-and-mark-unread' },
+  },
+  {
     id: 'shortcut-sheet',
     when: { action: 'key:search', count: 5 },
     learnedBy: 'key:shortcuts.show',

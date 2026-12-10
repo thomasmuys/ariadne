@@ -7,6 +7,10 @@ import { senderName, subjectLine } from './sender.ts';
 export interface InboxList {
   readonly element: HTMLElement;
   render(list: readonly MailSummary[], openId: number | undefined): void;
+  /** Puts the keyboard on a message's row. */
+  focus(id: number): void;
+  /** Puts the keyboard on the open message's row, else the first. */
+  focusCurrent(): void;
 }
 
 /** What triage's labels say on screen. */
@@ -130,6 +134,15 @@ export function createInboxList({
     render(messages, openId) {
       last = { list: messages, openId };
       draw();
+    },
+    focus(id) {
+      list.querySelector<HTMLElement>(`[data-mail-id="${id}"]`)?.focus();
+    },
+    focusCurrent() {
+      (
+        list.querySelector<HTMLElement>('[aria-current="true"]') ??
+        list.querySelector<HTMLElement>('.mail-item')
+      )?.focus();
     },
   };
 }

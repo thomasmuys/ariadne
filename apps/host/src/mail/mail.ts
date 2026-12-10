@@ -310,6 +310,28 @@ export class Mail {
     return { taskId: task.id, key: task.key };
   }
 
+  /**
+   * Runs `work` on the signed-in connection, after any IMAP work already
+   * waiting. `current` says whether the account is still the one `work`
+   * started with, so it never writes into another account's list.
+   */
+  act<T>(
+    work: (session: MailSession, current: () => boolean) => Promise<T>,
+  ): Promise<T> {
+    const generation = this.#generation;
+    const current = () => generation === this.#generation && !this.#closed;
+    return this.#serial(async () => {
+      if (!current())
+        throw new RpcError('bad_request', 'The mail account changed.');
+      return work(await this.#sessionNow(), current);
+    });
+  }
+
+  /** Tells every window the inbox changed. */
+  notify(): void {
+    this.#changed(this.status());
+  }
+
   /** Stops checking and closes the connection before the host stops. */
   async close(): Promise<void> {
     this.#closed = true;

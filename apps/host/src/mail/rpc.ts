@@ -5,6 +5,7 @@ import type { HostContext, HostFeature } from '../host-feature.ts';
 import { MailAssistant } from './assistant.ts';
 import { openImapSession } from './imap.ts';
 import { Mail } from './mail.ts';
+import { MailMoves } from './moves.ts';
 import { sendWithSmtp } from './smtp.ts';
 
 type MailMethod = Extract<RpcMethodName, `mail.${string}`>;
@@ -33,6 +34,7 @@ export function mailFeature({
     send: sendWithSmtp,
     changed,
   });
+  const moves = new MailMoves({ db, mail });
   const assistant = new MailAssistant({
     db,
     mail,
@@ -56,6 +58,12 @@ export function mailFeature({
       'mail.saveDraft': ({ id, draft }) => mail.saveDraft(id, draft),
       'mail.send': ({ id, text }) => mail.send(id, text),
       'mail.makeTask': ({ id }) => mail.makeTask(id),
+      'mail.move': ({ id, to }) => moves.move(id, to),
+      'mail.undoMove': ({ id }) => moves.undo(id),
+      'mail.markUnread': async ({ id }) => {
+        await moves.markUnread(id);
+        return null;
+      },
       'mail.connect': (login) => mail.connect(login),
       'mail.unlock': ({ secret }) => mail.unlock(secret),
       'mail.disconnect': () => mail.disconnect(),
