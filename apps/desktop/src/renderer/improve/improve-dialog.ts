@@ -1,0 +1,274 @@
+import {
+  RUN_HARNESSES,
+  RunHarness,
+  type AgentRun,
+  type ImproveStatus,
+} from '@ariadne/contracts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { el, option } from '../dom.ts';
+import { errorText } from '../error-text.ts';
+import { modalDialog, setOthersInert } from '../modal.ts';
+
+export type ImproveApi = Pick<
+  AriadneBridge,
+  'call' | 'onHostEvent' | 'onHostState' | 'pickFolders'
+>;
+
+/** The agent last used to improve Ariadne, kept for next time. */
+export const IMPROVE_AGENT_KEY = 'ariadne:improve-agent';
+
+export interface ImproveOptions {
+  api: ImproveApi;
+  /** Opens the run that was started, in the runs view. */
+  openRun: (run: AgentRun) => void;
+  /** The Ariadne project changed: the project home redraws. */
+  changed: () => void;
+}
+
+export interface Improve {
+  /** Opens the Improve Ariadne dialog. */
+  open(): void;
+  /** True for the built-in Ariadne project. */
+  isAriadne(projectId: string): boolean;
+}
+
+/**
+ * Improve Ariadne: the user types an idea, and a run builds it in a branch
+ * of Ariadne's own source. The first time, they choose the folder of their
+ * clone, which makes the Ariadne project with its docs.
+ */
+export function createImprove({
+  api,
+  openRun,
+  changed,
+}: ImproveOptions): Improve {
+  let status: ImproveStatus = { projectId: null, folder: null };
+  /** Bumped by every status request and answer kept (stale answers). */
+  let sequence = 0;
+  let busy = false;
+  const parts = layout();
+  const { backdrop, idea, agent, start, error } = parts;
+  document.body.append(backdrop);
+  /** Where the keyboard goes back to when the dialog closes. */
+  let opener: HTMLElement | null = null;
+
+  function apply(next: ImproveStatus): void {
+    sequence += 1;
+    const moved = next.projectId !== status.projectId;
+    status = next;
+    render();
+    if (moved) changed();
+  }
+
+  function refresh(): void {
+    const mine = ++sequence;
+    api.call('improve.status').then(
+      (next) => {
+        if (mine === sequence) apply(next);
+      },
+      () => {}, // Offline: the next connect asks again.
+    );
+  }
+
+  function render(): void {
+    const folder = status.folder;
+    parts.folderText.textContent = folder ?? 'Not chosen yet.';
+    parts.folderText.title = folder ?? '';
+    parts.chooseFolder.textContent = folder ? 'Change…' : 'Choose folder…';
+    parts.setupHint.hidden = folder !== null;
+    renderStart();
+  }
+
+  function renderStart(): void {
+    const ready = status.folder !== null && idea.value.trim() !== '';
+    start.textContent = busy ? 'Starting…' : 'Start';
+    // Stays focusable while busy (docs/lessons.md): presses are ignored.
+    start.setAttribute('aria-disabled', String(busy || !ready));
+  }
+
+  function say(text: string): void {
+    error.textContent = text;
+    error.hidden = !text;
+  }
+
+  function act(work: () => Promise<void>): void {
+    if (busy) return;
+    busy = true;
+    say('');
+    renderStart();
+    work()
+      .catch((reason: unknown) => say(errorText(reason)))
+      .finally(() => {
+        busy = false;
+        renderStart();
+      });
+  }
+
+  const chooseFolder = () =>
+    act(async () => {
+      const [path] = await api.pickFolders();
+      if (path === undefined) return;
+      apply(await api.call('improve.setFolder', { path }));
+      idea.focus();
+    });
+
+  function submit(): void {
+    if (start.getAttribute('aria-disabled') === 'true') {
+      if (!busy && status.folder === null)
+        say('Choose the folder of Ariadne’s source first.');
+      return;
+    }
+    const text = idea.value.trim();
+    const harness = RunHarness.parse(agent.value);
+    localStorage.setItem(IMPROVE_AGENT_KEY, harness);
+    act(async () => {
+      const { run } = await api.call('improve.start', { idea: text, harness });
+      // Clear only what was sent; the user may have typed more meanwhile.
+      if (idea.value.trim() === text) idea.value = '';
+      close();
+      openRun(run);
+    });
+  }
+
+  function open(): void {
+    if (!backdrop.hidden) return;
+    opener = document.activeElement as HTMLElement | null;
+    say('');
+    const saved = RunHarness.safeParse(localStorage.getItem(IMPROVE_AGENT_KEY));
+    if (saved.success) agent.value = saved.data;
+    backdrop.hidden = false;
+    setOthersInert(backdrop, true);
+    refresh();
+    render();
+    (status.folder === null ? parts.chooseFolder : idea).focus();
+  }
+
+  function close(): void {
+    if (backdrop.hidden) return;
+    backdrop.hidden = true;
+    setOthersInert(backdrop, false);
+    if (opener?.isConnected) opener.focus();
+    opener = null;
+  }
+
+  parts.chooseFolder.addEventListener('click', chooseFolder);
+  parts.cancel.addEventListener('click', close);
+  start.addEventListener('click', submit);
+  idea.addEventListener('input', renderStart);
+  bindKeys(parts, { submit, close, busy: () => busy });
+  api.onHostEvent((event) => {
+    // A deleted project or unlinked folder ends the Ariadne project.
+    if (event.event === 'projects.changed') refresh();
+  });
+  api.onHostState((state) => {
+    if (state.status === 'connected') refresh();
+  });
+  refresh();
+
+  return {
+    open,
+    isAriadne: (projectId) => projectId === status.projectId,
+  };
+}
+
+/** The dialog's parts, made once. */
+function layout() {
+  const title = el('h2', {
+    className: 'dialog-title',
+    id: 'improve-title',
+    textContent: 'Improve Ariadne',
+  });
+  const folderText = el('span', { className: 'improve-folder-path' });
+  const chooseFolder = el('button', {
+    type: 'button',
+    className: 'small',
+    textContent: 'Choose folder…',
+  });
+  const setupHint = el('p', {
+    className: 'hint',
+    textContent:
+      'Choose the folder you cloned Ariadne’s source into. Ariadne adds it as a project, with its docs as pages.',
+  });
+  const idea = el('textarea', {
+    className: 'improve-idea',
+    id: 'improve-idea',
+    rows: 5,
+    placeholder: 'Describe the change. (Ctrl+Enter to start)',
+  });
+  const agent = el(
+    'select',
+    { className: 'improve-agent', id: 'improve-agent' },
+    ...RunHarness.options.map((h) => option(RUN_HARNESSES[h].name, h)),
+  );
+  const error = el('p', { className: 'improve-error' });
+  error.setAttribute('role', 'alert');
+  error.hidden = true;
+  const cancel = el('button', { type: 'button', textContent: 'Cancel' });
+  const start = el('button', {
+    type: 'button',
+    className: 'primary',
+    textContent: 'Start',
+  });
+  const backdrop = modalDialog(
+    title.id,
+    title,
+    el(
+      'p',
+      {},
+      'An agent builds your idea in Ariadne’s source, on a branch of its own. When it stops, review its changes in the run and open the pull request from there.',
+    ),
+    el(
+      'div',
+      { className: 'improve-folder' },
+      el('span', { className: 'improve-label', textContent: 'Source folder' }),
+      folderText,
+      chooseFolder,
+    ),
+    setupHint,
+    el('label', { htmlFor: idea.id, textContent: 'What should change?' }),
+    idea,
+    el(
+      'div',
+      { className: 'improve-agent-field' },
+      el('label', { htmlFor: agent.id, textContent: 'Agent' }),
+      agent,
+    ),
+    error,
+    el('div', { className: 'dialog-actions' }, cancel, start),
+  );
+  backdrop.classList.add('improve-backdrop');
+  backdrop.querySelector('.dialog')?.classList.add('improve-dialog');
+  return {
+    backdrop,
+    folderText,
+    chooseFolder,
+    setupHint,
+    idea,
+    agent,
+    error,
+    cancel,
+    start,
+  };
+}
+
+/** Ctrl+Enter in the idea starts; Escape and a click outside close. */
+function bindKeys(
+  { backdrop, idea }: Pick<ReturnType<typeof layout>, 'backdrop' | 'idea'>,
+  actions: { submit(): void; close(): void; busy(): boolean },
+): void {
+  idea.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      actions.submit();
+    }
+  });
+  backdrop.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    actions.close();
+  });
+  backdrop.addEventListener('click', (event) => {
+    if (event.target === backdrop && !actions.busy()) actions.close();
+  });
+}

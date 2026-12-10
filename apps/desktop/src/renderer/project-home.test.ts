@@ -271,7 +271,7 @@ describe('Claude Code runs on the project home', () => {
       start: vi.fn(),
       open: vi.fn(),
       showAll: vi.fn(),
-    };
+    } as ProjectHomeRuns;
     return { runs, calls, ...setup(runs) };
   }
 
@@ -296,6 +296,19 @@ describe('Claude Code runs on the project home', () => {
     t.home.render();
     expect(t.texts('.run-link-title')).toHaveLength(HOME_RUNS);
     expect(t.calls).toHaveLength(1);
+  });
+
+  it('offers Improve Ariadne on the Ariadne project only', () => {
+    const t = withRuns([]);
+    const open = vi.fn();
+    let ariadne = P2;
+    t.runs.improve = { isAriadne: (id: string) => id === ariadne, open };
+    t.home.show();
+    expect(t.root.querySelector('.home-improve')).toBeNull();
+    ariadne = P1;
+    t.home.render();
+    t.root.querySelector<HTMLButtonElement>('.home-improve')!.click();
+    expect(open).toHaveBeenCalled();
   });
 
   it('cannot start a run without a linked folder', () => {

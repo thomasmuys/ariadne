@@ -6,7 +6,10 @@ import { AgentRuns } from './runs.ts';
 
 type RunMethod = Extract<RpcMethodName, `runs.${string}`>;
 
-/** Claude Code and Codex runs in the user's project folders. */
+/**
+ * Claude Code, Codex and ACP runs in the user's project folders. Also
+ * hands out the runs themselves, for features that start them.
+ */
 export function runFeature({
   db,
   workspace,
@@ -14,7 +17,7 @@ export function runFeature({
   tracker,
   claude,
   dataFolder,
-}: HostContext): HostFeature<RunMethod> {
+}: HostContext): HostFeature<RunMethod> & { agentRuns: AgentRuns } {
   const agentRuns = new AgentRuns({
     db,
     projects: workspace.projects,
@@ -53,6 +56,7 @@ export function runFeature({
     );
   });
   return {
+    agentRuns,
     handlers: {
       ...runHandlers(agentRuns),
       'runs.watch': ({ ids }, connection) => {

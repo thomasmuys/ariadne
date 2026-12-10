@@ -1,0 +1,69 @@
+/* Improve Ariadne: the dialog that turns an idea into a run on Ariadne's own
+   source. Fields per docs/design.md (Field, Select). */
+.improve-dialog {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 2 * var(--space-5));
+  overflow-y: auto;
+}
+
+.improve-folder,
+.improve-agent-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.improve-label,
+.improve-dialog label {
+  font-weight: 600;
+}
+
+.improve-folder-path {
+  flex: 1 1 12em;
+  min-width: 0;
+  overflow-wrap: break-word;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.improve-dialog .hint {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.improve-dialog .hint[hidden],
+.improve-error[hidden] {
+  display: none;
+}
+
+.improve-error {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.improve-idea {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+
+.improve-agent {
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  font-size: var(--text-base);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+}
+
+.improve-dialog button[aria-disabled='true'] {
+  opacity: 0.5;
+}

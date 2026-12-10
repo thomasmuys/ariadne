@@ -115,6 +115,12 @@ _Avoid_: Default model (that is each provider's first, or Claude Code's own)
 its code lives. Ariadne remembers the path and never copies the folder.
 _Avoid_: Repository, mount
 
+**Ariadne project**: The built-in project linked to the user's clone of
+Ariadne's own source, with its docs as pages under Docs. **Improve Ariadne**
+files an idea as a task there and queues a run on it, whose review opens the
+pull request.
+_Avoid_: Self project, dev project
+
 **Run**: A coding agent (Claude Code, Codex, or an ACP agent such as Gemini
 CLI) working in a project's linked folder, started from Ariadne, maybe for a
 task (`AgentRun` in code). A **queued run** waits its turn, works on its own
