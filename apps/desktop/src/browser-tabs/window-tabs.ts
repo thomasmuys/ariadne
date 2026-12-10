@@ -25,6 +25,13 @@ import {
 } from './shortcuts.ts';
 import { AGENT_TABS_PROFILE } from './profiles.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
+import {
+  siteOf,
+  zoomPercent,
+  zoomStep,
+  type SiteZoom,
+  type ZoomChange,
+} from './zoom.ts';
 
 /** Chromium's code for a load that was cut short by another one. */
 const ERR_ABORTED = -3;
@@ -49,6 +56,10 @@ export interface WindowTabsOptions {
   send(state: BrowserState): void;
   /** Asks the window to put the cursor in its address bar. */
   focusAddress(): void;
+  /** Asks the window to open its find bar (Ctrl+F). */
+  openFind(): void;
+  /** How far each site is zoomed, shared by every window. */
+  zoom: SiteZoom;
   /** The profile agents' tabs open in; `AGENT_TABS_PROFILE` unless a test says. */
   agentProfile?: string;
   /** Used to space out pop-ups; tests pass a fixed clock. */
@@ -74,6 +85,9 @@ export class WindowTabs {
   #focusOnShow: string | undefined;
   /** Called once each tab's current load ends, fails or the tab closes. */
   readonly #onSettled = new Map<string, (() => void)[]>();
+  /** Each tab's latest find, so results of older ones are dropped. */
+  readonly #finds = new Map<string, { request: number; text: string }>();
+  readonly #stopZoomWatch: () => void;
   #disposed = false;
   readonly #mac = process.platform === 'darwin';
   readonly #onWindowKey = (event: Event, input: Input) => {
@@ -85,6 +99,9 @@ export class WindowTabs {
     this.#options = options;
     this.#windowContents = options.window.webContents;
     this.#windowContents.on('before-input-event', this.#onWindowKey);
+    this.#stopZoomWatch = options.zoom.onChange((profile, site) =>
+      this.#onZoomChanged(profile, site),
+    );
   }
 
   state(): BrowserState {
@@ -105,6 +122,10 @@ export class WindowTabs {
       this.#bounds = action.bounds;
     } else if (action.type === 'close') this.#close(action.id);
     else if (action.type === 'select') this.#list.select(action.id);
+    else if (action.type === 'find') this.#find(action);
+    else if (action.type === 'stop-find') {
+      this.#stopFind(action.id, action.focusPage);
+    } else if (action.type === 'zoom') this.#zoom(action.id, action.change);
     else this.#onTab(action.type, action.id);
     this.#sync();
   }
@@ -183,6 +204,7 @@ export class WindowTabs {
   /** Closes every tab's page; the window is gone or going. */
   dispose(): void {
     this.#disposed = true;
+    this.#stopZoomWatch();
     if (!this.#windowContents.isDestroyed()) {
       this.#windowContents.off('before-input-event', this.#onWindowKey);
     }
@@ -267,6 +289,7 @@ export class WindowTabs {
     if (!view) return;
     this.#views.delete(id);
     this.#lastOpen.delete(id);
+    this.#finds.delete(id);
     this.#options.window.contentView.removeChildView(view);
     if (!view.webContents.isDestroyed()) view.webContents.close();
   }
@@ -315,7 +338,22 @@ export class WindowTabs {
       update({ loading: false, ...history() });
       this.#settle(id);
     });
-    contents.on('did-navigate', () => update(history()));
+    contents.on('did-navigate', () => {
+      // A new document ends any find and takes its site's zoom.
+      this.#finds.delete(id);
+      update({ ...history(), found: undefined });
+      if (this.#applyZoom(id)) this.#sync();
+    });
+    contents.on('found-in-page', (_event, result) => {
+      const find = this.#finds.get(id);
+      if (find?.request !== result.requestId) return;
+      const { activeMatchOrdinal: active, matches } = result;
+      update({ found: { text: find.text, active, matches } });
+    });
+    // Ctrl with the mouse wheel or a pinch.
+    contents.on('zoom-changed', (_event, direction) => {
+      this.#zoom(id, direction);
+    });
     contents.on('did-navigate-in-page', (_event, _url, mainFrame) => {
       if (mainFrame) update(history());
     });
@@ -382,7 +420,78 @@ export class WindowTabs {
     } else if (shortcut === 'focus-address') this.#focusAddress();
     else if (!active) return;
     else if (shortcut === 'close-tab') this.#close(active);
+    else if (shortcut === 'find') this.#openFind(active);
+    else if (shortcut === 'zoom-in') this.#zoom(active, 'in');
+    else if (shortcut === 'zoom-out') this.#zoom(active, 'out');
+    else if (shortcut === 'zoom-reset') this.#zoom(active, 'reset');
     else this.#onTab(shortcut, active);
+  }
+
+  /** The page of a tab that shows one, to find in or zoom. */
+  #pageOf(id: string): WebContents | undefined {
+    const tab = this.#list.get(id);
+    const contents = this.#views.get(id)?.webContents;
+    if (!tab?.url || tab.error || !contents || contents.isDestroyed()) {
+      return undefined;
+    }
+    return contents;
+  }
+
+  /** Ctrl+F: the window opens its find bar, if the tab shows a page. */
+  #openFind(id: string): void {
+    if (!this.#pageOf(id) || this.#windowContents.isDestroyed()) return;
+    this.#windowContents.focus();
+    this.#options.openFind();
+  }
+
+  #find(action: Extract<BrowserAction, { type: 'find' }>): void {
+    const contents = this.#pageOf(action.id);
+    if (!contents) return;
+    const { text, forward, again } = action;
+    // Electron's `findNext` means "start a new find", despite its name.
+    const request = contents.findInPage(text, { forward, findNext: !again });
+    this.#finds.set(action.id, { request, text });
+  }
+
+  #stopFind(id: string, focusPage: boolean): void {
+    this.#finds.delete(id);
+    this.#list.update(id, { found: undefined });
+    const contents = this.#pageOf(id);
+    if (!contents) return;
+    contents.stopFindInPage('keepSelection');
+    if (focusPage && this.#shown && id === this.#list.activeId) {
+      contents.focus();
+    }
+  }
+
+  /** Zooms the tab's site in its profile, in every tab and window showing it. */
+  #zoom(id: string, change: ZoomChange): void {
+    const tab = this.#list.get(id);
+    const site = tab && this.#pageOf(id) ? siteOf(tab.url) : undefined;
+    if (!tab || !site) return;
+    const { zoom } = this.#options;
+    zoom.set(tab.profile, site, zoomStep(zoom.get(tab.profile, site), change));
+  }
+
+  #onZoomChanged(profile: string, site: string): void {
+    const showing = this.#list
+      .state()
+      .tabs.filter(
+        (tab) => tab.profile === profile && siteOf(tab.url) === site,
+      );
+    const changed = showing.filter((tab) => this.#applyZoom(tab.id));
+    if (changed.length > 0) this.#sync();
+  }
+
+  /** Gives a tab's page its site's zoom; true when the bar must show another. */
+  #applyZoom(id: string): boolean {
+    const tab = this.#list.get(id);
+    const contents = this.#views.get(id)?.webContents;
+    if (!tab || !contents || contents.isDestroyed()) return false;
+    const site = siteOf(tab.url);
+    const factor = site ? this.#options.zoom.get(tab.profile, site) : 1;
+    contents.setZoomFactor(factor);
+    return this.#list.update(id, { zoom: zoomPercent(factor) });
   }
 
   #focusAddress(): void {

@@ -11,7 +11,9 @@ import {
   showToolbar,
   wireToolbar,
 } from './browser-dom.ts';
+import { wireAddressBar } from './address-bar.ts';
 import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
+import { createFindBar } from './find-bar.ts';
 import { watchPagePlacement } from './page-placement.ts';
 import { createProfileMenu } from './profile-menu.ts';
 import { activeTab, newerState } from './tab-display.ts';
@@ -26,6 +28,7 @@ export interface BrowserViewOptions {
     | 'onBrowserState'
     | 'browserAction'
     | 'onBrowserFocusAddress'
+    | 'onBrowserFind'
     | 'readClip'
     | 'getBrowserProfiles'
     | 'onBrowserProfiles'
@@ -53,8 +56,6 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
   const { root, api, onError } = options;
   let state: BrowserState | undefined;
   let visible = false;
-  /** The address was typed in and not yet sent: pushes must not replace it. */
-  let editing = false;
   let shownTab: string | undefined;
   /** A tab was asked for: focus the address once it shows, and ask no more. */
   let awaitingNewTab = false;
@@ -75,6 +76,11 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     toggle: dom.clip,
     api,
     activeTab: () => activeTab(state),
+  });
+  const findBar = createFindBar({
+    root: dom.find,
+    act,
+    active: () => activeTab(state),
   });
   const tabs = createTabStrip({
     root: dom.strip,
@@ -103,20 +109,9 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     openTab: () => openTab(),
     active: () => activeTab(state),
   });
-  address.addEventListener('input', () => (editing = true));
-  address.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !editing) return;
-    editing = false;
-    address.value = activeTab(state)?.url ?? '';
-    address.select();
-  });
-  dom.bar.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const text = address.value.trim();
-    if (!text) return;
-    editing = false;
-    const id = state?.activeId;
-    act(id ? { type: 'navigate', id, text } : { type: 'open', text });
+  const addressBar = wireAddressBar(dom, {
+    act,
+    active: () => activeTab(state),
   });
 
   function render(): void {
@@ -124,15 +119,15 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     if (!state) return;
     tabs.render(state, profileMenu.badge);
     const tab = activeTab(state);
-    address.disabled = !tab;
-    if (tab?.id !== shownTab) {
+    const otherTab = tab?.id !== shownTab;
+    addressBar.render(tab, otherTab);
+    if (otherTab) {
       shownTab = tab?.id;
-      editing = false;
       if (tab && awaitingNewTab && visible) address.focus();
       awaitingNewTab = false;
     }
-    if (!editing) address.value = tab?.url ?? '';
     showToolbar(dom, tab);
+    findBar.render(tab);
     showMessage(dom, tab);
     clipPanel.render();
     sendLayout();
@@ -141,6 +136,9 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
   api.onBrowserState((next) => {
     state = newerState(state, next);
     render();
+  });
+  api.onBrowserFind(() => {
+    if (visible) findBar.show();
   });
   api.onBrowserFocusAddress(() => {
     if (!visible) return;
@@ -172,6 +170,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     hide() {
       if (!visible) return;
       visible = false;
+      findBar.close(false);
       root.hidden = true;
       sendLayout();
     },

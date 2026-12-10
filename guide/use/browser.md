@@ -9,6 +9,12 @@ Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your
 - **Ctrl+T** opens a tab, **Ctrl+W** closes it and **Ctrl+L** goes to the address bar. Links that open a new window open a new tab.
 - Ariadne's own keys work over a web page: Ctrl+K searches, Ctrl+J opens the assistant, Ctrl+D opens today's note and Ctrl+\\ hides the sidebar.
 
+## Find and zoom
+
+- **Ctrl+F** opens a find bar under the address bar. Type a word to see how many times it appears, press **Enter** for the next match and **Shift+Enter** for the previous one, and **Esc** to close the bar.
+- **Ctrl+plus** and **Ctrl+minus** zoom the page in and out (Ctrl with the mouse wheel works too), and **Ctrl+0** puts it back to 100%. While a page isn't at 100%, the address bar shows its zoom, such as **125%**; click it to go back to 100%.
+- Ariadne remembers the zoom for each site in each profile, so a site you zoomed opens at the same size next time.
+
 ## Profiles
 
 Each profile keeps its own sign-ins and cookies, so work and personal accounts stay apart. Open the profile menu (**Personal ▾**) at the end of the tab row to switch, or to add, rename and remove profiles. A tab shows its profile's name, and new tabs open in the same profile.

@@ -1,13 +1,17 @@
+import { join } from 'node:path';
 import {
+  app,
   BrowserWindow,
   WebContentsView,
   type IpcMainInvokeEvent,
 } from 'electron';
 import type { AppWindows } from '../app-windows.ts';
 import type { HostClient } from '../host-client.ts';
+import { readJsonFile, writeJsonFile } from '../json-file.ts';
 import {
   BROWSER_ACTION_CHANNEL,
   BROWSER_CLIP_CHANNEL,
+  BROWSER_FIND_CHANNEL,
   BROWSER_FOCUS_ADDRESS_CHANNEL,
   BROWSER_STATE_CHANNEL,
   GET_BROWSER_STATE_CHANNEL,
@@ -16,6 +20,10 @@ import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { setUpProfiles } from './profile-sessions.ts';
 import { WindowTabs } from './window-tabs.ts';
+import { ZoomStore } from './zoom.ts';
+
+/** Longest zoom file read, in characters: 500 sites in a few profiles. */
+const MAX_ZOOM_FILE_CHARS = 256 * 1024;
 
 /**
  * Web tabs in the app's windows: each window gets its own tabs the first
@@ -28,8 +36,20 @@ export function setUpBrowserTabs(
   client: HostClient,
 ): void {
   const tabs = new Map<BrowserWindow, WindowTabs>();
+  let zoom: ZoomStore | undefined;
+  /** Read once the app is ready: the data folder is known only then. */
+  const zoomStore = () => {
+    if (zoom) return zoom;
+    const file = join(app.getPath('userData'), 'browser-zoom.json');
+    zoom = new ZoomStore({
+      saved: readJsonFile(file, MAX_ZOOM_FILE_CHARS),
+      save: (data) => writeJsonFile(file, data),
+    });
+    return zoom;
+  };
   const profiles = setUpProfiles(windows, (profile) => {
     for (const own of tabs.values()) own.closeProfile(profile);
+    zoomStore().forget(profile);
   });
 
   function tabsOf(event: IpcMainInvokeEvent): WindowTabs {
@@ -56,6 +76,8 @@ export function setUpBrowserTabs(
         }),
       send: (state) => contents.send(BROWSER_STATE_CHANNEL, state),
       focusAddress: () => contents.send(BROWSER_FOCUS_ADDRESS_CHANNEL),
+      openFind: () => contents.send(BROWSER_FIND_CHANNEL),
+      zoom: zoomStore(),
     });
     tabs.set(window, created);
     window.once('closed', () => {

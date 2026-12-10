@@ -33,6 +33,8 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   error: undefined,
   byAgent: false,
   profile: 'personal',
+  zoom: 100,
+  found: undefined,
   ...change,
 });
 
@@ -42,6 +44,7 @@ function setUp(initial: BrowserState) {
   const sent: BrowserAction[] = [];
   let push: (state: BrowserState) => void = () => undefined;
   let focusAddress: () => void = () => undefined;
+  let openFind: () => void = () => undefined;
   let pushProfiles: (profiles: BrowserProfiles) => void = () => undefined;
   const profileActs: ProfileAction[] = [];
   const api = {
@@ -67,6 +70,10 @@ function setUp(initial: BrowserState) {
     },
     onBrowserFocusAddress: (listener: () => void) => {
       focusAddress = listener;
+      return () => undefined;
+    },
+    onBrowserFind: (listener: () => void) => {
+      openFind = listener;
       return () => undefined;
     },
     // Clipping has its own tests (clip-panel.test.ts).
@@ -97,6 +104,7 @@ function setUp(initial: BrowserState) {
     pushProfiles: (profiles: BrowserProfiles) => pushProfiles(profiles),
     profileActs,
     focusAddress: () => focusAddress(),
+    openFind: () => openFind(),
     tabs: () =>
       [...root.querySelectorAll('[role="tab"]')].map((t) => t.textContent),
     acts: () => sent.filter((a) => a.type !== 'layout'),
@@ -155,6 +163,39 @@ describe('browser view', () => {
     expect(ui.tabs()).toEqual(['A']);
     ui.address.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(ui.address.value).toBe('https://a.example/');
+  });
+
+  it('opens the find bar on Ctrl+F and closes it on leaving', async () => {
+    const page = tab('tab-1', { url: 'https://a.example/' });
+    const ui = setUp({ version: 1, tabs: [page], activeId: 'tab-1' });
+    const find = ui.root.querySelector<HTMLElement>('.browser-find')!;
+    ui.openFind();
+    expect(find.hidden).toBe(true);
+    ui.view.show();
+    await flush();
+    ui.openFind();
+    expect(find.hidden).toBe(false);
+    expect(document.activeElement).toBe(find.querySelector('input'));
+    ui.view.hide();
+    expect(find.hidden).toBe(true);
+  });
+
+  it('shows a zoom other than 100% and resets it', async () => {
+    const page = tab('tab-1', { url: 'https://a.example/' });
+    const ui = setUp({ version: 1, tabs: [page], activeId: 'tab-1' });
+    ui.view.show();
+    await flush();
+    const zoom = ui.root.querySelector<HTMLButtonElement>('.browser-zoom')!;
+    expect(zoom.hidden).toBe(true);
+    ui.push({ version: 2, tabs: [{ ...page, zoom: 125 }], activeId: 'tab-1' });
+    expect(zoom.hidden).toBe(false);
+    expect(zoom.textContent).toBe('125%');
+    zoom.click();
+    expect(ui.acts().at(-1)).toEqual({
+      type: 'zoom',
+      id: 'tab-1',
+      change: 'reset',
+    });
   });
 
   it('ignores a state older than the one it shows', async () => {

@@ -51,6 +51,8 @@ export class TabList {
       error: undefined,
       byAgent: options.byAgent ?? false,
       profile: options.profile ?? profileForNewTab(this.#activeProfile()),
+      zoom: 100,
+      found: undefined,
     };
     const at = this.#tabs.findIndex((t) => t.id === this.#activeId);
     this.#tabs.splice(at < 0 ? this.#tabs.length : at + 1, 0, tab);

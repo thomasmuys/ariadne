@@ -12,6 +12,7 @@ const KEYS = {
   forward: shortcutLabel('forward', mac),
   reload: shortcutLabel('reload', mac),
   newTab: shortcutLabel('new-tab', mac),
+  zoomReset: shortcutLabel('zoom-reset', mac),
 };
 
 /** The elements of the browser view. */
@@ -25,9 +26,13 @@ export interface BrowserDom {
   forward: HTMLButtonElement;
   reload: HTMLButtonElement;
   address: HTMLInputElement;
+  /** Shows the page's zoom when it isn't 100%; resets it. */
+  zoom: HTMLButtonElement;
   /** Opens the clip panel. */
   clip: HTMLButtonElement;
   bar: HTMLFormElement;
+  /** Under the address bar: the find bar, hidden until Ctrl+F. */
+  find: HTMLElement;
   /** Beside the page area: clipping into a page. */
   clipPanel: HTMLElement;
   /** Where main draws the active tab's page. */
@@ -67,6 +72,11 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   address.placeholder = 'Type a web address or search';
   address.spellcheck = false;
   address.autocomplete = 'off';
+  const zoom = Object.assign(document.createElement('button'), {
+    type: 'button' as const,
+    className: 'quiet small browser-zoom',
+    hidden: true,
+  });
   const clip = Object.assign(document.createElement('button'), {
     type: 'button' as const,
     className: 'quiet small',
@@ -75,7 +85,10 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   });
   const bar = document.createElement('form');
   bar.className = 'browser-bar';
-  bar.append(back, forward, reload, address, clip);
+  bar.append(back, forward, reload, address, zoom, clip);
+  const find = document.createElement('div');
+  find.className = 'browser-find';
+  find.hidden = true;
 
   const page = document.createElement('div');
   page.id = 'browser-page';
@@ -97,10 +110,11 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   const body = document.createElement('div');
   body.className = 'browser-body';
   body.append(page, clipPanel);
-  root.replaceChildren(head, bar, body);
+  root.replaceChildren(head, bar, find, body);
   const dom = { strip, newTab, back, forward, reload, address, clip, bar };
+  const tools = { zoom, find };
   const parts = { page, clipPanel, message, messageText, messageAction };
-  return { ...dom, ...parts, profiles, profileMenu };
+  return { ...dom, ...parts, ...tools, profiles, profileMenu };
 }
 
 /** Makes the toolbar's buttons and the page message's button work. */
@@ -124,6 +138,10 @@ export function wireToolbar(
   dom.reload.addEventListener('click', () =>
     onActive(active()?.loading ? 'stop' : 'reload'),
   );
+  dom.zoom.addEventListener('click', () => {
+    const id = active()?.id;
+    if (id) act({ type: 'zoom', id, change: 'reset' });
+  });
   dom.messageAction.addEventListener('click', () => {
     if (active()) onActive('reload');
     else openTab();
@@ -140,6 +158,11 @@ export function showToolbar(
   dom.reload.disabled = !tab?.url;
   if (tab?.loading) setIcon(dom.reload, 'stop', 'Stop');
   else setIcon(dom.reload, 'reload', 'Reload', KEYS.reload);
+  const zoom = tab?.url && !tab.error ? tab.zoom : 100;
+  dom.zoom.hidden = zoom === 100;
+  dom.zoom.textContent = `${zoom}%`;
+  dom.zoom.setAttribute('aria-label', `Zoom ${zoom}%, reset to 100%`);
+  dom.zoom.title = `Reset zoom to 100% (${KEYS.zoomReset})`;
 }
 
 /** Says what the page area holds when no page shows there. */

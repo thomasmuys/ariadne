@@ -5,13 +5,17 @@ import { dirname } from 'node:path';
 const MAX_SETTINGS_CHARS = 1024;
 
 /**
- * A small JSON settings file in the app's data folder. Undefined when it is
- * missing, too long or unreadable, so the caller's default applies.
+ * A small JSON settings file in the app's data folder, of at most `maxChars`.
+ * Undefined when it is missing, too long or unreadable, so the caller's
+ * default applies.
  */
-export function readJsonFile(file: string): unknown {
+export function readJsonFile(
+  file: string,
+  maxChars = MAX_SETTINGS_CHARS,
+): unknown {
   try {
     const text = readFileSync(file, 'utf8');
-    if (text.length > MAX_SETTINGS_CHARS) return undefined;
+    if (text.length > maxChars) return undefined;
     return JSON.parse(text) as unknown;
   } catch {
     // Missing or broken: the setting was never saved, so the default holds.

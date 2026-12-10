@@ -217,6 +217,42 @@ button.browser-profile-open[aria-current='true'] {
   margin-left: var(--space-1);
 }
 
+.browser-zoom {
+  font-variant-numeric: tabular-nums;
+}
+
+.browser-zoom[hidden] {
+  display: none;
+}
+
+/* The find bar (Ctrl+F) under the address bar; the page area moves down. */
+.browser-find {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.browser-find[hidden] {
+  display: none;
+}
+
+.browser-find-field {
+  flex: 0 1 280px;
+  min-width: 0;
+}
+
+.browser-find-count {
+  min-width: 9ch;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .browser-page {
   flex: 1;
   min-height: 0;

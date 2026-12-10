@@ -195,6 +195,11 @@ function browser(mac: boolean): ShortcutEntry[] {
     press('Reload', 'Mod-r', 'F5'),
     mac ? press('Back', 'Mod-[') : press('Back', 'Alt-ArrowLeft'),
     mac ? press('Forward', 'Mod-]') : press('Forward', 'Alt-ArrowRight'),
+    press('Find in the page', 'Mod-f'),
+    press('Find: next or previous match', 'Enter', 'Shift-Enter'),
+    press('Find: close', 'Escape'),
+    press('Zoom in, zoom out', 'Mod-Plus', 'Mod-Minus'),
+    press('Back to 100%', 'Mod-0'),
   ];
 }
 
@@ -242,6 +247,9 @@ const NAMES: Record<string, string> = {
   ArrowRight: '→',
   Escape: 'Esc',
   Click: 'click',
+  // A minus would split the combination.
+  Plus: '+',
+  Minus: '−',
   // Electron's accelerator names, from the quick capture hotkey.
   Control: 'Ctrl',
   Command: 'Win',
