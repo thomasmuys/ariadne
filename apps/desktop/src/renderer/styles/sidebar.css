@@ -160,24 +160,6 @@ button.nav-row[hidden] {
   display: none;
 }
 
-/* Menus from menu-button.ts: New page from, and a project tile's menu. */
-:is(#template-menu, #project-rail-menu)
-  :is([role='menuitem'], [role='menuitemradio']):is(:hover, :focus) {
-  background: var(--selected);
-  outline: none;
-}
-
-:is(#template-menu, #project-rail-menu) .menu-group {
-  margin-top: 4px;
-  padding: 6px 10px 2px;
-  border-top: 1px solid var(--border);
-  color: var(--text-2);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
 .row .badge {
   padding: 0 6px;
   border-radius: var(--radius-full);

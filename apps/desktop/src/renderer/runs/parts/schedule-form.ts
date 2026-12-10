@@ -12,6 +12,7 @@ import { REPEAT_LABEL, WEEKDAY_NAMES } from '../state/schedule-text.ts';
 import { createAgentChoice } from './agent-choice.ts';
 import type { RunsContext } from './context.ts';
 import { createProjectChoice, field } from './project-choice.ts';
+import { createPromptTools } from './prompt-tools.ts';
 
 export interface ScheduleForm {
   readonly element: HTMLFormElement;
@@ -56,6 +57,7 @@ export function createScheduleForm({
   let renderLater = false;
 
   function renderButtons(): void {
+    parts.prompts.render();
     saveButton.disabled =
       saving === opened || unmatched || !context.connected || !choice.any;
     parts.noFolders.hidden = choice.any;
@@ -252,6 +254,11 @@ function layout(context: RunsContext, closed: () => void) {
     textContent:
       "This schedule's project or folder no longer links a folder it can run in. Pick one to save it.",
   });
+  const prompts = createPromptTools(
+    context,
+    promptInput,
+    () => choice.projectId,
+  );
   const heading = el('h2', { textContent: 'New schedule' });
   const saveButton = el('button', {
     type: 'submit',
@@ -279,7 +286,7 @@ function layout(context: RunsContext, closed: () => void) {
       dayField,
       field('Time', timeInput),
     ),
-    field('What to do', promptInput),
+    prompts.field,
     el(
       'label',
       { className: 'schedule-queue' },
@@ -308,5 +315,6 @@ function layout(context: RunsContext, closed: () => void) {
     noFolders,
     unmatched,
     saveButton,
+    prompts,
   };
 }

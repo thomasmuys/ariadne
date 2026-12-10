@@ -3,6 +3,8 @@ export interface MenuChoice {
   label: string;
   /** The heading shown above this entry, for the first entry of a group. */
   group?: string;
+  /** Draws a line before this entry, which ends the group above it. */
+  separator?: boolean;
   /** For a menu of options with one chosen: whether this one is. */
   checked?: boolean;
 }
@@ -72,6 +74,10 @@ export function createMenu<C extends MenuChoice>({
     // Items after a heading sit in a group named by it, for screen readers.
     let group: HTMLElement | undefined;
     listed.forEach((choice, index) => {
+      if (choice.separator) {
+        children.push(separatorElement());
+        group = undefined;
+      }
       if (choice.group) {
         group = groupElement(`${menu.id || 'menu'}-group-${index}`, choice);
         children.push(group);
@@ -197,6 +203,14 @@ function groupElement(id: string, choice: MenuChoice): HTMLElement {
   group.setAttribute('aria-labelledby', heading.id);
   group.append(heading);
   return group;
+}
+
+/** A line between two parts of a menu. */
+function separatorElement(): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'menu-separator';
+  line.setAttribute('role', 'separator');
+  return line;
 }
 
 /** One item, a radio item when the menu marks the chosen one. */

@@ -11,6 +11,7 @@ import { createPicker } from '../../picker/picker.ts';
 import { createAgentChoice } from './agent-choice.ts';
 import { createFormTask, type TaskLink } from './form-task.ts';
 import { createProjectChoice, field } from './project-choice.ts';
+import { createPromptTools } from './prompt-tools.ts';
 
 /** A new run to fill in, such as one for a task. */
 export interface NewRunDraft {
@@ -82,12 +83,14 @@ export function createNewRunForm({
   function renderButtons(): void {
     startButton.disabled = !context.connected || !choice.any;
     queueButton.disabled = startButton.disabled;
+    parts.prompts.render();
   }
 
   choice.onChange(() => {
     // A run in another project would not show with the task.
     if (task.value && task.value.projectId !== choice.projectId)
       task.set(undefined);
+    parts.prompts.render();
   });
   element.addEventListener('focusout', (event) => {
     if (!renderLater || element.contains(event.relatedTarget as Node | null))
@@ -249,6 +252,11 @@ function layout(
     }),
   );
   const task = createFormTask();
+  const prompts = createPromptTools(
+    context,
+    promptInput,
+    () => choice.projectId,
+  );
   const element = el(
     'form',
     { className: 'new-run' },
@@ -264,7 +272,7 @@ function layout(
       field('Model', agent.modelSelect),
     ),
     field('Permissions', modeSelect),
-    field('What to do', promptInput),
+    prompts.field,
     el('div', { className: 'new-run-actions' }, queueButton, startButton),
     el(
       'p',
@@ -288,5 +296,6 @@ function layout(
     noFolders,
     task,
     agent,
+    prompts,
   };
 }
