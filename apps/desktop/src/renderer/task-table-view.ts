@@ -19,6 +19,7 @@ import {
 } from './task-table.ts';
 import { openKeyButton, visible, type TasksContext } from './tasks-context.ts';
 import { el } from './dom.ts';
+import { createVirtualList } from './virtual-list/virtual-list.ts';
 
 export interface TaskTableView {
   readonly element: HTMLElement;
@@ -26,6 +27,8 @@ export interface TaskTableView {
   readonly columnsMenu: HTMLElement;
   /** Draws the table, or empties it when another layout shows. */
   render(): void;
+  /** Draws a task's row and scrolls to it; false if the table doesn't show it. */
+  reveal(id: string): boolean;
 }
 
 /**
@@ -72,6 +75,28 @@ export function createTaskTableView(
   tableEmpty.textContent = 'No tasks match the filters.';
   tableWrap.append(tableElement, tableEmpty);
 
+  let columns: TableColumn[] = [];
+  // Long tables draw only the rows in view; the row and column counts tell
+  // screen readers how big the whole table is.
+  const tableRows = createVirtualList<Task>({
+    container: tableBody,
+    key: (task) => task.id,
+    render: (task, index) => {
+      const row = tableRow(task);
+      row.setAttribute('aria-rowindex', String(index + 2));
+      return row;
+    },
+    spacer: () => {
+      const cell = el('td');
+      cell.colSpan = columns.length;
+      const row = el('tr');
+      row.append(cell);
+      return row;
+    },
+    // A one-line row of `.task-table` in task-table.css, as drawn.
+    rowHeight: 33,
+  });
+
   /** The custom fields in view, whose columns the table can show. */
   const fieldIds = () =>
     fieldsInScope(context.fields, context.project).map((field) => field.id);
@@ -93,11 +118,12 @@ export function createTaskTableView(
     if (columnsMenu.hidden) columnsMenu.open = false;
     if (context.layout !== 'table') {
       tableHead.replaceChildren();
-      tableBody.replaceChildren();
+      tableRows.setItems([]);
       return;
     }
-    const columns = tableColumns(context.table);
+    columns = tableColumns(context.table);
     const head = el('tr');
+    head.setAttribute('aria-rowindex', '1');
     head.append(...columns.map(header));
     tableHead.replaceChildren(head);
     const rows = sortTable(visible(context), context.table.sort, {
@@ -105,7 +131,8 @@ export function createTaskTableView(
       labels: context.labels,
       fields: context.fields,
     });
-    tableBody.replaceChildren(...rows.map((task) => tableRow(task, columns)));
+    tableElement.setAttribute('aria-rowcount', String(rows.length + 1));
+    tableRows.setItems(rows);
     tableEmpty.hidden = rows.length > 0;
     renderColumnsMenu();
   }
@@ -172,7 +199,7 @@ export function createTaskTableView(
   }
 
   /** One task as a table row, every field edited in its own cell. */
-  function tableRow(task: Task, columns: TableColumn[]): HTMLTableRowElement {
+  function tableRow(task: Task): HTMLTableRowElement {
     const tr = el('tr');
     tr.dataset.id = task.id;
     tr.dataset.status = task.status;
@@ -289,5 +316,10 @@ export function createTaskTableView(
     );
   }
 
-  return { element: tableWrap, columnsMenu, render };
+  return {
+    element: tableWrap,
+    columnsMenu,
+    render,
+    reveal: (id) => !tableWrap.hidden && tableRows.reveal(id) !== undefined,
+  };
 }

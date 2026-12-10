@@ -52,7 +52,7 @@ button.task-table-sort:focus-visible {
   font-size: 9px;
 }
 
-.task-table tbody tr:hover,
+.task-table tbody tr:not(.virtual-gap):hover,
 .task-table tbody tr:focus-within {
   background: var(--canvas);
 }

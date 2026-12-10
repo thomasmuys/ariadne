@@ -391,6 +391,78 @@ describe('tasks view', () => {
   });
 });
 
+describe('a long list of tasks', () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, at) => task(`Task ${at}`, 'todo', at));
+
+  it('draws only the rows near the view', async () => {
+    const t = setup(many(1000));
+    await t.view.show();
+    const drawn = t.rows('todo');
+    expect(drawn[0]).toBe('Task 0');
+    expect(drawn.length).toBeGreaterThan(10);
+    expect(drawn.length).toBeLessThan(200);
+    expect(t.root.querySelector('h2')!.textContent).toBe('To do (1000)');
+  });
+
+  it('brings a closed task back into view with focus on its row', async () => {
+    const tasks = many(1000);
+    const last = tasks.at(-1)!;
+    const t = setup(tasks);
+    await t.view.show(last.id);
+    expect(t.rows('todo')).not.toContain('Task 999');
+    t.root
+      .querySelector<HTMLElement>('.task-detail-title')!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    await t.settle();
+    expect(t.rows('todo')).toContain('Task 999');
+    expect(document.activeElement).toBe(
+      t.root.querySelector(`[data-focus-key="${last.id}:open"]`),
+    );
+  });
+
+  it('tells screen readers where each row stands in the list', async () => {
+    const t = setup(many(1000));
+    await t.view.show();
+    const first = t.root.querySelector('li.task')!;
+    expect(first.getAttribute('aria-posinset')).toBe('1');
+    expect(first.getAttribute('aria-setsize')).toBe('1000');
+  });
+
+  it('moves focus to a neighbour that was not drawn after a delete', async () => {
+    const tasks = many(1000);
+    const t = setup(tasks);
+    await t.view.show();
+    const drawn = t.rows('todo');
+    const last = tasks.find((task) => task.title === drawn.at(-1))!;
+    const next = tasks[tasks.indexOf(last) + 1]!;
+    expect(drawn).not.toContain(next.title);
+    const del = t.root.querySelector<HTMLButtonElement>(
+      `[data-focus-key="${last.id}:delete"]`,
+    )!;
+    del.focus();
+    del.click();
+    del.click();
+    await t.settle();
+    expect(document.activeElement).toBe(
+      t.root.querySelector(`[data-focus-key="${next.id}:title"]`),
+    );
+  });
+
+  it('tells screen readers how long the table is', async () => {
+    const stored = new Map([[LAYOUT_KEY, 'table']]);
+    const t = setup(many(1000), stored);
+    await t.view.show();
+    const table = t.root.querySelector('.task-table')!;
+    expect(table.getAttribute('aria-rowcount')).toBe('1001');
+    const rows = table.querySelectorAll('tbody tr[data-id]');
+    expect(rows.length).toBeLessThan(200);
+    expect(rows[1]!.getAttribute('aria-rowindex')).toBe('3');
+  });
+});
+
 describe('pages that mention a task', () => {
   const page = (n: number, title: string): PageRef => ({
     id: `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`,

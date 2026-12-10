@@ -9,6 +9,10 @@ import {
   statusTitle,
   type TasksContext,
 } from './tasks-context.ts';
+import {
+  createVirtualList,
+  type VirtualList,
+} from './virtual-list/virtual-list.ts';
 
 export interface TasksListOptions {
   context: TasksContext;
@@ -23,6 +27,8 @@ export interface TasksList {
   readonly element: HTMLElement;
   /** Draws a section per status, or nothing when another layout shows. */
   render(): void;
+  /** Draws a task's row and scrolls to it; false if the list doesn't show it. */
+  reveal(id: string): boolean;
 }
 
 /**
@@ -36,7 +42,6 @@ export function createTasksList({
   forget,
   add,
 }: TasksListOptions): TasksList {
-  const { root } = context;
   const sections = document.createElement('div');
   sections.className = 'task-sections';
 
@@ -69,33 +74,52 @@ export function createTasksList({
           .filter((t) => t.id !== task.id)
           .map((t) => (t.parentId === task.id ? { ...t, parentId: null } : t));
         context.render();
-        const target = neighbour
-          ? root.querySelector<HTMLElement>(
-              `[data-focus-key="${CSS.escape(`${neighbour.id}:title`)}"]`,
-            )
-          : add;
-        target?.focus();
+        if (neighbour) context.focusKey(`${neighbour.id}:title`);
+        else add.focus();
       }),
     );
   }
 
-  function section(
-    status: TaskStatus,
-    rows: Task[],
-    total: number,
-  ): HTMLElement {
-    const section = document.createElement('section');
-    section.className = 'task-status';
-    section.dataset.status = status;
+  interface Section {
+    element: HTMLElement;
+    title: HTMLElement;
+    rows: VirtualList<Task>;
+  }
+
+  /** How many tasks each status lists, drawn or not. */
+  const sizes = new Map<TaskStatus, number>();
+
+  /** A status's heading and rows; long lists draw only the rows in view. */
+  function section(status: TaskStatus): Section {
+    const element = document.createElement('section');
+    element.className = 'task-status';
+    element.dataset.status = status;
     const title = document.createElement('h2');
     title.id = `tasks-${status}`;
-    title.textContent = statusTitle(context, status, rows.length, total);
     const list = document.createElement('ul');
     list.setAttribute('aria-labelledby', title.id);
-    list.append(...rows.map(row));
-    section.append(title, list);
-    return section;
+    element.append(title, list);
+    const rows = createVirtualList<Task>({
+      container: list,
+      key: (task) => task.id,
+      // Only some rows are drawn: each tells its place in the whole list.
+      render: (task, index) => {
+        const item = row(task);
+        item.setAttribute('aria-posinset', String(index + 1));
+        item.setAttribute('aria-setsize', String(sizes.get(status) ?? 0));
+        return item;
+      },
+      spacer: () => document.createElement('li'),
+      // A one-line row of `.task` in tasks.css, as drawn.
+      rowHeight: 38,
+    });
+    return { element, title, rows };
   }
+
+  const bySection = new Map(
+    TASK_STATUSES.map((status) => [status, section(status)]),
+  );
+  sections.append(...[...bySection.values()].map((s) => s.element));
 
   function row(task: Task): HTMLLIElement {
     const item = document.createElement('li');
@@ -154,13 +178,27 @@ export function createTasksList({
     render() {
       sections.hidden = context.layout !== 'list';
       if (context.layout !== 'list') {
-        sections.replaceChildren();
+        for (const { rows } of bySection.values()) rows.setItems([]);
         return;
       }
       const all = groupByStatus(scoped(context));
       const columns = shownColumns(context);
-      sections.replaceChildren(
-        ...TASK_STATUSES.map((s) => section(s, columns[s], all[s].length)),
+      for (const [status, { title, rows }] of bySection) {
+        const shown = columns[status];
+        title.textContent = statusTitle(
+          context,
+          status,
+          shown.length,
+          all[status].length,
+        );
+        sizes.set(status, shown.length);
+        rows.setItems(shown);
+      }
+    },
+    reveal(id) {
+      if (sections.hidden) return false;
+      return [...bySection.values()].some(
+        ({ rows }) => rows.reveal(id) !== undefined,
       );
     },
   };

@@ -6,8 +6,9 @@ import {
   keyboardMove,
   moveTarget,
   pagesOf,
+  treeRows,
   type MoveTarget,
-  type TreeNode,
+  type TreeRow,
 } from './page-tree.ts';
 import { $, LAST_PAGE_KEY, type Shell } from './shell.ts';
 import { createTrashView } from './trash-view.ts';
@@ -17,6 +18,7 @@ import {
   type TemplateChoice,
 } from './template-menu.ts';
 import { button, el } from './dom.ts';
+import { createVirtualList } from './virtual-list/virtual-list.ts';
 
 export interface PageSidebarOptions {
   /** Called when pages were listed, renamed or deleted, for favourites. */
@@ -112,10 +114,22 @@ export function createPageSidebar(
     if (shell.current) await shell.loadBacklinks();
   }
 
-  /** Visible items in tree order, for arrow-key focus movement. */
-  function visibleItems(): HTMLLIElement[] {
-    return [...tree.querySelectorAll<HTMLLIElement>('li[role="treeitem"]')];
-  }
+  /** The tree's rows in order, drawn or not. */
+  let rows: TreeRow[] = [];
+  /** The row that takes the tree's one tab stop (roving tabindex). */
+  let roving: string | undefined;
+  let dragged: string | undefined;
+  // Long trees draw only the rows in view. The tab stop and a dragged row
+  // stay drawn, so Tab and a drop still find them.
+  const treeList = createVirtualList<TreeRow>({
+    container: tree,
+    key: (row) => row.page.id,
+    render: renderRow,
+    spacer: () => el('li'),
+    keep: () => [roving, dragged],
+    // A one-line `.row` in sidebar.css, as drawn.
+    rowHeight: 29,
+  });
 
   /** Opens the last page used if the sidebar shows it, else its first page. */
   async function openFirstShown(): Promise<void> {
@@ -140,22 +154,15 @@ export function createPageSidebar(
 
   function renderTree(): void {
     const hadFocus = tree.contains(document.activeElement);
-    tree.replaceChildren(
-      ...buildTree(
-        pagesOf(shell.pages, shell.selectedProject),
-        projectOrder(),
-      ).map(renderNode),
+    rows = treeRows(
+      buildTree(pagesOf(shell.pages, shell.selectedProject), projectOrder()),
     );
-    // One tab stop for the whole tree (roving tabindex).
-    const items = visibleItems();
-    const target =
-      items.find((item) => item.dataset.id === shell.focusedId) ??
-      items.find((item) => item.dataset.id === shell.current?.id) ??
-      items[0];
-    if (target) {
-      target.tabIndex = 0;
-      if (hadFocus) target.focus();
-    }
+    const shown = (id: string | undefined) =>
+      rows.find((row) => row.page.id === id)?.page.id;
+    roving =
+      shown(shell.focusedId) ?? shown(shell.current?.id) ?? rows[0]?.page.id;
+    treeList.setItems(rows);
+    if (hadFocus && roving) treeList.row(roving)?.focus();
     // Titles may have changed: link chips show the current ones.
     shell.titles = new Map(shell.pages.map((page) => [page.id, page.title]));
     if (shell.current) refreshPageLinks(shell.current.editor);
@@ -166,15 +173,20 @@ export function createPageSidebar(
     shell.renderHome();
   }
 
-  function renderNode(node: TreeNode): HTMLLIElement {
+  /** A page's row; drawn flat, so its level and place are told in ARIA. */
+  function renderRow(node: TreeRow): HTMLLIElement {
     const { current } = shell;
     const item = el('li');
     const id = node.page.id;
     item.dataset.id = id;
     item.setAttribute('role', 'treeitem');
-    item.tabIndex = -1;
+    item.tabIndex = id === roving ? 0 : -1;
     item.setAttribute('aria-selected', String(id === current?.id));
-    if (node.children.length > 0) item.setAttribute('aria-expanded', 'true');
+    item.setAttribute('aria-level', String(node.level));
+    item.setAttribute('aria-posinset', String(node.position));
+    item.setAttribute('aria-setsize', String(node.siblings));
+    item.style.setProperty('--level', String(node.level));
+    if (node.hasChildren) item.setAttribute('aria-expanded', 'true');
 
     const row = el('div');
     row.className = 'row';
@@ -214,7 +226,10 @@ export function createPageSidebar(
       shell.showPages(id);
       run(shell.openPage(id));
     });
-    item.addEventListener('focus', () => (shell.focusedId = id));
+    item.addEventListener('focus', () => {
+      shell.focusedId = id;
+      setRoving(id);
+    });
     item.addEventListener('keydown', (event) => {
       if (event.target !== item) return;
       run(onItemKey(event, id));
@@ -222,12 +237,6 @@ export function createPageSidebar(
     wireDrag(row, id);
 
     item.append(row);
-    if (node.children.length > 0) {
-      const group = el('ul');
-      group.setAttribute('role', 'group');
-      group.append(...node.children.map(renderNode));
-      item.append(group);
-    }
     return item;
   }
 
@@ -242,15 +251,23 @@ export function createPageSidebar(
     return icon;
   }
 
+  /** Moves the tree's tab stop to the row of `id`. */
+  function setRoving(id: string): void {
+    if (roving === id) return;
+    const before = roving === undefined ? undefined : treeList.row(roving);
+    if (before) before.tabIndex = -1;
+    roving = id;
+    const row = treeList.row(id);
+    if (row) row.tabIndex = 0;
+  }
+
   async function onItemKey(event: KeyboardEvent, id: string): Promise<void> {
-    const items = visibleItems();
-    const at = items.findIndex((item) => item.dataset.id === id);
-    const focusItem = (item: HTMLLIElement | undefined) => {
-      if (!item) return;
+    const at = rows.findIndex((row) => row.page.id === id);
+    const focusItem = (row: TreeRow | undefined) => {
+      if (!row) return;
       event.preventDefault();
-      for (const other of items) other.tabIndex = -1;
-      item.tabIndex = 0;
-      item.focus();
+      setRoving(row.page.id);
+      treeList.reveal(row.page.id)?.focus();
     };
 
     if (event.altKey && event.key in MOVE_KEYS) {
@@ -265,13 +282,13 @@ export function createPageSidebar(
     }
     switch (event.key) {
       case 'ArrowDown':
-        return focusItem(items[at + 1]);
+        return focusItem(rows[at + 1]);
       case 'ArrowUp':
-        return focusItem(items[at - 1]);
+        return focusItem(rows[at - 1]);
       case 'Home':
-        return focusItem(items[0]);
+        return focusItem(rows[0]);
       case 'End':
-        return focusItem(items.at(-1));
+        return focusItem(rows.at(-1));
       case 'Enter':
         event.preventDefault();
         shell.showPages(id);
@@ -285,8 +302,6 @@ export function createPageSidebar(
         return createPage(id);
     }
   }
-
-  let dragged: string | undefined;
 
   function wireDrag(row: HTMLElement, id: string): void {
     row.addEventListener('dragstart', (event) => {
@@ -431,13 +446,12 @@ export function createPageSidebar(
       await shell.closePage(false);
     }
     // Focus goes to the page that took its place, not to the window.
-    const items = visibleItems();
-    const at = items.findIndex((item) => item.dataset.id === id);
-    const next = items
+    const ids = rows.map((row) => row.page.id);
+    const at = ids.indexOf(id);
+    shell.focusedId = ids
       .slice(at + 1)
-      .concat(items.slice(0, Math.max(at, 0)).reverse())
-      .find((item) => !deleted.includes(item.dataset.id!));
-    shell.focusedId = next?.dataset.id;
+      .concat(ids.slice(0, Math.max(at, 0)).reverse())
+      .find((other) => !deleted.includes(other));
     await refresh();
     shell.showNotice(
       `Moved “${title}”${deleted.length > 1 ? ' and its subpages' : ''} to the trash. Restore it from Trash at the bottom of the sidebar.`,
