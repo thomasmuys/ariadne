@@ -1,7 +1,17 @@
-import type { BrowserAction } from '../../browser-tabs/browser-state.ts';
+import type {
+  BrowserAction,
+  ViewBounds,
+} from '../../browser-tabs/browser-state.ts';
 
 /** Menus and dialogs that the page, drawn over the window, would hide. */
 const OVERLAYS = '[role="dialog"], .menu, [aria-modal="true"]';
+/**
+ * The notice bar, which floats over the bottom of the view while the sidebar
+ * is hidden: the page stops above it instead of hiding it.
+ */
+const FLOATING = '#notice';
+/** Space left between the page and a notice above or over it. */
+const FLOATING_GAP = 8;
 
 /**
  * Keeps main told where the browser view's page area is. Pages are drawn
@@ -30,6 +40,23 @@ export function watchPagePlacement(options: {
     return false;
   }
 
+  /** The page area's bounds, short of any notice floating over its bottom. */
+  function clearOfFloating(area: HTMLElement): ViewBounds {
+    const { x, y, width, height } = area.getBoundingClientRect();
+    let bottom = y + height;
+    for (const element of document.querySelectorAll<HTMLElement>(FLOATING)) {
+      if (element.hidden || !element.checkVisibility()) continue;
+      const over = element.getBoundingClientRect();
+      const overlaps =
+        over.left < x + width &&
+        over.right > x &&
+        over.top < bottom &&
+        over.bottom > y;
+      if (overlaps) bottom = Math.max(y, over.top - FLOATING_GAP);
+    }
+    return { x, y, width, height: bottom - y };
+  }
+
   /** Sends where the page goes, or that nothing should show; once per change. */
   function update(): void {
     if (visible() !== watching) {
@@ -45,8 +72,7 @@ export function watchPagePlacement(options: {
     }
     let action: BrowserAction = { type: 'layout', shown: visible() };
     if (action.shown && !covered()) {
-      const { x, y, width, height } = page.getBoundingClientRect();
-      action = { ...action, bounds: { x, y, width, height } };
+      action = { ...action, bounds: clearOfFloating(page) };
     }
     const key = JSON.stringify(action);
     if (key === last) return;

@@ -17,7 +17,12 @@ import type {
 } from './browser-state.ts';
 import { clipScript, parseClipText } from './clip-reader.ts';
 import { withTimeout } from '../with-timeout.ts';
-import { browserShortcut, type BrowserShortcut } from './shortcuts.ts';
+import {
+  browserShortcut,
+  windowKey,
+  type BrowserShortcut,
+  type KeyInput,
+} from './shortcuts.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
 
 /** Chromium's code for a load that was cut short by another one. */
@@ -248,19 +253,42 @@ export class WindowTabs {
       update({ loading: false, error: `The page stopped (${details.reason})` }),
     );
     contents.on('before-input-event', (event, input) => {
-      if (this.#shown) this.#onKey(event, input);
+      if (!this.#shown || this.#onKey(event, input)) return;
+      this.#passWindowKey(event, input);
     });
   }
 
-  #onKey(event: Event, input: Input): void {
+  /**
+   * Hands the window's own command keys (search, Ask AI, Today, the
+   * sidebar) from a page to the window, which would otherwise never see
+   * them. Each but the sidebar's opens something there, so the window takes
+   * focus first; hiding the sidebar leaves the keyboard in the page.
+   */
+  #passWindowKey(event: Event, input: KeyInput): void {
+    const key = windowKey(input, this.#mac);
+    if (!key) return;
+    event.preventDefault();
+    // Holding the keys down would repeat them; once is what was meant.
+    if (input.isAutoRepeat || this.#windowContents.isDestroyed()) return;
+    if (key !== '\\') this.#windowContents.focus();
+    const keyCode = key.toUpperCase();
+    const modifiers = [this.#mac ? ('meta' as const) : ('control' as const)];
+    for (const type of ['keyDown', 'keyUp'] as const) {
+      this.#windowContents.sendInputEvent({ type, keyCode, modifiers });
+    }
+  }
+
+  /** Runs a browser shortcut; true when the key was one. */
+  #onKey(event: Event, input: Input): boolean {
     const shortcut = browserShortcut(input, this.#mac);
-    if (!shortcut) return;
+    if (!shortcut) return false;
     const active = this.#list.activeId;
     // Ctrl+W with no tab keeps its usual meaning: close the window.
-    if (shortcut === 'close-tab' && !active) return;
+    if (shortcut === 'close-tab' && !active) return false;
     event.preventDefault();
     this.#run(shortcut, active);
     this.#sync();
+    return true;
   }
 
   #run(shortcut: BrowserShortcut, active: string | undefined): void {

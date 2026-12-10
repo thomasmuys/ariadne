@@ -10,7 +10,19 @@ export interface KeyInput {
   meta: boolean;
   alt: boolean;
   shift: boolean;
+  /** The physical key, for keys that type other characters on some layouts. */
+  code?: string;
+  isAutoRepeat?: boolean;
 }
+
+/**
+ * The window's own command keys, with Ctrl (Cmd on macOS): K (search),
+ * J (Ask AI), D (Today) and backslash (hide the sidebar). The renderer listens
+ * for them with `onCommandKey` and `sidebar-toggle.ts`; a web page with
+ * focus would swallow them, so its tab passes them on (`windowKey`).
+ */
+export const WINDOW_KEYS = ['k', 'j', 'd', '\\'] as const;
+export type WindowKey = (typeof WINDOW_KEYS)[number];
 
 const COMMAND_KEYS: Record<string, BrowserShortcut> = {
   t: 'new-tab',
@@ -50,4 +62,21 @@ function commandShortcut(
   const shortcut = COMMAND_KEYS[key.toLowerCase()];
   if ((shortcut === 'back' || shortcut === 'forward') && !mac) return undefined;
   return shortcut;
+}
+
+/**
+ * The window command key a key press in a web page means, if any: the
+ * command key alone with one of `WINDOW_KEYS`. Backslash also counts by its
+ * physical key, as `isSidebarKey` does.
+ */
+export function windowKey(
+  input: KeyInput,
+  mac: boolean,
+): WindowKey | undefined {
+  if (input.type !== 'keyDown' || input.shift || input.alt) return undefined;
+  if (!(mac ? input.meta : input.control)) return undefined;
+  if (mac ? input.control : input.meta) return undefined;
+  if (input.code === 'Backslash') return '\\';
+  const key = input.key.toLowerCase();
+  return WINDOW_KEYS.find((windowKey) => windowKey === key);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { browserShortcut, type KeyInput } from './shortcuts.ts';
+import { browserShortcut, windowKey, type KeyInput } from './shortcuts.ts';
 
 const key = (k: string, mods: Partial<KeyInput> = {}): KeyInput => ({
   type: 'keyDown',
@@ -46,5 +46,34 @@ describe('browserShortcut', () => {
       browserShortcut({ ...key('t', { control: true }), type: 'keyUp' }, false),
     ).toBeUndefined();
     expect(browserShortcut(key('[', { control: true }), false)).toBeUndefined();
+  });
+});
+
+describe('windowKey', () => {
+  it('reads the window command keys with Ctrl, or Cmd on macOS', () => {
+    expect(windowKey(key('k', { control: true }), false)).toBe('k');
+    expect(windowKey(key('J', { control: true }), false)).toBe('j');
+    expect(windowKey(key('d', { meta: true }), true)).toBe('d');
+    expect(windowKey(key('\\', { control: true }), false)).toBe('\\');
+    // A layout where the backslash key types something else.
+    expect(
+      windowKey(key('#', { control: true, code: 'Backslash' }), false),
+    ).toBe('\\');
+  });
+
+  it('leaves other keys and modifiers to the page', () => {
+    expect(windowKey(key('k'), false)).toBeUndefined();
+    expect(windowKey(key('t', { control: true }), false)).toBeUndefined();
+    expect(windowKey(key('k', { meta: true }), false)).toBeUndefined();
+    expect(windowKey(key('k', { control: true }), true)).toBeUndefined();
+    expect(
+      windowKey(key('k', { control: true, shift: true }), false),
+    ).toBeUndefined();
+    expect(
+      windowKey(key('k', { control: true, alt: true }), false),
+    ).toBeUndefined();
+    expect(
+      windowKey({ ...key('k', { control: true }), type: 'keyUp' }, false),
+    ).toBeUndefined();
   });
 });
