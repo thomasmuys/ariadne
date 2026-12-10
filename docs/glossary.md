@@ -56,8 +56,9 @@ the guide stays gone once hidden.
 _Avoid_: Onboarding, wizard, tour
 
 **Backup**: A copy of the whole workspace in the folder the user chose, one
-per day. A **restore** replaces the workspace with a backup and keeps the data
-it replaces in `before-restore`.
+per day, without the AI provider keys. A **restore** replaces the workspace
+with a backup, keeps the AI keys the workspace has now, and keeps the data it
+replaces in `before-restore`.
 _Avoid_: Export, snapshot (in the UI), sync
 
 **Calendar**: An outside calendar (Outlook, Google, iCloud) the workspace
