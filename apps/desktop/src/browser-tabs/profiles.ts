@@ -101,18 +101,22 @@ export function parseProfileAction(value: unknown): ProfileAction | undefined {
  */
 export class ProfileList {
   #profiles: BrowserProfile[];
-  #version = 0;
+  #version: number;
   readonly #newId: () => string;
 
-  constructor(saved: BrowserProfile[], newId: () => string) {
+  /** `version` carries on from a list this one replaces. */
+  constructor(saved: BrowserProfile[], newId: () => string, version = 0) {
     this.#newId = newId;
+    this.#version = version;
     this.#profiles = [DEFAULT_PROFILE];
     for (const profile of saved) {
       const name = cleanProfileName(profile.name);
       if (!isProfileId(profile.id) || profile.id === AGENT_PROFILE_ID) continue;
       if (!name || this.#profiles.length >= MAX_PROFILES) continue;
       if (profile.id === DEFAULT_PROFILE.id) {
-        this.#profiles[0] = { id: profile.id, name };
+        if (!this.#nameTaken(name, profile.id)) {
+          this.#profiles[0] = { id: profile.id, name };
+        }
       } else if (!this.get(profile.id) && !this.#nameTaken(name)) {
         this.#profiles.push({ id: profile.id, name });
       }

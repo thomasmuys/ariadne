@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { BrowserWindow, WebContentsView } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from './browser-state.ts';
-import { AGENT_TABS_PROFILE } from './profiles.ts';
+import { AGENT_PROFILE_ID, AGENT_TABS_PROFILE } from './profiles.ts';
 import { WindowTabs } from './window-tabs.ts';
 
 const mac = process.platform === 'darwin';
@@ -73,7 +73,7 @@ class FakeView {
   }
 }
 
-function setUp() {
+function setUp(agentProfile?: string) {
   const views: FakeView[] = [];
   const windowContents = new FakeContents();
   const children = new Set<FakeView>();
@@ -99,6 +99,7 @@ function setUp() {
     send: (next) => (state = next),
     focusAddress,
     now: () => time,
+    ...(agentProfile ? { agentProfile } : {}),
   });
   const key = (target: FakeContents, k: string, mods: object = {}) => {
     const event = {
@@ -377,6 +378,18 @@ describe('WindowTabs', () => {
       expect(t.state().activeId).toBe(mine);
       expect(t.views[1]!.visible).toBe(false);
       expect(contents.calls).not.toContain('focus');
+    });
+
+    it("opens in agents' own profile when they have one", async () => {
+      const t = setUp(AGENT_PROFILE_ID);
+      const opening = t.tabs.openForAgent('https://docs.example/', 20_000);
+      t.views[0]!.webContents.emit('did-stop-loading');
+      expect((await opening).profile).toBe(AGENT_PROFILE_ID);
+      expect(t.views[0]!.profile).toBe(AGENT_PROFILE_ID);
+      // The user's next tab is theirs, not agents'.
+      t.tabs.act({ type: 'select', id: (await opening).id });
+      t.tabs.act({ type: 'open' });
+      expect(t.state().tabs.at(-1)?.profile).toBe('personal');
     });
 
     it('gives the tab as it is when the page takes too long', async () => {

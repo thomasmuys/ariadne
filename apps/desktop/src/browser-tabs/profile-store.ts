@@ -2,8 +2,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { BrowserProfile } from './profiles.ts';
 
-/** Largest profiles file read; anything bigger was not written by the app. */
-const MAX_FILE_BYTES = 16 * 1024;
+/** Longest profiles file read, in characters; anything bigger was not written by the app. */
+const MAX_FILE_CHARS = 16 * 1024;
 
 /**
  * The user's browser profiles, kept as JSON in the app's data folder. A
@@ -21,7 +21,7 @@ export class ProfileStore {
     let data: unknown;
     try {
       const text = readFileSync(this.#file, 'utf8');
-      if (text.length > MAX_FILE_BYTES) return [];
+      if (text.length > MAX_FILE_CHARS) return [];
       data = JSON.parse(text);
     } catch {
       return [];

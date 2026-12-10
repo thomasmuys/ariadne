@@ -1,6 +1,7 @@
 import type { BrowserTab } from '../../browser-tabs/browser-state.ts';
 import {
   DEFAULT_PROFILE,
+  MAX_PROFILE_NAME,
   type BrowserProfile,
   type BrowserProfiles,
   type ProfileAction,
@@ -50,8 +51,8 @@ interface Row {
 /** Sends a change; false, with the reason shown, when it was refused. */
 type Send = (action: ProfileAction) => Promise<boolean>;
 
-function startRename(row: Row): void {
-  row.field.value = row.name;
+function startRename(row: Row, value = row.name): void {
+  row.field.value = value;
   row.open.hidden = true;
   row.field.hidden = false;
   row.field.focus();
@@ -65,7 +66,10 @@ function endRename(row: Row, id: string, send: Send | undefined): void {
   row.field.hidden = true;
   row.open.hidden = false;
   if (send && name.trim() && name !== row.name) {
-    void send({ type: 'rename', id, name });
+    // Refused (name taken): give the typed name back beside the reason.
+    void send({ type: 'rename', id, name }).then((done) => {
+      if (!done && row.item.isConnected) startRename(row, name);
+    });
   }
 }
 
@@ -81,7 +85,7 @@ function makeRow(
     className: 'browser-profile-name',
     hidden: true,
   });
-  field.maxLength = 80;
+  field.maxLength = MAX_PROFILE_NAME;
   const rename = button('Rename', () => startRename(row), {
     className: 'quiet small',
   });
@@ -102,7 +106,8 @@ function makeRow(
     });
     armOnce(row.remove, {
       armedText: 'Delete sign-ins?',
-      armedLabel: `Press again to delete ${name} with its tabs and sign-ins`,
+      armedLabel:
+        'Delete sign-ins? Press again to delete this profile with its tabs and sign-ins',
       onConfirm: () => void send({ type: 'delete', id }),
     });
     item.append(row.remove);
@@ -134,6 +139,7 @@ function menuDom(panel: HTMLElement) {
     spellcheck: false,
   });
   newName.setAttribute('aria-label', 'New profile name');
+  newName.maxLength = MAX_PROFILE_NAME;
   const add = el('button', {
     type: 'submit',
     className: 'small',
@@ -163,10 +169,11 @@ function menuDom(panel: HTMLElement) {
  */
 export function createProfileMenu(options: ProfileMenuOptions): ProfileMenu {
   const { toggle, panel, api } = options;
-  toggle.setAttribute('aria-haspopup', 'true');
+  toggle.setAttribute('aria-haspopup', 'dialog');
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-controls', panel.id);
   panel.hidden = true;
+  panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Profiles');
   const popover = createSettingsMenu({ button: toggle, panel });
   const { list, newName, form, message } = menuDom(panel);
@@ -234,6 +241,8 @@ export function createProfileMenu(options: ProfileMenuOptions): ProfileMenu {
     const name =
       profiles.profiles.find((profile) => profile.id === current)?.name ??
       DEFAULT_PROFILE.name;
+    // Written only when it changes, so screen readers don't hear it again.
+    if (toggle.textContent === `${name} ▾`) return;
     toggle.textContent = `${name} ▾`;
     toggle.title = `Profiles: new tabs open in ${name}`;
     toggle.setAttribute('aria-label', `${name}, profile for new tabs`);

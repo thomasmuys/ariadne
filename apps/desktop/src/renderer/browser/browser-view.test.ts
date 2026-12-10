@@ -52,7 +52,7 @@ function setUp(initial: BrowserState) {
     },
     browserProfileAction: (action: ProfileAction) => {
       profileActs.push(action);
-      return action.type === 'create' && action.name === 'Taken'
+      return 'name' in action && action.name === 'Taken'
         ? Promise.reject(new Error('There is already a profile called Taken.'))
         : Promise.resolve();
     },
@@ -321,17 +321,30 @@ describe('browser view', () => {
       expect(field.hidden).toBe(false);
       field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
+      // A refused rename gives the typed name back.
+      ui.root
+        .querySelector<HTMLButtonElement>('[aria-label="Rename, Studio"]')!
+        .click();
+      field.value = 'Taken';
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await flush();
+      expect(field.hidden).toBe(false);
+      expect(field.value).toBe('Taken');
+      expect(alert.textContent).toContain('already a profile');
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
       const remove = ui.root.querySelector<HTMLButtonElement>(
         '[aria-label="Delete, Studio"]',
       )!;
       remove.click();
       // The first press only arms the button.
-      expect(ui.profileActs).toHaveLength(3);
+      expect(ui.profileActs).toHaveLength(4);
       remove.click();
       expect(ui.profileActs).toEqual([
         { type: 'create', name: 'Taken' },
         { type: 'create', name: 'Club' },
         { type: 'rename', id: 'p-1', name: 'Studio work' },
+        { type: 'rename', id: 'p-1', name: 'Taken' },
         { type: 'delete', id: 'p-1' },
       ]);
       expect(

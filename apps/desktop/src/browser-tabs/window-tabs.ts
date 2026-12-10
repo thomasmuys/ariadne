@@ -49,6 +49,8 @@ export interface WindowTabsOptions {
   send(state: BrowserState): void;
   /** Asks the window to put the cursor in its address bar. */
   focusAddress(): void;
+  /** The profile agents' tabs open in; `AGENT_TABS_PROFILE` unless a test says. */
+  agentProfile?: string;
   /** Used to space out pop-ups; tests pass a fixed clock. */
   now?(): number;
 }
@@ -135,7 +137,7 @@ export class WindowTabs {
     const tab = this.#list.open({
       background: true,
       byAgent: true,
-      profile: AGENT_TABS_PROFILE,
+      profile: this.#options.agentProfile ?? AGENT_TABS_PROFILE,
     });
     if (!tab) {
       throw new Error(

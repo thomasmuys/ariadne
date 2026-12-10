@@ -47,7 +47,7 @@ export function setUpBrowserTabs(
       createView: (profile) =>
         new WebContentsView({
           webPreferences: {
-            session: profiles.sessionOf(profile),
+            session: profiles().sessionOf(profile),
             sandbox: true,
             contextIsolation: true,
             nodeIntegration: false,
@@ -70,7 +70,7 @@ export function setUpBrowserTabs(
     const action = parseBrowserAction(value);
     if (!action) throw new Error('Not a browser action');
     if (action.type === 'open' && action.profile) {
-      profiles.check(action.profile);
+      profiles().check(action.profile);
     }
     tabsOf(event).act(action);
   });
