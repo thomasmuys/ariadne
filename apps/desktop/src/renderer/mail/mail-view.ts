@@ -378,10 +378,8 @@ export function createMailView(options: MailViewOptions): MailView {
     const at = ++seq.list;
     const next = await api.call('mail.list');
     if (at !== seq.list || !state.visible) return;
-    state.messages = state.marks.apply(
-      next.filter((m) => !leaving.has(m.id)),
-      at,
-    );
+    const listed = next.filter((m) => !leaving.has(m.id));
+    state.messages = state.marks.apply(listed, at);
     if (!next.some((message) => message.id === state.openId)) {
       state.openId = undefined;
       layout.reader.show({ kind: 'none' });
