@@ -48,6 +48,8 @@ jobs:
           grep -q "^version: 0.1.$BUILD" latest.yml
           grep -q "Ariadne-Setup-0.1.$BUILD.exe" latest.yml
           test -f win-unpacked/resources/app-update.yml
+          # The app finds its downloads by this name (update-cleanup.ts).
+          grep -q "^updaterCacheDirName: '@ariadnedesktop-updater'" win-unpacked/resources/app-update.yml
       # Installs the build, breaks the install, then runs the rollback watchdog
       # the way an update does (Electron in Node mode, from a copy of the app
       # with a renamed executable) on a trial whose new build reported a
