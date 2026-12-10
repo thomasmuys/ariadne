@@ -3,8 +3,16 @@ import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { PageStore } from './pages.ts';
+import { readItem } from './semantic-rows.ts';
 import { SemanticIndex } from './semantic.ts';
 import { TaskStore } from './tasks/store.ts';
+
+// Counts which items the index reads, to check a start skips unchanged ones.
+vi.mock('./semantic-rows.ts', async (importOriginal) => {
+  const rows = await importOriginal<typeof import('./semantic-rows.ts')>();
+  return { ...rows, readItem: vi.fn(rows.readItem) };
+});
+const reads = vi.mocked(readItem);
 
 /**
  * Stands in for the model: words about the same topic land on the same axis,
@@ -31,6 +39,8 @@ class TopicEmbedder implements Embedder {
   readonly dimensions = 4;
   calls: string[][] = [];
   fail = false;
+  /** Runs while the model works on a batch. */
+  during: (() => void) | undefined;
   readonly id: string;
   constructor(id = 'topics') {
     this.id = id;
@@ -39,6 +49,7 @@ class TopicEmbedder implements Embedder {
   async embed(texts: readonly string[]): Promise<Float32Array[]> {
     if (this.fail) throw new Error('no model');
     this.calls.push([...texts]);
+    this.during?.();
     return texts.map((text) => {
       const vector = new Float32Array(this.dimensions);
       for (const word of text.toLowerCase().match(/\p{L}+/gu) ?? []) {
@@ -71,7 +82,11 @@ let embedder: TopicEmbedder;
 let index: SemanticIndex;
 
 function start(model = embedder, options = {}) {
-  index = new SemanticIndex(opened.db, model, { delayMs: 5, ...options });
+  index = new SemanticIndex(opened.db, model, {
+    delayMs: 5,
+    startMs: 0,
+    ...options,
+  });
   index.follow(pages, tasks);
   return index;
 }
@@ -81,6 +96,7 @@ beforeEach(() => {
   pages = new PageStore(opened.db);
   tasks = new TaskStore(opened.db);
   embedder = new TopicEmbedder();
+  reads.mockClear();
 });
 
 afterEach(async () => {
@@ -287,5 +303,133 @@ describe('SemanticIndex', () => {
     await index.close();
     setText(pages, page.id, 'Milk');
     expect(await index.search('milk')).toEqual([]);
+  });
+
+  it('reads again at start only what changed while it was off', async () => {
+    const kept = pages.create(null, 'Shopping');
+    setText(pages, kept.id, 'Milk');
+    const edited = pages.create(null, 'Notes');
+    const renamed = tasks.create('Gather receipts');
+    const removed = pages.create(null, 'Old');
+    start();
+    await index.idle();
+    await index.close();
+
+    setText(pages, edited.id, 'Enemy waves');
+    tasks.rename(renamed.id, 'File taxes');
+    pages.delete(removed.id);
+    const added = pages.create(null, 'Plans');
+    reads.mockClear();
+    embedder.calls = [];
+    start();
+    await index.idle();
+
+    const read = reads.mock.calls.map(([, , id]) => id);
+    expect(read.sort()).toEqual([edited.id, renamed.id, added.id].sort());
+    expect(embedder.calls.flat()).not.toContain('Shopping\nMilk');
+    expect((await index.search('enemy'))[0]?.id).toBe(edited.id);
+    expect((await index.search('milk'))[0]?.id).toBe(kept.id);
+    const stale = opened.db.$client
+      .prepare('SELECT count(*) AS n FROM semantic_items WHERE stale = 1')
+      .get() as { n: number };
+    expect(stale.n).toBe(0);
+  });
+
+  it('reads an item again at the next start when it changed mid-embedding', async () => {
+    const page = pages.create(null, 'Notes');
+    setText(pages, page.id, 'Milk');
+    // Not following edits: only the stale mark remembers this one.
+    index = new SemanticIndex(opened.db, embedder, { startMs: 0 });
+    embedder.during = () => {
+      // After the model loaded, while it embeds the page.
+      if (embedder.calls.length < 2) return;
+      embedder.during = undefined;
+      setText(pages, page.id, 'Enemy waves');
+    };
+    await index.idle();
+    await index.close();
+
+    reads.mockClear();
+    start();
+    await index.idle();
+    expect(reads.mock.calls.map(([, , id]) => id)).toEqual([page.id]);
+    expect((await index.search('enemy'))[0]?.id).toBe(page.id);
+  });
+
+  it('starts without reading 20,000 unchanged pages and tasks', async () => {
+    const sqlite = opened.db.$client;
+    const empty = Buffer.from(Y.encodeStateAsUpdate(new Y.Doc()));
+    // A workspace indexed on an earlier run, seeded faster than the stores.
+    sqlite.transaction(() => {
+      sqlite
+        .prepare(
+          "INSERT INTO workspace_meta (key, value) VALUES ('semantic.model', ?)",
+        )
+        .run(`${embedder.id}:${embedder.dimensions}`);
+      const page = sqlite.prepare(
+        `INSERT INTO pages (id, title, position) VALUES (?, ?, ?)`,
+      );
+      const task = sqlite.prepare(
+        `INSERT INTO tasks (id, number, title, status, position, created_at, updated_at)
+         VALUES (?, ?, ?, 'todo', ?, '2026-01-01', '2026-01-01')`,
+      );
+      const doc = (table: string) =>
+        sqlite.prepare(`INSERT INTO ${table} VALUES (?, ?)`);
+      const pageDoc = doc('page_docs');
+      const taskDoc = doc('task_docs');
+      const item = sqlite.prepare(
+        `INSERT INTO semantic_items (kind, item_id, title, hash, stale)
+         VALUES (?, ?, ?, 'seeded', 0)`,
+      );
+      for (let i = 0; i < 10_000; i++) {
+        page.run(`p${i}`, `Page ${i}`, i);
+        pageDoc.run(`p${i}`, empty);
+        item.run('page', `p${i}`, `Page ${i}`);
+        task.run(`t${i}`, i + 1, `Task ${i}`, i);
+        taskDoc.run(`t${i}`, empty);
+        item.run('task', `t${i}`, `Task ${i}`);
+      }
+    })();
+
+    const started = performance.now();
+    start();
+    await index.idle();
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(reads).not.toHaveBeenCalled();
+    expect(embedder.calls).toEqual([['ready']]);
+  });
+
+  it('answers other work between items on its first pass', async () => {
+    for (let i = 0; i < 300; i++) {
+      const page = pages.create(null, `Page ${i}`);
+      setText(pages, page.id, ...Array.from({ length: 50 }, () => 'Milk'));
+    }
+    start();
+    await index.idle();
+    await index.close();
+    opened.db.$client.prepare('UPDATE semantic_items SET stale = 1').run();
+
+    start();
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 0);
+    await index.idle();
+    clearInterval(timer);
+    expect(reads).toHaveBeenCalledTimes(600);
+    // Timers ran during the pass, not only once at its end.
+    expect(ticks).toBeGreaterThan(10);
+  });
+
+  it('waits after the host starts before its first pass', async () => {
+    vi.useFakeTimers();
+    try {
+      pages.create(null, 'Shopping');
+      start(embedder, { startMs: 5000 });
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(embedder.calls).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(embedder.calls[0]).toEqual(['ready']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

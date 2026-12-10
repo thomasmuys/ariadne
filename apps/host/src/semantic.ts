@@ -1,15 +1,20 @@
 import type { MeaningHit, MeaningResult } from '@ariadne/contracts';
 import { createHash } from 'node:crypto';
 import * as sqliteVec from 'sqlite-vec';
-import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import type { PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';
-import { pageText } from './search.ts';
+import {
+  itemExists,
+  type Kind,
+  markRead,
+  readItem,
+  removeItem,
+  storedState,
+  storedVectors,
+} from './semantic-rows.ts';
 import { chunkText, snippet } from './semantic-text.ts';
-
-type Kind = 'page' | 'task';
 
 /** How far search by meaning is, for telling the user. */
 export type SemanticState = MeaningResult['state'];
@@ -46,6 +51,8 @@ const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
 export interface SemanticIndexOptions {
   /** How long after a change the index catches up. */
   delayMs?: number;
+  /** How long after the host starts the first pass begins. */
+  startMs?: number;
   /** How long to wait before trying again after the model failed. */
   retryMs?: number;
   /** Lowest score a hit needs. */
@@ -71,8 +78,6 @@ export class SemanticIndex {
   #dirty = new Map<string, Dirty>();
   /** Compare titles and look for new and deleted items on the next pass. */
   #reconcile = true;
-  /** The first pass checks every item's text, in case it changed while off. */
-  #checkAll = true;
   #timer: NodeJS.Timeout | undefined;
   #running: Promise<void> | undefined;
   #closed = false;
@@ -87,6 +92,7 @@ export class SemanticIndex {
     embedder: Embedder,
     {
       delayMs = 1500,
+      startMs = 5000,
       retryMs = 60_000,
       minScore = DEFAULT_MIN_SCORE,
     }: SemanticIndexOptions = {},
@@ -108,7 +114,9 @@ export class SemanticIndex {
       );
       return;
     }
-    this.#schedule(0);
+    // Loading the model and checking the workspace wait until the window
+    // has started, so they do not compete with it.
+    this.#schedule(startMs);
   }
 
   /** Keeps the index in step with changes to pages and tasks. */
@@ -394,21 +402,26 @@ export class SemanticIndex {
         if (!this.#dirty.has(key)) this.#dirty.set(key, item);
         throw error;
       }
+      // One item per turn of the event loop, so calls from the window are
+      // answered between them, even when no item needs the model.
+      await new Promise((resolve) => setImmediate(resolve));
     }
   }
 
   /**
-   * Marks new and renamed items dirty and drops deleted ones. On the first
-   * pass every item is marked, so text changed while the index was off is
-   * seen too.
+   * Marks new, renamed and stale items dirty and drops deleted ones. Triggers
+   * mark an item stale whenever its document is written, so text that
+   * changed before the index caught up, while it was off, is seen too.
    */
   #findChanges(): void {
     const sqlite = this.#db.$client;
     const stored = new Map(
       (
         sqlite
-          .prepare('SELECT kind, item_id AS id, title FROM semantic_items')
-          .all() as { kind: Kind; id: string; title: string }[]
+          .prepare(
+            'SELECT kind, item_id AS id, title, stale FROM semantic_items',
+          )
+          .all() as { kind: Kind; id: string; title: string; stale: number }[]
       ).map((row) => [keyOf(row.kind, row.id), row]),
     );
     const current = [
@@ -429,7 +442,7 @@ export class SemanticIndex {
       const key = keyOf(item.kind, item.id);
       const known = stored.get(key);
       stored.delete(key);
-      if (this.#checkAll || known?.title !== item.title) {
+      if (!known || known.stale || known.title !== item.title) {
         this.#dirty.set(key, {
           kind: item.kind,
           id: item.id,
@@ -437,21 +450,22 @@ export class SemanticIndex {
         });
       }
     }
-    this.#checkAll = false;
     // What is left was deleted.
     if (stored.size > 0) {
       sqlite.transaction(() => {
-        for (const item of stored.values()) this.#remove(item.kind, item.id);
+        for (const item of stored.values()) {
+          removeItem(sqlite, item.kind, item.id);
+        }
       })();
     }
   }
 
   /** Embeds one item again if its title or text changed. */
   async #index(kind: Kind, id: string): Promise<void> {
-    const source = this.#read(kind, id);
     const sqlite = this.#db.$client;
+    const source = readItem(sqlite, kind, id);
     if (!source) {
-      sqlite.transaction(() => this.#remove(kind, id))();
+      sqlite.transaction(() => removeItem(sqlite, kind, id))();
       return;
     }
     const hash = createHash('sha256')
@@ -462,14 +476,17 @@ export class SemanticIndex {
         'SELECT hash, title FROM semantic_items WHERE kind = ? AND item_id = ?',
       )
       .get(kind, id) as { hash: string; title: string } | undefined;
-    if (stored?.hash === hash) return;
+    if (stored?.hash === hash) {
+      markRead(sqlite, kind, id);
+      return;
+    }
     const chunks = chunkText(source.title, source.text);
     // Passages that did not change keep their vectors, so a one-word edit
     // embeds one passage, not the whole page. Every passage starts with the
     // title, so a new title embeds them all.
     const known =
       stored?.title === source.title
-        ? this.#vectors(kind, id)
+        ? storedVectors(sqlite, kind, id)
         : new Map<string, Float32Array>();
     const vectors: (Float32Array | undefined)[] = chunks.map((chunk) =>
       known.get(chunk.text),
@@ -488,11 +505,11 @@ export class SemanticIndex {
     // The item may have changed or gone while the model ran. A change marks
     // it dirty again; a deletion is caught here.
     sqlite.transaction(() => {
-      if (!this.#exists(kind, id)) {
-        this.#remove(kind, id);
+      if (!itemExists(sqlite, kind, id)) {
+        removeItem(sqlite, kind, id);
         return;
       }
-      this.#remove(kind, id);
+      removeItem(sqlite, kind, id);
       const addChunk = sqlite.prepare(
         'INSERT INTO semantic_chunks (kind, item_id, text) VALUES (?, ?, ?)',
       );
@@ -508,84 +525,15 @@ export class SemanticIndex {
           Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength),
         );
       });
+      // Written while the model ran: the next start reads it again too.
+      const stale = !source.state.equals(storedState(sqlite, kind, id));
       sqlite
         .prepare(
-          `INSERT INTO semantic_items (kind, item_id, title, hash) VALUES (?, ?, ?, ?)`,
+          `INSERT INTO semantic_items (kind, item_id, title, hash, stale)
+           VALUES (?, ?, ?, ?, ?)`,
         )
-        .run(kind, id, source.title, hash);
+        .run(kind, id, source.title, hash, stale ? 1 : 0);
     })();
-  }
-
-  /** The stored vectors of an item's passages, by passage text. */
-  #vectors(kind: Kind, id: string): Map<string, Float32Array> {
-    const rows = this.#db.$client
-      .prepare(
-        `SELECT c.text, v.embedding FROM semantic_chunks c
-         JOIN semantic_vectors v ON v.rowid = c.id
-         WHERE c.kind = ? AND c.item_id = ?`,
-      )
-      .all(kind, id) as { text: string; embedding: Buffer }[];
-    return new Map(
-      rows.map((row) => [
-        row.text,
-        // A copy: the buffer belongs to SQLite's row.
-        new Float32Array(
-          row.embedding.buffer.slice(
-            row.embedding.byteOffset,
-            row.embedding.byteOffset + row.embedding.byteLength,
-          ),
-        ),
-      ]),
-    );
-  }
-
-  #exists(kind: Kind, id: string): boolean {
-    const table = kind === 'page' ? 'live_pages' : 'tasks';
-    return !!this.#db.$client
-      .prepare(`SELECT 1 FROM ${table} WHERE id = ?`)
-      .get(id);
-  }
-
-  /** Removes an item's passages and vectors. Call inside a transaction. */
-  #remove(kind: Kind, id: string): void {
-    const sqlite = this.#db.$client;
-    const ids = sqlite
-      .prepare('SELECT id FROM semantic_chunks WHERE kind = ? AND item_id = ?')
-      .pluck()
-      .all(kind, id) as number[];
-    // One by rowid: vec0 cannot look up a rowid list from a subquery.
-    const removeVector = sqlite.prepare(
-      'DELETE FROM semantic_vectors WHERE rowid = ?',
-    );
-    for (const chunk of ids) removeVector.run(BigInt(chunk));
-    sqlite
-      .prepare('DELETE FROM semantic_chunks WHERE kind = ? AND item_id = ?')
-      .run(kind, id);
-    sqlite
-      .prepare('DELETE FROM semantic_items WHERE kind = ? AND item_id = ?')
-      .run(kind, id);
-  }
-
-  /** The item's title and plain text, or undefined when it is gone. */
-  #read(kind: Kind, id: string): { title: string; text: string } | undefined {
-    const row = this.#db.$client
-      .prepare(
-        kind === 'page'
-          ? `SELECT p.title, d.state FROM live_pages p
-             LEFT JOIN page_docs d ON d.page_id = p.id WHERE p.id = ?`
-          : `SELECT t.title, d.state FROM tasks t
-             LEFT JOIN task_docs d ON d.task_id = t.id WHERE t.id = ?`,
-      )
-      .get(id) as { title: string; state: Buffer | null } | undefined;
-    if (!row) return undefined;
-    if (!row.state) return { title: row.title, text: '' };
-    const doc = new Y.Doc();
-    try {
-      Y.applyUpdate(doc, new Uint8Array(row.state));
-      return { title: row.title, text: pageText(doc) };
-    } finally {
-      doc.destroy();
-    }
   }
 }
 
