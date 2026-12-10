@@ -18,7 +18,10 @@ export const SETTINGS_VIEW: MainViewSpec = {
   keywords: ['preferences', 'options', 'configuration'],
 };
 
-/** Settings, shown on a section by its id; the first one by default. */
+/**
+ * Settings, shown on a section by its id (the first one by default), or on
+ * a part of it as `section#anchor`, such as one connection's row.
+ */
 export interface SettingsView extends MainAreaView<string> {
   /** The section shown, or shown last. */
   readonly current: string;
@@ -117,6 +120,16 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
     else if (focus === 'title') chosen.title.focus();
   }
 
+  /** Takes the keyboard to the part of the shown section named `anchor`. */
+  function reveal(anchor: string): void {
+    const target = shown?.pane.querySelector<HTMLElement>(
+      `#${CSS.escape(anchor)}`,
+    );
+    if (!target) return;
+    target.scrollIntoView({ block: 'center' });
+    target.focus();
+  }
+
   /** The shown section closes what it opened (AGENTS.md: cancel what is closed). */
   function leave(): void {
     shown?.part.hide?.();
@@ -140,8 +153,10 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
     show(target) {
       visible = true;
       root.hidden = false;
-      const known = drawn.some((entry) => entry.section.id === target);
-      select(known && target ? target : current, known ? 'title' : 'row');
+      const [id, anchor] = target?.split('#') ?? [];
+      const known = drawn.some((entry) => entry.section.id === id);
+      select(known && id ? id : current, known ? 'title' : 'row');
+      if (known && anchor) reveal(anchor);
     },
     hide() {
       if (!visible) return;

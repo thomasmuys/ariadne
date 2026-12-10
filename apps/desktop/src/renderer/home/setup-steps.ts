@@ -1,5 +1,12 @@
-import type { ClaudeSignIn, Project } from '@ariadne/contracts';
+import type {
+  ConnectionFix,
+  ConnectionStatus,
+  Project,
+} from '@ariadne/contracts';
 import type { CaptureShortcutState } from '../../capture-shortcut.ts';
+import { ASSISTANT_CONNECTIONS } from '../connection-checks.ts';
+import { nameOf } from '../connection-names.ts';
+import { statusWords } from '../connection-state.ts';
 
 /**
  * The first-start guide's steps and when each is done, worked out from what
@@ -9,41 +16,29 @@ import type { CaptureShortcutState } from '../../capture-shortcut.ts';
 /** What the guide knows; undefined while it is still asking. */
 export interface SetupFacts {
   projects: readonly Project[] | undefined;
-  signIn: ClaudeSignIn | undefined;
+  /**
+   * What checking every AI connection found, as Settings shows it;
+   * `failed` when the host could not check.
+   */
+  connections: readonly ConnectionStatus[] | 'failed' | undefined;
   /** Whether anything was ever saved through quick capture. */
   captured: boolean;
   /** The quick capture hotkey, to name it in the step. */
   shortcut: CaptureShortcutState | undefined;
 }
 
-export type SetupAction =
-  'projects' | 'checkSignIn' | 'installClaude' | 'capture';
+export type SetupAction = 'projects' | 'checkAi' | 'install' | 'capture';
 
 export interface SetupStep {
-  id: 'project' | 'folder' | 'claude' | 'capture';
+  id: 'project' | 'folder' | 'ai' | 'capture';
   title: string;
   /** Undefined while the guide is still asking. */
   done: boolean | undefined;
   /** One sentence on why, or on what to do next. */
   detail: string;
   /** The button that helps with it; none once it is done. */
-  action?: { label: string; does: SetupAction };
+  action?: { label: string; does: SetupAction; url?: string };
 }
-
-/** Where Claude Code's install steps are. */
-export const CLAUDE_SETUP_URL = 'https://code.claude.com/docs/en/setup';
-
-const SIGN_IN_TEXT: Record<ClaudeSignIn, string> = {
-  signedIn: 'Signed in with your Claude subscription.',
-  signedOut:
-    'Run `claude auth login` in a terminal, then come back here. Agent runs and the assistant use your Claude subscription.',
-  apiKey:
-    'Claude Code would use an API key, which agent runs refuse. Run `claude auth login` to use your Claude subscription.',
-  notInstalled:
-    'Claude Code is not installed. Install it, then run `claude auth login` in a terminal.',
-  unknown:
-    'Ariadne could not tell whether Claude Code is signed in. Update Claude Code, then check again.',
-};
 
 /**
  * The user's own projects: without the sample's, and unknown until it is
@@ -80,18 +75,87 @@ function projectSteps(projects: readonly Project[] | undefined): SetupStep[] {
   ];
 }
 
-function claudeStep(signIn: ClaudeSignIn | undefined): SetupStep {
-  const step: SetupStep = {
-    id: 'claude',
-    title: 'Sign in to Claude Code',
-    done: signIn && signIn === 'signedIn',
-    detail: signIn ? SIGN_IN_TEXT[signIn] : 'Checking…',
+/** The statuses of the connections the assistant uses, in its order. */
+function assistantStatuses(
+  connections: readonly ConnectionStatus[],
+): ConnectionStatus[] {
+  return ASSISTANT_CONNECTIONS.flatMap(
+    (id) => connections.find((status) => status.id === id) ?? [],
+  );
+}
+
+/** The AI connections the assistant uses that are ready, in its order. */
+function readyConnections(
+  connections: readonly ConnectionStatus[],
+): ConnectionStatus[] {
+  return assistantStatuses(connections).filter(
+    (status) => statusWords(status).state === 'ready',
+  );
+}
+
+/** Whether the AI step is done: any connection the assistant uses is ready. */
+export function aiReady(connections: SetupFacts['connections']): boolean {
+  return Array.isArray(connections) && readyConnections(connections).length > 0;
+}
+
+/**
+ * The connection the step suggests when none is ready: the first one the
+ * assistant uses that is installed but needs attention, else Claude Code.
+ */
+function suggested(
+  connections: readonly ConnectionStatus[],
+): ConnectionStatus | undefined {
+  const used = assistantStatuses(connections);
+  return (
+    used.find((status) => statusWords(status).state === 'attention') ??
+    used.find((status) => status.id === 'claude')
+  );
+}
+
+/** What to do about a problem, from the fixes Settings offers too. */
+function fixText(fixes: readonly ConnectionFix[]): string {
+  const commands = fixes.flatMap((fix) =>
+    fix.kind === 'command' ? `\`${fix.command}\`` : [],
+  );
+  if (commands.length > 0)
+    return `Run ${commands.join(', then ')} in a terminal, then check again.`;
+  if (fixes.some((fix) => fix.kind === 'install'))
+    return 'Install it, or set up another AI tool in Settings.';
+  return 'Fix it in Settings, then check again.';
+}
+
+const CHECK_AGAIN = { label: 'Check again', does: 'checkAi' } as const;
+
+function aiStep(connections: SetupFacts['connections']): SetupStep {
+  const step = { id: 'ai', title: 'Connect an AI tool' } as const;
+  if (connections === undefined)
+    return { ...step, done: undefined, detail: 'Checking…' };
+  if (connections === 'failed')
+    return {
+      ...step,
+      done: false,
+      detail: 'Ariadne could not check your AI tools. Check again in a moment.',
+      action: CHECK_AGAIN,
+    };
+  const [ready] = readyConnections(connections);
+  if (ready)
+    return {
+      ...step,
+      done: true,
+      detail: `The assistant can answer through ${nameOf(ready.id)}.`,
+    };
+  const pick = suggested(connections);
+  const install = pick?.fixes.find((fix) => fix.kind === 'install');
+  return {
+    ...step,
+    done: false,
+    detail: pick?.problem
+      ? `${pick.problem} ${fixText(pick.fixes)}`
+      : 'Set up Claude Code, Codex or Gemini CLI in Settings, then check again.',
+    action: install
+      ? { label: 'How to install', does: 'install', url: install.url }
+      : CHECK_AGAIN,
   };
-  if (signIn === 'notInstalled')
-    step.action = { label: 'How to install', does: 'installClaude' };
-  else if (signIn && signIn !== 'signedIn')
-    step.action = { label: 'Check again', does: 'checkSignIn' };
-  return step;
 }
 
 function captureDetail(shortcut: CaptureShortcutState | undefined): string {
@@ -111,7 +175,7 @@ export function setupSteps(
 ): SetupStep[] {
   return [
     ...projectSteps(ownProjects(facts.projects, sampleProject)),
-    claudeStep(facts.signIn),
+    aiStep(facts.connections),
     {
       id: 'capture',
       title: 'Try quick capture',

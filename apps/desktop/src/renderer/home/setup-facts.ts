@@ -1,7 +1,12 @@
 import { INBOX_TITLE } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { CAPTURED_KEY } from '../capture.ts';
-import type { SetupFacts } from './setup-steps.ts';
+import {
+  checkConnections,
+  connectionStatuses,
+  onConnectionChecks,
+} from '../connection-checks.ts';
+import { aiReady, type SetupFacts } from './setup-steps.ts';
 
 /** What the first-start guide uses of the window's bridge. */
 export type SetupGuideApi = Pick<
@@ -22,7 +27,7 @@ export type SetupGuideApi = Pick<
 export interface SetupFactsLoader {
   /** The answers so far. */
   readonly facts: SetupFacts;
-  /** Whether a Claude Code check is on its way. */
+  /** Whether a check of the AI connections is on its way. */
   checking(): boolean;
   /**
    * Asks again about every step, or with `undoneOnly` only about the steps
@@ -30,7 +35,7 @@ export interface SetupFactsLoader {
    */
   refresh(undoneOnly?: boolean): void;
   loadProjects(): Promise<void>;
-  checkSignIn(): Promise<void>;
+  checkConnections(): Promise<void>;
   loadShortcut(): void;
   /** Reads again whether anything was captured. */
   readCaptured(): void;
@@ -51,11 +56,11 @@ export function createSetupFacts({
 }): SetupFactsLoader {
   const facts: SetupFacts = {
     projects: undefined,
-    signIn: undefined,
+    connections: connectionStatuses(),
     captured: storage.getItem(CAPTURED_KEY) !== null,
     shortcut: undefined,
   };
-  const asked = { projects: 0, signIn: 0 };
+  const asked = { projects: 0, connections: 0 };
   let checks = 0;
 
   /** Asks for one kind of answer; only the latest asked is kept. */
@@ -81,19 +86,32 @@ export function createSetupFacts({
       (error) => void onError(error),
     );
 
-  function checkSignIn(): Promise<void> {
+  /**
+   * Checks every AI connection. The answer comes through the window's
+   * shared checks, so Settings and the model picker show the same; a check
+   * made there ticks the step here too.
+   */
+  function checkAi(): Promise<void> {
+    const sequence = ++asked.connections;
     checks += 1;
     changed();
-    return load(
-      'signIn',
-      async () => (await api.call('runs.claudeSignIn')).state,
-      // A host that cannot ask is as good as no answer.
-      () => 'unknown',
-    ).finally(() => {
-      checks -= 1;
-      changed();
-    });
+    return checkConnections(api)
+      .then(
+        () => undefined,
+        () => {
+          if (sequence === asked.connections) facts.connections = 'failed';
+        },
+      )
+      .finally(() => {
+        checks -= 1;
+        changed();
+      });
   }
+  onConnectionChecks(() => {
+    asked.connections += 1;
+    facts.connections = connectionStatuses();
+    changed();
+  });
 
   /**
    * A workspace that captured before the guide existed has an Inbox but no
@@ -112,7 +130,7 @@ export function createSetupFacts({
   function refresh(undoneOnly = false): void {
     const projectsDone = facts.projects?.some((p) => p.folders.length > 0);
     if (!undoneOnly || !projectsDone) void loadProjects();
-    if (!undoneOnly || facts.signIn !== 'signedIn') void checkSignIn();
+    if (!undoneOnly || !aiReady(facts.connections)) void checkAi();
     lookForInbox().catch(onError);
   }
 
@@ -129,7 +147,7 @@ export function createSetupFacts({
       facts.captured = storage.getItem(CAPTURED_KEY) !== null;
     },
     loadProjects,
-    checkSignIn,
+    checkConnections: checkAi,
     loadShortcut() {
       api.getCaptureShortcut().then((state) => {
         facts.shortcut = state;

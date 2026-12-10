@@ -8,6 +8,12 @@ import {
 import type { AriadneBridge } from '../ipc.ts';
 import { connectionNameField } from './ai-connection-name.ts';
 import {
+  checkConnections,
+  connectionAnchor,
+  onConnectionChecks,
+  statusOf,
+} from './connection-checks.ts';
+import {
   statusWords,
   testWords,
   type ConnectionState,
@@ -81,25 +87,30 @@ export function createAiSubscriptions(api: SubscriptionsApi): AiSubscriptions {
     el('ul', { className: 'ai-subs-list' }, ...rows.map((row) => row.element)),
   );
 
+  /** Shows what the window's last check found, from here or elsewhere. */
+  function showChecked(): void {
+    for (const row of rows) {
+      const status = statusOf(row.id);
+      if (status) row.show(status);
+    }
+  }
+  onConnectionChecks(showChecked);
+
   /** Counts checks, so only the newest answer is shown. */
   let asked = 0;
   async function refresh(): Promise<void> {
     const mine = ++asked;
     check.setAttribute('aria-disabled', 'true');
-    let statuses: ConnectionStatus[] | string;
+    let failed: string | undefined;
     try {
-      statuses = await api.call('connections.status');
+      await checkConnections(api);
     } catch (error) {
-      statuses = errorText(error);
+      failed = errorText(error);
     }
     if (mine !== asked) return;
     check.setAttribute('aria-disabled', 'false');
-    for (const row of rows)
-      row.show(
-        typeof statuses === 'string'
-          ? statuses
-          : statuses.find((status) => status.id === row.id),
-      );
+    if (failed === undefined) showChecked();
+    else for (const row of rows) row.show(failed);
   }
   check.addEventListener('click', () => {
     if (check.getAttribute('aria-disabled') === 'true') return;
@@ -140,8 +151,11 @@ function createRow(api: SubscriptionsApi, id: ConnectionId): Row {
     el(
       'div',
       { className: 'ai-sub-head' },
+      // Where links to this row land (`assistant#connection-claude`).
       el('span', {
         className: 'ai-sub-name',
+        id: connectionAnchor(id),
+        tabIndex: -1,
         textContent: CONNECTION_DEFAULT_NAMES[id],
       }),
       el('span', {

@@ -5,6 +5,10 @@ import type {
   LocalServer,
 } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  checkConnections,
+  resetConnectionChecks,
+} from './connection-checks.ts';
 import { useConnectionNames } from './connection-names.ts';
 import type { Picker } from './picker/picker.ts';
 import { createAiSettings, REMOVED_KEYS_TEXT } from './ai-settings.ts';
@@ -101,9 +105,33 @@ const withRow = (id: string, row: Partial<ConnectionStatus>) =>
 const rowOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-connection="${id}"]`)!;
 
-afterEach(() => useConnectionNames({}));
+afterEach(() => {
+  useConnectionNames({});
+  resetConnectionChecks();
+});
 
 describe('AI settings', () => {
+  it('shows a check made elsewhere in the window, such as the guide', async () => {
+    setUp();
+    await checkConnections({
+      call: (() =>
+        Promise.resolve(
+          withRow('codex', {
+            signedIn: false,
+            problem: 'Codex is not signed in.',
+          }),
+        )) as never,
+    });
+    expect(rowOf('codex').querySelector('.ai-sub-state')!.textContent).toBe(
+      'Needs attention',
+    );
+    expect(rowOf('claude').querySelector('.ai-sub-state')!.textContent).toBe(
+      'Ready',
+    );
+    // Links to a row land on its name.
+    expect(rowOf('codex').querySelector('#connection-codex')).not.toBeNull();
+  });
+
   it('never asks for an API key', async () => {
     const { settings } = setUp();
     await settings.refresh();

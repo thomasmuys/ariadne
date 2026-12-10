@@ -76,6 +76,7 @@ function setUp({ stored = [] as Conversation[] } = {}) {
     page: () => page,
     beforeSend: saved,
     openFullScreen,
+    openConnection: () => {},
     onError: (error) => {
       throw error;
     },

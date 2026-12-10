@@ -1,4 +1,8 @@
-import type { AssistantChoice, RunModel } from '@ariadne/contracts';
+import type {
+  AssistantChoice,
+  ConnectionId,
+  RunModel,
+} from '@ariadne/contracts';
 import { modelVia, nameOf, onConnectionNames } from '../../connection-names.ts';
 import { el } from '../../dom.ts';
 import type { PickerChoice } from '../../picker/choices.ts';
@@ -9,6 +13,7 @@ import {
   assistantChoiceFrom,
   assistantValue,
 } from '../state/assistant-choice.ts';
+import { createConnectionNote, markConnections } from './connection-note.ts';
 
 export interface Composer {
   readonly element: HTMLElement;
@@ -41,12 +46,15 @@ export function createComposer({
   send,
   stop,
   label,
+  openConnection,
 }: {
   /** Sends `text` for `ai` to answer; resolves true once the host has it. */
   send(text: string, ai: AssistantChoice | undefined): Promise<boolean>;
   stop(): void;
   /** What the box is for, such as "Ask about your workspace". */
   label: string;
+  /** Shows connection `id`'s row in Settings. */
+  openConnection(id: ConnectionId): void;
 }): Composer {
   const input = el('textarea', {
     className: 'chat-input',
@@ -70,12 +78,14 @@ export function createComposer({
   let held: { choice: AssistantChoice | undefined | 'keep' } | undefined;
   const fill = (choice: AssistantChoice | undefined | 'keep') => {
     if (document.activeElement === modelSelect) {
-      held = { choice };
+      // A choice asked for while held outlasts a later `keep`.
+      held = { choice: choice === 'keep' && held ? held.choice : choice };
       return;
     }
     const picked =
       choice === 'keep' ? assistantChoiceFrom(modelSelect.value) : choice;
     fillAssistantChoices(modelSelect, picked, models);
+    note.show();
   };
   // What the user picks meanwhile wins over a held choice.
   modelSelect.addEventListener('change', () => {
@@ -86,6 +96,7 @@ export function createComposer({
     held = undefined;
     if (refill) fill(refill.choice);
   });
+  const note = createConnectionNote(modelSelect, openConnection, fill);
   fill(undefined);
   // A renamed connection shows its new name; what is picked stays.
   onConnectionNames(() => fill('keep'));
@@ -100,6 +111,7 @@ export function createComposer({
       modelSelect,
       button,
     ),
+    note.element,
   );
   let answering = false;
   let sending = false;
@@ -207,18 +219,20 @@ function fillAssistantChoices(
   );
   const claude = others.filter((c) => c.value.startsWith('claude:'));
   const local = others.filter((c) => !c.value.startsWith('claude:'));
-  picker.setChoices([
-    {
-      value: '',
-      text: DEFAULT_MODEL,
-      group: nameOf('claude'),
-      shown: modelVia(DEFAULT_MODEL, 'claude'),
-    },
-    ...claude,
-    ...codexChoices(choice, models.codex),
-    ...acpChoices(choice),
-    ...local,
-  ]);
+  picker.setChoices(
+    markConnections([
+      {
+        value: '',
+        text: DEFAULT_MODEL,
+        group: nameOf('claude'),
+        shown: modelVia(DEFAULT_MODEL, 'claude'),
+      },
+      ...claude,
+      ...codexChoices(choice, models.codex),
+      ...acpChoices(choice),
+      ...local,
+    ]),
+  );
   picker.value = assistantValue(choice);
 }
 

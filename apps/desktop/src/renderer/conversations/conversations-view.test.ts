@@ -124,6 +124,7 @@ function setup(
     },
     open,
     openArtifacts: () => {},
+    openConnection: () => {},
     onError,
     ...more,
   });

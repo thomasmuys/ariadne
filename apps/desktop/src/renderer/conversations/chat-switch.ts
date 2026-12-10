@@ -1,6 +1,11 @@
+import type { ConnectionId } from '@ariadne/contracts';
 import { refreshConversationLinks, type Editor } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
 import { createArtifacts, type Artifacts } from '../artifacts/artifacts.ts';
+import {
+  checkConnectionsUnlessRecent,
+  connectionSettings,
+} from '../connection-checks.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
@@ -59,6 +64,8 @@ export interface ChatSwitchOptions {
    * Claude Code's default when it has none.
    */
   projectAi(): ProjectAi;
+  /** Opens Settings, on a section or a part of one (`assistant#…`). */
+  openSettings(target: string): void;
   run(work: Promise<unknown>): void;
   onError(error: unknown): void;
 }
@@ -88,6 +95,8 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   projectChanged(): void;
 } {
   const { shortcuts } = options;
+  const openConnection = (id: ConnectionId) =>
+    options.openSettings(connectionSettings(id));
   const artifacts = createArtifacts(options);
   const chatSwitch = options.views.add(
     CHAT_VIEW,
@@ -101,6 +110,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
             : options.open(target),
         star: shortcuts.starButton('conversation'),
         openArtifacts: () => artifacts.browse(),
+        openConnection,
         // One conversation on screen at a time: the view takes the panel's.
         onOpen: () => panel.hide(),
         onShown: (id) => {
@@ -133,6 +143,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
       if (id) view.carryDraft(draft);
       else view.startNew(draft);
     },
+    openConnection,
     onError: options.onError,
   });
 
@@ -191,8 +202,9 @@ export function createChatSwitch(options: ChatSwitchOptions): {
 }
 
 /**
- * Loads the models the local server and Codex list into `targets`, as they
- * are when the assistant opens. Each list keeps only its newest answer.
+ * Loads the models the local server and Codex list into `targets`, and
+ * checks every connection, as they are when the assistant opens. Each list
+ * keeps only its newest answer; the pickers hear of the check themselves.
  */
 function modelLoader(
   options: Pick<ChatSwitchOptions, 'api' | 'run'>,
@@ -203,6 +215,7 @@ function modelLoader(
 ): () => void {
   const sequences = { local: 0, codex: 0 };
   return () => {
+    options.run(checkConnectionsUnlessRecent(options.api));
     const local = ++sequences.local;
     options.run(
       options.api.call('ai.localServer').then(({ models }) => {

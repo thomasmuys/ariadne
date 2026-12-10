@@ -30,7 +30,6 @@ import { addWindowCommands } from './window-commands.ts';
 import { createAgentRuns } from './runs/agent-runs.ts';
 import { createAppHistory } from './app-history/app-history.ts';
 import { openRemindedTasks } from './task-reminder.ts';
-import type { RunsTarget } from './runs/runs-view.ts';
 import { createImprove } from './improve/improve-dialog.ts';
 import {
   $,
@@ -552,7 +551,7 @@ const agentRuns = createAgentRuns({
   onError: showError,
 });
 const runsView = agentRuns.view;
-const showRuns = (target?: RunsTarget) => agentRuns.show(target);
+const showRuns: typeof agentRuns.show = (target) => agentRuns.show(target);
 addWindowCommands(shell, {
   toggleAssistant: () => chat.toggle(),
   showTasks,
@@ -578,6 +577,7 @@ const chat = createChatSwitch({
   beforeSend: () => sessions.saveNow(),
   connected: () => shell.connected,
   projectAi: () => projectAi(shell.projects, shell.selectedProject),
+  openSettings,
   run,
   onError: showError,
 });

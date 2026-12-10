@@ -94,18 +94,9 @@ const runStatus: RunStatus = (path, env) =>
 
 /**
  * Whether the Claude Code at `path` (undefined: none found) is signed in to
- * the user's subscription. Started with the same environment runs get, so
- * it answers for the sign-in a run would use.
+ * the user's subscription, and to which account and plan. Started with the
+ * same environment runs get, so it answers for the sign-in a run would use.
  */
-export async function claudeSignIn(
-  path: string | undefined,
-  env: Record<string, string | undefined>,
-  run: RunStatus = runStatus,
-): Promise<ClaudeSignIn> {
-  return (await claudeAuth(path, env, run)).state;
-}
-
-/** `claudeSignIn`, with the account and plan it is signed in to. */
 export async function claudeAuth(
   path: string | undefined,
   env: Record<string, string | undefined>,

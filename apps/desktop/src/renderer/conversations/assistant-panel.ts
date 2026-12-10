@@ -1,6 +1,7 @@
 import {
   MAX_SELECTION_CHARS,
   type AssistantChoice,
+  type ConnectionId,
   type ConversationPage,
   type RunModel,
 } from '@ariadne/contracts';
@@ -34,6 +35,8 @@ export interface AssistantPanelOptions {
    * undefined, with `draft`, what was typed in the panel.
    */
   openFullScreen(id: string | undefined, draft: string): void;
+  /** Shows connection `id`'s row in Settings, where its problem is fixed. */
+  openConnection(id: ConnectionId): void;
   onError(error: unknown): void;
 }
 
@@ -70,6 +73,7 @@ export function createAssistantPanel(
     open: options.open,
     aboutPage: () => about.ask(options.beforeSend),
     askLabel: 'Ask the assistant',
+    openConnection: options.openConnection,
     visible: () => !root.hidden,
     renderList: (list, openId) => listPane.render(list, openId),
     onError,

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { ModelId } from './models.ts';
-import { NoParams } from './no-params.ts';
 import { FolderPath, ProjectId } from './projects.ts';
 import { TaskId } from './tasks.ts';
 
@@ -447,11 +446,6 @@ export const RunMethods = {
   'runs.setQueueLimit': {
     params: z.object({ limit: RunQueueLimit }),
     result: z.object({ limit: RunQueueLimit }),
-  },
-  /** Asks the installed Claude Code whether it is signed in. */
-  'runs.claudeSignIn': {
-    params: NoParams,
-    result: z.object({ state: ClaudeSignIn }),
   },
   /** The runs whose `run.events` this client wants. Replaces the last list. */
   'runs.watch': {
