@@ -1,5 +1,6 @@
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
+import { createBackupPanel } from './backup-panel.ts';
 import { createCapturePanel, windowPlatform } from './capture-panel.ts';
 import { describeHostState } from './describe-state.ts';
 import { $ } from './shell.ts';
@@ -13,7 +14,8 @@ export interface SidebarFooter {
 
 /**
  * The sidebar's footer: the host status as a dot and a word, and the Settings
- * popover with the theme, quick capture, tips, the full status and updates.
+ * popover with the theme, quick capture, backups, tips, the full status and
+ * updates.
  */
 export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
   const status = $('#host-status');
@@ -29,6 +31,12 @@ export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
     api,
     platform: windowPlatform(navigator.userAgent),
     onAttention: (reason) => settings.flag('capture', reason),
+  });
+  createBackupPanel({
+    root: $('#backups'),
+    api,
+    settingsButton: $('#open-settings'),
+    onAttention: (reason) => settings.flag('backups', reason),
   });
   createUpdatePanel($('#update'), api, (reason) =>
     settings.flag('update', reason),

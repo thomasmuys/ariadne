@@ -1,0 +1,201 @@
+// @vitest-environment happy-dom
+import type { BackupStatus, HostEvent } from '@ariadne/contracts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  backupAttention,
+  createBackupPanel,
+  lastBackupText,
+} from './backup-panel.ts';
+
+const FOLDER = '/Volumes/nas/ariadne';
+
+function status(overrides: Partial<BackupStatus> = {}): BackupStatus {
+  return {
+    folder: FOLDER,
+    backups: [
+      {
+        name: 'ariadne-2026-12-10.sqlite',
+        day: '2026-12-10',
+        at: new Date(2026, 11, 10, 7, 12).toISOString(),
+        bytes: 2048,
+      },
+      {
+        name: 'ariadne-2026-12-09.sqlite',
+        day: '2026-12-09',
+        at: new Date(2026, 11, 9, 7, 10).toISOString(),
+        bytes: 2000,
+      },
+    ],
+    running: false,
+    problem: null,
+    setAsideFolder: '/home/thomas/.ariadne/before-restore',
+    ...overrides,
+  };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+function setup(first: BackupStatus) {
+  document.body.innerHTML =
+    '<button id="open-settings">Settings</button><div id="backups"></div>';
+  const root = document.querySelector<HTMLElement>('#backups')!;
+  const settingsButton = document.querySelector<HTMLElement>('#open-settings')!;
+  let hostEvent: (event: HostEvent) => void = () => undefined;
+  let current = first;
+  const calls: { method: string; params: unknown }[] = [];
+  const api = {
+    call: vi.fn((method: string, params?: unknown) => {
+      calls.push({ method, params });
+      return Promise.resolve(current);
+    }),
+    onHostEvent: (listener: (event: HostEvent) => void) => {
+      hostEvent = listener;
+      return () => undefined;
+    },
+    onHostState: () => () => undefined,
+    pickBackupFolder: vi.fn(() => Promise.resolve<string | null>(FOLDER)),
+    restoreBackup: vi.fn(() => Promise.resolve()),
+  };
+  const attention: (string | undefined)[] = [];
+  createBackupPanel({
+    root,
+    api: api as never,
+    settingsButton,
+    onAttention: (reason) => attention.push(reason),
+  });
+  const buttonNamed = (name: string) =>
+    [...document.querySelectorAll('button')].find(
+      (b) => b.textContent === name,
+    );
+  return {
+    root,
+    api,
+    calls,
+    attention,
+    buttonNamed,
+    setStatus: (next: BackupStatus) => (current = next),
+    fire: (event: HostEvent) => hostEvent(event),
+  };
+}
+
+beforeEach(() => {
+  vi.useRealTimers();
+});
+
+describe('lastBackupText', () => {
+  const now = new Date(2026, 11, 10, 9, 0);
+  it('says when the newest backup ran, or that one runs now', () => {
+    expect(lastBackupText(status(), now)).toMatch(/^Last backup: Today /);
+    expect(lastBackupText(status({ running: true }), now)).toBe('Backing up…');
+    expect(lastBackupText(status({ backups: [] }), now)).toBe('No backup yet.');
+  });
+
+  it('flags Settings only when a backup failed', () => {
+    expect(backupAttention(status())).toBeUndefined();
+    expect(backupAttention(status({ problem: 'The last backup failed' }))).toBe(
+      'A backup failed.',
+    );
+  });
+});
+
+describe('backup panel', () => {
+  it('offers to choose a folder, then shows it with the backups', async () => {
+    const panel = setup(status({ folder: null, backups: [] }));
+    await settle();
+    expect(panel.root.textContent).toContain('once a day');
+
+    panel.setStatus(status());
+    panel.buttonNamed('Choose folder…')?.click();
+    await settle();
+    expect(panel.api.pickBackupFolder).toHaveBeenCalled();
+    expect(panel.calls.at(-1)).toEqual({
+      method: 'backups.setFolder',
+      params: { folder: FOLDER },
+    });
+    expect(panel.root.textContent).toContain(FOLDER);
+    expect(panel.root.textContent).toContain('Last backup: ');
+    const select = panel.root.querySelector('select')!;
+    expect(select.options).toHaveLength(2);
+    expect(select.value).toBe('ariadne-2026-12-10.sqlite');
+  });
+
+  it('does nothing when the folder dialog is cancelled', async () => {
+    const panel = setup(status({ folder: null, backups: [] }));
+    await settle();
+    panel.api.pickBackupFolder.mockResolvedValueOnce(null);
+    panel.buttonNamed('Choose folder…')?.click();
+    await settle();
+    expect(panel.calls.map((c) => c.method)).toEqual(['backups.status']);
+  });
+
+  it('shows a failed backup and flags Settings', async () => {
+    const panel = setup(status());
+    await settle();
+    panel.setStatus(status({ problem: 'The last backup failed: offline.' }));
+    panel.fire({ type: 'event', event: 'backups.changed', data: {} });
+    await settle();
+    expect(panel.root.textContent).toContain('The last backup failed');
+    expect(panel.attention.at(-1)).toBe('A backup failed.');
+  });
+
+  it('keeps the newest status when an older answer lands last', async () => {
+    const panel = setup(status());
+    await settle();
+    let answerOld!: (value: BackupStatus) => void;
+    panel.api.call.mockImplementationOnce(
+      () => new Promise((resolve) => (answerOld = resolve)),
+    );
+    panel.fire({ type: 'event', event: 'backups.changed', data: {} });
+    panel.setStatus(status({ running: true }));
+    panel.fire({ type: 'event', event: 'backups.changed', data: {} });
+    await settle();
+    answerOld(status({ backups: [] }));
+    await settle();
+    expect(panel.root.textContent).toContain('Backing up…');
+  });
+
+  it('leaves the backup list alone while it has focus', async () => {
+    const panel = setup(status());
+    await settle();
+    const select = panel.root.querySelector('select')!;
+    select.focus();
+    panel.setStatus(status({ running: true }));
+    panel.fire({ type: 'event', event: 'backups.changed', data: {} });
+    await settle();
+    expect(panel.root.querySelector('select')).toBe(select);
+    select.blur();
+    await settle();
+    expect(panel.root.textContent).toContain('Backing up…');
+  });
+
+  it('restores the chosen backup after a confirmation', async () => {
+    const panel = setup(status());
+    await settle();
+    const select = panel.root.querySelector('select')!;
+    select.value = 'ariadne-2026-12-09.sqlite';
+    select.dispatchEvent(new Event('change'));
+    panel.buttonNamed('Restore…')?.click();
+
+    const dialog = document.querySelector<HTMLElement>('.dialog-backdrop')!;
+    expect(dialog.hidden).toBe(false);
+    expect(dialog.textContent).toContain(
+      '/home/thomas/.ariadne/before-restore',
+    );
+    expect(panel.root.inert).toBe(true);
+
+    panel.api.restoreBackup.mockRejectedValueOnce(
+      new Error('bad_request: Agents are working in the workspace.'),
+    );
+    panel.buttonNamed('Restore')?.click();
+    await settle();
+    expect(panel.api.restoreBackup).toHaveBeenCalledWith(
+      'ariadne-2026-12-09.sqlite',
+    );
+    expect(dialog.textContent).toContain('Agents are working');
+
+    panel.buttonNamed('Cancel')?.click();
+    expect(dialog.hidden).toBe(true);
+    expect(panel.root.inert).toBe(false);
+    expect(document.activeElement?.id).toBe('open-settings');
+  });
+});

@@ -3,6 +3,7 @@ import { registerFileScheme, setUpSession } from './web-session.ts';
 import { setUpTheme } from './app-theme.ts';
 import { setUpUpdates } from './app-updates.ts';
 import { AppWindows } from './app-windows.ts';
+import { handleBackups } from './backups.ts';
 import { setUpBrowserTabs } from './browser-tabs/browser-tabs.ts';
 import { CaptureWindow } from './capture-window.ts';
 import { handleDesktopActions } from './desktop-actions.ts';
@@ -35,6 +36,7 @@ function run(): void {
 
   bridgeHost({ windows, capture, client });
   handleDesktopActions({ windows, client });
+  handleBackups({ windows, client });
   setUpBrowserTabs(windows, client);
   const updates = setUpUpdates({ windows, client, launcher });
   const quickCapture = setUpQuickCapture({ windows, capture });

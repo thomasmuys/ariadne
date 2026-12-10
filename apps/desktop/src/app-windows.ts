@@ -115,12 +115,17 @@ export class AppWindows {
    * could not be saved. Resolves to true when the windows may close.
    */
   async saveAll(): Promise<boolean> {
+    if (!(await this.flushAll()) && !(await confirmDiscard())) return false;
+    this.allowClose();
+    return true;
+  }
+
+  /** Asks every window to save pending edits; resolves to whether all did. */
+  async flushAll(): Promise<boolean> {
     const saved = await Promise.all(
       [...this.#windows].map((w) => this.#flush(w)),
     );
-    if (!saved.every(Boolean) && !(await confirmDiscard())) return false;
-    this.allowClose();
-    return true;
+    return saved.every(Boolean);
   }
 
   /** Lets every window close without saving first. */

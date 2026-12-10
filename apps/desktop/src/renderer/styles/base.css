@@ -77,6 +77,13 @@ button.danger:hover:not(:disabled) {
   background: var(--danger-bg);
 }
 
+/* The confirm step of a destructive action, as in a dialog: filled danger. */
+button.danger.confirm {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+}
+
 button.small {
   padding: 2px 8px;
   font-size: var(--text-sm);

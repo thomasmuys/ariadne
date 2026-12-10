@@ -47,6 +47,8 @@ export interface HostContext {
   claude: ClaudeStandIn;
   /** The folder the workspace file is in; undefined for one in memory. */
   dataFolder: string | undefined;
+  /** Stops the host so the app starts it again, as after a restore. */
+  restart: () => void;
 }
 
 /**

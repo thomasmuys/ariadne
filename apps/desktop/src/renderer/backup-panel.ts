@@ -1,0 +1,334 @@
+import {
+  type Backup,
+  type BackupStatus,
+  KEPT_BACKUPS,
+} from '@ariadne/contracts';
+import type { AriadneBridge } from '../ipc.ts';
+import { button, el, option } from './dom.ts';
+import { errorText } from './error-text.ts';
+import { versionTime } from './history.ts';
+import { modalDialog, setOthersInert } from './modal.ts';
+import { holdWhilePressed } from './press-guard.ts';
+
+type BackupPanelApi = Pick<
+  AriadneBridge,
+  'call' | 'onHostEvent' | 'onHostState' | 'pickBackupFolder' | 'restoreBackup'
+>;
+
+export interface BackupPanelOptions {
+  /** Where the Backups setting is drawn, inside the Settings popover. */
+  root: HTMLElement;
+  api: BackupPanelApi;
+  /** Takes the keyboard back when the restore dialog closes. */
+  settingsButton: HTMLElement;
+  /** Hears when backups need the user (one failed), for the Settings button. */
+  onAttention: (reason: string | undefined) => void;
+}
+
+/** The status line: when the last backup ran, or that one runs now. */
+export function lastBackupText(status: BackupStatus, now = new Date()): string {
+  if (status.running) return 'Backing up…';
+  const newest = status.backups[0];
+  return newest
+    ? `Last backup: ${versionTime(newest.at, now)}`
+    : 'No backup yet.';
+}
+
+/** What the Settings button says while backups need the user. */
+export function backupAttention(
+  status: BackupStatus | undefined,
+): string | undefined {
+  return status?.problem ? 'A backup failed.' : undefined;
+}
+
+/**
+ * Backups in Settings: the folder they go to, when the last one ran, Back up
+ * now, and restoring one after a confirmation. The host backs up on its own
+ * once a day; this only shows it and starts the rest.
+ */
+export function createBackupPanel({
+  root,
+  api,
+  settingsButton,
+  onAttention,
+}: BackupPanelOptions): void {
+  let status: BackupStatus | undefined;
+  /** Answers to older status requests are dropped (AGENTS.md: stale answers). */
+  let sequence = 0;
+  let busy = false;
+  let message = '';
+  /** The backup picked in the restore list, kept across redraws. */
+  let chosen: string | undefined;
+  const announcer = el('p', { className: 'visually-hidden' });
+  announcer.setAttribute('role', 'status');
+  root.after(announcer);
+  const dialog = createRestoreDialog(api, () => settingsButton.focus());
+  const guard = holdWhilePressed(root, render);
+  /** A redraw waits until the backup list loses focus. */
+  let stale = false;
+  root.addEventListener('focusout', () => {
+    if (stale) setTimeout(render);
+  });
+
+  function apply(next: BackupStatus): void {
+    sequence += 1;
+    status = next;
+    onAttention(backupAttention(next));
+    render();
+  }
+
+  function refresh(): void {
+    const mine = (sequence += 1);
+    api.call('backups.status').then(
+      (next) => {
+        if (mine === sequence) apply(next);
+      },
+      (error: unknown) => {
+        if (mine !== sequence) return;
+        message = errorText(error);
+        render();
+      },
+    );
+  }
+
+  function act(work: () => Promise<BackupStatus | null>, done: string): void {
+    if (busy) return;
+    busy = true;
+    message = '';
+    render();
+    work()
+      .then(
+        (next) => {
+          if (!next) return;
+          apply(next);
+          announcer.textContent = done;
+        },
+        (error: unknown) => {
+          message = errorText(error);
+        },
+      )
+      .finally(() => {
+        busy = false;
+        render();
+      });
+  }
+
+  const chooseFolder = () =>
+    act(async () => {
+      const folder = await api.pickBackupFolder();
+      return folder ? api.call('backups.setFolder', { folder }) : null;
+    }, 'Backups now go to the chosen folder.');
+  const backUpNow = () =>
+    act(() => api.call('backups.run'), 'Backed up the workspace.');
+
+  function render(): void {
+    if (guard.held()) return;
+    // Replacing the list would close its menu under the user: wait for them.
+    const active = document.activeElement;
+    if (active instanceof HTMLSelectElement && root.contains(active)) {
+      stale = true;
+      return;
+    }
+    stale = false;
+    replaceKeepingFocus(root, parts());
+  }
+
+  function parts(): HTMLElement[] {
+    const error = errorLine(message);
+    if (!status?.folder) {
+      return [
+        introLine(),
+        action('choose', 'Choose folder…', chooseFolder, busy),
+        error,
+      ];
+    }
+    const setAside = status.setAsideFolder;
+    return [
+      el('p', {
+        className: 'backup-folder',
+        textContent: status.folder,
+        title: status.folder,
+      }),
+      el('p', { textContent: lastBackupText(status) }),
+      errorLine(status.problem ?? ''),
+      el(
+        'div',
+        { className: 'backup-actions' },
+        action('run', 'Back up now', backUpNow, busy || status.running),
+        action('choose', 'Change folder…', chooseFolder, busy),
+      ),
+      ...restoreRow({
+        backups: status.backups,
+        chosen,
+        busy,
+        onChoose: (name) => (chosen = name),
+        onRestore: (backup) => dialog.open(backup, setAside),
+      }),
+      error,
+    ];
+  }
+
+  api.onHostEvent((event) => {
+    if (event.event === 'backups.changed') refresh();
+  });
+  api.onHostState((state) => {
+    if (state.status === 'connected') refresh();
+  });
+  render();
+  refresh();
+}
+
+/** What backups do, before a folder is chosen. */
+function introLine(): HTMLParagraphElement {
+  return el('p', {
+    textContent: `Copy the workspace to a folder once a day, such as one on a NAS. The last ${KEPT_BACKUPS} days are kept.`,
+  });
+}
+
+/**
+ * Replaces `root`'s children, putting focus back on the new control with the
+ * same `data-key` as the one that had it.
+ */
+function replaceKeepingFocus(root: HTMLElement, children: HTMLElement[]): void {
+  const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
+  root.replaceChildren(...children);
+  if (focused) {
+    root.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus();
+  }
+}
+
+/** A line that says what went wrong; hidden while there is nothing to say. */
+function errorLine(text: string): HTMLParagraphElement {
+  const line = el('p', { className: 'backup-error', textContent: text });
+  line.hidden = !text;
+  return line;
+}
+
+/** A small button that keeps its place for focus across redraws (`key`). */
+function action(
+  key: string,
+  text: string,
+  onClick: () => void,
+  disabled: boolean,
+): HTMLButtonElement {
+  const element = button(text, onClick, { className: 'small', disabled });
+  element.dataset.key = key;
+  return element;
+}
+
+/** The list of backups and its Restore… button; nothing when there are none. */
+function restoreRow({
+  backups,
+  chosen,
+  busy,
+  onChoose,
+  onRestore,
+}: {
+  backups: Backup[];
+  /** The backup picked before this redraw; the newest when it is gone. */
+  chosen: string | undefined;
+  busy: boolean;
+  onChoose: (name: string) => void;
+  onRestore: (backup: Backup) => void;
+}): HTMLElement[] {
+  const first = backups[0];
+  if (!first) return [];
+  const select = el(
+    'select',
+    {},
+    ...backups.map((backup) => option(versionTime(backup.at), backup.name)),
+  );
+  select.value = backups.some((b) => b.name === chosen)
+    ? (chosen ?? '')
+    : first.name;
+  onChoose(select.value);
+  select.dataset.key = 'backup';
+  select.setAttribute('aria-label', 'Backup to restore');
+  select.addEventListener('change', () => onChoose(select.value));
+  const restore = action(
+    'restore',
+    'Restore…',
+    () => {
+      const backup = backups.find((b) => b.name === select.value);
+      if (backup) onRestore(backup);
+    },
+    busy,
+  );
+  return [el('div', { className: 'backup-restore' }, select, restore)];
+}
+
+/**
+ * The question before a restore. Confirming restarts the host on the backup
+ * and reloads every window, so this dialog only ever closes on Cancel or a
+ * failure.
+ */
+function createRestoreDialog(api: BackupPanelApi, returnFocus: () => void) {
+  const title = el('h2', { className: 'dialog-title', id: 'restore-title' });
+  const text = el('p');
+  const error = el('p', { className: 'backup-error' });
+  error.setAttribute('role', 'alert');
+  const cancel = button('Cancel', () => close());
+  const confirm = button('Restore', () => restore(), {
+    className: 'danger confirm',
+  });
+  const element = modalDialog(
+    title.id,
+    title,
+    text,
+    error,
+    el('div', { className: 'dialog-actions' }, cancel, confirm),
+  );
+  document.body.append(element);
+  let backup: Backup | undefined;
+  let restoring = false;
+
+  function setRestoring(on: boolean): void {
+    restoring = on;
+    confirm.textContent = on ? 'Restoring…' : 'Restore';
+    // Stays focusable while busy (docs/lessons.md): presses are ignored.
+    confirm.setAttribute('aria-disabled', String(on));
+    cancel.disabled = on;
+  }
+
+  function open(next: Backup, setAside: string | null): void {
+    backup = next;
+    title.textContent = `Restore the backup from ${versionTime(next.at)}?`;
+    text.textContent = `Ariadne replaces the whole workspace with this backup and restarts. Nothing is deleted: the current data is kept in ${setAside ?? 'the data folder'}.`;
+    error.hidden = true;
+    setRestoring(false);
+    element.hidden = false;
+    setOthersInert(element, true);
+    cancel.focus();
+  }
+
+  function close(): void {
+    if (restoring || element.hidden) return;
+    element.hidden = true;
+    setOthersInert(element, false);
+    returnFocus();
+  }
+
+  function restore(): void {
+    if (restoring || !backup) return;
+    setRestoring(true);
+    error.hidden = true;
+    // On success every window reloads on the restored workspace.
+    api.restoreBackup(backup.name).catch((reason: unknown) => {
+      setRestoring(false);
+      error.textContent = errorText(reason);
+      error.hidden = false;
+      confirm.focus();
+    });
+  }
+
+  element.addEventListener('click', (event) => {
+    if (event.target === element) close();
+  });
+  element.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  });
+  return { open };
+}

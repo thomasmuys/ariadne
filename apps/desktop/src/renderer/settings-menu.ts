@@ -1,7 +1,7 @@
 export interface SettingsMenuOptions {
   /** The footer's Settings button. */
   button: HTMLButtonElement;
-  /** The popover it opens: theme, quick capture, tips, version and updates. */
+  /** The popover it opens: theme, quick capture, backups, tips, version and updates. */
   panel: HTMLElement;
 }
 
