@@ -47,4 +47,15 @@ describe('ArtifactList', () => {
     expect(list.get(artifact('').id)?.title).toBe('New');
     expect(list.get(other.id)).toBeUndefined();
   });
+
+  it('lists every artifact, most recently changed first', () => {
+    const list = new ArtifactList();
+    const older = {
+      ...artifact('2026-12-10T09:00:01.000Z', 'Old'),
+      id: '00000000-0000-4000-8000-000000000002',
+    };
+    list.put(older);
+    list.put(artifact('2026-12-10T09:00:02.000Z', 'New'));
+    expect(list.all().map((a) => a.title)).toEqual(['New', 'Old']);
+  });
 });

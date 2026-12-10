@@ -121,6 +121,8 @@ export const RENDERER_METHODS = [
   'backups.run',
   'artifacts.list',
   'artifacts.setNetwork',
+  'artifacts.rename',
+  'artifacts.delete',
   'improve.status',
   'improve.setFolder',
   'improve.start',

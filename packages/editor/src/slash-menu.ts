@@ -25,6 +25,7 @@ export type SlashCommandId =
   | 'image'
   | 'embed'
   | 'web'
+  | 'artifact'
   | 'task'
   | 'tasks';
 
@@ -134,6 +135,12 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     title: 'Web page',
     hint: 'A live website in the page',
     keywords: ['website', 'site', 'iframe', 'live', 'browser'],
+  },
+  {
+    id: 'artifact',
+    title: 'Artifact',
+    hint: 'A calculator, chart or tool the chat made',
+    keywords: ['calculator', 'chart', 'tool', 'app', 'widget'],
   },
   {
     id: 'task',

@@ -96,6 +96,22 @@ export const ArtifactMethods = {
     params: z.object({ id: ArtifactId, network: z.boolean() }),
     result: ArtifactSummary,
   },
+  /** Gives it another title; one that is blank or only spaces is refused. */
+  'artifacts.rename': {
+    params: z.object({
+      id: ArtifactId,
+      title: z
+        .string()
+        .max(MAX_ARTIFACT_TITLE_CHARS * 2)
+        .refine((title) => title.trim() !== '', 'Give it a title'),
+    }),
+    result: ArtifactSummary,
+  },
+  /** Deletes it for good. Pages that embed it then say it was deleted. */
+  'artifacts.delete': {
+    params: z.object({ id: ArtifactId }),
+    result: z.object({ deleted: z.boolean() }),
+  },
 } as const;
 
 /** Sent to every client, the one that made the change included. */

@@ -26,6 +26,8 @@ function artifactHandlers<C>(
     'artifacts.get': ({ id }) => artifacts.get(id),
     'artifacts.setNetwork': ({ id, network }) =>
       artifacts.setNetwork(id, network),
+    'artifacts.rename': ({ id, title }) => artifacts.rename(id, title),
+    'artifacts.delete': ({ id }) => ({ deleted: artifacts.delete(id) }),
   };
 }
 

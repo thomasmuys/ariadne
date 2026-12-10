@@ -84,6 +84,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
             ? artifacts.open(target.id)
             : options.open(target),
         star: shortcuts.starButton('conversation'),
+        openArtifacts: () => artifacts.browse(),
         onShown: (id) => {
           shortcuts.setCurrent(id ? { kind: 'conversation', id } : undefined);
           if (id) shortcuts.opened({ kind: 'conversation', id });

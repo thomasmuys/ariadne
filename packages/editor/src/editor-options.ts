@@ -68,6 +68,12 @@ export interface PageEditorOptions {
   artifact?: (id: string) => ArtifactInfo | undefined;
   /** False until artifacts have loaded, so embeds don't look deleted meanwhile. */
   artifactsReady?: () => boolean;
+  /**
+   * Lets the user pick an artifact for the slash menu's Artifact, or
+   * resolves to undefined when they cancel. Without it, Artifact is not
+   * offered.
+   */
+  chooseArtifact?: () => Promise<ChosenArtifact | undefined>;
   /** Lets an embedded artifact reach the web, or takes that back. */
   setArtifactNetwork?: (id: string, network: boolean) => void;
   /** Draws live task lists in the page. Without it, `/tasks` is not offered. */
@@ -77,6 +83,12 @@ export interface PageEditorOptions {
    * Read again by `refreshEditorLabel`, so it can follow a renamed page.
    */
   label?: () => string;
+}
+
+/** An artifact the user picked to embed, with the title the block keeps. */
+export interface ChosenArtifact {
+  id: string;
+  title: string;
 }
 
 /** What the slash menu embeds: a video or link card, or a live web page. */

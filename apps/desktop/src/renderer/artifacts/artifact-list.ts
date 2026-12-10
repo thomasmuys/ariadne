@@ -21,6 +21,13 @@ export class ArtifactList {
     return this.#ready;
   }
 
+  /** Every artifact, most recently changed first. */
+  all(): ArtifactSummary[] {
+    return [...this.#items.values()].sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    );
+  }
+
   get(id: string): ArtifactSummary | undefined {
     return this.#items.get(id);
   }
