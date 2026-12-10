@@ -33,7 +33,7 @@ const withPdf = [
 ];
 
 /** A main window's page, recording what is sent to it. */
-function windowPage(frames: ReturnType<typeof frame>[]) {
+function windowPage(frames: ReturnType<typeof frame>[], now = () => 0) {
   const contents = Object.assign(new EventEmitter(), {
     mainFrame: { framesInSubtree: frames },
     sent: [] as unknown[][],
@@ -41,7 +41,7 @@ function windowPage(frames: ReturnType<typeof frame>[]) {
       this.sent.push(args);
     },
   });
-  openPdfLinks(contents as unknown as WebContents);
+  openPdfLinks(contents as unknown as WebContents, now);
   /** Emits `will-navigate`; resolves to whether it was stopped. */
   const navigate = (
     url: string,
@@ -118,6 +118,23 @@ describe('links clicked in a PDF', () => {
     otherPdf.navigate('https://example.com/');
     expect(noPdf.contents.sent).toEqual([]);
     expect(otherPdf.contents.sent).toEqual([]);
+    expect(opened).toEqual([]);
+  });
+
+  it('opens at most one link a second, so a PDF cannot open a flood of tabs', () => {
+    opened.length = 0;
+    let time = 10_000;
+    const { contents, navigate } = windowPage(withPdf, () => time);
+    navigate('https://example.com/1');
+    time += 400;
+    navigate('https://example.com/2');
+    navigate('mailto:a@example.com');
+    time += 1000;
+    navigate('https://example.com/3');
+    expect(contents.sent).toEqual([
+      [PDF_LINK_CHANNEL, 'https://example.com/1'],
+      [PDF_LINK_CHANNEL, 'https://example.com/3'],
+    ]);
     expect(opened).toEqual([]);
   });
 });

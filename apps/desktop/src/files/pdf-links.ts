@@ -15,7 +15,16 @@ import { PDF_LINK_CHANNEL } from './channels.ts';
  * it starts. The window never navigates; such a load is opened where it
  * belongs instead. Links within the PDF scroll inside the viewer and never
  * reach here.
+ *
+ * "No frame behind it" is not proof the PDF sent it (a link dropped on the
+ * window would look the same), so only web and filtered mailto links open,
+ * only while a stored PDF is shown, and at most one a second. PDF scripts
+ * and the actions a PDF runs on opening (`/OpenAction`, `/AA`) open nothing
+ * in Electron 45; the pace limit holds if a later one lets them through.
  */
+
+/** Fewest milliseconds between two links opened from one window. */
+const PDF_LINK_PACE_MS = 1000;
 
 /** Chromium's PDF viewer extension, the same id in every Chromium. */
 const PDF_VIEWER_ORIGIN = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai';
@@ -84,7 +93,11 @@ function framesOf(contents: WebContents): FrameSeen[] {
  * and a mailto link in the computer's mail app. The window's own
  * `will-navigate` handler keeps the page itself where it is.
  */
-export function openPdfLinks(contents: WebContents): void {
+export function openPdfLinks(
+  contents: WebContents,
+  now: () => number = Date.now,
+): void {
+  let lastOpened = -Infinity;
   contents.on('will-navigate', (event) => {
     const link = pdfLinkTarget({
       url: event.url,
@@ -94,6 +107,8 @@ export function openPdfLinks(contents: WebContents): void {
     });
     if (!link) return;
     event.preventDefault();
+    if (now() - lastOpened < PDF_LINK_PACE_MS) return;
+    lastOpened = now();
     if (link.kind === 'web') contents.send(PDF_LINK_CHANNEL, link.url);
     else void shell.openExternal(link.url);
   });
