@@ -9,11 +9,21 @@ import { statusWords, type StatusWords } from './connection-state.ts';
  * picker all read it here, so they never disagree about a connection.
  */
 let statuses: readonly ConnectionStatus[] | undefined;
+/** When `statuses` came, by `Date.now()`. */
+let checkedAt = 0;
 const listeners = new Set<() => void>();
-/** Bumped by every check, so an answer older than the newest is dropped. */
-let asked = 0;
+/** The check on its way, which every caller meanwhile shares. */
+let running: Promise<readonly ConnectionStatus[]> | undefined;
+/** Bumped by a reset, so a check from before it changes nothing. */
+let resets = 0;
 
-/** The connections the assistant answers through, in the picker's order. */
+/** How long an answer counts as fresh when the assistant opens. */
+export const RECENT_CHECK_MS = 15_000;
+
+/**
+ * The connections the assistant answers through, in the order its model
+ * picker lists them (Antigravity CLI only for conversations that use it).
+ */
 export const ASSISTANT_CONNECTIONS: readonly ConnectionId[] = [
   'claude',
   'codex',
@@ -53,24 +63,47 @@ export function onConnectionChecks(listener: () => void): () => void {
 }
 
 /**
- * Checks every connection again and tells every listener. Resolves with
- * the answer, or undefined when a newer check was asked meanwhile (its
- * answer reaches the listeners); rejects when the host can't check.
+ * Checks every connection again and tells every listener. A check already
+ * on its way is shared rather than started again: each starts every tool
+ * briefly, and one at a time means answers can't land out of order.
+ * Rejects when the host can't check.
  */
-export async function checkConnections(
+export function checkConnections(
   api: Pick<AriadneBridge, 'call'>,
-): Promise<readonly ConnectionStatus[] | undefined> {
-  const mine = ++asked;
-  const answer = await api.call('connections.status');
-  if (mine !== asked) return undefined;
-  statuses = answer;
-  for (const listener of listeners) listener();
-  return answer;
+): Promise<readonly ConnectionStatus[]> {
+  const reset = resets;
+  running ??= api
+    .call('connections.status')
+    .then((answer) => {
+      if (reset !== resets) return answer;
+      statuses = answer;
+      checkedAt = Date.now();
+      for (const listener of listeners) listener();
+      return answer;
+    })
+    .finally(() => {
+      if (reset === resets) running = undefined;
+    });
+  return running;
+}
+
+/**
+ * Checks every connection unless the last answer is younger than
+ * `RECENT_CHECK_MS`, as when the assistant opens again soon after.
+ */
+export function checkConnectionsUnlessRecent(
+  api: Pick<AriadneBridge, 'call'>,
+): Promise<readonly ConnectionStatus[]> {
+  if (statuses && Date.now() - checkedAt < RECENT_CHECK_MS)
+    return Promise.resolve(statuses);
+  return checkConnections(api);
 }
 
 /** Forgets every answer and listener; for tests. */
 export function resetConnectionChecks(): void {
   statuses = undefined;
+  checkedAt = 0;
+  running = undefined;
   listeners.clear();
-  asked += 1;
+  resets += 1;
 }

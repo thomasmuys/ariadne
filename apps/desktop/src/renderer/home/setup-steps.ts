@@ -75,13 +75,22 @@ function projectSteps(projects: readonly Project[] | undefined): SetupStep[] {
   ];
 }
 
-/** The AI connections the assistant uses that are ready, in its order. */
-function readyConnections(
+/** The statuses of the connections the assistant uses, in its order. */
+function assistantStatuses(
   connections: readonly ConnectionStatus[],
 ): ConnectionStatus[] {
   return ASSISTANT_CONNECTIONS.flatMap(
     (id) => connections.find((status) => status.id === id) ?? [],
-  ).filter((status) => statusWords(status).state === 'ready');
+  );
+}
+
+/** The AI connections the assistant uses that are ready, in its order. */
+function readyConnections(
+  connections: readonly ConnectionStatus[],
+): ConnectionStatus[] {
+  return assistantStatuses(connections).filter(
+    (status) => statusWords(status).state === 'ready',
+  );
 }
 
 /** Whether the AI step is done: any connection the assistant uses is ready. */
@@ -96,9 +105,7 @@ export function aiReady(connections: SetupFacts['connections']): boolean {
 function suggested(
   connections: readonly ConnectionStatus[],
 ): ConnectionStatus | undefined {
-  const used = ASSISTANT_CONNECTIONS.flatMap(
-    (id) => connections.find((status) => status.id === id) ?? [],
-  );
+  const used = assistantStatuses(connections);
   return (
     used.find((status) => statusWords(status).state === 'attention') ??
     used.find((status) => status.id === 'claude')

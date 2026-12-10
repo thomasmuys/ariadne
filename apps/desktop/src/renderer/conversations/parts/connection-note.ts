@@ -97,6 +97,12 @@ export function createConnectionNote(
     if (text.textContent !== words) text.textContent = words;
   }
   picker.addEventListener('change', show);
+  // A check that found it fixed while the button had focus shows now.
+  element.addEventListener('focusout', () =>
+    queueMicrotask(() => {
+      if (!element.contains(document.activeElement)) show();
+    }),
+  );
   onConnectionChecks(() => {
     refill('keep');
     show();

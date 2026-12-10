@@ -149,6 +149,7 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
     ...options,
   });
   document.getElementById('root')!.append(guide.element);
+  guides.push(guide);
   const rows = () =>
     [...guide.element.querySelectorAll<HTMLElement>('.setup-step')].map(
       (row) => ({
@@ -181,7 +182,14 @@ const settle = async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
+/**
+ * Every guide made so far. Each keeps listening to the window, so a test's
+ * focus would reach earlier tests' guides and their stand-in hosts.
+ */
+const guides: { hide(): void }[] = [];
+
 afterEach(() => {
+  for (const guide of guides.splice(0)) guide.hide();
   vi.useRealTimers();
   resetConnectionChecks();
 });

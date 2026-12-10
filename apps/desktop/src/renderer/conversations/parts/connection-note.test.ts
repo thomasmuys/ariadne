@@ -116,4 +116,18 @@ describe('the model picker and connection checks', () => {
     await t.check(statuses({}));
     expect(t.note.hidden).toBe(true);
   });
+
+  it('drops a fixed problem once the keyboard leaves its button', async () => {
+    const t = setUp();
+    await t.check(statuses(MISSING_CODEX));
+    t.pick('codex:');
+    const fix = t.note.querySelector('button')!;
+    fix.focus();
+    await t.check(statuses({}));
+    // Kept under the keyboard.
+    expect(t.note.hidden).toBe(false);
+    fix.blur();
+    await Promise.resolve();
+    expect(t.note.hidden).toBe(true);
+  });
 });

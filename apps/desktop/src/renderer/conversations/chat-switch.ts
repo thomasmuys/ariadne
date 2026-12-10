@@ -2,7 +2,10 @@ import type { ConnectionId } from '@ariadne/contracts';
 import { refreshConversationLinks, type Editor } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
 import { createArtifacts, type Artifacts } from '../artifacts/artifacts.ts';
-import { checkConnections, connectionSettings } from '../connection-checks.ts';
+import {
+  checkConnectionsUnlessRecent,
+  connectionSettings,
+} from '../connection-checks.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
@@ -212,7 +215,7 @@ function modelLoader(
 ): () => void {
   const sequences = { local: 0, codex: 0 };
   return () => {
-    options.run(checkConnections(options.api));
+    options.run(checkConnectionsUnlessRecent(options.api));
     const local = ++sequences.local;
     options.run(
       options.api.call('ai.localServer').then(({ models }) => {

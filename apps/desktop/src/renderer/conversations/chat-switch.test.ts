@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { AiChoice } from '@ariadne/contracts';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetConnectionChecks } from '../connection-checks.ts';
 import type { Picker } from '../picker/picker.ts';
 import type { MainViews } from '../main-view.ts';
 import type { OpenPage } from './assistant-panel.ts';
@@ -17,6 +18,9 @@ function setUp() {
     choice: { provider: 'claude', model: 'claude-sonnet-5-5' },
     page: undefined,
   };
+  const call = vi.fn<(method: string) => Promise<never>>(
+    () => new Promise(() => {}),
+  );
   const panelRoot = document.createElement('aside');
   panelRoot.id = 'ai-panel';
   panelRoot.hidden = true;
@@ -47,7 +51,7 @@ function setUp() {
   const chat = createChatSwitch({
     views,
     api: {
-      call: (() => new Promise(() => {})) as never,
+      call: call,
       onHostEvent: () => () => {},
     },
     shortcuts: {
@@ -75,8 +79,10 @@ function setUp() {
       throw error;
     },
   });
-  return { state, chat, panelRoot, viewRoot, showView };
+  return { state, chat, panelRoot, viewRoot, showView, call };
 }
+
+afterEach(() => resetConnectionChecks());
 
 describe('the assistant switch', () => {
   it("starts new conversations with the chosen project's model, in the view and the panel", () => {
@@ -123,6 +129,17 @@ describe('the assistant switch', () => {
     chat.toggle();
     expect(panelRoot.hidden).toBe(true);
     expect(showView).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks every connection as it opens, so the model picker can mark them', () => {
+    const { chat, call } = setUp();
+    chat.toggle();
+    expect(call).toHaveBeenCalledWith('connections.status');
+    // A check on its way is shared, not started again.
+    chat.toggle();
+    expect(
+      call.mock.calls.filter(([m]) => m === 'connections.status'),
+    ).toHaveLength(1);
   });
 
   it('opens a new conversation full screen with what the panel had typed', () => {

@@ -78,7 +78,8 @@ export function createComposer({
   let held: { choice: AssistantChoice | undefined | 'keep' } | undefined;
   const fill = (choice: AssistantChoice | undefined | 'keep') => {
     if (document.activeElement === modelSelect) {
-      held = { choice };
+      // A choice asked for while held outlasts a later `keep`.
+      held = { choice: choice === 'keep' && held ? held.choice : choice };
       return;
     }
     const picked =
