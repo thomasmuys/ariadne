@@ -12,7 +12,7 @@ A background **host** owns all data, AI calls and agent runs. Every screen is a 
 | `apps/desktop`       | Electron client: windows, editor UI, browser tabs                   |
 | `packages/contracts` | Zod schemas for everything that crosses the host/client boundary    |
 | `packages/editor`    | Tiptap editor, extensions and Yjs helpers                           |
-| `docs/`              | Vision, glossary, engineering guide, design baseline, MCP setup     |
+| `docs/`              | Vision, glossary, engineering guide, design system, MCP setup       |
 | `scripts/`           | Repository checks run by `pnpm check`                               |
 
 ## Commands
@@ -28,6 +28,7 @@ Node 24 and pnpm 10.
 
 ## Conventions
 
+- **Read [docs/design.md](docs/design.md) before changing anything a user sees.** It sets the tokens (colour roles, type, spacing, radii, elevation) and the shared patterns for buttons, fields, menus, panels, view headers and the sidebar. Use them instead of new one-off styles.
 - **Read [docs/engineering.md](docs/engineering.md) before writing code.** It sets the architecture (feature modules, deep modules, thin adapters), the budgets `pnpm check` enforces, and what the review checks.
 - TypeScript, strict. Anything sent between host and client is defined in `packages/contracts` and validated with Zod at the boundary.
 - Heavy work (indexing, embeddings, agents, sync) runs in the host, never in the renderer.

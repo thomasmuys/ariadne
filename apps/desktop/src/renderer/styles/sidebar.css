@@ -50,8 +50,8 @@
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 12px 32px var(--shadow);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-3);
 }
 
 #template-menu[hidden] {
@@ -78,7 +78,7 @@
   padding: 6px 10px 2px;
   border-top: 1px solid var(--border);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -86,10 +86,10 @@
 
 .row .badge {
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--selected);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 400;
 }
 
@@ -171,7 +171,7 @@
 .shortcuts-section h2,
 .sidebar-heading {
   margin: 0 8px 2px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -260,13 +260,13 @@ button.star[hidden] {
 .hint {
   margin: auto 4px 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 #host-status {
   margin: 0 4px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 #host-status::before {
@@ -297,7 +297,7 @@ button.star[hidden] {
   gap: 4px 8px;
   margin: 4px 4px 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 #update[data-status='available'],
@@ -316,7 +316,7 @@ button.star[hidden] {
   border: none;
   background: none;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-decoration: underline;
 }
 
@@ -354,7 +354,7 @@ button.star[hidden] {
   gap: 4px 8px;
   margin: 4px 4px 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 #capture-shortcut[hidden] {
@@ -374,7 +374,7 @@ button.star[hidden] {
   border: none;
   background: none;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-decoration: underline;
 }
 
@@ -403,7 +403,7 @@ button.star[hidden] {
   gap: 8px;
   margin: 4px 4px 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 #theme select {

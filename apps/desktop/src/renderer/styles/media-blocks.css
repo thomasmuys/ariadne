@@ -86,7 +86,7 @@
 
 .link-card-site {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   margin-top: auto;
 }
 

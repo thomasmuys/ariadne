@@ -26,7 +26,7 @@
 .daily-nav button {
   padding: 2px 8px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .daily-tasks {
@@ -94,7 +94,7 @@
 .daily-when,
 .daily-empty {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .daily-empty {

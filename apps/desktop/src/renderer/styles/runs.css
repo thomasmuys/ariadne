@@ -28,7 +28,7 @@ main[data-view='runs'] > #empty {
 .runs-head h1 {
   flex: 1;
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -82,7 +82,7 @@ button.runs-item[aria-current='true'] {
 
 .runs-item-meta {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .runs-empty {
@@ -93,9 +93,9 @@ button.runs-item[aria-current='true'] {
   display: inline-block;
   padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 
@@ -153,7 +153,7 @@ button.runs-item[aria-current='true'] {
 .run-folder {
   margin: 2px 0 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 
@@ -199,7 +199,7 @@ button.runs-item[aria-current='true'] {
 
 .run-who {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -211,7 +211,7 @@ button.runs-item[aria-current='true'] {
 
 .run-note {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .run-result {
@@ -232,8 +232,8 @@ button.runs-item[aria-current='true'] {
 .run-tool summary {
   padding: 4px 10px;
   cursor: pointer;
-  font-family: Consolas, 'Cascadia Mono', monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
 
@@ -251,8 +251,8 @@ button.runs-item[aria-current='true'] {
   max-height: 320px;
   overflow: auto;
   border-top: 1px solid var(--border);
-  font-family: Consolas, 'Cascadia Mono', monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -305,7 +305,7 @@ button.run-allow {
 
 .run-file-change {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .run-reply {
@@ -364,7 +364,7 @@ button.new-run-link {
 
 .new-run-field > span {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -419,7 +419,7 @@ button.run-link:hover {
 
 .run-link-time {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
@@ -468,7 +468,7 @@ button.run-task {
   border: none;
   background: none;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: left;
   text-decoration: underline;
   overflow-wrap: anywhere;
@@ -482,7 +482,7 @@ button.run-task {
 .runs-group {
   margin: 12px 18px 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 

@@ -1,5 +1,7 @@
 # Provisional visual baseline
 
+> The look (colours, type, spacing, components) is now set by [../design.md](../design.md). This file still holds the routes, required states and keyboard contract.
+
 Decision: 14 September 2026 · Catalogue **226** · [Issue #2](https://github.com/thomasmuys/ariadne/issues/2).
 
 Use **Studio navigation, Paper writing, Atlas item pages, Gallery media presentation, and Review changes** within one desktop workspace. This is a changeable implementation default, sufficient to begin #7 without another design approval round. Revisit it through observed daily-use friction; the studies are references, not production components or a commitment to all their features.
