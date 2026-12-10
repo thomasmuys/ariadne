@@ -4,9 +4,9 @@ import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 // drizzle.config.ts and `openDatabase` read every schema file.
 
 /**
- * The one connected mail account: its IMAP server and user name. The app
- * password is never stored here; the desktop app keeps it in the OS
- * keychain. `id` is always 1.
+ * The one connected mail account: its IMAP server and user name. Its app
+ * password or Microsoft sign-in is never stored here; the desktop app
+ * keeps it in the OS keychain. `id` is always 1.
  */
 export const mailAccounts = sqliteTable('mail_accounts', {
   id: integer('id').primaryKey(),
@@ -19,6 +19,8 @@ export const mailAccounts = sqliteTable('mail_accounts', {
   /** Where replies go out; null for accounts connected before replies. */
   smtpHost: text('smtp_host'),
   smtpPort: integer('smtp_port'),
+  /** `MailSignIn`: an app password, or a Microsoft account. */
+  signIn: text('sign_in').notNull().default('password'),
 });
 
 /** The newest messages in the account's inbox, headers only. */

@@ -7,6 +7,7 @@ const account = {
   port: 993,
   user: 'me@example.com',
   smtp: { host: 'smtp.example.com', port: 465 },
+  signIn: 'password' as const,
 };
 const status = (overrides: Partial<MailStatus>): MailStatus => ({
   account,
@@ -53,5 +54,13 @@ describe('statusProblem', () => {
 
   it('asks for the password again when this computer has none', () => {
     expect(statusProblem(status({ state: 'locked' }))).toMatch(/app password/);
+    expect(
+      statusProblem(
+        status({
+          state: 'locked',
+          account: { ...account, signIn: 'microsoft' },
+        }),
+      ),
+    ).toMatch(/sign in with Microsoft again/);
   });
 });

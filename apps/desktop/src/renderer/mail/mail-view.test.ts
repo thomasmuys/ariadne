@@ -13,6 +13,7 @@ const account = {
   port: 993,
   user: 'me@example.com',
   smtp: { host: 'smtp.example.com', port: 465 },
+  signIn: 'password' as const,
 };
 const READY: MailStatus = { account, state: 'ready', syncedAt: null };
 const NONE: MailStatus = { account: null, state: 'none', syncedAt: null };
@@ -77,6 +78,21 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
     status = READY;
     return Promise.resolve(READY);
   });
+  let finishMicrosoft = (): void => undefined;
+  const signInWithMicrosoft = vi.fn(
+    () =>
+      new Promise<MailStatus>((resolve, reject) => {
+        finishMicrosoft = () => {
+          status = READY;
+          resolve(READY);
+        };
+        cancelMicrosoft.mockImplementation(() => {
+          reject(new Error('The Microsoft sign-in was cancelled.'));
+          return Promise.resolve();
+        });
+      }),
+  );
+  const cancelMicrosoft = vi.fn(() => Promise.resolve());
   const api = {
     call,
     onHostEvent: (listener: (event: HostEvent) => void) => {
@@ -84,6 +100,8 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
       return () => undefined;
     },
     connectMail,
+    signInWithMicrosoft,
+    cancelMicrosoftSignIn: cancelMicrosoft,
     disconnectMail: vi.fn(() => Promise.resolve(NONE)),
   } as unknown as MailViewOptions['api'];
   const openTask = vi.fn();
@@ -99,6 +117,9 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
     view,
     call,
     connectMail,
+    signInWithMicrosoft,
+    cancelMicrosoft,
+    finishMicrosoft: () => finishMicrosoft(),
     openTask,
     gets,
     setList: (next: MailSummary[]) => (list = next),
@@ -124,9 +145,9 @@ describe('Mail view', () => {
       true,
     );
     form.requestSubmit();
-    expect(app.root.querySelector('.mail-form-status')?.textContent).toBe(
-      'Give the IMAP server, like imap.gmail.com.',
-    );
+    expect(
+      app.root.querySelector('.mail-connect > .mail-form-status')?.textContent,
+    ).toBe('Give the IMAP server, like imap.gmail.com.');
     expect(app.connectMail).not.toHaveBeenCalled();
 
     const host = app.root.querySelector('#mail-host') as HTMLInputElement;
@@ -146,12 +167,71 @@ describe('Mail view', () => {
         port: 993,
         user: 'me@example.com',
         smtp: { host: 'smtp.gmail.com', port: 465 },
+        signIn: 'password',
       },
-      password: 'abcd efgh',
+      secret: 'abcd efgh',
     });
     await flush();
     expect(app.root.querySelector<HTMLElement>('.mail-columns')?.hidden).toBe(
       false,
+    );
+  });
+
+  it('signs in with Microsoft in the browser, then shows the inbox', async () => {
+    const app = setUp(NONE);
+    void app.view.show();
+    await flush();
+    const signIn = [...app.root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Sign in with Microsoft',
+    );
+    signIn?.click();
+    signIn?.click();
+    expect(app.signInWithMicrosoft).toHaveBeenCalledOnce();
+    expect(app.root.textContent).toContain('Finish signing in in your browser');
+    app.finishMicrosoft();
+    await flush();
+    expect(app.root.querySelector<HTMLElement>('.mail-columns')?.hidden).toBe(
+      false,
+    );
+  });
+
+  it('stops a Microsoft sign-in quietly when the view closes', async () => {
+    const app = setUp(NONE);
+    void app.view.show();
+    await flush();
+    [...app.root.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Sign in with Microsoft')
+      ?.click();
+    app.view.hide();
+    expect(app.cancelMicrosoft).toHaveBeenCalledOnce();
+    await flush();
+    void app.view.show();
+    await flush();
+    expect(
+      app.root.querySelector('.mail-microsoft .mail-form-status')?.textContent,
+    ).toBe('');
+  });
+
+  it('asks a Microsoft account to sign in again from its own button', async () => {
+    const outlook = {
+      host: 'outlook.office365.com',
+      port: 993,
+      user: 'me@outlook.com',
+      smtp: { host: 'smtp.office365.com', port: 587 },
+      signIn: 'microsoft' as const,
+    };
+    const app = setUp({ account: outlook, state: 'locked', syncedAt: null });
+    void app.view.show();
+    await flush();
+    expect(app.root.querySelector('.mail-problem')?.textContent).toContain(
+      'sign in with Microsoft again',
+    );
+    [...app.root.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Connect again')
+      ?.click();
+    expect(document.activeElement?.textContent).toBe('Sign in with Microsoft');
+    expect(app.root.querySelector<HTMLInputElement>('#mail-host')?.value).toBe(
+      '',
     );
   });
 

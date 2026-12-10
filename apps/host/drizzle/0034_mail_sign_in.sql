@@ -1,0 +1,1 @@
+ALTER TABLE `mail_accounts` ADD `sign_in` text DEFAULT 'password' NOT NULL;

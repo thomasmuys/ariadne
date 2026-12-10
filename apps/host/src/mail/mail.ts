@@ -54,8 +54,10 @@ export interface MailOptions {
 
 /**
  * The connected mail account. The host keeps its server and the inbox's
- * headers in the workspace, and the app password in memory only: the app
- * hands it over at every start (`unlock`). One IMAP command runs at a time.
+ * headers in the workspace, and its secret (the app password, or a
+ * Microsoft account's access token) in memory only: the app hands it over
+ * at every start and with each fresh token (`unlock`). One IMAP command
+ * runs at a time.
  */
 export class Mail {
   readonly #store: MailStore;
@@ -64,7 +66,7 @@ export class Mail {
   readonly #send: SendMail;
   readonly #changed: (status: MailStatus) => void;
   readonly #syncEveryMs: number;
-  #password: string | undefined;
+  #secret: string | undefined;
   #state: 'syncing' | 'ready' | 'error' = 'syncing';
   #error: string | undefined;
   #session: MailSession | undefined;
@@ -90,9 +92,9 @@ export class Mail {
   status(): MailStatus {
     const stored = this.#store.account();
     if (!stored) return { account: null, state: 'none', syncedAt: null };
-    const { host, port, user, smtp, syncedAt } = stored;
-    const account = { host, port, user, smtp };
-    if (this.#password === undefined)
+    const { host, port, user, smtp, signIn, syncedAt } = stored;
+    const account = { host, port, user, smtp, signIn };
+    if (this.#secret === undefined)
       return { account, state: 'locked', syncedAt };
     return {
       account,
@@ -118,7 +120,7 @@ export class Mail {
       }
       this.#forget();
       this.#store.replaceAccount(login.account);
-      this.#password = login.password;
+      this.#secret = login.secret;
       this.#session = session;
       await this.#syncNow();
       this.#follow();
@@ -126,22 +128,33 @@ export class Mail {
     });
   }
 
-  /** Takes the stored password from the app and checks for new mail. */
-  unlock(password: string): MailStatus {
-    if (!this.#store.account())
+  /**
+   * Takes the account's secret from the app and checks for new mail. A
+   * Microsoft account's fresh access token only replaces the old one: open
+   * connections stay signed in, and a sync the old token failed runs again.
+   */
+  unlock(secret: string): MailStatus {
+    const account = this.#store.account();
+    if (!account)
       throw new RpcError('bad_request', 'No mail account is connected.');
-    if (this.#password === password || this.#closed) return this.status();
+    if (this.#secret === secret || this.#closed) return this.status();
+    const refreshed =
+      account.signIn === 'microsoft' && this.#secret !== undefined;
+    if (refreshed && this.#state !== 'error') {
+      this.#secret = secret;
+      return this.status();
+    }
     this.#forget();
-    this.#password = password;
+    this.#secret = secret;
     this.#follow();
     void this.sync();
     return this.status();
   }
 
-  /** Forgets the account, its messages and its password. */
+  /** Forgets the account, its messages and its secret. */
   disconnect(): MailStatus {
     this.#forget();
-    this.#password = undefined;
+    this.#secret = undefined;
     this.#store.clear();
     const status = this.status();
     this.#changed(status);
@@ -151,7 +164,7 @@ export class Mail {
   /** Checks the inbox now. Problems end up in the status, not thrown. */
   sync(): Promise<MailStatus> {
     return this.#serial(async () => {
-      if (this.#password === undefined || this.#closed) return this.status();
+      if (this.#secret === undefined || this.#closed) return this.status();
       await this.#syncNow();
       return this.status();
     });
@@ -220,7 +233,7 @@ export class Mail {
 
   async #sendNow(id: number, text: string): Promise<MailReply> {
     const account = this.#store.account();
-    if (!account || this.#password === undefined)
+    if (!account || this.#secret === undefined)
       throw new RpcError('bad_request', 'No mail account is connected.');
     if (!account.smtp)
       throw new RpcError(
@@ -239,7 +252,8 @@ export class Mail {
     await this.#send({
       server: account.smtp,
       user: account.user,
-      password: this.#password,
+      secret: this.#secret,
+      signIn: account.signIn,
       reply: {
         from: account.user,
         to: reply.to,
@@ -344,13 +358,13 @@ export class Mail {
     if (this.#session?.usable) return this.#session;
     this.#dropSession();
     const account = this.#store.account();
-    if (!account || this.#password === undefined)
+    if (!account || this.#secret === undefined)
       throw new RpcError('bad_request', 'No mail account is connected.');
-    const { host, port, user, smtp } = account;
+    const { host, port, user, smtp, signIn } = account;
     const generation = this.#generation;
     const session = await this.#open({
-      account: { host, port, user, smtp },
-      password: this.#password,
+      account: { host, port, user, smtp, signIn },
+      secret: this.#secret,
     });
     if (generation !== this.#generation) {
       void session.close().catch(() => undefined);
@@ -373,7 +387,7 @@ export class Mail {
       if (generation !== this.#generation) return;
       this.#dropSession();
       // Retrying a refused password every few minutes can get the account
-      // locked: wait for the user to connect again.
+      // locked: wait for the user to connect again, or for a fresh token.
       if (error instanceof MailRefused) clearInterval(this.#timer);
       this.#state = 'error';
       this.#error =

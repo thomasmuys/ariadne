@@ -20,7 +20,12 @@ export interface MailViewOptions {
   root: HTMLElement;
   api: Pick<
     AriadneBridge,
-    'call' | 'onHostEvent' | 'connectMail' | 'disconnectMail'
+    | 'call'
+    | 'onHostEvent'
+    | 'connectMail'
+    | 'signInWithMicrosoft'
+    | 'cancelMicrosoftSignIn'
+    | 'disconnectMail'
   >;
   openTask(taskId: string): void;
   /** The model triage and drafts use: the project's, else the last one used. */
@@ -51,6 +56,16 @@ interface MailState {
   messages: MailSummary[];
   openId: number | undefined;
   reconnecting: boolean;
+}
+
+function hiddenState(): MailState {
+  return {
+    visible: false,
+    status: undefined,
+    messages: [],
+    openId: undefined,
+    reconnecting: false,
+  };
 }
 
 function draw(layout: MailLayout, state: MailState): void {
@@ -94,6 +109,30 @@ function messageActions(
   };
 }
 
+/** Connecting and forgetting the account, which main does for the view. */
+function accountActions(
+  api: MailViewOptions['api'],
+  {
+    connected,
+    disconnected,
+    onError,
+  }: {
+    connected(next: MailStatus): void;
+    disconnected(next: MailStatus): void;
+    onError(error: unknown): void;
+  },
+): Pick<
+  MailActions,
+  'connect' | 'signInWithMicrosoft' | 'cancelMicrosoft' | 'disconnect'
+> {
+  return {
+    connect: async (login) => connected(await api.connectMail(login)),
+    signInWithMicrosoft: async () => connected(await api.signInWithMicrosoft()),
+    cancelMicrosoft: () => api.cancelMicrosoftSignIn(),
+    disconnect: () => void api.disconnectMail().then(disconnected, onError),
+  };
+}
+
 /**
  * The Mail view: one account's inbox beside the open message, or the form
  * that connects an account. The list follows the host's `mail.changed`
@@ -102,13 +141,7 @@ function messageActions(
  */
 export function createMailView(options: MailViewOptions): MainAreaView<never> {
   const { root, api, onError } = options;
-  const state: MailState = {
-    visible: false,
-    status: undefined,
-    messages: [],
-    openId: undefined,
-    reconnecting: false,
-  };
+  const state = hiddenState();
   const seq = { status: 0, list: 0, message: 0 };
   /** Messages opened here, kept seen over any list answer that predates it. */
   const seenHere = new Set<number>();
@@ -176,17 +209,19 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
 
   const layout = createMailLayout(root, {
     check: () => void sync().catch(onError),
-    disconnect: () =>
-      void api.disconnectMail().then((next) => {
+    ...accountActions(api, {
+      connected: (next) => {
+        state.reconnecting = false;
+        apply(next);
+      },
+      disconnected: (next) => {
         state.messages = [];
         apply(next);
-      }, onError),
-    connect: async (login) => {
-      const next = await api.connectMail(login);
-      state.reconnecting = false;
-      apply(next);
-    },
+      },
+      onError,
+    }),
     reconnect: (shown) => {
+      if (!shown) layout.form.cancel();
       state.reconnecting = shown;
       render();
     },
@@ -220,6 +255,7 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
     },
     hide() {
       layout.reader.flush();
+      layout.form.cancel();
       state.visible = false;
       root.hidden = true;
       // Drop answers to requests made while the view showed.

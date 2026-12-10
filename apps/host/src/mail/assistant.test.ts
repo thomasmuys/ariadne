@@ -22,6 +22,7 @@ beforeEach(() => {
     port: 993,
     user: 'me@example.com',
     smtp: null,
+    signIn: 'password',
   });
   store.applySync({
     uidValidity: '1',
@@ -87,6 +88,7 @@ function fakeMail(): Pick<Mail, 'open' | 'reply' | 'status'> {
         port: 993,
         user: 'me@example.com',
         smtp: null,
+        signIn: 'password',
       },
       state: 'ready',
       syncedAt: null,

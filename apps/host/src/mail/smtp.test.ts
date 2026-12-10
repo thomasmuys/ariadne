@@ -22,7 +22,8 @@ describe('sendWithSmtp', () => {
     await sendWithSmtp({
       server: { host: '127.0.0.1', port: smtp.port },
       user: 'me@example.com',
-      password: 'pw',
+      secret: 'pw',
+      signIn: 'password',
       reply,
     });
     expect(smtp.received).toHaveLength(1);
@@ -37,11 +38,32 @@ describe('sendWithSmtp', () => {
       sendWithSmtp({
         server: { host: '127.0.0.1', port: smtp.port },
         user: 'me@example.com',
-        password: 'wrong',
+        secret: 'wrong',
+        signIn: 'password',
         reply,
       }),
     ).rejects.toThrow('127.0.0.1 refused the user name or app password');
     expect(smtp.received).toEqual([]);
+  });
+
+  it('signs in to a Microsoft account with its access token', async () => {
+    await sendWithSmtp({
+      server: { host: '127.0.0.1', port: smtp.port },
+      user: 'me@example.com',
+      secret: 'pw',
+      signIn: 'microsoft',
+      reply,
+    });
+    expect(smtp.received).toHaveLength(1);
+    await expect(
+      sendWithSmtp({
+        server: { host: '127.0.0.1', port: smtp.port },
+        user: 'me@example.com',
+        secret: 'expired',
+        signIn: 'microsoft',
+        reply,
+      }),
+    ).rejects.toThrow('refused the Microsoft sign-in');
   });
 });
 

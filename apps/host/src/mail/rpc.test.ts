@@ -58,7 +58,7 @@ it('connects an account, lists its inbox and tells every client', async () => {
         user: 'me@example.com',
         smtp: { host: '127.0.0.1', port: smtp.port },
       },
-      password: 'secret',
+      secret: 'secret',
     }),
   );
   expect(status.state).toBe('ready');
@@ -92,7 +92,7 @@ it('triages the inbox, drafts a reply and sends it only when asked', async () =>
       user: 'me@example.com',
       smtp: { host: '127.0.0.1', port: smtp.port },
     },
-    password: 'secret',
+    secret: 'secret',
   });
   const ai = { provider: 'anthropic', model: 'claude-haiku-5-5' };
   expect(

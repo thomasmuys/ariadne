@@ -1,4 +1,5 @@
 import {
+  MailSignIn,
   MailTriage,
   type MailAccount,
   type MailSummary,
@@ -50,7 +51,8 @@ export class MailStore {
       smtpHost !== null && smtpPort !== null
         ? { host: smtpHost, port: smtpPort }
         : null;
-    return { host, port, user, smtp, uidValidity, syncedAt };
+    const signIn = MailSignIn.safeParse(row.signIn).data ?? 'password';
+    return { host, port, user, smtp, signIn, uidValidity, syncedAt };
   }
 
   /** Keeps `account` in place of any other, and drops the old messages. */

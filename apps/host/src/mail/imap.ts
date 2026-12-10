@@ -1,4 +1,4 @@
-import type { MailLogin } from '@ariadne/contracts';
+import type { MailLogin, MailSignIn } from '@ariadne/contracts';
 import { ImapFlow } from 'imapflow';
 import { RpcError } from '../rpc.ts';
 
@@ -58,8 +58,18 @@ export function transport({
 /** The server refused the user name or password. */
 export class MailRefused extends RpcError {}
 
-/** An IMAP error in words the user can act on; never the password. */
-export function mailError(error: unknown, host: string): RpcError {
+/** What to say when the server refuses the account's sign-in. */
+function refusedText(signIn: MailSignIn): string {
+  return signIn === 'microsoft'
+    ? 'Microsoft refused the sign-in. Sign in with Microsoft again; a work account may need its admin to allow IMAP.'
+    : 'The server refused the user name or app password. Check both, and use an app password if the account has two-step sign-in.';
+}
+
+/** An IMAP error in words the user can act on; never the secret. */
+export function mailError(
+  error: unknown,
+  { host, signIn }: Pick<MailLogin['account'], 'host' | 'signIn'>,
+): RpcError {
   if (error instanceof RpcError) return error;
   const details = error as {
     code?: unknown;
@@ -67,10 +77,7 @@ export function mailError(error: unknown, host: string): RpcError {
     tlsFailed?: unknown;
   };
   if (details.authenticationFailed === true)
-    return new MailRefused(
-      'bad_request',
-      'The server refused the user name or app password. Check both, and use an app password if the account has two-step sign-in.',
-    );
+    return new MailRefused('bad_request', refusedText(signIn));
   if (details.tlsFailed === true)
     return new RpcError(
       'bad_request',
@@ -92,15 +99,16 @@ export function mailError(error: unknown, host: string): RpcError {
 }
 
 /** Opens an IMAP session with imapflow. */
-export const openImapSession: OpenMailSession = async ({
-  account,
-  password,
-}) => {
+export const openImapSession: OpenMailSession = async ({ account, secret }) => {
   const client = new ImapFlow({
     host: account.host,
     port: account.port,
     ...transport(account),
-    auth: { user: account.user, pass: password },
+    // A Microsoft account signs in with its access token (XOAUTH2).
+    auth:
+      account.signIn === 'microsoft'
+        ? { user: account.user, accessToken: secret }
+        : { user: account.user, pass: secret },
     logger: false,
     disableAutoIdle: true,
     connectionTimeout: 20_000,
@@ -115,17 +123,20 @@ export const openImapSession: OpenMailSession = async ({
     await client.mailboxOpen('INBOX', { readOnly: true });
   } catch (error) {
     client.close();
-    throw mailError(error, account.host);
+    throw mailError(error, account);
   }
-  return imapSession(client, account.host);
+  return imapSession(client, account);
 };
 
-function imapSession(client: ImapFlow, host: string): MailSession {
+function imapSession(
+  client: ImapFlow,
+  account: MailLogin['account'],
+): MailSession {
   const guard = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
     } catch (error) {
-      throw mailError(error, host);
+      throw mailError(error, account);
     }
   };
   return {
