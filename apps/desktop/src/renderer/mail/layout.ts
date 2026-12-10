@@ -119,7 +119,7 @@ export function createMailLayout(
     compact: true,
     hidden: true,
   });
-  const undo = createUndoBar();
+  const undo = createUndoBar(() => list.focusCurrent());
   list.element.append(empty.element, undo.element);
   const reader = createReader(actions);
   reader.show({ kind: 'none' });

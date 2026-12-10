@@ -36,7 +36,8 @@ export function listenForMailKeys(
 ): void {
   area.addEventListener('keydown', (event) => {
     const kind = mailKeyAct(event);
-    if (!kind) return;
+    // A held key would move one message after another.
+    if (!kind || event.repeat) return;
     const row = (event.target as HTMLElement).closest<HTMLElement>(
       '[data-mail-id]',
     );
@@ -73,16 +74,21 @@ export const UNDO_BAR_MS = 8000;
 
 export interface UndoBar {
   readonly element: HTMLElement;
-  /** Says what moved and offers Undo for a few seconds. */
-  show(text: string, undo: () => void): void;
-  /** Says something with no Undo, such as a failed undo. */
-  say(text: string): void;
+  /** Says what moved and offers Undo for a few seconds; none for no `undo`. */
+  show(text: string, undo?: () => void): void;
   hide(): void;
 }
 
-/** The short notice under the inbox that offers Undo after a move. */
-export function createUndoBar(): UndoBar {
+/**
+ * The short notice under the inbox that offers Undo after a move. Screen
+ * readers hear it from a status line that is always there, filled once the
+ * notice shows. When it goes while it has the keyboard, `returnFocus` puts
+ * the keyboard back in the list.
+ */
+export function createUndoBar(returnFocus: () => void): UndoBar {
   const text = el('span', { className: 'mail-undo-text' });
+  const live = el('span', { className: 'visually-hidden' });
+  live.setAttribute('role', 'status');
   let undo: (() => void) | undefined;
   const undoButton = button(
     'Undo',
@@ -93,34 +99,40 @@ export function createUndoBar(): UndoBar {
     },
     { className: 'quiet small' },
   );
-  const element = el(
+  const box = el(
     'div',
     { className: 'mail-undo', hidden: true },
     text,
     undoButton,
   );
-  element.setAttribute('role', 'status');
+  const element = el('div', { className: 'mail-undo-area' }, live, box);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let speak: ReturnType<typeof setTimeout> | undefined;
 
   function hide(): void {
     clearTimeout(timer);
-    // Keep the keyboard in the view when the focused Undo goes away.
-    if (element.contains(document.activeElement))
-      (document.activeElement as HTMLElement).blur();
-    element.hidden = true;
+    clearTimeout(speak);
+    const hadFocus = box.contains(document.activeElement);
+    box.hidden = true;
+    live.textContent = '';
     undo = undefined;
+    if (hadFocus) returnFocus();
   }
 
-  function open(words: string, action: (() => void) | undefined): void {
+  function show(words: string, action?: () => void): void {
     clearTimeout(timer);
+    clearTimeout(speak);
     text.textContent = words;
     undo = action;
     undoButton.hidden = action === undefined;
-    element.hidden = false;
+    box.hidden = false;
+    // A status line changed in the same moment it appears is often not read.
+    live.textContent = '';
+    speak = setTimeout(() => (live.textContent = words), 100);
     // Stays while the pointer or keyboard is on it, so Undo can't vanish
     // under a press.
     const later = () => {
-      if (element.matches(':hover, :focus-within')) {
+      if (box.matches(':hover, :focus-within')) {
         timer = setTimeout(later, 1000);
         return;
       }
@@ -129,12 +141,7 @@ export function createUndoBar(): UndoBar {
     timer = setTimeout(later, UNDO_BAR_MS);
   }
 
-  return {
-    element,
-    show: (words, action) => open(words, action),
-    say: (words) => open(words, undefined),
-    hide,
-  };
+  return { element, show, hide };
 }
 
 /** What the acts need from the Mail view. */
@@ -142,14 +149,15 @@ export interface MessageActsOptions {
   api: Pick<AriadneBridge, 'call'>;
   /**
    * The view's state: what is listed and open, whether it shows, messages
-   * opened here (kept seen over older list answers) and messages being
-   * moved out (kept out of any list answer meanwhile).
+   * opened or marked unread here (kept so over older list answers) and
+   * messages being moved out (kept out of any list answer meanwhile).
    */
   state: {
     visible: boolean;
     messages: MailSummary[];
     openId: number | undefined;
     seenHere: Set<number>;
+    unreadHere: Set<number>;
     leaving: Set<number>;
   };
   open(id: number): void;
@@ -170,11 +178,12 @@ export function createMessageActs(
   options: MessageActsOptions,
 ): (act: MailAct, id: number) => void {
   const { api, state, render, onError } = options;
-  const { seenHere, leaving } = state;
+  const { seenHere, unreadHere, leaving } = state;
   const reload = () => void options.loadList().catch(onError);
 
   function markUnread(id: number): void {
     seenHere.delete(id);
+    unreadHere.add(id);
     state.messages = state.messages.map((m) =>
       m.id === id ? { ...m, seen: false } : m,
     );
@@ -191,10 +200,14 @@ export function createMessageActs(
       async (back) => {
         if (!state.visible) return;
         await options.loadList();
-        if (back.id !== null && state.messages.some((m) => m.id === back.id))
-          options.open(back.id);
+        const id = back.id;
+        if (id === null || !state.messages.some((m) => m.id === id)) return;
+        options.open(id);
+        const layout = options.layout();
+        if (layout.columns.contains(document.activeElement))
+          layout.list.focus(id);
       },
-      (error: unknown) => options.layout().undo.say(errorText(error)),
+      (error: unknown) => options.layout().undo.show(errorText(error)),
     );
   }
 
@@ -215,13 +228,14 @@ export function createMessageActs(
     render();
     if (hadKeyboard && next !== undefined) layout.list.focus(next);
     api.call('mail.move', { id, to }).then(
-      ({ folder }) => {
+      ({ folder, undoable }) => {
         leaving.delete(id);
         if (!state.visible) return;
         // Over any list answer asked for before the host took it out.
         reload();
-        layout.undo.show(movedText(to, folder, message.subject), () =>
-          undo(id),
+        layout.undo.show(
+          movedText(to, folder, message.subject),
+          undoable ? () => undo(id) : undefined,
         );
       },
       (error: unknown) => {

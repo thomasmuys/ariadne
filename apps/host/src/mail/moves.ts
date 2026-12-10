@@ -61,20 +61,25 @@ export class MailMoves {
           'bad_request',
           'This account has no Trash folder, so Ariadne leaves the message where it is.',
         );
-      const { uid } = await session.move(row.uid, folder, row.seen);
-      if (!current())
-        throw new RpcError('bad_request', 'The mail account changed.');
-      const taken = this.#store.take(id);
-      if (taken)
+      const { uid, uidValidity } = await session.move(row.uid, folder, {
+        seen: row.seen,
+        inboxUidValidity: this.#store.account()?.uidValidity ?? null,
+      });
+      const taken = current() ? this.#store.take(id) : undefined;
+      this.#mail.notify();
+      // Found again by its UID there, else by its Message-ID.
+      const undoable =
+        taken !== undefined && (uid !== undefined || row.messageId !== null);
+      if (taken && undoable)
         this.#keep(id, {
           folder,
           uid,
+          uidValidity,
           messageId: row.messageId,
           row: taken,
           account: this.#account(),
         });
-      this.#mail.notify();
-      return { folder: folderName(folder) };
+      return { folder: folderName(folder), undoable };
     });
   }
 

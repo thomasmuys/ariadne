@@ -29,6 +29,8 @@ export interface ImapStandIn {
   messages(folder?: string): { uid: number; seen: boolean; subject: string }[];
   /** The folders other than the inbox, by name. */
   folders(): string[];
+  /** Deletes a folder, as the user might in another app. */
+  dropFolder(name: string): void;
   /** How many sign-ins it accepted. */
   readonly logins: number;
   close(): Promise<void>;
@@ -47,6 +49,8 @@ export interface ImapStandInOptions {
   folders?: { name: string; use?: string }[];
   /** Leave out UIDPLUS, so a MOVE doesn't say where the message went. */
   noUidPlus?: boolean;
+  /** Leave out MOVE, as old servers do. */
+  noMove?: boolean;
 }
 
 interface Stored {
@@ -196,9 +200,13 @@ export async function startImapStandIn(
         return ok;
       },
       folders,
-      capabilities: options.noUidPlus
-        ? CAPABILITIES.replace(' UIDPLUS', '')
-        : CAPABILITIES,
+      capabilities: CAPABILITIES.split(' ')
+        .filter(
+          (name) =>
+            !(options.noUidPlus && name === 'UIDPLUS') &&
+            !(options.noMove && name === 'MOVE'),
+        )
+        .join(' '),
     });
   });
   server.on('error', () => undefined);
@@ -224,6 +232,7 @@ export async function startImapStandIn(
         subject: /^Subject: (.*)$/im.exec(raw.toString('utf8'))?.[1] ?? '',
       })),
     folders: () => [...folders.keys()].filter((name) => name !== 'INBOX'),
+    dropFolder: (name) => void folders.delete(name),
     get logins() {
       return logins;
     },

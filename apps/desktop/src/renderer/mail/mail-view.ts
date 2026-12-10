@@ -62,8 +62,17 @@ interface MailState {
   reconnecting: boolean;
   /** Messages opened here, kept seen over any list answer that predates it. */
   seenHere: Set<number>;
+  /** Messages marked unread here, kept so the same way. */
+  unreadHere: Set<number>;
   /** Messages being moved out, kept out of any list answer meanwhile. */
   leaving: Set<number>;
+}
+
+/** A listed message as marked here: read once opened, unread once marked. */
+function asMarked(message: MailSummary, state: MailState): MailSummary {
+  if (state.unreadHere.has(message.id)) return { ...message, seen: false };
+  if (state.seenHere.has(message.id)) return { ...message, seen: true };
+  return message;
 }
 
 function hiddenState(): MailState {
@@ -74,6 +83,7 @@ function hiddenState(): MailState {
     openId: undefined,
     reconnecting: false,
     seenHere: new Set(),
+    unreadHere: new Set(),
     leaving: new Set(),
   };
 }
@@ -196,6 +206,7 @@ function openMessage(
       if (at !== seq.message || !state.visible) return;
       // Mark it read here too: the host's event may come before or after.
       state.seenHere.add(id);
+      state.unreadHere.delete(id);
       state.messages = state.messages.map((m) =>
         m.id === id ? { ...m, seen: true } : m,
       );
@@ -228,7 +239,7 @@ export function createMailView(options: MailViewOptions): MailView {
   const { root, api, onError } = options;
   const state = hiddenState();
   const seq = { status: 0, list: 0, message: 0 };
-  const { seenHere, leaving } = state;
+  const { leaving } = state;
   const render = () => draw(layout, state);
 
   function apply(next: MailStatus): void {
@@ -253,7 +264,7 @@ export function createMailView(options: MailViewOptions): MailView {
     if (at !== seq.list || !state.visible) return;
     state.messages = next
       .filter((m) => !leaving.has(m.id))
-      .map((m) => (seenHere.has(m.id) ? { ...m, seen: true } : m));
+      .map((m) => asMarked(m, state));
     if (!next.some((message) => message.id === state.openId)) {
       state.openId = undefined;
       layout.reader.show({ kind: 'none' });

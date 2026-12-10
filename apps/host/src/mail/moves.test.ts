@@ -82,7 +82,10 @@ describe('MailMoves', () => {
     await mail.get(id);
     mail.saveDraft(id, 'Half a reply');
 
-    expect(await moves.move(id, 'archive')).toEqual({ folder: 'Archive' });
+    expect(await moves.move(id, 'archive')).toEqual({
+      folder: 'Archive',
+      undoable: true,
+    });
     expect(subjects()).toEqual(['Newer']);
     expect(server.messages('Archive')).toMatchObject([
       { subject: 'Older', seen: true },
@@ -110,7 +113,10 @@ describe('MailMoves', () => {
   it('deletes into the Trash, never erasing, and undoes that', async () => {
     await setUp({ folders: [{ name: 'Deleted Items', use: '\\Trash' }] });
     const id = idOf('Newer');
-    expect(await moves.move(id, 'trash')).toEqual({ folder: 'Deleted Items' });
+    expect(await moves.move(id, 'trash')).toEqual({
+      folder: 'Deleted Items',
+      undoable: true,
+    });
     expect(subjects('Deleted Items')).toEqual(['Newer']);
     // Left unread on the server, as it was.
     expect(server.messages('Deleted Items')[0]?.seen).toBe(false);
@@ -140,6 +146,35 @@ describe('MailMoves', () => {
     await moves.move(idOf('Newer'), 'archive');
     expect(server.folders()).toEqual(['Archive']);
     expect(subjects('Archive')).toEqual(['Newer']);
+  });
+
+  it('refuses to move on a server without MOVE, which would expunge', async () => {
+    await setUp({ noMove: true });
+    await expect(moves.move(idOf('Newer'), 'archive')).rejects.toThrow(
+      'without erasing others',
+    );
+    expect(subjects()).toEqual(['Older', 'Newer']);
+    expect(subjects('Archive')).toEqual([]);
+  });
+
+  it('moves nothing when the inbox was renumbered since it was listed', async () => {
+    await setUp();
+    server.renumber();
+    await expect(moves.move(idOf('Newer'), 'archive')).rejects.toThrow(
+      'The inbox changed on the server',
+    );
+    expect(subjects('Archive')).toEqual([]);
+  });
+
+  it('keeps the inbox open after an undo whose folder went away', async () => {
+    await setUp({ folders: [{ name: 'Archive', use: '\\Archive' }] });
+    const id = idOf('Newer');
+    await moves.move(id, 'archive');
+    server.dropFolder('Archive');
+    await expect(moves.undo(id)).rejects.toThrow();
+    await mail.sync();
+    expect(mail.status().state).toBe('ready');
+    expect(mail.list().map((m) => m.subject)).toEqual(['Older']);
   });
 
   it('refuses to delete on an account without a Trash', async () => {

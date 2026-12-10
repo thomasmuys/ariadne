@@ -147,13 +147,17 @@ main[data-view='mail'] > #empty {
 }
 
 /* After a move: what happened and Undo, kept in view at the list's foot. */
-.mail-undo {
+.mail-undo-area {
   position: sticky;
   bottom: 0;
+  margin-top: auto;
+}
+
+.mail-undo {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: auto var(--space-2) var(--space-2);
+  margin: 0 var(--space-2) var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);

@@ -9,6 +9,8 @@ export interface InboxList {
   render(list: readonly MailSummary[], openId: number | undefined): void;
   /** Puts the keyboard on a message's row. */
   focus(id: number): void;
+  /** Puts the keyboard on the open message's row, else the first. */
+  focusCurrent(): void;
 }
 
 /** What triage's labels say on screen. */
@@ -135,6 +137,12 @@ export function createInboxList({
     },
     focus(id) {
       list.querySelector<HTMLElement>(`[data-mail-id="${id}"]`)?.focus();
+    },
+    focusCurrent() {
+      (
+        list.querySelector<HTMLElement>('[aria-current="true"]') ??
+        list.querySelector<HTMLElement>('.mail-item')
+      )?.focus();
     },
   };
 }

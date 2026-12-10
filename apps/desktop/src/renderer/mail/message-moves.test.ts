@@ -145,7 +145,9 @@ describe('message moves', () => {
   });
 
   it('archives the focused row with E, keeps the keyboard on the next row, and undoes', async () => {
-    const app = setUp(() => Promise.resolve({ folder: 'Archive' }));
+    const app = setUp(() =>
+      Promise.resolve({ folder: 'Archive', undoable: true }),
+    );
     void app.view.show();
     await flush();
     row(app.root, 1)?.focus();
@@ -153,7 +155,8 @@ describe('message moves', () => {
     app.call.mockImplementationOnce(
       () =>
         new Promise(
-          (resolve) => (finish = () => resolve({ folder: 'Archive' })),
+          (resolve) =>
+            (finish = () => resolve({ folder: 'Archive', undoable: true })),
         ),
     );
     press(row(app.root, 1) as HTMLElement, 'e');
@@ -173,6 +176,11 @@ describe('message moves', () => {
     expect(ids(app.root)).toEqual([2, 3]);
     expect(undoBar(app.root)?.hidden).toBe(false);
     expect(undoBar(app.root)?.textContent).toContain('Archived “Subject 1”.');
+    // Screen readers hear it from a status line filled once it shows.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(
+      app.root.querySelector('[role="status"].visually-hidden')?.textContent,
+    ).toBe('Archived “Subject 1”.');
 
     const undo = [...app.root.querySelectorAll('button')].find(
       (b) => b.textContent === 'Undo',
@@ -187,7 +195,9 @@ describe('message moves', () => {
   });
 
   it('deletes the open message from the reader and opens the next', async () => {
-    const app = setUp(() => Promise.resolve({ folder: 'Deleted Items' }));
+    const app = setUp(() =>
+      Promise.resolve({ folder: 'Deleted Items', undoable: false }),
+    );
     app.setList([summary(1), summary(2)]);
     void app.view.show(2);
     await flush();
@@ -205,6 +215,10 @@ describe('message moves', () => {
     expect(undoBar(app.root)?.textContent).toContain(
       'Moved “Subject 2” to Deleted Items.',
     );
+    // Not found again without a UID or Message-ID: no Undo to offer.
+    expect(
+      undoBar(app.root)?.querySelector<HTMLElement>('button')?.hidden,
+    ).toBe(true);
     // The palette's commands act on the open message.
     expect(app.view.canAct()).toBe(true);
   });
@@ -224,8 +238,36 @@ describe('message moves', () => {
     expect(undoBar(app.root)?.hidden).toBe(true);
   });
 
+  it('ignores a held key, so one press moves one message', async () => {
+    const app = setUp(() =>
+      Promise.resolve({ folder: 'Archive', undoable: true }),
+    );
+    void app.view.show();
+    await flush();
+    const target = row(app.root, 1) as HTMLElement;
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'e', repeat: true, bubbles: true }),
+    );
+    expect(app.call).not.toHaveBeenCalledWith('mail.move', expect.anything());
+  });
+
+  it('keeps a message marked unread over an older list answer', async () => {
+    const app = setUp(() =>
+      Promise.resolve({ folder: 'Archive', undoable: true }),
+    );
+    void app.view.show();
+    await flush();
+    press(row(app.root, 1) as HTMLElement, 'u');
+    // The host's list still says read: the mark stays until it catches up.
+    app.emit({ type: 'event', event: 'mail.changed', data: { status: READY } });
+    await flush();
+    expect(row(app.root, 1)?.dataset['seen']).toBe('false');
+  });
+
   it('marks a message unread with U at once', async () => {
-    const app = setUp(() => Promise.resolve({ folder: 'Archive' }));
+    const app = setUp(() =>
+      Promise.resolve({ folder: 'Archive', undoable: true }),
+    );
     void app.view.show(1);
     await flush();
     expect(row(app.root, 1)?.dataset['seen']).toBe('true');

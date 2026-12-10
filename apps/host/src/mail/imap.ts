@@ -22,7 +22,9 @@ export type MailFolderKind = 'archive' | 'trash';
 /** Finds a moved message again: by its UID there, else by its Message-ID. */
 export interface MovedMessage {
   folder: string;
+  /** Its UID there, as the server said, and that folder's UIDVALIDITY. */
   uid: number | undefined;
+  uidValidity: string | undefined;
   messageId: string | null;
 }
 
@@ -43,13 +45,16 @@ export interface MailSession {
   folder(kind: MailFolderKind): Promise<string | undefined>;
   /**
    * Moves an inbox message to `folder`, marked read there when `seen`.
-   * Returns its UID in that folder when the server says (UIDPLUS).
+   * `inboxUidValidity` is the inbox's as Ariadne listed it: under another,
+   * the UID may name a different message, and nothing moves. Returns its
+   * UID in that folder and the folder's UIDVALIDITY when the server says
+   * (UIDPLUS).
    */
   move(
     uid: number,
     folder: string,
-    seen: boolean,
-  ): Promise<{ uid: number | undefined }>;
+    options: { seen: boolean; inboxUidValidity: string | null },
+  ): Promise<Pick<MovedMessage, 'uid' | 'uidValidity'>>;
   /** Moves a message back to the inbox; its new UID there, if found. */
   moveBack(moved: MovedMessage): Promise<{ uid: number | undefined } | null>;
   /** Takes the \Seen flag off an inbox message on the server. */
@@ -170,6 +175,27 @@ async function writableInbox(client: ImapFlow): Promise<void> {
   await client.mailboxOpen('INBOX', { readOnly: false });
 }
 
+/** Makes sure the inbox is the open folder, read-only if it was closed. */
+async function inboxOpen(client: ImapFlow): Promise<void> {
+  const open = client.mailbox;
+  if (open && open.path === 'INBOX') return;
+  await client.mailboxOpen('INBOX', { readOnly: true });
+}
+
+/**
+ * Without MOVE, imapflow copies, flags \Deleted and expunges, and without
+ * UIDPLUS that EXPUNGE erases every message flagged \Deleted in the folder,
+ * also ones another app flagged. Ariadne never erases mail, so it refuses.
+ */
+function requireMove(client: ImapFlow): void {
+  if (client.capabilities.has('MOVE') || client.capabilities.has('IMAP4rev2'))
+    return;
+  throw new RpcError(
+    'bad_request',
+    'This mail server can’t move messages without erasing others, so Ariadne leaves them where they are.',
+  );
+}
+
 async function findFolder(
   client: ImapFlow,
   kind: MailFolderKind,
@@ -181,7 +207,10 @@ async function findFolder(
     folders.find((folder) => folder.specialUse === use)?.path;
   if (kind === 'trash') return marked('\\Trash');
   // Gmail has no archive folder: All Mail is where archived mail lives.
-  const found = marked('\\Archive') ?? marked('\\All');
+  // Elsewhere \\All can be a read-only virtual folder.
+  const all = marked('\\All');
+  const gmail = all && /^\[(Gmail|Google Mail)\]\//.test(all) ? all : undefined;
+  const found = marked('\\Archive') ?? gmail;
   if (found) return found;
   const created = await client.mailboxCreate(ARCHIVE_NAME);
   return created.path;
@@ -192,11 +221,19 @@ async function moveOne(
   client: ImapFlow,
   uid: number,
   to: string,
-): Promise<{ uid: number | undefined }> {
+): Promise<Pick<MovedMessage, 'uid' | 'uidValidity'>> {
+  requireMove(client);
   const moved = await client.messageMove(String(uid), to, { uid: true });
   if (!moved)
     throw new RpcError('bad_request', 'The mail server did not move it.');
-  return { uid: moved.uidMap?.get(uid) };
+  const target = moved.uidMap?.get(uid);
+  return {
+    uid: target,
+    uidValidity:
+      target === undefined || moved.uidValidity === undefined
+        ? undefined
+        : String(moved.uidValidity),
+  };
 }
 
 /** The newest message in the open folder with this Message-ID. */
@@ -216,27 +253,28 @@ async function findByMessageId(
 
 async function moveBack(
   client: ImapFlow,
-  { folder, uid, messageId }: MovedMessage,
+  { folder, uid, uidValidity, messageId }: MovedMessage,
 ): Promise<{ uid: number | undefined } | null> {
+  requireMove(client);
   try {
-    await client.mailboxOpen(folder, { readOnly: false });
-    const present =
-      uid === undefined
-        ? []
-        : await client.search({ uid: String(uid) }, { uid: true });
+    const opened = await client.mailboxOpen(folder, { readOnly: false });
+    // A UID names the same message only under the same UIDVALIDITY.
+    const same =
+      uid !== undefined && String(opened.uidValidity) === uidValidity;
+    const present = same
+      ? await client.search({ uid: String(uid) }, { uid: true })
+      : [];
     const there =
-      uid !== undefined && Array.isArray(present) && present.includes(uid)
-        ? uid
-        : undefined;
+      same && Array.isArray(present) && present.includes(uid) ? uid : undefined;
     const found = there ?? (await findByMessageId(client, messageId));
     if (found === undefined) return null;
     const back = await moveOne(client, found, 'INBOX');
     await writableInbox(client);
     return { uid: back.uid ?? (await findByMessageId(client, messageId)) };
   } finally {
-    // Whatever happened, the session goes back to the inbox.
-    if (client.mailbox && client.mailbox.path !== 'INBOX')
-      await client.mailboxOpen('INBOX', { readOnly: true });
+    // Whatever happened, the session goes back to the inbox, also when a
+    // failed open left no folder open.
+    await inboxOpen(client);
   }
 }
 
@@ -259,12 +297,27 @@ function imapSession(
           folders.set(kind, await findFolder(client, kind));
         return folders.get(kind);
       }),
-    move: (uid, folder, seen) =>
+    move: (uid, folder, { seen, inboxUidValidity }) =>
       guard(async () => {
+        requireMove(client);
         await writableInbox(client);
-        if (seen)
-          await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
-        return moveOne(client, uid, folder);
+        const now = client.mailbox ? String(client.mailbox.uidValidity) : '';
+        if (inboxUidValidity !== null && now !== inboxUidValidity)
+          throw new RpcError(
+            'bad_request',
+            'The inbox changed on the server. Press Check now, then try again.',
+          );
+        if (!seen) return moveOne(client, uid, folder);
+        await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
+        try {
+          return await moveOne(client, uid, folder);
+        } catch (error) {
+          // It stays in the inbox, so it stays as unread as it was there.
+          await client
+            .messageFlagsRemove(String(uid), ['\\Seen'], { uid: true })
+            .catch(() => undefined);
+          throw error;
+        }
       }),
     moveBack: (moved) => guard(() => moveBack(client, moved)),
     markUnseen: (uid) =>
@@ -279,16 +332,19 @@ function imapSession(
     },
     inbox: () =>
       guard(async () => {
+        await inboxOpen(client);
         const mailbox = client.mailbox;
         const uids = await client.search({ all: true }, { uid: true });
-        return {
-          uidValidity: mailbox ? String(mailbox.uidValidity) : '',
-          uids: Array.isArray(uids) ? uids : [],
-        };
+        // Never report an empty inbox for a search that failed: a sync
+        // would drop every listed message with its triage and draft.
+        if (!mailbox || !Array.isArray(uids))
+          throw new RpcError('bad_request', 'The inbox could not be read.');
+        return { uidValidity: String(mailbox.uidValidity), uids };
       }),
     headers: (uids) =>
       guard(async () => {
         if (uids.length === 0) return [];
+        await inboxOpen(client);
         const found: HeaderFetch[] = [];
         const query = {
           uid: true,
@@ -309,6 +365,7 @@ function imapSession(
       }),
     source: (uid, maxBytes) =>
       guard(async () => {
+        await inboxOpen(client);
         const message = await client.fetchOne(
           String(uid),
           { uid: true, source: { maxLength: maxBytes } },

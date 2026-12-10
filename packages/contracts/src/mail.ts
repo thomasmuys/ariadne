@@ -210,8 +210,14 @@ export type MailTriageResult = z.infer<typeof MailTriageResult>;
 export const MailMoveTo = z.enum(['archive', 'trash']);
 export type MailMoveTo = z.infer<typeof MailMoveTo>;
 
-/** Where a moved message went, by the folder's own name (`Deleted Items`). */
-export const MailMoved = z.object({ folder: z.string() });
+/**
+ * Where a moved message went, by the folder's own name (`Deleted Items`),
+ * and whether Ariadne can find it there again to undo the move.
+ */
+export const MailMoved = z.object({
+  folder: z.string(),
+  undoable: z.boolean(),
+});
 export type MailMoved = z.infer<typeof MailMoved>;
 
 /** URL scheme the desktop app shows a message's HTML from, in a sandbox. */
