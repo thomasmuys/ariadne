@@ -38,6 +38,71 @@ button:disabled {
   cursor: default;
 }
 
+/* Button variants (docs/design.md). The plain button above is secondary. */
+button.primary {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
+
+button.quiet,
+button.icon {
+  border-color: transparent;
+  background: transparent;
+}
+
+button.icon {
+  padding: 0 6px;
+  color: var(--text-2);
+}
+
+button.quiet:hover:not(:disabled),
+button.icon:hover:not(:disabled) {
+  background: var(--hover-strong);
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+button.small {
+  padding: 2px 8px;
+  font-size: var(--text-sm);
+}
+
+/* Menus and popovers: one surface, radius and shadow. */
+.menu {
+  padding: var(--space-1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-2);
+}
+
+.menu-item:hover {
+  background: var(--hover);
+}
+
+.menu-item {
+  min-height: 28px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Text for screen readers only (live announcers, captions). */
 .visually-hidden {
   position: absolute;

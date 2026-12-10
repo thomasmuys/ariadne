@@ -282,12 +282,6 @@ button.runs-item[aria-current='true'] {
   border-top: 1px solid var(--border);
 }
 
-button.run-allow {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
 .run-files h3 {
   margin: 12px 0 4px;
   font-size: 13px;
@@ -322,7 +316,7 @@ button.run-allow {
   min-width: 0;
   padding: 6px 8px;
   font: inherit;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius);
   resize: vertical;
 }
@@ -372,7 +366,7 @@ button.new-run-link {
   max-width: 100%;
   padding: 4px 6px;
   font: inherit;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius);
 }
 
@@ -380,12 +374,6 @@ button.new-run-link {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-
-button.new-run-start {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
 }
 
 /* Runs linked to a task or a project: in the task detail and on the home. */
@@ -546,16 +534,6 @@ button.run-pr-link {
   align-items: center;
   gap: 8px;
   margin: 0 0 12px;
-}
-
-button.run-keep {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
-button.run-discard {
-  color: var(--danger);
 }
 
 .run-review h3 {

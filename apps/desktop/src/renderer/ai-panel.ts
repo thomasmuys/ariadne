@@ -113,7 +113,11 @@ export function createAiPanel(options: AiPanelOptions) {
     autocomplete: 'off',
     spellcheck: false,
   });
-  const keySave = el('button', { type: 'submit', textContent: 'Save key' });
+  const keySave = el('button', {
+    type: 'submit',
+    className: 'primary',
+    textContent: 'Save key',
+  });
   const keyRemove = el('button', {
     type: 'button',
     textContent: 'Remove key',
@@ -152,7 +156,11 @@ export function createAiPanel(options: AiPanelOptions) {
   });
   const keyButton = el('button', { type: 'button', className: 'ai-link' });
   const newChat = el('button', { type: 'button', textContent: 'New chat' });
-  const sendButton = el('button', { type: 'submit', textContent: 'Send' });
+  const sendButton = el('button', {
+    type: 'submit',
+    className: 'primary',
+    textContent: 'Send',
+  });
   const compose = el(
     'form',
     { className: 'ai-compose' },
@@ -233,6 +241,7 @@ export function createAiPanel(options: AiPanelOptions) {
   function renderSend() {
     const status = statuses.find((s) => s.id === provider().id);
     sendButton.textContent = streaming ? 'Stop' : 'Send';
+    sendButton.classList.toggle('primary', !streaming);
     sendButton.disabled = !streaming && status?.hasKey !== true;
     providerSelect.disabled = modelSelect.disabled = !!streaming;
     empty.hidden = history.length > 0 || !!streaming;

@@ -42,6 +42,7 @@ export function createTaskTableView(
   const columnsToggle = document.createElement('summary');
   columnsToggle.textContent = 'Columns';
   const columnsList = document.createElement('ul');
+  columnsList.className = 'menu';
   columnsList.setAttribute('aria-label', 'Table columns');
   columnsMenu.append(columnsToggle, columnsList);
   columnsMenu.addEventListener('keydown', (event) => {

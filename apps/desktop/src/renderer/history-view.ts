@@ -111,7 +111,7 @@ export function createHistoryView({
   modes.setAttribute('aria-label', 'Show');
   const restore = el('button', {
     type: 'button',
-    className: 'history-restore',
+    className: 'history-restore primary',
     textContent: 'Restore this version',
   });
   const toolbar = el('div', { className: 'history-toolbar' }, modes, restore);

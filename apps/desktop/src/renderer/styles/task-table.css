@@ -132,12 +132,7 @@ button.task-table-sort:focus-visible {
   z-index: 5;
   min-width: 200px;
   margin: 4px 0 0;
-  padding: 6px;
   list-style: none;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--elevation-2);
 }
 
 .table-columns li {
@@ -150,17 +145,4 @@ button.task-table-sort:focus-visible {
 .table-columns label {
   flex: 1;
   padding: 2px 4px;
-}
-
-.table-columns .icon {
-  padding: 0 6px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-2);
-}
-
-#update .update-finishing,
-#update .update-rolled-back {
-  flex: 1 1 100%;
-  margin: 0;
 }

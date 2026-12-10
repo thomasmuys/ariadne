@@ -231,7 +231,7 @@ export function createRunsView({
   reviewState.setAttribute('role', 'status');
   const keepButton = el('button', {
     type: 'button',
-    className: 'run-keep',
+    className: 'run-keep primary',
     textContent: 'Keep branch',
   });
   const pullButton = el('button', {
@@ -240,7 +240,7 @@ export function createRunsView({
   });
   const discardButton = el('button', {
     type: 'button',
-    className: 'run-discard',
+    className: 'run-discard danger',
     textContent: 'Discard',
   });
   const reviewActions = el(
@@ -301,7 +301,7 @@ export function createRunsView({
   });
   const startButton = el('button', {
     type: 'submit',
-    className: 'new-run-start',
+    className: 'new-run-start primary',
     textContent: 'Start',
   });
   const queueButton = el('button', {
@@ -874,7 +874,7 @@ export function createRunsView({
       ...run.pending.map((request) => {
         const allow = el('button', {
           type: 'button',
-          className: 'run-allow',
+          className: 'run-allow primary',
           textContent: 'Allow',
         });
         const deny = el('button', {

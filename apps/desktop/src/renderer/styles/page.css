@@ -41,9 +41,7 @@ main {
 }
 
 #page-template {
-  padding: 2px 8px;
   color: var(--text-2);
-  font-size: var(--text-sm);
   white-space: nowrap;
 }
 
@@ -153,23 +151,9 @@ main {
   position: fixed;
   z-index: 20;
   margin: 0;
-  padding: 4px;
   list-style: none;
   max-height: 40vh;
   overflow-y: auto;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elevation-3);
-}
-
-.suggest-menu li {
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .suggest-menu li[aria-selected='true'] {

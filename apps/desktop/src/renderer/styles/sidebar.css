@@ -47,24 +47,10 @@
   right: 0;
   z-index: 20;
   min-width: 200px;
-  padding: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elevation-3);
 }
 
 #template-menu[hidden] {
   display: none;
-}
-
-#template-menu [role='menuitem'] {
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 #template-menu [role='menuitem']:hover,
@@ -131,10 +117,6 @@
 }
 
 .row .icon {
-  padding: 0 6px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-2);
   visibility: hidden;
 }
 
@@ -226,9 +208,6 @@
 }
 
 .shortcut .icon {
-  padding: 0 6px;
-  border-color: transparent;
-  background: transparent;
   color: var(--accent);
   /* Faded, not hidden, so screen readers still find it. */
   opacity: 0;
@@ -410,7 +389,13 @@ button.star[hidden] {
   font: inherit;
   color: var(--text);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius);
   padding: 2px 4px;
+}
+
+#update .update-finishing,
+#update .update-rolled-back {
+  flex: 1 1 100%;
+  margin: 0;
 }

@@ -46,7 +46,7 @@ export function createLabelPicker({
   restoreFocus,
 }: LabelPickerOptions): LabelPicker {
   const element = document.createElement('div');
-  element.className = 'label-picker';
+  element.className = 'label-picker menu';
   element.setAttribute('role', 'dialog');
   element.hidden = true;
   const title = document.createElement('h2');
