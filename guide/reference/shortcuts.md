@@ -156,8 +156,9 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 
 ## Quick capture box
 
-| Keys  | What it does                 |
-| ----- | ---------------------------- |
-| Enter | Save                         |
-| Tab   | Switch between note and task |
-| Esc   | Close                        |
+| Keys      | What it does                         |
+| --------- | ------------------------------------ |
+| Enter     | Save                                 |
+| Tab       | Switch between note and task         |
+| Shift+Tab | Move to the chips a task's words set |
+| Esc       | Close (on a chip: back to the text)  |

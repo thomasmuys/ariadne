@@ -1,5 +1,5 @@
 /* Quick capture window. Colours: theme.css. */
-@import url('styles/task-words.css');
+@import url('styles/removable-chips.css');
 
 :root {
   font-family: var(--font-ui);
@@ -33,9 +33,11 @@ body {
   display: none;
 }
 
+/* One line in the fixed-height window; a chip that has focus scrolls in. */
 .task-word-chips {
   flex-wrap: nowrap;
-  overflow: hidden;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .capture {

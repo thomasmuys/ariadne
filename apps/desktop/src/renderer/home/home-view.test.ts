@@ -461,7 +461,7 @@ describe('Home', () => {
     input.dispatchEvent(new Event('input'));
     const chips = () =>
       [...t.root.querySelectorAll('.task-word-chip')].map((c) => c.textContent);
-    expect(chips()).toEqual(['Due Tomorrow', 'Urgent priority']);
+    expect(chips()).toEqual(['Due tomorrow', 'Urgent priority']);
     t.root.querySelector<HTMLElement>('[data-kind="note"]')!.click();
     expect(chips()).toEqual([]);
     t.root.querySelector<HTMLElement>('[data-kind="task"]')!.click();

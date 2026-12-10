@@ -207,10 +207,12 @@ function monthDay(words: Word[], i: number, today: Date): Found | undefined {
   if (month === undefined || date === undefined) return undefined;
   const year = yearOf(words[i + 2]?.key);
   if (year !== undefined) return due(calendarDay(year, month, date), 3);
-  const thisYear = calendarDay(today.getFullYear(), month, date);
-  if (thisYear && localDay(thisYear) >= localDay(today))
-    return due(thisYear, 2);
-  return due(calendarDay(today.getFullYear() + 1, month, date), 2);
+  // 29 Feb can be up to eight years away; every other day within one.
+  for (let ahead = 0; ahead <= 8; ahead += 1) {
+    const day = calendarDay(today.getFullYear() + ahead, month, date);
+    if (day && localDay(day) >= localDay(today)) return due(day, 2);
+  }
+  return undefined;
 }
 
 function isoDay(key: string): Date | undefined {
@@ -281,10 +283,15 @@ function readProject(
   if (!first.startsWith('#') || first.length < 2) return undefined;
   let best: Found | undefined;
   for (const project of projects) {
-    const name = project.name.toLowerCase().split(/\s+/).filter(Boolean);
+    const name = project.name
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => word.replace(/[,.]$/, ''));
     const count = name.length;
     if (count === 0 || count <= (best?.count ?? 0)) continue;
-    const typed = words.slice(i, i + count).map((w) => w.text.toLowerCase());
+    // Keys: a trailing comma or full stop ends the name, as for dates.
+    const typed = words.slice(i, i + count).map((w) => w.key);
     typed[0] = typed[0]!.slice(1);
     if (typed.length === count && typed.every((w, n) => w === name[n])) {
       best = { count, seen: { kind: 'project', project } };
@@ -418,5 +425,14 @@ export function readTaskWords(
   }
   if (seen.length === 0 || kept.length === 0) return none;
   const found = wordsRead(seen, options.now);
+  const past = found.some(
+    (w) => w.kind === 'time' && w.remindAt.getTime() <= options.now.getTime(),
+  );
+  // A time already gone on the due date would remind at once: leave it in
+  // the title instead. Read once more without times, so this ends.
+  if (past) {
+    const skip = new Set(options.skip).add('time');
+    return readTaskWords(text, { ...options, skip });
+  }
   return { title: kept.join(' '), read: found, fields: fieldsOf(found) };
 }

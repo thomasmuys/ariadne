@@ -33,7 +33,9 @@ export function createNewTaskBox(context: TasksContext): NewTaskBox {
     if (!title) return;
     event.preventDefault();
     input.value = '';
-    chips.reset();
+    // Keep the chips taken off until the add is done: a failed one gives
+    // the text back, to be read the same way.
+    chips.update();
     const projectId = fields.projectId ?? context.project;
     context.run(
       context.api
@@ -49,6 +51,7 @@ export function createNewTaskBox(context: TasksContext): NewTaskBox {
               ...context.tasks.filter((t) => t.id !== task.id),
               task,
             ];
+            if (!input.value) chips.reset();
             if (isFiltered(context.filters)) context.pinned.add(task.id);
             if (
               context.project !== undefined &&

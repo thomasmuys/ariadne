@@ -178,7 +178,7 @@ describe('quick capture task words', () => {
     const t = await setupWords();
     t.key('Tab');
     t.type('Call Jonas tomorrow #Cave Game !high');
-    expect(t.chips()).toEqual(['Due Tomorrow', 'Cave Game', 'High priority']);
+    expect(t.chips()).toEqual(['Due tomorrow', 'Cave Game', 'High priority']);
     await t.submit();
     expect(t.calls).toEqual([
       {
@@ -208,6 +208,32 @@ describe('quick capture task words', () => {
         params: { title: 'Call Jonas tomorrow', priority: 'high' },
       },
     ]);
+  });
+
+  it('reaches the chips with Shift+Tab, and goes back with Escape', async () => {
+    const t = await setupWords();
+    t.key('Tab');
+    t.type('Call Jonas tomorrow');
+    t.input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(t.capture.kind).toBe('task');
+    const chip = document.activeElement as HTMLElement;
+    expect(chip.dataset.kind).toBe('due');
+    chip.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(document.activeElement).toBe(t.input);
+    expect(t.api.closeCapture).not.toHaveBeenCalled();
   });
 
   it('saves a note as typed, and says Tab would make it a task', async () => {

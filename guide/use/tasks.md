@@ -25,7 +25,7 @@ In **Add a task**, the capture box on Home and quick capture (as a **Task**), a 
 
 `on`, `by` and `due` before a date go with it: `Send the report by friday` adds **Send the report**. `sun`, `wed` and `sat` count only after one of them (`on sat`), so `Buy sun cream` stays as it is.
 
-Each kind is read once, from the first words that fit. Press a chip to take it off: its words stay in the title. A box with only such words (just `tomorrow`) saves them as the title.
+Each kind is read once, from the first words that fit. Press a chip to take it off: its words stay in the title until you change them. A time that has already passed on today's due date stays in the title too, rather than reminding you at once. A box with only such words (just `tomorrow`) saves them as the title.
 
 ## Delete and restore tasks
 

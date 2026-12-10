@@ -628,7 +628,7 @@ describe('tasks of one project', () => {
     add.dispatchEvent(new Event('input'));
     const chips = () =>
       [...t.root.querySelectorAll('.task-word-chip')].map((c) => c.textContent);
-    expect(chips()).toEqual(['Due Tomorrow', 'Other', 'High priority']);
+    expect(chips()).toEqual(['Due tomorrow', 'Other', 'High priority']);
     add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await t.settle();
     expect(t.calls.at(-1)).toEqual({

@@ -39,8 +39,11 @@ function chipText(
   now: Date,
 ): string {
   switch (word.kind) {
-    case 'due':
-      return `Due ${dueText(word.dueDate, localDay(now))}`;
+    case 'due': {
+      const when = dueText(word.dueDate, localDay(now));
+      // "Due today", "Due tomorrow"; weekdays and dates keep their capital.
+      return `Due ${/^(Today|Tomorrow)$/.test(when) ? when.toLowerCase() : when}`;
+    }
     case 'time': {
       const onDue = read.some(
         (w) => w.kind === 'due' && w.dueDate === localDay(word.remindAt),
@@ -56,10 +59,13 @@ function chipText(
   }
 }
 
+/** Numbers the chip groups, for the fields' `aria-describedby`. */
+let lastId = 0;
+
 /**
  * Chips under a new task's field for what its words set (task words): a
  * due date, a reminder, a project, a priority. Pressing one takes it off
- * and leaves its words in the title. The chips are drawn again only when
+ * and leaves its words in the title, until they are changed. The chips are drawn again only when
  * what they say changes, so one is never replaced under a press.
  */
 export function createTaskWordChips({
@@ -69,24 +75,31 @@ export function createTaskWordChips({
   now = () => new Date(),
 }: TaskWordChipsOptions): TaskWordChips {
   const element = el('div', { className: 'task-word-chips' });
+  element.id = `task-word-chips-${(lastId += 1)}`;
   element.setAttribute('role', 'group');
-  element.setAttribute('aria-label', 'Read from the text');
+  element.setAttribute('aria-label', 'Set from your words');
   element.hidden = true;
-  const skip = new Set<TaskWordKind>();
+  // Screen readers read the chips with the field.
+  input.setAttribute('aria-describedby', element.id);
+  /** Kinds taken off, with their words: once those go, the kind is read again. */
+  const skip = new Map<TaskWordKind, string>();
   let drawn = '';
 
   const read = (): TaskWords => {
     if (!isTask()) return { title: input.value.trim(), read: [], fields: {} };
+    for (const [kind, words] of skip) {
+      if (!input.value.includes(words)) skip.delete(kind);
+    }
     return readTaskWords(input.value, {
       projects: projects(),
       now: now(),
-      skip,
+      skip: new Set(skip.keys()),
     });
   };
 
   function chip(word: TaskWord, text: string): HTMLButtonElement {
     const remove = button('', () => {
-      skip.add(word.kind);
+      skip.set(word.kind, word.words);
       update();
       input.focus();
     });
@@ -115,11 +128,7 @@ export function createTaskWordChips({
     element.hidden = words.length === 0;
   }
 
-  input.addEventListener('input', () => {
-    // A cleared field starts afresh: chips taken off come back.
-    if (!input.value.trim()) skip.clear();
-    update();
-  });
+  input.addEventListener('input', update);
 
   return {
     element,

@@ -36,7 +36,7 @@ Quick capture adds a note or a task without leaving the app you are in.
 2. Type, and press **Enter**. Notes go to the end of the **Inbox** page.
 3. Press **Tab** first to switch between **Note** and **Task**. **Escape** closes the box and clears it.
 
-As a **Task**, words like `tomorrow`, `14:00`, `#Cave Game` and `!high` set its [due date, reminder, project and priority](/use/tasks#dates-projects-and-priority-as-you-type), shown as chips in place of the hint line. A note keeps its words as typed; when it has such words, the hint says Tab makes it a task.
+As a **Task**, words like `tomorrow`, `14:00`, `#Cave Game` and `!high` set its [due date, reminder, project and priority](/use/tasks#dates-projects-and-priority-as-you-type), shown as chips in place of the hint line. **Shift+Tab** moves to the chips, so you can take one off with Enter; **Escape** goes back to the text. A note keeps its words as typed; when it has such words, the hint says Tab makes it a task.
 
 You can also open it from **Settings › General › Quick capture**, where you change or turn off the shortcut. If another app already holds the shortcut, Ariadne says so there and keeps the old one.
 

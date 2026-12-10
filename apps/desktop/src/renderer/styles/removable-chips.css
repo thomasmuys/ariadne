@@ -1,25 +1,15 @@
 /*
- * Task words: chips under a new task's field for the due date, reminder,
- * project and priority its words set. A press takes one off. Quick capture
- * loads this sheet too, without base.css, so the chip sets all it needs.
+ * Removable chips (docs/design.md, Chip and badge): a filter in use, and
+ * what a new task's words set (task words). A press takes one off. Quick
+ * capture loads this sheet without base.css, so the chip sets all it needs.
  */
-.task-word-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-top: var(--space-1);
-}
-
-.task-word-chips[hidden] {
-  display: none;
-}
-
+button.filter-chip,
 button.task-word-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   padding: 0 var(--space-1) 0 var(--space-2);
-  border: none;
+  border: 1px solid var(--border);
   border-radius: var(--radius-full);
   background: var(--selected);
   color: var(--text);
@@ -30,10 +20,12 @@ button.task-word-chip {
   cursor: pointer;
 }
 
+button.filter-chip:hover,
 button.task-word-chip:hover {
   background: color-mix(in srgb, var(--selected) 88%, var(--text));
 }
 
+button.filter-chip > .icon-glyph,
 button.task-word-chip > .icon-glyph {
   display: block;
   width: 12px;
@@ -43,4 +35,16 @@ button.task-word-chip > .icon-glyph {
   stroke-width: 1.5;
   stroke-linecap: round;
   color: var(--text-2);
+}
+
+/* The task word chips under a new task's field. */
+.task-word-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.task-word-chips[hidden] {
+  display: none;
 }

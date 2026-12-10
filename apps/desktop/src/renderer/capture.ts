@@ -136,9 +136,14 @@ export function createCapture(
     setKind('note');
     showError(null);
   };
+  let projectsAsked = 0;
   const loadProjects = async () => {
+    const asked = (projectsAsked += 1);
     try {
-      projects = await api.call('projects.list');
+      const answer = await api.call('projects.list');
+      // Each show asks again; only the latest answer counts.
+      if (asked !== projectsAsked) return;
+      projects = answer;
     } catch {
       // Without them, `#Name` stays in the title; the save still works.
       return;
@@ -181,7 +186,12 @@ export function createCapture(
     input.focus();
   });
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Tab') {
+    const firstChip = chips.element.querySelector('button');
+    if (event.key === 'Tab' && event.shiftKey && firstChip) {
+      // Tab switches the kind, so Shift+Tab reaches the chips.
+      event.preventDefault();
+      firstChip.focus();
+    } else if (event.key === 'Tab') {
       event.preventDefault();
       setKind(kind === 'note' ? 'task' : 'note');
     } else if (event.key === 'Escape') {
@@ -190,6 +200,11 @@ export function createCapture(
       if (!saving) reset();
       close();
     }
+  });
+  chips.element.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    input.focus();
   });
   setKind('note');
 

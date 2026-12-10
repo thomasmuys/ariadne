@@ -93,32 +93,9 @@
   width: 100%;
 }
 
-/* A filter in use; a click removes it. */
-button.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-1) 0 var(--space-2);
-  border-radius: var(--radius-full);
-  background: var(--selected);
-  font-size: var(--text-sm);
-  line-height: 22px;
-  white-space: nowrap;
-}
-
-button.filter-chip:hover {
-  background: color-mix(in srgb, var(--selected) 88%, var(--text));
-}
-
 /* No empty gap after the Filter button. */
 .filter-chips:empty {
   display: none;
-}
-
-button.filter-chip > .icon-glyph {
-  width: 12px;
-  height: 12px;
-  color: var(--text-2);
 }
 
 /* Clear reads as a link (docs/design.md, Link). */

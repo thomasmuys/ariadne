@@ -115,6 +115,24 @@ describe('readTaskWords', () => {
     });
   });
 
+  it('leaves a time already gone on today’s due date in the title', () => {
+    const words = read('Call Jonas today 9:00');
+    expect(words.title).toBe('Call Jonas 9:00');
+    expect(words.fields).toEqual({ dueDate: '2026-12-10' });
+  });
+
+  it('reads next week from a Sunday, and 29 Feb in its next leap year', () => {
+    const sunday = new Date(2026, 11, 13, 10, 0);
+    expect(read('Task next week', { now: sunday }).fields.dueDate).toBe(
+      '2026-12-14',
+    );
+    expect(dueOf('29 feb')).toBe('2028-02-29');
+  });
+
+  it('reads a project name followed by a comma', () => {
+    expect(read('Draw #Cave Game, then rest').fields.projectId).toBe('p-cave');
+  });
+
   it('reads 12-hour times', () => {
     const at = (text: string) => read(`Call ${text} 14 dec`).fields.remindAt;
     expect(at('2pm')).toBe(new Date(2026, 11, 14, 14, 0).toISOString());

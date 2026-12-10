@@ -38,13 +38,13 @@ describe('task word chips', () => {
     t.type('Ship it tomorrow 14:00 #Cave Game !urgent');
     expect(t.chips.element.hidden).toBe(false);
     expect(t.shown()).toEqual([
-      'Due Tomorrow',
+      'Due tomorrow',
       `Remind ${time(14, 0)}`,
       'Cave Game',
       'Urgent priority',
     ]);
     const due = t.chips.element.querySelector('[data-kind="due"]')!;
-    expect(due.getAttribute('aria-label')).toBe('Remove Due Tomorrow');
+    expect(due.getAttribute('aria-label')).toBe('Remove Due tomorrow');
     expect(due.getAttribute('title')).toBe('Keep “tomorrow” in the title');
     expect(
       t.chips.element
@@ -61,8 +61,9 @@ describe('task word chips', () => {
     expect(t.shown()).toEqual([`Remind Tomorrow, ${time(9, 30)}`]);
   });
 
-  it('keeps a chip taken off until the field is cleared or reset', () => {
+  it('keeps a chip taken off while its words stay, and says it with the field', () => {
     const t = setup();
+    expect(t.input.getAttribute('aria-describedby')).toBe(t.chips.element.id);
     t.type('Call tomorrow !high');
     t.chips.element
       .querySelector<HTMLButtonElement>('[data-kind="due"]')!
@@ -71,13 +72,13 @@ describe('task word chips', () => {
     expect(t.chips.read().title).toBe('Call tomorrow');
     t.type('Call tomorrow !high now');
     expect(t.shown()).toEqual(['High priority']);
-    t.type('');
-    t.type('Call tomorrow');
-    expect(t.shown()).toEqual(['Due Tomorrow']);
+    // Other words for the date: read again.
+    t.type('Call fri !high');
+    expect(t.shown()).toEqual(['Due tomorrow', 'High priority']);
     t.chips.element
       .querySelector<HTMLButtonElement>('[data-kind="due"]')!
       .click();
     t.chips.reset();
-    expect(t.shown()).toEqual(['Due Tomorrow']);
+    expect(t.shown()).toEqual(['Due tomorrow', 'High priority']);
   });
 });
