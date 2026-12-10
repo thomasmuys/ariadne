@@ -574,7 +574,7 @@ export function workspaceServer(
       description:
         'Move a page and every page inside it to the trash. The user can restore them from the trash in the app for 30 days; after that they are deleted for good.',
       inputSchema: { id: PageId },
-      annotations: { destructiveHint: true, idempotentHint: true },
+      annotations: { destructiveHint: true, idempotentHint: false },
     },
     guard(({ id }: { id: string }) => {
       const title = titleOf(id);

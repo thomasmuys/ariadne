@@ -216,8 +216,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'pages.deleteForever': ({ id }, connection) => ({
       deleted: pageStore.deleteForever(id, connection),
     }),
-    'pages.emptyTrash': (_params, connection) => ({
-      deleted: pageStore.emptyTrash(connection),
+    'pages.emptyTrash': ({ ids }, connection) => ({
+      deleted: pageStore.emptyTrash(ids, connection),
     }),
     'pages.load': ({ id }) => ({
       state: Buffer.from(pageStore.load(id)).toString('base64'),

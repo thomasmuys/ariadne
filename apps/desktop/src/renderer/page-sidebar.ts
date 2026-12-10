@@ -415,6 +415,10 @@ export function createPageSidebar(
   async function deletePage(id: string) {
     const page = shell.pages.find((p) => p.id === id);
     const title = (page && withLocalTitle(shell, page).title) || 'Untitled';
+    // The trash keeps what the host has: send the last edits and titles first.
+    if (!(await shell.saveAll())) {
+      throw new Error('Could not save the page; try again in a moment.');
+    }
     const { deleted } = await api.call('pages.delete', { id });
     for (const gone of deleted) shell.pendingRenames.delete(gone);
     for (const session of shell.unsaved) {

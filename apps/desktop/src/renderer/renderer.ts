@@ -165,7 +165,13 @@ api.onHostEvent((event) => {
     clearTimeout(projectsTimer);
     projectsTimer = setTimeout(() => {
       if (shell.connected)
-        run(projects.loadProjects().then(() => runsView.projectsChanged()));
+        run(
+          projects.loadProjects().then(() => {
+            runsView.projectsChanged();
+            // Trashed pages say which project they came from.
+            trash.render();
+          }),
+        );
     }, 100);
     return;
   }

@@ -193,6 +193,30 @@ describe('Trash', () => {
     expect(store.list().map((p) => p.id)).toEqual([kept.id]);
   });
 
+  it('empties only the pages the user saw in the trash', () => {
+    const seen = store.create(null, 'Seen');
+    const later = store.create(null, 'Later');
+    store.delete(seen.id);
+    store.delete(later.id);
+    expect(store.emptyTrash([seen.id])).toEqual([seen.id]);
+    expect(store.trash().map((p) => p.id)).toEqual([later.id]);
+    expect(store.emptyTrash([])).toEqual([]);
+  });
+
+  it('keeps the place under its parent when the project is deleted', () => {
+    const tasks = new TaskStore(database.db);
+    const projects = new ProjectStore(database.db, store, tasks);
+    const project = projects.create('Game');
+    const parent = store.create(null, 'Parent', undefined, project.id);
+    store.create(parent.id, 'First');
+    const page = store.create(parent.id, 'Second');
+    store.create(parent.id, 'Third');
+    store.delete(page.id);
+    projects.delete(project.id);
+    store.untrash(page.id);
+    expect(children(parent.id)).toEqual(['First', 'Second', 'Third']);
+  });
+
   it('leaves trashed pages out of search, links and backlinks', () => {
     const source = store.create(null, 'Source');
     const target = store.create(null, 'Target words');

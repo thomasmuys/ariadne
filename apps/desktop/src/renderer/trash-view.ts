@@ -17,6 +17,8 @@ export interface TrashViewOptions {
 export interface TrashView {
   /** Fetches the trash again, after pages were deleted or restored. */
   refresh(): Promise<void>;
+  /** Draws the list again, for example with new project names. */
+  render(): void;
   /** Enables the buttons while the host is connected. */
   setConnected(connected: boolean): void;
 }
@@ -258,18 +260,18 @@ export function createTrashView({
   }
 
   async function emptyTrash(): Promise<void> {
-    await change(
-      shown().map((item) => item.id),
-      async () => {
-        await api.call('pages.emptyTrash');
-        announcer.textContent = 'Emptied the trash';
-      },
-    );
+    // Only what the user saw: pages trashed since then stay.
+    const ids = shown().map((item) => item.id);
+    await change(ids, async () => {
+      await api.call('pages.emptyTrash', { ids });
+      announcer.textContent = 'Emptied the trash';
+    });
   }
 
   render();
   return {
     refresh,
+    render,
     setConnected(value) {
       connected = value;
       for (const element of root.querySelectorAll('button')) {

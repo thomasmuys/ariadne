@@ -430,6 +430,8 @@ export class PageStore {
         and(
           isNull(pages.parentId),
           isNotNull(pages.trashedAt),
+          // Those trashed from under a parent keep their place there.
+          isNull(pages.trashedParentId),
           eq(pages.projectId, projectId),
         ),
       )
@@ -568,9 +570,17 @@ export class PageStore {
     return deleted;
   }
 
-  /** Deletes every page in the trash for good. */
-  emptyTrash(origin?: unknown): string[] {
-    return this.#purgeWhere(undefined, origin);
+  /**
+   * Deletes for good the trashed pages `ids` and the pages inside them, or
+   * everything in the trash when `ids` is left out. Ids of pages that are
+   * not in the trash (any more) are skipped.
+   */
+  emptyTrash(ids?: readonly string[], origin?: unknown): string[] {
+    if (ids?.length === 0) return [];
+    return this.#purgeWhere(
+      ids === undefined ? undefined : inArray(pages.id, [...ids]),
+      origin,
+    );
   }
 
   /**
@@ -660,7 +670,10 @@ export class PageStore {
     return doc && new Uint8Array(doc.state);
   }
 
-  /** Merges an update from an editor into the stored state. */
+  /**
+   * Merges an update from an editor into the stored state. A page in the
+   * trash still takes it, so a window's last edits are kept if it comes back.
+   */
   applyUpdate(id: string, update: Uint8Array, origin?: unknown): string {
     return this.#change(id, origin, (doc) => {
       try {
@@ -680,6 +693,7 @@ export class PageStore {
 
   /** One saved version's Yjs state. */
   version(id: string, versionId: number): Uint8Array {
+    this.#require(id);
     const version = this.#history.get(id, versionId);
     if (!version) throw new PageError('Version not found');
     return new Uint8Array(version.state);

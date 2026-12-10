@@ -216,12 +216,12 @@ export const PageMethods = {
     params: z.object({ id: PageId }),
     result: z.object({ deleted: z.array(PageId) }),
   },
-  /** Deletes everything in the trash for good. */
+  /**
+   * Deletes the trashed pages `ids` (the ones the user saw) and the pages
+   * inside them for good. Pages trashed since stay.
+   */
   'pages.emptyTrash': {
-    params: z
-      .undefined()
-      .or(z.null())
-      .transform(() => undefined),
+    params: z.object({ ids: z.array(PageId).max(10_000) }),
     result: z.object({ deleted: z.array(PageId) }),
   },
   /** The page's full Yjs state. */

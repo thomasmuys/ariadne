@@ -141,7 +141,7 @@ describe('trash view', () => {
     t.emptyButton().click();
     await t.settle();
     await t.settle();
-    expect(t.call).toHaveBeenCalledWith('pages.emptyTrash');
+    expect(t.call).toHaveBeenCalledWith('pages.emptyTrash', { ids: [A, B] });
     expect(t.titles()).toEqual([]);
   });
 
