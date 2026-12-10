@@ -8,7 +8,7 @@ import {
 import { button, el } from '../dom.ts';
 import { holdRedraws } from '../hold-redraws.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
-import { labelled as choicesOf } from '../picker/choices.ts';
+import { labelled as choicesFrom } from '../picker/choices.ts';
 import { createPicker } from '../picker/picker.ts';
 import type { TasksContext } from '../tasks-context.ts';
 import { FIELD_TYPE_LABELS } from './field-filters.ts';
@@ -221,7 +221,7 @@ function createNewFieldForm(
   name.required = true;
   const type = createPicker({
     className: 'field field-new-type',
-    choices: choicesOf(CUSTOM_FIELD_TYPES, FIELD_TYPE_LABELS),
+    choices: choicesFrom(CUSTOM_FIELD_TYPES, FIELD_TYPE_LABELS),
     value: 'choice',
   });
   const choices = el('input', {

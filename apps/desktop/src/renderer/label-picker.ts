@@ -196,6 +196,10 @@ export function createLabelPicker({
 
   function render(): void {
     if (!openId) return;
+    if (!task(openId)) {
+      close(false);
+      return;
+    }
     // A redraw would close a colour menu in use: draw once it closes.
     const menu = list.querySelector<Picker>('.picker[aria-expanded="true"]');
     if (menu) {

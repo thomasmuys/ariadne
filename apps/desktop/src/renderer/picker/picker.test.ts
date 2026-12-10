@@ -256,6 +256,18 @@ describe('picker', () => {
     expect(options()).toHaveLength(2);
   });
 
+  it('keeps the keys where they are through a refresh while open', () => {
+    const { picker } = setup('a');
+    press(picker, 'ArrowDown');
+    press(picker, 'ArrowDown');
+    expect(active(picker)).toBe('Banana');
+    // A refresh: the same choices, plus one, and the same value again.
+    picker.setChoices([...FRUIT, { value: 'e', text: 'Damson' }]);
+    picker.value = 'a';
+    expect(active(picker)).toBe('Banana');
+    expect(picker.open).toBe(true);
+  });
+
   it('closes when turned off while open, and then picks nothing', () => {
     const { picker, changes } = setup();
     picker.click();

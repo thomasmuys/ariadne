@@ -38,6 +38,8 @@ export class Picker extends HTMLButtonElement {
   /** The open menu's options, by choice. */
   #items: HTMLElement[] = [];
   #active = -1;
+  /** The value of the choice the keys are on, kept through new choices. */
+  #activeValue: string | undefined;
   #typed = '';
   #typedAt = 0;
   readonly #listId = `picker-list-${++lists}`;
@@ -112,9 +114,12 @@ export class Picker extends HTMLButtonElement {
   }
 
   override set value(value: string) {
-    this.#value = this.#choices.some((choice) => choice.value === value)
+    const next = this.#choices.some((choice) => choice.value === value)
       ? value
       : '';
+    // The same value again leaves an open menu where the keys are.
+    if (next === this.#value) return;
+    this.#value = next;
     this.#draw();
   }
 
@@ -158,9 +163,15 @@ export class Picker extends HTMLButtonElement {
     this.#text.textContent = choice?.shown ?? choice?.text ?? '';
     if (!this.#list) return;
     this.#fill(this.#list);
-    // New choices while open: the keys go on from the value, or the top.
+    // New choices while open: the keys stay on their choice if it is still
+    // there, else go on from the value, or the top.
+    const kept = this.#choices.findIndex(
+      (choice) => choice.value === this.#activeValue && !choice.disabled,
+    );
     const current = this.#index;
-    this.#activate(current === -1 ? edge(this.#choices, 1) : current);
+    this.#activate(
+      kept !== -1 ? kept : current === -1 ? edge(this.#choices, 1) : current,
+    );
   }
 
   #show(at?: number): void {
@@ -268,6 +279,7 @@ export class Picker extends HTMLButtonElement {
     const list = this.#list;
     if (!list || index < 0) return;
     this.#active = index;
+    this.#activeValue = this.#choices[index]?.value;
     for (const [at, item] of this.#items.entries()) {
       item.setAttribute('aria-selected', String(at === index));
     }

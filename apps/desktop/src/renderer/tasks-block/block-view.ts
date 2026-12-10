@@ -66,6 +66,8 @@ export function createBlockView(options: BlockViewOptions): BlockView {
   let rows: string[] = [];
   let pressed = false;
   let drawLater = false;
+  /** Gone from the page: a menu closing on the way out draws nothing. */
+  let destroyed = false;
 
   const pickers = filterPickers(
     options,
@@ -134,6 +136,7 @@ export function createBlockView(options: BlockViewOptions): BlockView {
   }
 
   function draw(): void {
+    if (destroyed) return;
     if (pressed) {
       drawLater = true;
       return;
@@ -172,6 +175,7 @@ export function createBlockView(options: BlockViewOptions): BlockView {
     draw,
     focus: focusKey,
     destroy() {
+      destroyed = true;
       document.removeEventListener('pointerup', release);
       document.removeEventListener('pointercancel', release);
     },
@@ -236,8 +240,9 @@ function filterPickers(
       // A page that can't be edited keeps its filter: show that one again.
       redraw();
     });
-    // Choices skipped while its menu was open are filled in once it closes.
-    element.addEventListener('close', redraw);
+    // Choices skipped while its menu was open are filled in once it closes,
+    // after a pick has set its value and saved it.
+    element.addEventListener('close', () => setTimeout(redraw, 0));
     return element;
   };
   const project = picker('Project', 'project');
@@ -254,7 +259,8 @@ function filterPickers(
     loaded: boolean,
   ) => {
     if (element.open) {
-      // Its open menu stays; only the value follows an undo or another window.
+      // Its open menu stays, the keys where they are; only the value follows
+      // an undo or another window.
       if (choices.some(([id]) => id === value)) element.value = value;
       return;
     }

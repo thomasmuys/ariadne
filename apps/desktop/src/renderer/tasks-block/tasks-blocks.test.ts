@@ -204,19 +204,24 @@ describe('a tasks block', () => {
     expect(s.titles()).toEqual(['Renamed']);
   });
 
-  it('keeps an open filter menu as it is through a refresh, and fills it once closed', () => {
+  it('keeps an open filter menu as it is through a refresh, and fills it once closed', async () => {
     const epic = { ...task('Combat', 'todo', 0), kind: 'epic' as const };
     const s = setup([task('Slots', 'todo', 0)]);
     const filter = s.dom.querySelector<Picker>('[aria-label="Epic"]')!;
-    filter.click();
+    filter.focus();
+    filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    const keysOn = filter.getAttribute('aria-activedescendant');
     expect(filter.open).toBe(true);
     s.state.tasks = [...s.state.tasks, epic];
     s.blocks.refresh();
     expect(filter.open).toBe(true);
+    expect(filter.getAttribute('aria-activedescendant')).toBe(keysOn);
     expect(filter.choices.map((c) => c.text)).not.toContain(
       `${epic.key} Combat`,
     );
     filter.close();
+    await flush();
     expect(filter.choices.map((c) => c.text)).toContain(`${epic.key} Combat`);
   });
 

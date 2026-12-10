@@ -27,14 +27,14 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 
 Every menu that picks one value, such as a task's status, a label's colour or a tasks block's filter, works the same way with the keys.
 
-| Keys                | What it does                                   |
-| ------------------- | ---------------------------------------------- |
-| Enter, Space or ↓   | Open the menu                                  |
-| ↑ ↓, Home, End      | Move through the choices                       |
-| Page Up, Page Down  | Move ten choices at a time                     |
-| Letters             | Jump to the choice whose name starts with them |
-| Enter, Space or Tab | Pick the highlighted choice                    |
-| Esc                 | Close the menu without picking                 |
+| Keys                 | What it does                                   |
+| -------------------- | ---------------------------------------------- |
+| Enter, Space, ↑ or ↓ | Open the menu                                  |
+| ↑ ↓, Home, End       | Move through the choices                       |
+| Page Up, Page Down   | Move ten choices at a time                     |
+| Letters              | Jump to the choice whose name starts with them |
+| Enter, Space or Tab  | Pick the highlighted choice                    |
+| Esc                  | Close the menu without picking                 |
 
 ## Search and commands
 
