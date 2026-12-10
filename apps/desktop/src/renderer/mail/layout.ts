@@ -3,14 +3,21 @@ import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { createEmptyState, type EmptyState } from '../empty-state.ts';
 import { createViewHead } from '../view-head.ts';
+import {
+  createComposeBox,
+  type ComposeActions,
+  type ComposeBox,
+} from './compose-box.ts';
 import { createConnectForm, type ConnectForm } from './connect-form.ts';
 import { createInboxList, type InboxList } from './inbox-list.ts';
 import { createUndoBar, type UndoBar } from './message-moves.ts';
 import { createReader, type Reader, type ReaderActions } from './reader.ts';
 
 /** What the user can do in the Mail view, for its parts to call. */
-export interface MailActions extends ReaderActions {
+export interface MailActions extends ReaderActions, ComposeActions {
   check(): void;
+  /** Starts a new mail in place of the open message. */
+  compose(): void;
   /** Labels unread mail with AI; resolves with what to tell the user. */
   triage(): Promise<string>;
   disconnect(): void;
@@ -26,6 +33,9 @@ export interface MailActions extends ReaderActions {
 export interface MailLayout {
   title: HTMLHeadingElement;
   word: HTMLElement;
+  /** Says what a header action did. */
+  note: HTMLElement;
+  newMail: HTMLButtonElement;
   accountButtons: HTMLButtonElement[];
   loading: HTMLElement;
   connectArea: HTMLElement;
@@ -37,6 +47,7 @@ export interface MailLayout {
   list: InboxList;
   empty: EmptyState;
   reader: Reader;
+  compose: ComposeBox;
   undo: UndoBar;
 }
 
@@ -71,6 +82,10 @@ function headParts(actions: MailActions) {
   const note = el('span', { className: 'mail-triage-note' });
   note.setAttribute('role', 'status');
   const triage = triageButton(actions, note);
+  const newMail = button('New mail', () => actions.compose(), {
+    className: 'small',
+    title: 'Write a new mail',
+  });
   const check = button('Check now', () => actions.check(), {
     className: 'quiet small',
   });
@@ -82,9 +97,15 @@ function headParts(actions: MailActions) {
     armedLabel: 'Disconnect, press again to forget this account in Ariadne',
     onConfirm: () => actions.disconnect(),
   });
-  const head = createViewHead(note, word, triage, check, disconnect);
+  const head = createViewHead(note, word, newMail, triage, check, disconnect);
   head.title.textContent = 'Mail';
-  return { head, word, accountButtons: [triage, check, disconnect] };
+  return {
+    head,
+    word,
+    note,
+    newMail,
+    accountButtons: [newMail, triage, check, disconnect],
+  };
 }
 
 /**
@@ -95,7 +116,7 @@ export function createMailLayout(
   root: HTMLElement,
   actions: MailActions,
 ): MailLayout {
-  const { head, word, accountButtons } = headParts(actions);
+  const { head, word, note, newMail, accountButtons } = headParts(actions);
   const form = createConnectForm(actions);
   const cancel = button('Cancel', () => actions.reconnect(false));
   const problemText = el('span');
@@ -123,11 +144,14 @@ export function createMailLayout(
   list.element.append(empty.element, undo.element);
   const reader = createReader(actions);
   reader.show({ kind: 'none' });
+  const compose = createComposeBox(actions);
+  compose.element.hidden = true;
   const columns = el(
     'div',
     { className: 'mail-columns' },
     list.element,
     reader.element,
+    compose.element,
   );
   const loading = el('p', {
     className: 'mail-placeholder',
@@ -143,6 +167,8 @@ export function createMailLayout(
   return {
     title: head.title,
     word,
+    note,
+    newMail,
     accountButtons,
     loading,
     connectArea,
@@ -154,6 +180,7 @@ export function createMailLayout(
     list,
     empty,
     reader,
+    compose,
     undo,
   };
 }

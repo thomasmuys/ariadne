@@ -25,6 +25,7 @@ export interface MailSwitchOptions {
     | 'showError'
     | 'run'
     | 'commands'
+    | 'connected'
   >;
   /** The editors whose mail chips follow the inbox. */
   editors(): (Editor | undefined)[];
@@ -73,6 +74,16 @@ export function createMailSwitch({
       enabled: () => view.canAct(),
       run: () => view.act(act),
     })),
+    {
+      id: 'mail.new',
+      title: 'New mail',
+      keywords: ['mail', 'compose', 'write', 'email', 'send'],
+      enabled: () => shell.connected,
+      run: () => {
+        mailSwitch.show();
+        view.compose();
+      },
+    },
   );
   const links = createMailLinks({
     api: shell.api,

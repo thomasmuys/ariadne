@@ -2,6 +2,7 @@ import type { MailMessage, MailReply } from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
+import { isBusy, setBusy } from './busy.ts';
 import { senderLine } from './sender.ts';
 
 /** What the reply box asks the host to do for the open message. */
@@ -33,15 +34,6 @@ function sentNote(reply: MailReply): string {
   });
   return `You replied from Ariadne on ${at}.`;
 }
-
-/** Marks a button busy without dropping its focus (lessons, PR for #451). */
-function busy(control: HTMLButtonElement, on: boolean): void {
-  if (on) control.setAttribute('aria-disabled', 'true');
-  else control.removeAttribute('aria-disabled');
-}
-
-const isBusy = (control: HTMLButtonElement) =>
-  control.getAttribute('aria-disabled') === 'true';
 
 /** The parts of one message's reply, shared by its buttons. */
 interface Parts {
@@ -103,7 +95,7 @@ function writeButton(parts: Parts): HTMLButtonElement {
       confirmUntil = 0;
       write.textContent = 'Draft reply';
       save(parts);
-      busy(write, true);
+      setBusy(write, true);
       text.readOnly = true;
       text.setAttribute('aria-busy', 'true');
       parts.box.hidden = false;
@@ -121,7 +113,7 @@ function writeButton(parts: Parts): HTMLButtonElement {
         })
         .catch((error: unknown) => parts.say(errorText(error)))
         .finally(() => {
-          busy(write, false);
+          setBusy(write, false);
           text.readOnly = false;
           text.removeAttribute('aria-busy');
         });
@@ -153,7 +145,7 @@ function sendButton(
         return;
       }
       clearTimeout(parts.timer);
-      busy(send, true);
+      setBusy(send, true);
       parts.say('Sending…');
       parts.actions
         .send(parts.id, value)
@@ -172,7 +164,7 @@ function sendButton(
           parts.saved = value;
           parts.say(errorText(error));
         })
-        .finally(() => busy(send, false));
+        .finally(() => setBusy(send, false));
     },
   });
   return send;

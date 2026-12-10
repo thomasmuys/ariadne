@@ -1,11 +1,11 @@
 # Mail
 
-**Mail** reads one inbox, sorts it with AI and drafts replies. Choose **Mail** in the sidebar.
+**Mail** reads one inbox, sorts it with AI, drafts replies and sends new mail. Choose **Mail** in the sidebar.
 
 ## Connect an account
 
 - **Outlook.com or Microsoft 365**: press **Sign in with Microsoft**, choose your account in the browser and accept the mail permissions.
-- **Gmail and other IMAP accounts**: enter the IMAP server (Gmail: `imap.gmail.com`, port 993), your address and an app password, then press **Connect**. To send replies, check the SMTP server Ariadne fills in (Gmail: `smtp.gmail.com`, port 465). For Gmail, make the app password under Google Account › Security › 2-Step Verification › App passwords.
+- **Gmail and other IMAP accounts**: enter the IMAP server (Gmail: `imap.gmail.com`, port 993), your address and an app password, then press **Connect**. To send mail, check the SMTP server Ariadne fills in (Gmail: `smtp.gmail.com`, port 465). For Gmail, make the app password under Google Account › Security › 2-Step Verification › App passwords.
 
 Your password or sign-in is stored encrypted on this computer, so Mail opens without asking next time. **Disconnect**, pressed twice, removes the account.
 
@@ -28,5 +28,14 @@ The buttons sit above the open message. The keys work on the message you are rea
 - **Triage** sorts unread mail into **Needs reply**, **FYI** and **Newsletter**, each with a one-line summary, and leaves it unread.
 - **Draft reply** writes a reply you can edit. **Send**, then **Send now?**, sends it, and the message shows **Replied**.
 - **Make task** turns a message into a task with its subject as the title and the sender and text in its description.
+
+## Write a new mail
+
+Press **New mail** above the inbox, or run **New mail** from Ctrl+K. A form takes the place of the open message:
+
+- **To**: type two letters of a name or address and Ariadne suggests people you have mail from. Use ↓ and Enter, or click, to pick one. Separate several addresses with commas.
+- **Subject** and **Message**: plain text.
+
+**Send**, then **Send now?**, sends it to the addresses in **To** and nobody else; the header then says who it went to. **Discard**, pressed twice, clears the form. If you open a message before sending, what you typed stays: press **New mail** to get back to it. It is kept until you close Ariadne.
 
 Triage and drafts use the AI model of the chosen project, or the default in [Settings › AI](/settings/ai).

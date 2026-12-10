@@ -57,6 +57,7 @@ export function mailFeature({
       'mail.writeDraft': ({ id, ai }) => assistant.writeDraft(id, ai),
       'mail.saveDraft': ({ id, draft }) => mail.saveDraft(id, draft),
       'mail.send': ({ id, text }) => mail.send(id, text),
+      'mail.sendNew': (draft) => mail.sendNew(draft),
       'mail.makeTask': ({ id }) => mail.makeTask(id),
       'mail.move': ({ id, to }) => moves.move(id, to),
       'mail.undoMove': ({ id }) => moves.undo(id),

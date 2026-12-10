@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MailNew,
+  isMailAddress,
   mailFromUrl,
   mailLinkTarget,
   mailLinkUrl,
@@ -85,5 +87,29 @@ describe('links from pages to messages', () => {
       'ariadne:page/abc',
     ])
       expect(messageIdFromLink(href)).toBeUndefined();
+  });
+});
+
+describe('new mail', () => {
+  it('takes plain addresses and refuses ones that could name another', () => {
+    expect(isMailAddress('ann@example.com')).toBe(true);
+    for (const bad of [
+      'ann',
+      'ann@',
+      'ann@example.com, bo@example.com',
+      'Ann <ann@example.com>',
+      'ann@example.com\r\nBcc: x@y.z',
+      '"a b"@example.com',
+      `${'a'.repeat(320)}@example.com`,
+    ])
+      expect(isMailAddress(bad)).toBe(false);
+  });
+
+  it('needs an address and some text', () => {
+    const ok = { to: ['ann@example.com'], subject: '', text: 'Hi' };
+    expect(MailNew.safeParse(ok).success).toBe(true);
+    expect(MailNew.safeParse({ ...ok, to: [] }).success).toBe(false);
+    expect(MailNew.safeParse({ ...ok, to: ['nope'] }).success).toBe(false);
+    expect(MailNew.safeParse({ ...ok, text: '  ' }).success).toBe(false);
   });
 });

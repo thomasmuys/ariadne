@@ -57,6 +57,7 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
   document.body.replaceChildren(root);
   let status = initial;
   const listeners: ((event: HostEvent) => void)[] = [];
+  let sendNew = () => Promise.resolve({ sentAt: '2026-12-10T10:00:00.000Z' });
   const gets = new Map<number, (message: MailMessage) => void>();
   const call = vi.fn((method: string, params?: { id: number }) => {
     switch (method) {
@@ -71,6 +72,8 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
         return Promise.resolve({ taskId: 'task-1', key: 'T-7' });
       case 'mail.triage':
         return Promise.resolve({ triaged: 2, skipped: 1 });
+      case 'mail.sendNew':
+        return sendNew();
       default:
         return Promise.reject(new Error(method));
     }
@@ -124,6 +127,8 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
     openTask,
     gets,
     setList: (next: MailSummary[]) => (list = next),
+    failSending: () =>
+      (sendNew = () => Promise.reject(new Error('The server said no.'))),
     emit: (event: HostEvent) =>
       listeners.forEach((listener) => listener(event)),
   };
@@ -385,6 +390,132 @@ describe('Mail view', () => {
     await flush();
     expect(app.root.querySelector('.mail-problem')?.textContent).toContain(
       'Add the SMTP server',
+    );
+  });
+});
+
+describe('New mail', () => {
+  beforeEach(() => document.body.replaceChildren());
+
+  const press = (root: HTMLElement, name: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent === name)
+      ?.click();
+  const field = (root: HTMLElement, id: string) =>
+    root.querySelector(`#${id}`) as HTMLInputElement;
+  const type = (input: HTMLInputElement, value: string) => {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  };
+  const key = (input: HTMLElement, name: string) =>
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true }),
+    );
+  const suggestionsShown = () => new Promise((r) => setTimeout(r, 120));
+
+  async function composing() {
+    const app = setUp(READY, [
+      summary(2, 'Lunch?'),
+      {
+        ...summary(1, 'Plans'),
+        from: { name: 'Bo Park', address: 'bo@example.com' },
+      },
+    ]);
+    void app.view.show();
+    await flush();
+    press(app.root, 'New mail');
+    return app;
+  }
+
+  it('suggests a past sender after two letters and sends to the address in To', async () => {
+    const app = await composing();
+    const compose = app.root.querySelector<HTMLElement>('.mail-compose');
+    expect(compose?.hidden).toBe(false);
+    const to = field(app.root, 'mail-compose-to');
+    expect(document.activeElement).toBe(to);
+
+    type(to, 'a');
+    await suggestionsShown();
+    const list = app.root.querySelector<HTMLElement>(
+      '#mail-compose-suggestions',
+    );
+    expect(list?.hidden).toBe(true);
+    type(to, 'an');
+    await suggestionsShown();
+    expect(list?.hidden).toBe(false);
+    expect(list?.textContent).toBe('Ann Leeann@example.com');
+    key(to, 'ArrowDown');
+    key(to, 'Enter');
+    expect(to.value).toBe('ann@example.com, ');
+
+    field(app.root, 'mail-compose-subject').value = 'Friday';
+    press(app.root, 'Send');
+    press(app.root, 'Send now?');
+    expect(app.call).not.toHaveBeenCalledWith(
+      'mail.sendNew',
+      expect.anything(),
+    );
+    expect(app.root.textContent).toContain('Write something to send first.');
+
+    field(app.root, 'mail-compose-text').value = 'Lunch on Friday?';
+    press(app.root, 'Send');
+    press(app.root, 'Send now?');
+    expect(app.call).toHaveBeenCalledWith('mail.sendNew', {
+      to: ['ann@example.com'],
+      subject: 'Friday',
+      text: 'Lunch on Friday?',
+    });
+    await flush();
+    expect(compose?.hidden).toBe(true);
+    expect(app.root.textContent).toContain('Mail sent to ann@example.com.');
+    press(app.root, 'New mail');
+    expect(to.value).toBe('');
+  });
+
+  it('refuses what is not an address, and keeps the text when sending fails', async () => {
+    const app = await composing();
+    app.failSending();
+    const to = field(app.root, 'mail-compose-to');
+    to.value = 'Ann Lee';
+    field(app.root, 'mail-compose-text').value = 'Hello';
+    press(app.root, 'Send');
+    press(app.root, 'Send now?');
+    expect(app.root.textContent).toContain(
+      'This is not a mail address: Ann Lee.',
+    );
+    to.value = 'Ann Lee <ann@example.com>; bo@example.com';
+    press(app.root, 'Send');
+    press(app.root, 'Send now?');
+    expect(app.call).toHaveBeenCalledWith('mail.sendNew', {
+      to: ['ann@example.com', 'bo@example.com'],
+      subject: '',
+      text: 'Hello',
+    });
+    await flush();
+    expect(app.root.textContent).toContain('The server said no.');
+    expect(field(app.root, 'mail-compose-text').value).toBe('Hello');
+  });
+
+  it('keeps the new mail while a message is read', async () => {
+    const app = await composing();
+    field(app.root, 'mail-compose-text').value = 'Half written';
+    rows(app.root)[0]?.click();
+    expect(app.root.querySelector<HTMLElement>('.mail-compose')?.hidden).toBe(
+      true,
+    );
+    app.view.compose();
+    expect(app.root.querySelector<HTMLElement>('.mail-compose')?.hidden).toBe(
+      false,
+    );
+    expect(field(app.root, 'mail-compose-text').value).toBe('Half written');
+    // The message that was loading stays closed.
+    app.gets.get(2)?.(message(2));
+    await flush();
+    expect(app.root.querySelector<HTMLElement>('.mail-compose')?.hidden).toBe(
+      false,
+    );
+    expect(rows(app.root).some((row) => row.ariaCurrent === 'true')).toBe(
+      false,
     );
   });
 });
