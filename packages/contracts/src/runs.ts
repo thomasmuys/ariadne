@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ModelId } from './models.ts';
+import { NoParams } from './no-params.ts';
 import { FolderPath, ProjectId } from './projects.ts';
 import { TaskId } from './tasks.ts';
 
@@ -69,6 +70,24 @@ export const RUN_HARNESSES: Record<
     repliesMidTurn: false,
   },
 };
+
+/**
+ * Whether the installed Claude Code is signed in to the user's Claude
+ * subscription, as `claude auth status` says:
+ * - `signedIn`: runs can start.
+ * - `signedOut`: nobody is signed in; `claude auth login` fixes it.
+ * - `apiKey`: it would use an API key, which runs refuse.
+ * - `notInstalled`: there is no Claude Code to ask.
+ * - `unknown`: it did not answer in a form Ariadne reads (an old version).
+ */
+export const ClaudeSignIn = z.enum([
+  'signedIn',
+  'signedOut',
+  'apiKey',
+  'notInstalled',
+  'unknown',
+]);
+export type ClaudeSignIn = z.infer<typeof ClaudeSignIn>;
 
 /** Longest model name a picker shows, and most models it lists. */
 export const MAX_MODEL_LABEL_CHARS = 100;
@@ -395,6 +414,11 @@ export const RunMethods = {
   'runs.setQueueLimit': {
     params: z.object({ limit: RunQueueLimit }),
     result: z.object({ limit: RunQueueLimit }),
+  },
+  /** Asks the installed Claude Code whether it is signed in. */
+  'runs.claudeSignIn': {
+    params: NoParams,
+    result: z.object({ state: ClaudeSignIn }),
   },
   /** The runs whose `run.events` this client wants. Replaces the last list. */
   'runs.watch': {

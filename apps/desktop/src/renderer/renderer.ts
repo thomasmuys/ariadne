@@ -512,6 +512,8 @@ const homeSwitch = views.add(HOME_VIEW, (root) =>
     openRun: (id) => showRuns({ run: id }),
     showRuns: () => showRuns(),
     openToday: () => shell.commands.run('today.open'),
+    editProjects: () => projects.showProjects(),
+    openAssistant: () => aiPanel.show(),
     onError: showError,
   }),
 );

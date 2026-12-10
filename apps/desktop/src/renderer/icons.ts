@@ -13,6 +13,7 @@ const PATHS = {
   reload: 'M13 8a5 5 0 1 1-1.46-3.54M11.8 1.8v2.9H8.9',
   stop: 'm4 4 8 8M12 4l-8 8',
   plus: 'M8 3v10M3 8h10',
+  check: 'm3.5 8.5 3 3 6-7',
 } as const;
 
 export type IconName = keyof typeof PATHS;
