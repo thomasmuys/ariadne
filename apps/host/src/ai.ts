@@ -8,6 +8,7 @@ import {
   type HostEvent,
   type ProviderId,
   type ProviderStatus,
+  type RpcMethodName,
 } from '@ariadne/contracts';
 import { APICallError, isStepCount, streamText, type LanguageModel } from 'ai';
 import { pageTools } from './ai-tools.ts';
@@ -16,8 +17,9 @@ import type { CommentStore } from './comments.ts';
 import { eq } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import { providerKeys } from './db/schema.ts';
+import type { Memory } from './memory.ts';
 import type { PageStore } from './pages.ts';
-import { RpcError } from './rpc.ts';
+import { RpcError, type RpcHandlers } from './rpc.ts';
 import type { TaskStore } from './tasks/store.ts';
 
 /** Builds the model to call. Tests pass a fake one. */
@@ -89,6 +91,7 @@ export class AiService {
   #tasks: TaskStore | undefined;
   #semantic: MeaningSearch | undefined;
   #comments: CommentStore | undefined;
+  #memory: Pick<Memory, 'prompt'> | undefined;
 
   constructor({
     db,
@@ -98,6 +101,7 @@ export class AiService {
     tasks,
     semantic,
     comments,
+    memory,
   }: {
     db: WorkspaceDb;
     model?: ModelFactory;
@@ -110,8 +114,11 @@ export class AiService {
     semantic?: MeaningSearch | undefined;
     /** Lets the model read and answer comments on the open page. */
     comments?: CommentStore | undefined;
+    /** The user's Memory page, sent with every question. */
+    memory?: Pick<Memory, 'prompt'> | undefined;
   }) {
     this.#comments = comments;
+    this.#memory = memory;
     this.#db = db;
     this.#pages = pages;
     this.#tasks = tasks;
@@ -216,13 +223,16 @@ export class AiService {
             this.#comments,
           )
         : undefined;
+    const instructions = [system, this.#memory?.prompt()]
+      .filter(Boolean)
+      .join('\n\n');
     // Text from a later step starts a new paragraph.
     let wrote = false;
     let newStep = false;
     try {
       const result = streamText({
         model,
-        ...(system ? { instructions: system } : {}),
+        ...(instructions ? { instructions } : {}),
         messages,
         ...(tools ? { tools, stopWhen: isStepCount(MAX_STEPS) } : {}),
         abortSignal: signal,
@@ -273,6 +283,29 @@ export class AiService {
       .where(eq(providerKeys.provider, provider))
       .get()?.key;
   }
+}
+
+type AiMethod = Extract<RpcMethodName, `ai.${string}`>;
+
+/**
+ * The `ai.*` RPC methods: thin adapters over `AiService`. `send` gives the
+ * client that asked its reply's events.
+ */
+export function aiHandlers<C>(
+  ai: AiService,
+  send: (client: C, event: ChatEvent) => void,
+): Pick<RpcHandlers<C>, AiMethod> {
+  return {
+    'ai.providers': () => ai.providers(),
+    'ai.setKey': ({ provider, key }) => ai.setKey(provider, key),
+    'ai.chat': (request, client) => {
+      ai.chat(request, client, (event) => send(client, event));
+      return { chatId: request.chatId };
+    },
+    'ai.cancel': ({ chatId }, client) => ({
+      cancelled: ai.cancel(chatId, client),
+    }),
+  };
 }
 
 function status(id: ProviderId, key: string | undefined): ProviderStatus {

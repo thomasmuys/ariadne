@@ -122,6 +122,38 @@ describe('AiService', () => {
     ]);
   });
 
+  it("sends the user's Memory page with the panel's instructions", async () => {
+    const model = replying(['Ok'])(
+      'anthropic',
+      'm',
+      'k',
+    ) as MockLanguageModelV4;
+    const ai = new AiService({
+      db: database.db,
+      model: () => model,
+      memory: { prompt: () => '<memory>Their games use Godot.</memory>' },
+    });
+    ai.setKey('anthropic', 'sk-ant-secret-key');
+    const { done, send } = collect();
+    ai.chat(
+      {
+        chatId: CHAT,
+        provider: 'anthropic',
+        model: 'claude-haiku-5-5',
+        system: 'Help with the open page.',
+        messages: [{ role: 'user', content: 'Which engine?' }],
+      },
+      'owner',
+      send,
+    );
+    await done;
+    expect(model.doStreamCalls[0]!.prompt[0]).toEqual({
+      role: 'system',
+      content:
+        'Help with the open page.\n\n<memory>Their games use Godot.</memory>',
+    });
+  });
+
   it('asks for a key before calling a provider', () => {
     const ai = new AiService({ db: database.db, model: replying(['x']) });
     expect(() =>

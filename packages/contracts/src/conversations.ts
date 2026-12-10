@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MemorySuggestion } from './memory.ts';
 
 /**
  * Conversations: chats with the AI about the whole workspace, from the Chat
@@ -88,6 +89,8 @@ export const ConversationMessage = z.object({
   reads: z.array(ConversationRef),
   /** What the reply changed, in the order it changed it. */
   changes: z.array(ReplyChange),
+  /** Facts the reply suggested remembering, in the order it suggested them. */
+  memory: z.array(MemorySuggestion),
   /** Why a reply stopped short, in words for the user. */
   error: z.string().nullable(),
   at: z.iso.datetime(),
@@ -134,6 +137,22 @@ export const ConversationMethods = {
    */
   'conversations.undo': {
     params: z.object({ changeId: z.number().int().positive() }),
+    result: z.object({
+      conversationId: ConversationId,
+      message: ConversationMessage,
+    }),
+  },
+  /**
+   * Saves a fact a reply suggested to the Memory page, or dismisses it.
+   * `index` is its place in the reply's `memory`. Answers with that reply as
+   * it is now; a suggestion already answered stays as it is.
+   */
+  'conversations.answerMemory': {
+    params: z.object({
+      messageId: z.number().int().positive(),
+      index: z.number().int().min(0).max(100),
+      save: z.boolean(),
+    }),
     result: z.object({
       conversationId: ConversationId,
       message: ConversationMessage,

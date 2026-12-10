@@ -163,6 +163,8 @@ export const RENDERER_METHODS = [
   'conversations.rename',
   'conversations.delete',
   'conversations.undo',
+  'conversations.answerMemory',
+  'memory.open',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

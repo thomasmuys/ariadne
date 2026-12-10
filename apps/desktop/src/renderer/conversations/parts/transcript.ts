@@ -5,6 +5,7 @@ import type {
   LiveReply,
   OpenConversation,
 } from '../state/conversation-state.ts';
+import { memorySuggestions, type MemoryAnswers } from './memory-suggestions.ts';
 import { replyChanges, type ReplyChangesOptions } from './reply-changes.ts';
 import { itemLink, richText } from './rich-text.ts';
 
@@ -17,10 +18,12 @@ export interface Transcript {
 }
 
 const INTRO =
-  'Ask about anything in your workspace. Claude searches and reads your pages and tasks, answers with links to what it read, and can create and change pages and tasks when you ask. Every change is listed under its reply, where you can undo it. It uses your Claude Code sign-in, so replies count against your Claude subscription, not an API key.';
+  'Ask about anything in your workspace. Claude searches and reads your pages and tasks, answers with links to what it read, and can create and change pages and tasks when you ask. Every change is listed under its reply, where you can undo it. When you tell it something worth remembering, it suggests saving it to your Memory page, which every chat keeps in mind. It uses your Claude Code sign-in, so replies count against your Claude subscription, not an API key.';
 
 /** The messages of the open conversation, as a log. */
-export function createTranscript(options: ReplyChangesOptions): Transcript {
+export function createTranscript(
+  options: ReplyChangesOptions & MemoryAnswers,
+): Transcript {
   const { open } = options;
   const list = el('ol', { className: 'chat-messages' });
   const element = el('div', { className: 'chat-transcript' }, list);
@@ -60,6 +63,7 @@ export function createTranscript(options: ReplyChangesOptions): Transcript {
       ...(message.text ? [richText(message.text, open)] : []),
       ...refs('Read', message.reads),
       ...replyChanges(message.changes, options),
+      ...memorySuggestions(message, options),
       ...(message.error
         ? [el('p', { className: 'chat-error', textContent: message.error })]
         : []),
@@ -83,7 +87,7 @@ export function createTranscript(options: ReplyChangesOptions): Transcript {
     render(last.open, last.answering),
   );
 
-  /** The change whose link or Undo has focus, and which of the two. */
+  /** The row whose link or button has focus, and which of the two. */
   function focusedChange(): { id: string; button: boolean } | undefined {
     const active = document.activeElement;
     if (!(active instanceof HTMLElement) || !list.contains(active)) return;

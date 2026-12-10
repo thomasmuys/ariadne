@@ -25,6 +25,7 @@ const message = (
   text: `m${id}`,
   reads: [],
   changes: [],
+  memory: [],
   error: null,
   at: '2026-12-01T00:00:00.000Z',
 });
@@ -95,6 +96,21 @@ describe('OpenConversation', () => {
     open.add({ ...message(2, 'assistant'), changes: [change(true)] });
     open.take([{ ...message(2, 'assistant'), changes: [change(false)] }]);
     expect(open.messages()[0]!.changes).toEqual([change(true)]);
+  });
+
+  it('keeps a suggestion answered when an older copy of its reply comes later', () => {
+    const open = new OpenConversation('a', false);
+    const suggested = (status: 'suggested' | 'saved' | 'dismissed') => ({
+      text: 'Their games use Godot.',
+      status,
+    });
+    open.add({ ...message(2, 'assistant'), memory: [suggested('saved')] });
+    open.take([
+      { ...message(2, 'assistant'), memory: [suggested('suggested')] },
+    ]);
+    expect(open.messages()[0]!.memory).toEqual([suggested('saved')]);
+    open.add({ ...message(2, 'assistant'), memory: [suggested('dismissed')] });
+    expect(open.messages()[0]!.memory).toEqual([suggested('dismissed')]);
   });
 
   it('keeps streamed text when an earlier reply comes again after an undo', () => {
