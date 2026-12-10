@@ -109,8 +109,8 @@ export function createWebEmbedView(
 
   open.addEventListener('click', () => options.openWebPage?.(shown.url));
   size?.addEventListener('change', () => {
-    // A page that can't change keeps the height it has.
-    if (!options.setHeight(Number(size.value))) draw();
+    // A page that can't change keeps the height it has, shown at once.
+    if (!options.setHeight(Number(size.value))) showSize(size, shown.height);
   });
   size?.addEventListener('blur', draw);
   reload.addEventListener('click', load);
@@ -119,6 +119,10 @@ export function createWebEmbedView(
 
   return {
     dom,
+    /** Follows the page turning read-only or editable. */
+    followEditable(): void {
+      if (size) size.disabled = !options.editable();
+    },
     /** Shows a changed embed; loads it afresh only when the address changed. */
     update(next: WebEmbed): void {
       const moved = next.url !== shown.url;

@@ -116,14 +116,13 @@ export const CodeBlock = CodeBlockLowlight.extend<
       let filled = false;
       /** The unlisted language the menu offers besides the list, if any. */
       let extra: string | undefined;
-      const draw = (value: unknown) => {
-        language = typeof value === 'string' ? value : '';
-        code.className = language ? `language-${language}` : '';
-        if (!picker) return;
+      /** Shows the language in the menu, but never under an open one. */
+      const showLanguage = () => {
+        if (!picker || picker.open) return;
         const unlisted = CODE_LANGUAGES.some(({ id }) => id === language)
           ? undefined
           : language;
-        // New choices only when they change, so an open menu stays put.
+        // New choices only when they change, so the menu stays put.
         if (!filled || unlisted !== extra) {
           filled = true;
           extra = unlisted;
@@ -131,12 +130,31 @@ export const CodeBlock = CodeBlockLowlight.extend<
         }
         picker.value = language;
       };
+      const draw = (value: unknown) => {
+        language = typeof value === 'string' ? value : '';
+        code.className = language ? `language-${language}` : '';
+        showLanguage();
+      };
       draw(node.attrs.language);
+      // A read-only page (a history preview) offers no menu to change.
+      const followEditable = () => {
+        if (picker) picker.disabled = !editor.isEditable;
+      };
+      followEditable();
+      editor.on('update', followEditable);
 
+      picker?.addEventListener('close', showLanguage);
       picker?.addEventListener('change', () => {
         const pos = getPos();
-        if (typeof pos !== 'number' || !editor.isEditable) return;
-        if (editor.state.doc.nodeAt(pos)?.type.name !== this.name) return;
+        const refused =
+          typeof pos !== 'number' ||
+          !editor.isEditable ||
+          editor.state.doc.nodeAt(pos)?.type.name !== this.name;
+        // A refused pick puts the language back on the button.
+        if (refused) {
+          showLanguage();
+          return;
+        }
         editor.view.dispatch(
           editor.state.tr.setNodeAttribute(
             pos,
@@ -163,6 +181,7 @@ export const CodeBlock = CodeBlockLowlight.extend<
           (bar.contains(mutation.target) ||
             (mutation.type === 'attributes' && mutation.target === code)),
         stopEvent: (event) => bar.contains(event.target as Node),
+        destroy: () => editor.off('update', followEditable),
       };
     };
   },

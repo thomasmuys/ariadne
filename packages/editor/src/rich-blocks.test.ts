@@ -10,7 +10,11 @@ import {
   type Editor,
   type SuggestQuery,
 } from './index.ts';
-import { createTestPicker, type TestPicker } from './test-picker.ts';
+import {
+  createTestPicker,
+  nodeViewStops,
+  type TestPicker,
+} from './test-picker.ts';
 
 const editors: Editor[] = [];
 afterEach(() => {
@@ -305,6 +309,49 @@ describe('code blocks', () => {
     // An open menu keeps where the keys are only if its choices stay.
     expect(picker.choices).toBe(choices);
     expect(editor.getJSON().content[0]!.attrs!.language).toBe('rust');
+  });
+
+  it('keep the menu and its list out of the editor', async () => {
+    const { editor, element, queries } = setup();
+    slash(editor, queries, 'code');
+    type(editor, 'x = 1');
+    const block = element.querySelector('.code-block')!;
+    const picker = pickerIn(element);
+    const option = picker.openMenu();
+    const press = new MouseEvent('mousedown', { bubbles: true });
+    option.dispatchEvent(press);
+    expect(nodeViewStops(block, press)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The list going in redraws nothing, and the code stays as typed.
+    expect(element.querySelector('.code-block')).toBe(block);
+    expect(editor.getJSON().content[0]!.content).toEqual([
+      { type: 'text', text: 'x = 1' },
+    ]);
+  });
+
+  it('wait for an open menu to close before showing a change', () => {
+    const { editor, element, queries } = setup();
+    slash(editor, queries, 'code');
+    const picker = pickerIn(element);
+    picker.openMenu();
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(0, 'language', 'go'));
+    expect(element.querySelector('code')?.className).toBe('language-go');
+    expect(picker.value).toBe('');
+    picker.closeMenu();
+    expect(picker.value).toBe('go');
+  });
+
+  it('offer no change in a page that cannot change', () => {
+    const { editor, element, queries } = setup();
+    slash(editor, queries, 'code');
+    const picker = pickerIn(element);
+    editor.setEditable(false);
+    expect(picker.disabled).toBe(true);
+    picker.pick('rust');
+    expect(picker.value).toBe('');
+    expect(editor.getJSON().content[0]!.attrs!.language).toBeNull();
+    editor.setEditable(true);
+    expect(picker.disabled).toBe(false);
   });
 
   it('have no language menu when the app gives no picker', () => {

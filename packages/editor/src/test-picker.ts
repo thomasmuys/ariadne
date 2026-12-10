@@ -7,8 +7,16 @@ import type {
 /** A stand-in for the app's picker in the editor's tests. */
 export interface TestPicker extends EditorPicker {
   choices: readonly EditorPickerChoice[];
+  open: boolean;
   /** Picks `value` as a user would: sets it and fires `change`. */
   pick(value: string): void;
+  /**
+   * Opens its menu as the app's picker does: a listbox right after the
+   * button. Returns its first option.
+   */
+  openMenu(): HTMLElement;
+  /** Closes the menu and fires `close`. */
+  closeMenu(): void;
 }
 
 /**
@@ -34,6 +42,22 @@ export const createTestPicker: CreatePicker = ({ className, label }) => {
       picker.value = next;
       picker.dispatchEvent(new Event('change', { bubbles: true }));
     },
+    openMenu() {
+      const list = document.createElement('div');
+      list.setAttribute('role', 'listbox');
+      const option = document.createElement('div');
+      option.setAttribute('role', 'option');
+      option.textContent = picker.choices[0]?.text ?? '';
+      list.append(option);
+      picker.after(list);
+      picker.open = true;
+      return option;
+    },
+    closeMenu() {
+      picker.nextElementSibling?.remove();
+      picker.open = false;
+      picker.dispatchEvent(new Event('close'));
+    },
   });
   Object.defineProperty(picker, 'value', {
     get: () => value,
@@ -45,3 +69,13 @@ export const createTestPicker: CreatePicker = ({ className, label }) => {
   });
   return picker;
 };
+
+/** Whether the node view drawn as `dom` keeps `event` from the editor. */
+export function nodeViewStops(dom: Element, event: Event): boolean {
+  const desc = (dom as Element & { pmViewDesc?: ViewDesc }).pmViewDesc;
+  return desc?.stopEvent(event) ?? false;
+}
+
+interface ViewDesc {
+  stopEvent(event: Event): boolean;
+}

@@ -99,6 +99,9 @@ export const WebEmbed = Node.create<WebEmbedOptions>({
           return true;
         },
       });
+      // `setEditable` redraws no node view, but it does send `update`.
+      const followEditable = () => view.followEditable();
+      editor.on('update', followEditable);
       return {
         dom: view.dom,
         update: (next) => {
@@ -113,7 +116,10 @@ export const WebEmbed = Node.create<WebEmbedOptions>({
           event.target instanceof Element &&
           event.target.closest('button, [role="listbox"], webview') !== null,
         ignoreMutation: () => true,
-        destroy: () => view.destroy(),
+        destroy: () => {
+          editor.off('update', followEditable);
+          view.destroy();
+        },
       };
     };
   },

@@ -2,7 +2,11 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTestPicker, type TestPicker } from './test-picker.ts';
+import {
+  createTestPicker,
+  nodeViewStops,
+  type TestPicker,
+} from './test-picker.ts';
 import { WebEmbed } from './web-embed.ts';
 
 const ITCH = 'https://thomas.itch.io/labyrinth';
@@ -202,6 +206,25 @@ describe('WebEmbed', () => {
     expect(size.value).toBe('480');
     size.blur();
     expect(size.value).toBe('960');
+  });
+
+  it('keeps its size menu’s list out of the editor', () => {
+    const { dom, size, view } = embedIn();
+    const shown = view();
+    const option = size.openMenu();
+    const press = new MouseEvent('mousedown', { bubbles: true });
+    option.dispatchEvent(press);
+    expect(nodeViewStops(dom, press)).toBe(true);
+    expect(view()).toBe(shown);
+  });
+
+  it('turns the size menu off and on with the page', () => {
+    const { size, editor } = embedIn();
+    expect(size.disabled).toBe(false);
+    editor.setEditable(false);
+    expect(size.disabled).toBe(true);
+    editor.setEditable(true);
+    expect(size.disabled).toBe(false);
   });
 
   it('loads afresh only when the address changes', () => {
