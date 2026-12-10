@@ -32,6 +32,7 @@ import { DownloadService } from './download-service.ts';
 import { parseDownloadAction } from './downloads.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
+import { handleOpenLinks, type OpenLink } from './open-links.ts';
 import { setUpProfiles, type OnDownload } from './profile-sessions.ts';
 import { pageSeen } from './visits.ts';
 import { WindowTabs } from './window-tabs.ts';
@@ -52,6 +53,8 @@ export interface BrowserTabs {
    * when the browser is hidden or the tab has no page that way.
    */
   stepTab: (window: BrowserWindow, step: HistoryStep) => boolean;
+  /** Opens a web link clicked in the window's own content where the user chose. */
+  openLink: OpenLink;
 }
 
 /**
@@ -166,8 +169,10 @@ export function setUpBrowserTabs(
     },
   };
   serveAgents(client, agentWindows);
+  const openLink = handleOpenLinks(windows, tabsOfWindow);
   return {
     stepTab: (window, step) => tabs.get(window)?.stepHistory(step) ?? false,
+    openLink,
   };
 }
 

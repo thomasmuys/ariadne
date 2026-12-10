@@ -45,7 +45,7 @@ import { createDeleteUndo, type TaskTrashOptions } from './task-delete-undo.ts';
 
 export interface TasksViewOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openExternal'>;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openWebLink'>;
   onError: (error: unknown) => void;
   /** Shows a task's description in an editor inside `element`. */
   mountEditor(element: HTMLElement, doc: Y.Doc, label: string): MountedEditor;

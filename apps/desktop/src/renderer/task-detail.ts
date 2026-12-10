@@ -8,6 +8,7 @@ import {
 } from '@ariadne/contracts';
 import type * as Y from 'yjs';
 import type { LabelPicker } from './label-picker.ts';
+import { openLinksOnClick } from './link-clicks.ts';
 import { createRunLinks } from './runs/run-links.ts';
 import { createTaskBlocks } from './task-blocks.ts';
 import { createReminderField, reminderDrafts } from './task-reminder.ts';
@@ -200,6 +201,10 @@ export function createTaskDetail({
   const reminders = reminderDrafts();
   const descriptionLabel = el('h2', { textContent: 'Description' });
   const editorHost = el('div', { className: 'task-description' });
+  openLinksOnClick(
+    editorHost,
+    (url) => void api.openWebLink(url).catch(onError),
+  );
   // The pages that mention the open task with a chip.
   const mentions = el('section');
   mentions.className = 'task-mentions';

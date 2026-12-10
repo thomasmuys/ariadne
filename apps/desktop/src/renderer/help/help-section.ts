@@ -244,7 +244,7 @@ function pageArticle(
       image,
       openPage: (next, at) => showPage(next, at),
       openLink: (href) =>
-        void context.api.openExternal(href).catch(context.onError),
+        void context.api.openWebLink(href).catch(context.onError),
     }),
   );
 }

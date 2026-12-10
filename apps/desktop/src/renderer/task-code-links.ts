@@ -3,7 +3,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { runTime } from './runs/run-time.ts';
 
 export interface CodeLinksOptions {
-  api: Pick<AriadneBridge, 'call' | 'openExternal'>;
+  api: Pick<AriadneBridge, 'call' | 'openWebLink'>;
   onError(error: unknown): void;
 }
 
@@ -71,7 +71,7 @@ export function createTaskCodeLinks({
     button.textContent = text;
     button.title = url;
     button.addEventListener('click', () => {
-      api.openExternal(url).catch(onError);
+      api.openWebLink(url).catch(onError);
     });
     li.append(button);
     return li;

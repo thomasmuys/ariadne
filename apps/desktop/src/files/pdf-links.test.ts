@@ -13,7 +13,6 @@ vi.mock('electron', () => ({
 }));
 
 const { openPdfLinks } = await import('./pdf-links.ts');
-const { PDF_LINK_CHANNEL } = await import('./channels.ts');
 
 const PAGE = 'file:///app/index.html';
 const VIEWER = 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai';
@@ -32,16 +31,17 @@ const withPdf = [
   frame(VIEWER, STORED_PDF),
 ];
 
-/** A main window's page, recording what is sent to it. */
+/** A main window's page, recording the web links it was asked to open. */
 function windowPage(frames: ReturnType<typeof frame>[], now = () => 0) {
   const contents = Object.assign(new EventEmitter(), {
     mainFrame: { framesInSubtree: frames },
-    sent: [] as unknown[][],
-    send(...args: unknown[]) {
-      this.sent.push(args);
-    },
+    web: [] as string[],
   });
-  openPdfLinks(contents as unknown as WebContents, now);
+  openPdfLinks(
+    contents as unknown as WebContents,
+    (url) => contents.web.push(url),
+    now,
+  );
   /** Emits `will-navigate`; resolves to whether it was stopped. */
   const navigate = (
     url: string,
@@ -60,13 +60,11 @@ function windowPage(frames: ReturnType<typeof frame>[], now = () => 0) {
 }
 
 describe('links clicked in a PDF', () => {
-  it('opens a web link in a browser tab, through the window', () => {
+  it('opens a web link as the window opens web links', () => {
     opened.length = 0;
     const { contents, navigate } = windowPage(withPdf);
     expect(navigate('https://example.com/a?b=1#c')).toBe(true);
-    expect(contents.sent).toEqual([
-      [PDF_LINK_CHANNEL, 'https://example.com/a?b=1#c'],
-    ]);
+    expect(contents.web).toEqual(['https://example.com/a?b=1#c']);
     expect(opened).toEqual([]);
   });
 
@@ -75,7 +73,7 @@ describe('links clicked in a PDF', () => {
     const { contents, navigate } = windowPage(withPdf);
     navigate('mailto:a@example.com?subject=Hi&attach=/etc/passwd');
     expect(opened).toEqual(['mailto:a@example.com?subject=Hi']);
-    expect(contents.sent).toEqual([]);
+    expect(contents.web).toEqual([]);
   });
 
   it('opens nothing for any other kind of link', () => {
@@ -90,7 +88,7 @@ describe('links clicked in a PDF', () => {
       'https://user:pw@example.com/',
     ])
       navigate(url);
-    expect(contents.sent).toEqual([]);
+    expect(contents.web).toEqual([]);
     expect(opened).toEqual([]);
   });
 
@@ -103,7 +101,7 @@ describe('links clicked in a PDF', () => {
     expect(navigate('https://example.com/', { isMainFrame: false })).toBe(
       false,
     );
-    expect(contents.sent).toEqual([]);
+    expect(contents.web).toEqual([]);
   });
 
   it('opens nothing when no stored PDF is shown', () => {
@@ -116,8 +114,8 @@ describe('links clicked in a PDF', () => {
       frame(VIEWER, 'https://example.com/a.pdf'),
     ]);
     otherPdf.navigate('https://example.com/');
-    expect(noPdf.contents.sent).toEqual([]);
-    expect(otherPdf.contents.sent).toEqual([]);
+    expect(noPdf.contents.web).toEqual([]);
+    expect(otherPdf.contents.web).toEqual([]);
     expect(opened).toEqual([]);
   });
 
@@ -131,9 +129,9 @@ describe('links clicked in a PDF', () => {
     navigate('mailto:a@example.com');
     time += 1000;
     navigate('https://example.com/3');
-    expect(contents.sent).toEqual([
-      [PDF_LINK_CHANNEL, 'https://example.com/1'],
-      [PDF_LINK_CHANNEL, 'https://example.com/3'],
+    expect(contents.web).toEqual([
+      'https://example.com/1',
+      'https://example.com/3',
     ]);
     expect(opened).toEqual([]);
   });

@@ -6,6 +6,7 @@ import type {
   PageClip,
 } from './browser-state.ts';
 import type { DownloadAction, DownloadsState } from './downloads.ts';
+import type { LinkTarget } from './link-target.ts';
 import type { BrowserProfiles, ProfileAction } from './profiles.ts';
 
 /** A window asks for its web tabs' `BrowserState`; main pushes changes on STATE. */
@@ -32,6 +33,15 @@ export const DOWNLOADS_CHANNEL = 'ariadne:downloads';
 /** A window opens, shows, cancels or clears downloads, or changes their folder (`DownloadAction`). */
 export const DOWNLOAD_ACTION_CHANNEL = 'ariadne:download-action';
 
+/** A window opens a web link where Settings › Browser says (`LinkTarget`). */
+export const OPEN_WEB_LINK_CHANNEL = 'ariadne:open-web-link';
+/** Main asks a window to show its browser, where it just opened a link. */
+export const SHOW_BROWSER_CHANNEL = 'ariadne:show-browser';
+/** A window asks for the `LinkTarget`; main pushes changes to every window on LINK_TARGET. */
+export const GET_LINK_TARGET_CHANNEL = 'ariadne:get-link-target';
+export const LINK_TARGET_CHANNEL = 'ariadne:link-target';
+export const SET_LINK_TARGET_CHANNEL = 'ariadne:set-link-target';
+
 /** A window's web tabs. */
 export interface BrowserApi {
   /** This window's web tabs. */
@@ -55,6 +65,18 @@ export interface BrowserApi {
   onDownloads(listener: (state: DownloadsState) => void): () => void;
   /** Acts on a download or the downloads folder; rejects with a reason to show. */
   downloadAction(action: DownloadAction): Promise<void>;
+  /**
+   * Opens an http(s) link from Ariadne's own content in a new tab of this
+   * window's browser, which then shows, or in the system browser when
+   * Settings › Browser says so.
+   */
+  openWebLink(url: string): Promise<void>;
+  /** Called when main opened a link in this window's tabs. */
+  onShowBrowser(listener: () => void): () => void;
+  /** Where web links open, the same in every window. */
+  getLinkTarget(): Promise<LinkTarget>;
+  onLinkTarget(listener: (target: LinkTarget) => void): () => void;
+  setLinkTarget(target: LinkTarget): Promise<void>;
 }
 
 export function browserApi(ipc: RendererIpc): BrowserApi {
@@ -81,5 +103,14 @@ export function browserApi(ipc: RendererIpc): BrowserApi {
     onDownloads: (listener) => listen(ipc, DOWNLOADS_CHANNEL, listener),
     downloadAction: (action) =>
       ipc.invoke(DOWNLOAD_ACTION_CHANNEL, action) as Promise<void>,
+    openWebLink: (url) =>
+      ipc.invoke(OPEN_WEB_LINK_CHANNEL, url) as Promise<void>,
+    onShowBrowser: (listener) =>
+      listen(ipc, SHOW_BROWSER_CHANNEL, () => listener()),
+    getLinkTarget: () =>
+      ipc.invoke(GET_LINK_TARGET_CHANNEL) as Promise<LinkTarget>,
+    onLinkTarget: (listener) => listen(ipc, LINK_TARGET_CHANNEL, listener),
+    setLinkTarget: (target) =>
+      ipc.invoke(SET_LINK_TARGET_CHANNEL, target) as Promise<void>,
   };
 }

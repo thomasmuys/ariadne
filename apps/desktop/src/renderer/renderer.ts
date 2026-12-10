@@ -383,11 +383,11 @@ const tasksView = createTasksView({
 });
 tasksView.setProject(shell.selectedProject);
 
-/** Opens a page, task or conversation, or a web link outside the app. */
+/** Opens a page, task or conversation, or a web link where Settings › Browser says. */
 function openItem(target: ShortcutTarget | { kind: 'web'; url: string }) {
   if (target.kind === 'task') return showTasks(target.id);
   if (target.kind === 'conversation') return chat.show(target.id);
-  if (target.kind === 'web') return run(api.openExternal(target.url));
+  if (target.kind === 'web') return run(api.openWebLink(target.url));
   leaveForPage(target.id);
 }
 
@@ -492,6 +492,9 @@ const views = createMainViews({
   run,
   commands: shell.commands,
 });
+
+// A web link opened from this window's pages, tasks, mail or chat went to a tab.
+api.onShowBrowser(() => views.show('browser'));
 
 // ── Home ───────────────────────────────────────────────────────────────────
 
