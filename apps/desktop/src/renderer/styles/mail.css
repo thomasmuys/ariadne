@@ -1,0 +1,254 @@
+/* The Mail view: one account's inbox beside the open message. */
+
+/* Mail replaces the page view; the page stays open behind it. */
+main[data-view='mail'] > #page,
+main[data-view='mail'] > #empty {
+  display: none;
+}
+
+/* A wide view whose list and message fill the window's height. */
+#mail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding-bottom: var(--space-5);
+}
+
+#mail[hidden],
+#mail [hidden] {
+  display: none;
+}
+
+.mail-status {
+  min-width: 11ch;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  text-align: right;
+}
+
+.mail-placeholder {
+  margin: 0;
+  padding: var(--space-5);
+  color: var(--text-2);
+}
+
+/* Connecting an account: a short form in the reading column. */
+.mail-connect-area {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-width: var(--measure);
+}
+
+.mail-connect {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.mail-connect-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.mail-connect .hint {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+.mail-server {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10ch;
+  gap: var(--space-2);
+}
+
+.mail-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.mail-field label {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.mail-field input {
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  font: inherit;
+  border-radius: var(--radius);
+}
+
+.mail-form-status {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.mail-form-status:empty {
+  display: none;
+}
+
+.mail-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-radius: var(--radius);
+}
+
+.mail-columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(200px, 300px) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.mail-side {
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.mail-list {
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+}
+
+button.mail-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  margin-bottom: 2px;
+  padding: 6px 10px;
+  text-align: left;
+  font-weight: 400;
+  background: none;
+  border-color: transparent;
+}
+
+button.mail-item:hover {
+  background: var(--hover);
+}
+
+button.mail-item[aria-current='true'] {
+  background: var(--selected);
+}
+
+.mail-item-top {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.mail-item-from {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+button.mail-item[data-seen='false'] .mail-item-from,
+button.mail-item[data-seen='false'] .mail-item-subject {
+  font-weight: 600;
+}
+
+.mail-item-time {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.mail-item-subject {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.mail-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mail-pane-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.mail-subject {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.mail-meta,
+.mail-note,
+.mail-made {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.mail-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.mail-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+}
+
+/* Mail is written for a light page, so the frame keeps one in both themes,
+ * as mail apps do: a deliberate raw colour (see frame.ts, mailPage). */
+.mail-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: #fff;
+}
+
+.mail-text {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  font: inherit;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 900px) {
+  .mail-columns {
+    grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  }
+}

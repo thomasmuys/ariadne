@@ -1,0 +1,227 @@
+// @vitest-environment happy-dom
+import type {
+  HostEvent,
+  MailMessage,
+  MailStatus,
+  MailSummary,
+} from '@ariadne/contracts';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMailView, type MailViewOptions } from './mail-view.ts';
+
+const account = { host: 'imap.example.com', port: 993, user: 'me@example.com' };
+const READY: MailStatus = { account, state: 'ready', syncedAt: null };
+const NONE: MailStatus = { account: null, state: 'none', syncedAt: null };
+
+const summary = (id: number, subject: string, seen = false): MailSummary => ({
+  id,
+  from: { name: 'Ann Lee', address: 'ann@example.com' },
+  subject,
+  date: '2026-12-10T09:00:00.000Z',
+  seen,
+});
+
+const message = (
+  id: number,
+  overrides: Partial<MailMessage> = {},
+): MailMessage => ({
+  ...summary(id, `Subject ${id}`, true),
+  to: 'me@example.com',
+  text: '<b>not html</b>',
+  html: null,
+  remoteImages: false,
+  truncated: false,
+  attachments: [],
+  ...overrides,
+});
+
+const flush = () => new Promise((resolve) => setTimeout(resolve));
+
+function setUp(initial: MailStatus, list: MailSummary[] = []) {
+  const root = document.createElement('section');
+  document.body.replaceChildren(root);
+  let status = initial;
+  const listeners: ((event: HostEvent) => void)[] = [];
+  const gets = new Map<number, (message: MailMessage) => void>();
+  const call = vi.fn((method: string, params?: { id: number }) => {
+    switch (method) {
+      case 'mail.status':
+      case 'mail.sync':
+        return Promise.resolve(status);
+      case 'mail.list':
+        return Promise.resolve(list);
+      case 'mail.get':
+        return new Promise((resolve) => gets.set(params?.id ?? 0, resolve));
+      case 'mail.makeTask':
+        return Promise.resolve({ taskId: 'task-1', key: 'T-7' });
+      default:
+        return Promise.reject(new Error(method));
+    }
+  });
+  const connectMail = vi.fn(() => {
+    status = READY;
+    return Promise.resolve(READY);
+  });
+  const api = {
+    call,
+    onHostEvent: (listener: (event: HostEvent) => void) => {
+      listeners.push(listener);
+      return () => undefined;
+    },
+    connectMail,
+    disconnectMail: vi.fn(() => Promise.resolve(NONE)),
+  } as unknown as MailViewOptions['api'];
+  const openTask = vi.fn();
+  const view = createMailView({ root, api, openTask, onError: vi.fn() });
+  return {
+    root,
+    view,
+    call,
+    connectMail,
+    openTask,
+    gets,
+    setList: (next: MailSummary[]) => (list = next),
+    emit: (event: HostEvent) =>
+      listeners.forEach((listener) => listener(event)),
+  };
+}
+
+const rows = (root: HTMLElement) => [
+  ...root.querySelectorAll<HTMLButtonElement>('.mail-item'),
+];
+
+describe('Mail view', () => {
+  beforeEach(() => document.body.replaceChildren());
+
+  it('asks to connect an account first, and checks the form before sending', async () => {
+    const app = setUp(NONE);
+    void app.view.show();
+    await flush();
+    const form = app.root.querySelector('form') as HTMLFormElement;
+    expect(form.hidden).toBe(false);
+    expect(app.root.querySelector<HTMLElement>('.mail-columns')?.hidden).toBe(
+      true,
+    );
+    form.requestSubmit();
+    expect(app.root.querySelector('.mail-form-status')?.textContent).toBe(
+      'Give the IMAP server, like imap.gmail.com.',
+    );
+    expect(app.connectMail).not.toHaveBeenCalled();
+
+    (app.root.querySelector('#mail-host') as HTMLInputElement).value =
+      'imap.gmail.com';
+    (app.root.querySelector('#mail-user') as HTMLInputElement).value =
+      'me@example.com';
+    const password = app.root.querySelector(
+      '#mail-password',
+    ) as HTMLInputElement;
+    password.value = 'abcd efgh';
+    form.requestSubmit();
+    expect(password.value).toBe('');
+    expect(app.connectMail).toHaveBeenCalledWith({
+      account: { host: 'imap.gmail.com', port: 993, user: 'me@example.com' },
+      password: 'abcd efgh',
+    });
+    await flush();
+    expect(app.root.querySelector<HTMLElement>('.mail-columns')?.hidden).toBe(
+      false,
+    );
+  });
+
+  it('lists the inbox with unread mail marked and checks for new mail on show', async () => {
+    const app = setUp(READY, [
+      summary(2, 'New', false),
+      summary(1, 'Old', true),
+    ]);
+    void app.view.show();
+    await flush();
+    expect(rows(app.root).map((row) => row.textContent)).toEqual([
+      expect.stringContaining('New'),
+      expect.stringContaining('Old'),
+    ]);
+    expect(rows(app.root)[0]?.getAttribute('aria-label')).toMatch(
+      /^Unread, Ann Lee, New/,
+    );
+    expect(app.call).toHaveBeenCalledWith('mail.sync');
+  });
+
+  it('shows the message that was opened last, not one that answered late', async () => {
+    const app = setUp(READY, [summary(2, 'New'), summary(1, 'Old')]);
+    void app.view.show();
+    await flush();
+    rows(app.root)[0]?.click();
+    rows(app.root)[1]?.click();
+    app.gets.get(1)?.(message(1));
+    app.gets.get(2)?.(message(2));
+    await flush();
+    expect(app.root.querySelector('.mail-subject')?.textContent).toBe(
+      'Subject 1',
+    );
+    // Text is shown as text, never as HTML.
+    expect(app.root.querySelector('.mail-text')?.textContent).toBe(
+      '<b>not html</b>',
+    );
+    expect(app.root.querySelector('.mail-pane b')).toBeNull();
+  });
+
+  it('shows HTML in a sandboxed frame and loads pictures only when asked', async () => {
+    const app = setUp(READY, [summary(4, 'Newsletter')]);
+    void app.view.show();
+    await flush();
+    rows(app.root)[0]?.click();
+    app.gets.get(4)?.(message(4, { html: '<p>Hi</p>', remoteImages: true }));
+    await flush();
+    const frame = app.root.querySelector('iframe') as HTMLIFrameElement;
+    expect(frame.getAttribute('sandbox')).toBe('');
+    expect(frame.getAttribute('src')).toBe('ariadne-mail://message/4');
+    const show = [...app.root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Show images',
+    );
+    show?.click();
+    expect(app.root.querySelector('iframe')?.getAttribute('src')).toBe(
+      'ariadne-mail://message/4?images=1',
+    );
+    expect(app.root.querySelector('.mail-images-note')).toBeNull();
+  });
+
+  it('turns the open message into a task and offers to open it', async () => {
+    const app = setUp(READY, [summary(5, 'Invoice')]);
+    void app.view.show();
+    await flush();
+    rows(app.root)[0]?.click();
+    app.gets.get(5)?.(message(5));
+    await flush();
+    [...app.root.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Make task')
+      ?.click();
+    await flush();
+    expect(app.call).toHaveBeenCalledWith('mail.makeTask', { id: 5 });
+    const open = [...app.root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Open T-7',
+    );
+    open?.click();
+    expect(app.openTask).toHaveBeenCalledWith('task-1');
+  });
+
+  it('follows the host: new mail and errors show without a reload', async () => {
+    const app = setUp(READY, [summary(1, 'Old')]);
+    void app.view.show();
+    await flush();
+    app.setList([summary(2, 'Fresh'), summary(1, 'Old')]);
+    app.emit({
+      type: 'event',
+      event: 'mail.changed',
+      data: {
+        status: {
+          ...READY,
+          state: 'error',
+          error: 'Ariadne cannot find imap.example.com.',
+        },
+      },
+    });
+    await flush();
+    expect(rows(app.root)).toHaveLength(2);
+    const problem = app.root.querySelector<HTMLElement>('.mail-problem');
+    expect(problem?.hidden).toBe(false);
+    expect(problem?.textContent).toContain('cannot find');
+  });
+});

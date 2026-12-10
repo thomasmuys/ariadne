@@ -225,6 +225,13 @@
       "when": 1796896362251,
       "tag": "0031_calendars",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1796905785646,
+      "tag": "0032_mail",
+      "breakpoints": true
     }
   ]
 }

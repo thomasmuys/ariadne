@@ -3,14 +3,17 @@ import {
   ARTIFACT_URL_SCHEME,
   FILE_URL_SCHEME,
   fileIdFromUrl,
+  MAIL_URL_SCHEME,
 } from '@ariadne/contracts';
 import { setUpArtifactViews } from './artifact-views.ts';
 import type { HostClient } from './host-client.ts';
+import { serveMail } from './mail/scheme.ts';
 import { APP_REFERER, isPlayerUrl, PLAYER_URLS } from './web-links.ts';
 
 /**
- * Pages show stored images from ariadne-file:// URLs and artifacts from
- * ariadne-artifact:// URLs, both served from the host. Electron only takes
+ * Pages show stored images from ariadne-file:// URLs, artifacts from
+ * ariadne-artifact:// URLs and mail from ariadne-mail://, all served from
+ * the host. Electron only takes
  * this before the app is ready, and only once.
  */
 export function registerAppSchemes(): void {
@@ -20,6 +23,7 @@ export function registerAppSchemes(): void {
       scheme: ARTIFACT_URL_SCHEME,
       privileges: { standard: true, secure: true },
     },
+    { scheme: MAIL_URL_SCHEME, privileges: { standard: true, secure: true } },
   ]);
 }
 
@@ -66,4 +70,5 @@ export function setUpSession(client: HostClient): void {
     }
   });
   setUpArtifactViews(client);
+  serveMail(client);
 }
