@@ -3,6 +3,6 @@
   "apps/desktop/src/renderer/renderer.ts": 688,
   "apps/desktop/src/renderer/tasks-view.ts": 615,
   "apps/host/src/markdown.ts": 984,
-  "apps/host/src/semantic.ts": 605,
+  "apps/host/src/semantic.ts": 602,
   "apps/host/src/server.test.ts": 1308
 }

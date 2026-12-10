@@ -147,10 +147,7 @@ export class HostClient {
     );
   }
 
-  /**
-   * Read through a call, not the field: `stop()` can run during any `await`,
-   * and TypeScript would keep the answer of a check made before it.
-   */
+  /** A call, so a check after `await` sees `stop()` (see docs/lessons.md). */
   #isStopped(): boolean {
     return this.#stopped;
   }

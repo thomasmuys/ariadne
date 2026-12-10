@@ -315,10 +315,7 @@ export class SemanticIndex {
     this.#timer.unref();
   }
 
-  /*
-   * State read through calls: `close()` and passes change it during any
-   * `await`, and TypeScript would keep the answer of a check made before.
-   */
+  /* Calls, so a check after `await` sees the change (see docs/lessons.md). */
   #isClosed(): boolean {
     return this.#closed;
   }

@@ -57,7 +57,8 @@ _Avoid_: Number, task ID (the ID is the UUID)
 is epic, task, subtask.
 _Avoid_: Parent task, initiative
 
-**Subtask**: A task that belongs to another task (`kind: 'subtask'`).
+**Subtask**: A task whose parent is another task (`kind: 'task'` with
+`parentId` set).
 _Avoid_: Child task, checklist item
 
 **Label**: A coloured name a task can carry. Names are unique, ignoring case.
@@ -83,9 +84,9 @@ its code lives. Ariadne remembers the path and never copies the folder.
 _Avoid_: Repository, mount
 
 **Run**: Claude Code working in a project's linked folder, started from
-Ariadne, maybe for a task (`AgentRun` in code). A **queued run** waits its turn, works on its own
-branch, and ends in a review where the user accepts, sends back or discards
-its changes.
+Ariadne, maybe for a task (`AgentRun` in code). A **queued run** waits its
+turn, works on its own branch, and ends in a review where the user accepts,
+sends back or discards its changes.
 _Avoid_: Job, session (that is Claude Code's own)
 
 **Agent**: An outside AI tool, such as Claude Code, that reads and changes the

@@ -94,10 +94,7 @@ export class HostLauncher {
     return child !== undefined && !hasExited(child);
   }
 
-  /**
-   * Reads the field through a call: `stop()` can run during any `await`, and
-   * TypeScript would keep the answer of a check made before it.
-   */
+  /** A call, so a check after `await` sees `stop()` (see docs/lessons.md). */
   #throwIfStopped(): void {
     if (this.#stopped) throw new Error('Launcher stopped');
   }
@@ -363,10 +360,7 @@ function readConnectionInfo(dataDir: string): HostConnectionInfo | undefined {
   }
 }
 
-/*
- * A child's state, read through calls: it changes during any `await`, and
- * TypeScript would keep the answer of a check made before it.
- */
+/* Calls, so a check after `await` sees the change (see docs/lessons.md). */
 function hasExited(child: ChildProcess): boolean {
   return child.exitCode !== null || child.signalCode !== null;
 }
