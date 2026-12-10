@@ -372,6 +372,13 @@ describe('TaskStore', () => {
     expect(titles({ priority: 'high' })).toEqual(['Urgent']);
     expect(titles({ labelId: urgent.labels[0] })).toEqual(['Urgent']);
     expect(titles({ insideId: epic.id })).toEqual(['Inside']);
+    expect(titles({ status: 'all' })).toHaveLength(4);
+    store.setFields(inside.id, { dueDate: '2026-12-09' });
+    expect(titles({ due: 'overdue' })).toEqual(['Inside']);
+    expect(titles({ due: 'none', status: 'open' })).toEqual(['Epic', 'Urgent']);
+    expect(
+      titles({ projectId: '00000000-0000-4000-8000-000000000000' }),
+    ).toEqual([]);
     expect(store.openInside(epic.id).map((task) => task.id)).toEqual([
       inside.id,
     ]);

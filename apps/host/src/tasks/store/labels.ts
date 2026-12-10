@@ -1,16 +1,16 @@
-import type { LabelColor, TaskLabel } from '@ariadne/contracts';
+import {
+  LABEL_COLORS,
+  type LabelColor,
+  type TaskLabel,
+} from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { taskLabels } from '../../db/schema.ts';
-import {
-  foldName,
-  leastUsed,
-  now,
-  TaskError,
-  toLabel,
-  type LabelRow,
-  type Tx,
-} from './rows.ts';
+import { now, TaskError, toLabel, type LabelRow, type Tx } from './rows.ts';
+
+/** A label name as compared: spaces collapsed, any case. */
+const foldName = (name: string) =>
+  name.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Most labels a workspace can have; agents can make them too. */
 export const MAX_LABELS = 200;
@@ -74,4 +74,17 @@ export function changeLabel(
     .where(eq(taskLabels.id, id))
     .run();
   return toLabel(next);
+}
+
+/** The colour fewest labels have, first in palette order on a tie. */
+function leastUsed(colors: readonly LabelColor[]): LabelColor {
+  const counts = new Map<LabelColor, number>();
+  for (const color of colors) counts.set(color, (counts.get(color) ?? 0) + 1);
+  // Gray is the quiet fallback, so it comes last.
+  const order = [...LABEL_COLORS.filter((c) => c !== 'gray'), 'gray' as const];
+  let best: LabelColor = order[0] ?? 'gray';
+  for (const color of order) {
+    if ((counts.get(color) ?? 0) < (counts.get(best) ?? 0)) best = color;
+  }
+  return best;
 }

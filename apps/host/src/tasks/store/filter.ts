@@ -8,7 +8,7 @@ import {
   type TaskStatus,
 } from '@ariadne/contracts';
 
-/** Which tasks `TaskStore.filter` keeps. Every field left out keeps all. */
+/** Which tasks `TaskStore.list` keeps. Every field left out keeps all. */
 export interface TaskFilter {
   /** `open` is to do and doing. */
   status?: 'open' | 'all' | TaskStatus | undefined;

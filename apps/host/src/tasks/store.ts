@@ -413,6 +413,8 @@ export class TaskStore {
   }
 
   rename(id: string, title: string, origin?: unknown): Task {
+    // `all()`, not `get()`: Drizzle types `get()` after `returning()` as
+    // always finding a row, so the check below would look unnecessary.
     const [row] = this.#db
       .update(tasks)
       .set({ title, updatedAt: now() })

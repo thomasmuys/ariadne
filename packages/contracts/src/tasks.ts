@@ -183,7 +183,8 @@ export const TaskMethods = {
   /**
    * Sets a task's priority, due date (null clears it), labels (the whole
    * set), kind, parent (null takes it out) or project. Fields left out stay
-   * as they are. A kind or parent that breaks the epic, task, subtask chain
+   * as they are. Making a task an epic without naming a parent takes it out
+   * of its parent. A kind or parent that breaks the epic, task, subtask chain
    * is refused. Tasks inside it move to its project too; a new parent brings
    * its own project, and a new project takes the task out of a parent in
    * another one.
