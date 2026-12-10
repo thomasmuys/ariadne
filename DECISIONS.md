@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-10: Agents use the app's own web tabs, which the desktop app serves through the host
+
+Agents list, open, read and close web tabs with MCP tools (#448). The tabs live in the desktop app's main process, so the host asks the app: the app calls `browser.serve` on every connect, the host sends each request as a `browser.request` event to that connection only, and the app answers with `browser.answer`. Without the app open, the tools say the browser is not available; the host gives up after 10 to 30 seconds. Agents' tabs open behind the one the user is looking at, in the same browsing session as the user's tabs (signed in where the user is), and say **Agent** in the tab row so the user can watch. Agents may close only the tabs they opened. Only agents over MCP get these tools, not the Chat view. A headless browser in the host was rejected: the user could not watch it, and it would need its own Chromium.
+
 ## 2026-12-10: Sprints belong to the workspace, and a task is in at most one
 
 Sprints (#350) are one list for the whole workspace, not one per project, since one person plans one stretch of time across everything. A task points at its sprint (`tasks.sprint_id`, migration 0025) instead of sitting in a join table, so a task is in one sprint at a time and its history is the sprint it was done in: closing a sprint leaves done tasks there and moves the rest on. There is no separate "started" state: the current sprint is the open sprint that starts first. It stays current past its end until it is closed, and once it is closed the next one is current even before its first day, so a board that shows the current sprint never goes empty between two sprints. Sprint changes reach clients as `tasks.changed`, since every sprint change is also a change to the task list.

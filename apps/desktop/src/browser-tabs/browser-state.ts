@@ -14,6 +14,8 @@ export interface BrowserTab {
   canGoForward: boolean;
   /** Why the page did not load, until the next load starts. */
   error: string | undefined;
+  /** An agent opened it; the tab row says so, so the user can watch. */
+  byAgent: boolean;
 }
 
 /** A window's tabs. `version` grows with every change, so a window keeps the newest. */

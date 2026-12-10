@@ -81,6 +81,13 @@ export class AppWindows {
       .filter((contents) => contents !== except);
   }
 
+  /** The focused window, else the first one open; undefined when none is. */
+  focusedOrFirst(): BrowserWindow | undefined {
+    const open = [...this.#windows].filter((window) => !window.isDestroyed());
+    const focused = BrowserWindow.getFocusedWindow();
+    return open.find((window) => window === focused) ?? open[0];
+  }
+
   /** Sends a message to every open window. */
   send(channel: string, payload: unknown): void {
     for (const contents of this.contents()) contents.send(channel, payload);
