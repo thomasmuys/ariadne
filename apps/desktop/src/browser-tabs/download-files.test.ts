@@ -80,6 +80,9 @@ describe('isRunnable', () => {
       'disk.iso',
       'help.chm',
       'go.terminal',
+      'build.py',
+      'site.webloc',
+      'store.appinstaller',
     ]) {
       expect(isRunnable(name)).toBe(true);
     }

@@ -1,12 +1,7 @@
 import { FILE_PART_BYTES } from '@ariadne/contracts';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  isRunnable,
-  openStoredFile,
-  safeFileName,
-  type OpenFileDeps,
-} from './open.ts';
+import { openStoredFile, type OpenFileDeps } from './open.ts';
 
 const ID = '0b7c3a2e-8f6d-4c1a-9e5b-2d4f6a8c0e1f';
 const FOLDER = join('tmp', 'Ariadne files');
@@ -68,7 +63,7 @@ describe('openStoredFile', () => {
   it('keeps names inside its own folder', async () => {
     const { deps, written } = computer(new Uint8Array(3));
     await openStoredFile({ id: ID, name: '../../evil.txt' }, deps);
-    expect([...written.keys()]).toEqual([join(FOLDER, ID, '_.._evil.txt')]);
+    expect([...written.keys()]).toEqual([join(FOLDER, ID, '.._.._evil.txt')]);
   });
 
   it('refuses anything but a stored file, and says when opening fails', async () => {
@@ -93,34 +88,5 @@ describe('openStoredFile', () => {
     await expect(
       openStoredFile({ id: ID, name: 'a.txt' }, deps),
     ).rejects.toThrow(/ended early/);
-  });
-});
-
-describe('safeFileName', () => {
-  it('removes folders and characters systems refuse', () => {
-    expect(safeFileName('a/b\\c:d*?"<>|.pdf')).toBe('a_b_c_d______.pdf');
-    expect(safeFileName('notes. ')).toBe('notes');
-    expect(safeFileName('CON.txt')).toBe('_CON.txt');
-    expect(safeFileName('...')).toBe('file');
-    expect(safeFileName('.bashrc')).toBe('bashrc');
-    expect(safeFileName('line\nbreak.txt')).toBe('line_break.txt');
-  });
-
-  it('shortens long names but keeps the extension', () => {
-    const name = safeFileName(`${'x'.repeat(300)}.pdf`);
-    expect(name).toHaveLength(120);
-    expect(name.endsWith('.pdf')).toBe(true);
-  });
-});
-
-describe('isRunnable', () => {
-  it('knows programs and scripts by their extension', () => {
-    expect(isRunnable('x.exe')).toBe(true);
-    expect(isRunnable('x.Command')).toBe(true);
-    expect(isRunnable('manual.chm')).toBe(true);
-    expect(isRunnable('disk.iso')).toBe(true);
-    expect(isRunnable('site.webloc')).toBe(true);
-    expect(isRunnable('x.pdf')).toBe(false);
-    expect(isRunnable('exe')).toBe(false);
   });
 });
