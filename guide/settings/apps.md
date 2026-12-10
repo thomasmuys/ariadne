@@ -2,13 +2,15 @@
 
 ## Browser
 
-Where web links open, where browser downloads are saved, and where agents browse. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
+Where web links open, where browser downloads are saved, where agents browse, and what sites may use. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
 
 Under **Links**, **Open web links in** chooses where a web link you click in a page, a task, a mail message, a PDF, the assistant, an agent run or Help opens. **Ariadne’s browser**, the default, opens it in a new [browser](/use/browser) tab and shows the Browser. **Your default browser** sends it to your computer's browser instead. Signing in to a mail account or an AI tool always opens your default browser, whatever you pick.
 
 Under **Downloads**, the folder [downloaded files](/use/browser#downloads) go to: your system's Downloads folder until you pick another. **Change folder…** picks another, such as one on a NAS; **Use the Downloads folder** goes back.
 
 Under **Agents**, **Agents browse in** picks the profile [tabs that agents open](/use/browser#agents-in-the-browser) use. **Agents’ own profile**, the default, starts signed out of every site, so a page an agent reads can't make it act in your mail or other accounts. Pick one of your profiles instead when an agent needs your sign-ins; it then browses signed in wherever you are in that profile. Tabs agents already opened stay where they are; the choice applies to the next one. If you delete the profile agents use, they go back to their own.
+
+Under **Site permissions**, every site you allowed or blocked from using your camera, microphone, notifications, location or clipboard, with what you answered, such as **Camera allowed, Microphone allowed**. When you have more than one profile, each row also names the profile. **Reset** forgets that site's answers, so it [asks again](/use/browser#camera-microphone-and-other-permissions) next time.
 
 ## Mail
 

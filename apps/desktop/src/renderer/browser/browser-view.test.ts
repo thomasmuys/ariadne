@@ -46,6 +46,7 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   profile: 'personal',
   zoom: 100,
   found: undefined,
+  permission: undefined,
   ...change,
 });
 
@@ -117,6 +118,10 @@ function setUp(initial: BrowserState, answers: Answers = {}) {
     ),
     onDownloads: () => () => undefined,
     downloadAction: vi.fn(() => Promise.resolve()),
+    // The site menu and permission bar have their own tests.
+    getSitePermissions: vi.fn(() => Promise.resolve({ version: 0, sites: [] })),
+    onSitePermissions: () => () => undefined,
+    sitePermissionAction: vi.fn(() => Promise.resolve()),
   };
   const clip = {
     pages: () => [],
@@ -174,6 +179,29 @@ afterEach(() => {
 });
 
 describe('browser view', () => {
+  it('shows a page’s question under the address bar and sends the answer', async () => {
+    const ask = {
+      id: 'ask-1',
+      origin: 'https://meet.example',
+      kinds: ['camera' as const],
+    };
+    const ui = setUp({
+      version: 1,
+      tabs: [tab('tab-1', { url: 'https://meet.example/', permission: ask })],
+      activeId: 'tab-1',
+    });
+    ui.view.show();
+    await flush();
+    const bar = ui.root.querySelector<HTMLElement>('.browser-permission')!;
+    expect(bar.hidden).toBe(false);
+    expect(bar.textContent).toContain('meet.example wants to use your camera.');
+    ui.buttonNamed('Allow').click();
+    expect(ui.acts()).toEqual([
+      { type: 'permission', id: 'tab-1', prompt: 'ask-1', answer: 'allow' },
+    ]);
+    expect(bar.hidden).toBe(true);
+  });
+
   it('opens a first tab when shown with none', async () => {
     const ui = setUp({ version: 0, tabs: [], activeId: undefined });
     ui.view.show();

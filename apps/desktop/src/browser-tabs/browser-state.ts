@@ -1,4 +1,5 @@
 import { isProfileId } from './profiles.ts';
+import type { PermissionPrompt, PromptAnswer } from './site-permissions.ts';
 import type { ZoomChange } from './zoom.ts';
 
 /**
@@ -25,6 +26,8 @@ export interface BrowserTab {
   zoom: number;
   /** What the latest find in the page found, until it stops or the page changes. */
   found: FoundInPage | undefined;
+  /** What the page asks to use, shown on a bar until the user answers. */
+  permission: PermissionPrompt | undefined;
 }
 
 /** Matches of a find in a page: the one selected (from 1) and how many. */
@@ -64,6 +67,8 @@ export type BrowserAction =
   /** Ends a find; `focusPage` hands the keyboard back to the page. */
   | { type: 'stop-find'; id: string; focusPage: boolean }
   | { type: 'zoom'; id: string; change: ZoomChange }
+  /** The user's answer to the tab's question `prompt` (`PermissionPrompt.id`). */
+  | { type: 'permission'; id: string; prompt: string; answer: PromptAnswer }
   /**
    * Where the browser view is: `shown` while it is the window's current
    * view, `bounds` undefined while something covers the page or the active
@@ -160,7 +165,7 @@ export function parseBrowserAction(value: unknown): BrowserAction | undefined {
   return parsePageAction(type, id, value);
 }
 
-/** A find or zoom in one tab's page. */
+/** A find, zoom or permission answer in one tab's page. */
 function parsePageAction(
   type: string,
   id: string,
@@ -183,7 +188,20 @@ function parsePageAction(
   ) {
     return { type, id, change };
   }
+  if (type === 'permission') return parsePermissionAnswer(id, value);
   return undefined;
+}
+
+/** The user's answer to a tab's permission question. */
+function parsePermissionAnswer(
+  id: string,
+  { prompt, answer }: Record<string, unknown>,
+): BrowserAction | undefined {
+  if (!isId(prompt)) return undefined;
+  if (answer !== 'allow' && answer !== 'block' && answer !== 'dismiss') {
+    return undefined;
+  }
+  return { type: 'permission', id, prompt, answer };
 }
 
 /** A window's clip request, or undefined when it is not one. */

@@ -14,10 +14,12 @@ import {
   wireToolbar,
 } from './browser-dom.ts';
 import { wireAddressBar, type AddressBar } from './address-bar.ts';
-import { createBookmarkStar, type BookmarkStar } from './bookmark-star.ts';
+import { createBookmarkStar } from './bookmark-star.ts';
 import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
 import { createDownloadsMenu, type DownloadsMenu } from './downloads-menu.ts';
 import { createFindBar } from './find-bar.ts';
+import { createPermissionBar } from './permission-bar.ts';
+import { createSitePermissionsMenu } from './site-permissions-menu.ts';
 import { watchPagePlacement } from './page-placement.ts';
 import { createProfileMenu, type ProfileMenu } from './profile-menu.ts';
 import { createBookmarksMenu, createHistoryMenu } from './site-menus.ts';
@@ -41,6 +43,9 @@ export interface BrowserViewOptions {
     | 'getDownloads'
     | 'onDownloads'
     | 'downloadAction'
+    | 'getSitePermissions'
+    | 'onSitePermissions'
+    | 'sitePermissionAction'
     | 'call'
     | 'getHostState'
     | 'onHostEvent'
@@ -120,7 +125,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
   });
 
   createDownloads(dom, options, () => visible).load();
-  const { star, addressBar } = createSites(dom, options, {
+  const sites = createSites(dom, options, {
     act,
     active: () => activeTab(state),
     profileMenu,
@@ -137,14 +142,14 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     tabs.render(state, profileMenu.badge);
     const tab = activeTab(state);
     const otherTab = tab?.id !== shownTab;
-    addressBar.render(tab, otherTab);
+    sites.addressBar.render(tab, otherTab);
     if (otherTab) {
       shownTab = tab?.id;
       if (tab && awaitingNewTab && visible) address.focus();
       awaitingNewTab = false;
     }
     showToolbar(dom, tab);
-    star.render();
+    sites.render(tab);
     findBar.render(tab);
     showMessage(dom, tab);
     clipPanel.render();
@@ -215,8 +220,9 @@ function createDownloads(
 }
 
 /**
- * The address bar with its suggestions, the star after it and the History
- * and Bookmarks lists, which open a site in the active tab. Returns the
+ * The address bar with its suggestions, the star after it, the History
+ * and Bookmarks lists, which open a site in the active tab, and the site's
+ * permissions: the Site menu and the bar where a page asks. Returns the
  * parts that follow the tab.
  */
 function createSites(
@@ -227,7 +233,11 @@ function createSites(
     active(): BrowserTab | undefined;
     profileMenu: ProfileMenu;
   },
-): { star: BookmarkStar; addressBar: AddressBar } {
+): {
+  addressBar: AddressBar;
+  /** Follows the active tab: the star, the Site menu and the page's question. */
+  render(tab: BrowserTab | undefined): void;
+} {
   const { api, onError } = options;
   const addressBar = wireAddressBar(dom, {
     act: view.act,
@@ -271,7 +281,26 @@ function createSites(
     onChange: star.reload,
     onError,
   });
-  return { star, addressBar };
+  const permissionBar = createPermissionBar({
+    root: dom.permission,
+    act: view.act,
+    afterAnswer: () => dom.address.focus(),
+  });
+  const siteMenu = createSitePermissionsMenu({
+    toggle: dom.site,
+    panel: dom.siteMenu,
+    api,
+    active: view.active,
+    onError,
+  });
+  return {
+    addressBar,
+    render(tab) {
+      star.render();
+      permissionBar.render(tab);
+      siteMenu.render(tab);
+    },
+  };
 }
 
 /** Web tabs in the page's place; the page stays open behind. */

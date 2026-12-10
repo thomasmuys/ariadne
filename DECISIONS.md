@@ -2,6 +2,13 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-10: Sites ask before using the camera, microphone, notifications, location or clipboard
+
+Web tabs used to refuse every permission but fullscreen and clipboard writes. Now a page's request shows a bar under the address bar (Allow, Block, or close for "not now"), and the answer is kept per site (origin) and profile in `browser-permissions.json`, beside the zoom file (#709). Agents' tabs are never asked and get nothing. Two choices follow from Electron rather than taste:
+
+- Electron's permission checks know only granted or denied, with no "ask" state, and a page told denied never asks. So a check for a kind the user has not answered yet reads as granted, and the page's real request is what shows the question. Reading the clipboard is the exception (a check alone lets a page read it without a click), so it is granted only after Allow. The cost: before any answer, a site can list camera and microphone names, as it can in Chrome once allowed.
+- Electron shows a page's notifications on the desktop itself but tells only the page about a click. So web tabs get a small preload (`web-tab-preload.ts`), in its own world and exposing nothing, that watches each notification for a real (`isTrusted`) click and tells main, which shows the tab. Pages still get no Node and no bridge. Notifications from service workers (push) are not supported by Electron and stay off.
+
 ## 2026-12-10: Agents browse signed out by default, in a profile of their own
 
 Agents' tabs used to open in the Personal profile, signed in as Thomas, so a page an agent read could try to steer it into his mail or accounts. They now open in a built-in Agents profile (`agent`), signed out and never listed among his profiles; Settings › Browser can point them at one of his profiles instead, kept as `agentProfile` in `browser-profiles.json` (#715, approved with the #652 plan). Deleting that profile sends agents back to their own. Per-identity agent profiles (#597) override this choice rather than replace it.

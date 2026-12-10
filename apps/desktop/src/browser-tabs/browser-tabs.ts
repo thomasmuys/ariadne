@@ -10,6 +10,7 @@ import {
   shell,
   WebContentsView,
   type IpcMainInvokeEvent,
+  type WebContents,
 } from 'electron';
 import type { AppWindows } from '../app-windows.ts';
 import { stepWindow } from '../app-history/history-buttons.ts';
@@ -33,6 +34,7 @@ import { parseDownloadAction } from './downloads.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { handleOpenLinks, type OpenLink } from './open-links.ts';
+import { setUpSitePermissions, type FoundTab } from './permission-setup.ts';
 import { setUpProfiles, type OnDownload } from './profile-sessions.ts';
 import { pageSeen } from './visits.ts';
 import { WindowTabs } from './window-tabs.ts';
@@ -45,6 +47,9 @@ import { ZoomStore } from './zoom.ts';
 const MAX_ZOOM_FILE_CHARS = 2 * 1024 * 1024;
 /** How long zoom changes gather before they are saved: Ctrl+wheel sends one per notch. */
 const ZOOM_SAVE_DELAY_MS = 500;
+
+/** The script each web page gets (`web-tab-preload.ts`). */
+const WEB_TAB_PRELOAD = join(import.meta.dirname, 'web-tab-preload.cjs');
 
 /** What the rest of main asks of the web tabs. */
 export interface BrowserTabs {
@@ -70,26 +75,32 @@ export function setUpBrowserTabs(
   const tabs = new Map<BrowserWindow, WindowTabs>();
   const zoomStore = lazyZoomStore();
   const downloads = setUpDownloads(windows);
+  /** The tab whose page `contents` is, in whichever window. */
+  const findTab = (contents: WebContents): FoundTab | undefined => {
+    for (const [window, own] of tabs) {
+      const tab = own.tabOf(contents);
+      if (tab) return { window, tabs: own, tab };
+    }
+    return undefined;
+  };
   const onDownload: OnDownload = (event, item, contents) => {
-    const found =
-      contents &&
-      [...tabs.values()]
-        .map((own) => ({ own, tab: own.tabOf(contents) }))
-        .find(({ tab }) => tab);
+    const found = contents && findTab(contents);
     // Only the user's own tabs download; agents' tabs and anything else may not.
-    if (!found?.tab || found.tab.byAgent) {
+    if (!found || found.tab.byAgent) {
       event.preventDefault();
       return;
     }
     downloads().start(item);
     // A tab opened only for the file (a link to a new tab) has nothing to show.
-    found.own.closeIfBlank(found.tab.id);
+    found.tabs.closeIfBlank(found.tab.id);
   };
+  const permissions = setUpSitePermissions(windows, findTab);
   const profiles = setUpProfiles(
     windows,
     (profile) => {
       for (const own of tabs.values()) own.closeProfile(profile);
       zoomStore().forget(profile);
+      permissions.forget(profile);
       // A profile's history goes with it.
       client
         .call('browserHistory.clear', { profile, range: 'all' })
@@ -98,6 +109,7 @@ export function setUpBrowserTabs(
         });
     },
     onDownload,
+    permissions.session,
   );
 
   function tabsOf(event: IpcMainInvokeEvent): WindowTabs {
@@ -117,6 +129,8 @@ export function setUpBrowserTabs(
           webPreferences: {
             session: profiles().sessionOf(profile),
             sandbox: true,
+            // Only tells main when the page's own notification is clicked.
+            preload: WEB_TAB_PRELOAD,
             contextIsolation: true,
             nodeIntegration: false,
             safeDialogs: true,
