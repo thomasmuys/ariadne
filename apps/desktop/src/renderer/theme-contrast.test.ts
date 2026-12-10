@@ -64,6 +64,9 @@ describe.each([
     }
     expect(ratio('accent', 'selected')).toBeGreaterThanOrEqual(4.5);
     expect(ratio('on-accent', 'accent')).toBeGreaterThanOrEqual(4.5);
+    for (const bg of ['canvas', 'surface']) {
+      expect(ratio('field-border', bg)).toBeGreaterThanOrEqual(3);
+    }
     expect(ratio('epic', 'epic-bg')).toBeGreaterThanOrEqual(4.5);
     expect(ratio('danger', 'danger-bg')).toBeGreaterThanOrEqual(4.5);
     for (const label of labels) {

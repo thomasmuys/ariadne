@@ -199,7 +199,7 @@ export function createRunsView({
   replyInput.setAttribute('aria-label', 'Reply');
   const replyButton = el('button', {
     type: 'submit',
-    className: 'run-reply-send',
+    className: 'run-reply-send primary',
     textContent: 'Send',
   });
   const replyForm = el(
@@ -301,7 +301,7 @@ export function createRunsView({
   });
   const startButton = el('button', {
     type: 'submit',
-    className: 'new-run-start',
+    className: 'new-run-start primary',
     textContent: 'Start',
   });
   const queueButton = el('button', {

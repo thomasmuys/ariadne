@@ -57,6 +57,7 @@
   --on-accent: #ffffff;
   --selected: #e5eee6;
   --border: #d9ddd5;
+  --field-border: #848d86;
   --hover: rgb(0 0 0 / 4%);
   --hover-strong: rgb(0 0 0 / 6%);
   --cell-selected: rgb(40 92 73 / 12%);
@@ -137,6 +138,7 @@
     --on-accent: #14201b;
     --selected: #2e2e33;
     --border: #3d3d43;
+    --field-border: #70707a;
     --hover: rgb(255 255 255 / 6%);
     --hover-strong: rgb(255 255 255 / 9%);
     --cell-selected: rgb(159 198 180 / 16%);
@@ -209,5 +211,5 @@
 ) {
   color: var(--text);
   background-color: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
 }

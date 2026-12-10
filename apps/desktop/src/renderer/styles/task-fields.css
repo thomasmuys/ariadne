@@ -16,7 +16,7 @@
   font-size: 13px;
   color: var(--text-2);
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius);
   padding: 2px 4px;
 }
@@ -217,10 +217,6 @@ button.task-labels:focus-visible {
   max-height: 50vh;
   overflow: auto;
   padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--elevation-2);
 }
 
 .label-picker[hidden] {
@@ -230,7 +226,7 @@ button.task-labels:focus-visible {
 .label-picker .label-search {
   width: 100%;
   padding: 4px 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius);
   font: inherit;
 }
@@ -260,10 +256,6 @@ button.task-labels:focus-visible {
 }
 
 .label-picker .icon {
-  padding: 0 6px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-2);
 }
 
 .label-picker .label-create {
@@ -568,10 +560,4 @@ button.task-lane-open:focus-visible {
   flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
-}
-
-.subtasks-confirm-buttons button.primary {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
 }

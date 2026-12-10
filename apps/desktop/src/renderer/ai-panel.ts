@@ -113,7 +113,11 @@ export function createAiPanel(options: AiPanelOptions) {
     autocomplete: 'off',
     spellcheck: false,
   });
-  const keySave = el('button', { type: 'submit', textContent: 'Save key' });
+  const keySave = el('button', {
+    type: 'submit',
+    className: 'primary',
+    textContent: 'Save key',
+  });
   const keyRemove = el('button', {
     type: 'button',
     textContent: 'Remove key',
@@ -152,7 +156,11 @@ export function createAiPanel(options: AiPanelOptions) {
   });
   const keyButton = el('button', { type: 'button', className: 'ai-link' });
   const newChat = el('button', { type: 'button', textContent: 'New chat' });
-  const sendButton = el('button', { type: 'submit', textContent: 'Send' });
+  const sendButton = el('button', {
+    type: 'submit',
+    className: 'primary',
+    textContent: 'Send',
+  });
   const compose = el(
     'form',
     { className: 'ai-compose' },

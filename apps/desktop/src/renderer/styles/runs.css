@@ -322,7 +322,7 @@ button.run-allow {
   min-width: 0;
   padding: 6px 8px;
   font: inherit;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius);
   resize: vertical;
 }
@@ -372,7 +372,7 @@ button.new-run-link {
   max-width: 100%;
   padding: 4px 6px;
   font: inherit;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius);
 }
 
@@ -380,12 +380,6 @@ button.new-run-link {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-
-button.new-run-start {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
 }
 
 /* Runs linked to a task or a project: in the task detail and on the home. */

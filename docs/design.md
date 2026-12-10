@@ -9,9 +9,8 @@ The tokens exist and every sheet uses them where a value matched. The layout and
 - View titles are 28 px Georgia (tasks, projects), or 16 px (runs, history). Page and task titles are 28 px, not `--text-display`.
 - The sidebar order differs from the diagram, there is no Settings button yet (theme, quick capture shortcut, tips and updates sit loose in the sidebar), and the status reads "Connected to host" plus the version.
 - Tasks use the reading width, not `--view-wide`, in the list layout.
-- Menus and popovers use `--elevation-3`, and some (label picker, table columns) use `--radius`.
+- The search palette, embed prompt and subtasks dialog have their own surfaces (issue #439).
 - No narrow-window breakpoints exist yet.
-- Buttons have one style. Primary, quiet and danger variants don't exist yet.
 
 Don't restyle another view as a side effect: move a view to the target only in a pull request meant for it, and update this list when you do.
 
@@ -117,6 +116,8 @@ Some 13 px sizes are left over from before the scale. Move them to `--text-sm` o
 | **Status**           | Dot plus word (Saved, Saving…, Offline). Colour never stands alone.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Using this in a pull request
+
+- Buttons: the plain `button` is secondary. Add `primary`, `quiet`, `danger` or `icon` as a class. Menus: add `menu` to the container and `menu-item` to each item. Fields get their border from the base rule (`--field-border`).
 
 - Use tokens. A raw `px` font size, radius or shadow needs a reason in the PR.
 - Reuse the patterns above. If a view needs something new, add it here in the same PR.
