@@ -100,6 +100,8 @@ describe('new mail', () => {
       'Ann <ann@example.com>',
       'ann@example.com\r\nBcc: x@y.z',
       '"a b"@example.com',
+      'ann\x00@example.com',
+      'ann@example.com\x7f',
       `${'a'.repeat(320)}@example.com`,
     ])
       expect(isMailAddress(bad)).toBe(false);

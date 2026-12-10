@@ -426,7 +426,8 @@ describe('replies', () => {
     expect(smtp.received).toHaveLength(1);
     const [sent] = smtp.received;
     expect(sent?.from).toBe(USER);
-    expect(sent?.to).toEqual(['ann@example.com', 'bo@example.com']);
+    // The local part keeps its case; nodemailer lowercases the domain.
+    expect(sent?.to).toEqual(['ann@example.com', 'Bo@example.com']);
     const [headers = ''] = (sent?.raw ?? '').split('\r\n\r\n');
     expect(headers).toMatch(/^Subject: Plans Bcc: evil@example.com$/m);
     expect(headers).not.toMatch(/^Bcc:/m);

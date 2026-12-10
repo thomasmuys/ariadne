@@ -20,6 +20,17 @@ import { parseBody, parseHeaders, type MailThread } from './parse.ts';
 import type { SendMail } from './smtp.ts';
 import { MailStore, type NewMessage, type StoredMessage } from './store.ts';
 
+/** Each address once, as first spelled: case doesn't make another one. */
+function onceEach(addresses: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return addresses.filter((address) => {
+    const key = address.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** How often the inbox is checked while the account is unlocked. */
 export const SYNC_EVERY_MS = 5 * 60_000;
 /** How long an unused connection stays open, so opening a few messages is quick. */
@@ -280,9 +291,7 @@ export class Mail {
         ...account,
         mail: {
           from: account.user,
-          to: [...new Set(to.map((address) => address.toLowerCase()))].map(
-            (address) => ({ name: '', address }),
-          ),
+          to: onceEach(to).map((address) => ({ name: '', address })),
           // One line: a header can't hold a line break.
           subject: subject.replace(/[\r\n]+/g, ' ').trim(),
           text,

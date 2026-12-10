@@ -427,44 +427,21 @@ button.mail-item[data-seen='false'] .mail-item-subject {
   width: 100%;
 }
 
-/* Past senders under To while typing. */
+/* Past senders under To while typing (`.suggestion-list`). */
 .mail-suggestions {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  left: 0;
-  right: 0;
-  z-index: 20;
-  margin: 0;
   max-height: 40vh;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.mail-suggestions[hidden] {
-  display: none;
 }
 
 .mail-suggestions li {
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--space-2);
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
   overflow-wrap: break-word;
-  cursor: pointer;
 }
 
 .mail-suggestion-address {
   min-width: 0;
   color: var(--text-2);
-}
-
-.mail-suggestions li:hover {
-  background: var(--hover);
-}
-
-.mail-suggestions li[aria-selected='true'] {
-  background: var(--selected);
 }
 
 .mail-compose-text {

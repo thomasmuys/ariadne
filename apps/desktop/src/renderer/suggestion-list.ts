@@ -37,6 +37,7 @@ export function createSuggestionList<T>(
   options: SuggestionListOptions<T>,
 ): SuggestionList<T> {
   const { input, list } = options;
+  list.classList.add('suggestion-list');
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Suggestions');
   list.hidden = true;

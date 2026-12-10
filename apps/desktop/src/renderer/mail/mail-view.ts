@@ -113,6 +113,9 @@ function draw(layout: MailLayout, state: MailState): void {
   layout.empty.show(screen === 'inbox' && messages.length === 0);
   layout.reader.element.hidden = state.composing;
   layout.compose.element.hidden = !state.composing;
+  // Without an account New mail shows the connect form; connecting then
+  // must not pull the keyboard into the new mail.
+  if (screen === 'connect') state.focusCompose = false;
   if (state.composing && state.focusCompose && screen === 'inbox') {
     state.focusCompose = false;
     layout.compose.focus();
@@ -269,12 +272,14 @@ function composeActions({
       render();
     },
     composed(sentTo) {
+      if (sentTo)
+        layout().note.textContent = `Mail sent to ${recipientsPhrase(sentTo)}.`;
+      // The user may have opened a message meanwhile: leave them there.
+      if (!state.composing) return;
+      const inBox = layout().compose.element.contains(document.activeElement);
       state.composing = false;
       render();
-      layout().note.textContent = sentTo
-        ? `Mail sent to ${recipientsPhrase(sentTo)}.`
-        : '';
-      layout().newMail.focus();
+      if (inBox) layout().newMail.focus();
     },
   };
 }

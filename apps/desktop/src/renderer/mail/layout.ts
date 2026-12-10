@@ -83,7 +83,7 @@ function headParts(actions: MailActions) {
   note.setAttribute('role', 'status');
   const triage = triageButton(actions, note);
   const newMail = button('New mail', () => actions.compose(), {
-    className: 'small',
+    className: 'quiet small',
     title: 'Write a new mail',
   });
   const check = button('Check now', () => actions.check(), {

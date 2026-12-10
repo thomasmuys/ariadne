@@ -1,4 +1,10 @@
-import type { MailAddress, MailNew } from '@ariadne/contracts';
+import {
+  MAX_MAIL_FIELD_CHARS,
+  MAX_MAIL_RECIPIENTS,
+  MAX_MAIL_REPLY_CHARS,
+  type MailAddress,
+  type MailNew,
+} from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
@@ -31,7 +37,27 @@ interface Fields {
   to: HTMLInputElement;
   subject: HTMLInputElement;
   text: HTMLTextAreaElement;
+  /** A mail is on its way: the fields are read-only until it lands. */
+  sending: boolean;
   say(words: string): void;
+}
+
+/** Makes the fields read-only while a mail goes out, so nothing typed is lost. */
+function lock(fields: Fields, on: boolean): void {
+  fields.sending = on;
+  for (const field of [fields.to, fields.subject, fields.text]) {
+    field.readOnly = on;
+    if (on) field.setAttribute('aria-busy', 'true');
+    else field.removeAttribute('aria-busy');
+  }
+}
+
+/** Marks the field at fault until it is typed in, with the status as its description. */
+function markInvalid(field: HTMLElement): void {
+  field.setAttribute('aria-invalid', 'true');
+  field.addEventListener('input', () => field.removeAttribute('aria-invalid'), {
+    once: true,
+  });
 }
 
 /** Who a mail went to, as one phrase. */
@@ -113,6 +139,11 @@ export function draftOf(
     );
   if (addresses.length === 0)
     return wrong('Add an address to send to.', fields.to);
+  if (addresses.length > MAX_MAIL_RECIPIENTS)
+    return wrong(
+      `A mail can go to at most ${MAX_MAIL_RECIPIENTS} addresses.`,
+      fields.to,
+    );
   if (!fields.text.value.trim())
     return wrong('Write something to send first.', fields.text);
   return {
@@ -145,20 +176,26 @@ function sendButton(
       const checked = draftOf(fields);
       if ('problem' in checked) {
         fields.say(checked.problem);
+        markInvalid(checked.field);
         checked.field.focus();
         return;
       }
       const { draft } = checked;
       setBusy(send, true);
+      lock(fields, true);
       fields.say('Sending…');
       actions
         .sendNew(draft)
         .then(() => {
+          lock(fields, false);
           clear(fields);
           actions.composed(draft.to);
         })
         // What was typed stays in the fields, to send again.
-        .catch((error: unknown) => fields.say(errorText(error)))
+        .catch((error: unknown) => {
+          lock(fields, false);
+          fields.say(errorText(error));
+        })
         .finally(() => setBusy(send, false));
     },
   });
@@ -176,6 +213,10 @@ function discardButton(
     armedText: 'Discard?',
     armedLabel: 'Discard, press again to delete this mail',
     onConfirm: () => {
+      if (fields.sending) {
+        fields.say('Wait until the mail is sent.');
+        return;
+      }
       clear(fields);
       actions.composed();
     },
@@ -203,7 +244,10 @@ function labelled(
  * stays while the view lives, also when a message is opened meanwhile.
  */
 export function createComposeBox(actions: ComposeActions): ComposeBox {
-  const status = el('p', { className: 'mail-reply-status' });
+  const status = el('p', {
+    id: 'mail-compose-status',
+    className: 'mail-reply-status',
+  });
   status.setAttribute('role', 'status');
   const { to, wrap } = toField(actions);
   const fields: Fields = {
@@ -212,14 +256,16 @@ export function createComposeBox(actions: ComposeActions): ComposeBox {
       id: 'mail-compose-subject',
       className: 'field',
       type: 'text',
-      maxLength: 500,
+      maxLength: MAX_MAIL_FIELD_CHARS,
     }),
     text: el('textarea', {
       id: 'mail-compose-text',
       className: 'field mail-compose-text',
       rows: 12,
       spellcheck: true,
+      maxLength: MAX_MAIL_REPLY_CHARS,
     }),
+    sending: false,
     say: (words) => (status.textContent = words),
   };
   const element = el(
@@ -238,6 +284,8 @@ export function createComposeBox(actions: ComposeActions): ComposeBox {
     status,
   );
   element.setAttribute('aria-label', 'New mail');
+  for (const field of [to, fields.subject, fields.text])
+    field.setAttribute('aria-describedby', status.id);
   return {
     element,
     focus() {

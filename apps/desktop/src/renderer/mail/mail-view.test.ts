@@ -129,6 +129,13 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
     setList: (next: MailSummary[]) => (list = next),
     failSending: () =>
       (sendNew = () => Promise.reject(new Error('The server said no.'))),
+    /** Holds the next sends until the returned function is called. */
+    holdSending: () => {
+      let release = (): void => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      sendNew = () => held.then(() => ({ sentAt: '2026-12-10T10:00:00.000Z' }));
+      return () => release();
+    },
     emit: (event: HostEvent) =>
       listeners.forEach((listener) => listener(event)),
   };
@@ -517,5 +524,56 @@ describe('New mail', () => {
     expect(rows(app.root).some((row) => row.ariaCurrent === 'true')).toBe(
       false,
     );
+  });
+
+  it('keeps the fields as sent while sending, and leaves a message opened meanwhile alone', async () => {
+    const app = await composing();
+    const release = app.holdSending();
+    const to = field(app.root, 'mail-compose-to');
+    to.value = 'ann@example.com';
+    field(app.root, 'mail-compose-text').value = 'Hello';
+    press(app.root, 'Send');
+    press(app.root, 'Send now?');
+    expect(to.readOnly).toBe(true);
+    expect(field(app.root, 'mail-compose-text').readOnly).toBe(true);
+    press(app.root, 'Discard');
+    press(app.root, 'Discard?');
+    expect(to.value).toBe('ann@example.com');
+
+    rows(app.root)[0]?.click();
+    app.gets.get(2)?.(message(2));
+    await flush();
+    const reply = [...app.root.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Reply',
+    );
+    reply?.focus();
+    release();
+    await flush();
+    expect(document.activeElement).toBe(reply);
+    expect(app.root.querySelector<HTMLElement>('.mail-compose')?.hidden).toBe(
+      true,
+    );
+    expect(app.root.textContent).toContain('Mail sent to ann@example.com.');
+    expect(app.root.querySelector('.mail-subject')?.textContent).toBe(
+      'Subject 2',
+    );
+    expect(to.readOnly).toBe(false);
+    expect(to.value).toBe('');
+  });
+
+  it('opens the connect form without an account and stays out of the way after connecting', async () => {
+    const app = setUp(NONE);
+    void app.view.show();
+    await flush();
+    app.view.compose();
+    const host = app.root.querySelector('#mail-host') as HTMLInputElement;
+    host.focus();
+    app.emit({
+      type: 'event',
+      event: 'mail.changed',
+      data: { status: READY },
+    });
+    await flush();
+    expect(document.activeElement).toBe(host);
   });
 });

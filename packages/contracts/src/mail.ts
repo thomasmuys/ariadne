@@ -178,10 +178,11 @@ export type MailReply = z.infer<typeof MailReply>;
 export const MAX_MAIL_RECIPIENTS = 50;
 
 /**
- * One mail address: a local part and a domain, with no spaces, commas,
- * semicolons or angle brackets that would let it name a second recipient.
+ * One mail address: a local part and a domain, with no spaces, control
+ * characters, commas, semicolons, quotes or angle brackets that would let
+ * it name a second recipient.
  */
-export const MAIL_ADDRESS_PATTERN = /^[^\s,;<>@"]+@[^\s,;<>@"]+$/;
+const MAIL_ADDRESS_PATTERN = /^[^\s\p{Cc},;<>@"]+@[^\s\p{Cc},;<>@"]+$/u;
 
 /** Whether `text` is one mail address the host will send to. */
 export function isMailAddress(text: string): boolean {
@@ -194,7 +195,6 @@ export const MailNew = z.object({
     .array(
       z
         .string()
-        .max(320)
         .refine(isMailAddress, 'Give each address like name@example.com'),
     )
     .min(1, 'Add an address to send to')
