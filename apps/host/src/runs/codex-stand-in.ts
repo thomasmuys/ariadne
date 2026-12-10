@@ -1,4 +1,5 @@
-import type { CodexChannel, SpawnCodex } from '../codex/app-server.ts';
+import type { SpawnCodex } from '../codex/codex.ts';
+import type { LineChannel } from '../line-rpc.ts';
 
 /**
  * A stand-in for `codex app-server` in tests: it answers the requests a run
@@ -204,7 +205,7 @@ export function fakeCodex(turn: CodexTurn, options: FakeCodexOptions = {}) {
     running += 1;
     const fake = new FakeProcess(turn, options, requests);
     void fake.exited.then(() => (running -= 1));
-    const channel: CodexChannel = {
+    const channel: LineChannel = {
       write: (line) => fake.receive(line),
       onLine: (listener) => fake.listen(listener),
       exited: fake.exited,

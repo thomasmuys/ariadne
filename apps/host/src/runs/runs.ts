@@ -8,6 +8,7 @@ import type {
   RunReviewDetails,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
 import type { WorkspaceDb } from '../db/index.ts';
 import { branchName } from '../git.ts';
 import type { ProjectStore } from '../projects.ts';
@@ -23,9 +24,18 @@ import { runTitle } from './records/text.ts';
 import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
-import { spawnCodex, type SpawnCodex } from '../codex/app-server.ts';
-import { codexEnv } from '../codex/codex.ts';
+import { codexEnv, spawnCodex, type SpawnCodex } from '../codex/codex.ts';
 import { findCodex } from '../codex/codex-program.ts';
+import { GEMINI_CLI, acpEnv, type AcpAgent } from '../acp/acp-agents.ts';
+import {
+  findAgent,
+  findNode,
+  programFor,
+  spawnAgent,
+  type AgentProgram,
+  type SpawnAgent,
+} from '../acp/acp-program.ts';
+import { AcpHarness } from './harness/acp.ts';
 import { ClaudeHarness } from './harness/claude.ts';
 import { CodexHarness } from './harness/codex.ts';
 import type { Harness } from './harness/harness.ts';
@@ -50,8 +60,51 @@ export interface StartRun {
   queue?: boolean | undefined;
 }
 
+/** How ACP agents start: stand-ins in tests. */
+export interface AcpStart {
+  find?: (agent: AcpAgent) => Promise<AgentProgram | undefined>;
+  spawn?: SpawnAgent;
+  /** The home folder whose agent settings are read. */
+  home?: string;
+  /** How long an agent may take to start. */
+  openTimeoutMs?: number;
+}
+
 /**
- * Agent runs (Claude Code or Codex) in project folders. The host owns them: they keep going
+ * An ACP agent's harness. `pathVariable` names a variable that gives the
+ * program to start instead of looking for one (end-to-end runs).
+ */
+function acpHarness(
+  agent: AcpAgent,
+  pathVariable: string,
+  start: AcpStart,
+): AcpHarness {
+  const { find } = start;
+  const given = process.env[pathVariable] || undefined;
+  return new AcpHarness({
+    agent,
+    // Looked for at each start, so installing the agent needs no restart.
+    find: find
+      ? () => find(agent)
+      : given
+        ? () => programFor(given, () => findNode())
+        : () =>
+            findAgent(
+              agent.candidates({
+                platform: process.platform,
+                env: process.env,
+                home: homedir(),
+              }),
+            ),
+    spawn: start.spawn ?? spawnAgent,
+    env: acpEnv(process.env),
+    home: start.home,
+    openTimeoutMs: start.openTimeoutMs,
+  });
+}
+
+/**
+ * Agent runs (Claude Code, Codex or an ACP agent) in project folders. The host owns them: they keep going
  * when windows close, count as agent work so an update waits for them, and
  * are stored with every message so they can be read back. A run that was
  * working when the host stopped becomes `interrupted`; a reply resumes its
@@ -81,6 +134,7 @@ export class AgentRuns {
     env = claudeEnv(process.env),
     codex = {},
     codexPath = process.env['ARIADNE_CODEX_PATH'] || undefined,
+    acp = {},
     now = () => new Date(),
     worktrees,
   }: {
@@ -102,6 +156,8 @@ export class AgentRuns {
     };
     /** Codex to start, instead of looking for one. */
     codexPath?: string | undefined;
+    /** How ACP agents start: stand-ins in tests. */
+    acp?: AcpStart;
     now?: () => Date;
     /** The folder queued runs' worktrees go in. Without it, nothing queues. */
     worktrees?: string | undefined;
@@ -128,6 +184,7 @@ export class AgentRuns {
         spawn: codex.spawn ?? spawnCodex,
         env: codexEnv(process.env),
       }),
+      gemini: acpHarness(GEMINI_CLI, 'ARIADNE_GEMINI_PATH', acp),
     };
     this.#sessions = new Sessions({
       records: this.#records,

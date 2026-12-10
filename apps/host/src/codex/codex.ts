@@ -1,3 +1,15 @@
+import {
+  spawnLines,
+  type LineChannel,
+  type SpawnOptions,
+} from '../line-rpc.ts';
+
+/** Starts the user's Codex as an app server. Tests pass a stand-in. */
+export type SpawnCodex = (path: string, options: SpawnOptions) => LineChannel;
+
+export const spawnCodex: SpawnCodex = (path, options) =>
+  spawnLines(path, ['app-server'], options);
+
 /**
  * What Ariadne knows about Codex's sign-in and errors. Runs only ever use
  * the user's ChatGPT plan through their own `codex login`, never an API key.

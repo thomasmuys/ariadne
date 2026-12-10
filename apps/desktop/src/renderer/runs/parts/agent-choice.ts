@@ -3,7 +3,7 @@ import type { RunsContext } from './context.ts';
 import { el, option } from '../../dom.ts';
 
 export interface AgentChoice {
-  /** Which agent runs: Claude Code or Codex. */
+  /** Which agent runs: Claude Code, Codex or an ACP agent. */
   readonly harnessSelect: HTMLSelectElement;
   readonly modelSelect: HTMLSelectElement;
   /** How the chosen agent signs in, and how it differs from the others. */
@@ -54,7 +54,7 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
   function showHint(): void {
     const info = RUN_HARNESSES[harness()];
     hint.replaceChildren(
-      `Runs use the ${info.name} installed on this computer and your ${info.subscription} subscription, never an API key. Sign in once with `,
+      `Runs use the ${info.name} installed on this computer and your ${info.account}, never an API key. Sign in once with `,
       el('code', { textContent: info.signIn }),
       ' in a terminal.',
       info.repliesMidTurn

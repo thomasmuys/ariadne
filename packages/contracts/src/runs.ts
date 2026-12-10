@@ -4,7 +4,8 @@ import { FolderPath, ProjectId } from './projects.ts';
 import { TaskId } from './tasks.ts';
 
 /**
- * Agent runs: a coding agent (Claude Code or Codex) working in a project's
+ * Agent runs: a coding agent (Claude Code, Codex, or an ACP agent such as
+ * Gemini CLI) working in a project's
  * folder, started from Ariadne. The host runs the user's own installed agent
  * on its own sign-in and subscription, never an API key, keeps runs going
  * when windows close, and stores every message so a run can be read back.
@@ -13,8 +14,11 @@ import { TaskId } from './tasks.ts';
 export const RunId = z.uuid();
 export type RunId = z.infer<typeof RunId>;
 
-/** The agent a run uses: its harness. */
-export const RunHarness = z.enum(['claude', 'codex']);
+/**
+ * The agent a run uses: its harness. `gemini` speaks the Agent Client
+ * Protocol (ACP).
+ */
+export const RunHarness = z.enum(['claude', 'codex', 'gemini']);
 export type RunHarness = z.infer<typeof RunHarness>;
 
 /** What the user sees of each harness, and how they differ. */
@@ -25,13 +29,13 @@ export const RUN_HARNESSES: Record<
     name: string;
     /** Who speaks in a run's timeline. */
     speaker: string;
-    /** The subscription it uses. */
-    subscription: string;
+    /** The account it uses, after "your", such as `Claude subscription`. */
+    account: string;
     /** The command that signs it in once, in a terminal. */
     signIn: string;
     /**
-     * Whether a reply sent while it works reaches it at once. Codex reads
-     * one when its current turn ends.
+     * Whether a reply sent while it works reaches it at once. Codex and ACP
+     * agents read one when their current turn ends.
      */
     repliesMidTurn: boolean;
   }
@@ -39,15 +43,22 @@ export const RUN_HARNESSES: Record<
   claude: {
     name: 'Claude Code',
     speaker: 'Claude',
-    subscription: 'Claude',
+    account: 'Claude subscription',
     signIn: 'claude auth login',
     repliesMidTurn: true,
   },
   codex: {
     name: 'Codex',
     speaker: 'Codex',
-    subscription: 'ChatGPT',
+    account: 'ChatGPT subscription',
     signIn: 'codex login',
+    repliesMidTurn: false,
+  },
+  gemini: {
+    name: 'Gemini CLI',
+    speaker: 'Gemini',
+    account: 'Google account',
+    signIn: 'gemini',
     repliesMidTurn: false,
   },
 };
@@ -151,7 +162,7 @@ export const AgentRun = z.object({
   /**
    * What the run would have cost at API prices, as Claude Code reports it.
    * On a subscription nothing is billed per run; it shows the run's size.
-   * Null for Codex, which reports no cost.
+   * Null for agents that report no cost (Codex, ACP agents).
    */
   costUsd: z.number().nonnegative().nullable(),
   /** Tool calls waiting for an answer, oldest first. Only while `waiting`. */

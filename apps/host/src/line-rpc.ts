@@ -1,16 +1,17 @@
 import { spawn } from 'node:child_process';
 
 /**
- * Talking to `codex app-server`: JSON-RPC 2.0 without the `jsonrpc` field,
- * one JSON message per line over the program's stdin and stdout. Codex
- * answers requests, sends notifications and asks requests of its own
- * (approvals), which the client answers.
+ * Talking to an agent program over JSON-RPC 2.0, one JSON message per line
+ * over its stdin and stdout: `codex app-server` (which leaves out the
+ * `jsonrpc` field) and ACP agents such as Gemini CLI. The program answers
+ * requests, sends notifications and asks requests of its own (approvals),
+ * which the client answers.
  */
 
-/** A running `codex app-server`, as lines in and out. Tests pass a stand-in. */
-export interface CodexChannel {
+/** A running agent program, as lines in and out. Tests pass a stand-in. */
+export interface LineChannel {
   write(line: string): void;
-  /** Each line Codex writes, without its line break. */
+  /** Each line the program writes, without its line break. */
   onLine(listener: (line: string) => void): void;
   /** Settles once the program has exited, with the end of what it printed to stderr. */
   readonly exited: Promise<{ code: number | null; stderr: string }>;
@@ -19,19 +20,20 @@ export interface CodexChannel {
   kill(): void;
 }
 
-export type SpawnCodex = (
-  path: string,
-  options: { cwd: string; env: Record<string, string | undefined> },
-) => CodexChannel;
+/** Where and how a program starts. */
+export interface SpawnOptions {
+  cwd: string;
+  env: Record<string, string | undefined>;
+}
 
 /**
- * Longest line kept from Codex; longer ones are dropped whole. Parsing a
+ * Longest line kept from the program; longer ones are dropped whole. Parsing a
  * line blocks the host, so this stays well under what memory allows.
  */
 const MAX_LINE_CHARS = 4 * 1024 * 1024;
 /** How much of stderr is kept, from the end, for an error message. */
 const MAX_STDERR_CHARS = 2_000;
-/** How long `close` waits for Codex to exit before killing it. */
+/** How long `close` waits for the program to exit before killing it. */
 const CLOSE_WAIT_MS = 2_000;
 
 /**
@@ -63,9 +65,13 @@ export function lineSplitter(
   };
 }
 
-/** Starts the user's Codex as an app server. */
-export const spawnCodex: SpawnCodex = (path, { cwd, env }) => {
-  const child = spawn(path, ['app-server'], {
+/** Starts a program that speaks in lines over stdin and stdout. */
+export function spawnLines(
+  command: string,
+  args: string[],
+  { cwd, env }: SpawnOptions,
+): LineChannel {
+  const child = spawn(command, args, {
     cwd,
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -102,15 +108,15 @@ export const spawnCodex: SpawnCodex = (path, { cwd, env }) => {
     },
     kill: () => child.kill(),
   };
-};
+}
 
-/** An error Codex answered a request with. */
-export class AppServerError extends Error {
+/** An error the program answered a request with. */
+export class LineRpcError extends Error {
   readonly code: number | undefined;
 
   constructor(message: string, code: number | undefined) {
     super(message);
-    this.name = 'AppServerError';
+    this.name = 'LineRpcError';
     this.code = code;
   }
 }
@@ -122,7 +128,26 @@ interface Message {
   method?: string;
   params?: unknown;
   result?: unknown;
-  error?: { code?: number; message?: string };
+  error?: { code?: number; message?: string; data?: unknown };
+}
+
+/** Longest detail kept from an error the program answered with. */
+const MAX_DETAILS_CHARS = 500;
+
+/**
+ * The words of an error the program answered with, with the `details` some
+ * programs (ACP agents) put in its `data`.
+ */
+function errorText(error: NonNullable<Message['error']>, name: string): string {
+  const text = error.message ?? `${name} refused the request`;
+  const { data } = error;
+  const details =
+    typeof data === 'object' && data !== null
+      ? (data as Record<string, unknown>)['details']
+      : undefined;
+  return typeof details === 'string' && details.trim()
+    ? `${text}: ${details.trim().slice(0, MAX_DETAILS_CHARS)}`
+    : text;
 }
 
 function parse(line: string): Message | undefined {
@@ -136,10 +161,10 @@ function parse(line: string): Message | undefined {
   }
 }
 
-/** What the client does with messages Codex starts. */
-export interface AppServerHandlers {
+/** What the client does with messages the program starts. */
+export interface LineRpcHandlers {
   notification(method: string, params: unknown): void;
-  /** Answers a request from Codex; a throw answers with an error. */
+  /** Answers a request from the program; a throw answers with an error. */
   request(method: string, params: unknown, id: Id): Promise<unknown>;
   /**
    * A handler threw while taking a message. Called instead of letting the
@@ -148,10 +173,20 @@ export interface AppServerHandlers {
   broken?(error: unknown): void;
 }
 
-/** A JSON-RPC connection to one `codex app-server`. */
-export class AppServer {
-  readonly #channel: CodexChannel;
-  readonly #handlers: AppServerHandlers;
+/** How a program writes its messages. */
+export interface LineRpcOptions {
+  /** The program's name in errors, such as `Codex`. */
+  name: string;
+  /** Whether messages carry `"jsonrpc": "2.0"`; Codex leaves it out. */
+  jsonrpc?: boolean;
+}
+
+/** A JSON-RPC connection to one program. */
+export class LineRpc {
+  readonly #channel: LineChannel;
+  readonly #handlers: LineRpcHandlers;
+  readonly #name: string;
+  readonly #jsonrpc: boolean;
   readonly #waiting = new Map<
     Id,
     { resolve: (result: unknown) => void; reject: (error: Error) => void }
@@ -159,14 +194,22 @@ export class AppServer {
   #next = 1;
   #exited = false;
 
-  constructor(channel: CodexChannel, handlers: AppServerHandlers) {
+  constructor(
+    channel: LineChannel,
+    handlers: LineRpcHandlers,
+    options: LineRpcOptions,
+  ) {
     this.#channel = channel;
     this.#handlers = handlers;
+    this.#name = options.name;
+    this.#jsonrpc = options.jsonrpc ?? false;
     channel.onLine((line) => this.#receive(line));
     void channel.exited.then(({ code }) => {
       this.#exited = true;
       for (const waiting of this.#waiting.values())
-        waiting.reject(new AppServerError(`Codex exited (${code})`, undefined));
+        waiting.reject(
+          new LineRpcError(`${this.#name} exited (${code})`, undefined),
+        );
       this.#waiting.clear();
     });
   }
@@ -174,19 +217,27 @@ export class AppServer {
   /** Sends a request and waits for its answer. */
   request<T>(method: string, params: unknown): Promise<T> {
     if (this.#exited)
-      return Promise.reject(new AppServerError('Codex has exited', undefined));
+      return Promise.reject(
+        new LineRpcError(`${this.#name} has exited`, undefined),
+      );
     const id = this.#next++;
     return new Promise<T>((resolve, reject) => {
       this.#waiting.set(id, {
         resolve: (result) => resolve(result as T),
         reject,
       });
-      this.#channel.write(JSON.stringify({ method, id, params }));
+      this.#send({ method, id, params });
     });
   }
 
   notify(method: string, params: unknown): void {
-    this.#channel.write(JSON.stringify({ method, params }));
+    this.#send({ method, params });
+  }
+
+  #send(message: Record<string, unknown>): void {
+    this.#channel.write(
+      JSON.stringify(this.#jsonrpc ? { jsonrpc: '2.0', ...message } : message),
+    );
   }
 
   #receive(line: string): void {
@@ -199,8 +250,8 @@ export class AppServer {
       this.#waiting.delete(id);
       if (message.error)
         waiting?.reject(
-          new AppServerError(
-            message.error.message ?? 'Codex refused the request',
+          new LineRpcError(
+            errorText(message.error, this.#name),
             message.error.code,
           ),
         );
@@ -217,23 +268,21 @@ export class AppServer {
       take();
     } catch (error) {
       if (this.#handlers.broken) this.#handlers.broken(error);
-      else console.error('[host] Codex message failed', error);
+      else console.error(`[host] ${this.#name} message failed`, error);
     }
   }
 
   #answer(id: Id, method: string, params: unknown): void {
     this.#handlers.request(method, params, id).then(
-      (result) => this.#channel.write(JSON.stringify({ id, result })),
+      (result) => this.#send({ id, result }),
       (error: unknown) =>
-        this.#channel.write(
-          JSON.stringify({
-            id,
-            error: {
-              code: -32601,
-              message: error instanceof Error ? error.message : String(error),
-            },
-          }),
-        ),
+        this.#send({
+          id,
+          error: {
+            code: -32601,
+            message: error instanceof Error ? error.message : String(error),
+          },
+        }),
     );
   }
 }
