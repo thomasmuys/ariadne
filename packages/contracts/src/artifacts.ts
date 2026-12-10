@@ -65,13 +65,19 @@ export function artifactIdFromUrl(url: string): ArtifactId | undefined {
 }
 
 /**
- * The message an artifact's frame sends its page with the height it needs,
- * from a script the app adds to every artifact. The artifact can send it
- * too, so the page caps what it accepts.
+ * The Electron partition an artifact's view runs in. Offline artifacts get
+ * one whose connections all go to a proxy that does not exist, so even
+ * WebRTC, which no Content-Security-Policy covers, reaches nothing.
  */
-export const ArtifactHeightMessage = z.object({
-  ariadneArtifactHeight: z.number().nonnegative(),
-});
+export function artifactPartition(network: boolean): string {
+  return network ? 'artifacts-web' : 'artifacts';
+}
+
+/** The channel an artifact's view reports the height its page needs on. */
+export const ARTIFACT_HEIGHT_CHANNEL = 'artifact-height';
+
+/** A height an artifact's view reports, in pixels. */
+export const ArtifactHeight = z.number().nonnegative();
 
 export const ArtifactMethods = {
   /** Every artifact, most recently changed first, without their HTML. */

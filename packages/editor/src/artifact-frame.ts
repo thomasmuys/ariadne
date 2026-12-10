@@ -1,5 +1,7 @@
 import {
-  ArtifactHeightMessage,
+  ARTIFACT_HEIGHT_CHANNEL,
+  ArtifactHeight,
+  artifactPartition,
   artifactUrl,
   type ArtifactSummary,
 } from '@ariadne/contracts';
@@ -9,14 +11,6 @@ export type ArtifactInfo = Pick<
   ArtifactSummary,
   'title' | 'network' | 'updatedAt'
 >;
-
-/**
- * Scripts only: no same origin (so no storage and nothing of the app's),
- * no popups, no forms, no dialogs and no leaving the frame. The app's
- * protocol also sends a Content-Security-Policy that keeps it off the
- * network unless the user allows it.
- */
-export const ARTIFACT_SANDBOX = 'allow-scripts';
 
 /** Heights a frame may ask for, in pixels: an artifact can send any number. */
 export const MIN_ARTIFACT_HEIGHT = 80;
@@ -31,7 +25,8 @@ export function frameHeight(asked: number): number {
 }
 
 export interface ArtifactFrame {
-  readonly element: HTMLIFrameElement;
+  /** The view on screen. It is replaced when the artifact must start afresh. */
+  readonly element: HTMLElement;
   /**
    * Shows this artifact. Loads it only when it is another one or it changed
    * since, so a redraw never resets what the user is doing in it.
@@ -41,51 +36,66 @@ export interface ArtifactFrame {
   reset(): void;
 }
 
-/** A sandboxed frame that runs one artifact at a time. */
+/**
+ * One artifact at a time, in a view of its own (an Electron `webview`):
+ * its own page, process and session, apart from the app's. The desktop
+ * app locks that view down when it attaches (sandbox, no preload of the
+ * page's, artifacts only) and serves the artifact with a policy that keeps
+ * it to its own code. Offline artifacts run in a session with no way out,
+ * so not even WebRTC reaches the network.
+ */
 export function createArtifactFrame(): ArtifactFrame {
-  watchHeights();
-  const element = document.createElement('iframe');
-  element.className = 'artifact-frame';
-  element.setAttribute('sandbox', ARTIFACT_SANDBOX);
-  element.setAttribute('referrerpolicy', 'no-referrer');
-  element.setAttribute('allow', '');
-  element.style.height = `${START_HEIGHT}px`;
+  let element = createView();
   let loaded = '';
+  let partition = '';
+
+  /** A fresh view in place of the current one, which stops with it. */
+  function replace(): void {
+    const next = createView();
+    element.replaceWith(next);
+    element = next;
+    loaded = partition = '';
+  }
+
   return {
-    element,
+    get element() {
+      return element;
+    },
     show(id, info) {
-      element.title = `${info.title}, artifact`;
       const src = artifactUrl(id, info.updatedAt);
+      const wanted = artifactPartition(info.network);
+      // A view keeps the session it first loaded in.
+      if (partition && wanted !== partition) replace();
+      // The page inside has no name of its own: name the view around it.
+      element.setAttribute('aria-label', `${info.title}, artifact`);
       if (src === loaded) return;
+      if (!partition) {
+        element.setAttribute('partition', wanted);
+        partition = wanted;
+      }
       loaded = src;
-      element.src = src;
+      element.setAttribute('src', src);
     },
     reset() {
-      loaded = '';
-      element.removeAttribute('src');
+      replace();
     },
   };
 }
 
-let watching = false;
-
-/**
- * Sizes each artifact frame to the height its page asks for. One listener
- * for the window; a message counts only from a frame's own window.
- */
-function watchHeights(): void {
-  if (watching) return;
-  watching = true;
-  window.addEventListener('message', (event) => {
-    const asked = ArtifactHeightMessage.safeParse(event.data);
-    if (!asked.success || event.source === null) return;
-    for (const frame of document.querySelectorAll<HTMLIFrameElement>(
-      'iframe.artifact-frame',
-    )) {
-      if (frame.contentWindow === event.source) {
-        frame.style.height = `${frameHeight(asked.data.ariadneArtifactHeight)}px`;
-        return;
-      }
-    }
+function createView(): HTMLElement {
+  const view = document.createElement('webview');
+  view.className = 'artifact-frame';
+  view.setAttribute('role', 'group');
+  view.style.height = `${START_HEIGHT}px`;
+  // The app's script in the view reports the height its page needs.
+  view.addEventListener('ipc-message', (event) => {
+    const { channel, args } = event as Event & {
+      channel?: unknown;
+      args?: unknown;
+    };
+    if (channel !== ARTIFACT_HEIGHT_CHANNEL || !Array.isArray(args)) return;
+    const asked = ArtifactHeight.safeParse(args[0]);
+    if (asked.success) view.style.height = `${frameHeight(asked.data)}px`;
   });
+  return view;
 }

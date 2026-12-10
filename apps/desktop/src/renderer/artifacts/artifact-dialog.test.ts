@@ -27,7 +27,7 @@ describe('artifact dialog', () => {
   it('runs the artifact, lets the user allow the web, and stops it on close', () => {
     const { dialog, opener, setNetwork } = setUp(() => info);
     dialog.show(ID);
-    const frame = dialog.element.querySelector('iframe')!;
+    const frame = dialog.element.querySelector('webview')!;
     expect(dialog.element.hidden).toBe(false);
     expect(frame.getAttribute('src')).toContain(ID);
     expect(opener.inert).toBe(true);
@@ -39,7 +39,10 @@ describe('artifact dialog', () => {
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
     expect(dialog.element.hidden).toBe(true);
-    expect(frame.hasAttribute('src')).toBe(false);
+    expect(frame.isConnected).toBe(false);
+    expect(dialog.element.querySelector('webview')!.hasAttribute('src')).toBe(
+      false,
+    );
     expect(opener.inert).toBe(false);
     expect(document.activeElement).toBe(opener);
   });
@@ -50,7 +53,9 @@ describe('artifact dialog', () => {
     dialog.show(ID);
     current = undefined;
     dialog.refresh();
-    expect(dialog.element.querySelector('iframe')!.hidden).toBe(true);
+    expect(dialog.element.querySelector<HTMLElement>('webview')!.hidden).toBe(
+      true,
+    );
     expect(
       dialog.element.querySelector<HTMLElement>('.artifact-note')!.hidden,
     ).toBe(false);
