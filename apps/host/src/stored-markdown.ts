@@ -1,16 +1,21 @@
 import * as Y from 'yjs';
+import type { TitleOf } from './markdown-chips.ts';
 import { toMarkdown } from './markdown.ts';
 import type { PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';
 
 /**
  * A stored document (a page or a task description, as its Yjs state) as
- * Markdown, as agents read it. Chips show the current titles of the pages
- * and tasks they point at.
+ * Markdown, as agents read it. Chips show the current titles of the pages,
+ * tasks and conversations they point at.
  */
 export function storedMarkdown(
   state: Uint8Array,
-  stores: { pages: Pick<PageStore, 'list'>; tasks: Pick<TaskStore, 'list'> },
+  stores: {
+    pages: Pick<PageStore, 'list'>;
+    tasks: Pick<TaskStore, 'list'>;
+    conversationTitle?: TitleOf | undefined;
+  },
 ): string {
   const doc = new Y.Doc();
   try {
@@ -23,6 +28,7 @@ export function storedMarkdown(
       doc,
       (id) => titles.get(id),
       (id) => tasks.get(id),
+      stores.conversationTitle,
     );
   } finally {
     doc.destroy();

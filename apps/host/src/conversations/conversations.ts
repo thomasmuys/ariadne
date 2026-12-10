@@ -119,6 +119,11 @@ export class Conversations {
     return this.#store.list().map((row) => this.#conversation(row));
   }
 
+  /** A conversation's title, or undefined once it is deleted. */
+  title(id: string): string | undefined {
+    return this.#store.find(id)?.title;
+  }
+
   get(id: string): {
     conversation: Conversation;
     messages: ConversationMessage[];

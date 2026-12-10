@@ -50,7 +50,8 @@ export function versionDetail(
 /**
  * A page's content as lines to compare: one per paragraph, heading, list
  * item or code block, and one for each image, video or link card.
- * Page links read as their page's title.
+ * Page links read as their page's title, conversation links as theirs
+ * when linked.
  */
 export function blockLines(
   doc: Y.Doc,
@@ -71,6 +72,12 @@ export function blockLines(
           const title =
             pageTitle(id) ?? String(child.getAttribute('title') ?? '');
           return `↗ ${title || 'Untitled'}`;
+        }
+        if (
+          child instanceof Y.XmlElement &&
+          child.nodeName === 'conversationLink'
+        ) {
+          return `↗ ${String(child.getAttribute('title') ?? '') || 'Untitled'}`;
         }
         return child instanceof Y.XmlElement && child.nodeName === 'hardBreak'
           ? ' '

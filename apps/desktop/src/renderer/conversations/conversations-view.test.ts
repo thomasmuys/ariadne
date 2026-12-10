@@ -6,7 +6,10 @@ import type {
   ReplyChange,
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createConversationsView } from './conversations-view.ts';
+import {
+  createConversationsView,
+  type ConversationsViewOptions,
+} from './conversations-view.ts';
 
 const ID = '00000000-0000-4000-8000-0000000000a1';
 const PAGE = '00000000-0000-4000-8000-0000000000b1';
@@ -63,6 +66,7 @@ function setup(
   onError: (error: unknown) => void = (error) => {
     throw error;
   },
+  more: Partial<ConversationsViewOptions> = {},
 ) {
   const listeners = new Set<(event: HostEvent) => void>();
   const call = vi.fn(async (method: string, params?: unknown) => {
@@ -97,6 +101,7 @@ function setup(
     },
     open,
     onError,
+    ...more,
   });
   view.setConnected(true);
   const emit = (event: HostEvent) => {
@@ -110,6 +115,35 @@ const texts = (root: HTMLElement, selector: string) =>
 
 describe('the Chat view', () => {
   beforeEach(() => vi.restoreAllMocks());
+
+  it('says which saved conversation it shows, and stars it', async () => {
+    const onShown = vi.fn();
+    const star = { element: document.createElement('button'), show: vi.fn() };
+    const { root, view } = setup([conversation()], [], undefined, {
+      onShown,
+      star,
+    });
+    await view.show(ID);
+    await flush();
+    expect(onShown.mock.calls).toEqual([[ID]]);
+    expect(star.show).toHaveBeenLastCalledWith(ID);
+    expect(root.querySelector('.chat-pane-head')!.contains(star.element)).toBe(
+      true,
+    );
+
+    const newButton = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent === 'New conversation',
+    )!;
+    newButton.click();
+    expect(onShown).toHaveBeenLastCalledWith(undefined);
+    expect(star.show).toHaveBeenLastCalledWith(undefined);
+
+    // Leaving says nothing; coming back to one says it again.
+    view.hide();
+    onShown.mockClear();
+    await view.show(ID);
+    expect(onShown.mock.calls).toEqual([[ID]]);
+  });
 
   it('starts a new conversation and lists it once asked', async () => {
     const { root, view, call, emit } = setup();

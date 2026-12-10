@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { PageStore } from './pages.ts';
 import { RpcError } from './rpc.ts';
+import { ConversationStore } from './conversations/store.ts';
 import { ShortcutStore, type ShortcutChange } from './shortcuts.ts';
 import { TaskStore } from './tasks/store.ts';
 
@@ -59,6 +60,31 @@ describe('ShortcutStore', () => {
     pages.delete(a.id);
     tasks.delete(t.id);
     expect(store.list()).toEqual({ favourites: [], recent: [] });
+  });
+
+  it('keeps conversations in Favourites and Recent, renamed and deleted', () => {
+    const chats = new ConversationStore(database.db, () => new Date());
+    const id = crypto.randomUUID();
+    chats.create(id, 'Combat ideas');
+    const page = pages.create(null, 'Page');
+    store.opened({ kind: 'conversation', id });
+    store.opened({ kind: 'page', id: page.id });
+    store.star({ kind: 'conversation', id }, true);
+    expect(store.list()).toEqual({
+      favourites: [{ kind: 'conversation', id, title: 'Combat ideas' }],
+      recent: [
+        { kind: 'page', id: page.id, title: 'Page' },
+        { kind: 'conversation', id, title: 'Combat ideas' },
+      ],
+    });
+
+    chats.rename(id, 'Combat');
+    expect(titles(store.list().favourites)).toEqual(['Combat']);
+
+    chats.delete(id);
+    expect(store.list().favourites).toEqual([]);
+    expect(titles(store.list().recent)).toEqual(['Page']);
+    expect(() => store.opened({ kind: 'conversation', id })).toThrow(RpcError);
   });
 
   it('lists the latest opened items first and keeps only the last ten', () => {

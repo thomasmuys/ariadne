@@ -329,7 +329,8 @@ button.nav-row[hidden] {
   white-space: nowrap;
 }
 
-.shortcut-open .task-key {
+.shortcut-open .task-key,
+.shortcut-open .item-kind {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }

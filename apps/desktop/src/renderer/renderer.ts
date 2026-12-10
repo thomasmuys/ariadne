@@ -7,13 +7,13 @@ import {
   dismissTaskMenu,
   fromBase64,
 } from '@ariadne/editor';
-import type { Task } from '@ariadne/contracts';
+import type { ShortcutTarget, Task } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createAiPanel } from './ai-panel.ts';
 import { createCommentsPanel } from './comments-panel.ts';
-import { createConversationsView } from './conversations/conversations-view.ts';
+import { createChatSwitch } from './conversations/chat-switch.ts';
 import { createDailyNotes } from './daily-notes.ts';
 import { createEditorTools } from './editor-tools.ts';
 import { createHistoryView } from './history-view.ts';
@@ -119,8 +119,8 @@ function showHostState(state: HostConnectionState): void {
   tasksButton.disabled = !connected;
   runsButton.disabled = !connected && !runsView.visible;
   runsView.setConnected(connected);
-  chatButton.disabled = !connected && !chatView.visible;
-  chatView.setConnected(connected);
+  chatButton.disabled = !connected && !chat.view.visible;
+  chat.setConnected(connected);
   todayButton.disabled = !connected;
   historyButton.disabled = !connected;
   projects.setConnected(connected);
@@ -145,7 +145,7 @@ function showHostState(state: HostConnectionState): void {
               catchUp(),
               tasksView.catchUp(),
               runsView.catchUp(),
-              chatView.catchUp(),
+              chat.view.catchUp(),
               projects.catchUpHome(),
             ])
           : undefined,
@@ -232,6 +232,7 @@ const sessions = createPageSessions(shell, {
       },
       linkMenu: links.linkMenu,
       ...chips.chipOptions,
+      ...chat.links.chipOptions,
       taskMenu: chips.taskMenu,
       slashMenu,
       chooseImages,
@@ -335,7 +336,7 @@ commentsButton.addEventListener('click', () => {
       historyView.visible ||
       projects.projectsVisible ||
       runsView.visible ||
-      chatView.visible)
+      chat.view.visible)
   )
     return;
   commentsPanel.toggle();
@@ -351,20 +352,14 @@ const { uploadImage, chooseImages, slashMenu, embedPrompt, askEmbedUrl } =
 
 // ── Links ──────────────────────────────────────────────────────────────────
 
-const links = createPageLinks(shell);
+const links = createPageLinks(shell, () => chat.links.list());
 
 // ── Favourites and recent ──────────────────────────────────────────────────
 
 const shortcuts = createShortcuts({
   root: $('#shortcuts'),
   api,
-  open: (target) => {
-    if (target.kind === 'task') {
-      showTasks(target.id);
-      return;
-    }
-    leaveForPage(target.id);
-  },
+  open: openItem,
   localTitle: (target) =>
     target.kind === 'page' ? shell.pendingRenames.get(target.id) : undefined,
   onError: showError,
@@ -409,6 +404,7 @@ const tasksView = createTasksView({
       onImageError: showError,
       previewLink: links.previewLink,
       ...chips.chipOptions,
+      ...chat.links.chipOptions,
       label: () => label,
     });
     chips.setDescriptionEditor(editor);
@@ -435,6 +431,14 @@ const tasksView = createTasksView({
   openRun: (id) => showRuns({ run: id }),
 });
 tasksView.setProject(shell.selectedProject);
+
+/** Opens a page, task or conversation, or a web link outside the app. */
+function openItem(target: ShortcutTarget | { kind: 'web'; url: string }) {
+  if (target.kind === 'task') return showTasks(target.id);
+  if (target.kind === 'conversation') return chat.show(target.id);
+  if (target.kind === 'web') return run(api.openExternal(target.url));
+  leaveForPage(target.id);
+}
 
 /**
  * Shows the task list in place of the page, or one task when `taskId` is
@@ -631,29 +635,22 @@ function startRunFor(task: Task): void {
 
 // ── Chat ───────────────────────────────────────────────────────────────────
 
-const chatView = createConversationsView({
+const chat = createChatSwitch({
   root: $('#chat'),
-  api,
-  open: (target) => {
-    if (target.kind === 'task') return showTasks(target.id);
-    if (target.kind === 'web') return run(api.openExternal(target.url));
-    leaveForPage(target.id);
-  },
-  onError: showError,
-});
-
-/** Saved conversations; the page stays open behind. */
-const chatSwitch = createMainView({
-  name: 'chat',
   main: mainArea,
   button: chatButton,
-  view: chatView,
+  api,
+  shortcuts,
+  open: openItem,
   showPages: () => showPages(),
   beforeShow: () => commentsPanel.hide(),
   connected: () => shell.connected,
+  editors: () => [shell.current?.editor, chips.descriptionEditor],
+  currentPage: () => shell.current?.id,
   run,
+  onError: showError,
 });
-const hideChat = () => chatSwitch.hide();
+const hideChat = () => chat.hide();
 
 // ── Browser ────────────────────────────────────────────────────────────────
 

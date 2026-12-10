@@ -1,0 +1,76 @@
+import type * as Y from 'yjs';
+import type { PageLinkMenu } from './page-link.ts';
+import type { SuggestMenu } from './suggest.ts';
+import type { TaskChipInfo } from './task-mention.ts';
+
+/** What `createPageEditor` takes. */
+export interface PageEditorOptions {
+  /** Element the editor renders into. */
+  element: HTMLElement;
+  /** The page's Yjs document; the editor reads and writes `PAGE_FRAGMENT`. */
+  doc: Y.Doc;
+  placeholder?: string;
+  /**
+   * Stores a pasted or dropped image and returns the URL to show it from, or
+   * undefined to skip it. Without this, images are not accepted.
+   */
+  uploadImage?: (file: File) => Promise<string | undefined>;
+  /** Called when an uploaded image could not be inserted. */
+  onImageError?: (error: unknown) => void;
+  /**
+   * Fetches what a link card shows. Without this, pasted links stay links.
+   * `image` is a URL from the host's file store, or empty.
+   */
+  previewLink?: (url: string) => Promise<LinkCardDetails | undefined>;
+  /** A page's current title for link chips, or undefined once it is gone. */
+  pageTitle?: (id: string) => string | undefined;
+  /** Opens a page when its link chip is clicked. */
+  openPage?: (id: string) => void;
+  /** A conversation's current title for its chips, or undefined once gone. */
+  conversationTitle?: (id: string) => string | undefined;
+  /** Opens a conversation when its chip is clicked. */
+  openConversation?: (id: string) => void;
+  /** False until conversations have loaded, so chips don't look deleted. */
+  conversationsReady?: () => boolean;
+  /** Shows the pages to link to after `[[`. Without it, `[[` is just text. */
+  linkMenu?: PageLinkMenu;
+  /** A task as task chips show it, or undefined once it is gone. */
+  task?: (id: string) => TaskChipInfo | undefined;
+  /** The task with a typed key such as `T-12`; it then becomes a chip. */
+  taskByKey?: (key: string) => TaskChipInfo | undefined;
+  /** Opens a task when its chip is clicked. */
+  openTask?: (id: string) => void;
+  /** False until tasks have loaded, so chips don't look deleted meanwhile. */
+  tasksReady?: () => boolean;
+  /** Shows the tasks to mention after `/task`. Without it, `/task` is text. */
+  taskMenu?: SuggestMenu;
+  /** Shows the blocks to make after `/`. Without it, `/` is just text. */
+  slashMenu?: SuggestMenu;
+  /**
+   * Lets the user pick image files for the slash menu's Image, or resolves
+   * to none when they cancel. Without it (or `uploadImage`), Image is not
+   * offered.
+   */
+  chooseImages?: () => Promise<File[]>;
+  /**
+   * Asks for the address the slash menu's Embed shows, or resolves to
+   * undefined when the user cancels. Without it, Embed is not offered.
+   */
+  askEmbedUrl?: () => Promise<string | undefined>;
+  /** Shows these comment threads when their passage is clicked. */
+  openThreads?: (ids: string[]) => void;
+  /**
+   * The editor's accessible name, such as "Game design notes, page body".
+   * Read again by `refreshEditorLabel`, so it can follow a renamed page.
+   */
+  label?: () => string;
+}
+
+/** What a link card shows besides its address. */
+export interface LinkCardDetails {
+  url: string;
+  title: string;
+  description: string;
+  siteName: string;
+  image: string;
+}
