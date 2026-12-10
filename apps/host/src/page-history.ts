@@ -125,7 +125,7 @@ export class PageHistory {
     const pending = this.#pending.get(pageId);
     if (pending) clearTimeout(pending.timer);
     const timer = setTimeout(() => this.#settle(pageId), this.#pauseMs);
-    timer.unref?.();
+    timer.unref();
     this.#pending.set(pageId, { author, timer });
   }
 

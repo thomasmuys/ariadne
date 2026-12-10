@@ -4,7 +4,11 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
 import type { HostEvent } from '@ariadne/contracts';
-import { HostClient, type HostConnectionState } from './host-client.ts';
+import {
+  HostClient,
+  messageText,
+  type HostConnectionState,
+} from './host-client.ts';
 
 let host: RunningHost | undefined;
 let client: HostClient | undefined;
@@ -14,6 +18,17 @@ afterEach(async () => {
   client = undefined;
   await host?.close();
   host = undefined;
+});
+
+describe('messageText', () => {
+  it('reads every form a ws message comes in', () => {
+    const json = '{"id":"1"}';
+    expect(messageText(Buffer.from(json))).toBe(json);
+    expect(messageText([Buffer.from('{"id"'), Buffer.from(':"1"}')])).toBe(
+      json,
+    );
+    expect(messageText(new TextEncoder().encode(json).buffer)).toBe(json);
+  });
 });
 
 function waitFor(

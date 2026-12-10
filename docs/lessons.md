@@ -36,6 +36,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A soft delete in a table whose rows cascade from a parent (`pages.parent_id ON DELETE CASCADE`) must detach the soft-deleted row from that parent, or deleting the parent for good takes it along. Keep the old parent in a column without a foreign key, and leave soft-deleted rows out of every sibling and position query, not just the list. (PR for #385 build)
 - Raw SQL that must skip trashed pages reads the `live_pages` view, declared with `sqliteView` in the schema so drizzle-kit tracks it. A migration that rebuilds `pages` must drop that view first and create it again after, or SQLite refuses the rename. (PR for #385 review)
 - Host tests can stand in for `gh` (or `git`) with a script first on `PATH`, set before the first call in that test file: `git.ts` looks each program up once per process and keeps the answer. Run Git in a test repository with a fixed identity and `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE`, so CI machines without a Git identity get the same history. (PR for #338 build)
+- TypeScript keeps a check's answer across `await` and callbacks, so `if (this.#closed)` after an `await` looks always false and `no-unnecessary-condition` flags it. Read state that can change meanwhile through a call (`#isClosed()`, `hasExited(child)`), or return it from the callback, instead of suppressing the rule. Drizzle types `.returning().get()` as always finding a row: use `.all()` and take the first, so the missing case stays typed. (#425)
 
 ## Desktop app and views
 

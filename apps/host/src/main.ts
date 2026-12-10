@@ -90,13 +90,14 @@ const connectionFile = join(dataDir, HOST_CONNECTION_FILE);
 /** The longest a handed-over host keeps waiting for agents to pause. */
 const MAX_HANDOVER_MS = 60 * 60_000;
 
-let stopRequested = false;
+/** A property, so a check after `await startHost` sees a stop made meanwhile. */
+const shutdown = { requested: false };
 /** Set once the app asked us to outlive it until agent work is done. */
 let stopWhenIdle = false;
 const running: { host?: RunningHost } = {};
 function stop(exitCode = 0): void {
-  if (stopRequested) return;
-  stopRequested = true;
+  if (shutdown.requested) return;
+  shutdown.requested = true;
   // A stop during startup is picked up once startHost returns.
   if (running.host) {
     void running.host.close().finally(() => {
@@ -164,23 +165,27 @@ const host = await startHost({
 running.host = host;
 started(host);
 
-if (stopRequested) {
-  stopRequested = false;
-  stop();
-} else {
+/** Tells clients where we are; stops the host when that fails. */
+function publishConnection(): boolean {
   try {
     writeConnectionFile(connectionFile, {
       url: host.url,
       token,
       pid: process.pid,
     });
+    return true;
   } catch (error) {
     console.error('[host] could not write the connection file', error);
     stop(1);
+    return false;
   }
-  if (!stopRequested) {
-    console.log(`[host] listening on ${host.url}`);
-    if (host.mcpUrl) console.log(`[host] MCP server on ${host.mcpUrl}`);
-    if (process.connected) process.send?.({ type: 'ready', url: host.url });
-  }
+}
+
+if (shutdown.requested) {
+  shutdown.requested = false;
+  stop();
+} else if (publishConnection()) {
+  console.log(`[host] listening on ${host.url}`);
+  if (host.mcpUrl) console.log(`[host] MCP server on ${host.mcpUrl}`);
+  if (process.connected) process.send?.({ type: 'ready', url: host.url });
 }

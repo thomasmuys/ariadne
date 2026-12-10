@@ -11,7 +11,7 @@ import type { WorkspaceDb } from './db/index.ts';
 import { pageDocs, pages, projects } from './db/schema.ts';
 import { authorOf } from './origins.ts';
 import { PageHistory } from './page-history.ts';
-import { linkTargets, PageLinkIndex, type IndexChange } from './page-links.ts';
+import { linkTargets, PageLinkIndex } from './page-links.ts';
 import {
   live,
   now,
@@ -222,12 +222,12 @@ export class PageStore {
   }
 
   rename(id: string, title: string, origin?: unknown): Page {
-    const row = this.#db
+    const [row] = this.#db
       .update(pages)
       .set({ title, updatedAt: now() })
       .where(and(eq(pages.id, id), live))
       .returning()
-      .get();
+      .all();
     if (!row) throw new PageError('Page not found');
     this.#emit({ kind: 'tree', origin });
     return toPage(row);
@@ -235,12 +235,12 @@ export class PageStore {
 
   /** Marks a page as a template, or makes it an ordinary page again. */
   setTemplate(id: string, isTemplate: boolean, origin?: unknown): Page {
-    const row = this.#db
+    const [row] = this.#db
       .update(pages)
       .set({ isTemplate, updatedAt: now() })
       .where(and(eq(pages.id, id), live))
       .returning()
-      .get();
+      .all();
     if (!row) throw new PageError('Page not found');
     this.#emit({ kind: 'tree', origin });
     return toPage(row);
@@ -492,9 +492,6 @@ export class PageStore {
     restore = false,
   ): { update: Uint8Array; updatedAt: string } {
     const author = authorOf(origin);
-    let linked: IndexChange = { pages: [], tasks: [] };
-    let versioned = false;
-    let restoring = false;
     const result = this.#db.transaction((tx) => {
       const stored = tx
         .select({ state: pageDocs.state })
@@ -517,22 +514,21 @@ export class PageStore {
           .run();
         tx.update(pages).set({ updatedAt }).where(eq(pages.id, id)).run();
         this.#search.indexBody(id, doc);
-        linked = this.#links.index(id, doc);
-        if (restoredFrom !== undefined) {
-          // A restore is a version of its own right away.
-          this.#history.save(tx, id, doc, author, restoredFrom);
-          restoring = true;
-        }
-        versioned = before || restoring;
-        return { update, updatedAt };
+        const linked = this.#links.index(id, doc);
+        const restoring = restoredFrom !== undefined;
+        // A restore is a version of its own right away.
+        if (restoring) this.#history.save(tx, id, doc, author, restoredFrom);
+        const versioned = before || restoring;
+        return { update, updatedAt, linked, versioned, restoring };
       } finally {
         doc.destroy();
       }
     });
+    const { update, updatedAt, linked, versioned, restoring } = result;
     // Only now that the change is stored: a rollback keeps what was pending.
     if (restoring) this.#history.forget(id);
     else this.#history.after(id, author);
-    this.#emit({ kind: 'update', id, update: result.update, origin });
+    this.#emit({ kind: 'update', id, update, origin });
     if (linked.pages.length > 0) {
       this.#emit({ kind: 'backlinks', ids: linked.pages, origin });
     }
@@ -540,7 +536,7 @@ export class PageStore {
       this.#emit({ kind: 'mentions', ids: linked.tasks, origin });
     }
     if (versioned) this.#emit({ kind: 'versions', id });
-    return result;
+    return { update, updatedAt };
   }
 
   /** Throws unless project `id` exists; null (no project) always does. */

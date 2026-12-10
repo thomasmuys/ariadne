@@ -244,7 +244,7 @@ export function createPageEditor({
   label,
 }: PageEditorOptions): Editor {
   const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
-  const mapping = () => ySyncPluginKey.getState(editor.state)?.binding?.mapping;
+  const mapping = () => ySyncPluginKey.getState(editor.state)?.binding.mapping;
   /** A position that survives edits made meanwhile, here or elsewhere. */
   const remember = (pos: number) => {
     const map = mapping();

@@ -261,12 +261,12 @@ export class CommentStore {
     resolved: boolean,
     origin?: unknown,
   ): CommentThread {
-    const row = this.#db
+    const [row] = this.#db
       .update(comments)
       .set({ resolvedAt: resolved ? now() : null })
       .where(and(eq(comments.id, threadId), eq(comments.threadId, threadId)))
       .returning({ pageId: comments.pageId })
-      .get();
+      .all();
     if (!row) throw new CommentError('Comment thread not found');
     this.#emit({ pageId: row.pageId, origin });
     return this.thread(threadId);

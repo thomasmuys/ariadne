@@ -35,11 +35,8 @@ import { EditError, replaceText } from './page-edit.ts';
 import type { CommentStore } from './comments.ts';
 import type { PageStore } from './pages.ts';
 import type { ProjectStore } from './projects.ts';
-import {
-  meaningHitsText,
-  type MeaningFilter,
-  type MeaningSearch,
-} from './semantic.ts';
+import type { MeaningFilter, MeaningSearch } from './semantic.ts';
+import { meaningHitsText } from './semantic-text.ts';
 import type { Runs } from './runs/tracker.ts';
 import type { TaskStore } from './tasks/store.ts';
 import { tokensMatch } from './token.ts';

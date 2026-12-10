@@ -4,43 +4,12 @@
       "count": 1
     }
   },
-  "apps/desktop/src/host-client.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/host-launcher.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 5
-    },
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 2
-    },
-    "complexity": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/page-watch.ts": {
     "complexity": {
       "count": 1
     }
   },
   "apps/desktop/src/renderer/ai-panel.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 6
-    },
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -65,11 +34,6 @@
   },
   "apps/desktop/src/renderer/daily-note.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/daily-notes.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
   },
@@ -119,15 +83,7 @@
     }
   },
   "apps/desktop/src/renderer/sidebar-projects.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/renderer/suggest-menu.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
       "count": 1
     }
   },
@@ -154,11 +110,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/task-fields.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/task-filter-bar.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -175,9 +126,6 @@
     }
   },
   "apps/desktop/src/renderer/task-table.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -209,12 +157,6 @@
     }
   },
   "apps/desktop/src/update-rollback.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 3
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 2
-    },
     "complexity": {
       "count": 1
     }
@@ -225,17 +167,11 @@
     }
   },
   "apps/desktop/src/updates.ts": {
-    "@typescript-eslint/unbound-method": {
-      "count": 3
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "apps/host/src/ai-tools.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 7
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -244,9 +180,6 @@
     }
   },
   "apps/host/src/ai.ts": {
-    "@typescript-eslint/no-deprecated": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -255,16 +188,8 @@
     }
   },
   "apps/host/src/comments.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
     "max-params": {
       "count": 2
-    }
-  },
-  "apps/host/src/embeddings.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
     }
   },
   "apps/host/src/git.ts": {
@@ -275,16 +200,6 @@
   "apps/host/src/links.ts": {
     "complexity": {
       "count": 1
-    }
-  },
-  "apps/host/src/main.test.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
-  "apps/host/src/main.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
     }
   },
   "apps/host/src/markdown.ts": {
@@ -308,9 +223,6 @@
     }
   },
   "apps/host/src/mcp-comments.ts": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -324,9 +236,6 @@
     }
   },
   "apps/host/src/page-history.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
     "max-params": {
       "count": 2
     }
@@ -337,42 +246,11 @@
     }
   },
   "apps/host/src/pages.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 4
-    },
     "max-params": {
       "count": 1
     }
   },
-  "apps/host/src/projects.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
-  "apps/host/src/search.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    }
-  },
   "apps/host/src/semantic.ts": {
-    "@typescript-eslint/await-thenable": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
@@ -399,17 +277,11 @@
     }
   },
   "packages/editor/src/comment.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     }
   },
   "packages/editor/src/index.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
     "complexity": {
       "count": 1
     },
@@ -420,22 +292,9 @@
       "count": 1
     }
   },
-  "packages/editor/src/page-link.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    }
-  },
   "packages/editor/src/slash-menu.ts": {
     "complexity": {
       "count": 1
-    }
-  },
-  "packages/editor/src/task-mention.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
     }
   },
   "packages/editor/src/video.ts": {
