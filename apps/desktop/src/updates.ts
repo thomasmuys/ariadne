@@ -10,7 +10,9 @@ import {
 import {
   cleanUpAfterUpdate,
   updaterCacheDirName,
+  removeUpdaterLeftovers,
   windowsPendingDir,
+  windowsUpdaterDir,
 } from './update-cleanup.ts';
 import {
   beginTrial,
@@ -40,6 +42,7 @@ const FIRST_CHECK_MS = 10_000;
 const CHECK_EVERY_MS = 30 * 60 * 1000;
 const FOCUS_CHECK_MS = 10 * 60 * 1000;
 const CLEANUP_RETRY_MS = 30_000;
+const CLEANUP_RETRIES = 3;
 
 export interface Updates {
   controller: UpdateController;
@@ -106,7 +109,11 @@ export async function startUpdates(options: {
   const { autoUpdater } = await import('electron-updater');
 
   let pendingDir: string | undefined;
+  /** Whether `pending` holds a download being made or waiting to install. */
+  let downloadInUse = () => false;
   const cleanUp = (retries: number) => {
+    // A retry must not take a download the user started meanwhile.
+    if (retries < CLEANUP_RETRIES && downloadInUse()) return;
     try {
       const yml = readFileSync(
         join(process.resourcesPath, 'app-update.yml'),
@@ -116,6 +123,12 @@ export async function startUpdates(options: {
       pendingDir = name
         ? windowsPendingDir(name, process.env, app.getPath('home'))
         : undefined;
+      // Only at launch: a retry below may run while a download is going.
+      if (name && retries === CLEANUP_RETRIES) {
+        removeUpdaterLeftovers(
+          windowsUpdaterDir(name, process.env, app.getPath('home')),
+        );
+      }
       cleanUpAfterUpdate({
         version,
         versionFile: join(userData, 'last-version'),
@@ -130,7 +143,7 @@ export async function startUpdates(options: {
       else console.warn('[updates] cleanup failed', error);
     }
   };
-  cleanUp(3);
+  cleanUp(CLEANUP_RETRIES);
 
   const tokens = new UpdateTokenStore(
     join(userData, 'update-token'),
@@ -176,7 +189,7 @@ export async function startUpdates(options: {
   autoUpdater.disableDifferentialDownload = true;
   configure();
 
-  const controller = new UpdateController({
+  const controller: UpdateController = new UpdateController({
     updater: autoUpdater,
     current: version,
     hasToken: () => tokens.has(),
@@ -219,6 +232,8 @@ export async function startUpdates(options: {
       app.exit(0);
     },
   });
+  downloadInUse = () =>
+    ['downloading', 'ready', 'installing'].includes(controller.state.status);
   // Said until a build at least as new as the failed one runs, so the user
   // knows why the update is offered again.
   const rollbackFile = join(userData, 'rolled-back.json');
