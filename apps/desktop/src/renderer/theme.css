@@ -1,8 +1,8 @@
 /*
- * Colour tokens for every window (styles.css, capture.css). Light follows
- * docs/design/VISUAL-BASELINE.md. Dark uses neutral greys (no green tint) with
- * body text above 13:1 and secondary text above 7:1; the green stays for the
- * accent only.
+ * Colour tokens for every window (styles.css, capture.css), and the theme's
+ * colours for native fields. Light follows docs/design/VISUAL-BASELINE.md.
+ * Dark uses neutral greys (no green tint): body text above 13:1 and secondary
+ * text above 7:1 on the canvas, surface and selection. Green is the accent only.
  * The main process picks the scheme (`nativeTheme.themeSource`): Light, Dark
  * or Follow system. Every colour in the app comes from here.
  */
@@ -171,5 +171,4 @@
   color: var(--text);
   background-color: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
 }
