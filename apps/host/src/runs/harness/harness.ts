@@ -1,4 +1,8 @@
-import type { RunModel, RunPermissionMode } from '@ariadne/contracts';
+import {
+  ModelId,
+  type RunModel,
+  type RunPermissionMode,
+} from '@ariadne/contracts';
 import type { NewEvent, NewFile } from '../records/records.ts';
 
 /**
@@ -83,4 +87,24 @@ export interface Harness {
   start(params: HarnessStart, sink: HarnessSink): HarnessProcess;
   /** The models it offers, its default first; none when it cannot say. */
   models(): Promise<RunModel[]>;
+}
+
+/**
+ * The note a run gets when its agent starts: which version, and the model
+ * it says it uses, so the run shows that even when it took the default.
+ * Both come from the program, so a model that is not a model name is left out.
+ */
+export function startedNote(
+  name: string,
+  version: string | undefined,
+  model: unknown,
+): string {
+  const program = version ? `${name} ${version}` : name;
+  if (typeof model !== 'string') return `${program} started.`;
+  // Claude Code names a long-context model with a suffix: `claude-opus-5-5[1m]`.
+  const suffix = /\[[a-z0-9]{1,8}\]$/.exec(model)?.[0] ?? '';
+  const named = ModelId.safeParse(model.slice(0, model.length - suffix.length));
+  return named.success
+    ? `${program} started with ${named.data}${suffix}.`
+    : `${program} started.`;
 }

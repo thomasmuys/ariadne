@@ -6,6 +6,7 @@ import {
   type ProviderStatus,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { followProjectAi, type ProjectAi } from './project-ai.ts';
 import { createPanelHead } from './view-head.ts';
 import { el } from './dom.ts';
 
@@ -54,6 +55,11 @@ export interface AiPanelOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   /** The open page, if any. */
   context: () => PageContext | undefined;
+  /**
+   * The chosen project and its model, which the panel starts with. Without
+   * one, or when the project has none, it starts with the last one used.
+   */
+  projectAi?: () => ProjectAi;
   /** Saves pending edits, so the model sees the latest text. */
   beforeSend?: () => Promise<unknown>;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
@@ -180,9 +186,27 @@ export function createAiPanel(options: AiPanelOptions) {
       el('option', { value: provider.id, textContent: provider.label }),
     );
   }
-  const saved = readChoice();
-  providerSelect.value = saved.provider;
-  fillModels(saved.model);
+  const follow = followProjectAi(
+    options.projectAi ?? (() => ({ key: '', choice: null })),
+    (choice) => {
+      const next = choice ?? readChoice();
+      providerSelect.value = next.provider;
+      fillModels(next.model, choice !== null);
+      renderKey();
+    },
+  );
+  /**
+   * Takes the project's model, unless a reply is still coming with another
+   * or the user is picking a model or typing a key: that waits until they
+   * leave those fields, so a key is never saved for a provider they did not see.
+   */
+  function followProject() {
+    const active = document.activeElement;
+    const inSettings =
+      active === providerSelect || active === modelSelect || keyInput.value;
+    if (!streaming && !inSettings) follow();
+  }
+  followProject();
 
   function readChoice(): { provider: ProviderId; model: string } {
     try {
@@ -207,8 +231,15 @@ export function createAiPanel(options: AiPanelOptions) {
     );
   }
 
-  function fillModels(selected?: string) {
-    const { models } = provider();
+  /**
+   * Lists the provider's models and selects one. `keepUnknown` keeps a model
+   * the list lacks, as a project's typed-in one; a remembered one that left
+   * the list gives way to the default.
+   */
+  function fillModels(selected?: string, keepUnknown = false) {
+    const models = [...provider().models];
+    if (keepUnknown && selected && !models.some((m) => m.id === selected))
+      models.push({ id: selected, label: selected });
     modelSelect.replaceChildren(
       ...models.map((m) => el('option', { value: m.id, textContent: m.label })),
     );
@@ -217,7 +248,12 @@ export function createAiPanel(options: AiPanelOptions) {
       : models[0]!.id;
   }
 
+  /**
+   * Remembers a pick as the last one used, unless the project has its own
+   * model: there a pick lasts until the user switches projects.
+   */
   function saveChoice() {
+    if (options.projectAi?.().choice) return;
     storage.setItem(
       CHOICE_KEY,
       JSON.stringify({ provider: provider().id, model: modelSelect.value }),
@@ -323,6 +359,7 @@ export function createAiPanel(options: AiPanelOptions) {
       }
     }
     if (data.error) addMessage('error', data.error);
+    followProject();
     renderSend();
     input.focus();
   }
@@ -352,6 +389,7 @@ export function createAiPanel(options: AiPanelOptions) {
     renderKey();
   });
   modelSelect.addEventListener('change', saveChoice);
+  root.addEventListener('focusout', () => setTimeout(followProject));
   keyButton.addEventListener('click', () => {
     renderKey(true);
     keyInput.focus();
@@ -359,6 +397,7 @@ export function createAiPanel(options: AiPanelOptions) {
   keyCancel.addEventListener('click', () => {
     keyInput.value = '';
     renderKey();
+    followProject();
   });
   keyForm.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -437,6 +476,7 @@ export function createAiPanel(options: AiPanelOptions) {
         : undefined;
     root.hidden = false;
     document.body.classList.add('ai-open');
+    followProject();
     void refreshProviders();
     (keyForm.hidden ? input : keyInput).focus();
   }
@@ -454,6 +494,8 @@ export function createAiPanel(options: AiPanelOptions) {
     show,
     hide,
     toggle: () => (root.hidden ? show() : hide()),
+    /** The chosen project, or its model, changed. */
+    projectChanged: followProject,
     get visible() {
       return !root.hidden;
     },

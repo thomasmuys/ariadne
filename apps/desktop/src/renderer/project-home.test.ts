@@ -22,6 +22,7 @@ const project = (
   icon: '',
   position: 0,
   folders: folders.map((path) => ({ path, missing: path.includes('gone') })),
+  ai: null,
   createdAt: NOW,
   updatedAt: NOW,
 });

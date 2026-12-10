@@ -11,6 +11,7 @@ import type { ShortcutTarget, Task } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
+import { openPageContext } from './ai-page-context.ts';
 import { createAiPanel } from './ai-panel.ts';
 import { createCommentsPanel } from './comments-panel.ts';
 import { createChatSwitch } from './conversations/chat-switch.ts';
@@ -39,6 +40,7 @@ import {
 import { createSearchPalette } from './search-palette.ts';
 import { createShortcuts } from './shortcuts.ts';
 import { createSidebarFooter } from './sidebar-footer.ts';
+import { projectAi } from './project-ai.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
 import { createSidebarToggle } from './sidebar-toggle.ts';
 import { createTaskChips } from './task-chips.ts';
@@ -295,21 +297,8 @@ const palette = createSearchPalette(shell, searchButton);
 const aiPanel = createAiPanel({
   root: $('#ai-panel'),
   api,
-  context: () => {
-    const { current } = shell;
-    if (!current) return undefined;
-    const { editor } = current;
-    const { from, to } = editor.state.selection;
-    return {
-      id: current.id,
-      title: titleInput.value,
-      text: editor.getText({ blockSeparator: '\n\n' }),
-      selection:
-        from === to
-          ? undefined
-          : editor.state.doc.textBetween(from, to, '\n\n'),
-    };
-  },
+  context: () => openPageContext(shell, titleInput.value),
+  projectAi: () => projectAi(shell.projects, shell.selectedProject),
   beforeSend: () => sessions.saveNow(),
   onError: showError,
 });
@@ -563,6 +552,10 @@ const projects = createSidebarProjects(shell, {
   tasksView,
   movePage: (id, target) => sidebar.movePage(id, target),
   hideComments: () => commentsPanel.hide(),
+  projectChanged: () => {
+    aiPanel.projectChanged();
+    chat.projectChanged();
+  },
   runs: {
     start: (projectId) => showRuns({ start: { projectId, prompt: '' } }),
     open: (id) => showRuns({ run: id }),
@@ -641,6 +634,7 @@ const chat = createChatSwitch({
   open: openItem,
   editors: () => [shell.current?.editor, chips.descriptionEditor],
   currentPage: () => shell.current?.id,
+  projectAi: () => projectAi(shell.projects, shell.selectedProject),
   run,
   onError: showError,
 });

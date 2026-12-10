@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MemorySuggestion } from './memory.ts';
+import { ModelId } from './models.ts';
 
 /**
  * Conversations: chats with the AI about the whole workspace, from the Chat
@@ -115,7 +116,12 @@ export const ConversationMethods = {
    * events; the answer comes once the question is stored.
    */
   'conversations.send': {
-    params: z.object({ id: ConversationId, text: ConversationText }),
+    params: z.object({
+      id: ConversationId,
+      text: ConversationText,
+      /** A Claude model for this reply; left out, Claude Code's own default. */
+      model: ModelId.optional(),
+    }),
     result: Conversation,
   },
   /** Stops a reply that is on its way; does nothing otherwise. */

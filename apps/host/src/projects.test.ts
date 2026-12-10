@@ -99,6 +99,39 @@ describe('ProjectStore', () => {
     );
   });
 
+  it('keeps an AI model per project until it is cleared', () => {
+    const game = projects.create('Game');
+    const site = projects.create('Website');
+    expect(game.ai).toBeNull();
+    const heard: unknown[] = [];
+    projects.onChange(({ origin }) => heard.push(origin));
+    const choice = { provider: 'google', model: 'gemini-4-neon' } as const;
+    expect(projects.update(game.id, { ai: choice }, 'me').ai).toEqual(choice);
+    projects.update(site.id, {
+      ai: { provider: 'anthropic', model: 'claude-opus-5-5' },
+    });
+    // Leaving it out or setting the same one changes nothing.
+    projects.update(game.id, { name: 'Game' }, 'me');
+    projects.update(game.id, { ai: { ...choice } }, 'me');
+    expect(heard).toEqual(['me', undefined]);
+    expect(projects.list().map((p) => p.ai?.model)).toEqual([
+      'gemini-4-neon',
+      'claude-opus-5-5',
+    ]);
+    expect(projects.update(game.id, { ai: null }).ai).toBeNull();
+    expect(projects.get(game.id).ai).toBeNull();
+  });
+
+  it('reads a model of a provider it does not know as none', () => {
+    const game = projects.create('Game');
+    database.db.$client
+      .prepare(
+        "UPDATE projects SET ai_provider = 'retired', ai_model = 'm' WHERE id = ?",
+      )
+      .run(game.id);
+    expect(projects.get(game.id).ai).toBeNull();
+  });
+
   it('keeps top-level pages in order per project', () => {
     const a = projects.create('A');
     pages.create(null, 'loose 1');

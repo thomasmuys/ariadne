@@ -50,7 +50,8 @@ function conversationHandlers<C>(
   return {
     'conversations.list': () => conversations.list(),
     'conversations.get': ({ id }) => conversations.get(id),
-    'conversations.send': ({ id, text }) => conversations.send(id, text),
+    'conversations.send': ({ id, text, model }) =>
+      conversations.send(id, text, model),
     'conversations.stop': ({ id }) => conversations.stop(id),
     'conversations.rename': ({ id, title }) => conversations.rename(id, title),
     'conversations.delete': ({ id }) => ({

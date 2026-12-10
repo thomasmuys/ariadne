@@ -1,0 +1,126 @@
+import { AiChoice, PROVIDERS, type Project } from '@ariadne/contracts';
+import { el, option } from './dom.ts';
+
+/**
+ * A project's AI model, as the AI panel and chat start with it: the
+ * provider and model in one select value, and following the chosen project
+ * as the user switches.
+ */
+
+/** What the AI panel and chat follow: the chosen project and its model. */
+export interface ProjectAi {
+  /** Changes when the user picks another project or changes its model. */
+  key: string;
+  /** The project's model; null when it has none or no project is chosen. */
+  choice: AiChoice | null;
+}
+
+/** The chosen project's model, as the AI panel and chat follow it. */
+export function projectAi(
+  projects: readonly Project[],
+  selected: string | undefined,
+): ProjectAi {
+  const choice = projects.find((p) => p.id === selected)?.ai ?? null;
+  return {
+    key: `${selected ?? ''}|${choice ? choiceValue(choice) : ''}`,
+    choice,
+  };
+}
+
+/**
+ * Calls `apply` with the chosen project's model each time the project or
+ * its model changed since the last call that applied one.
+ */
+export function followProjectAi(
+  read: () => ProjectAi,
+  apply: (choice: AiChoice | null) => void,
+): () => void {
+  let applied: string | undefined;
+  return () => {
+    const { key, choice } = read();
+    if (key === applied) return;
+    applied = key;
+    apply(choice);
+  };
+}
+
+/** A choice as one select value. Provider ids hold no colon; models may. */
+export function choiceValue({ provider, model }: AiChoice): string {
+  return `${provider}:${model}`;
+}
+
+/** The choice a select value stands for; null for none or a bad value. */
+export function choiceFrom(value: string): AiChoice | null {
+  const colon = value.indexOf(':');
+  if (colon < 0) return null;
+  const parsed = AiChoice.safeParse({
+    provider: value.slice(0, colon),
+    model: value.slice(colon + 1),
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Fills `select` with every provider's models, grouped by provider, after
+ * an option for none, and selects `choice`. A model typed in elsewhere that
+ * the list lacks still shows, under its own name.
+ */
+export function fillChoices(
+  select: HTMLSelectElement,
+  none: string,
+  choice: AiChoice | null,
+): void {
+  const groups = PROVIDERS.map((provider) => {
+    const models = provider.models.map((m) => ({ id: m.id, label: m.label }));
+    if (
+      choice?.provider === provider.id &&
+      !models.some((m) => m.id === choice.model)
+    )
+      models.push({ id: choice.model, label: choice.model });
+    return el(
+      'optgroup',
+      { label: provider.label },
+      ...models.map((m) =>
+        option(m.label, choiceValue({ provider: provider.id, model: m.id })),
+      ),
+    );
+  });
+  select.replaceChildren(option(none, ''), ...groups);
+  select.value = choice ? choiceValue(choice) : '';
+}
+
+/** The Claude model chat starts with: the project's, when it is Claude. */
+export function chatModelOf(choice: AiChoice | null): string | undefined {
+  return choice?.provider === 'anthropic' ? choice.model : undefined;
+}
+
+/**
+ * A project's AI model field in the Projects view. A select commits once,
+ * so it saves on change; a failed save shows the stored model again.
+ */
+export function projectAiField(
+  project: Project,
+  save: (ai: AiChoice | null) => Promise<unknown>,
+): HTMLElement {
+  const select = el('select', {
+    id: `project-ai-${project.id}`,
+    className: 'project-ai-model',
+  });
+  select.dataset.focusKey = `${project.id}:ai`;
+  fillChoices(select, 'Last one used', project.ai);
+  select.addEventListener('change', () => {
+    void save(choiceFrom(select.value)).catch(() => {
+      fillChoices(select, 'Last one used', project.ai);
+    });
+  });
+  return el(
+    'div',
+    { className: 'project-ai' },
+    el('label', { htmlFor: select.id, textContent: 'AI model' }),
+    select,
+    el('span', {
+      className: 'hint',
+      textContent: 'Ask AI and Chat start with it here. Chat uses Claude only.',
+    }),
+  );
+}

@@ -24,6 +24,9 @@ export const projects = sqliteTable('projects', {
   name: text('name').notNull(),
   icon: text('icon').notNull().default(''),
   position: integer('position').notNull(),
+  /** The AI panel's and chat's starting provider and model; null for none. */
+  aiProvider: text('ai_provider'),
+  aiModel: text('ai_model'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

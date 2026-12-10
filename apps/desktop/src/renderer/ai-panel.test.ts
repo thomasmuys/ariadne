@@ -1,13 +1,20 @@
 // @vitest-environment happy-dom
-import type { HostEvent, ProviderStatus } from '@ariadne/contracts';
+import type {
+  AiChoice,
+  HostEvent,
+  Project,
+  ProviderStatus,
+} from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { createAiPanel, MAX_CONTEXT_CHARS, systemPrompt } from './ai-panel.ts';
+import { projectAi } from './project-ai.ts';
 
 type Call = { method: string; params: unknown };
 
 function setup(
   statuses: ProviderStatus[],
   beforeSend?: () => Promise<unknown>,
+  projects?: { list: Project[]; selected: string | undefined },
 ) {
   document.body.innerHTML = '<aside id="ai" hidden></aside>';
   const calls: Call[] = [];
@@ -53,6 +60,9 @@ function setup(
     newId: () => `00000000-0000-4000-8000-00000000000${next++}`,
     onError: (e) => errors.push(e),
     ...(beforeSend ? { beforeSend } : {}),
+    ...(projects
+      ? { projectAi: () => projectAi(projects.list, projects.selected) }
+      : {}),
   });
   const q = <T extends Element>(s: string) => document.querySelector<T>(s)!;
   const emit = (event: HostEvent['event'], data: Record<string, unknown>) =>
@@ -225,4 +235,127 @@ describe('AI panel', () => {
     expect(panel.history).toEqual([]);
     expect(input.value).toBe('Hi');
   });
+
+  it("starts with the chosen project's model and follows project switches", async () => {
+    const projects = {
+      list: [
+        project(GAME, { provider: 'google', model: 'gemini-4-neon' }),
+        project(SITE, { provider: 'anthropic', model: 'claude-sonnet-5-5' }),
+        project(NOTES, null),
+      ],
+      selected: GAME as string | undefined,
+    };
+    const { panel, q, store } = setup(keyed, undefined, projects);
+    store.set(
+      'ariadne:ai-choice',
+      JSON.stringify({ provider: 'anthropic', model: 'claude-haiku-5-5' }),
+    );
+    const provider = q<HTMLSelectElement>('#ai-provider');
+    const model = q<HTMLSelectElement>('#ai-model');
+    const shown = () => `${provider.value} ${model.value}`;
+    expect(shown()).toBe('google gemini-4-neon');
+    // Google has no key yet: the panel asks for one.
+    expect(q<HTMLFormElement>('.ai-key').hidden).toBe(false);
+
+    projects.selected = SITE;
+    panel.projectChanged();
+    expect(shown()).toBe('anthropic claude-sonnet-5-5');
+
+    // A pick in a project with its own model lasts until the next switch,
+    // and is not remembered as the last one used.
+    model.value = 'claude-opus-5-5';
+    model.dispatchEvent(new Event('change'));
+    panel.projectChanged();
+    expect(shown()).toBe('anthropic claude-opus-5-5');
+    expect(JSON.parse(store.get('ariadne:ai-choice')!)).toEqual({
+      provider: 'anthropic',
+      model: 'claude-haiku-5-5',
+    });
+
+    // A project without a model, and all projects, use the last one used.
+    projects.selected = NOTES;
+    panel.projectChanged();
+    expect(shown()).toBe('anthropic claude-haiku-5-5');
+    projects.selected = undefined;
+    panel.projectChanged();
+    expect(shown()).toBe('anthropic claude-haiku-5-5');
+
+    // Setting the project's model in Projects applies it at once.
+    projects.list = projects.list.map((p) =>
+      p.id === NOTES
+        ? project(NOTES, { provider: 'openai', model: 'my-own' })
+        : p,
+    );
+    projects.selected = NOTES;
+    panel.projectChanged();
+    expect(shown()).toBe('openai my-own');
+    expect([...model.options].map((o) => o.textContent)).toContain('my-own');
+  });
+
+  it('waits to follow the project while a key is being typed', async () => {
+    const projects = {
+      list: [project(GAME, { provider: 'google', model: 'gemini-4-neon' })],
+      selected: undefined as string | undefined,
+    };
+    const noKeys = keyed.map((status) => ({ ...status, hasKey: false }));
+    const { panel, q, flush } = setup(noKeys, undefined, projects);
+    panel.show();
+    await flush();
+    const key = q<HTMLInputElement>('#ai-key-input');
+    key.focus();
+    key.value = 'sk-ant-typed';
+    projects.selected = GAME;
+    panel.projectChanged();
+    // Still Anthropic's key form, as the user saw it when typing.
+    expect(q<HTMLSelectElement>('#ai-provider').value).toBe('anthropic');
+    expect(q('.ai-key label').textContent).toBe('Anthropic API key');
+    // Cleared and left: the project's model comes in.
+    key.value = '';
+    key.blur();
+    await flush();
+    expect(q<HTMLSelectElement>('#ai-provider').value).toBe('google');
+  });
+
+  it('keeps the model of a reply on its way until it ends', async () => {
+    const projects = {
+      list: [
+        project(SITE, { provider: 'anthropic', model: 'claude-sonnet-5-5' }),
+      ],
+      selected: undefined as string | undefined,
+    };
+    const { panel, calls, emit, flush, q } = setup(keyed, undefined, projects);
+    panel.show();
+    await flush();
+    const input = q<HTMLTextAreaElement>('.ai-compose textarea');
+    input.value = 'Hi';
+    q('.ai-compose').dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    const { chatId } = calls.find((c) => c.method === 'ai.chat')!.params as {
+      chatId: string;
+    };
+    projects.selected = SITE;
+    panel.projectChanged();
+    const model = q<HTMLSelectElement>('#ai-model');
+    expect(model.value).toBe('claude-opus-5-5');
+    emit('ai.delta', { chatId, text: 'Hello' });
+    emit('ai.finished', { chatId });
+    expect(model.value).toBe('claude-sonnet-5-5');
+  });
 });
+
+const GAME = '00000000-0000-4000-a000-000000000001';
+const SITE = '00000000-0000-4000-a000-000000000002';
+const NOTES = '00000000-0000-4000-a000-000000000003';
+
+function project(id: string, ai: AiChoice | null): Project {
+  return {
+    id,
+    name: id,
+    icon: '',
+    position: 0,
+    folders: [],
+    ai,
+    createdAt: '2026-12-10T00:00:00.000Z',
+    updatedAt: '2026-12-10T00:00:00.000Z',
+  };
+}

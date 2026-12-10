@@ -191,6 +191,37 @@ describe('the Chat view', () => {
     expect(root.querySelector('button[type=submit]')!.textContent).toBe('Stop');
   });
 
+  it("asks with the model picked, or Claude Code's default", async () => {
+    const { root, view, call } = setup();
+    await view.show();
+    const input = root.querySelector('textarea')!;
+    const model = root.querySelector<HTMLSelectElement>('#chat-model')!;
+    const newConversation = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent === 'New conversation',
+    )!;
+    const ask = async (text: string) => {
+      newConversation.click();
+      input.value = text;
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await flush();
+      const sent = call.mock.calls.filter(([m]) => m === 'conversations.send');
+      return sent.at(-1)![1] as { model?: string };
+    };
+    expect(model.value).toBe('');
+    expect(await ask('One')).not.toHaveProperty('model');
+
+    view.useModel('claude-sonnet-5-5');
+    expect((await ask('Two')).model).toBe('claude-sonnet-5-5');
+    // The user can still pick another.
+    model.value = 'claude-haiku-5-5';
+    expect((await ask('Three')).model).toBe('claude-haiku-5-5');
+    // One the list lacks shows under its own name.
+    view.useModel('opus');
+    expect(model.selectedOptions[0]!.textContent).toBe('opus');
+    view.useModel(undefined);
+    expect(model.value).toBe('');
+  });
+
   it('streams a reply, then shows it with links to what it read', async () => {
     const { root, view, open, emit } = setup(
       [conversation({ status: 'answering' })],
