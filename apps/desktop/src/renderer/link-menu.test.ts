@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { Page } from '@ariadne/contracts';
+import type { Conversation, Page } from '@ariadne/contracts';
 import type { LinkQuery } from '@ariadne/editor';
 import { describe, expect, it, vi } from 'vitest';
 import { createLinkMenu, linkChoices, matchPages } from './link-menu.ts';
@@ -60,6 +60,28 @@ describe('linkChoices', () => {
   });
 });
 
+describe('linkChoices with conversations', () => {
+  const conversation = (title: string, updatedAt: string): Conversation => ({
+    id: crypto.randomUUID(),
+    title,
+    status: 'idle',
+    createdAt: updatedAt,
+    updatedAt,
+  });
+
+  it('ranks conversations with pages by title, then by how recent', () => {
+    const pages = [page('Combat', '2026-01-01T00:00:00.000Z')];
+    const chat = conversation('Combat ideas', '2026-01-05T00:00:00.000Z');
+    const other = conversation('Boss combat', '2026-01-06T00:00:00.000Z');
+    expect(linkChoices(pages, 'comb', undefined, [other, chat])).toEqual([
+      { kind: 'conversation', conversation: chat },
+      { kind: 'page', page: pages[0] },
+      { kind: 'conversation', conversation: other },
+      { kind: 'create', title: 'comb' },
+    ]);
+  });
+});
+
 describe('createLinkMenu', () => {
   const pages = [
     page('Alpha', '2026-01-02T00:00:00.000Z'),
@@ -78,6 +100,7 @@ describe('createLinkMenu', () => {
     const menu = createLinkMenu({
       root,
       pages: () => pages,
+      conversations: () => [],
       currentId: () => undefined,
       choose,
     });

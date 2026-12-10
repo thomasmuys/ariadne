@@ -1,12 +1,13 @@
-import {
-  COMMENT_MARK,
-  PAGE_CONTENT_FIELD,
-  PAGE_LINK_PREFIX,
-  PageId,
-  TASK_LINK_PREFIX,
-  TaskId,
-} from '@ariadne/contracts';
+import { COMMENT_MARK, PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import * as Y from 'yjs';
+import {
+  chipFromLink,
+  chipMarkdown,
+  escape,
+  type Chips,
+  type TaskOf,
+  type TitleOf,
+} from './markdown-chips.ts';
 
 /*
  * Pages are Tiptap documents stored by y-prosemirror: each block is an
@@ -24,22 +25,12 @@ interface Op {
 
 // ── Yjs → Markdown ─────────────────────────────────────────────────────────
 
-/** A page's current title, or undefined once it is deleted. */
-export type TitleOf = (id: string) => string | undefined;
-/** A task's current key and title, or undefined once it is deleted. */
-export type TaskOf = (id: string) => { key: string; title: string } | undefined;
-
-/** Where chips get the titles they show. */
-interface Chips {
-  titleOf: TitleOf;
-  taskOf: TaskOf;
-}
-
 /**
  * The page as Markdown. Blocks it cannot express become plain text. Links to
  * other pages become `[Title](ariadne:page/<id>)`, with the title from
  * `titleOf` when given, since chips show a page's current title. Task
- * chips become `[T-12 Title](ariadne:task/<id>)`, from `taskOf` likewise.
+ * chips become `[T-12 Title](ariadne:task/<id>)`, from `taskOf` likewise,
+ * and links to conversations `[Title](ariadne:conversation/<id>)`.
  */
 export function toMarkdown(
   doc: Y.Doc,
@@ -231,16 +222,6 @@ function indent(text: string, pad: string): string {
   return text.replace(/\n/g, `\n${pad}`);
 }
 
-/** Characters that would start Markdown formatting in plain text. */
-function escape(text: string): string {
-  return (
-    text
-      .replace(/([\\`*_~[\]])/g, '\\$1')
-      // Tags Ariadne reads (toggles, breaks in table cells) stay text.
-      .replace(/<(\/?details|br)\b/gi, '\\<$1')
-  );
-}
-
 /** A paragraph that starts like a heading, list or quote must not read as one. */
 function escapeStart(text: string): string {
   // Each line counts: the one after a line break is read as a new line too.
@@ -290,43 +271,11 @@ function inline(node: Y.XmlElement, chips: Chips, lineBreak = '\\\n'): string {
       child.nodeName === 'hardBreak'
     ) {
       out += lineBreak;
-    } else if (child instanceof Y.XmlElement && child.nodeName === 'pageLink') {
-      out += pageLink(child, chips.titleOf);
-    } else if (
-      child instanceof Y.XmlElement &&
-      child.nodeName === 'taskMention'
-    ) {
-      out += taskMention(child, chips.taskOf);
+    } else if (child instanceof Y.XmlElement) {
+      out += chipMarkdown(child, chips);
     }
   }
   return out;
-}
-
-function pageLink(node: Y.XmlElement, titleOf: TitleOf): string {
-  const id = node.getAttribute('pageId') as unknown;
-  if (typeof id !== 'string' || !PageId.safeParse(id).success) return '';
-  const stored = node.getAttribute('title') as unknown;
-  const title = titleOf(id) ?? (typeof stored === 'string' ? stored : '');
-  return pageLinkMarkdown(id, title);
-}
-
-/** `[Title](ariadne:page/<id>)`, on one line: a line break would end it. */
-export function pageLinkMarkdown(id: string, title: string): string {
-  const label = escape(title.replace(/\s+/g, ' ').trim() || 'Untitled');
-  return `[${label}](${PAGE_LINK_PREFIX}${id})`;
-}
-
-function taskMention(node: Y.XmlElement, taskOf: TaskOf): string {
-  const id = node.getAttribute('taskId') as unknown;
-  if (typeof id !== 'string' || !TaskId.safeParse(id).success) return '';
-  const stored = (name: string) => {
-    const value = node.getAttribute(name) as unknown;
-    return typeof value === 'string' ? value : '';
-  };
-  const task = taskOf(id) ?? { key: stored('key'), title: stored('title') };
-  const title = task.title.replace(/\s+/g, ' ').trim() || 'Untitled';
-  const label = escape(task.key ? `${task.key} ${title}` : title);
-  return `[${label}](${TASK_LINK_PREFIX}${id})`;
 }
 
 function marked(text: string, marks: Marks): string {
@@ -897,38 +846,6 @@ function text(markdown: string): (Y.XmlText | Y.XmlElement)[] {
   return out;
 }
 
-/** The task a `ariadne:task/<id>` link points to, if it is one. */
-function linkedTask(href: string): string | undefined {
-  if (!href.startsWith(TASK_LINK_PREFIX)) return undefined;
-  const id = href.slice(TASK_LINK_PREFIX.length);
-  return TaskId.safeParse(id).success ? id : undefined;
-}
-
-/** A task chip; the label's key and title are kept for a deleted task. */
-function taskMentionElement(id: string, label: string): Y.XmlElement {
-  const text = label.replace(/\\(.)/g, '$1');
-  const match = /^(T-\d+)\s*([\s\S]*)$/.exec(text);
-  const element = new Y.XmlElement('taskMention');
-  element.setAttribute('taskId', id);
-  element.setAttribute('key', match ? match[1]! : '');
-  element.setAttribute('title', match ? match[2]! : text);
-  return element;
-}
-
-/** The page a `ariadne:page/<id>` link points to, if it is one. */
-function linkedPage(href: string): string | undefined {
-  if (!href.startsWith(PAGE_LINK_PREFIX)) return undefined;
-  const id = href.slice(PAGE_LINK_PREFIX.length);
-  return PageId.safeParse(id).success ? id : undefined;
-}
-
-function pageLinkElement(id: string, label: string): Y.XmlElement {
-  const element = new Y.XmlElement('pageLink');
-  element.setAttribute('pageId', id);
-  element.setAttribute('title', label.replace(/\\(.)/g, '$1'));
-  return element;
-}
-
 /*
  * Escapes, code, bold, strike, italic (underscores only between words) and
  * links with balanced parentheses. Each alternative excludes its own closing
@@ -968,12 +885,9 @@ function parseInline(
     else if (italic !== undefined || italic2 !== undefined)
       nested(italic ?? italic2!, { italic: {} });
     else if (label !== undefined && href !== undefined) {
-      const page = linkedPage(href);
-      const task = page ? undefined : linkedTask(href);
-      if (page) {
-        out.push(pageLinkElement(page, label));
-      } else if (task) {
-        out.push(taskMentionElement(task, label));
+      const chip = chipFromLink(href, label);
+      if (chip) {
+        out.push(chip);
       } else {
         const safe = safeHref(href);
         nested(label, safe ? { link: { href: safe } } : {});

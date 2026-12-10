@@ -22,7 +22,8 @@ _Avoid_: Blueprint, preset
 _Avoid_: Scratchpad
 
 **Page link**: A chip in a page that points to another page. The page it
-points to lists the linking page as a **backlink**.
+points to lists the linking page as a **backlink**. A **conversation link**
+is the same chip pointing to a conversation, which opens in the Chat view.
 _Avoid_: Reference, wiki link
 
 **Version**: A saved copy of a page's content in its history, made when a
@@ -39,8 +40,8 @@ A page in the trash keeps its content, history and comments, counts as
 missing everywhere else, and can be restored or deleted for good.
 _Avoid_: Archive, recycle bin
 
-**Favourites** and **Recent**: The sidebar's lists of pages and tasks the user
-starred or opened lately.
+**Favourites** and **Recent**: The sidebar's lists of pages, tasks and
+conversations the user starred or opened lately.
 _Avoid_: Bookmarks, pins
 
 ## Tasks

@@ -84,6 +84,46 @@ function setup(initial: Partial<Shortcuts> = {}) {
 afterEach(() => vi.useRealTimers());
 
 describe('shortcuts', () => {
+  it('marks conversations and follows their renames and deletes', async () => {
+    vi.useFakeTimers();
+    const chat: Shortcut = { kind: 'conversation', id: OTHER, title: 'Ideas' };
+    const { view, labels, call, emit, open, root } = setup({ recent: [chat] });
+    await view.refresh();
+    expect(labels('recent')).toEqual(['Ideas']);
+    root.querySelector<HTMLElement>('.shortcut-open')!.click();
+    expect(open).toHaveBeenCalledWith({ kind: 'conversation', id: OTHER });
+
+    const changed = (title: string): HostEvent => ({
+      type: 'event',
+      event: 'conversations.changed',
+      data: {
+        conversation: {
+          id: OTHER,
+          title,
+          status: 'answering',
+          createdAt: '2026-12-09T09:00:00.000Z',
+          updatedAt: '2026-12-09T09:00:00.000Z',
+        },
+      },
+    });
+    call.mockClear();
+    // A reply on its way changes nothing the lists show.
+    emit(changed('Ideas'));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(call).not.toHaveBeenCalled();
+    emit(changed('Combat ideas'));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(call).toHaveBeenCalledWith('shortcuts.list');
+    call.mockClear();
+    emit({
+      type: 'event',
+      event: 'conversations.deleted',
+      data: { id: OTHER },
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(call).toHaveBeenCalledWith('shortcuts.list');
+  });
+
   it('shows both lists and hides itself while they are empty', async () => {
     const empty = setup();
     await empty.view.refresh();

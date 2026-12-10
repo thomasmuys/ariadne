@@ -18,22 +18,21 @@ import { CommentMark } from './comment.ts';
 import { CodeBlock } from './code-block.ts';
 import { PageImage } from './image.ts';
 import { LinkCard, webUrl } from './link-card.ts';
-import { PageLink, PageLinkSuggest, type PageLinkMenu } from './page-link.ts';
+import { ConversationLink } from './conversation-link.ts';
+import { PageLink, PageLinkSuggest } from './page-link.ts';
 import {
   applyBlockCommand,
   SLASH_COMMANDS,
   SlashMenu,
   type SlashCommand,
 } from './slash-menu.ts';
-import type { SuggestMenu } from './suggest.ts';
-import {
-  TaskMention,
-  TaskMentionSuggest,
-  type TaskChipInfo,
-} from './task-mention.ts';
+import { TaskMention, TaskMentionSuggest } from './task-mention.ts';
 import { PageTable, TableTools } from './table.ts';
 import { Toggle } from './toggle.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
+import type { PageEditorOptions } from './editor-options.ts';
+
+export type { LinkCardDetails, PageEditorOptions } from './editor-options.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
 export const PAGE_FRAGMENT = PAGE_CONTENT_FIELD;
@@ -43,62 +42,6 @@ export const PAGE_FRAGMENT = PAGE_CONTENT_FIELD;
  * user's own; other people's edits stay out of the undo stack.
  */
 export const AI_EDIT_ORIGIN = Symbol('ai-edit');
-
-export interface PageEditorOptions {
-  /** Element the editor renders into. */
-  element: HTMLElement;
-  /** The page's Yjs document; the editor reads and writes `PAGE_FRAGMENT`. */
-  doc: Y.Doc;
-  placeholder?: string;
-  /**
-   * Stores a pasted or dropped image and returns the URL to show it from, or
-   * undefined to skip it. Without this, images are not accepted.
-   */
-  uploadImage?: (file: File) => Promise<string | undefined>;
-  /** Called when an uploaded image could not be inserted. */
-  onImageError?: (error: unknown) => void;
-  /**
-   * Fetches what a link card shows. Without this, pasted links stay links.
-   * `image` is a URL from the host's file store, or empty.
-   */
-  previewLink?: (url: string) => Promise<LinkCardDetails | undefined>;
-  /** A page's current title for link chips, or undefined once it is gone. */
-  pageTitle?: (id: string) => string | undefined;
-  /** Opens a page when its link chip is clicked. */
-  openPage?: (id: string) => void;
-  /** Shows the pages to link to after `[[`. Without it, `[[` is just text. */
-  linkMenu?: PageLinkMenu;
-  /** A task as task chips show it, or undefined once it is gone. */
-  task?: (id: string) => TaskChipInfo | undefined;
-  /** The task with a typed key such as `T-12`; it then becomes a chip. */
-  taskByKey?: (key: string) => TaskChipInfo | undefined;
-  /** Opens a task when its chip is clicked. */
-  openTask?: (id: string) => void;
-  /** False until tasks have loaded, so chips don't look deleted meanwhile. */
-  tasksReady?: () => boolean;
-  /** Shows the tasks to mention after `/task`. Without it, `/task` is text. */
-  taskMenu?: SuggestMenu;
-  /** Shows the blocks to make after `/`. Without it, `/` is just text. */
-  slashMenu?: SuggestMenu;
-  /**
-   * Lets the user pick image files for the slash menu's Image, or resolves
-   * to none when they cancel. Without it (or `uploadImage`), Image is not
-   * offered.
-   */
-  chooseImages?: () => Promise<File[]>;
-  /**
-   * Asks for the address the slash menu's Embed shows, or resolves to
-   * undefined when the user cancels. Without it, Embed is not offered.
-   */
-  askEmbedUrl?: () => Promise<string | undefined>;
-  /** Shows these comment threads when their passage is clicked. */
-  openThreads?: (ids: string[]) => void;
-  /**
-   * The editor's accessible name, such as "Game design notes, page body".
-   * Read again by `refreshEditorLabel`, so it can follow a renamed page.
-   */
-  label?: () => string;
-}
 
 /** The accessible name of a page's editor, after the page's title. */
 export function pageBodyLabel(title: string): string {
@@ -172,15 +115,6 @@ export function runSlashCommand(
   }
 }
 
-/** What a link card shows besides its address. */
-export interface LinkCardDetails {
-  url: string;
-  title: string;
-  description: string;
-  siteName: string;
-  image: string;
-}
-
 /** The image files in a paste or drop, in order. */
 function imageFiles(list: Iterable<File> | null | undefined): File[] {
   return [...(list ?? [])].filter((file) => file.type.startsWith('image/'));
@@ -231,6 +165,9 @@ export function createPageEditor({
   previewLink,
   pageTitle = () => undefined,
   openPage = () => {},
+  conversationTitle = () => undefined,
+  openConversation = () => {},
+  conversationsReady = () => true,
   linkMenu,
   task = () => undefined,
   taskByKey = () => undefined,
@@ -378,7 +315,12 @@ export function createPageEditor({
       PageImage,
       VideoEmbed,
       LinkCard,
-      PageLink.configure({ pageTitle, openPage }),
+      PageLink.configure({ titleOf: pageTitle, open: openPage }),
+      ConversationLink.configure({
+        titleOf: conversationTitle,
+        open: openConversation,
+        ready: conversationsReady,
+      }),
       PageLinkSuggest.configure({ menu: linkMenu }),
       TaskMention.configure({ task, taskByKey, openTask, tasksReady }),
       TaskMentionSuggest.configure({ menu: taskMenu }),
@@ -579,6 +521,12 @@ export {
   type LinkQuery,
   type PageLinkMenu,
 } from './page-link.ts';
+export {
+  CONVERSATION_LINK_NODE,
+  ConversationLink,
+  insertConversationLink,
+  refreshConversationLinks,
+} from './conversation-link.ts';
 export type { SuggestMenu, SuggestQuery } from './suggest.ts';
 export {
   dismissTaskMenu,

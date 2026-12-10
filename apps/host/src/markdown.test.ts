@@ -366,6 +366,29 @@ describe('page links', () => {
   });
 });
 
+describe('conversation links', () => {
+  const id = '2d9e5c4a-0b8f-4e3c-9a7d-4f6b8c0e2a31';
+
+  it('reads [Title](ariadne:conversation/id) as a link and writes it back', () => {
+    const doc = pageFrom(
+      `Asked in [Combat \\[ideas\\]](ariadne:conversation/${id}) and [x](ariadne:conversation/nope).`,
+    );
+    const parts = (
+      doc.getXmlFragment('content').get(0) as Y.XmlElement
+    ).toArray();
+    const link = parts[1] as Y.XmlElement;
+    expect(link.nodeName).toBe('conversationLink');
+    expect(link.getAttributes()).toEqual({
+      conversationId: id,
+      title: 'Combat [ideas]',
+    });
+    expect((parts[2] as Y.XmlText).toString()).toBe(' and x.');
+    expect(toMarkdown(doc)).toBe(
+      `Asked in [Combat \\[ideas\\]](ariadne:conversation/${id}) and x.`,
+    );
+  });
+});
+
 describe('task chips', () => {
   const id = '1c8d4b3f-9a7e-4d2b-8f6c-3e5a7b9d1f20';
 

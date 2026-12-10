@@ -110,6 +110,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - A floating toolbar placed on edits also needs a `ResizeObserver`: folding, loading images and resizing move things without an edit. (PR #369 review)
 - Tiptap gives every editor `role="textbox"` and no name. Pass `label` to `createPageEditor`; it is read through a function `attributes` prop, so `refreshEditorLabel` renames the box after a title change. A button's `aria-label` must start with its visible text ("Label, add to T-1" for "+ Label"), or voice control users can't click it by what they see. (#384)
 - To undo one change to a page later, compute its reverse update when the change is made: replay the change on a copy of the page from before under a `Y.UndoManager` with its own origin and keep the update `undo()` produces. The stored page garbage-collects deleted text, so it cannot be put back afterwards, and the reverse merges with edits made since, like Ctrl+Z. (PR for #451 build)
+- A new kind of chip in text that links to an item (pages, conversations) is a `linkChipNode` spec in `packages/editor/src/link-chip.ts`, not a copy of `PageLink`. Give it the Markdown form in the host's `markdown-chips.ts`, and a `ready` option when its titles load after the page, or every launch shows its chips as deleted for a moment. (PR for #452 build)
 
 ## AI and agents
 

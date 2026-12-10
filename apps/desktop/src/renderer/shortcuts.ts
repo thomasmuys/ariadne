@@ -11,7 +11,7 @@ export interface ShortcutsOptions {
   /** Where Favourites and Recent are drawn. */
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
-  /** Opens a page or task the user picked. */
+  /** Opens a page, task or conversation the user picked. */
   open(target: ShortcutTarget): void;
   /** A title typed but not saved yet, shown over the stored one. */
   localTitle?(target: ShortcutTarget): string | undefined;
@@ -21,7 +21,7 @@ export interface ShortcutsOptions {
 /** A toggle that stars and unstars whatever it is pointed at. */
 export interface StarButton {
   readonly element: HTMLButtonElement;
-  /** Points the button at a page or task, or hides it when given none. */
+  /** Points the button at an item, or hides it when given none. */
   show(id: string | undefined): void;
 }
 
@@ -32,14 +32,14 @@ export interface ShortcutsView {
   render(): void;
   /** Fetches the lists soon, after this window changed pages or tasks. */
   changed(): void;
-  /** Records that the user opened a page or task. */
+  /** Records that the user opened a page, task or conversation. */
   opened(target: ShortcutTarget): void;
-  /** Marks the open page or task in both lists. */
+  /** Marks the open page, task or conversation in both lists. */
   setCurrent(target: ShortcutTarget | undefined): void;
   isStarred(target: ShortcutTarget): boolean;
   /** Stars an item that isn't starred yet, and unstars one that is. */
   toggle(target: ShortcutTarget): Promise<void>;
-  /** A star toggle for pages or tasks, kept in step with Favourites. */
+  /** A star toggle for one kind of item, kept in step with Favourites. */
   starButton(kind: ShortcutKind): StarButton;
 }
 
@@ -150,6 +150,7 @@ export function createShortcuts({
     button.type = 'button';
     button.className = 'shortcut-open';
     button.dataset.focusKey = `${item.kind}:${item.id}:open`;
+    if (item.kind === 'conversation') button.title = 'Open conversation';
     if (same(current, target)) button.setAttribute('aria-current', 'page');
     if (item.key) {
       const key = el('span');
@@ -216,11 +217,21 @@ export function createShortcuts({
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => void refresh().catch(() => undefined), 100);
   }
+  /** Whether either list shows this conversation under another title. */
+  const retitled = ({ id, title }: { id: string; title: string }) =>
+    [...lists.favourites, ...lists.recent].some(
+      (item) =>
+        item.kind === 'conversation' && item.id === id && item.title !== title,
+    );
   api.onHostEvent((event) => {
     if (
       event.event === 'shortcuts.changed' ||
       event.event === 'pages.changed' ||
-      event.event === 'tasks.changed'
+      event.event === 'tasks.changed' ||
+      event.event === 'conversations.deleted' ||
+      // Sent on every reply too; only a new title matters here.
+      (event.event === 'conversations.changed' &&
+        retitled(event.data.conversation))
     ) {
       changed();
     }
@@ -258,7 +269,7 @@ export function createShortcuts({
         element.textContent = on ? '★' : '☆';
         element.setAttribute('aria-pressed', String(on));
       };
-      const label = kind === 'page' ? 'Favourite page' : 'Favourite task';
+      const label = `Favourite ${kind}`;
       element.setAttribute('aria-label', label);
       element.title = label;
       element.addEventListener('click', () => {
