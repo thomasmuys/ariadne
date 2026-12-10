@@ -57,6 +57,9 @@ const reply = (undone = false) =>
 
 const MEMORY_PAGE = '5a9c3e21-7b4d-4f6a-8c2e-1d3f5b7a9c0e';
 
+/** Whether the host's answer to a suggestion dismisses it. */
+let dismissAnswer = false;
+
 /** A reply that suggested remembering one fact. */
 const suggesting = (status: 'suggested' | 'saved' | 'dismissed') =>
   message(2, {
@@ -90,7 +93,10 @@ function setup(
       case 'conversations.undo':
         return undoAnswer();
       case 'conversations.answerMemory':
-        return { conversationId: ID, message: suggesting('saved') };
+        return {
+          conversationId: ID,
+          message: suggesting(dismissAnswer ? 'dismissed' : 'saved'),
+        };
       case 'memory.open':
         return { id: MEMORY_PAGE, title: 'Memory' };
       case 'conversations.send':
@@ -413,6 +419,16 @@ describe('the Chat view', () => {
     expect(call).toHaveBeenCalledWith('memory.open');
     expect(open).toHaveBeenCalledWith({ kind: 'page', id: MEMORY_PAGE });
 
+    // Opening Memory after the view was left goes nowhere.
+    open.mockClear();
+    openMemory.click();
+    view.hide();
+    await flush();
+    await flush();
+    expect(open).not.toHaveBeenCalled();
+    await view.show(ID);
+    await flush();
+
     // So does the Memory button in the header.
     open.mockClear();
     [...root.querySelectorAll<HTMLButtonElement>('.view-actions button')]
@@ -421,5 +437,37 @@ describe('the Chat view', () => {
     await flush();
     await flush();
     expect(open).toHaveBeenCalledWith({ kind: 'page', id: MEMORY_PAGE });
+  });
+
+  it('dismisses a fact a reply suggested, keeping focus on its row', async () => {
+    const { root, view, call } = setup(
+      [conversation()],
+      [message(1), suggesting('suggested')],
+    );
+    dismissAnswer = true;
+    await view.show(ID);
+    await flush();
+    const dismiss = [
+      ...root.querySelectorAll<HTMLButtonElement>('.chat-change button'),
+    ].find((b) => b.textContent === 'Dismiss')!;
+    dismiss.focus();
+    dismiss.click();
+    expect(call).toHaveBeenCalledWith('conversations.answerMemory', {
+      messageId: 2,
+      index: 0,
+      save: false,
+    });
+    expect(texts(root, '.chat-change button')).toEqual([
+      'Save to memory',
+      'Dismissing…',
+    ]);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Dismissing…, Their games use Godot.',
+    );
+    await flush();
+    await flush();
+    expect(texts(root, '.chat-change-state')).toEqual(['Not saved']);
+    expect(document.activeElement?.textContent).toBe('Not saved');
+    dismissAnswer = false;
   });
 });

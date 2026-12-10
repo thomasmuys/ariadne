@@ -65,6 +65,7 @@ export function createConversationsView({
     onError,
     open: () => current,
     openPage: (id) => open({ kind: 'page', id }),
+    visible: () => visible,
     redraw,
   });
 

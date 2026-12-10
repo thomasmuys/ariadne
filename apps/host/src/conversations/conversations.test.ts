@@ -598,6 +598,16 @@ describe('Conversations', () => {
       { text: 'They like short answers.', status: 'dismissed' },
       { text: 'They work alone.', status: 'suggested' },
     ]);
+    expect(() => conversations.answerMemory(9999, 0, true)).toThrow(/gone/);
+    // One out of range changes nothing.
+    expect(
+      conversations.answerMemory(message.id, 7, true).message.memory,
+    ).toHaveLength(3);
+    expect(() => conversations.answerMemory(9999, 0, true)).toThrow(/gone/);
+    // One out of range changes nothing.
+    expect(
+      conversations.answerMemory(message.id, 7, true).message.memory,
+    ).toHaveLength(3);
     const memoryPage = memory.page()!;
     expect(pageText(memoryPage.id).split('Godot')).toHaveLength(2);
     expect(pageText(memoryPage.id)).not.toContain('short answers');

@@ -282,7 +282,8 @@ export class Conversations {
     } else if (live.abort.signal.aborted) {
       result = { text: '', reads: [], error: undefined };
     } else {
-      const { pages, tasks, memory } = this.#deps;
+      const { pages, tasks } = this.#deps;
+      const memory = this.#deps.memory.forPrompt();
       const server = this.#deps.tools(
         recordChanges({ pages, tasks }, (change) => changes.push(change)),
       );
@@ -293,8 +294,8 @@ export class Conversations {
         env: this.#deps.env,
         cwd: this.#deps.cwd,
         server,
-        system: systemPrompt(this.#deps.now(), memory.prompt()),
-        memoryPageId: memory.page()?.id,
+        system: systemPrompt(this.#deps.now(), memory?.text),
+        memoryPageId: memory?.pageId,
         prompt,
         abort: live.abort,
         refOf: (call) =>

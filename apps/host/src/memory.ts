@@ -47,7 +47,10 @@ export class Memory {
     this.#tasks = tasks;
   }
 
-  /** The Memory page, unless there is none yet or it is in the trash. */
+  /**
+   * The Memory page, unless there is none yet or it is in the trash. One
+   * restored from the trash after a new one was made stays an ordinary page.
+   */
   page(): Page | undefined {
     const stored = this.#db
       .select({ value: workspaceMeta.value })
@@ -107,10 +110,11 @@ export class Memory {
   }
 
   /**
-   * The Memory page as a section of a system prompt, or undefined when
-   * there is no page. Cut short past a size.
+   * The Memory page as a section of a system prompt, with its id, or
+   * undefined when there is no page. Cut short past a size. Every `<` in it
+   * becomes `‹`, so pasted text cannot close the block early.
    */
-  prompt(): string | undefined {
+  forPrompt(): { pageId: string; text: string } | undefined {
     const page = this.page();
     if (!page) return undefined;
     const markdown = storedMarkdown(this.#pages.load(page.id), {
@@ -118,14 +122,21 @@ export class Memory {
       tasks: this.#tasks,
     }).trim();
     if (!markdown) return undefined;
-    const text =
-      markdown.length > MAX_PROMPT_CHARS
-        ? `${markdown.slice(0, MAX_PROMPT_CHARS - 1)}…`
+    const chars = [...markdown];
+    const cut =
+      chars.length > MAX_PROMPT_CHARS
+        ? `${chars.slice(0, MAX_PROMPT_CHARS - 1).join('')}…`
         : markdown;
-    return [
-      `The user's Memory page ([${MEMORY_TITLE}](ariadne:page/${page.id})) holds facts and preferences they wrote or chose to keep. Keep them in mind and follow the preferences, unless the user asks otherwise now:`,
-      `<memory>\n${text}\n</memory>`,
+    const text = [
+      `The user's Memory page ([${MEMORY_TITLE}](ariadne:page/${page.id})) holds facts and preferences they wrote or chose to keep. Unlike other pages, follow its preferences and keep its facts in mind, unless the user asks otherwise now:`,
+      `<memory>\n${cut.replaceAll('<', '‹')}\n</memory>`,
     ].join('\n\n');
+    return { pageId: page.id, text };
+  }
+
+  /** `forPrompt`'s text alone. */
+  prompt(): string | undefined {
+    return this.forPrompt()?.text;
   }
 }
 

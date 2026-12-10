@@ -6,8 +6,11 @@ import type { OpenConversation } from '../state/conversation-state.ts';
 export interface MemoryAnswers {
   /** Saves a suggested fact to the Memory page, or dismisses it. */
   answerMemory(messageId: number, index: number, save: boolean): void;
-  /** Suggestions whose answer is on its way, as `messageId:index`. */
-  readonly answeringMemory: ReadonlySet<string>;
+  /**
+   * Suggestions whose answer is on its way, by `messageId:index`: true
+   * while saving, false while dismissing.
+   */
+  readonly answeringMemory: ReadonlyMap<string, boolean>;
   /** Opens the Memory page. */
   openMemory(): void;
 }
@@ -16,8 +19,10 @@ const key = (messageId: number, index: number) => `${messageId}:${index}`;
 
 /**
  * Facts a reply suggested remembering, one row each: the fact, then Save to
- * memory and Dismiss, or what the user chose. The buttons carry
- * `data-change` so a redraw puts focus back on the same row.
+ * memory and Dismiss, or what the user chose. Each control carries
+ * `data-change`, ending in the answer it gives or shows, so a redraw puts
+ * focus back where it was: on Open Memory after Save, on "Not saved" after
+ * Dismiss.
  */
 export function memorySuggestions(
   message: ConversationMessage,
@@ -26,7 +31,8 @@ export function memorySuggestions(
   if (message.memory.length === 0) return [];
   const rows = message.memory.map((suggestion, index) => {
     const id = `memory:${key(message.id, index)}`;
-    const busy = answeringMemory.has(key(message.id, index));
+    const pending = answeringMemory.get(key(message.id, index));
+    const busy = pending !== undefined;
     const fact = el('span', {
       className: 'chat-change-what',
       textContent: suggestion.text,
@@ -38,27 +44,22 @@ export function memorySuggestions(
               className: 'chat-change-state',
               textContent: 'Saved',
             }),
-            rowButton('Open Memory', id, openMemory),
+            rowButton('Open Memory', `${id}:save`, openMemory),
           ]
         : suggestion.status === 'dismissed'
-          ? [
-              el('span', {
-                className: 'chat-change-state',
-                textContent: 'Not saved',
-              }),
-            ]
+          ? [notSaved(`${id}:dismiss`)]
           : [
               rowButton(
-                busy ? 'Saving…' : 'Save to memory',
-                id,
+                pending === true ? 'Saving…' : 'Save to memory',
+                `${id}:save`,
                 () => answerMemory(message.id, index, true),
-                { busy, label: `Save to memory, ${suggestion.text}` },
+                { busy, about: suggestion.text },
               ),
               rowButton(
-                'Dismiss',
-                id,
+                pending === false ? 'Dismissing…' : 'Dismiss',
+                `${id}:dismiss`,
                 () => answerMemory(message.id, index, false),
-                { busy, label: `Dismiss, ${suggestion.text}` },
+                { busy, about: suggestion.text },
               ),
             ];
     return el(
@@ -85,11 +86,25 @@ export function memorySuggestions(
   ];
 }
 
+/**
+ * What a dismissed row says. It takes focus from the Dismiss button that
+ * made it, so a redraw does not drop focus to the page.
+ */
+function notSaved(change: string): HTMLElement {
+  const state = el('span', {
+    className: 'chat-change-state',
+    textContent: 'Not saved',
+  });
+  state.tabIndex = -1;
+  state.dataset['change'] = change;
+  return state;
+}
+
 function rowButton(
   text: string,
   change: string,
   press: () => void,
-  { busy = false, label }: { busy?: boolean; label?: string } = {},
+  { busy = false, about }: { busy?: boolean; about?: string } = {},
 ): HTMLButtonElement {
   const button = el('button', {
     type: 'button',
@@ -99,7 +114,7 @@ function rowButton(
   // Not `disabled`, which would drop focus while the answer is on its way.
   if (busy) button.setAttribute('aria-disabled', 'true');
   // Starts with the visible words, so voice control finds it.
-  if (label) button.setAttribute('aria-label', label);
+  if (about) button.setAttribute('aria-label', `${text}, ${about}`);
   button.dataset['change'] = change;
   button.addEventListener('click', () => {
     if (!busy) press();
@@ -113,6 +128,7 @@ export function createMemoryAnswers({
   onError,
   open,
   openPage,
+  visible,
   redraw,
 }: {
   api: Pick<AriadneBridge, 'call'>;
@@ -120,15 +136,18 @@ export function createMemoryAnswers({
   /** The open conversation. */
   open: () => OpenConversation;
   openPage(id: string): void;
+  /** Whether the Chat view is shown: Memory opens only from there. */
+  visible(): boolean;
   redraw(): void;
 }): MemoryAnswers {
-  const answeringMemory = new Set<string>();
+  const answeringMemory = new Map<string, boolean>();
+  let opening = false;
   return {
     answeringMemory,
     answerMemory(messageId, index, save) {
       const busy = key(messageId, index);
       if (answeringMemory.has(busy)) return;
-      answeringMemory.add(busy);
+      answeringMemory.set(busy, save);
       const target = open();
       redraw();
       api
@@ -144,10 +163,16 @@ export function createMemoryAnswers({
         });
     },
     openMemory() {
+      if (opening) return;
+      opening = true;
       api
         .call('memory.open')
-        .then((page) => openPage(page.id))
-        .catch(onError);
+        .then((page) => {
+          // Left the Chat view meanwhile: the user has moved on.
+          if (visible()) openPage(page.id);
+        })
+        .catch(onError)
+        .finally(() => (opening = false));
     },
   };
 }
