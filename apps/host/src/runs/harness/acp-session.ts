@@ -1,6 +1,7 @@
 import type { AcpAgent } from '../../acp/acp-agents.ts';
 import { LineRpcError, type LineRpc } from '../../line-rpc.ts';
 import type { HarnessSink, HarnessStart, ToolAnswer } from './harness.ts';
+import { record } from './record.ts';
 
 // Opening an ACP agent's session for a run: the handshake, a new or resumed
 // session, and the agent's own mode for the run's permission mode. What the
@@ -12,13 +13,6 @@ const PROTOCOL_VERSION = 1;
 export const AUTH_REQUIRED = -32000;
 /** Longest session id kept from the agent. */
 const MAX_SESSION_ID_CHARS = 200;
-
-/** An object's fields, or none when it is no object. */
-export function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
 
 /** The run cannot go on: the message says why, for the user. */
 export class RunEnds extends Error {}
@@ -142,30 +136,57 @@ async function resume(
 
 /**
  * Sets the agent's own mode for the run's permission mode, if it has one.
- * Answers whether the agent now plans in a mode of its own.
+ * Answers whether the agent now plans in a mode of its own. Ariadne also
+ * answers permission requests for the run's mode, but an agent left in a
+ * mode that never asks (Gemini CLI's `yolo`, set as its default) would
+ * never send one: the run then ends instead.
  */
 async function setMode(
-  { rpc, agent, sink, params }: SessionStart,
+  start: SessionStart,
   sessionId: string,
   modes: Record<string, unknown>,
 ): Promise<boolean> {
+  const { agent, sink, params } = start;
   const { permissionMode } = params;
   const available = Array.isArray(modes['availableModes'])
     ? modes['availableModes'].map((mode) => record(mode)['id'])
     : [];
-  const wanted = agent.modes[permissionMode].find((id) =>
-    available.includes(id),
-  );
-  if (!wanted) return false;
-  if (wanted === modes['currentModeId']) return permissionMode === 'plan';
-  try {
-    await rpc.request('session/set_mode', { sessionId, modeId: wanted });
-    return permissionMode === 'plan';
-  } catch (error) {
+  const pick = (ids: string[]) => ids.find((id) => available.includes(id));
+  const current = modes['currentModeId'];
+  const wanted = pick(agent.modes[permissionMode]);
+  if (wanted !== undefined) {
+    if (wanted === current) return permissionMode === 'plan';
+    const failed = await switchMode(start, sessionId, wanted);
+    if (failed === undefined) return permissionMode === 'plan';
     sink.note(
-      `${agent.name} did not switch to its ${wanted} mode (${error instanceof Error ? error.message : String(error)}). Ariadne answers its permission requests for this run's mode instead.`,
+      `${agent.name} did not switch to its ${wanted} mode (${failed}). Ariadne answers its permission requests for this run's mode instead.`,
     );
+  }
+  // Not in the run's mode: it must at least be in one that asks.
+  if (typeof current !== 'string' || agent.modes.ask.includes(current))
     return false;
+  const asking = pick(agent.modes.ask);
+  if (
+    asking !== undefined &&
+    (await switchMode(start, sessionId, asking)) === undefined
+  )
+    return false;
+  throw new RunEnds(
+    `${agent.name} works in its ${current.slice(0, 40)} mode, which may not ask before changes, and did not switch out of it. Change its default approval mode, then reply to try again.`,
+  );
+}
+
+/** Switches the agent's mode; answers why it did not, or undefined. */
+async function switchMode(
+  { rpc }: SessionStart,
+  sessionId: string,
+  modeId: string,
+): Promise<string | undefined> {
+  try {
+    await rpc.request('session/set_mode', { sessionId, modeId });
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
   }
 }
 

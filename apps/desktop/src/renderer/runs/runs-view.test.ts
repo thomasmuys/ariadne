@@ -450,12 +450,7 @@ describe('runs view', () => {
     const model = t.q<HTMLSelectElement>('.new-run-model');
     const labels = (select: HTMLSelectElement) =>
       [...select.options].map((o) => o.textContent);
-    expect(labels(harness)).toEqual([
-      'Claude Code',
-      'Codex',
-      'Gemini CLI',
-      'Antigravity CLI',
-    ]);
+    expect(labels(harness)).toEqual(['Claude Code', 'Codex', 'Gemini CLI']);
     expect(labels(model)).toEqual(['Default', 'Opus']);
     expect(t.q('.new-run-agent-hint').textContent).toContain(
       'claude auth login',
@@ -505,7 +500,7 @@ describe('runs view', () => {
     harness.dispatchEvent(new Event('change'));
     await flush();
     expect(t.q('.new-run-agent-hint').textContent).toBe(
-      'Runs use the Gemini CLI installed on this computer and your Google AI subscription, never an API key. Sign in once with gemini in a terminal. Gemini reads a reply sent while it works once its current turn ends.',
+      'Runs use the Gemini CLI installed on this computer and your Google account, never an API key. Sign in once with gemini in a terminal. Gemini reads a reply sent while it works once its current turn ends.',
     );
     t.state.run = makeRun({ id: NEW_RUN, harness: 'gemini' });
     t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';

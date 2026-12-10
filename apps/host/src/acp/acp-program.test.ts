@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ANTIGRAVITY_CLI, GEMINI_CLI, acpEnv } from './acp-agents.ts';
+import { GEMINI_CLI, acpEnv } from './acp-agents.ts';
 import { isNodeScript, nodeCandidates, programFor } from './acp-program.ts';
 
 let dir: string;
@@ -64,7 +64,6 @@ describe('candidates', () => {
       '/opt/homebrew/bin/gemini',
       '/usr/local/bin/gemini',
     ]);
-    expect(ANTIGRAVITY_CLI.candidates(search)[0]).toBe('/bin/agy');
     expect(nodeCandidates(search)).toEqual([
       '/bin/node',
       '/opt/homebrew/bin/node',

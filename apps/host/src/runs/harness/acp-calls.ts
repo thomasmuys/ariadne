@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import type { NewEvent, NewFile } from '../records/records.ts';
 import { cap, json, MAX_TOOL_CHARS } from '../records/text.ts';
+import { record } from './record.ts';
 import { runFile } from './run-file.ts';
 
 // What a run keeps of an ACP agent's tool calls: the call when it starts,
@@ -50,12 +51,6 @@ const MAX_PARTS = 50;
 const text = (value: unknown): string =>
   typeof value === 'string' ? value : '';
 
-function fields(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
 /**
  * A tool call with an update applied: a `tool_call`, a `tool_call_update`
  * or the `toolCall` of a permission request. Undefined when the update
@@ -65,7 +60,7 @@ export function mergeCall(
   previous: AcpCall | undefined,
   update: unknown,
 ): AcpCall | undefined {
-  const data = fields(update);
+  const data = record(update);
   const id = data['toolCallId'];
   if (typeof id !== 'string' || !id) return previous;
   const call: AcpCall = previous ?? {
@@ -87,7 +82,7 @@ export function mergeCall(
   if (Array.isArray(data['locations']))
     next.locations = data['locations']
       .slice(0, MAX_PARTS)
-      .map((location) => text(fields(location)['path']))
+      .map((location) => text(record(location)['path']))
       .filter(Boolean);
   if (Array.isArray(data['content']))
     next.content = data['content'].slice(0, MAX_PARTS);
@@ -99,7 +94,7 @@ function diffs(
   call: AcpCall,
 ): { path: string; isNew: boolean; newText: string }[] {
   return call.content.flatMap((item) => {
-    const data = fields(item);
+    const data = record(item);
     if (data['type'] !== 'diff' || typeof data['path'] !== 'string') return [];
     return [
       {
@@ -137,7 +132,7 @@ export function callInput(
   call: AcpCall,
   folder: string,
 ): Record<string, unknown> {
-  const raw = fields(call.rawInput);
+  const raw = record(call.rawInput);
   switch (call.kind) {
     case 'execute':
       return { command: text(raw['command']) || call.title, ...titled(call) };
@@ -175,9 +170,9 @@ export function isCallOver(call: AcpCall): boolean {
 function contentText(call: AcpCall, folder: string): string {
   const parts: string[] = [];
   for (const item of call.content) {
-    const data = fields(item);
+    const data = record(item);
     if (data['type'] === 'content') {
-      const block = fields(data['content']);
+      const block = record(data['content']);
       if (block['type'] === 'text') parts.push(text(block['text']));
     } else if (data['type'] === 'diff') {
       const file = runFile(folder, data['path'], 'edited');

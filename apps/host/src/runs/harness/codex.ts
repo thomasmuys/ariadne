@@ -22,6 +22,7 @@ import {
   startedEvents,
   toolCall,
 } from './codex-items.ts';
+import { record } from './record.ts';
 import type {
   Harness,
   HarnessProcess,
@@ -466,13 +467,6 @@ class CodexProcess implements HarnessProcess {
       this.#asking.delete(requestId);
     }
   }
-}
-
-/** An object's fields, or none when it is no object. */
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : {};
 }
 
 /**

@@ -445,7 +445,7 @@ export const agentRuns = sqliteTable(
     title: text('title').notNull(),
     /** The agent it uses: one of `RunHarness`. */
     harness: text('harness', {
-      enum: ['claude', 'codex', 'gemini', 'antigravity'],
+      enum: ['claude', 'codex', 'gemini'],
     })
       .notNull()
       .default('claude'),

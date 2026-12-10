@@ -364,6 +364,8 @@ describe('ACP runs', () => {
     await prompted(agent, 1);
     await runs.stop(id);
     expect((await settled(runs, id)).status).toBe('stopped');
+    // No turn ended: the agent's exit after the stop is not an error.
+    expect(kinds(runs.read(id).events)).toEqual(['user', 'note', 'note']);
     expect(agent.sent('session/cancel')).toHaveLength(1);
     expect(agent.killed).toBe(1);
   });
@@ -429,6 +431,34 @@ describe('ACP runs', () => {
     expect(prompt[1]?.text).toBe('Fix the jump');
   });
 
+  it('falls back to a mode that asks when the agent refuses the run’s mode', async () => {
+    const { agent, runs } = withAgent(() => {}, {
+      modes: ['default', 'autoEdit', 'yolo'],
+      currentMode: 'yolo',
+      refusedModes: ['autoEdit'],
+    });
+    const { id } = await start(runs, { permissionMode: 'acceptEdits' });
+    expect((await settled(runs, id)).status).toBe('done');
+    expect(
+      agent.sent('session/set_mode').map((request) => request.params['modeId']),
+    ).toEqual(['autoEdit', 'default']);
+  });
+
+  it('ends a run whose agent stays in a mode that may never ask', async () => {
+    const { agent, runs } = withAgent(() => {}, {
+      modes: ['default', 'plan', 'yolo'],
+      currentMode: 'yolo',
+      refusedModes: ['plan', 'default'],
+    });
+    const run = await settled(
+      runs,
+      (await start(runs, { permissionMode: 'plan' })).id,
+    );
+    expect(run.status).toBe('failed');
+    expect(run.error).toContain('yolo mode');
+    expect(agent.sent('session/prompt')).toEqual([]);
+  });
+
   it('uses the agent’s own plan mode when it has one', async () => {
     const { agent, runs } = withAgent(() => {}, {
       modes: ['default', 'plan'],
@@ -441,6 +471,26 @@ describe('ACP runs', () => {
     expect(agent.sent('session/prompt')[0]?.params['prompt']).toEqual([
       { type: 'text', text: 'Fix the jump' },
     ]);
+  });
+
+  it('declines requests other than permissions, and says so', async () => {
+    const answers: unknown[] = [];
+    const { runs } = withAgent(async (_text, tools) => {
+      answers.push(
+        await tools.request('fs/read_text_file', { path: '/etc/passwd' }),
+      );
+    });
+    const { id } = await start(runs);
+    expect((await settled(runs, id)).status).toBe('done');
+    expect(answers).toMatchObject([{ error: { code: -32601 } }]);
+    expect(
+      runs
+        .read(id)
+        .events.some(
+          (event) =>
+            event.kind === 'note' && event.text.includes('fs/read_text_file'),
+        ),
+    ).toBe(true);
   });
 
   it('fails with words for the user when a turn is refused', async () => {
@@ -459,20 +509,5 @@ describe('ACP runs', () => {
     const run = await settled(runs, (await start(runs)).id);
     expect(run.status).toBe('failed');
     expect(run.error).toContain('out of memory');
-  });
-
-  it('runs with Antigravity CLI through the same harness', async () => {
-    const { agent, runs } = withAgent((_text, tools) => says(tools, 'Hi'));
-    const run = await runs.start({
-      projectId,
-      prompt: 'Say hi',
-      harness: 'antigravity',
-      permissionMode: 'ask',
-    });
-    expect((await settled(runs, run.id)).status).toBe('done');
-    expect(agent.started[0]?.program.args).toEqual(['g.js', 'acp']);
-    expect(runs.read(run.id).events[1]).toMatchObject({
-      text: 'Antigravity CLI 0.40.0 started.',
-    });
   });
 });

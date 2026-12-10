@@ -15,13 +15,8 @@ import {
   toolName,
   type AcpCall,
 } from './acp-calls.ts';
-import {
-  AUTH_REQUIRED,
-  openSession,
-  outcome,
-  record,
-  RunEnds,
-} from './acp-session.ts';
+import { AUTH_REQUIRED, openSession, outcome, RunEnds } from './acp-session.ts';
+import { record } from './record.ts';
 import type {
   Harness,
   HarnessProcess,
@@ -56,8 +51,7 @@ export interface AcpHarnessOptions {
 }
 
 /**
- * An agent that speaks the Agent Client Protocol (Gemini CLI, Antigravity
- * CLI), started as the user's own installed program on its own sign-in.
+ * An agent that speaks the Agent Client Protocol (Gemini CLI), started as the user's own installed program on its own sign-in.
  */
 export class AcpHarness implements Harness {
   readonly name: string;
@@ -145,6 +139,8 @@ class AcpProcess implements HarnessProcess {
     this.#queue.length = 0;
     if (this.#turn && this.#sessionId)
       this.#rpc?.notify('session/cancel', { sessionId: this.#sessionId });
+    // The prompt then fails as the agent exits: that is no turn's end.
+    this.#turn = undefined;
     for (const asking of this.#asking) asking.abort();
     this.#channel?.kill();
     this.#finish();
@@ -221,7 +217,7 @@ class AcpProcess implements HarnessProcess {
             () =>
               reject(
                 new RunEnds(
-                  `${this.#name} did not start within a minute. It may be waiting for you to sign in: ${this.#options.agent.signIn}`,
+                  `${this.#name} did not start in time. It may be waiting for you to sign in: ${this.#options.agent.signIn}`,
                 ),
               ),
             this.#options.openTimeoutMs ?? OPEN_TIMEOUT_MS,

@@ -54,7 +54,7 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
   function showHint(): void {
     const info = RUN_HARNESSES[harness()];
     hint.replaceChildren(
-      `Runs use the ${info.name} installed on this computer and your ${info.subscription} subscription, never an API key. Sign in once with `,
+      `Runs use the ${info.name} installed on this computer and your ${info.account}, never an API key. Sign in once with `,
       el('code', { textContent: info.signIn }),
       ' in a terminal.',
       info.repliesMidTurn

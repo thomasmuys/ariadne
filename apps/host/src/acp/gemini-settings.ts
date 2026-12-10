@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /**
@@ -121,12 +121,27 @@ async function inTime<T>(work: Promise<T>): Promise<T | undefined> {
   return answer;
 }
 
+/**
+ * A settings file's text, or undefined when it is missing, too large or
+ * no regular file. A project folder is untrusted: its settings file may be
+ * a link to a device or a pipe that never ends.
+ */
 function readSmall(path: string): Promise<string | undefined> {
   return inTime(
-    readFile(path, 'utf8').then(
-      (text) => (text.length > MAX_SETTINGS_BYTES ? undefined : text),
-      () => undefined,
-    ),
+    (async () => {
+      const info = await stat(path);
+      if (!info.isFile() || info.size > MAX_SETTINGS_BYTES) return undefined;
+      const file = await open(path, 'r');
+      try {
+        const buffer = Buffer.alloc(info.size + 1);
+        const { bytesRead } = await file.read({ buffer, position: 0 });
+        return bytesRead > info.size
+          ? undefined
+          : buffer.subarray(0, bytesRead).toString('utf8');
+      } finally {
+        await file.close();
+      }
+    })().catch(() => undefined),
   );
 }
 
@@ -156,7 +171,12 @@ export async function geminiSignInProblem(
   const geminiHome = env['GEMINI_CLI_HOME'] || where.home;
   let selected: string | undefined;
   let enforced: string | undefined;
-  for (const path of settingsFiles(where.cwd, geminiHome)) {
+  for (const path of settingsFiles(
+    where.cwd,
+    geminiHome,
+    process.platform,
+    env,
+  )) {
     const text = await readSmall(path);
     if (text === undefined) continue;
     const auth = authOf(text);

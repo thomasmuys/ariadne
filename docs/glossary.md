@@ -100,14 +100,15 @@ branch, and ends in a review where the user accepts, sends back or discards
 its changes.
 _Avoid_: Job, session (that is the agent's own)
 
-**Harness**: The agent program a run uses (Claude Code, Codex, Gemini CLI or
-Antigravity CLI), each on the user's own installed and signed-in copy
+**Harness**: The agent program a run uses (Claude Code, Codex or Gemini
+CLI), each on the user's own installed and signed-in copy
 (`RunHarness` in code). Shown to the user as the run's **agent**.
 _Avoid_: Provider (that is an AI API in the chat and AI panel)
 
 **ACP agent**: An agent program that speaks the Agent Client Protocol over
-stdio, such as Gemini CLI (`gemini --acp`) or Antigravity CLI (`agy acp`).
-Runs drive them all through one harness.
+stdio, such as Gemini CLI (`gemini --acp`). Runs drive them all through one
+harness.
+_Avoid_: Agent alone (that is an outside tool using Ariadne's MCP server)
 
 **Agent**: An outside AI tool, such as Claude Code, that reads and changes the
 workspace through Ariadne's MCP server.

@@ -38,10 +38,10 @@ export interface AcpAgent {
   extraEnv?: Record<string, string>;
 }
 
-/** Mode ids ACP agents use: Gemini CLI's and Antigravity CLI's. */
+/** Mode ids ACP agents use, such as Gemini CLI's. */
 const MODES: Record<RunPermissionMode, string[]> = {
   ask: ['default'],
-  acceptEdits: ['accept-edits', 'acceptEdits', 'autoEdit', 'auto_edit'],
+  acceptEdits: ['autoEdit', 'accept-edits', 'acceptEdits', 'auto_edit'],
   plan: ['plan'],
 };
 
@@ -86,28 +86,6 @@ export const GEMINI_CLI: AcpAgent = {
   // Gemini CLI starts itself again in a child process with more memory
   // unless told not to; stopping a run would then leave that child running.
   extraEnv: { GEMINI_CLI_NO_RELAUNCH: 'true' },
-};
-
-export const ANTIGRAVITY_CLI: AcpAgent = {
-  name: 'Antigravity CLI',
-  candidates(search) {
-    const { platform, home } = search;
-    const joinPath = joinFor(platform);
-    const exe = platform === 'win32' ? 'agy.exe' : 'agy';
-    const candidates = onPath(search, 'agy');
-    candidates.push(joinPath(home, '.local', 'bin', exe));
-    if (platform === 'darwin')
-      candidates.push('/opt/homebrew/bin/agy', '/usr/local/bin/agy');
-    else if (platform !== 'win32')
-      candidates.push('/usr/local/bin/agy', '/usr/bin/agy');
-    return [...new Set(candidates)];
-  },
-  args: ['acp'],
-  notInstalled:
-    'Antigravity CLI is not installed on this computer. Install it (https://antigravity.google), sign in once by running `agy` in a terminal with your Google account, then reply to try again.',
-  signIn:
-    'run `agy` in a terminal and sign in with your Google account, then reply to try again.',
-  modes: MODES,
 };
 
 /**

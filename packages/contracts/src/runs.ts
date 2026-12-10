@@ -15,10 +15,10 @@ export const RunId = z.uuid();
 export type RunId = z.infer<typeof RunId>;
 
 /**
- * The agent a run uses: its harness. `gemini` and `antigravity` speak the
- * Agent Client Protocol (ACP).
+ * The agent a run uses: its harness. `gemini` speaks the Agent Client
+ * Protocol (ACP).
  */
-export const RunHarness = z.enum(['claude', 'codex', 'gemini', 'antigravity']);
+export const RunHarness = z.enum(['claude', 'codex', 'gemini']);
 export type RunHarness = z.infer<typeof RunHarness>;
 
 /** What the user sees of each harness, and how they differ. */
@@ -29,8 +29,8 @@ export const RUN_HARNESSES: Record<
     name: string;
     /** Who speaks in a run's timeline. */
     speaker: string;
-    /** The subscription it uses. */
-    subscription: string;
+    /** The account it uses, after "your", such as `Claude subscription`. */
+    account: string;
     /** The command that signs it in once, in a terminal. */
     signIn: string;
     /**
@@ -43,29 +43,22 @@ export const RUN_HARNESSES: Record<
   claude: {
     name: 'Claude Code',
     speaker: 'Claude',
-    subscription: 'Claude',
+    account: 'Claude subscription',
     signIn: 'claude auth login',
     repliesMidTurn: true,
   },
   codex: {
     name: 'Codex',
     speaker: 'Codex',
-    subscription: 'ChatGPT',
+    account: 'ChatGPT subscription',
     signIn: 'codex login',
     repliesMidTurn: false,
   },
   gemini: {
     name: 'Gemini CLI',
     speaker: 'Gemini',
-    subscription: 'Google AI',
+    account: 'Google account',
     signIn: 'gemini',
-    repliesMidTurn: false,
-  },
-  antigravity: {
-    name: 'Antigravity CLI',
-    speaker: 'Antigravity',
-    subscription: 'Google AI',
-    signIn: 'agy',
     repliesMidTurn: false,
   },
 };

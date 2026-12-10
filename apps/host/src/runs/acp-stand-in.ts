@@ -15,6 +15,8 @@ export interface PromptTools {
   update(update: Json): void;
   /** Asks the client for permission and waits for its answer. */
   ask(toolCall: Json, options?: Json[]): Promise<Json>;
+  /** Asks the client anything, and waits for its whole answer. */
+  request(method: string, params: Json): Promise<Json>;
   /** The program dies, printing `stderr`. */
   crash(code: number, stderr: string): void;
   /** Resolves once the client cancels the prompt. */
@@ -35,6 +37,10 @@ export interface FakeAcpOptions {
   resume?: 'resume' | 'load' | 'none';
   /** The ids of the modes it offers. */
   modes?: string[];
+  /** The mode a session starts in; `default` when left out. */
+  currentMode?: string;
+  /** Modes it refuses to switch to. */
+  refusedModes?: string[];
   /** Never answers `initialize`, as when it waits for a sign-in. */
   silent?: boolean;
 }
@@ -93,7 +99,7 @@ class FakeProcess {
   #listener: (line: string) => void = () => {};
   #exit: (value: { code: number | null; stderr: string }) => void = () => {};
   #open = true;
-  readonly #waiting = new Map<number, (result: Json) => void>();
+  readonly #waiting = new Map<number, (message: Json) => void>();
   #asked = 0;
   #cancel: () => void = () => {};
 
@@ -146,7 +152,7 @@ class FakeProcess {
     const { id, method } = message as { id?: number; method?: string };
     const params = (message['params'] ?? {}) as Json;
     if (method === undefined) {
-      if (id !== undefined) this.#waiting.get(id)?.(message['result'] as Json);
+      if (id !== undefined) this.#waiting.get(id)?.(message);
       return;
     }
     this.requests.push({ method, params });
@@ -177,7 +183,7 @@ class FakeProcess {
   #answer(method: string, params: Json): Json | Error {
     const { options } = this;
     const modes = options.modes && {
-      currentModeId: 'default',
+      currentModeId: options.currentMode ?? 'default',
       availableModes: options.modes.map((id) => ({ id, name: id })),
     };
     const refuse = (code: number, text: string) =>
@@ -219,10 +225,20 @@ class FakeProcess {
         });
         return { modes };
       case 'session/set_mode':
-        return {};
+        return options.refusedModes?.includes(String(params['modeId']))
+          ? refuse(-32603, 'Internal error')
+          : {};
       default:
         return refuse(-32601, 'Method not found');
     }
+  }
+
+  #request(method: string, params: Json): Promise<Json> {
+    return new Promise((resolve) => {
+      const id = 1000 + this.#asked++;
+      this.#waiting.set(id, resolve);
+      this.out({ method, id, params });
+    });
   }
 
   async #play(id: number, params: Json): Promise<void> {
@@ -235,15 +251,12 @@ class FakeProcess {
       update: (update) =>
         this.out({ method: 'session/update', params: { sessionId, update } }),
       ask: (toolCall, options = PERMISSION_OPTIONS) =>
-        new Promise((resolve) => {
-          const askId = 1000 + this.#asked++;
-          this.#waiting.set(askId, resolve);
-          this.out({
-            method: 'session/request_permission',
-            id: askId,
-            params: { sessionId, toolCall, options },
-          });
-        }),
+        this.#request('session/request_permission', {
+          sessionId,
+          toolCall,
+          options,
+        }).then((message) => message['result'] as Json),
+      request: (method, params) => this.#request(method, params),
       crash: (code, stderr) => this.finish(code, stderr),
       cancelled,
     });
