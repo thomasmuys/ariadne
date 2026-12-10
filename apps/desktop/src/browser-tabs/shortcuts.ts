@@ -17,11 +17,12 @@ export interface KeyInput {
 
 /**
  * The window's own command keys, with Ctrl (Cmd on macOS): K (search),
- * J (Ask AI), D (Today) and backslash (hide the sidebar). The renderer listens
- * for them with `onCommandKey` and `sidebar-toggle.ts`; a web page with
- * focus would swallow them, so its tab passes them on (`windowKey`).
+ * J (Ask AI), D (Today), slash (the shortcut sheet) and backslash (hide the
+ * sidebar). The renderer listens for them with `onCommandKey` and
+ * `sidebar-toggle.ts`; a web page with focus would swallow them, so its tab
+ * passes them on (`windowKey`).
  */
-export const WINDOW_KEYS = ['k', 'j', 'd', '\\'] as const;
+export const WINDOW_KEYS = ['k', 'j', 'd', '/', '\\'] as const;
 export type WindowKey = (typeof WINDOW_KEYS)[number];
 
 const COMMAND_KEYS: Record<string, BrowserShortcut> = {
@@ -82,16 +83,27 @@ function commandShortcut(
 /**
  * The window command key a key press in a web page means, if any: the
  * command key alone with one of `WINDOW_KEYS`. Backslash also counts by its
- * physical key, as `isSidebarKey` does.
+ * physical key, as `isSidebarKey` does, and slash with Shift too
+ * (`shiftAllowed`).
  */
 export function windowKey(
   input: KeyInput,
   mac: boolean,
 ): WindowKey | undefined {
-  if (input.type !== 'keyDown' || input.shift || input.alt) return undefined;
+  if (input.type !== 'keyDown' || input.alt) return undefined;
   if (!(mac ? input.meta : input.control)) return undefined;
   if (mac ? input.control : input.meta) return undefined;
-  if (input.code === 'Backslash') return '\\';
+  if (input.code === 'Backslash' && !input.shift) return '\\';
   const key = input.key.toLowerCase();
+  if (input.shift && !shiftAllowed(key)) return undefined;
   return WINDOW_KEYS.find((candidate) => candidate === key);
+}
+
+/**
+ * Whether a command key may come with Shift: slash takes Shift on many
+ * keyboards (Shift+7 on German ones), and Ctrl+Shift+/ types `?` where it
+ * doesn't, so Shift changes nothing it could mean.
+ */
+export function shiftAllowed(key: string): boolean {
+  return key === '/';
 }

@@ -67,6 +67,21 @@ describe('windowKey', () => {
     ).toBe('\\');
   });
 
+  it('reads slash with or without Shift, which some layouts need for it', () => {
+    expect(windowKey(key('/', { control: true }), false)).toBe('/');
+    expect(windowKey(key('/', { meta: true }), true)).toBe('/');
+    expect(windowKey(key('/', { control: true, shift: true }), false)).toBe(
+      '/',
+    );
+    // Shift with the backslash key types another character: not the sidebar.
+    expect(
+      windowKey(
+        key('|', { control: true, shift: true, code: 'Backslash' }),
+        false,
+      ),
+    ).toBeUndefined();
+  });
+
   it('leaves other keys and modifiers to the page', () => {
     expect(windowKey(key('k'), false)).toBeUndefined();
     expect(windowKey(key('t', { control: true }), false)).toBeUndefined();

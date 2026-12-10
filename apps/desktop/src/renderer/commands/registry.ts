@@ -23,7 +23,7 @@ export type CommandSource = () => readonly Command[];
 
 /**
  * The window's commands. Each view adds its own; the palette lists them, and
- * later the shortcut sheet.
+ * the shortcut sheet shows their keys.
  */
 export interface CommandRegistry {
   /** Adds fixed commands, and listens for their keys. */
@@ -32,6 +32,8 @@ export interface CommandRegistry {
   addSource(source: CommandSource): void;
   /** The commands that can run now, in the order they were added. */
   list(): Command[];
+  /** Every command, whether it can run now or not. */
+  all(): Command[];
   /** Runs command `id` if it can run now; says whether it ran. */
   run(id: string): boolean;
 }
@@ -73,6 +75,7 @@ export function createCommandRegistry(
       sources.push(source);
     },
     list: () => all().filter(canRun),
+    all,
     run(id) {
       const command = all().find((candidate) => candidate.id === id);
       if (!command || !canRun(command)) return false;
