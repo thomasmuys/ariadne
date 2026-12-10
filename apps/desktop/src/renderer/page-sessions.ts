@@ -282,7 +282,7 @@ export function createPageSessions(
     renameTimer = setTimeout(() => void saveNow(), 400);
   });
   titleInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
       shell.current?.editor.commands.focus('start');
     }

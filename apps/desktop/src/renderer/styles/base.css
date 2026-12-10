@@ -206,7 +206,7 @@ textarea.doc-title:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 9ch;
+  min-width: 10ch;
   color: var(--text-2);
   font-size: var(--text-sm);
   white-space: nowrap;

@@ -136,10 +136,10 @@ button.task-open:focus-visible {
   margin-top: 8px;
 }
 
-/* Every layout gets the same wide frame, so switching never moves the
-   header. The open task keeps the reading width. */
-#tasks:has(.task-list:not([hidden])) {
-  max-width: calc(var(--view-full) + 2 * var(--space-6));
+/* Every layout gets the same wide frame (.view.full), so switching never
+   moves the header. The open task keeps the reading width. */
+#tasks:has(.task-detail:not([hidden])) {
+  max-width: calc(var(--measure) + 2 * var(--space-6));
 }
 
 .task-layouts {
