@@ -55,7 +55,7 @@ function layout(root: HTMLElement, side: HTMLElement) {
   });
   const head = createViewHead(newButton);
   const heading = head.title;
-  heading.textContent = 'Claude Code';
+  heading.textContent = 'Agent runs';
   const pane = el('div', { className: 'runs-pane' });
   root.replaceChildren(
     head.element,
@@ -104,7 +104,7 @@ function followHost(
 }
 
 /**
- * Claude Code runs: a list of the project's runs beside the one chosen,
+ * Agent runs: a list of the project's runs beside the one chosen,
  * which streams its messages, tool calls and changed files as they happen.
  * The user replies, answers permission requests and stops a run from here,
  * and starts new runs in a project's folder.
@@ -148,7 +148,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     api.watchRuns(visible && selected ? [selected] : []);
     if (selected === undefined) {
       form.render();
-      if (visible && context.connected) form.loadLimit();
+      if (visible && context.connected) form.load();
       pane.replaceChildren(form.element);
       return;
     }
@@ -231,7 +231,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       form.setConnected();
       // Never offer a limit that was not loaded from the host.
       if (next && context.visible && context.selected === undefined)
-        form.loadLimit();
+        form.load();
       newButton.disabled = !next;
     },
     async catchUp() {

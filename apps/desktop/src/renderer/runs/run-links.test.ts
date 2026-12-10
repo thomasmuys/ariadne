@@ -17,6 +17,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     folder: '/work/game',
     title: `Run ${n}`,
     model: null,
+    harness: 'claude',
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: null,

@@ -84,11 +84,16 @@ _Avoid_: Workspace (that is all of Ariadne's data), space
 its code lives. Ariadne remembers the path and never copies the folder.
 _Avoid_: Repository, mount
 
-**Run**: Claude Code working in a project's linked folder, started from
-Ariadne, maybe for a task (`AgentRun` in code). A **queued run** waits its
-turn, works on its own branch, and ends in a review where the user accepts,
-sends back or discards its changes.
-_Avoid_: Job, session (that is Claude Code's own)
+**Run**: A coding agent (Claude Code or Codex) working in a project's linked
+folder, started from Ariadne, maybe for a task (`AgentRun` in code). A
+**queued run** waits its turn, works on its own branch, and ends in a review
+where the user accepts, sends back or discards its changes.
+_Avoid_: Job, session (that is the agent's own)
+
+**Harness**: The agent program a run uses, Claude Code or Codex, each on the
+user's own installed and signed-in copy (`RunHarness` in code). Shown to the
+user as the run's **agent**.
+_Avoid_: Provider (that is an AI API in the chat and AI panel)
 
 **Agent**: An outside AI tool, such as Claude Code, that reads and changes the
 workspace through Ariadne's MCP server.

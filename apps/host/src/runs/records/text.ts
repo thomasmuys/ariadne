@@ -1,3 +1,8 @@
+/** Longest text kept from one message the agent wrote. */
+export const MAX_TEXT_CHARS = 50_000;
+/** Longest tool input or result kept. Runs read whole files; keep a glimpse. */
+export const MAX_TOOL_CHARS = 4_000;
+
 /** Longest error shown. */
 export const MAX_ERROR_CHARS = 1_000;
 

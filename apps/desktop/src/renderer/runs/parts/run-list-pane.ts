@@ -1,4 +1,4 @@
-import type { AgentRun } from '@ariadne/contracts';
+import { RUN_HARNESSES, type AgentRun } from '@ariadne/contracts';
 import { createEmptyState } from '../../empty-state.ts';
 import { runTime } from '../run-time.ts';
 import { runBadge, toReview } from '../state/run-text.ts';
@@ -43,7 +43,7 @@ export function createRunListPane({
   let loadedFor: string | null | undefined;
   const guard = holdWhilePressed(area, render);
   const sentence = (where: string) =>
-    `No runs ${where}yet. Start Claude Code on a task or a prompt, and its runs show here.`;
+    `No runs ${where}yet. Start Claude Code or Codex on a task or a prompt, and its runs show here.`;
   const empty = createEmptyState({
     text: sentence(''),
     action: { label: 'New run', run: startNew },
@@ -78,7 +78,7 @@ export function createRunListPane({
         'span',
         { className: 'runs-item-meta' },
         el('span', { className: badge.className, textContent: badge.text }),
-        ` ${runTime(run.createdAt)}`,
+        ` ${runTime(run.createdAt)} · ${RUN_HARNESSES[run.harness].name}`,
         all && run.projectId ? ` · ${project ? project.name : ''}` : '',
       ),
     );

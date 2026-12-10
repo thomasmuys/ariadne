@@ -4,14 +4,64 @@ import { FolderPath, ProjectId } from './projects.ts';
 import { TaskId } from './tasks.ts';
 
 /**
- * Agent runs: Claude Code working in a project's folder, started from
- * Ariadne. The host runs them through the Claude Agent SDK on the user's own
- * Claude Code sign-in, keeps them going when windows close, and stores every
- * message so a run can be read back later.
+ * Agent runs: a coding agent (Claude Code or Codex) working in a project's
+ * folder, started from Ariadne. The host runs the user's own installed agent
+ * on its own sign-in and subscription, never an API key, keeps runs going
+ * when windows close, and stores every message so a run can be read back.
  */
 
 export const RunId = z.uuid();
 export type RunId = z.infer<typeof RunId>;
+
+/** The agent a run uses: its harness. */
+export const RunHarness = z.enum(['claude', 'codex']);
+export type RunHarness = z.infer<typeof RunHarness>;
+
+/** What the user sees of each harness, and how they differ. */
+export const RUN_HARNESSES: Record<
+  RunHarness,
+  {
+    /** The program's name, such as `Claude Code`. */
+    name: string;
+    /** Who speaks in a run's timeline. */
+    speaker: string;
+    /** The subscription it uses. */
+    subscription: string;
+    /** The command that signs it in once, in a terminal. */
+    signIn: string;
+    /**
+     * Whether a reply sent while it works reaches it at once. Codex reads
+     * one when its current turn ends.
+     */
+    repliesMidTurn: boolean;
+  }
+> = {
+  claude: {
+    name: 'Claude Code',
+    speaker: 'Claude',
+    subscription: 'Claude',
+    signIn: 'claude auth login',
+    repliesMidTurn: true,
+  },
+  codex: {
+    name: 'Codex',
+    speaker: 'Codex',
+    subscription: 'ChatGPT',
+    signIn: 'codex login',
+    repliesMidTurn: false,
+  },
+};
+
+/** Longest model name a picker shows, and most models it lists. */
+export const MAX_MODEL_LABEL_CHARS = 100;
+export const MAX_RUN_MODELS = 100;
+
+/** A model a harness offers, as its picker shows it. */
+export const RunModel = z.object({
+  id: ModelId,
+  label: z.string().max(MAX_MODEL_LABEL_CHARS + 1),
+});
+export type RunModel = z.infer<typeof RunModel>;
 
 /** Longest prompt or reply, in characters. */
 export const MAX_RUN_PROMPT_CHARS = 100_000;
@@ -24,7 +74,7 @@ export const RunPrompt = z
 
 /**
  * - `queued`: waits in the queue for its turn.
- * - `running`: Claude Code is working.
+ * - `running`: the agent is working.
  * - `waiting`: it asked for permission and waits for an answer.
  * - `done`: it finished its turn. A reply continues the same session.
  * - `failed`: it stopped on an error, such as not being signed in.
@@ -42,13 +92,13 @@ export const RunStatus = z.enum([
 ]);
 export type RunStatus = z.infer<typeof RunStatus>;
 
-/** Whether a status means Claude Code is still at work. */
+/** Whether a status means the agent is still at work. */
 export function isRunLive(status: RunStatus): boolean {
   return status === 'running' || status === 'waiting';
 }
 
 /**
- * What Claude Code may do without asking:
+ * What the agent may do without asking:
  * - `ask`: nothing that changes files or runs commands.
  * - `acceptEdits`: edit files in the folder; commands still ask.
  * - `plan`: only read and plan, never change anything.
@@ -85,21 +135,23 @@ export const AgentRun = z.object({
   id: RunId,
   projectId: ProjectId.nullable(),
   taskId: TaskId.nullable(),
-  /** The folder Claude Code works in: one of the project's linked folders. */
+  /** The folder the agent works in: one of the project's linked folders. */
   folder: FolderPath,
   /** The first line of the first prompt, shortened. */
   title: z.string(),
-  /** Null for Claude Code's own default model. */
+  harness: RunHarness,
+  /** Null for the harness's own default model. */
   model: ModelId.nullable(),
   permissionMode: RunPermissionMode,
   status: RunStatus,
-  /** Claude Code's session, set once it has started. Replies resume it. */
+  /** The agent's session (Codex's thread), set once it has started. Replies resume it. */
   sessionId: z.string().nullable(),
   /** Why the run failed, in words for the user. */
   error: z.string().nullable(),
   /**
    * What the run would have cost at API prices, as Claude Code reports it.
    * On a subscription nothing is billed per run; it shows the run's size.
+   * Null for Codex, which reports no cost.
    */
   costUsd: z.number().nonnegative().nullable(),
   /** Tool calls waiting for an answer, oldest first. Only while `waiting`. */
@@ -131,7 +183,7 @@ const EventBase = {
 export const RunEvent = z.discriminatedUnion('kind', [
   /** A prompt or reply from the user. */
   z.object({ ...EventBase, kind: z.literal('user'), text: z.string() }),
-  /** Text Claude wrote. */
+  /** Text the agent wrote. */
   z.object({ ...EventBase, kind: z.literal('text'), text: z.string() }),
   /** A tool call. `input` is JSON, shortened when long. */
   z.object({
@@ -149,7 +201,7 @@ export const RunEvent = z.discriminatedUnion('kind', [
     text: z.string(),
     isError: z.boolean(),
   }),
-  /** Claude Code asked for permission, or got an answer. */
+  /** The agent asked for permission, or got an answer. */
   z.object({
     ...EventBase,
     kind: z.literal('permission'),
@@ -159,7 +211,7 @@ export const RunEvent = z.discriminatedUnion('kind', [
   }),
   /** Something about the run itself: started, stopped, interrupted. */
   z.object({ ...EventBase, kind: z.literal('note'), text: z.string() }),
-  /** The end of a turn, with Claude's summary or the error. */
+  /** The end of a turn, with the agent's summary or the error. */
   z.object({
     ...EventBase,
     kind: z.literal('result'),
@@ -194,7 +246,7 @@ export const MAX_RUN_DIFF_CHARS = 400_000;
 
 /** What a queued run did, for the user to accept, send back or discard. */
 export const RunReviewDetails = z.object({
-  /** Claude's own summary: the text of the run's last result. */
+  /** The agent's own summary: the text of the run's last result. */
   summary: z.string().nullable(),
   files: z.array(RunDiffFile),
   /** The changes as a unified diff, against where the branch started. */
@@ -236,7 +288,16 @@ export const RunMethods = {
     }),
   },
   /**
-   * Starts Claude Code in one of the project's folders. `folder` may be left
+   * The models a harness offers, its default first. Asks the installed
+   * program (Codex lists its own); an empty list when it is not installed or
+   * not signed in, and the run uses the harness's default model.
+   */
+  'runs.models': {
+    params: z.object({ harness: RunHarness }),
+    result: z.object({ models: z.array(RunModel).max(MAX_RUN_MODELS) }),
+  },
+  /**
+   * Starts an agent in one of the project's folders. `folder` may be left
    * out when the project links exactly one. Answers once the run is stored;
    * its events then arrive as `run.events` to clients that watch it.
    */
@@ -246,6 +307,7 @@ export const RunMethods = {
       folder: FolderPath.optional(),
       taskId: TaskId.optional(),
       prompt: RunPrompt,
+      harness: RunHarness.default('claude'),
       model: ModelId.optional(),
       permissionMode: RunPermissionMode.default('acceptEdits'),
       /**
@@ -280,7 +342,10 @@ export const RunMethods = {
       id: RunId,
       requestId: z.uuid(),
       allow: z.boolean(),
-      /** Told to Claude with a denial, so it can do something else. */
+      /**
+       * Told to the agent with a denial, so it can do something else.
+       * Codex takes no reason; only Claude Code reads it.
+       */
       message: z.string().max(10_000).optional(),
     }),
     result: z.object({ answered: z.boolean() }),

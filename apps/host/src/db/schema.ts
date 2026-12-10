@@ -407,7 +407,7 @@ export const comments = sqliteTable(
 );
 
 /**
- * Claude Code runs started from Ariadne. A run works in one of its project's
+ * Agent runs (Claude Code or Codex) started from Ariadne. A run works in one of its project's
  * folders; deleting the project or task keeps the run, unlinked. `status`
  * is one of `RunStatus`; runs still `running` or `waiting` when the host
  * starts were cut off and become `interrupted`.
@@ -424,6 +424,10 @@ export const agentRuns = sqliteTable(
     }),
     folder: text('folder').notNull(),
     title: text('title').notNull(),
+    /** The agent it uses: one of `RunHarness`. */
+    harness: text('harness', { enum: ['claude', 'codex'] })
+      .notNull()
+      .default('claude'),
     model: text('model'),
     permissionMode: text('permission_mode', {
       enum: ['ask', 'acceptEdits', 'plan'],
@@ -439,7 +443,7 @@ export const agentRuns = sqliteTable(
         'interrupted',
       ],
     }).notNull(),
-    /** Claude Code's session id, which replies resume. */
+    /** The agent's session (Codex's thread) id, which replies resume. */
     sessionId: text('session_id'),
     error: text('error'),
     costUsd: real('cost_usd'),
@@ -450,7 +454,7 @@ export const agentRuns = sqliteTable(
     branch: text('branch'),
     /** The worktree it works in, while there is one. */
     worktree: text('worktree'),
-    /** Its folder inside the worktree: where Claude Code starts. */
+    /** Its folder inside the worktree: where the agent starts. */
     workdir: text('workdir'),
     /** The commit the branch started from, which review diffs against. */
     baseCommit: text('base_commit'),
@@ -458,7 +462,7 @@ export const agentRuns = sqliteTable(
     baseBranch: text('base_branch'),
     review: text('review', { enum: ['pending', 'accepted', 'discarded'] }),
     pullRequestUrl: text('pull_request_url'),
-    /** What to send Claude Code when the run's turn in the queue comes. */
+    /** What to send the agent when the run's turn in the queue comes. */
     queuedPrompt: text('queued_prompt'),
     /** When it last joined the queue; the queue goes oldest first. */
     queuedAt: text('queued_at'),

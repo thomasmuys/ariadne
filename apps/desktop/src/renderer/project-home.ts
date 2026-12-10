@@ -5,7 +5,7 @@ import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
 import { button, el } from './dom.ts';
 
-/** Claude Code runs on the home: the latest few, and ways to start more. */
+/** Agent runs on the home: the latest few, and ways to start more. */
 export interface ProjectHomeRuns {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   /** Opens the new run form for the project. */
@@ -254,14 +254,14 @@ export function createProjectHome({
   }
 
   function runsSection(p: Project): HTMLElement {
-    const s = section('Claude Code runs', undefined);
+    const s = section('Agent runs', undefined);
     if (!runs || !runLinks) return s;
     const start = homeButton('Start run…', 'start-run', () => runs.start(p.id));
     start.className = 'home-run-start';
     const all = homeButton('All runs', 'all-runs', () => runs.showAll());
     all.className = 'home-runs-all';
     if (p.folders.length === 0) {
-      // Claude Code works in a linked folder: say so instead of failing.
+      // Agents work in a linked folder: say so instead of failing.
       start.disabled = true;
       s.append(hint('Link a folder to start a run in it.'));
     }

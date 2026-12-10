@@ -1,0 +1,114 @@
+import { RUN_HARNESSES, RunHarness, type RunModel } from '@ariadne/contracts';
+import type { RunsContext } from './context.ts';
+import { el, option } from '../../dom.ts';
+
+export interface AgentChoice {
+  /** Which agent runs: Claude Code or Codex. */
+  readonly harnessSelect: HTMLSelectElement;
+  readonly modelSelect: HTMLSelectElement;
+  /** How the chosen agent signs in, and how it differs from the others. */
+  readonly hint: HTMLElement;
+  readonly harness: RunHarness;
+  /** The model picked; undefined for the agent's own default. */
+  readonly model: string | undefined;
+  /** Called with the chosen agent's name whenever it changes. */
+  onChange(listener: (name: string) => void): void;
+  /** Loads the chosen agent's models. */
+  load(): void;
+  /** Drops answers on their way. */
+  cancel(): void;
+}
+
+/** The choice of agent (harness) and model for a new run. */
+export function createAgentChoice(context: RunsContext): AgentChoice {
+  const harnessSelect = el('select', { className: 'new-run-harness' });
+  for (const harness of RunHarness.options)
+    harnessSelect.append(option(RUN_HARNESSES[harness].name, harness));
+  const modelSelect = el('select', { className: 'new-run-model' });
+  const hint = el('p', { className: 'hint new-run-agent-hint' });
+  /** Each agent's models, once it listed some. */
+  const lists = new Map<RunHarness, RunModel[]>();
+  /** Bumped by every load and change of agent. */
+  let sequence = 0;
+  /** A list that came while the user was in the model choice. */
+  let later: RunModel[] | undefined;
+  const listeners: ((name: string) => void)[] = [];
+
+  const harness = () => RunHarness.parse(harnessSelect.value);
+
+  function showModels(models: readonly RunModel[]): void {
+    // Not under the user's hand while they pick one.
+    if (document.activeElement === modelSelect) {
+      later = [...models];
+      return;
+    }
+    later = undefined;
+    const picked = modelSelect.value;
+    modelSelect.replaceChildren(
+      option('Default', ''),
+      ...models.map((model) => option(model.label, model.id)),
+    );
+    if (models.some((model) => model.id === picked)) modelSelect.value = picked;
+  }
+
+  function showHint(): void {
+    const info = RUN_HARNESSES[harness()];
+    hint.replaceChildren(
+      `Runs use the ${info.name} installed on this computer and your ${info.subscription} subscription, never an API key. Sign in once with `,
+      el('code', { textContent: info.signIn }),
+      ' in a terminal.',
+      info.repliesMidTurn
+        ? ''
+        : ` ${info.speaker} reads a reply sent while it works once its current turn ends.`,
+    );
+  }
+
+  function load(): void {
+    const chosen = harness();
+    const mine = ++sequence;
+    showModels(lists.get(chosen) ?? []);
+    if (lists.has(chosen)) return;
+    context.api.call('runs.models', { harness: chosen }).then(
+      ({ models }) => {
+        if (mine !== sequence) return;
+        if (models.length > 0) lists.set(chosen, models);
+        showModels(models);
+      },
+      () => {
+        // Without a list the run uses the agent's default model.
+      },
+    );
+  }
+
+  harnessSelect.addEventListener('change', () => {
+    modelSelect.value = '';
+    showHint();
+    load();
+    const { name } = RUN_HARNESSES[harness()];
+    for (const listener of listeners) listener(name);
+  });
+  modelSelect.addEventListener('blur', () => {
+    if (later) showModels(later);
+  });
+  showHint();
+  showModels([]);
+
+  return {
+    harnessSelect,
+    modelSelect,
+    hint,
+    get harness() {
+      return harness();
+    },
+    get model() {
+      return modelSelect.value || undefined;
+    },
+    onChange(listener) {
+      listeners.push(listener);
+    },
+    load,
+    cancel() {
+      sequence += 1;
+    },
+  };
+}

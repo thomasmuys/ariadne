@@ -1,17 +1,12 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { RunFile } from '@ariadne/contracts';
-import { isAbsolute, relative, resolve } from 'node:path';
 import type { NewEvent, NewFile } from '../records/records.ts';
-import { cap, json } from '../records/text.ts';
+import { cap, json, MAX_TEXT_CHARS, MAX_TOOL_CHARS } from '../records/text.ts';
 import { claudeErrorText } from '../../claude-code/claude-code.ts';
+import { runFile } from './run-file.ts';
 
 // What a run keeps of the messages Claude Code sends: they become events
 // and changed files, cut to sizes worth storing.
-
-/** Longest text kept from one message Claude wrote. */
-const MAX_TEXT_CHARS = 50_000;
-/** Longest tool input or result kept. Runs read whole files; keep a glimpse. */
-export const MAX_TOOL_CHARS = 4_000;
 
 export type InitMessage = Extract<
   SDKMessage,
@@ -89,7 +84,7 @@ export function resultEvent(
   };
 }
 
-/** The file a tool call changes, relative to the run's folder if inside it. */
+/** The file a tool call changes. */
 function fileOf(
   folder: string,
   tool: string,
@@ -98,17 +93,7 @@ function fileOf(
   const spec = FILE_TOOLS[tool];
   if (!spec || typeof input !== 'object' || input === null) return undefined;
   const path = (input as Record<string, unknown>)[spec.field];
-  if (typeof path !== 'string' || !path || path.includes('\0'))
-    return undefined;
-  const absolute = resolve(folder, path);
-  const inside = relative(folder, absolute);
-  return {
-    path:
-      inside && !inside.startsWith('..') && !isAbsolute(inside)
-        ? inside
-        : absolute,
-    change: spec.change,
-  };
+  return runFile(folder, path, spec.change);
 }
 
 /** The text of a tool result's content, which is a string or blocks. */

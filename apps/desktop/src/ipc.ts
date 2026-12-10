@@ -141,6 +141,7 @@ export const RENDERER_METHODS = [
   // connection all windows share (see run-watch.ts).
   'runs.list',
   'runs.get',
+  'runs.models',
   'runs.start',
   'runs.reply',
   'runs.stop',

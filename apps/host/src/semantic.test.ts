@@ -31,7 +31,10 @@ class TopicEmbedder implements Embedder {
   readonly dimensions = 4;
   calls: string[][] = [];
   fail = false;
-  constructor(readonly id = 'topics') {}
+  readonly id: string;
+  constructor(id = 'topics') {
+    this.id = id;
+  }
 
   async embed(texts: readonly string[]): Promise<Float32Array[]> {
     if (this.fail) throw new Error('no model');

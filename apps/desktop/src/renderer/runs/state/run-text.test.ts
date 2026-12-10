@@ -15,6 +15,7 @@ function makeRun(
     folder: '/work',
     title: 'Fix it',
     model: null,
+    harness: 'claude',
     permissionMode: 'acceptEdits',
     status,
     sessionId: null,

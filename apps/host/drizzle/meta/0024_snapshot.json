@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "582966bc-a90e-4c78-bd3d-da8e3eb7d2ce",
+  "id": "d7363163-3c79-4950-b190-ea27a5154dc9",
   "prevId": "10025dec-25a8-49b7-83cc-5aede9a01026",
   "tables": {
     "agent_run_events": {
@@ -155,6 +155,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "harness": {
+          "name": "harness",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'claude'"
         },
         "model": {
           "name": "model",
@@ -444,14 +452,6 @@
         },
         "reads": {
           "name": "reads",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'[]'"
-        },
-        "memory": {
-          "name": "memory",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
