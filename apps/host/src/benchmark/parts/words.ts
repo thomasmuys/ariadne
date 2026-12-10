@@ -1,0 +1,46 @@
+/** Words seeded text is made of, so a search finds some pages but not all. */
+const WORDS = [
+  'lighting',
+  'shader',
+  'dragon',
+  'inventory',
+  'dialogue',
+  'pathfinding',
+  'harbour',
+  'lantern',
+  'physics',
+  'tutorial',
+  'checkpoint',
+  'weather',
+  'crafting',
+  'boss',
+  'audio',
+  'menu',
+  'save',
+  'network',
+  'forest',
+  'castle',
+  'quest',
+  'camera',
+  'animation',
+  'particles',
+  'balance',
+  'economy',
+  'localisation',
+  'controller',
+  'performance',
+  'cutscene',
+  'minimap',
+  'stealth',
+  'puzzle',
+  'archive',
+  'glacier',
+  'compass',
+  'workshop',
+  'orchard',
+] as const;
+
+/** The word at `index`, going round the list. */
+export function wordAt(index: number): string {
+  return WORDS[Math.abs(index) % WORDS.length] ?? 'notes';
+}
