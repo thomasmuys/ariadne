@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { BackupStatus, HostEvent } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HostConnectionState } from '../host-client.ts';
 import {
   backupAttention,
   createBackupPanel,
@@ -37,16 +38,24 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 const CONNECTED = {
   status: 'connected',
-  health: { status: 'ok', version: '0.0.0' },
-} as const;
+  health: {
+    status: 'ok',
+    protocolVersion: 1,
+    hostVersion: '0.0.0',
+    startedAt: '2026-12-10T08:00:00.000Z',
+  },
+} satisfies HostConnectionState;
 
-function setup(first: BackupStatus, hostState: { status: string } = CONNECTED) {
+function setup(
+  first: BackupStatus,
+  hostState: HostConnectionState = CONNECTED,
+) {
   document.body.innerHTML =
     '<button id="open-settings">Settings</button><div id="backups"></div>';
   const root = document.querySelector<HTMLElement>('#backups')!;
   const settingsButton = document.querySelector<HTMLElement>('#open-settings')!;
   let hostEvent: (event: HostEvent) => void = () => undefined;
-  let hostStateListener: (state: { status: string }) => void = () => undefined;
+  let hostStateListener: (state: HostConnectionState) => void = () => undefined;
   let current = first;
   const calls: { method: string; params: unknown }[] = [];
   const api = {
@@ -59,7 +68,7 @@ function setup(first: BackupStatus, hostState: { status: string } = CONNECTED) {
       return () => undefined;
     },
     getHostState: vi.fn(() => Promise.resolve(hostState)),
-    onHostState: (listener: (state: { status: string }) => void) => {
+    onHostState: (listener: (state: HostConnectionState) => void) => {
       hostStateListener = listener;
       return () => undefined;
     },
@@ -85,7 +94,7 @@ function setup(first: BackupStatus, hostState: { status: string } = CONNECTED) {
     buttonNamed,
     setStatus: (next: BackupStatus) => (current = next),
     fire: (event: HostEvent) => hostEvent(event),
-    setHostState: (state: { status: string }) => hostStateListener(state),
+    setHostState: (state: HostConnectionState) => hostStateListener(state),
   };
 }
 
@@ -212,7 +221,11 @@ describe('backup panel', () => {
     await settle();
     expect(panel.root.textContent).toContain('No backup yet.');
 
-    panel.setHostState({ status: 'reconnecting' });
+    panel.setHostState({
+      status: 'reconnecting',
+      attempt: 1,
+      retryInMs: 500,
+    });
     panel.setStatus(status());
     panel.setHostState(CONNECTED);
     await settle();
