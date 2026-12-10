@@ -70,13 +70,18 @@ In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row. T
 
 ## Browser
 
-| Keys         | What it does                       |
-| ------------ | ---------------------------------- |
-| Ctrl+T       | New tab                            |
-| Ctrl+W       | Close the tab                      |
-| Ctrl+L       | Go to the address bar              |
-| Ctrl+R or F5 | Reload                             |
-| Alt+← →      | Back, forward (⌘[ and ⌘] on macOS) |
+| Keys                  | What it does                       |
+| --------------------- | ---------------------------------- |
+| Ctrl+T                | New tab                            |
+| Ctrl+W                | Close the tab                      |
+| Ctrl+L                | Go to the address bar              |
+| Ctrl+R or F5          | Reload                             |
+| Alt+← →               | Back, forward (⌘[ and ⌘] on macOS) |
+| Ctrl+F                | Find in the page                   |
+| Enter, Shift+Enter    | Find: next or previous match       |
+| Esc                   | Find: close                        |
+| Ctrl+plus, Ctrl+minus | Zoom in, zoom out                  |
+| Ctrl+0                | Back to 100%                       |
 
 ## Agents, assistant and comments
 

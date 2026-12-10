@@ -36,6 +36,24 @@ describe('browserShortcut', () => {
     );
   });
 
+  it('reads find and zoom, with plus typed with or without Shift', () => {
+    const ctrl = { control: true };
+    expect(browserShortcut(key('f', ctrl), false)).toBe('find');
+    expect(browserShortcut(key('F', { meta: true }), true)).toBe('find');
+    expect(browserShortcut(key('=', ctrl), false)).toBe('zoom-in');
+    expect(browserShortcut(key('+', ctrl), false)).toBe('zoom-in');
+    expect(browserShortcut(key('+', { ...ctrl, shift: true }), false)).toBe(
+      'zoom-in',
+    );
+    expect(browserShortcut(key('-', ctrl), false)).toBe('zoom-out');
+    expect(browserShortcut(key('0', { meta: true }), true)).toBe('zoom-reset');
+    // Shift with anything but plus is not a zoom.
+    expect(
+      browserShortcut(key('_', { ...ctrl, shift: true }), false),
+    ).toBeUndefined();
+    expect(browserShortcut(key('+', { shift: true }), false)).toBeUndefined();
+  });
+
   it('reads Cmd shortcuts on macOS', () => {
     expect(browserShortcut(key('t', { meta: true }), true)).toBe('new-tab');
     expect(browserShortcut(key('[', { meta: true }), true)).toBe('back');
@@ -115,7 +133,13 @@ describe('shortcutLabel', () => {
   };
 
   it('names a key press that does what the button does', () => {
-    const all: ToolbarShortcut[] = ['back', 'forward', 'reload', 'new-tab'];
+    const all: ToolbarShortcut[] = [
+      'back',
+      'forward',
+      'reload',
+      'new-tab',
+      'zoom-reset',
+    ];
     for (const mac of [false, true]) {
       for (const shortcut of all) {
         expect(browserShortcut(press(shortcutLabel(shortcut, mac)), mac)).toBe(

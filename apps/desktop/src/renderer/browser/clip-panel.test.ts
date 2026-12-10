@@ -33,6 +33,8 @@ const TAB: BrowserTab = {
   error: undefined,
   byAgent: false,
   profile: 'personal',
+  zoom: 100,
+  found: undefined,
 };
 
 function setUp(options: { current?: string; tab?: BrowserTab } = {}) {

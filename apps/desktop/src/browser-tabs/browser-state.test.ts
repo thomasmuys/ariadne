@@ -56,6 +56,37 @@ describe('parseBrowserAction', () => {
     expect(parseBrowserAction({ type: 'layout' })).toBeUndefined();
   });
 
+  it('accepts finds and zooms, and cuts a long find', () => {
+    const find = { type: 'find', id: 'tab-1', forward: false, again: true };
+    expect(parseBrowserAction({ ...find, text: 'word' })).toEqual({
+      ...find,
+      text: 'word',
+    });
+    const long = parseBrowserAction({ ...find, text: 'a'.repeat(5000) });
+    expect(long?.type === 'find' && long.text.length).toBe(500);
+    expect(
+      parseBrowserAction({ type: 'stop-find', id: 'tab-1', focusPage: true }),
+    ).toEqual({ type: 'stop-find', id: 'tab-1', focusPage: true });
+    expect(
+      parseBrowserAction({ type: 'zoom', id: 'tab-1', change: 'reset' }),
+    ).toEqual({ type: 'zoom', id: 'tab-1', change: 'reset' });
+  });
+
+  it('refuses a find without text or a direction, and an unknown zoom', () => {
+    const find = { type: 'find', id: 'tab-1', forward: true, again: false };
+    expect(parseBrowserAction({ ...find, text: '' })).toBeUndefined();
+    expect(
+      parseBrowserAction({ ...find, text: 'a', forward: 'yes' }),
+    ).toBeUndefined();
+    expect(
+      parseBrowserAction({ type: 'stop-find', id: 'tab-1' }),
+    ).toBeUndefined();
+    expect(
+      parseBrowserAction({ type: 'zoom', id: 'tab-1', change: 3 }),
+    ).toBeUndefined();
+    expect(parseBrowserAction({ type: 'zoom', change: 'in' })).toBeUndefined();
+  });
+
   it('cuts very long addresses', () => {
     const action = parseBrowserAction({
       type: 'open',

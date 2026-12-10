@@ -1,4 +1,5 @@
 import { isProfileId } from './profiles.ts';
+import type { ZoomChange } from './zoom.ts';
 
 /**
  * What crosses between the main process and a window about browser tabs.
@@ -20,6 +21,18 @@ export interface BrowserTab {
   byAgent: boolean;
   /** The id of the profile whose cookies and sign-ins the page uses. */
   profile: string;
+  /** How far the page is zoomed, in percent; 100 unless its site was zoomed. */
+  zoom: number;
+  /** What the latest find in the page found, until it stops or the page changes. */
+  found: FoundInPage | undefined;
+}
+
+/** Matches of a find in a page: the one selected (from 1) and how many. */
+export interface FoundInPage {
+  /** What was looked for, so a window can tell an older find's matches. */
+  text: string;
+  active: number;
+  matches: number;
 }
 
 /** A window's tabs. `version` grows with every change, so a window keeps the newest. */
@@ -43,6 +56,14 @@ export type BrowserAction =
   | { type: 'open'; text?: string; profile?: string }
   | { type: 'navigate'; id: string; text: string }
   | { type: TabActionType; id: string }
+  /**
+   * Finds `text` in the tab's page: forward or back, and `again` to step
+   * to the next match of the same text rather than start over.
+   */
+  | { type: 'find'; id: string; text: string; forward: boolean; again: boolean }
+  /** Ends a find; `focusPage` hands the keyboard back to the page. */
+  | { type: 'stop-find'; id: string; focusPage: boolean }
+  | { type: 'zoom'; id: string; change: ZoomChange }
   /**
    * Where the browser view is: `shown` while it is the window's current
    * view, `bounds` undefined while something covers the page or the active
@@ -71,6 +92,8 @@ export interface PageClip {
 
 /** Longest address or search a window may send; longer text is cut. */
 export const MAX_ADDRESS_LENGTH = 2048;
+/** Longest text a find may look for; longer text is cut. */
+export const MAX_FIND_LENGTH = 500;
 
 const TAB_ACTIONS = [
   'back',
@@ -132,7 +155,34 @@ export function parseBrowserAction(value: unknown): BrowserAction | undefined {
       ? { type, shown: value.shown, bounds }
       : { type, shown: value.shown };
   }
-  if (isTabActionType(type) && isId(id)) return { type, id };
+  if (!isId(id)) return undefined;
+  if (isTabActionType(type)) return { type, id };
+  return parsePageAction(type, id, value);
+}
+
+/** A find or zoom in one tab's page. */
+function parsePageAction(
+  type: string,
+  id: string,
+  value: Record<string, unknown>,
+): BrowserAction | undefined {
+  const { text, forward, again, focusPage, change } = value;
+  if (type === 'find') {
+    if (typeof text !== 'string' || !text) return undefined;
+    if (typeof forward !== 'boolean' || typeof again !== 'boolean') {
+      return undefined;
+    }
+    return { type, id, text: text.slice(0, MAX_FIND_LENGTH), forward, again };
+  }
+  if (type === 'stop-find') {
+    return typeof focusPage === 'boolean' ? { type, id, focusPage } : undefined;
+  }
+  if (
+    type === 'zoom' &&
+    (change === 'in' || change === 'out' || change === 'reset')
+  ) {
+    return { type, id, change };
+  }
   return undefined;
 }
 

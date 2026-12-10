@@ -21,6 +21,8 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   error: undefined,
   byAgent: false,
   profile: 'personal',
+  zoom: 100,
+  found: undefined,
   ...change,
 });
 

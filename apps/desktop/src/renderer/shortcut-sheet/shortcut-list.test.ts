@@ -68,6 +68,11 @@ describe('shortcutGroups', () => {
     expect(back(true)).toEqual(['Mod-[']);
   });
 
+  it('names the zoom keys as single key caps', () => {
+    expect(keyCaps('Mod-Minus', false)).toEqual(['Ctrl', '−']);
+    expect(keyCaps('Mod-Plus', true)).toEqual(['⌘', '+']);
+  });
+
   it('lists the table keys the editor binds', () => {
     const tables = group(
       shortcutGroups({ commands: [], mac: false, capture: undefined }),

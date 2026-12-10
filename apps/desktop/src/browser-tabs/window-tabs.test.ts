@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from './browser-state.ts';
 import { AGENT_PROFILE_ID, AGENT_TABS_PROFILE } from './profiles.ts';
 import { WindowTabs } from './window-tabs.ts';
+import { ZoomStore } from './zoom.ts';
 
 const mac = process.platform === 'darwin';
 const BOUNDS = { x: 240, y: 80, width: 800, height: 600 };
@@ -55,6 +56,16 @@ class FakeContents extends EventEmitter {
   setWindowOpenHandler(handler: FakeContents['openHandler']) {
     this.openHandler = handler;
   }
+  finds: { text: string; forward: boolean; findNext: boolean }[] = [];
+  findInPage(text: string, options: { forward: boolean; findNext: boolean }) {
+    this.finds.push({ text, ...options });
+    return this.finds.length;
+  }
+  stopFindInPage = (action: string) => this.calls.push(`stop-find:${action}`);
+  zoomFactor = 1;
+  setZoomFactor(factor: number) {
+    this.zoomFactor = factor;
+  }
 }
 
 class FakeView {
@@ -88,6 +99,8 @@ function setUp(agentProfile?: string) {
   let state: BrowserState | undefined;
   let time = 0;
   const focusAddress = vi.fn();
+  const openFind = vi.fn();
+  const zoom = new ZoomStore({ saved: undefined, save: vi.fn() });
   const tabs = new WindowTabs({
     // The fakes stand in for the few parts of Electron's types used here.
     window: window as unknown as BrowserWindow,
@@ -98,6 +111,8 @@ function setUp(agentProfile?: string) {
     },
     send: (next) => (state = next),
     focusAddress,
+    openFind,
+    zoom,
     now: () => time,
     ...(agentProfile ? { agentProfile } : {}),
   });
@@ -125,6 +140,8 @@ function setUp(agentProfile?: string) {
     children,
     windowContents,
     focusAddress,
+    openFind,
+    zoom,
     state: () => state!,
     tick: (ms: number) => (time += ms),
     key,
@@ -306,6 +323,140 @@ describe('WindowTabs', () => {
     expect(t.views[0]!.webContents.calls).toContain('close');
     // With no tab left, Ctrl+W closes the window as usual.
     expect(t.key(t.windowContents, 'w', t.command)).toBe(false);
+  });
+
+  describe('find in page', () => {
+    const found = (contents: FakeContents, requestId: number, matches = 3) =>
+      contents.emit(
+        'found-in-page',
+        {},
+        { requestId, activeMatchOrdinal: 1, matches, finalUpdate: true },
+      );
+
+    it('opens the find bar with Ctrl+F in a page or the window', () => {
+      const t = setUp();
+      t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+      t.tabs.act({ type: 'open' });
+      // A tab without a page has nothing to find in.
+      expect(t.key(t.windowContents, 'f', t.command)).toBe(true);
+      expect(t.openFind).not.toHaveBeenCalled();
+      t.tabs.act({ type: 'navigate', id: t.state().activeId!, text: 'a.com' });
+      expect(t.key(t.views[0]!.webContents, 'f', t.command)).toBe(true);
+      expect(t.openFind).toHaveBeenCalledTimes(1);
+      expect(t.windowContents.calls).toContain('focus');
+      expect(t.key(t.windowContents, 'f', t.command)).toBe(true);
+      expect(t.openFind).toHaveBeenCalledTimes(2);
+    });
+
+    it('finds and steps, and shows only the latest find', () => {
+      const t = setUp();
+      t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+      t.tabs.act({ type: 'open', text: 'a.com' });
+      const id = t.state().activeId!;
+      const page = t.views[0]!.webContents;
+      const find = { type: 'find', id, forward: true, again: false } as const;
+      t.tabs.act({ ...find, text: 'wo' });
+      t.tabs.act({ ...find, text: 'word' });
+      t.tabs.act({ ...find, text: 'word', forward: false, again: true });
+      expect(page.finds).toEqual([
+        { text: 'wo', forward: true, findNext: true },
+        { text: 'word', forward: true, findNext: true },
+        { text: 'word', forward: false, findNext: false },
+      ]);
+      // An answer to an older find is dropped.
+      found(page, 1, 9);
+      expect(t.state().tabs[0]?.found).toBeUndefined();
+      found(page, 3);
+      expect(t.state().tabs[0]?.found).toEqual({
+        text: 'word',
+        active: 1,
+        matches: 3,
+      });
+      // A new document ends the find.
+      page.url = 'https://a.com/next';
+      page.emit('did-navigate');
+      expect(t.state().tabs[0]?.found).toBeUndefined();
+      found(page, 3);
+      expect(t.state().tabs[0]?.found).toBeUndefined();
+    });
+
+    it('stops a find and gives the page the keyboard when asked', () => {
+      const t = setUp();
+      t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+      t.tabs.act({ type: 'open', text: 'a.com' });
+      const id = t.state().activeId!;
+      const page = t.views[0]!.webContents;
+      page.calls.length = 0;
+      t.tabs.act({ type: 'find', id, text: 'a', forward: true, again: false });
+      found(page, 1);
+      t.tabs.act({ type: 'stop-find', id, focusPage: false });
+      expect(page.calls).toEqual(['stop-find:keepSelection']);
+      expect(t.state().tabs[0]?.found).toBeUndefined();
+      // A late answer to the stopped find shows nothing.
+      found(page, 1);
+      expect(t.state().tabs[0]?.found).toBeUndefined();
+      t.tabs.act({ type: 'stop-find', id, focusPage: true });
+      expect(page.calls).toContain('focus');
+    });
+  });
+
+  describe('zoom', () => {
+    it('zooms a site in its profile, in every tab showing it', () => {
+      const t = setUp();
+      t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+      t.tabs.act({ type: 'open', text: 'a.com' });
+      t.tabs.act({ type: 'open', text: 'b.com' });
+      t.tabs.act({ type: 'open', text: 'a.com/other' });
+      t.tabs.act({ type: 'open', text: 'a.com', profile: 'p-work' });
+      t.tabs.act({ type: 'select', id: t.state().tabs[0]!.id });
+      const [a, b, other, work] = t.views.map((view) => view.webContents);
+      expect(t.key(a!, '=', t.command)).toBe(true);
+      expect(t.key(t.windowContents, '+', { ...t.command, shift: true })).toBe(
+        true,
+      );
+      expect(a!.zoomFactor).toBe(1.25);
+      expect(other!.zoomFactor).toBe(1.25);
+      expect(b!.zoomFactor).toBe(1);
+      expect(work!.zoomFactor).toBe(1);
+      expect(t.state().tabs.map((tab) => tab.zoom)).toEqual([
+        125, 100, 125, 100,
+      ]);
+      expect(t.zoom.get('personal', 'a.com')).toBe(1.25);
+      expect(t.key(a!, '-', t.command)).toBe(true);
+      expect(a!.zoomFactor).toBe(1.1);
+      t.tabs.act({ type: 'zoom', id: t.state().activeId!, change: 'reset' });
+      expect(t.state().tabs[0]?.zoom).toBe(100);
+      expect(t.zoom.get('personal', 'a.com')).toBe(1);
+    });
+
+    it('gives a page its site’s zoom when it loads, and follows Ctrl+wheel', () => {
+      const t = setUp();
+      t.zoom.set('personal', 'b.com', 1.5);
+      t.tabs.act({ type: 'open', text: 'a.com' });
+      const page = t.views[0]!.webContents;
+      page.url = 'https://b.com/';
+      page.emit('did-navigate');
+      expect(page.zoomFactor).toBe(1.5);
+      expect(t.state().tabs[0]?.zoom).toBe(150);
+      page.emit('zoom-changed', {}, 'out');
+      expect(page.zoomFactor).toBe(1.25);
+      page.url = 'https://a.com/';
+      page.emit('did-navigate');
+      expect(page.zoomFactor).toBe(1);
+      expect(t.state().tabs[0]?.zoom).toBe(100);
+    });
+
+    it('leaves a tab without a page alone, and stops following when disposed', () => {
+      const t = setUp();
+      t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+      t.tabs.act({ type: 'open' });
+      expect(t.key(t.windowContents, '=', t.command)).toBe(true);
+      expect(t.state().tabs[0]?.zoom).toBe(100);
+      t.tabs.act({ type: 'navigate', id: t.state().activeId!, text: 'a.com' });
+      t.tabs.dispose();
+      t.zoom.set('personal', 'a.com', 2);
+      expect(t.views[0]!.webContents.zoomFactor).toBe(1);
+    });
   });
 
   it("passes the window's command keys from a page to the window", () => {
