@@ -5,6 +5,7 @@ import { keyLabel, type CommandRegistry } from './commands/registry.ts';
 import { createBackupPanel } from './backup-panel.ts';
 import { createCapturePanel, windowPlatform } from './capture-panel.ts';
 import { describeHostState } from './describe-state.ts';
+import { createNoticeSetting } from './runs/notice-setting.ts';
 import { createSettingsMenu, type SettingsMenu } from './settings-menu.ts';
 import { $, isMac } from './shell.ts';
 import { createShortcutSheet } from './shortcut-sheet/shortcut-sheet.ts';
@@ -17,8 +18,8 @@ export interface SidebarFooter {
 
 /**
  * The sidebar's footer: the host status as a dot and a word, and the Settings
- * popover with the theme, quick capture, AI keys, backups, tips, the full
- * status and updates.
+ * popover with the theme, notifications, quick capture, AI keys, backups,
+ * tips, the full status and updates.
  */
 export function createSidebarFooter(
   api: AriadneBridge,
@@ -49,6 +50,7 @@ export function createSidebarFooter(
     run: () => showSettings(settings),
   });
   createThemePicker($('#theme'), api, commands);
+  createNoticeSetting($('#notifications'), api);
   addShortcutSheet(api, commands, settings);
   createCapturePanel({
     button: $<HTMLButtonElement>('#open-capture'),

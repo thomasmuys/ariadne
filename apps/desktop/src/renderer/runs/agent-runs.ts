@@ -1,0 +1,81 @@
+import type { Task } from '@ariadne/contracts';
+import type { MainViews } from '../main-view.ts';
+import { $, type Shell } from '../shell.ts';
+import {
+  createRunsView,
+  RUNS_VIEW,
+  type RunsTarget,
+  type RunsView,
+} from './runs-view.ts';
+import { taskRunTarget } from './task-prompt.ts';
+import { createWaitingBadge } from './waiting-badge.ts';
+
+export interface AgentRunsOptions {
+  shell: Shell;
+  views: MainViews;
+  editProjects: () => void;
+  openTask: (id: string) => void;
+  improve: () => void;
+  /** Saves the open task's description, so a run from it gets the latest. */
+  saveTasks: () => Promise<unknown>;
+  onNotice: (text: string) => void;
+  onError: (error: unknown) => void;
+}
+
+export interface AgentRuns {
+  readonly view: RunsView;
+  /** Shows Agent runs, on `target` when given; the page stays open behind. */
+  show(target?: RunsTarget): void;
+  /** Opens the new run form for a task; its description follows. */
+  startFor(task: Task): void;
+}
+
+/**
+ * Agent runs in the window: the view in the page's place, the count of runs
+ * waiting for the user on its sidebar row, and runs opened from a
+ * notification.
+ */
+export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
+  const { shell, onError } = options;
+  const { api } = shell;
+  const runs = options.views.add<RunsTarget, RunsView>(RUNS_VIEW, (root) =>
+    createRunsView({
+      root,
+      api,
+      projects: () => shell.projects,
+      selectedProject: () => shell.selectedProject,
+      editProjects: options.editProjects,
+      openTask: options.openTask,
+      taskOf: (id) => shell.taskList.find((task) => task.id === id),
+      openUrl: (url) => void api.openExternal(url).catch(onError),
+      improve: options.improve,
+      onShow: (id) => badge.seen(id),
+      onNotice: options.onNotice,
+      onError,
+    }),
+  );
+  const { view } = runs;
+  const show = (target?: RunsTarget) => runs.show(target);
+  view.setConnected(shell.connected);
+  // After the sidebar's own listener has switched the project.
+  $('#project-switch').addEventListener('change', () => view.setProject());
+  const badge = createWaitingBadge({
+    row: $(`#open-${RUNS_VIEW.name}`),
+    api,
+    shownRun: () => view.shownRun,
+  });
+  api.onOpenRun((id) => show({ run: id }));
+
+  return {
+    view,
+    show,
+    startFor(task) {
+      const target = taskRunTarget(task, () =>
+        options
+          .saveTasks()
+          .then(() => api.call('tasks.markdown', { id: task.id })),
+      );
+      if (target) show(target);
+    },
+  };
+}

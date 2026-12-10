@@ -164,6 +164,7 @@ function setup({
   };
   const errors: unknown[] = [];
   const openTask = vi.fn();
+  const shown: string[] = [];
   const view = createRunsView({
     root,
     api: api as never,
@@ -174,6 +175,7 @@ function setup({
     taskOf: (id: string) =>
       id === TASK ? { key: 'T-7', title: 'Jump higher' } : undefined,
     ...(improve ? { improve } : {}),
+    onShow: (id) => shown.push(id),
     onNotice: vi.fn(),
     onError: (error) => errors.push(error),
   });
@@ -192,6 +194,7 @@ function setup({
     errors,
     q,
     openTask,
+    shown,
   };
 }
 
@@ -665,6 +668,16 @@ describe('runs view', () => {
     expect(
       t.calls.find((c) => c.method === 'runs.start')?.params,
     ).not.toHaveProperty('taskId');
+  });
+
+  it('says which run it shows, so the badge can count it seen', async () => {
+    const { view, shown } = setup();
+    expect(view.shownRun).toBeUndefined();
+    await view.show({ run: RUN });
+    expect(shown).toEqual([RUN]);
+    expect(view.shownRun).toBe(RUN);
+    view.hide();
+    expect(view.shownRun).toBeUndefined();
   });
 
   it('opens on a run it is asked for', async () => {
