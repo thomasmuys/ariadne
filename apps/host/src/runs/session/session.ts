@@ -1,43 +1,31 @@
 import type {
-  Options,
-  PermissionMode,
-  PermissionResult,
-  SDKMessage,
-  SDKUserMessage,
-} from '@anthropic-ai/claude-agent-sdk';
-import type {
-  RunPermissionMode,
+  RunHarness,
   RunPermissionRequest,
   RunStatus,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
-import { signInProblem, type RunQuery } from '../../claude-code/claude-code.ts';
+import type {
+  Harness,
+  HarnessProcess,
+  HarnessSink,
+  ToolAnswer,
+} from '../harness/harness.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
-import { cap, json, MAX_ERROR_CHARS, thrownText } from '../records/text.ts';
-import type { Runs } from '../tracker.ts';
-import { NO_CLAUDE_TEXT } from '../../claude-code/claude-program.ts';
-import { InputQueue } from '../../claude-code/input-queue.ts';
 import {
-  assistantEvents,
+  cap,
+  json,
+  MAX_ERROR_CHARS,
   MAX_TOOL_CHARS,
-  resultEvent,
-  toolResultEvents,
-  type InitMessage,
-  type ResultMessage,
-} from './messages.ts';
+  thrownText,
+} from '../records/text.ts';
+import type { Runs } from '../tracker.ts';
 
 /** How long shutdown waits for runs to stop before marking them itself. */
 const SHUTDOWN_WAIT_MS = 3_000;
-/** How long `stop` waits for Claude Code to exit before it answers. */
+/** How long `stop` waits for the agent to exit before it answers. */
 const STOP_WAIT_MS = 5_000;
 const INTERRUPTED_TEXT =
   'Ariadne stopped while this run was working. Reply to resume it.';
-
-const SDK_MODES: Record<RunPermissionMode, PermissionMode> = {
-  ask: 'default',
-  acceptEdits: 'acceptEdits',
-  plan: 'plan',
-};
 
 /** Waits for `promise`, but no longer than `ms`. */
 async function within(promise: Promise<unknown>, ms: number): Promise<void> {
@@ -56,40 +44,36 @@ async function within(promise: Promise<unknown>, ms: number): Promise<void> {
 
 interface PendingRequest {
   request: RunPermissionRequest;
-  resolve: (result: PermissionResult) => void;
+  resolve: (answer: ToolAnswer) => void;
 }
 
-/** A run whose Claude Code process is working now. */
+/** A run whose agent is working now. */
 interface Live {
   id: string;
-  /** The folder Claude Code works in. */
-  cwd: string;
-  input: InputQueue;
-  abort: AbortController;
+  harness: Harness;
+  /** Set right after the harness starts it. */
+  process: HarnessProcess | undefined;
   pending: Map<string, PendingRequest>;
-  /** User messages sent that no turn has answered yet. */
-  unanswered: Set<string>;
   /** Set when the run is being ended on purpose. */
   ending: 'stop' | 'shutdown' | undefined;
   /** The run's cost before this process started. */
   costBefore: number;
   /** The last turn's end, if any turn ended. */
   lastResult: { isError: boolean; text: string } | undefined;
-  /** An error Claude Code reported on a message, in words for the user. */
+  /** An error the agent reported, in words for the user. */
   error: string | undefined;
   done: Promise<void>;
 }
 
 /**
- * The Claude Code processes of working runs: starting them, sending them the
- * user's messages and answers, recording what they do, and ending them.
+ * The agent processes of working runs, whatever their harness: starting
+ * them, sending them the user's messages and answers, recording what they
+ * do, and ending them.
  */
 export class Sessions {
   readonly #records: RunRecords;
   readonly #tracker: Runs | undefined;
-  readonly #query: RunQuery;
-  readonly #claudePath: () => Promise<string | undefined>;
-  readonly #env: Record<string, string | undefined>;
+  readonly #harnesses: Record<RunHarness, Harness>;
   readonly #now: () => Date;
   readonly #onEnd: () => void;
   readonly #live = new Map<string, Live>();
@@ -98,26 +82,22 @@ export class Sessions {
   constructor(options: {
     records: RunRecords;
     tracker: Runs | undefined;
-    query: RunQuery;
-    claudePath: () => Promise<string | undefined>;
-    env: Record<string, string | undefined>;
+    harnesses: Record<RunHarness, Harness>;
     now: () => Date;
     /** True once the host is shutting down. */
     closed: () => boolean;
-    /** Called after a run's Claude Code exits and its end is recorded. */
+    /** Called after a run's agent exits and its end is recorded. */
     onEnd: () => void;
   }) {
     this.#records = options.records;
     this.#tracker = options.tracker;
-    this.#query = options.query;
-    this.#claudePath = options.claudePath;
-    this.#env = options.env;
+    this.#harnesses = options.harnesses;
     this.#now = options.now;
     this.#onEnd = options.onEnd;
     this.#closed = options.closed;
   }
 
-  /** Whether the run's Claude Code is working now. */
+  /** Whether the run's agent is working now. */
   isLive(id: string): boolean {
     return this.#live.has(id);
   }
@@ -130,15 +110,13 @@ export class Sessions {
       : [];
   }
 
-  /** Starts Claude Code for a run, resuming `sessionId` when given. */
+  /** Starts the run's agent, resuming `sessionId` when given. */
   launch(row: RunRow, text: string, sessionId?: string): void {
     const live: Live = {
       id: row.id,
-      cwd: row.workdir ?? row.folder,
-      input: new InputQueue(),
-      abort: new AbortController(),
+      harness: this.#harnesses[row.harness],
+      process: undefined,
       pending: new Map(),
-      unanswered: new Set(),
       ending: undefined,
       costBefore: row.costUsd ?? 0,
       lastResult: undefined,
@@ -146,49 +124,45 @@ export class Sessions {
       done: Promise.resolve(),
     };
     this.#live.set(row.id, live);
-    live.input.push(this.#userMessage(live, text));
-    const options: Options = {
-      cwd: live.cwd,
-      abortController: live.abort,
-      permissionMode: SDK_MODES[row.permissionMode],
-      canUseTool: (tool, input, { signal }) =>
-        this.#ask(live, { tool, input, signal }),
-      // The user's and the folder's settings, CLAUDE.md and MCP servers
-      // load as they do in a terminal.
-      settingSources: ['user', 'project', 'local'],
-      systemPrompt: { type: 'preset', preset: 'claude_code' },
-      env: this.#env,
-      ...(row.model ? { model: row.model } : {}),
-      ...(sessionId ? { resume: sessionId } : {}),
-    };
+    live.process = live.harness.start(
+      {
+        cwd: row.workdir ?? row.folder,
+        model: row.model,
+        permissionMode: row.permissionMode,
+        text,
+        resume: sessionId,
+      },
+      this.#sink(live),
+    );
+    // A harness that failed at once already asked for it to end.
+    if (live.error !== undefined) live.process.abort();
     const endWork = this.#tracker?.begin();
-    live.done = this.#follow(live, options).finally(() => endWork?.());
+    live.done = this.#follow(live, live.process).finally(() => endWork?.());
   }
 
   /**
    * Sends a reply to a working run as its next message, declining pending
-   * permission requests so Claude reads it. Waits for a run that is
+   * permission requests so the agent reads it. Waits for a run that is
    * finishing its last turn to exit. False when no run is working to take it.
    */
   async send(id: string, text: string): Promise<boolean> {
     for (;;) {
       const live = this.#live.get(id);
       if (!live) return false;
-      if (!live.input.ended && live.ending === undefined) {
+      if (live.ending === undefined && live.process?.send(text)) {
         this.#declineAll(live, {
-          behavior: 'deny',
+          allow: false,
           message: 'The user replied instead. Read their message.',
         });
         this.#records.append(id, [{ kind: 'user', text }]);
-        live.input.push(this.#userMessage(live, text));
         return true;
       }
-      // Claude Code is finishing its last turn: go on once it has exited.
+      // The agent is finishing its last turn: go on once it has exited.
       await live.done;
     }
   }
 
-  /** Stops a working run, waiting a little for Claude Code to exit. */
+  /** Stops a working run, waiting a little for the agent to exit. */
   async stop(id: string): Promise<void> {
     const live = this.#live.get(id);
     if (!live || live.ending !== undefined) return;
@@ -209,9 +183,9 @@ export class Sessions {
       live,
       pending,
       answer.allow
-        ? { behavior: 'allow' }
+        ? { allow: true }
         : {
-            behavior: 'deny',
+            allow: false,
             message: answer.message?.trim() || 'The user said no.',
           },
     );
@@ -221,7 +195,7 @@ export class Sessions {
   /**
    * Ends every working run for shutdown (call once `closed` is true): each
    * becomes `interrupted`, and a reply later resumes it. Waits a little for
-   * Claude Code to exit.
+   * the agents to exit.
    */
   async close(): Promise<void> {
     const lives = [...this.#live.values()];
@@ -256,28 +230,16 @@ export class Sessions {
     }
   }
 
-  async #follow(live: Live, options: Options): Promise<void> {
+  async #follow(live: Live, process: HarnessProcess): Promise<void> {
     let thrown: unknown;
     try {
-      const path = await this.#claudePath();
-      if (!path) live.error = NO_CLAUDE_TEXT;
-      else if (live.ending === undefined && !live.abort.signal.aborted) {
-        for await (const message of this.#query({
-          prompt: live.input,
-          options: { ...options, pathToClaudeCodeExecutable: path },
-        })) {
-          this.#handle(live, message);
-        }
-      }
+      await process.done;
     } catch (error) {
       thrown = error;
-      // Leave nothing running when the run cannot follow it any more.
-      live.abort.abort();
     }
-    live.input.end();
     if (this.#live.get(live.id) !== live) return; // Already cut off at shutdown.
     try {
-      this.#declineAll(live, { behavior: 'deny', message: 'The run ended.' });
+      this.#declineAll(live, { allow: false, message: 'The run ended.' });
       this.#live.delete(live.id);
       if (this.#records.exists(live.id)) this.#finish(live, thrown);
     } catch (error) {
@@ -302,11 +264,12 @@ export class Sessions {
     this.#records.announce(live.id);
   }
 
-  /** How a run ended once its Claude Code exited. */
+  /** How a run ended once its agent exited. */
   #outcome(
     live: Live,
     thrown: unknown,
   ): { status: RunStatus; error: string | null; note?: string } {
+    const { name } = live.harness;
     if (live.ending === 'stop')
       return { status: 'stopped', error: null, note: 'Stopped.' };
     if (live.ending === 'shutdown')
@@ -315,120 +278,72 @@ export class Sessions {
     if (thrown !== undefined)
       return {
         status: 'failed',
-        error: cap(
-          `Claude Code stopped: ${thrownText(thrown)}`,
-          MAX_ERROR_CHARS,
-        ),
+        error: cap(`${name} stopped: ${thrownText(thrown)}`, MAX_ERROR_CHARS),
       };
     if (!live.lastResult)
-      return {
-        status: 'failed',
-        error: 'Claude Code ended without finishing.',
-      };
+      return { status: 'failed', error: `${name} ended without finishing.` };
     if (live.lastResult.isError)
       return {
         status: 'failed',
-        error: cap(
-          live.lastResult.text || 'Claude Code failed.',
-          MAX_ERROR_CHARS,
-        ),
+        error: cap(live.lastResult.text || `${name} failed.`, MAX_ERROR_CHARS),
       };
     return { status: 'done', error: null };
   }
 
-  #handle(live: Live, message: SDKMessage): void {
-    if (
-      'session_id' in message &&
-      typeof message.session_id === 'string' &&
-      message.session_id &&
-      this.#records.require(live.id).sessionId !== message.session_id
-    )
-      this.#records.update(live.id, { sessionId: message.session_id });
-
-    if (message.type === 'system' && message.subtype === 'init') {
-      this.#onInit(live, message);
-    } else if (message.type === 'assistant') {
-      const { events, files, error } = assistantEvents(message, live.cwd);
-      if (error) live.error = error;
-      this.#records.append(live.id, events, files);
-    } else if (message.type === 'user') {
-      this.#records.append(live.id, toolResultEvents(message));
-    } else if (message.type === 'result') {
-      this.#onResult(live, message);
-    }
+  /** What the run's harness reports through. */
+  #sink(live: Live): HarnessSink {
+    const { id } = live;
+    return {
+      session: (sessionId) => {
+        if (this.#records.require(id).sessionId !== sessionId)
+          this.#records.update(id, { sessionId });
+      },
+      note: (text) => this.#records.note(id, text),
+      append: (events, files) => this.#records.append(id, events, files),
+      ask: (call) => this.#ask(live, call),
+      turnEnded: (end) => this.#onTurnEnd(live, end),
+      error: (text) => {
+        live.error = text;
+      },
+      fail: (text) => {
+        live.error = text;
+        this.#fail(live);
+      },
+    };
   }
 
-  #onInit(live: Live, message: InitMessage): void {
-    this.#records.note(
-      live.id,
-      `Claude Code ${message.claude_code_version} started.`,
-    );
-    // End the run before its first request rather than bill an API account.
-    const problem = signInProblem(message.apiKeySource);
-    if (problem) {
-      live.error = problem;
-      this.#fail(live);
-    }
-  }
-
-  #onResult(live: Live, message: ResultMessage): void {
-    const event = resultEvent(message);
-    live.lastResult = { isError: event.isError, text: event.text };
-    // A turn that ended well outweighs errors Claude Code recovered from.
-    if (!event.isError && live.ending === undefined) live.error = undefined;
-    this.#records.append(live.id, [event]);
-    this.#records.update(live.id, {
-      costUsd: live.costBefore + message.total_cost_usd,
-    });
-    // The turn answered these messages. Once nothing is left unanswered,
-    // end the input so Claude Code exits instead of waiting.
-    // Claude Code may not echo the ids; then count everything answered
-    // rather than wait for an answer that never comes.
-    const answered =
-      'user_message_uuids' in message ? message.user_message_uuids : undefined;
-    if (answered?.some((uuid) => live.unanswered.has(uuid)))
-      for (const uuid of answered) live.unanswered.delete(uuid);
-    else live.unanswered.clear();
-    if (live.unanswered.size === 0) live.input.end();
+  #onTurnEnd(live: Live, end: Parameters<HarnessSink['turnEnded']>[0]): void {
+    const { isError, text, turns, costUsd } = end;
+    live.lastResult = { isError, text };
+    // A turn that ended well outweighs errors the agent recovered from.
+    if (!isError && live.ending === undefined) live.error = undefined;
+    this.#records.append(live.id, [{ kind: 'result', text, isError, turns }]);
+    if (costUsd !== undefined)
+      this.#records.update(live.id, { costUsd: live.costBefore + costUsd });
     this.#records.announce(live.id);
   }
 
   /** Asks the user about a tool call and waits for the answer. */
   #ask(
     live: Live,
-    call: {
-      tool: string;
-      input: Record<string, unknown>;
-      signal: AbortSignal;
-    },
-  ): Promise<PermissionResult> {
+    call: { tool: string; input: unknown; signal?: AbortSignal | undefined },
+  ): Promise<ToolAnswer> {
     const { tool, input, signal } = call;
-    if (live.ending !== undefined || signal.aborted)
-      return Promise.resolve({ behavior: 'deny', message: 'The run ended.' });
+    if (live.ending !== undefined || signal?.aborted)
+      return Promise.resolve({ allow: false, message: 'The run ended.' });
     const request: RunPermissionRequest = {
       requestId: randomUUID(),
       tool,
       input: json(input, MAX_TOOL_CHARS),
       at: this.#now().toISOString(),
     };
-    return new Promise((resolvePermission) => {
-      const pending: PendingRequest = {
-        request,
-        resolve: (result) =>
-          resolvePermission(
-            result.behavior === 'allow'
-              ? { behavior: 'allow', updatedInput: input }
-              : result,
-          ),
-      };
+    return new Promise((resolve) => {
+      const pending: PendingRequest = { request, resolve };
       live.pending.set(request.requestId, pending);
-      signal.addEventListener(
+      signal?.addEventListener(
         'abort',
         () =>
-          this.#settle(live, pending, {
-            behavior: 'deny',
-            message: 'Cancelled.',
-          }),
+          this.#settle(live, pending, { allow: false, message: 'Cancelled.' }),
         { once: true },
       );
       this.#records.append(live.id, [
@@ -444,18 +359,18 @@ export class Sessions {
     });
   }
 
-  #settle(live: Live, pending: PendingRequest, result: PermissionResult): void {
+  #settle(live: Live, pending: PendingRequest, answer: ToolAnswer): void {
     const { id } = live;
     if (live.pending.get(pending.request.requestId) !== pending) return;
     live.pending.delete(pending.request.requestId);
-    pending.resolve(result);
+    pending.resolve(answer);
     if (!this.#records.exists(id)) return;
     this.#records.append(id, [
       {
         kind: 'permission',
         requestId: pending.request.requestId,
         tool: pending.request.tool,
-        answer: result.behavior === 'allow' ? 'allowed' : 'denied',
+        answer: answer.allow ? 'allowed' : 'denied',
       },
     ]);
     if (
@@ -467,42 +382,29 @@ export class Sessions {
   }
 
   /** Answers every pending permission request the same way. */
-  #declineAll(live: Live, result: PermissionResult): void {
+  #declineAll(live: Live, answer: ToolAnswer): void {
     for (const pending of live.pending.values())
-      this.#settle(live, pending, result);
+      this.#settle(live, pending, answer);
   }
 
   /** Ends a run that cannot go on; `live.error` says why. */
   #fail(live: Live): void {
     this.#declineAll(live, {
-      behavior: 'deny',
+      allow: false,
       message: 'The run ended.',
       interrupt: true,
     });
-    live.input.end();
-    live.abort.abort();
+    live.process?.abort();
   }
 
   #end(live: Live, why: 'stop' | 'shutdown'): void {
     live.ending = why;
     this.#declineAll(live, {
-      behavior: 'deny',
+      allow: false,
       message: 'The user stopped the run.',
       interrupt: true,
     });
-    live.input.end();
-    live.abort.abort();
-  }
-
-  #userMessage(live: Live, text: string): SDKUserMessage {
-    const uuid = randomUUID();
-    live.unanswered.add(uuid);
-    return {
-      type: 'user',
-      message: { role: 'user', content: text },
-      parent_tool_use_id: null,
-      uuid,
-      origin: { kind: 'human' },
-    };
+    live.process?.end();
+    live.process?.abort();
   }
 }

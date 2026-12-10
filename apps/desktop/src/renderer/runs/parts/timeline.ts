@@ -9,8 +9,11 @@ export interface Timeline {
   clear(): void;
 }
 
-/** What happened in a run: messages, tool calls and their results, notes. */
-export function createTimeline(): Timeline {
+/**
+ * What happened in a run: messages, tool calls and their results, notes.
+ * `speaker` names who wrote the agent's messages (Claude, Codex).
+ */
+export function createTimeline(speaker: () => string): Timeline {
   const element = el('ol', { className: 'run-timeline' });
   element.setAttribute('aria-label', 'What happened');
   /** Tool calls on screen, so their results land under them. */
@@ -52,7 +55,7 @@ export function createTimeline(): Timeline {
       case 'user':
         return said('run-user', 'You', event.text);
       case 'text':
-        return said('run-text', 'Claude', event.text);
+        return said('run-text', speaker(), event.text);
       case 'tool':
         return toolCall(event);
       case 'toolResult':

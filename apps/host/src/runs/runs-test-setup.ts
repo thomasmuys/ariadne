@@ -134,6 +134,7 @@ export function create(
     claudePath?: string;
     findClaudePath?: () => Promise<string | undefined>;
     worktrees?: string;
+    codex?: NonNullable<ConstructorParameters<typeof AgentRuns>[0]['codex']>;
   } = {},
 ) {
   service = new AgentRuns({

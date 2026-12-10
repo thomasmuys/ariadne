@@ -2,6 +2,8 @@ import type {
   AgentRun,
   RunEvent,
   RunFile,
+  RunHarness,
+  RunModel,
   RunPermissionMode,
   RunReviewDetails,
 } from '@ariadne/contracts';
@@ -21,6 +23,12 @@ import { runTitle } from './records/text.ts';
 import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
+import { spawnCodex, type SpawnCodex } from '../codex/app-server.ts';
+import { codexEnv } from '../codex/codex.ts';
+import { findCodex } from '../codex/codex-program.ts';
+import { ClaudeHarness } from './harness/claude.ts';
+import { CodexHarness } from './harness/codex.ts';
+import type { Harness } from './harness/harness.ts';
 import { checkFolder, folderFor } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
@@ -32,6 +40,7 @@ export interface StartRun {
   folder?: string | undefined;
   taskId?: string | undefined;
   prompt: string;
+  harness?: RunHarness | undefined;
   model?: string | undefined;
   permissionMode: RunPermissionMode;
   /** Wait in the queue and work on a new branch in its own worktree. */
@@ -39,11 +48,11 @@ export interface StartRun {
 }
 
 /**
- * Claude Code runs in project folders. The host owns them: they keep going
+ * Agent runs (Claude Code or Codex) in project folders. The host owns them: they keep going
  * when windows close, count as agent work so an update waits for them, and
  * are stored with every message so they can be read back. A run that was
  * working when the host stopped becomes `interrupted`; a reply resumes its
- * Claude Code session.
+ * agent's session.
  */
 export class AgentRuns {
   readonly #projects: ProjectStore;
@@ -53,6 +62,9 @@ export class AgentRuns {
   readonly #sessions: Sessions;
   readonly #queue: RunQueue;
   readonly #review: RunReview;
+  readonly #harnesses: Record<RunHarness, Harness>;
+  /** Each harness's models, once it listed some. */
+  readonly #models = new Map<RunHarness, RunModel[]>();
   #closed = false;
 
   constructor({
@@ -64,6 +76,8 @@ export class AgentRuns {
     claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
     findClaudePath = findClaude,
     env = claudeEnv(process.env),
+    codex = {},
+    codexPath = process.env['ARIADNE_CODEX_PATH'] || undefined,
     now = () => new Date(),
     worktrees,
   }: {
@@ -78,6 +92,13 @@ export class AgentRuns {
     /** Looks for an installed Claude Code before each start. */
     findClaudePath?: () => Promise<string | undefined>;
     env?: Record<string, string | undefined>;
+    /** How Codex starts: a stand-in program or process in tests. */
+    codex?: {
+      path?: () => Promise<string | undefined>;
+      spawn?: SpawnCodex;
+    };
+    /** Codex to start, instead of looking for one. */
+    codexPath?: string | undefined;
     now?: () => Date;
     /** The folder queued runs' worktrees go in. Without it, nothing queues. */
     worktrees?: string | undefined;
@@ -90,15 +111,25 @@ export class AgentRuns {
       now,
       pendingOf: (id) => this.#sessions.pending(id),
     });
+    this.#harnesses = {
+      claude: new ClaudeHarness({
+        query,
+        // Looked for at each start, so installing Claude Code needs no restart.
+        path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
+        env,
+      }),
+      codex: new CodexHarness({
+        path:
+          codex.path ??
+          (codexPath ? () => Promise.resolve(codexPath) : () => findCodex()),
+        spawn: codex.spawn ?? spawnCodex,
+        env: codexEnv(process.env),
+      }),
+    };
     this.#sessions = new Sessions({
       records: this.#records,
       tracker,
-      query,
-      // Looked for at each start, so installing Claude Code needs no restart.
-      claudePath: claudePath
-        ? () => Promise.resolve(claudePath)
-        : findClaudePath,
-      env,
+      harnesses: this.#harnesses,
       now,
       closed: () => this.#closed,
       onEnd: () => this.#queue.pump(),
@@ -147,7 +178,19 @@ export class AgentRuns {
     return this.#records.read(id, after);
   }
 
-  /** Starts Claude Code in one of the project's folders. */
+  /**
+   * The models a harness offers, its default first. A list is kept once
+   * one came, so the picker does not start Codex each time.
+   */
+  async models(harness: RunHarness): Promise<RunModel[]> {
+    const kept = this.#models.get(harness);
+    if (kept) return kept;
+    const models = await this.#harnesses[harness].models();
+    if (models.length > 0) this.#models.set(harness, models);
+    return models;
+  }
+
+  /** Starts an agent in one of the project's folders. */
   async start(params: StartRun): Promise<AgentRun> {
     this.#refuseIfClosed();
     const folder = await folderFor(
@@ -279,6 +322,7 @@ export class AgentRuns {
       taskId: params.taskId ?? null,
       folder,
       title,
+      harness: params.harness ?? 'claude',
       model: params.model ?? null,
       permissionMode: params.permissionMode,
       status: params.queue ? 'queued' : 'running',

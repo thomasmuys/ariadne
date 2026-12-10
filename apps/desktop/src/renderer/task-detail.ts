@@ -193,12 +193,12 @@ export function createTaskDetail({
   const mentionsLabel = el('h2', { textContent: 'Mentioned in' });
   const mentionsList = el('ul');
   mentions.append(mentionsLabel, mentionsList);
-  // Claude Code runs started from the open task, and a button to start one.
+  // Agent runs started from the open task, and a button to start one.
   const runs = el('section');
   runs.className = 'task-runs';
   runs.hidden = !startRun;
   const runsHead = el('div', { className: 'task-runs-head' });
-  const runsLabel = el('h2', { textContent: 'Claude Code runs' });
+  const runsLabel = el('h2', { textContent: 'Agent runs' });
   const startButton = el('button', {
     type: 'button',
     className: 'task-run-start',
