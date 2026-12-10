@@ -110,3 +110,11 @@ _Avoid_: Chat (for the saved item), thread, session
 belong to a window, browse in their own session apart from the app, and close
 with the window.
 _Avoid_: Web view, webview, embed
+
+**Time entry**: A stretch of time spent on a task, from a start to an end. A
+task's tracked time is the sum of its entries.
+_Avoid_: Log, session
+
+**Timer**: A time entry that is still running: it has a start and no end. Only
+one runs at a time; starting another stops it.
+_Avoid_: Stopwatch, clock

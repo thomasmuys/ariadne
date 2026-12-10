@@ -30,6 +30,7 @@ import { createShortcuts } from './shortcuts.ts';
 import { createSidebarFooter } from './sidebar-footer.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
 import { createTaskChips } from './task-chips.ts';
+import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks-view.ts';
 
 declare global {
@@ -38,10 +39,8 @@ declare global {
   }
 }
 
-// The main window. Each part lives in its own module (the page tree in
-// page-sidebar.ts, the open page in page-sessions.ts, links, task chips,
-// projects and daily notes); this file makes them, shares `shell` between
-// them, and switches between the page, tasks, history, projects and home.
+// The main window. Each part lives in its own module; this file makes them,
+// shares `shell` between them, and switches between the views.
 
 const api = window.ariadne;
 const notice = $('#notice');
@@ -291,6 +290,7 @@ async function saveAll(): Promise<boolean> {
 }
 
 api.onFlushRequest(saveAll);
+showTimerInTitle({ api });
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
