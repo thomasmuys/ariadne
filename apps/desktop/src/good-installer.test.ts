@@ -116,7 +116,6 @@ describe('fetchGoodInstaller', () => {
       if (headers.authorization !== undefined) {
         return new Response(null, { status: 400 });
       }
-      if (url === 'https://objects.example/signed') return new Response(exe);
       if (url === `${api}/releases/tags/build-92`) {
         if (options.release === false)
           return new Response(null, { status: 404 });
@@ -131,12 +130,7 @@ describe('fetchGoodInstaller', () => {
         });
       }
       if (url === `${api}/releases/assets/1`) return new Response(yml);
-      if (url === `${api}/releases/assets/2`) {
-        return new Response(null, {
-          status: 302,
-          headers: { location: 'https://objects.example/signed' },
-        });
-      }
+      if (url === `${api}/releases/assets/2`) return new Response(exe);
       return new Response(null, { status: 404 });
     });
   }

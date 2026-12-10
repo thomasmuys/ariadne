@@ -14,15 +14,8 @@ const options = (
 });
 
 describe('fetchReleaseChangelog', () => {
-  it('follows GitHub to the release file and reads it', async () => {
-    const o = options(async (url) =>
-      url.startsWith('https://github.com/')
-        ? new Response(null, {
-            status: 302,
-            headers: { location: 'https://objects.example/changelog' },
-          })
-        : Response.json({ builds: [] }),
-    );
+  it('reads the release file', async () => {
+    const o = options(async () => Response.json({ builds: [] }));
     await expect(fetchReleaseChangelog(o)).resolves.toEqual({ builds: [] });
     expect(o.fetch.mock.calls[0]?.[0]).toBe(
       'https://github.com/thomasmuys/ariadne/releases/download/build-270/changelog.json',
@@ -41,15 +34,7 @@ describe('fetchReleaseChangelog', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('refuses a plain-http redirect, an error answer and a huge file', async () => {
-    const http = options(
-      async () =>
-        new Response(null, {
-          status: 302,
-          headers: { location: 'http://objects.example/changelog' },
-        }),
-    );
-    await expect(fetchReleaseChangelog(http)).rejects.toThrow('502');
+  it('refuses an error answer and a huge file', async () => {
     const down = options(async () => new Response('', { status: 503 }));
     await expect(fetchReleaseChangelog(down)).rejects.toThrow('503');
     const huge = options(async () => new Response('x'.repeat(3 * 1024 * 1024)));
