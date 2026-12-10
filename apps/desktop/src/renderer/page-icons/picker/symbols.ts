@@ -1,3 +1,5 @@
+import { MAX_ICON_LENGTH } from '@ariadne/contracts';
+
 /** Icons the picker offers, with the names buttons are read out by. */
 export const SUGGESTED_ICONS: readonly (readonly [
   icon: string,
@@ -28,9 +30,6 @@ export const SUGGESTED_ICONS: readonly (readonly [
   ['❤️', 'Heart'],
   ['🏠', 'Home'],
 ];
-
-/** Longest icon the host accepts, in UTF-16 units (`ProjectIcon`). */
-const MAX_ICON_LENGTH = 16;
 
 /**
  * The first symbol of typed or pasted text, as one icon: `🎮 game` gives

@@ -5,7 +5,21 @@ import { createIconPicker } from './picker/icon-picker.ts';
 export interface PageIconControl {
   /** Shows the open page's icon, or Add icon when it has none. */
   render(): void;
+  /**
+   * Puts icons still on their way to the host over a list fetched from it,
+   * so an older list never shows the icon a page had before.
+   */
+  withPending(pages: Page[]): Page[];
   setConnected(connected: boolean): void;
+}
+
+/** An icon change the host has not answered yet. */
+interface Pending {
+  icon: string;
+  /** Which change this is, so only the latest answer is applied. */
+  sequence: number;
+  /** What the host held before the first change still on its way. */
+  stored: string;
 }
 
 /**
@@ -21,21 +35,33 @@ export function createPageIconControl(
   const { api, run } = shell;
   const iconButton = $<HTMLButtonElement>('#page-icon');
   const addButton = $<HTMLButtonElement>('#add-page-icon');
+  /** The page the picker was opened for; a choice goes to it. */
+  let pickingFor: string | undefined;
   const picker = createIconPicker({
     parent: $('#page'),
-    pick: (icon) => run(save(icon)),
+    pick: (icon) => {
+      if (pickingFor) run(save(pickingFor, icon));
+    },
   });
-  /** Bumped on each change, so only the latest answer is applied. */
+  const pending = new Map<string, Pending>();
   let saves = 0;
 
   const openPage = (): Page | undefined =>
     shell.current && shell.pagesById.get(shell.current.id);
 
   function render(): void {
-    const icon = openPage()?.icon ?? '';
-    iconButton.hidden = icon === '';
+    const page = openPage();
+    // The picker is for one page: another page opening closes it.
+    if (picker.isOpen && page?.id !== pickingFor) picker.close(false);
+    const icon = page?.icon ?? '';
+    const hide = icon === '' ? iconButton : addButton;
+    const show = icon === '' ? addButton : iconButton;
     iconButton.textContent = icon;
-    addButton.hidden = icon !== '';
+    show.hidden = false;
+    // The button just used can be the one that goes: keep the keyboard here.
+    const hadFocus = document.activeElement === hide;
+    hide.hidden = true;
+    if (hadFocus) show.focus();
   }
 
   /** Sets the icon on the page and in the tree, keeping a typed title. */
@@ -45,19 +71,31 @@ export function createPageIconControl(
     render();
   }
 
-  async function save(icon: string): Promise<void> {
-    const page = openPage();
+  async function save(id: string, icon: string): Promise<void> {
+    const page = shell.pagesById.get(id);
     if (!page || page.icon === icon) return;
     const sequence = ++saves;
-    show(page.id, icon);
+    const stored = pending.get(id)?.stored ?? page.icon;
+    pending.set(id, { icon, sequence, stored });
+    show(id, icon);
     try {
-      const updated = await api.call('pages.setIcon', { id: page.id, icon });
+      const updated = await api.call('pages.setIcon', { id, icon });
       // A list fetched before this change must be fetched again.
       shell.renameCount += 1;
-      if (sequence === saves) show(updated.id, updated.icon);
+      const latest = pending.get(id);
+      if (latest?.sequence === sequence) {
+        pending.delete(id);
+        show(id, updated.icon);
+      } else if (latest) {
+        latest.stored = updated.icon;
+      }
       changed();
     } catch (error) {
-      if (sequence === saves) show(page.id, page.icon);
+      const latest = pending.get(id);
+      if (latest?.sequence === sequence) {
+        pending.delete(id);
+        show(id, latest.stored);
+      }
       throw error;
     }
   }
@@ -66,13 +104,21 @@ export function createPageIconControl(
     opener.setAttribute('aria-haspopup', 'dialog');
     opener.setAttribute('aria-expanded', 'false');
     opener.addEventListener('click', () => {
-      if (picker.isOpen) picker.close(true);
-      else picker.open(opener, openPage()?.icon ?? '');
+      if (picker.isOpen) return picker.close(true);
+      const page = openPage();
+      if (!page) return;
+      pickingFor = page.id;
+      picker.open(opener, page.icon);
     });
   }
 
   return {
     render,
+    withPending: (pages) =>
+      pages.map((page) => {
+        const waiting = pending.get(page.id);
+        return waiting ? { ...page, icon: waiting.icon } : page;
+      }),
     setConnected(connected) {
       iconButton.disabled = !connected;
       addButton.disabled = !connected;

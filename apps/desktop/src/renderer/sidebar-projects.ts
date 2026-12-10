@@ -175,6 +175,7 @@ export function createSidebarProjects(
     renderProjectSwitch();
     tasksView.setProject(id);
     projectChanged();
+    switched();
     // The home follows the project chosen; with none there is no home.
     if (id === undefined) hideHome();
     shell.renderTree();
@@ -186,7 +187,6 @@ export function createSidebarProjects(
       await shell.openFirstShown();
     }
     shell.showEmpty();
-    switched();
   }
 
   const projectMenu = createMenuButton({

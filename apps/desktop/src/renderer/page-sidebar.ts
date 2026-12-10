@@ -76,7 +76,9 @@ export function createPageSidebar(
       listed = await api.call('pages.list');
       // A rename landed while the list was on its way: it may be stale.
     } while (before !== shell.renameCount);
-    shell.pages = listed.map((page) => withLocalTitle(shell, page));
+    shell.pages = pageIcon.withPending(
+      listed.map((page) => withLocalTitle(shell, page)),
+    );
     const dailySequence = ++dailyRequests;
     const notes = await api.call('daily.list');
     // An older list that lands after a newer one must not replace it.

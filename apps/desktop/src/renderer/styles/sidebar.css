@@ -42,7 +42,7 @@
 }
 
 #project-switch::after {
-  content: '▾';
+  content: '▾' / '';
   margin-inline-start: var(--space-1);
   color: var(--text-2);
   font-weight: 400;
@@ -195,9 +195,6 @@ button.nav-row[hidden] {
 
 .new-page #new-page {
   flex: 1;
-}
-
-.new-page #new-page {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }

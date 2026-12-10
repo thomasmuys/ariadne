@@ -75,7 +75,7 @@ main {
 
 /* A page with an icon is marked with it instead. */
 .page-editor .page-link[data-icon]::before {
-  content: attr(data-icon) ' ';
+  content: attr(data-icon) ' ' / '';
   font-size: 1em;
 }
 

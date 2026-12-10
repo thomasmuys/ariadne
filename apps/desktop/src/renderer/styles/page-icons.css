@@ -17,6 +17,10 @@
   line-height: 1.25;
 }
 
+.page-icon-button[hidden] {
+  display: none;
+}
+
 .icon-picker {
   position: fixed;
   z-index: 20;
@@ -35,7 +39,7 @@
 .icon-grid {
   display: grid;
   grid-template-columns: repeat(8, var(--control-height));
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .icon-picker .icon-choice {
