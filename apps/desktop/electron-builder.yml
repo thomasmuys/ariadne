@@ -22,6 +22,9 @@ publish:
 # the RunAsNode fuse.
 win:
   target: nsis
+  # Also the installer's and uninstaller's icon. icon/make-icon.mjs draws the
+  # .ico and .png from icon/icon.svg.
+  icon: icon/icon.ico
 nsis:
   oneClick: true
   perMachine: false
@@ -32,5 +35,7 @@ nsis:
   include: installer/uninstall.nsh
 linux:
   target: dir
+  icon: icon/icon.png
 mac:
   target: dir
+  icon: icon/icon.png
