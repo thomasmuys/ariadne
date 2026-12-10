@@ -181,6 +181,79 @@ describe('parseCalendar', () => {
     expect(events).toHaveLength(MAX_EVENTS);
   });
 
+  it("keeps one series' moved occurrence out of another at the same time", async () => {
+    const weekly = (uid: string, title: string) => [
+      'BEGIN:VEVENT',
+      `UID:${uid}`,
+      `SUMMARY:${title}`,
+      'DTSTART:20261207T100000Z',
+      'DTEND:20261207T110000Z',
+      'RRULE:FREQ=WEEKLY;COUNT=2',
+      'END:VEVENT',
+    ];
+    const { events } = await parseCalendar(
+      feed(
+        ...weekly('a', 'Planning'),
+        ...weekly('b', 'One to one'),
+        'BEGIN:VEVENT',
+        'UID:a',
+        'RECURRENCE-ID:20261214T100000Z',
+        'SUMMARY:Planning (moved)',
+        'DTSTART:20261214T150000Z',
+        'DTEND:20261214T160000Z',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(
+      events
+        .filter((e) => e.start.startsWith('2026-12-14'))
+        .map((e) => [e.title, e.start]),
+    ).toEqual([
+      ['Planning (moved)', '2026-12-14T15:00:00.000Z'],
+      ['One to one', '2026-12-14T10:00:00.000Z'],
+    ]);
+  });
+
+  it('keeps an occurrence moved into the span from after it', async () => {
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:monthly',
+        'SUMMARY:Retro',
+        'DTSTART:20261201T100000Z',
+        'RRULE:FREQ=MONTHLY;COUNT=3',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:monthly',
+        'RECURRENCE-ID:20270201T100000Z',
+        'SUMMARY:Retro (early)',
+        'DTSTART:20261228T100000Z',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(events.map((e) => [e.title, e.start])).toEqual([
+      ['Retro', '2026-12-01T10:00:00.000Z'],
+      ['Retro (early)', '2026-12-28T10:00:00.000Z'],
+    ]);
+  });
+
+  it('reads a large feed, and many events with one UID, quickly', async () => {
+    const plain = Array.from({ length: 20_000 }, (_, i) => [
+      'BEGIN:VEVENT',
+      `UID:${i % 2 === 0 ? 'same' : `event-${i}`}`,
+      'SUMMARY:Busy',
+      'DTSTART:20261210T100000Z',
+      'END:VEVENT',
+    ]).flat();
+    const started = Date.now();
+    const { events } = await parseCalendar(feed(...plain), DECEMBER);
+    expect(events).toHaveLength(20_000);
+    expect(new Set(events.map((e) => e.id)).size).toBe(20_000);
+    expect(Date.now() - started).toBeLessThan(5000);
+  }, 10_000);
+
   it('refuses a page that is not a calendar', async () => {
     await expect(
       parseCalendar('<html>Sign in</html>', DECEMBER),

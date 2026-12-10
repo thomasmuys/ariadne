@@ -125,8 +125,15 @@ export class WebFetcher {
       });
       const { statusCode = 0, headers: answer } = response;
       if (statusCode >= 300 && statusCode < 400 && answer.location) {
+        // Only the body is skipped: a reset socket must not crash the host.
+        response.on('error', () => {});
         response.resume();
-        url = new URL(answer.location, url);
+        const next = new URL(answer.location, url);
+        // A link can carry a secret (a calendar's), so never drop to http.
+        if (url.protocol === 'https:' && next.protocol !== 'https:') {
+          return { ok: false, refused: 'redirects' };
+        }
+        url = next;
         continue;
       }
       const refused = refusal(response, request);

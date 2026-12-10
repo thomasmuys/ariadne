@@ -36,7 +36,7 @@ export interface TaskCalendar {
   render(): void;
   /** The dialog that manages calendar subscriptions, for the view to place. */
   readonly dialog: HTMLElement;
-  /** Closes the calendars dialog, as when the view is hidden. */
+  /** Closes the calendars dialog and stops following calendar changes. */
   close(): void;
 }
 
@@ -172,6 +172,7 @@ export function createTaskCalendar(
       if (element.hidden) {
         grid.replaceChildren();
         undated.replaceChildren();
+        layer.close();
         return;
       }
       head.render(anchor, mode);

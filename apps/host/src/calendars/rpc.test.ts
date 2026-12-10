@@ -43,6 +43,8 @@ const feed = (name: string, title: string) =>
 
 /** What the stand-in calendar site answers, by path. */
 let pages: Record<string, { status: number; body: string }>;
+/** While set, the site waits for it before it answers. */
+let gate: Promise<void> | undefined;
 let server: Server;
 let base: string;
 let opened: ReturnType<typeof openDatabase>;
@@ -67,10 +69,13 @@ async function call<M extends Method>(
 
 beforeEach(async () => {
   pages = {};
+  gate = undefined;
   server = createServer((request, response) => {
-    const page = pages[request.url ?? ''] ?? { status: 404, body: '' };
-    response.writeHead(page.status, { 'content-type': 'text/calendar' });
-    response.end(page.body);
+    void (gate ?? Promise.resolve()).then(() => {
+      const page = pages[request.url ?? ''] ?? { status: 404, body: '' };
+      response.writeHead(page.status, { 'content-type': 'text/calendar' });
+      response.end(page.body);
+    });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -186,6 +191,20 @@ describe('calendars', () => {
 
     await call('calendars.remove', { id });
     expect(await call('calendars.list')).toEqual([]);
+    expect(
+      await call('calendars.events', { from: day(0).date, to: day(6).date }),
+    ).toEqual([]);
+  });
+
+  it('drops a fetch that lands after its calendar was removed', async () => {
+    pages['/work.ics'] = { status: 200, body: feed('Work', 'Design review') };
+    const { id } = await call('calendars.add', { url: `${base}/work.ics` });
+    let open!: () => void;
+    gate = new Promise((resolve) => (open = resolve));
+    const refreshing = call('calendars.refresh');
+    await call('calendars.remove', { id });
+    open();
+    expect(await refreshing).toEqual([]);
     expect(
       await call('calendars.events', { from: day(0).date, to: day(6).date }),
     ).toEqual([]);

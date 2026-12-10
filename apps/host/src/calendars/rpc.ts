@@ -1,6 +1,7 @@
 import type { RpcMethodName } from '@ariadne/contracts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { WebFetcher } from '../web-fetch.ts';
+import { shiftDay } from './ics.ts';
 import { CalendarStore } from './store.ts';
 import { CalendarSync } from './sync.ts';
 
@@ -9,11 +10,6 @@ const FIRST_FETCH_MS = 15_000;
 /** How often it fetches them again. */
 const FETCH_EVERY_MS = 30 * 60_000;
 const USER_AGENT = 'Mozilla/5.0 (compatible; AriadneCalendar/1.0)';
-const DAY_MS = 86_400_000;
-
-/** A day moved by `days`. */
-const shift = (day: string, days: number) =>
-  new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
 
 export interface CalendarFeatureOptions {
   /** The fetcher for calendar links; tests reach a server of their own. */
@@ -58,7 +54,7 @@ export function calendarFeature(
       // A day more on each side: the client's zone may be up to 14 hours
       // off UTC, and it places the events on its own days.
       'calendars.events': ({ from, to }) =>
-        store.events(shift(from, -1), shift(to, 2)),
+        store.events(shiftDay(from, -1), shiftDay(to, 2)),
     },
     async close() {
       stop();

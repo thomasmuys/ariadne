@@ -174,7 +174,8 @@ function addForm({ api, source, tell }: DialogScope): HTMLFormElement {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (adding) return;
-    const parsed = CalendarUrl.safeParse(link.value);
+    const typed = link.value.trim();
+    const parsed = CalendarUrl.safeParse(typed);
     if (!parsed.success) {
       tell(parsed.error.issues[0]?.message ?? 'Paste a calendar link.', true);
       link.focus();
@@ -189,7 +190,8 @@ function addForm({ api, source, tell }: DialogScope): HTMLFormElement {
       .call('calendars.add', { url: parsed.data })
       .then(
         (calendar) => {
-          link.value = '';
+          // Keep a link typed meanwhile.
+          if (link.value.trim() === typed) link.value = '';
           source.merge(calendar);
           if (calendar.problem)
             tell(`${calendar.name}: ${calendar.problem}`, true);

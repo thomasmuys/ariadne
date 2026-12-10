@@ -28,7 +28,9 @@ export const MAX_EVENTS = 20_000;
  * The most steps through repeat rules for one feed. A rule like "every
  * second since 1990" must not hold the host, whatever the feed says.
  */
-export const MAX_STEPS = 250_000;
+export const MAX_STEPS = 1_000_000;
+/** The most steps for one series, so one long rule can't starve the rest. */
+export const MAX_SERIES_STEPS = 100_000;
 /** Steps between breaks, so a long feed never holds the host for long. */
 const STEPS_PER_TURN = 2_000;
 /** How far before the span an occurrence is looked at, for its length. */
@@ -79,7 +81,9 @@ function seriesOf(root: ICAL.Component): Series[] {
   const orphans: Series[] = [];
   const changes: ICAL.Event[] = [];
   for (const component of root.getAllSubcomponents('vevent')) {
-    const event = new ICAL.Event(component);
+    // Without `exceptions`, ical.js ties every moved occurrence in the feed
+    // to this event, whatever its UID, and scans the feed for each event.
+    const event = new ICAL.Event(component, { exceptions: [] });
     if (event.isRecurrenceException()) changes.push(event);
     else if (!byUid.has(event.uid))
       byUid.set(event.uid, { main: event, changes: [] });
@@ -99,7 +103,9 @@ function seriesOf(root: ICAL.Component): Series[] {
 class Expander {
   readonly events: ParsedEvent[] = [];
   readonly #span: Span;
-  readonly #ids = new Set<string>();
+  /** How many events took each id, so a repeated one gets `#2`, `#3`. */
+  readonly #taken = new Map<string, number>();
+  readonly #used = new Set<string>();
   #steps = 0;
 
   constructor(span: Span) {
@@ -107,7 +113,8 @@ class Expander {
   }
 
   async add({ main, changes }: Series): Promise<void> {
-    if (this.events.length >= MAX_EVENTS) return;
+    if (this.events.length >= MAX_EVENTS || this.#steps >= MAX_STEPS) return;
+    await this.#step();
     if (!main.isRecurring()) {
       if (!cancelled(main.component)) {
         this.#keep(main.uid || 'event', main, {
@@ -118,6 +125,12 @@ class Expander {
       return;
     }
     for (const change of changes) main.relateException(change);
+    const kept = await this.#expand(main, changes);
+    this.#keepMovedIn(main, changes, kept);
+  }
+
+  /** Walks a series' rule through the span. Returns the occurrences seen. */
+  async #expand(main: ICAL.Event, changes: ICAL.Event[]): Promise<Set<string>> {
     const to = ICAL.Time.fromJSDate(this.#span.to, true);
     const early = ICAL.Time.fromJSDate(
       new Date(this.#span.from.getTime() - LOOK_BACK_MS),
@@ -125,16 +138,23 @@ class Expander {
     );
     const moved = new Set(changes.map((c) => c.recurrenceId.toString()));
     const iterator = main.iterator();
-    while (this.#steps < MAX_STEPS && this.events.length < MAX_EVENTS) {
+    const kept = new Set<string>();
+    for (
+      let steps = 0;
+      steps < MAX_SERIES_STEPS &&
+      this.#steps < MAX_STEPS &&
+      this.events.length < MAX_EVENTS;
+      steps++
+    ) {
       // Typed as always a time, but undefined once the rule runs out.
       const next = iterator.next() as ICAL.Time | undefined;
       if (!next) break;
-      this.#steps += 1;
-      if (this.#steps % STEPS_PER_TURN === 0) await nextTurn();
+      await this.#step();
       if (next.compare(to) > 0) break;
       // Far before the span: skip the costly details unless it was moved.
       if (next.compare(early) < 0 && !moved.has(next.toString())) continue;
       const details = occurrenceOf(main, next);
+      kept.add(details.recurrenceId.toString());
       if (cancelled(details.item.component)) continue;
       this.#keep(
         `${main.uid}/${details.recurrenceId.toString()}`,
@@ -145,6 +165,34 @@ class Expander {
         },
       );
     }
+    return kept;
+  }
+
+  /**
+   * Keeps occurrences moved into the span from a time after it, which the
+   * rule stopped before reaching.
+   */
+  #keepMovedIn(
+    main: ICAL.Event,
+    changes: ICAL.Event[],
+    kept: Set<string>,
+  ): void {
+    const to = ICAL.Time.fromJSDate(this.#span.to, true);
+    for (const change of changes) {
+      const was = change.recurrenceId.toString();
+      if (kept.has(was) || cancelled(change.component)) continue;
+      if (change.recurrenceId.compare(to) <= 0) continue;
+      this.#keep(`${main.uid}/${was}`, change, {
+        start: change.startDate,
+        end: change.endDate,
+      });
+    }
+  }
+
+  /** Counts a step, and lets the host do other work now and then. */
+  async #step(): Promise<void> {
+    this.#steps += 1;
+    if (this.#steps % STEPS_PER_TURN === 0) await nextTurn();
   }
 
   /** Keeps an occurrence when it overlaps the span. */
@@ -162,18 +210,31 @@ class Expander {
     const { from, to } = this.#span;
     const spanFrom = allDay ? dayOf(from, -1) : from.toISOString();
     const spanTo = allDay ? dayOf(to, 1) : to.toISOString();
-    if (start >= spanTo || end < spanFrom) return;
-    let unique = id;
-    for (let n = 2; this.#ids.has(unique); n++) unique = `${id}#${n}`;
-    this.#ids.add(unique);
+    if (start >= spanTo || end <= spanFrom) return;
     this.events.push({
-      id: unique,
+      id: this.#unique(id),
       title: textOf(item.summary, MAX_TITLE),
       location: textOf(item.location, MAX_LOCATION),
       allDay,
       start,
       end,
     });
+  }
+
+  /**
+   * `id`, or `id#2`, `id#3` for later events that share it. The count goes
+   * on from the last one taken, so many copies of one UID stay cheap.
+   */
+  #unique(id: string): string {
+    let n = this.#taken.get(id) ?? 0;
+    let unique: string;
+    do {
+      n += 1;
+      unique = n === 1 ? id : `${id}#${n}`;
+    } while (this.#used.has(unique));
+    this.#taken.set(id, n);
+    this.#used.add(unique);
+    return unique;
   }
 }
 
@@ -212,9 +273,14 @@ function dayOf(date: Date, days: number): string {
     .slice(0, 10);
 }
 
+/** A day (`2026-12-10`) moved by `days`. */
+export function shiftDay(day: string, days: number): string {
+  return dayOf(new Date(`${day}T12:00:00Z`), days);
+}
+
 /** The day after `start` for an all-day event; `start` itself otherwise. */
 function nextDay(start: string, allDay: boolean): string {
-  return allDay ? dayOf(new Date(`${start}T12:00:00Z`), 1) : start;
+  return allDay ? shiftDay(start, 1) : start;
 }
 
 /** The zone a time property names with `TZID`, if any. */

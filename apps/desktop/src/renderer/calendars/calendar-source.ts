@@ -14,6 +14,11 @@ export interface CalendarSource {
    * unless they are loaded or loading.
    */
   want(from: string, to: string): void;
+  /**
+   * The calendar is not shown: changes from the host wait for the next
+   * `want` instead of redrawing the view.
+   */
+  pause(): void;
   /** Shows or hides a calendar's events; the view shows it at once. */
   setShown(id: string, shown: boolean): void;
   /** Takes a calendar the host returned after a change. */
@@ -46,12 +51,24 @@ export function createCalendarSource({
   const pending = new Map<string, { shown: boolean; count: number }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let listed = false;
+  /** The calendar is shown and wants changes as they come. */
+  let active = false;
+  /** The host changed calendars while paused. */
+  let stale = false;
+  /** The sequence of the last list asked for. */
+  let requested = 0;
 
   function loadList(): void {
     listed = true;
     const seq = ++listSeq;
+    requested = seq;
     api.call('calendars.list').then((list) => {
-      if (seq !== listSeq) return;
+      if (seq !== listSeq) {
+        // A change of ours came after it was asked for, and no newer list
+        // is on its way: ask again rather than miss what it carried.
+        if (seq === requested) loadList();
+        return;
+      }
       calendars = list;
       // Their events changed too, or were waiting for the list.
       loadEvents();
@@ -71,7 +88,11 @@ export function createCalendarSource({
   }
 
   api.onHostEvent((event: HostEvent) => {
-    if (event.event !== 'calendars.changed') return;
+    if (event.event !== 'calendars.changed' || !listed) return;
+    if (!active) {
+      stale = true;
+      return;
+    }
     // A fetch of several calendars changes them in a burst.
     clearTimeout(timer);
     timer = setTimeout(loadList, 100);
@@ -96,10 +117,20 @@ export function createCalendarSource({
       return events;
     },
     want(from, to) {
-      if (!listed) loadList();
+      active = true;
+      if (!listed || stale) {
+        stale = false;
+        loadList();
+      }
       if (range?.from === from && range.to === to) return;
       range = { from, to };
       loadEvents();
+    },
+    pause() {
+      active = false;
+      clearTimeout(timer);
+      // A change the timer held back is loaded on the next `want`.
+      if (listed) stale = true;
     },
     setShown(id, shown) {
       const before = pending.get(id);

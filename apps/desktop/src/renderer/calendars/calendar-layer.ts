@@ -14,7 +14,7 @@ export interface CalendarLayer {
    * loading them when those days are new.
    */
   render(days: readonly string[]): Map<string, DayEvent[]>;
-  /** Closes the dialog, as when the view is hidden. */
+  /** The calendar is hidden: closes the dialog and stops following changes. */
   close(): void;
 }
 
@@ -90,7 +90,10 @@ export function createCalendarLayer({
       if (first && last) source.want(first, last);
       return eventsByDay(source.events, source.calendars, days);
     },
-    close: () => dialog.close(),
+    close() {
+      dialog.close();
+      source.pause();
+    },
   };
 }
 
