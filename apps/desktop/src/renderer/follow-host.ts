@@ -16,6 +16,11 @@ export interface FollowHostOptions {
   onError?: (error: unknown) => void;
 }
 
+export interface HostFollower {
+  /** True while the host is connected, as last heard. */
+  connected(): boolean;
+}
+
 /**
  * Runs `load` once the host is connected, again on every connect, and after
  * each of `events`. A window can open before the first connection, and a call
@@ -24,11 +29,13 @@ export interface FollowHostOptions {
 export function followHost(
   api: FollowHostApi,
   { load, events = [], onError = () => undefined }: FollowHostOptions,
-): void {
+): HostFollower {
   /** A state heard from main is newer than the answer to `getHostState`. */
   let heard = false;
+  let connected = false;
   const loadIfConnected = (state: HostConnectionState) => {
-    if (state.status === 'connected') load();
+    connected = state.status === 'connected';
+    if (connected) load();
   };
   api.onHostEvent((event) => {
     if (events.includes(event.event)) load();
@@ -40,4 +47,5 @@ export function followHost(
   api.getHostState().then((state) => {
     if (!heard) loadIfConnected(state);
   }, onError);
+  return { connected: () => connected };
 }

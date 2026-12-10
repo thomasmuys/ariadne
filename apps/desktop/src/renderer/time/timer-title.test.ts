@@ -54,7 +54,6 @@ describe('showTimerInTitle', () => {
     await vi.waitFor(() =>
       expect(target.title).toBe('0:00:05 · T-3 Write the design doc — Ariadne'),
     );
-    expect(target.title).toBe('0:00:05 · T-3 Write the design doc — Ariadne');
     clock = new Date('2026-12-10T09:00:06.000Z');
     vi.advanceTimersByTime(1000);
     expect(target.title).toBe('0:00:06 · T-3 Write the design doc — Ariadne');

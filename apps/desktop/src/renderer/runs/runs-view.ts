@@ -106,7 +106,7 @@ function createContext(options: RunsViewOptions): RunsContext {
 }
 
 /** Keeps the list and the run shown current as the host reports changes. */
-function followHost(
+function followRunEvents(
   context: RunsContext,
   runList: RunListPane,
   runPane: RunPane,
@@ -201,7 +201,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
 
   newButton.addEventListener('click', startNew);
 
-  followHost(context, runList, runPane);
+  followRunEvents(context, runList, runPane);
 
   return {
     async show(target) {

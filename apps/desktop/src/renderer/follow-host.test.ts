@@ -60,10 +60,13 @@ describe('followHost', () => {
 
   it('loads again on every reconnect, but not while the host is away', () => {
     const host = setup(new Promise(() => undefined));
-    followHost(host.api, { load: host.load });
+    const follower = followHost(host.api, { load: host.load });
+    expect(follower.connected()).toBe(false);
     host.setState(CONNECTED);
+    expect(follower.connected()).toBe(true);
     host.setState({ status: 'reconnecting', attempt: 1, retryInMs: 500 });
     host.setState({ status: 'stopped' });
+    expect(follower.connected()).toBe(false);
     expect(host.load).toHaveBeenCalledTimes(1);
 
     host.setState(CONNECTED);

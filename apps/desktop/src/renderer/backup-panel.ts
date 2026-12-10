@@ -6,20 +6,16 @@ import {
 import type { AriadneBridge } from '../ipc.ts';
 import { button, el, option } from './dom.ts';
 import { errorText } from './error-text.ts';
-import { followHost } from './follow-host.ts';
+import { followHost, type FollowHostApi } from './follow-host.ts';
 import { versionTime } from './history.ts';
 import { modalDialog, setOthersInert } from './modal.ts';
 import { holdWhilePressed } from './press-guard.ts';
 
 type BackupPanelApi = Pick<
   AriadneBridge,
-  | 'call'
-  | 'getHostState'
-  | 'onHostEvent'
-  | 'onHostState'
-  | 'pickBackupFolder'
-  | 'restoreBackup'
->;
+  'call' | 'pickBackupFolder' | 'restoreBackup'
+> &
+  FollowHostApi;
 
 export interface BackupPanelOptions {
   /** Where the Backups setting is drawn, inside the Settings popover. */

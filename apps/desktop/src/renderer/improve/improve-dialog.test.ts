@@ -111,6 +111,8 @@ describe('Improve Ariadne', () => {
       },
     );
     await settle();
+    t.open();
+    await settle();
     expect(t.calls).toEqual([]);
 
     t.setHostState(CONNECTED);
