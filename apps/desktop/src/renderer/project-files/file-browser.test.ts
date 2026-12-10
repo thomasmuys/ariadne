@@ -12,6 +12,8 @@ const project = (folders: string[]): Project => ({
   id: P1,
   name: 'Game',
   icon: '',
+  color: null,
+  pinned: false,
   position: 0,
   folders: folders.map((path) => ({ path, missing: path.includes('gone') })),
   ai: null,
