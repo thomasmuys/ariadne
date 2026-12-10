@@ -1,6 +1,6 @@
 /* A project's home replaces the page view; the page stays open behind it. */
-main[data-view='home'] > #page,
-main[data-view='home'] > #empty {
+main[data-view='project-home'] > #page,
+main[data-view='project-home'] > #empty {
   display: none;
 }
 

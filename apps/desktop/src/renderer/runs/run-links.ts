@@ -6,8 +6,9 @@ import { runTime } from './run-time.ts';
 import { runBadge } from './state/run-text.ts';
 import { el } from '../dom.ts';
 
-/** Whose runs a list shows: a task's, or a project's. */
-export type RunFilter = { taskId: string } | { projectId: string };
+/** Whose runs a list shows: a task's, a project's, or every run (`{}`). */
+export type RunFilter =
+  { taskId: string } | { projectId: string } | Record<never, never>;
 
 export interface RunLinksOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -17,8 +18,10 @@ export interface RunLinksOptions {
   label: string;
   /** Shown when there are no runs. */
   empty: string;
-  /** Most runs shown, newest first. All when left out. */
+  /** Most runs shown. All when left out. */
   limit?: number;
+  /** Which of the filter's runs show, in what order; newest first when left out. */
+  pick?: (runs: readonly AgentRun[]) => AgentRun[];
 }
 
 export interface RunLinks {
@@ -26,6 +29,7 @@ export interface RunLinks {
   /**
    * Loads and shows the runs of `filter`, keeping them current as the host
    * reports changes. Undefined stops: late answers and events are dropped.
+   * The same filter again only redraws, and loads if no list arrived yet.
    */
   show(filter: RunFilter | undefined): Promise<void>;
   /** Loads the shown filter's runs again, for example after a reconnect. */
@@ -33,9 +37,9 @@ export interface RunLinks {
 }
 
 export function matches(filter: RunFilter, run: AgentRun): boolean {
-  return 'taskId' in filter
-    ? run.taskId === filter.taskId
-    : run.projectId === filter.projectId;
+  if ('taskId' in filter) return run.taskId === filter.taskId;
+  if ('projectId' in filter) return run.projectId === filter.projectId;
+  return true;
 }
 
 function sameFilter(a: RunFilter | undefined, b: RunFilter | undefined) {
@@ -53,6 +57,7 @@ export function createRunLinks({
   label,
   empty,
   limit,
+  pick = (runs) => [...runs],
 }: RunLinksOptions): RunLinks {
   const element = el('ul', { className: 'run-links' });
   element.setAttribute('aria-label', label);
@@ -88,7 +93,9 @@ export function createRunLinks({
     const focused = element.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset['runId']
       : undefined;
-    const shown = runs.shown(undefined).filter((run) => matches(filter!, run));
+    const shown = pick(
+      runs.shown(undefined).filter((run) => matches(filter!, run)),
+    );
     const cut = limit === undefined ? shown : shown.slice(0, limit);
     element.replaceChildren(
       ...cut.map((run) => {
@@ -161,7 +168,9 @@ export function createRunLinks({
     element,
     async show(next) {
       // The same list again: only a list that never arrived loads again.
+      // It redraws, since what `pick` chooses may have changed meanwhile.
       if (sameFilter(next, filter)) {
+        render();
         if (next && !loaded) await load();
         return;
       }

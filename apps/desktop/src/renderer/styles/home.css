@@ -1,0 +1,61 @@
+/*
+ * Home, where the app opens. It shares its sections and rows with the
+ * project home (project-home.css); the page stays open behind it.
+ */
+main[data-view='home'] > #page,
+main[data-view='home'] > #empty {
+  display: none;
+}
+
+#home[hidden] {
+  display: none;
+}
+
+.home-date {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  color: var(--text-2);
+}
+
+.home-capture {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.home-capture-kinds {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.home-capture-kinds button[aria-pressed='true'] {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.home-capture-text {
+  flex: 1 1 24ch;
+  min-width: 0;
+}
+
+.home-capture-status {
+  min-height: 1lh;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+}
+
+.home-recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-kind {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.home-runs-all {
+  margin-top: var(--space-2);
+}

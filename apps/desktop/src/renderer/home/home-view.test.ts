@@ -1,0 +1,334 @@
+// @vitest-environment happy-dom
+import type { AgentRun, HostEvent, Shortcut, Task } from '@ariadne/contracts';
+import { describe, expect, it, vi } from 'vitest';
+import { createHomeView, HOME_LEFT_KEY } from './home-view.ts';
+
+// 10 December 2026, 09:00 local time.
+const NOW = new Date(2026, 11, 10, 9, 0);
+const ID = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+let n = 0;
+function task(title: string, fields: Partial<Task> = {}): Task {
+  n += 1;
+  return {
+    id: ID(n),
+    key: `T-${n}`,
+    title,
+    status: 'todo',
+    position: n,
+    priority: 'none',
+    dueDate: null,
+    labels: [],
+    kind: 'task',
+    parentId: null,
+    doneAt: null,
+    projectId: null,
+    sprintId: null,
+    fieldValues: {},
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+    ...fields,
+  };
+}
+
+function run(title: string, fields: Partial<AgentRun>): AgentRun {
+  n += 1;
+  return {
+    id: ID(n),
+    projectId: null,
+    taskId: null,
+    folder: '/work/game',
+    title,
+    model: null,
+    harness: 'claude',
+    permissionMode: 'acceptEdits',
+    status: 'done',
+    sessionId: null,
+    error: null,
+    costUsd: null,
+    pending: [],
+    branch: null,
+    review: null,
+    pullRequestUrl: null,
+    createdAt: '2026-12-09T08:00:00.000Z',
+    updatedAt: '2026-12-09T08:00:00.000Z',
+    endedAt: null,
+    ...fields,
+  };
+}
+
+function setup({
+  tasks = [] as Task[],
+  runs = [] as AgentRun[],
+  left = undefined as string | undefined,
+} = {}) {
+  document.body.innerHTML = '<section id="home" hidden></section>';
+  const root = document.querySelector<HTMLElement>('#home')!;
+  const listeners = new Set<(event: HostEvent) => void>();
+  const api = {
+    call: vi.fn((method: string, params?: unknown) => {
+      if (method === 'runs.list') return Promise.resolve(runs);
+      if (method === 'tasks.create')
+        return Promise.resolve(task((params as { title: string }).title));
+      return Promise.resolve({});
+    }),
+    onHostEvent: (listener: (event: HostEvent) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const stored = new Map<string, string>();
+  if (left) stored.set(HOME_LEFT_KEY, left);
+  const storage = {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+  };
+  const state = { tasks, ready: true };
+  const options = {
+    open: vi.fn(),
+    openTasks: vi.fn(),
+    openRun: vi.fn(),
+    showRuns: vi.fn(),
+    openToday: vi.fn(),
+    loadTasks: vi.fn(() => Promise.resolve()),
+  };
+  let clock = NOW;
+  const home = createHomeView({
+    root,
+    api: api as never,
+    tasks: () => state.tasks,
+    tasksReady: () => state.ready,
+    storage,
+    now: () => clock,
+    onError: (error) => {
+      throw error;
+    },
+    ...options,
+  });
+  const texts = (selector: string) =>
+    [...root.querySelectorAll(selector)].map((e) => e.textContent?.trim());
+  const section = (title: string) =>
+    [...root.querySelectorAll('.home-section')].find(
+      (s) => s.querySelector('h2')?.textContent === title,
+    ) as HTMLElement | undefined;
+  return {
+    root,
+    home,
+    api,
+    state,
+    stored,
+    texts,
+    section,
+    ...options,
+    setClock: (date: Date) => (clock = date),
+    changed: (changed: AgentRun) => {
+      for (const listener of listeners)
+        listener({
+          type: 'event',
+          event: 'runs.changed',
+          data: { run: changed },
+        });
+    },
+  };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('Home', () => {
+  it("lists today's due and overdue tasks and opens one", () => {
+    const t = setup({
+      tasks: [
+        task('Ship the demo', { dueDate: '2026-12-10' }),
+        task('Late review', { dueDate: '2026-12-08' }),
+        task('Tomorrow', { dueDate: '2026-12-11' }),
+        task('Done today', { dueDate: '2026-12-10', status: 'done' }),
+        task('No date'),
+      ],
+    });
+    t.home.show();
+    expect(t.root.hidden).toBe(false);
+    expect(
+      [...t.section('Due today')!.querySelectorAll('.home-task-title')].map(
+        (e) => e.textContent,
+      ),
+    ).toEqual(['Ship the demo']);
+    expect(t.section('Overdue')!.textContent).toContain('Late review');
+    expect(t.section('Overdue')!.textContent).toContain('Due 2026-12-08');
+    t.section('Due today')!.querySelector<HTMLElement>('.home-item')!.click();
+    expect(t.open).toHaveBeenCalledWith({
+      kind: 'task',
+      id: t.state.tasks[0]!.id,
+    });
+  });
+
+  it('says when nothing is due, and waits for tasks before saying so', () => {
+    const t = setup();
+    t.state.ready = false;
+    t.home.show();
+    expect(t.section('Due today')!.textContent).toContain('Loading…');
+    t.state.ready = true;
+    t.home.render();
+    expect(t.section('Due today')!.textContent).toContain('Nothing due today.');
+    t.section('Due today')!.querySelector('button')!.click();
+    expect(t.openTasks).toHaveBeenCalled();
+  });
+
+  it('lists runs that wait on the user and runs that ended since the last visit', async () => {
+    const t = setup({
+      left: '2026-12-09T20:00:00.000Z',
+      runs: [
+        run('Asks to run tests', { status: 'waiting' }),
+        run('Finished overnight', {
+          status: 'done',
+          endedAt: '2026-12-10T03:00:00.000Z',
+        }),
+        run('Finished yesterday', {
+          status: 'done',
+          endedAt: '2026-12-09T12:00:00.000Z',
+        }),
+        run('Still working', { status: 'running' }),
+      ],
+    });
+    t.home.show();
+    await flush();
+    expect(t.api.call).toHaveBeenCalledWith('runs.list', {});
+    expect(t.texts('.run-link-title')).toEqual([
+      'Asks to run tests',
+      'Finished overnight',
+    ]);
+    t.root.querySelector<HTMLElement>('.run-link')!.click();
+    expect(t.openRun).toHaveBeenCalled();
+    t.root.querySelector<HTMLElement>('.home-runs-all')!.click();
+    expect(t.showRuns).toHaveBeenCalled();
+  });
+
+  it('drops ended runs once Home was left, and keeps the ones that wait', async () => {
+    const t = setup({
+      left: '2026-12-09T20:00:00.000Z',
+      runs: [
+        run('Asks', { status: 'waiting' }),
+        run('Overnight', {
+          status: 'done',
+          endedAt: '2026-12-10T03:00:00.000Z',
+        }),
+      ],
+    });
+    t.home.show();
+    await flush();
+    t.setClock(new Date(2026, 11, 10, 10, 0));
+    t.home.hide();
+    expect(t.stored.get(HOME_LEFT_KEY)).toBe(
+      new Date(2026, 11, 10, 10, 0).toISOString(),
+    );
+    t.home.show();
+    await flush();
+    expect(t.texts('.run-link-title')).toEqual(['Asks']);
+    // A run that ends while Home shows joins the list.
+    t.changed(
+      run('Just now', {
+        status: 'failed',
+        endedAt: new Date(2026, 11, 10, 10, 5).toISOString(),
+        updatedAt: new Date(2026, 11, 10, 10, 5).toISOString(),
+      }),
+    );
+    expect(t.texts('.run-link-title')).toEqual(['Asks', 'Just now']);
+  });
+
+  it('lists recent pages and conversations, not tasks', () => {
+    const t = setup();
+    t.home.show();
+    expect(t.section('Recent')!.textContent).toContain(
+      'Pages and conversations you open show up here.',
+    );
+    const recent: Shortcut[] = [
+      { kind: 'page', id: ID(901), title: 'Plan' },
+      { kind: 'task', id: ID(902), title: 'Fix', key: 'T-9' },
+      { kind: 'conversation', id: ID(903), title: 'Ideas' },
+    ];
+    t.home.setRecent(recent);
+    expect(t.texts('.home-recent .home-item')).toEqual([
+      'Plan',
+      'IdeasConversation',
+    ]);
+    t.root.querySelectorAll<HTMLElement>('.home-recent .home-item')[1]!.click();
+    expect(t.open).toHaveBeenCalledWith({ kind: 'conversation', id: ID(903) });
+  });
+
+  it('keeps focus on the row it was on when the lists redraw', () => {
+    const t = setup({ tasks: [task('Ship', { dueDate: '2026-12-10' })] });
+    t.home.show();
+    const row = t
+      .section('Due today')!
+      .querySelector<HTMLElement>('.home-item')!;
+    row.focus();
+    t.state.tasks = [
+      ...t.state.tasks,
+      task('Another', { dueDate: '2026-12-10' }),
+    ];
+    t.home.render();
+    expect((document.activeElement as HTMLElement).dataset.focusKey).toBe(
+      row.dataset.focusKey,
+    );
+    expect(document.activeElement).not.toBe(row);
+  });
+
+  it('adds a task from the capture box and loads the tasks again', async () => {
+    const t = setup();
+    t.home.show();
+    const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
+    input.value = 'Call the printer';
+    t.root
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(t.loadTasks).toHaveBeenCalled());
+    expect(t.api.call).toHaveBeenCalledWith('tasks.create', {
+      title: 'Call the printer',
+    });
+    expect(input.value).toBe('');
+    expect(t.root.querySelector('.home-capture-status')!.textContent).toBe(
+      'Task added.',
+    );
+  });
+
+  it('adds a note to Inbox when Note is chosen, and keeps the text when saving fails', async () => {
+    const t = setup();
+    t.home.show();
+    t.root.querySelector<HTMLElement>('[data-kind="note"]')!.click();
+    expect(
+      t.root.querySelector('[data-kind="note"]')!.getAttribute('aria-pressed'),
+    ).toBe('true');
+    const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
+    input.value = 'Idea for the intro';
+    t.api.call.mockImplementationOnce(() =>
+      Promise.reject(new Error('Not connected to the host')),
+    );
+    const submit = () =>
+      t.root
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+    submit();
+    const status = t.root.querySelector('.home-capture-status')!;
+    await vi.waitFor(() =>
+      expect(status.textContent).toBe('Not saved: Not connected to the host'),
+    );
+    expect(input.value).toBe('Idea for the intro');
+    submit();
+    await vi.waitFor(() =>
+      expect(status.textContent).toBe('Note added to Inbox.'),
+    );
+    expect(t.api.call).toHaveBeenLastCalledWith('inbox.add', {
+      text: 'Idea for the intro',
+    });
+    expect(t.loadTasks).not.toHaveBeenCalled();
+  });
+
+  it("opens today's note", () => {
+    const t = setup();
+    t.home.show();
+    [...t.root.querySelectorAll('button')]
+      .find((b) => b.textContent === "Today's note")!
+      .click();
+    expect(t.openToday).toHaveBeenCalled();
+  });
+});

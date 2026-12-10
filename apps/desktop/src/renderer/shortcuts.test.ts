@@ -288,15 +288,19 @@ describe('shortcuts', () => {
       api: {
         call: (async () => ({
           favourites: [page(PAGE, 'Old')],
-          recent: [],
+          recent: [page(PAGE, 'Old')],
         })) as never,
         onHostEvent: () => () => undefined,
       },
       open: () => undefined,
       localTitle: ({ id }) => (id === PAGE ? 'New' : undefined),
       onError: () => undefined,
+      onChange: (lists) => drawn.push(lists),
     });
+    const drawn: Shortcuts[] = [];
     await view.refresh();
     expect(document.querySelector('.shortcut-open')?.textContent).toBe('New');
+    // Home lists Recent too, with the same titles.
+    expect(drawn.at(-1)?.recent.map((item) => item.title)).toEqual(['New']);
   });
 });

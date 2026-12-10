@@ -28,6 +28,8 @@ export interface MainViewSpec {
   title: string;
   /** The id of the sidebar row this one follows; the end when left out. */
   after?: string;
+  /** The id of the sidebar row this one comes before, instead of `after`. */
+  before?: string;
   /** What screen readers call the view's region. */
   region: string;
   /** Classes of the view's root, such as `view wide`. */
@@ -124,8 +126,10 @@ export function createMainViews(options: MainViewsOptions): MainViews {
     );
     row.disabled = needsHost;
     row.setAttribute('aria-pressed', 'false');
-    const anchor = spec.after && nav.querySelector(`#${spec.after}`);
-    if (anchor) anchor.after(row);
+    const before = spec.before && nav.querySelector(`#${spec.before}`);
+    const after = spec.after && nav.querySelector(`#${spec.after}`);
+    if (before) before.before(row);
+    else if (after) after.after(row);
     else nav.append(row);
 
     function show(target?: T): void {

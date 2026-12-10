@@ -90,7 +90,7 @@ export function createSidebarProjects(
   const mainArea = $('main');
   const projectSwitch = $<HTMLSelectElement>('#project-switch');
   const projectsButton = $<HTMLButtonElement>('#open-projects');
-  const homeButton = $<HTMLButtonElement>('#open-home');
+  const homeButton = $<HTMLButtonElement>('#open-project-home');
   const pageProject = $<HTMLSelectElement>('#page-project');
   const pageProjectNote = $('#page-project-note');
 
@@ -327,7 +327,7 @@ export function createSidebarProjects(
     if (!shell.connected || shell.selectedProject === undefined) return;
     shell.showPages();
     hideComments();
-    mainArea.dataset.view = 'home';
+    mainArea.dataset.view = 'project-home';
     homeButton.setAttribute('aria-pressed', 'true');
     projectHome.show();
     // Changes made in the task view raise no event here: list them as they are.
@@ -352,7 +352,7 @@ export function createSidebarProjects(
   function hideHome(): void {
     if (!projectHome.visible) return;
     projectHome.hide();
-    if (mainArea.dataset.view === 'home') delete mainArea.dataset.view;
+    if (mainArea.dataset.view === 'project-home') delete mainArea.dataset.view;
     homeButton.setAttribute('aria-pressed', 'false');
     renderHomeButton();
   }

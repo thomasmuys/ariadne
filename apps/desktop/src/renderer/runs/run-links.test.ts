@@ -36,7 +36,11 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function setup(lists: AgentRun[][], limit?: number) {
+function setup(
+  lists: AgentRun[][],
+  limit?: number,
+  pick?: (runs: readonly AgentRun[]) => AgentRun[],
+) {
   const listeners = new Set<(event: HostEvent) => void>();
   const answers: ((runs: AgentRun[]) => void)[] = [];
   const api = {
@@ -58,6 +62,7 @@ function setup(lists: AgentRun[][], limit?: number) {
     label: 'Runs',
     empty: 'No runs yet.',
     ...(limit === undefined ? {} : { limit }),
+    ...(pick ? { pick } : {}),
   });
   document.body.replaceChildren(links.element);
   const changed = (run: AgentRun) => {
@@ -73,6 +78,28 @@ function setup(lists: AgentRun[][], limit?: number) {
 }
 
 describe('run links', () => {
+  it('lists every run that `pick` chooses, and picks again when shown again', async () => {
+    const done = makeRun({ title: 'Done', status: 'done' });
+    const other = makeRun({
+      title: 'Elsewhere',
+      projectId: null,
+      taskId: null,
+    });
+    let wanted = 'Done';
+    const t = setup([[done, other]], undefined, (runs) =>
+      runs.filter((run) => run.title === wanted),
+    );
+    const shown = t.links.show({});
+    expect(t.api.call).toHaveBeenCalledWith('runs.list', {});
+    t.answer(0);
+    await shown;
+    expect(t.titles()).toEqual(['Done']);
+    wanted = 'Elsewhere';
+    await t.links.show({});
+    expect(t.titles()).toEqual(['Elsewhere']);
+    expect(t.api.call).toHaveBeenCalledTimes(1);
+  });
+
   it("lists a task's runs, newest first, and opens one", async () => {
     const older = makeRun();
     const newer = makeRun({ status: 'done' });
