@@ -10,11 +10,9 @@ import {
   FIXED_COLUMNS,
   moveShownColumn,
   nextSort,
-  parseTableSettings,
   setHidden,
   shownColumns,
   sortTable,
-  TABLE_KEY,
   tableOrder,
   type TableColumn,
   type TableSettings,
@@ -38,13 +36,7 @@ export function createTaskTableView(
   context: TasksContext,
   controls: TaskControls,
 ): TaskTableView {
-  const { root, storage } = context;
-  let table: TableSettings = parseTableSettings(null);
-  try {
-    table = parseTableSettings(storage.getItem(TABLE_KEY));
-  } catch {
-    // Storage unavailable: the default columns.
-  }
+  const { root } = context;
 
   // The table's columns: which show, and in what order.
   const columnsMenu = el('details', { className: 'table-columns' });
@@ -87,18 +79,10 @@ export function createTaskTableView(
     shownColumns(settings, fieldIds());
   const label = (column: TableColumn) => columnLabel(column, context.fields);
 
-  function saveTable(): void {
-    try {
-      storage.setItem(TABLE_KEY, JSON.stringify(table));
-    } catch {
-      // Not remembered, but the table still changes.
-    }
-  }
-
   function setTable(next: TableSettings): void {
-    if (next === table) return;
-    table = next;
-    saveTable();
+    if (next === context.table) return;
+    context.table = next;
+    context.remember();
     context.render();
   }
 
@@ -112,11 +96,11 @@ export function createTaskTableView(
       tableBody.replaceChildren();
       return;
     }
-    const columns = tableColumns(table);
+    const columns = tableColumns(context.table);
     const head = el('tr');
     head.append(...columns.map(header));
     tableHead.replaceChildren(head);
-    const rows = sortTable(visible(context), table.sort, {
+    const rows = sortTable(visible(context), context.table.sort, {
       all: context.tasks,
       labels: context.labels,
       fields: context.fields,
@@ -131,7 +115,9 @@ export function createTaskTableView(
     const cell = el('th', { scope: 'col' });
     cell.dataset.column = column;
     const sorted =
-      table.sort?.column === column ? table.sort.direction : undefined;
+      context.table.sort?.column === column
+        ? context.table.sort.direction
+        : undefined;
     cell.setAttribute(
       'aria-sort',
       sorted === 'asc'
@@ -153,8 +139,8 @@ export function createTaskTableView(
     arrow.textContent = sorted === 'asc' ? '▲' : sorted === 'desc' ? '▼' : '';
     button.append(name, arrow);
     button.addEventListener('click', () => {
-      const sort = nextSort(table.sort, column);
-      const next: TableSettings = { ...table };
+      const sort = nextSort(context.table.sort, column);
+      const next: TableSettings = { ...context.table };
       if (sort) next.sort = sort;
       else delete next.sort;
       setTable(next);
@@ -169,14 +155,14 @@ export function createTaskTableView(
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
       event.preventDefault();
       const next = moveShownColumn(
-        table,
+        context.table,
         column,
         event.key === 'ArrowLeft' ? -1 : 1,
         fieldIds(),
       );
-      if (next === table) return;
+      if (next === context.table) return;
       setTable(next);
-      const shown = tableColumns(table);
+      const shown = tableColumns(context.table);
       context.announce(
         `${label(column)} moved to column ${shown.indexOf(column) + 1} of ${shown.length}.`,
       );
@@ -248,8 +234,8 @@ export function createTaskTableView(
 
   /** A row per column: show or hide it, and move it up or down. */
   function renderColumnsMenu(): void {
-    const order = tableOrder(table, fieldIds());
-    const shown = tableColumns(table);
+    const order = tableOrder(context.table, fieldIds());
+    const shown = tableColumns(context.table);
     columnsList.replaceChildren(
       ...order.map((column) => {
         const item = el('li');
@@ -257,12 +243,12 @@ export function createTaskTableView(
         const name = el('label');
         const box = el('input', {
           type: 'checkbox',
-          checked: !table.hidden.includes(column),
+          checked: !context.table.hidden.includes(column),
           disabled: FIXED_COLUMNS.includes(column),
         });
         box.dataset.focusKey = `columns:${column}:show`;
         box.addEventListener('change', () => {
-          setTable(setHidden(table, column, !box.checked));
+          setTable(setHidden(context.table, column, !box.checked));
           context.announce(
             `${label(column)} ${box.checked ? 'shown' : 'hidden'}.`,
           );
@@ -283,8 +269,8 @@ export function createTaskTableView(
           // Only shown columns move; there must be one to pass.
           button.disabled = at < 0 || !shown[at + delta];
           button.addEventListener('click', () => {
-            setTable(moveShownColumn(table, column, delta, fieldIds()));
-            const now = tableColumns(table);
+            setTable(moveShownColumn(context.table, column, delta, fieldIds()));
+            const now = tableColumns(context.table);
             context.announce(
               `${label(column)} moved to column ${now.indexOf(column) + 1} of ${now.length}.`,
             );

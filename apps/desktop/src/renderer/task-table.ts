@@ -90,17 +90,33 @@ const isColumn = (value: unknown): value is TableColumn =>
  * default.
  */
 export function parseTableSettings(stored: string | null): TableSettings {
+  if (!stored) return tableSettingsFrom(null);
+  try {
+    return tableSettingsFrom(JSON.parse(stored));
+  } catch {
+    return tableSettingsFrom(null);
+  }
+}
+
+/** The table settings `storage` kept, or the default ones. */
+export function storedTable(storage: Pick<Storage, 'getItem'>): TableSettings {
+  try {
+    return parseTableSettings(storage.getItem(TABLE_KEY));
+  } catch {
+    // Storage unavailable: the default columns.
+    return tableSettingsFrom(null);
+  }
+}
+
+/**
+ * Table settings from any value (stored or saved in a view), as
+ * `parseTableSettings` reads them.
+ */
+export function tableSettingsFrom(parsed: unknown): TableSettings {
   const fresh = (): TableSettings => ({
     order: [...DEFAULT_TABLE.order],
     hidden: [...DEFAULT_TABLE.hidden],
   });
-  if (!stored) return fresh();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stored);
-  } catch {
-    return fresh();
-  }
   if (typeof parsed !== 'object' || parsed === null) return fresh();
   const raw: { order?: unknown; hidden?: unknown; sort?: unknown } = parsed;
   const known = Array.isArray(raw.order)

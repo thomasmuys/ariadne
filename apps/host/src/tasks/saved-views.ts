@@ -1,0 +1,161 @@
+import {
+  MAX_SAVED_VIEWS,
+  type RpcMethodName,
+  type SavedView,
+  type SavedViewSettings,
+} from '@ariadne/contracts';
+import { asc, eq, isNull } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import type { WorkspaceDb } from '../db/index.ts';
+import { savedViews } from '../db/saved-views-schema.ts';
+import type { HostContext, HostFeature } from '../host-feature.ts';
+import { foldName } from './store/labels.ts';
+import { requireProject } from './store/queries.ts';
+import { now, TaskError, type Tx } from './store/rows.ts';
+
+type ViewRow = typeof savedViews.$inferSelect;
+
+const toView = ({ id, projectId, name, settings }: ViewRow): SavedView => ({
+  id,
+  projectId,
+  name,
+  settings,
+});
+
+/** A view's new name or settings, as `update` takes them. */
+export interface SavedViewChange {
+  name?: string | undefined;
+  settings?: SavedViewSettings | undefined;
+}
+
+/**
+ * Saved views: named task view settings, kept per project (or for all
+ * tasks) and shown as tabs above the tasks. Names are unique within a
+ * project, ignoring case. `changed` runs after every change.
+ */
+export class SavedViewStore {
+  #db: WorkspaceDb;
+  #changed: (origin: unknown) => void;
+
+  constructor(db: WorkspaceDb, changed: (origin: unknown) => void) {
+    this.#db = db;
+    this.#changed = changed;
+  }
+
+  /** Every view, by project, in the order they were made. */
+  list(): SavedView[] {
+    return this.#db
+      .select()
+      .from(savedViews)
+      .orderBy(asc(savedViews.projectId), asc(savedViews.position))
+      .all()
+      .map(toView);
+  }
+
+  /** Saves a view after the others of its project. */
+  create(view: Omit<SavedView, 'id'>, origin?: unknown): SavedView {
+    const row = this.#db.transaction((tx) => {
+      requireProject(tx, view.projectId);
+      const siblings = viewsOf(tx, view.projectId);
+      if (siblings.length >= MAX_SAVED_VIEWS) {
+        throw new TaskError(
+          `A project can keep ${MAX_SAVED_VIEWS} views. Delete one first.`,
+        );
+      }
+      checkName(siblings, view.name);
+      const created: ViewRow = {
+        id: randomUUID(),
+        ...view,
+        position: Math.max(-1, ...siblings.map((s) => s.position)) + 1,
+        createdAt: now(),
+      };
+      tx.insert(savedViews).values(created).run();
+      return created;
+    });
+    this.#changed(origin);
+    return toView(row);
+  }
+
+  /** Renames a view, or saves new settings into it. */
+  update(id: string, change: SavedViewChange, origin?: unknown): SavedView {
+    const row = this.#db.transaction((tx) => {
+      const before = requireView(tx, id);
+      if (change.name !== undefined) {
+        checkName(
+          viewsOf(tx, before.projectId).filter((view) => view.id !== id),
+          change.name,
+        );
+      }
+      const next = {
+        name: change.name ?? before.name,
+        settings: change.settings ?? before.settings,
+      };
+      tx.update(savedViews).set(next).where(eq(savedViews.id, id)).run();
+      return { ...before, ...next };
+    });
+    this.#changed(origin);
+    return toView(row);
+  }
+
+  delete(id: string, origin?: unknown): string {
+    this.#db.transaction((tx) => {
+      requireView(tx, id);
+      tx.delete(savedViews).where(eq(savedViews.id, id)).run();
+    });
+    this.#changed(origin);
+    return id;
+  }
+}
+
+function viewsOf(tx: Tx, projectId: string | null): ViewRow[] {
+  return tx
+    .select()
+    .from(savedViews)
+    .where(
+      projectId === null
+        ? isNull(savedViews.projectId)
+        : eq(savedViews.projectId, projectId),
+    )
+    .all();
+}
+
+function requireView(tx: Tx, id: string): ViewRow {
+  const row = tx.select().from(savedViews).where(eq(savedViews.id, id)).all();
+  if (!row[0]) throw new TaskError('View not found');
+  return row[0];
+}
+
+function checkName(siblings: readonly ViewRow[], name: string): void {
+  if (siblings.some((view) => foldName(view.name) === foldName(name))) {
+    throw new TaskError(`There is already a view named ${name}.`);
+  }
+}
+
+type SavedViewMethod = Extract<RpcMethodName, `savedViews.${string}`>;
+
+/**
+ * The `savedViews.*` methods. Other clients hear of a change through
+ * `savedViews.changed`; the one that made it has the answer.
+ */
+export function savedViewFeature({
+  db,
+  clients,
+}: HostContext): HostFeature<SavedViewMethod> {
+  const views = new SavedViewStore(db, (origin) =>
+    clients.broadcast(
+      { type: 'event', event: 'savedViews.changed', data: {} },
+      (connection) => connection !== origin,
+    ),
+  );
+  return {
+    handlers: {
+      'savedViews.list': () => views.list(),
+      'savedViews.create': (view, connection) => views.create(view, connection),
+      'savedViews.update': ({ id, ...change }, connection) =>
+        views.update(id, change, connection),
+      'savedViews.delete': ({ id }, connection) => ({
+        deleted: views.delete(id, connection),
+      }),
+    },
+  };
+}

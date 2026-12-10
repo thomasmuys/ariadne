@@ -1,9 +1,5 @@
-import {
-  LAYOUT_KEY,
-  TASK_LAYOUTS,
-  type TasksContext,
-  type TasksLayout,
-} from './tasks-context.ts';
+import { TASK_LAYOUTS, type TasksLayout } from '@ariadne/contracts';
+import { LAYOUT_KEY, type TasksContext } from './tasks-context.ts';
 
 const LAYOUT_NAMES: Record<TasksLayout, string> = {
   list: 'List',
@@ -48,11 +44,7 @@ export function createLayoutSwitch(context: TasksContext): LayoutSwitch {
   function setLayout(value: TasksLayout): void {
     if (context.layout === value) return;
     context.layout = value;
-    try {
-      context.storage.setItem(LAYOUT_KEY, value);
-    } catch {
-      // Not remembered, but the switch still works.
-    }
+    context.remember();
     context.render();
   }
 
