@@ -92,10 +92,11 @@ export class PageSearch {
   search(input: string, limit: number, projectId?: string): PageSearchHit[] {
     const query = matchQuery(input);
     if (!query) return [];
+    // Pages in the trash are not found.
     const inProject =
       projectId === undefined
-        ? ''
-        : 'AND page_id IN (SELECT id FROM pages WHERE project_id = ?)';
+        ? 'AND page_id IN (SELECT id FROM pages WHERE trashed_at IS NULL)'
+        : 'AND page_id IN (SELECT id FROM pages WHERE trashed_at IS NULL AND project_id = ?)';
     // Title matches count ten times as much as body matches.
     const rows = this.#db.$client
       .prepare(

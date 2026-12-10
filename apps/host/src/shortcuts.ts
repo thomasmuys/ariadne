@@ -21,12 +21,16 @@ interface Row {
   number: number | null;
 }
 
-/** Joins a list with its pages and tasks; rows for deleted items drop out. */
+/**
+ * Joins a list with its pages and tasks; rows for deleted items and pages in
+ * the trash drop out. A trashed page keeps its rows, for when it comes back.
+ */
 const resolved = (table: 'favourites' | 'recent_items', order: string) => `
   SELECT s.kind AS kind, s.item_id AS id,
          COALESCE(p.title, t.title) AS title, t.number AS number
   FROM ${table} s
-  LEFT JOIN pages p ON s.kind = 'page' AND p.id = s.item_id
+  LEFT JOIN pages p
+    ON s.kind = 'page' AND p.id = s.item_id AND p.trashed_at IS NULL
   LEFT JOIN tasks t ON s.kind = 'task' AND t.id = s.item_id
   WHERE p.id IS NOT NULL OR t.id IS NOT NULL
   ORDER BY ${order}`;
@@ -107,7 +111,12 @@ export class ShortcutStore {
       if (exists) return false;
       const { count, next } = sqlite
         .prepare<[], { count: number; next: number }>(
-          'SELECT COUNT(*) AS count, COALESCE(MAX(position) + 1, 0) AS next FROM favourites',
+          // Stars on pages in the trash don't show, so they don't count.
+          `SELECT
+             COUNT(*) FILTER (WHERE NOT (kind = 'page' AND item_id IN
+               (SELECT id FROM pages WHERE trashed_at IS NOT NULL))) AS count,
+             COALESCE(MAX(position) + 1, 0) AS next
+           FROM favourites`,
         )
         .get()!;
       if (count >= MAX_FAVOURITES) {
@@ -160,9 +169,12 @@ export class ShortcutStore {
   }
 
   #mustExist({ kind, id }: ShortcutTarget): void {
-    const table = kind === 'page' ? 'pages' : 'tasks';
     const found = this.#db.$client
-      .prepare(`SELECT 1 FROM ${table} WHERE id = ?`)
+      .prepare(
+        kind === 'page'
+          ? 'SELECT 1 FROM pages WHERE id = ? AND trashed_at IS NULL'
+          : 'SELECT 1 FROM tasks WHERE id = ?',
+      )
       .get(id);
     if (!found) throw new RpcError('bad_request', `No such ${kind}`);
   }

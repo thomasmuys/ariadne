@@ -283,7 +283,9 @@ export class SemanticIndex {
         break;
       }
     }
-    const pageTitle = sqlite.prepare('SELECT title FROM pages WHERE id = ?');
+    const pageTitle = sqlite.prepare(
+      'SELECT title FROM pages WHERE id = ? AND trashed_at IS NULL',
+    );
     const task = sqlite.prepare('SELECT number, title FROM tasks WHERE id = ?');
     const hits: MeaningHit[] = [];
     for (const hit of best.values()) {
@@ -461,7 +463,9 @@ export class SemanticIndex {
     );
     const current = [
       ...(
-        sqlite.prepare('SELECT id, title FROM pages').all() as {
+        sqlite
+          .prepare('SELECT id, title FROM pages WHERE trashed_at IS NULL')
+          .all() as {
           id: string;
           title: string;
         }[]
@@ -586,9 +590,12 @@ export class SemanticIndex {
   }
 
   #exists(kind: Kind, id: string): boolean {
-    const table = kind === 'page' ? 'pages' : 'tasks';
     return !!this.#db.$client
-      .prepare(`SELECT 1 FROM ${table} WHERE id = ?`)
+      .prepare(
+        kind === 'page'
+          ? 'SELECT 1 FROM pages WHERE id = ? AND trashed_at IS NULL'
+          : 'SELECT 1 FROM tasks WHERE id = ?',
+      )
       .get(id);
   }
 
@@ -618,7 +625,8 @@ export class SemanticIndex {
       .prepare(
         kind === 'page'
           ? `SELECT p.title, d.state FROM pages p
-             LEFT JOIN page_docs d ON d.page_id = p.id WHERE p.id = ?`
+             LEFT JOIN page_docs d ON d.page_id = p.id
+             WHERE p.id = ? AND p.trashed_at IS NULL`
           : `SELECT t.title, d.state FROM tasks t
              LEFT JOIN task_docs d ON d.task_id = t.id WHERE t.id = ?`,
       )

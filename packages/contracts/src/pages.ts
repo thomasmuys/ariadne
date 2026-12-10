@@ -113,6 +113,21 @@ export const PageVersion = z.object({
 });
 export type PageVersion = z.infer<typeof PageVersion>;
 
+/** Days a page stays in the trash before it is deleted for good. */
+export const TRASH_DAYS = 30;
+
+/** A page in the trash, with the pages that went there inside it. */
+export const TrashedPage = z.object({
+  id: PageId,
+  title: PageTitle,
+  /** The project it was in, or null. */
+  projectId: ProjectId.nullable(),
+  trashedAt: z.iso.datetime(),
+  /** How many pages inside it went to the trash with it. */
+  subpages: z.number().int().nonnegative(),
+});
+export type TrashedPage = z.infer<typeof TrashedPage>;
+
 export const PageMethods = {
   /** Every page, ordered by parent then position. */
   'pages.list': {
@@ -171,9 +186,42 @@ export const PageMethods = {
     }),
     result: z.array(Page),
   },
-  /** Deletes a page and everything under it. */
+  /**
+   * Moves a page and everything under it to the trash. `deleted` lists the
+   * ids that left the tree.
+   */
   'pages.delete': {
     params: z.object({ id: PageId }),
+    result: z.object({ deleted: z.array(PageId) }),
+  },
+  /** The pages in the trash, most recently trashed first. */
+  'pages.trash': {
+    params: z
+      .undefined()
+      .or(z.null())
+      .transform(() => undefined),
+    result: z.array(TrashedPage),
+  },
+  /**
+   * Puts a trashed page and its subpages back where it was, or at the end of
+   * the top level when that parent is gone or in the trash too. Returns the
+   * restored pages.
+   */
+  'pages.untrash': {
+    params: z.object({ id: PageId }),
+    result: z.object({ restored: z.array(Page) }),
+  },
+  /** Deletes a trashed page and its subpages for good, history included. */
+  'pages.deleteForever': {
+    params: z.object({ id: PageId }),
+    result: z.object({ deleted: z.array(PageId) }),
+  },
+  /** Deletes everything in the trash for good. */
+  'pages.emptyTrash': {
+    params: z
+      .undefined()
+      .or(z.null())
+      .transform(() => undefined),
     result: z.object({ deleted: z.array(PageId) }),
   },
   /** The page's full Yjs state. */

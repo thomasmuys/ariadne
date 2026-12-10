@@ -163,7 +163,7 @@ export const HostEvent = z.discriminatedUnion('event', [
       by: z.literal('ai').optional(),
     }),
   }),
-  /** The page tree changed (created, renamed, moved or deleted pages). */
+  /** The page tree or the trash changed (pages created, renamed, moved, trashed, restored or deleted). */
   z.object({
     type: z.literal('event'),
     event: z.literal('pages.changed'),

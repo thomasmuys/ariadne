@@ -31,6 +31,7 @@ import {
 } from './palette.ts';
 import { $, commandKey, FROM_HOST, PROJECT_KEY, type Shell } from './shell.ts';
 import { createShortcuts } from './shortcuts.ts';
+import { createTrashView } from './trash-view.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
 import { createTaskChips } from './task-chips.ts';
 import { createTasksView } from './tasks-view.ts';
@@ -114,6 +115,7 @@ function showHostState(state: HostConnectionState): void {
   const connected = state.status === 'connected';
   shell.connected = connected;
   sidebar.setConnected(connected);
+  trash.setConnected(connected);
   searchButton.disabled = !connected;
   aiButton.disabled = !connected;
   tasksButton.disabled = !connected;
@@ -291,7 +293,30 @@ const sessions = createPageSessions(shell, {
 });
 
 const sidebar = createPageSidebar(shell, {
-  onPagesChanged: () => shortcuts.changed(),
+  onPagesChanged: () => {
+    shortcuts.changed();
+    run(trash.refresh());
+  },
+});
+
+const trash = createTrashView({
+  root: $<HTMLDetailsElement>('#trash'),
+  api,
+  onRestored: async (restored) => {
+    await sidebar.refresh();
+    const page = restored.find((p) => p.parentId === null) ?? restored[0];
+    const inProject =
+      page &&
+      shell.selectedProject !== undefined &&
+      page.projectId !== shell.selectedProject;
+    shell.showNotice(
+      inProject
+        ? `Restored “${page.title || 'Untitled'}” to another project. Choose All projects to see it.`
+        : 'Restored from the trash.',
+    );
+  },
+  onError: showError,
+  projectName: (id) => shell.projects.find((p) => p.id === id)?.name,
 });
 
 /** Saves pages and task descriptions. Resolves false if anything failed. */

@@ -200,9 +200,7 @@ export function createPageSidebar(
     }
 
     const add = iconButton('+', 'Add a page inside', () => run(createPage(id)));
-    const remove = iconButton('×', 'Delete page', () =>
-      run(deletePage(remove, id)),
-    );
+    const remove = iconButton('×', 'Move to trash', () => run(deletePage(id)));
     row.append(add, remove);
 
     row.addEventListener('click', (event) => {
@@ -214,7 +212,7 @@ export function createPageSidebar(
     item.addEventListener('focus', () => (shell.focusedId = id));
     item.addEventListener('keydown', (event) => {
       if (event.target !== item) return;
-      run(onItemKey(event, id, remove));
+      run(onItemKey(event, id));
     });
     wireDrag(row, id);
 
@@ -241,11 +239,7 @@ export function createPageSidebar(
     return button;
   }
 
-  async function onItemKey(
-    event: KeyboardEvent,
-    id: string,
-    remove: HTMLButtonElement,
-  ): Promise<void> {
+  async function onItemKey(event: KeyboardEvent, id: string): Promise<void> {
     const items = visibleItems();
     const at = items.findIndex((item) => item.dataset.id === id);
     const focusItem = (item: HTMLLIElement | undefined) => {
@@ -281,7 +275,7 @@ export function createPageSidebar(
         return shell.openPage(id);
       case 'Delete':
         event.preventDefault();
-        return deletePage(remove, id);
+        return deletePage(id);
       case 'Insert':
       case '+':
         event.preventDefault();
@@ -417,20 +411,10 @@ export function createPageSidebar(
     renderTree();
   }
 
-  /** First press arms the button, a second press within 3 s deletes. */
-  async function deletePage(button: HTMLButtonElement, id: string) {
-    if (button.dataset.armed !== 'true') {
-      button.dataset.armed = 'true';
-      button.textContent = 'Delete?';
-      shell.setStatus(
-        'Press Delete again to delete this page and its subpages.',
-      );
-      setTimeout(() => {
-        button.dataset.armed = 'false';
-        button.textContent = '×';
-      }, 3000);
-      return;
-    }
+  /** Moves a page and its subpages to the trash, where it can be restored. */
+  async function deletePage(id: string) {
+    const page = shell.pages.find((p) => p.id === id);
+    const title = (page && withLocalTitle(shell, page).title) || 'Untitled';
     const { deleted } = await api.call('pages.delete', { id });
     for (const gone of deleted) shell.pendingRenames.delete(gone);
     for (const session of shell.unsaved) {
@@ -439,7 +423,18 @@ export function createPageSidebar(
     if (shell.current && deleted.includes(shell.current.id)) {
       await shell.closePage(false);
     }
+    // Focus goes to the page that took its place, not to the window.
+    const items = visibleItems();
+    const at = items.findIndex((item) => item.dataset.id === id);
+    const next = items
+      .slice(at + 1)
+      .concat(items.slice(0, Math.max(at, 0)).reverse())
+      .find((item) => !deleted.includes(item.dataset.id!));
+    shell.focusedId = next?.dataset.id;
     await refresh();
+    shell.showNotice(
+      `Moved “${title}”${deleted.length > 1 ? ' and its subpages' : ''} to the trash. Restore it from Trash at the bottom of the sidebar.`,
+    );
   }
 
   newPageButton.addEventListener('click', () => run(createPage(null)));

@@ -92,6 +92,7 @@ describe('MCP server', () => {
       'append_to_page',
       'create_page',
       'create_task',
+      'delete_page',
       'list_pages',
       'list_tasks',
       'page_links',
@@ -121,6 +122,27 @@ describe('MCP server', () => {
     );
     // The app hears about it as an agent's change.
     expect(origins).toEqual([AGENT_ORIGIN]);
+  });
+
+  it('moves a page an agent deletes to the trash', async () => {
+    const page = pages.create(null, 'Old plan');
+    pages.create(page.id, 'Inside');
+    await connect();
+    expect(await call('delete_page', { id: page.id })).toEqual({
+      text: 'Moved “Old plan” and one page inside it to the trash.',
+      isError: false,
+    });
+    expect(pages.list()).toEqual([]);
+    expect(pages.trash()).toEqual([
+      expect.objectContaining({ id: page.id, subpages: 1 }),
+    ]);
+    // A page in the trash is missing for agents.
+    expect(await call('read_page', { id: page.id })).toMatchObject({
+      isError: true,
+    });
+    expect(await call('delete_page', { id: page.id })).toMatchObject({
+      isError: true,
+    });
   });
 
   it('creates, renames and edits pages, and reports mistakes', async () => {

@@ -259,10 +259,20 @@ describe('page history', () => {
     );
   });
 
-  it('forgets versions with the page', () => {
+  it('keeps the history of a page in the trash', () => {
+    const page = store.create(null, 'Trashed');
+    edit(page.id, (doc) => addText(doc, 'Text', 'end'), editor);
+    store.delete(page.id);
+    vi.advanceTimersByTime(VERSION_PAUSE_MS);
+    store.untrash(page.id);
+    expect(store.history(page.id)).toHaveLength(1);
+  });
+
+  it('forgets versions with a page deleted for good', () => {
     const page = store.create(null, 'Gone');
     edit(page.id, (doc) => addText(doc, 'Text', 'end'), editor);
     store.delete(page.id);
+    store.deleteForever(page.id);
     vi.advanceTimersByTime(VERSION_PAUSE_MS);
     expect(
       database.db.$client

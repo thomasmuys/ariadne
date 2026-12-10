@@ -39,6 +39,8 @@ const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 
 /** How long shutdown waits for clients and in-flight calls before forcing. */
 const SHUTDOWN_GRACE_MS = 1000;
+/** How often the host deletes pages that stayed in the trash too long. */
+const TRASH_PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
 /** One client connection and the pages it has open. */
 interface Connection {
@@ -206,6 +208,16 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       pageStore.move(id, parentId, index, connection, projectId),
     'pages.delete': ({ id }, connection) => ({
       deleted: pageStore.delete(id, connection),
+    }),
+    'pages.trash': () => pageStore.trash(),
+    'pages.untrash': ({ id }, connection) => ({
+      restored: pageStore.untrash(id, connection),
+    }),
+    'pages.deleteForever': ({ id }, connection) => ({
+      deleted: pageStore.deleteForever(id, connection),
+    }),
+    'pages.emptyTrash': (_params, connection) => ({
+      deleted: pageStore.emptyTrash(connection),
     }),
     'pages.load': ({ id }) => ({
       state: Buffer.from(pageStore.load(id)).toString('base64'),
@@ -572,6 +584,19 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   }
   accessKnown(access);
 
+  // Pages in the trash for more than TRASH_DAYS go for good: now, and hourly
+  // while the host runs.
+  const purgeTrash = () => {
+    try {
+      pageStore.purgeExpired();
+    } catch (error) {
+      console.error('[host] emptying old trash failed', error);
+    }
+  };
+  purgeTrash();
+  const purgeTimer = setInterval(purgeTrash, TRASH_PURGE_INTERVAL_MS);
+  purgeTimer.unref();
+
   const port = (wss.address() as AddressInfo).port;
   let closing: Promise<void> | undefined;
 
@@ -582,6 +607,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     runs,
     close() {
       closing ??= (async () => {
+        clearInterval(purgeTimer);
         await mcp?.close();
         // Working runs become interrupted; a reply resumes them later.
         await agentRuns.close();

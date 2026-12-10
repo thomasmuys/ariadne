@@ -289,9 +289,21 @@ export class CommentStore {
     return true;
   }
 
-  /** Every thread on every page, for agents looking for notes. */
+  /**
+   * Every thread on every page, for agents looking for notes. Threads on
+   * pages in the trash are left out; they come back with the page.
+   */
   all(): CommentThread[] {
-    return threads(this.#db.select().from(comments).orderBy(INSERTED).all());
+    return threads(
+      this.#db
+        .select()
+        .from(comments)
+        .where(
+          sql`${comments.pageId} IN (SELECT ${pages.id} FROM ${pages} WHERE ${pages.trashedAt} IS NULL)`,
+        )
+        .orderBy(INSERTED)
+        .all(),
+    );
   }
 }
 

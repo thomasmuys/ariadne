@@ -567,6 +567,29 @@ export function workspaceServer(
     }),
   );
 
+  server.registerTool(
+    'delete_page',
+    {
+      title: 'Delete page',
+      description:
+        'Move a page and every page inside it to the trash. The user can restore them from the trash in the app for 30 days; after that they are deleted for good.',
+      inputSchema: { id: PageId },
+      annotations: { destructiveHint: true, idempotentHint: true },
+    },
+    guard(({ id }: { id: string }) => {
+      const title = titleOf(id);
+      const trashed = pages.delete(id, AGENT_ORIGIN);
+      const inside = trashed.length - 1;
+      return text(
+        `Moved “${title || 'Untitled'}”${
+          inside === 0
+            ? ''
+            : ` and ${inside === 1 ? 'one page' : `${inside} pages`} inside it`
+        } to the trash.`,
+      );
+    }),
+  );
+
   registerTaskTools(server, tasks, pages, scope);
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);
