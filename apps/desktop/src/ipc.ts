@@ -3,6 +3,7 @@ import type { RendererIpc } from './bridge-ipc.ts';
 import { browserApi } from './browser-tabs/channels.ts';
 import { captureApi } from './capture-channels.ts';
 import { desktopApi } from './desktop-channels.ts';
+import { diagnosticsApi } from './diagnostics/channels.ts';
 import { filesApi } from './files/channels.ts';
 import { helpApi } from './help/guide-channels.ts';
 import { projectFilesApi } from './project-files/channels.ts';
@@ -184,6 +185,9 @@ export const RENDERER_METHODS = [
   'mail.markUnread',
   // Only the reader's Send button calls it, after the user presses it twice.
   'mail.send',
+  'diagnostics.list',
+  // A window reports its own errors; the host redacts them.
+  'diagnostics.record',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
@@ -192,7 +196,12 @@ export function isRendererMethod(method: unknown): method is RendererMethod {
 }
 
 /** The only host methods the quick capture window may call. */
-export const CAPTURE_METHODS = ['tasks.create', 'inbox.add'] as const;
+export const CAPTURE_METHODS = [
+  'tasks.create',
+  'inbox.add',
+  // Its own errors, which the host redacts and rate-limits.
+  'diagnostics.record',
+] as const;
 export type CaptureMethod = (typeof CAPTURE_METHODS)[number];
 
 export function isCaptureMethod(method: unknown): method is CaptureMethod {
@@ -230,6 +239,7 @@ const BRIDGE_PARTS = [
   runNoticesApi,
   taskRemindersApi,
   helpApi,
+  diagnosticsApi,
 ] as const;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

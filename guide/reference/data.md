@@ -12,6 +12,7 @@ Your pages, tasks, projects, conversations with the assistant, agent runs, mail 
 | The token agents use to connect over MCP                                                             | `.ariadne/mcp-token`                                                |
 | The model for search by meaning, downloaded once                                                     | `.ariadne/models/`                                                  |
 | Working copies for queued agent runs                                                                 | `.ariadne/worktrees/`                                               |
+| The diagnostics log of the last week, without secrets or your text                                   | `.ariadne/logs/`                                                    |
 | Your workspace as it was before each of the last three restores                                      | `.ariadne/before-restore/`, older copies deleted at the next start  |
 | Window size and place, theme, quick capture shortcut, view settings such as task filters and columns | the app's own folder (`%APPDATA%\Ariadne` on Windows)               |
 | Browser profiles with their sign-ins and cookies, and zoom per site                                  | the app's own folder                                                |

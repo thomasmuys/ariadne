@@ -9,6 +9,7 @@ import { commentFeature } from './comment-rpc.ts';
 import { connectionFeature } from './ai/connections.ts';
 import { conversationFeature } from './conversations/rpc.ts';
 import { dailyFeature } from './daily.ts';
+import { diagnosticsFeature } from './diagnostics/rpc.ts';
 import { fileFeature } from './files/rpc.ts';
 import type { HostContext } from './host-feature.ts';
 import { improveFeature } from './improve/rpc.ts';
@@ -63,5 +64,6 @@ export function startFeatures(context: HostContext) {
     artifactFeature(context),
     calendarFeature(context),
     mailFeature(context),
+    diagnosticsFeature(context),
   ] as const;
 }

@@ -251,6 +251,12 @@ export class Sessions {
   #finish(live: Live, thrown: unknown): void {
     const { status, error, note } = this.#outcome(live, thrown);
     if (note) this.#records.note(live.id, note);
+    if (status === 'failed')
+      console.warn('[runs] an agent run failed', {
+        run: live.id,
+        harness: live.harness.name,
+        error,
+      });
     // A queued run's work waits for review once it stops working.
     const row = this.#records.require(live.id);
     const review = row.worktree !== null ? 'pending' : row.review;
