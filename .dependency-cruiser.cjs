@@ -10,7 +10,7 @@ const TEST = '\\.test\\.ts$|test-setup\\.ts$|/test-fixtures/';
  * Electron code (checked below), so they run in both processes.
  */
 const SHARED_WITH_RENDERER =
-  '^apps/desktop/src/(theme|update-state|capture-shortcut|browser-tabs/(profiles|shortcuts)|run-notices/seen)\\.ts$';
+  '^apps/desktop/src/(theme|update-state|download-speed|capture-shortcut|browser-tabs/(profiles|shortcuts)|run-notices/seen)\\.ts$';
 
 /**
  * Folders whose immediate subfolders are feature modules. A feature module's
@@ -113,11 +113,12 @@ module.exports = {
     {
       name: 'shared-desktop-modules-are-pure',
       comment:
-        'Modules the renderer shares with the main process import no Node, Electron or other main-process code.',
+        'Modules the renderer shares with the main process import no Node, Electron or other main-process code, only each other.',
       severity: 'error',
       from: { path: SHARED_WITH_RENDERER },
       to: {
         path: '(^apps/desktop/src/|node_modules/electron/)',
+        pathNot: SHARED_WITH_RENDERER,
         dependencyTypesNot: ['type-only'],
       },
     },

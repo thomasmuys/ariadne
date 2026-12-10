@@ -124,6 +124,92 @@ describe('UpdateController', () => {
     );
   });
 
+  it('adds a steady speed and the time left while downloading', async () => {
+    let now = 0;
+    const updater = new FakeUpdater();
+    const controller = new UpdateController({
+      updater,
+      current: '0.1.89',
+      installerReady: () => true,
+      prepareInstall: async () => false,
+      restart: () => undefined,
+      now: () => now,
+    });
+    await controller.check();
+    let finish!: () => void;
+    updater.download.mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve([]))),
+    );
+    const done = controller.update();
+    const mb = 1024 * 1024;
+    const total = 100 * mb;
+    for (let second = 1; second <= 3; second++) {
+      now = second * 1000;
+      updater.emit('download-progress', {
+        percent: second,
+        transferred: second * mb,
+        total,
+        bytesPerSecond: mb,
+      });
+    }
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'downloading',
+      version: '0.1.92',
+      percent: 3,
+      // Still reads "1.0 MB/s, about 2 min left", so it stays as first shown.
+      bytesPerSecond: mb,
+      secondsLeft: 99,
+    });
+    finish();
+    await done;
+    // Once downloaded, the line no longer shows a pace.
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'ready',
+      version: '0.1.92',
+    });
+  });
+
+  it('tells windows only when the speed reads differently', async () => {
+    vi.useFakeTimers();
+    let now = 0;
+    const updater = new FakeUpdater();
+    const controller = new UpdateController({
+      updater,
+      current: '0.1.89',
+      installerReady: () => true,
+      prepareInstall: async () => false,
+      restart: () => undefined,
+      now: () => now,
+    });
+    await controller.check();
+    updater.download.mockReturnValue(new Promise(() => undefined));
+    void controller.update();
+    const mb = 1024 * 1024;
+    const shown: UpdateState[] = [];
+    controller.onState((state) => shown.push(state));
+    // Many small reports within a second, as a download in parts sends.
+    for (let i = 0; i <= 20; i++) {
+      now = i * 50;
+      updater.emit('download-progress', {
+        percent: 10,
+        transferred: 10 * mb + i * 0.1 * mb,
+        bytesPerSecond: 2 * mb + i,
+      });
+    }
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ bytesPerSecond: 2 * mb });
+    // A download that stops reporting loses its speed, not its progress.
+    vi.advanceTimersByTime(5_000);
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'downloading',
+      version: '0.1.92',
+      percent: 10,
+    });
+  });
+
   it('keeps the download when the user keeps the app open', async () => {
     const { controller, updater } = setup({ prepared: false });
     await controller.check();

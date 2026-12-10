@@ -1,3 +1,4 @@
+import { paceLabel } from '../download-speed.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { buildLabel, type UpdateState } from '../update-state.ts';
 import { button, el } from './dom.ts';
@@ -113,6 +114,12 @@ export function createUpdatePanel(
           text(`Downloading ${buildLabel(state.version)}… ${state.percent}%`),
           progress,
         );
+        const pace = paceLabel(state);
+        if (pace) {
+          root.append(
+            el('span', { className: 'update-pace', textContent: pace }),
+          );
+        }
         break;
       }
       case 'installing':

@@ -1,3 +1,10 @@
+import {
+  DownloadMeter,
+  paceLabel,
+  type DownloadPace,
+  type DownloadProgress,
+} from './download-speed.ts';
+
 /**
  * The one-click update flow, kept free of Electron so it can be tested: check
  * for a newer build, download it on the user's click, then save, stop the
@@ -21,7 +28,15 @@ export type UpdateState = {
   | { status: 'idle'; checked: boolean }
   | { status: 'checking' }
   | { status: 'available'; version: string }
-  | { status: 'downloading'; version: string; percent: number }
+  | {
+      status: 'downloading';
+      version: string;
+      percent: number;
+      /** Averaged over the last few seconds; missing until measured. */
+      bytesPerSecond?: number;
+      /** Missing when it cannot be estimated. */
+      secondsLeft?: number;
+    }
   | { status: 'installing'; version: string }
   | { status: 'ready'; version: string }
   | { status: 'error'; message: string }
@@ -31,7 +46,7 @@ export type UpdateState = {
 export interface UpdaterLike {
   on(
     event: 'download-progress',
-    listener: (progress: { percent: number }) => void,
+    listener: (progress: DownloadProgress) => void,
   ): unknown;
   on(event: 'error', listener: (error: Error) => void): unknown;
   off(event: 'error', listener: (error: Error) => void): unknown;
@@ -69,6 +84,9 @@ export interface UpdateControllerOptions {
   now?(): number;
 }
 
+/** With no report for this long, a download is stalled: drop its speed. */
+const STALLED_MS = 5_000;
+
 const DOWNLOAD_FAILED =
   'Could not download the update. Check your connection and try again.';
 const INSTALL_FAILED = 'Could not start the installer. Try again.';
@@ -81,20 +99,56 @@ export class UpdateController {
   #asking: ReturnType<UpdaterLike['checkForUpdates']> | undefined;
   /** When the last request to the feed started. */
   #lastAsked = -Infinity;
+  readonly #meter = new DownloadMeter(() => this.#now());
+  /** Drops the speed of a download that stopped reporting. */
+  #stalled: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: UpdateControllerOptions) {
     this.#options = options;
     this.#state = { current: options.current, status: 'idle', checked: false };
-    options.updater.on('download-progress', ({ percent }) => {
+    options.updater.on('download-progress', (progress) => {
       const state = this.#state;
       if (state.status !== 'downloading') return;
-      const rounded = Math.max(0, Math.min(100, Math.floor(percent)));
-      // Progress arrives many times a second; windows only need whole steps.
-      if (rounded !== state.percent) this.#set({ ...state, percent: rounded });
+      const percent = Math.max(0, Math.min(100, Math.floor(progress.percent)));
+      let pace: DownloadPace = this.#meter.add(progress);
+      // Windows only need whole steps and a speed that reads differently;
+      // reports can come many times a second.
+      if (paceLabel(pace) === paceLabel(state)) {
+        pace = state;
+      }
+      this.#showDownload({ ...state, percent }, pace);
+      clearTimeout(this.#stalled);
+      this.#stalled = setTimeout(() => {
+        const now = this.#state;
+        if (now.status === 'downloading') this.#showDownload(now, {});
+      }, STALLED_MS);
     });
     // Failures arrive through the promises below. The emitter still needs a
     // listener, or an 'error' event with none throws.
     options.updater.on('error', () => undefined);
+  }
+
+  /** Shows the download's progress with `pace`, unless nothing changed. */
+  #showDownload(
+    {
+      current,
+      version,
+      percent,
+    }: { current: string; version: string; percent: number },
+    { bytesPerSecond, secondsLeft }: DownloadPace,
+  ): void {
+    this.#setIfChanged({
+      current,
+      status: 'downloading',
+      version,
+      percent,
+      ...(bytesPerSecond === undefined ? {} : { bytesPerSecond }),
+      ...(secondsLeft === undefined ? {} : { secondsLeft }),
+    });
+  }
+
+  #now(): number {
+    return this.#options.now?.() ?? Date.now();
   }
 
   get state(): UpdateState {
@@ -169,7 +223,7 @@ export class UpdateController {
    * on focus, which can come many times a minute.
    */
   async checkIfDue(minAgeMs: number): Promise<void> {
-    const now = this.#options.now?.() ?? Date.now();
+    const now = this.#now();
     if (now - this.#lastAsked < minAgeMs) return;
     await this.check({ quiet: true });
   }
@@ -180,7 +234,7 @@ export class UpdateController {
    */
   #ask(): ReturnType<UpdaterLike['checkForUpdates']> {
     if (this.#asking) return this.#asking;
-    this.#lastAsked = this.#options.now?.() ?? Date.now();
+    this.#lastAsked = this.#now();
     const asking = this.#options.updater.checkForUpdates().finally(() => {
       if (this.#asking === asking) this.#asking = undefined;
     });
@@ -197,12 +251,15 @@ export class UpdateController {
     if (state.status === 'ready') return this.#install(state.version);
     if (state.status !== 'available') return;
     const { current, version } = state;
+    this.#meter.reset();
     this.#set({ current, status: 'downloading', version, percent: 0 });
     try {
       await this.#options.updater.downloadUpdate();
     } catch {
       this.#set({ current, status: 'error', message: DOWNLOAD_FAILED });
       return;
+    } finally {
+      clearTimeout(this.#stalled);
     }
     await this.#install(version);
   }
