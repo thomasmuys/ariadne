@@ -82,6 +82,10 @@ export const ReplyChangeKind = z.enum([
   'artifact-created',
   /** Undo puts back its title and HTML, unless it changed again since. */
   'artifact-updated',
+  /** Undo deletes the thread and takes its mark off the page. */
+  'comment-added',
+  /** Undo deletes the reply, and closes the thread again if it reopened it. */
+  'comment-replied',
 ]);
 export type ReplyChangeKind = z.infer<typeof ReplyChangeKind>;
 

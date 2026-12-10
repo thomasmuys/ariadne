@@ -1,4 +1,5 @@
 import type { ArtifactStore } from '../artifacts/store.ts';
+import { removeThread, type CommentStore } from '../comments.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
@@ -11,6 +12,7 @@ export interface UndoStores {
   pages: PageStore;
   tasks: TaskStore;
   artifacts: ArtifactStore;
+  comments: CommentStore;
 }
 
 /** A stored change to take back: the page or task, and what undoes it. */
@@ -64,7 +66,41 @@ function undoOne(stores: UndoStores, id: string, undo: Undo): void {
     case 'artifact-updated':
       undoArtifact(stores.artifacts, id, undo);
       return;
+    case 'comment-added':
+    case 'comment-replied':
+      undoComment(stores, undo);
+      return;
   }
+}
+
+/**
+ * Deletes a thread the chat started, or a reply it wrote. Not once anyone
+ * has written after it: undo would take their words too, or leave them
+ * answering nothing. The chat's own later replies can be undone first.
+ */
+function undoComment(
+  { pages, comments }: UndoStores,
+  undo: Extract<Undo, { kind: 'comment-added' | 'comment-replied' }>,
+): void {
+  // Already deleted is as good as undone.
+  const thread = comments.find(undo.threadId);
+  if (!thread) return;
+  const own = undo.kind === 'comment-added' ? undo.threadId : undo.commentId;
+  const at = thread.comments.findIndex((c) => c.id === own);
+  if (at === -1) return;
+  if (at < thread.comments.length - 1)
+    throw new RpcError(
+      'bad_request',
+      'someone wrote in that thread since. Resolve it on the page instead',
+    );
+  if (undo.kind === 'comment-added') {
+    removeThread(pages, comments, thread, AGENT_ORIGIN);
+    return;
+  }
+  comments.delete(undo.commentId, AGENT_ORIGIN);
+  // The reply reopened it: close it again.
+  if (undo.reopened && !thread.resolvedAt)
+    comments.resolve(undo.threadId, true, AGENT_ORIGIN);
 }
 
 function undoArtifact(

@@ -8,6 +8,8 @@ import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
+import { commentPassages, CommentStore } from '../comments.ts';
+import { AI_ORIGIN } from '../origins.ts';
 import {
   recordChanges,
   recordedTools,
@@ -21,6 +23,7 @@ let database: OpenedDatabase;
 let pages: PageStore;
 let tasks: TaskStore;
 let artifacts: ArtifactStore;
+let comments: CommentStore;
 let recorded: NewChange[];
 let client: Client;
 
@@ -29,12 +32,14 @@ beforeEach(async () => {
   pages = new PageStore(database.db);
   tasks = new TaskStore(database.db);
   artifacts = new ArtifactStore(database.db);
+  comments = new CommentStore(database.db);
   recorded = [];
   const server = workspaceServer({
     pages,
     tasks,
     artifacts,
-    around: recordChanges({ pages, tasks, artifacts }, (change) =>
+    comments,
+    around: recordChanges({ pages, tasks, artifacts, comments }, (change) =>
       recorded.push(change),
     ),
   });
@@ -56,9 +61,16 @@ const call = (name: string, args: Record<string, unknown>) =>
 function undoLast(): void {
   const change = recorded.at(-1)!;
   undoChange(
-    { db: database.db, pages, tasks, artifacts },
+    { db: database.db, pages, tasks, artifacts, comments },
     { targetId: change.ref.id, undo: change.undo },
   );
+}
+
+/** The passages comment threads mark on a page, by thread id. */
+function passages(id: string): Map<string, string> {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, pages.load(id));
+  return commentPassages(doc);
 }
 
 function pageText(id: string): string {
@@ -293,6 +305,115 @@ describe('recordChanges and undoChange', () => {
     await call('update_artifact', {
       id: '00000000-0000-4000-8000-000000000009',
       html: '<p>y</p>',
+    });
+    expect(recorded).toEqual([]);
+  });
+
+  it('takes a comment the chat added off the page', async () => {
+    const page = pages.create(null, 'Essay');
+    await call('append_to_page', { id: page.id, markdown: 'A weak start.' });
+    await call('add_comment', {
+      page_id: page.id,
+      quote: 'weak start',
+      body: 'Open with the question instead.',
+    });
+    const [thread] = comments.list(page.id);
+    expect(recorded.at(-1)).toEqual({
+      ref: { kind: 'page', id: page.id, title: 'Essay' },
+      summary: 'Commented on “weak start” in',
+      undo: { kind: 'comment-added', threadId: thread!.id },
+    });
+    expect(passages(page.id)).toEqual(new Map([[thread!.id, 'weak start']]));
+    undoLast();
+    expect(comments.list(page.id)).toEqual([]);
+    expect(passages(page.id)).toEqual(new Map());
+    expect(pageText(page.id)).toBe('<paragraph>A weak start.</paragraph>');
+    // Already gone: nothing more to do.
+    undoLast();
+  });
+
+  it('keeps a comment thread someone answered since', async () => {
+    const page = pages.create(null, 'Essay');
+    await call('append_to_page', { id: page.id, markdown: 'A weak start.' });
+    await call('add_comment', {
+      page_id: page.id,
+      quote: 'weak start',
+      body: 'Open with the question instead.',
+    });
+    const [thread] = comments.list(page.id);
+    comments.reply(thread!.id, 'Good point.', AI_ORIGIN);
+    expect(undoLast).toThrow(
+      'Could not undo that: someone wrote in that thread since. Resolve it on the page instead.',
+    );
+    expect(comments.list(page.id)[0]!.comments).toHaveLength(2);
+  });
+
+  it('deletes a reply the chat wrote, closing the thread it reopened', async () => {
+    const page = pages.create(null, 'Essay');
+    await call('append_to_page', { id: page.id, markdown: 'A weak start.' });
+    await call('add_comment', {
+      page_id: page.id,
+      quote: 'weak start',
+      body: 'Is this clear?',
+    });
+    const [thread] = comments.list(page.id);
+    comments.resolve(thread!.id, true);
+    await call('reply_to_comment', { thread_id: thread!.id, body: 'Done.' });
+    const reply = comments.thread(thread!.id).comments[1]!;
+    expect(recorded.at(-1)).toEqual({
+      ref: { kind: 'page', id: page.id, title: 'Essay' },
+      summary: 'Replied “Done.” to a comment in',
+      undo: {
+        kind: 'comment-replied',
+        threadId: thread!.id,
+        commentId: reply.id,
+        reopened: true,
+      },
+    });
+    expect(comments.thread(thread!.id).resolvedAt).toBeNull();
+    undoLast();
+    const after = comments.thread(thread!.id);
+    expect(after.comments.map((c) => c.body)).toEqual(['Is this clear?']);
+    expect(after.resolvedAt).not.toBeNull();
+  });
+
+  it("keeps a reply someone answered, and undoes the chat's own in turn", async () => {
+    const page = pages.create(null, 'Essay');
+    await call('append_to_page', { id: page.id, markdown: 'A weak start.' });
+    await call('add_comment', {
+      page_id: page.id,
+      quote: 'weak start',
+      body: 'Is this clear?',
+    });
+    const added = recorded.at(-1)!;
+    const [thread] = comments.list(page.id);
+    await call('reply_to_comment', { thread_id: thread!.id, body: 'Done.' });
+    const replied = recorded.at(-1)!;
+    const undo = (change: NewChange) =>
+      undoChange(
+        { db: database.db, pages, tasks, artifacts, comments },
+        { targetId: change.ref.id, undo: change.undo },
+      );
+    // The thread has the chat's reply after it: that goes first.
+    expect(() => undo(added)).toThrow(/someone wrote in that thread since/);
+    const user = comments.reply(thread!.id, 'Not quite.').comments.at(-1)!;
+    expect(() => undo(replied)).toThrow(/someone wrote in that thread since/);
+    comments.delete(user.id);
+    undo(replied);
+    undo(added);
+    expect(comments.list(page.id)).toEqual([]);
+  });
+
+  it('records no comment that fails', async () => {
+    const page = pages.create(null, 'Essay');
+    await call('add_comment', {
+      page_id: page.id,
+      quote: 'not there',
+      body: 'Hm.',
+    });
+    await call('reply_to_comment', {
+      thread_id: crypto.randomUUID(),
+      body: 'Hm.',
     });
     expect(recorded).toEqual([]);
   });

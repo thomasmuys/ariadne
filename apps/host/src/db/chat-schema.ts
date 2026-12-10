@@ -71,6 +71,8 @@ export const replyChanges = sqliteTable(
         'task-updated',
         'artifact-created',
         'artifact-updated',
+        'comment-added',
+        'comment-replied',
       ],
     }).notNull(),
     ref: text('ref').notNull(),

@@ -19,6 +19,7 @@ import { Runs } from '../runs/tracker.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { AiService } from '../ai/ai.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
+import { CommentStore } from '../comments.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
 import { conversationEvent } from './rpc.ts';
 
@@ -143,6 +144,7 @@ let database: OpenedDatabase;
 let pages: PageStore;
 let tasks: TaskStore;
 let artifacts: ArtifactStore;
+let comments: CommentStore;
 let memory: Memory;
 let service: Conversations | undefined;
 let changes: ConversationChange[];
@@ -152,6 +154,7 @@ beforeEach(() => {
   pages = new PageStore(database.db);
   tasks = new TaskStore(database.db);
   artifacts = new ArtifactStore(database.db);
+  comments = new CommentStore(database.db);
   memory = new Memory({ db: database.db, pages, tasks });
   changes = [];
 });
@@ -189,8 +192,10 @@ function create(
     pages,
     tasks,
     artifacts,
+    comments,
     memory,
-    tools: (around) => workspaceServer({ pages, tasks, artifacts, around }),
+    tools: (around) =>
+      workspaceServer({ pages, tasks, artifacts, comments, around }),
     ai: new AiService({ db: database.db }),
     query,
     findClaudePath: () => Promise.resolve('/found/claude'),
@@ -400,7 +405,7 @@ describe('Conversations', () => {
     expect(conversations.get(ID).messages[0]!.reads).toEqual([]);
   });
 
-  it('changes a few pages and tasks per reply, and nothing else', async () => {
+  it('changes a few pages, tasks and comments per reply, and nothing else', async () => {
     let canUseTool: CanUseTool | undefined;
     const conversations = create(
       fakeClaude((_prompt, options) => {
@@ -420,7 +425,7 @@ describe('Conversations', () => {
 
     expect(await ask('mcp__ariadne__read_page')).toBe('allow');
     expect(await ask('mcp__ariadne__delete_page')).toBe('deny');
-    expect(await ask('mcp__ariadne__add_comment')).toBe('deny');
+    expect(await ask('mcp__ariadne__resolve_comment')).toBe('deny');
     expect(await ask('Bash')).toBe('deny');
     const taskWrites = [];
     for (const tool of ['create_task', 'update_task'])
@@ -439,6 +444,14 @@ describe('Conversations', () => {
       pageWrites.push(await ask('mcp__ariadne__append_to_page'));
     expect(pageWrites.filter((answer) => answer === 'allow')).toHaveLength(10);
     expect(pageWrites.at(-1)).toBe('deny');
+    const commentWrites = [];
+    for (const tool of ['add_comment', 'reply_to_comment'])
+      for (let i = 0; i < 3; i++)
+        commentWrites.push(await ask(`mcp__ariadne__${tool}`));
+    expect(commentWrites.filter((answer) => answer === 'allow')).toHaveLength(
+      5,
+    );
+    expect(commentWrites.at(-1)).toBe('deny');
   });
 
   it('lists each change a reply made, and undoes one exactly', async () => {
@@ -646,6 +659,7 @@ describe('Conversations', () => {
       pages,
       tasks,
       artifacts,
+      comments,
       memory,
       tools: () => {
         throw new Error('no tools');
