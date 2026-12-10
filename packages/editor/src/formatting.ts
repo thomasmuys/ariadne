@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core';
-import { yUndoPluginKey } from '@tiptap/y-tiptap';
+import { oneUndoStep } from './undo-step.ts';
 
 /** A mark the selection toolbar turns on and off. */
 export interface FormatMark {
@@ -160,13 +160,7 @@ function turn(editor: Editor, kind: BlockKind): boolean {
  */
 export function turnInto(editor: Editor, kind: BlockKind): boolean {
   if (!canTurnInto(editor, kind)) return false;
-  // The Yjs undo manager merges edits within 500 ms; keep this one apart
-  // from the typing before it (docs/lessons.md).
-  const undo = yUndoPluginKey.getState(editor.state)?.undoManager;
-  undo?.stopCapturing();
-  const done = turn(editor, kind);
-  undo?.stopCapturing();
-  return done;
+  return oneUndoStep(editor, () => turn(editor, kind));
 }
 
 /** Longest address the link field takes. */

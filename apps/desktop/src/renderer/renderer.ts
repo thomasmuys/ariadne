@@ -243,6 +243,7 @@ const sessions = createPageSessions(shell, {
       label: () => pageBodyLabel(titleInput.value),
     });
     chips.watchPageSelection(editor);
+    outline.watch(editor);
     editor.on('update', () => commentsPanel.passagesChanged());
     return editor;
   },
@@ -314,7 +315,7 @@ commentsButton.addEventListener('click', () => {
 
 // ── Files, slash menu and embeds ───────────────────────────────────────────
 
-const { fileOptions, slashMenu, embedPrompt, askEmbedUrl } =
+const { fileOptions, slashMenu, embedPrompt, askEmbedUrl, outline } =
   createEditorTools(shell);
 
 // ── Links ──────────────────────────────────────────────────────────────────

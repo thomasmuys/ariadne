@@ -13,9 +13,9 @@ import {
   absolutePositionToRelativePosition,
   relativePositionToAbsolutePosition,
   ySyncPluginKey,
-  yUndoPluginKey,
 } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
+import { oneUndoStep } from './undo-step.ts';
 
 export { COMMENT_MARK };
 
@@ -349,14 +349,13 @@ export function commitComment(editor: Editor, threadId: string): boolean {
     cancelComment(editor);
     return false;
   }
-  const undo = yUndoPluginKey.getState(editor.state)?.undoManager;
-  undo?.stopCapturing();
-  editor.view.dispatch(
-    editor.state.tr
-      .addMark(range.from, range.to, type.create({ threadId }))
-      .setMeta(commentKey, clear),
-  );
-  undo?.stopCapturing();
+  oneUndoStep(editor, () => {
+    editor.view.dispatch(
+      editor.state.tr
+        .addMark(range.from, range.to, type.create({ threadId }))
+        .setMeta(commentKey, clear),
+    );
+  });
   return true;
 }
 

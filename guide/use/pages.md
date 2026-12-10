@@ -21,7 +21,7 @@ Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (
 - Paste a **YouTube or Vimeo** link on its own line to play it inline, with its timestamp.
 - Paste any other **link** on an empty line to get a card with its title, description and image. Pasted after text, it stays a link; Ctrl+click opens it.
 - Hover a block and drag its **⋮⋮** grip to move it; a heading moves with its section. **Alt+Shift+↑/↓** moves the block under the cursor.
-- A **code block** guesses its language. To set one, use the language menu at its top right (it shows **Auto** until you pick), then type a language's first letters to jump to it.
+- A **code block** guesses its language. To set one, use the language menu at its top right (it shows **Auto** until you pick), then type a language's first letters to jump to it. To leave a code block, type ` ``` ` on its own last line and press Enter, as you would in Markdown: the ` ``` ` goes and you carry on in a new line below. **Ctrl+Z** brings it back.
 - In a table, Tab moves between cells, and the toolbar above it adds and removes rows and columns.
 
 ## Format text
@@ -48,6 +48,14 @@ Press **Ctrl+F** in a page or a task's description to find text in it. A find ba
 - **Esc** closes the bar and selects the match you were on, so you can keep typing there.
 
 The highlights only show while the bar is open; they are never saved in the page.
+
+## Outline
+
+**Outline** in a page's header lists the page's headings in a slim column to the right of the page. Click one to jump to it; the heading of the part you are reading is marked as you scroll. Headings inside a toggle or a callout are left out. The column stays open for every page until you click **Outline** again, and it follows your edits as you type.
+
+![The outline beside a long page, with the section on screen marked](/shots/page-outline.png)
+
+In a narrow window, or with a side panel open, there is no room beside the page: **Outline** then opens the list over the page instead. Pick a heading, or press **Esc**, to close it. The arrow keys move through the list.
 
 ## Link pages, tasks and conversations
 

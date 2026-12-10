@@ -20,11 +20,12 @@ import { uploadFile } from './file-upload.ts';
 import { prepareImage } from './images.ts';
 import { $, type Shell } from './shell.ts';
 import { createSlashMenu } from './slash-menu.ts';
+import { createPageOutline } from './page-outline/page-outline.ts';
 
 /**
  * What the page editor needs besides the page: storing, picking and opening
- * images and other files, the slash menu, and the prompt for an address to
- * embed.
+ * images and other files, the slash menu, the prompt for an address to
+ * embed, and the page's outline.
  */
 export function createEditorTools(shell: Shell) {
   /** Stores a pasted or dropped image and returns the URL the page shows. */
@@ -111,7 +112,14 @@ export function createEditorTools(shell: Shell) {
     return url;
   }
 
-  return { fileOptions, slashMenu, embedPrompt, askEmbedUrl };
+  const outline = createPageOutline({
+    button: $<HTMLButtonElement>('#page-outline-button'),
+    root: $('#page-outline'),
+    page: $('#page'),
+    scroller: $('main'),
+  });
+
+  return { fileOptions, slashMenu, embedPrompt, askEmbedUrl, outline };
 }
 
 export type EditorTools = ReturnType<typeof createEditorTools>;
