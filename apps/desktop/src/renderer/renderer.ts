@@ -19,8 +19,8 @@ import { createHistoryView } from './history-view.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar, withLocalTitle } from './page-sidebar.ts';
-import { createRunsView, type RunsTarget } from './runs-view.ts';
-import { taskPrompt } from './runs.ts';
+import { createRunsView, type RunsTarget } from './runs/runs-view.ts';
+import { taskPrompt } from './runs/task-prompt.ts';
 import {
   createPalette,
   pageHit,

@@ -2,7 +2,6 @@
 import type { AgentRun, HostEvent } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createRunLinks } from './run-links.ts';
-import { taskPrompt } from './runs.ts';
 
 const PROJECT = '00000000-0000-4000-8000-000000000001';
 const TASK = '00000000-0000-4000-8000-0000000000c1';
@@ -187,19 +186,5 @@ describe('run links', () => {
     t.changed(makeRun());
     await flush();
     expect(t.links.element.children).toHaveLength(0);
-  });
-});
-
-describe('task prompt', () => {
-  it('starts with the key and title and adds the description', () => {
-    expect(taskPrompt({ key: 'T-7', title: ' Jump ' })).toBe(
-      'Work on task T-7: Jump',
-    );
-    expect(
-      taskPrompt({ key: 'T-7', title: '' }, '\n# Notes\n\nHigher.\n'),
-    ).toBe('Work on task T-7: Untitled\n\n# Notes\n\nHigher.');
-    expect(
-      taskPrompt({ key: 'T-7', title: 'x' }, 'a'.repeat(200_000)),
-    ).toHaveLength(100_000);
   });
 });

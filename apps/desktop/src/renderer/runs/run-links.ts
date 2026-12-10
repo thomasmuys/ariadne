@@ -1,6 +1,9 @@
 import type { AgentRun } from '@ariadne/contracts';
-import type { AriadneBridge } from '../ipc.ts';
-import { runBadge, RunList, runTime } from './runs.ts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { holdWhilePressed } from './parts/press-guard.ts';
+import { RunList } from './state/run-list.ts';
+import { runTime } from './run-time.ts';
+import { runBadge } from './state/run-text.ts';
 
 /** Whose runs a list shows: a task's, or a project's. */
 export type RunFilter = { taskId: string } | { projectId: string };
@@ -62,19 +65,7 @@ export function createRunLinks({
   /** The fetch on its way for the shown filter, so redraws don't repeat it. */
   let pending: Promise<void> | undefined;
 
-  /** A redraw waits while a button is down, so the click lands. */
-  let pressing = false;
-  let renderLater = false;
-  element.addEventListener('pointerdown', () => (pressing = true));
-  const release = () => {
-    if (!pressing) return;
-    pressing = false;
-    setTimeout(() => {
-      if (renderLater) render();
-    });
-  };
-  document.addEventListener('pointerup', release, true);
-  document.addEventListener('pointercancel', release, true);
+  const guard = holdWhilePressed(element, render);
 
   function item(text: string): HTMLLIElement {
     const li = document.createElement('li');
@@ -84,11 +75,7 @@ export function createRunLinks({
   }
 
   function render(): void {
-    if (pressing) {
-      renderLater = true;
-      return;
-    }
-    renderLater = false;
+    if (guard.held()) return;
     if (!filter) {
       element.replaceChildren();
       return;
@@ -139,9 +126,7 @@ export function createRunLinks({
     if (!wanted) return Promise.resolve();
     if (pending) return pending;
     const mine = ++sequence;
-    // Set before the fetch can settle, so `finally` compares the right one.
-    let fetching: Promise<void> | undefined = undefined;
-    fetching = (async () => {
+    const fetching: Promise<void> = (async () => {
       try {
         const list = await api.call('runs.list', wanted);
         if (mine !== sequence || !sameFilter(wanted, filter)) return;
@@ -155,10 +140,10 @@ export function createRunLinks({
           render();
         }
         throw error;
-      } finally {
-        if (pending === fetching) pending = undefined;
       }
-    })();
+    })().finally(() => {
+      if (pending === fetching) pending = undefined;
+    });
     pending = fetching;
     return fetching;
   }
