@@ -4,6 +4,12 @@ import { NoParams } from './no-params.ts';
 /** How many daily backups a backup folder keeps; older ones are removed. */
 export const KEPT_BACKUPS = 7;
 
+/**
+ * How many copies of the workspace from before a restore Ariadne keeps;
+ * older ones are deleted at the next start.
+ */
+export const KEPT_SET_ASIDE = 3;
+
 /** The name of a backup file: one per day, `ariadne-2026-12-10.sqlite`. */
 export const BackupName = z
   .string()
@@ -33,6 +39,11 @@ export const BackupStatus = z.object({
   problem: z.string().nullable(),
   /** Where a restore keeps the data it replaces; null for a workspace in memory. */
   setAsideFolder: z.string().nullable(),
+  /** The copies kept in `setAsideFolder` and the space they take on disk. */
+  setAside: z.object({
+    count: z.number().int().nonnegative(),
+    bytes: z.number().int().nonnegative(),
+  }),
 });
 export type BackupStatus = z.infer<typeof BackupStatus>;
 

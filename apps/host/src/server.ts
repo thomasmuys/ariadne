@@ -11,7 +11,11 @@ import type { AddressInfo } from 'node:net';
 import { dirname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ModelFactory } from './ai/ai.ts';
-import { applyStagedRestore, forgetSetAsideKeys } from './backups/restore.ts';
+import {
+  applyStagedRestore,
+  forgetSetAsideKeys,
+  pruneSetAside,
+} from './backups/restore.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { startFeatures } from './features.ts';
@@ -92,7 +96,8 @@ export interface RunningHost {
 }
 
 /**
- * Applies a staged restore, opens and migrates the database, then forgets any
+ * Applies a staged restore, deletes all but the newest copies restores set
+ * aside, opens and migrates the database, then forgets any
  * API keys left in data set aside by a restore.
  */
 function openHostDatabase(options: HostOptions): OpenedDatabase {
@@ -101,6 +106,7 @@ function openHostDatabase(options: HostOptions): OpenedDatabase {
     const setAside = applyStagedRestore(options.databasePath);
     if (setAside)
       console.log(`[host] restored a backup; kept the old data in ${setAside}`);
+    pruneSetAside(options.databasePath, setAside);
   }
   const database = openDatabase(
     options.databasePath,

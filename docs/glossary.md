@@ -65,7 +65,7 @@ _Avoid_: Onboarding, wizard, tour
 
 **Backup**: A copy of the whole workspace in the folder the user chose, one
 per day. A **restore** replaces the workspace with a backup and keeps the data
-it replaces in `before-restore`.
+it replaces in `before-restore`, the last three of them.
 _Avoid_: Export, snapshot (in the UI), sync
 
 **Calendar**: An outside calendar (Outlook, Google, iCloud) the workspace

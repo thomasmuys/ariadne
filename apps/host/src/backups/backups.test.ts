@@ -75,6 +75,7 @@ describe('Backups', () => {
       running: false,
       problem: null,
       setAsideFolder: join(dir, 'data', 'before-restore'),
+      setAside: { count: 0, bytes: 0 },
     });
     await expect(backups.run()).rejects.toThrow('Choose a backup folder');
   });

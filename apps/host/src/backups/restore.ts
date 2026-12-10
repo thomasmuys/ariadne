@@ -1,3 +1,4 @@
+import { KEPT_SET_ASIDE } from '@ariadne/contracts';
 import Database from 'better-sqlite3';
 import {
   existsSync,
@@ -6,7 +7,8 @@ import {
   renameSync,
   rmSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { stat } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { forgetKeysIn } from '../db/forget-keys.ts';
 import { RpcError } from '../rpc.ts';
 import { keepSecrets } from './secrets.ts';
@@ -17,6 +19,13 @@ import { keepSecrets } from './secrets.ts';
  * the workspace file, and the next host start swaps it in before it opens the
  * database (`applyStagedRestore`).
  */
+
+/** `workspace-2026-12-10T07-12-05.sqlite`: a copy a restore set aside. */
+const SET_ASIDE_COPY =
+  /^workspace-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.sqlite$/;
+
+/** SQLite's files next to a copy: its WAL and shared memory index. */
+const WAL_SUFFIXES = ['-wal', '-shm'] as const;
 
 /** The checked copy of a backup that the next start swaps in. */
 export function stagedRestorePath(databasePath: string): string {
@@ -49,13 +58,81 @@ export function applyStagedRestore(
   const kept = join(folder, `workspace-${fileStamp(now)}.sqlite`);
   if (existsSync(databasePath)) renameSync(databasePath, kept);
   // SQLite finds a WAL by the database's name: move it along under the new one.
-  for (const suffix of ['-wal', '-shm']) {
+  for (const suffix of WAL_SUFFIXES) {
     if (existsSync(databasePath + suffix)) {
       renameSync(databasePath + suffix, kept + suffix);
     }
   }
   renameSync(staged, databasePath);
   return kept;
+}
+
+/** The copies in `before-restore`, newest first: their names sort by time. */
+function setAsideCopies(folder: string): string[] {
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder)
+    .filter((name) => SET_ASIDE_COPY.test(name))
+    .sort()
+    .reverse();
+}
+
+/**
+ * Deletes the copies restores set aside beyond the newest `keep`, each with
+ * its WAL. `justMade`, the copy the restore at this start set aside, is always
+ * kept, even when a clock that went back gave it an older name. Call after
+ * `applyStagedRestore`, before the database opens: the host holds its port,
+ * so no other restore runs meanwhile. Never throws; a copy it cannot delete
+ * stays until the next start. Returns the names it deleted.
+ */
+export function pruneSetAside(
+  databasePath: string,
+  justMade?: string,
+  keep: number = KEPT_SET_ASIDE,
+): string[] {
+  const folder = setAsideFolder(databasePath);
+  const kept = new Set<string>();
+  if (justMade !== undefined) kept.add(basename(justMade));
+  const copies = setAsideCopies(folder);
+  for (const name of copies) {
+    if (kept.size >= Math.max(1, keep)) break;
+    kept.add(name);
+  }
+  const removed: string[] = [];
+  for (const name of copies) {
+    if (kept.has(name)) continue;
+    const path = join(folder, name);
+    try {
+      // The WAL goes first: a copy whose WAL stayed would lose its last writes.
+      for (const suffix of WAL_SUFFIXES) rmSync(path + suffix, { force: true });
+      rmSync(path);
+      removed.push(name);
+    } catch (error) {
+      console.warn(`[backups] could not delete ${path}`, error);
+    }
+  }
+  return removed;
+}
+
+/** How many copies restores set aside, and the space they take with their WALs. */
+export async function setAsideUsage(
+  databasePath: string,
+): Promise<{ count: number; bytes: number }> {
+  const folder = setAsideFolder(databasePath);
+  const copies = setAsideCopies(folder);
+  const sizes = await Promise.all(
+    copies.flatMap((name) =>
+      ['', ...WAL_SUFFIXES].map((suffix) =>
+        stat(join(folder, name + suffix)).then(
+          (info) => info.size,
+          () => 0,
+        ),
+      ),
+    ),
+  );
+  return {
+    count: copies.length,
+    bytes: sizes.reduce((sum, size) => sum + size, 0),
+  };
 }
 
 /**
