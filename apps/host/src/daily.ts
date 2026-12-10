@@ -2,11 +2,13 @@ import {
   DAILY_PARENT_TITLE,
   DAILY_TEMPLATE_TITLE,
   type DailyNote,
+  type RpcMethodName,
   type Page,
   type TemplateRef,
 } from '@ariadne/contracts';
 import { asc, eq, isNull } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
+import type { HostContext, HostFeature } from './host-feature.ts';
 import { dailyNotes, pages, workspaceMeta } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';
@@ -16,6 +18,20 @@ import type { TemplateService } from './templates.ts';
 const PARENT_KEY = 'daily_notes_parent';
 
 const fold = (title: string) => title.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** Daily notes: one page per day. */
+export function dailyFeature({
+  db,
+  workspace: { pages, tasks, templates },
+}: HostContext): HostFeature<Extract<RpcMethodName, `daily.${string}`>> {
+  const daily = new DailyNotes(db, pages, tasks, templates);
+  return {
+    handlers: {
+      'daily.list': () => daily.list(),
+      'daily.open': ({ date, title }) => daily.open(date, title),
+    },
+  };
+}
 
 /**
  * One page per day. Each is made on first open, from the user's "Daily note"

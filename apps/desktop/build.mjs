@@ -66,6 +66,15 @@ const builds = [
     format: 'iife',
     target: 'chrome130',
   }),
+  // One sheet for the main window: index.css lists the others in cascade
+  // order, and loading them through @import at run time would make tools
+  // that read the page's CSS (axe) fetch each one.
+  build({
+    entryPoints: ['src/renderer/styles/index.css'],
+    outfile: `${out}/styles.css`,
+    bundle: true,
+    target: 'chrome130',
+  }),
   build({
     entryPoints: ['src/renderer/capture-main.ts'],
     outfile: `${out}/capture.js`,
@@ -177,4 +186,3 @@ rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 for (const file of ['index.html', 'capture.html', 'capture.css', 'theme.css']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }
-cpSync('src/renderer/styles', `${out}/styles`, { recursive: true });

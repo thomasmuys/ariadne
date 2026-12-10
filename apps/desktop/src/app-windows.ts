@@ -10,7 +10,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { join } from 'node:path';
-import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './ipc.ts';
+import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';
 import { isVideoSiteUrl } from './web-links.ts';
 

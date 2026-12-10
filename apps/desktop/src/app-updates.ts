@@ -8,7 +8,7 @@ import {
   UPDATE_ACTION_CHANNEL,
   UPDATE_STATE_CHANNEL,
   UPDATE_TOKEN_CHANNEL,
-} from './ipc.ts';
+} from './update-channels.ts';
 import type { TrialGuard } from './update-rollback.ts';
 import { isOlderVersion } from './update-state.ts';
 import { isGitHubToken } from './update-token.ts';

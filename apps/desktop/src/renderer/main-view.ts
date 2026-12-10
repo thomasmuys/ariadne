@@ -1,57 +1,165 @@
+import { button, el } from './dom.ts';
+import type { Shell } from './shell.ts';
+
 /** A view that takes the page's place in the main area (runs, chat, browser). */
 export interface MainAreaView<T> {
   readonly visible: boolean;
   show(target?: T): void | Promise<void>;
   hide(): void;
-}
-
-export interface MainViewOptions<T> {
-  /** The `data-view` the main area gets while the view shows. */
-  name: string;
-  main: HTMLElement;
-  /** The sidebar row that opens the view and shows it pressed. */
-  button: HTMLButtonElement;
-  view: MainAreaView<T>;
-  /** Leaves whatever else shows for the page; the view then takes its place. */
-  showPages(): void;
-  /** Hides what may not stay open beside the view, such as comments. */
-  beforeShow(): void;
-  /** For views that need the host: whether it is connected now. */
-  connected?(): boolean;
-  run(work: Promise<unknown>): void;
+  /** For views that need the host: it connected or went away. */
+  setConnected?(connected: boolean): void;
+  /** Merges in what changed on the host while it was away. */
+  catchUp?(): Promise<void>;
 }
 
 /**
- * Switching one main-area view in and out: the `data-view` the stylesheets
- * hide the page by, the sidebar row's pressed state, and its click.
+ * How a main-area view plugs into the window: the sidebar row that opens it
+ * and the element it draws in. Its stylesheet goes in `styles/index.css`.
  */
-export function createMainView<T>(options: MainViewOptions<T>): {
+export interface MainViewSpec {
+  /**
+   * The view's root id, the main area's `data-view` while it shows, and
+   * `open-<name>` for its sidebar row.
+   */
+  name: string;
+  /** The sidebar row's text and tooltip. */
+  label: string;
+  title: string;
+  /** The id of the sidebar row this one follows; the end when left out. */
+  after?: string;
+  /** What screen readers call the view's region. */
+  region: string;
+  /** Classes of the view's root, such as `view wide`. */
+  className?: string;
+  /** The row is off while the host is away, unless the view shows. */
+  needsHost: boolean;
+}
+
+/** A main-area view that needs nothing but the shell (see `views.ts`). */
+export interface MainViewPlugin {
+  spec: MainViewSpec;
+  mount(root: HTMLElement, shell: Shell): MainAreaView<never>;
+}
+
+/** One registered view and the switch that shows it in the page's place. */
+export interface MainViewSwitch<T, V extends MainAreaView<T>> {
+  view: V;
   show(target?: T): void;
   hide(): void;
-} {
-  const { name, main, button, view, connected } = options;
+}
 
-  function show(target?: T): void {
-    if (connected && !connected()) return;
-    options.showPages();
-    options.beforeShow();
-    main.dataset.view = name;
-    button.setAttribute('aria-pressed', 'true');
-    const shown = view.show(target);
-    if (shown) options.run(shown);
+export interface MainViewsOptions {
+  main: HTMLElement;
+  /** The sidebar's list of rows. */
+  nav: HTMLElement;
+  /** Leaves whatever else shows for the page; a view then takes its place. */
+  showPages(): void;
+  /** Hides what may not stay open beside a view, such as comments. */
+  beforeShow(): void;
+  /** Whether the host is connected now. */
+  connected(): boolean;
+  run(work: Promise<unknown>): void;
+}
+
+/** The views that take the page's place, each registered from its own module. */
+export interface MainViews {
+  /** Registers a view; `afterHide` runs each time it is hidden. */
+  add<T, V extends MainAreaView<T>>(
+    spec: MainViewSpec,
+    mount: (root: HTMLElement) => V,
+    afterHide?: () => void,
+  ): MainViewSwitch<T, V>;
+  /** Hides whichever registered view shows. */
+  hideAll(): void;
+  /** Whether a registered view shows. */
+  readonly anyVisible: boolean;
+  /** Turns the rows of views that need the host on or off, and tells the views. */
+  setConnected(connected: boolean): void;
+  /** Lets every view catch up after a reconnect. */
+  catchUp(): Promise<unknown>;
+}
+
+/**
+ * The main-area views: their sidebar rows and roots, the `data-view` the
+ * stylesheets hide the page by, the rows' pressed state, and their clicks.
+ */
+export function createMainViews(options: MainViewsOptions): MainViews {
+  const { main, nav, connected } = options;
+  const entries: {
+    view: MainAreaView<never>;
+    row: HTMLButtonElement;
+    hide(): void;
+    needsHost: boolean;
+  }[] = [];
+
+  function add<T, V extends MainAreaView<T>>(
+    spec: MainViewSpec,
+    mount: (root: HTMLElement) => V,
+    afterHide?: () => void,
+  ): MainViewSwitch<T, V> {
+    const { name, needsHost } = spec;
+    const root = el('section', {
+      id: name,
+      hidden: true,
+      ...(spec.className ? { className: spec.className } : {}),
+    });
+    root.setAttribute('aria-label', spec.region);
+    main.append(root);
+    const view = mount(root);
+    const row = button(
+      spec.label,
+      () => {
+        if (view.visible) options.showPages();
+        else show();
+      },
+      { id: `open-${name}`, className: 'nav-row', title: spec.title },
+    );
+    row.disabled = needsHost;
+    row.setAttribute('aria-pressed', 'false');
+    const anchor = spec.after && nav.querySelector(`#${spec.after}`);
+    if (anchor) anchor.after(row);
+    else nav.append(row);
+
+    function show(target?: T): void {
+      if (needsHost && !connected()) return;
+      options.showPages();
+      options.beforeShow();
+      main.dataset.view = name;
+      row.setAttribute('aria-pressed', 'true');
+      const shown = view.show(target);
+      if (shown) options.run(shown);
+    }
+
+    function hide(): void {
+      if (!view.visible) return;
+      view.hide();
+      if (main.dataset.view === name) delete main.dataset.view;
+      row.setAttribute('aria-pressed', 'false');
+      if (needsHost) row.disabled = !connected();
+      afterHide?.();
+    }
+
+    entries.push({ view, row, hide, needsHost });
+    return { view, show, hide };
   }
 
-  function hide(): void {
-    if (!view.visible) return;
-    view.hide();
-    if (main.dataset.view === name) delete main.dataset.view;
-    button.setAttribute('aria-pressed', 'false');
-    if (connected) button.disabled = !connected();
-  }
-
-  button.addEventListener('click', () => {
-    if (view.visible) options.showPages();
-    else show();
-  });
-  return { show, hide };
+  return {
+    add,
+    hideAll() {
+      for (const entry of entries) entry.hide();
+    },
+    get anyVisible() {
+      return entries.some((entry) => entry.view.visible);
+    },
+    setConnected(value) {
+      for (const { view, row, needsHost } of entries) {
+        if (needsHost) row.disabled = !value && !view.visible;
+        view.setConnected?.(value);
+      }
+    },
+    catchUp: () =>
+      Promise.all(
+        entries.map((entry) => entry.view.catchUp?.() ?? Promise.resolve()),
+      ),
+  };
 }

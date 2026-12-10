@@ -1,4 +1,5 @@
 import { INBOX_TITLE } from '@ariadne/contracts';
+import type { HostContext, HostFeature } from './host-feature.ts';
 import { addText, editPage } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
 
@@ -23,4 +24,11 @@ export function addToInbox(
   const page = existing ?? pages.create(null, INBOX_TITLE);
   editPage(pages, page.id, (doc) => addText(doc, text, 'end'));
   return { pageId: page.id, created: !existing };
+}
+
+/** Quick capture's Inbox page. */
+export function inboxFeature({
+  workspace: { pages },
+}: HostContext): HostFeature<'inbox.add'> {
+  return { handlers: { 'inbox.add': ({ text }) => addToInbox(pages, text) } };
 }

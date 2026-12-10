@@ -7,8 +7,9 @@ import {
 import * as Y from 'yjs';
 import { fromMarkdown, MarkdownError } from './markdown.ts';
 import { editPage } from './page-edit.ts';
+import type { HostContext, HostFeature } from './host-feature.ts';
 import type { PageStore } from './pages.ts';
-import { RpcError, type RpcHandlers } from './rpc.ts';
+import { RpcError } from './rpc.ts';
 
 /** A web page something was clipped from. */
 export interface ClipSource {
@@ -59,24 +60,25 @@ export class Clipper {
   }
 }
 
-/** The `clips.*` RPC methods. */
-export function clipHandlers<C>(
-  pages: PageStore,
-  previewer: { preview: ClipperOptions['preview'] },
-): Pick<RpcHandlers<C>, Extract<RpcMethodName, `clips.${string}`>> {
+/** Clipping from web tabs into pages: the `clips.*` methods. */
+export function clipFeature({
+  workspace: { pages, linkPreviewer },
+}: HostContext): HostFeature<Extract<RpcMethodName, `clips.${string}`>> {
   const clipper = new Clipper({
     pages,
-    preview: (url) => previewer.preview(url),
+    preview: (url) => linkPreviewer.preview(url),
   });
   return {
-    'clips.link': async ({ pageId, url, title }) => {
-      await clipper.link(pageId, { url, title });
-      return { pageId };
+    handlers: {
+      'clips.link': async ({ pageId, url, title }) => {
+        await clipper.link(pageId, { url, title });
+        return { pageId };
+      },
+      'clips.text': ({ pageId, url, title, markdown }) => ({
+        pageId,
+        blocks: clipper.text(pageId, { url, title }, markdown),
+      }),
     },
-    'clips.text': ({ pageId, url, title, markdown }) => ({
-      pageId,
-      blocks: clipper.text(pageId, { url, title }, markdown),
-    }),
   };
 }
 

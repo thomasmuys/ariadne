@@ -20,10 +20,14 @@ import { createHistoryView } from './history-view.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar } from './page-sidebar.ts';
-import { createBrowserView } from './browser/browser-view.ts';
 import { createNotice } from './notice.ts';
-import { createMainView } from './main-view.ts';
-import { createRunsView, type RunsTarget } from './runs/runs-view.ts';
+import { createMainViews } from './main-view.ts';
+import {
+  createRunsView,
+  RUNS_VIEW,
+  type RunsTarget,
+  type RunsView,
+} from './runs/runs-view.ts';
 import { taskPrompt } from './runs/task-prompt.ts';
 import {
   $,
@@ -40,6 +44,7 @@ import { createSidebarToggle } from './sidebar-toggle.ts';
 import { createTaskChips } from './task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks-view.ts';
+import { VIEW_PLUGINS } from './views.ts';
 
 declare global {
   interface Window {
@@ -57,8 +62,6 @@ const editorElement = $('#editor');
 const searchButton = $<HTMLButtonElement>('#open-search');
 const aiButton = $<HTMLButtonElement>('#open-ai');
 const tasksButton = $<HTMLButtonElement>('#open-tasks');
-const runsButton = $<HTMLButtonElement>('#open-runs');
-const chatButton = $<HTMLButtonElement>('#open-chat');
 const todayButton = $<HTMLButtonElement>('#open-today');
 const mainArea = $('main');
 const historyButton = $<HTMLButtonElement>('#open-history');
@@ -97,6 +100,7 @@ const shell: Shell = {
   loadBacklinks: () => links.loadBacklinks(),
   showPages,
   showTasks,
+  leaveForPage,
   loadTasks: () => chips.loadTasks(),
   renderDaily: () => daily.render(),
   renderPageProject: () => projects.renderPageProject(),
@@ -117,9 +121,7 @@ function showHostState(state: HostConnectionState): void {
   searchButton.disabled = !connected;
   aiButton.disabled = !connected;
   tasksButton.disabled = !connected;
-  runsButton.disabled = !connected && !runsView.visible;
-  runsView.setConnected(connected);
-  chatButton.disabled = !connected && !chat.view.visible;
+  views.setConnected(connected);
   chat.setConnected(connected);
   todayButton.disabled = !connected;
   historyButton.disabled = !connected;
@@ -144,8 +146,7 @@ function showHostState(state: HostConnectionState): void {
           ? Promise.all([
               catchUp(),
               tasksView.catchUp(),
-              runsView.catchUp(),
-              chat.view.catchUp(),
+              views.catchUp(),
               projects.catchUpHome(),
             ])
           : undefined,
@@ -335,8 +336,7 @@ commentsButton.addEventListener('click', () => {
     (tasksView.visible ||
       historyView.visible ||
       projects.projectsVisible ||
-      runsView.visible ||
-      chat.view.visible)
+      views.anyVisible)
   )
     return;
   commentsPanel.toggle();
@@ -445,10 +445,8 @@ function openItem(target: ShortcutTarget | { kind: 'web'; url: string }) {
  * given; the page stays open behind it.
  */
 function showTasks(taskId?: string): void {
-  hideBrowser();
   historyView.hide();
-  hideRuns();
-  hideChat();
+  views.hideAll();
   projects.hideProjects();
   commentsPanel.hide();
   projects.hideHome();
@@ -463,12 +461,10 @@ function showTasks(taskId?: string): void {
  * left out, the page that stayed open behind the tasks shows again.
  */
 function showPages(next?: string): void {
-  hideBrowser();
   historyView.hide();
   projects.hideProjects();
   projects.hideHome();
-  hideRuns();
-  hideChat();
+  views.hideAll();
   if (!tasksView.visible) return;
   // Changes made in the task view don't come back as events: chips and the
   // daily note's lists need them.
@@ -574,37 +570,40 @@ const projects = createSidebarProjects(shell, {
   },
 });
 
-// ── Agent runs ─────────────────────────────────────────────────────────────
+// ── Views in the page's place ──────────────────────────────────────────────
 
-const runsView = createRunsView({
-  root: $('#runs'),
-  api,
-  projects: () => shell.projects,
-  selectedProject: () => shell.selectedProject,
-  editProjects: () => projects.showProjects(),
-  openTask: (id) => showTasks(id),
-  taskOf: (id) => shell.taskList.find((task) => task.id === id),
-  openUrl: (url) => void api.openExternal(url).catch(showError),
-  onNotice: showNotice,
-  onError: showError,
-});
-runsView.setConnected(shell.connected);
-// After the sidebar's own listener has switched the project.
-$('#project-switch').addEventListener('change', () => runsView.setProject());
-
-/** Agent runs, on `target` when given; the page stays open behind. */
-const runsSwitch = createMainView({
-  name: 'runs',
+/** Runs, chat, the browser and other views that take the page's place. */
+const views = createMainViews({
   main: mainArea,
-  button: runsButton,
-  view: runsView,
+  nav: $('.sidebar-nav'),
   showPages: () => showPages(),
   beforeShow: () => commentsPanel.hide(),
   connected: () => shell.connected,
   run,
 });
+
+// ── Agent runs ─────────────────────────────────────────────────────────────
+
+/** Agent runs, on `target` when given; the page stays open behind. */
+const runsSwitch = views.add<RunsTarget, RunsView>(RUNS_VIEW, (root) =>
+  createRunsView({
+    root,
+    api,
+    projects: () => shell.projects,
+    selectedProject: () => shell.selectedProject,
+    editProjects: () => projects.showProjects(),
+    openTask: (id) => showTasks(id),
+    taskOf: (id) => shell.taskList.find((task) => task.id === id),
+    openUrl: (url) => void api.openExternal(url).catch(showError),
+    onNotice: showNotice,
+    onError: showError,
+  }),
+);
+const runsView = runsSwitch.view;
+runsView.setConnected(shell.connected);
+// After the sidebar's own listener has switched the project.
+$('#project-switch').addEventListener('change', () => runsView.setProject());
 const showRuns = (target?: RunsTarget) => runsSwitch.show(target);
-const hideRuns = () => runsSwitch.hide();
 
 /**
  * Opens the new run form for a task, its prompt the task's title at once
@@ -636,43 +635,18 @@ function startRunFor(task: Task): void {
 // ── Chat ───────────────────────────────────────────────────────────────────
 
 const chat = createChatSwitch({
-  root: $('#chat'),
-  main: mainArea,
-  button: chatButton,
+  views,
   api,
   shortcuts,
   open: openItem,
-  showPages: () => showPages(),
-  beforeShow: () => commentsPanel.hide(),
-  connected: () => shell.connected,
   editors: () => [shell.current?.editor, chips.descriptionEditor],
   currentPage: () => shell.current?.id,
   run,
   onError: showError,
 });
-const hideChat = () => chat.hide();
 
-// ── Browser ────────────────────────────────────────────────────────────────
+// ── Views that need only the shell ─────────────────────────────────────────
 
-/** Web tabs; the page stays open behind. */
-const browserSwitch = createMainView({
-  name: 'browser',
-  main: mainArea,
-  button: $<HTMLButtonElement>('#open-browser'),
-  view: createBrowserView({
-    root: $('#browser'),
-    api,
-    clip: {
-      pages: () => shell.pages,
-      currentPage: () => shell.current?.id,
-      project: () => shell.selectedProject,
-      onPageCreated: () => run(shell.refresh()),
-      openPage: leaveForPage,
-    },
-    onError: showError,
-  }),
-  showPages: () => showPages(),
-  beforeShow: () => commentsPanel.hide(),
-  run,
-});
-const hideBrowser = () => browserSwitch.hide();
+for (const plugin of VIEW_PLUGINS) {
+  views.add(plugin.spec, (root) => plugin.mount(root, shell));
+}
