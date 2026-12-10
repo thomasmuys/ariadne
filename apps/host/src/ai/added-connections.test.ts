@@ -1,12 +1,22 @@
 import type { ConnectionSetup } from '@ariadne/contracts';
 import Database from 'better-sqlite3';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openDatabase } from '../db/index.ts';
 import { startHost, type RunningHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
+import { AddedConnections } from './added-connections.ts';
 
 const TOKEN = createHostToken();
 let dir: string;
@@ -17,6 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await host?.close();
   host = undefined;
   rmSync(dir, { recursive: true, force: true });
@@ -72,7 +83,10 @@ describe('added connections', () => {
         folder: existing,
       }),
     );
-    expect(added[0]).toMatchObject({ folder: existing, own: false });
+    expect(added[0]).toMatchObject({
+      folder: realpathSync(existing),
+      own: false,
+    });
     // The same folder twice would sign both in as one.
     expect(
       await app.call('connections.add', {
@@ -83,6 +97,20 @@ describe('added connections', () => {
     ).toMatchObject({
       error: { message: expect.stringContaining('already') as unknown },
     });
+    // So would a link to it.
+    if (process.platform !== 'win32') {
+      const link = join(dir, 'link');
+      symlinkSync(existing, link);
+      expect(
+        await app.call('connections.add', {
+          harness: 'codex',
+          name: 'Link',
+          folder: link,
+        }),
+      ).toMatchObject({
+        error: { message: expect.stringContaining('already') as unknown },
+      });
+    }
 
     const removed = result<ConnectionSetup>(
       await app.call('connections.remove', { id: added[0]!.id }),
@@ -110,6 +138,43 @@ describe('added connections', () => {
     expect(
       await app.call('connections.add', { harness: 'claude', name: '  ' }),
     ).toMatchObject({ error: { code: 'invalid_params' } });
+  });
+
+  it('refuses the folder of the tool’s own first sign-in', async () => {
+    const own = join(dir, '.claude');
+    mkdirSync(own);
+    vi.stubEnv('CLAUDE_CONFIG_DIR', own);
+    const { app } = await start();
+    expect(
+      await app.call('connections.add', {
+        harness: 'claude',
+        name: 'Work',
+        folder: own,
+      }),
+    ).toMatchObject({
+      error: { message: expect.stringContaining('first sign-in') as unknown },
+    });
+  });
+
+  it('is gone for every finder while it is being removed', async () => {
+    const opened = openDatabase(join(dir, 'direct.db'));
+    try {
+      const connections = new AddedConnections({
+        db: opened.db,
+        dataFolder: dir,
+      });
+      const other = new AddedConnections({ db: opened.db, dataFolder: dir });
+      const work = await connections.add({ harness: 'claude', name: 'Work' });
+      let seen: unknown = 'not asked';
+      await connections.remove(work.id, () => {
+        seen = other.find(work.id) ?? other.list().length;
+        return Promise.resolve();
+      });
+      expect(seen).toBe(0);
+      expect(other.find(work.id)).toBeUndefined();
+    } finally {
+      opened.close();
+    }
   });
 
   it('renames one, but never to no name', async () => {

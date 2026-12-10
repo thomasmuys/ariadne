@@ -610,6 +610,31 @@ describe('runs view', () => {
     useConnectionNames({});
   });
 
+  it('treats a picked connection that is removed as a new pick', async () => {
+    useConnectionNames({}, [
+      {
+        id: 'codex-0a1b2c3d',
+        harness: 'codex',
+        name: 'Work',
+        folder: '/w',
+        own: true,
+      },
+    ]);
+    const t = setup({ remembered: '' });
+    await t.view.show();
+    await flush();
+    const harness = t.q<Picker>('.new-run-harness');
+    harness.value = 'codex-0a1b2c3d';
+    harness.dispatchEvent(new Event('change'));
+    await flush();
+    expect(t.q('.new-run-agent-hint').textContent).toContain('Codex');
+    useConnectionNames({});
+    await flush();
+    expect(harness.value).not.toBe('codex-0a1b2c3d');
+    expect(t.q('.new-run-agent-hint').textContent).toContain('Claude Code');
+    expect(t.q<Picker>('.new-run-model').value).toBe('');
+  });
+
   it('holds a model list that arrives while the user is in the model choice', async () => {
     const t = setup({ remembered: '' });
     let open!: () => void;

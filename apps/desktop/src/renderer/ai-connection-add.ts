@@ -25,6 +25,7 @@ export function createAddConnection(
     className: 'small',
     textContent: 'Add connection…',
   });
+  open.dataset['key'] = 'add-connection';
   const tool = createPicker({ className: 'field ai-add-tool' });
   tool.setChoices(
     FolderHarness.options.map((harness) => ({

@@ -55,7 +55,13 @@ export function createAgentChoice(
       connections ? runConnectionChoices() : agentChoices(),
     );
   nameAgents();
-  onConnectionNames(nameAgents);
+  // A removed connection leaves the list: what the picker falls back to
+  // counts as a new pick, with its own models and hint.
+  onConnectionNames(() => {
+    const before = harnessSelect.value;
+    nameAgents();
+    if (harnessSelect.value !== before) agentPicked();
+  });
   const modelSelect = createPicker({ className: 'field new-run-model' });
   const hint = el('p', { className: 'hint new-run-agent-hint' });
   /** Each agent's models, once it listed some. */
@@ -126,11 +132,13 @@ export function createAgentChoice(
     for (const listener of listeners) listener(name);
   }
 
-  harnessSelect.addEventListener('change', () => {
+  function agentPicked(): void {
     wanted = undefined;
     modelSelect.value = '';
     changed();
-  });
+  }
+
+  harnessSelect.addEventListener('change', agentPicked);
   // The user's own pick, Default too, wins over the saved model.
   modelSelect.addEventListener('change', () => {
     wanted = undefined;

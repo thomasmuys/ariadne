@@ -9,6 +9,7 @@ import {
 describe('signInFolderEnv', () => {
   it('points the tool at the folder and leaves out what could point elsewhere', () => {
     expect(signInFolderEnv('gemini', '/data/connections/gemini-1')).toEqual({
+      CLAUDE_CODE_OAUTH_TOKEN: undefined,
       CLAUDE_CONFIG_DIR: undefined,
       CLAUDE_SECURESTORAGE_CONFIG_DIR: undefined,
       CODEX_HOME: undefined,
@@ -42,7 +43,7 @@ describe('sign-in commands', () => {
       `CLAUDE_CONFIG_DIR='/Users/ada/it'\\''s work' claude auth login`,
     );
     expect(signInCommand('codex', "C:\\Users\\ada\\it's work", 'win32')).toBe(
-      `$env:CODEX_HOME='C:\\Users\\ada\\it''s work'; codex login`,
+      `$env:CODEX_HOME='C:\\Users\\ada\\it''s work'; codex login; Remove-Item Env:CODEX_HOME`,
     );
     expect(signInCommand('gemini', '/g', 'linux')).toBe(
       `GEMINI_CLI_HOME='/g' gemini`,

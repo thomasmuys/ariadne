@@ -453,10 +453,13 @@ describe('AI settings', () => {
     remove.click();
     expect(remove.textContent).toBe('Remove? Signs out and deletes its folder');
     expect(calls.some((c) => c.method === 'connections.remove')).toBe(false);
+    remove.focus();
     remove.click();
     await flush();
     expect(
       document.querySelector('[data-connection="claude-0a1b2c3d"]'),
     ).toBeNull();
+    // The keyboard stays in the list rather than falling to the page.
+    expect(document.activeElement?.textContent).toBe('Add connection…');
   });
 });

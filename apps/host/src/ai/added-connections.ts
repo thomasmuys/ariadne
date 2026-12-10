@@ -6,7 +6,7 @@ import {
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, realpath, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { aiConnections } from '../db/connections-schema.ts';
@@ -24,6 +24,13 @@ import { RpcError } from '../rpc.ts';
 const FOLDER_CHECK_MS = 5_000;
 
 type Row = typeof aiConnections.$inferSelect;
+
+/**
+ * Connections being removed, per workspace: gone for every finder (runs,
+ * replies, conversations) from the moment removal starts, so nothing starts
+ * on a folder that is about to be signed out and deleted.
+ */
+const removing = new WeakMap<WorkspaceDb, Set<string>>();
 
 export class AddedConnections {
   readonly #db: WorkspaceDb;
@@ -52,6 +59,7 @@ export class AddedConnections {
       .from(aiConnections)
       .orderBy(aiConnections.createdAt, aiConnections.id)
       .all()
+      .filter((row) => !this.#removing.has(row.id))
       .flatMap((row) => {
         const connection = this.#connection(row);
         return connection ? [connection] : [];
@@ -60,6 +68,7 @@ export class AddedConnections {
 
   /** One added connection; undefined once it is removed. */
   find(id: string): AddedConnection | undefined {
+    if (this.#removing.has(id)) return undefined;
     const row = this.#db
       .select()
       .from(aiConnections)
@@ -87,7 +96,8 @@ export class AddedConnections {
         `Ariadne keeps at most ${MAX_ADDED_CONNECTIONS} added connections. Remove one first.`,
       );
     const id: AddedConnectionId = `${harness}-${randomBytes(4).toString('hex')}`;
-    const given = folder === undefined ? undefined : await checkFolder(folder);
+    const given =
+      folder === undefined ? undefined : await checkFolder(harness, folder);
     if (
       given !== undefined &&
       this.list().some(
@@ -134,11 +144,22 @@ export class AddedConnections {
     beforeDelete: (connection: AddedConnection) => Promise<void>,
   ): Promise<void> {
     const connection = this.#require(id);
-    if (connection.own) {
-      await beforeDelete(connection);
-      await rm(connection.folder, { recursive: true, force: true });
+    this.#removing.add(id);
+    try {
+      if (connection.own) {
+        await beforeDelete(connection);
+        await rm(connection.folder, { recursive: true, force: true });
+      }
+      this.#db.delete(aiConnections).where(eq(aiConnections.id, id)).run();
+    } finally {
+      this.#removing.delete(id);
     }
-    this.#db.delete(aiConnections).where(eq(aiConnections.id, id)).run();
+  }
+
+  get #removing(): Set<string> {
+    let ids = removing.get(this.#db);
+    if (!ids) removing.set(this.#db, (ids = new Set()));
+    return ids;
   }
 
   #require(id: string): AddedConnection {
@@ -180,11 +201,29 @@ export class AddedConnections {
 }
 
 /**
- * The folder the user typed, as an absolute path (`~` is their home), once
- * it is known to be a folder. Checked in the background with a time limit:
- * a network share that is gone can take long to answer.
+ * Each tool's own sign-in folder when its variable is not set: the folder
+ * of its default connection, which an added one must not share.
  */
-async function checkFolder(typed: string): Promise<string> {
+const DEFAULT_FOLDERS: Record<FolderHarness, () => string> = {
+  claude: () => process.env['CLAUDE_CONFIG_DIR'] ?? join(homedir(), '.claude'),
+  codex: () => process.env['CODEX_HOME'] ?? join(homedir(), '.codex'),
+  gemini: () => process.env['GEMINI_CLI_HOME'] ?? homedir(),
+};
+
+/** A folder's real path (links followed), or the path if that fails. */
+const real = (path: string): Promise<string> =>
+  realpath(path).catch(() => path);
+
+/**
+ * The folder the user typed, as an absolute real path (`~` is their home),
+ * once it is known to be a folder other than the tool's own. Checked in the
+ * background with a time limit: a network share that is gone can take long
+ * to answer.
+ */
+async function checkFolder(
+  harness: FolderHarness,
+  typed: string,
+): Promise<string> {
   const text = typed.trim();
   const expanded =
     text === '~' || text.startsWith('~/') || text.startsWith('~\\')
@@ -208,5 +247,11 @@ async function checkFolder(typed: string): Promise<string> {
   ]).finally(() => clearTimeout(timer));
   if (!isFolder)
     throw new RpcError('bad_request', `There is no folder at ${path}.`);
-  return path;
+  const found = await real(path);
+  if (found === (await real(resolve(DEFAULT_FOLDERS[harness]()))))
+    throw new RpcError(
+      'bad_request',
+      'That is the folder of the tool’s first sign-in. Choose another one.',
+    );
+  return found;
 }

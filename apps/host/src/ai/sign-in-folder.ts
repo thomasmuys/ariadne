@@ -22,6 +22,8 @@ export type Env = Record<string, string | undefined>;
  * - each tool's sign-in folder variable;
  * - `CLAUDE_SECURESTORAGE_CONFIG_DIR`, which names the folder Claude Code
  *   keys its macOS Keychain entry to (otherwise the sign-in folder's);
+ * - `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), which Claude Code
+ *   prefers over the sign-in in its folder;
  * - `GEMINI_FORCE_ENCRYPTED_FILE_STORAGE`, with which Gemini CLI keeps its
  *   login in one system keychain entry for every folder, instead of in
  *   the folder (checked on Gemini CLI 0.73, see DECISIONS.md).
@@ -29,6 +31,7 @@ export type Env = Record<string, string | undefined>;
 const LEFT_OUT = [
   ...Object.values(SIGN_IN_FOLDER_VARIABLES),
   'CLAUDE_SECURESTORAGE_CONFIG_DIR',
+  'CLAUDE_CODE_OAUTH_TOKEN',
   'GEMINI_FORCE_ENCRYPTED_FILE_STORAGE',
 ];
 
@@ -74,7 +77,8 @@ const SIGN_OUT: Record<FolderHarness, string | undefined> = {
 /**
  * A command for the user's terminal that runs `command` with the
  * connection's sign-in folder set: POSIX shells on macOS and Linux,
- * PowerShell (Windows Terminal's default) on Windows.
+ * PowerShell (Windows Terminal's default) on Windows, where the variable is
+ * cleared again so a later plain command in that terminal is not affected.
  */
 export function inFolder(
   harness: FolderHarness,
@@ -84,7 +88,7 @@ export function inFolder(
 ): string {
   const variable = SIGN_IN_FOLDER_VARIABLES[harness];
   return platform === 'win32'
-    ? `$env:${variable}='${folder.replaceAll("'", "''")}'; ${command}`
+    ? `$env:${variable}='${folder.replaceAll("'", "''")}'; ${command}; Remove-Item Env:${variable}`
     : `${variable}='${folder.replaceAll("'", `'\\''`)}' ${command}`;
 }
 

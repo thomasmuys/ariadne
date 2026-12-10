@@ -367,7 +367,14 @@ function removePart(
     onConfirm: () => {
       said.textContent = 'Removing…';
       removeConnection(api, connection.id).then(
-        () => (said.textContent = ''),
+        () => {
+          said.textContent = '';
+          // The row went with its button: keep the keyboard in the list.
+          if (!button.isConnected && document.activeElement === document.body)
+            document
+              .querySelector<HTMLElement>('[data-key="add-connection"]')
+              ?.focus();
+        },
         (error: unknown) => (said.textContent = errorText(error)),
       );
     },

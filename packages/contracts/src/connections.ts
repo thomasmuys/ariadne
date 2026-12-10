@@ -125,7 +125,7 @@ export const ConnectionFix = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('command'),
     /** Long enough for a sign-in folder's path in front of the command. */
-    command: z.string().min(1).max(4400),
+    command: z.string().min(1).max(17_000),
     /** What the command does, such as `Sign in`. */
     label: z.string().min(1).max(60),
   }),
