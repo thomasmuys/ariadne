@@ -3,6 +3,7 @@ import {
   type BackupStatus,
   KEPT_BACKUPS,
 } from '@ariadne/contracts';
+import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { button, el, option } from './dom.ts';
 import { errorText } from './error-text.ts';
@@ -12,7 +13,12 @@ import { holdWhilePressed } from './press-guard.ts';
 
 type BackupPanelApi = Pick<
   AriadneBridge,
-  'call' | 'onHostEvent' | 'onHostState' | 'pickBackupFolder' | 'restoreBackup'
+  | 'call'
+  | 'getHostState'
+  | 'onHostEvent'
+  | 'onHostState'
+  | 'pickBackupFolder'
+  | 'restoreBackup'
 >;
 
 export interface BackupPanelOptions {
@@ -56,7 +62,10 @@ export function createBackupPanel({
   /** Answers to older status requests are dropped (AGENTS.md: stale answers). */
   let sequence = 0;
   let busy = false;
+  /** Why the last Choose folder or Back up now failed. */
   let message = '';
+  /** Why the status could not be loaded; cleared by the next answer. */
+  let loadProblem = '';
   /** The backup picked in the restore list, kept across redraws. */
   let chosen: string | undefined;
   const announcer = el('p', { className: 'visually-hidden' });
@@ -73,6 +82,7 @@ export function createBackupPanel({
   function apply(next: BackupStatus): void {
     sequence += 1;
     status = next;
+    loadProblem = '';
     onAttention(backupAttention(next));
     render();
   }
@@ -84,11 +94,14 @@ export function createBackupPanel({
         if (mine === sequence) apply(next);
       },
       (error: unknown) => {
-        if (mine !== sequence) return;
-        message = errorText(error);
-        render();
+        if (mine === sequence) loadFailed(error);
       },
     );
+  }
+
+  function loadFailed(error: unknown): void {
+    loadProblem = errorText(error);
+    render();
   }
 
   function act(work: () => Promise<BackupStatus | null>, done: string): void {
@@ -134,7 +147,7 @@ export function createBackupPanel({
   }
 
   function parts(): HTMLElement[] {
-    const error = errorLine(message);
+    const error = errorLine(message || loadProblem);
     if (!status?.folder) {
       return [
         introLine(),
@@ -168,14 +181,28 @@ export function createBackupPanel({
     ];
   }
 
-  api.onHostEvent((event) => {
-    if (event.event === 'backups.changed') refresh();
-  });
-  api.onHostState((state) => {
-    if (state.status === 'connected') refresh();
-  });
   render();
-  refresh();
+  followHost(api, refresh, loadFailed);
+}
+
+/**
+ * Runs `load` once the host is connected, again on every connect, and on each
+ * `backups.changed`. A window can open before the first connection, and a call
+ * made then fails (issue #512).
+ */
+function followHost(
+  api: Pick<BackupPanelApi, 'getHostState' | 'onHostEvent' | 'onHostState'>,
+  load: () => void,
+  onError: (error: unknown) => void,
+): void {
+  const loadIfConnected = (state: HostConnectionState) => {
+    if (state.status === 'connected') load();
+  };
+  api.onHostEvent((event) => {
+    if (event.event === 'backups.changed') load();
+  });
+  api.onHostState(loadIfConnected);
+  api.getHostState().then(loadIfConnected, onError);
 }
 
 /** What backups do, before a folder is chosen. */
