@@ -75,6 +75,7 @@ export class PageWatch<Window> {
       }
       case 'pages.create':
       case 'pages.setTemplate':
+      case 'pages.setIcon':
       case 'pages.rename':
       case 'pages.move':
       case 'pages.delete':

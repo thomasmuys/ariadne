@@ -13,6 +13,7 @@ function page(title: string, updatedAt = '2026-01-01T00:00:00.000Z'): Page {
     title,
     position: n,
     isTemplate: false,
+    icon: '',
     projectId: null,
     updatedAt,
   };
@@ -86,7 +87,7 @@ describe('linkChoices with conversations', () => {
 describe('createLinkMenu', () => {
   const pages = [
     page('Alpha', '2026-01-02T00:00:00.000Z'),
-    page('Beta', '2026-01-01T00:00:00.000Z'),
+    { ...page('Beta', '2026-01-01T00:00:00.000Z'), icon: '🎮' },
   ];
   const query = (text: string): LinkQuery => ({
     query: text,
@@ -113,7 +114,8 @@ describe('createLinkMenu', () => {
     const { root, choose, menu } = setup();
     menu.onQuery(query(''));
     expect(root.hidden).toBe(false);
-    expect(root.textContent).toBe('AlphaBeta');
+    // A page's icon comes before its title.
+    expect(root.textContent).toBe('Alpha🎮 Beta');
     expect(menu.onKey(key('ArrowDown'))).toBe(true);
     expect(menu.onKey(key('Enter'))).toBe(true);
     expect(choose).toHaveBeenCalledWith(

@@ -11,6 +11,7 @@ import type { Command } from './commands/registry.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
 import { errorText } from './error-text.ts';
+import { createMenuButton, type MenuChoice } from './menu-button.ts';
 
 export interface SidebarProjectsOptions {
   tasksView: TasksView;
@@ -19,6 +20,8 @@ export interface SidebarProjectsOptions {
   hideComments(): void;
   /** The chosen project, or a project's AI model, may have changed. */
   projectChanged(): void;
+  /** The user switched to another project, or to all of them. */
+  switched(): void;
   /** Agent runs on the project home. */
   runs: Omit<ProjectHomeRuns, 'api'>;
   /** Improve Ariadne on the Ariadne project's home. */
@@ -42,6 +45,34 @@ export interface SidebarProjects {
 
 function projectLabel(project: Project): string {
   return project.icon ? `${project.icon} ${project.name}` : project.name;
+}
+
+/** The project switcher's entry that opens the Projects view. */
+const EDIT_PROJECTS = 'edit';
+
+/** An entry in the project switcher: a project's id, or `''` for all. */
+export interface SwitchChoice extends MenuChoice {
+  id: string;
+}
+
+/**
+ * What the project switcher offers: all projects, each project with its
+ * icon, the one shown checked, then a way to create and edit them.
+ */
+export function switchChoices(
+  projects: readonly Project[],
+  selected: string | undefined,
+): SwitchChoice[] {
+  return [
+    { id: '', label: 'All projects', checked: selected === undefined },
+    ...projects.map((project, index) => ({
+      id: project.id,
+      label: projectLabel(project),
+      checked: project.id === selected,
+      ...(index === 0 ? { group: 'Projects' } : {}),
+    })),
+    { id: EDIT_PROJECTS, label: 'Create or edit projects…' },
+  ];
 }
 
 /**
@@ -82,13 +113,15 @@ export function createSidebarProjects(
     movePage,
     hideComments,
     projectChanged,
+    switched,
     runs,
     improve,
   }: SidebarProjectsOptions,
 ): SidebarProjects {
   const { api, run } = shell;
   const mainArea = $('main');
-  const projectSwitch = $<HTMLSelectElement>('#project-switch');
+  const projectSwitch = $<HTMLButtonElement>('#project-switch');
+  const projectSwitchLabel = $('#project-switch .label');
   const projectsButton = $<HTMLButtonElement>('#open-projects');
   const homeButton = $<HTMLButtonElement>('#open-project-home');
   const pageProject = $<HTMLSelectElement>('#page-project');
@@ -123,12 +156,10 @@ export function createSidebarProjects(
   }
 
   function renderProjectSwitch(): void {
-    const options = [
-      new Option('All projects', ''),
-      ...shell.projects.map((p) => new Option(projectLabel(p), p.id)),
-    ];
-    projectSwitch.replaceChildren(...options);
-    projectSwitch.value = shell.selectedProject ?? '';
+    const project = shell.projects.find((p) => p.id === shell.selectedProject);
+    projectSwitchLabel.textContent = project
+      ? projectLabel(project)
+      : 'All projects';
     renderHomeButton();
   }
 
@@ -144,6 +175,7 @@ export function createSidebarProjects(
     renderProjectSwitch();
     tasksView.setProject(id);
     projectChanged();
+    switched();
     // The home follows the project chosen; with none there is no home.
     if (id === undefined) hideHome();
     shell.renderTree();
@@ -157,9 +189,15 @@ export function createSidebarProjects(
     shell.showEmpty();
   }
 
-  projectSwitch.addEventListener('change', () =>
-    run(selectProject(projectSwitch.value || undefined)),
-  );
+  const projectMenu = createMenuButton({
+    button: projectSwitch,
+    menu: $('#project-menu'),
+    choices: () => switchChoices(shell.projects, shell.selectedProject),
+    choose: ({ id }) => {
+      if (id === EDIT_PROJECTS) showProjects();
+      else run(selectProject(id || undefined));
+    },
+  });
 
   const isSubpage = () =>
     shell.pages.find((p) => p.id === shell.current?.id)?.parentId != null;
@@ -285,11 +323,9 @@ export function createSidebarProjects(
   });
   shell.commands.addSource(() =>
     shell.connected
-      ? switchCommands(shell.projects, shell.selectedProject, (id) => {
-          // Through the menu, so everything that follows it hears of it.
-          projectSwitch.value = id;
-          projectSwitch.dispatchEvent(new Event('change'));
-        })
+      ? switchCommands(shell.projects, shell.selectedProject, (id) =>
+          run(selectProject(id || undefined)),
+        )
       : [],
   );
 
@@ -375,6 +411,7 @@ export function createSidebarProjects(
     },
     setConnected(connected) {
       projectSwitch.disabled = !connected;
+      if (!connected) projectMenu.close();
       projectsButton.disabled = !connected;
       renderHomeButton();
       pageProject.disabled = !connected || pageProjectBusy;

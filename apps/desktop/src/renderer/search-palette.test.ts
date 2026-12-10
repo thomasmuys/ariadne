@@ -24,6 +24,7 @@ function setUp() {
     commands,
     connected: true,
     pages: [],
+    pagesById: new Map(),
     pendingRenames: new Map(),
     saveAll: async () => true,
     showError: vi.fn(),

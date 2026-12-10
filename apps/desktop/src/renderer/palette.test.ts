@@ -47,6 +47,7 @@ describe('recentPages', () => {
     title: id,
     position: 0,
     isTemplate: false,
+    icon: '',
     projectId: null,
     updatedAt,
   });

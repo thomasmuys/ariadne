@@ -1,6 +1,6 @@
-/* The sidebar (docs/design.md, Layout): brand and New page, flat navigation
- * rows, the project switcher with favourites, recent, the page tree and
- * trash, and a footer with the host status and the Settings popover. */
+/* The sidebar (docs/design.md, Layout): the project switcher and New page,
+ * flat navigation rows, favourites, recent, the page tree and trash, and a
+ * footer with the host status and the Settings popover. */
 
 #sidebar {
   display: flex;
@@ -9,16 +9,58 @@
   border-right: 1px solid var(--border);
 }
 
+/* The hide button and the project switcher, then New page on its own row,
+   so a long project name has the width. */
 #sidebar header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-3) var(--space-2) var(--space-2);
 }
 
-.brand {
+/* The project switcher: the chosen project's icon and name, opening a menu
+   of projects. It scopes everything below it. */
+.project-switch {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+
+#project-switch {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  font-weight: 600;
+}
+
+#project-switch .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#project-switch::after {
+  content: '▾' / '';
+  margin-inline-start: var(--space-1);
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+#project-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 100%;
+  max-width: calc(var(--sidebar-width) - var(--space-4));
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+/* The project shown now, like the current place in the nav. */
+#project-menu [aria-checked='true'] {
   font-weight: 600;
 }
 
@@ -144,35 +186,15 @@ button.nav-row[hidden] {
   overflow-y: auto;
 }
 
-.project-switch {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-2);
-  color: var(--text-2);
-  font-size: var(--text-sm);
-}
-
-#project-switch {
-  flex: 1;
-  min-width: 0;
-  height: var(--control-height-sm);
-  padding: 0 var(--space-1);
-  font: inherit;
-  font-size: var(--text-base);
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-}
-
 /* New page, with a menu of templates beside it. */
 .new-page {
   position: relative;
   display: flex;
+  flex-basis: 100%;
 }
 
 .new-page #new-page {
+  flex: 1;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -193,17 +215,19 @@ button.nav-row[hidden] {
   min-width: 200px;
 }
 
-#template-menu[hidden] {
+#template-menu[hidden],
+#project-menu[hidden] {
   display: none;
 }
 
-#template-menu [role='menuitem']:hover,
-#template-menu [role='menuitem']:focus {
+/* Menu buttons in the sidebar's header (menu-button.ts). */
+:is(#template-menu, #project-menu)
+  :is([role='menuitem'], [role='menuitemradio']):is(:hover, :focus) {
   background: var(--selected);
   outline: none;
 }
 
-#template-menu .menu-group {
+:is(#template-menu, #project-menu) .menu-group {
   margin-top: 4px;
   padding: 6px 10px 2px;
   border-top: 1px solid var(--border);

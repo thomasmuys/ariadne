@@ -108,6 +108,15 @@ describe('TemplateService', () => {
     expect(pages.search('shipped').map((hit) => hit.id)).toContain(page.id);
   });
 
+  it("gives the new page its template's icon", () => {
+    const template = pages.create(null, 'Bug');
+    pages.setTemplate(template.id, true);
+    pages.setIcon(template.id, '🐞');
+    const { page } = templates.create({ kind: 'page', id: template.id }, null);
+    expect(page.icon).toBe('🐞');
+    expect(pages.list().find((p) => p.id === page.id)?.icon).toBe('🐞');
+  });
+
   it('leaves edits that were deleted in the template out of the copy', () => {
     const template = pages.create(null, 'T');
     write(template.id, 'secret draft');

@@ -14,6 +14,7 @@ const page = (
   projectId: null,
   position: 0,
   isTemplate: false,
+  icon: '',
   updatedAt,
   ...more,
 });

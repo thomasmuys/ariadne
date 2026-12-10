@@ -58,8 +58,6 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
   const { view } = runs;
   const show = (target?: RunsTarget) => runs.show(target);
   view.setConnected(shell.connected);
-  // After the sidebar's own listener has switched the project.
-  $('#project-switch').addEventListener('change', () => view.setProject());
   const badge = createWaitingBadge({
     row: $(`#open-${RUNS_VIEW.name}`),
     api,

@@ -1,0 +1,53 @@
+/* Page icons: the mark before a title in lists, the icon above a page's
+   title, and the picker that sets it. */
+
+/* Before a title in the tree, favourites, the palette and backlinks. */
+.page-icon {
+  margin-inline-end: var(--space-1);
+  font-weight: 400;
+}
+
+/* Above the page's title, at the title's size. */
+.page-icon-button {
+  display: block;
+  height: auto;
+  margin: 0 0 var(--space-1) calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  font-size: var(--text-display);
+  line-height: 1.25;
+}
+
+.page-icon-button[hidden] {
+  display: none;
+}
+
+.icon-picker {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: max-content;
+  padding: var(--space-2);
+}
+
+/* The class sets `display`, which would beat `hidden` (lessons, #488). */
+.icon-picker[hidden] {
+  display: none;
+}
+
+.icon-grid {
+  display: grid;
+  grid-template-columns: repeat(8, var(--control-height));
+  gap: var(--space-1);
+}
+
+.icon-picker .icon-choice {
+  width: var(--control-height);
+  padding: 0;
+  font-size: var(--text-md);
+}
+
+.icon-picker > .small {
+  align-self: flex-start;
+}

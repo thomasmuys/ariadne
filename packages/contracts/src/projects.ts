@@ -6,8 +6,11 @@ export type ProjectId = z.infer<typeof ProjectId>;
 
 export const ProjectName = z.string().trim().min(1).max(100);
 
+/** Longest project or page icon, in UTF-16 units: room for joined emoji. */
+export const MAX_ICON_LENGTH = 16;
+
 /** A short mark shown before the name, usually one emoji. Empty for none. */
-export const ProjectIcon = z.string().trim().max(16);
+export const ProjectIcon = z.string().trim().max(MAX_ICON_LENGTH);
 
 /** Most folders one project can link. */
 export const MAX_PROJECT_FOLDERS = 20;

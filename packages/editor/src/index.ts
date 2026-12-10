@@ -154,6 +154,7 @@ export function createPageEditor({
     console.error('[editor] image insert failed', error),
   previewLink,
   pageTitle = () => undefined,
+  pageIcon = () => '',
   openPage = () => {},
   conversationTitle = () => undefined,
   openConversation = () => {},
@@ -311,7 +312,11 @@ export function createPageEditor({
       PageImage,
       VideoEmbed,
       LinkCard,
-      PageLink.configure({ titleOf: pageTitle, open: openPage }),
+      PageLink.configure({
+        titleOf: pageTitle,
+        iconOf: pageIcon,
+        open: openPage,
+      }),
       ConversationLink.configure({
         titleOf: conversationTitle,
         open: openConversation,

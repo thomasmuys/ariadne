@@ -9,6 +9,8 @@ export interface LinkChipOptions {
   open: (id: string) => void;
   /** False until titles have loaded, so chips don't look deleted meanwhile. */
   ready: () => boolean;
+  /** The item's icon (an emoji) shown before its title, or empty for none. */
+  iconOf: (id: string) => string;
 }
 
 interface LinkChipStorage {
@@ -57,7 +59,12 @@ export function linkChipNode(spec: LinkChipSpec) {
     selectable: true,
 
     addOptions() {
-      return { titleOf: () => undefined, open: () => {}, ready: () => true };
+      return {
+        titleOf: () => undefined,
+        open: () => {},
+        ready: () => true,
+        iconOf: () => '',
+      };
     },
 
     addStorage() {
@@ -116,20 +123,10 @@ export function linkChipNode(spec: LinkChipSpec) {
         const draw = () => {
           const id = String(node.attrs[spec.idAttribute]);
           dom.dataset[dataKey] = id;
-          const title = this.options.titleOf(id);
-          const stored = String(node.attrs.title);
-          const gone = title === undefined && this.options.ready();
-          dom.classList.toggle('missing', gone);
-          dom.textContent = gone
-            ? stored || spec.goneText
-            : (title ?? stored) || 'Untitled';
-          dom.title = gone ? spec.goneTitle : spec.openTitle;
-          if (spec.kindLabel) {
-            dom.setAttribute(
-              'aria-label',
-              `${dom.textContent}, ${spec.kindLabel}`,
-            );
-          }
+          drawChip(dom, spec, this.options, {
+            id,
+            stored: String(node.attrs.title),
+          });
         };
         draw();
         // A click opens the item; selecting it to move or delete stays on
@@ -173,6 +170,29 @@ export function linkChipNode(spec: LinkChipSpec) {
       };
     },
   });
+}
+
+/** Draws a chip for item `id`: its current title, or the stored one once gone. */
+function drawChip(
+  dom: HTMLElement,
+  spec: LinkChipSpec,
+  options: LinkChipOptions,
+  { id, stored }: { id: string; stored: string },
+): void {
+  const title = options.titleOf(id);
+  const gone = title === undefined && options.ready();
+  dom.classList.toggle('missing', gone);
+  // Drawn by the stylesheet in place of the usual mark.
+  const icon = gone ? '' : options.iconOf(id);
+  if (icon) dom.dataset.icon = icon;
+  else delete dom.dataset.icon;
+  dom.textContent = gone
+    ? stored || spec.goneText
+    : (title ?? stored) || 'Untitled';
+  dom.title = gone ? spec.goneTitle : spec.openTitle;
+  if (spec.kindLabel) {
+    dom.setAttribute('aria-label', `${dom.textContent}, ${spec.kindLabel}`);
+  }
 }
 
 /** Shows every chip of one kind with its current title again. */

@@ -18,6 +18,7 @@ function page(id: string, parentId: string | null, position: number): Page {
     position,
     title: id,
     isTemplate: false,
+    icon: '',
     projectId: null,
     updatedAt: new Date(n).toISOString(),
   };

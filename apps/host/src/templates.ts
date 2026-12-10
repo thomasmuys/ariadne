@@ -253,12 +253,16 @@ export class TemplateService {
           `A template can bring at most ${MAX_TEMPLATE_TASKS} tasks; this one mentions ${originals.length}.`,
         );
       }
-      const page = this.#pages.create(
+      const created = this.#pages.create(
         parentId,
         title ?? template.title,
         undefined,
         projectId,
       );
+      // The new page looks like its template in the tree too.
+      const page = template.icon
+        ? this.#pages.setIcon(created.id, template.icon)
+        : created;
       const copies = new Map<string, Task>();
       for (const original of originals) {
         const copy = this.#tasks.create(original.title, 'todo', undefined, {

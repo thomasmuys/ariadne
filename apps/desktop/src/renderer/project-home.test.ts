@@ -43,6 +43,7 @@ const page = (
   title,
   position,
   isTemplate: false,
+  icon: '',
   projectId,
   updatedAt: NOW,
 });

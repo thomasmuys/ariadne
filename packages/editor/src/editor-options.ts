@@ -26,6 +26,8 @@ export interface PageEditorOptions {
   previewLink?: (url: string) => Promise<LinkCardDetails | undefined>;
   /** A page's current title for link chips, or undefined once it is gone. */
   pageTitle?: (id: string) => string | undefined;
+  /** A page's icon for link chips, or empty for none. */
+  pageIcon?: (id: string) => string;
   /** Opens a page when its link chip is clicked. */
   openPage?: (id: string) => void;
   /** A conversation's current title for its chips, or undefined once gone. */

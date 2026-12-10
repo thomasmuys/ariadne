@@ -86,7 +86,10 @@ export interface Shell {
   opening: number;
   /** Increases with every open, so a slower earlier open gives way. */
   openSequence: number;
-  /** Counts renames the host has confirmed, to spot lists fetched before one. */
+  /**
+   * Counts renames and icon changes the host has confirmed, to spot lists
+   * fetched before one.
+   */
   renameCount: number;
   /** Every task as last loaded, for chips, the daily note and project home. */
   taskList: readonly Task[];
@@ -94,8 +97,8 @@ export interface Shell {
   tasksReady: boolean;
   /** Every daily note, oldest first, as last loaded with the page list. */
   dailyNotes: DailyNote[];
-  /** Page titles by id as link chips show them, rebuilt with the tree. */
-  titles: Map<string, string>;
+  /** Every page by id, as link chips show them; rebuilt with the tree. */
+  pagesById: Map<string, Page>;
 
   /** Reports a failed promise in the notice bar. */
   run(work: Promise<unknown>): void;

@@ -6,6 +6,7 @@ import { createShortcuts } from './shortcuts.ts';
 const PAGE = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
 const TASK = '00000000-0000-4000-8000-000000000003';
+const DESIGN = '00000000-0000-4000-8000-000000000004';
 
 const page = (id: string, title: string): Shortcut => ({
   kind: 'page',
@@ -59,6 +60,7 @@ function setup(initial: Partial<Shortcuts> = {}) {
       },
     },
     open,
+    pageIcon: (id) => (id === DESIGN ? '🎮' : ''),
     onError,
   });
   const labels = (section: 'favourites' | 'recent') =>
@@ -138,6 +140,17 @@ describe('shortcuts', () => {
     expect(root.hidden).toBe(false);
     expect(labels('favourites')).toEqual(['Plans', 'T-4 Ship']);
     expect(labels('recent')).toEqual(['Untitled']);
+  });
+
+  it('marks a page with its icon, and only a page', async () => {
+    const { root, view, labels } = setup({
+      favourites: [page(DESIGN, 'Design'), task],
+    });
+    await view.refresh();
+    expect(labels('favourites')).toEqual(['🎮Design', 'T-4 Ship']);
+    const marks = root.querySelectorAll('.page-icon');
+    expect(marks).toHaveLength(1);
+    expect(marks[0]?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('opens the page or task that is clicked', async () => {
