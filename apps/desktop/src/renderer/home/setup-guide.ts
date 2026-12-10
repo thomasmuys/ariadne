@@ -90,6 +90,7 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
   const { api, storage = localStorage } = options;
   const loader = createSetupFacts({
     api,
+    storage,
     changed: () => render(),
     onError: options.onError,
   });
@@ -141,9 +142,26 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
     else void api.openExternal(CLAUDE_SETUP_URL).catch(options.onError);
   }
 
+  /** The step whose button had focus is done: go on to the next one. */
+  function keepFocusIn(focusedRow: number): void {
+    if (element.contains(document.activeElement)) return;
+    const rows = [...list.children];
+    const next = [...rows.slice(focusedRow), ...rows]
+      .map((row) => row.querySelector('button'))
+      .find((action) => action !== null);
+    (next ?? hideButton).focus();
+  }
+
   function render(): void {
-    if (!visible || isHidden() || guard.held()) return;
-    facts.captured = storage.getItem(CAPTURED_KEY) !== null;
+    if (isHidden()) {
+      // Hidden here or in another window.
+      stop();
+      element.hidden = true;
+      return;
+    }
+    if (!visible || guard.held()) return;
+    if (facts.assistant === true) stop();
+    loader.readCaptured();
     const steps = setupSteps(facts);
     const { done, known } = setupProgress(steps);
     if (known && done === steps.length && !shownUndone) {
@@ -154,7 +172,8 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
     if (steps.some((step) => step.done === false)) shownUndone = true;
     // Until a step is found undone, wait for every answer before showing.
     if (!shownUndone) return;
-    const checking = loader.checking();
+    // Only the Claude Code step's button shows a check on its way.
+    const checking = loader.checking() && facts.signIn !== 'signedIn';
     const shown = JSON.stringify([steps, checking]);
     if (shown === drawn) return;
     drawn = shown;
@@ -169,27 +188,20 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
         ...steps.map((step) => stepRow(step, act, checking)),
       ),
     );
-    // The step whose button had focus is done: go on to the next one.
-    if (focusedRow >= 0 && !element.contains(document.activeElement)) {
-      const rows = [...list.children];
-      const next = [...rows.slice(focusedRow), ...rows]
-        .map((row) => row.querySelector('button'))
-        .find((action) => action !== null);
-      (next ?? hideButton).focus();
-    }
+    if (focusedRow >= 0) keepFocusIn(focusedRow);
   }
 
   api.onHostEvent((event) => {
     if (visible && event.event === 'projects.changed')
       void loader.loadProjects();
   });
-  // Saved in the quick capture window, which shares this storage.
+  // Captured or hidden in another window, which shares this storage.
   window.addEventListener('storage', (event) => {
-    if (event.key === CAPTURED_KEY) render();
+    if (event.key === CAPTURED_KEY || event.key === SETUP_HIDDEN_KEY) render();
   });
   // Back from a terminal (signed in) or another app: look again.
   window.addEventListener('focus', () => {
-    if (visible && !isHidden()) loader.refresh();
+    if (visible && !isHidden()) loader.refresh(true);
   });
 
   return {

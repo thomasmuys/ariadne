@@ -1,4 +1,6 @@
+import { INBOX_TITLE } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
+import { CAPTURED_KEY } from '../capture.ts';
 import type { SetupFacts } from './setup-steps.ts';
 
 /** What the first-start guide uses of the window's bridge. */
@@ -18,25 +20,33 @@ export type SetupGuideApi = Pick<
  * lands last never replaces a newer one.
  */
 export interface SetupFactsLoader {
-  /** The answers so far; `captured` is read by the guide itself. */
+  /** The answers so far. */
   readonly facts: SetupFacts;
   /** Whether a Claude Code check is on its way. */
   checking(): boolean;
-  /** Asks everything again: projects, Claude Code, the assistant. */
-  refresh(): void;
+  /**
+   * Asks again about every step, or with `undoneOnly` only about the steps
+   * not done yet (a window that got focus back).
+   */
+  refresh(undoneOnly?: boolean): void;
   loadProjects(): Promise<void>;
   checkSignIn(): Promise<void>;
   loadShortcut(): void;
+  /** Reads again whether anything was captured. */
+  readCaptured(): void;
   /** Looks for a provider's key while that step is not done. */
   pollKeys(): void;
 }
 
 export function createSetupFacts({
   api,
+  storage,
   changed,
   onError,
 }: {
   api: SetupGuideApi;
+  /** Where quick capture notes that it saved something. */
+  storage: Pick<Storage, 'getItem' | 'setItem'>;
   /** An answer arrived or a check started. */
   changed(): void;
   onError(error: unknown): void;
@@ -45,7 +55,7 @@ export function createSetupFacts({
     projects: undefined,
     signIn: undefined,
     assistant: undefined,
-    captured: false,
+    captured: storage.getItem(CAPTURED_KEY) !== null,
     shortcut: undefined,
   };
   const asked = { projects: 0, signIn: 0, assistant: 0 };
@@ -100,6 +110,28 @@ export function createSetupFacts({
       (error) => void onError(error),
     );
 
+  /**
+   * A workspace that captured before the guide existed has an Inbox but no
+   * note of it: count that as having tried quick capture.
+   */
+  async function lookForInbox(): Promise<void> {
+    if (facts.captured) return;
+    const pages = await api.call('pages.list');
+    if (!pages.some((p) => p.parentId === null && p.title === INBOX_TITLE))
+      return;
+    storage.setItem(CAPTURED_KEY, new Date().toISOString());
+    facts.captured = true;
+    changed();
+  }
+
+  function refresh(undoneOnly = false): void {
+    const projectsDone = facts.projects?.some((p) => p.folders.length > 0);
+    if (!undoneOnly || !projectsDone) void loadProjects();
+    if (!undoneOnly || facts.signIn !== 'signedIn') void checkSignIn();
+    if (!undoneOnly || facts.assistant !== true) void loadAssistant();
+    lookForInbox().catch(onError);
+  }
+
   api.onCaptureShortcut((state) => {
     facts.shortcut = state;
     changed();
@@ -108,10 +140,9 @@ export function createSetupFacts({
   return {
     facts,
     checking: () => checks > 0,
-    refresh() {
-      void loadProjects();
-      void checkSignIn();
-      void loadAssistant();
+    refresh,
+    readCaptured() {
+      facts.captured = storage.getItem(CAPTURED_KEY) !== null;
     },
     loadProjects,
     checkSignIn,
@@ -128,6 +159,8 @@ export function createSetupFacts({
         (providers) => {
           if (facts.assistant !== false || !providers.some((p) => p.hasKey))
             return;
+          // Counts as the latest answer: one asked earlier must not undo it.
+          asked.assistant += 1;
           facts.assistant = true;
           changed();
         },

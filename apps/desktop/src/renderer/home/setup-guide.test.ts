@@ -38,6 +38,8 @@ interface World {
   signIn: ClaudeSignIn;
   hasKey: boolean;
   localModels: string[];
+  /** Top-level page titles. */
+  pages: string[];
 }
 
 function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
@@ -47,12 +49,17 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
     signIn: 'signedOut',
     hasKey: false,
     localModels: [],
+    pages: [],
     ...world,
   };
   const listeners = new Set<(event: HostEvent) => void>();
   const api = {
     call: vi.fn((method: string) => {
       switch (method) {
+        case 'pages.list':
+          return Promise.resolve(
+            state.pages.map((title) => ({ title, parentId: null })),
+          );
         case 'projects.list':
           return Promise.resolve(state.projects);
         case 'runs.claudeSignIn':
@@ -369,5 +376,61 @@ describe('the first-start guide', () => {
     answerFirst([]);
     await settle();
     expect(t.rows()[0]!.done).toBe('true');
+  });
+
+  it('counts an Inbox from before the guide as having tried capture', async () => {
+    const stored = new Map<string, string>();
+    const t = setup({ pages: ['Inbox'] }, stored);
+    t.guide.show();
+    await settle();
+    expect(t.rows()[4]!.done).toBe('true');
+    expect(stored.has(CAPTURED_KEY)).toBe(true);
+  });
+
+  it('hides when another window hid it', async () => {
+    const stored = new Map<string, string>();
+    const t = setup({}, stored);
+    t.guide.show();
+    await settle();
+    stored.set(SETUP_HIDDEN_KEY, '2026-12-10T09:00:00.000Z');
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: SETUP_HIDDEN_KEY }),
+    );
+    expect(t.guide.element.hidden).toBe(true);
+  });
+
+  it('asks again on focus only about steps not done', async () => {
+    const t = setup({ signIn: 'signedIn', projects: [project(1, ['/w'])] });
+    t.guide.show();
+    await settle();
+    t.api.call.mockClear();
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    const methods = t.api.call.mock.calls.map(([m]) => m);
+    expect(methods).not.toContain('runs.claudeSignIn');
+    expect(methods).not.toContain('projects.list');
+    expect(methods).toContain('ai.providers');
+  });
+
+  it('keeps a key the poll found when an older look lands after it', async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    t.guide.show();
+    await vi.advanceTimersByTimeAsync(0);
+    // A look started before the key was added, still on its way.
+    let answerOld: (value: unknown) => void = () => undefined;
+    const real = t.api.call.getMockImplementation()!;
+    t.api.call.mockImplementation(((method: string) => {
+      if (method !== 'ai.providers') return real(method);
+      t.api.call.mockImplementation(real);
+      return new Promise<unknown>((resolve) => (answerOld = resolve));
+    }) as typeof real);
+    window.dispatchEvent(new Event('focus'));
+    t.state.hasKey = true;
+    await vi.advanceTimersByTimeAsync(SETUP_POLL_MS);
+    expect(t.rows()[3]!.done).toBe('true');
+    answerOld([{ id: 'anthropic', hasKey: false, keyHint: null }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.rows()[3]!.done).toBe('true');
   });
 });
