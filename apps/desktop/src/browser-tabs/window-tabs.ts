@@ -60,6 +60,11 @@ export interface WindowTabsOptions {
   openFind(): void;
   /** How far each site is zoomed, shared by every window. */
   zoom: SiteZoom;
+  /**
+   * Told what a tab shows: a new page (`navigated`) or a new title, for
+   * history. Called for agents' tabs too; history leaves them out.
+   */
+  onPage?(tab: BrowserTab, navigated: boolean): void;
   /** The profile agents' tabs open in; `AGENT_TABS_PROFILE` unless a test says. */
   agentProfile?: string;
   /** Used to space out pop-ups; tests pass a fixed clock. */
@@ -368,8 +373,13 @@ export class WindowTabs {
     contents.on('did-navigate', () => {
       // A new document ends any find and takes its site's zoom.
       this.#finds.delete(id);
-      update({ ...history(), found: undefined });
+      // A new entry's title comes later (the one kept is the page before's);
+      // a reload or Back keeps its entry's, and Chromium sends no new one.
+      const entries = contents.navigationHistory;
+      const { title } = entries.getEntryAtIndex(entries.getActiveIndex());
+      update({ ...history(), found: undefined, title });
       if (this.#applyZoom(id)) this.#sync();
+      this.#seen(id, true);
     });
     contents.on('found-in-page', (_event, result) => {
       const find = this.#finds.get(id);
@@ -382,11 +392,14 @@ export class WindowTabs {
       this.#zoom(id, direction);
     });
     contents.on('did-navigate-in-page', (_event, _url, mainFrame) => {
-      if (mainFrame) update(history());
+      if (!mainFrame) return;
+      update(history());
+      this.#seen(id, true);
     });
-    contents.on('page-title-updated', (_event, title) =>
-      update({ title: title.slice(0, MAX_TITLE_LENGTH) }),
-    );
+    contents.on('page-title-updated', (_event, title) => {
+      update({ title: title.slice(0, MAX_TITLE_LENGTH) });
+      this.#seen(id, false);
+    });
     contents.on(
       'did-fail-load',
       // eslint-disable-next-line max-params -- Electron's did-fail-load signature
@@ -405,6 +418,12 @@ export class WindowTabs {
       if (!this.#shown || this.#onKey(event, input)) return;
       this.#passWindowKey(event, input);
     });
+  }
+
+  /** Tells `onPage` what a tab shows now. */
+  #seen(id: string, navigated: boolean): void {
+    const tab = this.#list.get(id);
+    if (tab) this.#options.onPage?.(tab, navigated);
   }
 
   /**

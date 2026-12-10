@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { withSecureDelete } from './secure-delete.ts';
 
 /**
  * Ariadne once kept AI provider API keys in `provider_keys`. It now uses
@@ -31,9 +32,7 @@ export function wipeFreePages(
   sqlite: Database.Database,
   chunkBytes = WIPE_CHUNK_BYTES,
 ): void {
-  const before = sqlite.pragma('secure_delete', { simple: true });
-  sqlite.pragma('secure_delete = ON');
-  try {
+  withSecureDelete(sqlite, () => {
     const pageSize = Number(sqlite.pragma('page_size', { simple: true }));
     const freePages = () =>
       Number(sqlite.pragma('freelist_count', { simple: true }));
@@ -51,9 +50,7 @@ export function wipeFreePages(
       })();
     }
     sqlite.pragma('wal_checkpoint(TRUNCATE)');
-  } finally {
-    sqlite.pragma(`secure_delete = ${Number(before)}`);
-  }
+  });
 }
 
 /**

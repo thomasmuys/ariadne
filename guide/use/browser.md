@@ -9,6 +9,16 @@ Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your
 - **Ctrl+T** opens a tab, **Ctrl+W** closes it and **Ctrl+L** goes to the address bar. Links that open a new window open a new tab.
 - Ariadne's own keys work over a web page: Ctrl+K searches, Ctrl+J opens the assistant, Ctrl+D opens today's note and Ctrl+\\ hides the sidebar.
 
+## Bookmarks and history
+
+- Click the **☆** after the address to bookmark the page; it turns into **★**. Click it again to remove the bookmark. Bookmarks are the same in every profile.
+- Start typing in the address bar and the sites you bookmarked or visited that match show under it, bookmarks first. Press **↓** and **Enter**, or click one, to go there. Enter alone always goes to what you typed.
+- **Ctrl+K** finds them too: a bookmark says **Bookmark** and a page you visited says **Visited**. Enter opens it in a new tab, in the profile you last visited it in.
+- **History** at the right of the address bar lists the pages you visited in the current tab's profile, newest first, with when you were there. Type to search it, and click a page to open it in the current tab. **Clear** at the bottom forgets the **Last hour**, the **Last day** or **All** of that profile's history; click twice to confirm.
+- **Bookmarks** next to it lists your bookmarks to search, open or **Remove**.
+- Each profile keeps its own history, and removing a profile forgets its history. Ariadne keeps 90 days of history. Pages that agents open are never added to it, even in your profile.
+- Bookmarks and history are part of your workspace, so [backups](/use/backups) include them.
+
 ## Find and zoom
 
 - **Ctrl+F** opens a find bar under the address bar. Type a word to see how many times it appears, press **Enter** for the next match and **Shift+Enter** for the previous one, and **Esc** to close the bar.

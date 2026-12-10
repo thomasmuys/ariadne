@@ -5,15 +5,20 @@ import {
   type MeaningResult,
   type Page,
   type PageSearchHit,
+  type SiteSuggestion,
   type Task,
 } from '@ariadne/contracts';
+import { shortUrl } from './browser/site-menu.ts';
 import { rankCommands, type CommandMatch } from './commands/rank.ts';
 import { keyLabel, type Command } from './commands/registry.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 
-/** One row in the palette: a page, a task with its key, or a command. */
+/**
+ * One row in the palette: a page, a task with its key, a command, or a
+ * site from the browser's bookmarks or history.
+ */
 export interface PaletteHit {
-  kind: 'page' | 'task' | 'command';
+  kind: 'page' | 'task' | 'command' | 'site';
   id: string;
   title: string;
   /** Matched text with markers from the host, for pages. */
@@ -24,7 +29,26 @@ export interface PaletteHit {
   related?: boolean;
   /** A command's key, such as `Ctrl D`. */
   shortcut?: string;
+  /** A site's address, and the profile it was last visited in. */
+  url?: string;
+  profile?: string;
+  /** Said after the title: Bookmark or Visited, for a site. */
+  tag?: string;
 }
+
+/** Most bookmarks and visited pages the palette lists for one search. */
+export const MAX_SITE_HITS = 5;
+
+/** A bookmark or visited page as a palette row. */
+export const siteHit = (site: SiteSuggestion): PaletteHit => ({
+  kind: 'site',
+  id: site.url,
+  title: site.title || shortUrl(site.url),
+  snippet: shortUrl(site.url),
+  url: site.url,
+  tag: site.bookmarked ? 'Bookmark' : 'Visited',
+  ...(site.profile ? { profile: site.profile } : {}),
+});
 
 export const pageHit = (hit: PageSearchHit): PaletteHit => ({
   kind: 'page',
@@ -261,6 +285,7 @@ export function createPalette(options: PaletteOptions): {
         // Read out too: a command and a page can have the same words.
         if (hit.kind === 'command')
           item.setAttribute('aria-description', 'Command');
+        if (hit.tag) item.setAttribute('aria-description', hit.tag);
         if (hit.key) {
           const key = document.createElement('span');
           key.className = 'hit-key';
@@ -277,6 +302,13 @@ export function createPalette(options: PaletteOptions): {
           shortcut.className = 'hit-shortcut';
           shortcut.textContent = hit.shortcut;
           item.append(shortcut);
+        }
+        if (hit.tag) {
+          const tag = document.createElement('span');
+          tag.className = 'hit-related';
+          tag.textContent = hit.tag;
+          tag.setAttribute('aria-hidden', 'true');
+          item.append(tag);
         }
         if (hit.related) {
           // Found by meaning: the typed words may not appear. Read out too.

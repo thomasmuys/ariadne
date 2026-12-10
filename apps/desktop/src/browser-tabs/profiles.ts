@@ -1,3 +1,5 @@
+import { BrowserProfileId } from '@ariadne/contracts';
+
 /**
  * Browser profiles: named sets of cookies, storage and sign-ins, so work and
  * personal browsing stay apart. Pure, so the renderer imports the types and
@@ -46,7 +48,7 @@ export const MAX_PROFILE_NAME = 40;
 
 /** A profile's id: the default's, agents', or `p-` and a random part. */
 export const isProfileId = (value: unknown): value is string =>
-  typeof value === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(value);
+  BrowserProfileId.safeParse(value).success;
 
 /** Where a profile's cookies and storage live (an Electron partition). */
 export function profilePartition(id: string): string {

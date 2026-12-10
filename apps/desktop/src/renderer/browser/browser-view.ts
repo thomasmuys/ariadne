@@ -1,6 +1,7 @@
 import type {
   BrowserAction,
   BrowserState,
+  BrowserTab,
 } from '../../browser-tabs/browser-state.ts';
 import { profileForNewTab } from '../../browser-tabs/profiles.ts';
 import type { AriadneBridge } from '../../ipc.ts';
@@ -12,12 +13,14 @@ import {
   showToolbar,
   wireToolbar,
 } from './browser-dom.ts';
-import { wireAddressBar } from './address-bar.ts';
+import { wireAddressBar, type AddressBar } from './address-bar.ts';
+import { createBookmarkStar, type BookmarkStar } from './bookmark-star.ts';
 import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
 import { createDownloadsMenu, type DownloadsMenu } from './downloads-menu.ts';
 import { createFindBar } from './find-bar.ts';
 import { watchPagePlacement } from './page-placement.ts';
-import { createProfileMenu } from './profile-menu.ts';
+import { createProfileMenu, type ProfileMenu } from './profile-menu.ts';
+import { createBookmarksMenu, createHistoryMenu } from './site-menus.ts';
 import { activeTab, newerState } from './tab-display.ts';
 import { createTabStrip } from './tab-strip.ts';
 
@@ -39,6 +42,9 @@ export interface BrowserViewOptions {
     | 'onDownloads'
     | 'downloadAction'
     | 'call'
+    | 'getHostState'
+    | 'onHostEvent'
+    | 'onHostState'
   >;
   /** Where clips can go and how to open them. */
   clip: Omit<ClipPanelOptions, 'panel' | 'toggle' | 'api' | 'activeTab'>;
@@ -114,17 +120,17 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
   });
 
   createDownloads(dom, options, () => visible).load();
+  const { star, addressBar } = createSites(dom, options, {
+    act,
+    active: () => activeTab(state),
+    profileMenu,
+  });
 
   wireToolbar(dom, {
     act,
     openTab: () => openTab(),
     active: () => activeTab(state),
   });
-  const addressBar = wireAddressBar(dom, {
-    act,
-    active: () => activeTab(state),
-  });
-
   function render(): void {
     profileMenu.render(profileForNewTab(activeTab(state)?.profile));
     if (!state) return;
@@ -138,6 +144,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       awaitingNewTab = false;
     }
     showToolbar(dom, tab);
+    star.render();
     findBar.render(tab);
     showMessage(dom, tab);
     clipPanel.render();
@@ -205,6 +212,66 @@ function createDownloads(
     },
     onError: options.onError,
   });
+}
+
+/**
+ * The address bar with its suggestions, the star after it and the History
+ * and Bookmarks lists, which open a site in the active tab. Returns the
+ * parts that follow the tab.
+ */
+function createSites(
+  dom: BrowserDom,
+  options: BrowserViewOptions,
+  view: {
+    act(action: BrowserAction): void;
+    active(): BrowserTab | undefined;
+    profileMenu: ProfileMenu;
+  },
+): { star: BookmarkStar; addressBar: AddressBar } {
+  const { api, onError } = options;
+  const addressBar = wireAddressBar(dom, {
+    act: view.act,
+    active: view.active,
+    // Bookmarks, then pages visited in the active tab's profile.
+    suggest: (query) =>
+      api.call('browserHistory.suggest', {
+        query,
+        profile: profileForNewTab(view.active()?.profile),
+      }),
+  });
+  const open = (url: string) => {
+    const id = view.active()?.id;
+    view.act(
+      id ? { type: 'navigate', id, text: url } : { type: 'open', text: url },
+    );
+  };
+  const star = createBookmarkStar({
+    element: dom.star,
+    api,
+    active: view.active,
+    onError,
+  });
+  createHistoryMenu({
+    toggle: dom.history,
+    panel: dom.historyMenu,
+    api,
+    open,
+    profile: () => {
+      const id = profileForNewTab(view.active()?.profile);
+      return { id, name: view.profileMenu.badge({ profile: id }) };
+    },
+    onNotice: options.onNotice,
+    onError,
+  });
+  createBookmarksMenu({
+    toggle: dom.bookmarks,
+    panel: dom.bookmarkMenu,
+    api,
+    open,
+    onChange: star.reload,
+    onError,
+  });
+  return { star, addressBar };
 }
 
 /** Web tabs in the page's place; the page stays open behind. */

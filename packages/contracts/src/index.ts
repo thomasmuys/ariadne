@@ -4,6 +4,7 @@ import { ArtifactEvents, ArtifactMethods } from './artifacts.ts';
 import { MailEvents, MailMethods } from './mail.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
+import { BookmarkEvents, BrowserHistoryMethods } from './browser-history.ts';
 import { CalendarEvents, CalendarMethods } from './calendars.ts';
 import { CaptureMethods } from './capture.ts';
 import { ClipMethods } from './clips.ts';
@@ -32,6 +33,7 @@ export * from './ai.ts';
 export * from './artifacts.ts';
 export * from './backups.ts';
 export * from './browser.ts';
+export * from './browser-history.ts';
 export * from './calendars.ts';
 export * from './capture.ts';
 export * from './clips.ts';
@@ -232,6 +234,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ScheduleEvents,
   ...ConversationEvents,
   ...BrowserEvents,
+  ...BookmarkEvents,
   ...BackupEvents,
   ...ArtifactEvents,
   ...CalendarEvents,
@@ -268,6 +271,7 @@ export const RpcMethods = {
   ...ConversationMethods,
   ...MemoryMethods,
   ...BrowserMethods,
+  ...BrowserHistoryMethods,
   ...BackupMethods,
   ...ArtifactMethods,
   ...ImproveMethods,

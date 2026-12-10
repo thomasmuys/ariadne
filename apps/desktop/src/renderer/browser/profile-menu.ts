@@ -35,7 +35,7 @@ export interface ProfileMenu {
   /** Shows the profiles, and `current`, the one new tabs open in. */
   render(current: string): void;
   /** The profile name a tab shows, if any (`profileBadge`). */
-  badge(tab: BrowserTab): string | undefined;
+  badge(tab: Pick<BrowserTab, 'profile'>): string | undefined;
 }
 
 interface Row {

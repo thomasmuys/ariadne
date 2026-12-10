@@ -26,6 +26,15 @@ export interface BrowserDom {
   forward: HTMLButtonElement;
   reload: HTMLButtonElement;
   address: HTMLInputElement;
+  /** Under the address: bookmarks and visited pages that match what was typed. */
+  suggestions: HTMLUListElement;
+  /** Bookmarks the page, or takes its bookmark off. */
+  star: HTMLButtonElement;
+  /** Open the History and Bookmarks lists. */
+  history: HTMLButtonElement;
+  historyMenu: HTMLElement;
+  bookmarks: HTMLButtonElement;
+  bookmarkMenu: HTMLElement;
   /** Shows the page's zoom when it isn't 100%; resets it. */
   zoom: HTMLButtonElement;
   /** Opens the clip panel. */
@@ -75,6 +84,16 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   address.placeholder = 'Type a web address or search';
   address.spellcheck = false;
   address.autocomplete = 'off';
+  const suggestions = document.createElement('ul');
+  suggestions.id = 'browser-suggestions';
+  suggestions.className = 'menu browser-suggestions';
+  const addressBox = document.createElement('div');
+  addressBox.className = 'browser-address-box';
+  addressBox.append(address, suggestions);
+  const star = Object.assign(document.createElement('button'), {
+    type: 'button' as const,
+    className: 'star',
+  });
   const zoom = Object.assign(document.createElement('button'), {
     type: 'button' as const,
     className: 'quiet small browser-zoom',
@@ -96,9 +115,14 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   const downloadGroup = document.createElement('div');
   downloadGroup.className = 'browser-download-group';
   downloadGroup.append(downloads, downloadMenu);
+  const sites = {
+    history: siteGroup('History', 'browser-history'),
+    bookmarks: siteGroup('Bookmarks', 'browser-bookmarks'),
+  };
   const bar = document.createElement('form');
   bar.className = 'browser-bar';
-  bar.append(back, forward, reload, address, zoom, clip, downloadGroup);
+  bar.append(back, forward, reload, addressBox, star, zoom, clip);
+  bar.append(downloadGroup, sites.history.group, sites.bookmarks.group);
   const find = document.createElement('div');
   find.className = 'browser-find';
   find.hidden = true;
@@ -125,9 +149,31 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   body.append(page, clipPanel);
   root.replaceChildren(head, bar, find, body);
   const dom = { strip, newTab, back, forward, reload, address, clip, bar };
-  const tools = { zoom, find, downloads, downloadMenu };
+  const tools = { zoom, find, downloads, downloadMenu, suggestions, star };
   const parts = { page, clipPanel, message, messageText, messageAction };
-  return { ...dom, ...parts, ...tools, profiles, profileMenu };
+  const lists = {
+    history: sites.history.toggle,
+    historyMenu: sites.history.menu,
+    bookmarks: sites.bookmarks.toggle,
+    bookmarkMenu: sites.bookmarks.menu,
+  };
+  return { ...dom, ...parts, ...tools, ...lists, profiles, profileMenu };
+}
+
+/** A button in the address bar and the popover it opens below it. */
+function siteGroup(text: string, id: string) {
+  const toggle = Object.assign(document.createElement('button'), {
+    type: 'button' as const,
+    className: 'quiet small',
+    textContent: text,
+  });
+  const menu = document.createElement('div');
+  menu.id = id;
+  menu.className = 'menu browser-sites';
+  const group = document.createElement('div');
+  group.className = 'browser-site-group';
+  group.append(toggle, menu);
+  return { toggle, menu, group };
 }
 
 /** Makes the toolbar's buttons and the page message's button work. */

@@ -10,6 +10,8 @@ describe('mayCall', () => {
     expect(mayCall('app', 'files.read')).toBe(false);
     // Only main reads an artifact's HTML, to serve it into its sandbox.
     expect(mayCall('app', 'artifacts.get')).toBe(false);
+    // Only main, which sees what the user's own tabs show, adds to history.
+    expect(mayCall('app', 'browserHistory.record')).toBe(false);
   });
 
   it('lets the capture window only add notes and tasks', () => {

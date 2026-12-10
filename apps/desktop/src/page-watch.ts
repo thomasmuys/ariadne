@@ -110,6 +110,9 @@ export class PageWatch<Window> {
           event: 'connections.changed',
           data: { names: result as ConnectionNames },
         };
+      case 'bookmarks.add':
+      case 'bookmarks.remove':
+        return { type: 'event', event: 'bookmarks.changed', data: {} };
       case 'shortcuts.star':
       case 'shortcuts.opened':
         return { type: 'event', event: 'shortcuts.changed', data: {} };

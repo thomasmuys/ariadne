@@ -24,7 +24,11 @@ class FakeContents extends EventEmitter {
     canGoForward: () => this.history.forward,
     goBack: () => this.calls.push('back'),
     goForward: () => this.calls.push('forward'),
+    getActiveIndex: () => 0,
+    getEntryAtIndex: () => ({ url: this.url, title: this.entryTitle }),
   };
+  /** The current history entry's title: empty until the page gives one. */
+  entryTitle = '';
   loadURL(url: string) {
     this.loads.push(url);
     return Promise.resolve();
@@ -100,6 +104,7 @@ function setUp(agentProfile?: string) {
   let time = 0;
   const focusAddress = vi.fn();
   const openFind = vi.fn();
+  const pages: [string, string, boolean][] = [];
   const zoom = new ZoomStore({ saved: undefined, save: vi.fn() });
   const tabs = new WindowTabs({
     // The fakes stand in for the few parts of Electron's types used here.
@@ -113,6 +118,7 @@ function setUp(agentProfile?: string) {
     focusAddress,
     openFind,
     zoom,
+    onPage: (tab, navigated) => pages.push([tab.url, tab.title, navigated]),
     now: () => time,
     ...(agentProfile ? { agentProfile } : {}),
   });
@@ -142,6 +148,7 @@ function setUp(agentProfile?: string) {
     focusAddress,
     openFind,
     zoom,
+    pages,
     state: () => state!,
     tick: (ms: number) => (time += ms),
     key,
@@ -230,6 +237,32 @@ describe('WindowTabs', () => {
     expect(
       contents.calls.filter((c) => c === 'back' || c === 'forward'),
     ).toEqual(['back']);
+  });
+
+  it('tells what each page shows for history: new pages, then their titles', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    const contents = t.views[0]!.webContents;
+    contents.url = 'https://example.com/';
+    contents.emit('did-navigate');
+    contents.emit('page-title-updated', {}, 'Example');
+    contents.url = 'https://example.com/#part';
+    contents.emit('did-navigate-in-page', {}, contents.url, true);
+    contents.emit('did-navigate-in-page', {}, 'https://ads.example/', false);
+    contents.url = 'https://example.com/next';
+    contents.emit('did-navigate');
+    // Reload or Back reuses an entry that has its title, and gets no new one.
+    contents.entryTitle = 'Next';
+    contents.emit('did-navigate');
+    expect(t.pages).toEqual([
+      ['https://example.com/', '', true],
+      ['https://example.com/', 'Example', false],
+      ['https://example.com/#part', 'Example', true],
+      // The page before's title is not the new page's.
+      ['https://example.com/next', '', true],
+      ['https://example.com/next', 'Next', true],
+    ]);
+    expect(t.state().tabs[0]?.title).toBe('Next');
   });
 
   it('only lets pages go to web addresses', () => {

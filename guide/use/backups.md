@@ -7,7 +7,7 @@ Ariadne can copy your whole workspace to a folder every day, such as a folder on
 1. Open **Settings › Data › Backups**.
 2. Choose **Choose folder…** and pick a folder. Ariadne makes the first backup at once, named `ariadne-<date>.sqlite`.
 
-After that it makes one backup a day while it runs, and keeps the newest seven. **Back up now** makes one straight away. Each backup is a complete copy of your workspace, attachments included, taken while you keep working. The one thing left out is your [calendar links](/use/calendars): each link reads a calendar for anyone who has it, so it stays on this computer.
+After that it makes one backup a day while it runs, and keeps the newest seven. **Back up now** makes one straight away. Each backup is a complete copy of your workspace, attachments, browser bookmarks and history included, taken while you keep working. The one thing left out is your [calendar links](/use/calendars): each link reads a calendar for anyone who has it, so it stays on this computer.
 
 ## Restore a backup
 
