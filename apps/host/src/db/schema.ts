@@ -396,7 +396,8 @@ export const semanticItems = sqliteTable(
      * Set by triggers when the item's document is written, cleared once the
      * index has read it, so a start re-reads only what changed. A migration
      * that rebuilds `page_docs` or `task_docs` must make the triggers of
-     * `0048_semantic_stale.sql` again.
+     * `0048_semantic_stale.sql` again, and those of `0053_task_search_bodies.sql`
+     * for `task_docs`.
      */
     stale: integer('stale', { mode: 'boolean' }).notNull().default(true),
   },

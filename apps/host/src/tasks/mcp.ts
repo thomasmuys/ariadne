@@ -146,7 +146,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'Search tasks',
       description:
-        'Find tasks by key (T-12) or by words in their title or description. Every word must match. Give a project to search only its tasks.',
+        'Find tasks by key (T-12) or by words in their title or description: every word must match a word or the start of one. Open tasks come first, then those whose title matches. Give a project to search only its tasks.',
       inputSchema: SearchInput,
       annotations: { readOnlyHint: true },
     },
@@ -283,7 +283,11 @@ function searchTasks(
     const where = project ? ` in ${projectName(project)}` : '';
     return text(`No tasks${where} match “${query}”.`);
   }
-  return text(lines(tasks, hits));
+  // Only the tasks found and their neighbours, not the whole list.
+  const near = tasks.around(hits.map((hit) => hit.id));
+  const byId = new Map(near.map((task) => [task.id, task]));
+  const found = hits.flatMap((hit) => byId.get(hit.id) ?? []);
+  return text(lines(tasks, found, near));
 }
 
 function readTask({ tasks, pages }: TaskTools, ref: string): ToolResult {

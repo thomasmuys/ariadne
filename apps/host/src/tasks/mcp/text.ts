@@ -110,9 +110,15 @@ export function line(
   }${fields ? ` {${fields}}` : ''} (id: ${task.id})`;
 }
 
-/** Tasks as list lines. */
-export function lines(tasks: TaskStore, shown: readonly Task[]): string {
+/**
+ * Tasks as list lines. `all` must hold the tasks around them (see
+ * `TaskStore.around`); it is every task when not given.
+ */
+export function lines(
+  tasks: TaskStore,
+  shown: readonly Task[],
+  all: readonly Task[] = tasks.list(),
+): string {
   const names = taskNames(tasks);
-  const all = tasks.list();
   return shown.map((task) => line(task, names, all)).join('\n');
 }

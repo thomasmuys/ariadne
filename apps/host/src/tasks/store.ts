@@ -8,6 +8,7 @@ import {
   type TaskLabel,
   type TaskPriority,
   type TaskRepeat,
+  type TaskSearchHit,
   type TaskStatus,
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
@@ -15,7 +16,6 @@ import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from '../db/index.ts';
 import { taskDocs, taskLabels, tasks } from '../db/schema.ts';
-import { pageText } from '../search.ts';
 import {
   changeLabel,
   findLabel,
@@ -32,9 +32,10 @@ import {
 import { SprintStore } from './sprints.ts';
 import { CustomFieldStore } from './custom-fields.ts';
 import { TaskTrash } from './trash.ts';
+import { TaskSearch, type TaskSearchScope } from './search.ts';
 import { writeValues } from './store/field-values.ts';
 import { replaceLinks, setBlock } from './store/blocks.ts';
-import { loadTasks } from './store/load.ts';
+import { loadAround, loadTasks } from './store/load.ts';
 import { openRepeating, repeatFinished } from './store/repeat.ts';
 import { hasDueReminders, takeDueReminders } from './store/reminders.ts';
 import {
@@ -116,6 +117,7 @@ export class TaskStore {
   readonly fields: CustomFieldStore;
   /** Deleted tasks, until restored or deleted for good. */
   readonly trash: TaskTrash;
+  #search: TaskSearch;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
@@ -123,6 +125,7 @@ export class TaskStore {
     this.sprints = new SprintStore(db, changed);
     this.fields = new CustomFieldStore(db, changed);
     this.trash = new TaskTrash(db, changed);
+    this.#search = new TaskSearch(db);
   }
 
   /** Calls `listener` after every committed change. Returns an unsubscribe. */
@@ -201,39 +204,23 @@ export class TaskStore {
   }
 
   #withKey(key: string): Task | undefined {
-    const handle = `T-${Number(key.slice(2))}`;
-    return this.list().find((task) => task.key === handle);
+    const number = Number(key.slice(2));
+    const row = this.#db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.number, number))
+      .get();
+    return row && this.#toTask(row);
   }
 
-  /**
-   * Tasks whose key, title or description holds every word of `query`, in
-   * board order. A key (`T-12`) finds exactly that task, not T-120 as well.
-   */
-  search(
-    query: string,
-    { limit, projectId }: { limit: number; projectId?: string | undefined },
-  ): Task[] {
-    const inScope = (task: Task) =>
-      projectId === undefined || task.projectId === projectId;
-    if (/^\s*t-\d+\s*$/i.test(query)) {
-      const task = this.#withKey(query.trim());
-      return task && inScope(task) ? [task] : [];
-    }
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    const hits: Task[] = [];
-    for (const task of this.list()) {
-      if (!inScope(task)) continue;
-      // Descriptions are read only when the key and title are not enough.
-      const short = `${task.key} ${task.title}`.toLowerCase();
-      const rest = words.filter((word) => !short.includes(word));
-      if (rest.length > 0) {
-        const body = this.readDescription(task.id, pageText).toLowerCase();
-        if (!rest.every((word) => body.includes(word))) continue;
-      }
-      hits.push(task);
-      if (hits.length >= limit) break;
-    }
-    return hits;
+  /** Tasks matching `query` by key or words (see `TaskSearch.search`). */
+  search(query: string, scope: TaskSearchScope): TaskSearchHit[] {
+    return this.#search.search(query, scope);
+  }
+
+  /** The tasks `ids` and the tasks one step from them (see `loadAround`). */
+  around(ids: readonly string[]): Task[] {
+    return loadAround(this.#db, ids);
   }
 
   /** The tasks inside task `id`, at any depth, that are not done. */
