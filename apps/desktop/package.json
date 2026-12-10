@@ -18,7 +18,7 @@
     "@ariadne/editor": "workspace:*",
     "@ariadne/host": "workspace:*",
     "@types/ws": "8.18.2",
-    "electron": "45.6.2",
+    "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "electron-updater": "6.8.11",
     "esbuild": "0.28.2",
