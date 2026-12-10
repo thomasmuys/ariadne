@@ -11,6 +11,7 @@ import type { Command } from './commands/registry.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
 import { setIcon } from './icons.ts';
+import { createPicker } from './picker/picker.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
 import { saveFromRail, type RailSaveOptions } from './rail/rail-save.ts';
@@ -99,8 +100,12 @@ export function createSidebarProjects(
   const projectsButton = $<HTMLButtonElement>('#open-projects');
   setIcon(projectsButton, 'plus', 'Create or edit projects');
   const homeButton = $<HTMLButtonElement>('#open-project-home');
-  const pageProject = $<HTMLSelectElement>('#page-project');
   const pageProjectNote = $('#page-project-note');
+  const pageProject = createPicker({ className: 'field small' });
+  pageProject.id = 'page-project';
+  pageProject.setAttribute('aria-label', 'Page project');
+  pageProject.title = 'Move this page and its subpages to a project';
+  pageProjectNote.before(pageProject);
 
   let projectsSequence = 0;
 
@@ -213,15 +218,15 @@ export function createSidebarProjects(
     const { projects } = shell;
     const page = shell.pages.find((p) => p.id === shell.current?.id);
     if (!page) return;
-    const options = [
-      new Option('No project', ''),
-      ...projects.map((p) => new Option(projectLabel(p), p.id)),
+    const choices = [
+      { value: '', text: 'No project' },
+      ...projects.map((p) => ({ value: p.id, text: projectLabel(p) })),
     ];
     if (page.projectId && !projects.some((p) => p.id === page.projectId)) {
-      options.push(new Option('Project', page.projectId));
+      choices.push({ value: page.projectId, text: 'Project' });
     }
     if (document.activeElement !== pageProject) {
-      pageProject.replaceChildren(...options);
+      pageProject.setChoices(choices);
       pageProject.value = page.projectId ?? '';
     }
     pageProject.disabled = !shell.connected || pageProjectBusy;
