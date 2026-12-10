@@ -156,19 +156,18 @@ button.nav-row[hidden] {
   min-width: 200px;
 }
 
-#template-menu[hidden],
-#project-menu[hidden] {
+#template-menu[hidden] {
   display: none;
 }
 
-/* Menu buttons in the sidebar's header (menu-button.ts). */
-:is(#template-menu, #project-menu)
+/* Menus from menu-button.ts: New page from, and a project tile's menu. */
+:is(#template-menu, #project-rail-menu)
   :is([role='menuitem'], [role='menuitemradio']):is(:hover, :focus) {
   background: var(--selected);
   outline: none;
 }
 
-:is(#template-menu, #project-menu) .menu-group {
+:is(#template-menu, #project-rail-menu) .menu-group {
   margin-top: 4px;
   padding: 6px 10px 2px;
   border-top: 1px solid var(--border);

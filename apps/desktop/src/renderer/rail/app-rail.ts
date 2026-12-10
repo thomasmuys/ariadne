@@ -18,10 +18,11 @@ export interface AppRail {
 }
 
 /**
- * The rail's own buttons (docs/design.md, Project rail): hide the sidebar,
- * Home at the top, Settings at the bottom, and the host's status dot above
+ * The rail's own buttons (docs/design.md, Project rail): Home at the top,
+ * Hide sidebar and Settings at the bottom, and the host's status dot above
  * Settings while the sidebar, which says it in words, is hidden. The
- * projects between them are `createProjectRail`'s.
+ * projects between them are `createProjectRail`'s. It also makes the
+ * sidebar's footer, whose status it repeats, to keep `renderer.ts` short.
  */
 export function createAppRail(api: AriadneBridge): AppRail {
   const footer = createSidebarFooter(api);

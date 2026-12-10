@@ -1,4 +1,5 @@
 import type { LabelColor, Project } from '@ariadne/contracts';
+import { el } from '../dom.ts';
 
 /** The colours a tile can get from its project's name: every one but grey. */
 const NAME_COLORS: readonly LabelColor[] = [
@@ -35,14 +36,36 @@ export function tileColor(
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
+/** The first whole character of `text`: an accent or emoji stays whole. */
+function firstCharacter(text: string): string | undefined {
+  const [first] = segmenter.segment(text.trim());
+  return first?.segment;
+}
+
 /**
- * What a project's tile shows: its icon, or else the first letter of its
- * name in upper case (a whole character, so an accent or emoji stays whole).
+ * What a project's tile shows: the first character of its icon (an icon
+ * typed before the picker could be longer), or else the first letter of its
+ * name in upper case.
  */
 export function tileText(project: Pick<Project, 'name' | 'icon'>): string {
-  if (project.icon) return project.icon;
-  const [first] = segmenter.segment(project.name.trim());
-  return first ? first.segment.toLocaleUpperCase() : '?';
+  const icon = firstCharacter(project.icon);
+  if (icon) return icon;
+  return firstCharacter(project.name)?.toLocaleUpperCase() ?? '?';
+}
+
+/**
+ * Gives `element` the look of `project`'s tile: its colour and its icon or
+ * first letter, which screen readers skip (the element carries the name).
+ */
+export function paintTile(element: HTMLElement, project: Project): void {
+  element.classList.add('rail-tile');
+  element.dataset.color = tileColor(project);
+  const mark = el('span', {
+    className: project.icon ? 'rail-tile-icon' : 'rail-tile-letter',
+    textContent: tileText(project),
+  });
+  mark.setAttribute('aria-hidden', 'true');
+  element.replaceChildren(mark);
 }
 
 /** The rail's two lists of projects, each in rail order. */

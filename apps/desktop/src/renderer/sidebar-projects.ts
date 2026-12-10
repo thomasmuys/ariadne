@@ -13,6 +13,7 @@ import type { TasksView } from './tasks-view.ts';
 import { setIcon } from './icons.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
+import { saveFromRail, type RailSaveOptions } from './rail/rail-save.ts';
 
 export interface SidebarProjectsOptions {
   tasksView: TasksView;
@@ -165,26 +166,14 @@ export function createSidebarProjects(
     shell.showEmpty();
   }
 
-  /**
-   * Shows `list` at once while the host saves a change from the rail, and
-   * the host's answer after; a failed save shows the projects as they were.
-   */
-  async function saveFromRail(
-    list: Project[],
-    save: () => Promise<unknown>,
-  ): Promise<void> {
-    const before = shell.projects;
-    const sequence = ++projectsSequence;
-    setProjects(list);
-    try {
-      await save();
-    } catch (error) {
-      if (sequence === projectsSequence) setProjects(before);
-      throw error;
-    }
-    // Later changes may have landed meanwhile: ask for the whole list.
-    if (sequence === projectsSequence) await loadProjects();
-  }
+  /** Pins and moves from the rail show at once, then the host's list. */
+  const railSave: RailSaveOptions = {
+    get: () => shell.projects,
+    set: setProjects,
+    load: loadProjects,
+    next: () => ++projectsSequence,
+    latest: () => projectsSequence,
+  };
 
   const rail = createProjectRail({
     pinnedList: $<HTMLUListElement>('#pinned-projects'),
@@ -198,6 +187,7 @@ export function createSidebarProjects(
     pin: (project, pinned) =>
       run(
         saveFromRail(
+          railSave,
           shell.projects.map((p) =>
             p.id === project.id ? { ...p, pinned } : p,
           ),
@@ -206,8 +196,10 @@ export function createSidebarProjects(
       ),
     move: (project, index) =>
       run(
-        saveFromRail(movedProjects(shell.projects, project.id, index), () =>
-          api.call('projects.move', { id: project.id, index }),
+        saveFromRail(
+          railSave,
+          movedProjects(shell.projects, project.id, index),
+          () => api.call('projects.move', { id: project.id, index }),
         ),
       ),
     edit: (project) => showProjects(project.id),

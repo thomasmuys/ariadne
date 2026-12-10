@@ -160,6 +160,32 @@ describe('project rail', () => {
     expect(document.activeElement).toBe(t.tile('Weave'));
   });
 
+  it('reorders a dragged tile within its list, not into the pinned one', () => {
+    const t = setup(projects);
+    const drag = (type: string, target: HTMLElement, clientY = 0) => {
+      const event = new DragEvent(type, { bubbles: true, cancelable: true });
+      // happy-dom's DragEvent keeps neither of these from its options.
+      Object.defineProperty(event, 'dataTransfer', {
+        value: new DataTransfer(),
+      });
+      Object.defineProperty(event, 'clientY', { value: clientY });
+      target.dispatchEvent(event);
+      return event;
+    };
+    drag('dragstart', t.tile('Spindle'));
+    // Over the pinned list: refused, so no drop marker.
+    expect(drag('dragover', t.tile('Loom')).defaultPrevented).toBe(false);
+    drag('drop', t.tile('Loom'));
+    expect(t.move).not.toHaveBeenCalled();
+    drag('dragstart', t.tile('Spindle'));
+    // happy-dom lays nothing out: any pointer is past the middle, so after.
+    expect(drag('dragover', t.tile('Weave'), 1).defaultPrevented).toBe(true);
+    expect(t.tile('Weave').dataset.drop).toBe('after');
+    drag('drop', t.tile('Weave'));
+    expect(t.move).toHaveBeenCalledWith(projects[2], 1);
+    expect(t.tile('Weave').dataset.drop).toBeUndefined();
+  });
+
   it('turns its tiles off while the host is away', () => {
     const t = setup(projects);
     t.rail.setConnected(false);

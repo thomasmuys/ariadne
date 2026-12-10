@@ -9,8 +9,7 @@ import { button, el } from './dom.ts';
 import { createEmptyState } from './empty-state.ts';
 import { createIconPicker } from './page-icons/icon-picker.ts';
 import { createPicker, Picker } from './picker/picker.ts';
-import { paintTile } from './rail/project-rail.ts';
-import { colorFromName } from './rail/tile-look.ts';
+import { colorFromName, paintTile } from './rail/tile-look.ts';
 import { projectAiField } from './project-ai-field.ts';
 import { createViewHead } from './view-head.ts';
 
@@ -125,7 +124,11 @@ export function createProjectsView({
     const active = document.activeElement;
     return (
       pressing ||
-      ((active instanceof HTMLInputElement || active instanceof Picker) &&
+      // The picker's opener must stay: focus goes back to it on close.
+      iconPicker.isOpen ||
+      ((active instanceof HTMLInputElement ||
+        active instanceof Picker ||
+        active?.classList.contains('picker') === true) &&
         root.contains(active) &&
         active !== nameInput)
     );
@@ -187,6 +190,12 @@ export function createProjectsView({
         .then((updated) => {
           onProject(updated);
           render();
+          // A redraw held for the focused colour picker still shows the
+          // new look on the tile beside it.
+          const tile = root.querySelector<HTMLElement>(
+            `[data-focus-key="${CSS.escape(`${project.id}:icon`)}"]`,
+          );
+          if (tile) paintTile(tile, updated);
         }),
     );
   }

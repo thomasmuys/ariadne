@@ -9,7 +9,7 @@ import {
   type TileAction,
   type TileChoice,
 } from './rail-moves.ts';
-import { railSections, tileColor, tileText } from './tile-look.ts';
+import { paintTile, railSections } from './tile-look.ts';
 
 export interface ProjectRailOptions {
   /** The rail's lists of pinned and other projects. */
@@ -36,21 +36,6 @@ export interface ProjectRail {
   /** Draws the tiles again if what they show changed. */
   render(): void;
   setConnected(connected: boolean): void;
-}
-
-/**
- * Gives `element` the look of `project`'s tile: its colour and its icon or
- * first letter, which screen readers skip (the element carries the name).
- */
-export function paintTile(element: HTMLElement, project: Project): void {
-  element.classList.add('rail-tile');
-  element.dataset.color = tileColor(project);
-  const mark = el('span', {
-    className: project.icon ? 'rail-tile-icon' : 'rail-tile-letter',
-    textContent: tileText(project),
-  });
-  mark.setAttribute('aria-hidden', 'true');
-  element.replaceChildren(mark);
 }
 
 const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End'];

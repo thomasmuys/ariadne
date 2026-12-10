@@ -30,9 +30,9 @@ Press **Alt+Shift+Space** (Control+Shift+Space on macOS, with the ⌃ key, not �
 
 The narrow **project rail** on the far left has:
 
-- at the top, **Hide sidebar** («), **Home** and **All projects**;
+- at the top, **Home** and **All projects**;
 - your projects as square tiles, pinned ones first (see [Projects](/start/projects#switch-projects)), and **+** to create or edit projects;
-- at the bottom, **Settings**.
+- at the bottom, **Hide sidebar** and **Settings**.
 
 The sidebar next to it has:
 

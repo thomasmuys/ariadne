@@ -1,4 +1,5 @@
 import { keyLabel } from './commands/registry.ts';
+import { setIcon } from './icons.ts';
 import { dialogOpen } from './modal.ts';
 import { commandKey, isMac } from './shell.ts';
 
@@ -6,7 +7,7 @@ import { commandKey, isMac } from './shell.ts';
 export const SIDEBAR_KEY = 'ariadne:sidebar-collapsed';
 
 export interface SidebarToggleOptions {
-  /** The button at the top of the project rail that hides and shows it. */
+  /** The button at the bottom of the project rail that hides and shows it. */
   button: HTMLButtonElement;
   /** The sidebar, so focus inside it can move to the button when it hides. */
   sidebar: HTMLElement;
@@ -52,9 +53,7 @@ export function createSidebarToggle({
     collapsed = next;
     document.body.classList.toggle('sidebar-collapsed', collapsed);
     const label = collapsed ? 'Show sidebar' : 'Hide sidebar';
-    button.setAttribute('aria-label', label);
-    button.title = `${label} (${keys})`;
-    button.textContent = collapsed ? '»' : '«';
+    setIcon(button, 'sidebar', label, keys);
   }
 
   function toggle(): void {

@@ -469,10 +469,6 @@ export class ProjectStore {
   }
 }
 
-/**
- * A project's stored AI model, or null for none. A provider a later version
- * no longer knows counts as none rather than breaking the project list.
- */
 /** The columns `fields` change, compared with the stored `before`. */
 function changedFields(
   before: ProjectRow,
@@ -507,6 +503,10 @@ function colorOf(stored: string | null): LabelColor | null {
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * A project's stored AI model, or null for none. A provider a later version
+ * no longer knows counts as none rather than breaking the project list.
+ */
 function aiChoiceOf(row: ProjectRow): AiChoice | null {
   const parsed = AiChoice.safeParse({
     provider: row.aiProvider,

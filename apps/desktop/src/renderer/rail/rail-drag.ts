@@ -62,7 +62,8 @@ export function attachRailDrag(options: RailDragOptions): RailDrag {
       if (!tile || !event.dataTransfer) return;
       dragging = tile.dataset.id;
       event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', tile.title);
+      // A type of its own, so a tile dropped on a page or field types nothing.
+      event.dataTransfer.setData('application/x-ariadne-project', tile.title);
     });
     list.addEventListener('dragover', (event) => {
       const tile = target(event);

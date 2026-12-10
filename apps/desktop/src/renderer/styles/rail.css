@@ -1,6 +1,7 @@
 /* The project rail (docs/design.md, Project rail): square tiles on the
- * window's left edge. Hide the sidebar and Home at the top, the projects in
- * a list that scrolls on its own (pinned first), Settings at the bottom. */
+ * window's left edge. Home and All projects at the top, the projects in a
+ * list that scrolls on its own (pinned first), then Hide sidebar and
+ * Settings at the bottom. */
 
 #app-rail {
   display: flex;
@@ -114,6 +115,12 @@ button.rail-tile {
 
 button.rail-tile:hover:not(:disabled) {
   border-color: var(--color-fg);
+}
+
+.rail-tile-icon,
+.rail-tile-letter {
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .rail-tile-icon {

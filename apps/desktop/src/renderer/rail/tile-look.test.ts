@@ -48,6 +48,11 @@ describe('tileText', () => {
     expect(tileText(project(' weave'))).toBe('W');
   });
 
+  it('shows only the first character of a longer icon typed before the picker', () => {
+    expect(tileText(project('Quest', { icon: 'RPG' }))).toBe('R');
+    expect(tileText(project('Quest', { icon: '🎮🎲' }))).toBe('🎮');
+  });
+
   it('keeps a first character whole: an accent, or an emoji in the name', () => {
     expect(tileText(project('étoile'))).toBe('É');
     expect(tileText(project('👩‍💻 Studio'))).toBe('👩‍💻');
