@@ -1,0 +1,201 @@
+import { rm } from 'node:fs/promises';
+import { Worker } from 'node:worker_threads';
+import { RpcError } from '../rpc.ts';
+import type {
+  FromWorker,
+  TextSearchResult,
+  ToWorker,
+  WorkerSettings,
+} from './worker/protocol.ts';
+
+export type { TextSearchResult } from './worker/protocol.ts';
+
+/** How long a folder's last check serves searches before another runs. */
+export const FOLDER_FRESH_MS = 30_000;
+/** The worker's rest after every few files read. */
+const PAUSE_MS = 20;
+/** Longest the host waits for the worker to answer. */
+const ANSWER_TIMEOUT_MS = 30_000;
+/** Times a worker that died is started again before giving up. */
+const MAX_RESTARTS = 3;
+
+/**
+ * The worker's code: next to this module in the repository, and next to the
+ * host's bundle (`main.mjs`) in the packaged app, which bundles it apart.
+ */
+const WORKER_URL = import.meta.url.endsWith('.ts')
+  ? new URL('./worker/entry.ts', import.meta.url)
+  : new URL('./folder-index-worker.mjs', import.meta.url);
+
+type Ask = ToWorker extends infer M
+  ? M extends { id: number }
+    ? Omit<M, 'id'>
+    : never
+  : never;
+
+interface Waiting {
+  resolve: (answer: FromWorker) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+export interface FolderIndexOptions {
+  /** The folder for index files (`~/.ariadne/folder-index`); none keeps them in memory. */
+  folder: string | undefined;
+  freshMs?: number;
+  pauseMs?: number;
+}
+
+/**
+ * The index of the text inside every linked folder. Reading and indexing
+ * run in a worker thread with its own SQLite file per folder, so RPC calls
+ * never wait on them; this side only passes messages.
+ */
+export class FolderIndex {
+  readonly #settings: WorkerSettings;
+  #worker: Worker | undefined;
+  readonly #waiting = new Map<number, Waiting>();
+  #nextId = 1;
+  #folders: string[] = [];
+  #restarts = 0;
+  #closed = false;
+
+  constructor(options: FolderIndexOptions) {
+    this.#settings = {
+      folder: options.folder,
+      freshMs: options.freshMs ?? FOLDER_FRESH_MS,
+      pauseMs: options.pauseMs ?? PAUSE_MS,
+    };
+  }
+
+  /**
+   * Every folder some project links: new ones are read, and the index of
+   * one no project links any more is deleted.
+   */
+  track(folders: readonly string[]): void {
+    this.#folders = [...new Set(folders)];
+    if (this.#closed) return;
+    if (this.#folders.length === 0 && !this.#worker) {
+      // Nothing to read: no thread, and no index files left behind.
+      const { folder } = this.#settings;
+      if (folder)
+        void rm(folder, { recursive: true, force: true }).catch(
+          (error: unknown) => {
+            console.error('[host] old folder indexes stay for now', error);
+          },
+        );
+      return;
+    }
+    try {
+      this.#start().postMessage({
+        type: 'folders',
+        folders: this.#folders,
+      } satisfies ToWorker);
+    } catch (error) {
+      console.error('[host] the folder index could not start', error);
+    }
+  }
+
+  /** Lines inside the files of `folders` that hold `query`. */
+  async search(
+    folders: readonly string[],
+    query: string,
+  ): Promise<TextSearchResult> {
+    const answer = await this.#ask({
+      type: 'search',
+      folders: [...folders],
+      query,
+    });
+    if (answer.type !== 'found')
+      throw new RpcError('internal_error', 'Searching inside files failed.');
+    return answer.result;
+  }
+
+  /** Resolves once no folder is being read. */
+  async settled(): Promise<void> {
+    await this.#ask({ type: 'settled' });
+  }
+
+  /** Stops reading and closes every index file. */
+  async close(): Promise<void> {
+    if (this.#closed) return;
+    this.#closed = true;
+    const worker = this.#worker;
+    if (!worker) return;
+    try {
+      await this.#ask({ type: 'close' });
+    } catch (error) {
+      console.error('[host] the folder index did not close cleanly', error);
+    }
+    await worker.terminate();
+  }
+
+  #start(): Worker {
+    if (this.#worker) return this.#worker;
+    if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing.');
+    if (this.#restarts > MAX_RESTARTS)
+      throw new RpcError(
+        'internal_error',
+        'Search inside files stopped working. Restart Ariadne to try again.',
+      );
+    const worker = new Worker(WORKER_URL, { workerData: this.#settings });
+    worker.on('message', (answer: FromWorker) => {
+      this.#answer(answer);
+    });
+    worker.on('error', (error) => {
+      console.error('[host] the folder index stopped', error);
+      this.#lost(worker);
+    });
+    worker.on('exit', () => {
+      this.#lost(worker);
+    });
+    // The host's own work keeps the process alive, never this thread.
+    worker.unref();
+    this.#worker = worker;
+    if (this.#folders.length > 0)
+      worker.postMessage({
+        type: 'folders',
+        folders: this.#folders,
+      } satisfies ToWorker);
+    return worker;
+  }
+
+  /** A worker that died: whoever waits hears so, and the next call starts another. */
+  #lost(worker: Worker): void {
+    if (this.#worker !== worker) return;
+    this.#worker = undefined;
+    if (!this.#closed) this.#restarts++;
+    for (const [id, waiting] of this.#waiting) {
+      clearTimeout(waiting.timer);
+      waiting.reject(
+        new RpcError('internal_error', 'Search inside files stopped.'),
+      );
+      this.#waiting.delete(id);
+    }
+  }
+
+  #answer(answer: FromWorker): void {
+    const waiting = this.#waiting.get(answer.id);
+    if (!waiting) return;
+    this.#waiting.delete(answer.id);
+    clearTimeout(waiting.timer);
+    if (answer.type === 'failed')
+      waiting.reject(new RpcError('internal_error', answer.message));
+    else waiting.resolve(answer);
+  }
+
+  #ask(message: Ask): Promise<FromWorker> {
+    return new Promise((resolve, reject) => {
+      const worker = this.#start();
+      const id = this.#nextId++;
+      const timer = setTimeout(() => {
+        this.#waiting.delete(id);
+        reject(
+          new RpcError('internal_error', 'Search inside files timed out.'),
+        );
+      }, ANSWER_TIMEOUT_MS);
+      this.#waiting.set(id, { resolve, reject, timer });
+      worker.postMessage({ ...message, id } satisfies ToWorker);
+    });
+  }
+}

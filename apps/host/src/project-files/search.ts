@@ -1,6 +1,12 @@
 import { MAX_FILE_RESULTS, type FoundFile } from '@ariadne/contracts';
-import { readdir } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import {
+  GeneratedFolders,
+  NESTED_MARKERS,
+  withoutGenerated,
+} from './generated.ts';
 import { unignoredFiles } from './git-ignore.ts';
 import { timed } from './inside.ts';
 import { HIDDEN_FOLDERS } from './listing.ts';
@@ -9,8 +15,6 @@ import { HIDDEN_FOLDERS } from './listing.ts';
 export const MAX_INDEXED_FILES = 200_000;
 /** Most folders a walk outside Git opens. */
 const MAX_WALKED_FOLDERS = 20_000;
-/** Folders a walk outside Git skips: always large, never what is wanted. */
-const SKIPPED_FOLDERS = new Set([...HIDDEN_FOLDERS, 'node_modules']);
 
 /** The files of one linked folder, relative to it with `/`. */
 export interface FolderFiles {
@@ -19,12 +23,44 @@ export interface FolderFiles {
   cut: boolean;
 }
 
+const join2 = (parent: string, name: string) =>
+  parent ? `${parent}/${name}` : name;
+
+/**
+ * Notes the markers in one folder of a walk (`at`, relative): its own
+ * files, and the nested markers whose first folder is there.
+ */
+async function noteMarkers(options: {
+  root: string;
+  at: string;
+  dirents: readonly Dirent[];
+  generated: GeneratedFolders;
+}): Promise<void> {
+  const { root, at, dirents, generated } = options;
+  const folders = new Set<string>();
+  for (const dirent of dirents) {
+    if (dirent.isFile()) generated.noteFile(join2(at, dirent.name));
+    else if (dirent.isDirectory()) folders.add(dirent.name.toLowerCase());
+  }
+  for (const marker of NESTED_MARKERS) {
+    const first = marker.slice(0, marker.indexOf('/')).toLowerCase();
+    if (!folders.has(first)) continue;
+    const path = join(root, at, ...marker.split('/'));
+    const found = await timed(stat(path), path).then(
+      (info) => info.isFile(),
+      () => false,
+    );
+    if (found) generated.noteFile(join2(at, marker));
+  }
+}
+
 /**
  * Every file in a folder outside Git, breadth first, without following
- * links and skipping version-control and package folders.
+ * links and never opening version-control or generated folders.
  */
 async function walk(root: string): Promise<FolderFiles> {
   const files: string[] = [];
+  const generated = new GeneratedFolders();
   const queue = [''];
   let opened = 0;
   for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
@@ -35,10 +71,17 @@ async function walk(root: string): Promise<FolderFiles> {
       readdir(folder, { withFileTypes: true }),
       folder,
     ).catch(() => []);
+    await noteMarkers({ root, at: next, dirents, generated });
+    // A marker inside it can make the folder itself generated.
+    if (next && generated.isGenerated(next)) continue;
     for (const dirent of dirents) {
-      const path = next ? `${next}/${dirent.name}` : dirent.name;
+      const path = join2(next, dirent.name);
       if (dirent.isFile()) files.push(path);
-      else if (dirent.isDirectory() && !SKIPPED_FOLDERS.has(dirent.name))
+      else if (
+        dirent.isDirectory() &&
+        !HIDDEN_FOLDERS.has(dirent.name) &&
+        !generated.isGenerated(path)
+      )
         queue.push(path);
     }
   }
@@ -47,15 +90,17 @@ async function walk(root: string): Promise<FolderFiles> {
 
 /**
  * The files of a linked folder (`real`, links followed): the ones Git does
- * not ignore when it is in a repository, otherwise every file found.
+ * not ignore when it is in a repository, otherwise every file found. Both
+ * leave out generated folders (see `generated.ts`).
  */
 export async function filesOf(real: string): Promise<FolderFiles> {
   const fromGit = await unignoredFiles(real);
   if (fromGit === 'outside') return walk(real);
   if (fromGit === 'failed') return { files: [], cut: true };
+  const files = withoutGenerated(fromGit);
   return {
-    files: fromGit.slice(0, MAX_INDEXED_FILES),
-    cut: fromGit.length > MAX_INDEXED_FILES,
+    files: files.slice(0, MAX_INDEXED_FILES),
+    cut: files.length > MAX_INDEXED_FILES,
   };
 }
 
