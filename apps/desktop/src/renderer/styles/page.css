@@ -13,31 +13,10 @@ main {
   color: var(--text-2);
 }
 
-#page {
-  max-width: calc(68ch + 64px);
-  margin: 0 auto;
-  padding: 48px 32px;
-}
-
+/* Context and actions sit above the title, so a long title wraps across
+   the whole column instead of sharing a row with them. */
 .page-head {
-  display: flex;
-  align-items: baseline;
-  gap: 16px;
-}
-
-#page-title {
-  flex: 1;
-  /* An input keeps a wide default size; let it shrink beside the buttons. */
-  min-width: 0;
-  border: none;
-  outline: none;
-  font: 600 28px var(--font-writing);
-  color: var(--text);
-  background: transparent;
-}
-
-#page-title:focus-visible {
-  outline: 2px solid var(--accent);
+  margin-bottom: var(--space-2);
 }
 
 #page-template {
@@ -51,16 +30,6 @@ main {
   color: var(--accent);
 }
 
-#save-state {
-  color: var(--text-2);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-
-#save-state[data-state='failed'] {
-  color: var(--danger);
-}
-
 .page-editor {
   min-height: 50vh;
   margin-top: 16px;
@@ -70,6 +39,19 @@ main {
 
 .page-editor p {
   margin: 0 0 12px;
+}
+
+/* Headings stay smaller than the page's own title (--text-display). */
+.page-editor h1 {
+  font-size: var(--text-xl);
+}
+
+.page-editor h2 {
+  font-size: var(--text-lg);
+}
+
+.page-editor h3 {
+  font-size: var(--writing-size);
 }
 
 .page-editor a {

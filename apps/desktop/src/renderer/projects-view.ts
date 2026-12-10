@@ -1,5 +1,6 @@
 import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { createViewHead } from './view-head.ts';
 
 export interface ProjectsViewOptions {
   root: HTMLElement;
@@ -40,9 +41,9 @@ export function createProjectsView({
   onSelect,
   onError,
 }: ProjectsViewOptions): ProjectsView {
-  const heading = document.createElement('h1');
+  const head = createViewHead();
+  const heading = head.title;
   heading.textContent = 'Projects';
-  heading.tabIndex = -1;
   const intro = document.createElement('p');
   intro.className = 'hint';
   intro.textContent =
@@ -64,7 +65,7 @@ export function createProjectsView({
   const announcer = document.createElement('p');
   announcer.className = 'visually-hidden';
   announcer.setAttribute('role', 'status');
-  root.replaceChildren(heading, intro, form, list, announcer);
+  root.replaceChildren(head.element, intro, form, list, announcer);
 
   /** A redraw waits while a field is being typed in or a button is down. */
   let renderLater = false;

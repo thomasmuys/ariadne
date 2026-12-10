@@ -1,8 +1,4 @@
 /* The calendar: tasks by due date on a month or a week, undated ones beside it. */
-#tasks[data-layout='calendar']:has(.task-list:not([hidden])) {
-  max-width: 1200px;
-}
-
 .task-calendar {
   margin-top: var(--space-5);
 }

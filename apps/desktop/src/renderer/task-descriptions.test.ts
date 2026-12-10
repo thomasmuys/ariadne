@@ -2,7 +2,8 @@ import type { HostEvent } from '@ariadne/contracts';
 import { fromBase64, toBase64 } from '@ariadne/editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { createTaskDescriptions, type SaveState } from './task-descriptions.ts';
+import { createTaskDescriptions } from './task-descriptions.ts';
+import type { SaveState } from './view-head.ts';
 
 const A = '00000000-0000-4000-8000-000000000001';
 const B = '00000000-0000-4000-8000-000000000002';

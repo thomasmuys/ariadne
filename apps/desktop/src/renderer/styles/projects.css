@@ -33,23 +33,8 @@ main[data-view='projects'] > #empty {
   display: none;
 }
 
-#projects {
-  max-width: calc(68ch + 64px);
-  margin: 0 auto;
-  padding: 48px 32px;
-}
-
 #projects[hidden] {
   display: none;
-}
-
-#projects h1 {
-  margin: 0 0 8px;
-  font: 600 28px var(--font-writing);
-}
-
-#projects h1:focus {
-  outline: none;
 }
 
 #projects input {

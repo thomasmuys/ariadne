@@ -47,7 +47,7 @@ declare global {
 
 const api = window.ariadne;
 const notice = $('#notice');
-const titleInput = $<HTMLInputElement>('#page-title');
+const titleInput = $<HTMLTextAreaElement>('#page-title');
 const editorElement = $('#editor');
 const searchButton = $<HTMLButtonElement>('#open-search');
 const aiButton = $<HTMLButtonElement>('#open-ai');
@@ -444,7 +444,7 @@ const shortcuts = createShortcuts({
   onError: showError,
 });
 const pageStar = shortcuts.starButton('page');
-titleInput.after(pageStar.element);
+$('#save-state').after(pageStar.element);
 
 // ── Task chips ─────────────────────────────────────────────────────────────
 

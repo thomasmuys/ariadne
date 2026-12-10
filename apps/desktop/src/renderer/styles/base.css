@@ -112,3 +112,124 @@ button.small {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Views (docs/design.md, Layout): one frame, header and set of widths. */
+.view {
+  max-width: calc(var(--measure) + 2 * var(--space-6));
+  margin: 0 auto;
+  padding: var(--space-7) var(--space-6);
+}
+
+.view.wide {
+  max-width: calc(var(--view-wide) + 2 * var(--space-6));
+}
+
+.view.full {
+  max-width: calc(var(--view-full) + 2 * var(--space-6));
+}
+
+/* Title on the left, quiet actions on the right; the row wraps rather than
+   cutting a title short. */
+.view-head {
+  display: flex;
+  flex-wrap: wrap;
+  /* Actions line up with a long title's first line, not its middle. */
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--control-height);
+  margin-bottom: var(--space-4);
+}
+
+.view-title {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  font: 600 var(--text-xl) / 1.3 var(--font-ui);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.view-title:focus {
+  outline: none;
+}
+
+.view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+/* Context on the left of a page's or task's header row (back, key, project). */
+.view-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Filters and layout switches: the row below the header. */
+.view-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+/* A page's or task's title: display serif, wrapping onto more lines. */
+textarea.doc-title {
+  display: block;
+  width: 100%;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  font: 600 var(--text-display) / 1.25 var(--font-writing);
+  color: var(--text);
+  background: transparent;
+}
+
+textarea.doc-title:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* Saved, Editing…, Saving…: a dot and a word in a fixed width, first in the
+   actions, so a change of state never moves the buttons beside it. */
+.save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 10ch;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.save-status::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--status-ok);
+}
+
+.save-status[data-state='pending']::before,
+.save-status[data-state='saving']::before {
+  background: var(--status-pending);
+}
+
+.save-status[data-state='failed'] {
+  color: var(--danger);
+}
+
+.save-status[data-state='failed']::before {
+  background: var(--danger);
+}

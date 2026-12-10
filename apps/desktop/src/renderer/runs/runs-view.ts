@@ -5,6 +5,7 @@ import { createNewRunForm, type NewRunDraft } from './parts/new-run-form.ts';
 import { createRunListPane, type RunListPane } from './parts/run-list-pane.ts';
 import { createRunPane, type RunPane } from './parts/run-pane.ts';
 import { RunList } from './state/run-list.ts';
+import { createViewHead } from '../view-head.ts';
 
 export type { NewRunDraft } from './parts/new-run-form.ts';
 
@@ -49,13 +50,15 @@ export interface RunsView {
 function layout(root: HTMLElement, side: HTMLElement) {
   const newButton = el('button', {
     type: 'button',
-    className: 'runs-new',
+    className: 'runs-new quiet small',
     textContent: 'New run',
   });
-  const heading = el('h1', { textContent: 'Claude Code', tabIndex: -1 });
+  const head = createViewHead(newButton);
+  const heading = head.title;
+  heading.textContent = 'Claude Code';
   const pane = el('div', { className: 'runs-pane' });
   root.replaceChildren(
-    el('div', { className: 'runs-head' }, heading, newButton),
+    head.element,
     el('div', { className: 'runs-columns' }, side, pane),
   );
   return { newButton, pane, heading };

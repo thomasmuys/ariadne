@@ -14,20 +14,13 @@ import type { StarButton } from './shortcuts.ts';
 import {
   createTaskDescriptions,
   type MountedEditor,
-  type SaveState,
   type TaskDescriptions,
 } from './task-descriptions.ts';
 import type { TaskControls } from './task-controls.ts';
 import { isFiltered } from './task-fields.ts';
 import { STATUS_LABELS, statusSelect } from './task-moves.ts';
 import type { TasksContext } from './tasks-context.ts';
-
-const SAVE_LABELS: Record<SaveState, string> = {
-  saved: 'Saved',
-  pending: 'Editing…',
-  saving: 'Saving…',
-  failed: 'Not saved yet, will retry',
-};
+import { keepOnOneLine, showSaveState } from './view-head.ts';
 
 export interface TaskDetailOptions {
   context: TasksContext;
@@ -105,25 +98,33 @@ export function createTaskDetail({
   detail.hidden = true;
   const back = document.createElement('button');
   back.type = 'button';
-  back.className = 'task-back quiet';
+  back.className = 'task-back quiet small';
   back.textContent = '← Tasks';
   const detailKey = document.createElement('span');
   detailKey.className = 'task-key';
-  const detailTitle = document.createElement('input');
-  detailTitle.className = 'task-detail-title';
+  const detailTitle = document.createElement('textarea');
+  detailTitle.className = 'doc-title task-detail-title';
+  keepOnOneLine(detailTitle);
   detailTitle.placeholder = 'Untitled';
   detailTitle.maxLength = 500;
   detailTitle.dataset.focusKey = 'detail:title';
   const detailStatus = statusSelect();
   detailStatus.dataset.focusKey = 'detail:status';
   const saveState = document.createElement('span');
-  saveState.className = 'save-state';
+  saveState.className = 'save-status';
   saveState.setAttribute('role', 'status');
-  const head = document.createElement('div');
-  head.className = 'task-detail-head';
-  head.append(back, detailKey, detailTitle);
-  if (starButton) head.append(starButton.element);
-  head.append(detailStatus, saveState);
+  // Back and key on the left, the rest on the right; the title wraps below.
+  const meta = document.createElement('div');
+  meta.className = 'view-meta';
+  meta.append(back, detailKey);
+  const actions = document.createElement('div');
+  actions.className = 'view-actions';
+  actions.append(saveState);
+  if (starButton) actions.append(starButton.element);
+  actions.append(detailStatus);
+  const head = document.createElement('header');
+  head.className = 'view-head';
+  head.append(meta, actions);
   // Priority, due date and labels of the open task.
   const detailFields = document.createElement('div');
   detailFields.className = 'task-fields task-detail-fields';
@@ -188,6 +189,7 @@ export function createTaskDetail({
   const codeLinks = createTaskCodeLinks({ api, onError });
   detail.append(
     head,
+    detailTitle,
     detailFields,
     subtasks,
     descriptionLabel,
@@ -207,10 +209,7 @@ export function createTaskDetail({
         key ? `Description of ${key}` : 'Task description',
       );
     },
-    onSaveState: (state) => {
-      saveState.dataset.state = state;
-      saveState.textContent = SAVE_LABELS[state];
-    },
+    onSaveState: (state) => showSaveState(saveState, state),
     onError,
   });
 

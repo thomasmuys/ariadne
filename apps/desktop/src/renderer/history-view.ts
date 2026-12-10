@@ -9,6 +9,7 @@ import {
   versionDetail,
   versionTime,
 } from './history.ts';
+import { createViewHead } from './view-head.ts';
 
 /** The page the history is for, as the renderer has it open. */
 export interface HistoryPage {
@@ -88,12 +89,14 @@ export function createHistoryView({
     return node;
   };
 
-  const heading = el('h1', { id: 'history-heading' });
   const back = el('button', {
     type: 'button',
-    className: 'history-back',
+    className: 'history-back quiet small',
     textContent: 'Back to page',
   });
+  const head = createViewHead(back);
+  const heading = head.title;
+  heading.id = 'history-heading';
   const list = el('ul', { className: 'history-list' });
   list.setAttribute('aria-label', 'Versions');
   const previewTab = el('button', { type: 'button', textContent: 'Preview' });
@@ -119,7 +122,7 @@ export function createHistoryView({
   body.setAttribute('aria-live', 'polite');
   const pane = el('div', { className: 'history-pane' }, toolbar, body);
   root.replaceChildren(
-    el('header', { className: 'history-head' }, heading, back),
+    head.element,
     el('div', { className: 'history-columns' }, list, pane),
   );
   root.setAttribute('aria-labelledby', 'history-heading');
