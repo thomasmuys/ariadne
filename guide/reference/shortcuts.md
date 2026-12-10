@@ -4,16 +4,17 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 
 ## Anywhere
 
-| Keys            | What it does                                                                                                                |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Ctrl+K          | Search pages and tasks, and run commands                                                                                    |
-| Ctrl+J          | Open or close the assistant                                                                                                 |
-| Ctrl+D          | Open today's note                                                                                                           |
-| Ctrl+/          | Show every shortcut                                                                                                         |
-| Ctrl+\\         | Hide or show the sidebar                                                                                                    |
-| F1              | Open [Help](/settings/ariadne#help), the guide inside the app                                                               |
-| Alt+Shift+Space | Quick capture from any app (Control+Shift+Space on macOS, with ⌃; change it in [Settings](/settings/general#quick-capture)) |
-| Esc             | Close a menu, panel or dialog                                                                                               |
+| Keys            | What it does                                                                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ctrl+K          | Search pages and tasks, and run commands                                                                                                      |
+| Ctrl+J          | Open or close the assistant                                                                                                                   |
+| Ctrl+D          | Open today's note                                                                                                                             |
+| Ctrl+/          | Show every shortcut                                                                                                                           |
+| Ctrl+\\         | Hide or show the sidebar                                                                                                                      |
+| Alt+← →         | [Go back, go forward](/start/first-start#go-back-and-forward) between places, as the mouse's back and forward buttons do (⌘[ and ⌘] on macOS) |
+| F1              | Open [Help](/settings/ariadne#help), the guide inside the app                                                                                 |
+| Alt+Shift+Space | Quick capture from any app (Control+Shift+Space on macOS, with ⌃; change it in [Settings](/settings/general#quick-capture))                   |
+| Esc             | Close a menu, panel or dialog                                                                                                                 |
 
 ## Project rail
 
@@ -98,18 +99,18 @@ In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row. T
 
 ## Browser
 
-| Keys                  | What it does                       |
-| --------------------- | ---------------------------------- |
-| Ctrl+T                | New tab                            |
-| Ctrl+W                | Close the tab                      |
-| Ctrl+L                | Go to the address bar              |
-| Ctrl+R or F5          | Reload                             |
-| Alt+← →               | Back, forward (⌘[ and ⌘] on macOS) |
-| Ctrl+F                | Find in the page                   |
-| Enter, Shift+Enter    | Find: next or previous match       |
-| Esc                   | Find: close                        |
-| Ctrl+plus, Ctrl+minus | Zoom in, zoom out                  |
-| Ctrl+0                | Back to 100%                       |
+| Keys                  | What it does                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------- |
+| Ctrl+T                | New tab                                                                                           |
+| Ctrl+W                | Close the tab                                                                                     |
+| Ctrl+L                | Go to the address bar                                                                             |
+| Ctrl+R or F5          | Reload                                                                                            |
+| Alt+← →               | Back, forward (⌘[ and ⌘] on macOS); past the tab's first or last page, the places you were before |
+| Ctrl+F                | Find in the page                                                                                  |
+| Enter, Shift+Enter    | Find: next or previous match                                                                      |
+| Esc                   | Find: close                                                                                       |
+| Ctrl+plus, Ctrl+minus | Zoom in, zoom out                                                                                 |
+| Ctrl+0                | Back to 100%                                                                                      |
 
 ## Agents, assistant and comments
 

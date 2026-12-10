@@ -10,6 +10,8 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron';
 import type { AppWindows } from '../app-windows.ts';
+import { stepWindow } from '../app-history/history-buttons.ts';
+import type { HistoryStep } from '../app-history/channels.ts';
 import type { HostClient } from '../host-client.ts';
 import { readJsonFile, writeJsonFile } from '../json-file.ts';
 import {
@@ -41,6 +43,15 @@ const MAX_ZOOM_FILE_CHARS = 2 * 1024 * 1024;
 /** How long zoom changes gather before they are saved: Ctrl+wheel sends one per notch. */
 const ZOOM_SAVE_DELAY_MS = 500;
 
+/** What the rest of main asks of the web tabs. */
+export interface BrowserTabs {
+  /**
+   * Steps the window's shown tab back or forward through its pages; false
+   * when the browser is hidden or the tab has no page that way.
+   */
+  stepTab: (window: BrowserWindow, step: HistoryStep) => boolean;
+}
+
 /**
  * Web tabs in the app's windows: each window gets its own tabs the first
  * time it or an agent asks, and they close with it. Each tab browses in a
@@ -50,38 +61,9 @@ const ZOOM_SAVE_DELAY_MS = 500;
 export function setUpBrowserTabs(
   windows: AppWindows,
   client: HostClient,
-): void {
+): BrowserTabs {
   const tabs = new Map<BrowserWindow, WindowTabs>();
-  let zoom: ZoomStore | undefined;
-  /** Read once the app is ready: the data folder is known only then. */
-  const zoomStore = () => {
-    if (zoom) return zoom;
-    const file = join(app.getPath('userData'), 'browser-zoom.json');
-    let pending: unknown;
-    let timer: NodeJS.Timeout | undefined;
-    const flush = () => {
-      clearTimeout(timer);
-      timer = undefined;
-      if (pending === undefined) return;
-      const data = pending;
-      pending = undefined;
-      try {
-        writeJsonFile(file, data);
-      } catch (error) {
-        // The zoom still works this session; only remembering it failed.
-        console.warn('Could not save the browser zoom', error);
-      }
-    };
-    app.on('will-quit', flush);
-    zoom = new ZoomStore({
-      saved: readJsonFile(file, MAX_ZOOM_FILE_CHARS),
-      save(data) {
-        pending = data;
-        timer ??= setTimeout(flush, ZOOM_SAVE_DELAY_MS);
-      },
-    });
-    return zoom;
-  };
+  const zoomStore = lazyZoomStore();
   const downloads = setUpDownloads(windows);
   const onDownload: OnDownload = (event, item, contents) => {
     const found =
@@ -138,6 +120,7 @@ export function setUpBrowserTabs(
       send: (state) => contents.send(BROWSER_STATE_CHANNEL, state),
       focusAddress: () => contents.send(BROWSER_FOCUS_ADDRESS_CHANNEL),
       openFind: () => contents.send(BROWSER_FIND_CHANNEL),
+      stepWindow: (step) => stepWindow(window, step),
       zoom: zoomStore(),
       onPage: (tab, navigated) => recordVisit(client, pageSeen(tab, navigated)),
     });
@@ -173,6 +156,45 @@ export function setUpBrowserTabs(
     },
   };
   serveAgents(client, agentWindows);
+  return {
+    stepTab: (window, step) => tabs.get(window)?.stepHistory(step) ?? false,
+  };
+}
+
+/**
+ * How far each site is zoomed, kept in a file. Read on first use, once the
+ * app is ready: the data folder is known only then.
+ */
+function lazyZoomStore(): () => ZoomStore {
+  let zoom: ZoomStore | undefined;
+  return () => {
+    if (zoom) return zoom;
+    const file = join(app.getPath('userData'), 'browser-zoom.json');
+    let pending: unknown;
+    let timer: NodeJS.Timeout | undefined;
+    const flush = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      if (pending === undefined) return;
+      const data = pending;
+      pending = undefined;
+      try {
+        writeJsonFile(file, data);
+      } catch (error) {
+        // The zoom still works this session; only remembering it failed.
+        console.warn('Could not save the browser zoom', error);
+      }
+    };
+    app.on('will-quit', flush);
+    zoom = new ZoomStore({
+      saved: readJsonFile(file, MAX_ZOOM_FILE_CHARS),
+      save(data) {
+        pending = data;
+        timer ??= setTimeout(flush, ZOOM_SAVE_DELAY_MS);
+      },
+    });
+    return zoom;
+  };
 }
 
 /** Adds a page to history; while the host is away, history misses it. */

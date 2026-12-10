@@ -75,8 +75,8 @@ export interface TasksViewOptions {
 
 export interface TasksView {
   /**
-   * Loads the tasks and shows the view, with `taskId` open if given; its
-   * title takes focus with `focus` set to `title`, as for a new task.
+   * Loads the tasks and shows task `taskId` if given (its title focused for
+   * `focus: 'title'`, as for a new task), else the list.
    */
   show(taskId?: string, focus?: 'title'): Promise<void>;
   /** Hides the view and closes the open task, saving its description. */
@@ -542,10 +542,10 @@ export function createTasksView({
       await refresh();
       if (taskId && context.tasks.some((task) => task.id === taskId)) {
         await detail.open(taskId, focus);
-      } else if (!context.openId) {
-        add.focus();
+      } else if (context.openId) {
+        detail.close();
       } else {
-        onTaskShown?.(context.openId);
+        add.focus();
       }
     },
     hide() {

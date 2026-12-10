@@ -58,6 +58,11 @@ export interface WindowTabsOptions {
   focusAddress(): void;
   /** Asks the window to open its find bar (Ctrl+F). */
   openFind(): void;
+  /**
+   * The back or forward key found no page left that way in the tab (or no
+   * tab): the window steps through the places it showed instead.
+   */
+  stepWindow(step: 'back' | 'forward'): void;
   /** How far each site is zoomed, shared by every window. */
   zoom: SiteZoom;
   /**
@@ -459,8 +464,26 @@ export class WindowTabs {
     return true;
   }
 
+  /**
+   * Steps the shown tab back or forward through its pages; false when the
+   * browser is hidden or the tab has no page that way.
+   */
+  stepHistory(step: 'back' | 'forward'): boolean {
+    const active = this.#list.activeId;
+    const contents = active && this.#views.get(active)?.webContents;
+    if (!this.#shown || !contents || contents.isDestroyed()) return false;
+    const history = contents.navigationHistory;
+    if (step === 'back' ? !history.canGoBack() : !history.canGoForward()) {
+      return false;
+    }
+    this.#onTab(step, active);
+    return true;
+  }
+
   #run(shortcut: BrowserShortcut, active: string | undefined): void {
-    if (shortcut === 'new-tab') {
+    if (shortcut === 'back' || shortcut === 'forward') {
+      if (!this.stepHistory(shortcut)) this.#options.stepWindow(shortcut);
+    } else if (shortcut === 'new-tab') {
       this.#open();
       this.#focusAddress();
     } else if (shortcut === 'focus-address') this.#focusAddress();

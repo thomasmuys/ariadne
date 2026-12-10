@@ -7,6 +7,7 @@ import { AppWindows } from './app-windows.ts';
 import { handleBackups } from './backups.ts';
 import { handleFiles } from './files/handlers.ts';
 import { setUpBrowserTabs } from './browser-tabs/browser-tabs.ts';
+import { setUpHistoryButtons } from './app-history/history-buttons.ts';
 import { CaptureWindow } from './capture-window.ts';
 import { handleDesktopActions } from './desktop-actions.ts';
 import { setUpDiagnostics } from './diagnostics/setup.ts';
@@ -58,7 +59,8 @@ function run(): void {
   handleHelp(windows);
   handleProjectFiles({ windows, client });
   handleMail({ windows, client });
-  setUpBrowserTabs(windows, client);
+  const browserTabs = setUpBrowserTabs(windows, client);
+  setUpHistoryButtons(windows, browserTabs.stepTab);
   const updates = setUpUpdates({ windows, client, launcher });
   const quickCapture = setUpQuickCapture({ windows, capture });
   setUpTheme({ windows, capture });
