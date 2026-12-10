@@ -206,15 +206,16 @@ button.nav-row[hidden] {
   font-weight: 400;
 }
 
-#page-tree,
-#page-tree ul {
+#page-tree {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-#page-tree ul {
-  padding-left: 16px;
+/* The tree is drawn flat (long ones only in part); each row is indented by
+   its level. */
+#page-tree > li {
+  padding-left: calc((var(--level, 1) - 1) * 16px);
 }
 
 .row {

@@ -64,6 +64,36 @@ export function buildTree(
   return roots;
 }
 
+/** A page as one row of the tree drawn flat, as the sidebar draws it. */
+export interface TreeRow {
+  page: Page;
+  /** 1 for a top-level page. */
+  level: number;
+  /** Its place among its siblings, from 1, and how many siblings there are. */
+  position: number;
+  siblings: number;
+  hasChildren: boolean;
+}
+
+/** The tree's rows from top to bottom, each page after its parent. */
+export function treeRows(roots: readonly TreeNode[]): TreeRow[] {
+  const rows: TreeRow[] = [];
+  const walk = (nodes: readonly TreeNode[], level: number) => {
+    nodes.forEach((node, at) => {
+      rows.push({
+        page: node.page,
+        level,
+        position: at + 1,
+        siblings: nodes.length,
+        hasChildren: node.children.length > 0,
+      });
+      walk(node.children, level + 1);
+    });
+  };
+  walk(roots, 1);
+  return rows;
+}
+
 /** Where a dragged page lands relative to the page it is dropped on. */
 export type DropZone = 'before' | 'inside' | 'after';
 

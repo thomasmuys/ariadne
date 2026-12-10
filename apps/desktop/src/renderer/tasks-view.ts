@@ -237,12 +237,7 @@ export function createTasksView({
       listPane.hidden = !shown;
     },
     focusList: (was) => {
-      const row = was
-        ? root.querySelector<HTMLElement>(
-            `[data-focus-key="${CSS.escape(`${was}:open`)}"]`,
-          )
-        : undefined;
-      (row ?? add).focus();
+      if (!was || !focusKey(`${was}:open`)) add.focus();
     },
   });
   root.replaceChildren(
@@ -476,10 +471,20 @@ export function createTasksView({
     return true;
   }
 
-  function focusKey(key: string): void {
-    root
-      .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)
-      ?.focus();
+  /**
+   * Focuses the control of `key` (`<task id>:<part>`), drawing its row first
+   * if a long list left it out. Says whether it found it.
+   */
+  function focusKey(key: string): boolean {
+    const find = () =>
+      root.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
+    let target = find();
+    if (!target) {
+      const id = key.slice(0, key.indexOf(':'));
+      if (list.reveal(id) || table.reveal(id)) target = find();
+    }
+    target?.focus();
+    return target !== null;
   }
 
   function render(): void {

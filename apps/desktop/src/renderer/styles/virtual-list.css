@@ -1,0 +1,10 @@
+/* A spacer that stands in for the rows of a long list not drawn
+   (virtual-list.ts); its height is set in code. The element names make
+   these rules outrank a table's own cell padding and borders. */
+li.virtual-gap,
+tr.virtual-gap > td {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  list-style: none;
+}

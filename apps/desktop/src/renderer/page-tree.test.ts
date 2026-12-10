@@ -6,6 +6,7 @@ import {
   keyboardMove,
   moveTarget,
   pagesOf,
+  treeRows,
 } from './page-tree.ts';
 
 let n = 0;
@@ -32,6 +33,24 @@ const pages = [
 ];
 
 describe('page tree', () => {
+  it('lays the tree out as rows, each page after its parent', () => {
+    expect(
+      treeRows(buildTree(pages)).map((row) => [
+        row.page.id,
+        row.level,
+        row.position,
+        row.siblings,
+        row.hasChildren,
+      ]),
+    ).toEqual([
+      ['A', 1, 1, 3, true],
+      ['A1', 2, 1, 2, false],
+      ['A2', 2, 2, 2, false],
+      ['B', 1, 2, 3, false],
+      ['C', 1, 3, 3, false],
+    ]);
+  });
+
   it('nests and orders pages', () => {
     const tree = buildTree(pages);
     expect(tree.map((t) => t.page.id)).toEqual(['A', 'B', 'C']);

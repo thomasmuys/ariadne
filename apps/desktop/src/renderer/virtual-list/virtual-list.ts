@@ -1,0 +1,197 @@
+import { segments, spanAt, type Span } from './rows-in-view.ts';
+
+/** Lists up to this many rows draw them all; longer ones draw what is in view. */
+export const DRAW_ALL_UP_TO = 200;
+
+/** Pixels drawn beyond each edge of the window, so scrolling finds rows ready. */
+const OVERSCAN = 400;
+
+export interface VirtualListOptions<T> {
+  /** The element whose children are the rows: a `ul` or a `tbody`. */
+  container: HTMLElement;
+  key(item: T): string;
+  /** Builds a row; `index` is its place in the whole list. */
+  render(item: T, index: number): HTMLElement;
+  /**
+   * An empty element that may stand among the rows (an `li`, a `tr` with a
+   * cell spanning the table); the list sets its height.
+   */
+  spacer(): HTMLElement;
+  /** Rows to keep drawn wherever the list scrolls, besides the focused one. */
+  keep?(): Iterable<string | undefined>;
+  /** A row's height in pixels before it has been drawn and measured. */
+  rowHeight: number;
+}
+
+export interface VirtualList<T> {
+  /** Shows `items`, drawing every row in view afresh. */
+  setItems(items: readonly T[]): void;
+  /** The row of `key` if it is drawn. */
+  row(key: string): HTMLElement | undefined;
+  /** Draws the row of `key`, scrolls it into view and returns it. */
+  reveal(key: string): HTMLElement | undefined;
+}
+
+/**
+ * A list that draws only the rows on screen, plus a margin, once it is
+ * longer than `DRAW_ALL_UP_TO`: spacers stand in for the rest, so the
+ * scrollbar, scroll position and the rows' places stay as if all were
+ * there. The row with keyboard focus, and any row `keep` names, stays drawn
+ * and untouched while the list scrolls, so focus and drags survive.
+ */
+export function createVirtualList<T>(
+  options: VirtualListOptions<T>,
+): VirtualList<T> {
+  const { container } = options;
+  let items: readonly T[] = [];
+  let keys: string[] = [];
+  let indexOf = new Map<string, number>();
+  /** Rows drawn now, by key. */
+  let drawn = new Map<string, HTMLElement>();
+  /** Measured heights by key; they outlive a redraw. */
+  const measured = new Map<string, number>();
+  let span: Span = { start: 0, end: 0 };
+  /** A row `reveal` draws before it is scrolled to. */
+  let revealing: string | undefined;
+
+  const virtual = () => items.length > DRAW_ALL_UP_TO;
+
+  /**
+   * Each row's height: measured once drawn, the fixed guess until then. A
+   * guess that followed the measured rows (an average) would resize the
+   * spacer above the view on every redraw and move the rows under the user.
+   */
+  function heights(): number[] {
+    return keys.map((key) => measured.get(key) ?? options.rowHeight);
+  }
+
+  /** The rows in view, plus the margin, given the rows' heights. */
+  function spanInView(rowHeights: readonly number[]): Span {
+    if (!virtual()) return { start: 0, end: items.length };
+    // The window, not the scrolling ancestor: an ancestor that only
+    // scrolls sideways (a wide table's) reports a vertical overflow too.
+    // Whatever scrolls, no more than the window shows.
+    const box = container.getBoundingClientRect();
+    const top = -box.top;
+    const bottom = window.innerHeight - box.top;
+    return spanAt(rowHeights, top - OVERSCAN, bottom + OVERSCAN);
+  }
+
+  /** Indexes of the rows that stay drawn wherever the list scrolls. */
+  function keptRows(): number[] {
+    const wanted = [focusedKey(), revealing, ...(options.keep?.() ?? [])];
+    return wanted.flatMap((key) => {
+      const index = key === undefined ? undefined : indexOf.get(key);
+      return index === undefined ? [] : [index];
+    });
+  }
+
+  function focusedKey(): string | undefined {
+    const active = document.activeElement;
+    if (!active || !container.contains(active)) return undefined;
+    for (const [key, row] of drawn) if (row.contains(active)) return key;
+    return undefined;
+  }
+
+  /**
+   * Puts the rows to draw in place. Rows drawn already are reused unless
+   * `fresh`, and never moved: moving a node drops its focus.
+   */
+  function draw(fresh: boolean): void {
+    const rowHeights = heights();
+    span = spanInView(rowHeights);
+    const next = new Map<string, HTMLElement>();
+    const nodes = segments(rowHeights, span, keptRows()).map((segment) => {
+      if (segment.kind === 'gap') return gap(segment.height);
+      const key = keys[segment.index]!;
+      const row =
+        (fresh ? undefined : drawn.get(key)) ??
+        options.render(items[segment.index]!, segment.index);
+      next.set(key, row);
+      return row;
+    });
+    // New rows go where the old ones stood, and the old ones leave after.
+    // Removing a focused row fires its blur at once; a handler that reads
+    // the layout then must find the list as tall, and the rows in view in
+    // place, or the scroll position jumps. The old rows may not anchor the
+    // scroll meanwhile: the browser would follow them down.
+    const keep = new Set<Element>(nodes);
+    const old = [...container.children].filter((child) => !keep.has(child));
+    for (const child of old) {
+      if (child instanceof HTMLElement) child.style.overflowAnchor = 'none';
+    }
+    let cursor = container.firstElementChild;
+    for (const node of nodes) {
+      if (node.parentElement === container) {
+        // A row kept from before: the new ones up to it are in.
+        while (cursor && cursor !== node) cursor = cursor.nextElementSibling;
+        cursor = node.nextElementSibling;
+      } else container.insertBefore(node, cursor);
+    }
+    for (const child of old) child.remove();
+    drawn = next;
+    if (virtual()) measure();
+  }
+
+  function gap(height: number): HTMLElement {
+    const spacer = options.spacer();
+    spacer.classList.add('virtual-gap');
+    spacer.setAttribute('aria-hidden', 'true');
+    spacer.style.height = `${height}px`;
+    return spacer;
+  }
+
+  function measure(): void {
+    for (const [key, row] of drawn) {
+      const height = row.offsetHeight;
+      if (height > 0) measured.set(key, height);
+    }
+  }
+
+  /** Draws what came into view since the last draw. */
+  function follow(): void {
+    if (!virtual() || container.getClientRects().length === 0) return;
+    const now = spanInView(heights());
+    if (now.start !== span.start || now.end !== span.end) draw(false);
+  }
+
+  // Scroll events don't bubble; catching them on the way down sees every
+  // scrolling ancestor's.
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      if (event.target instanceof Node && event.target.contains(container)) {
+        follow();
+      }
+    },
+    { capture: true, passive: true },
+  );
+  // Shown again after being hidden, or the window resized.
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => follow()).observe(container);
+  }
+  window.addEventListener('resize', follow);
+
+  return {
+    setItems(next) {
+      items = next;
+      keys = items.map(options.key);
+      indexOf = new Map(keys.map((key, index) => [key, index]));
+      draw(true);
+    },
+    row: (key) => drawn.get(key),
+    reveal(key) {
+      if (!indexOf.has(key)) return undefined;
+      revealing = key;
+      try {
+        if (!drawn.has(key)) draw(false);
+        drawn.get(key)?.scrollIntoView({ block: 'nearest' });
+        // Fill in around it now rather than a frame later.
+        follow();
+      } finally {
+        revealing = undefined;
+      }
+      return drawn.get(key);
+    },
+  };
+}
