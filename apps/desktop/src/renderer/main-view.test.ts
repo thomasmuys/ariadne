@@ -216,6 +216,25 @@ describe('createMainViews', () => {
     expect(open?.keywords).toContain('preferences');
   });
 
+  it('keeps a view open when its row only opens it, as Home’s does', () => {
+    const t = setUp();
+    t.views.setConnected(true);
+    const homeButton = document.createElement('button');
+    document.body.append(homeButton);
+    const home = fakeView();
+    t.views.add({ ...RUNS, name: 'home', needsHost: false }, () => home, {
+      row: homeButton,
+      keepOpen: true,
+    });
+    homeButton.click();
+    homeButton.click();
+    expect(home.visible).toBe(true);
+    expect(home.show).toHaveBeenCalledTimes(1);
+    expect(homeButton.getAttribute('aria-pressed')).toBe('true');
+    // Only the click that opened it left the page.
+    expect(t.showPages).toHaveBeenCalledTimes(1);
+  });
+
   it('needs the host when asked to, and turns its row off without it', () => {
     const t = setUp();
     t.setConnected(false);

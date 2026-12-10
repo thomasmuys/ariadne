@@ -2,7 +2,7 @@
 
 ## Home
 
-Ariadne opens on **Home**; the house at the top of the project rail brings you back. It shows today's date and:
+Ariadne opens on **Home**; the house at the top of the project rail brings you back, and pressing it while Home shows keeps you there. It shows today's date and:
 
 - a capture box: type and press Enter to add a **Task**, or switch to **Note** to add the text to the end of your Inbox page;
 - **Agenda**: today's events from your [calendars](/use/calendars), in time order. The event under way is marked **Now**; when none is, the next one is marked **Next**. Without a calendar, **Add a calendar** opens Settings where you add one;

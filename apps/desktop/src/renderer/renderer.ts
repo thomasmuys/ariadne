@@ -526,7 +526,7 @@ const homeSwitch = views.add(
       addCalendar: () => openSettings('calendars'),
       onError: showError,
     }),
-  { row: rail.home },
+  { row: rail.home, keepOpen: true },
 );
 
 const openSettings = addSettings({
