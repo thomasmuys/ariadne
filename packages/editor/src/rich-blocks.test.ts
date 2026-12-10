@@ -10,6 +10,7 @@ import {
   type Editor,
   type SuggestQuery,
 } from './index.ts';
+import { createTestPicker, type TestPicker } from './test-picker.ts';
 
 const editors: Editor[] = [];
 afterEach(() => {
@@ -25,6 +26,7 @@ function setup() {
     element,
     doc: new Y.Doc(),
     slashMenu: { onQuery: (q) => queries.push(q), onKey: () => false },
+    createPicker: createTestPicker,
   });
   editors.push(editor);
   return { editor, element, queries };
@@ -245,14 +247,19 @@ describe('toggles', () => {
 });
 
 describe('code blocks', () => {
+  const pickerIn = (element: HTMLElement) =>
+    element.querySelector('.code-language') as TestPicker;
+
   it('highlight code and keep the language picked', () => {
     const { editor, element, queries } = setup();
     slash(editor, queries, 'code');
     type(editor, 'const answer = 42;');
-    const picker = element.querySelector<HTMLSelectElement>('.code-language')!;
+    const picker = pickerIn(element);
+    expect(picker.getAttribute('aria-label')).toBe('Code language');
+    // Outside the text, so the editor leaves its events and changes alone.
+    expect(picker.closest('[contenteditable="false"]')).not.toBeNull();
     expect(picker.value).toBe('');
-    picker.value = 'typescript';
-    picker.dispatchEvent(new Event('change'));
+    picker.pick('typescript');
     expect(editor.getJSON().content[0]).toMatchObject({
       type: 'codeBlock',
       attrs: { language: 'typescript' },
@@ -260,24 +267,57 @@ describe('code blocks', () => {
     expect(element.querySelector('code .hljs-keyword')?.textContent).toBe(
       'const',
     );
-    picker.value = '';
-    picker.dispatchEvent(new Event('change'));
+    picker.pick('');
     expect(editor.getJSON().content[0]!.attrs!.language).toBeNull();
   });
 
   it('show a language the picker does not list', () => {
     const { editor, element } = setup();
-    editor.commands.setContent({
+    const content = (language: string) => ({
       type: 'doc',
       content: [
         {
           type: 'codeBlock',
-          attrs: { language: 'hlsl' },
+          attrs: { language },
           content: [{ type: 'text', text: 'float4 x;' }],
         },
       ],
     });
-    const picker = element.querySelector<HTMLSelectElement>('.code-language')!;
+    editor.commands.setContent(content('hlsl'));
+    const picker = pickerIn(element);
     expect(picker.value).toBe('hlsl');
+    expect(picker.choices.at(-1)).toEqual({ value: 'hlsl', text: 'hlsl' });
+    // Back to a listed one, the extra choice goes.
+    editor.commands.setContent(content('rust'));
+    expect(pickerIn(element).value).toBe('rust');
+    expect(
+      pickerIn(element).choices.some((choice) => choice.value === 'hlsl'),
+    ).toBe(false);
+  });
+
+  it('keep the same choices while the language changes among them', () => {
+    const { editor, element, queries } = setup();
+    slash(editor, queries, 'code');
+    const picker = pickerIn(element);
+    const choices = picker.choices;
+    picker.pick('python');
+    picker.pick('rust');
+    // An open menu keeps where the keys are only if its choices stay.
+    expect(picker.choices).toBe(choices);
+    expect(editor.getJSON().content[0]!.attrs!.language).toBe('rust');
+  });
+
+  it('have no language menu when the app gives no picker', () => {
+    const element = document.createElement('div');
+    document.body.append(element);
+    const editor = createPageEditor({ element, doc: new Y.Doc() });
+    editors.push(editor);
+    editor.commands.setContent({
+      type: 'doc',
+      content: [{ type: 'codeBlock', content: [{ type: 'text', text: 'x' }] }],
+    });
+    expect(element.querySelector('.code-block')).not.toBeNull();
+    expect(element.querySelector('.code-language')).toBeNull();
+    expect(element.querySelector('select')).toBeNull();
   });
 });

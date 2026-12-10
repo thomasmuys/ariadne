@@ -4,6 +4,7 @@ import {
   webEmbedSite,
   type WebEmbed,
 } from '@ariadne/contracts';
+import type { CreatePicker, EditorPicker } from './editor-options.ts';
 
 /** What one web embed on screen needs from the editor and the app. */
 export interface WebEmbedViewOptions {
@@ -13,6 +14,8 @@ export interface WebEmbedViewOptions {
   setHeight: (height: number) => boolean;
   /** Whether the page can change now, so the size menu is on. */
   editable: () => boolean;
+  /** Makes the size menu. Without it, no menu. */
+  createPicker: CreatePicker | undefined;
 }
 
 /** Chromium's code for a load that was stopped on purpose, not one that failed. */
@@ -35,11 +38,14 @@ export function createWebEmbedView(
   head.className = 'web-embed-head';
   const site = document.createElement('span');
   site.className = 'web-embed-site';
-  const size = sizeMenu();
+  const size = options.createPicker?.({
+    className: 'field small web-embed-size',
+    label: 'Height',
+  });
   const open = button('Open in tab');
   open.hidden = !options.openWebPage;
   const reload = button('Reload');
-  head.append(site, size, open, reload);
+  head.append(...[site, size, open, reload].filter((part) => !!part));
   const fallback = fallbackCard(options.openWebPage);
   dom.append(head, fallback.dom);
 
@@ -71,10 +77,12 @@ export function createWebEmbedView(
     // With two embeds on a page, each control says which site it is for.
     open.setAttribute('aria-label', `Open in tab, ${name}`);
     reload.setAttribute('aria-label', `Reload, ${name}`);
-    size.setAttribute('aria-label', `Height of ${name}`);
-    // Not while the user is choosing: a change from elsewhere waits for blur.
-    if (document.activeElement !== size) showSize(size, shown.height);
-    size.disabled = !options.editable();
+    if (size) {
+      size.setAttribute('aria-label', `Height of ${name}`);
+      // Not while the user is choosing: a change from elsewhere waits for blur.
+      if (document.activeElement !== size) showSize(size, shown.height);
+      size.disabled = !options.editable();
+    }
     if (frame) frame.style.height = `${shown.height}px`;
   }
 
@@ -100,11 +108,11 @@ export function createWebEmbedView(
   watcher?.observe(dom);
 
   open.addEventListener('click', () => options.openWebPage?.(shown.url));
-  size.addEventListener('change', () => {
+  size?.addEventListener('change', () => {
     // A page that can't change keeps the height it has.
     if (!options.setHeight(Number(size.value))) draw();
   });
-  size.addEventListener('blur', draw);
+  size?.addEventListener('blur', draw);
   reload.addEventListener('click', load);
   draw();
   load();
@@ -209,32 +217,19 @@ function span(className: string): HTMLSpanElement {
   return element;
 }
 
-/** The menu of heights. */
-function sizeMenu(): HTMLSelectElement {
-  const select = document.createElement('select');
-  select.className = 'web-embed-size';
-  select.setAttribute('aria-label', 'Height');
-  return select;
-}
-
 /** Lists the sizes, and the height itself when it is none of them. */
-function showSize(select: HTMLSelectElement, height: number): void {
+function showSize(picker: EditorPicker, height: number): void {
   const sizes: { label: string; height: number }[] = [...WEB_EMBED_SIZES];
   if (!sizes.some((size) => size.height === height)) {
     sizes.push({ label: `${height} px`, height });
     sizes.sort((a, b) => a.height - b.height);
   }
   const wanted = sizes.map((size) => `${size.height}:${size.label}`).join();
-  if (select.dataset.sizes !== wanted) {
-    select.dataset.sizes = wanted;
-    select.replaceChildren(
-      ...sizes.map((size) => {
-        const option = document.createElement('option');
-        option.value = String(size.height);
-        option.textContent = size.label;
-        return option;
-      }),
+  if (picker.dataset.sizes !== wanted) {
+    picker.dataset.sizes = wanted;
+    picker.setChoices(
+      sizes.map((size) => ({ value: String(size.height), text: size.label })),
     );
   }
-  select.value = String(height);
+  picker.value = String(height);
 }

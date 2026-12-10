@@ -2,6 +2,7 @@
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createTestPicker, type TestPicker } from './test-picker.ts';
 import { WebEmbed } from './web-embed.ts';
 
 const ITCH = 'https://thomas.itch.io/labyrinth';
@@ -21,7 +22,10 @@ function embedIn(
   document.body.append(element);
   editor = new Editor({
     element,
-    extensions: [StarterKit, WebEmbed.configure({ openWebPage })],
+    extensions: [
+      StarterKit,
+      WebEmbed.configure({ openWebPage, createPicker: createTestPicker }),
+    ],
     content: {
       type: 'doc',
       content: [{ type: 'webEmbed', attrs }, { type: 'paragraph' }],
@@ -32,7 +36,7 @@ function embedIn(
     dom,
     editor,
     view: () => dom.querySelector<HTMLElement>('webview'),
-    size: dom.querySelector<HTMLSelectElement>('.web-embed-size')!,
+    size: dom.querySelector('.web-embed-size') as TestPicker,
     card: dom.querySelector<HTMLButtonElement>('.web-embed-fallback')!,
     button: (text: string) =>
       [...dom.querySelectorAll('button')].find(
@@ -64,7 +68,7 @@ describe('WebEmbed', () => {
 
   it('saves the height picked, as one step undo takes back', () => {
     const { size, view, editor } = embedIn();
-    expect([...size.options].map((option) => option.textContent)).toEqual([
+    expect(size.choices.map((choice) => choice.text)).toEqual([
       'Small',
       'Medium',
       'Large',
@@ -72,8 +76,7 @@ describe('WebEmbed', () => {
     ]);
     expect(size.value).toBe('480');
     const shown = view();
-    size.value = '960';
-    size.dispatchEvent(new Event('change'));
+    size.pick('960');
     expect(heightOf(editor)).toBe(960);
     // The same page goes on running, just taller.
     expect(view()).toBe(shown);
@@ -83,14 +86,15 @@ describe('WebEmbed', () => {
   it('lists a height none of the sizes has, such as one an agent wrote', () => {
     const { size } = embedIn({ url: ITCH, height: 600 });
     expect(size.value).toBe('600');
-    expect(size.selectedOptions[0]?.textContent).toBe('600 px');
+    expect(size.choices.find((choice) => choice.value === '600')?.text).toBe(
+      '600 px',
+    );
   });
 
   it('keeps the height in a page that cannot change', () => {
     const { size, editor } = embedIn();
     editor.setEditable(false);
-    size.value = '320';
-    size.dispatchEvent(new Event('change'));
+    size.pick('320');
     expect(heightOf(editor)).toBe(480);
     expect(size.value).toBe('480');
     expect(size.disabled).toBe(true);

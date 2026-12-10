@@ -49,6 +49,7 @@ import { createTaskChips } from './task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks-view.ts';
 import { VIEW_PLUGINS } from './views.ts';
+import { createPicker } from './picker/picker.ts';
 
 declare global {
   interface Window {
@@ -245,6 +246,7 @@ const sessions = createPageSessions(shell, {
       ...mail.editorOptions,
       ...chips.pageOptions,
       slashMenu,
+      createPicker,
       askEmbedUrl: (kind) => askEmbedUrl(editor, kind),
       openThreads: (ids) => commentsPanel.showThreads(ids),
       label: () => pageBodyLabel(titleInput.value),

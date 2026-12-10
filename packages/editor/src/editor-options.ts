@@ -116,6 +116,11 @@ export interface PageEditorOptions {
   chooseArchivedFile?: () => Promise<ArchivedFileChoice | undefined>;
   /** Lets an embedded artifact reach the web, or takes that back. */
   setArtifactNetwork?: (id: string, network: boolean) => void;
+  /**
+   * Makes the app's dropdown for a block's own menus (a code block's
+   * language, a web embed's height). Without it, those menus are left out.
+   */
+  createPicker?: CreatePicker;
   /** Draws live task lists in the page. Without it, `/tasks` is not offered. */
   tasksBlocks?: TasksBlocks;
   /**
@@ -142,3 +147,28 @@ export interface LinkCardDetails {
   siteName: string;
   image: string;
 }
+
+/** One choice in a block's menu. */
+export interface EditorPickerChoice {
+  value: string;
+  text: string;
+}
+
+/**
+ * The app's dropdown as the editor's blocks use it: it reads like a select
+ * (`value`, `disabled`, a `change` event) and opens its menu, a
+ * `[role="listbox"]`, right after itself.
+ */
+export interface EditorPicker extends HTMLElement {
+  value: string;
+  disabled: boolean;
+  /** Whether its menu is open. */
+  readonly open: boolean;
+  setChoices(choices: readonly EditorPickerChoice[]): void;
+}
+
+/** Makes a picker with these classes (after `picker`) and accessible name. */
+export type CreatePicker = (options: {
+  className: string;
+  label: string;
+}) => EditorPicker;

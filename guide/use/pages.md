@@ -21,6 +21,7 @@ Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (
 - Paste a **YouTube or Vimeo** link on its own line to play it inline, with its timestamp.
 - Paste any other **link** on an empty line to get a card with its title, description and image. Pasted after text, it stays a link; Ctrl+click opens it.
 - Hover a block and drag its **⋮⋮** grip to move it; a heading moves with its section. **Alt+Shift+↑/↓** moves the block under the cursor.
+- A **code block** guesses its language. To set one, use the language menu at its top right (it shows **Auto** until you pick), or focus it and type the language's first letters.
 - In a table, Tab moves between cells, and the toolbar above it adds and removes rows and columns.
 
 See [Keyboard shortcuts](/reference/shortcuts#writing-in-a-page) for formatting keys.
@@ -35,7 +36,7 @@ See [Keyboard shortcuts](/reference/shortcuts#writing-in-a-page) for formatting 
 ## Live content in pages
 
 - **Task lists** (`/tasks`) show tasks filtered by status, epic or label, as a list or a board. Tick them off in the page.
-- **Web pages** (`/web`) show a live site, such as your store page, at **Small**, **Medium**, **Large** or **Tall**. **Open in tab** opens it in the [browser](/use/browser).
+- **Web pages** (`/web`) show a live site, such as your store page, at **Small**, **Medium**, **Large** or **Tall**, picked from the height menu in its header. **Open in tab** opens it in the [browser](/use/browser).
 - **Artifacts** are small apps the [assistant](/use/assistant#artifacts) made, such as a calculator. They run sandboxed and **Offline** until you press **Allow web**.
 
 ## Comments

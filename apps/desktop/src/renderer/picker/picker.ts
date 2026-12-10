@@ -19,6 +19,8 @@ export interface PickerOptions {
   readonly className?: string;
   readonly choices?: readonly PickerChoice[];
   readonly value?: string;
+  /** Its accessible name, when no label names it. */
+  readonly label?: string;
 }
 
 /**
@@ -75,6 +77,7 @@ export class Picker extends HTMLButtonElement {
     picker.className = `picker${options.className ? ` ${options.className}` : ''}`;
     picker.setAttribute('role', 'combobox');
     picker.setAttribute('aria-haspopup', 'listbox');
+    if (options.label) picker.setAttribute('aria-label', options.label);
     picker.setAttribute('aria-expanded', 'false');
     picker.append(picker.#text, icon('chevronDown'));
     picker.addEventListener('click', () => {

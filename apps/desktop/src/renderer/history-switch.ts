@@ -1,6 +1,7 @@
 import { applyAiUpdate, createPageEditor } from '@ariadne/editor';
 import { createHistoryView, type HistoryView } from './history-view.ts';
 import { $, type Shell } from './shell.ts';
+import { createPicker } from './picker/picker.ts';
 
 export interface HistorySwitchOptions {
   /** A linked page's title, as the page's chips show it. */
@@ -37,6 +38,7 @@ export function createHistorySwitch(
         doc,
         label,
         pageTitle,
+        createPicker,
         openPage: (target) => {
           // After the click is handled: leaving History destroys this editor.
           setTimeout(() => {

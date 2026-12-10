@@ -45,6 +45,9 @@ import type { PageEditorOptions } from './editor-options.ts';
 export type {
   ArchivedFileChoice,
   ChosenArtifact,
+  CreatePicker,
+  EditorPicker,
+  EditorPickerChoice,
   EmbedKind,
   LinkCardDetails,
   PageEditorOptions,
@@ -192,6 +195,7 @@ export function createPageEditor({
   artifactsReady = () => true,
   setArtifactNetwork,
   tasksBlocks,
+  createPicker,
   label,
   ...links
 }: PageEditorOptions): Editor {
@@ -295,7 +299,7 @@ export function createPageEditor({
         codeBlock: false,
         link: { openOnClick: false },
       }),
-      CodeBlock,
+      CodeBlock.configure({ createPicker }),
       Callout,
       ...Toggle,
       ...PageTable,
@@ -330,7 +334,7 @@ export function createPageEditor({
         setNetwork: setArtifactNetwork,
       }),
       TasksBlock.configure({ blocks: tasksBlocks }),
-      WebEmbed.configure({ openWebPage }),
+      WebEmbed.configure({ openWebPage, createPicker }),
     ],
     editorProps: {
       // A function, so `refreshEditorLabel` can rename the text box.

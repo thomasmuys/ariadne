@@ -19,6 +19,7 @@ import { $, commandKey, isMac, type Shell } from './shell.ts';
 import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
+import { createPicker } from './picker/picker.ts';
 
 export interface TaskChipsOptions {
   /** Opens a task in the task view. */
@@ -342,6 +343,7 @@ export function createTaskChips(
         doc,
         ...options,
         ...chipOptions,
+        createPicker,
         label: () => label,
       });
       descriptionEditor = editor;
