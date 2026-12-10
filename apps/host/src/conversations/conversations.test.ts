@@ -295,6 +295,17 @@ describe('Conversations', () => {
     expect(options.env).not.toHaveProperty('ANTHROPIC_API_KEY');
     expect(options.allowedTools).toBeUndefined();
     expect(options.disallowedTools).toContain('mcp__ariadne__delete_page');
+    // No model asked for: Claude Code's own default.
+    expect(options.model).toBeUndefined();
+  });
+
+  it('answers with the model the question asked for', async () => {
+    const query = fakeClaude(() => [assistant({ type: 'text', text: 'Hi' })]);
+    const conversations = create(query);
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello', 'claude-haiku-5-5');
+    await reply;
+    expect(query.calls[0]!.options.model).toBe('claude-haiku-5-5');
   });
 
   it('changes a few pages and tasks per reply, and nothing else', async () => {

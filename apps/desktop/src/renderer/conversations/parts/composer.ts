@@ -1,4 +1,5 @@
-import { el } from '../../dom.ts';
+import { PROVIDERS } from '@ariadne/contracts';
+import { el, option } from '../../dom.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
 
 export interface Composer {
@@ -6,7 +7,16 @@ export interface Composer {
   readonly input: HTMLTextAreaElement;
   /** Shows Send, or Stop while the open conversation answers. */
   render(state: { answering: boolean; connected: boolean }): void;
+  /**
+   * Picks the Claude model to ask with; undefined for Claude Code's own
+   * default. A model the list lacks is added under its own name.
+   */
+  useModel(model: string | undefined): void;
 }
+
+/** The Claude models chat offers, after Claude Code's own default. */
+const CLAUDE_MODELS =
+  PROVIDERS.find((provider) => provider.id === 'anthropic')?.models ?? [];
 
 /**
  * Where the user asks. Enter sends and Shift+Enter starts a new line. What
@@ -17,8 +27,8 @@ export function createComposer({
   send,
   stop,
 }: {
-  /** Sends `text`; resolves true once the host has it. */
-  send(text: string): Promise<boolean>;
+  /** Sends `text` for `model` to answer; resolves true once the host has it. */
+  send(text: string, model: string | undefined): Promise<boolean>;
   stop(): void;
 }): Composer {
   const input = el('textarea', {
@@ -32,7 +42,24 @@ export function createComposer({
     className: 'primary',
     textContent: 'Send',
   });
-  const element = el('form', { className: 'chat-ask' }, input, button);
+  const modelSelect = el(
+    'select',
+    { id: 'chat-model' },
+    option("Claude Code's default", ''),
+    ...CLAUDE_MODELS.map((model) => option(model.label, model.id)),
+  );
+  const element = el(
+    'form',
+    { className: 'chat-ask' },
+    input,
+    el(
+      'div',
+      { className: 'chat-ask-row' },
+      el('label', { htmlFor: modelSelect.id, textContent: 'Model' }),
+      modelSelect,
+      button,
+    ),
+  );
   let answering = false;
   let sending = false;
   let shown = { answering: false, connected: false };
@@ -44,6 +71,8 @@ export function createComposer({
     answering = shown.answering;
     button.textContent = answering ? 'Stop' : 'Send';
     button.disabled = sending || !shown.connected;
+    // Like Ask AI: the model of a reply on its way stays as it was.
+    modelSelect.disabled = answering;
   }
 
   async function submit(): Promise<void> {
@@ -56,7 +85,9 @@ export function createComposer({
     sending = true;
     button.disabled = true;
     try {
-      if ((await send(text)) && input.value.trim() === text) input.value = '';
+      const model = modelSelect.value || undefined;
+      if ((await send(text, model)) && input.value.trim() === text)
+        input.value = '';
     } finally {
       sending = false;
       button.disabled = false;
@@ -80,6 +111,19 @@ export function createComposer({
     render(state) {
       shown = state;
       draw();
+    },
+    useModel(model) {
+      // Only the model asked for now stays when the list lacks it.
+      modelSelect.querySelector('[data-extra]')?.remove();
+      if (
+        model &&
+        ![...modelSelect.options].some((item) => item.value === model)
+      ) {
+        const extra = option(model, model);
+        extra.dataset.extra = 'true';
+        modelSelect.append(extra);
+      }
+      modelSelect.value = model ?? '';
     },
   };
 }

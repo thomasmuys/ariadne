@@ -105,7 +105,10 @@ describe('Codex runs', () => {
       'text',
       'result',
     ]);
-    expect(read.events[1]).toMatchObject({ text: 'Codex 0.175.0 started.' });
+    // The model Codex chose, though the run asked for none.
+    expect(read.events[1]).toMatchObject({
+      text: 'Codex 0.175.0 started with gpt-6.2-astra.',
+    });
     expect(read.events[2]).toMatchObject({ name: 'ApplyPatch' });
     expect(read.events[5]).toMatchObject({
       text: 'Fixed the jump.',

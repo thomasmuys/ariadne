@@ -34,6 +34,8 @@ export interface ConversationsView {
   setConnected(connected: boolean): void;
   /** Loads again what changed while the host was away. */
   catchUp(): Promise<void>;
+  /** Picks the Claude model to ask with; undefined for Claude Code's default. */
+  useModel(model: string | undefined): void;
 }
 
 /**
@@ -167,6 +169,7 @@ export function createConversationsView({
       connected = value;
       if (visible) render();
     },
+    useModel: (model) => composer.useModel(model),
     async catchUp() {
       if (!visible) return;
       // Text streamed before the connection dropped is gone; show it whole
@@ -203,10 +206,14 @@ function hostActions(
   },
 ): Pick<ChatActions, 'send' | 'stop' | 'rename' | 'remove'> {
   return {
-    async send(text) {
+    async send(text, model) {
       const target = open();
       const sent = await api
-        .call('conversations.send', { id: target.id, text })
+        .call('conversations.send', {
+          id: target.id,
+          text,
+          ...(model ? { model } : {}),
+        })
         .catch((error: unknown) => void onError(error));
       if (!sent) return false;
       target.isNew = false;

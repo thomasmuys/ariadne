@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ModelId } from './ai.ts';
+import { ModelId } from './models.ts';
 import { FolderPath, ProjectId } from './projects.ts';
 import { TaskId } from './tasks.ts';
 

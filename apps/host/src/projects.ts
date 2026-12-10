@@ -1,4 +1,8 @@
-import { MAX_PROJECT_FOLDERS, type Project } from '@ariadne/contracts';
+import {
+  AiChoice,
+  MAX_PROJECT_FOLDERS,
+  type Project,
+} from '@ariadne/contracts';
 import { and, asc, eq, inArray, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -185,6 +189,8 @@ export class ProjectStore {
         name: name.trim(),
         icon: icon.trim(),
         position: (last?.value ?? -1) + 1,
+        aiProvider: null,
+        aiModel: null,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -206,10 +212,17 @@ export class ProjectStore {
     return this.#toProject(row);
   }
 
-  /** Renames a project or changes its icon; fields left out stay. */
+  /**
+   * Renames a project, changes its icon or its AI model; fields left out
+   * stay, and `ai: null` clears the model.
+   */
   update(
     id: string,
-    fields: { name?: string | undefined; icon?: string | undefined },
+    fields: {
+      name?: string | undefined;
+      icon?: string | undefined;
+      ai?: AiChoice | null | undefined;
+    },
     origin?: unknown,
   ): Project {
     const before = this.#require(id);
@@ -218,6 +231,13 @@ export class ProjectStore {
       set.name = fields.name.trim();
     if (fields.icon !== undefined && fields.icon.trim() !== before.icon)
       set.icon = fields.icon.trim();
+    if (fields.ai !== undefined) {
+      const { provider = null, model = null } = fields.ai ?? {};
+      if (provider !== before.aiProvider || model !== before.aiModel) {
+        set.aiProvider = provider;
+        set.aiModel = model;
+      }
+    }
     if (Object.keys(set).length === 0) return this.#toProject(before);
     const [row] = this.#db
       .update(projects)
@@ -361,6 +381,7 @@ export class ProjectStore {
       icon: row.icon,
       position: row.position,
       folders: paths.map((path) => ({ path, missing: this.#missing(path) })),
+      ai: aiChoiceOf(row),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -418,4 +439,16 @@ export class ProjectStore {
     if (!row) throw new ProjectError('Project not found');
     return row;
   }
+}
+
+/**
+ * A project's stored AI model, or null for none. A provider a later version
+ * no longer knows counts as none rather than breaking the project list.
+ */
+function aiChoiceOf(row: ProjectRow): AiChoice | null {
+  const parsed = AiChoice.safeParse({
+    provider: row.aiProvider,
+    model: row.aiModel,
+  });
+  return parsed.success ? parsed.data : null;
 }

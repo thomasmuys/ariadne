@@ -42,6 +42,7 @@ export function fakeClaude(
         subtype: 'init',
         apiKeySource: 'oauth',
         claude_code_version: '9.9.9',
+        model: 'claude-opus-5-5',
         session_id: sessionId,
       } as unknown as SDKMessage;
       let total = 0;

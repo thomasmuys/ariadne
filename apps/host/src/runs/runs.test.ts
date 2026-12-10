@@ -135,6 +135,9 @@ describe('AgentRuns', () => {
       'tool',
       'result',
     ]);
+    expect(events[1]).toMatchObject({
+      text: 'Claude Code 9.9.9 started with claude-opus-5-5.',
+    });
     expect(events[3]).toMatchObject({ kind: 'tool', name: 'Write' });
     expect(events[4]).toMatchObject({
       kind: 'toolResult',

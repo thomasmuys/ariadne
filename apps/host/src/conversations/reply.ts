@@ -29,6 +29,8 @@ export interface ReplyRequest {
   server: McpServer;
   system: string;
   prompt: string;
+  /** A Claude model; undefined for Claude Code's own default. */
+  model?: string | undefined;
   /** The Memory page, which the model may suggest additions to but not change. */
   memoryPageId?: string | undefined;
   abort: AbortController;
@@ -65,6 +67,7 @@ export async function reply(request: ReplyRequest): Promise<Reply> {
     abortController: request.abort,
     pathToClaudeCodeExecutable: request.claudePath,
     systemPrompt: request.system,
+    ...(request.model ? { model: request.model } : {}),
     tools: [],
     settingSources: [],
     strictMcpConfig: true,

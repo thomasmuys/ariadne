@@ -12,6 +12,8 @@ export interface SidebarProjectsOptions {
   movePage(id: string, target: MoveTarget): Promise<void>;
   /** Hides the comments panel when another view takes the page's place. */
   hideComments(): void;
+  /** The chosen project, or a project's AI model, may have changed. */
+  projectChanged(): void;
   /** Agent runs on the project home. */
   runs: Omit<ProjectHomeRuns, 'api'>;
 }
@@ -41,7 +43,13 @@ function projectLabel(project: Project): string {
  */
 export function createSidebarProjects(
   shell: Shell,
-  { tasksView, movePage, hideComments, runs }: SidebarProjectsOptions,
+  {
+    tasksView,
+    movePage,
+    hideComments,
+    projectChanged,
+    runs,
+  }: SidebarProjectsOptions,
 ): SidebarProjects {
   const { api, run } = shell;
   const mainArea = $('main');
@@ -75,6 +83,7 @@ export function createSidebarProjects(
     }
     projectsView.render();
     projectHome.render();
+    projectChanged();
     if (tasksView.visible) void tasksView.refresh().catch(shell.showError);
   }
 
@@ -99,6 +108,7 @@ export function createSidebarProjects(
     else localStorage.setItem(PROJECT_KEY, id);
     renderProjectSwitch();
     tasksView.setProject(id);
+    projectChanged();
     // The home follows the project chosen; with none there is no home.
     if (id === undefined) hideHome();
     shell.renderTree();

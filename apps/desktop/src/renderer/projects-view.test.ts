@@ -12,6 +12,7 @@ function project(name: string, folders: string[] = []): Project {
     icon: '',
     position: n,
     folders: folders.map((path) => ({ path, missing: false })),
+    ai: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };
@@ -32,6 +33,7 @@ function setup(initial: Project[] = [], picked: string[] = []) {
         id: string;
         name?: string;
         icon?: string;
+        ai?: Project['ai'];
         path: string;
       };
       const change = (id: string, edit: (project: Project) => Project) => {
@@ -49,6 +51,7 @@ function setup(initial: Project[] = [], picked: string[] = []) {
             ...x,
             ...(p.name === undefined ? {} : { name: p.name }),
             ...(p.icon === undefined ? {} : { icon: p.icon }),
+            ...(p.ai === undefined ? {} : { ai: p.ai }),
           }));
         case 'projects.addFolder':
           if (!p.path.startsWith('/'))
@@ -75,6 +78,8 @@ function setup(initial: Project[] = [], picked: string[] = []) {
     projects: () => projects,
     onProject: (changed) => {
       if (!projects.some((x) => x.id === changed.id)) projects.push(changed);
+      // As the window's projects list does.
+      view.render();
     },
     onDeleted: () => {},
     onSelect,
@@ -169,6 +174,34 @@ describe('projects view', () => {
     expect(t.calls).toEqual([
       { method: 'projects.update', params: { id: game.id, name: 'Game Two' } },
     ]);
+  });
+
+  it('sets the AI model the project starts Ask AI and Chat with', async () => {
+    const game = project('Game');
+    const t = setup([game]);
+    t.view.show();
+    const select =
+      t.root.querySelector<HTMLSelectElement>('.project-ai-model')!;
+    expect(select.value).toBe('');
+    select.focus();
+    select.value = 'google:gemini-4-neon';
+    select.dispatchEvent(new Event('change'));
+    await t.settle();
+    expect(t.calls).toEqual([
+      {
+        method: 'projects.update',
+        params: {
+          id: game.id,
+          ai: { provider: 'google', model: 'gemini-4-neon' },
+        },
+      },
+    ]);
+    // Redrawn once the field is left, with the stored model.
+    select.blur();
+    await t.settle();
+    expect(
+      t.root.querySelector<HTMLSelectElement>('.project-ai-model')!.value,
+    ).toBe('google:gemini-4-neon');
   });
 
   it('asks twice before deleting', async () => {

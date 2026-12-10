@@ -33,6 +33,7 @@ export * from './daily.ts';
 export * from './files.ts';
 export * from './links.ts';
 export * from './memory.ts';
+export * from './models.ts';
 export * from './pages.ts';
 export * from './search.ts';
 export * from './projects.ts';
