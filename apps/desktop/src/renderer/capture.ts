@@ -1,5 +1,6 @@
 import { TaskTitle } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { errorText } from './error-text.ts';
 
 export type CaptureKind = 'note' | 'task';
 
@@ -9,16 +10,6 @@ const LABELS: Record<CaptureKind, { kind: string; placeholder: string }> = {
 };
 
 const MAX_TASK_TITLE = TaskTitle.maxLength ?? 500;
-
-/** Words for an error the user can act on. */
-function describe(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  // Electron wraps errors thrown in the main process.
-  return message.replace(
-    /^Error invoking remote method '[^']+': (Error: )?/,
-    '',
-  );
-}
 
 /**
  * The quick capture box: one line of text, Enter saves it as a note in the
@@ -77,7 +68,7 @@ export function createCapture(
       reset();
       close();
     } catch (error) {
-      showError(`Not saved: ${describe(error)}`);
+      showError(`Not saved: ${errorText(error)}`);
     } finally {
       saving = false;
       input.readOnly = false;

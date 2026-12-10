@@ -9,7 +9,11 @@ export interface BrowserDom {
   forward: HTMLButtonElement;
   reload: HTMLButtonElement;
   address: HTMLInputElement;
+  /** Opens the clip panel. */
+  clip: HTMLButtonElement;
   bar: HTMLFormElement;
+  /** Beside the page area: clipping into a page. */
+  clipPanel: HTMLElement;
   /** Where main draws the active tab's page. */
   page: HTMLElement;
   message: HTMLElement;
@@ -54,9 +58,15 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   address.placeholder = 'Type a web address or search';
   address.spellcheck = false;
   address.autocomplete = 'off';
+  const clip = Object.assign(document.createElement('button'), {
+    type: 'button' as const,
+    className: 'quiet small',
+    textContent: 'Clip',
+    title: 'Clip this page into a page',
+  });
   const bar = document.createElement('form');
   bar.className = 'browser-bar';
-  bar.append(back, forward, reload, address);
+  bar.append(back, forward, reload, address, clip);
 
   const page = document.createElement('div');
   page.id = 'browser-page';
@@ -72,9 +82,15 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   });
   message.append(messageText, messageAction);
   page.append(message);
-  root.replaceChildren(head, bar, page);
-  const dom = { strip, newTab, back, forward, reload, address, bar, page };
-  return { ...dom, message, messageText, messageAction };
+  const clipPanel = document.createElement('aside');
+  clipPanel.id = 'browser-clip';
+  clipPanel.className = 'side-panel browser-clip';
+  const body = document.createElement('div');
+  body.className = 'browser-body';
+  body.append(page, clipPanel);
+  root.replaceChildren(head, bar, body);
+  const dom = { strip, newTab, back, forward, reload, address, clip, bar };
+  return { ...dom, page, clipPanel, message, messageText, messageAction };
 }
 
 /** Enables the toolbar for what the active tab can do. */

@@ -9,6 +9,8 @@ import type { ThemeSource } from './theme.ts';
 import type {
   BrowserAction,
   BrowserState,
+  ClipRequest,
+  PageClip,
 } from './browser-tabs/browser-state.ts';
 
 /** Channel on which the main process sends `HostConnectionState` to windows. */
@@ -64,6 +66,8 @@ export const BROWSER_STATE_CHANNEL = 'ariadne:browser-state';
 export const BROWSER_ACTION_CHANNEL = 'ariadne:browser-action';
 /** Main asks a window to put the cursor in its address bar (Ctrl+L, Ctrl+T). */
 export const BROWSER_FOCUS_ADDRESS_CHANNEL = 'ariadne:browser-focus-address';
+/** A window reads a clip (`ClipRequest`) from one of its tabs' pages. */
+export const BROWSER_CLIP_CHANNEL = 'ariadne:browser-clip';
 
 /** Host methods a window may call. Everything else stays in the main process. */
 export const RENDERER_METHODS = [
@@ -122,6 +126,8 @@ export const RENDERER_METHODS = [
   'timeEntries.delete',
   'files.upload',
   'links.preview',
+  'clips.link',
+  'clips.text',
   'ai.providers',
   'ai.setKey',
   'ai.chat',
@@ -237,4 +243,6 @@ export interface AriadneBridge {
   browserAction(action: BrowserAction): Promise<void>;
   /** Called when a key pressed in a web page asks for the address bar. */
   onBrowserFocusAddress(listener: () => void): () => void;
+  /** Reads the text selected in a tab's page, or its article, to clip it. */
+  readClip(request: ClipRequest): Promise<PageClip>;
 }

@@ -25,6 +25,7 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { agentAccessProblem, health } from './health.ts';
 import { addToInbox } from './inbox.ts';
+import { clipHandlers } from './clips.ts';
 import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
 import {
@@ -260,6 +261,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       id: fileStore.put(type, Buffer.from(data, 'base64')),
     }),
     'links.preview': ({ url }) => linkPreviewer.preview(url),
+    ...clipHandlers(pageStore, linkPreviewer),
     'ai.providers': () => ai.providers(),
     'ai.setKey': ({ provider, key }) => ai.setKey(provider, key),
     'ai.chat': (request, connection) => {

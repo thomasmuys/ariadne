@@ -9,11 +9,12 @@ import {
 import type { AppWindows } from '../app-windows.ts';
 import {
   BROWSER_ACTION_CHANNEL,
+  BROWSER_CLIP_CHANNEL,
   BROWSER_FOCUS_ADDRESS_CHANNEL,
   BROWSER_STATE_CHANNEL,
   GET_BROWSER_STATE_CHANNEL,
 } from '../ipc.ts';
-import { parseBrowserAction } from './browser-state.ts';
+import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { WindowTabs } from './window-tabs.ts';
 
 /** Cookies and storage of web tabs, kept apart from the app's own session. */
@@ -93,5 +94,10 @@ export function setUpBrowserTabs(windows: AppWindows): void {
     const action = parseBrowserAction(value);
     if (!action) throw new Error('Not a browser action');
     tabsOf(event).act(action);
+  });
+  windows.handle(BROWSER_CLIP_CHANNEL, (event, value) => {
+    const request = parseClipRequest(value);
+    if (!request) throw new Error('Not a clip request');
+    return tabsOf(event).clip(request.id, request.mode);
   });
 }

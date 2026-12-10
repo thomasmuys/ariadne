@@ -21,6 +21,7 @@ import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar } from './page-sidebar.ts';
 import { createBrowserView } from './browser/browser-view.ts';
+import { createNotice } from './notice.ts';
 import { createMainView } from './main-view.ts';
 import { createRunsView, type RunsTarget } from './runs/runs-view.ts';
 import { taskPrompt } from './runs/task-prompt.ts';
@@ -50,7 +51,7 @@ declare global {
 // shares `shell` between them, and switches between the views.
 
 const api = window.ariadne;
-const notice = $('#notice');
+const { showNotice, showError, run } = createNotice($('#notice'));
 const titleInput = $<HTMLTextAreaElement>('#page-title');
 const editorElement = $('#editor');
 const searchButton = $<HTMLButtonElement>('#open-search');
@@ -214,23 +215,6 @@ async function catchUp(): Promise<void> {
 api.onHostState(showHostState);
 void api.getHostState().then(showHostState);
 
-function showError(error: unknown): void {
-  showNotice(error instanceof Error ? error.message : 'Something went wrong.');
-}
-
-let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-
-function showNotice(text: string): void {
-  notice.textContent = text;
-  notice.hidden = false;
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => (notice.hidden = true), 6000);
-}
-
-function run(work: Promise<unknown>): void {
-  work.catch(showError);
-}
-
 // ── Pages ──────────────────────────────────────────────────────────────────
 
 const sessions = createPageSessions(shell, {
@@ -379,9 +363,7 @@ const shortcuts = createShortcuts({
       showTasks(target.id);
       return;
     }
-    shell.focusedId = target.id;
-    showPages(target.id);
-    run(sessions.openPage(target.id));
+    leaveForPage(target.id);
   },
   localTitle: (target) =>
     target.kind === 'page' ? shell.pendingRenames.get(target.id) : undefined,
@@ -416,11 +398,7 @@ const tasksView = createTasksView({
   root: $('#tasks'),
   api,
   onError: showError,
-  openPage: (id) => {
-    shell.focusedId = id;
-    showPages();
-    run(sessions.openPage(id));
-  },
+  openPage: (id) => leaveForPage(id),
   // The view's copy is newer than any list still on its way.
   onTasks: (list) => chips.takeTasks(list),
   mountEditor: (element, doc, label) => {
@@ -501,6 +479,13 @@ function showPages(next?: string): void {
   if (current && (next === undefined || next === current.id)) {
     shortcuts.opened({ kind: 'page', id: current.id });
   }
+}
+
+/** Leaves any other view for page `id` and opens it. */
+function leaveForPage(id: string): void {
+  shell.focusedId = id;
+  showPages(id);
+  run(sessions.openPage(id));
 }
 
 tasksButton.addEventListener('click', () => {
@@ -652,9 +637,7 @@ const chatView = createConversationsView({
   open: (target) => {
     if (target.kind === 'task') return showTasks(target.id);
     if (target.kind === 'web') return run(api.openExternal(target.url));
-    shell.focusedId = target.id;
-    showPages();
-    run(sessions.openPage(target.id));
+    leaveForPage(target.id);
   },
   onError: showError,
 });
@@ -679,7 +662,18 @@ const browserSwitch = createMainView({
   name: 'browser',
   main: mainArea,
   button: $<HTMLButtonElement>('#open-browser'),
-  view: createBrowserView({ root: $('#browser'), api, onError: showError }),
+  view: createBrowserView({
+    root: $('#browser'),
+    api,
+    clip: {
+      pages: () => shell.pages,
+      currentPage: () => shell.current?.id,
+      project: () => shell.selectedProject,
+      onPageCreated: () => run(shell.refresh()),
+      openPage: leaveForPage,
+    },
+    onError: showError,
+  }),
   showPages: () => showPages(),
   beforeShow: () => commentsPanel.hide(),
   run,
