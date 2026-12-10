@@ -1,4 +1,9 @@
-import type { Shortcut, ShortcutTarget, Task } from '@ariadne/contracts';
+import type {
+  Project,
+  Shortcut,
+  ShortcutTarget,
+  Task,
+} from '@ariadne/contracts';
 import { createAgenda } from '../agenda/agenda-section.ts';
 import { dayTasks, localDay } from '../daily-note.ts';
 import { button, el, keepingFocus } from '../dom.ts';
@@ -60,6 +65,8 @@ export interface HomeOptions {
   api: SetupGuideOptions['api'];
   /** Every task as last loaded, and whether they have loaded once. */
   tasks(): readonly Task[];
+  /** Projects the capture box's `#Name` can pick. */
+  projects(): readonly Project[];
   tasksReady(): boolean;
   /** Loads the tasks again, after one was made here. */
   loadTasks(): Promise<void>;
@@ -114,6 +121,8 @@ function createHomeTop(
   const capture = createHomeCapture({
     api,
     storage,
+    projects: () => options.projects(),
+    now: options.now ?? (() => new Date()),
     saved: (kind) => {
       // The host doesn't tell this window about its own changes.
       if (kind === 'task') void options.loadTasks().catch(options.onError);

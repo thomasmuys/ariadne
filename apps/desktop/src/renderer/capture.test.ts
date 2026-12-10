@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCapture } from './capture.ts';
 
+const CAVE = { id: 'p-cave', name: 'Cave Game' };
+
 function setup(fail?: Error) {
   document.body.innerHTML = '<main id="root"></main>';
   const calls: { method: string; params: unknown }[] = [];
@@ -9,6 +11,7 @@ function setup(fail?: Error) {
   let slow = false;
   const api = {
     call: vi.fn(async (method: string, params?: unknown) => {
+      if (method === 'projects.list') return [CAVE] as never;
       calls.push({ method, params });
       if (slow) await new Promise<void>((resolve) => (release = resolve));
       if (fail) throw fail;
@@ -23,6 +26,7 @@ function setup(fail?: Error) {
   const form = document.querySelector('form')!;
   const type = (text: string) => {
     input.value = text;
+    input.dispatchEvent(new Event('input'));
   };
   const key = (name: string) =>
     input.dispatchEvent(
@@ -36,9 +40,16 @@ function setup(fail?: Error) {
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     await vi.waitFor(() => expect(input.readOnly).toBe(false));
   };
+  const hint = document.querySelector<HTMLElement>('.capture-hint')!;
+  const chips = () =>
+    [...document.querySelectorAll<HTMLButtonElement>('.task-word-chip')].map(
+      (chip) => chip.textContent,
+    );
   return {
     api,
     calls,
+    hint,
+    chips,
     capture,
     input,
     kind,
@@ -142,6 +153,75 @@ describe('quick capture', () => {
     expect(t.api.closeCapture).toHaveBeenCalledOnce();
     expect(t.input.value).toBe('');
     expect(t.capture.kind).toBe('note');
+  });
+});
+
+describe('quick capture task words', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Thursday 10 December 2026, 10:00, with projects loaded. */
+  async function setupWords() {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 10, 10, 0));
+    const t = setup();
+    t.capture.focus();
+    await vi.waitFor(() =>
+      expect(t.api.call).toHaveBeenCalledWith('projects.list'),
+    );
+    await Promise.resolve();
+    return t;
+  }
+
+  it('saves a task with the due date, project and priority its words set', async () => {
+    const t = await setupWords();
+    t.key('Tab');
+    t.type('Call Jonas tomorrow #Cave Game !high');
+    expect(t.chips()).toEqual(['Due Tomorrow', 'Cave Game', 'High priority']);
+    await t.submit();
+    expect(t.calls).toEqual([
+      {
+        method: 'tasks.create',
+        params: {
+          title: 'Call Jonas',
+          dueDate: '2026-12-11',
+          projectId: 'p-cave',
+          priority: 'high',
+        },
+      },
+    ]);
+    expect(t.chips()).toEqual([]);
+  });
+
+  it('keeps the words of a chip taken off in the title', async () => {
+    const t = await setupWords();
+    t.key('Tab');
+    t.type('Call Jonas tomorrow !high');
+    document.querySelector<HTMLButtonElement>('[data-kind="due"]')!.click();
+    expect(t.chips()).toEqual(['High priority']);
+    expect(document.activeElement).toBe(t.input);
+    await t.submit();
+    expect(t.calls).toEqual([
+      {
+        method: 'tasks.create',
+        params: { title: 'Call Jonas tomorrow', priority: 'high' },
+      },
+    ]);
+  });
+
+  it('saves a note as typed, and says Tab would make it a task', async () => {
+    const t = await setupWords();
+    expect(t.hint.textContent).toContain('Enter saves');
+    t.type('Call Jonas tomorrow');
+    expect(t.chips()).toEqual([]);
+    expect(t.hint.textContent).toBe(
+      'Tab makes it a task with its date, project or priority',
+    );
+    await t.submit();
+    expect(t.calls).toEqual([
+      { method: 'inbox.add', params: { text: 'Call Jonas tomorrow' } },
+    ]);
   });
 });
 

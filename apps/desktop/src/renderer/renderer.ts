@@ -502,6 +502,7 @@ const homeSwitch = views.add(
       root,
       api,
       tasks: () => shell.taskList,
+      projects: () => shell.projects,
       tasksReady: () => shell.tasksReady,
       loadTasks: () => chips.loadTasks(),
       open: openItem,

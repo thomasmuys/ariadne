@@ -1,6 +1,12 @@
-import { TaskTitle } from '@ariadne/contracts';
+import { TaskTitle, type Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { el } from './dom.ts';
 import { errorText } from './error-text.ts';
+import {
+  readTaskWords,
+  type TaskWordFields,
+} from './task-words/read-task-words.ts';
+import { createTaskWordChips } from './task-words/task-word-chips.ts';
 
 export type CaptureKind = 'note' | 'task';
 
@@ -27,25 +33,52 @@ export function captureProblem(
  */
 export const CAPTURED_KEY = 'ariadne:captured';
 
+/** What to save: the text, and for a task the fields its words set. */
+export interface Capture {
+  kind: CaptureKind;
+  text: string;
+  fields?: TaskWordFields;
+}
+
 /**
  * Saves captured text as a new task, or as a note at the end of Inbox, and
  * notes in `storage` that something was captured.
  */
 export async function saveCapture(
   api: Pick<AriadneBridge, 'call'>,
-  { kind, text }: { kind: CaptureKind; text: string },
+  { kind, text, fields = {} }: Capture,
   storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
 ): Promise<void> {
-  if (kind === 'task') await api.call('tasks.create', { title: text });
+  if (kind === 'task')
+    await api.call('tasks.create', { title: text, ...fields });
   else await api.call('inbox.add', { text });
   if (storage.getItem(CAPTURED_KEY) === null)
     storage.setItem(CAPTURED_KEY, new Date().toISOString());
 }
 
 /**
+ * The hint's words, keys in `kbd`: the usual one, or for a note whose words
+ * would set a task's fields, how to make it a task.
+ */
+function hintLine(taskWords: boolean): (Node | string)[] {
+  const key = (name: string) => el('kbd', { textContent: name });
+  return taskWords
+    ? [key('Tab'), ' makes it a task with its date, project or priority']
+    : [
+        key('Enter'),
+        ' saves · ',
+        key('Tab'),
+        ' note or task · ',
+        key('Esc'),
+        ' closes',
+      ];
+}
+
+/**
  * The quick capture box: one line of text, Enter saves it as a note in the
- * Inbox, Tab switches to a task first, Escape closes. The text stays when
- * saving fails, so nothing typed is lost.
+ * Inbox, Tab switches to a task first, Escape closes. A task's words can
+ * set its due date, reminder, project and priority, shown as chips in place
+ * of the hint. The text stays when saving fails, so nothing typed is lost.
  */
 export function createCapture(
   root: HTMLElement,
@@ -56,14 +89,34 @@ export function createCapture(
       <button type="button" class="capture-kind" title="Switch between note and task (Tab)"></button>
       <input class="capture-text" aria-label="Capture" spellcheck="true" maxlength="10000" />
     </form>
-    <p class="capture-hint"><kbd>Enter</kbd> saves · <kbd>Tab</kbd> note or task · <kbd>Esc</kbd> closes</p>
+    <p class="capture-hint"></p>
     <p class="capture-error" role="alert" hidden></p>`;
   const form = root.querySelector('form')!;
   const kindButton = root.querySelector<HTMLButtonElement>('.capture-kind')!;
   const input = root.querySelector<HTMLInputElement>('.capture-text')!;
+  const hint = root.querySelector<HTMLElement>('.capture-hint')!;
   const errorLine = root.querySelector<HTMLElement>('.capture-error')!;
   let kind: CaptureKind = 'note';
   let saving = false;
+  let projects: readonly Project[] = [];
+  const chips = createTaskWordChips({
+    input,
+    projects: () => projects,
+    isTask: () => kind === 'task',
+  });
+  hint.before(chips.element);
+
+  let taskHint: boolean | undefined;
+  /** In a note, says when Tab would read the words; drawn on typing. */
+  const showHint = () => {
+    const words =
+      kind === 'note' &&
+      readTaskWords(input.value, { projects, now: new Date() }).read.length > 0;
+    if (words === taskHint) return;
+    taskHint = words;
+    hint.replaceChildren(...hintLine(words));
+  };
+  input.addEventListener('input', showHint);
 
   const showError = (message: string | null) => {
     errorLine.textContent = message ?? '';
@@ -74,17 +127,30 @@ export function createCapture(
     kindButton.textContent = LABELS[kind].kind;
     kindButton.dataset.kind = kind;
     input.placeholder = LABELS[kind].placeholder;
+    chips.update();
+    showHint();
   };
   const reset = () => {
     input.value = '';
+    chips.reset();
     setKind('note');
     showError(null);
+  };
+  const loadProjects = async () => {
+    try {
+      projects = await api.call('projects.list');
+    } catch {
+      // Without them, `#Name` stays in the title; the save still works.
+      return;
+    }
+    chips.update();
+    showHint();
   };
   const close = () => api.closeCapture();
 
   const save = async () => {
     if (saving) return;
-    const text = input.value.trim();
+    const { title: text, fields } = chips.read();
     if (!text) return;
     const problem = captureProblem(kind, text);
     if (problem) {
@@ -95,7 +161,7 @@ export function createCapture(
     input.readOnly = true;
     showError(null);
     try {
-      await saveCapture(api, { kind, text });
+      await saveCapture(api, { kind, text, fields });
       reset();
       close();
     } catch (error) {
@@ -136,6 +202,8 @@ export function createCapture(
       input.focus();
       const end = input.value.length;
       input.setSelectionRange(end, end);
+      // Projects may have changed while the window was hidden.
+      void loadProjects();
     },
     get kind() {
       return kind;

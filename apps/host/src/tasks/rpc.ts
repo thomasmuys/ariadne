@@ -113,10 +113,8 @@ function taskHandlers<C>({
 }): Pick<RpcHandlers<C>, TaskMethod> {
   return {
     'tasks.list': () => tasks.list(),
-    'tasks.create': (
-      { title, status, kind, parentId, projectId },
-      connection,
-    ) => tasks.create(title, status, connection, { kind, parentId, projectId }),
+    'tasks.create': ({ title, ...task }, connection) =>
+      tasks.add(title, task, connection),
     'tasks.rename': ({ id, title }, connection) =>
       tasks.rename(id, title, connection),
     'tasks.move': ({ id, status, index, subtasks }, connection) =>

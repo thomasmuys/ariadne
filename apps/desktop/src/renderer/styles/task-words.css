@@ -1,0 +1,46 @@
+/*
+ * Task words: chips under a new task's field for the due date, reminder,
+ * project and priority its words set. A press takes one off. Quick capture
+ * loads this sheet too, without base.css, so the chip sets all it needs.
+ */
+.task-word-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.task-word-chips[hidden] {
+  display: none;
+}
+
+button.task-word-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--selected);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 22px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button.task-word-chip:hover {
+  background: color-mix(in srgb, var(--selected) 88%, var(--text));
+}
+
+button.task-word-chip > .icon-glyph {
+  display: block;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  color: var(--text-2);
+}

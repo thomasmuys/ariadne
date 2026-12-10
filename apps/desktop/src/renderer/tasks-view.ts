@@ -37,7 +37,7 @@ import { sendFields, type TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './tasks-empty.ts';
 import { createTasksList } from './tasks-list.ts';
 import { createTaskSelection } from './task-selection/task-selection.ts';
-import { addOnEnter } from './new-task.ts';
+import { createNewTaskBox } from './new-task.ts';
 import { createViewHead, createViewToolbar } from './view-head.ts';
 import { el, isTextField } from './dom.ts';
 import { everyMidnight } from './midnight.ts';
@@ -200,12 +200,8 @@ export function createTasksView({
   const head = createViewHead(fieldsDialog.opener, sprints.opener);
   head.title.textContent = 'Tasks';
   const layoutSwitch = createLayoutSwitch(context);
-  const add = el('input', {
-    className: 'new-task field',
-    placeholder: 'Add a task and press Enter',
-  });
-  add.setAttribute('aria-label', 'New task');
-  add.maxLength = 500;
+  const newTask = createNewTaskBox(context);
+  const add = newTask.input;
   // Says where a card went after a keyboard move.
   const announcer = el('div', { className: 'visually-hidden' });
   announcer.setAttribute('role', 'status');
@@ -234,7 +230,7 @@ export function createTasksView({
     head.element,
     viewTabs.element,
     toolbar,
-    add,
+    newTask.element,
     empty.element,
     board.hint,
     ...layouts,
@@ -325,8 +321,6 @@ export function createTasksView({
   everyMidnight(() => {
     if (!root.hidden) render();
   });
-
-  addOnEnter(add, context);
 
   /** Fetches the saved views, and draws if that changed what shows. */
   async function loadViews(): Promise<void> {

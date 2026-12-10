@@ -218,6 +218,8 @@ export function isRendererMethod(method: unknown): method is RendererMethod {
 export const CAPTURE_METHODS = [
   'tasks.create',
   'inbox.add',
+  // For `#Name` in a task's words.
+  'projects.list',
   // Its own errors, which the host redacts and rate-limits.
   'diagnostics.record',
 ] as const;

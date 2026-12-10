@@ -157,7 +157,10 @@ export const TaskMethods = {
       .transform(() => undefined),
     result: z.array(Task),
   },
-  /** Adds a task at the end of its status, inside `parentId` if given. */
+  /**
+   * Adds a task at the end of its status, inside `parentId` if given, with
+   * the priority, due date and reminder given.
+   */
   'tasks.create': {
     params: z
       .object({
@@ -167,6 +170,9 @@ export const TaskMethods = {
         parentId: TaskId.nullable().default(null),
         /** Without a parent; a task inside another takes its parent's. */
         projectId: ProjectId.nullable().default(null),
+        priority: TaskPriority.optional(),
+        dueDate: TaskDueDate.optional(),
+        remindAt: TaskRemindAt.optional(),
       })
       .prefault({}),
     result: Task,

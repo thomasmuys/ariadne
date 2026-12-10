@@ -136,6 +136,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 
 - A view's `document` listener outlives the view in tests: every earlier test's view still hears the keys, and one that calls `preventDefault` hides them from the next. Check the view's element is still `isConnected`. A new method a window calls that changes data needs its line in `PageWatch.fromWindow`, or the app's other windows never hear of it. (PR for #611 build and review)
 - A key the view handles outside text fields (Ctrl+Z for Undo) never fires if the action moves focus into a text field: deleting a row focused the next row's title, so the textarea's own undo swallowed Ctrl+Z. Land focus on the row's key instead. (PR for #654 review)
+- The quick capture window loads only `theme.css` and `capture.css`, not the main window's sheets: a part it shares with the main window (task word chips) keeps its styles in a sheet of its own that sets everything it needs (no `base.css` button or `.icon-glyph` rules), which both `styles/index.css` and `capture.css` import; `build.mjs` bundles `capture.css` for that. A test that calls the host from a window's own page (`window.ariadne.call('projects.create')`) leaves that window's lists stale, since the host never echoes a window's own change: reload before checking a view that reads them. (PR for #667, app run)
 
 ## Editor and Markdown
 
