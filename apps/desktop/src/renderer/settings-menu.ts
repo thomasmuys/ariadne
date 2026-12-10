@@ -17,7 +17,8 @@ export interface SettingsMenu {
   flag(key: string, reason: string | undefined): void;
 }
 
-const FOCUSABLE = 'button:not([disabled]), select, input, [tabindex="0"]';
+const FOCUSABLE =
+  'button:not([disabled]), select:not([disabled]), input:not([disabled]), [tabindex="0"]';
 
 /**
  * The sidebar footer's Settings popover. It closes on Escape, on the button,
@@ -53,12 +54,17 @@ export function createSettingsMenu({
     else hide(true);
   });
 
-  panel.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
+  const onEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || panel.hidden) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     hide(true);
-  });
+  };
+  panel.addEventListener('keydown', onEscape);
+  // Shift+Tab back to the button leaves the popover open: Escape there too.
+  button.addEventListener('keydown', onEscape);
 
   document.addEventListener(
     'pointerdown',
@@ -67,6 +73,8 @@ export function createSettingsMenu({
       if (panel.hidden || !target) return;
       if (panel.contains(target) || button.contains(target)) return;
       hide(false);
+      // A click on nothing focusable would drop focus to the window.
+      if (document.activeElement === document.body) button.focus();
     },
     true,
   );

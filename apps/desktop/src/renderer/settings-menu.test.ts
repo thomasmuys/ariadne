@@ -42,6 +42,14 @@ describe('settings menu', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('closes on Escape from the button too', () => {
+    const { button, panel } = setup();
+    button.click();
+    button.focus();
+    key(button, 'Escape');
+    expect(panel.hidden).toBe(true);
+  });
+
   it('leaves an Escape a part inside already handled alone', () => {
     const { button, panel } = setup();
     button.click();
