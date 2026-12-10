@@ -1,4 +1,10 @@
-import { progressOf, type Task, type TaskStatus } from '@ariadne/contracts';
+import {
+  fieldValueText,
+  progressOf,
+  type CustomField,
+  type Task,
+  type TaskStatus,
+} from '@ariadne/contracts';
 import type { TaskStore } from '../store.ts';
 
 // How tasks show to agents: as plain text.
@@ -18,24 +24,39 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   done: 'Done',
 };
 
-/** Label names by id. */
-export const labelNames = (tasks: TaskStore): ReadonlyMap<string, string> =>
-  new Map(tasks.labels().map((label) => [label.id, label.name]));
+/** What task text needs to name things: labels by id, custom fields in order. */
+export interface TaskNames {
+  labels: ReadonlyMap<string, string>;
+  fields: readonly CustomField[];
+}
+
+/** The names of every label and custom field. */
+export const taskNames = (tasks: TaskStore): TaskNames => ({
+  labels: new Map(tasks.labels().map((label) => [label.id, label.name])),
+  fields: tasks.fields.list(),
+});
 
 /**
- * Priority, due date, labels, parent and progress as `priority: high, due:
- * 2026-12-11, labels: Bug, UI, parent: T-3, subtasks: 2 of 4 done`.
+ * Priority, due date, labels, custom fields, parent and progress as
+ * `priority: high, due: 2026-12-11, labels: Bug, UI, Engine: Godot, parent:
+ * T-3, subtasks: 2 of 4 done`.
  */
 export function fieldsText(
   task: Task,
-  names: ReadonlyMap<string, string>,
+  names: TaskNames,
   all: readonly Task[] = [],
 ): string {
   const parts: string[] = [];
   if (task.priority !== 'none') parts.push(`priority: ${task.priority}`);
   if (task.dueDate) parts.push(`due: ${task.dueDate}`);
-  const labels = task.labels.map((id) => names.get(id)).filter(Boolean);
+  const labels = task.labels.map((id) => names.labels.get(id)).filter(Boolean);
   if (labels.length > 0) parts.push(`labels: ${labels.join(', ')}`);
+  for (const field of names.fields) {
+    const value = task.fieldValues[field.id];
+    if (value !== undefined) {
+      parts.push(`${field.name}: ${fieldValueText(field, value)}`);
+    }
+  }
   const parent = task.parentId && all.find((t) => t.id === task.parentId);
   if (parent) parts.push(`parent: ${parent.key}`);
   const { done, total } = progressOf(all, task.id);
@@ -50,7 +71,7 @@ export function fieldsText(
 /** One task as a list line, with its fields and id. */
 export function line(
   task: Task,
-  names: ReadonlyMap<string, string>,
+  names: TaskNames,
   all: readonly Task[],
 ): string {
   const fields = fieldsText(task, names, all);
@@ -61,7 +82,7 @@ export function line(
 
 /** Tasks as list lines. */
 export function lines(tasks: TaskStore, shown: readonly Task[]): string {
-  const names = labelNames(tasks);
+  const names = taskNames(tasks);
   const all = tasks.list();
   return shown.map((task) => line(task, names, all)).join('\n');
 }

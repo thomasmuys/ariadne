@@ -190,6 +190,13 @@
       "when": 1796882653520,
       "tag": "0026_message_memory",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1796884206257,
+      "tag": "0027_custom_fields",
+      "breakpoints": true
     }
   ]
 }

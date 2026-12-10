@@ -1,6 +1,7 @@
 // Shared by the task view's tests: a fake host and helpers to drive the view.
 import type {
   AgentRun,
+  CustomField,
   HostEvent,
   PageRef,
   Sprint,
@@ -35,6 +36,7 @@ export function task(
     doneAt: null,
     projectId: null,
     sprintId: null,
+    fieldValues: {},
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };
@@ -50,6 +52,7 @@ export function setup(
   let tasks = [...initial];
   let labels: TaskLabel[] = [];
   let sprints: Sprint[] = [];
+  let fields: CustomField[] = [];
   const calls: { method: string; params: unknown }[] = [];
   const listeners = new Set<(event: HostEvent) => void>();
   const mounted: string[] = [];
@@ -82,6 +85,7 @@ export function setup(
         startDate: string;
         endDate: string;
         subtasks?: 'done' | 'open';
+        fieldValues?: Record<string, string | number | null>;
       };
       switch (method) {
         case 'tasks.list':
@@ -90,6 +94,14 @@ export function setup(
           return labels;
         case 'sprints.list':
           return sprints;
+        case 'customFields.list':
+        case 'customFields.create':
+        case 'customFields.update':
+        case 'customFields.delete': {
+          const answer = customFieldCall(fields, method, params);
+          fields = answer.fields;
+          return answer.result;
+        }
         case 'sprints.create': {
           const sprint: Sprint = {
             id: `00000000-0000-4000-a000-${String(sprints.length + 1).padStart(12, '0')}`,
@@ -151,6 +163,7 @@ export function setup(
                     ? {}
                     : { projectId: p.projectId }),
                   ...(p.sprintId === undefined ? {} : { sprintId: p.sprintId }),
+                  fieldValues: withValues(t.fieldValues, p.fieldValues),
                 }
               : t,
           );
@@ -271,11 +284,80 @@ export function setup(
     setTasks: (list: Task[]) => (tasks = list),
     setLabels: (list: TaskLabel[]) => (labels = list),
     setSprints: (list: Sprint[]) => (sprints = list),
+    setFields: (list: CustomField[]) => (fields = list),
     mentioned,
     runs,
     openPage,
     onTasks,
   };
+}
+
+/** `values` with `change` applied; null clears a field. */
+function withValues(
+  values: Task['fieldValues'],
+  change: Record<string, string | number | null> = {},
+): Task['fieldValues'] {
+  const next = { ...values };
+  for (const [id, value] of Object.entries(change)) {
+    if (value === null) delete next[id];
+    else next[id] = value;
+  }
+  return next;
+}
+
+/** The fake host's answer to a `customFields.*` call, and the fields after. */
+function customFieldCall(
+  fields: CustomField[],
+  method: string,
+  params: unknown,
+): { fields: CustomField[]; result: unknown } {
+  const p = params as {
+    id: string;
+    projectId: string;
+    name?: string;
+    type: CustomField['type'];
+    choices?: (string | { id?: string; name: string })[];
+  };
+  const id = (n: number, tag: string) =>
+    `00000000-0000-4000-${tag}-${String(n).padStart(12, '0')}`;
+  let made = fields.flatMap((f) => f.choices).length;
+  const choices = (list: typeof p.choices = []) =>
+    list.map((c) =>
+      typeof c === 'string'
+        ? { id: id(++made, 'd000'), name: c }
+        : { id: c.id ?? id(++made, 'd000'), name: c.name },
+    );
+  switch (method) {
+    case 'customFields.create': {
+      const field: CustomField = {
+        id: id(fields.length + 1, 'b000'),
+        projectId: p.projectId,
+        name: p.name ?? '',
+        type: p.type,
+        choices: choices(p.choices),
+      };
+      return { fields: [...fields, field], result: field };
+    }
+    case 'customFields.update': {
+      const next = fields.map((f) =>
+        f.id === p.id
+          ? {
+              ...f,
+              name: p.name ?? f.name,
+              choices: p.choices ? choices(p.choices) : f.choices,
+            }
+          : f,
+      );
+      return { fields: next, result: next.find((f) => f.id === p.id) };
+    }
+    case 'customFields.delete':
+      return {
+        fields: fields.filter((f) => f.id !== p.id),
+        result: { deleted: p.id },
+      };
+    default:
+      return { fields, result: fields };
+  }
 }
 
 /** Fires a drag event at `target` with the pointer at height `y`. */

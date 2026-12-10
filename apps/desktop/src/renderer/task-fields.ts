@@ -8,11 +8,21 @@ import {
   TASK_PRIORITIES,
   type DueFilter,
   type LabelColor,
+  type CustomField,
   type PriorityFilter,
   type Task,
   type TaskLabel,
   type TaskPriority,
 } from '@ariadne/contracts';
+import {
+  byField,
+  fieldIdOf,
+  fieldName,
+  isFieldFilter,
+  isFieldKey,
+  matchesFieldFilter,
+  type FieldKey,
+} from './custom-fields/field-filters.ts';
 import { el, option } from './dom.ts';
 
 export const PRIORITY_LABELS: Record<TaskPriority, string> = {
@@ -49,15 +59,28 @@ export const TASK_SORTS = [
   'newest',
   'title',
 ] as const;
-export type TaskSort = (typeof TASK_SORTS)[number];
+type BuiltInSort = (typeof TASK_SORTS)[number];
+/** A built-in order, or a custom field's (`field:<id>`). */
+export type TaskSort = BuiltInSort | FieldKey;
 
-export const SORT_LABELS: Record<TaskSort, string> = {
+const isFieldSort = (sort: TaskSort): sort is FieldKey =>
+  sort.startsWith('field:');
+
+export const SORT_LABELS: Record<BuiltInSort, string> = {
   manual: 'Manual order',
   priority: 'Priority',
   due: 'Due date',
   newest: 'Newest first',
   title: 'Title',
 };
+
+/** What `sort` orders by, as the sort menu names it. */
+export function sortLabel(
+  sort: TaskSort,
+  fields: readonly CustomField[],
+): string {
+  return isFieldSort(sort) ? fieldName(sort, fields) : SORT_LABELS[sort];
+}
 
 export const COLOR_LABELS: Record<LabelColor, string> = {
   gray: 'Gray',
@@ -84,6 +107,8 @@ export interface TaskFilters {
    * `none` (the backlog: tasks in no sprint) or a sprint's id.
    */
   sprint: string;
+  /** `any`, or a custom field and what it holds (see `matchesFieldFilter`). */
+  field: string;
   sort: TaskSort;
   /** The board in one row per epic, or not. */
   group: TaskGroup;
@@ -102,6 +127,7 @@ export const NO_FILTERS: TaskFilters = {
   label: 'any',
   epic: 'any',
   sprint: 'any',
+  field: 'any',
   sort: 'manual',
   group: 'none',
 };
@@ -115,7 +141,8 @@ export function isFiltered(filters: TaskFilters): boolean {
     filters.due !== 'any' ||
     filters.label !== 'any' ||
     filters.epic !== 'any' ||
-    filters.sprint !== 'any'
+    filters.sprint !== 'any' ||
+    filters.field !== 'any'
   );
 }
 
@@ -143,7 +170,10 @@ export function parseFilters(stored: string | null): TaskFilters {
     label: id(raw.label),
     epic: id(raw.epic),
     sprint: id(raw.sprint),
-    sort: pick(TASK_SORTS, raw.sort, 'manual'),
+    field: isFieldFilter(raw.field) ? raw.field : 'any',
+    sort: isFieldKey(raw.sort)
+      ? raw.sort
+      : pick(TASK_SORTS, raw.sort, 'manual'),
     group: pick(TASK_GROUPS, raw.group, 'none'),
   };
 }
@@ -198,6 +228,7 @@ export function filterTasks(
       matchesSprint(task, filters.sprint, currentSprint) &&
       matchesPriority(task.priority, filters.priority) &&
       matchesDue(task, filters.due, today) &&
+      matchesFieldFilter(task, filters.field) &&
       (filters.label === 'any' ||
         (filters.label === 'none'
           ? task.labels.length === 0
@@ -209,11 +240,21 @@ const rank = (priority: TaskPriority) => TASK_PRIORITIES.indexOf(priority);
 
 /**
  * Tasks of one status in `sort` order. Ties, and `manual`, keep position
- * order. Tasks without a due date come after those with one.
+ * order. Tasks without a due date, or without a value for the custom field
+ * sorted by, come after those with one. A field not in `fields` keeps
+ * position order.
  */
-export function sortTasks(tasks: readonly Task[], sort: TaskSort): Task[] {
+export function sortTasks(
+  tasks: readonly Task[],
+  sort: TaskSort,
+  fields: readonly CustomField[] = [],
+): Task[] {
   const byPosition = (a: Task, b: Task) => a.position - b.position;
-  const compare: Record<TaskSort, (a: Task, b: Task) => number> = {
+  if (isFieldSort(sort)) {
+    const field = fields.find((f) => f.id === fieldIdOf(sort));
+    return [...tasks].sort(field ? byField(field, byPosition) : byPosition);
+  }
+  const compare: Record<BuiltInSort, (a: Task, b: Task) => number> = {
     manual: byPosition,
     priority: (a, b) => rank(b.priority) - rank(a.priority) || byPosition(a, b),
     due: (a, b) =>

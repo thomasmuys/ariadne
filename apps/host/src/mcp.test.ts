@@ -94,6 +94,7 @@ describe('MCP server', () => {
       'create_task',
       'delete_page',
       'list_pages',
+      'list_task_fields',
       'list_tasks',
       'page_links',
       'read_page',
@@ -287,7 +288,7 @@ describe('MCP server', () => {
         labels: [],
       }),
     ).toEqual({
-      text: 'T-2 has no priority, due date or labels.',
+      text: 'T-2 has no priority, due date, labels or custom fields.',
       isError: false,
     });
     expect(

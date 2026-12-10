@@ -1,6 +1,6 @@
 import {
   descendantsOf,
-  placementProblem,
+  type CustomFieldValue,
   type LabelColor,
   type Task,
   type TaskKind,
@@ -8,7 +8,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '@ariadne/contracts';
-import { eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from '../db/index.ts';
@@ -28,10 +28,16 @@ import {
   sprintChange,
 } from './store/sprint.ts';
 import { SprintStore } from './sprints.ts';
+import { CustomFieldStore } from './custom-fields.ts';
+import { valuesOf, writeValues } from './store/field-values.ts';
+import {
+  checkPlacement,
+  placementChange,
+  type PlacementFields,
+} from './store/placement.ts';
 import {
   column,
   labelsOf,
-  nodes,
   replaceLabels,
   requireProject,
   requireTask,
@@ -57,18 +63,14 @@ export type TaskChange =
   | { kind: 'description'; id: string; update: Uint8Array; origin: unknown };
 
 /** The fields `setFields` changes; any left out stay as they are. */
-export interface TaskFields {
+export interface TaskFields extends PlacementFields {
   priority?: TaskPriority | undefined;
   dueDate?: string | null | undefined;
   labels?: readonly string[] | undefined;
-  /** Making a task an epic takes it out of its parent, unless one is given. */
-  kind?: TaskKind | undefined;
-  /** The epic or task to sit inside; null takes it out. */
-  parentId?: string | null | undefined;
-  /** The project; null takes it out of any. */
-  projectId?: string | null | undefined;
   /** The sprint, which must be open; null puts it back in the backlog. */
   sprintId?: string | null | undefined;
+  /** Custom field values by field id; null clears one. */
+  fieldValues?: Readonly<Record<string, CustomFieldValue | null>> | undefined;
 }
 
 /** Where a new task goes in the epic, task, subtask chain. */
@@ -94,12 +96,14 @@ export class TaskStore {
   #listeners = new Set<(change: TaskChange) => void>();
   /** The sprints tasks are pulled into; their changes are task changes. */
   readonly sprints: SprintStore;
+  /** The custom fields of each project; their changes are task changes. */
+  readonly fields: CustomFieldStore;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
-    this.sprints = new SprintStore(db, (origin) =>
-      this.#emit({ kind: 'list', origin }),
-    );
+    const changed = (origin: unknown) => this.#emit({ kind: 'list', origin });
+    this.sprints = new SprintStore(db, changed);
+    this.fields = new CustomFieldStore(db, changed);
   }
 
   /** Calls `listener` after every committed change. Returns an unsubscribe. */
@@ -154,12 +158,13 @@ export class TaskStore {
   /** Every task in board order (by status, then position), or those passing `filter`. */
   list(filter?: TaskFilter): Task[] {
     const labels = labelsOf(this.#db);
+    const values = valuesOf(this.#db);
     const all = this.#db
       .select()
       .from(tasks)
       .all()
       .sort(boardOrder)
-      .map((row) => toTask(row, labels.get(row.id)));
+      .map((row) => toTask(row, labels.get(row.id), values.get(row.id)));
     return filter ? filterTasks(all, filter) : all;
   }
 
@@ -231,7 +236,7 @@ export class TaskStore {
   setFields(id: string, fields: TaskFields, origin?: unknown): Task {
     const task = this.#db.transaction((tx) => {
       const before = requireTask(tx, id);
-      const placement = this.#placementChange(tx, before, fields);
+      const placement = placementChange(tx, before, fields);
       const set: Partial<TaskRow> = {
         ...placement,
         ...sprintChange(tx, before, {
@@ -249,7 +254,20 @@ export class TaskStore {
         set.dueDate = fields.dueDate;
       const labelsChanged =
         fields.labels !== undefined && replaceLabels(tx, id, fields.labels);
-      if (Object.keys(set).length === 0 && !labelsChanged) return undefined;
+      const valuesChanged =
+        fields.fieldValues !== undefined &&
+        writeValues(
+          tx,
+          {
+            taskId: id,
+            // Null is a move out of every project, not "unchanged".
+            projectId:
+              set.projectId !== undefined ? set.projectId : before.projectId,
+          },
+          fields.fieldValues,
+        );
+      if (Object.keys(set).length === 0 && !labelsChanged && !valuesChanged)
+        return undefined;
       tx.update(tasks)
         .set({ ...set, updatedAt: now() })
         .where(eq(tasks.id, id))
@@ -259,66 +277,6 @@ export class TaskStore {
     if (!task) return this.get(id);
     this.#emit({ kind: 'list', origin });
     return task;
-  }
-
-  /** The kind, parent and project `fields` give task `before`, checked. */
-  #placementChange(
-    tx: Tx,
-    before: TaskRow,
-    fields: TaskFields,
-  ): Partial<Pick<TaskRow, 'kind' | 'parentId' | 'projectId'>> {
-    const kind = fields.kind ?? before.kind;
-    const next = this.#nextParent(tx, before, fields);
-    const { parentId } = next;
-    const change: Partial<Pick<TaskRow, 'kind' | 'parentId' | 'projectId'>> =
-      {};
-    if (kind !== before.kind || parentId !== before.parentId) {
-      this.#checkPlacement(tx, before.id, { kind, parentId });
-      if (kind !== before.kind) change.kind = kind;
-      if (parentId !== before.parentId) change.parentId = parentId;
-    }
-    // A parent brings its own project.
-    const projectId =
-      parentId === null ? next.projectId : requireTask(tx, parentId).projectId;
-    if (projectId !== before.projectId) {
-      change.projectId = projectId;
-      const inside = descendantsOf(nodes(tx), before.id).map((n) => n.id);
-      if (inside.length > 0) {
-        tx.update(tasks)
-          .set({ projectId, updatedAt: now() })
-          .where(inArray(tasks.id, inside))
-          .run();
-      }
-    }
-    return change;
-  }
-
-  /** The parent and project `fields` ask for, before checking the chain. */
-  #nextParent(
-    tx: Tx,
-    before: TaskRow,
-    fields: TaskFields,
-  ): { parentId: string | null; projectId: string | null } {
-    // An epic sits at the top, so making one takes it out of its parent.
-    let parentId =
-      fields.parentId !== undefined
-        ? fields.parentId
-        : fields.kind === 'epic'
-          ? null
-          : before.parentId;
-    let projectId = before.projectId;
-    if (fields.projectId !== undefined && fields.projectId !== projectId) {
-      requireProject(tx, fields.projectId);
-      projectId = fields.projectId;
-      // A parent in another project would split the tree: leave it.
-      if (
-        parentId !== null &&
-        fields.parentId === undefined &&
-        requireTask(tx, parentId).projectId !== projectId
-      )
-        parentId = null;
-    }
-    return { parentId, projectId };
   }
 
   /** Every label, by name. */
@@ -381,7 +339,7 @@ export class TaskStore {
     const task = this.#db.transaction((tx) => {
       const id = randomUUID();
       if (kind !== 'task' || parentId !== null) {
-        this.#checkPlacement(tx, id, { kind, parentId });
+        checkPlacement(tx, id, { kind, parentId });
       }
       const project =
         parentId !== null ? requireTask(tx, parentId).projectId : projectId;
@@ -457,25 +415,16 @@ export class TaskStore {
   move(id: string, to: TaskMove, origin?: unknown): Task[] {
     const changed = this.#db.transaction((tx) => {
       const rows = leaveClosedSprints(tx, moveTask(tx, id, to));
-      const labels = labelsOf(
-        tx,
-        rows.map((row) => row.id),
+      const ids = rows.map((row) => row.id);
+      const labels = labelsOf(tx, ids);
+      const values = valuesOf(tx, ids);
+      return rows.map((row) =>
+        toTask(row, labels.get(row.id), values.get(row.id)),
       );
-      return rows.map((row) => toTask(row, labels.get(row.id)));
     });
     // Dropping a task back where it was changes nothing to tell anyone.
     if (changed.length > 0) this.#emit({ kind: 'list', origin });
     return changed;
-  }
-
-  /** Refuses a kind and parent that would break the epic, task, subtask chain. */
-  #checkPlacement(
-    tx: Tx,
-    id: string,
-    next: { kind: TaskKind; parentId: string | null },
-  ): void {
-    const problem = placementProblem(nodes(tx), id, next);
-    if (problem) throw new TaskError(problem);
   }
 
   delete(id: string, origin?: unknown): string {
@@ -568,7 +517,11 @@ export class TaskStore {
   }
 
   #toTask(row: TaskRow, tx: Tx = this.#db): Task {
-    return toTask(row, labelsOf(tx, [row.id]).get(row.id));
+    return toTask(
+      row,
+      labelsOf(tx, [row.id]).get(row.id),
+      valuesOf(tx, [row.id]).get(row.id),
+    );
   }
 
   /**

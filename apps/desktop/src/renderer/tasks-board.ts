@@ -1,7 +1,7 @@
 import { TASK_STATUSES, type Task, type TaskStatus } from '@ariadne/contracts';
 import type { TaskControls } from './task-controls.ts';
 import { createTaskDrag } from './task-drag.ts';
-import { laneOf, SORT_LABELS } from './task-fields.ts';
+import { laneOf, sortLabel } from './task-fields.ts';
 import { dropIndex, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import {
   grouped,
@@ -64,7 +64,7 @@ export function createTasksBoard(
     if (key === 'ArrowUp' || key === 'ArrowDown') {
       if (filters.sort !== 'manual') {
         context.announce(
-          `Sorted by ${SORT_LABELS[filters.sort].toLowerCase()}. Choose Manual order to reorder cards.`,
+          `Sorted by ${sortLabel(filters.sort, context.fields).toLowerCase()}. Choose Manual order to reorder cards.`,
         );
         return true;
       }

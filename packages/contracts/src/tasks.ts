@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  CustomFieldId,
+  CustomFieldValue,
+  FieldValues,
+  MAX_PROJECT_FIELDS,
+} from './custom-fields.ts';
 import { ProjectId } from './projects.ts';
 import { PageRef, YjsState, YjsUpdate } from './pages.ts';
 import { SprintId } from './sprints.ts';
@@ -137,6 +143,8 @@ export const Task = z.object({
   projectId: ProjectId.nullable(),
   /** The sprint it is pulled into, or null while it waits in the backlog. */
   sprintId: SprintId.nullable(),
+  /** Its values for its project's custom fields, by field id. */
+  fieldValues: FieldValues,
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -192,7 +200,10 @@ export const TaskMethods = {
    * move to its project too; a new parent brings its own project and sprint,
    * and a new project takes the task out of a parent in another one. Only an
    * open sprint takes tasks, and never an epic; the open tasks inside a task
-   * follow it into a sprint, and an epic leaves its sprint.
+   * follow it into a sprint, and an epic leaves its sprint. `fieldValues`
+   * sets the custom fields named (null clears one); each must be a field of
+   * the task's project. A task that changes project loses the values of its
+   * old project's fields.
    */
   'tasks.setFields': {
     params: z.object({
@@ -204,6 +215,12 @@ export const TaskMethods = {
       parentId: TaskId.nullable().optional(),
       projectId: ProjectId.nullable().optional(),
       sprintId: SprintId.nullable().optional(),
+      fieldValues: z
+        .record(CustomFieldId, CustomFieldValue.nullable())
+        .refine((values) => Object.keys(values).length <= MAX_PROJECT_FIELDS, {
+          error: `Set at most ${MAX_PROJECT_FIELDS} fields at once.`,
+        })
+        .optional(),
     }),
     result: Task,
   },
@@ -278,7 +295,7 @@ export const TaskMethods = {
 
 /** Events the host pushes about tasks. */
 export const TaskEvents = [
-  /** Tasks, labels or sprints were created, changed, moved or deleted. */
+  /** Tasks, labels, sprints or custom fields were created, changed, moved or deleted. */
   z.object({
     type: z.literal('event'),
     event: z.literal('tasks.changed'),

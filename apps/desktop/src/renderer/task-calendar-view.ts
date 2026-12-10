@@ -160,7 +160,7 @@ export function createTaskCalendar(
       head.render(anchor, mode);
       const now = scope();
       const { days, undated: none } = byDueDate(
-        sortTasks(visible(context), context.filters.sort),
+        sortTasks(visible(context), context.filters.sort, context.fields),
         now.dueOf,
       );
       grid.dataset.mode = mode;

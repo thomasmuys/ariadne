@@ -9,6 +9,10 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '@ariadne/contracts';
+import {
+  createFieldInputs,
+  type FieldInputs,
+} from './custom-fields/field-input.ts';
 import type { LabelPicker } from './label-picker.ts';
 import {
   dueText,
@@ -41,6 +45,8 @@ export interface TaskControls {
   ): { kind: HTMLSelectElement; parent: HTMLSelectElement };
   /** The project a task is in. */
   projectSelect(task: Task): HTMLSelectElement;
+  /** A task's value for one of its project's custom fields. */
+  fieldInput: FieldInputs;
   /** Epic badge, parent chip and progress for a task. */
   treeBadges(task: Task, withParent?: boolean): HTMLElement[];
   /** A task's title, edited in place and stored when the field is left. */
@@ -397,6 +403,7 @@ export function createTaskControls(
     fieldControls,
     treeControls,
     projectSelect,
+    fieldInput: createFieldInputs(context),
     treeBadges,
     titleInput,
     rowStatus,

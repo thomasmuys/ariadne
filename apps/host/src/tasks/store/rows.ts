@@ -1,4 +1,9 @@
-import { type Task, type TaskLabel, type TaskStatus } from '@ariadne/contracts';
+import {
+  type FieldValues,
+  type Task,
+  type TaskLabel,
+  type TaskStatus,
+} from '@ariadne/contracts';
 import type { WorkspaceDb } from '../../db/index.ts';
 import type { taskLabels, tasks } from '../../db/schema.ts';
 import { RpcError } from '../../rpc.ts';
@@ -26,7 +31,11 @@ export const boardOrder = (
   b: { status: TaskStatus; position: number },
 ) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.position - b.position;
 
-export function toTask(row: TaskRow, labels: readonly string[] = []): Task {
+export function toTask(
+  row: TaskRow,
+  labels: readonly string[] = [],
+  fieldValues: FieldValues = {},
+): Task {
   return {
     id: row.id,
     key: `T-${row.number}`,
@@ -41,6 +50,7 @@ export function toTask(row: TaskRow, labels: readonly string[] = []): Task {
     doneAt: row.doneAt,
     projectId: row.projectId,
     sprintId: row.sprintId,
+    fieldValues: { ...fieldValues },
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

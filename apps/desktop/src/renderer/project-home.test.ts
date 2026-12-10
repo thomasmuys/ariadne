@@ -64,6 +64,7 @@ const task = (
   doneAt: status === 'done' ? NOW : null,
   projectId,
   sprintId: null,
+  fieldValues: {},
   createdAt: NOW,
   updatedAt: NOW,
 });
