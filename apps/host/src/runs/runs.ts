@@ -26,7 +26,12 @@ import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
 import { codexEnv, spawnCodex, type SpawnCodex } from '../codex/codex.ts';
 import { findCodex } from '../codex/codex-program.ts';
-import { GEMINI_CLI, acpEnv, type AcpAgent } from '../acp/acp-agents.ts';
+import {
+  ANTIGRAVITY_CLI,
+  GEMINI_CLI,
+  acpEnv,
+  type AcpAgent,
+} from '../acp/acp-agents.ts';
 import {
   findAgent,
   findNode,
@@ -185,6 +190,7 @@ export class AgentRuns {
         env: codexEnv(process.env),
       }),
       gemini: acpHarness(GEMINI_CLI, 'ARIADNE_GEMINI_PATH', acp),
+      antigravity: acpHarness(ANTIGRAVITY_CLI, 'ARIADNE_ANTIGRAVITY_PATH', acp),
     };
     this.#sessions = new Sessions({
       records: this.#records,

@@ -1,5 +1,6 @@
-import { open, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fieldsOf, inTime, objectOf, readSmall } from './settings-file.ts';
 
 /**
  * Which sign-in Gemini CLI is set up to use. Gemini CLI keeps it in its
@@ -15,11 +16,6 @@ const GOOGLE_SIGN_IN = 'oauth-personal';
 
 /** Where Gemini CLI saves a Google login: plain, or encrypted when asked. */
 const LOGIN_FILES = ['oauth_creds.json', 'gemini-credentials.json'];
-
-/** Largest settings file read; Gemini CLI's own are a few kilobytes. */
-const MAX_SETTINGS_BYTES = 1024 * 1024;
-/** How long reading one file may take; a project folder can be a stale share. */
-const READ_TIMEOUT_MS = 3_000;
 
 const SIGN_IN =
   'run `gemini` in a terminal, choose Sign in with Google (`/auth` changes it), then reply to try again.';
@@ -46,58 +42,14 @@ export function settingsFiles(
   ];
 }
 
-/**
- * JSON with `//` and `/* *\/` comments taken out, as Gemini CLI allows in
- * its settings. Strings are kept as they are.
- */
-export function withoutComments(text: string): string {
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    const char = text[i];
-    if (char === '"') {
-      // Copy the string, escapes included, up to its closing quote.
-      let end = i + 1;
-      while (end < text.length && text[end] !== '"')
-        end += text[end] === '\\' ? 2 : 1;
-      out += text.slice(i, end + 1);
-      i = end + 1;
-    } else if (char === '/' && text[i + 1] === '/') {
-      const end = text.indexOf('\n', i);
-      i = end < 0 ? text.length : end;
-    } else if (char === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      i = end < 0 ? text.length : end + 2;
-    } else {
-      out += char;
-      i += 1;
-    }
-  }
-  return out;
-}
-
 /** What one settings file says about signing in, if anything. */
 export function authOf(text: string): {
   selected?: string | undefined;
   enforced?: string | undefined;
 } {
-  let settings: unknown;
-  try {
-    settings = JSON.parse(withoutComments(text));
-  } catch {
-    return {}; // Gemini CLI would refuse it too, and say why.
-  }
-  if (typeof settings !== 'object' || settings === null) return {};
-  const fields = settings as Record<string, unknown>;
-  const security = fields['security'];
-  const auth =
-    typeof security === 'object' && security !== null
-      ? (security as Record<string, unknown>)['auth']
-      : undefined;
-  const authFields =
-    typeof auth === 'object' && auth !== null
-      ? (auth as Record<string, unknown>)
-      : {};
+  const fields = objectOf(text);
+  if (!fields) return {};
+  const authFields = fieldsOf(fieldsOf(fields, 'security'), 'auth');
   const str = (value: unknown) =>
     typeof value === 'string' ? value : undefined;
   return {
@@ -106,43 +58,6 @@ export function authOf(text: string): {
       str(authFields['selectedType']) ?? str(fields['selectedAuthType']),
     enforced: str(authFields['enforcedType']),
   };
-}
-
-/** Waits for `work`, answering undefined after `READ_TIMEOUT_MS`. */
-async function inTime<T>(work: Promise<T>): Promise<T | undefined> {
-  let timer: NodeJS.Timeout | undefined;
-  const answer = await Promise.race([
-    work,
-    new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), READ_TIMEOUT_MS);
-    }),
-  ]);
-  clearTimeout(timer);
-  return answer;
-}
-
-/**
- * A settings file's text, or undefined when it is missing, too large or
- * no regular file. A project folder is untrusted: its settings file may be
- * a link to a device or a pipe that never ends.
- */
-function readSmall(path: string): Promise<string | undefined> {
-  return inTime(
-    (async () => {
-      const info = await stat(path);
-      if (!info.isFile() || info.size > MAX_SETTINGS_BYTES) return undefined;
-      const file = await open(path, 'r');
-      try {
-        const buffer = Buffer.alloc(info.size + 1);
-        const { bytesRead } = await file.read({ buffer, position: 0 });
-        return bytesRead > info.size
-          ? undefined
-          : buffer.subarray(0, bytesRead).toString('utf8');
-      } finally {
-        await file.close();
-      }
-    })().catch(() => undefined),
-  );
 }
 
 /** Whether Gemini CLI has a Google login saved in its folder. */

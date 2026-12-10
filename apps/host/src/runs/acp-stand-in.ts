@@ -2,7 +2,8 @@ import type { AgentProgram, SpawnAgent } from '../acp/acp-program.ts';
 import type { LineChannel } from '../line-rpc.ts';
 
 /**
- * A stand-in ACP agent in tests, such as Gemini CLI started with `--acp`:
+ * A stand-in ACP agent in tests, such as Gemini CLI started with `--acp`
+ * or Antigravity CLI with `acp`:
  * it answers the requests a run makes the way an ACP agent does, and plays
  * a script for each prompt.
  */
@@ -43,7 +44,23 @@ export interface FakeAcpOptions {
   refusedModes?: string[];
   /** Never answers `initialize`, as when it waits for a sign-in. */
   silent?: boolean;
+  /** What it says it is and how it signs in; Gemini CLI's when left out. */
+  identity?: { agentInfo: Json; authMethods: Json[] };
 }
+
+/** What Antigravity CLI's `agy acp` says it is, its sign-ins and modes. */
+export const ANTIGRAVITY: Pick<FakeAcpOptions, 'identity' | 'modes'> = {
+  identity: {
+    agentInfo: { name: 'Antigravity ACP Server', version: '1.5.28' },
+    authMethods: [
+      { id: 'oauth-personal', name: 'Log in with Google' },
+      { id: 'oauth-business', name: 'Log in with Gemini Enterprise' },
+      { id: 'gemini-api-key', name: 'Gemini API key' },
+      { id: 'agent-platform', name: 'Gemini Enterprise Agent Platform' },
+    ],
+  },
+  modes: ['default', 'accept-edits', 'plan', 'auto'],
+};
 
 /** The options Gemini CLI offers with each permission request. */
 export const PERMISSION_OPTIONS: Json[] = [
@@ -199,11 +216,13 @@ class FakeProcess {
                 ? { resume: {} }
                 : {},
           },
-          authMethods: [
-            { id: 'oauth-personal', name: 'Log in with Google' },
-            { id: 'gemini-api-key', name: 'Use Gemini API key' },
-          ],
-          agentInfo: { name: 'gemini-cli', version: '0.40.0' },
+          ...(options.identity ?? {
+            authMethods: [
+              { id: 'oauth-personal', name: 'Log in with Google' },
+              { id: 'gemini-api-key', name: 'Use Gemini API key' },
+            ],
+            agentInfo: { name: 'gemini-cli', version: '0.40.0' },
+          }),
         };
       case 'session/new':
         if (options.authRequired)
