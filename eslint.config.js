@@ -68,7 +68,11 @@ export default tseslint.config(
         'error',
         { allowConstantLoopConditions: 'only-allowed-literals' },
       ],
-      '@typescript-eslint/prefer-nullish-coalescing': 'error',
+      // `text || 'Untitled'` on purpose treats an empty string as missing.
+      '@typescript-eslint/prefer-nullish-coalescing': [
+        'error',
+        { ignorePrimitives: { string: true } },
+      ],
       '@typescript-eslint/prefer-optional-chain': 'error',
       '@typescript-eslint/no-deprecated': 'error',
       '@typescript-eslint/prefer-includes': 'error',

@@ -29,15 +29,7 @@
       "count": 1
     }
   },
-  "apps/desktop/src/host-runtime.ts": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/main.ts": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -139,9 +131,6 @@
   },
   "apps/desktop/src/renderer/runs-view.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 2
-    },
-    "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 2
     },
     "complexity": {
@@ -251,11 +240,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/update-cleanup.ts": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/update-rollback.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 3
@@ -273,9 +257,6 @@
     }
   },
   "apps/desktop/src/updates.ts": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
     "@typescript-eslint/unbound-method": {
       "count": 3
     },
@@ -290,9 +271,6 @@
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 7
     },
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 2
-    },
     "complexity": {
       "count": 2
     },
@@ -301,9 +279,6 @@
     }
   },
   "apps/host/src/ai-tools.ts": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 7
     },
@@ -327,9 +302,6 @@
   },
   "apps/host/src/comments.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 1
     },
     "max-params": {
@@ -359,9 +331,6 @@
   "apps/host/src/main.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
       "count": 2
-    },
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 1
     }
   },
   "apps/host/src/markdown.ts": {
@@ -401,9 +370,6 @@
     }
   },
   "apps/host/src/mcp.ts": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
-      "count": 2
-    },
     "max-lines-per-function": {
       "count": 1
     },
@@ -516,11 +482,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "packages/editor/src/link-card.ts": {
-    "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 1
     }
   },
