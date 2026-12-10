@@ -1,5 +1,6 @@
 import { entryMs, trackedMs, type TimeEntry } from '@ariadne/contracts';
 import { clockText, durationText, entryRangeText } from './time-text.ts';
+import { button } from '../dom.ts';
 
 interface EntryActions {
   edit(entry: TimeEntry): void;
@@ -16,22 +17,18 @@ function entryRow(entry: TimeEntry, actions: EntryActions): HTMLLIElement {
   range.textContent = entryRangeText(entry);
   const length = document.createElement('span');
   length.className = 'task-time-length';
-  const button = (text: string, className: string, act: () => void) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = className;
-    b.textContent = text;
+  const rowButton = (text: string, className: string, act: () => void) => {
+    const b = button(text, act, { className });
     // Starts with the visible word, so voice control finds it.
     b.setAttribute('aria-label', `${text}, ${range.textContent}`);
     b.dataset.focusKey = `time:${entry.id}:${text.toLowerCase()}`;
-    b.addEventListener('click', act);
     return b;
   };
   item.append(
     range,
     length,
-    button('Edit', 'quiet small', () => actions.edit(entry)),
-    button('Delete', 'quiet small danger', () => actions.delete(entry)),
+    rowButton('Edit', 'quiet small', () => actions.edit(entry)),
+    rowButton('Delete', 'quiet small danger', () => actions.delete(entry)),
   );
   return item;
 }

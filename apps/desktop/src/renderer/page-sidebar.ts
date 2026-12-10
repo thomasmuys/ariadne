@@ -16,6 +16,7 @@ import {
   templateChoices,
   type TemplateChoice,
 } from './template-menu.ts';
+import { button, el } from './dom.ts';
 
 export interface PageSidebarOptions {
   /** Called when pages were listed, renamed or deleted, for favourites. */
@@ -167,7 +168,7 @@ export function createPageSidebar(
 
   function renderNode(node: TreeNode): HTMLLIElement {
     const { current } = shell;
-    const item = document.createElement('li');
+    const item = el('li');
     const id = node.page.id;
     item.dataset.id = id;
     item.setAttribute('role', 'treeitem');
@@ -175,17 +176,17 @@ export function createPageSidebar(
     item.setAttribute('aria-selected', String(id === current?.id));
     if (node.children.length > 0) item.setAttribute('aria-expanded', 'true');
 
-    const row = document.createElement('div');
+    const row = el('div');
     row.className = 'row';
     row.draggable = true;
     row.classList.toggle('selected', id === current?.id);
 
-    const label = document.createElement('span');
+    const label = el('span');
     label.className = 'label';
     label.textContent = node.page.title || 'Untitled';
     row.append(label);
     if (node.page.isTemplate) {
-      const badge = document.createElement('span');
+      const badge = el('span');
       badge.className = 'badge';
       badge.textContent = 'Template';
       row.append(badge);
@@ -196,7 +197,7 @@ export function createPageSidebar(
         ? shell.projects.find((p) => p.id === node.page.projectId)
         : undefined;
     if (project) {
-      const badge = document.createElement('span');
+      const badge = el('span');
       badge.className = 'badge project-badge';
       badge.textContent = project.icon || project.name;
       badge.title = project.name;
@@ -222,7 +223,7 @@ export function createPageSidebar(
 
     item.append(row);
     if (node.children.length > 0) {
-      const group = document.createElement('ul');
+      const group = el('ul');
       group.setAttribute('role', 'group');
       group.append(...node.children.map(renderNode));
       item.append(group);
@@ -231,16 +232,14 @@ export function createPageSidebar(
   }
 
   function iconButton(text: string, label: string, onClick: () => void) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'icon';
-    // Reached with the keyboard through the tree item's own keys instead.
-    button.tabIndex = -1;
-    button.textContent = text;
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    button.addEventListener('click', onClick);
-    return button;
+    const icon = button(text, onClick, {
+      className: 'icon',
+      // Reached with the keyboard through the tree item's own keys instead.
+      tabIndex: -1,
+      title: label,
+    });
+    icon.setAttribute('aria-label', label);
+    return icon;
   }
 
   async function onItemKey(event: KeyboardEvent, id: string): Promise<void> {

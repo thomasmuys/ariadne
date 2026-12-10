@@ -14,6 +14,7 @@ import {
   type TableSettings,
 } from './task-table.ts';
 import { openKeyButton, visible, type TasksContext } from './tasks-context.ts';
+import { el } from './dom.ts';
 
 export interface TaskTableView {
   readonly element: HTMLElement;
@@ -37,12 +38,9 @@ export function createTaskTableView(
   }
 
   // The table's columns: which show, and in what order.
-  const columnsMenu = document.createElement('details');
-  columnsMenu.className = 'table-columns';
-  const columnsToggle = document.createElement('summary');
-  columnsToggle.textContent = 'Columns';
-  const columnsList = document.createElement('ul');
-  columnsList.className = 'menu';
+  const columnsMenu = el('details', { className: 'table-columns' });
+  const columnsToggle = el('summary', { textContent: 'Columns' });
+  const columnsList = el('ul', { className: 'menu' });
   columnsList.setAttribute('aria-label', 'Table columns');
   columnsMenu.append(columnsToggle, columnsList);
   columnsMenu.addEventListener('keydown', (event) => {
@@ -59,18 +57,16 @@ export function createTaskTableView(
     }
   });
 
-  const tableWrap = document.createElement('div');
-  tableWrap.className = 'task-table-wrap';
-  const tableElement = document.createElement('table');
-  tableElement.className = 'task-table';
-  const tableCaption = document.createElement('caption');
-  tableCaption.className = 'visually-hidden';
-  tableCaption.textContent = 'Tasks';
-  const tableHead = document.createElement('thead');
-  const tableBody = document.createElement('tbody');
+  const tableWrap = el('div', { className: 'task-table-wrap' });
+  const tableElement = el('table', { className: 'task-table' });
+  const tableCaption = el('caption', {
+    className: 'visually-hidden',
+    textContent: 'Tasks',
+  });
+  const tableHead = el('thead');
+  const tableBody = el('tbody');
   tableElement.append(tableCaption, tableHead, tableBody);
-  const tableEmpty = document.createElement('p');
-  tableEmpty.className = 'task-table-empty';
+  const tableEmpty = el('p', { className: 'task-table-empty' });
   // No task at all shows the view's empty state instead (tasks-empty.ts).
   tableEmpty.textContent = 'No tasks match the filters.';
   tableWrap.append(tableElement, tableEmpty);
@@ -101,7 +97,7 @@ export function createTaskTableView(
       return;
     }
     const columns = tableColumns(table);
-    const head = document.createElement('tr');
+    const head = el('tr');
     head.append(...columns.map(header));
     tableHead.replaceChildren(head);
     const rows = sortTable(
@@ -117,8 +113,7 @@ export function createTaskTableView(
 
   /** A column heading: a button that sorts by it, and moves it with Alt. */
   function header(column: TableColumn): HTMLTableCellElement {
-    const cell = document.createElement('th');
-    cell.scope = 'col';
+    const cell = el('th', { scope: 'col' });
     cell.dataset.column = column;
     const sorted =
       table.sort?.column === column ? table.sort.direction : undefined;
@@ -130,15 +125,14 @@ export function createTaskTableView(
           ? 'descending'
           : 'none',
     );
-    const button = document.createElement('button');
+    const button = el('button');
     button.type = 'button';
     button.className = 'task-table-sort';
     button.dataset.focusKey = `column:${column}`;
     button.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
     button.title = 'Sort by this column. Alt and an arrow key move it.';
-    const name = document.createElement('span');
-    name.textContent = COLUMN_LABELS[column];
-    const arrow = document.createElement('span');
+    const name = el('span', { textContent: COLUMN_LABELS[column] });
+    const arrow = el('span');
     arrow.className = 'task-table-arrow';
     arrow.setAttribute('aria-hidden', 'true');
     arrow.textContent = sorted === 'asc' ? '▲' : sorted === 'desc' ? '▼' : '';
@@ -177,7 +171,7 @@ export function createTaskTableView(
 
   /** One task as a table row, every field edited in its own cell. */
   function tableRow(task: Task, columns: TableColumn[]): HTMLTableRowElement {
-    const tr = document.createElement('tr');
+    const tr = el('tr');
     tr.dataset.id = task.id;
     tr.dataset.status = task.status;
     let fields: ReturnType<TaskControls['fieldControls']> | undefined;
@@ -199,7 +193,7 @@ export function createTaskTableView(
         return total > 0 ? progressMark(done, total, task.kind) : undefined;
       },
       created: () => {
-        const time = document.createElement('time');
+        const time = el('time');
         time.dateTime = task.createdAt;
         time.textContent = new Date(task.createdAt).toLocaleDateString(
           undefined,
@@ -229,13 +223,14 @@ export function createTaskTableView(
     const shown = tableColumns(table);
     columnsList.replaceChildren(
       ...order.map((column) => {
-        const item = document.createElement('li');
+        const item = el('li');
         item.dataset.column = column;
-        const label = document.createElement('label');
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.checked = !table.hidden.includes(column);
-        box.disabled = FIXED_COLUMNS.includes(column);
+        const label = el('label');
+        const box = el('input', {
+          type: 'checkbox',
+          checked: !table.hidden.includes(column),
+          disabled: FIXED_COLUMNS.includes(column),
+        });
         box.dataset.focusKey = `columns:${column}:show`;
         box.addEventListener('change', () => {
           setTable(setHidden(table, column, !box.checked));
@@ -250,7 +245,7 @@ export function createTaskTableView(
           [-1, '↑', 'up'],
           [1, '↓', 'down'],
         ] as const) {
-          const button = document.createElement('button');
+          const button = el('button');
           button.type = 'button';
           button.className = 'icon';
           button.textContent = text;

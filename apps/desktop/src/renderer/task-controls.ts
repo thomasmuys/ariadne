@@ -19,6 +19,7 @@ import {
 } from './task-fields.ts';
 import { statusSelect } from './task-moves.ts';
 import { grouped, scoped, type TasksContext } from './tasks-context.ts';
+import { el, option } from './dom.ts';
 
 /** The controls a task shows in the list, on a card, in a table row and open. */
 export interface TaskControls {
@@ -83,11 +84,7 @@ export function createTaskControls(
 
   function fieldControls(task: Task, prefix: string) {
     const today = context.today;
-    const priority = fillSelect(
-      document.createElement('select'),
-      TASK_PRIORITIES,
-      PRIORITY_LABELS,
-    );
+    const priority = fillSelect(el('select'), TASK_PRIORITIES, PRIORITY_LABELS);
     priority.className = 'task-priority';
     priority.value = task.priority;
     priority.dataset.priority = task.priority;
@@ -98,8 +95,7 @@ export function createTaskControls(
       context.setFields(task, { priority: priority.value as TaskPriority });
     });
 
-    const due = document.createElement('input');
-    due.type = 'date';
+    const due = el('input', { type: 'date' });
     due.className = 'task-due';
     // An empty field shows its placeholder in a row only on hover or focus.
     const markEmpty = () => {
@@ -162,9 +158,10 @@ export function createTaskControls(
     const own = task.labels
       .map((id) => byId.get(id))
       .filter((label): label is TaskLabel => label !== undefined);
-    const labelButton = document.createElement('button');
-    labelButton.type = 'button';
-    labelButton.className = 'task-labels';
+    const labelButton = el('button', {
+      type: 'button',
+      className: 'task-labels',
+    });
     labelButton.dataset.focusKey = `${prefix}:labels`;
     labelButton.setAttribute('aria-haspopup', 'dialog');
     labelButton.setAttribute(
@@ -191,7 +188,7 @@ export function createTaskControls(
    * takes it out of that parent; a subtask follows its parent instead.
    */
   function projectSelect(task: Task): HTMLSelectElement {
-    const select = document.createElement('select');
+    const select = el('select');
     select.className = 'task-project-select';
     select.dataset.focusKey = 'detail:project';
     select.setAttribute('aria-label', `${task.key} project`);
@@ -208,12 +205,7 @@ export function createTaskControls(
       options.push([task.projectId, 'Project']);
     }
     select.replaceChildren(
-      ...options.map(([value, text]) => {
-        const option = document.createElement('option');
-        option.value = value;
-        option.textContent = text;
-        return option;
-      }),
+      ...options.map(([value, text]) => option(text, value)),
     );
     select.value = task.projectId ?? '';
     select.addEventListener('change', () =>
@@ -224,7 +216,7 @@ export function createTaskControls(
 
   function treeControls(task: Task, prefix: string, lazy = false) {
     const { tasks } = context;
-    const kind = document.createElement('select');
+    const kind = el('select');
     kind.className = 'task-kind-select';
     kind.dataset.focusKey = `${prefix}:kind`;
     kind.setAttribute('aria-label', `${task.key} type`);
@@ -232,9 +224,7 @@ export function createTaskControls(
       ['task', 'Task'],
       ['epic', 'Epic'],
     ] as const) {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = text;
+      const choice = option(text, value);
       // A kind the hierarchy refuses is shown but cannot be picked. An
       // epic leaves its parent, so only a task can be refused.
       const problem =
@@ -245,10 +235,10 @@ export function createTaskControls(
               parentId: value === 'epic' ? null : task.parentId,
             });
       if (problem) {
-        option.disabled = true;
-        option.title = problem;
+        choice.disabled = true;
+        choice.title = problem;
       }
-      kind.append(option);
+      kind.append(choice);
     }
     kind.value = task.kind;
     kind.addEventListener('change', () => {
@@ -260,14 +250,14 @@ export function createTaskControls(
       });
     });
 
-    const parent = document.createElement('select');
+    const parent = el('select');
     parent.className = 'task-parent-select';
     parent.dataset.focusKey = `${prefix}:parent`;
     parent.setAttribute('aria-label', `${task.key} parent`);
-    const none = document.createElement('option');
-    none.value = '';
-    none.textContent =
-      task.kind === 'epic' ? 'None (epics stay at the top)' : 'None';
+    const none = option(
+      task.kind === 'epic' ? 'None (epics stay at the top)' : 'None',
+      '',
+    );
     const current = tasks.find((t) => t.id === task.parentId);
     const fill = (all: boolean) => {
       // Every option costs a check of the whole tree, so many rows list
@@ -278,12 +268,12 @@ export function createTaskControls(
       if (current && !options.includes(current)) options.unshift(current);
       parent.replaceChildren(
         none,
-        ...options.map((option) => {
-          const element = document.createElement('option');
-          element.value = option.id;
-          element.textContent = `${option.kind === 'epic' ? 'Epic ' : ''}${option.key} ${option.title || 'Untitled'}`;
-          return element;
-        }),
+        ...options.map((t) =>
+          option(
+            `${t.kind === 'epic' ? 'Epic ' : ''}${t.key} ${t.title || 'Untitled'}`,
+            t.id,
+          ),
+        ),
       );
       parent.value = task.parentId ?? '';
     };
@@ -313,9 +303,7 @@ export function createTaskControls(
     const { tasks } = context;
     const marks: HTMLElement[] = [];
     if (task.kind === 'epic') {
-      const badge = document.createElement('span');
-      badge.className = 'task-kind';
-      badge.textContent = 'Epic';
+      const badge = el('span', { className: 'task-kind', textContent: 'Epic' });
       marks.push(badge);
     }
     const parent = task.parentId
@@ -323,9 +311,7 @@ export function createTaskControls(
       : undefined;
     // A grouped board already shows the epic as the row.
     if (parent && withParent && !(grouped(context) && parent.kind === 'epic')) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'task-parent';
+      const chip = el('button', { type: 'button', className: 'task-parent' });
       chip.dataset.kind = parent.kind;
       chip.dataset.focusKey = `${task.id}:parent`;
       chip.textContent = `${parent.key} ${parent.title || 'Untitled'}`;
@@ -363,7 +349,7 @@ export function createTaskControls(
 
   function titleInput(task: Task): HTMLInputElement {
     const { typing } = context;
-    const title = document.createElement('input');
+    const title = el('input');
     title.className = 'task-title';
     title.value = typing.get(task.id) ?? task.title;
     title.placeholder = 'Untitled';
@@ -418,22 +404,21 @@ export function progressMark(
   total: number,
   kind: TaskKind,
 ): HTMLElement {
-  const mark = document.createElement('span');
-  mark.className = 'task-progress';
+  const mark = el('span', { className: 'task-progress' });
   if (done === total) mark.dataset.complete = 'true';
   const words = `${done} of ${total} ${kind === 'epic' ? 'tasks' : 'subtasks'} done`;
   mark.title = words;
-  const bar = document.createElement('progress');
+  const bar = el('progress');
   bar.className = 'task-progress-bar';
   bar.max = total;
   bar.value = done;
   bar.setAttribute('aria-hidden', 'true');
-  const count = document.createElement('span');
-  count.textContent = `${done}/${total}`;
+  const count = el('span', { textContent: `${done}/${total}` });
   count.setAttribute('aria-hidden', 'true');
-  const spoken = document.createElement('span');
-  spoken.className = 'visually-hidden';
-  spoken.textContent = words;
+  const spoken = el('span', {
+    className: 'visually-hidden',
+    textContent: words,
+  });
   mark.append(bar, count, spoken);
   return mark;
 }

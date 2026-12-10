@@ -3,6 +3,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { buildTree, type TreeNode } from './page-tree.ts';
 import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
+import { button, el } from './dom.ts';
 
 /** Claude Code runs on the home: the latest few, and ways to start more. */
 export interface ProjectHomeRuns {
@@ -115,28 +116,25 @@ export function createProjectHome({
   document.addEventListener('pointerup', release);
   document.addEventListener('pointercancel', release);
 
-  function button(
+  /** A button that keeps focus when the home redraws. */
+  function homeButton(
     text: string,
     focusKey: string,
     onClick: () => void,
   ): HTMLButtonElement {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = text;
+    const b = button(text, onClick);
     b.dataset.focusKey = focusKey;
-    b.addEventListener('click', onClick);
     return b;
   }
 
   function section(title: string, count: number | undefined): HTMLElement {
-    const s = document.createElement('section');
-    s.className = 'home-section';
-    const h = document.createElement('h2');
-    h.textContent = title;
+    const s = el('section', { className: 'home-section' });
+    const h = el('h2', { textContent: title });
     if (count !== undefined) {
-      const c = document.createElement('span');
-      c.className = 'home-count';
-      c.textContent = String(count);
+      const c = el('span', {
+        className: 'home-count',
+        textContent: String(count),
+      });
       h.append(' ', c);
     }
     s.append(h);
@@ -144,19 +142,16 @@ export function createProjectHome({
   }
 
   function hint(text: string): HTMLElement {
-    const p = document.createElement('p');
-    p.className = 'hint';
-    p.textContent = text;
+    const p = el('p', { className: 'hint', textContent: text });
     return p;
   }
 
   function pageList(nodes: readonly TreeNode[], label?: string): HTMLElement {
-    const ul = document.createElement('ul');
-    ul.className = 'home-pages';
+    const ul = el('ul', { className: 'home-pages' });
     if (label) ul.setAttribute('aria-label', label);
     for (const node of nodes) {
-      const li = document.createElement('li');
-      const open = button(
+      const li = el('li');
+      const open = homeButton(
         node.page.title || 'Untitled',
         `page:${node.page.id}`,
         () => openPage(node.page.id),
@@ -192,25 +187,24 @@ export function createProjectHome({
       s.append(hint('No open tasks.'));
       return s;
     }
-    const ul = document.createElement('ul');
-    ul.className = 'home-tasks';
+    const ul = el('ul', { className: 'home-tasks' });
     ul.setAttribute('aria-label', 'Open tasks');
     for (const task of open) {
-      const li = document.createElement('li');
-      const b = button('', `task:${task.id}`, () => openTask(task.id));
+      const li = el('li');
+      const b = homeButton('', `task:${task.id}`, () => openTask(task.id));
       b.className = 'home-item';
-      const key = document.createElement('span');
+      const key = el('span');
       key.className = 'task-key';
       key.textContent = task.key;
-      const title = document.createElement('span');
+      const title = el('span');
       title.className = 'home-task-title';
       title.textContent = task.title || 'Untitled task';
-      const status = document.createElement('span');
+      const status = el('span');
       status.className = `badge status-${task.status}`;
       status.textContent = STATUS_LABEL[task.status];
       b.append(key, title, status);
       if (task.dueDate) {
-        const due = document.createElement('span');
+        const due = el('span');
         due.className = 'home-due';
         due.textContent = `Due ${task.dueDate}`;
         b.append(due);
@@ -227,12 +221,11 @@ export function createProjectHome({
     if (p.folders.length === 0) {
       s.append(hint('No folders linked yet.'));
     } else {
-      const ul = document.createElement('ul');
-      ul.className = 'home-folders';
+      const ul = el('ul', { className: 'home-folders' });
       ul.setAttribute('aria-label', 'Folders');
       for (const folder of p.folders) {
-        const li = document.createElement('li');
-        const b = button(folder.path, `folder:${folder.path}`, () => {
+        const li = el('li');
+        const b = homeButton(folder.path, `folder:${folder.path}`, () => {
           void openFolder(folder.path).catch(onError);
         });
         b.className = 'home-item folder-path';
@@ -243,17 +236,18 @@ export function createProjectHome({
         );
         li.append(b);
         if (folder.missing) {
-          const missing = document.createElement('span');
-          missing.className = 'badge';
-          missing.textContent = 'Not found';
-          missing.title = 'This folder is not on this computer right now.';
+          const missing = el('span', {
+            className: 'badge',
+            textContent: 'Not found',
+            title: 'This folder is not on this computer right now.',
+          });
           li.append(missing);
         }
         ul.append(li);
       }
       s.append(ul);
     }
-    const link = button('Link folder…', 'link-folder', editProjects);
+    const link = homeButton('Link folder…', 'link-folder', editProjects);
     link.className = 'link-folder';
     s.append(link);
     return s;
@@ -262,27 +256,27 @@ export function createProjectHome({
   function runsSection(p: Project): HTMLElement {
     const s = section('Claude Code runs', undefined);
     if (!runs || !runLinks) return s;
-    const start = button('Start run…', 'start-run', () => runs.start(p.id));
+    const start = homeButton('Start run…', 'start-run', () => runs.start(p.id));
     start.className = 'home-run-start';
-    const all = button('All runs', 'all-runs', () => runs.showAll());
+    const all = homeButton('All runs', 'all-runs', () => runs.showAll());
     all.className = 'home-runs-all';
     if (p.folders.length === 0) {
       // Claude Code works in a linked folder: say so instead of failing.
       start.disabled = true;
       s.append(hint('Link a folder to start a run in it.'));
     }
-    const actions = document.createElement('div');
+    const actions = el('div');
     actions.className = 'home-runs-actions';
     actions.append(start, all);
     s.append(runLinks.element, actions);
     return s;
   }
 
-  const edit = button('Edit project', 'edit', editProjects);
+  const edit = homeButton('Edit project', 'edit', editProjects);
   edit.className = 'quiet small';
   const head = createViewHead(edit);
   const heading = head.title;
-  const body = document.createElement('div');
+  const body = el('div');
   body.className = 'home-body';
   root.replaceChildren(head.element, body);
 

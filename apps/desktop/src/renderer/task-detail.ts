@@ -22,6 +22,7 @@ import { STATUS_LABELS, statusSelect } from './task-moves.ts';
 import type { TasksContext } from './tasks-context.ts';
 import { keepOnOneLine, showSaveState } from './view-head.ts';
 import { createTaskTime } from './time/task-time.ts';
+import { el } from './dom.ts';
 
 export interface TaskDetailOptions {
   context: TasksContext;
@@ -84,11 +85,12 @@ function subtaskRow(
     open: openChild,
   }: { context: TasksContext; controls: TaskControls; open: () => void },
 ): HTMLLIElement {
-  const item = document.createElement('li');
+  const item = el('li');
   item.dataset.status = child.status;
-  const box = document.createElement('input');
-  box.type = 'checkbox';
-  box.checked = child.status === 'done';
+  const box = el('input', {
+    type: 'checkbox',
+    checked: child.status === 'done',
+  });
   box.dataset.focusKey = `sub:${child.id}:done`;
   box.setAttribute(
     'aria-label',
@@ -97,20 +99,19 @@ function subtaskRow(
   box.addEventListener('change', () =>
     context.move(child.id, box.checked ? 'done' : 'todo'),
   );
-  const open = document.createElement('button');
-  open.type = 'button';
+  const open = el('button', { type: 'button' });
   open.className = 'task-subtask-open';
   open.dataset.focusKey = `sub:${child.id}:open`;
-  const key = document.createElement('span');
+  const key = el('span');
   key.className = 'task-key';
   key.textContent = child.key;
-  const title = document.createElement('span');
+  const title = el('span');
   title.textContent = child.title || 'Untitled';
   open.append(key, title);
   open.addEventListener('click', openChild);
   item.append(box, open, ...controls.treeBadges(child, false));
   if (child.status !== 'done') {
-    const status = document.createElement('span');
+    const status = el('span');
     status.className = 'task-subtask-status';
     status.textContent = STATUS_LABELS[child.status];
     item.append(status);
@@ -137,87 +138,78 @@ export function createTaskDetail({
   focusList,
 }: TaskDetailOptions): TaskDetail {
   const { api, onError, run, typing } = context;
-  const detail = document.createElement('article');
+  const detail = el('article');
   detail.className = 'task-detail';
   detail.hidden = true;
-  const back = document.createElement('button');
-  back.type = 'button';
+  const back = el('button', { type: 'button' });
   back.className = 'task-back quiet small';
   back.textContent = '← Tasks';
-  const detailKey = document.createElement('span');
-  detailKey.className = 'task-key';
-  const detailTitle = document.createElement('textarea');
-  detailTitle.className = 'doc-title task-detail-title';
+  const detailKey = el('span', { className: 'task-key' });
+  const detailTitle = el('textarea', {
+    className: 'doc-title task-detail-title',
+  });
   keepOnOneLine(detailTitle);
   detailTitle.placeholder = 'Untitled';
   detailTitle.maxLength = 500;
   detailTitle.dataset.focusKey = 'detail:title';
   const detailStatus = statusSelect();
   detailStatus.dataset.focusKey = 'detail:status';
-  const saveState = document.createElement('span');
-  saveState.className = 'save-status';
+  const saveState = el('span', { className: 'save-status' });
   saveState.setAttribute('role', 'status');
   // Back and key on the left, the rest on the right; the title wraps below.
-  const meta = document.createElement('div');
+  const meta = el('div');
   meta.className = 'view-meta';
   meta.append(back, detailKey);
-  const actions = document.createElement('div');
+  const actions = el('div');
   actions.className = 'view-actions';
   actions.append(saveState);
   if (starButton) actions.append(starButton.element);
   actions.append(detailStatus);
-  const head = document.createElement('header');
+  const head = el('header');
   head.className = 'view-head';
   head.append(meta, actions);
   // Priority, due date and labels of the open task.
-  const detailFields = document.createElement('div');
-  detailFields.className = 'task-fields task-detail-fields';
+  const detailFields = el('div', {
+    className: 'task-fields task-detail-fields',
+  });
   // The tasks inside the open one, with a field to add more.
-  const subtasks = document.createElement('section');
+  const subtasks = el('section');
   subtasks.className = 'task-subtasks';
-  const subtasksHead = document.createElement('div');
-  subtasksHead.className = 'task-subtasks-head';
-  const subtasksLabel = document.createElement('h2');
-  subtasksLabel.id = 'task-subtasks-label';
-  const subtasksProgress = document.createElement('progress');
-  subtasksProgress.className = 'task-progress-bar';
+  const subtasksHead = el('div', { className: 'task-subtasks-head' });
+  const subtasksLabel = el('h2', { id: 'task-subtasks-label' });
+  const subtasksProgress = el('progress', { className: 'task-progress-bar' });
   subtasksHead.append(subtasksLabel, subtasksProgress);
-  const subtasksList = document.createElement('ul');
+  const subtasksList = el('ul');
   subtasksList.setAttribute('aria-labelledby', subtasksLabel.id);
-  const addSubtask = document.createElement('input');
-  addSubtask.className = 'new-subtask';
-  addSubtask.maxLength = 500;
+  const addSubtask = el('input', { className: 'new-subtask', maxLength: 500 });
   addSubtask.dataset.focusKey = 'detail:add-subtask';
   subtasks.append(subtasksHead, subtasksList, addSubtask);
-  const descriptionLabel = document.createElement('h2');
-  descriptionLabel.textContent = 'Description';
-  const editorHost = document.createElement('div');
-  editorHost.className = 'task-description';
+  const descriptionLabel = el('h2', { textContent: 'Description' });
+  const editorHost = el('div', { className: 'task-description' });
   // The pages that mention the open task with a chip.
-  const mentions = document.createElement('section');
+  const mentions = el('section');
   mentions.className = 'task-mentions';
   mentions.hidden = true;
-  const mentionsLabel = document.createElement('h2');
-  mentionsLabel.textContent = 'Mentioned in';
-  const mentionsList = document.createElement('ul');
+  const mentionsLabel = el('h2', { textContent: 'Mentioned in' });
+  const mentionsList = el('ul');
   mentions.append(mentionsLabel, mentionsList);
   // Claude Code runs started from the open task, and a button to start one.
-  const runs = document.createElement('section');
+  const runs = el('section');
   runs.className = 'task-runs';
   runs.hidden = !startRun;
-  const runsHead = document.createElement('div');
-  runsHead.className = 'task-runs-head';
-  const runsLabel = document.createElement('h2');
-  runsLabel.textContent = 'Claude Code runs';
-  const startButton = document.createElement('button');
-  startButton.type = 'button';
-  startButton.className = 'task-run-start';
-  startButton.textContent = 'Start run…';
+  const runsHead = el('div', { className: 'task-runs-head' });
+  const runsLabel = el('h2', { textContent: 'Claude Code runs' });
+  const startButton = el('button', {
+    type: 'button',
+    className: 'task-run-start',
+    textContent: 'Start run…',
+  });
   startButton.dataset.focusKey = 'detail:start-run';
   runsHead.append(runsLabel, startButton);
-  const runsHint = document.createElement('p');
-  runsHint.className = 'hint task-runs-hint';
-  runsHint.id = 'task-runs-hint';
+  const runsHint = el('p', {
+    className: 'hint task-runs-hint',
+    id: 'task-runs-hint',
+  });
   const runLinks = createRunLinks({
     api,
     openRun,
@@ -316,8 +308,8 @@ export function createTaskDetail({
     mentions.hidden = pages.length === 0;
     mentionsList.replaceChildren(
       ...pages.map(({ id, title }) => {
-        const item = document.createElement('li');
-        const button = document.createElement('button');
+        const item = el('li');
+        const button = el('button');
         button.type = 'button';
         button.textContent = title || 'Untitled';
         button.addEventListener('click', () => openPage(id));
@@ -431,16 +423,13 @@ export function createTaskDetail({
       'detail',
     );
     const named = (text: string, control: HTMLElement) => {
-      const label = document.createElement('label');
-      const name = document.createElement('span');
-      name.textContent = text;
+      const label = el('label');
+      const name = el('span', { textContent: text });
       label.append(name, control);
       return label;
     };
-    const labelsField = document.createElement('div');
-    labelsField.className = 'task-labels-field';
-    const labelsName = document.createElement('span');
-    labelsName.textContent = 'Labels';
+    const labelsField = el('div', { className: 'task-labels-field' });
+    const labelsName = el('span', { textContent: 'Labels' });
     labelsField.append(labelsName, labelButton);
     const { kind, parent } = controls.treeControls(task, 'detail');
     detailFields.replaceChildren(
