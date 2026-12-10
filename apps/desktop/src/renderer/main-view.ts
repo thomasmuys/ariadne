@@ -85,8 +85,8 @@ export interface MainViewHooks {
    */
   row?: HTMLButtonElement;
   /**
-   * The row only opens the view: pressed while the view shows, it keeps the
-   * view instead of going back to the page, as Home's does.
+   * The row only opens the view, for a row that names a place: pressed while
+   * the view shows, it keeps the view instead of going back to the page.
    */
   keepOpen?: boolean;
 }
