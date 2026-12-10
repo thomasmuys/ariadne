@@ -21,10 +21,11 @@ import { groupByStatus, STATUS_LABELS } from './task-moves.ts';
 
 /**
  * How the tasks are laid out: one list of sections, one column per status,
- * or a table with a row per task and a column per field.
+ * a table with a row per task and a column per field, or a calendar of due
+ * dates.
  */
-export type TasksLayout = 'list' | 'board' | 'table';
-export const TASK_LAYOUTS: readonly TasksLayout[] = ['list', 'board', 'table'];
+export const TASK_LAYOUTS = ['list', 'board', 'table', 'calendar'] as const;
+export type TasksLayout = (typeof TASK_LAYOUTS)[number];
 export const LAYOUT_KEY = 'ariadne.tasks.layout';
 
 /** Fields `tasks.setFields` changes. */
@@ -37,9 +38,9 @@ export interface TaskFieldChange {
 }
 
 /**
- * What the parts of the task view (list, board, table, filters, open task)
- * share: the tasks, the choices the user made, and the view's actions. The
- * view owns it; the parts read and change it in place.
+ * What the parts of the task view (list, board, table, calendar, filters,
+ * open task) share: the tasks, the choices the user made, and the view's
+ * actions. The view owns it; the parts read and change it in place.
  */
 export interface TasksContext {
   readonly root: HTMLElement;

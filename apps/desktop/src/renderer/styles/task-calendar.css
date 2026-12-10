@@ -1,0 +1,222 @@
+/* The calendar: tasks by due date on a month or a week, undated ones beside it. */
+#tasks[data-layout='calendar']:has(.task-list:not([hidden])) {
+  max-width: 1200px;
+}
+
+.task-calendar {
+  margin-top: var(--space-5);
+}
+
+.task-calendar[hidden] {
+  display: none;
+}
+
+.calendar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.calendar-nav {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.calendar-title {
+  flex: 1 1 12em;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.calendar-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+/* In a narrow window the undated list goes under the calendar, and a
+ * month's tasks show their titles only (the key stays for screen readers). */
+@media (width < 900px) {
+  .calendar-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .calendar-grid[data-mode='month'] button.calendar-task-open .task-key {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.calendar-weekdays {
+  display: contents;
+}
+
+.calendar-weekdays span {
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 112px;
+  padding: var(--space-1);
+  background: var(--surface);
+}
+
+.calendar-grid[data-mode='week'] .calendar-day {
+  min-height: 50vh;
+}
+
+.calendar-day[data-outside] {
+  background: var(--canvas);
+}
+
+.calendar-day h3 {
+  margin: 0;
+  padding: 0 var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-day[data-today] h3 span[aria-hidden] {
+  display: inline-block;
+  min-width: 2.2em;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  text-align: center;
+}
+
+.calendar-day ul,
+.calendar-undated ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-day.drop-target,
+.calendar-undated.drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.calendar-task {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: var(--radius);
+}
+
+.calendar-task-open.dragging {
+  opacity: 0.4;
+}
+
+/* Key and title share up to two lines, so a narrow day still shows the title. */
+button.calendar-task-open {
+  display: -webkit-box;
+  flex: 1 1 8em;
+  min-width: 0;
+  padding: 2px var(--space-2);
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: grab;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.calendar-grid[data-mode='week'] button.calendar-task-open {
+  display: block;
+}
+
+button.calendar-task-open:hover {
+  border-color: var(--text-2);
+}
+
+button.calendar-task-open .task-key {
+  margin-right: var(--space-1);
+}
+
+.calendar-task[data-status='done'] .calendar-task-title {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+
+.calendar-task[data-overdue] button.calendar-task-open {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.calendar-task[data-overdue] .task-key {
+  color: var(--danger);
+}
+
+button.calendar-more {
+  align-self: flex-start;
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+button.calendar-more:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.calendar-undated {
+  align-self: start;
+  padding: var(--space-2);
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.calendar-undated h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.calendar-empty {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.calendar-empty[hidden] {
+  display: none;
+}

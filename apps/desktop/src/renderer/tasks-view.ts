@@ -27,22 +27,12 @@ import {
   openInside,
   planMoveWithSubtasks,
 } from './task-moves.ts';
+import { createTaskCalendar } from './task-calendar-view.ts';
+import { createLayoutSwitch, storedLayout } from './task-layout-switch.ts';
 import { createTaskTableView } from './task-table-view.ts';
 import { createTasksBoard } from './tasks-board.ts';
-import {
-  LAYOUT_KEY,
-  TASK_LAYOUTS,
-  type TaskFieldChange,
-  type TasksContext,
-  type TasksLayout,
-} from './tasks-context.ts';
+import type { TaskFieldChange, TasksContext } from './tasks-context.ts';
 import { createTasksList } from './tasks-list.ts';
-
-const LAYOUT_NAMES: Record<TasksLayout, string> = {
-  list: 'List',
-  board: 'Board',
-  table: 'Table',
-};
 
 export interface TasksViewOptions {
   root: HTMLElement;
@@ -92,11 +82,11 @@ export interface TasksView {
 }
 
 /**
- * The tasks, as a list, a board or a table (see `tasks-list.ts`,
- * `tasks-board.ts` and `task-table-view.ts`), with filters shared by all
- * three and one open task at a time (`task-detail.ts`). This module holds
- * them together: it owns the tasks, fetches and moves them, and decides
- * when it is safe to redraw.
+ * The tasks, as a list, a board, a table or a calendar (see `tasks-list.ts`,
+ * `tasks-board.ts`, `task-table-view.ts` and `task-calendar-view.ts`), with
+ * filters shared by all of them and one open task at a time
+ * (`task-detail.ts`). This module holds them together: it owns the tasks,
+ * fetches and moves them, and decides when it is safe to redraw.
  */
 export function createTasksView({
   root,
@@ -128,13 +118,6 @@ export function createTasksView({
   /** Moves sent and not answered yet; only the last answer is applied. */
   let movesInFlight = 0;
 
-  let initialLayout: TasksLayout = 'list';
-  try {
-    const stored = storage.getItem(LAYOUT_KEY);
-    if (stored === 'board' || stored === 'table') initialLayout = stored;
-  } catch {
-    // Storage unavailable: start on the list.
-  }
   let initialFilters: TaskFilters = { ...NO_FILTERS };
   try {
     initialFilters = parseFilters(storage.getItem(FILTERS_KEY));
@@ -155,7 +138,7 @@ export function createTasksView({
     labelsLoaded: false,
     tasksLoaded: false,
     project: undefined,
-    layout: initialLayout,
+    layout: storedLayout(storage),
     filters: initialFilters,
     openId: undefined,
     changes: 0,
@@ -190,22 +173,10 @@ export function createTasksView({
 
   const heading = document.createElement('h1');
   heading.textContent = 'Tasks';
-  const layoutSwitch = document.createElement('div');
-  layoutSwitch.className = 'task-layouts';
-  layoutSwitch.setAttribute('role', 'group');
-  layoutSwitch.setAttribute('aria-label', 'Layout');
-  const layoutButtons = TASK_LAYOUTS.map((value) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.layout = value;
-    button.textContent = LAYOUT_NAMES[value];
-    button.addEventListener('click', () => setLayout(value));
-    return button;
-  });
-  layoutSwitch.append(...layoutButtons);
+  const layoutSwitch = createLayoutSwitch(context);
   const top = document.createElement('div');
   top.className = 'task-top';
-  top.append(heading, layoutSwitch);
+  top.append(heading, layoutSwitch.element);
   const add = document.createElement('input');
   add.className = 'new-task';
   add.placeholder = 'Add a task and press Enter';
@@ -226,9 +197,11 @@ export function createTasksView({
     forget: (id) => detail.descriptions.forget(id),
     add,
   });
-  const board = createTasksBoard(context, controls, () => {
+  const drawWaiting = () => {
     if (renderLater) render();
-  });
+  };
+  const board = createTasksBoard(context, controls, drawWaiting);
+  const calendar = createTaskCalendar(context, controls, drawWaiting);
   const listPane = document.createElement('div');
   listPane.className = 'task-list';
   listPane.append(
@@ -239,6 +212,7 @@ export function createTasksView({
     board.hint,
     board.element,
     table.element,
+    calendar.element,
     announcer,
   );
   const detail = createTaskDetail({
@@ -319,7 +293,9 @@ export function createTasksView({
 
   /** True while redraws wait: a drag, a pressed button or a field in use. */
   function held(): boolean {
-    return Boolean(board.dragging) || pressing || editingField();
+    return (
+      Boolean(board.dragging ?? calendar.dragging) || pressing || editingField()
+    );
   }
 
   // Redraw after midnight, so "overdue" and "this week" move on.
@@ -558,17 +534,6 @@ export function createTasksView({
       ?.focus();
   }
 
-  function setLayout(value: TasksLayout): void {
-    if (context.layout === value) return;
-    context.layout = value;
-    try {
-      storage.setItem(LAYOUT_KEY, value);
-    } catch {
-      // Not remembered, but the switch still works.
-    }
-    render();
-  }
-
   function render(): void {
     onTasks(context.tasks);
     if (held()) {
@@ -593,16 +558,12 @@ export function createTasksView({
         : undefined;
 
     root.dataset.layout = context.layout;
-    for (const button of layoutButtons) {
-      button.setAttribute(
-        'aria-pressed',
-        String(button.dataset.layout === context.layout),
-      );
-    }
+    layoutSwitch.render();
     filterBar.render();
     list.render();
     board.render();
     table.render();
+    calendar.render();
     detail.renderFields();
     picker.render();
 
@@ -620,6 +581,7 @@ export function createTasksView({
   return {
     async show(taskId) {
       board.endStrayDrag();
+      calendar.endStrayDrag();
       root.hidden = false;
       await refresh();
       if (taskId && context.tasks.some((task) => task.id === taskId)) {
