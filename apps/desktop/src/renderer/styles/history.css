@@ -7,8 +7,6 @@ main[data-view='history'] > #empty {
 #open-history,
 #open-comments {
   white-space: nowrap;
-  padding: 2px 10px;
-  font-size: var(--text-sm);
   color: var(--text-2);
 }
 
@@ -127,12 +125,6 @@ main[data-view='history'] > #empty {
 
 .history-modes button[aria-pressed='true'] {
   background: var(--selected);
-}
-
-.history-restore {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 .history-body {

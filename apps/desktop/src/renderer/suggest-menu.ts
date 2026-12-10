@@ -39,7 +39,7 @@ export function createChoiceMenu<C>(
   const { root } = options;
   root.setAttribute('role', 'listbox');
   root.setAttribute('aria-label', options.label);
-  root.classList.add('suggest-menu');
+  root.classList.add('suggest-menu', 'menu');
   // The editor keeps focus, even when the list's scrollbar is dragged.
   root.addEventListener('mousedown', (event) => event.preventDefault());
   // A long list scrolls, and a scrolling region must be reachable by
@@ -74,6 +74,7 @@ export function createChoiceMenu<C>(
     root.replaceChildren(
       ...choices.map((choice, index) => {
         const item = document.createElement('li');
+        item.className = 'menu-item';
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(index === active));
         item.id = `${idPrefix}${index}`;
@@ -93,7 +94,7 @@ export function createChoiceMenu<C>(
     );
     if (choices.length === 0 && options.emptyText) {
       const none = document.createElement('li');
-      none.className = 'none';
+      none.className = 'menu-item none';
       none.textContent = options.emptyText;
       root.append(none);
     }

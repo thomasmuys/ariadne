@@ -92,6 +92,7 @@ export function createTemplateMenu({
         children.push(group);
       }
       const item = document.createElement('div');
+      item.className = 'menu-item';
       item.setAttribute('role', 'menuitem');
       item.tabIndex = -1;
       item.textContent = choice.label;

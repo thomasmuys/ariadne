@@ -42,7 +42,12 @@
           >
             ▾
           </button>
-          <div id="template-menu" aria-label="New page from" hidden></div>
+          <div
+            id="template-menu"
+            class="menu"
+            aria-label="New page from"
+            hidden
+          ></div>
         </div>
       </header>
       <div class="project-switch">
@@ -124,6 +129,7 @@
           <span id="page-project-note" hidden></span>
           <button
             id="page-template"
+            class="quiet small"
             type="button"
             aria-pressed="false"
             title="Offer this page under New page"
@@ -131,10 +137,17 @@
             Template
           </button>
           <span id="save-state" data-state="saved">Saved</span>
-          <button id="open-comments" type="button" aria-pressed="false">
+          <button
+            id="open-comments"
+            class="quiet small"
+            type="button"
+            aria-pressed="false"
+          >
             Comments
           </button>
-          <button id="open-history" type="button">History</button>
+          <button id="open-history" class="quiet small" type="button">
+            History
+          </button>
         </div>
         <section id="daily" aria-label="Daily note" hidden></section>
         <div id="editor"></div>

@@ -55,6 +55,7 @@ export function createProjectsView({
   nameInput.maxLength = 100;
   const createButton = document.createElement('button');
   createButton.type = 'submit';
+  createButton.className = 'primary';
   createButton.textContent = 'Create project';
   form.append(nameInput, createButton);
   const list = document.createElement('ul');

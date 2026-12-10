@@ -105,7 +105,7 @@ export function createTaskDetail({
   detail.hidden = true;
   const back = document.createElement('button');
   back.type = 'button';
-  back.className = 'task-back';
+  back.className = 'task-back quiet';
   back.textContent = '← Tasks';
   const detailKey = document.createElement('span');
   detailKey.className = 'task-key';
