@@ -21,12 +21,13 @@ Your pages, tasks, projects, conversations with the assistant, agent runs, mail 
 ## What Ariadne keeps
 
 - **Pages** keep up to 100 earlier versions each, saved when you pause typing for a minute and before the assistant or an agent changes the page. Deleted pages stay in the trash for 30 days.
+- **Files in pages** stay in the workspace, and in later backups, even after you remove them from a page or delete the page for good. Ariadne can't clear them yet.
 - **Tasks** have no trash: a deleted task is gone, unless you restore a backup.
 - **Conversations** with the assistant stay until you delete them, with a record of each change an answer made so you can undo it.
 - **Agent runs** keep what the agent did and which files it changed. Runs can't be deleted yet.
 - **Mail**: the newest 500 messages in your inbox, as sender, subject and date, with the assistant's summary and any reply you started. A message's text is fetched from your mail server when you open it and not kept.
 - **Calendars**: each calendar's link, and its events from about four months back to a year ahead, so the calendar works offline.
-- **Browser**: Ariadne keeps no history and no bookmarks, and doesn't reopen your tabs. Each profile keeps its own sign-ins and cookies.
+- **Browser**: Ariadne keeps no history and no bookmarks, and doesn't reopen your tabs, though each profile's cookies and saved zoom show which sites you visited. Each profile keeps its own sign-ins and cookies.
 
 ## Passwords and sign-ins
 
@@ -41,18 +42,20 @@ A backup is a copy of `workspace.sqlite`, made once a day in the folder you chos
 
 ## What leaves your computer
 
-- **The assistant and agent runs**: your question, your Memory page and the pages and tasks the answer reads go to the AI company of the tool you picked (Anthropic, OpenAI or Google), through that tool. Mail summaries and drafts send the message's text. An agent run sends what the agent reads in its folder. A local model server keeps it all on your computer.
+- **The assistant and agent runs**: your question, your Memory page and the pages and tasks the answer reads go to the AI company of the tool you picked (Anthropic, OpenAI or Google), through that tool. Mail summaries send the message's text; a reply draft also sends your Memory page and related bits of your workspace. An agent run sends what the agent reads in its folder. A local model server keeps it all on your computer.
 - **Mail**: Ariadne talks to your mail server, and to Microsoft's sign-in page for an Outlook account.
 - **Calendars**: Ariadne loads each calendar's link every half hour.
 - **Links**: a link card loads the page you pasted to show its title and picture. Browser tabs and web embeds load sites as any browser does.
-- **Updates**: Ariadne looks for new versions on GitHub.
+- **GitHub**: Ariadne looks for new versions there. Accepting an agent run as a pull request, and a task's links to pull requests, use GitHub through `gh`.
+- **Browser search**: text you type in the address bar that isn't an address goes to DuckDuckGo.
+- **Agents you connect over MCP** send what they read from your workspace to their own AI company.
 - **Search by meaning** downloads its model from Hugging Face once.
 
 ## Remove everything
 
 1. Quit Ariadne and uninstall it.
 2. Delete the `.ariadne` folder in your home folder.
-3. Delete the app's own folder: `%APPDATA%\Ariadne` on Windows. On Windows, also delete `ariadne-host` and `ariadne-rollback` in `%LOCALAPPDATA%`.
+3. Delete the app's own folder: `%APPDATA%\Ariadne` on Windows, `~/Library/Application Support/Ariadne` on macOS, `~/.config/Ariadne` on Linux. On Windows, also delete `ariadne-host`, `ariadne-rollback` and the updater's folder in `%LOCALAPPDATA%`.
 4. Delete your backup folder if you no longer want the backups.
 
 ## The host
