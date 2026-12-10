@@ -1,0 +1,58 @@
+import { protocol, session } from 'electron';
+import { FILE_URL_SCHEME, fileIdFromUrl } from '@ariadne/contracts';
+import type { HostClient } from './host-client.ts';
+import { APP_REFERER, isPlayerUrl, PLAYER_URLS } from './web-links.ts';
+
+/**
+ * Pages show stored images from ariadne-file:// URLs, served from the host.
+ * Electron only takes this before the app is ready.
+ */
+export function registerFileScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: FILE_URL_SCHEME, privileges: { standard: true, secure: true } },
+  ]);
+}
+
+/**
+ * What the windows' web session allows: video players may go fullscreen and
+ * get a Referer, and stored files come from the host. Call once the app is
+ * ready.
+ */
+export function setUpSession(client: HostClient): void {
+  // The only permission granted: video players may go fullscreen.
+  session.defaultSession.setPermissionRequestHandler(
+    (_contents, permission, callback, details) =>
+      callback(
+        permission === 'fullscreen' && isPlayerUrl(details.requestingUrl),
+      ),
+  );
+  // Pages load from disk, so players get no Referer. YouTube refuses to play
+  // without one (error 153) and asks apps to send their app id instead.
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: PLAYER_URLS },
+    (details, callback) => {
+      const headers = { ...details.requestHeaders };
+      if (!headers.Referer) headers.Referer = APP_REFERER;
+      callback({ requestHeaders: headers });
+    },
+  );
+  protocol.handle(FILE_URL_SCHEME, async (request) => {
+    const id = fileIdFromUrl(request.url);
+    if (!id || request.method !== 'GET') {
+      return new Response(null, { status: 404 });
+    }
+    try {
+      const file = await client.call('files.get', { id });
+      return new Response(Buffer.from(file.data, 'base64'), {
+        headers: {
+          'content-type': file.type,
+          // Stored files never change: the same id is always the same bytes.
+          'cache-control': 'private, max-age=31536000, immutable',
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  });
+}
