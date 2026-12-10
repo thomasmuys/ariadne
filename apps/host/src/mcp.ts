@@ -40,7 +40,7 @@ import {
   type MeaningFilter,
   type MeaningSearch,
 } from './semantic.ts';
-import type { Runs } from './runs.ts';
+import type { Runs } from './runs/tracker.ts';
 import type { TaskStore } from './tasks.ts';
 import { tokensMatch } from './token.ts';
 
