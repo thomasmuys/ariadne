@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ModelFactory } from './ai.ts';
+import { applyStagedRestore } from './backups/restore.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { startFeatures } from './features.ts';
@@ -71,6 +72,11 @@ export interface HostOptions {
   version?: string;
   /** Starts Claude Code for agent runs. Tests pass a fake; defaults to the Agent SDK. */
   runQuery?: RunQuery;
+  /**
+   * Stops the process so the app starts a new host (after a restore). Without
+   * it, a staged restore waits for the next start.
+   */
+  onRestart?: () => void;
 }
 
 export interface RunningHost {
@@ -100,12 +106,22 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   const runs = options.runs ?? new Runs();
   const token = HostToken.parse(options.token);
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
-  const wss = await listen(options.port ?? DEFAULT_HOST_PORT, (request) =>
-    isAllowed(request, token, allowedOrigins),
+  let closing: Promise<void> | undefined;
+  const wss = await listen(
+    options.port ?? DEFAULT_HOST_PORT,
+    (request) =>
+      closing === undefined && isAllowed(request, token, allowedOrigins),
   );
 
   let database: OpenedDatabase;
   try {
+    if (options.databasePath !== ':memory:') {
+      const setAside = applyStagedRestore(options.databasePath);
+      if (setAside)
+        console.log(
+          `[host] restored a backup; kept the old data in ${setAside}`,
+        );
+    }
     database = openDatabase(
       options.databasePath,
       options.migrationsFolder === undefined
@@ -147,6 +163,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       options.databasePath === ':memory:'
         ? undefined
         : dirname(options.databasePath),
+    restart: options.onRestart ?? (() => undefined),
   });
   const handlers: RpcHandlers<Connection> = {
     // Waits for the MCP start, so the first reply already says whether
@@ -223,7 +240,6 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   const stopPurging = workspace.pages.trash.purgeHourly();
 
   const port = (wss.address() as AddressInfo).port;
-  let closing: Promise<void> | undefined;
 
   return {
     url: `ws://127.0.0.1:${port}`,
@@ -235,14 +251,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         stopPurging();
         await mcp?.close();
         for (const feature of features) await feature.close?.();
-        for (const client of wss.clients) {
-          client.close(1001, 'Host shutting down');
-        }
-        const timer = setTimeout(() => {
-          for (const client of wss.clients) client.terminate();
-        }, SHUTDOWN_GRACE_MS);
-        await new Promise<void>((resolve) => wss.close(() => resolve()));
-        clearTimeout(timer);
+        await closeConnections(wss);
         let graceTimer: NodeJS.Timeout | undefined;
         await Promise.race([
           Promise.allSettled(pending),
@@ -256,10 +265,31 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         await workspace.semantic?.close();
         // Calls still running after the grace period will see a closed database.
         database.close();
+        // The port is the single-instance lock: free it only now, so the next
+        // host never opens the file (or swaps a restore in) while this one
+        // still writes to it.
+        await new Promise<void>((resolve) => wss.close(() => resolve()));
       })();
       return closing;
     },
   };
+}
+
+/** Asks every client to leave, and cuts off those still there after the grace period. */
+async function closeConnections(wss: WebSocketServer): Promise<void> {
+  const gone = [...wss.clients].map(
+    (client) =>
+      new Promise<void>((resolve) => {
+        if (client.readyState === client.CLOSED) resolve();
+        else client.once('close', () => resolve());
+      }),
+  );
+  for (const client of wss.clients) client.close(1001, 'Host shutting down');
+  const timer = setTimeout(() => {
+    for (const client of wss.clients) client.terminate();
+  }, SHUTDOWN_GRACE_MS);
+  await Promise.all(gone);
+  clearTimeout(timer);
 }
 
 /** A connection must come from an allowed origin (or none) and carry the token. */

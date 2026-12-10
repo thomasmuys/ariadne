@@ -161,6 +161,8 @@ const host = await startHost({
     : { embedder: new LocalEmbedder({ cacheDir: join(dataDir, 'models') }) }),
   ...(version ? { version } : {}),
   runs: new Runs(quietMs === undefined ? {} : { quietMs }),
+  // After a restore: the app starts a new host, which swaps the backup in.
+  onRestart: () => stop(),
 });
 running.host = host;
 started(host);

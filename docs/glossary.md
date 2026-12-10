@@ -44,6 +44,11 @@ _Avoid_: Archive, recycle bin
 conversations the user starred or opened lately.
 _Avoid_: Bookmarks, pins
 
+**Backup**: A copy of the whole workspace in the folder the user chose, one
+per day. A **restore** replaces the workspace with a backup and keeps the data
+it replaces in `before-restore`.
+_Avoid_: Export, snapshot (in the UI), sync
+
 ## Tasks
 
 **Task**: Work to do, with a key, a title, a status (To do, Doing, Done), a
