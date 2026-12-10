@@ -217,7 +217,9 @@ describe('AI settings', () => {
   });
 
   it('says why a test failed', async () => {
+    const statuses = [...READY];
     const { settings, flush } = setUp({
+      statuses,
       test: { ok: false, asked: true, text: 'Codex is not signed in.', ms: 50 },
     });
     await settings.refresh();
@@ -227,6 +229,14 @@ describe('AI settings', () => {
     const tested = row.querySelector<HTMLElement>('.ai-sub-tested')!;
     expect(tested.textContent).toBe('Test failed: Codex is not signed in.');
     expect(tested.dataset['state']).toBe('failed');
+    // Its state changes on the next check: the old result goes.
+    statuses.splice(1, 1, {
+      ...READY[1]!,
+      signedIn: false,
+      problem: 'Not signed in.',
+    });
+    await settings.refresh();
+    expect(tested.textContent).toBe('');
   });
 
   it('says so when the host could not check', async () => {

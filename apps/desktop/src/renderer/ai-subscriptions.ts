@@ -7,7 +7,11 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { connectionNameField } from './ai-connection-name.ts';
-import { statusWords, testWords } from './connection-state.ts';
+import {
+  statusWords,
+  testWords,
+  type ConnectionState,
+} from './connection-state.ts';
 import { el } from './dom.ts';
 import { errorText } from './error-text.ts';
 import { drawnState } from './hold-redraws.ts';
@@ -155,6 +159,17 @@ function createRow(api: SubscriptionsApi, id: ConnectionId): Row {
   );
   element.dataset['connection'] = id;
   const drawn = drawnState();
+  /** Counts tests, so only the newest answer is shown. */
+  let tests = 0;
+  /** The last state a check answered with. */
+  let settled: ConnectionState | undefined;
+
+  function clearTest(): void {
+    tests += 1;
+    tested.textContent = '';
+    delete tested.dataset['state'];
+    test.setAttribute('aria-disabled', 'false');
+  }
 
   function show(status: ConnectionStatus | undefined | string): void {
     if (!drawn.changed(status ?? null)) return;
@@ -162,6 +177,11 @@ function createRow(api: SubscriptionsApi, id: ConnectionId): Row {
       typeof status === 'string'
         ? { state: 'attention' as const, word: 'Could not check', facts: [] }
         : statusWords(status);
+    // A test result stays only while the state it was taken in holds.
+    if (words.state !== 'checking') {
+      if (settled !== undefined && settled !== words.state) clearTest();
+      settled = words.state;
+    }
     state.textContent = words.word;
     state.dataset['state'] = DOT[words.state];
     facts.replaceChildren(
@@ -191,8 +211,6 @@ function createRow(api: SubscriptionsApi, id: ConnectionId): Row {
       ).focus();
   }
 
-  /** Counts tests, so only the newest answer is shown. */
-  let tests = 0;
   test.addEventListener('click', () => {
     if (test.getAttribute('aria-disabled') === 'true') return;
     const mine = ++tests;
@@ -223,7 +241,7 @@ function createRow(api: SubscriptionsApi, id: ConnectionId): Row {
 }
 
 /** The status dot for each state, as `.save-status` draws them. */
-const DOT: Record<ReturnType<typeof statusWords>['state'], string> = {
+const DOT: Record<ConnectionState, string> = {
   checking: 'pending',
   ready: 'saved',
   attention: 'failed',

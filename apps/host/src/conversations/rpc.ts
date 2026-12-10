@@ -33,6 +33,8 @@ export function conversationFeature({
     files,
   } = workspace;
   const mail = new MailStore(db);
+  /** Stops connection tests that run outside `Conversations`. */
+  const closing = new AbortController();
   const ai = new AiService({
     db,
     claude: claudeAccess(claude),
@@ -73,13 +75,19 @@ export function conversationFeature({
           conversations,
           {
             local: ai.local,
-            antigravity: () => checkAcpSession(acpAccess(ANTIGRAVITY_CLI)),
+            antigravity: () =>
+              checkAcpSession(acpAccess(ANTIGRAVITY_CLI), {
+                signal: closing.signal,
+              }),
           },
           id,
         ),
     },
     // Replies on their way keep what they got so far.
-    close: () => conversations.close(),
+    close: () => {
+      closing.abort();
+      return conversations.close();
+    },
   };
 }
 

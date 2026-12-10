@@ -31,6 +31,8 @@ export interface ClaudeAuth {
   state: ClaudeSignIn;
   /** The account and plan, such as `ada@example.com · Max plan`. */
   account: string | undefined;
+  /** Where an API key it would use comes from, such as `apiKeyHelper`. */
+  keySource?: string | undefined;
 }
 
 /** What `claude auth status --json` printed, as a sign-in and account. */
@@ -51,10 +53,12 @@ export function authFromStatus(output: string): ClaudeAuth {
     accountPart(status.data.orgName),
     planName(status.data.subscriptionType),
   ].filter(Boolean);
+  // Runs refuse an API key (see `signInProblem`), so it does not count.
+  const keyed = authMethod === 'api_key' || Boolean(apiKeySource);
   return {
-    // Runs refuse an API key (see `signInProblem`), so it does not count.
-    state: authMethod === 'api_key' || apiKeySource ? 'apiKey' : 'signedIn',
+    state: keyed ? 'apiKey' : 'signedIn',
     account: account.length > 0 ? account.join(' · ') : undefined,
+    ...(keyed ? { keySource: accountPart(apiKeySource) } : {}),
   };
 }
 

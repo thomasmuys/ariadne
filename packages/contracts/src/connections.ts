@@ -60,6 +60,9 @@ export function modelWithConnection(model: string, connection: string): string {
 
 /** Longest text a connection check reports in one field. */
 export const MAX_CONNECTION_TEXT_CHARS = 1000;
+/** Longest version and account a connection check reports. */
+export const MAX_VERSION_CHARS = 100;
+export const MAX_ACCOUNT_CHARS = 200;
 
 const CheckText = z.string().max(MAX_CONNECTION_TEXT_CHARS);
 
@@ -99,9 +102,9 @@ export type ConnectionFix = z.infer<typeof ConnectionFix>;
 export const ConnectionStatus = z.object({
   id: ConnectionId,
   found: CheckText.nullable(),
-  version: z.string().max(100).nullable(),
+  version: z.string().max(MAX_VERSION_CHARS).nullable(),
   signedIn: z.boolean().nullable(),
-  account: z.string().max(200).nullable(),
+  account: z.string().max(MAX_ACCOUNT_CHARS).nullable(),
   problem: CheckText.nullable(),
   fixes: z.array(ConnectionFix).max(4),
 });

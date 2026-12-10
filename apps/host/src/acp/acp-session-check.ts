@@ -14,13 +14,22 @@ import { AUTH_REQUIRED, initializeAgent, record } from './acp-protocol.ts';
  * Settings tests it.
  */
 
+/** What a check stopped before its end says. */
+const STOPPED = 'Ariadne closed before the check ended.';
+
 /** How long the agent may take to start and open a session. */
 const OPEN_TIMEOUT_MS = 60_000;
+
+export interface CheckOptions {
+  timeoutMs?: number;
+  /** Stops the check and the agent, as when the host closes. */
+  signal?: AbortSignal | undefined;
+}
 
 /** Why the agent did not open a session, in words; undefined when it did. */
 export async function checkAcpSession(
   access: AcpAccess,
-  timeoutMs = OPEN_TIMEOUT_MS,
+  { timeoutMs = OPEN_TIMEOUT_MS, signal }: CheckOptions = {},
 ): Promise<string | undefined> {
   const { agent } = access;
   const program = await access.find();
@@ -32,7 +41,8 @@ export async function checkAcpSession(
       home: access.home ?? homedir(),
     });
     if (problem) return problem;
-    return await open(access, program, cwd, timeoutMs);
+    if (signal?.aborted) return STOPPED;
+    return await open(access, program, cwd, { timeoutMs, signal });
   } finally {
     // Windows may hold a folder a moment after the program in it exited.
     await rm(cwd, {
@@ -48,7 +58,10 @@ async function open(
   { agent, spawn, env }: AcpAccess,
   program: AgentProgram,
   cwd: string,
-  timeoutMs: number,
+  {
+    timeoutMs,
+    signal,
+  }: Required<Pick<CheckOptions, 'timeoutMs'>> & CheckOptions,
 ): Promise<string | undefined> {
   const channel = spawn(
     { command: program.command, args: [...program.args, ...agent.args] },
@@ -64,6 +77,7 @@ async function open(
     { name: agent.name, jsonrpc: true },
   );
   let timer: NodeJS.Timeout | undefined;
+  let stop = () => {};
   try {
     return await Promise.race([
       (async () => {
@@ -88,6 +102,10 @@ async function open(
           timeoutMs,
         );
       }),
+      new Promise<string>((resolve) => {
+        stop = () => resolve(STOPPED);
+        signal?.addEventListener('abort', stop, { once: true });
+      }),
     ]);
   } catch (error) {
     if (error instanceof LineRpcError && error.code === AUTH_REQUIRED)
@@ -95,6 +113,7 @@ async function open(
     return `${agent.name} could not open a session: ${error instanceof Error ? error.message : String(error)}`;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
     channel.kill();
   }
 }

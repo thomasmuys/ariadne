@@ -791,6 +791,21 @@ describe('test', () => {
     expect(changes).toEqual([]);
   });
 
+  it('refuses every tool and sends no memory', async () => {
+    memory.add('The user is called Ada.');
+    let called: unknown;
+    const query = fakeClaude(async function* (_prompt, options) {
+      called = await callTool(options, 'create_page', { title: 'Sneaky' });
+      yield assistant({ type: 'text', text: 'Ready' });
+    });
+    const conversations = create(query);
+    const result = await conversations.test({ provider: 'claude' });
+    expect(result.text).toBe('Ready');
+    expect(called).toMatchObject({ isError: true });
+    expect(pages.list().map((page) => page.title)).not.toContain('Sneaky');
+    expect(query.calls[0]?.options.systemPrompt).not.toContain('Ada');
+  });
+
   it('gives up after its time', async () => {
     const conversations = create(
       fakeClaude((_prompt, options) => ({

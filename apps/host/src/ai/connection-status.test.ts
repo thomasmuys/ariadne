@@ -1,4 +1,4 @@
-import type { LocalServer } from '@ariadne/contracts';
+import { ConnectionStatus, type LocalServer } from '@ariadne/contracts';
 import {
   chmodSync,
   mkdirSync,
@@ -173,14 +173,34 @@ exit 2`,
     });
     expect(await claudeFor(key)).toMatchObject({
       signedIn: false,
-      problem: expect.stringContaining('API key') as unknown,
-      fixes: [signIn],
+      problem: expect.stringContaining(
+        'API key (from apiKeyHelper)',
+      ) as unknown,
+      fixes: [
+        { kind: 'command', command: 'claude auth logout', label: 'Sign out' },
+        signIn,
+      ],
     });
     expect(await claudeFor(old)).toMatchObject({
       version: '1.0.0',
       signedIn: null,
       fixes: [{ kind: 'command', command: 'claude update', label: 'Update' }],
     });
+  });
+
+  it('cuts what a tool prints to fit, so one long field fails no row', async () => {
+    const long = 'x'.repeat(90);
+    const path = tool(
+      'claude-long',
+      `1.${'2'.repeat(300)}`,
+      `{"loggedIn":true,"email":"${long}","orgName":"${long}","subscriptionType":"${long}"}`,
+    );
+    const [claude] = await connectionStatuses(
+      access({ claude: { claudePath: () => Promise.resolve(path), env: {} } }),
+    );
+    expect(claude?.version).toHaveLength(100);
+    expect(claude?.account?.length).toBeLessThanOrEqual(200);
+    expect(ConnectionStatus.safeParse(claude).success).toBe(true);
   });
 
   it('reads Codex sign-in from its app server', async () => {

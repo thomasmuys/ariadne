@@ -56,6 +56,10 @@ const STOPPED_TEXT = 'Stopped.';
 /** What a connection's live test asks: one word back, as little use as can be. */
 export const TEST_PROMPT =
   'This is a connection check. Reply with the single word "Ready" and nothing else. Do not use any tools.';
+/** A tool hook that refuses every call: a connection test changes nothing. */
+const refuseTools: ToolHook = () => {
+  throw new Error('Tools are off during a connection test.');
+};
 /** How a reply was ended, as it is now. */
 const endingOf = (live: Live): Live['ending'] => live.ending;
 /** Longest a live test may take; a first start of a tool can be slow. */
@@ -215,7 +219,7 @@ export class Conversations {
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
     if (this.#live.has(id))
       throw new RpcError('bad_request', 'Wait for the reply, or stop it');
-    if (this.#live.size >= MAX_ANSWERING)
+    if (this.#live.size + this.#tests.size >= MAX_ANSWERING)
       throw new RpcError(
         'bad_request',
         'Other conversations are still answering. Try again in a moment.',
@@ -334,6 +338,11 @@ export class Conversations {
    */
   async test(ai: AssistantChoice, timeoutMs = TEST_TIMEOUT_MS): Promise<Reply> {
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
+    if (this.#live.size + this.#tests.size >= MAX_ANSWERING)
+      throw new RpcError(
+        'bad_request',
+        'Ariadne is answering enough at once; test again in a moment',
+      );
     const live: Live = {
       abort: new AbortController(),
       ending: undefined,
@@ -351,8 +360,6 @@ export class Conversations {
         live,
         prompt: TEST_PROMPT,
         ai,
-        changes: [],
-        suggested: [],
         progress: () => {},
       });
       live.done = work.then(() => {});
@@ -433,19 +440,26 @@ export class Conversations {
     live: Live;
     prompt: string;
     ai: AssistantChoice;
-    changes: NewChange[];
-    suggested: string[];
+    /** Where its changes go; left out for a connection test. */
+    changes?: NewChange[];
+    /** Where facts it suggests go; left out for a connection test. */
+    suggested?: string[];
     /** Words or a step so far, for whoever watches the reply. */
     progress: (update: { text: string } | { step: string }) => void;
   }): Promise<Reply> {
     if (live.abort.signal.aborted)
       return { text: '', reads: [], error: undefined };
     const { pages, tasks } = this.#deps;
-    const memory = this.#deps.memory.forPrompt();
+    // A connection test keeps nothing: no memory sent, and every tool
+    // refused, since nothing would show or undo what it changed.
+    const testing = changes === undefined;
+    const memory = testing ? undefined : this.#deps.memory.forPrompt();
     const server = this.#deps.tools(
-      recordChanges(this.#deps, (change) => changes.push(change)),
+      testing
+        ? refuseTools
+        : recordChanges(this.#deps, (change) => changes.push(change)),
     );
-    addMemoryTool(server, suggested);
+    if (suggested) addMemoryTool(server, suggested);
     const common = {
       server,
       system: systemPrompt(this.#deps.now(), memory?.text),

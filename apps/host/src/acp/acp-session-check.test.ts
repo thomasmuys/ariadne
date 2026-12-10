@@ -43,9 +43,19 @@ describe('checkAcpSession', () => {
 
   it('gives up on an agent that never answers', async () => {
     const fake = fakeAcp(() => {}, { ...ANTIGRAVITY, silent: true });
-    expect(await checkAcpSession(access(fake), 20)).toMatch(
+    expect(await checkAcpSession(access(fake), { timeoutMs: 20 })).toMatch(
       /did not open a session in time/,
     );
+    expect(fake.killed).toBe(1);
+  });
+
+  it('stops the agent when asked', async () => {
+    const fake = fakeAcp(() => {}, { ...ANTIGRAVITY, silent: true });
+    const stop = new AbortController();
+    const checking = checkAcpSession(access(fake), { signal: stop.signal });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    stop.abort();
+    expect(await checking).toBe('Ariadne closed before the check ended.');
     expect(fake.killed).toBe(1);
   });
 

@@ -1,6 +1,8 @@
 import {
   CONNECTION_DEFAULT_NAMES,
+  MAX_ACCOUNT_CHARS,
   MAX_CONNECTION_TEXT_CHARS,
+  MAX_VERSION_CHARS,
   RUN_HARNESSES,
   type ConnectionFix,
   type ConnectionId,
@@ -40,7 +42,11 @@ const UPDATE_COMMANDS: Partial<Record<ConnectionId, string>> = {
   gemini: 'npm install -g @google/gemini-cli@latest',
 };
 
-/** Longest one connection's check may take, all its parts together. */
+/**
+ * Longest one connection's check may take, all its parts together. Work it
+ * gives up on still ends by its own limit (15 seconds for each program it
+ * starts), so a check that keeps failing leaves nothing running for long.
+ */
 const CHECK_TIMEOUT_MS = 30_000;
 
 /** How the host reaches each tool: the real ones, or stand-ins in tests. */
@@ -116,14 +122,17 @@ type StatusFields = {
 
 /** A status with everything not given left unknown. */
 function status(id: ConnectionId, fields: StatusFields): ConnectionStatus {
-  const { problem } = fields;
+  // What tools print has no length limit; the contract has, and one long
+  // field would fail every row.
+  const cut = (text: string | null | undefined, max: number) =>
+    text?.slice(0, max) ?? null;
   return {
     id,
-    found: fields.found ?? null,
-    version: fields.version ?? null,
+    found: cut(fields.found, MAX_CONNECTION_TEXT_CHARS),
+    version: cut(fields.version, MAX_VERSION_CHARS),
     signedIn: fields.signedIn ?? null,
-    account: fields.account ?? null,
-    problem: problem?.slice(0, MAX_CONNECTION_TEXT_CHARS) ?? null,
+    account: cut(fields.account, MAX_ACCOUNT_CHARS),
+    problem: cut(fields.problem, MAX_CONNECTION_TEXT_CHARS),
     fixes: fields.fixes ?? [],
   };
 }
@@ -182,9 +191,11 @@ async function claudeStatus({
       return status('claude', {
         ...found,
         signedIn: false,
-        problem:
-          "Claude Code is set up with an API key, which Ariadne doesn't use. Remove the key from Claude Code's settings and sign in with your Claude subscription.",
-        fixes: [signInFix('claude')],
+        problem: `Claude Code is set up with an API key${auth.keySource ? ` (from ${auth.keySource})` : ''}, which Ariadne doesn't use. Sign out of it, remove the key from Claude Code's settings (\`apiKeyHelper\` or an \`env\` block), and sign in with your Claude subscription.`,
+        fixes: [
+          { kind: 'command', command: 'claude auth logout', label: 'Sign out' },
+          signInFix('claude'),
+        ],
       });
     case 'unknown':
       return status('claude', {
@@ -242,7 +253,7 @@ async function acpStatus(
     programVersion(program.command, program.args, env),
     // Replies start in an empty folder of their own, with no project settings.
     acp.agent.signInProblem?.({ cwd: tmpdir(), home }),
-    id === 'gemini' ? geminiAccount(home) : undefined,
+    id === 'gemini' ? geminiAccount(home, acp.env) : undefined,
   ]);
   const found = [program.command, ...program.args].join(' ');
   if (problem !== undefined)
