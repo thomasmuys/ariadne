@@ -7,12 +7,11 @@ import {
 import type { AriadneBridge } from '../../ipc.ts';
 import { el, option } from '../dom.ts';
 import { errorText } from '../error-text.ts';
+import { followHost, type FollowHostApi } from '../follow-host.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 
-export type ImproveApi = Pick<
-  AriadneBridge,
-  'call' | 'onHostEvent' | 'onHostState' | 'pickFolders'
->;
+export type ImproveApi = Pick<AriadneBridge, 'call' | 'pickFolders'> &
+  FollowHostApi;
 
 /** The agent last used to improve Ariadne, kept for next time. */
 export const IMPROVE_AGENT_KEY = 'ariadne:improve-agent';
@@ -139,7 +138,8 @@ export function createImprove({
     if (saved.success) agent.value = saved.data;
     backdrop.hidden = false;
     setOthersInert(backdrop, true);
-    refresh();
+    // Before the host is up, the connect loads it instead.
+    if (host.connected()) refresh();
     render();
     (status.folder === null ? parts.chooseFolder : idea).focus();
   }
@@ -157,14 +157,8 @@ export function createImprove({
   start.addEventListener('click', submit);
   idea.addEventListener('input', renderStart);
   bindKeys(parts, { submit, close });
-  api.onHostEvent((event) => {
-    // A deleted project or unlinked folder ends the Ariadne project.
-    if (event.event === 'projects.changed') refresh();
-  });
-  api.onHostState((state) => {
-    if (state.status === 'connected') refresh();
-  });
-  refresh();
+  // A deleted project or unlinked folder ends the Ariadne project.
+  const host = followHost(api, { load: refresh, events: ['projects.changed'] });
 
   return {
     open,
