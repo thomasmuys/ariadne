@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { AgentRun, Project, TaskStatus } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
 import { drag, setup, task } from './tasks-test-setup.ts';
 
@@ -182,10 +183,8 @@ describe('epics and subtasks', () => {
     const { all, loose, epic } = tree();
     const t = setup(all);
     await t.view.show(loose.id);
-    const parent = t.root.querySelector<HTMLSelectElement>(
-      '.task-parent-select',
-    )!;
-    const options = [...parent.options].map((o) => o.textContent);
+    const parent = t.root.querySelector<Picker>('.task-parent-select')!;
+    const options = [...parent.choices].map((o) => o.text);
     // The epic and tasks at the top, but never a subtask.
     expect(options).toContain(`Epic ${epic.key} Combat`);
     expect(options.some((o) => o.includes('Draw boxes'))).toBe(false);
@@ -196,11 +195,11 @@ describe('epics and subtasks', () => {
       method: 'tasks.setFields',
       params: { id: loose.id, parentId: epic.id },
     });
-    expect(
-      t.root.querySelector<HTMLSelectElement>('.task-parent-select')!.value,
-    ).toBe(epic.id);
+    expect(t.root.querySelector<Picker>('.task-parent-select')!.value).toBe(
+      epic.id,
+    );
 
-    const kind = t.root.querySelector<HTMLSelectElement>('.task-kind-select')!;
+    const kind = t.root.querySelector<Picker>('.task-kind-select')!;
     kind.value = 'epic';
     kind.dispatchEvent(new Event('change'));
     await t.settle();
@@ -209,9 +208,9 @@ describe('epics and subtasks', () => {
       method: 'tasks.setFields',
       params: { id: loose.id, kind: 'epic', parentId: null },
     });
-    expect(
-      t.root.querySelector<HTMLSelectElement>('.task-parent-select')!.disabled,
-    ).toBe(true);
+    expect(t.root.querySelector<Picker>('.task-parent-select')!.disabled).toBe(
+      true,
+    );
   });
 
   it('refuses to make an epic a task while its tasks have subtasks', async () => {
@@ -219,7 +218,7 @@ describe('epics and subtasks', () => {
     const t = setup(all);
     await t.view.show(epic.id);
     const task = [
-      ...t.root.querySelector<HTMLSelectElement>('.task-kind-select')!.options,
+      ...t.root.querySelector<Picker>('.task-kind-select')!.choices,
     ].find((o) => o.value === 'task')!;
     expect(task.disabled).toBe(true);
     expect(task.title).toMatch(/only an epic/);
@@ -230,7 +229,7 @@ describe('epics and subtasks', () => {
     const stored = new Map([[LAYOUT_KEY, 'board']]);
     const t = setup(all, stored);
     await t.view.show();
-    const epicFilter = t.root.querySelector<HTMLSelectElement>(
+    const epicFilter = t.root.querySelector<Picker>(
       '[aria-label="Filter by epic"]',
     )!;
     epicFilter.value = epic.id;
@@ -246,7 +245,7 @@ describe('epics and subtasks', () => {
     epicFilter.value = 'any';
     epicFilter.dispatchEvent(new Event('change'));
 
-    const group = t.root.querySelector<HTMLSelectElement>(
+    const group = t.root.querySelector<Picker>(
       '[aria-label="Group the board"]',
     )!;
     expect(group.hidden).toBe(false);

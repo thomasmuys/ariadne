@@ -144,6 +144,91 @@ select.field.small {
   font-size: var(--text-sm);
 }
 
+/* Picker (docs/design.md, Components): a button that shows the value and
+   opens the app's menu of choices (picker/picker.ts). With `field` it has
+   the field's box, with `field small` the dense one; without, a view styles
+   it (quiet in rows). */
+button.picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  text-align: start;
+}
+
+button.picker[hidden] {
+  display: none;
+}
+
+button.picker.field {
+  height: var(--control-height);
+  font-size: var(--text-base);
+  background-color: var(--surface);
+  border-color: var(--field-border);
+}
+
+button.picker.field.small {
+  height: var(--control-height-sm);
+  font-size: var(--text-sm);
+}
+
+/* A wide picker (a form's full width) keeps its chevron at the end. */
+.picker-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.picker > .icon-glyph {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--text-2);
+}
+
+/* Its menu opens in the top layer (a popover), over every view and panel,
+   placed under the button by script. */
+.picker-list {
+  inset: auto;
+  margin: 0;
+  max-width: min(480px, calc(100vw - 16px));
+  overflow-y: auto;
+  color: var(--text);
+  font-size: var(--text-base);
+}
+
+.picker-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The chosen value carries a check; the one the keys are on, the selected
+   background. */
+.picker-option > .icon-glyph {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  visibility: hidden;
+  color: var(--accent);
+}
+
+.picker-option[data-current='true'] > .icon-glyph {
+  visibility: visible;
+}
+
+.picker-option[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.picker-option[aria-disabled='true'] {
+  color: var(--text-2);
+  cursor: default;
+}
+
 /* Menus and popovers: one surface, radius and shadow. */
 .menu {
   padding: var(--space-1);

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { Task } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
 import { setup, task } from './tasks-test-setup.ts';
 
@@ -70,7 +71,7 @@ describe('table', () => {
     sortButton(t.root, 'due').click();
     expect(tableRows(t.root)).toEqual(['Late', 'Soon', 'Undated']);
 
-    const status = rowOf(t.root, 'Late').querySelector<HTMLSelectElement>(
+    const status = rowOf(t.root, 'Late').querySelector<Picker>(
       '.task-status-select',
     )!;
     status.value = 'done';
@@ -114,10 +115,9 @@ describe('table', () => {
         .getAttribute('aria-sort'),
     ).toBe('none');
     // The board's own sort menu does not apply here.
-    expect(
-      t.root.querySelector<HTMLSelectElement>('select[aria-label="Sort by"]')!
-        .hidden,
-    ).toBe(true);
+    expect(t.root.querySelector<Picker>('[aria-label="Sort by"]')!.hidden).toBe(
+      true,
+    );
   });
 
   it('hides, shows and reorders columns, and remembers them', async () => {
@@ -189,10 +189,9 @@ describe('table', () => {
       params: { id: loose.id, title: 'Menu theme' },
     });
 
-    const priority = rowOf(
-      t.root,
-      'Menu theme',
-    ).querySelector<HTMLSelectElement>('.task-priority')!;
+    const priority = rowOf(t.root, 'Menu theme').querySelector<Picker>(
+      '.task-priority',
+    )!;
     priority.value = 'high';
     priority.dispatchEvent(new Event('change'));
     await t.settle();
@@ -201,13 +200,13 @@ describe('table', () => {
       params: { id: loose.id, priority: 'high' },
     });
 
-    const parent = rowOf(t.root, 'Menu theme').querySelector<HTMLSelectElement>(
+    const parent = rowOf(t.root, 'Menu theme').querySelector<Picker>(
       '.task-parent-select',
     )!;
     // Only the current parent is listed until the menu is used.
-    expect(parent.options).toHaveLength(1);
+    expect(parent.choices).toHaveLength(1);
     parent.focus();
-    expect([...parent.options].map((o) => o.value)).toContain(epic.id);
+    expect([...parent.choices].map((o) => o.value)).toContain(epic.id);
     parent.value = epic.id;
     parent.dispatchEvent(new Event('change'));
     await t.settle();
@@ -250,8 +249,8 @@ describe('table', () => {
     const empty = t.root.querySelector<HTMLElement>('.task-table-empty')!;
     expect(empty.hidden).toBe(false);
     expect(empty.textContent).toBe('No tasks match the filters.');
-    const filter = t.root.querySelector<HTMLSelectElement>(
-      'select[aria-label="Filter by priority"]',
+    const filter = t.root.querySelector<Picker>(
+      '[aria-label="Filter by priority"]',
     )!;
     filter.value = 'high';
     filter.dispatchEvent(new Event('change'));

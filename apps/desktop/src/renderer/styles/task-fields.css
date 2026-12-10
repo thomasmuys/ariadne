@@ -8,8 +8,7 @@
   gap: 8px;
 }
 
-.task-filters select,
-.task-fields select,
+.task-fields .picker,
 .task-fields input {
   font: inherit;
   font-size: 13px;
@@ -49,6 +48,7 @@
 .task-card .task-priority,
 .task-card .task-due {
   flex: none;
+  padding: 1px var(--space-1);
   font: inherit;
   font-size: var(--text-sm);
   color: var(--text-2);

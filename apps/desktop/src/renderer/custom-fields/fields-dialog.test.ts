@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { Project, Task } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
+import type { Picker } from '../picker/picker.ts';
 import { FILTERS_KEY } from '../task-fields.ts';
 import { LAYOUT_KEY } from '../tasks-context.ts';
 import { setup, task } from '../tasks-test-setup.ts';
@@ -80,14 +81,12 @@ describe('custom fields in the task view', () => {
     const header = t.root.querySelector('th[data-column^="field:"]');
     expect(header?.textContent).toBe('Engine');
     const cells = [
-      ...t.root.querySelectorAll<HTMLSelectElement>(
-        'td[data-column^="field:"] select',
-      ),
+      ...t.root.querySelectorAll<Picker>('td[data-column^="field:"] .picker'),
     ];
     expect(cells).toHaveLength(3);
     const picks = ['Godot', 'Unity', 'Godot'];
     cells.forEach((cell, i) => {
-      const option = [...cell.options].find((o) => o.text === picks[i])!;
+      const option = [...cell.choices].find((o) => o.text === picks[i])!;
       cell.value = option.value;
       change(cell);
     });
@@ -97,16 +96,16 @@ describe('custom fields in the task view', () => {
       3,
     );
 
-    const filter = t.root.querySelector<HTMLSelectElement>(
-      'select[aria-label="Filter by custom field"]',
+    const filter = t.root.querySelector<Picker>(
+      '[aria-label="Filter by custom field"]',
     )!;
-    expect([...filter.options].map((o) => o.text)).toEqual([
+    expect([...filter.choices].map((o) => o.text)).toEqual([
       'Any field',
       'Engine: Unity',
       'Engine: Godot',
       'Engine: empty',
     ]);
-    filter.value = [...filter.options].find(
+    filter.value = [...filter.choices].find(
       (o) => o.text === 'Engine: Godot',
     )!.value;
     change(filter);
@@ -162,14 +161,12 @@ describe('custom fields in the task view', () => {
     t.dialog.querySelector('form')!.requestSubmit();
     await t.settle();
     await t.settle();
-    const sort = t.root.querySelector<HTMLSelectElement>(
-      'select[aria-label="Sort by"]',
+    const sort = t.root.querySelector<Picker>('[aria-label="Sort by"]')!;
+    expect([...sort.choices].map((o) => o.text).at(-1)).toBe('Engine');
+    const filter = t.root.querySelector<Picker>(
+      '[aria-label="Filter by custom field"]',
     )!;
-    expect([...sort.options].map((o) => o.text).at(-1)).toBe('Engine');
-    const filter = t.root.querySelector<HTMLSelectElement>(
-      'select[aria-label="Filter by custom field"]',
-    )!;
-    filter.value = filter.options[2]!.value;
+    filter.value = filter.choices[2]!.value;
     change(filter);
 
     const remove = [...t.dialog.querySelectorAll('button')].find((b) =>

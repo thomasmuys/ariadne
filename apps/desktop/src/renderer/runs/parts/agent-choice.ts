@@ -1,11 +1,12 @@
 import { RUN_HARNESSES, RunHarness, type RunModel } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
-import { el, option } from '../../dom.ts';
+import { el } from '../../dom.ts';
+import { createPicker, type Picker } from '../../picker/picker.ts';
 
 export interface AgentChoice {
   /** Which agent runs: Claude Code, Codex or an ACP agent. */
-  readonly harnessSelect: HTMLSelectElement;
-  readonly modelSelect: HTMLSelectElement;
+  readonly harnessSelect: Picker;
+  readonly modelSelect: Picker;
   /** How the chosen agent signs in, and how it differs from the others. */
   readonly hint: HTMLElement;
   readonly harness: RunHarness;
@@ -21,10 +22,14 @@ export interface AgentChoice {
 
 /** The choice of agent (harness) and model for a new run. */
 export function createAgentChoice(context: RunsContext): AgentChoice {
-  const harnessSelect = el('select', { className: 'field new-run-harness' });
-  for (const harness of RunHarness.options)
-    harnessSelect.append(option(RUN_HARNESSES[harness].name, harness));
-  const modelSelect = el('select', { className: 'field new-run-model' });
+  const harnessSelect = createPicker({
+    className: 'field new-run-harness',
+    choices: RunHarness.options.map((harness) => ({
+      value: harness,
+      text: RUN_HARNESSES[harness].name,
+    })),
+  });
+  const modelSelect = createPicker({ className: 'field new-run-model' });
   const hint = el('p', { className: 'hint new-run-agent-hint' });
   /** Each agent's models, once it listed some. */
   const lists = new Map<RunHarness, RunModel[]>();
@@ -44,10 +49,10 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
     }
     later = undefined;
     const picked = modelSelect.value;
-    modelSelect.replaceChildren(
-      option('Default', ''),
-      ...models.map((model) => option(model.label, model.id)),
-    );
+    modelSelect.setChoices([
+      { value: '', text: 'Default' },
+      ...models.map((model) => ({ value: model.id, text: model.label })),
+    ]);
     if (models.some((model) => model.id === picked)) modelSelect.value = picked;
   }
 

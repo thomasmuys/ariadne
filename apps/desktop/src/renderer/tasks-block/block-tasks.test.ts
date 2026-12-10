@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { ALL_TASKS_BLOCK, type Task } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { task } from '../tasks-test-setup.ts';

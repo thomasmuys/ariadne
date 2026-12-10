@@ -20,3 +20,17 @@ const consoleError = nodeConsole.error.bind(nodeConsole);
 nodeConsole.error = (...args: unknown[]) => {
   if (!isDisabledIframe(args[0])) consoleError(...args);
 };
+
+/**
+ * happy-dom has no popover API, which the app's pickers open their menus
+ * with (`renderer/picker/`). In tests a shown popover is simply in the DOM.
+ */
+if (
+  typeof HTMLElement !== 'undefined' &&
+  !('showPopover' in HTMLElement.prototype)
+) {
+  Object.assign(HTMLElement.prototype, {
+    showPopover() {},
+    hidePopover() {},
+  });
+}

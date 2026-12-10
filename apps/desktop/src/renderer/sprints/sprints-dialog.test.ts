@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { Sprint } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
+import type { Picker } from '../picker/picker.ts';
 import { FILTERS_KEY } from '../task-fields.ts';
 import { setup, task } from '../tasks-test-setup.ts';
 
@@ -140,13 +141,11 @@ describe('sprints in the task view', () => {
     ]);
     const t = await sprintView(stored);
     expect(t.rows('todo')).toEqual(['Write']);
-    const filter = t.root.querySelector<HTMLSelectElement>(
-      'select[aria-label="Filter by sprint"]',
+    const filter = t.root.querySelector<Picker>(
+      '[aria-label="Filter by sprint"]',
     )!;
     expect(filter.value).toBe('current');
-    expect(filter.selectedOptions[0]!.textContent).toBe(
-      'Current sprint (Sprint 1)',
-    );
+    expect(filter.textContent).toBe('Current sprint (Sprint 1)');
     filter.value = 'none';
     filter.dispatchEvent(new Event('change'));
     expect(t.rows('todo')).toEqual(['Someday']);
@@ -161,9 +160,7 @@ describe('sprints in the task view', () => {
     ]);
     const t = await sprintView(stored);
     expect(
-      t.root.querySelector<HTMLSelectElement>(
-        'select[aria-label="Filter by sprint"]',
-      )!.value,
+      t.root.querySelector<Picker>('[aria-label="Filter by sprint"]')!.value,
     ).toBe('any');
     expect(JSON.parse(stored.get(FILTERS_KEY)!)).toMatchObject({
       sprint: 'any',
@@ -174,9 +171,7 @@ describe('sprints in the task view', () => {
     const t = await sprintView();
     t.rowOf('Someday').querySelector<HTMLButtonElement>('.task-open')!.click();
     await t.settle();
-    const select = t.root.querySelector<HTMLSelectElement>(
-      '.task-sprint-select',
-    )!;
+    const select = t.root.querySelector<Picker>('.task-sprint-select')!;
     expect(select.value).toBe('');
     select.value = SPRINT.id;
     select.dispatchEvent(new Event('change'));

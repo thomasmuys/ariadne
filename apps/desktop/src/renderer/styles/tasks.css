@@ -78,7 +78,7 @@ main[data-view='tasks'] > #empty {
   text-decoration: line-through;
 }
 
-.task select {
+.task .picker {
   font: inherit;
   color: var(--text-2);
 }
@@ -118,7 +118,7 @@ button.task-open:focus-visible {
   color: var(--text-2);
 }
 
-.task-detail select:not(.field) {
+.task-detail .picker:not(.field) {
   font: inherit;
   color: var(--text-2);
 }
@@ -184,8 +184,7 @@ button.task-open:focus-visible {
 .task-board[hidden],
 .task-table-wrap[hidden],
 .task-table-empty[hidden],
-.table-columns[hidden],
-.task-filters select[hidden] {
+.table-columns[hidden] {
   display: none;
 }
 

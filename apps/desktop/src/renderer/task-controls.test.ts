@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { Task, TaskLabel } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
 import { setup, task } from './tasks-test-setup.ts';
 
@@ -12,10 +13,7 @@ describe('priority, due date and labels', () => {
     ...t,
     ...fields,
   });
-  const change = (
-    element: HTMLInputElement | HTMLSelectElement,
-    value: string,
-  ) => {
+  const change = (element: HTMLInputElement | Picker, value: string) => {
     element.value = value;
     element.dispatchEvent(new Event('change'));
   };
@@ -51,7 +49,7 @@ describe('priority, due date and labels', () => {
     );
     await t.view.show();
     const select = (name: string) =>
-      t.root.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`)!;
+      t.root.querySelector<Picker>(`[aria-label="${name}"]`)!;
     change(select('Filter by priority'), 'high');
     change(select('Filter by due date'), 'week');
     expect(t.cards('todo')).toEqual(['Ship']);
@@ -69,9 +67,8 @@ describe('priority, due date and labels', () => {
     const again = setup([], stored, { today: () => TODAY });
     await again.view.show();
     expect(
-      again.root.querySelector<HTMLSelectElement>(
-        'select[aria-label="Filter by priority"]',
-      )!.value,
+      again.root.querySelector<Picker>('[aria-label="Filter by priority"]')!
+        .value,
     ).toBe('high');
 
     const clear = t.root.querySelector<HTMLButtonElement>('.clear-filters')!;
@@ -97,7 +94,7 @@ describe('priority, due date and labels', () => {
     t.setLabels([bug]);
     await t.view.show();
     const row = t.rowOf('Fix');
-    const priority = row.querySelector<HTMLSelectElement>('.task-priority')!;
+    const priority = row.querySelector<Picker>('.task-priority')!;
     expect(priority.value).toBe('medium');
     const due = row.querySelector<HTMLInputElement>('.task-due')!;
     expect(due.value).toBe('2026-12-01');
@@ -111,15 +108,13 @@ describe('priority, due date and labels', () => {
       method: 'tasks.setFields',
       params: { id: row.dataset.id, priority: 'urgent' },
     });
-    expect(
-      t.rowOf('Fix').querySelector<HTMLSelectElement>('.task-priority')!.value,
-    ).toBe('urgent');
+    expect(t.rowOf('Fix').querySelector<Picker>('.task-priority')!.value).toBe(
+      'urgent',
+    );
 
     t.root.querySelector<HTMLButtonElement>('[data-layout="board"]')!.click();
     const card = t.cardOf('Fix');
-    expect(card.querySelector<HTMLSelectElement>('.task-priority')!.value).toBe(
-      'urgent',
-    );
+    expect(card.querySelector<Picker>('.task-priority')!.value).toBe('urgent');
     expect(card.querySelector('.label-chip')!.textContent).toBe('Bug');
     expect(t.errors).toEqual([]);
   });
@@ -317,9 +312,7 @@ describe('priority, due date and labels', () => {
     );
     await t.view.show();
     change(
-      t.root.querySelector<HTMLSelectElement>(
-        'select[aria-label="Filter by priority"]',
-      )!,
+      t.root.querySelector<Picker>('[aria-label="Filter by priority"]')!,
       'high',
     );
     const open = (title: string) =>
@@ -340,10 +333,7 @@ describe('priority, due date and labels', () => {
       params: { status: 'todo', index: 2 },
     });
 
-    change(
-      t.root.querySelector<HTMLSelectElement>('select[aria-label="Sort by"]')!,
-      'priority',
-    );
+    change(t.root.querySelector<Picker>('[aria-label="Sort by"]')!, 'priority');
     open('A').focus();
     open('A').dispatchEvent(
       new KeyboardEvent('keydown', {
@@ -397,10 +387,7 @@ describe('priority, due date and labels', () => {
       { today: () => TODAY },
     );
     await t.view.show();
-    change(
-      t.rowOf('Big').querySelector<HTMLSelectElement>('.task-priority')!,
-      'low',
-    );
+    change(t.rowOf('Big').querySelector<Picker>('.task-priority')!, 'low');
     await t.settle();
     expect(t.rows('todo')).toEqual(['Big']);
     const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
@@ -410,9 +397,7 @@ describe('priority, due date and labels', () => {
     expect(t.rows('todo')).toEqual(['Big', 'New one']);
     // Changing the filters lets them go.
     change(
-      t.root.querySelector<HTMLSelectElement>(
-        'select[aria-label="Filter by due date"]',
-      )!,
+      t.root.querySelector<Picker>('[aria-label="Filter by due date"]')!,
       'any',
     );
     expect(t.rows('todo')).toEqual([]);
@@ -431,22 +416,17 @@ describe('priority, due date and labels', () => {
       await gate;
       return { ...answer, status: 'todo', position: 0 };
     };
-    change(
-      t.rowOf('A').querySelector<HTMLSelectElement>('.task-priority')!,
-      'high',
-    );
-    const status = t
-      .rowOf('A')
-      .querySelector<HTMLSelectElement>('select.task-status-select')!;
+    change(t.rowOf('A').querySelector<Picker>('.task-priority')!, 'high');
+    const status = t.rowOf('A').querySelector<Picker>('.task-status-select')!;
     change(status, 'doing');
     await t.settle();
     release();
     await t.settle();
     await t.settle();
     expect(t.rows('doing')).toEqual(['A']);
-    expect(
-      t.rowOf('A').querySelector<HTMLSelectElement>('.task-priority')!.value,
-    ).toBe('high');
+    expect(t.rowOf('A').querySelector<Picker>('.task-priority')!.value).toBe(
+      'high',
+    );
     expect(id).toBeTruthy();
   });
 

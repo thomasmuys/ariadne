@@ -1,5 +1,6 @@
 import type { CustomField, CustomFieldValue, Task } from '@ariadne/contracts';
-import { el, option } from '../dom.ts';
+import { el } from '../dom.ts';
+import { createPicker, type Picker } from '../picker/picker.ts';
 import type { TasksContext } from '../tasks-context.ts';
 
 /** Makes the control that edits a task's value for one custom field. */
@@ -7,7 +8,7 @@ export type FieldInputs = (
   task: Task,
   field: CustomField,
   prefix: string,
-) => HTMLInputElement | HTMLSelectElement;
+) => HTMLInputElement | Picker;
 
 /** How long a picked or typed day waits for the next keystroke. */
 const DATE_SETTLE_MS = 800;
@@ -66,14 +67,17 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
     });
   }
 
-  function choiceSelect(task: Task, field: CustomField): HTMLSelectElement {
-    const select = el(
-      'select',
-      {},
-      option('—', ''),
-      ...field.choices.map((choice) => option(choice.name, choice.id)),
-    );
-    select.value = stored(task, field);
+  function choicePicker(task: Task, field: CustomField): Picker {
+    const select = createPicker({
+      choices: [
+        { value: '', text: '—' },
+        ...field.choices.map((choice) => ({
+          value: choice.id,
+          text: choice.name,
+        })),
+      ],
+      value: stored(task, field),
+    });
     select.addEventListener('change', () =>
       context.setFields(task, {
         fieldValues: { [field.id]: select.value || null },
@@ -139,7 +143,7 @@ export function createFieldInputs(context: TasksContext): FieldInputs {
   return (task, field, prefix) => {
     const control =
       field.type === 'choice'
-        ? choiceSelect(task, field)
+        ? choicePicker(task, field)
         : typedInput(task, field);
     control.classList.add('task-field-value');
     control.dataset.type = field.type;

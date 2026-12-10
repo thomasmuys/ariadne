@@ -344,10 +344,6 @@ button.new-run-link {
   font-weight: 600;
 }
 
-.new-run-field select {
-  max-width: 100%;
-}
-
 /* Agent and model side by side; they wrap in a narrow window. */
 .new-run-agent {
   display: flex;

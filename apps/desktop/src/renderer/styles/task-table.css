@@ -72,7 +72,7 @@ button.task-table-sort:focus-visible {
   text-decoration: line-through;
 }
 
-.task-table select,
+.task-table .picker,
 .task-table input[type='date'] {
   font: inherit;
   font-size: var(--text-sm);
@@ -82,18 +82,18 @@ button.task-table-sort:focus-visible {
   background: transparent;
 }
 
-.task-table select:disabled {
+.task-table .picker:disabled {
   opacity: 0.6;
 }
 
-.task-table tr:hover select,
+.task-table tr:hover .picker,
 .task-table tr:hover input[type='date'],
-.task-table select:focus-visible,
+.task-table .picker:focus-visible,
 .task-table input[type='date']:focus-visible {
   border-color: var(--border);
 }
 
-.task-table td[data-column='parent'] select {
+.task-table td[data-column='parent'] .picker {
   max-width: 24ch;
 }
 
