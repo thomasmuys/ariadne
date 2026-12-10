@@ -17,32 +17,32 @@ A GitHub issue labelled `epic` (never `feature`, so the dispatcher does not buil
 - **Done when**: checks anyone can verify in the app.
 - **Plan**: design, how it fits the app and the architecture, risks, and what was left out. #591 is the model for a full plan.
 - **Open questions**: what only Thomas can answer, or what must be checked on the real tools.
-- **Parts**: a checklist of its issues, `- [ ] #N Title`, in build order.
+- **Parts**: a checklist of its issues, `- [ ] #N Title (size)`, in build order, filed once Thomas approves the plan. Re-read the body right before ticking or adding a line, since several threads edit it.
 
 Each part is a normal `feature` issue (size, **Done when**, `Follows`, `Areas`) with a `Part of #E.` line as its first line. An issue belongs to at most one epic. Bugs, review findings and small standalone features don't need one.
 
 ## States
 
-| State             | Labels                  | What happens                                                                                  |
-| ----------------- | ----------------------- | --------------------------------------------------------------------------------------------- |
-| Investigating     | `epic`, `investigating` | Needs a plan. The dispatcher starts an epic thread for it (with `in progress` while it runs). |
-| Waiting on Thomas | `epic`, `proposed`      | The plan is in the epic, and Thomas has a card to approve, change or park it.                 |
-| Building          | `epic`                  | Its parts are filed and ranked; the factory builds them like any other issue.                 |
-| Done              | closed                  | Closed as completed when its last part merges and its **Done when** holds.                    |
-| Parked            | in `parked` (see below) | Kept, never planned or built, until Thomas moves it back.                                     |
+| State             | Labels                  | What happens                                                                                     |
+| ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
+| Investigating     | `epic`, `investigating` | Needs a plan. The dispatcher starts an epic thread for it (with `in progress` while it runs).    |
+| Waiting on Thomas | `epic`, `proposed`      | The plan is in the epic, and Thomas has a card: Build it now, Build it next, Change it, Park it. |
+| Building          | `epic`                  | Its parts are filed and ranked; the factory builds them like any other issue.                    |
+| Done              | closed                  | Closed as completed when its last part merges and its **Done when** holds.                       |
+| Parked            | in `parked` (see below) | Kept, never planned or built, until Thomas moves it back. Its open parts are parked too.         |
 
 ## Order
 
 The backlog view keeps the epic order in its database document `backlog/roadmap` as `{now, next, later, parked}` (issue numbers, in order).
 
-- **Now**: being built. **Next**: planned or being planned, built when Now has room. **Later**: kept in view, planned only when moved up.
-- Thomas moves epics in the view. Claude never reorders epics on its own: it adds new ones at the end of `next`, puts an epic where Thomas picked on its plan card, and removes closed ones. Open epics missing from the document count as Later. Re-read the document right before each write, write with its version, and change only the ids being moved.
-- Epic order places issues: when an epic's parts are filed, they go in `backlog/rank` right after the last open part of the epics ranked above it (Now before Next before Later), or at the end if there are none. When Thomas moves an epic, the next dispatch moves its parts the same way, leaving `pinned` issues where they are. Inside and across epics, Claude orders the issues for engineering reasons under the Rank rules.
+- **Now**: built first. **Next**: planned or being planned; its parts queue after those of Now. **Later**: kept in view, planned only when moved up or when nothing else is ready.
+- Thomas moves epics in the view. Claude never reorders epics on its own: it adds an epic from Thomas's idea or a product pass pick at the end of `next`, and one that the quality review or Claude found itself at the end of `later` (Thomas decides whether it moves up). It puts an epic where Thomas picked on its plan card and removes closed ones. When Thomas parks an epic, the dispatcher adds its open parts to `parked` in `backlog/rank`, and takes them out when he moves it back. An epic number in `startNow` starts its epic thread at the next check. Open epics missing from the document count as Later. Re-read the document right before each write, write with its version, and change only the ids being moved.
+- Epic order places issues: when an epic's parts are filed, they go in `backlog/rank` right after the last open part of the epics ranked above it (Now before Next before Later), or at the end if there are none. When Thomas moves an epic, the next dispatch moves its parts the same way, leaving `pinned` issues where they are. A part added later (a review finding, a missing piece) is placed the same way, except that a `bug` keeps the review rule and goes near the top. Inside and across epics, Claude orders the issues for engineering reasons under the Rank rules.
 
 ## From an idea to shipped work
 
 1. **Intake.** An idea comes from Thomas (the view's idea box, `backlog/inbox`, or a message), a product pass, or the vision. One that fits in one pull request and is clear becomes a `feature` issue as before. Anything bigger or still vague becomes an epic labelled `investigating`, at the end of `next`. When in doubt, make it an epic: planning is cheap, and building the wrong thing is not.
-2. **Plan.** The dispatcher gives an investigating epic in Now or Next the next free slot, ahead of the issue queue, so the question reaches Thomas early. Later epics are planned only once moved up, or when no issue is ready to build. The epic thread reads the code and docs, researches how others do it and what the tools allow, and writes the plan and the parts (each with a size) into the epic. Then it asks Thomas once, on one decision card: build it now, build it next, change it, or park it.
+2. **Plan.** The dispatcher gives an investigating epic in Now or Next the next free slot, ahead of the issue queue, so the question reaches Thomas early. Later epics are planned only once moved up, or when no issue is ready to build. The epic thread reads the code and docs, researches how others do it and what the tools allow, and writes the plan and the parts (each with a size) into the epic. Then it asks Thomas once, on one decision card: Build it now, Build it next, Change it, or Park it.
 3. **Approve.** On his answer the same thread files the parts as `feature` issues, ticks them into the epic's checklist, removes `proposed`, places the epic and its parts as above, and refreshes the view. For a change, it rewrites the plan and asks again. For park, it moves the epic to `parked`.
 4. **Build and test.** The dispatcher hands out the parts like any other issue. Each feature thread builds, tests, reviews and merges its part, then ticks it in the epic. The thread that merges the last part checks the epic's **Done when** in the app and closes the epic, or files the missing part.
 
