@@ -2,7 +2,7 @@ import type { Conversation, Page } from '@ariadne/contracts';
 import type { LinkQuery, PageLinkMenu } from '@ariadne/editor';
 import { createChoiceMenu } from './suggest-menu.ts';
 
-/** Most pages the menu lists. */
+/** Most items the menu lists. */
 const MAX_CHOICES = 8;
 
 /** Anything the menu can link to: it has an id, a title and an age. */
@@ -17,8 +17,8 @@ interface Titled {
  * with it first, then a word that does, then any match; recently changed
  * first within each. With nothing typed, the most recently changed items.
  */
-export function matchPages<T extends Titled>(
-  pages: readonly T[],
+export function matchItems<T extends Titled>(
+  items: readonly T[],
   query: string,
   exclude?: string,
 ): T[] {
@@ -31,16 +31,16 @@ export function matchPages<T extends Titled>(
     if (at === -1) return -1;
     return /[\p{L}\p{N}]/u.test(lower[at - 1]!) ? 2 : 1;
   };
-  return pages
-    .filter((page) => page.id !== exclude)
-    .map((page) => ({ page, rank: rank(page.title || 'Untitled') }))
+  return items
+    .filter((item) => item.id !== exclude)
+    .map((item) => ({ item, rank: rank(item.title || 'Untitled') }))
     .filter(({ rank }) => rank >= 0)
     .sort(
       (a, b) =>
-        a.rank - b.rank || b.page.updatedAt.localeCompare(a.page.updatedAt),
+        a.rank - b.rank || b.item.updatedAt.localeCompare(a.item.updatedAt),
     )
     .slice(0, MAX_CHOICES)
-    .map(({ page }) => page);
+    .map(({ item }) => item);
 }
 
 /**
@@ -69,7 +69,7 @@ export function linkChoices(
         [conversation.id, { kind: 'conversation', conversation }] as const,
     ),
   ]);
-  const choices = matchPages([...pages, ...conversations], query, exclude).map(
+  const choices = matchItems([...pages, ...conversations], query, exclude).map(
     (item) => byId.get(item.id)!,
   );
   const title = query.trim();
@@ -111,7 +111,10 @@ export function createLinkMenu(
         case 'page':
           return { text: choice.page.title || 'Untitled' };
         case 'conversation':
-          return { text: choice.conversation.title, hint: 'Conversation' };
+          return {
+            text: choice.conversation.title || 'Untitled',
+            hint: 'Conversation',
+          };
         case 'create':
           return { text: `New page “${choice.title}”`, className: 'create' };
       }

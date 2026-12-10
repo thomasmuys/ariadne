@@ -208,6 +208,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     semantic,
     comments: commentStore,
     projects: projectStore,
+    conversationTitle: (id: string): string | undefined =>
+      conversations.title(id),
   };
   const conversations = new Conversations({
     db: database.db,

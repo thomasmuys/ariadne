@@ -150,7 +150,6 @@ export function createShortcuts({
     button.type = 'button';
     button.className = 'shortcut-open';
     button.dataset.focusKey = `${item.kind}:${item.id}:open`;
-    if (item.kind === 'conversation') button.title = 'Open conversation';
     if (same(current, target)) button.setAttribute('aria-current', 'page');
     if (item.key) {
       const key = el('span');
@@ -162,6 +161,19 @@ export function createShortcuts({
     label.className = 'label';
     label.textContent = title || 'Untitled';
     button.append(label);
+    if (item.kind === 'conversation') {
+      // Marked like its chips in pages, and named for screen readers.
+      const kind = document.createElement('span');
+      kind.className = 'item-kind';
+      kind.setAttribute('aria-hidden', 'true');
+      kind.textContent = '\u{1F4AC}\uFE0E';
+      const name = document.createElement('span');
+      name.className = 'visually-hidden';
+      name.textContent = ', conversation';
+      button.prepend(kind);
+      button.append(name);
+      button.title = 'Open conversation';
+    }
     button.addEventListener('click', () => open(target));
     li.append(button);
     if (starred) {

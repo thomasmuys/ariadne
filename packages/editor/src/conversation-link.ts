@@ -7,8 +7,8 @@ export const CONVERSATION_LINK_NODE = 'conversationLink';
 
 /**
  * A link to a conversation in the Chat view, shown as a chip with its
- * current title, like a page link. `title` keeps the title it had when
- * linked.
+ * current title, like a page link but marked as a conversation. `title`
+ * keeps the title it had when linked.
  */
 export const ConversationLink = linkChipNode({
   name: CONVERSATION_LINK_NODE,
@@ -19,6 +19,7 @@ export const ConversationLink = linkChipNode({
   goneText: 'Deleted conversation',
   goneTitle: 'This conversation was deleted',
   openTitle: 'Open conversation',
+  kindLabel: 'conversation',
 });
 
 /** Shows every conversation chip's current title again. */

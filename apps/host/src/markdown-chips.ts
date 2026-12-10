@@ -22,6 +22,8 @@ export type TaskOf = (id: string) => { key: string; title: string } | undefined;
 export interface Chips {
   titleOf: TitleOf;
   taskOf: TaskOf;
+  /** A conversation's current title, or undefined once it is deleted. */
+  conversationOf: TitleOf;
 }
 
 /** Characters that would start Markdown formatting in plain text. */
@@ -47,10 +49,10 @@ export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
       return pageLinkMarkdown(id, chips.titleOf(id) ?? stored('title'));
     }
     case 'conversationLink': {
-      // Keeps the title it had when linked, as the chip does while loading.
       const id = stored('conversationId');
       if (!ConversationId.safeParse(id).success) return '';
-      return linkMarkdown(CONVERSATION_LINK_PREFIX, id, stored('title'));
+      const title = chips.conversationOf(id) ?? stored('title');
+      return linkMarkdown(CONVERSATION_LINK_PREFIX, id, title);
     }
     case 'taskMention': {
       const id = stored('taskId');

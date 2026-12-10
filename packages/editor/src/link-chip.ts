@@ -33,6 +33,11 @@ export interface LinkChipSpec {
   goneTitle: string;
   /** The tooltip for an item that can be opened. */
   openTitle: string;
+  /**
+   * Said after the title to screen readers, such as `conversation`, when
+   * the chip is not a page link.
+   */
+  kindLabel?: string;
 }
 
 /**
@@ -52,11 +57,7 @@ export function linkChipNode(spec: LinkChipSpec) {
     selectable: true,
 
     addOptions() {
-      return {
-        titleOf: () => undefined,
-        open: () => {},
-        ready: () => true,
-      };
+      return { titleOf: () => undefined, open: () => {}, ready: () => true };
     },
 
     addStorage() {
@@ -123,6 +124,12 @@ export function linkChipNode(spec: LinkChipSpec) {
             ? stored || spec.goneText
             : (title ?? stored) || 'Untitled';
           dom.title = gone ? spec.goneTitle : spec.openTitle;
+          if (spec.kindLabel) {
+            dom.setAttribute(
+              'aria-label',
+              `${dom.textContent}, ${spec.kindLabel}`,
+            );
+          }
         };
         draw();
         // A click opens the item; selecting it to move or delete stays on

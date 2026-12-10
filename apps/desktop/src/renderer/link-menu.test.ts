@@ -2,7 +2,7 @@
 import type { Conversation, Page } from '@ariadne/contracts';
 import type { LinkQuery } from '@ariadne/editor';
 import { describe, expect, it, vi } from 'vitest';
-import { createLinkMenu, linkChoices, matchPages } from './link-menu.ts';
+import { createLinkMenu, linkChoices, matchItems } from './link-menu.ts';
 
 let n = 0;
 function page(title: string, updatedAt = '2026-01-01T00:00:00.000Z'): Page {
@@ -20,7 +20,7 @@ function page(title: string, updatedAt = '2026-01-01T00:00:00.000Z'): Page {
 
 const titles = (list: Page[]) => list.map((p) => p.title);
 
-describe('matchPages', () => {
+describe('matchItems', () => {
   const pages = [
     page('Combat', '2026-01-01T00:00:00.000Z'),
     page('Boss combat', '2026-01-03T00:00:00.000Z'),
@@ -29,7 +29,7 @@ describe('matchPages', () => {
   ];
 
   it('ranks title starts, then word starts, then any match', () => {
-    expect(titles(matchPages(pages, 'com'))).toEqual([
+    expect(titles(matchItems(pages, 'com'))).toEqual([
       'Combat',
       'Boss combat',
       'Incombat notes',
@@ -37,7 +37,7 @@ describe('matchPages', () => {
   });
 
   it('lists recent pages for an empty query and leaves out one page', () => {
-    expect(titles(matchPages(pages, ' ', pages[2]!.id))).toEqual([
+    expect(titles(matchItems(pages, ' ', pages[2]!.id))).toEqual([
       'Boss combat',
       'Levels',
       'Combat',

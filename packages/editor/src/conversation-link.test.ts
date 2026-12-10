@@ -39,6 +39,9 @@ describe('ConversationLink', () => {
     const { editor, open, chip } = setup(titles);
     expect(chip().textContent).toBe('Combat ideas');
     expect(chip().dataset.conversationLink).toBe(A);
+    expect(chip().getAttribute('aria-label')).toBe(
+      'Combat ideas, conversation',
+    );
     titles[A] = 'Combat';
     refreshConversationLinks(editor);
     expect(chip().textContent).toBe('Combat');

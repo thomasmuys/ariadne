@@ -26,21 +26,18 @@ interface Op {
 // ── Yjs → Markdown ─────────────────────────────────────────────────────────
 
 /**
- * The page as Markdown. Blocks it cannot express become plain text. Links to
- * other pages become `[Title](ariadne:page/<id>)`, with the title from
- * `titleOf` when given, since chips show a page's current title. Task
- * chips become `[T-12 Title](ariadne:task/<id>)`, from `taskOf` likewise,
- * and links to conversations `[Title](ariadne:conversation/<id>)`.
+ * The page as Markdown. Blocks it cannot express become plain text. Chips
+ * become links (`[Title](ariadne:page/<id>)`, `[T-12 Title](ariadne:task/<id>)`,
+ * `ariadne:conversation/<id>`) with the current title from the lookups.
  */
 export function toMarkdown(
   doc: Y.Doc,
   titleOf: TitleOf = () => undefined,
   taskOf: TaskOf = () => undefined,
+  conversationOf: TitleOf = () => undefined,
 ): string {
-  return blocks(doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray(), {
-    titleOf,
-    taskOf,
-  })
+  const chips = { titleOf, taskOf, conversationOf };
+  return blocks(doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray(), chips)
     .join('\n\n')
     .trim();
 }

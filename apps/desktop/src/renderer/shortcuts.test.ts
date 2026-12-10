@@ -89,7 +89,7 @@ describe('shortcuts', () => {
     const chat: Shortcut = { kind: 'conversation', id: OTHER, title: 'Ideas' };
     const { view, labels, call, emit, open, root } = setup({ recent: [chat] });
     await view.refresh();
-    expect(labels('recent')).toEqual(['Ideas']);
+    expect(labels('recent')).toEqual(['\u{1F4AC}\uFE0EIdeas, conversation']);
     root.querySelector<HTMLElement>('.shortcut-open')!.click();
     expect(open).toHaveBeenCalledWith({ kind: 'conversation', id: OTHER });
 

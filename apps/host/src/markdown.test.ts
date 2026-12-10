@@ -386,6 +386,10 @@ describe('conversation links', () => {
     expect(toMarkdown(doc)).toBe(
       `Asked in [Combat \\[ideas\\]](ariadne:conversation/${id}) and x.`,
     );
+    // With the conversation's current title once it was renamed.
+    expect(toMarkdown(doc, undefined, undefined, () => 'Combat plan')).toBe(
+      `Asked in [Combat plan](ariadne:conversation/${id}) and x.`,
+    );
   });
 });
 
