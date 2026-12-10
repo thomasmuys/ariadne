@@ -415,6 +415,44 @@ describe('replies', () => {
     expect(smtp.received).toEqual([]);
   });
 
+  it('sends a new mail to the given addresses only', async () => {
+    await connected();
+    const { sentAt } = await mail.sendNew({
+      to: ['ann@example.com', 'Bo@Example.com', 'bo@example.com'],
+      subject: 'Plans\r\nBcc: evil@example.com',
+      text: 'Shall we meet?\nBcc: evil@example.com',
+    });
+    expect(Date.parse(sentAt)).not.toBeNaN();
+    expect(smtp.received).toHaveLength(1);
+    const [sent] = smtp.received;
+    expect(sent?.from).toBe(USER);
+    // The local part keeps its case; nodemailer lowercases the domain.
+    expect(sent?.to).toEqual(['ann@example.com', 'Bo@example.com']);
+    const [headers = ''] = (sent?.raw ?? '').split('\r\n\r\n');
+    expect(headers).toMatch(/^Subject: Plans Bcc: evil@example.com$/m);
+    expect(headers).not.toMatch(/^Bcc:/m);
+    expect(headers).not.toMatch(/^In-Reply-To:/m);
+    expect(sent?.raw).toContain('Shall we meet?');
+  });
+
+  it('sends one new mail for two presses at once', async () => {
+    await connected();
+    const draft = { to: ['ann@example.com'], subject: 'Hi', text: 'Once' };
+    const first = mail.sendNew(draft);
+    await expect(mail.sendNew(draft)).rejects.toThrow(/already being sent/);
+    await first;
+    expect(smtp.received).toHaveLength(1);
+    await mail.sendNew(draft);
+    expect(smtp.received).toHaveLength(2);
+  });
+
+  it('sends no new mail without an account', async () => {
+    await expect(
+      mail.sendNew({ to: ['ann@example.com'], subject: '', text: 'Hi' }),
+    ).rejects.toThrow(/No mail account/);
+    expect(smtp.received).toEqual([]);
+  });
+
   it('opens a message for triage without marking it seen', async () => {
     const list = await connected();
     const unread = list.find((m) => !m.seen);

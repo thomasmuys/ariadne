@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { sendWithSmtp, smtpTransport, type OutgoingReply } from './smtp.ts';
+import { sendWithSmtp, smtpTransport, type OutgoingMail } from './smtp.ts';
 import { startSmtpStandIn, type SmtpStandIn } from './smtp-stand-in.ts';
 
 let smtp: SmtpStandIn;
@@ -8,9 +8,9 @@ beforeEach(async () => {
 });
 afterEach(() => smtp.close());
 
-const reply: OutgoingReply = {
+const mail: OutgoingMail = {
   from: 'me@example.com',
-  to: { name: 'Ann', address: 'ann@example.com' },
+  to: [{ name: 'Ann', address: 'ann@example.com' }],
   subject: 'Re: Lunch?',
   text: 'Friday works.\nBcc: evil@example.com',
   inReplyTo: undefined,
@@ -24,13 +24,33 @@ describe('sendWithSmtp', () => {
       user: 'me@example.com',
       secret: 'pw',
       signIn: 'password',
-      reply,
+      mail,
     });
     expect(smtp.received).toHaveLength(1);
     expect(smtp.received[0]?.to).toEqual(['ann@example.com']);
     const [headers = ''] = (smtp.received[0]?.raw ?? '').split('\r\n\r\n');
     expect(headers).toMatch(/^To: Ann <ann@example.com>$/m);
     expect(headers).not.toMatch(/^Bcc:/m);
+  });
+
+  it('sends one mail to several recipients', async () => {
+    await sendWithSmtp({
+      server: { host: '127.0.0.1', port: smtp.port },
+      user: 'me@example.com',
+      secret: 'pw',
+      signIn: 'password',
+      mail: {
+        ...mail,
+        to: [
+          { name: '', address: 'ann@example.com' },
+          { name: '', address: 'bo@example.com' },
+        ],
+      },
+    });
+    expect(smtp.received[0]?.to).toEqual(['ann@example.com', 'bo@example.com']);
+    expect(smtp.received[0]?.raw).toMatch(
+      /^To: ann@example.com, bo@example.com$/m,
+    );
   });
 
   it('says when the server refuses the password', async () => {
@@ -40,7 +60,7 @@ describe('sendWithSmtp', () => {
         user: 'me@example.com',
         secret: 'wrong',
         signIn: 'password',
-        reply,
+        mail,
       }),
     ).rejects.toThrow('127.0.0.1 refused the user name or app password');
     expect(smtp.received).toEqual([]);
@@ -52,7 +72,7 @@ describe('sendWithSmtp', () => {
       user: 'me@example.com',
       secret: 'pw',
       signIn: 'microsoft',
-      reply,
+      mail,
     });
     expect(smtp.received).toHaveLength(1);
     await expect(
@@ -61,7 +81,7 @@ describe('sendWithSmtp', () => {
         user: 'me@example.com',
         secret: 'expired',
         signIn: 'microsoft',
-        reply,
+        mail,
       }),
     ).rejects.toThrow('refused the Microsoft sign-in');
   });

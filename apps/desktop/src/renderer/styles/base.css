@@ -255,6 +255,36 @@ button.picker > .icon-glyph {
   box-shadow: var(--elevation-2);
 }
 
+/* Suggestions under a field while typing (`createSuggestionList`), on a `.menu`. */
+.suggestion-list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.suggestion-list[hidden] {
+  display: none;
+}
+
+.suggestion-list li {
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.suggestion-list li:hover {
+  background: var(--hover);
+}
+
+.suggestion-list li[aria-selected='true'] {
+  background: var(--selected);
+}
+
 .menu-item:hover {
   background: var(--hover);
 }

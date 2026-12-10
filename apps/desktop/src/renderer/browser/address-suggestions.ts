@@ -1,5 +1,6 @@
 import type { SiteSuggestion } from '@ariadne/contracts';
 import { el } from '../dom.ts';
+import { createSuggestionList } from '../suggestion-list.ts';
 import { shortUrl } from './site-menu.ts';
 
 export interface AddressSuggestionsOptions {
@@ -24,113 +25,37 @@ export interface AddressSuggestions {
   highlighted(): string | undefined;
 }
 
-/** How long typing waits before suggestions are looked for. */
-const SUGGEST_DELAY_MS = 80;
+/** A suggestion's row: its title, its address and whether it is a bookmark. */
+function drawSite(row: SiteSuggestion): HTMLElement[] {
+  return [
+    el('span', {
+      className: 'browser-suggestion-title',
+      textContent: row.title || shortUrl(row.url),
+    }),
+    el('span', {
+      className: 'browser-suggestion-url',
+      textContent: shortUrl(row.url),
+    }),
+    ...(row.bookmarked
+      ? [el('span', { className: 'browser-suggestion-tag' }, 'Bookmark')]
+      : []),
+  ];
+}
 
 /**
  * Suggestions under the address bar: bookmarks, then pages from history,
- * that match what was typed. Arrows highlight one for Enter; nothing is
- * highlighted until they do, so Enter alone always goes where was typed,
- * whatever the list shows by then.
+ * that match what was typed (`createSuggestionList`).
  */
 export function createAddressSuggestions(
   options: AddressSuggestionsOptions,
 ): AddressSuggestions {
-  const { input, list } = options;
-  list.id ||= 'browser-suggestions';
-  list.setAttribute('role', 'listbox');
-  list.setAttribute('aria-label', 'Suggestions');
-  list.hidden = true;
-  input.setAttribute('role', 'combobox');
-  input.setAttribute('aria-autocomplete', 'list');
-  input.setAttribute('aria-controls', list.id);
-  input.setAttribute('aria-expanded', 'false');
-  let rows: SiteSuggestion[] = [];
-  let active = -1;
-  let sequence = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  function render(): void {
-    list.replaceChildren(
-      ...rows.map((row, index) => {
-        const item = el(
-          'li',
-          { id: `${list.id}-${index}` },
-          el('span', {
-            className: 'browser-suggestion-title',
-            textContent: row.title || shortUrl(row.url),
-          }),
-          el('span', {
-            className: 'browser-suggestion-url',
-            textContent: shortUrl(row.url),
-          }),
-        );
-        item.setAttribute('role', 'option');
-        item.setAttribute('aria-selected', String(index === active));
-        if (row.bookmarked) {
-          item.append(
-            el('span', { className: 'browser-suggestion-tag' }, 'Bookmark'),
-          );
-        }
-        // mousedown, so the field keeps focus until the page loads.
-        item.addEventListener('mousedown', (event) => {
-          event.preventDefault();
-          close();
-          options.choose(row.url);
-        });
-        return item;
-      }),
-    );
-    const open = rows.length > 0;
-    list.hidden = !open;
-    input.setAttribute('aria-expanded', String(open));
-    const current = list.children[active];
-    if (current) {
-      input.setAttribute('aria-activedescendant', current.id);
-      current.scrollIntoView({ block: 'nearest' });
-    } else input.removeAttribute('aria-activedescendant');
-  }
-
-  function close(): void {
-    clearTimeout(timer);
-    sequence++;
-    if (rows.length === 0 && list.hidden) return;
-    rows = [];
-    active = -1;
-    render();
-  }
-
-  function update(): void {
-    const text = input.value.trim();
-    // What shows was for the text before: Enter must not go there now.
-    close();
-    if (!text) return;
-    const mine = ++sequence;
-    timer = setTimeout(() => {
-      options.suggest(text).then(
-        (found) => {
-          if (mine !== sequence || document.activeElement !== input) return;
-          rows = found;
-          active = -1;
-          render();
-        },
-        // Suggestions are a help: typing and Enter work without them.
-        () => undefined,
-      );
-    }, SUGGEST_DELAY_MS);
-  }
-
-  return {
-    update,
-    close,
-    move(step) {
-      if (rows.length === 0) return false;
-      // Past either end goes back to what was typed.
-      const next = active + step;
-      active = next < -1 ? rows.length - 1 : next >= rows.length ? -1 : next;
-      render();
-      return true;
-    },
-    highlighted: () => rows[active]?.url,
-  };
+  options.list.id ||= 'browser-suggestions';
+  const list = createSuggestionList<SiteSuggestion>({
+    input: options.input,
+    list: options.list,
+    suggest: options.suggest,
+    draw: drawSite,
+    choose: (row) => options.choose(row.url),
+  });
+  return { ...list, highlighted: () => list.highlighted()?.url };
 }

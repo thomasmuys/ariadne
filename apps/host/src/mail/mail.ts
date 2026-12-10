@@ -2,8 +2,10 @@ import {
   MAX_MAIL_MESSAGES,
   MAX_MAIL_SOURCE_BYTES,
   PAGE_CONTENT_FIELD,
+  isMailAddress,
   type MailLogin,
   type MailMessage,
+  type MailNew,
   type MailReply,
   type MailStatus,
   type MailSummary,
@@ -17,6 +19,17 @@ import { replySubject, replyText } from './assist.ts';
 import { parseBody, parseHeaders, type MailThread } from './parse.ts';
 import type { SendMail } from './smtp.ts';
 import { MailStore, type NewMessage, type StoredMessage } from './store.ts';
+
+/** Each address once, as first spelled: case doesn't make another one. */
+function onceEach(addresses: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return addresses.filter((address) => {
+    const key = address.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /** How often the inbox is checked while the account is unlocked. */
 export const SYNC_EVERY_MS = 5 * 60_000;
@@ -79,6 +92,8 @@ export class Mail {
   readonly #bodies = new Map<number, Omit<OpenedMessage, 'row'>>();
   /** Messages whose reply is going out, so a second press sends nothing. */
   readonly #sending = new Set<number>();
+  /** A new mail is going out, so a second press sends nothing. */
+  #sendingNew = false;
 
   constructor(options: MailOptions) {
     this.#store = new MailStore(options.db);
@@ -237,31 +252,16 @@ export class Mail {
   }
 
   async #sendNow(id: number, text: string): Promise<MailReply> {
-    const account = this.#store.account();
-    if (!account || this.#secret === undefined)
-      throw new RpcError('bad_request', 'No mail account is connected.');
-    if (!account.smtp)
-      throw new RpcError(
-        'bad_request',
-        'Add the SMTP server first: press Connect again above the inbox.',
-      );
-    if (!/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(account.user))
-      throw new RpcError(
-        'bad_request',
-        'Replies go out from your user name, which must be a mail address.',
-      );
+    const account = this.#sender();
     // Keep what the user wrote even if sending fails.
     this.#store.setDraft(id, text);
     const { row, body, thread } = await this.open(id);
     const reply = this.reply(id);
     await this.#send({
-      server: account.smtp,
-      user: account.user,
-      secret: this.#secret,
-      signIn: account.signIn,
-      reply: {
+      ...account,
+      mail: {
         from: account.user,
-        to: reply.to,
+        to: [reply.to],
         subject: reply.subject,
         text: replyText(text, { ...row, text: body.text }),
         inReplyTo: thread.messageId,
@@ -274,6 +274,61 @@ export class Mail {
     this.#store.markReplied(id, new Date().toISOString());
     this.#changed(this.status());
     return this.reply(id);
+  }
+
+  /**
+   * Sends a new mail to the given addresses and nobody else, through the
+   * account's SMTP server. Only the user's press calls this, and a second
+   * press while one is on its way sends nothing.
+   */
+  async sendNew({ to, subject, text }: MailNew): Promise<{ sentAt: string }> {
+    const account = this.#sender();
+    if (this.#sendingNew)
+      throw new RpcError('bad_request', 'That mail is already being sent.');
+    this.#sendingNew = true;
+    try {
+      await this.#send({
+        ...account,
+        mail: {
+          from: account.user,
+          to: onceEach(to).map((address) => ({ name: '', address })),
+          // One line: a header can't hold a line break.
+          subject: subject.replace(/[\r\n]+/g, ' ').trim(),
+          text,
+          inReplyTo: undefined,
+          references: [],
+        },
+      });
+    } finally {
+      this.#sendingNew = false;
+    }
+    return { sentAt: new Date().toISOString() };
+  }
+
+  /** The account's SMTP server and sign-in, or why mail can't go out. */
+  #sender(): Pick<
+    Parameters<SendMail>[0],
+    'server' | 'user' | 'secret' | 'signIn'
+  > {
+    const account = this.#store.account();
+    if (!account || this.#secret === undefined)
+      throw new RpcError('bad_request', 'No mail account is connected.');
+    if (!account.smtp)
+      throw new RpcError(
+        'bad_request',
+        'Add the SMTP server first: press Connect again above the inbox.',
+      );
+    if (!isMailAddress(account.user))
+      throw new RpcError(
+        'bad_request',
+        'Mail goes out from your user name, which must be a mail address.',
+      );
+    return {
+      server: account.smtp,
+      user: account.user,
+      secret: this.#secret,
+      signIn: account.signIn,
+    };
   }
 
   #found(id: number): StoredMessage {

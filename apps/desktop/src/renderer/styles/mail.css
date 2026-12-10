@@ -396,3 +396,56 @@ button.mail-item[data-seen='false'] .mail-item-subject {
     grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
   }
 }
+
+/* A new mail, in place of the open message. */
+.mail-pane[hidden] {
+  display: none;
+}
+
+.mail-compose {
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  overflow-y: auto;
+}
+
+.mail-compose-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mail-compose-row label {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.mail-compose-to {
+  position: relative;
+}
+
+.mail-compose-to input {
+  width: 100%;
+}
+
+/* Past senders under To while typing (`.suggestion-list`). */
+.mail-suggestions {
+  max-height: 40vh;
+}
+
+.mail-suggestions li {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  overflow-wrap: break-word;
+}
+
+.mail-suggestion-address {
+  min-width: 0;
+  color: var(--text-2);
+}
+
+.mail-compose-text {
+  min-height: 12lh;
+  line-height: 1.5;
+  resize: vertical;
+}

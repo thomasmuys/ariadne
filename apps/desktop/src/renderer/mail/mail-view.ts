@@ -6,6 +6,8 @@ import type {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
+import { pastAddresses } from './address-book.ts';
+import { recipientsPhrase } from './compose-box.ts';
 import type { MainAreaView } from '../main-view.ts';
 import {
   createMailLayout,
@@ -59,6 +61,10 @@ interface MailState {
   status: MailStatus | undefined;
   messages: MailSummary[];
   openId: number | undefined;
+  /** A new mail shows in place of the open message. */
+  composing: boolean;
+  /** Put the keyboard in the new mail once it shows. */
+  focusCompose: boolean;
   reconnecting: boolean;
   /** Messages opened here, kept seen over any list answer that predates it. */
   seenHere: Set<number>;
@@ -81,6 +87,8 @@ function hiddenState(): MailState {
     status: undefined,
     messages: [],
     openId: undefined,
+    composing: false,
+    focusCompose: false,
     reconnecting: false,
     seenHere: new Set(),
     unreadHere: new Set(),
@@ -103,6 +111,15 @@ function draw(layout: MailLayout, state: MailState): void {
   if (screen === 'connect') layout.form.show(status?.account ?? null);
   layout.list.render(messages, state.openId);
   layout.empty.show(screen === 'inbox' && messages.length === 0);
+  layout.reader.element.hidden = state.composing;
+  layout.compose.element.hidden = !state.composing;
+  // Without an account New mail shows the connect form; connecting then
+  // must not pull the keyboard into the new mail.
+  if (screen === 'connect') state.focusCompose = false;
+  if (state.composing && state.focusCompose && screen === 'inbox') {
+    state.focusCompose = false;
+    layout.compose.focus();
+  }
 }
 
 /**
@@ -114,7 +131,13 @@ function messageActions(
   { aiChoice, openTask }: Pick<MailViewOptions, 'aiChoice' | 'openTask'>,
 ): Pick<
   MailActions,
-  'makeTask' | 'openTask' | 'triage' | 'writeDraft' | 'saveDraft' | 'send'
+  | 'makeTask'
+  | 'openTask'
+  | 'triage'
+  | 'writeDraft'
+  | 'saveDraft'
+  | 'send'
+  | 'sendNew'
 > {
   return {
     makeTask: (message) => api.call('mail.makeTask', { id: message.id }),
@@ -126,6 +149,7 @@ function messageActions(
     writeDraft: (id) => api.call('mail.writeDraft', { id, ai: aiChoice() }),
     saveDraft: (id, draft) => api.call('mail.saveDraft', { id, draft }),
     send: (id, text) => api.call('mail.send', { id, text }),
+    sendNew: (draft) => api.call('mail.sendNew', draft),
   };
 }
 
@@ -199,6 +223,8 @@ function openMessage(
 ): void {
   const at = ++seq.message;
   state.openId = id;
+  // What the new mail holds stays for when New mail is pressed again.
+  state.composing = false;
   layout.reader.show({ kind: 'loading' });
   render();
   api.call('mail.get', { id }).then(
@@ -220,12 +246,52 @@ function openMessage(
   );
 }
 
+/**
+ * Starting a new mail, which shows in place of the open message, and
+ * putting it away once it went out or was discarded.
+ */
+function composeActions({
+  state,
+  seq,
+  render,
+  layout,
+}: {
+  state: MailState;
+  seq: { message: number };
+  render(): void;
+  layout(): MailLayout;
+}): Pick<MailActions, 'compose' | 'composed'> {
+  return {
+    compose() {
+      seq.message += 1;
+      state.openId = undefined;
+      // Saves a reply being typed, as closing the message always does.
+      layout().reader.show({ kind: 'none' });
+      state.composing = true;
+      state.focusCompose = true;
+      render();
+    },
+    composed(sentTo) {
+      if (sentTo)
+        layout().note.textContent = `Mail sent to ${recipientsPhrase(sentTo)}.`;
+      // The user may have opened a message meanwhile: leave them there.
+      if (!state.composing) return;
+      const inBox = layout().compose.element.contains(document.activeElement);
+      state.composing = false;
+      render();
+      if (inBox) layout().newMail.focus();
+    },
+  };
+}
+
 /** The Mail view, and what the palette's mail commands do in it. */
 export interface MailView extends MainAreaView<number> {
   /** Whether a message is open to act on. */
   canAct(): boolean;
   /** Archives, deletes or marks unread the open message. */
   act(act: MailAct): void;
+  /** Starts a new mail, or goes back to the one being written. */
+  compose(): void;
 }
 
 /**
@@ -282,6 +348,13 @@ export function createMailView(options: MailViewOptions): MailView {
   const open = (id: number) =>
     openMessage(id, { api, state, seq, layout, render });
 
+  const { compose, composed } = composeActions({
+    state,
+    seq,
+    render,
+    layout: () => layout,
+  });
+
   const act = createMessageActs({
     api,
     state,
@@ -303,6 +376,9 @@ export function createMailView(options: MailViewOptions): MailView {
     }),
     open,
     act,
+    compose,
+    composed,
+    addresses: () => pastAddresses(state.messages),
     ...messageActions(api, options),
     onError,
   });
@@ -319,6 +395,7 @@ export function createMailView(options: MailViewOptions): MailView {
       return state.visible;
     },
     canAct: () => state.visible && state.openId !== undefined,
+    compose,
     act(kind) {
       if (state.openId !== undefined) act(kind, state.openId);
     },

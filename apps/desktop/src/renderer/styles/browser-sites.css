@@ -11,38 +11,15 @@
   opacity: 0.5;
 }
 
-/* Suggestions: a list under the address field while typing. */
+/* Suggestions under the address field (`.suggestion-list`): title and address. */
 .browser-suggestions {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  left: 0;
-  right: 0;
-  z-index: 20;
-  margin: 0;
   max-height: 60vh;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.browser-suggestions[hidden] {
-  display: none;
 }
 
 .browser-suggestions li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--space-2);
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.browser-suggestions li:hover {
-  background: var(--hover);
-}
-
-.browser-suggestions li[aria-selected='true'] {
-  background: var(--selected);
 }
 
 .browser-suggestion-title,

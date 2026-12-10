@@ -3,25 +3,26 @@ import { createTransport } from 'nodemailer';
 import { RpcError } from '../rpc.ts';
 import { isLoopback } from './imap.ts';
 
-/** A reply on its way out. */
-export interface OutgoingReply {
+/** A reply or a new mail on its way out. */
+export interface OutgoingMail {
   from: string;
-  to: MailAddress;
+  /** Everyone it goes to; nobody else, whatever the text says. */
+  to: MailAddress[];
   subject: string;
   text: string;
-  /** The Message-ID of the message it answers, if it had one. */
+  /** The Message-ID of the message it answers, for a reply that had one. */
   inReplyTo: string | undefined;
   references: string[];
 }
 
-/** Sends one reply; the account's SMTP server, or a stand-in in tests. */
+/** Sends one mail; the account's SMTP server, or a stand-in in tests. */
 export type SendMail = (options: {
   server: SmtpServer;
   user: string;
   /** The app password, or a Microsoft account's access token. */
   secret: string;
   signIn: MailSignIn;
-  reply: OutgoingReply;
+  mail: OutgoingMail;
 }) => Promise<void>;
 
 /**
@@ -36,13 +37,13 @@ export function smtpTransport({ host, port }: SmtpServer) {
     : { secure: false, requireTLS: true };
 }
 
-/** Sends with nodemailer, one connection per reply. */
+/** Sends with nodemailer, one connection per mail. */
 export const sendWithSmtp: SendMail = async ({
   server,
   user,
   secret,
   signIn,
-  reply,
+  mail,
 }) => {
   const transport = createTransport({
     host: server.host,
@@ -62,14 +63,14 @@ export const sendWithSmtp: SendMail = async ({
   transport.on('error', () => undefined);
   try {
     await transport.sendMail({
-      from: reply.from,
-      to: { name: reply.to.name, address: reply.to.address },
-      subject: reply.subject,
-      text: reply.text,
-      ...(reply.inReplyTo ? { inReplyTo: reply.inReplyTo } : {}),
-      ...(reply.references.length > 0 ? { references: reply.references } : {}),
-      // Only the given recipient: never addresses found in the text.
-      envelope: { from: reply.from, to: [reply.to.address] },
+      from: mail.from,
+      to: mail.to.map(({ name, address }) => ({ name, address })),
+      subject: mail.subject,
+      text: mail.text,
+      ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo } : {}),
+      ...(mail.references.length > 0 ? { references: mail.references } : {}),
+      // Only the given recipients: never addresses found in the text.
+      envelope: { from: mail.from, to: mail.to.map((to) => to.address) },
     });
   } catch (error) {
     throw smtpError(error, server.host, signIn);

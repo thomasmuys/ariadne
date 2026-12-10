@@ -174,6 +174,39 @@ export const MailReply = z.object({
 });
 export type MailReply = z.infer<typeof MailReply>;
 
+/** Most addresses a new mail goes to. */
+export const MAX_MAIL_RECIPIENTS = 50;
+
+/**
+ * One mail address: a local part and a domain, with no spaces, control
+ * characters, commas, semicolons, quotes or angle brackets that would let
+ * it name a second recipient.
+ */
+const MAIL_ADDRESS_PATTERN = /^[^\s\p{Cc},;<>@"]+@[^\s\p{Cc},;<>@"]+$/u;
+
+/** Whether `text` is one mail address the host will send to. */
+export function isMailAddress(text: string): boolean {
+  return text.length <= 320 && MAIL_ADDRESS_PATTERN.test(text);
+}
+
+/** A new mail the user wrote: not a reply to anything in the inbox. */
+export const MailNew = z.object({
+  to: z
+    .array(
+      z
+        .string()
+        .refine(isMailAddress, 'Give each address like name@example.com'),
+    )
+    .min(1, 'Add an address to send to')
+    .max(MAX_MAIL_RECIPIENTS),
+  subject: z.string().max(MAX_MAIL_FIELD_CHARS),
+  text: MailReplyText.refine(
+    (text) => text.trim().length > 0,
+    'Write something to send first',
+  ),
+});
+export type MailNew = z.infer<typeof MailNew>;
+
 /** Largest message body the host fetches, in bytes. */
 export const MAX_MAIL_SOURCE_BYTES = 5_000_000;
 
@@ -312,6 +345,14 @@ export const MailMethods = {
       ),
     }),
     result: MailReply,
+  },
+  /**
+   * Sends a new mail through the account's SMTP server to the given
+   * addresses only. Only the user's press of Send calls it.
+   */
+  'mail.sendNew': {
+    params: MailNew,
+    result: z.object({ sentAt: z.iso.datetime() }),
   },
   /** Turns a message into a task with its sender and text in the description. */
   'mail.makeTask': {
