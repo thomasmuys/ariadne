@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fileUrl } from '@ariadne/contracts';
+import { ALL_TASKS_BLOCK, fileUrl } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
@@ -110,6 +110,7 @@ describe('matching commands', () => {
       'Bulleted list',
       'Numbered list',
       'To-do list',
+      'Task list',
     ]);
     expect(titles('todo')[0]).toBe('To-do list');
     expect(titles('video')).toEqual(['Embed']);
@@ -142,10 +143,15 @@ describe('the slash menu', () => {
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('image');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('embed');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('task');
+    expect(slashCommands(editor).map((c) => c.id)).not.toContain('tasks');
     const full = setup({
       uploadImage: async () => undefined,
       chooseImages: async () => [],
       askEmbedUrl: async () => undefined,
+      tasksBlocks: {
+        mount: () => ({ update: () => {}, destroy: () => {} }),
+        defaults: () => ALL_TASKS_BLOCK,
+      },
     });
     expect(slashCommands(full.editor)).toHaveLength(SLASH_COMMANDS.length);
   });

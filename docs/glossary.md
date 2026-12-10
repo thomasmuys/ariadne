@@ -94,6 +94,13 @@ _Avoid_: Property, attribute, column (a column is how the table shows one)
 status. The task lists the page under Mentioned in.
 _Avoid_: Task link, task reference
 
+**Tasks block**: A block in a page that shows a live **Task list** or **Task
+board**: the tasks that match its filter (project, status, label, epic), kept
+current as they change. Tasks can be ticked off or opened from it. The filter
+is saved with the page; agents read it as `[Task list](ariadne:tasks?…)`.
+Made with `/tasks`.
+_Avoid_: Database, query, to-do list (a to-do list is plain checkboxes)
+
 **Code link**: A commit whose message, or a pull request whose title, mentions a
 task's key (`T-42`). Read from the Git history of the linked folders of the
 task's project, and from GitHub; never stored.
