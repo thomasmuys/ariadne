@@ -1,6 +1,6 @@
 # Tasks and boards
 
-Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you can type in search, in pages and in commit messages. With a project chosen in the sidebar, you see and add only that project's tasks.
+Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you can type in search, in pages and in commit messages. With a project chosen in the project rail, you see and add only that project's tasks.
 
 ## Add and edit tasks
 

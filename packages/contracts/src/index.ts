@@ -37,6 +37,7 @@ export * from './browser.ts';
 export * from './browser-history.ts';
 export * from './calendars.ts';
 export * from './capture.ts';
+export * from './colors.ts';
 export * from './clips.ts';
 export * from './project-files.ts';
 export * from './comments.ts';

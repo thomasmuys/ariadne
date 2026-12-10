@@ -1,5 +1,6 @@
 import {
   AiChoice,
+  LabelColor,
   MAX_PROJECT_FOLDERS,
   type Project,
 } from '@ariadne/contracts';
@@ -26,6 +27,15 @@ type Tx = Pick<WorkspaceDb, 'select' | 'insert' | 'update' | 'delete'>;
 /** A change to projects, for telling clients; `origin` is who made it. */
 export interface ProjectChange {
   origin: unknown;
+}
+
+/** What `update` can change; fields left out stay as they are. */
+export interface ProjectFields {
+  name?: string | undefined;
+  icon?: string | undefined;
+  color?: LabelColor | null | undefined;
+  pinned?: boolean | undefined;
+  ai?: AiChoice | null | undefined;
 }
 
 const now = () => new Date().toISOString();
@@ -188,6 +198,8 @@ export class ProjectStore {
         id: randomUUID(),
         name: name.trim(),
         icon: icon.trim(),
+        color: null,
+        pinned: false,
         position: (last?.value ?? -1) + 1,
         aiProvider: null,
         aiModel: null,
@@ -213,31 +225,13 @@ export class ProjectStore {
   }
 
   /**
-   * Renames a project, changes its icon or its AI model; fields left out
-   * stay, and `ai: null` clears the model.
+   * Renames a project, changes its icon, colour, pin or AI model; fields
+   * left out stay, `ai: null` clears the model and `color: null` goes back
+   * to the colour from its name.
    */
-  update(
-    id: string,
-    fields: {
-      name?: string | undefined;
-      icon?: string | undefined;
-      ai?: AiChoice | null | undefined;
-    },
-    origin?: unknown,
-  ): Project {
+  update(id: string, fields: ProjectFields, origin?: unknown): Project {
     const before = this.#require(id);
-    const set: Partial<ProjectRow> = {};
-    if (fields.name !== undefined && fields.name.trim() !== before.name)
-      set.name = fields.name.trim();
-    if (fields.icon !== undefined && fields.icon.trim() !== before.icon)
-      set.icon = fields.icon.trim();
-    if (fields.ai !== undefined) {
-      const { provider = null, model = null } = fields.ai ?? {};
-      if (provider !== before.aiProvider || model !== before.aiModel) {
-        set.aiProvider = provider;
-        set.aiModel = model;
-      }
-    }
+    const set = changedFields(before, fields);
     if (Object.keys(set).length === 0) return this.#toProject(before);
     const [row] = this.#db
       .update(projects)
@@ -248,6 +242,38 @@ export class ProjectStore {
     if (!row) throw new ProjectError('Project not found');
     this.#emit(origin);
     return this.#toProject(row);
+  }
+
+  /**
+   * Moves a project to `index` among all projects (past the end means
+   * last) and returns them all in their new order. Pinned projects show
+   * first in the rail whatever their position.
+   */
+  move(id: string, index: number, origin?: unknown): Project[] {
+    const moved = this.#db.transaction((tx) => {
+      this.#require(id, tx);
+      const rows = tx
+        .select()
+        .from(projects)
+        .orderBy(asc(projects.position))
+        .all();
+      const from = rows.findIndex((row) => row.id === id);
+      const [row] = rows.splice(from, 1);
+      if (!row) return false;
+      const to = Math.min(index, rows.length);
+      if (to === from) return false;
+      rows.splice(to, 0, row);
+      rows.forEach((each, position) => {
+        if (each.position === position) return;
+        tx.update(projects)
+          .set({ position })
+          .where(eq(projects.id, each.id))
+          .run();
+      });
+      return true;
+    });
+    if (moved) this.#emit(origin);
+    return this.list();
   }
 
   /** Links a folder at the end of the project's list. */
@@ -379,6 +405,8 @@ export class ProjectStore {
       id: row.id,
       name: row.name,
       icon: row.icon,
+      color: colorOf(row.color),
+      pinned: row.pinned,
       position: row.position,
       folders: paths.map((path) => ({ path, missing: this.#missing(path) })),
       ai: aiChoiceOf(row),
@@ -439,6 +467,40 @@ export class ProjectStore {
     if (!row) throw new ProjectError('Project not found');
     return row;
   }
+}
+
+/** The columns `fields` change, compared with the stored `before`. */
+function changedFields(
+  before: ProjectRow,
+  fields: ProjectFields,
+): Partial<ProjectRow> {
+  const set: Partial<ProjectRow> = {};
+  const name = fields.name?.trim();
+  if (name !== undefined && name !== before.name) set.name = name;
+  const icon = fields.icon?.trim();
+  if (icon !== undefined && icon !== before.icon) set.icon = icon;
+  if (fields.color !== undefined && fields.color !== before.color)
+    set.color = fields.color;
+  if (fields.pinned !== undefined && fields.pinned !== before.pinned)
+    set.pinned = fields.pinned;
+  return { ...set, ...changedAi(before, fields.ai) };
+}
+
+/** The AI model columns `ai` changes; `null` clears them. */
+function changedAi(
+  before: ProjectRow,
+  ai: AiChoice | null | undefined,
+): Partial<ProjectRow> {
+  if (ai === undefined) return {};
+  const { provider = null, model = null } = ai ?? {};
+  if (provider === before.aiProvider && model === before.aiModel) return {};
+  return { aiProvider: provider, aiModel: model };
+}
+
+/** A stored tile colour, or null for one the app picks from the name. */
+function colorOf(stored: string | null): LabelColor | null {
+  const parsed = LabelColor.safeParse(stored);
+  return parsed.success ? parsed.data : null;
 }
 
 /**

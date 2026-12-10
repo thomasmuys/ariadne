@@ -14,8 +14,8 @@ export interface SidebarFooter {
 }
 
 /**
- * The sidebar's footer: the host status as a dot and a word, and the button
- * that opens Settings. The status in full shows in Settings > Updates.
+ * The sidebar's footer: the host status as a dot and a word. The status in
+ * full shows in Settings > Updates.
  */
 export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
   const status = $('#host-status');

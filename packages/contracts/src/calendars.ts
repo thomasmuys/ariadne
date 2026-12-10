@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NoParams } from './no-params.ts';
+import { LabelColor } from './colors.ts';
 import { Page, PageId } from './pages.ts';
-import { LabelColor } from './tasks.ts';
 
 export const CalendarId = z.uuid();
 export type CalendarId = z.infer<typeof CalendarId>;

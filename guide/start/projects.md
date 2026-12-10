@@ -1,12 +1,20 @@
 # Projects
 
-A project groups pages, tasks, saved task views and agent runs around one goal, and can link to folders on your computer.
+A project groups pages, tasks, saved task views and agent runs around one goal, and can link to folders on your computer. Your projects live in the **project rail**, the narrow column of square tiles on the far left.
+
+![The project rail with a pinned project, the menu of another one, and the Projects view](/shots/projects.png)
 
 ## Create a project
 
-1. Choose **Projects** in the sidebar.
+1. Choose **+** (Create or edit projects) at the end of the project rail.
 2. Type a name, such as "Ember Run", and press Enter.
-3. Click the icon box and type an emoji to give it an icon.
+
+## Give a project an icon and a colour
+
+Each project shows in the rail as a square tile: its icon, or else the first letter of its name, on a colour picked from its name. To change them, right-click its tile and choose **Edit project…**, or open **+**, then:
+
+- click the tile next to the project's name to pick an emoji, or type or paste one; **Remove icon** goes back to the letter;
+- choose a **Tile colour**, or **From its name** to go back to the colour Ariadne picked.
 
 ## Link folders
 
@@ -18,7 +26,15 @@ Under each project, **AI model** picks the model the assistant and Mail start wi
 
 ## Switch projects
 
-Use the switcher at the top of the sidebar. With a project chosen, the sidebar shows only its pages, Tasks only its tasks, and new pages and tasks join it. **All projects** shows everything. Ariadne reopens on the project you used last.
+Click a project's tile in the rail; hover it to see its name. With a project chosen, its name shows at the top of the sidebar, the sidebar shows only its pages, Tasks only its tasks, and new pages and tasks join it. **All projects** (the grid at the top of the rail) shows everything. Ariadne reopens on the project you used last.
+
+When you have more projects than fit, only the list of projects scrolls; Home and Settings stay where they are.
+
+## Pin and order projects
+
+Right-click a tile and choose **Pin to top** to keep it in its own section above the others; **Unpin** puts it back. Drag a tile up or down to reorder it within its section, or use **Move up** and **Move down** in the same menu.
+
+With the keyboard, Tab to the tiles and use the Up and Down arrows, Home and End. **Alt+Up** and **Alt+Down** move the project, and the menu key or **Shift+F10** opens its menu.
 
 To move a page into a project, open it and pick the project in the menu above its title.
 

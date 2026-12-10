@@ -163,8 +163,15 @@ for each conversation.
 _Avoid_: Default model (that is each provider's first, or Claude Code's own)
 
 **Project home**: A project's own page of pages, open tasks, folders and
-latest runs, from the Project home row under the project switcher.
+latest runs, from the Project home row in the sidebar.
 _Avoid_: Home (that is the view the app opens on), dashboard
+
+**Project rail**: The narrow column of square tiles on the window's left
+edge: Home and All projects at the top, a tile per project (pinned ones in
+their own section first), Settings at the bottom. Choosing a tile scopes the
+sidebar to that project. A tile shows the project's icon or first letter on
+its **tile colour**, chosen in the Projects view or picked from its name.
+_Avoid_: Project switcher (the menu it replaced), dock, sidebar
 
 **Linked folder**: A folder on this computer that a project points to, where
 its code lives. Ariadne remembers the path and never copies the folder.

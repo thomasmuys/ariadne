@@ -12,6 +12,8 @@ const project = (id: string, name: string): Project => ({
   id,
   name,
   icon: '',
+  color: null,
+  pinned: false,
   position: 0,
   folders: [],
   ai: null,

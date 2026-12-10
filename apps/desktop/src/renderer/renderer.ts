@@ -38,12 +38,11 @@ import {
 } from './shell.ts';
 import { createSearchPalette } from './search-palette.ts';
 import { createShortcuts } from './shortcuts.ts';
-import { createSidebarFooter } from './sidebar-footer.ts';
+import { createAppRail } from './rail/app-rail.ts';
 import { addSettings } from './settings/settings-view.ts';
 import { SETTINGS_SECTIONS } from './settings/sections.ts';
 import { projectAi } from './project-ai.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
-import { createSidebarToggle } from './sidebar-toggle.ts';
 import { createTaskChips } from './task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks-view.ts';
@@ -110,17 +109,16 @@ const shell: Shell = {
   renderPageProject: () => projects.renderPageProject(),
   renderHome: () => {
     projects.renderHome();
-    home.render();
+    homeSwitch.view.render();
   },
 };
 
 // ── Host connection ────────────────────────────────────────────────────────
 
-const footer = createSidebarFooter(api);
-createSidebarToggle({ button: $('#toggle-sidebar'), sidebar: $('#sidebar') });
+const rail = createAppRail(api);
 
 function showHostState(state: HostConnectionState): void {
-  footer.showHostState(state);
+  rail.showHostState(state);
   const wasConnected = shell.connected;
   const connected = state.status === 'connected';
   shell.connected = connected;
@@ -341,7 +339,7 @@ const shortcuts = createShortcuts({
   root: $('#shortcuts'),
   api,
   open: openItem,
-  onChange: (lists) => home.setRecent(lists.recent),
+  onChange: (lists) => homeSwitch.view.setRecent(lists.recent),
   localTitle: (target) =>
     target.kind === 'page' ? shell.pendingRenames.get(target.id) : undefined,
   pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
@@ -508,30 +506,32 @@ const views = createMainViews({
 
 // ── Home ───────────────────────────────────────────────────────────────────
 
-const homeSwitch = views.add(HOME_VIEW, (root) =>
-  createHomeView({
-    root,
-    api,
-    tasks: () => shell.taskList,
-    tasksReady: () => shell.tasksReady,
-    loadTasks: () => chips.loadTasks(),
-    open: openItem,
-    openTasks: () => showTasks(),
-    openRun: (id) => showRuns({ run: id }),
-    showRuns: () => showRuns(),
-    openToday: () => shell.commands.run('today.open'),
-    editProjects: () => projects.showProjects(),
-    openMail: (id) => mail.open(id),
-    addCalendar: () => openSettings('calendars'),
-    onError: showError,
-  }),
+const homeSwitch = views.add(
+  HOME_VIEW,
+  (root) =>
+    createHomeView({
+      root,
+      api,
+      tasks: () => shell.taskList,
+      tasksReady: () => shell.tasksReady,
+      loadTasks: () => chips.loadTasks(),
+      open: openItem,
+      openTasks: () => showTasks(),
+      openRun: (id) => showRuns({ run: id }),
+      showRuns: () => showRuns(),
+      openToday: () => shell.commands.run('today.open'),
+      editProjects: () => projects.showProjects(),
+      openMail: (id) => mail.open(id),
+      addCalendar: () => openSettings('calendars'),
+      onError: showError,
+    }),
+  { row: rail.home },
 );
-const home = homeSwitch.view;
 
 const openSettings = addSettings({
   views,
-  sections: [...SETTINGS_SECTIONS, footer.aboutSection],
-  button: $<HTMLButtonElement>('#open-settings'),
+  sections: [...SETTINGS_SECTIONS, rail.aboutSection],
+  button: rail.settings,
   api,
   commands: shell.commands,
   connected: () => shell.connected,

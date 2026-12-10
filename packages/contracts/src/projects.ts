@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AiChoice } from './models.ts';
+import { LabelColor } from './colors.ts';
 
 export const ProjectId = z.uuid();
 export type ProjectId = z.infer<typeof ProjectId>;
@@ -38,7 +39,14 @@ export const Project = z.object({
   id: ProjectId,
   name: ProjectName,
   icon: ProjectIcon,
-  /** Position in the switcher, from 0. */
+  /**
+   * The colour of its tile in the project rail, behind its icon or first
+   * letter. Null for one picked from its name.
+   */
+  color: LabelColor.nullable(),
+  /** Pinned projects come first in the rail, in their own section. */
+  pinned: z.boolean(),
+  /** Position in the rail, from 0. */
   position: z.number().int().nonnegative(),
   /** In the order they were linked. */
   folders: z.array(ProjectFolder),
@@ -53,7 +61,7 @@ export const Project = z.object({
 export type Project = z.infer<typeof Project>;
 
 export const ProjectMethods = {
-  /** Every project, in switcher order. */
+  /** Every project, in rail order. */
   'projects.list': {
     params: z
       .undefined()
@@ -71,17 +79,31 @@ export const ProjectMethods = {
     result: Project,
   },
   /**
-   * Renames a project, changes its icon or its AI model. Fields left out
-   * stay as they are; `ai: null` clears the model.
+   * Renames a project, changes its icon, colour, pin or AI model. Fields
+   * left out stay as they are; `ai: null` clears the model and `color:
+   * null` goes back to the colour picked from its name.
    */
   'projects.update': {
     params: z.object({
       id: ProjectId,
       name: ProjectName.optional(),
       icon: ProjectIcon.optional(),
+      color: LabelColor.nullable().optional(),
+      pinned: z.boolean().optional(),
       ai: AiChoice.nullable().optional(),
     }),
     result: Project,
+  },
+  /**
+   * Moves a project to `index` in the rail's order, counted among all
+   * projects, and returns them all in their new order.
+   */
+  'projects.move': {
+    params: z.object({
+      id: ProjectId,
+      index: z.number().int().nonnegative(),
+    }),
+    result: z.array(Project),
   },
   /** Links a folder. Linking one it already has changes nothing. */
   'projects.addFolder': {

@@ -15,6 +15,14 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 | Alt+Shift+Space | Quick capture from any app (Control+Shift+Space on macOS, with ⌃; change it in [Settings](/settings/general#quick-capture)) |
 | Esc             | Close a menu, panel or dialog                                                                                               |
 
+## Project rail
+
+| Keys                  | What it does                               |
+| --------------------- | ------------------------------------------ |
+| ↑ ↓, Home, End        | Move between project tiles                 |
+| Alt+↑, Alt+↓          | Move the project up or down in its section |
+| Menu key or Shift+F10 | Open the project's menu (pin, move, edit)  |
+
 ## Search and commands
 
 | Keys   | What it does                    |

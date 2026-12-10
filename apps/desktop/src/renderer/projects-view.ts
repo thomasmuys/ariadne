@@ -1,8 +1,15 @@
-import type { Project } from '@ariadne/contracts';
+import {
+  LABEL_COLORS,
+  type LabelColor,
+  type Project,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { armOnce } from './armed-button.ts';
+import { button, el } from './dom.ts';
 import { createEmptyState } from './empty-state.ts';
-import { Picker } from './picker/picker.ts';
+import { createIconPicker } from './page-icons/icon-picker.ts';
+import { createPicker, Picker } from './picker/picker.ts';
+import { colorFromName, paintTile } from './rail/tile-look.ts';
 import { projectAiField } from './project-ai-field.ts';
 import { createViewHead } from './view-head.ts';
 
@@ -21,18 +28,33 @@ export interface ProjectsViewOptions {
 }
 
 export interface ProjectsView {
-  show(): void;
+  /** Shows the view, with project `id`'s name field focused when given. */
+  show(id?: string): void;
   hide(): void;
   readonly visible: boolean;
   /** Redraws with the current projects, once nothing is being typed. */
   render(): void;
 }
 
+/** The words for each tile colour in the colour picker. */
+const COLOR_NAMES: Readonly<Record<LabelColor, string>> = {
+  gray: 'Grey',
+  red: 'Red',
+  orange: 'Orange',
+  yellow: 'Yellow',
+  green: 'Green',
+  teal: 'Teal',
+  blue: 'Blue',
+  purple: 'Purple',
+  pink: 'Pink',
+};
+
 /**
- * Where projects are made and kept: a name, an icon, the AI model the AI
- * panel and chat start with, and the folders on disk each one links. Names
- * and icons save on Enter or when the field is left; a delete asks twice
- * and leaves the project's pages and tasks in place.
+ * Where projects are made and kept: a name, the icon and colour of its
+ * tile in the rail, the AI model the AI panel and chat start with, and the
+ * folders on disk each one links. Names save on Enter or when the field is
+ * left; a delete asks twice and leaves the project's pages and tasks in
+ * place.
  */
 export function createProjectsView({
   root,
@@ -102,7 +124,11 @@ export function createProjectsView({
     const active = document.activeElement;
     return (
       pressing ||
-      ((active instanceof HTMLInputElement || active instanceof Picker) &&
+      // The picker's opener must stay: focus goes back to it on close.
+      iconPicker.isOpen ||
+      ((active instanceof HTMLInputElement ||
+        active instanceof Picker ||
+        active?.classList.contains('picker') === true) &&
         root.contains(active) &&
         active !== nameInput)
     );
@@ -153,51 +179,115 @@ export function createProjectsView({
     );
   });
 
-  /** Saves a name or icon field if it differs from the stored value. */
-  function commit(
-    input: HTMLInputElement,
+  /** Saves a change to a project, then shows the host's answer. */
+  function update(
     project: Project,
-    field: 'name' | 'icon',
+    fields: { name?: string; icon?: string; color?: LabelColor | null },
   ): void {
-    const value = input.value.trim();
-    if (value === project[field]) return;
-    if (field === 'name' && !value) {
-      input.value = project.name;
-      return;
-    }
     run(
       api
-        .call('projects.update', { id: project.id, [field]: value })
+        .call('projects.update', { id: project.id, ...fields })
         .then((updated) => {
           onProject(updated);
           render();
+          // A redraw held for the focused colour picker still shows the
+          // new look on the tile beside it.
+          const tile = root.querySelector<HTMLElement>(
+            `[data-focus-key="${CSS.escape(`${project.id}:icon`)}"]`,
+          );
+          if (tile) paintTile(tile, updated);
         }),
     );
   }
 
-  function field(
-    project: Project,
-    key: 'name' | 'icon',
-    label: string,
-  ): HTMLInputElement {
+  /** Saves the name field if it differs from the stored name. */
+  function commit(input: HTMLInputElement, project: Project): void {
+    const value = input.value.trim();
+    if (value === project.name) return;
+    if (!value) {
+      input.value = project.name;
+      return;
+    }
+    update(project, { name: value });
+  }
+
+  function nameField(project: Project): HTMLInputElement {
     const input = document.createElement('input');
-    input.className = `field project-${key}`;
-    input.value = project[key];
-    input.setAttribute('aria-label', label);
-    input.dataset.focusKey = `${project.id}:${key}`;
-    input.maxLength = key === 'name' ? 100 : 16;
-    if (key === 'icon') input.placeholder = '🎮';
+    input.className = 'field project-name';
+    input.value = project.name;
+    input.setAttribute('aria-label', 'Project name');
+    input.dataset.focusKey = `${project.id}:name`;
+    input.maxLength = 100;
     // Saved on blur and Enter, never on change: a redraw would lose it.
-    input.addEventListener('blur', () => commit(input, project, key));
+    input.addEventListener('blur', () => commit(input, project));
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.isComposing) {
         event.preventDefault();
-        commit(input, project, key);
+        commit(input, project);
       } else if (event.key === 'Escape') {
-        input.value = project[key];
+        input.value = project.name;
       }
     });
     return input;
+  }
+
+  /** The project the icon picker was opened for; a choice goes to it. */
+  let pickingFor: string | undefined;
+  const iconPicker = createIconPicker({
+    parent: root,
+    label: 'Project icon',
+    pick: (icon) => {
+      const project = projects().find((p) => p.id === pickingFor);
+      if (project && project.icon !== icon) update(project, { icon });
+    },
+  });
+
+  /** The project's tile as the rail shows it, which opens the icon picker. */
+  function tileButton(project: Project): HTMLButtonElement {
+    const tile = button('', (event) => {
+      if (iconPicker.isOpen) return iconPicker.close(true);
+      pickingFor = project.id;
+      iconPicker.open(event.currentTarget as HTMLElement, project.icon);
+    });
+    paintTile(tile, project);
+    tile.classList.add('project-tile');
+    tile.dataset.focusKey = `${project.id}:icon`;
+    tile.title = project.icon ? 'Change icon' : 'Choose an icon';
+    tile.setAttribute('aria-label', `Icon for ${project.name}`);
+    tile.setAttribute('aria-haspopup', 'dialog');
+    tile.setAttribute('aria-expanded', 'false');
+    return tile;
+  }
+
+  /** The tile's colour, with a visible label, on its own row. */
+  function colorField(project: Project): HTMLElement {
+    const color = createPicker({
+      className: 'field project-color',
+      choices: [
+        {
+          value: '',
+          text: `From its name (${COLOR_NAMES[colorFromName(project.name)]})`,
+        },
+        ...LABEL_COLORS.map((value) => ({ value, text: COLOR_NAMES[value] })),
+      ],
+      value: project.color ?? '',
+    });
+    color.id = `project-color-${project.id}`;
+    color.dataset.focusKey = `${project.id}:color`;
+    color.addEventListener('change', () => {
+      const value = LABEL_COLORS.find((c) => c === color.value) ?? null;
+      if (value !== project.color) update(project, { color: value });
+    });
+    return el(
+      'div',
+      { className: 'project-row' },
+      el('label', { htmlFor: color.id, textContent: 'Tile colour' }),
+      color,
+      el('span', {
+        className: 'hint',
+        textContent: 'Behind its icon or first letter in the project rail.',
+      }),
+    );
   }
 
   function linkFolders(project: Project): void {
@@ -275,12 +365,7 @@ export function createProjectsView({
       armedText: 'Delete? Pages and tasks stay',
       onConfirm: () => remove(project),
     });
-    head.append(
-      field(project, 'icon', `Icon for ${project.name}`),
-      field(project, 'name', 'Project name'),
-      open,
-      del,
-    );
+    head.append(tileButton(project), nameField(project), open, del);
 
     const folders = document.createElement('ul');
     folders.className = 'project-folders';
@@ -333,7 +418,7 @@ export function createProjectsView({
       },
       localModels,
     );
-    li.append(head, ai, folders, add);
+    li.append(head, colorField(project), ai, folders, add);
     return li;
   }
 
@@ -361,15 +446,24 @@ export function createProjectsView({
   }
 
   return {
-    show() {
+    show(id) {
       root.hidden = false;
       render();
       void loadLocalModels();
-      if (projects().length === 0) nameInput.focus();
+      const field =
+        id &&
+        root.querySelector<HTMLElement>(
+          `[data-focus-key="${CSS.escape(`${id}:name`)}"]`,
+        );
+      if (field) {
+        field.focus();
+        field.scrollIntoView({ block: 'center' });
+      } else if (projects().length === 0) nameInput.focus();
       else heading.focus();
     },
     hide() {
       root.hidden = true;
+      iconPicker.close(false);
       // Drop a model list still on its way.
       localAsked++;
     },

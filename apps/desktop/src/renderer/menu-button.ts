@@ -17,22 +17,41 @@ export interface MenuButtonOptions<C extends MenuChoice> {
   choose: (choice: C) => void;
 }
 
+export interface MenuOptions<C extends MenuChoice> {
+  /** The menu element, which the menu fills and shows. */
+  menu: HTMLElement;
+  /** The choices, read each time the menu opens. */
+  choices: () => C[];
+  choose: (choice: C) => void;
+  /** The element the menu was opened from, if any; focus returns to it. */
+  opener: () => HTMLElement | undefined;
+  /** Runs after the menu closed, however it closed. */
+  closed?: () => void;
+}
+
+/** A menu that one or more elements open (see `createMenuButton`). */
+export interface Menu {
+  readonly isOpen: boolean;
+  open(focus?: 'first' | 'last'): void;
+  /** Closes the menu; `returnFocus` puts the keyboard back on its opener. */
+  close(returnFocus: boolean): void;
+}
+
 /**
- * A button that opens a menu (New page from a template, the project
- * switcher). Arrow keys move, Enter or a click chooses, Escape, Tab or a
- * click elsewhere closes it. Choices with `checked` are radio items.
+ * A menu of choices: arrow keys, Home and End move, Enter, Space or a click
+ * chooses, Escape, Tab or a click elsewhere closes it. Choices with
+ * `checked` are radio items. Whoever opens it says where it came from.
  */
-export function createMenuButton<C extends MenuChoice>({
-  button,
+export function createMenu<C extends MenuChoice>({
   menu,
   choices,
   choose,
-}: MenuButtonOptions<C>) {
+  opener,
+  closed,
+}: MenuOptions<C>): Menu {
   let items: HTMLElement[] = [];
   let listed: C[] = [];
 
-  button.setAttribute('aria-haspopup', 'menu');
-  button.setAttribute('aria-expanded', 'false');
   menu.setAttribute('role', 'menu');
   menu.hidden = true;
 
@@ -65,17 +84,19 @@ export function createMenuButton<C extends MenuChoice>({
     });
     menu.replaceChildren(...children);
     menu.hidden = false;
-    button.setAttribute('aria-expanded', 'true');
+    opener()?.setAttribute('aria-expanded', 'true');
     focusItem(focus === 'first' ? 0 : items.length - 1);
   }
 
   function close(returnFocus: boolean): void {
     if (!isOpen()) return;
     menu.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
+    const from = opener();
+    from?.setAttribute('aria-expanded', 'false');
     menu.replaceChildren();
     items = [];
-    if (returnFocus) button.focus();
+    if (returnFocus) from?.focus();
+    closed?.();
   }
 
   function pick(index: number): void {
@@ -84,16 +105,6 @@ export function createMenuButton<C extends MenuChoice>({
     if (choice) choose(choice);
   }
 
-  button.addEventListener('click', () => {
-    if (isOpen()) close(true);
-    else open();
-  });
-  button.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      open(event.key === 'ArrowDown' ? 'first' : 'last');
-    }
-  });
   menu.addEventListener('keydown', (event) => {
     const at = items.indexOf(document.activeElement as HTMLElement);
     switch (event.key) {
@@ -123,7 +134,7 @@ export function createMenuButton<C extends MenuChoice>({
   });
   document.addEventListener('pointerdown', (event) => {
     const target = event.target as Node;
-    if (isOpen() && !menu.contains(target) && !button.contains(target)) {
+    if (isOpen() && !menu.contains(target) && !opener()?.contains(target)) {
       close(false);
     }
   });
@@ -132,7 +143,46 @@ export function createMenuButton<C extends MenuChoice>({
     get isOpen() {
       return isOpen();
     },
-    close: () => close(false),
+    open,
+    close,
+  };
+}
+
+/**
+ * A button that opens a menu (New page from a template). Down or Up on the
+ * button opens it on the first or last choice; see `createMenu`.
+ */
+export function createMenuButton<C extends MenuChoice>({
+  button,
+  menu: element,
+  choices,
+  choose,
+}: MenuButtonOptions<C>) {
+  button.setAttribute('aria-haspopup', 'menu');
+  button.setAttribute('aria-expanded', 'false');
+  const menu = createMenu({
+    menu: element,
+    choices,
+    choose,
+    opener: () => button,
+  });
+
+  button.addEventListener('click', () => {
+    if (menu.isOpen) menu.close(true);
+    else menu.open();
+  });
+  button.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      menu.open(event.key === 'ArrowDown' ? 'first' : 'last');
+    }
+  });
+
+  return {
+    get isOpen() {
+      return menu.isOpen;
+    },
+    close: () => menu.close(false),
   };
 }
 

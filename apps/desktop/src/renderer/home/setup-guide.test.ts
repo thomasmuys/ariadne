@@ -14,6 +14,8 @@ function project(n: number, folders: string[] = []): Project {
     id: ID(n),
     name: `Project ${n}`,
     icon: '',
+    color: null,
+    pinned: false,
     position: n,
     folders: folders.map((path) => ({ path, missing: false })),
     ai: null,

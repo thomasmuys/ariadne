@@ -21,6 +21,8 @@ export function projectFeature({
         projects.create(name, icon, folders, connection),
       'projects.update': ({ id, ...fields }, connection) =>
         projects.update(id, fields, connection),
+      'projects.move': ({ id, index }, connection) =>
+        projects.move(id, index, connection),
       'projects.addFolder': ({ id, path }, connection) =>
         projects.addFolder(id, path, connection),
       'projects.removeFolder': ({ id, path }, connection) =>

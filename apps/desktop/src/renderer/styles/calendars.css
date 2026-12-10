@@ -1,52 +1,6 @@
 /* Calendar subscriptions: their events on the task calendar, the row that
    shows or hides each calendar, and the dialog that manages them. */
 
-/* Each calendar takes a label colour; its events and toggle read these. */
-[data-color] {
-  --calendar-fg: var(--label-fg);
-  --calendar-bg: var(--label-bg);
-}
-
-[data-color='red'] {
-  --calendar-fg: var(--label-red-fg);
-  --calendar-bg: var(--label-red-bg);
-}
-
-[data-color='orange'] {
-  --calendar-fg: var(--label-orange-fg);
-  --calendar-bg: var(--label-orange-bg);
-}
-
-[data-color='yellow'] {
-  --calendar-fg: var(--label-yellow-fg);
-  --calendar-bg: var(--label-yellow-bg);
-}
-
-[data-color='green'] {
-  --calendar-fg: var(--label-green-fg);
-  --calendar-bg: var(--label-green-bg);
-}
-
-[data-color='teal'] {
-  --calendar-fg: var(--label-teal-fg);
-  --calendar-bg: var(--label-teal-bg);
-}
-
-[data-color='blue'] {
-  --calendar-fg: var(--label-blue-fg);
-  --calendar-bg: var(--label-blue-bg);
-}
-
-[data-color='purple'] {
-  --calendar-fg: var(--label-purple-fg);
-  --calendar-bg: var(--label-purple-bg);
-}
-
-[data-color='pink'] {
-  --calendar-fg: var(--label-pink-fg);
-  --calendar-bg: var(--label-pink-bg);
-}
-
 .calendar-legend {
   display: flex;
   flex-wrap: wrap;
@@ -71,8 +25,8 @@
   gap: var(--space-1);
   padding: 0 var(--space-2) 0 var(--space-1);
   border-radius: var(--radius-full);
-  background: var(--calendar-bg);
-  color: var(--calendar-fg);
+  background: var(--color-bg);
+  color: var(--color-fg);
   font-size: var(--text-sm);
   line-height: var(--control-height-sm);
   cursor: pointer;
@@ -80,7 +34,7 @@
 
 .calendar-toggle input {
   margin: 0;
-  accent-color: var(--calendar-fg);
+  accent-color: var(--color-fg);
 }
 
 .calendar-toggle-problem {
@@ -96,10 +50,10 @@
   display: -webkit-box;
   padding: 1px var(--space-2);
   overflow: hidden;
-  border-left: 3px solid var(--calendar-fg);
+  border-left: 3px solid var(--color-fg);
   border-radius: var(--radius-sm);
-  background: var(--calendar-bg);
-  color: var(--calendar-fg);
+  background: var(--color-bg);
+  color: var(--color-fg);
   font-size: var(--text-sm);
   line-height: 1.35;
   overflow-wrap: break-word;
@@ -194,7 +148,7 @@
 }
 
 .calendar-row .calendar-color {
-  border-left: 6px solid var(--calendar-fg);
+  border-left: 6px solid var(--color-fg);
 }
 
 .calendar-row button[data-armed='true'] {

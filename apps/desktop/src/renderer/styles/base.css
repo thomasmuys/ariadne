@@ -12,12 +12,12 @@
 }
 
 body {
-  /* The sidebar's column: its width, or the rail when it is hidden. */
+  /* The sidebar's column after the rail: its width, or none when hidden. */
   --sidebar-column: var(--sidebar-width);
   margin: 0;
   height: 100vh;
   display: grid;
-  grid-template-columns: var(--sidebar-column) minmax(0, 1fr);
+  grid-template-columns: var(--app-rail) var(--sidebar-column) minmax(0, 1fr);
 }
 
 :focus-visible {
@@ -452,15 +452,21 @@ textarea.doc-title:focus-visible {
 }
 
 body.ai-open {
-  grid-template-columns: var(--sidebar-column) minmax(0, 1fr) 360px;
+  grid-template-columns:
+    var(--app-rail) var(--sidebar-column) minmax(0, 1fr)
+    360px;
 }
 
 body.comments-open {
-  grid-template-columns: var(--sidebar-column) minmax(0, 1fr) 320px;
+  grid-template-columns:
+    var(--app-rail) var(--sidebar-column) minmax(0, 1fr)
+    320px;
 }
 
 body.ai-open.comments-open {
-  grid-template-columns: var(--sidebar-column) minmax(0, 1fr) 360px 320px;
+  grid-template-columns:
+    var(--app-rail) var(--sidebar-column) minmax(0, 1fr)
+    360px 320px;
 }
 
 /* Title on the left, the close button on the right. */
@@ -496,7 +502,7 @@ button.panel-close {
   body.ai-open,
   body.comments-open,
   body.ai-open.comments-open {
-    grid-template-columns: var(--sidebar-column) minmax(0, 1fr);
+    grid-template-columns: var(--app-rail) var(--sidebar-column) minmax(0, 1fr);
   }
 
   .side-panel {
@@ -553,4 +559,51 @@ button.panel-close {
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-2);
+}
+
+/* An element with a `data-color` (a label colour: calendars, project tiles)
+   gets that colour's pair as `--color-fg` on `--color-bg`. */
+[data-color] {
+  --color-fg: var(--label-fg);
+  --color-bg: var(--label-bg);
+}
+
+[data-color='red'] {
+  --color-fg: var(--label-red-fg);
+  --color-bg: var(--label-red-bg);
+}
+
+[data-color='orange'] {
+  --color-fg: var(--label-orange-fg);
+  --color-bg: var(--label-orange-bg);
+}
+
+[data-color='yellow'] {
+  --color-fg: var(--label-yellow-fg);
+  --color-bg: var(--label-yellow-bg);
+}
+
+[data-color='green'] {
+  --color-fg: var(--label-green-fg);
+  --color-bg: var(--label-green-bg);
+}
+
+[data-color='teal'] {
+  --color-fg: var(--label-teal-fg);
+  --color-bg: var(--label-teal-bg);
+}
+
+[data-color='blue'] {
+  --color-fg: var(--label-blue-fg);
+  --color-bg: var(--label-blue-bg);
+}
+
+[data-color='purple'] {
+  --color-fg: var(--label-purple-fg);
+  --color-bg: var(--label-purple-bg);
+}
+
+[data-color='pink'] {
+  --color-fg: var(--label-pink-fg);
+  --color-bg: var(--label-pink-bg);
 }

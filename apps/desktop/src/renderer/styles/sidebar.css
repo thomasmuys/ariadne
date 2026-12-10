@@ -1,6 +1,6 @@
-/* The sidebar (docs/design.md, Layout): the project switcher and New page,
+/* The sidebar (docs/design.md, Layout): the chosen project and New page,
  * flat navigation rows, favourites, recent, the page tree and trash, and a
- * footer with the host status and the Settings popover. */
+ * footer with the host status. */
 
 #sidebar {
   display: flex;
@@ -9,104 +9,45 @@
   border-right: 1px solid var(--border);
 }
 
-/* The hide button and the project switcher, then New page on its own row,
-   so a long project name has the width. */
+/* The chosen project's name, then New page on its own row. */
 #sidebar header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
   padding: var(--space-3) var(--space-3) var(--space-2) var(--space-2);
 }
 
-/* The project switcher: the chosen project's icon and name, opening a menu
-   of projects. It scopes everything below it. */
-.project-switch {
-  position: relative;
-  flex: 1;
+/* The project the rail has chosen: it scopes everything below it. */
+.sidebar-project {
+  margin: 0;
+  padding: 0 var(--space-2);
+  min-height: var(--control-height);
+  display: flex;
+  align-items: center;
+  font-size: var(--text-base);
+  font-weight: 600;
+  overflow-wrap: break-word;
   min-width: 0;
 }
 
-#project-switch {
-  display: flex;
-  align-items: center;
-  max-width: 100%;
-  padding: 0 var(--space-2);
-  font-weight: 600;
-}
-
-#project-switch .label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#project-switch::after {
-  content: '▾' / '';
-  margin-inline-start: var(--space-1);
-  color: var(--text-2);
-  font-weight: 400;
-}
-
-#project-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 30;
-  min-width: 100%;
-  max-width: calc(var(--sidebar-width) - var(--space-4));
-  max-height: 60vh;
-  overflow-y: auto;
-}
-
-/* The project shown now, like the current place in the nav. */
-#project-menu [aria-checked='true'] {
-  font-weight: 600;
-}
-
-button#toggle-sidebar {
-  flex: none;
-  width: var(--control-height);
-  height: var(--control-height);
-  padding: 0;
-  font-size: var(--text-md);
-  line-height: 1;
-}
-
-/* Hidden sidebar (sidebar-toggle.ts): a rail with only the button that shows
-   it again and the host's status dot. Notices still show, over the view. */
+/* Hidden sidebar (sidebar-toggle.ts): the rail stays and the view takes the
+   sidebar's place. Notices still show, over the view. */
 body.sidebar-collapsed {
-  --sidebar-column: var(--sidebar-rail);
+  --sidebar-column: 0px;
 }
 
-body.sidebar-collapsed #sidebar > :not(header, .sidebar-foot, #notice),
-body.sidebar-collapsed #sidebar header > :not(#toggle-sidebar),
-body.sidebar-collapsed .sidebar-foot > :not(#host-status) {
+body.sidebar-collapsed #sidebar {
+  border-right: 0;
+}
+
+body.sidebar-collapsed #sidebar > :not(#notice) {
   display: none;
-}
-
-body.sidebar-collapsed #sidebar header,
-body.sidebar-collapsed .sidebar-foot {
-  justify-content: center;
-  padding-inline: 0;
-}
-
-body.sidebar-collapsed .sidebar-foot {
-  margin-top: auto;
-}
-
-/* Only the dot shows; the word stays the status's accessible name. */
-body.sidebar-collapsed #host-status {
-  font-size: 0;
-}
-
-body.sidebar-collapsed #host-status::before {
-  margin: 0;
 }
 
 body.sidebar-collapsed #notice {
   position: fixed;
-  left: calc(var(--sidebar-rail) + var(--space-3));
+  left: calc(var(--app-rail) + var(--space-3));
   bottom: var(--space-3);
   z-index: 40;
   max-width: 320px;
@@ -215,19 +156,18 @@ button.nav-row[hidden] {
   min-width: 200px;
 }
 
-#template-menu[hidden],
-#project-menu[hidden] {
+#template-menu[hidden] {
   display: none;
 }
 
-/* Menu buttons in the sidebar's header (menu-button.ts). */
-:is(#template-menu, #project-menu)
+/* Menus from menu-button.ts: New page from, and a project tile's menu. */
+:is(#template-menu, #project-rail-menu)
   :is([role='menuitem'], [role='menuitemradio']):is(:hover, :focus) {
   background: var(--selected);
   outline: none;
 }
 
-:is(#template-menu, #project-menu) .menu-group {
+:is(#template-menu, #project-rail-menu) .menu-group {
   margin-top: 4px;
   padding: 6px 10px 2px;
   border-top: 1px solid var(--border);
@@ -446,27 +386,4 @@ button.star[hidden] {
 
 #host-status[data-tone='off']::before {
   background: var(--status-off);
-}
-
-#open-settings {
-  position: relative;
-  flex: none;
-  color: var(--text-2);
-}
-
-#open-settings[aria-pressed='true'] {
-  background: var(--selected);
-  color: var(--text);
-}
-
-/* Something in Settings needs the user: an update, a taken shortcut. */
-#open-settings[data-attention='true']::after {
-  content: '';
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
 }

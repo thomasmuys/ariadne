@@ -11,6 +11,8 @@ function project(name: string, folders: string[] = []): Project {
     id: `00000000-0000-4000-a000-${String(n).padStart(12, '0')}`,
     name,
     icon: '',
+    color: null,
+    pinned: false,
     position: n,
     folders: folders.map((path) => ({ path, missing: false })),
     ai: null,
@@ -40,6 +42,7 @@ function setup(initial: Project[] = [], picked: string[] = []) {
         id: string;
         name?: string;
         icon?: string;
+        color?: Project['color'];
         ai?: Project['ai'];
         path: string;
       };
@@ -58,6 +61,7 @@ function setup(initial: Project[] = [], picked: string[] = []) {
             ...x,
             ...(p.name === undefined ? {} : { name: p.name }),
             ...(p.icon === undefined ? {} : { icon: p.icon }),
+            ...(p.color === undefined ? {} : { color: p.color }),
             ...(p.ai === undefined ? {} : { ai: p.ai }),
           }));
         case 'projects.addFolder':
@@ -164,6 +168,51 @@ describe('projects view', () => {
     await t.settle();
     expect(t.folders()).toEqual(['/games/a']);
     expect(t.errors).toHaveLength(1);
+  });
+
+  it('shows the tile as the rail does and sets its icon from the picker', async () => {
+    const game = project('game');
+    const t = setup([game]);
+    t.view.show();
+    const tile = t.root.querySelector<HTMLButtonElement>('.project-tile')!;
+    expect(tile.textContent).toBe('G');
+    expect(tile.getAttribute('aria-label')).toBe('Icon for game');
+    tile.click();
+    const picker = t.root.querySelector<HTMLElement>('.icon-picker')!;
+    expect(picker.hidden).toBe(false);
+    expect(picker.getAttribute('aria-label')).toBe('Project icon');
+    picker.querySelector<HTMLButtonElement>('.icon-choice')!.click();
+    await t.settle();
+    const [call] = t.calls;
+    expect(call?.method).toBe('projects.update');
+    expect((call?.params as { icon: string }).icon).not.toBe('');
+    expect(t.root.querySelector('.project-tile')!.textContent).toBe(
+      (call?.params as { icon: string }).icon,
+    );
+  });
+
+  it('picks a colour for the tile, or goes back to the one from the name', async () => {
+    const game = project('Game');
+    const t = setup([game]);
+    t.view.show();
+    const color = () =>
+      t.root.querySelector<HTMLButtonElement & { value: string }>(
+        '.project-color',
+      )!;
+    expect(color().value).toBe('');
+    color().value = 'teal';
+    color().dispatchEvent(new Event('change'));
+    await t.settle();
+    expect(
+      t.root.querySelector<HTMLElement>('.project-tile')!.dataset.color,
+    ).toBe('teal');
+    color().value = '';
+    color().dispatchEvent(new Event('change'));
+    await t.settle();
+    expect(t.calls.map((c) => c.params)).toEqual([
+      { id: game.id, color: 'teal' },
+      { id: game.id, color: null },
+    ]);
   });
 
   it('saves a name on Enter and puts back an empty one', async () => {

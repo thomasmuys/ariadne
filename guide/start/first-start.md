@@ -6,7 +6,7 @@ Ariadne opens on [Home](/use/home). On a new workspace, Home shows a **Get start
 
 ## 1. Create a project
 
-A project keeps the pages, tasks and agent runs of one goal together, such as a game or a website. Choose **Open Projects**, type a name and press Enter. See [Projects](/start/projects).
+A project keeps the pages, tasks and agent runs of one goal together, such as a game or a website. Choose **Open Projects**, or **+** in the project rail, type a name and press Enter. See [Projects](/start/projects).
 
 ## 2. Link a folder
 
@@ -28,13 +28,19 @@ Press **Alt+Shift+Space** (Control+Shift+Space on macOS, with the ⌃ key, not �
 
 ## Find your way around
 
-The sidebar on the left has:
+The narrow **project rail** on the far left has:
 
-- the **project switcher** at the top (**All projects ▾**), which narrows pages and tasks to one project;
+- at the top, **Home** and **All projects**;
+- your projects as square tiles, pinned ones first (see [Projects](/start/projects#switch-projects)), and **+** to create or edit projects;
+- at the bottom, **Hide sidebar** and **Settings**.
+
+The sidebar next to it has:
+
+- the chosen project's name at the top, or **All projects**;
 - **New page**, with **▾** for templates;
-- **Home**, **Search** (Ctrl+K), **Assistant** (Ctrl+J), **Today** (Ctrl+D), **Tasks**, **Projects**, **Agent runs**, **Mail** and **Browser**;
+- **Search** (Ctrl+K), **Assistant** (Ctrl+J), **Today** (Ctrl+D), **Tasks**, **Agent runs**, **Mail** and **Browser**;
 - **Project home**, **Favourites** and **Recent** when they have something to show;
 - your **Pages** and the **Trash**;
-- at the bottom, the connection status and **Settings**.
+- at the bottom, the connection status.
 
-Press **Ctrl+\\** to fold the sidebar into a narrow rail, and **Ctrl+/** to see every keyboard shortcut.
+Press **Ctrl+\\** to hide the sidebar and keep only the rail, and **Ctrl+/** to see every keyboard shortcut.
