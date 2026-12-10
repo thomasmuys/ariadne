@@ -4,7 +4,7 @@ Ariadne keeps your workspace on your own computer. It has no account or cloud of
 
 ## Your workspace
 
-Your pages, tasks, projects, conversations with the assistant, agent runs, mail list and calendar events are all in **one file**: `workspace.sqlite` in the `.ariadne` folder in your home folder (`%USERPROFILE%\.ariadne` on Windows). Files you put in pages, such as images, PDFs and recordings, are inside that file too, up to 25 MB each.
+Your pages, tasks, projects, conversations with the assistant, agent runs, mail list, calendar events and browser history and bookmarks are all in **one file**: `workspace.sqlite` in the `.ariadne` folder in your home folder (`%USERPROFILE%\.ariadne` on Windows). Files you put in pages, such as images, PDFs and recordings, are inside that file too, up to 25 MB each.
 
 | What                                                                                                 | Where                                                               |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -27,7 +27,7 @@ Your pages, tasks, projects, conversations with the assistant, agent runs, mail 
 - **Agent runs** keep what the agent did and which files it changed. Runs can't be deleted yet.
 - **Mail**: the newest 500 messages in your inbox, as sender, subject and date, with the assistant's summary and any reply you started. A message's text is fetched from your mail server when you open it and not kept.
 - **Calendars**: each calendar's link, and its events from about four months back to a year ahead, so the calendar works offline.
-- **Browser**: Ariadne keeps no history and no bookmarks, and doesn't reopen your tabs, though each profile's cookies and saved zoom show which sites you visited. Each profile keeps its own sign-ins and cookies.
+- **Browser**: your bookmarks, and 90 days of history for each profile, are in your workspace (pages agents open are never added). Each profile keeps its own sign-ins and cookies in the app's own folder. Ariadne doesn't reopen your tabs.
 
 ## Passwords and sign-ins
 
