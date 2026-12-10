@@ -14,7 +14,7 @@ import {
   BROWSER_FOCUS_ADDRESS_CHANNEL,
   BROWSER_STATE_CHANNEL,
   GET_BROWSER_STATE_CHANNEL,
-} from '../ipc.ts';
+} from './channels.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { WindowTabs } from './window-tabs.ts';

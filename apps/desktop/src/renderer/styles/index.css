@@ -1,0 +1,27 @@
+/*
+ * Every stylesheet of the main window after theme.css, in cascade order:
+ * later sheets win ties (docs/engineering.md). A new view adds its own
+ * sheet here.
+ */
+@import url('base.css');
+@import url('sidebar.css');
+@import url('page.css');
+@import url('editor-core.css');
+@import url('palette.css');
+@import url('media-blocks.css');
+@import url('ai-panel.css');
+@import url('tasks.css');
+@import url('history.css');
+@import url('task-fields.css');
+@import url('task-table.css');
+@import url('task-calendar.css');
+@import url('task-time.css');
+@import url('sprints.css');
+@import url('daily-note.css');
+@import url('projects.css');
+@import url('comments.css');
+@import url('project-home.css');
+@import url('runs.css');
+@import url('conversations.css');
+@import url('trash.css');
+@import url('browser.css');

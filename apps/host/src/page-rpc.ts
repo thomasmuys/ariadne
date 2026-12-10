@@ -1,12 +1,68 @@
-import type { RpcMethodName } from '@ariadne/contracts';
+import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
+import type { Clients, HostContext, HostFeature } from './host-feature.ts';
+import { isAutomated } from './origins.ts';
 import type { PageStore } from './pages.ts';
 import type { RpcHandlers } from './rpc.ts';
 import type { TemplateService } from './templates.ts';
 
 type PageMethod = Extract<RpcMethodName, `pages.${string}`>;
 
+/** Pages: their methods, and telling other clients about every change. */
+export function pageFeature({
+  workspace,
+  clients,
+}: HostContext): HostFeature<PageMethod> {
+  tellClients(workspace.pages, clients);
+  return { handlers: pageHandlers(workspace.pages, workspace.templates) };
+}
+
+/** Tells every other client about a change, so open windows stay current. */
+function tellClients(pages: PageStore, clients: Clients): void {
+  pages.onChange((change) => {
+    if (change.kind === 'backlinks' || change.kind === 'mentions') {
+      // Every client, the one that made the link too: its other windows
+      // share its connection and may show those pages' backlinks.
+      clients.broadcast({
+        type: 'event',
+        event:
+          change.kind === 'backlinks'
+            ? 'backlinks.changed'
+            : 'taskMentions.changed',
+        data: { ids: change.ids },
+      });
+      return;
+    }
+    if (change.kind === 'versions') {
+      // Every client with the page open, the one whose edit it holds too.
+      clients.broadcast(
+        { type: 'event', event: 'page.versions', data: { id: change.id } },
+        (connection) => connection.watching.has(change.id),
+      );
+      return;
+    }
+    const event: HostEvent =
+      change.kind === 'update'
+        ? {
+            type: 'event',
+            event: 'page.updated',
+            data: {
+              id: change.id,
+              update: Buffer.from(change.update).toString('base64'),
+              ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
+            },
+          }
+        : { type: 'event', event: 'pages.changed', data: {} };
+    clients.broadcast(
+      event,
+      (connection) =>
+        connection !== change.origin &&
+        (change.kind !== 'update' || connection.watching.has(change.id)),
+    );
+  });
+}
+
 /** The `pages.*` RPC methods: thin adapters over the page store and trash. */
-export function pageHandlers<C extends { watching: Set<string> }>(
+function pageHandlers<C extends { watching: Set<string> }>(
   pages: PageStore,
   templates: TemplateService,
 ): Pick<RpcHandlers<C>, PageMethod> {

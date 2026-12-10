@@ -3,6 +3,7 @@ import type {
   BrowserState,
 } from '../../browser-tabs/browser-state.ts';
 import type { AriadneBridge } from '../../ipc.ts';
+import type { MainViewPlugin } from '../main-view.ts';
 import { createBrowserDom, showMessage, showToolbar } from './browser-dom.ts';
 import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
 import { watchPagePlacement } from './page-placement.ts';
@@ -164,3 +165,27 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     },
   };
 }
+
+/** Web tabs in the page's place; the page stays open behind. */
+export const browserView: MainViewPlugin = {
+  spec: {
+    name: 'browser',
+    label: 'Browser',
+    title: 'Browse the web in tabs inside Ariadne',
+    region: 'Browser',
+    needsHost: false,
+  },
+  mount: (root, shell) =>
+    createBrowserView({
+      root,
+      api: shell.api,
+      clip: {
+        pages: () => shell.pages,
+        currentPage: () => shell.current?.id,
+        project: () => shell.selectedProject,
+        onPageCreated: () => shell.run(shell.refresh()),
+        openPage: (id) => shell.leaveForPage(id),
+      },
+      onError: shell.showError,
+    }),
+};

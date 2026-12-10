@@ -15,6 +15,7 @@ import { BlockList, isIP, type LookupFunction } from 'node:net';
 import type { WorkspaceDb } from './db/index.ts';
 import { linkPreviews } from './db/schema.ts';
 import type { FileStore } from './files.ts';
+import type { HostContext, HostFeature } from './host-feature.ts';
 
 /** How long a fetched preview is reused before the page is fetched again. */
 const PREVIEW_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -416,4 +417,13 @@ async function readCapped(
     size += chunk.length;
   }
   return new Uint8Array(Buffer.concat(chunks));
+}
+
+/** Link cards: what a web link's page says about itself. */
+export function linkFeature({
+  workspace: { linkPreviewer },
+}: HostContext): HostFeature<'links.preview'> {
+  return {
+    handlers: { 'links.preview': ({ url }) => linkPreviewer.preview(url) },
+  };
 }

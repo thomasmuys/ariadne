@@ -1,0 +1,73 @@
+import { CommentStore } from './comments.ts';
+import type { WorkspaceDb } from './db/index.ts';
+import type { Embedder } from './embeddings.ts';
+import { FileStore } from './files.ts';
+import { LinkPreviewer } from './links.ts';
+import { Memory } from './memory.ts';
+import { PageStore } from './pages.ts';
+import { ProjectStore } from './projects.ts';
+import { SemanticIndex } from './semantic.ts';
+import { TaskStore } from './tasks/store.ts';
+import { TemplateService } from './templates.ts';
+
+/** The stores several features share; each feature builds its own others. */
+export interface Workspace {
+  pages: PageStore;
+  tasks: TaskStore;
+  comments: CommentStore;
+  /** Search by meaning; undefined when the host has no model. */
+  semantic: SemanticIndex | undefined;
+  projects: ProjectStore;
+  templates: TemplateService;
+  files: FileStore;
+  linkPreviewer: LinkPreviewer;
+  /** What the AI keeps in mind about the user: the Memory page. */
+  memory: Memory;
+}
+
+export interface WorkspaceOptions {
+  /** How long editing must pause before a page version is saved. */
+  versionPauseMs?: number | undefined;
+  /** Model for search by meaning; off when left out. */
+  embedder?: Embedder | undefined;
+  /** How long after a change search by meaning catches up. */
+  semanticDelayMs?: number | undefined;
+}
+
+/** Builds the shared stores over an open database. */
+export function openWorkspace(
+  db: WorkspaceDb,
+  options: WorkspaceOptions,
+): Workspace {
+  const pages = new PageStore(
+    db,
+    options.versionPauseMs === undefined
+      ? {}
+      : { versionPauseMs: options.versionPauseMs },
+  );
+  const tasks = new TaskStore(db);
+  const comments = new CommentStore(db);
+  const semantic =
+    options.embedder &&
+    new SemanticIndex(
+      db,
+      options.embedder,
+      options.semanticDelayMs === undefined
+        ? {}
+        : { delayMs: options.semanticDelayMs },
+    );
+  semantic?.follow(pages, tasks);
+  const projects = new ProjectStore(db, pages, tasks);
+  const files = new FileStore(db);
+  return {
+    pages,
+    tasks,
+    comments,
+    semantic,
+    projects,
+    templates: new TemplateService(db, pages, tasks),
+    files,
+    linkPreviewer: new LinkPreviewer({ db, files }),
+    memory: new Memory({ db, pages, tasks }),
+  };
+}

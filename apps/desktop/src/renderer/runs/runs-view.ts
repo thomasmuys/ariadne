@@ -1,6 +1,7 @@
 import { RunId, type AgentRun, type Project } from '@ariadne/contracts';
 import type { RunsApi, RunsContext } from './parts/context.ts';
 import { el } from '../dom.ts';
+import type { MainViewSpec } from '../main-view.ts';
 import { createNewRunForm, type NewRunDraft } from './parts/new-run-form.ts';
 import { createRunListPane, type RunListPane } from './parts/run-list-pane.ts';
 import { createRunPane, type RunPane } from './parts/run-pane.ts';
@@ -10,6 +11,16 @@ import { createViewHead } from '../view-head.ts';
 export type { NewRunDraft } from './parts/new-run-form.ts';
 
 export const RUN_KEY = 'ariadne:run';
+
+/** The Agent runs view's sidebar row and root. */
+export const RUNS_VIEW: MainViewSpec = {
+  name: 'runs',
+  label: 'Agent runs',
+  title: 'Start and follow Claude Code and Codex runs in your project folders',
+  region: 'Agent runs',
+  className: 'view wide',
+  needsHost: true,
+};
 
 export interface RunsViewOptions {
   root: HTMLElement;

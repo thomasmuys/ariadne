@@ -8,62 +8,31 @@ import {
 } from '@ariadne/contracts';
 import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { isAutomated } from './origins.ts';
-import { runHandlers } from './runs/rpc.ts';
-import { AgentRuns, type RunQuery } from './runs/runs.ts';
-import { aiHandlers, AiService, type ModelFactory } from './ai.ts';
-import { BrowserBridge } from './browser/bridge.ts';
-import { browserHandlers } from './browser/rpc.ts';
-import { CodeLinks } from './code-links.ts';
-import { CommentStore } from './comments.ts';
-import { Conversations } from './conversations/conversations.ts';
-import {
-  conversationEvent,
-  conversationHandlers,
-} from './conversations/rpc.ts';
-import { DailyNotes } from './daily.ts';
+import type { ModelFactory } from './ai.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
+import { startFeatures } from './features.ts';
 import { agentAccessProblem, health } from './health.ts';
-import { addToInbox } from './inbox.ts';
-import { clipHandlers } from './clips.ts';
-import { FileStore } from './files.ts';
-import { LinkPreviewer } from './links.ts';
-import { Memory } from './memory.ts';
 import {
-  DEFAULT_MCP_PORT,
-  startMcp,
-  workspaceServer,
-  type RunningMcp,
-} from './mcp.ts';
-import { pageHandlers } from './page-rpc.ts';
-import { PageStore } from './pages.ts';
-import { ProjectStore } from './projects.ts';
-import { Runs } from './runs/tracker.ts';
+  collectAgentTools,
+  collectHandlers,
+  type Clients,
+  type Connection,
+} from './host-feature.ts';
+import { DEFAULT_MCP_PORT, startMcp, type RunningMcp } from './mcp.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
-import { SemanticIndex } from './semantic.ts';
-import { ShortcutStore } from './shortcuts.ts';
-import { taskHandlers } from './tasks/rpc.ts';
-import { TaskStore } from './tasks/store.ts';
-import { TimeEntryStore } from './tasks/time.ts';
-import { TemplateService } from './templates.ts';
+import type { RunQuery } from './runs/runs.ts';
+import { Runs } from './runs/tracker.ts';
 import { tokensMatch } from './token.ts';
+import { openWorkspace } from './workspace.ts';
 
 /** Largest message a client may send, in bytes. */
 const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 
 /** How long shutdown waits for clients and in-flight calls before forcing. */
 const SHUTDOWN_GRACE_MS = 1000;
-
-/** One client connection and the pages it has open. */
-interface Connection {
-  socket: WebSocket;
-  watching: Set<string>;
-  /** Runs whose events this client follows. */
-  watchingRuns: Set<string>;
-}
 
 export interface HostOptions {
   /** Path of the workspace SQLite file, or `:memory:`. */
@@ -148,286 +117,44 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     throw error;
   }
 
-  const pageStore = new PageStore(
-    database.db,
-    options.versionPauseMs === undefined
-      ? {}
-      : { versionPauseMs: options.versionPauseMs },
-  );
-  const taskStore = new TaskStore(database.db);
-  const workspaceStores = { pages: pageStore, tasks: taskStore };
-  const timeStore = new TimeEntryStore(database.db);
-  timeStore.follow(taskStore);
-  const commentStore = new CommentStore(database.db);
-  const semantic =
-    options.embedder &&
-    new SemanticIndex(
-      database.db,
-      options.embedder,
-      options.semanticDelayMs === undefined
-        ? {}
-        : { delayMs: options.semanticDelayMs },
-    );
-  semantic?.follow(pageStore, taskStore);
-  const projectStore = new ProjectStore(database.db, pageStore, taskStore);
-  const codeLinks = new CodeLinks({ tasks: taskStore, projects: projectStore });
-  const templates = new TemplateService(database.db, pageStore, taskStore);
-  const daily = new DailyNotes(database.db, pageStore, taskStore, templates);
-  const shortcutStore = new ShortcutStore(database.db);
-  const fileStore = new FileStore(database.db);
-  const linkPreviewer = new LinkPreviewer({
-    db: database.db,
-    files: fileStore,
-  });
-  const memory = new Memory({ db: database.db, ...workspaceStores });
-  const ai = new AiService({
-    db: database.db,
-    ...workspaceStores,
-    semantic,
-    comments: commentStore,
-    memory,
-    ...(options.aiModel ? { model: options.aiModel } : {}),
-  });
-  // A stand-in Claude Code needs no installed program.
-  const claudeStandIn = options.runQuery
-    ? {
-        query: options.runQuery,
-        findClaudePath: () => Promise.resolve('claude'),
+  const workspace = openWorkspace(database.db, options);
+  const connections = new Set<Connection>();
+  const clients: Clients = {
+    broadcast(event: HostEvent, to?: (connection: Connection) => boolean) {
+      // Serialised once: page updates carry whole Yjs updates.
+      const message = JSON.stringify(event);
+      for (const connection of connections) {
+        if (to && !to(connection)) continue;
+        if (connection.socket.readyState === connection.socket.OPEN)
+          connection.socket.send(message);
       }
-    : {};
-  const agentRuns = new AgentRuns({
-    db: database.db,
-    projects: projectStore,
-    tasks: taskStore,
-    tracker: runs,
-    // Queued runs' worktrees live with the workspace, out of the user's
-    // folders. A workspace in memory (tests) has nowhere to keep them.
-    ...(options.databasePath === ':memory:'
-      ? {}
-      : { worktrees: join(dirname(options.databasePath), 'worktrees') }),
-    ...claudeStandIn,
-  });
-  /** What the tools agents and the chat get work with. */
-  const workspace = {
-    ...workspaceStores,
-    semantic,
-    comments: commentStore,
-    projects: projectStore,
-    conversationTitle: (id: string): string | undefined =>
-      conversations.title(id),
+    },
   };
-  const conversations = new Conversations({
+  const features = startFeatures({
     db: database.db,
-    ...workspaceStores,
-    memory,
-    tools: (around) => workspaceServer({ ...workspace, around }),
+    workspace,
+    clients,
     tracker: runs,
-    ...claudeStandIn,
+    aiModel: options.aiModel,
+    // A stand-in Claude Code needs no installed program.
+    claude: options.runQuery
+      ? {
+          query: options.runQuery,
+          findClaudePath: () => Promise.resolve('claude'),
+        }
+      : {},
+    dataFolder:
+      options.databasePath === ':memory:'
+        ? undefined
+        : dirname(options.databasePath),
   });
-  const browser = new BrowserBridge<Connection>((connection, event) =>
-    broadcast([connection], event),
-  );
   const handlers: RpcHandlers<Connection> = {
     // Waits for the MCP start, so the first reply already says whether
     // agents can reach the workspace. `startMcp` only binds a port and
     // reads a local file: keep it quick, or the app's first call waits.
     health: async () => health(startedAt, options.version, await agentAccess),
-    ...pageHandlers(pageStore, templates),
-    ...taskHandlers({
-      tasks: taskStore,
-      time: timeStore,
-      pages: pageStore,
-      codeLinks,
-    }),
-    'search.meaning': async ({ query, limit }) =>
-      semantic
-        ? { hits: await semantic.search(query, limit), state: semantic.state }
-        : { hits: [], state: 'off' as const },
-    'daily.list': () => daily.list(),
-    'daily.open': ({ date, title }) => daily.open(date, title),
-    'projects.list': () => projectStore.list(),
-    'projects.create': ({ name, icon, folders }, connection) =>
-      projectStore.create(name, icon, folders, connection),
-    'projects.update': ({ id, ...fields }, connection) =>
-      projectStore.update(id, fields, connection),
-    'projects.addFolder': ({ id, path }, connection) =>
-      projectStore.addFolder(id, path, connection),
-    'projects.removeFolder': ({ id, path }, connection) =>
-      projectStore.removeFolder(id, path, connection),
-    'projects.delete': ({ id }, connection) => ({
-      deleted: projectStore.delete(id, connection),
-    }),
-    'inbox.add': ({ text }) => addToInbox(pageStore, text),
-    'shortcuts.list': () => shortcutStore.list(),
-    'shortcuts.star': ({ kind, id, starred }, connection) =>
-      shortcutStore.star({ kind, id }, starred, connection),
-    'shortcuts.opened': ({ kind, id }, connection) =>
-      shortcutStore.opened({ kind, id }, connection),
-    'files.upload': ({ type, data }) => ({
-      id: fileStore.put(type, Buffer.from(data, 'base64')),
-    }),
-    'links.preview': ({ url }) => linkPreviewer.preview(url),
-    ...clipHandlers(pageStore, linkPreviewer),
-    ...aiHandlers(ai, (connection: Connection, event) =>
-      broadcast([connection], event),
-    ),
-    'comments.list': ({ pageId }) => commentStore.list(pageId),
-    'comments.create': ({ pageId, id, quote, body }, connection) =>
-      commentStore.create(pageId, id, quote, body, connection),
-    'comments.reply': ({ threadId, body }, connection) =>
-      commentStore.reply(threadId, body, connection),
-    'comments.resolve': ({ threadId, resolved }, connection) =>
-      commentStore.resolve(threadId, resolved, connection),
-    'comments.delete': ({ id }, connection) => ({
-      deleted: commentStore.delete(id, connection),
-    }),
-    ...runHandlers(agentRuns),
-    'runs.watch': ({ ids }, connection) => {
-      connection.watchingRuns = new Set(ids);
-      return { watching: connection.watchingRuns.size };
-    },
-    ...conversationHandlers(conversations),
-    'memory.open': () => memory.open(),
-    ...browserHandlers(browser),
-    'files.get': ({ id }) => {
-      const file = fileStore.get(id);
-      return {
-        type: file.type,
-        data: Buffer.from(file.data).toString('base64'),
-      };
-    },
+    ...collectHandlers(features),
   };
-  const connections = new Set<Connection>();
-  // Tell every other client about a change, so open windows stay current.
-  pageStore.onChange((change) => {
-    if (change.kind === 'backlinks' || change.kind === 'mentions') {
-      // Every client, the one that made the link too: its other windows
-      // share its connection and may show those pages' backlinks.
-      broadcast(connections, {
-        type: 'event',
-        event:
-          change.kind === 'backlinks'
-            ? 'backlinks.changed'
-            : 'taskMentions.changed',
-        data: { ids: change.ids },
-      });
-      return;
-    }
-    if (change.kind === 'versions') {
-      // Every client with the page open, the one whose edit it holds too.
-      const message = JSON.stringify({
-        type: 'event',
-        event: 'page.versions',
-        data: { id: change.id },
-      } satisfies HostEvent);
-      for (const connection of connections) {
-        if (
-          connection.watching.has(change.id) &&
-          connection.socket.readyState === connection.socket.OPEN
-        )
-          connection.socket.send(message);
-      }
-      return;
-    }
-    const event: HostEvent =
-      change.kind === 'update'
-        ? {
-            type: 'event',
-            event: 'page.updated',
-            data: {
-              id: change.id,
-              update: Buffer.from(change.update).toString('base64'),
-              ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
-            },
-          }
-        : { type: 'event', event: 'pages.changed', data: {} };
-    const message = JSON.stringify(event);
-    for (const connection of connections) {
-      if (connection === change.origin) continue;
-      if (change.kind === 'update' && !connection.watching.has(change.id))
-        continue;
-      if (connection.socket.readyState === connection.socket.OPEN)
-        connection.socket.send(message);
-    }
-  });
-  // Every client keeps the task list current; there are few enough tasks
-  // and description edits that no watch list is needed yet.
-  taskStore.onChange((change) => {
-    const event: HostEvent =
-      change.kind === 'description'
-        ? {
-            type: 'event',
-            event: 'task.updated',
-            data: {
-              id: change.id,
-              update: Buffer.from(change.update).toString('base64'),
-              ...(isAutomated(change.origin) ? { by: 'ai' as const } : {}),
-            },
-          }
-        : { type: 'event', event: 'tasks.changed', data: {} };
-    broadcast(connections, event, change.origin);
-  });
-  projectStore.onChange(({ origin }) =>
-    broadcast(
-      connections,
-      { type: 'event', event: 'projects.changed', data: {} },
-      origin,
-    ),
-  );
-  // Every client, the maker too: its other windows show the timer as well.
-  timeStore.onChange(({ taskIds }) =>
-    broadcast(connections, {
-      type: 'event',
-      event: 'timeEntries.changed',
-      data: { taskIds },
-    }),
-  );
-  // Every client, the one that made the change too: its other windows share
-  // its connection and may show the same page.
-  commentStore.onChange(({ pageId }) =>
-    broadcast(connections, {
-      type: 'event',
-      event: 'comments.changed',
-      data: { pageId },
-    }),
-  );
-  // Run changes go to every client, the one that asked too, since runs
-  // change on their own and its other windows share its connection. Events
-  // within a run only go to clients that follow it.
-  agentRuns.onChange((change) => {
-    const message = JSON.stringify(
-      (change.kind === 'run'
-        ? { type: 'event', event: 'runs.changed', data: { run: change.run } }
-        : {
-            type: 'event',
-            event: 'run.events',
-            data: {
-              runId: change.runId,
-              events: change.events,
-              files: change.files,
-            },
-          }) satisfies HostEvent,
-    );
-    for (const connection of connections) {
-      if (
-        change.kind === 'events' &&
-        !connection.watchingRuns.has(change.runId)
-      )
-        continue;
-      if (connection.socket.readyState === connection.socket.OPEN)
-        connection.socket.send(message);
-    }
-  });
-  conversations.onChange((change) =>
-    broadcast(connections, conversationEvent(change)),
-  );
-  shortcutStore.onChange(({ origin }) =>
-    broadcast(
-      connections,
-      { type: 'event', event: 'shortcuts.changed', data: {} },
-      origin,
-    ),
-  );
   const pending = new Set<Promise<void>>();
 
   wss.on('error', (error) => console.error('[host] server error', error));
@@ -440,8 +167,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     connections.add(connection);
     socket.on('close', () => {
       connections.delete(connection);
-      ai.cancelAll(connection);
-      browser.drop(connection);
+      for (const feature of features) feature.disconnect?.(connection);
     });
     socket.on('error', (error) =>
       console.warn('[host] connection error', error.message),
@@ -469,7 +195,17 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   let access: AgentAccess | undefined;
   if (options.mcp) {
     try {
-      mcp = await startMcp({ ...workspace, runs, browser, ...options.mcp });
+      const { pages, tasks, comments, projects, semantic } = workspace;
+      mcp = await startMcp({
+        pages,
+        tasks,
+        comments,
+        projects,
+        semantic,
+        runs,
+        ...collectAgentTools(features),
+        ...options.mcp,
+      });
       access = { status: 'on', url: mcp.url };
     } catch (error) {
       // Agents lose access, but the app itself keeps working. The app says
@@ -484,7 +220,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   }
   accessKnown(access);
 
-  const stopPurging = pageStore.trash.purgeHourly();
+  const stopPurging = workspace.pages.trash.purgeHourly();
 
   const port = (wss.address() as AddressInfo).port;
   let closing: Promise<void> | undefined;
@@ -498,10 +234,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       closing ??= (async () => {
         stopPurging();
         await mcp?.close();
-        // Working runs become interrupted; a reply resumes them later.
-        await agentRuns.close();
-        // Replies on their way keep what they got so far.
-        await conversations.close();
+        for (const feature of features) await feature.close?.();
         for (const client of wss.clients) {
           client.close(1001, 'Host shutting down');
         }
@@ -519,28 +252,14 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         ]);
         clearTimeout(graceTimer);
         // Edits still waiting for a pause become versions before the end.
-        pageStore.flushHistory();
-        await semantic?.close();
+        workspace.pages.flushHistory();
+        await workspace.semantic?.close();
         // Calls still running after the grace period will see a closed database.
         database.close();
       })();
       return closing;
     },
   };
-}
-
-/** Sends `event` to every open connection except `except`, the change's maker. */
-function broadcast(
-  connections: Iterable<Connection>,
-  event: HostEvent,
-  except?: unknown,
-): void {
-  const message = JSON.stringify(event);
-  for (const connection of connections) {
-    if (connection === except) continue;
-    if (connection.socket.readyState === connection.socket.OPEN)
-      connection.socket.send(message);
-  }
 }
 
 /** A connection must come from an allowed origin (or none) and carry the token. */

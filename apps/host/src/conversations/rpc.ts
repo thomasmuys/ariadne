@@ -1,11 +1,50 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
+import type { HostContext, HostFeature } from '../host-feature.ts';
+import { workspaceServer } from '../mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
-import type { ConversationChange, Conversations } from './conversations.ts';
+import { Conversations, type ConversationChange } from './conversations.ts';
 
 type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
 
+/** Chat conversations about the whole workspace, with its tools. */
+export function conversationFeature({
+  db,
+  workspace,
+  clients,
+  tracker,
+  claude,
+}: HostContext): HostFeature<ConversationMethod> {
+  const { pages, tasks, semantic, comments, projects, memory } = workspace;
+  const conversations: Conversations = new Conversations({
+    db,
+    pages,
+    tasks,
+    memory,
+    tools: (around) =>
+      workspaceServer({
+        pages,
+        tasks,
+        semantic,
+        comments,
+        projects,
+        conversationTitle: (id) => conversations.title(id),
+        around,
+      }),
+    tracker,
+    ...claude,
+  });
+  conversations.onChange((change) =>
+    clients.broadcast(conversationEvent(change)),
+  );
+  return {
+    handlers: conversationHandlers(conversations),
+    // Replies on their way keep what they got so far.
+    close: () => conversations.close(),
+  };
+}
+
 /** The `conversations.*` RPC methods: thin adapters over `Conversations`. */
-export function conversationHandlers<C>(
+function conversationHandlers<C>(
   conversations: Conversations,
 ): Pick<RpcHandlers<C>, ConversationMethod> {
   return {

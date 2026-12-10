@@ -57,7 +57,15 @@ We borrow the useful core of domain-driven design and skip the ceremony.
 
 ### The renderer
 
-Views are plain TypeScript and DOM, no framework. Each view is made by a `createXView(options)` function that returns a small interface (`show`, `hide`, `dispose`…). Keep the state logic (filters, ordering, diffing, what to show) in pure functions next to the view and test those; keep the DOM layer thin. Build elements with `el()`, `button()` and `option()` from `apps/desktop/src/renderer/dom.ts`; never write another copy of them. Every colour and size comes from `theme.css` tokens. Styles live in one sheet per feature in `apps/desktop/src/renderer/styles/`, linked from `index.html` in cascade order (later sheets win ties); a new view adds its own sheet rather than growing another.
+Views are plain TypeScript and DOM, no framework. Each view is made by a `createXView(options)` function that returns a small interface (`show`, `hide`, `dispose`…). Keep the state logic (filters, ordering, diffing, what to show) in pure functions next to the view and test those; keep the DOM layer thin. Build elements with `el()`, `button()` and `option()` from `apps/desktop/src/renderer/dom.ts`; never write another copy of them. Every colour and size comes from `theme.css` tokens. Styles live in one sheet per feature in `apps/desktop/src/renderer/styles/`, listed in `styles/index.css` in cascade order (later sheets win ties); a new view adds its own sheet rather than growing another.
+
+### Plugging a feature in
+
+A feature plugs into the app from its own module and adds one line to each list; the central files stay as they are.
+
+- **Host.** The feature exports a `xFeature(context: HostContext): HostFeature` that builds its services from the shared stores (`workspace.ts`), returns its RPC handlers, tells clients about its changes through `context.clients`, and says what to do when a client leaves or the host stops. It lives next to the feature's handlers: `<feature>-rpc.ts` or `<folder>/rpc.ts`, or the feature's own module when that is small. It adds one line to `startFeatures` in `features.ts`. `server.ts` only collects the handlers; the compiler still checks that every method in contracts has one.
+- **IPC.** The feature declares its channels and its part of `window.ariadne` in a `*-channels.ts` module (`xApi(ipc)`), and adds one line to `BRIDGE_PARTS` in `ipc.ts`. The main side registers its handlers in the feature's own module. A host method the renderer may call goes in `RENDERER_METHODS`.
+- **Views.** A view that takes the page's place declares its sidebar row and root as a `MainViewSpec` and registers through `createMainViews` (`main-view.ts`). One that needs only the shell is a `MainViewPlugin` in `views.ts`; its sheet goes in `styles/index.css`. `renderer.ts` and `index.html` stay the same.
 
 ## Writing code
 

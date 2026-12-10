@@ -1,12 +1,19 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { createMainView } from './main-view.ts';
+import { createMainViews, type MainViewSpec } from './main-view.ts';
 
-function setUp(connected?: () => boolean) {
-  const main = document.createElement('main');
-  const button = document.createElement('button');
+const RUNS: MainViewSpec = {
+  name: 'runs',
+  label: 'Claude Code',
+  title: 'Runs',
+  region: 'Claude Code runs',
+  className: 'view wide',
+  needsHost: true,
+};
+
+function fakeView() {
   let visible = false;
-  const view = {
+  return {
     get visible() {
       return visible;
     },
@@ -15,63 +22,154 @@ function setUp(connected?: () => boolean) {
       return Promise.resolve();
     }),
     hide: vi.fn(() => (visible = false)),
+    setConnected: vi.fn<(connected: boolean) => void>(),
+    catchUp: vi.fn(() => Promise.resolve()),
   };
+}
+
+function setUp() {
+  document.body.replaceChildren();
+  const nav = document.createElement('nav');
+  nav.innerHTML =
+    '<button id="open-search"></button><button id="open-ai"></button>';
+  const main = document.createElement('main');
+  document.body.append(nav, main);
+  let connected = true;
   const showPages = vi.fn();
   const beforeShow = vi.fn();
   const run = vi.fn();
-  const switcher = createMainView({
-    name: 'runs',
+  const views = createMainViews({
     main,
-    button,
+    nav,
+    showPages,
+    beforeShow,
+    connected: () => connected,
+    run,
+  });
+  const view = fakeView();
+  const runs = views.add(RUNS, () => view);
+  const row = document.querySelector<HTMLButtonElement>('#open-runs')!;
+  return {
+    main,
+    nav,
+    row,
     view,
+    runs,
+    views,
     showPages,
     beforeShow,
     run,
-    ...(connected ? { connected } : {}),
-  });
-  return { main, button, view, showPages, beforeShow, run, switcher };
+    setConnected: (value: boolean) => (connected = value),
+  };
 }
 
-describe('createMainView', () => {
+describe('createMainViews', () => {
+  it('adds the sidebar row and the root a view draws in', () => {
+    const t = setUp();
+    expect(t.row.textContent).toBe('Claude Code');
+    expect(t.row.title).toBe('Runs');
+    expect(t.row.getAttribute('aria-pressed')).toBe('false');
+    // Off until the host connects.
+    expect(t.row.disabled).toBe(true);
+    const root = t.main.querySelector('#runs')!;
+    expect(root.className).toBe('view wide');
+    expect(root.getAttribute('aria-label')).toBe('Claude Code runs');
+    expect(root.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('puts a row after the one it names, or at the end', () => {
+    const t = setUp();
+    t.views.add(
+      {
+        name: 'chat',
+        label: 'Chat',
+        title: 'Chat',
+        after: 'open-ai',
+        region: 'Chat',
+        needsHost: true,
+      },
+      fakeView,
+    );
+    t.views.add({ ...RUNS, name: 'browser', needsHost: false }, fakeView);
+    const ids = [...t.nav.children].map((row) => row.id);
+    expect(ids).toEqual([
+      'open-search',
+      'open-ai',
+      'open-chat',
+      'open-runs',
+      'open-browser',
+    ]);
+    expect(t.main.querySelector('#chat')!.hasAttribute('class')).toBe(false);
+    expect(
+      t.nav.querySelector<HTMLButtonElement>('#open-browser')!.disabled,
+    ).toBe(false);
+  });
+
   it('shows the view in place of the page, pressed in the sidebar', () => {
     const t = setUp();
-    t.switcher.show('run-1');
+    t.runs.show('run-1');
     expect(t.showPages).toHaveBeenCalled();
     expect(t.beforeShow).toHaveBeenCalled();
     expect(t.view.show).toHaveBeenCalledWith('run-1');
     expect(t.run).toHaveBeenCalled();
     expect(t.main.dataset.view).toBe('runs');
-    expect(t.button.getAttribute('aria-pressed')).toBe('true');
-    t.switcher.hide();
+    expect(t.row.getAttribute('aria-pressed')).toBe('true');
+    expect(t.views.anyVisible).toBe(true);
+    t.views.hideAll();
     expect(t.main.dataset.view).toBeUndefined();
-    expect(t.button.getAttribute('aria-pressed')).toBe('false');
+    expect(t.row.getAttribute('aria-pressed')).toBe('false');
+    expect(t.views.anyVisible).toBe(false);
   });
 
   it('leaves another view’s data-view alone when hidden', () => {
     const t = setUp();
-    t.switcher.show();
+    t.runs.show();
     t.main.dataset.view = 'tasks';
-    t.switcher.hide();
+    t.runs.hide();
     expect(t.main.dataset.view).toBe('tasks');
   });
 
   it('toggles with its sidebar row', () => {
     const t = setUp();
-    t.button.click();
+    t.views.setConnected(true);
+    t.row.click();
     expect(t.view.visible).toBe(true);
-    t.button.click();
+    t.row.click();
     expect(t.showPages).toHaveBeenCalledTimes(2);
   });
 
-  it('needs the host when asked to, and disables its row without it', () => {
-    let connected = false;
-    const t = setUp(() => connected);
-    t.switcher.show();
+  it('runs a view’s own step each time it is hidden', () => {
+    const t = setUp();
+    const afterHide = vi.fn();
+    const chat = t.views.add({ ...RUNS, name: 'chat' }, fakeView, afterHide);
+    chat.hide();
+    expect(afterHide).not.toHaveBeenCalled();
+    chat.show();
+    t.views.hideAll();
+    expect(afterHide).toHaveBeenCalledTimes(1);
+  });
+
+  it('needs the host when asked to, and turns its row off without it', () => {
+    const t = setUp();
+    t.setConnected(false);
+    t.runs.show();
     expect(t.view.show).not.toHaveBeenCalled();
-    connected = true;
-    t.switcher.show();
-    connected = false;
-    t.switcher.hide();
-    expect(t.button.disabled).toBe(true);
+    t.setConnected(true);
+    t.runs.show();
+    t.setConnected(false);
+    t.views.setConnected(false);
+    // A view that shows keeps its row, so the user can leave it.
+    expect(t.row.disabled).toBe(false);
+    expect(t.view.setConnected).toHaveBeenCalledWith(false);
+    t.runs.hide();
+    expect(t.row.disabled).toBe(true);
+    t.views.setConnected(true);
+    expect(t.row.disabled).toBe(false);
+  });
+
+  it('lets every view catch up after a reconnect', async () => {
+    const t = setUp();
+    await t.views.catchUp();
+    expect(t.view.catchUp).toHaveBeenCalled();
   });
 });

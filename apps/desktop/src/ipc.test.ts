@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { mayCall, RENDERER_METHODS } from './ipc.ts';
+import type { HostEvent } from '@ariadne/contracts';
+import type { RendererIpc } from './bridge-ipc.ts';
+import { createBridge, mayCall, RENDERER_METHODS } from './ipc.ts';
 
 describe('mayCall', () => {
   it('lets app windows call every renderer method', () => {
@@ -19,5 +21,79 @@ describe('mayCall', () => {
 
   it('refuses every other frame', () => {
     expect(mayCall('other', 'tasks.create')).toBe(false);
+  });
+});
+
+/** An `ipcRenderer` stand-in that records calls and lets a test send from main. */
+function fakeIpc() {
+  const listeners = new Map<
+    string,
+    Set<(event: unknown, ...args: unknown[]) => void>
+  >();
+  const calls: unknown[][] = [];
+  const ipc: RendererIpc = {
+    invoke: (...args) => {
+      calls.push(['invoke', ...args]);
+      return Promise.resolve(undefined);
+    },
+    send: (...args) => calls.push(['send', ...args]),
+    on(channel, listener) {
+      const set = listeners.get(channel) ?? new Set();
+      set.add(listener);
+      listeners.set(channel, set);
+    },
+    off: (channel, listener) => listeners.get(channel)?.delete(listener),
+  };
+  const fromMain = (channel: string, value?: unknown) => {
+    for (const listener of listeners.get(channel) ?? []) listener({}, value);
+  };
+  return { ipc, calls, listeners, fromMain };
+}
+
+describe('createBridge', () => {
+  it("joins every feature's part of the bridge", async () => {
+    const { ipc, calls } = fakeIpc();
+    const bridge = createBridge(ipc);
+    await bridge.call('pages.list');
+    await bridge.setTheme('dark');
+    await bridge.readClip({ id: 't1', mode: 'selection' });
+    bridge.watchPages(['a']);
+    expect(calls).toEqual([
+      ['invoke', 'ariadne:rpc', 'pages.list', undefined],
+      ['invoke', 'ariadne:set-theme', 'dark'],
+      ['invoke', 'ariadne:browser-clip', { id: 't1', mode: 'selection' }],
+      ['send', 'ariadne:watch-pages', ['a']],
+    ]);
+  });
+
+  it('hands host events to every view from one IPC listener', () => {
+    const { ipc, listeners, fromMain } = fakeIpc();
+    const bridge = createBridge(ipc);
+    const heard: string[] = [];
+    const views = Array.from({ length: 12 }, (_, i) =>
+      bridge.onHostEvent((event) => heard.push(`${i}:${event.event}`)),
+    );
+    expect(listeners.get('ariadne:host-event')?.size).toBe(1);
+    const event: HostEvent = {
+      type: 'event',
+      event: 'pages.changed',
+      data: {},
+    };
+    fromMain('ariadne:host-event', event);
+    expect(heard).toHaveLength(12);
+    for (const stop of views) stop();
+    fromMain('ariadne:host-event', event);
+    expect(heard).toHaveLength(12);
+  });
+
+  it("stops passing on main's messages once unsubscribed", () => {
+    const { ipc, fromMain } = fakeIpc();
+    const bridge = createBridge(ipc);
+    const themes: unknown[] = [];
+    const stop = bridge.onTheme((theme) => themes.push(theme));
+    fromMain('ariadne:theme', 'dark');
+    stop();
+    fromMain('ariadne:theme', 'light');
+    expect(themes).toEqual(['dark']);
   });
 });
