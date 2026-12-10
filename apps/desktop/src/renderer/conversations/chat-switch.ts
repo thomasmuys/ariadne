@@ -139,7 +139,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   /** Beside a page the panel, anywhere else the full view. */
   function toggle(): void {
     if (!options.connected()) return;
-    loadLocalModels();
+    loadModels();
     if (view.visible) chatSwitch.hide();
     else if (panel.visible || options.pageInFront()) panel.toggle();
     else chatSwitch.show();
@@ -158,19 +158,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     view.useDefault(choice ?? undefined);
     panel.useDefault(choice ?? undefined);
   });
-  /** Bumped by every load of the local server's models. */
-  let localSequence = 0;
-  /** Offers the local server's models, as they were when the assistant last opened. */
-  function loadLocalModels(): void {
-    const sequence = ++localSequence;
-    options.run(
-      options.api.call('ai.localServer').then(({ models }) => {
-        if (sequence !== localSequence) return;
-        view.setLocalModels(models);
-        panel.setLocalModels(models);
-      }),
-    );
-  }
+  const loadModels = modelLoader(options, [view, panel]);
   projectChanged();
   let connected = false;
   let everConnected = false;
@@ -186,7 +174,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
       panel.setConnected(value);
       if (value && !connected) {
         options.run(links.load());
-        loadLocalModels();
+        loadModels();
         // What was streaming into the panel while the host was away.
         if (everConnected) options.run(panel.catchUp());
       }
@@ -194,10 +182,42 @@ export function createChatSwitch(options: ChatSwitchOptions): {
       connected = value;
     },
     show(id) {
-      loadLocalModels();
+      loadModels();
       chatSwitch.show(id);
     },
     hide: () => chatSwitch.hide(),
     toggle,
+  };
+}
+
+/**
+ * Loads the models the local server and Codex list into `targets`, as they
+ * are when the assistant opens. Each list keeps only its newest answer.
+ */
+function modelLoader(
+  options: Pick<ChatSwitchOptions, 'api' | 'run'>,
+  targets: readonly Pick<
+    ConversationsView,
+    'setLocalModels' | 'setCodexModels'
+  >[],
+): () => void {
+  const sequences = { local: 0, codex: 0 };
+  return () => {
+    const local = ++sequences.local;
+    options.run(
+      options.api.call('ai.localServer').then(({ models }) => {
+        if (local !== sequences.local) return;
+        for (const target of targets) target.setLocalModels(models);
+      }),
+    );
+    const codex = ++sequences.codex;
+    options.run(
+      options.api
+        .call('runs.models', { harness: 'codex' })
+        .then(({ models }) => {
+          if (codex !== sequences.codex) return;
+          for (const target of targets) target.setCodexModels(models);
+        }),
+    );
   };
 }

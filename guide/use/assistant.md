@@ -15,7 +15,13 @@ Ask things like "What did I decide about the inventory system?" or "Add three ta
 
 ## Models
 
-By default the assistant uses your Claude subscription through Claude Code (see [First start](/start/first-start#_3-sign-in-to-claude-code)). The **Model** menu under the question box picks a Claude model, or one from a model server on your computer, set up in [Settings › AI](/settings/ai). It lists models under the connection they run through, and shows the one you picked with it, such as **Claude Opus 5.5 · Claude Code**; you can [rename connections](/settings/ai#assistant-and-subscriptions). A project can choose which model the assistant starts with; see [Projects](/start/projects#choose-a-project-s-ai-model). Each conversation remembers its model.
+By default the assistant uses your Claude subscription through Claude Code (see [First start](/start/first-start#_3-sign-in-to-claude-code)). The **Model** menu under the question box picks who answers. It lists models under the connection they run through, and shows the one you picked with it, such as **Claude Opus 5.5 · Claude Code**; you can [rename connections](/settings/ai#assistant-and-subscriptions).
+
+- **Claude Code**: its **Default model** or a Claude model, on your Claude subscription.
+- **Codex**: its **Default model** or one of the models Codex lists, on your ChatGPT plan. Install [Codex](https://developers.openai.com/codex/cli) and run `codex login` once in a terminal, choosing **Sign in with ChatGPT**. The assistant gets only Ariadne's own tools through Codex: it can't run commands, change files on your computer or search the web, and it doesn't use other tools you added to Codex. Codex can still look at pictures on your computer when it's asked to.
+- **Local model server**: a model from a server on your computer, set up in [Settings › AI](/settings/ai).
+
+Whichever you pick, the assistant reads and changes your pages and tasks the same way, and every change shows under **Changed** with **Undo**. A project can choose which model the assistant starts with; see [Projects](/start/projects#choose-a-project-s-ai-model). Each conversation remembers its model.
 
 ## Memory
 

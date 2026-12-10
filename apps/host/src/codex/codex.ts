@@ -1,8 +1,15 @@
 import {
   spawnLines,
   type LineChannel,
+  type LineRpc,
   type SpawnOptions,
 } from '../line-rpc.ts';
+import { findCodex } from './codex-program.ts';
+
+/**
+ * What Ariadne knows about Codex's sign-in and errors. Runs and the assistant only ever use
+ * the user's ChatGPT plan through their own `codex login`, never an API key.
+ */
 
 /** Starts the user's Codex as an app server. Tests pass a stand-in. */
 export type SpawnCodex = (path: string, options: SpawnOptions) => LineChannel;
@@ -10,10 +17,42 @@ export type SpawnCodex = (path: string, options: SpawnOptions) => LineChannel;
 export const spawnCodex: SpawnCodex = (path, options) =>
   spawnLines(path, ['app-server'], options);
 
-/**
- * What Ariadne knows about Codex's sign-in and errors. Runs only ever use
- * the user's ChatGPT plan through their own `codex login`, never an API key.
- */
+/** How `codex app-server` writes: JSON-RPC without the `jsonrpc` field. */
+export const CODEX_RPC = { name: 'Codex' };
+
+/** Opens a talk with `codex app-server`; answers with its user agent. */
+export async function initializeCodex(
+  server: LineRpc,
+  version = 'dev',
+): Promise<{ userAgent?: unknown }> {
+  const answer = await server.request<{ userAgent?: unknown }>('initialize', {
+    clientInfo: { name: 'ariadne', title: 'Ariadne', version },
+    capabilities: null,
+  });
+  server.notify('initialized', {});
+  return answer;
+}
+
+/** How the host reaches the user's own signed-in Codex. */
+export interface CodexAccess {
+  /** Looked for at each start, so installing Codex needs no restart. */
+  path: () => Promise<string | undefined>;
+  spawn: SpawnCodex;
+  env: Record<string, string | undefined>;
+}
+
+/** The installed Codex, or a stand-in's in tests. */
+export function codexAccess(
+  standIn: Partial<Pick<CodexAccess, 'path' | 'spawn'>> = {},
+): CodexAccess {
+  const path = process.env['ARIADNE_CODEX_PATH'] || undefined;
+  return {
+    path:
+      standIn.path ?? (path ? () => Promise.resolve(path) : () => findCodex()),
+    spawn: standIn.spawn ?? spawnCodex,
+    env: codexEnv(process.env),
+  };
+}
 
 /**
  * Environment variables Codex never gets from Ariadne. Each would make it

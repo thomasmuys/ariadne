@@ -2,6 +2,7 @@ import {
   MAX_SELECTION_CHARS,
   type AssistantChoice,
   type ConversationPage,
+  type RunModel,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
@@ -47,6 +48,8 @@ export interface AssistantPanel {
   useDefault(choice: AssistantChoice | undefined): void;
   /** The models the local server lists. */
   setLocalModels(models: readonly string[]): void;
+  /** The models Codex lists. */
+  setCodexModels(models: readonly RunModel[]): void;
 }
 
 /**
@@ -173,6 +176,7 @@ export function createAssistantPanel(
     catchUp: () => pane.catchUp(),
     useDefault: (choice) => pane.useDefault(choice),
     setLocalModels: (models) => pane.composer.setLocalModels(models),
+    setCodexModels: (models) => pane.composer.setCodexModels(models),
   };
 }
 
