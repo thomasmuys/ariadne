@@ -7,12 +7,14 @@ import type { AriadneBridge } from '../../ipc.ts';
 import type { MainViewPlugin } from '../main-view.ts';
 import {
   createBrowserDom,
+  type BrowserDom,
   showMessage,
   showToolbar,
   wireToolbar,
 } from './browser-dom.ts';
 import { wireAddressBar } from './address-bar.ts';
 import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
+import { createDownloadsMenu, type DownloadsMenu } from './downloads-menu.ts';
 import { createFindBar } from './find-bar.ts';
 import { watchPagePlacement } from './page-placement.ts';
 import { createProfileMenu } from './profile-menu.ts';
@@ -33,10 +35,17 @@ export interface BrowserViewOptions {
     | 'getBrowserProfiles'
     | 'onBrowserProfiles'
     | 'browserProfileAction'
+    | 'getDownloads'
+    | 'onDownloads'
+    | 'downloadAction'
     | 'call'
   >;
   /** Where clips can go and how to open them. */
   clip: Omit<ClipPanelOptions, 'panel' | 'toggle' | 'api' | 'activeTab'>;
+  /** Opens Settings > Browser, where the downloads folder is chosen. */
+  openSettings(): void;
+  /** Shows a short message in the window's notice bar. */
+  onNotice(text: string): void;
   onError(error: unknown): void;
 }
 
@@ -103,6 +112,8 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     onChange: () => render(),
     onError,
   });
+
+  createDownloads(dom, options, () => visible).load();
 
   wireToolbar(dom, {
     act,
@@ -177,6 +188,25 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
   };
 }
 
+/** The downloads button and list in the address bar. */
+function createDownloads(
+  dom: BrowserDom,
+  options: BrowserViewOptions,
+  visible: () => boolean,
+): DownloadsMenu {
+  return createDownloadsMenu({
+    toggle: dom.downloads,
+    panel: dom.downloadMenu,
+    api: options.api,
+    openSettings: options.openSettings,
+    // Said only where the user browses: other views are busy with other things.
+    onFinished: (text) => {
+      if (visible()) options.onNotice(text);
+    },
+    onError: options.onError,
+  });
+}
+
 /** Web tabs in the page's place; the page stays open behind. */
 export const browserView: MainViewPlugin = {
   spec: {
@@ -197,6 +227,8 @@ export const browserView: MainViewPlugin = {
         onPageCreated: () => shell.run(shell.refresh()),
         openPage: (id) => shell.leaveForPage(id),
       },
+      openSettings: () => shell.commands.run('settings.browser'),
+      onNotice: shell.showNotice,
       onError: shell.showError,
     }),
 };

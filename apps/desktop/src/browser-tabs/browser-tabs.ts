@@ -1,7 +1,11 @@
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   app,
   BrowserWindow,
+  dialog,
+  shell,
   WebContentsView,
   type IpcMainInvokeEvent,
 } from 'electron';
@@ -14,11 +18,17 @@ import {
   BROWSER_FIND_CHANNEL,
   BROWSER_FOCUS_ADDRESS_CHANNEL,
   BROWSER_STATE_CHANNEL,
+  DOWNLOAD_ACTION_CHANNEL,
+  DOWNLOADS_CHANNEL,
   GET_BROWSER_STATE_CHANNEL,
+  GET_DOWNLOADS_CHANNEL,
 } from './channels.ts';
+import { DownloadFolderStore } from './download-folder.ts';
+import { DownloadService } from './download-service.ts';
+import { parseDownloadAction } from './downloads.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
-import { setUpProfiles } from './profile-sessions.ts';
+import { setUpProfiles, type OnDownload } from './profile-sessions.ts';
 import { WindowTabs } from './window-tabs.ts';
 import { ZoomStore } from './zoom.ts';
 
@@ -71,10 +81,30 @@ export function setUpBrowserTabs(
     });
     return zoom;
   };
-  const profiles = setUpProfiles(windows, (profile) => {
-    for (const own of tabs.values()) own.closeProfile(profile);
-    zoomStore().forget(profile);
-  });
+  const downloads = setUpDownloads(windows);
+  const onDownload: OnDownload = (event, item, contents) => {
+    const found =
+      contents &&
+      [...tabs.values()]
+        .map((own) => ({ own, tab: own.tabOf(contents) }))
+        .find(({ tab }) => tab);
+    // Only the user's own tabs download; agents' tabs and anything else may not.
+    if (!found?.tab || found.tab.byAgent) {
+      event.preventDefault();
+      return;
+    }
+    downloads().start(item);
+    // A tab opened only for the file (a link to a new tab) has nothing to show.
+    found.own.closeIfBlank(found.tab.id);
+  };
+  const profiles = setUpProfiles(
+    windows,
+    (profile) => {
+      for (const own of tabs.values()) own.closeProfile(profile);
+      zoomStore().forget(profile);
+    },
+    onDownload,
+  );
 
   function tabsOf(event: IpcMainInvokeEvent): WindowTabs {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -135,4 +165,56 @@ export function setUpBrowserTabs(
     },
   };
   serveAgents(client, agentWindows);
+}
+
+/**
+ * Downloads from the browser's tabs, saved to the folder chosen in Settings
+ * (the system's Downloads folder unless one was), and the list every window
+ * shows. Made on first use once the app is ready: the folders are known only then.
+ */
+function setUpDownloads(windows: AppWindows): () => DownloadService {
+  let service: DownloadService | undefined;
+  const downloads = () => {
+    if (service) return service;
+    const folders = new DownloadFolderStore(
+      join(app.getPath('userData'), 'browser-downloads.json'),
+      () => app.getPath('downloads'),
+    );
+    const made = new DownloadService({
+      folder: () => folders.get(),
+      async chooseFolder() {
+        const options: Electron.OpenDialogOptions = {
+          title: 'Save downloads to',
+          buttonLabel: 'Choose folder',
+          defaultPath: folders.get().folder,
+          properties: ['openDirectory', 'createDirectory'],
+        };
+        const window = BrowserWindow.getFocusedWindow();
+        const { canceled, filePaths } = window
+          ? await dialog.showOpenDialog(window, options)
+          : await dialog.showOpenDialog(options);
+        const [folder] = filePaths;
+        if (canceled || !folder) return false;
+        folders.set(folder);
+        return true;
+      },
+      resetFolder: () => folders.set(undefined),
+      prepareFolder: (folder) => mkdirSync(folder, { recursive: true }),
+      exists: (path) => existsSync(path),
+      openPath: (path) => shell.openPath(path),
+      showItemInFolder: (path) => shell.showItemInFolder(path),
+      broadcast: (state) => windows.send(DOWNLOADS_CHANNEL, state),
+      newId: () => `d-${randomBytes(6).toString('hex')}`,
+    });
+    app.on('will-quit', () => made.dispose());
+    service = made;
+    return made;
+  };
+  windows.handle(GET_DOWNLOADS_CHANNEL, () => downloads().state());
+  windows.handle(DOWNLOAD_ACTION_CHANNEL, (_event, value) => {
+    const action = parseDownloadAction(value);
+    if (!action) throw new Error('Not a download action');
+    return downloads().act(action);
+  });
+  return downloads;
 }

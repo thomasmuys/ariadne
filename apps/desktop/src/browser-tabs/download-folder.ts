@@ -1,0 +1,51 @@
+import { isAbsolute } from 'node:path';
+import { readJsonFile, writeJsonFile } from '../json-file.ts';
+import type { DownloadFolder } from './download-service.ts';
+
+/** Longest folder path kept; Windows' long paths stop at 32,767. */
+const MAX_FOLDER_PATH = 4096;
+/** The settings file holds one path, escaped, and its key. */
+const MAX_FILE_CHARS = 2 * MAX_FOLDER_PATH + 64;
+
+const isFolderPath = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length > 0 &&
+  value.length <= MAX_FOLDER_PATH &&
+  isAbsolute(value);
+
+/**
+ * The folder browser downloads go to, kept as JSON in the app's data
+ * folder. Missing, unreadable or not a full path means the system's
+ * Downloads folder, `fallback`.
+ */
+export class DownloadFolderStore {
+  readonly #file: string;
+  readonly #fallback: () => string;
+  #chosen: string | undefined;
+
+  constructor(file: string, fallback: () => string) {
+    this.#file = file;
+    this.#fallback = fallback;
+    const data = readJsonFile(file, MAX_FILE_CHARS);
+    const folder =
+      typeof data === 'object' && data !== null
+        ? (data as { folder?: unknown }).folder
+        : undefined;
+    this.#chosen = isFolderPath(folder) ? folder : undefined;
+  }
+
+  get(): DownloadFolder {
+    return this.#chosen
+      ? { folder: this.#chosen, defaultFolder: false }
+      : { folder: this.#fallback(), defaultFolder: true };
+  }
+
+  /** Keeps `folder` for new downloads; undefined goes back to the default. */
+  set(folder: string | undefined): void {
+    if (folder !== undefined && !isFolderPath(folder)) {
+      throw new Error('Choose a folder on this computer.');
+    }
+    writeJsonFile(this.#file, { folder: folder ?? null });
+    this.#chosen = folder;
+  }
+}

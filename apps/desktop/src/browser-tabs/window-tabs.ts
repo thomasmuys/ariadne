@@ -81,6 +81,8 @@ export class WindowTabs {
   #bounds: ViewBounds | undefined;
   /** When each tab's page last opened a window, against pop-up floods. */
   readonly #lastOpen = new Map<string, number>();
+  /** Tabs a page opened (links to new tabs, pop-ups). */
+  readonly #fromPage = new Set<string>();
   /** A tab whose page takes focus once it shows, after an address was sent. */
   #focusOnShow: string | undefined;
   /** Called once each tab's current load ends, fails or the tab closes. */
@@ -185,6 +187,27 @@ export class WindowTabs {
     this.#sync();
   }
 
+  /** The tab whose page `contents` is, if it is one of this window's. */
+  tabOf(contents: WebContents): BrowserTab | undefined {
+    for (const [id, view] of this.#views) {
+      if (view.webContents === contents) return this.#list.get(id);
+    }
+    return undefined;
+  }
+
+  /**
+   * After a tab's address turned out to be a file to download: a tab that
+   * never showed a page closes if a page opened it (a link to a new tab),
+   * or becomes a new tab again if the user typed the address in it.
+   */
+  closeIfBlank(id: string): void {
+    const contents = this.#views.get(id)?.webContents;
+    if (!contents || contents.isDestroyed() || contents.getURL()) return;
+    if (this.#fromPage.has(id)) this.#close(id);
+    else this.#list.update(id, { url: '', loading: false });
+    this.#sync();
+  }
+
   /** Closes every tab in a profile, which is being deleted. */
   closeProfile(profile: string): void {
     const ids = this.#list
@@ -245,13 +268,16 @@ export class WindowTabs {
     if (!this.#shown || opener !== this.#list.activeId) return;
     if (now - last < OPEN_INTERVAL_MS) return;
     this.#lastOpen.set(opener, now);
-    // The new page shares its opener's sign-ins, as a pop-up to sign in must.
-    const profile = this.#list.get(opener)?.profile;
+    // The new page shares its opener's sign-ins, as a pop-up to sign in must,
+    // and an agent's page opens agents' tabs, which can't download.
+    const from = this.#list.get(opener);
     const tab = this.#list.open({
       background,
-      ...(profile ? { profile } : {}),
+      byAgent: from?.byAgent ?? false,
+      ...(from ? { profile: from.profile } : {}),
     });
     if (!tab) return;
+    this.#fromPage.add(tab.id);
     this.#load(tab.id, url);
     this.#sync();
   }
@@ -289,6 +315,7 @@ export class WindowTabs {
     if (!view) return;
     this.#views.delete(id);
     this.#lastOpen.delete(id);
+    this.#fromPage.delete(id);
     this.#finds.delete(id);
     this.#options.window.contentView.removeChildView(view);
     if (!view.webContents.isDestroyed()) view.webContents.close();

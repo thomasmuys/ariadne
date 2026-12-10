@@ -29,6 +29,16 @@ Each profile keeps its own sign-ins and cookies, so work and personal accounts s
 
 Each clip gets a "From …" line with its address. **Open page** opens the page.
 
+## Downloads
+
+Click a link to a file and it saves straight to your Downloads folder, or to the folder you chose in [Settings > Browser](/settings/apps#browser). A file never replaces one with the same name: the second `report.pdf` saves as `report (1).pdf`.
+
+- While a file comes in, the address bar shows **Downloading 42%**. When it is done, a short note at the bottom of the window says so.
+- Click **Downloads** at the right of the address bar to see this session's downloads. **Open** opens a file, **Show in folder** shows it in your file manager, **Cancel** stops one still coming in and **Remove** takes it off the list. **Clear list** removes every finished one. The files themselves stay in the folder.
+- Programs and scripts (such as `.exe`, `.msi` or `.bat` files) have only **Show in folder**, so a web page can't get one run with a single click. Open them from the folder if you trust them.
+- **Change** in the list takes you to Settings to pick another folder.
+- The list starts empty each time Ariadne starts. Quitting Ariadne stops downloads still coming in.
+
 ## Agents in the browser
 
-Agents connected over [MCP](/reference/mcp) can open tabs, read pages and see what you selected. Their tabs are marked **Agent**; click one to watch. Agents can close their own tabs, but not yours.
+Agents connected over [MCP](/reference/mcp) can open tabs, read pages and see what you selected. Their tabs are marked **Agent**; click one to watch. Agents can close their own tabs, but not yours, and their tabs can't download files.

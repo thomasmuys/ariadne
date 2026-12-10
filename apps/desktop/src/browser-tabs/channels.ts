@@ -5,6 +5,7 @@ import type {
   ClipRequest,
   PageClip,
 } from './browser-state.ts';
+import type { DownloadAction, DownloadsState } from './downloads.ts';
 import type { BrowserProfiles, ProfileAction } from './profiles.ts';
 
 /** A window asks for its web tabs' `BrowserState`; main pushes changes on STATE. */
@@ -25,6 +26,12 @@ export const BROWSER_PROFILES_CHANNEL = 'ariadne:browser-profiles';
 /** A window adds, renames or deletes a profile (`ProfileAction`). */
 export const BROWSER_PROFILE_ACTION_CHANNEL = 'ariadne:browser-profile-action';
 
+/** A window asks for the `DownloadsState`; main pushes changes to every window on DOWNLOADS. */
+export const GET_DOWNLOADS_CHANNEL = 'ariadne:get-downloads';
+export const DOWNLOADS_CHANNEL = 'ariadne:downloads';
+/** A window opens, shows, cancels or clears downloads, or changes their folder (`DownloadAction`). */
+export const DOWNLOAD_ACTION_CHANNEL = 'ariadne:download-action';
+
 /** A window's web tabs. */
 export interface BrowserApi {
   /** This window's web tabs. */
@@ -43,6 +50,11 @@ export interface BrowserApi {
   onBrowserProfiles(listener: (profiles: BrowserProfiles) => void): () => void;
   /** Adds, renames or deletes a profile; a deleted one's tabs close everywhere. */
   browserProfileAction(action: ProfileAction): Promise<void>;
+  /** This session's downloads and their folder, the same in every window. */
+  getDownloads(): Promise<DownloadsState>;
+  onDownloads(listener: (state: DownloadsState) => void): () => void;
+  /** Acts on a download or the downloads folder; rejects with a reason to show. */
+  downloadAction(action: DownloadAction): Promise<void>;
 }
 
 export function browserApi(ipc: RendererIpc): BrowserApi {
@@ -64,5 +76,10 @@ export function browserApi(ipc: RendererIpc): BrowserApi {
       listen(ipc, BROWSER_PROFILES_CHANNEL, listener),
     browserProfileAction: (action) =>
       ipc.invoke(BROWSER_PROFILE_ACTION_CHANNEL, action) as Promise<void>,
+    getDownloads: () =>
+      ipc.invoke(GET_DOWNLOADS_CHANNEL) as Promise<DownloadsState>,
+    onDownloads: (listener) => listen(ipc, DOWNLOADS_CHANNEL, listener),
+    downloadAction: (action) =>
+      ipc.invoke(DOWNLOAD_ACTION_CHANNEL, action) as Promise<void>,
   };
 }

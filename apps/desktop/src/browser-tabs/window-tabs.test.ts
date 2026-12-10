@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { BrowserWindow, WebContentsView } from 'electron';
+import type { BrowserWindow, WebContents, WebContentsView } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from './browser-state.ts';
 import { AGENT_PROFILE_ID, AGENT_TABS_PROFILE } from './profiles.ts';
@@ -267,6 +267,58 @@ describe('WindowTabs', () => {
     // The new tab shows now, so its opener may not open more.
     open('https://example.com/later');
     expect(t.views).toHaveLength(2);
+  });
+
+  it('finds the tab a page belongs to, and drops tabs that only downloaded', async () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    const opener = t.views[0]!.webContents;
+    opener.url = 'https://example.com/';
+    const [mine] = t.state().tabs;
+    const asContents = (fake: unknown) => fake as WebContents;
+    expect(t.tabs.tabOf(asContents(opener))?.id).toBe(mine!.id);
+    expect(t.tabs.tabOf(asContents(new FakeContents()))).toBeUndefined();
+    // A page with a page stays.
+    t.tabs.closeIfBlank(mine!.id);
+    expect(t.state().tabs).toHaveLength(1);
+    // A link to a new tab that turned out to be a file: the tab closes.
+    opener.openHandler!({
+      url: 'https://example.com/file.zip',
+      disposition: 'foreground-tab',
+    });
+    const opened = t.state().tabs[1]!;
+    expect(t.tabs.tabOf(asContents(t.views[1]!.webContents))?.id).toBe(
+      opened.id,
+    );
+    t.tabs.closeIfBlank(opened.id);
+    expect(t.state().tabs.map((tab) => tab.id)).toEqual([mine!.id]);
+    // A page in an agent's tab opens agents' tabs, which can't download.
+    // Closed below before it loads, which ends the wait with an error.
+    const opening = t.tabs
+      .openForAgent('https://agent.example/', 10)
+      .catch(() => undefined);
+    const agentTab = t.state().tabs.find((tab) => tab.byAgent)!;
+    t.tabs.act({ type: 'select', id: agentTab.id });
+    const agentPage = t.views.at(-1)!.webContents;
+    t.tick(5000);
+    agentPage.openHandler!({
+      url: 'https://agent.example/file.zip',
+      disposition: 'foreground-tab',
+    });
+    expect(t.tabs.tabOf(asContents(t.views.at(-1)!.webContents))).toMatchObject(
+      { byAgent: true, url: 'https://agent.example/file.zip' },
+    );
+    for (const tab of t.state().tabs.filter((each) => each.byAgent)) {
+      t.tabs.act({ type: 'close', id: tab.id });
+    }
+    await opening;
+    // A file typed into a new tab: the tab stays, empty again.
+    t.tabs.act({ type: 'open', text: 'example.com/file.zip' });
+    const typed = t.state().tabs[1]!;
+    expect(typed.url).toBe('https://example.com/file.zip');
+    t.tabs.closeIfBlank(typed.id);
+    expect(t.state().tabs[1]).toMatchObject({ id: typed.id, url: '' });
   });
 
   it('opens new tabs in the profile of the tab showing, or the one asked for', () => {
