@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-10: Big features are epics on a roadmap, planned before they are built
+
+Thomas asked for a standing set of big goals that every idea feeds into (#647 to #652 seeded it). Big features are GitHub issues labelled `epic`, not `feature`, so the dispatcher never builds one directly; their parts are normal `feature` issues with a `Part of #E.` line, so every existing rule (ranking, same-files, review, merge) still applies to them. The epic order lives in the backlog view's database (`backlog/roadmap`) because Thomas reorders it there, and the issue order stays in `backlog/rank`; epic order only decides where new parts are placed. A big idea is planned by its own thread and approved by Thomas on one card before any part is filed, so nothing big is built on autopilot. Planning takes a factory slot like a feature, which keeps `maxParallel` an honest cap on spend. GitHub milestones and Projects were not used: milestones can't be ordered by the view, and Projects need the GraphQL API that the factory can't call.
+
 ## 2026-12-10: Browsing history and bookmarks live in the workspace, recorded by the app's main process
 
 History and bookmarks (#614) are tables in the workspace database (`browser_visits`, `bookmarks`), not files of the desktop app like profiles and zoom, so the palette and the address bar search them in the host, every window sees the same, and backups carry them. Only the desktop app's main process sees what a tab shows, so it alone records visits (`browserHistory.record` is not open to windows), and it leaves out every tab an agent opened, even in the user's profile. History is per profile, kept 90 days and at most 20,000 visits; deleting a profile clears its history. Bookmarks are one list for every profile. Clearing history deletes with `secure_delete`, and backups are already written with `VACUUM INTO`, so cleared visits leave no copy behind. Moving history out of the workspace later would mean a migration and a new place for search.
