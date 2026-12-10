@@ -96,6 +96,32 @@ describe('the bundled guide', () => {
     expect(JSON.stringify(a?.blocks)).toContain('<script>alert(1)</script>');
   });
 
+  it('leaves out pages marked for the site only, and links to them go there', async () => {
+    const root = scratchGuide({
+      'a.md': '# A\n\nSee [the list](/news#latest).\n',
+      'news.md': '# News\n\n## Latest\n',
+    });
+    writeFileSync(
+      join(root, '.vitepress', 'sidebar.ts'),
+      `export const SIDEBAR = ${JSON.stringify([
+        {
+          text: 'Group',
+          items: [
+            { text: 'A', link: '/a' },
+            { text: 'News', link: '/news', help: false },
+          ],
+        },
+      ])};`,
+    );
+    const guide = await buildGuide(root);
+    expect(guide.pages.map((page) => page.path)).toEqual(['a']);
+    expect(find(guide.pages[0]?.blocks ?? [], 'a')).toEqual({
+      tag: 'a',
+      href: 'https://thomasmuys.github.io/ariadne/news#latest',
+      children: ['the list'],
+    });
+  });
+
   it('refuses links to pages or screenshots the guide does not have', async () => {
     await expect(
       buildGuide(scratchGuide({ 'a.md': '# A\n\n[gone](/nowhere)\n' })),

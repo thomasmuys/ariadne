@@ -59,6 +59,8 @@ export const SIDEBAR: SidebarGroup[] = [
       { text: 'Keyboard shortcuts', link: '/reference/shortcuts' },
       { text: 'Connect agents over MCP', link: '/reference/mcp' },
       { text: 'Where your data lives', link: '/reference/data' },
+      // The app shows the same list in Settings > What's new.
+      { text: "What's new", link: '/reference/whats-new', help: false },
     ],
   },
 ];
