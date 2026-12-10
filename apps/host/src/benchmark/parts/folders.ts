@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { wordAt } from './words.ts';
 
@@ -30,6 +36,8 @@ export function fileAt(at: number): string {
 export function makeFolder(root: string, count: number): void {
   const done = join(root, DONE);
   if (existsSync(done) && readFileSync(done, 'utf8') === String(count)) return;
+  // Made for another count, or cut short: start again, or extra files stay.
+  rmSync(root, { recursive: true, force: true });
   mkdirSync(root, { recursive: true });
   let folder = '';
   for (let at = 0; at < count; at++) {

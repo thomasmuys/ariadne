@@ -31,7 +31,7 @@ const TASK_LAYOUTS = {
   list: '#tasks li.task',
   board: '#tasks .task-card',
   table: '#tasks .task-table tbody tr',
-  calendar: '#tasks .calendar-day',
+  calendar: '#tasks .calendar-event',
 };
 
 async function views(context) {
@@ -81,8 +81,17 @@ async function longRun({ window, report }) {
       await window.click('#open-runs');
       await shown(window, '#runs .runs-item');
       const samples = await times(REPEATS, async () => {
-        await window.click('#runs .runs-list li:nth-child(2) .runs-item');
-        await shown(window, '#runs .run-result', SLOW_MS);
+        // A short run first, shown in full, so the long one replaces it.
+        const short = '#runs .runs-list li:nth-child(2) .runs-item';
+        await window.click(short);
+        await window.waitForFunction(
+          (short) =>
+            document.querySelector('#runs .run-title')?.textContent ===
+              document.querySelector(`${short} .runs-item-title`)
+                ?.textContent && document.querySelector('#runs .run-result'),
+          short,
+          { timeout: SLOW_MS, polling: 'raf' },
+        );
         return openTime(window, {
           click: '#runs .runs-list li:first-child .runs-item',
           ready: '#runs .run-result',
@@ -102,6 +111,17 @@ async function longRun({ window, report }) {
 
 async function sidebarViews(context, seeded) {
   const { window, report } = context;
+  await openView(context, {
+    id: 'open.projectFiles',
+    name: 'a project with its linked folders',
+    click: '#open-project-home',
+    ready: '#project-home .file-roots .file-item',
+    prepare: () =>
+      window.click(
+        `#rail-projects [aria-label="${seeded.titles.filesProject}"]`,
+      ),
+  });
+  await window.click('#all-projects');
   await step(report, 'open.trash', 'open the trash', async () => {
     const samples = await times(REPEATS, async () => {
       const open = await window.evaluate(
@@ -142,6 +162,28 @@ async function pages({ window, report }, seeded) {
     );
     report.time('open.page', 'open a page', samples, BUDGETS.openPage);
   });
+  await step(report, 'imagesLoaded', 'images of a page loaded', async () => {
+    // The first open, before the images are in the window's cache.
+    const opened =
+      Date.now() - (await openPage(window, seeded.titles.imagesPage));
+    await window.waitForFunction(
+      () => {
+        const images = [...document.querySelectorAll('#editor img')];
+        return (
+          images.length > 0 &&
+          images.every((image) => image.complete && image.naturalWidth > 0)
+        );
+      },
+      undefined,
+      { timeout: SLOW_MS, polling: 'raf' },
+    );
+    report.note(
+      'imagesLoaded',
+      `all ${seeded.sizes.imagesPerPage} images of a page shown, after opening it`,
+      Date.now() - opened,
+      'ms',
+    );
+  });
   for (const [id, name, title, budget] of [
     [
       'open.longPage',
@@ -164,26 +206,6 @@ async function pages({ window, report }, seeded) {
       report.time(id, name, samples, budget);
     });
   }
-  await step(report, 'imagesLoaded', 'images of that page loaded', async () => {
-    const started = Date.now();
-    await window.waitForFunction(
-      () => {
-        const images = [...document.querySelectorAll('#editor img')];
-        return (
-          images.length > 0 &&
-          images.every((image) => image.complete && image.naturalWidth > 0)
-        );
-      },
-      undefined,
-      { timeout: 15_000, polling: 'raf' },
-    );
-    report.note(
-      'imagesLoaded',
-      'all its images loaded after',
-      Date.now() - started,
-      'ms',
-    );
-  });
 }
 
 /** Opens every view, the long run, the trash, history and pages. */

@@ -15,15 +15,13 @@ const requireFromHost = createRequire(
 
 /**
  * Playwright is not a dependency of the repository: it comes from the
- * folder `PLAYWRIGHT_FROM` names (a `node_modules` that holds it), else the
- * machine's global modules, else the repository.
+ * folder `PLAYWRIGHT_FROM` names (a `node_modules` that holds it), else
+ * npm's global modules, else the repository.
  */
 function loadPlaywright() {
-  const places = [
-    process.env.PLAYWRIGHT_FROM,
-    '/opt/node22/lib/node_modules',
-    repo,
-  ].filter(Boolean);
+  const places = [process.env.PLAYWRIGHT_FROM, globalModules(), repo].filter(
+    Boolean,
+  );
   for (const place of places) {
     try {
       return createRequire(path.join(path.resolve(place), 'noop.js'))(
@@ -36,6 +34,15 @@ function loadPlaywright() {
   throw new Error(
     'Playwright not found; set PLAYWRIGHT_FROM to a node_modules that has it',
   );
+}
+
+/** The machine's global `node_modules`, where Playwright usually is. */
+function globalModules() {
+  try {
+    return execFileSync('npm', ['root', '-g']).toString().trim();
+  } catch {
+    return undefined;
+  }
 }
 
 const { _electron } = loadPlaywright();
@@ -86,14 +93,46 @@ export async function launch({ dataDir, profileDir }) {
   return { app, window };
 }
 
+/** Longest wait for the app to save and quit. */
+const QUIT_MS = 30_000;
+
 /**
- * Quits the app and waits for its process to end. The host it started
- * keeps running, as it does for the user, so the next start is warm.
+ * Quits the app as the user does and waits for its process to end. The
+ * app stops the host it started; one started outside it keeps running.
  */
 export async function quit(app) {
   const exited = new Promise((resolve) => app.process().once('exit', resolve));
   await app.evaluate(({ app: electronApp }) => electronApp.quit());
-  await exited;
+  const timer = new Promise((resolve) => setTimeout(resolve, QUIT_MS, 'late'));
+  if ((await Promise.race([exited, timer])) === 'late') {
+    app.process().kill('SIGKILL');
+    await exited;
+  }
+}
+
+/**
+ * Starts a host outside the app, as one already running when the app
+ * opens, and waits until it is listening. Returns its process id.
+ */
+export async function startHost(dataDir) {
+  const file = path.join(dataDir, 'host.json');
+  fs.rmSync(file, { force: true });
+  const child = spawn(
+    process.execPath,
+    [path.join(repo, 'apps/host/src/main.ts')],
+    {
+      env: { ...process.env, ARIADNE_DATA_DIR: dataDir, ARIADNE_MCP_PORT: '0' },
+      stdio: 'ignore',
+    },
+  );
+  child.on('error', (error) => console.error('host:', error.message));
+  for (let wait = 0; wait < 300; wait++) {
+    if (fs.existsSync(file)) return child.pid;
+    if (child.exitCode !== null) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  child.kill('SIGKILL');
+  throw new Error('The host did not start');
 }
 
 /** Where the running host listens, its token and its process id. */

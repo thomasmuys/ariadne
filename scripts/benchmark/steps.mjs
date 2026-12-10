@@ -28,9 +28,15 @@ export async function goHome(window) {
   await shown(window, '#home .home-capture-text');
 }
 
+/** Opens the search palette from the sidebar, wherever focus is. */
+export async function openPalette(window) {
+  await window.click('#open-search');
+  await shown(window, '#palette-input');
+}
+
 /** Opens a page from the search palette and waits for its text. */
 export async function openPage(window, title) {
-  await window.keyboard.press('Control+k');
+  await openPalette(window);
   await window.fill('#palette-input', title);
   // Other pages can match the same words: choose the one with this title.
   const hit = await window.waitForFunction(

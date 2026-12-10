@@ -60,7 +60,10 @@ function insertInChunks<T>(rows: readonly T[], insert: (rows: T[]) => void) {
   }
 }
 
-/** Finished runs, oldest first, so the long one is the newest. */
+/**
+ * Finished runs, oldest first, so the long one is the newest. Written as
+ * rows: the run store only makes runs that start an agent.
+ */
 function seedRuns({ db, sizes, folder, projectId, now }: ActivityInput): void {
   for (let run = 0; run < sizes.runs; run++) {
     const last = run === sizes.runs - 1;

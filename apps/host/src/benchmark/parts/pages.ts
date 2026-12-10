@@ -11,7 +11,6 @@ import { wordAt } from './words.ts';
 
 export interface SeededPages {
   longPageId: string;
-  imagesPageId: string;
   /** Titles of a few pages in the tree that stay out of the trash. */
   sampleTitles: string[];
 }
@@ -61,6 +60,7 @@ function makeTree(
   count: number,
 ): { id: string; title: string }[] {
   const { pages, sizes, projectIds } = input;
+  if (sizes.pageDepth < 2) throw new Error('Pages must nest at least 2 deep');
   const roots = Math.min(count, Math.max(1, projectIds.length * 2));
   const made: { id: string; title: string; depth: number }[] = [];
   for (let at = 0; at < roots; at++) {
@@ -178,7 +178,6 @@ export function seedPages(input: PagesInput): SeededPages {
   for (const id of trashed) pages.delete(id);
   return {
     longPageId: longPage.id,
-    imagesPageId: imagesPage.id,
     // Spread over the first nine tenths: the trash takes the last pages.
     sampleTitles: [0.1, 0.3, 0.5, 0.7, 0.9].flatMap((share) => {
       const page = made[Math.floor(made.length * share * 0.9)];

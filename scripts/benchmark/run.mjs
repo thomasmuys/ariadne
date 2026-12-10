@@ -26,6 +26,7 @@ import {
   launch,
   quit,
   seed,
+  startHost,
   stopHost,
 } from './app.mjs';
 import { inputTour } from './input.mjs';
@@ -58,20 +59,33 @@ const dataDir = temp('data');
 const profileDir = temp('profile');
 const foldersRoot = path.join(os.tmpdir(), 'ariadne-benchmark-folders');
 
-console.log('Seeding the workspace…');
-const seededAt = Date.now();
-const seeded = {
-  ...(await seed(dataDir, foldersRoot)),
-  titles: SEEDED,
-  sizes: LARGE_WORKSPACE,
-};
-const seedSeconds = Math.round((Date.now() - seededAt) / 1000);
-console.log(`Measuring…\n`);
-
 const report = createReport();
-let hostPid;
+let seeded;
+let seedSeconds;
 let app;
 try {
+  console.log('Seeding the workspace…');
+  const seededAt = Date.now();
+  seeded = {
+    ...(await seed(dataDir, foldersRoot)),
+    titles: SEEDED,
+    sizes: LARGE_WORKSPACE,
+  };
+  seedSeconds = Math.round((Date.now() - seededAt) / 1000);
+  console.log('Measuring…\n');
+  await measure(seeded);
+} catch (error) {
+  report.fail('run', 'the benchmark', error);
+} finally {
+  await app?.close().catch(() => {});
+  const pid = runningHost(dataDir);
+  if (pid) await stopHost(pid);
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  fs.rmSync(profileDir, { recursive: true, force: true });
+}
+
+/** Cold start, the tours, the host's memory, then a start with the host running. */
+async function measure(seeded) {
   let window;
   ({ app, window } = await launch({ dataDir, profileDir }));
   report.time(
@@ -81,19 +95,17 @@ try {
     BUDGETS.coldStart,
   );
   const host = hostInfo(dataDir);
-  hostPid = host.pid;
   const agent = await connectAgent(host);
-  const context = { window, report, agent };
   try {
-    await viewsTour(context, seeded);
-    await inputTour(context, seeded);
+    await viewsTour({ window, report, agent }, seeded);
+    await inputTour({ window, report, agent }, seeded);
   } finally {
     agent.close();
   }
-  const memory = hostMemoryMb(hostPid);
-  if (memory === undefined)
+  const memory = hostMemoryMb(host.pid);
+  if (memory === undefined) {
     report.skip('host.memory', 'host memory after the tour', 'no /proc here');
-  else
+  } else {
     report.amount(
       'host.memory',
       'host memory after the tour',
@@ -101,7 +113,12 @@ try {
       BUDGETS.hostMemoryMb,
       'MB',
     );
+  }
+  // Quitting stops the host the app started; the next start finds one
+  // started outside it, as after a window was closed and opened again.
   await quit(app);
+  app = undefined;
+  await startHost(dataDir);
   ({ app, window } = await launch({ dataDir, profileDir }));
   report.time(
     'start.warm',
@@ -111,13 +128,15 @@ try {
   );
   await quit(app);
   app = undefined;
-} catch (error) {
-  report.fail('run', 'the benchmark', error);
-} finally {
-  await app?.close().catch(() => {});
-  if (hostPid) await stopHost(hostPid);
-  fs.rmSync(dataDir, { recursive: true, force: true });
-  fs.rmSync(profileDir, { recursive: true, force: true });
+}
+
+/** The host still running on the data folder, if any. */
+function runningHost(dataDir) {
+  try {
+    return hostInfo(dataDir).pid;
+  } catch {
+    return undefined;
+  }
 }
 
 const file = reportFile({

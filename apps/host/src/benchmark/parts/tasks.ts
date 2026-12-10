@@ -39,9 +39,9 @@ function makeFields(tasks: TaskStore, projectId: string): CustomField[] {
     tasks.fields.create({ projectId, name: 'Estimate', type: 'number' }),
     tasks.fields.create({
       projectId,
-      name: 'Engine',
+      name: 'Platform',
       type: 'choice',
-      choices: ['Unity', 'Godot', 'Unreal', 'Own'],
+      choices: ['Windows', 'macOS', 'Linux', 'Web'],
     }),
   ];
 }
@@ -51,11 +51,11 @@ function fieldValues(
   at: number,
 ): Record<string, CustomFieldValue> {
   const values: Record<string, CustomFieldValue> = {};
-  const [owner, estimate, engine] = fields;
+  const [owner, estimate, platform] = fields;
   if (owner) values[owner.id] = `Person ${at % 9}`;
   if (estimate) values[estimate.id] = (at % 13) + 1;
-  const choice = engine?.choices[at % engine.choices.length];
-  if (engine && choice) values[engine.id] = choice.id;
+  const choice = platform?.choices[at % platform.choices.length];
+  if (platform && choice) values[platform.id] = choice.id;
   return values;
 }
 

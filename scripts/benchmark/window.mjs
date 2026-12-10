@@ -64,21 +64,39 @@ export async function shown(window, selector, timeout = WAIT_MS) {
 }
 
 /**
- * Starts recording keystrokes: for each key, the time from the key event
- * to the end of the frame drawn after it handled the key.
+ * Starts recording keystrokes. For each key it keeps the time the window
+ * spent on it: from the key event until its handlers are done, plus the
+ * frame drawn after them. Time spent idle waiting for the screen's next
+ * frame (up to 16.7 ms at 60 Hz) is left out, or a key that costs nothing
+ * would already miss a 16 ms budget by chance.
  */
 export function recordKeys(window) {
   return window.evaluate(() => {
     const times = [];
+    let key;
+    // A task queued behind the key's events runs once their handlers
+    // (and the editor's own work after them) are done.
+    const handled = () =>
+      setTimeout(() => {
+        if (key && key.frameAt === undefined) key.doneAt = performance.now();
+      });
     const onKey = (event) => {
-      const at = event.timeStamp;
-      requestAnimationFrame(() =>
-        setTimeout(() => times.push(performance.now() - at)),
-      );
+      const current = { at: event.timeStamp, doneAt: event.timeStamp };
+      key = current;
+      handled();
+      requestAnimationFrame(() => {
+        current.frameAt = performance.now();
+        setTimeout(() => {
+          const idle = Math.max(0, current.frameAt - current.doneAt);
+          times.push(performance.now() - current.at - idle);
+        });
+      });
     };
     document.addEventListener('keydown', onKey, true);
+    document.addEventListener('input', handled, true);
     globalThis.benchmarkKeys = () => {
       document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('input', handled, true);
       return times;
     };
   });

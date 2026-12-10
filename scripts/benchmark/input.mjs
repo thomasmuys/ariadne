@@ -6,6 +6,7 @@ import {
   EDITOR,
   goHome,
   openPage,
+  openPalette,
   REPEATS,
   SLOW_MS,
   step,
@@ -37,7 +38,7 @@ async function search({ window, report }) {
   let related = false;
   await step(report, 'search.words', 'search palette, words', async () => {
     const samples = await times(REPEATS, async (at) => {
-      await window.keyboard.press('Control+k');
+      await openPalette(window);
       const ms = await lastLetter(window, WORDS[at], (key) =>
         keyTime(window, { key, selector: '#palette-results' }),
       );
@@ -65,7 +66,7 @@ async function search({ window, report }) {
   }
   await step(report, 'search.meaning', 'search palette, meaning', async () => {
     const samples = await times(REPEATS, async (at) => {
-      await window.keyboard.press('Control+k');
+      await openPalette(window);
       const ms = await lastLetter(window, WORDS[at], (key) =>
         keyTime(window, {
           key,
@@ -160,24 +161,26 @@ async function typingTour({ window, report }, seeded) {
     'typing.palette',
     'typing in the search palette',
     async () => {
-      await window.keyboard.press('Control+k');
+      await openPalette(window);
       return window;
     },
   );
   await window.keyboard.press('Escape');
 }
 
-/** Opens a view, then times a flick down what `scroll` names. */
-async function scrolls({ window, report }, id, name, open, scroll) {
-  await step(report, id, `scroll ${name}`, async () => {
-    await open();
-    report.frames(
-      id,
-      `scroll ${name}`,
-      await scrollFrames(window, scroll),
-      BUDGETS.scrolling,
-    );
-  });
+/** Opens each view, then times a flick down the list `scroll` names. */
+async function scrolls({ window, report }, lists) {
+  for (const { id, name, open, scroll } of lists) {
+    await step(report, id, `scroll ${name}`, async () => {
+      await open();
+      report.frames(
+        id,
+        `scroll ${name}`,
+        await scrollFrames(window, scroll),
+        BUDGETS.scrolling,
+      );
+    });
+  }
 }
 
 async function scrolling(context, seeded) {
@@ -188,76 +191,70 @@ async function scrolling(context, seeded) {
     await shown(window, ready);
   };
   const layout = (name, ready) => () => tasksLayout(window, name, ready);
-  await scrolls(
-    context,
-    'scroll.pageTree',
-    'the page tree',
-    async () => {},
-    '#page-tree',
-  );
-  await scrolls(
-    context,
-    'scroll.tasks.list',
-    'the task list',
-    layout('list', '#tasks li.task'),
-    '#tasks li.task',
-  );
-  await scrolls(
-    context,
-    'scroll.tasks.table',
-    'the task table',
-    layout('table', '#tasks .task-table tbody tr'),
-    '#tasks .task-table tbody tr',
-  );
-  await scrolls(
-    context,
-    'scroll.tasks.board',
-    'a board column',
-    layout('board', '#tasks .task-card'),
-    '#tasks .task-card',
-  );
-  await scrolls(
-    context,
-    'scroll.runs',
-    'the run list',
-    view('#open-runs', '#runs .runs-item'),
-    '#runs .runs-item',
-  );
-  await scrolls(
-    context,
-    'scroll.run',
-    'the long run',
-    async () => {
-      await window.click('#runs .runs-list li:first-child .runs-item');
-      await shown(window, '#runs .run-result', SLOW_MS);
+  const table = '#tasks .task-table tbody tr';
+  await scrolls(context, [
+    {
+      id: 'scroll.pageTree',
+      name: 'the page tree',
+      open: async () => {},
+      scroll: '#page-tree',
     },
-    '#runs .run-event',
-  );
-  await scrolls(
-    context,
-    'scroll.chat',
-    'the conversation list',
-    view('#open-chat', '#chat .chat-item'),
-    '#chat .chat-item',
-  );
-  await scrolls(
-    context,
-    'scroll.mail',
-    'the inbox',
-    view('#open-mail', '#mail .mail-item'),
-    '#mail .mail-item',
-  );
-  await scrolls(
-    context,
-    'scroll.longPage',
-    `the page of ${seeded.sizes.longPageParagraphs} paragraphs`,
-    async () => {
-      // From another page: typing may have left the long one open.
-      await openPage(window, seeded.pageTitles[4]);
-      await openPage(window, seeded.titles.longPage);
+    {
+      id: 'scroll.tasks.list',
+      name: 'the task list',
+      open: layout('list', '#tasks li.task'),
+      scroll: '#tasks li.task',
     },
-    `${EDITOR} p`,
-  );
+    {
+      id: 'scroll.tasks.table',
+      name: 'the task table',
+      open: layout('table', table),
+      scroll: table,
+    },
+    {
+      id: 'scroll.tasks.board',
+      name: 'a board column',
+      open: layout('board', '#tasks .task-card'),
+      scroll: '#tasks .task-card',
+    },
+    {
+      id: 'scroll.runs',
+      name: 'the run list',
+      open: view('#open-runs', '#runs .runs-item'),
+      scroll: '#runs .runs-item',
+    },
+    {
+      id: 'scroll.run',
+      name: 'the long run',
+      open: async () => {
+        await window.click('#runs .runs-list li:first-child .runs-item');
+        await shown(window, '#runs .run-result', SLOW_MS);
+      },
+      scroll: '#runs .run-event',
+    },
+    {
+      id: 'scroll.chat',
+      name: 'the conversation list',
+      open: view('#open-chat', '#chat .chat-item'),
+      scroll: '#chat .chat-item',
+    },
+    {
+      id: 'scroll.mail',
+      name: 'the inbox',
+      open: view('#open-mail', '#mail .mail-item'),
+      scroll: '#mail .mail-item',
+    },
+    {
+      id: 'scroll.longPage',
+      name: `the page of ${seeded.sizes.longPageParagraphs} paragraphs`,
+      open: async () => {
+        // From another page: typing may have left the long one open.
+        await openPage(window, seeded.pageTitles[4]);
+        await openPage(window, seeded.titles.longPage);
+      },
+      scroll: `${EDITOR} p`,
+    },
+  ]);
 }
 
 /** Times a change made from the agent's connection until the window shows it. */
@@ -301,7 +298,8 @@ async function agentChanges({ window, report, agent }, seeded) {
       return changeTime(
         window,
         {
-          selector: '#tasks .task-status li.task .task-key',
+          // Only To do: a done task may be on screen before the move.
+          selector: '#tasks .task-status:has(#tasks-todo) li.task .task-key',
           text: task.key,
         },
         () =>

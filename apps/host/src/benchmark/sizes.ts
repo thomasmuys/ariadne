@@ -1,7 +1,7 @@
 /**
  * How much a large workspace holds: a big project after a year or two of
- * daily use (epic #651). The full-app benchmark (`scripts/benchmark/`) and
- * the host speed checks seed these counts; raise them here when real use
+ * daily use (epic #651). The full-app benchmark (`scripts/benchmark/`)
+ * seeds these counts; raise them here when real use
  * gets close.
  */
 export interface WorkspaceSizes {

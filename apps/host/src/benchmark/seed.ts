@@ -23,7 +23,6 @@ export interface SeedOptions {
 /** What the benchmark needs to find in a seeded workspace. */
 export interface SeededWorkspace {
   longPageId: string;
-  imagesPageId: string;
   /** Titles of a few ordinary pages, to open. */
   pageTitles: string[];
   /** The project with the linked folders, the first in the list. */
@@ -44,8 +43,9 @@ function makeFolders(root: string | undefined, sizes: WorkspaceSizes) {
 
 /**
  * Fills an empty workspace with `sizes`, through the host's own stores, so
- * every rule they keep holds for the seeded content too. Each kind goes in
- * one transaction: a workspace this size takes about a minute.
+ * every rule they keep holds for the seeded content too (runs, which no
+ * store makes finished, go in as rows). Each kind goes in one transaction:
+ * the sizes in #651 take about two minutes.
  */
 export function seedWorkspace({
   db,
@@ -86,7 +86,6 @@ export function seedWorkspace({
   const largest = folders.length > 0 ? (sizes.folderFiles[0] ?? 0) : 0;
   return {
     longPageId: seeded.longPageId,
-    imagesPageId: seeded.imagesPageId,
     pageTitles: seeded.sampleTitles,
     filesProjectId: filesProjectId ?? '',
     folders,
