@@ -23,7 +23,9 @@ _Avoid_: Scratchpad
 
 **Page link**: A chip in a page that points to another page. The page it
 points to lists the linking page as a **backlink**. A **conversation link**
-is the same chip pointing to a conversation, which opens in the Assistant view.
+is the same chip pointing to a conversation, which opens in the Assistant view,
+and a **mail link** points to a mail message by its Message-ID and
+opens it in the Mail view.
 _Avoid_: Reference, wiki link
 
 **Version**: A saved copy of a page's content in its history, made when a

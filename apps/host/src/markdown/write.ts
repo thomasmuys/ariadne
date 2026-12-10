@@ -29,8 +29,9 @@ interface Op {
 /**
  * The page as Markdown. Blocks it cannot express become plain text. Chips
  * become links (`[Title](ariadne:page/<id>)`, `[T-12 Title](ariadne:task/<id>)`,
- * `ariadne:conversation/<id>`) with the current title from the lookups, and
- * tasks blocks name their label when `labels` knows it.
+ * `ariadne:conversation/<id>`, `ariadne:mail/<Message-ID>`) with the
+ * current title from the lookups, and tasks blocks name their label when
+ * `labels` knows it.
  */
 export function toMarkdown(
   doc: Y.Doc,
@@ -41,6 +42,7 @@ export function toMarkdown(
     titleOf: lookups.titleOf ?? none,
     taskOf: lookups.taskOf ?? none,
     conversationOf: lookups.conversationOf ?? none,
+    mailOf: lookups.mailOf ?? none,
     labels: lookups.labels,
   };
   return blocks(doc.getXmlFragment(PAGE_CONTENT_FIELD).toArray(), chips)

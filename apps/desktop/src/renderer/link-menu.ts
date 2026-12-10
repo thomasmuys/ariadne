@@ -2,6 +2,8 @@ import type { Conversation, Page } from '@ariadne/contracts';
 import type { LinkQuery, PageLinkMenu } from '@ariadne/editor';
 import { createChoiceMenu } from './suggest-menu.ts';
 import { iconTitle } from './page-icons/icon-label.ts';
+import type { LinkableMessage } from './mail/mail-links.ts';
+import { senderName, subjectLine } from './mail/sender.ts';
 
 /** Most items the menu lists. */
 const MAX_CHOICES = 8;
@@ -11,12 +13,15 @@ interface Titled {
   id: string;
   title: string;
   updatedAt: string;
+  /** More text it is found by after its title, such as a sender. */
+  also?: string;
 }
 
 /**
  * Items whose title matches what was typed after `[[`: titles that start
- * with it first, then a word that does, then any match; recently changed
- * first within each. With nothing typed, the most recently changed items.
+ * with it first, then a word that does, then any match, then items found by
+ * their other text; recently changed first within each. With nothing typed,
+ * the most recently changed items.
  */
 export function matchItems<T extends Titled>(
   items: readonly T[],
@@ -24,17 +29,17 @@ export function matchItems<T extends Titled>(
   exclude?: string,
 ): T[] {
   const wanted = query.trim().toLocaleLowerCase();
-  const rank = (title: string): number => {
+  const rank = ({ title, also = '' }: Titled): number => {
     if (!wanted) return 0;
-    const lower = title.toLocaleLowerCase();
+    const lower = (title || 'Untitled').toLocaleLowerCase();
     if (lower.startsWith(wanted)) return 0;
     const at = lower.indexOf(wanted);
-    if (at === -1) return -1;
-    return /[\p{L}\p{N}]/u.test(lower[at - 1]!) ? 2 : 1;
+    if (at !== -1) return /[\p{L}\p{N}]/u.test(lower[at - 1]!) ? 2 : 1;
+    return also.toLocaleLowerCase().includes(wanted) ? 3 : -1;
   };
   return items
     .filter((item) => item.id !== exclude)
-    .map((item) => ({ item, rank: rank(item.title || 'Untitled') }))
+    .map((item) => ({ item, rank: rank(item) }))
     .filter(({ rank }) => rank >= 0)
     .sort(
       (a, b) =>
@@ -45,40 +50,62 @@ export function matchItems<T extends Titled>(
 }
 
 /**
- * One row in the menu: a page or a conversation to link, or a new page to
- * create and link.
+ * One row in the menu: a page, conversation or mail message to link, or a
+ * new page to create and link.
  */
 export type LinkChoice =
   | { kind: 'page'; page: Page }
   | { kind: 'conversation'; conversation: Conversation }
+  | { kind: 'mail'; message: LinkableMessage }
   | { kind: 'create'; title: string };
 
+/** What the menu can link to. */
+export interface Linkable {
+  pages: readonly Page[];
+  conversations?: readonly Conversation[];
+  /** Messages in the inbox, found only once something is typed. */
+  mail?: readonly LinkableMessage[];
+  /** The open page, left out. */
+  exclude?: string | undefined;
+}
+
 /**
- * The rows for a query: matching pages and conversations, then "New page"
- * for new text.
+ * The rows for a query: matching pages, conversations and messages (by
+ * subject or sender), then "New page" for new text.
  */
 export function linkChoices(
-  pages: readonly Page[],
   query: string,
-  exclude?: string,
-  conversations: readonly Conversation[] = [],
+  { pages, conversations = [], mail = [], exclude }: Linkable,
 ): LinkChoice[] {
-  const byId = new Map<string, LinkChoice>([
-    ...pages.map((page) => [page.id, { kind: 'page', page }] as const),
+  const title = query.trim();
+  const choices = new Map<Titled, LinkChoice>([
+    ...pages.map((page) => [page, { kind: 'page', page }] as const),
     ...conversations.map(
       (conversation) =>
-        [conversation.id, { kind: 'conversation', conversation }] as const,
+        [conversation, { kind: 'conversation', conversation }] as const,
+    ),
+    // Mail is many and recent: listed only when looked for.
+    ...(title ? mail : []).map(
+      (message) =>
+        [
+          {
+            id: message.messageId,
+            title: subjectLine(message.subject),
+            updatedAt: message.date,
+            also: `${message.from.name} ${message.from.address}`,
+          },
+          { kind: 'mail', message },
+        ] as const,
     ),
   ]);
-  const choices = matchItems([...pages, ...conversations], query, exclude).map(
-    (item) => byId.get(item.id)!,
+  const found = matchItems([...choices.keys()], query, exclude).map((item) =>
+    choices.get(item)!,
   );
-  const title = query.trim();
   const exact = pages.some(
     (page) => page.title.toLocaleLowerCase() === title.toLocaleLowerCase(),
   );
-  if (title && !exact) choices.push({ kind: 'create', title });
-  return choices;
+  if (title && !exact) found.push({ kind: 'create', title });
+  return found;
 }
 
 export interface LinkMenuOptions {
@@ -87,26 +114,28 @@ export interface LinkMenuOptions {
   pages: () => readonly Page[];
   /** Every conversation, most recently active first. */
   conversations: () => readonly Conversation[];
+  /** The inbox's messages that pages can link to, newest first. */
+  mail: () => readonly LinkableMessage[];
   /** The open page, left out of the list. */
   currentId: () => string | undefined;
-  /** Links the chosen page in place of the typed `[[query`. */
+  /** Links the chosen item in place of the typed `[[query`. */
   choose: (choice: LinkChoice, query: LinkQuery) => void;
 }
 
-/** The list of pages and conversations that opens under `[[` in the editor. */
+/** The list of pages, conversations and mail that opens under `[[` in the editor. */
 export function createLinkMenu(
   options: LinkMenuOptions,
 ): PageLinkMenu & { hide(): void } {
   return createChoiceMenu<LinkChoice>({
     root: options.root,
-    label: 'Link to page or conversation',
+    label: 'Link to page, conversation or mail',
     choices: (query) =>
-      linkChoices(
-        options.pages(),
-        query,
-        options.currentId(),
-        options.conversations(),
-      ),
+      linkChoices(query, {
+        pages: options.pages(),
+        conversations: options.conversations(),
+        mail: options.mail(),
+        exclude: options.currentId(),
+      }),
     row: (choice) => {
       switch (choice.kind) {
         case 'page':
@@ -115,6 +144,11 @@ export function createLinkMenu(
           return {
             text: choice.conversation.title || 'Untitled',
             hint: 'Conversation',
+          };
+        case 'mail':
+          return {
+            text: subjectLine(choice.message.subject),
+            hint: `Mail from ${senderName(choice.message)}`,
           };
         case 'create':
           return { text: `New page “${choice.title}”`, className: 'create' };

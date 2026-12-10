@@ -84,6 +84,11 @@ main {
   content: '\1F4AC\FE0E ';
 }
 
+/* A mail link: the same chip, marked with an envelope. */
+.page-editor .mail-link::before {
+  content: '\2709\FE0E ';
+}
+
 .page-editor .page-link.missing {
   color: var(--text-2);
   text-decoration: line-through;

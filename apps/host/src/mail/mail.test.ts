@@ -22,14 +22,17 @@ function raw({
   date,
   body = 'Hello there',
   type = 'text/plain',
+  messageId,
 }: {
   from?: string;
   subject: string;
   date: string;
   body?: string;
   type?: string;
+  messageId?: string;
 }): string {
-  return `From: ${from}\nTo: ${USER}\nSubject: ${subject}\nDate: ${date}\nContent-Type: ${type}; charset=utf-8\n\n${body}\n`;
+  const id = messageId ? `Message-ID: ${messageId}\n` : '';
+  return `From: ${from}\nTo: ${USER}\nSubject: ${subject}\nDate: ${date}\n${id}Content-Type: ${type}; charset=utf-8\n\n${body}\n`;
 }
 
 let database: OpenedDatabase;
@@ -70,7 +73,11 @@ beforeEach(async () => {
     password: PASSWORD,
     messages: [
       {
-        raw: raw({ subject: 'Older', date: 'Mon, 07 Dec 2026 09:00:00 +0000' }),
+        raw: raw({
+          subject: 'Older',
+          date: 'Mon, 07 Dec 2026 09:00:00 +0000',
+          messageId: '<older.1@example.com>',
+        }),
       },
       {
         raw: raw({
@@ -130,6 +137,36 @@ describe('Mail', () => {
       },
     ]);
     expect(statuses.map((s) => s.state)).toEqual(['syncing', 'ready']);
+  });
+
+  it('keeps Message-IDs, reading them once for messages kept from before', async () => {
+    await mail.connect(login());
+    const ids = () => mail.list().map((m) => [m.subject, m.messageId]);
+    expect(ids()).toEqual([
+      ['Héllo today', null],
+      ['Older', '<older.1@example.com>'],
+    ]);
+    expect(mail.subjectOf('<older.1@example.com>')).toBe('Older');
+    expect(mail.subjectOf('<other@example.com>')).toBeUndefined();
+
+    // Messages stored before links had no Message-ID; the next check reads
+    // it and keeps everything else about the message.
+    database.db.$client
+      .prepare("UPDATE mail_messages SET message_id = NULL, triage = 'fyi'")
+      .run();
+    await mail.sync();
+    expect(ids()).toEqual([
+      ['Héllo today', null],
+      ['Older', '<older.1@example.com>'],
+    ]);
+    expect(mail.list().map((m) => m.triage)).toEqual(['fyi', 'fyi']);
+    expect(
+      database.db.$client
+        .prepare(
+          'SELECT count(*) AS n FROM mail_messages WHERE message_id IS NULL',
+        )
+        .get(),
+    ).toEqual({ n: 0 });
   });
 
   it('refuses a wrong password and keeps nothing', async () => {

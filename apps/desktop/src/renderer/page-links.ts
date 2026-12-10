@@ -1,19 +1,20 @@
-import {
-  fileUrl,
-  type Conversation,
-  type Page,
-  type PageRef,
-} from '@ariadne/contracts';
+import { fileUrl, type Page, type PageRef } from '@ariadne/contracts';
 import {
   findLinkQuery,
   insertConversationLink,
+  insertMailLink,
   type Editor,
   insertPageLink,
   type LinkCardDetails,
   type LinkQuery,
   type PageEditorOptions,
 } from '@ariadne/editor';
-import { createLinkMenu, type LinkChoice } from './link-menu.ts';
+import {
+  createLinkMenu,
+  type LinkChoice,
+  type LinkMenuOptions,
+} from './link-menu.ts';
+import { subjectLine } from './mail/sender.ts';
 import { $, commandKey, type Shell } from './shell.ts';
 import { el } from './dom.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
@@ -37,12 +38,12 @@ export interface PageLinks {
 
 /**
  * Links in the open page: web links and their cards, web embeds' "Open in
- * tab", links to other pages and conversations made with `[[`, and the list
- * of pages that link to the open one.
+ * tab", links to other pages, conversations and mail made with `[[`, and the
+ * list of pages that link to the open one.
  */
 export function createPageLinks(
   shell: Shell,
-  conversations: () => readonly Conversation[],
+  items: Pick<LinkMenuOptions, 'conversations' | 'mail'>,
 ): PageLinks {
   const { api, run } = shell;
   const editorElement = $('#editor');
@@ -89,7 +90,7 @@ export function createPageLinks(
   const linkMenu = createLinkMenu({
     root: $('#link-menu'),
     pages: () => shell.pages,
-    conversations,
+    ...items,
     currentId: () => shell.current?.id,
     choose: (choice, query) => run(linkTo(choice, query)),
   });
@@ -112,12 +113,7 @@ export function createPageLinks(
     }
     if (shell.current !== session) return;
     const { editor } = session;
-    const range = linkRange(editor, query);
-    if (choice.kind === 'conversation') {
-      insertConversationLink(editor, range, choice.conversation);
-    } else if (page) {
-      insertPageLink(editor, range, page);
-    }
+    insertChip(editor, linkRange(editor, query), choice, page);
   }
 
   let backlinksSequence = 0;
@@ -170,6 +166,23 @@ export function createPageLinks(
     loadBacklinks,
     showBacklinks,
   };
+}
+
+/** Puts the chip for `choice` at `range`; a page chosen or just made is `page`. */
+function insertChip(
+  editor: Editor,
+  range: { from: number; to: number },
+  choice: LinkChoice,
+  page: Page | undefined,
+): void {
+  if (choice.kind === 'conversation') {
+    insertConversationLink(editor, range, choice.conversation);
+  } else if (choice.kind === 'mail') {
+    const { messageId, subject } = choice.message;
+    insertMailLink(editor, range, { messageId, subject: subjectLine(subject) });
+  } else if (page) {
+    insertPageLink(editor, range, page);
+  }
 }
 
 /**

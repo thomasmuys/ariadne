@@ -25,8 +25,8 @@ import { CommentMark } from './comment.ts';
 import { CodeBlock } from './code-block.ts';
 import { PageImage } from './image.ts';
 import { LinkCard } from './link-card.ts';
-import { ConversationLink } from './conversation-link.ts';
-import { PageLink, PageLinkSuggest } from './page-link.ts';
+import { itemLinks } from './item-links.ts';
+import { PageLinkSuggest } from './page-link.ts';
 import {
   applyBlockCommand,
   SLASH_COMMANDS,
@@ -153,12 +153,6 @@ export function createPageEditor({
   onImageError = (error) =>
     console.error('[editor] image insert failed', error),
   previewLink,
-  pageTitle = () => undefined,
-  pageIcon = () => '',
-  openPage = () => {},
-  conversationTitle = () => undefined,
-  openConversation = () => {},
-  conversationsReady = () => true,
   linkMenu,
   task = () => undefined,
   taskByKey = () => undefined,
@@ -176,6 +170,7 @@ export function createPageEditor({
   setArtifactNetwork,
   tasksBlocks,
   label,
+  ...links
 }: PageEditorOptions): Editor {
   const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
   const mapping = () => ySyncPluginKey.getState(editor.state)?.binding.mapping;
@@ -312,16 +307,7 @@ export function createPageEditor({
       PageImage,
       VideoEmbed,
       LinkCard,
-      PageLink.configure({
-        titleOf: pageTitle,
-        iconOf: pageIcon,
-        open: openPage,
-      }),
-      ConversationLink.configure({
-        titleOf: conversationTitle,
-        open: openConversation,
-        ready: conversationsReady,
-      }),
+      ...itemLinks(links),
       PageLinkSuggest.configure({ menu: linkMenu }),
       TaskMention.configure({ task, taskByKey, openTask, tasksReady }),
       TaskMentionSuggest.configure({ menu: taskMenu }),
@@ -563,6 +549,12 @@ export {
   insertConversationLink,
   refreshConversationLinks,
 } from './conversation-link.ts';
+export {
+  insertMailLink,
+  MAIL_LINK_NODE,
+  MailLink,
+  refreshMailLinks,
+} from './mail-link.ts';
 export type { SuggestMenu, SuggestQuery } from './suggest.ts';
 export {
   dismissTaskMenu,

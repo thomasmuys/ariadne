@@ -1,6 +1,9 @@
 import {
   CONVERSATION_LINK_PREFIX,
   ConversationId,
+  MessageIdHeader,
+  messageIdFromLink,
+  messageLinkHref,
   PAGE_LINK_PREFIX,
   PageId,
   TASK_LINK_PREFIX,
@@ -10,8 +13,9 @@ import * as Y from 'yjs';
 import type { LabelNames } from './tasks-block.ts';
 
 /*
- * Chips inside text, both ways: links to pages and conversations, and task
- * chips. In Markdown each is a link with an `ariadne:<kind>/<id>` address.
+ * Chips inside text, both ways: links to pages, conversations and mail
+ * messages, and task chips. In Markdown each is a link with an
+ * `ariadne:<kind>/<id>` address.
  */
 
 /** A page's current title, or undefined once it is deleted. */
@@ -25,6 +29,8 @@ export interface Chips {
   taskOf: TaskOf;
   /** A conversation's current title, or undefined once it is deleted. */
   conversationOf: TitleOf;
+  /** A mail message's subject by its Message-ID, or undefined once it is gone. */
+  mailOf: TitleOf;
   /** Label names, so a tasks block's link names its label. */
   labels?: LabelNames | undefined;
 }
@@ -56,6 +62,12 @@ export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
       if (!ConversationId.safeParse(id).success) return '';
       const title = chips.conversationOf(id) ?? stored('title');
       return linkMarkdown(CONVERSATION_LINK_PREFIX, id, title);
+    }
+    case 'mailLink': {
+      const id = stored('messageId');
+      if (!MessageIdHeader.safeParse(id).success) return '';
+      const subject = chips.mailOf(id) ?? stored('title');
+      return `[${escape(oneLine(subject))}](${messageLinkHref(id)})`;
     }
     case 'taskMention': {
       const id = stored('taskId');
@@ -103,6 +115,8 @@ export function chipFromLink(
       title: text,
     });
   }
+  const message = messageIdFromLink(href);
+  if (message) return chip('mailLink', { messageId: message, title: text });
   const task = linkedId(href, TASK_LINK_PREFIX, TaskId);
   if (!task) return undefined;
   // The label's key and title are kept for a deleted task.

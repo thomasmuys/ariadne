@@ -20,6 +20,7 @@ const message = (overrides: Partial<MailReply> = {}): MailMessage => ({
   triage: 'needs_reply',
   summary: null,
   replied: false,
+  messageId: '<m7@example.com>',
   to: 'me@example.com',
   text: 'Friday?',
   html: null,

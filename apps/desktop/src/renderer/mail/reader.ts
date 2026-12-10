@@ -5,7 +5,7 @@ import {
   type ReplyActions,
   type ReplyBox,
 } from './reply-box.ts';
-import { senderLine } from './sender.ts';
+import { senderLine, subjectLine } from './sender.ts';
 
 export interface ReaderActions extends ReplyActions {
   makeTask(message: MailMessage): Promise<{ taskId: string; key: string }>;
@@ -55,7 +55,7 @@ function frameFor(message: MailMessage, images: boolean): HTMLIFrameElement {
   const frame = el('iframe', {
     className: 'mail-frame',
     src: mailUrl(message.id, images),
-    title: `Message: ${message.subject || '(no subject)'}`,
+    title: `Message: ${subjectLine(message.subject)}`,
   });
   // No scripts, forms, popups or same origin: the frame can only show.
   frame.setAttribute('sandbox', '');
@@ -170,7 +170,7 @@ function messageHead(
     { className: 'mail-pane-head' },
     el('h2', {
       className: 'mail-subject',
-      textContent: message.subject || '(no subject)',
+      textContent: subjectLine(message.subject),
     }),
     meta(`From ${senderLine(message.from)}`),
     ...(message.to ? [meta(`To ${message.to}`)] : []),

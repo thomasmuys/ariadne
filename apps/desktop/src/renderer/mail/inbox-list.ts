@@ -2,15 +2,11 @@ import type { MailSummary, MailTriage } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { runTime } from '../runs/run-time.ts';
+import { senderName, subjectLine } from './sender.ts';
 
 export interface InboxList {
   readonly element: HTMLElement;
   render(list: readonly MailSummary[], openId: number | undefined): void;
-}
-
-/** The sender as the list shows it: the name, else the address. */
-export function senderName(message: MailSummary): string {
-  return message.from.name || message.from.address || 'Unknown sender';
 }
 
 /** What triage's labels say on screen. */
@@ -25,7 +21,7 @@ export function rowLabel(message: MailSummary): string {
   return [
     message.seen ? '' : 'Unread',
     senderName(message),
-    message.subject || '(no subject)',
+    subjectLine(message.subject),
     message.summary ?? '',
     message.triage ? TRIAGE_WORDS[message.triage] : '',
     message.replied ? 'Replied' : '',
@@ -73,7 +69,7 @@ export function createInboxList({
   const guard = holdWhilePressed(area, () => draw());
 
   function item(message: MailSummary, openId: number | undefined) {
-    const subject = message.subject || '(no subject)';
+    const subject = subjectLine(message.subject);
     const row = el(
       'button',
       { type: 'button', className: 'mail-item' },

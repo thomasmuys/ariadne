@@ -16,6 +16,7 @@ import { createChatSwitch } from './conversations/chat-switch.ts';
 import { createDailyNotes } from './daily-notes.ts';
 import { createEditorTools } from './editor-tools.ts';
 import { createHistorySwitch } from './history-switch.ts';
+import { createMailSwitch } from './mail/mail-switch.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar } from './page-sidebar.ts';
@@ -127,6 +128,7 @@ function showHostState(state: HostConnectionState): void {
   tasksButton.disabled = !connected;
   views.setConnected(connected);
   chat.setConnected(connected);
+  mail.setConnected(connected);
   todayButton.disabled = !connected;
   historyButton.disabled = !connected;
   projects.setConnected(connected);
@@ -237,6 +239,7 @@ const sessions = createPageSessions(shell, {
       },
       ...chips.chipOptions,
       ...chat.editorOptions,
+      ...mail.editorOptions,
       ...chips.pageOptions,
       slashMenu,
       chooseImages,
@@ -326,7 +329,10 @@ const { uploadImage, chooseImages, slashMenu, embedPrompt, askEmbedUrl } =
 
 // ── Links ──────────────────────────────────────────────────────────────────
 
-const links = createPageLinks(shell, () => chat.links.list());
+const links = createPageLinks(shell, {
+  conversations: () => chat.links.list(),
+  mail: () => mail.links.list(),
+});
 
 // ── Favourites and recent ──────────────────────────────────────────────────
 
@@ -378,6 +384,7 @@ const tasksView = createTasksView({
       onImageError: showError,
       previewLink: links.previewLink,
       ...chat.editorOptions,
+      ...mail.editorOptions,
     }),
   starButton: shortcuts.starButton('task'),
   onTasksChanged: () => shortcuts.changed(),
@@ -576,6 +583,14 @@ const chat = createChatSwitch({
   projectAi: () => projectAi(shell.projects, shell.selectedProject),
   run,
   onError: showError,
+});
+
+// ── Mail ───────────────────────────────────────────────────────────────────
+
+const mail = createMailSwitch({
+  views,
+  shell,
+  editors: () => [shell.current?.editor, chips.descriptionEditor],
 });
 
 // ── Views that need only the shell ─────────────────────────────────────────

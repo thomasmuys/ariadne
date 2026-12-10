@@ -42,6 +42,14 @@ export const mailMessages = sqliteTable(
     draft: text('draft'),
     /** When a reply was sent from Ariadne. */
     repliedAt: text('replied_at'),
+    /**
+     * The Message-ID header, which pages link by; '' when the message has
+     * none, null until its headers are read again (kept from before links).
+     */
+    messageId: text('message_id'),
   },
-  (table) => [index('mail_messages_date').on(table.date)],
+  (table) => [
+    index('mail_messages_date').on(table.date),
+    index('mail_messages_message_id').on(table.messageId),
+  ],
 );

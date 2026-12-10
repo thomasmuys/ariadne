@@ -36,6 +36,12 @@ export interface PageEditorOptions {
   openConversation?: (id: string) => void;
   /** False until conversations have loaded, so chips don't look deleted. */
   conversationsReady?: () => boolean;
+  /** A mail message's subject by its Message-ID, or undefined once gone. */
+  mailSubject?: (messageId: string) => string | undefined;
+  /** Opens a message in the Mail view when its chip is clicked. */
+  openMail?: (messageId: string) => void;
+  /** False until the inbox has loaded, so mail chips don't look gone. */
+  mailReady?: () => boolean;
   /** Shows the pages to link to after `[[`. Without it, `[[` is just text. */
   linkMenu?: PageLinkMenu;
   /** A task as task chips show it, or undefined once it is gone. */

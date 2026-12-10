@@ -19,7 +19,7 @@ export interface StoredAccount extends MailAccount {
 /** A message's list row before it is stored. */
 export type NewMessage = Pick<
   MailSummary,
-  'from' | 'subject' | 'date' | 'seen'
+  'from' | 'subject' | 'date' | 'seen' | 'messageId'
 > & {
   uid: number;
 };
@@ -152,9 +152,31 @@ export class MailStore {
       .map((row) => row.uid);
   }
 
+  /** Messages kept from before links, whose Message-ID was never read. */
+  uidsWithoutMessageId(): number[] {
+    return this.#db
+      .select({ uid: mailMessages.uid })
+      .from(mailMessages)
+      .where(isNull(mailMessages.messageId))
+      .all()
+      .map((row) => row.uid);
+  }
+
+  /** The subject of the newest message with this Message-ID, if one is kept. */
+  subjectOf(messageId: string): string | undefined {
+    return this.#db
+      .select({ subject: mailMessages.subject })
+      .from(mailMessages)
+      .where(eq(mailMessages.messageId, messageId))
+      .orderBy(desc(mailMessages.date), desc(mailMessages.uid))
+      .limit(1)
+      .all()[0]?.subject;
+  }
+
   /**
    * Writes what a sync found in one transaction: a new UIDVALIDITY voids
-   * every stored UID, messages no longer kept go, new ones come in.
+   * every stored UID, messages no longer kept go, new ones come in. A
+   * message already kept only takes its Message-ID from `add`.
    */
   applySync({
     uidValidity,
@@ -188,8 +210,12 @@ export class MailStore {
             subject: message.subject,
             date: message.date,
             seen: message.seen,
+            messageId: message.messageId ?? '',
           })
-          .onConflictDoNothing()
+          .onConflictDoUpdate({
+            target: mailMessages.uid,
+            set: { messageId: message.messageId ?? '' },
+          })
           .run();
       }
       tx.update(mailAccounts).set({ uidValidity, syncedAt }).run();
@@ -215,5 +241,6 @@ function toSummary(row: typeof mailMessages.$inferSelect): MailSummary {
     triage: MailTriage.safeParse(row.triage).data ?? null,
     summary: row.summary,
     replied: row.repliedAt !== null,
+    messageId: row.messageId || null,
   };
 }
