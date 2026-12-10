@@ -1,4 +1,5 @@
 import {
+  MAX_BLOCKERS,
   MAX_TASK_LABELS,
   TaskDueDate,
   TaskLabelName,
@@ -25,6 +26,9 @@ export const LabelsArg = z
   .describe(
     'Label names; replaces all its labels. Labels that do not exist yet are created. [] removes them all.',
   );
+
+/** Tasks on the other side of blocking links; replaces them all. */
+export const BlockRefsArg = z.array(TaskRef).max(MAX_BLOCKERS).optional();
 
 /** A title on one line, as tasks show it. */
 export const Title = TaskTitle.transform((title) =>

@@ -21,6 +21,7 @@ import {
   labelChip,
   PRIORITY_LABELS,
 } from './task-fields.ts';
+import { blockedMark } from './task-blocks.ts';
 import { STATUS_LABELS } from './task-moves.ts';
 import { grouped, scoped, type TasksContext } from './tasks-context.ts';
 import { el } from './dom.ts';
@@ -307,7 +308,8 @@ export function createTaskControls(
 
   /**
    * Small marks for a task in a list or on a card: Epic, the parent it sits
-   * in (a button that opens it) and how many of its own tasks are done.
+   * in (a button that opens it), how many of its own tasks are done, and
+   * Blocked while a task that blocks it is not done.
    */
   function treeBadges(task: Task, withParent = true): HTMLElement[] {
     const { tasks } = context;
@@ -337,6 +339,8 @@ export function createTaskControls(
     }
     const { done, total } = progressOf(tasks, task.id);
     if (total > 0) marks.push(progressMark(done, total, task.kind));
+    const blocked = blockedMark(tasks, task);
+    if (blocked) marks.push(blocked);
     return marks;
   }
 

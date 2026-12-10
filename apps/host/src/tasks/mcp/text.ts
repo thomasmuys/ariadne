@@ -1,4 +1,5 @@
 import {
+  blockedTasks,
   fieldValueText,
   progressOf,
   type CustomField,
@@ -37,9 +38,10 @@ export const taskNames = (tasks: TaskStore): TaskNames => ({
 });
 
 /**
- * Priority, due date, labels, custom fields, parent and progress as
- * `priority: high, due: 2026-12-11, labels: Bug, UI, Engine: Godot, parent:
- * T-3, subtasks: 2 of 4 done`.
+ * Priority, due date, labels, custom fields, parent, progress and blocking
+ * links as `priority: high, due: 2026-12-11, labels: Bug, UI, Engine: Godot,
+ * parent: T-3, subtasks: 2 of 4 done, blocked by: T-2 (to do), blocks: T-7`.
+ * Parent, progress and links need `all`.
  */
 export function fieldsText(
   task: Task,
@@ -65,7 +67,33 @@ export function fieldsText(
       `${task.kind === 'epic' ? 'tasks' : 'subtasks'}: ${done} of ${total} done`,
     );
   }
+  const { blockers, blocked } = blockKeys(task, all);
+  if (blockers) parts.push(`blocked by: ${blockers}`);
+  if (blocked) parts.push(`blocks: ${blocked}`);
   return parts.join(', ');
+}
+
+/** The keys on both sides of a task's blocking links, with each blocker's status. */
+function blockKeys(task: Task, all: readonly Task[]) {
+  const blockers = all
+    .filter((t) => task.blockedBy.includes(t.id))
+    .map((t) => `${t.key} (${STATUS_LABEL[t.status].toLowerCase()})`);
+  const blocked = blockedTasks(all, task.id).map((t) => t.key);
+  return { blockers: blockers.join(', '), blocked: blocked.join(', ') };
+}
+
+/**
+ * A task's blocking links in words, such as `is blocked by T-3 (to do) and
+ * blocks T-5`; empty without any.
+ */
+export function blocksText(task: Task, all: readonly Task[]): string {
+  const { blockers, blocked } = blockKeys(task, all);
+  return [
+    blockers ? `is blocked by ${blockers}` : '',
+    blocked ? `blocks ${blocked}` : '',
+  ]
+    .filter(Boolean)
+    .join(' and ');
 }
 
 /** One task as a list line, with its fields and id. */

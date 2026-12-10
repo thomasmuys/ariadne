@@ -238,6 +238,26 @@ export const taskLabelLinks = sqliteTable(
 );
 
 /**
+ * Which tasks block which. A task is blocked while one of its blockers is
+ * not done. Both sides go when either task is deleted.
+ */
+export const taskBlocks = sqliteTable(
+  'task_blocks',
+  {
+    blockedId: text('blocked_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    blockerId: text('blocker_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.blockedId, table.blockerId] }),
+    index('task_blocks_blocker').on(table.blockerId),
+  ],
+);
+
+/**
  * Time spent on tasks. An entry without an end is the running timer; the
  * unique index lets only one run at a time.
  */

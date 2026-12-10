@@ -29,6 +29,7 @@ const TaskFields = z.object({
   kind: TaskKind,
   parentId: TaskId.nullable(),
   projectId: z.string().nullable(),
+  blockedBy: z.array(TaskId),
 });
 type TaskFields = z.infer<typeof TaskFields>;
 const TRACKED = TaskFields.keyof().options;
@@ -274,7 +275,9 @@ const WATCHERS: Record<string, Watcher | undefined> = {
         ref: taskRef(tasks.get(target.id)),
         summary: own
           ? `Changed ${fieldWords(own)} of`
-          : 'Finished tasks inside',
+          : changed.every((t) => 'blockedBy' in t.before)
+            ? 'Changed the tasks blocked by'
+            : 'Finished tasks inside',
         undo: { kind: 'task-updated', tasks: changed },
       };
     };
@@ -417,6 +420,7 @@ const FIELD_WORDS: [keyof TaskFields, string][] = [
   ['labels', 'labels'],
   ['kind', 'kind'],
   ['parentId', 'parent'],
+  ['blockedBy', 'blockers'],
 ];
 
 /** The changed fields in words, such as `status and priority`. */

@@ -8,6 +8,7 @@ import {
 import { ProjectId } from './projects.ts';
 import { PageRef, YjsState, YjsUpdate } from './pages.ts';
 import { SprintId } from './sprints.ts';
+import { MAX_BLOCKERS } from './task-blocks.ts';
 
 export const TaskId = z.uuid();
 export type TaskId = z.infer<typeof TaskId>;
@@ -145,6 +146,8 @@ export const Task = z.object({
   sprintId: SprintId.nullable(),
   /** Its values for its project's custom fields, by field id. */
   fieldValues: FieldValues,
+  /** The tasks that block it, by key. It is blocked while one is not done. */
+  blockedBy: z.array(TaskId).max(MAX_BLOCKERS),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -221,6 +224,19 @@ export const TaskMethods = {
           error: `Set at most ${MAX_PROJECT_FIELDS} fields at once.`,
         })
         .optional(),
+    }),
+    result: Task,
+  },
+  /**
+   * Makes `blockerId` block `blockedId`, or stops it with `blocks: false`.
+   * A task cannot block itself, nor a task that blocks it. Returns the
+   * blocked task.
+   */
+  'tasks.setBlock': {
+    params: z.object({
+      blockerId: TaskId,
+      blockedId: TaskId,
+      blocks: z.boolean(),
     }),
     result: Task,
   },

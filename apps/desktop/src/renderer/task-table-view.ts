@@ -1,4 +1,5 @@
 import { progressOf, type Task } from '@ariadne/contracts';
+import { blockedMark } from './task-blocks.ts';
 import { progressMark, type TaskControls } from './task-controls.ts';
 import {
   fieldIdOf,
@@ -212,7 +213,14 @@ export function createTaskTableView(
       Exclude<TableColumn, `field:${string}`>,
       () => Node | undefined
     > = {
-      key: () => openKeyButton(context, task),
+      key: () => {
+        const blocked = blockedMark(context.tasks, task);
+        const key = openKeyButton(context, task);
+        if (!blocked) return key;
+        const both = document.createDocumentFragment();
+        both.append(key, blocked);
+        return both;
+      },
       title: () => controls.titleInput(task),
       status: () => controls.rowStatus(task),
       priority: () => field().priority,

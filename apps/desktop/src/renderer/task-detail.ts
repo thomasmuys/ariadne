@@ -9,6 +9,7 @@ import {
 import type * as Y from 'yjs';
 import type { LabelPicker } from './label-picker.ts';
 import { createRunLinks } from './runs/run-links.ts';
+import { createTaskBlocks } from './task-blocks.ts';
 import { createTaskCodeLinks } from './task-code-links.ts';
 import type { StarButton } from './shortcuts.ts';
 import {
@@ -125,7 +126,7 @@ function subtaskRow(
 
 /**
  * One open task: its title, status, fields, the tasks inside it, its
- * description, the commits and pull requests that mention its key and the
+ * blocking links, its description, the commits and pull requests that mention its key and the
  * pages that mention it.
  */
 export function createTaskDetail({
@@ -191,6 +192,8 @@ export function createTaskDetail({
   });
   addSubtask.dataset.focusKey = 'detail:add-subtask';
   subtasks.append(subtasksHead, subtasksList, addSubtask);
+  // The tasks that block the open one, and those it blocks.
+  const blocks = createTaskBlocks(context);
   const descriptionLabel = el('h2', { textContent: 'Description' });
   const editorHost = el('div', { className: 'task-description' });
   // The pages that mention the open task with a chip.
@@ -240,6 +243,7 @@ export function createTaskDetail({
     detailTitle,
     detailFields,
     subtasks,
+    blocks.element,
     descriptionLabel,
     editorHost,
     time.element,
@@ -457,6 +461,7 @@ export function createTaskDetail({
         ),
     );
     renderSubtasks(task);
+    blocks.render(task);
   }
 
   /**

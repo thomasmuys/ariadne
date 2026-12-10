@@ -68,6 +68,7 @@ const task = (
   projectId,
   sprintId: null,
   fieldValues: {},
+  blockedBy: [],
   createdAt: NOW,
   updatedAt: NOW,
 });

@@ -6,7 +6,7 @@ Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you 
 
 Type a title in **Add a task** and press Enter. Click a title to rename it, and use each row's controls for status (**To do**, **Doing**, **Done**), priority (from **Low** to **Urgent**), due date and **+ Label**. A task due in the past turns red.
 
-Click a task's key to open it. There you can write a **Description**, set its fields and type, add subtasks, see where it is **Mentioned in**, and follow its agent runs and code.
+Click a task's key to open it. There you can write a **Description**, set its fields and type, add subtasks, mark which tasks block it, see where it is **Mentioned in**, and follow its agent runs and code.
 
 ## Layouts
 
@@ -26,6 +26,14 @@ The switch at the top right changes the layout. Each project remembers the one y
 ## Epics and subtasks
 
 Open a task and set **Type** to **Epic**, then type tasks under **Tasks** to make them its subtasks. The epic shows a progress bar and a count such as `2/4`. When you finish an epic that still has open tasks, Ariadne asks whether to finish them too.
+
+## Blocking tasks
+
+When one task can't start until another is done, open it and use **Blocking**. Under **Blocked by**, pick the task it waits for; under **Blocks**, pick the tasks that wait for it. The menus list the other tasks of the same project. Click a task's name to open it, or × to remove the link. Ariadne won't let a task block itself, or a task that already blocks it.
+
+While any task it waits for isn't done, the task shows a red **Blocked** mark in the list, on the board and beside its key in the table. Point at the mark to see what it waits for. The mark goes away once those tasks are done.
+
+Agents can read and set these links too.
 
 ## Sprints
 

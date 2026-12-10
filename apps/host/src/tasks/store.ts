@@ -29,7 +29,9 @@ import {
 } from './store/sprint.ts';
 import { SprintStore } from './sprints.ts';
 import { CustomFieldStore } from './custom-fields.ts';
-import { valuesOf, writeValues } from './store/field-values.ts';
+import { writeValues } from './store/field-values.ts';
+import { replaceLinks, setBlock } from './store/blocks.ts';
+import { loadTasks } from './store/load.ts';
 import {
   checkPlacement,
   placementChange,
@@ -37,7 +39,6 @@ import {
 } from './store/placement.ts';
 import {
   column,
-  labelsOf,
   replaceLabels,
   requireProject,
   requireTask,
@@ -71,6 +72,10 @@ export interface TaskFields extends PlacementFields {
   sprintId?: string | null | undefined;
   /** Custom field values by field id; null clears one. */
   fieldValues?: Readonly<Record<string, CustomFieldValue | null>> | undefined;
+  /** Every task that blocks it; replaces the whole set. */
+  blockedBy?: readonly string[] | undefined;
+  /** Every task it blocks; replaces the whole set. */
+  blocks?: readonly string[] | undefined;
 }
 
 /** Where a new task goes in the epic, task, subtask chain. */
@@ -157,14 +162,8 @@ export class TaskStore {
 
   /** Every task in board order (by status, then position), or those passing `filter`. */
   list(filter?: TaskFilter): Task[] {
-    const labels = labelsOf(this.#db);
-    const values = valuesOf(this.#db);
-    const all = this.#db
-      .select()
-      .from(tasks)
-      .all()
-      .sort(boardOrder)
-      .map((row) => toTask(row, labels.get(row.id), values.get(row.id)));
+    const rows = this.#db.select().from(tasks).all().sort(boardOrder);
+    const all = loadTasks(this.#db, rows, true);
     return filter ? filterTasks(all, filter) : all;
   }
 
@@ -266,7 +265,13 @@ export class TaskStore {
           },
           fields.fieldValues,
         );
-      if (Object.keys(set).length === 0 && !labelsChanged && !valuesChanged)
+      const blocksChanged = replaceLinks(tx, id, fields);
+      if (
+        Object.keys(set).length === 0 &&
+        !labelsChanged &&
+        !valuesChanged &&
+        !blocksChanged
+      )
         return undefined;
       tx.update(tasks)
         .set({ ...set, updatedAt: now() })
@@ -277,6 +282,29 @@ export class TaskStore {
     if (!task) return this.get(id);
     this.#emit({ kind: 'list', origin });
     return task;
+  }
+
+  /**
+   * Makes `blockerId` block `blockedId`, or stops it. A task cannot block
+   * itself, nor a task that blocks it. Returns the blocked task.
+   */
+  setBlock(
+    link: { blockerId: string; blockedId: string },
+    blocks: boolean,
+    origin?: unknown,
+  ): Task {
+    const changed = this.#db.transaction((tx) => {
+      requireTask(tx, link.blockerId);
+      requireTask(tx, link.blockedId);
+      if (!setBlock(tx, link, blocks)) return false;
+      tx.update(tasks)
+        .set({ updatedAt: now() })
+        .where(eq(tasks.id, link.blockedId))
+        .run();
+      return true;
+    });
+    if (changed) this.#emit({ kind: 'list', origin });
+    return this.get(link.blockedId);
   }
 
   /** Every label, by name. */
@@ -414,13 +442,7 @@ export class TaskStore {
    */
   move(id: string, to: TaskMove, origin?: unknown): Task[] {
     const changed = this.#db.transaction((tx) => {
-      const rows = leaveClosedSprints(tx, moveTask(tx, id, to));
-      const ids = rows.map((row) => row.id);
-      const labels = labelsOf(tx, ids);
-      const values = valuesOf(tx, ids);
-      return rows.map((row) =>
-        toTask(row, labels.get(row.id), values.get(row.id)),
-      );
+      return loadTasks(tx, leaveClosedSprints(tx, moveTask(tx, id, to)));
     });
     // Dropping a task back where it was changes nothing to tell anyone.
     if (changed.length > 0) this.#emit({ kind: 'list', origin });
@@ -517,11 +539,7 @@ export class TaskStore {
   }
 
   #toTask(row: TaskRow, tx: Tx = this.#db): Task {
-    return toTask(
-      row,
-      labelsOf(tx, [row.id]).get(row.id),
-      valuesOf(tx, [row.id]).get(row.id),
-    );
+    return loadTasks(tx, [row])[0] ?? toTask(row);
   }
 
   /**

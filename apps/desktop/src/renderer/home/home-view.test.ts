@@ -33,6 +33,7 @@ function task(title: string, fields: Partial<Task> = {}): Task {
     projectId: null,
     sprintId: null,
     fieldValues: {},
+    blockedBy: [],
     createdAt: NOW.toISOString(),
     updatedAt: NOW.toISOString(),
     ...fields,
