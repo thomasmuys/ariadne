@@ -8,6 +8,9 @@ import { senderName, subjectLine } from './mail/sender.ts';
 /** Most items the menu lists. */
 const MAX_CHOICES = 8;
 
+/** Most mail messages among them. */
+const MAX_MAIL_CHOICES = 3;
+
 /** Anything the menu can link to: it has an id, a title and an age. */
 interface Titled {
   id: string;
@@ -70,37 +73,44 @@ export interface Linkable {
 }
 
 /**
- * The rows for a query: matching pages, conversations and messages (by
- * subject or sender), then "New page" for new text.
+ * The rows for a query: matching pages and conversations, then messages
+ * (by subject or sender), then "New page" for new text.
  */
 export function linkChoices(
   query: string,
   { pages, conversations = [], mail = [], exclude }: Linkable,
 ): LinkChoice[] {
   const title = query.trim();
-  const choices = new Map<Titled, LinkChoice>([
+  const items = new Map<Titled, LinkChoice>([
     ...pages.map((page) => [page, { kind: 'page', page }] as const),
     ...conversations.map(
       (conversation) =>
         [conversation, { kind: 'conversation', conversation }] as const,
     ),
-    // Mail is many and recent: listed only when looked for.
-    ...(title ? mail : []).map(
-      (message) =>
-        [
-          {
-            id: message.messageId,
-            title: subjectLine(message.subject),
-            updatedAt: message.date,
-            also: `${message.from.name} ${message.from.address}`,
-          },
-          { kind: 'mail', message },
-        ] as const,
-    ),
   ]);
-  const found = matchItems([...choices.keys()], query, exclude).map((item) =>
-    choices.get(item)!,
+  // Mail is many and newer than most pages: listed only when looked for,
+  // after the pages and conversations that match, and a few at most.
+  const messages = new Map<Titled, LinkChoice>(
+    (title ? mail : []).map((message) => [
+      {
+        id: message.messageId,
+        title: subjectLine(message.subject),
+        updatedAt: message.date,
+        also: `${message.from.name} ${message.from.address}`,
+      },
+      { kind: 'mail', message },
+    ]),
   );
+  const mailFound = matchItems([...messages.keys()], query).slice(
+    0,
+    MAX_MAIL_CHOICES,
+  );
+  const found = [
+    ...matchItems([...items.keys()], query, exclude)
+      .slice(0, MAX_CHOICES - mailFound.length)
+      .map((item) => items.get(item)!),
+    ...mailFound.map((item) => messages.get(item)!),
+  ];
   const exact = pages.some(
     (page) => page.title.toLocaleLowerCase() === title.toLocaleLowerCase(),
   );

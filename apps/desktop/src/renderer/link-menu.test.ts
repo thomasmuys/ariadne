@@ -138,6 +138,26 @@ describe('linkChoices with mail', () => {
     ]);
   });
 
+  it('lists at most three messages, after the pages that match', () => {
+    const many = Array.from({ length: 10 }, (_, i) =>
+      mailMessage(
+        10 + i,
+        `Plan ${i}`,
+        { name: 'Bo', address: 'bo@example.com' },
+        `2026-12-${10 + i}T09:00:00.000Z`,
+      ),
+    );
+    const plans = [page('Plan A', '2026-01-01T00:00:00.000Z')];
+    const choices = linkChoices('plan', { pages: plans, mail: many });
+    expect(choices.map((c) => c.kind)).toEqual([
+      'page',
+      'mail',
+      'mail',
+      'mail',
+      'create',
+    ]);
+  });
+
   it('lists no mail until something is typed', () => {
     expect(linkChoices(' ', { pages, mail: [lunch, invoice] })).toEqual([
       { kind: 'page', page: pages[0] },

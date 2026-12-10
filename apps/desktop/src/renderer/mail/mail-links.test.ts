@@ -24,14 +24,18 @@ const summary = (
   messageId,
 });
 
-const status = (state: MailState): MailStatus => ({
+const status = (state: MailState, syncedAt: string | null): MailStatus => ({
   account: null,
   state,
-  syncedAt: null,
+  syncedAt,
 });
 
 function setUp(state: MailState, list: MailSummary[]) {
-  const answers = { state, list };
+  const answers = {
+    state,
+    list,
+    syncedAt: null as string | null,
+  };
   const listeners: ((event: HostEvent) => void)[] = [];
   const pending: (() => void)[] = [];
   let hold = false;
@@ -45,7 +49,7 @@ function setUp(state: MailState, list: MailSummary[]) {
   };
   const call = vi.fn((method: string) =>
     method === 'mail.status'
-      ? answer(() => status(answers.state))
+      ? answer(() => status(answers.state, answers.syncedAt))
       : answer(() => answers.list),
   );
   const api = {
@@ -70,7 +74,7 @@ function setUp(state: MailState, list: MailSummary[]) {
         listener({
           type: 'event',
           event: 'mail.changed',
-          data: { status: status(answers.state) },
+          data: { status: status(answers.state, answers.syncedAt) },
         }),
       ),
   };
@@ -92,22 +96,32 @@ describe('mail links', () => {
     // The newest message with that id, and a subject even when it has none.
     expect(chipOptions.mailSubject('<a@x>')).toBe('(no subject)');
     expect(chipOptions.mailSubject('<b@x>')).toBeUndefined();
-    expect(app.links.list().map((m) => m.id)).toEqual([3, 2]);
+    // One row per Message-ID in the menu.
+    expect(app.links.list().map((m) => m.id)).toEqual([3]);
     chipOptions.openMail('<a@x>');
     expect(app.open).toHaveBeenCalledWith(3);
     chipOptions.openMail('<b@x>');
     expect(app.open).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for the password and the check before calling a message gone', async () => {
+  it('waits for the password and the first check before calling a message gone', async () => {
     const app = setUp('locked', [summary(1, 'Lunch', '<a@x>')]);
     await app.links.load();
     expect(app.links.chipOptions.mailReady()).toBe(false);
+    // Clicking a chip meanwhile opens Mail, which says why.
+    app.links.chipOptions.openMail('<b@x>');
+    expect(app.open).toHaveBeenCalledWith();
     app.answers.state = 'syncing';
     app.changed();
     await flush();
     expect(app.links.chipOptions.mailReady()).toBe(false);
     app.answers.state = 'ready';
+    app.answers.syncedAt = '2026-12-10T09:00:00.000Z';
+    app.changed();
+    await flush();
+    expect(app.links.chipOptions.mailReady()).toBe(true);
+    // Later checks keep the list they had: chips don't flicker.
+    app.answers.state = 'syncing';
     app.changed();
     await flush();
     expect(app.links.chipOptions.mailReady()).toBe(true);

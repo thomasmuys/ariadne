@@ -48,6 +48,10 @@ describe('MailLink', () => {
     const { editor, open, chip } = setup({}, () => ready);
     expect(chip().textContent).toBe('Lunch?');
     expect(chip().classList.contains('missing')).toBe(false);
+    // A click meanwhile still asks the app, which shows why it cannot open.
+    chip().click();
+    expect(open).toHaveBeenCalledWith(ID);
+    open.mockClear();
     ready = true;
     refreshMailLinks(editor);
     expect(chip().classList.contains('missing')).toBe(true);
