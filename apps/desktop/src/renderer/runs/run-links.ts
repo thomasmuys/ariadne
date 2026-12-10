@@ -1,4 +1,4 @@
-import type { AgentRun } from '@ariadne/contracts';
+import { attentionRuns, type AgentRun } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { RunList } from './state/run-list.ts';
@@ -7,11 +7,12 @@ import { runBadge } from './state/run-text.ts';
 import { el } from '../dom.ts';
 
 /**
- * Whose runs a list shows: a task's, a project's, or every run. `{}` is the
- * only empty filter meant: it asks the host for every run.
+ * Which runs a list shows: a task's, a project's, or those that need a look
+ * (wait on the user, or ended after `attentionSince`, an ISO time), which
+ * the host picks and caps.
  */
 export type RunFilter =
-  { taskId: string } | { projectId: string } | Record<never, never>;
+  { taskId: string } | { projectId: string } | { attentionSince: string };
 
 export interface RunLinksOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -23,8 +24,6 @@ export interface RunLinksOptions {
   empty: string;
   /** Most runs shown. All when left out. */
   limit?: number;
-  /** Which of the filter's runs show, in what order; newest first when left out. */
-  pick?: (runs: readonly AgentRun[]) => AgentRun[];
 }
 
 export interface RunLinks {
@@ -42,11 +41,53 @@ export interface RunLinks {
 export function matches(filter: RunFilter, run: AgentRun): boolean {
   if ('taskId' in filter) return run.taskId === filter.taskId;
   if ('projectId' in filter) return run.projectId === filter.projectId;
+  // Any run may come to need a look; `ordered` leaves out those that don't.
   return true;
+}
+
+/** The filter's runs in the order they show: newest first, or by attention. */
+function ordered(filter: RunFilter, runs: AgentRun[]): AgentRun[] {
+  return 'attentionSince' in filter
+    ? attentionRuns(runs, filter.attentionSince)
+    : runs;
+}
+
+function fetchRuns(
+  api: RunLinksOptions['api'],
+  filter: RunFilter,
+): Promise<AgentRun[]> {
+  return 'attentionSince' in filter
+    ? api.call('runs.attention', { since: filter.attentionSince })
+    : api.call('runs.list', filter);
 }
 
 function sameFilter(a: RunFilter | undefined, b: RunFilter | undefined) {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** One run in the list: its title, badge and start time, opening the run. */
+function runLink(run: AgentRun, openRun: (id: string) => void): HTMLLIElement {
+  const button = el('button');
+  button.type = 'button';
+  button.className = 'run-link';
+  button.dataset['runId'] = run.id;
+  // The home finds a focused item again by this key after a redraw.
+  button.dataset['focusKey'] = `run:${run.id}`;
+  const title = el('span');
+  title.className = 'run-link-title';
+  title.textContent = run.title;
+  const status = el('span');
+  const badge = runBadge(run);
+  status.className = badge.className;
+  status.textContent = badge.text;
+  const time = el('span');
+  time.className = 'run-link-time';
+  time.textContent = runTime(run.createdAt);
+  button.append(title, status, time);
+  button.addEventListener('click', () => openRun(run.id));
+  const li = el('li');
+  li.append(button);
+  return li;
 }
 
 /**
@@ -60,7 +101,6 @@ export function createRunLinks({
   label,
   empty,
   limit,
-  pick = (runs) => [...runs],
 }: RunLinksOptions): RunLinks {
   const element = el('ul', { className: 'run-links' });
   element.setAttribute('aria-label', label);
@@ -72,6 +112,8 @@ export function createRunLinks({
   let sequence = 0;
   /** The fetch on its way for the shown filter, so redraws don't repeat it. */
   let pending: Promise<void> | undefined;
+  /** Changes pushed while that fetch is on its way, to keep on top of its answer. */
+  let pushed: RunList | undefined;
 
   const guard = holdWhilePressed(element, render);
 
@@ -96,35 +138,12 @@ export function createRunLinks({
     const focused = element.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset['runId']
       : undefined;
-    const shown = pick(
+    const shown = ordered(
+      filter,
       runs.shown(undefined).filter((run) => matches(filter!, run)),
     );
     const cut = limit === undefined ? shown : shown.slice(0, limit);
-    element.replaceChildren(
-      ...cut.map((run) => {
-        const button = el('button');
-        button.type = 'button';
-        button.className = 'run-link';
-        button.dataset['runId'] = run.id;
-        // The home finds a focused item again by this key after a redraw.
-        button.dataset['focusKey'] = `run:${run.id}`;
-        const title = el('span');
-        title.className = 'run-link-title';
-        title.textContent = run.title;
-        const status = el('span');
-        const badge = runBadge(run);
-        status.className = badge.className;
-        status.textContent = badge.text;
-        const time = el('span');
-        time.className = 'run-link-time';
-        time.textContent = runTime(run.createdAt);
-        button.append(title, status, time);
-        button.addEventListener('click', () => openRun(run.id));
-        const li = el('li');
-        li.append(button);
-        return li;
-      }),
-    );
+    element.replaceChildren(...cut.map((run) => runLink(run, openRun)));
     if (cut.length === 0) element.append(item(empty));
     if (focused)
       element
@@ -137,11 +156,18 @@ export function createRunLinks({
     if (!wanted) return Promise.resolve();
     if (pending) return pending;
     const mine = ++sequence;
+    const pushedDuring = new RunList();
+    pushed = pushedDuring;
     const fetching: Promise<void> = (async () => {
       try {
-        const list = await api.call('runs.list', wanted);
+        const list = await fetchRuns(api, wanted);
         if (mine !== sequence || !sameFilter(wanted, filter)) return;
-        for (const run of list) runs.put(run);
+        // The answer replaces what is held: a run that left the host's
+        // answer while the app was away (answered, reviewed) must go too.
+        const next = new RunList();
+        for (const run of list) next.put(run);
+        for (const run of pushedDuring.shown(undefined)) next.put(run);
+        runs = next;
         loaded = true;
         render();
       } catch (error) {
@@ -154,6 +180,7 @@ export function createRunLinks({
       }
     })().finally(() => {
       if (pending === fetching) pending = undefined;
+      if (pushed === pushedDuring) pushed = undefined;
     });
     pending = fetching;
     return fetching;
@@ -163,6 +190,14 @@ export function createRunLinks({
     if (event.event !== 'runs.changed' || !filter) return;
     const { run } = event.data;
     if (!matches(filter, run)) return;
+    pushed?.put(run);
+    // Only runs that need a look, or did: the others would pile up unseen.
+    if (
+      'attentionSince' in filter &&
+      !runs.get(run.id) &&
+      attentionRuns([run], filter.attentionSince).length === 0
+    )
+      return;
     // Before the first list, the list itself brings it.
     if (runs.put(run) && loaded) render();
   });
@@ -171,7 +206,7 @@ export function createRunLinks({
     element,
     async show(next) {
       // The same list again: only a list that never arrived loads again.
-      // It redraws, since what `pick` chooses may have changed meanwhile.
+      // It redraws, since the times it shows may have moved on.
       if (sameFilter(next, filter)) {
         render();
         if (next && !loaded) await load();
@@ -180,6 +215,7 @@ export function createRunLinks({
       filter = next;
       sequence += 1;
       pending = undefined;
+      pushed = undefined;
       runs = new RunList();
       loaded = false;
       render();

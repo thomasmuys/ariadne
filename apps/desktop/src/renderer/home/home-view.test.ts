@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import type { AgentRun, HostEvent, Shortcut, Task } from '@ariadne/contracts';
+import {
+  attentionRuns,
+  type AgentRun,
+  type HostEvent,
+  type Shortcut,
+  type Task,
+} from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createHomeView, HOME_LEFT_KEY, opensHome } from './home-view.ts';
 import { SETUP_HIDDEN_KEY } from './setup-guide.ts';
@@ -70,7 +76,11 @@ function setup({
   const listeners = new Set<(event: HostEvent) => void>();
   const api = {
     call: vi.fn((method: string, params?: unknown) => {
-      if (method === 'runs.list') return Promise.resolve(runs);
+      // The host's own pick, as `runs.attention` makes it.
+      if (method === 'runs.attention')
+        return Promise.resolve(
+          attentionRuns(runs, (params as { since: string }).since),
+        );
       if (method === 'tasks.create')
         return Promise.resolve(task((params as { title: string }).title));
       if (
@@ -187,7 +197,7 @@ describe('Home', () => {
     t.home.show();
     await flush();
     expect(
-      t.api.call.mock.calls.filter(([m]) => m === 'runs.list'),
+      t.api.call.mock.calls.filter(([m]) => m === 'runs.attention'),
     ).toHaveLength(2);
     expect(t.texts('.run-link-title')).toEqual(['Asks']);
   });
@@ -248,7 +258,9 @@ describe('Home', () => {
     });
     t.home.show();
     await flush();
-    expect(t.api.call).toHaveBeenCalledWith('runs.list', {});
+    expect(t.api.call).toHaveBeenCalledWith('runs.attention', {
+      since: '2026-12-09T20:00:00.000Z',
+    });
     expect(t.texts('.run-link-title')).toEqual([
       'Asks to run tests',
       'Finished overnight',
@@ -257,6 +269,18 @@ describe('Home', () => {
     expect(t.openRun).toHaveBeenCalled();
     t.root.querySelector<HTMLElement>('.home-runs-all')!.click();
     expect(t.showRuns).toHaveBeenCalled();
+  });
+
+  it('asks for the runs of the last day on a first visit or an unreadable last visit', async () => {
+    const dayBefore = new Date(2026, 11, 9, 9, 0).toISOString();
+    for (const left of [undefined, 'yesterday']) {
+      const t = setup({ left });
+      t.home.show();
+      await flush();
+      expect(t.api.call).toHaveBeenCalledWith('runs.attention', {
+        since: dayBefore,
+      });
+    }
   });
 
   it('drops ended runs once Home was left, and keeps the ones that wait', async () => {

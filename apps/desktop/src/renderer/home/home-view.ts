@@ -4,7 +4,6 @@ import { button, el } from '../dom.ts';
 import type { MainAreaView, MainViewSpec } from '../main-view.ts';
 import { everyMidnight } from '../midnight.ts';
 import { holdWhilePressed } from '../press-guard.ts';
-import { attentionRuns } from '../runs/run-attention.ts';
 import { createRunLinks } from '../runs/run-links.ts';
 import { createViewHead } from '../view-head.ts';
 import { createHomeCapture } from './home-capture.ts';
@@ -44,6 +43,16 @@ export function opensHome(
   shownView: string | undefined,
 ): boolean {
   return firstConnection && shownView === undefined;
+}
+
+/**
+ * When the user last left Home, as an ISO time: runs that ended since then
+ * show. A day ago on a first visit, or when the kept time can't be read.
+ */
+function lastVisit(storage: Pick<Storage, 'getItem'>, now: Date): string {
+  const left = Date.parse(storage.getItem(HOME_LEFT_KEY) ?? '');
+  const since = Number.isNaN(left) ? now.getTime() - FIRST_VISIT_MS : left;
+  return new Date(since).toISOString();
 }
 
 export interface HomeOptions {
@@ -130,8 +139,6 @@ export function createHomeView(options: HomeOptions): HomeView {
   let recent: readonly Shortcut[] | undefined;
   /** Whether this visit's runs list arrived, so leaving counts as having seen it. */
   let runsSeen = false;
-  /** Runs that ended after this show; set each time Home opens. */
-  let since = now().toISOString();
   /** What the lists showed when last drawn, to skip redraws that change nothing. */
   let drawn = '';
 
@@ -142,7 +149,6 @@ export function createHomeView(options: HomeOptions): HomeView {
     label: 'Agent runs',
     empty: 'No runs need you, and none ended since your last visit.',
     limit: HOME_RUNS,
-    pick: (runs) => attentionRuns(runs, since),
   });
   const allRuns = button('All runs', () => options.showRuns(), {
     className: 'quiet small home-runs-all',
@@ -212,9 +218,7 @@ export function createHomeView(options: HomeOptions): HomeView {
       return visible;
     },
     show() {
-      since =
-        storage.getItem(HOME_LEFT_KEY) ??
-        new Date(now().getTime() - FIRST_VISIT_MS).toISOString();
+      const since = lastVisit(storage, now());
       visible = true;
       root.hidden = false;
       render();
@@ -222,7 +226,7 @@ export function createHomeView(options: HomeOptions): HomeView {
       head.title.focus();
       runsSeen = false;
       void runLinks
-        .show({})
+        .show({ attentionSince: since })
         .then(() => {
           if (visible) runsSeen = true;
         })

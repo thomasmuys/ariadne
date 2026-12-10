@@ -36,11 +36,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function setup(
-  lists: AgentRun[][],
-  limit?: number,
-  pick?: (runs: readonly AgentRun[]) => AgentRun[],
-) {
+function setup(lists: AgentRun[][], limit?: number) {
   const listeners = new Set<(event: HostEvent) => void>();
   const answers: ((runs: AgentRun[]) => void)[] = [];
   const api = {
@@ -62,7 +58,6 @@ function setup(
     label: 'Runs',
     empty: 'No runs yet.',
     ...(limit === undefined ? {} : { limit }),
-    ...(pick ? { pick } : {}),
   });
   document.body.replaceChildren(links.element);
   const changed = (run: AgentRun) => {
@@ -78,26 +73,80 @@ function setup(
 }
 
 describe('run links', () => {
-  it('lists every run that `pick` chooses, and picks again when shown again', async () => {
-    const done = makeRun({ title: 'Done', status: 'done' });
-    const other = makeRun({
-      title: 'Elsewhere',
-      projectId: null,
-      taskId: null,
+  it('asks the host for the runs that need a look, and orders them by attention', async () => {
+    const since = '2026-12-09T20:00:00.000Z';
+    const ended = makeRun({
+      title: 'Ended',
+      status: 'done',
+      endedAt: '2026-12-10T03:00:00.000Z',
     });
-    let wanted = 'Done';
-    const t = setup([[done, other]], undefined, (runs) =>
-      runs.filter((run) => run.title === wanted),
-    );
-    const shown = t.links.show({});
-    expect(t.api.call).toHaveBeenCalledWith('runs.list', {});
+    const asks = makeRun({ title: 'Asks', status: 'waiting' });
+    const t = setup([[ended, asks]]);
+    const shown = t.links.show({ attentionSince: since });
+    expect(t.api.call).toHaveBeenCalledWith('runs.attention', { since });
     t.answer(0);
     await shown;
-    expect(t.titles()).toEqual(['Done']);
-    wanted = 'Elsewhere';
-    await t.links.show({});
-    expect(t.titles()).toEqual(['Elsewhere']);
+    expect(t.titles()).toEqual(['Asks', 'Ended']);
+    // A run that comes to need a look joins; one that no longer does leaves.
+    t.changed({ ...makeRun({ title: 'Now asks' }), status: 'waiting' });
+    t.changed({ ...asks, status: 'running' });
+    expect(t.titles()).toEqual(['Now asks', 'Ended']);
+    // The same visit again only redraws; a later visit is another list.
+    await t.links.show({ attentionSince: since });
     expect(t.api.call).toHaveBeenCalledTimes(1);
+    const later = t.links.show({ attentionSince: '2026-12-10T04:00:00.000Z' });
+    expect(t.api.call).toHaveBeenCalledTimes(2);
+    t.answer(1);
+    await later;
+  });
+
+  it('drops runs that left the host answer after a reconnect, keeping changes pushed meanwhile', async () => {
+    const since = '2026-12-09T20:00:00.000Z';
+    const answered = makeRun({
+      title: 'Answered while away',
+      status: 'waiting',
+    });
+    const asks = makeRun({ title: 'Still asks', status: 'waiting' });
+    const late = makeRun({
+      title: 'Asks during the refresh',
+      status: 'running',
+    });
+    const t = setup([
+      [answered, asks],
+      [asks, late],
+    ]);
+    const shown = t.links.show({ attentionSince: since });
+    t.answer(0);
+    await shown;
+    expect(t.titles()).toEqual(['Answered while away', 'Still asks']);
+    const refreshed = t.links.refresh();
+    // Pushed after the request went out: newer than the answer's copy.
+    t.changed({
+      ...late,
+      status: 'waiting',
+      updatedAt: '2026-12-10T09:00:00.000Z',
+    });
+    t.answer(1);
+    await refreshed;
+    expect(t.titles()).toEqual(['Still asks', 'Asks during the refresh']);
+  });
+
+  it('follows runs as they come to need a look and stop needing one', async () => {
+    const t = setup([[]]);
+    const shown = t.links.show({ attentionSince: '2026-12-09T20:00:00.000Z' });
+    t.answer(0);
+    await shown;
+    t.changed(makeRun({ title: 'Working', status: 'running' }));
+    const asks = makeRun({ title: 'Asks', status: 'waiting' });
+    t.changed(asks);
+    expect(t.titles()).toEqual(['Asks']);
+    // Once held, it stays to hear that it no longer needs a look.
+    t.changed({
+      ...asks,
+      status: 'running',
+      updatedAt: '2026-12-10T09:00:00.000Z',
+    });
+    expect(t.titles()).toEqual([]);
   });
 
   it("lists a task's runs, newest first, and opens one", async () => {

@@ -1,11 +1,24 @@
 import {
+  MAX_ATTENTION_RUNS,
   MAX_RUN_EVENTS_PAGE,
   type AgentRun,
   type RunEvent,
   type RunFile,
   type RunPermissionRequest,
 } from '@ariadne/contracts';
-import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { WorkspaceDb } from '../../db/index.ts';
 import { agentRunEvents, agentRunFiles, agentRuns } from '../../db/schema.ts';
 import { RunError } from '../run-error.ts';
@@ -85,6 +98,46 @@ export class RunRecords {
       .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id))
       .all()
       .map((row) => this.#toRun(row));
+  }
+
+  /**
+   * The runs that need a look, in `attentionRuns`' order and capped: the
+   * database picks them, so a workspace with thousands of runs reads only
+   * these. The conditions spell out `needsUser` from contracts. Runs past
+   * the cap show on the next load, once others left the list.
+   */
+  attention(since: string): AgentRun[] {
+    // Stored times are `toISOString`; `…:00Z` would sort after `…:00.5Z`.
+    const after = new Date(since).toISOString();
+    const reviewing = and(
+      eq(agentRuns.review, 'pending'),
+      notInArray(agentRuns.status, ['queued', 'running', 'waiting']),
+    );
+    const waiting = this.#db
+      .select()
+      .from(agentRuns)
+      .where(or(eq(agentRuns.status, 'waiting'), reviewing))
+      .orderBy(asc(agentRuns.updatedAt), asc(agentRuns.id))
+      .limit(MAX_ATTENTION_RUNS)
+      .all();
+    const ended = this.#db
+      .select()
+      .from(agentRuns)
+      .where(
+        and(
+          gt(agentRuns.endedAt, after),
+          notInArray(agentRuns.status, ['running', 'waiting']),
+          or(
+            isNull(agentRuns.review),
+            ne(agentRuns.review, 'pending'),
+            eq(agentRuns.status, 'queued'),
+          ),
+        ),
+      )
+      .orderBy(desc(agentRuns.endedAt), desc(agentRuns.id))
+      .limit(MAX_ATTENTION_RUNS - waiting.length)
+      .all();
+    return [...waiting, ...ended].map((row) => this.#toRun(row));
   }
 
   get(id: string): AgentRun {

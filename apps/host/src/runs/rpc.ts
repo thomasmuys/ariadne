@@ -78,6 +78,7 @@ function runHandlers<C>(
 ): Pick<RpcHandlers<C>, RunStoreMethod> {
   return {
     'runs.list': (filter) => agentRuns.list(filter),
+    'runs.attention': ({ since }) => agentRuns.attention(since),
     'runs.get': ({ id, after }) => agentRuns.read(id, after),
     'runs.models': async ({ harness }) => ({
       models: await agentRuns.models(harness),

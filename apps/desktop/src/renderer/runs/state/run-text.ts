@@ -37,15 +37,6 @@ export function runBadge(run: AgentRun): { text: string; className: string } {
   };
 }
 
-/** Whether a run's work waits for the user's review. */
-export function toReview(run: AgentRun): boolean {
-  return (
-    run.review === 'pending' &&
-    run.status !== 'queued' &&
-    !isRunLive(run.status)
-  );
-}
-
 /** Who speaks for a run in its timeline and requests: Claude, Codex. */
 export function speakerOf(run: Pick<AgentRun, 'harness'> | undefined): string {
   return RUN_HARNESSES[run?.harness ?? 'claude'].speaker;
