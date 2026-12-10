@@ -19,6 +19,9 @@ export const MAX_FIND_LENGTH = 500;
  */
 export const MAX_FIND_MATCHES = 5000;
 
+/** Room kept at the window's top (the find bar) and bottom when revealing. */
+const REVEAL_MARGIN = 100;
+
 /** Where one match sits in the document. */
 export interface FindMatch {
   readonly from: number;
@@ -147,8 +150,10 @@ function nextState(
   // The text changed (here or in another window): find again, and keep the
   // current match where it was.
   const ranges = findMatches(tr.doc, old.query);
+  // Matches that appear where there were none start from the cursor.
   const was = old.ranges[old.active];
-  const active = was ? firstFrom(ranges, tr.mapping.map(was.from, -1)) : -1;
+  const from = was ? tr.mapping.map(was.from, -1) : state.selection.from;
+  const active = firstFrom(ranges, from);
   return stateFor(tr.doc, old.query, ranges, active);
 }
 
@@ -191,13 +196,18 @@ export function findStatus(editor: Editor): FindStatus {
   return { query, matches, active };
 }
 
-/** Brings the current match into view, without moving the cursor. */
+/**
+ * Brings the current match into view when it is out of it, or under the
+ * find bar near the top, without moving the cursor or the page otherwise.
+ */
 function revealActive(editor: Editor): void {
-  const range = currentMatch(editor);
-  if (!range || editor.isDestroyed) return;
-  const { node } = editor.view.domAtPos(range.from);
-  const element = node instanceof Element ? node : node.parentElement;
-  element?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  if (!currentMatch(editor) || editor.isDestroyed) return;
+  const mark = editor.view.dom.querySelector('.find-match-active');
+  if (!mark) return;
+  const { top, bottom } = mark.getBoundingClientRect();
+  const hidden =
+    top < REVEAL_MARGIN || bottom > window.innerHeight - REVEAL_MARGIN;
+  if (hidden) mark.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 
 /**

@@ -12,12 +12,13 @@ export function findKeyAction(
   const mod = mac ? event.metaKey : event.ctrlKey;
   const other = mac ? event.ctrlKey : event.metaKey;
   if (!mod || other || event.shiftKey) return undefined;
-  // Option changes the letter a Mac key types, so read the key's place.
-  const letter = mac ? event.code : `Key${event.key.toUpperCase()}`;
   if (event.altKey) {
+    // Option changes the letter a Mac key types, so read the key's place.
     // AltGr is Ctrl+Alt on Windows: leave it to type with.
-    return mac && letter === 'KeyF' ? 'replace' : undefined;
+    return mac && event.code === 'KeyF' ? 'replace' : undefined;
   }
+  // The letter typed, as other shortcuts read it, so Dvorak works too.
+  const letter = `Key${event.key.toUpperCase()}`;
   if (letter === 'KeyF') return 'find';
   if (letter === 'KeyH' && !mac) return 'replace';
   return undefined;

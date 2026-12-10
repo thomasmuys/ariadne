@@ -131,6 +131,9 @@ describe('the page find bar', () => {
     expect(control('Replace').getAttribute('aria-disabled')).toBe('true');
     editor.commands.undo();
     expect(text(editor)).toBe('dog cat\ncat');
+    // Back to the count once the text changes.
+    expect(count()).toBe('1 of 2');
+    expect(control('Replace').getAttribute('aria-disabled')).toBe('false');
   });
 
   it('shows Replace from the bar, but not in a read-only editor', () => {
@@ -188,6 +191,9 @@ describe('findKeyAction', () => {
     expect(mac({ key: 'ƒ', code: 'KeyF', metaKey: true, altKey: true })).toBe(
       'replace',
     );
+    // The letter typed, on a Dvorak layout too.
+    expect(mac({ key: 'f', code: 'KeyY', metaKey: true })).toBe('find');
+    expect(mac({ key: 'u', code: 'KeyF', metaKey: true })).toBeUndefined();
     // Cmd+H hides the app on a Mac.
     expect(mac({ key: 'h', code: 'KeyH', metaKey: true })).toBeUndefined();
   });

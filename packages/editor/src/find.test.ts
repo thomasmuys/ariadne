@@ -104,6 +104,14 @@ describe('find', () => {
     expect(findStatus(editor).matches).toBe(2);
   });
 
+  it('makes a match typed after the find the current one', () => {
+    const editor = setup('<p>dog</p>');
+    setFindQuery(editor, 'cat');
+    editor.commands.insertContentAt(editor.state.doc.content.size, 'cat');
+    expect(findStatus(editor)).toMatchObject({ matches: 1, active: 0 });
+    expect(replaceMatch(editor, 'cow')).toBe(true);
+  });
+
   it('ends with an empty find', () => {
     const editor = setup('<p>cat</p>');
     setFindQuery(editor, 'cat');
@@ -155,6 +163,8 @@ describe('replace', () => {
     editor.commands.undo();
     expect(text(editor)).toBe('a cat\nCat cat!');
     expect(findStatus(editor).matches).toBe(3);
+    // Replace works again on what came back.
+    expect(replaceMatch(editor, 'cow')).toBe(true);
   });
 
   it('deletes the matches when the new text is empty', () => {

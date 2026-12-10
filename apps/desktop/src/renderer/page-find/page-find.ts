@@ -49,7 +49,8 @@ const usable = (control: HTMLButtonElement) =>
 function selectedText(editor: Editor): string | undefined {
   const { from, to, empty } = editor.state.selection;
   if (empty) return undefined;
-  const text = editor.state.doc.textBetween(from, to, '\n', ' ');
+  // A chip or line break can't be typed into the find field.
+  const text = editor.state.doc.textBetween(from, to, '\n', '\n');
   return text.includes('\n') || text.length > MAX_FIND_LENGTH
     ? undefined
     : text;
@@ -140,12 +141,12 @@ function wireControls(controls: Controls, mac: boolean, actions: BarActions) {
   const { find, replace, root } = controls;
   find.addEventListener('input', actions.search);
   find.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.altKey) return;
+    if (event.key !== 'Enter' || event.altKey || event.isComposing) return;
     event.preventDefault();
     actions.step(!event.shiftKey);
   });
   replace.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter') return;
+    if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
     const all = (mac ? event.metaKey : event.ctrlKey) && event.altKey;
     if (all) actions.replaceEvery();
@@ -183,7 +184,9 @@ export function createPageFind(mac: boolean): PageFind {
   function draw(): void {
     if (!editor) return;
     const status = findStatus(editor);
-    count.textContent = note ?? findCountText(status);
+    const said = note ?? findCountText(status);
+    // The count is a live region: say it again only when it changes.
+    if (count.textContent !== said) count.textContent = said;
     const some = status.matches > 0;
     setUsable(controls.previous, some);
     setUsable(controls.next, some);
@@ -253,7 +256,9 @@ export function createPageFind(mac: boolean): PageFind {
   function replaceEvery(): void {
     if (!editor || !usable(controls.replaceAll)) return;
     const replaced = replaceAllMatches(editor, replace.value);
-    note = `Replaced ${replaced}`;
+    // A find stops counting at its cap, so a huge page can have more left.
+    const left = findStatus(editor).matches;
+    note = left ? `Replaced ${replaced}, ${left} left` : `Replaced ${replaced}`;
     draw();
   }
 
@@ -285,8 +290,11 @@ export function createPageFind(mac: boolean): PageFind {
         openIn(target, action === 'replace');
       };
       scope.addEventListener('keydown', onKey);
-      target.on('transaction', () => {
-        if (editor === target) draw();
+      target.on('transaction', ({ transaction }) => {
+        if (editor !== target) return;
+        // An edit or an undo after Replace all: back to the count.
+        if (transaction.docChanged) note = undefined;
+        draw();
       });
       target.on('destroy', () => {
         scope.removeEventListener('keydown', onKey);
