@@ -1,0 +1,1571 @@
+{
+  "builds": [
+    {
+      "build": 260,
+      "date": "2026-12-10",
+      "through": 606,
+      "changes": [
+        {
+          "pr": 606,
+          "text": "The window reopens where and how you left it."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 259,
+      "date": "2026-12-10",
+      "through": 602,
+      "changes": [
+        {
+          "pr": 602,
+          "text": "AI runs on your subscriptions only: no API keys."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 258,
+      "date": "2026-12-10",
+      "through": 603,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 257,
+      "date": "2026-12-10",
+      "through": 604,
+      "changes": [
+        {
+          "pr": 604,
+          "text": "An edited saved view's tab shows the name you see."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 255,
+      "date": "2026-12-10",
+      "through": 592,
+      "changes": [
+        {
+          "pr": 592,
+          "text": "Task filters fold into one Filter button."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 254,
+      "date": "2026-12-10",
+      "through": 590,
+      "changes": [
+        {
+          "pr": 590,
+          "text": "A user guide, published online."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 253,
+      "date": "2026-12-10",
+      "through": 583,
+      "changes": [
+        {
+          "pr": 583,
+          "text": "See the download speed while an update downloads."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 252,
+      "date": "2026-12-10",
+      "through": 580,
+      "changes": [
+        {
+          "pr": 580,
+          "text": "Link a mail message from a page."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 251,
+      "date": "2026-12-10",
+      "through": 579,
+      "changes": [
+        {
+          "pr": 579,
+          "text": "Electron 45.7.0, with security fixes."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 250,
+      "date": "2026-12-10",
+      "through": 582,
+      "changes": [
+        {
+          "pr": 582,
+          "text": "AI provider keys stay out of workspace backups."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 249,
+      "date": "2026-12-10",
+      "through": 573,
+      "changes": [
+        {
+          "pr": 573,
+          "text": "Dropdowns use the app's own menus."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 247,
+      "date": "2026-12-10",
+      "through": 575,
+      "changes": [
+        {
+          "pr": 575,
+          "text": "Settings is a full page with grouped sections."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 246,
+      "date": "2026-12-10",
+      "through": 574,
+      "changes": [
+        {
+          "pr": 574,
+          "text": "The assistant can comment on pages, with undo."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 245,
+      "date": "2026-12-10",
+      "through": 564,
+      "changes": [
+        {
+          "pr": 564,
+          "text": "Page icons, and a project switcher at the top of the sidebar."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 244,
+      "date": "2026-12-10",
+      "through": 567,
+      "changes": [
+        {
+          "pr": 567,
+          "text": "The assistant has the same tools whichever provider runs it."
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 243,
+      "date": "2026-12-10",
+      "through": 555,
+      "changes": [
+        {
+          "pr": 555,
+          "text": "Notifications when an agent run needs you or finishes."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 242,
+      "date": "2026-12-10",
+      "through": 568,
+      "changes": [
+        {
+          "pr": 568,
+          "text": "Sign in with Microsoft for Outlook.com and Microsoft 365."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 241,
+      "date": "2026-12-10",
+      "through": 566,
+      "changes": [
+        {
+          "pr": 566,
+          "text": "Home loads faster by asking only for the runs it shows."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 240,
+      "date": "2026-12-10",
+      "through": 565,
+      "changes": [
+        {
+          "pr": 565,
+          "text": "A get-started checklist on Home for the first start."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 239,
+      "date": "2026-12-10",
+      "through": 561,
+      "changes": [
+        {
+          "pr": 561,
+          "text": "Chat and Ask AI are one assistant."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 238,
+      "date": "2026-12-10",
+      "through": 562,
+      "changes": [
+        {
+          "pr": 562,
+          "text": "See every shortcut on a sheet with Ctrl+/."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 237,
+      "date": "2026-12-10",
+      "through": 557,
+      "changes": [
+        {
+          "pr": 557,
+          "text": "Ariadne opens on a Home view that starts the day."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 236,
+      "date": "2026-12-10",
+      "through": 560,
+      "changes": [
+        {
+          "pr": 560,
+          "text": "Connect an Outlook.com or Microsoft 365 account to Mail."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 235,
+      "date": "2026-12-10",
+      "through": 558,
+      "changes": [
+        {
+          "pr": 558,
+          "text": "Run commands from the Ctrl+K palette."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 234,
+      "date": "2026-12-10",
+      "through": 556,
+      "changes": [
+        {
+          "pr": 556,
+          "text": "The calendars dialog no longer redraws itself in a loop."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 233,
+      "date": "2026-12-10",
+      "through": 554,
+      "changes": [
+        {
+          "pr": 554,
+          "text": "Icon buttons in the browser bar."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 232,
+      "date": "2026-12-10",
+      "through": 553,
+      "changes": [
+        {
+          "pr": 553,
+          "text": "Triage mail and draft replies with AI."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 231,
+      "date": "2026-12-10",
+      "through": 551,
+      "changes": [
+        {
+          "pr": 551,
+          "text": "Browse, insert and delete artifacts."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 230,
+      "date": "2026-12-10",
+      "through": 549,
+      "changes": [
+        {
+          "pr": 549,
+          "text": "Agents can name a task list's label."
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 228,
+      "date": "2026-12-10",
+      "through": 550,
+      "changes": [
+        {
+          "pr": 550,
+          "text": "Long page trees and task lists stay fast."
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 227,
+      "date": "2026-12-10",
+      "through": 535,
+      "changes": [
+        {
+          "pr": 535,
+          "text": "Fields in dialogs use the app's font and style."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 226,
+      "date": "2026-12-10",
+      "through": 533,
+      "changes": [
+        {
+          "pr": 533,
+          "text": "Show a live web page inside a page with /web."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 225,
+      "date": "2026-12-10",
+      "through": 530,
+      "changes": [
+        {
+          "pr": 530,
+          "text": "Read mail from one account in a Mail view."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 224,
+      "date": "2026-12-10",
+      "through": 531,
+      "changes": [
+        {
+          "pr": 529,
+          "text": "Updates no longer need a GitHub token."
+        },
+        {
+          "pr": 528,
+          "text": "Board cards and the open task use the shared control style."
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 221,
+      "date": "2026-12-10",
+      "through": 514,
+      "changes": [
+        {
+          "pr": 514,
+          "text": "Events from calendar subscriptions in the calendar view."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 220,
+      "date": "2026-12-10",
+      "through": 511,
+      "changes": [
+        {
+          "pr": 511,
+          "text": "A live task list inside a page."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 219,
+      "date": "2026-12-10",
+      "through": 518,
+      "changes": [
+        {
+          "pr": 518,
+          "text": "Run Antigravity CLI as an agent."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 218,
+      "date": "2026-12-10",
+      "through": 509,
+      "changes": [
+        {
+          "pr": 509,
+          "text": "Artifacts can't reach the network through WebRTC either."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 217,
+      "date": "2026-12-10",
+      "through": 520,
+      "changes": [
+        {
+          "pr": 520,
+          "text": "Backup status shows once the app is connected."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 216,
+      "date": "2026-12-10",
+      "through": 503,
+      "changes": [
+        {
+          "pr": 503,
+          "text": "The app has its own icon."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 214,
+      "date": "2026-12-10",
+      "through": 513,
+      "changes": [
+        {
+          "pr": 502,
+          "text": "Use models from a local model server."
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 212,
+      "date": "2026-12-10",
+      "through": 500,
+      "changes": [
+        {
+          "pr": 500,
+          "text": "Agents can suggest improvements to Ariadne from inside it."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 209,
+      "date": "2026-12-10",
+      "through": 497,
+      "changes": [
+        {
+          "pr": 497,
+          "text": "Live HTML artifacts that run sandboxed in pages and the chat."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 208,
+      "date": "2026-12-10",
+      "through": 499,
+      "changes": [
+        {
+          "pr": 494,
+          "text": "Save task views with their filters and layout."
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 206,
+      "date": "2026-12-10",
+      "through": 498,
+      "changes": [
+        {
+          "pr": 498,
+          "text": "Uninstalling removes the background service and update folders."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 205,
+      "date": "2026-12-10",
+      "through": 492,
+      "changes": [
+        {
+          "pr": 492,
+          "text": "Each project chooses the AI model the assistant starts with."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 204,
+      "date": "2026-12-10",
+      "through": 493,
+      "changes": [
+        {
+          "pr": 493,
+          "text": "Back up the workspace to a folder and restore a backup."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 203,
+      "date": "2026-12-10",
+      "through": 491,
+      "changes": [
+        {
+          "pr": 491,
+          "text": "Browser profiles keep work and personal browsing apart."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 202,
+      "date": "2026-12-10",
+      "through": 483,
+      "changes": [
+        {
+          "pr": 483,
+          "text": "Custom fields on tasks."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 201,
+      "date": "2026-12-10",
+      "through": 482,
+      "changes": [
+        {
+          "pr": 482,
+          "text": "Run Gemini CLI and other ACP agents from the Runs view."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 200,
+      "date": "2026-12-10",
+      "through": 481,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 199,
+      "date": "2026-12-10",
+      "through": 479,
+      "changes": [
+        {
+          "pr": 479,
+          "text": "The AI remembers your preferences on a Memory page."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 198,
+      "date": "2026-12-10",
+      "through": 480,
+      "changes": [
+        {
+          "pr": 480,
+          "text": "Agents can list, open and read browser tabs."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 197,
+      "date": "2026-12-10",
+      "through": 478,
+      "changes": [
+        {
+          "pr": 478,
+          "text": "Plan work in sprints."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 196,
+      "date": "2026-12-10",
+      "through": 468,
+      "changes": [
+        {
+          "pr": 468,
+          "text": "Run Codex as well as Claude Code from the Runs view."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 195,
+      "date": "2026-12-10",
+      "through": 475,
+      "changes": [
+        {
+          "pr": 475,
+          "text": "Ariadne's shortcuts and notices work while a web page has focus."
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 194,
+      "date": "2026-12-10",
+      "through": 467,
+      "changes": [
+        {
+          "pr": 467,
+          "text": "Long task titles wrap in the list and table."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 193,
+      "date": "2026-12-10",
+      "through": 466,
+      "changes": [
+        {
+          "pr": 466,
+          "text": "Conversations show in Recent, Favourites and page links."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 192,
+      "date": "2026-12-10",
+      "through": 465,
+      "changes": [
+        {
+          "pr": 465,
+          "text": "Clip web pages into a page as a link card or as text."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 191,
+      "date": "2026-12-10",
+      "through": 464,
+      "changes": [
+        {
+          "pr": 464,
+          "text": "The window stays usable at narrow widths."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 190,
+      "date": "2026-12-10",
+      "through": 463,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 189,
+      "date": "2026-12-10",
+      "through": 461,
+      "changes": [
+        {
+          "pr": 449,
+          "text": "Track time on tasks."
+        },
+        {
+          "pr": 461,
+          "text": "Undo what the chat changed."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 187,
+      "date": "2026-12-10",
+      "through": 460,
+      "changes": [],
+      "upkeep": 2
+    },
+    {
+      "build": 186,
+      "date": "2026-12-10",
+      "through": 458,
+      "changes": [
+        {
+          "pr": 458,
+          "text": "Empty views tell you how to get started."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 185,
+      "date": "2026-12-10",
+      "through": 457,
+      "changes": [
+        {
+          "pr": 457,
+          "text": "Browser tabs with back, forward, reload and an address bar."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 184,
+      "date": "2026-12-10",
+      "through": 456,
+      "changes": [
+        {
+          "pr": 456,
+          "text": "Chat with the AI about your whole workspace."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 183,
+      "date": "2026-12-10",
+      "through": 455,
+      "changes": [
+        {
+          "pr": 455,
+          "text": "Side panels and dialogs look and behave the same."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 182,
+      "date": "2026-12-10",
+      "through": 454,
+      "changes": [
+        {
+          "pr": 454,
+          "text": "Every view has the same header and widths."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 180,
+      "date": "2026-12-10",
+      "through": 434,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 179,
+      "date": "2026-12-10",
+      "through": 444,
+      "changes": [
+        {
+          "pr": 444,
+          "text": "A tidier sidebar, with Settings in its own menu."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 177,
+      "date": "2026-12-10",
+      "through": 445,
+      "changes": [
+        {
+          "pr": 445,
+          "text": "A calendar layout for tasks."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 176,
+      "date": "2026-12-10",
+      "through": 430,
+      "changes": [
+        {
+          "pr": 430,
+          "text": "Updates clean up what they leave behind."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 174,
+      "date": "2026-12-10",
+      "through": 441,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 173,
+      "date": "2026-12-10",
+      "through": 442,
+      "changes": [
+        {
+          "pr": 442,
+          "text": "Buttons, fields and menus share one style."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 172,
+      "date": "2026-12-10",
+      "through": 435,
+      "changes": [
+        {
+          "pr": 435,
+          "text": "A consistent look across the app."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 170,
+      "date": "2026-12-10",
+      "through": 433,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 168,
+      "date": "2026-12-10",
+      "through": 431,
+      "changes": [
+        {
+          "pr": 432,
+          "text": "Link commits and pull requests to tasks."
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 164,
+      "date": "2026-12-10",
+      "through": 428,
+      "changes": [
+        {
+          "pr": 428,
+          "text": "The dark theme uses neutral greys."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 163,
+      "date": "2026-12-10",
+      "through": 429,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 160,
+      "date": "2026-12-10",
+      "through": 427,
+      "changes": [
+        {
+          "pr": 427,
+          "text": "Deleted pages go to a trash instead of being erased."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 159,
+      "date": "2026-12-10",
+      "through": 426,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 158,
+      "date": "2026-12-09",
+      "through": 417,
+      "changes": [
+        {
+          "pr": 417,
+          "text": "Editors and label buttons have names for screen readers."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 157,
+      "date": "2026-12-09",
+      "through": 416,
+      "changes": [
+        {
+          "pr": 416,
+          "text": "Queue Claude Code runs and review them later."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 156,
+      "date": "2026-12-09",
+      "through": 415,
+      "changes": [
+        {
+          "pr": 415,
+          "text": "Start a Claude Code run from a task or the project home."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 155,
+      "date": "2026-12-09",
+      "through": 414,
+      "changes": [
+        {
+          "pr": 414,
+          "text": "Follow and answer Claude Code runs in a Runs view."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 154,
+      "date": "2026-12-09",
+      "through": 413,
+      "changes": [
+        {
+          "pr": 413,
+          "text": "The app says when agent access could not start."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 153,
+      "date": "2026-12-09",
+      "through": 412,
+      "changes": [
+        {
+          "pr": 412,
+          "text": "Full task titles in the task list."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 152,
+      "date": "2026-12-09",
+      "through": 411,
+      "changes": [
+        {
+          "pr": 411,
+          "text": "The app keeps checking for newer builds while it is open."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 150,
+      "date": "2026-12-09",
+      "through": 407,
+      "changes": [
+        {
+          "pr": 407,
+          "text": "Run Claude Code in a project folder."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 149,
+      "date": "2026-12-09",
+      "through": 409,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 148,
+      "date": "2026-12-09",
+      "through": 402,
+      "changes": [
+        {
+          "pr": 402,
+          "text": "Light and dark themes."
+        }
+      ],
+      "upkeep": 2
+    },
+    {
+      "build": 139,
+      "date": "2026-12-09",
+      "through": 400,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 136,
+      "date": "2026-12-09",
+      "through": 401,
+      "changes": [
+        {
+          "pr": 401,
+          "text": "Agent tools can be limited to one project."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 132,
+      "date": "2026-12-09",
+      "through": 395,
+      "changes": [
+        {
+          "pr": 395,
+          "text": "A home page for each project."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 128,
+      "date": "2026-12-09",
+      "through": 399,
+      "changes": [
+        {
+          "pr": 399,
+          "text": "Pick the quick capture shortcut in Settings instead of a dialog at start."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 126,
+      "date": "2026-12-09",
+      "through": 392,
+      "changes": [
+        {
+          "pr": 392,
+          "text": "A build that fails to start rolls back to the one you had."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 125,
+      "date": "2026-12-09",
+      "through": 394,
+      "changes": [
+        {
+          "pr": 393,
+          "text": "Comment on passages in pages."
+        }
+      ],
+      "upkeep": 1
+    },
+    {
+      "build": 123,
+      "date": "2026-12-09",
+      "through": 396,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 119,
+      "date": "2026-12-09",
+      "through": 389,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 114,
+      "date": "2026-12-09",
+      "through": 390,
+      "changes": [
+        {
+          "pr": 390,
+          "text": "Projects that group pages and tasks, with linked folders."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 111,
+      "date": "2026-12-09",
+      "through": 391,
+      "changes": [
+        {
+          "pr": 391,
+          "text": "A daily note."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 109,
+      "date": "2026-12-09",
+      "through": 381,
+      "changes": [
+        {
+          "pr": 381,
+          "text": "Agent runs keep going while the app updates."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 104,
+      "date": "2026-12-09",
+      "through": 388,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 102,
+      "date": "2026-12-09",
+      "through": 375,
+      "changes": [
+        {
+          "pr": 375,
+          "text": "Search pages and tasks by meaning, not just words."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 101,
+      "date": "2026-12-09",
+      "through": 377,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 99,
+      "date": "2026-12-09",
+      "through": 376,
+      "changes": [
+        {
+          "pr": 376,
+          "text": "A table view of tasks."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 97,
+      "date": "2026-12-09",
+      "through": 374,
+      "changes": [
+        {
+          "pr": 374,
+          "text": "Update the app with one click."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 94,
+      "date": "2026-12-09",
+      "through": 370,
+      "changes": [
+        {
+          "pr": 370,
+          "text": "Epics and subtasks."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 91,
+      "date": "2026-12-09",
+      "through": 369,
+      "changes": [
+        {
+          "pr": 369,
+          "text": "Tables, callouts, toggles and highlighted code blocks in pages."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 89,
+      "date": "2026-12-09",
+      "through": 368,
+      "changes": [
+        {
+          "pr": 368,
+          "text": "Priority, due dates and labels on tasks."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 85,
+      "date": "2026-12-09",
+      "through": 367,
+      "changes": [
+        {
+          "pr": 367,
+          "text": "A slash menu and drag handles for blocks."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 83,
+      "date": "2026-12-09",
+      "through": 365,
+      "changes": [
+        {
+          "pr": 365,
+          "text": "Page history, with restore."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 80,
+      "date": "2026-12-09",
+      "through": 366,
+      "changes": [
+        {
+          "pr": 366,
+          "text": "Start pages from templates."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 77,
+      "date": "2026-12-09",
+      "through": 364,
+      "changes": [
+        {
+          "pr": 364,
+          "text": "Link tasks and pages."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 72,
+      "date": "2026-12-09",
+      "through": 363,
+      "changes": [
+        {
+          "pr": 363,
+          "text": "Favourites and recent pages in the sidebar."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 69,
+      "date": "2026-12-09",
+      "through": 362,
+      "changes": [
+        {
+          "pr": 362,
+          "text": "Quick capture from anywhere, with a global shortcut."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 66,
+      "date": "2026-12-09",
+      "through": 360,
+      "changes": [
+        {
+          "pr": 360,
+          "text": "Link pages to each other and see backlinks."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 62,
+      "date": "2026-12-09",
+      "through": 361,
+      "changes": [
+        {
+          "pr": 361,
+          "text": "A board view for tasks."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 59,
+      "date": "2026-12-09",
+      "through": 358,
+      "changes": [
+        {
+          "pr": 358,
+          "text": "Agents and the AI panel can work with tasks."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 54,
+      "date": "2026-12-09",
+      "through": 359,
+      "changes": [
+        {
+          "pr": 359,
+          "text": "Task descriptions, and find tasks with Ctrl+K."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 50,
+      "date": "2026-12-09",
+      "through": 357,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 48,
+      "date": "2026-12-09",
+      "through": 356,
+      "changes": [
+        {
+          "pr": 356,
+          "text": "A task list."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 46,
+      "date": "2026-12-09",
+      "through": 355,
+      "changes": [],
+      "upkeep": 1
+    },
+    {
+      "build": 44,
+      "date": "2026-12-09",
+      "through": 324,
+      "changes": [
+        {
+          "pr": 324,
+          "text": "Tasks are stored in your workspace."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 40,
+      "date": "2026-12-09",
+      "through": 318,
+      "changes": [
+        {
+          "pr": 318,
+          "text": "The background service restarts by itself when it stops answering."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 37,
+      "date": "2026-12-09",
+      "through": 317,
+      "changes": [
+        {
+          "pr": 317,
+          "text": "Agents can reach your workspace over MCP."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 34,
+      "date": "2026-12-09",
+      "through": 316,
+      "changes": [
+        {
+          "pr": 316,
+          "text": "The AI can read and edit the open page."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 32,
+      "date": "2026-12-09",
+      "through": 315,
+      "changes": [
+        {
+          "pr": 315,
+          "text": "An AI side panel with a choice of provider and model."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 30,
+      "date": "2026-12-09",
+      "through": 314,
+      "changes": [
+        {
+          "pr": 314,
+          "text": "AI chat replies stream in as they are written."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 28,
+      "date": "2026-12-09",
+      "through": 313,
+      "changes": [
+        {
+          "pr": 313,
+          "text": "Changes from other windows and agents show up live."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 25,
+      "date": "2026-12-09",
+      "through": 311,
+      "changes": [
+        {
+          "pr": 311,
+          "text": "Pasted links turn into cards with a title and an image."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 21,
+      "date": "2026-12-09",
+      "through": 310,
+      "changes": [
+        {
+          "pr": 310,
+          "text": "Pasted YouTube and Vimeo links play inside the page."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 18,
+      "date": "2026-12-09",
+      "through": 309,
+      "changes": [
+        {
+          "pr": 309,
+          "text": "Paste or drop images into pages."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 14,
+      "date": "2026-12-09",
+      "through": 308,
+      "changes": [
+        {
+          "pr": 308,
+          "text": "Search pages by title and text with Ctrl+K."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 11,
+      "date": "2026-12-09",
+      "through": 307,
+      "changes": [
+        {
+          "pr": 307,
+          "text": "Pages in a page tree, saved as you type."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 7,
+      "date": "2026-12-09",
+      "through": 306,
+      "changes": [
+        {
+          "pr": 300,
+          "text": "The background service that keeps your workspace, started by the app."
+        },
+        {
+          "pr": 302,
+          "text": "Only Ariadne itself can talk to its background service."
+        },
+        {
+          "pr": 303,
+          "text": "The desktop app starts the background service when needed and reconnects if it goes away."
+        },
+        {
+          "pr": 305,
+          "text": "Ariadne comes as a Windows installer for every build."
+        }
+      ],
+      "upkeep": 2
+    }
+  ]
+}

@@ -170,7 +170,8 @@ main[data-view='settings'] > #empty {
 }
 
 #open-capture,
-#open-shortcuts {
+#open-shortcuts,
+#open-whats-new {
   align-self: flex-start;
   display: flex;
   align-items: center;
