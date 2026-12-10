@@ -31,9 +31,7 @@ main[data-view='tasks'] > #empty {
 
 #tasks h1 {
   margin: 0 0 16px;
-  font:
-    600 28px Georgia,
-    serif;
+  font: 600 28px var(--font-writing);
 }
 
 #tasks .new-task {
@@ -78,7 +76,7 @@ main[data-view='tasks'] > #empty {
 .task-key {
   min-width: 4ch;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -160,9 +158,7 @@ button.task-open:focus-visible {
   min-width: 0;
   border: none;
   outline: none;
-  font:
-    600 28px Georgia,
-    serif;
+  font: 600 28px var(--font-writing);
   color: var(--text);
   background: transparent;
 }
@@ -178,7 +174,7 @@ button.task-open:focus-visible {
 
 .task-detail .save-state {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-sm);
   white-space: nowrap;
 }
 

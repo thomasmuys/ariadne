@@ -1,7 +1,7 @@
 /* Trash, at the bottom of the sidebar. */
 #trash {
   margin: 0 4px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 #trash summary {
@@ -76,7 +76,7 @@
 .trash-actions button,
 .trash-empty {
   padding: 1px 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .trash-actions button[data-armed='true'],

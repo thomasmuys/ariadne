@@ -1,9 +1,8 @@
 /* Base: page font, box sizing, focus ring, buttons and native fields.
  * Visual baseline: docs/design/VISUAL-BASELINE.md. Colours: theme.css. */
 :root {
-  --radius: 6px;
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  font-size: 14px;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
   color: var(--text);
   background: var(--canvas);
 }

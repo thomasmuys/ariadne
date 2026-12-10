@@ -1,8 +1,7 @@
 /* Quick capture window. Colours: theme.css. */
 :root {
-  --radius: 6px;
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  font-size: 14px;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
   color: var(--text);
   background: var(--surface);
 }
@@ -37,7 +36,7 @@ body {
   flex: none;
   width: 56px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--accent);
   background: var(--selected);
@@ -56,7 +55,7 @@ body {
   flex: 1;
   min-width: 0;
   font: inherit;
-  font-size: 16px;
+  font-size: var(--text-md);
   color: var(--text);
   border: none;
   outline: none;
@@ -67,7 +66,7 @@ body {
 .capture-hint,
 .capture-error {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-2);
 }
 
@@ -81,9 +80,9 @@ body {
 
 kbd {
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 0 4px;
 }
 
