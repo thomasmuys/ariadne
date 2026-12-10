@@ -9,9 +9,11 @@ import {
   type Editor,
   type SuggestQuery,
   type TaskChipInfo,
+  type TasksBlocks,
 } from '@ariadne/editor';
 import { $, commandKey, type Shell } from './shell.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
+import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
 
 export interface TaskChipsOptions {
   /** Opens a task in the task view. */
@@ -30,6 +32,11 @@ export interface TaskChips {
   };
   /** The `/task` menu. */
   readonly taskMenu: ReturnType<typeof createTaskMenu>;
+  /** What only a page's editor needs: the `/task` menu and tasks blocks. */
+  readonly pageOptions: {
+    taskMenu: ReturnType<typeof createTaskMenu>;
+    tasksBlocks: TasksBlocks;
+  };
   loadTasks(): Promise<void>;
   /** Takes a newer list of tasks (from the task view) over any on its way. */
   takeTasks(list: readonly Task[]): void;
@@ -78,8 +85,15 @@ export function createTaskChips(
     tasksByKey = new Map(list.map((task) => [task.key, task]));
     if (shell.current) refreshTaskMentions(shell.current.editor);
     if (descriptionEditor) refreshTaskMentions(descriptionEditor);
+    blocks.refresh();
     shell.renderDaily();
     shell.renderHome();
+  }
+
+  /** Takes a newer list over any still on its way. */
+  function takeTasks(list: readonly Task[]): void {
+    tasksSequence += 1;
+    setTasks(list);
   }
 
   async function loadTasks(): Promise<void> {
@@ -94,6 +108,19 @@ export function createTaskChips(
     openTask: (id: string) => openTask(id),
     tasksReady: () => shell.tasksReady,
   };
+
+  const blocks = createTasksBlocks({
+    api,
+    tasks: () => shell.taskList,
+    ready: () => shell.tasksReady,
+    projects: () => shell.projects,
+    pageProject: currentProject,
+    takeTasks,
+    loadTasks,
+    openTask,
+    run,
+    showError: shell.showError,
+  });
 
   const taskMenu = createTaskMenu({
     root: $('#task-menu'),
@@ -274,11 +301,9 @@ export function createTaskChips(
   return {
     chipOptions,
     taskMenu,
+    pageOptions: { taskMenu, tasksBlocks: blocks.editor },
     loadTasks,
-    takeTasks(list) {
-      tasksSequence += 1;
-      setTasks(list);
-    },
+    takeTasks,
     setDescriptionEditor(editor) {
       descriptionEditor = editor;
     },
