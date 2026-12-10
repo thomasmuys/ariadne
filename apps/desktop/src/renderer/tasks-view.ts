@@ -190,7 +190,7 @@ export function createTasksView({
   const board = createTasksBoard(context, controls, drawWaiting);
   const calendar = createTaskCalendar(context, controls, drawWaiting);
   const layouts = [list, board, table, calendar].map((part) => part.element);
-  const empty = createTasksEmpty(context, [...layouts, board.hint]);
+  const empty = createTasksEmpty(context, [...layouts, board.hint], add);
   const listPane = document.createElement('div');
   listPane.className = 'task-list';
   listPane.append(

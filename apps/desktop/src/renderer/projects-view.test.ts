@@ -182,6 +182,12 @@ describe('projects view', () => {
     await t.settle();
     expect(t.calls.map((c) => c.method)).toEqual(['projects.delete']);
     expect(t.names()).toEqual([]);
+    expect(t.root.querySelector<HTMLElement>('.empty-state')!.hidden).toBe(
+      false,
+    );
+    expect(document.activeElement).toBe(
+      t.root.querySelector('.new-project input'),
+    );
   });
 
   it('opens a project to work in', () => {

@@ -436,7 +436,11 @@ describe('runs view', () => {
     await t.view.show();
     await flush();
     const empty = t.q('.runs-side .empty-state');
-    expect(empty.textContent).toContain('No runs yet.');
+    expect(empty.textContent).toContain('No runs in this project yet.');
+    // A redraw leaves New run in place, focus and all.
+    empty.querySelector('button')!.focus();
+    t.view.setProject();
+    expect(document.activeElement).toBe(empty.querySelector('button'));
     expect(t.root.querySelector('.runs-list')).toBeNull();
     empty.querySelector('button')!.click();
     expect(t.q('.new-run').contains(document.activeElement)).toBe(true);

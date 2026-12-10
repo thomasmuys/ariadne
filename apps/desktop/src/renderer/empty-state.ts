@@ -17,6 +17,8 @@ export interface EmptyState {
   readonly button: HTMLButtonElement | undefined;
   /** Shows or hides it; a hidden empty state keeps its place in the DOM. */
   show(shown: boolean): void;
+  /** Changes the sentence, for one that depends on what the view shows. */
+  say(text: string): void;
 }
 
 export interface EmptyStateOptions {
@@ -24,15 +26,19 @@ export interface EmptyStateOptions {
   action?: EmptyStateAction;
   /** The smaller form for narrow columns: the sidebar, a list beside a pane. */
   compact?: boolean;
+  /** Starts hidden, for a view that doesn't know yet whether it is empty. */
+  hidden?: boolean;
 }
 
 export function createEmptyState({
   text,
   action,
   compact = false,
+  hidden = false,
 }: EmptyStateOptions): EmptyState {
   const element = document.createElement('div');
   element.className = compact ? 'empty-state compact' : 'empty-state';
+  element.hidden = hidden;
   const sentence = document.createElement('p');
   sentence.className = 'empty-state-text';
   sentence.textContent = text;
@@ -51,6 +57,9 @@ export function createEmptyState({
     button,
     show(shown) {
       element.hidden = !shown;
+    },
+    say(words) {
+      sentence.textContent = words;
     },
   };
 }

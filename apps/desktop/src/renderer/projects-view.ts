@@ -326,9 +326,12 @@ export function createProjectsView({
     const active = document.activeElement as HTMLElement | null;
     const focus = root.contains(active) ? active?.dataset.focusKey : undefined;
     const all = projects();
+    const wasInList = list.contains(active);
     list.replaceChildren(...all.map(item));
     list.hidden = all.length === 0;
     empty.show(all.length === 0);
+    // The last project went: keep the keyboard in the view.
+    if (all.length === 0 && wasInList) nameInput.focus();
     if (focus) {
       root
         .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focus)}"]`)

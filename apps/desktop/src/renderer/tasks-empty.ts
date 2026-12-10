@@ -15,17 +15,26 @@ export interface TasksEmpty {
 export function createTasksEmpty(
   context: TasksContext,
   layouts: readonly HTMLElement[],
+  add: HTMLElement,
 ): TasksEmpty {
-  const empty = createEmptyState({
-    text: 'No tasks yet. Type one in the field above and press Enter, or type /task on a page.',
-  });
+  const sentence = (where: string) =>
+    `No tasks ${where}yet. Type one in the field above and press Enter, or type /task on a page.`;
+  const empty = createEmptyState({ text: sentence(''), hidden: true });
   return {
     element: empty.element,
     render() {
-      // Tasks the filters hide still count: the filters say so themselves.
-      const none = scoped(context).length === 0;
+      // Before the first list arrives, no tasks means not known yet. Tasks
+      // the filters hide still count: the filters say so themselves.
+      const none = context.tasksLoaded && scoped(context).length === 0;
       empty.show(none);
-      if (none) for (const layout of layouts) layout.hidden = true;
+      empty.say(
+        sentence(context.project === undefined ? '' : 'in this project '),
+      );
+      if (!none) return;
+      const active = document.activeElement;
+      for (const layout of layouts) layout.hidden = true;
+      // The last row went: keep the keyboard in the view.
+      if (layouts.some((layout) => layout.contains(active))) add.focus();
     },
   };
 }

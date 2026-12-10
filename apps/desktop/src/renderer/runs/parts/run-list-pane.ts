@@ -36,14 +36,34 @@ export function createRunListPane({
   element.setAttribute('aria-label', 'Runs');
   /** Bumped by every list fetch, and by leaving the view. */
   let sequence = 0;
-  /** Until the first list arrives, no runs means not known yet. */
-  let loaded = false;
+  /**
+   * The project whose list arrived last (null for all of them). Until the
+   * shown project's list arrives, no runs means not known yet.
+   */
+  let loadedFor: string | null | undefined;
   const guard = holdWhilePressed(area, render);
+  const sentence = (where: string) =>
+    `No runs ${where}yet. Start Claude Code on a task or a prompt, and its runs show here.`;
   const empty = createEmptyState({
-    text: 'No runs yet. Start Claude Code on a task or a prompt, and its runs show here.',
+    text: sentence(''),
     action: { label: 'New run', run: startNew },
     compact: true,
   });
+
+  /** The empty state once the shown list is known; left in place if there. */
+  function renderEmpty(projectId: string | undefined): void {
+    if ((projectId ?? null) !== loadedFor) {
+      listElement.replaceChildren();
+      return;
+    }
+    empty.say(sentence(projectId === undefined ? '' : 'in this project '));
+    // Replacing it would take focus off New run under a keyboard user.
+    if (
+      listElement.firstChild !== empty.element ||
+      listElement.childNodes.length > 1
+    )
+      listElement.replaceChildren(empty.element);
+  }
 
   function item(run: AgentRun, all: boolean): HTMLLIElement {
     const badge = runBadge(run);
@@ -82,7 +102,7 @@ export function createRunListPane({
       (run) => run.status !== 'queued' && !toReview(run),
     );
     if (shown.length === 0) {
-      listElement.replaceChildren(...(loaded ? [empty.element] : []));
+      renderEmpty(context.selectedProject());
       return;
     }
     const grouped = review.length > 0 || queued.length > 0;
@@ -129,7 +149,7 @@ export function createRunListPane({
       );
       if (mine !== sequence || !context.visible) return;
       for (const run of runs) context.list.put(run);
-      loaded = true;
+      loadedFor = projectId ?? null;
       render();
     },
     cancel() {
