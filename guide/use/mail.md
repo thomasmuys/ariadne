@@ -11,7 +11,9 @@ Your password or sign-in is stored encrypted on this computer, so Mail opens wit
 
 ## Read
 
-Your inbox is listed newest first, unread in bold. Use ↑ and ↓ to move between messages. HTML mail hides pictures from the web until you press **Show images**.
+Your inbox is listed newest first, unread in bold. **Mail** in the sidebar shows how many messages are unread, and the number drops as you open them. Use ↑ and ↓ to move between messages. HTML mail hides pictures from the web until you press **Show images**.
+
+To find a message, press **Ctrl+K** and type a sender's name, an address or words from the subject: messages show marked **Mail**, and Enter opens one here. Search also reads the AI summary from triage and the text of messages you opened recently.
 
 ## Archive, delete and mark unread
 

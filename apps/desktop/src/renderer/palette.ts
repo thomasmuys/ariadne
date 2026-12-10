@@ -1,6 +1,7 @@
 import {
   MATCH_END,
   MATCH_START,
+  type MailSearchHit,
   type MeaningHit,
   type MeaningResult,
   type Page,
@@ -14,11 +15,11 @@ import { keyLabel, type Command } from './commands/registry.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 
 /**
- * One row in the palette: a page, a task with its key, a command, or a
- * site from the browser's bookmarks or history.
+ * One row in the palette: a page, a task with its key, a command, a site
+ * from the browser's bookmarks or history, or a message in the inbox.
  */
 export interface PaletteHit {
-  kind: 'page' | 'task' | 'command' | 'site';
+  kind: 'page' | 'task' | 'command' | 'site' | 'mail';
   id: string;
   title: string;
   /** Matched text with markers from the host, for pages. */
@@ -32,7 +33,7 @@ export interface PaletteHit {
   /** A site's address, and the profile it was last visited in. */
   url?: string;
   profile?: string;
-  /** Said after the title: Bookmark or Visited, for a site. */
+  /** Said after the title: Bookmark or Visited for a site, Mail for a message. */
   tag?: string;
 }
 
@@ -48,6 +49,18 @@ export const siteHit = (site: SiteSuggestion): PaletteHit => ({
   url: site.url,
   tag: site.bookmarked ? 'Bookmark' : 'Visited',
   ...(site.profile ? { profile: site.profile } : {}),
+});
+
+/** Most messages the palette lists for one search. */
+export const MAX_MAIL_HITS = 5;
+
+/** A message in the inbox as a palette row: its subject, sender and match. */
+export const mailHit = (hit: MailSearchHit): PaletteHit => ({
+  kind: 'mail',
+  id: String(hit.id),
+  title: hit.subject || '(no subject)',
+  snippet: hit.snippet,
+  tag: 'Mail',
 });
 
 export const pageHit = (hit: PageSearchHit): PaletteHit => ({

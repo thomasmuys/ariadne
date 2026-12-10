@@ -4,7 +4,7 @@ import {
   type MailAccount,
   type MailSummary,
 } from '@ariadne/contracts';
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import { mailAccounts, mailMessages } from '../db/mail-schema.ts';
 
@@ -92,6 +92,17 @@ export class MailStore {
       .orderBy(desc(mailMessages.date), desc(mailMessages.uid))
       .all()
       .map(toSummary);
+  }
+
+  /** How many listed messages are unread. */
+  unread(): number {
+    return (
+      this.#db
+        .select({ unread: count() })
+        .from(mailMessages)
+        .where(eq(mailMessages.seen, false))
+        .get()?.unread ?? 0
+    );
   }
 
   find(id: number): StoredMessage | undefined {

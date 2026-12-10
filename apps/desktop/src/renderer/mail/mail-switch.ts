@@ -1,9 +1,10 @@
 import { refreshMailLinks, type Editor } from '@ariadne/editor';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { lastAiChoice, projectAi } from '../project-ai.ts';
-import type { Shell } from '../shell.ts';
+import { $, type Shell } from '../shell.ts';
 import { createMailLinks, type MailLinks } from './mail-links.ts';
 import { createMailView } from './mail-view.ts';
+import { createUnreadBadge } from './unread-badge.ts';
 
 const MAIL_VIEW: MainViewSpec = {
   name: 'mail',
@@ -32,8 +33,8 @@ export interface MailSwitchOptions {
 }
 
 /**
- * Mail in the main window: the Mail view and its sidebar row, and the
- * links to messages that pages hold, which open the view on that message.
+ * Mail in the main window: the Mail view and its sidebar row with the
+ * unread count, and the links to messages that pages hold, which open the view on that message.
  */
 export function createMailSwitch({
   views,
@@ -60,6 +61,7 @@ export function createMailSwitch({
     }),
   );
   const view = mailSwitch.view;
+  createUnreadBadge($(`#open-${MAIL_VIEW.name}`), shell.api);
   shell.commands.add(
     ...(
       [

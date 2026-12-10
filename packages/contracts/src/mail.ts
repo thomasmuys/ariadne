@@ -81,6 +81,11 @@ export const MailStatus = z.object({
   error: z.string().optional(),
   /** When the inbox last synced. */
   syncedAt: z.iso.datetime().nullable(),
+  /**
+   * Unread messages in the kept inbox list, which the sidebar counts.
+   * Left out by hosts from before the count.
+   */
+  unread: z.number().int().nonnegative().optional(),
 });
 export type MailStatus = z.infer<typeof MailStatus>;
 
@@ -207,6 +212,22 @@ export const MailNew = z.object({
 });
 export type MailNew = z.infer<typeof MailNew>;
 
+/** Most messages one mail search returns. */
+export const MAX_MAIL_SEARCH_HITS = 20;
+
+/**
+ * A message search found: its list row, and a snippet with the matched
+ * words between `MATCH_START` and `MATCH_END`. Plain text, never HTML.
+ */
+export const MailSearchHit = MailSummary.pick({
+  id: true,
+  from: true,
+  subject: true,
+  date: true,
+  seen: true,
+}).extend({ snippet: z.string() });
+export type MailSearchHit = z.infer<typeof MailSearchHit>;
+
 /** Largest message body the host fetches, in bytes. */
 export const MAX_MAIL_SOURCE_BYTES = 5_000_000;
 
@@ -306,6 +327,18 @@ export const MailMethods = {
   'mail.list': {
     params: NoParams,
     result: z.array(MailSummary),
+  },
+  /**
+   * Messages whose subject, sender or text already fetched (triage's
+   * summary, recently opened bodies) has every word typed, at the start
+   * of a word. Those matching on subject or sender come first, then newest.
+   */
+  'mail.search': {
+    params: z.object({
+      query: z.string().max(500),
+      limit: z.number().int().min(1).max(MAX_MAIL_SEARCH_HITS).default(5),
+    }),
+    result: z.array(MailSearchHit),
   },
   /** Fetches a message's body from the server and marks it seen in Ariadne. */
   'mail.get': {

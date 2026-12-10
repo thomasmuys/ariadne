@@ -136,7 +136,6 @@ function showHostState(state: HostConnectionState): void {
   historyButton.disabled = !connected;
   projects.setConnected(connected);
   commentsButton.disabled = !connected;
-  if (!connected) palette.hide();
   if (connected && !wasConnected) {
     // First connection, or back after a host restart: retry saves, refresh.
     const reconnected = everConnected;
@@ -298,7 +297,7 @@ showTimerInTitle({ api });
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
-const palette = createSearchPalette(shell, searchButton);
+createSearchPalette(shell, searchButton, (id) => mail.open(id));
 
 // ── Comments ───────────────────────────────────────────────────────────────
 
