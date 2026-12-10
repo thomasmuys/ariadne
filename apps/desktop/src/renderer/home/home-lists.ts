@@ -120,11 +120,15 @@ export function taskSections({
   return sections;
 }
 
-/** Recent pages and conversations, or an empty state saying what goes here. */
+/**
+ * Recent pages and conversations, or an empty state saying what goes here.
+ * Undefined while Recent has not arrived yet.
+ */
 export function recentSection(
-  recent: readonly Shortcut[],
+  recent: readonly Shortcut[] | undefined,
   open: (target: ShortcutTarget) => void,
 ): HTMLElement {
+  if (!recent) return homeSection('Recent', hint('Loading…'));
   const items = recentItems(recent);
   if (items.length === 0) {
     const empty = createEmptyState({

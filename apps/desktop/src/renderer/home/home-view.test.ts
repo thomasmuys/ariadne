@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { AgentRun, HostEvent, Shortcut, Task } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { createHomeView, HOME_LEFT_KEY } from './home-view.ts';
+import { createHomeView, HOME_LEFT_KEY, opensHome } from './home-view.ts';
 
 // 10 December 2026, 09:00 local time.
 const NOW = new Date(2026, 11, 10, 9, 0);
@@ -135,7 +135,44 @@ function setup({
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+describe('opensHome', () => {
+  it('opens Home on the first connection only, and never over a chosen view', () => {
+    expect(opensHome(true, undefined)).toBe(true);
+    expect(opensHome(false, undefined)).toBe(false);
+    expect(opensHome(true, 'tasks')).toBe(false);
+  });
+});
+
 describe('Home', () => {
+  it('keeps the last visit when left before the runs arrived', async () => {
+    const left = '2026-12-09T20:00:00.000Z';
+    const t = setup({ left });
+    let answer: (runs: AgentRun[]) => void = () => undefined;
+    t.api.call.mockImplementationOnce(
+      () => new Promise<AgentRun[]>((resolve) => (answer = resolve)),
+    );
+    t.home.show();
+    t.home.hide();
+    answer([]);
+    await flush();
+    expect(t.stored.get(HOME_LEFT_KEY)).toBe(left);
+  });
+
+  it('follows no runs while hidden, and lists them again on the next visit', async () => {
+    const t = setup({ runs: [run('Asks', { status: 'waiting' })] });
+    t.home.show();
+    await flush();
+    t.home.hide();
+    t.changed(run('Ended while away', { status: 'running' }));
+    expect(t.texts('.run-link-title')).toEqual([]);
+    t.home.show();
+    await flush();
+    expect(
+      t.api.call.mock.calls.filter(([m]) => m === 'runs.list'),
+    ).toHaveLength(2);
+    expect(t.texts('.run-link-title')).toEqual(['Asks']);
+  });
+
   it("lists today's due and overdue tasks and opens one", () => {
     const t = setup({
       tasks: [
@@ -238,6 +275,9 @@ describe('Home', () => {
   it('lists recent pages and conversations, not tasks', () => {
     const t = setup();
     t.home.show();
+    // Not "nothing here" before Recent has arrived.
+    expect(t.section('Recent')!.textContent).toContain('Loading…');
+    t.home.setRecent([]);
     expect(t.section('Recent')!.textContent).toContain(
       'Pages and conversations you open show up here.',
     );

@@ -6,7 +6,10 @@ import { runTime } from './run-time.ts';
 import { runBadge } from './state/run-text.ts';
 import { el } from '../dom.ts';
 
-/** Whose runs a list shows: a task's, a project's, or every run (`{}`). */
+/**
+ * Whose runs a list shows: a task's, a project's, or every run. `{}` is the
+ * only empty filter meant: it asks the host for every run.
+ */
 export type RunFilter =
   { taskId: string } | { projectId: string } | Record<never, never>;
 

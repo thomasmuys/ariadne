@@ -33,6 +33,31 @@ const FIRST_VISIT_MS = 24 * 60 * 60 * 1000;
 /** Most runs Home lists. */
 export const HOME_RUNS = 8;
 
+/**
+ * Whether the window should open Home now: on its first connection to the
+ * host, unless the user already chose another view. A reconnect never
+ * switches views.
+ */
+export function opensHome(
+  firstConnection: boolean,
+  shownView: string | undefined,
+): boolean {
+  return firstConnection && shownView === undefined;
+}
+
+/** Redraws inside `area`, then focuses the row (by `data-focus-key`) that had focus. */
+function keepingFocus(area: HTMLElement, redraw: () => void): void {
+  const focused = area.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.focusKey
+    : undefined;
+  redraw();
+  if (focused) {
+    area
+      .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focused)}"]`)
+      ?.focus();
+  }
+}
+
 export interface HomeOptions {
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -70,7 +95,10 @@ export interface HomeView extends MainAreaView<never> {
 export function createHomeView(options: HomeOptions): HomeView {
   const { root, api, storage = localStorage, now = () => new Date() } = options;
   let visible = false;
-  let recent: readonly Shortcut[] = [];
+  /** Undefined until Recent first arrives, so Home doesn't claim it is empty. */
+  let recent: readonly Shortcut[] | undefined;
+  /** Whether this visit's runs list arrived, so leaving counts as having seen it. */
+  let runsSeen = false;
   /** Runs that ended after this show; set each time Home opens. */
   let since = now().toISOString();
   /** What the lists showed when last drawn, to skip redraws that change nothing. */
@@ -124,39 +152,36 @@ export function createHomeView(options: HomeOptions): HomeView {
       [overdue, due].map((list) =>
         list.map((t) => [t.id, t.key, t.title, t.dueDate]),
       ),
-      recentItems(recent),
+      recent && recentItems(recent),
     ]);
     if (shown === drawn) return;
     drawn = shown;
-    const focused = body.contains(document.activeElement)
-      ? (document.activeElement as HTMLElement).dataset.focusKey
-      : undefined;
     date.textContent = now().toLocaleDateString(undefined, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
     });
     const open = (target: ShortcutTarget) => options.open(target);
-    tasksArea.replaceChildren(
-      ...taskSections({
-        overdue,
-        due,
-        ready,
-        open,
-        openTasks: () => options.openTasks(),
-      }),
-    );
-    recentArea.replaceChildren(recentSection(recent, open));
-    if (focused) {
-      body
-        .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focused)}"]`)
-        ?.focus();
-    }
+    keepingFocus(body, () => {
+      tasksArea.replaceChildren(
+        ...taskSections({
+          overdue,
+          due,
+          ready,
+          open,
+          openTasks: () => options.openTasks(),
+        }),
+      );
+      recentArea.replaceChildren(recentSection(recent, open));
+    });
   }
 
-  /** Keeps the time Home was left, so the next visit lists what ended since. */
+  /**
+   * Keeps the time Home was left, so the next visit lists what ended since.
+   * Only once the runs showed: leaving before they arrived saw none of them.
+   */
   function remember(): void {
-    storage.setItem(HOME_LEFT_KEY, now().toISOString());
+    if (runsSeen) storage.setItem(HOME_LEFT_KEY, now().toISOString());
   }
 
   window.addEventListener('beforeunload', () => {
@@ -176,15 +201,23 @@ export function createHomeView(options: HomeOptions): HomeView {
       root.hidden = false;
       render();
       head.title.focus();
-      void runLinks.show({}).catch(options.onError);
+      runsSeen = false;
+      void runLinks
+        .show({})
+        .then(() => {
+          if (visible) runsSeen = true;
+        })
+        .catch(options.onError);
     },
     hide() {
       if (!visible) return;
       visible = false;
       root.hidden = true;
       remember();
+      // Hidden, Home follows no runs; the next visit lists them again.
+      void runLinks.show(undefined);
     },
-    catchUp: () => runLinks.refresh(),
+    catchUp: () => (visible ? runLinks.refresh() : Promise.resolve()),
     render,
     setRecent(list) {
       recent = list;
