@@ -10,6 +10,7 @@ import {
   type Editor,
 } from '@ariadne/editor';
 import type { AriadneBridge } from '../ipc.ts';
+import { button, el } from './dom.ts';
 import { createPanelHead } from './view-head.ts';
 
 export interface CommentsPanelOptions {
@@ -278,29 +279,22 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
   }
 
   function renderComposer(state: Composer): HTMLElement {
-    const form = document.createElement('form');
-    form.className = 'comment-composer';
+    const form = el('form', { className: 'comment-composer' });
     form.setAttribute('aria-label', 'New comment');
-    const quote = document.createElement('blockquote');
-    quote.textContent = state.quote;
-    const input = document.createElement('textarea');
-    input.rows = 3;
-    input.placeholder = 'Add a comment…';
+    const quote = el('blockquote', { textContent: state.quote });
+    const input = el('textarea', {
+      className: 'field',
+      rows: 3,
+      placeholder: 'Add a comment…',
+      value: state.draft,
+    });
     input.setAttribute('aria-label', 'Comment');
     input.dataset.focus = 'composer';
-    input.value = state.draft;
     input.addEventListener('input', () => (state.draft = input.value));
-    const row = document.createElement('div');
-    row.className = 'comment-actions';
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.textContent = 'Cancel';
-    cancel.addEventListener('click', () => cancelComposer());
-    const submit = document.createElement('button');
-    submit.type = 'submit';
-    submit.textContent = 'Comment';
+    const cancel = button('Cancel', () => cancelComposer());
+    const submit = el('button', { type: 'submit', textContent: 'Comment' });
     submit.setAttribute('aria-disabled', String(state.sending));
-    row.append(cancel, submit);
+    const row = el('div', { className: 'comment-actions' }, cancel, submit);
     form.append(quote, input, row);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -364,13 +358,15 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
     const actions = document.createElement('div');
     actions.className = 'comment-actions';
     if (!thread.resolvedAt) {
-      const reply = document.createElement('textarea');
-      reply.rows = 1;
-      reply.placeholder = 'Reply…';
+      const reply = el('textarea', {
+        className: 'field',
+        rows: 1,
+        placeholder: 'Reply…',
+        value: drafts.get(thread.id) ?? '',
+      });
       const about = (now ?? thread.quote).slice(0, 40);
       reply.setAttribute('aria-label', `Reply to the comment on “${about}”`);
       reply.dataset.focus = `${thread.id}:reply`;
-      reply.value = drafts.get(thread.id) ?? '';
       reply.addEventListener('input', () => {
         if (reply.value) drafts.set(thread.id, reply.value);
         else drafts.delete(thread.id);

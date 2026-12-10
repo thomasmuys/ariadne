@@ -37,6 +37,7 @@ export function createEmbedPrompt(root: HTMLFormElement): EmbedPrompt {
   root.hidden = true;
   const input = document.createElement('input');
   input.type = 'text';
+  input.className = 'field';
   input.inputMode = 'url';
   input.spellcheck = false;
   input.setAttribute('aria-label', 'Link to embed');

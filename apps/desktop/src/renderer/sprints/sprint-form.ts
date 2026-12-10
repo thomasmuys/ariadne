@@ -33,10 +33,13 @@ export function createSprintForm(
   onSaved: (sprint: Sprint, created: boolean) => void,
 ): SprintForm {
   const legend = el('legend');
-  const name = el('input', { className: 'sprint-name-field', maxLength: 60 });
+  const name = el('input', {
+    className: 'field sprint-name-field',
+    maxLength: 60,
+  });
   name.required = true;
-  const start = el('input', { type: 'date', className: 'sprint-start' });
-  const end = el('input', { type: 'date', className: 'sprint-end' });
+  const start = el('input', { type: 'date', className: 'field sprint-start' });
+  const end = el('input', { type: 'date', className: 'field sprint-end' });
   const problem = el('p', { className: 'sprint-problem' });
   problem.setAttribute('role', 'alert');
   const save = el('button', { type: 'submit', className: 'primary' });

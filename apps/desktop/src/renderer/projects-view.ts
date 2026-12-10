@@ -52,6 +52,7 @@ export function createProjectsView({
   const form = document.createElement('form');
   form.className = 'new-project';
   const nameInput = document.createElement('input');
+  nameInput.className = 'field';
   nameInput.placeholder = 'New project name';
   nameInput.setAttribute('aria-label', 'New project name');
   nameInput.maxLength = 100;
@@ -180,7 +181,7 @@ export function createProjectsView({
     label: string,
   ): HTMLInputElement {
     const input = document.createElement('input');
-    input.className = `project-${key}`;
+    input.className = `field project-${key}`;
     input.value = project[key];
     input.setAttribute('aria-label', label);
     input.dataset.focusKey = `${project.id}:${key}`;

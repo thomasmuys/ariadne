@@ -89,10 +89,11 @@ button.small {
   font-size: var(--text-sm);
 }
 
-/* Fields and selects (docs/design.md, Components): one box everywhere.
-   `small` is the compact size for headers and dense rows. */
+/* Fields, selects and text areas (docs/design.md, Components): one box
+   everywhere. `small` is the compact size for headers and dense rows. */
 input.field,
-select.field {
+select.field,
+textarea.field {
   height: var(--control-height);
   padding: 0 var(--space-2);
   font: inherit;
@@ -101,6 +102,12 @@ select.field {
   background-color: var(--surface);
   border: 1px solid var(--field-border);
   border-radius: var(--radius);
+}
+
+/* A text area grows with its rows, so it pads its lines instead. */
+textarea.field {
+  height: auto;
+  padding: var(--space-1) var(--space-2);
 }
 
 input.field.small,

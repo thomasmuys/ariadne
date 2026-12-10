@@ -15,7 +15,7 @@ export interface QueueLimit {
 
 /** The choice of how many queued runs work at a time, kept on the host. */
 export function createQueueLimit(context: RunsContext): QueueLimit {
-  const select = el('select', { className: 'new-run-limit' });
+  const select = el('select', { className: 'field small new-run-limit' });
   for (let n = 1; n <= MAX_RUN_QUEUE_LIMIT; n += 1)
     select.append(option(String(n), String(n)));
   select.disabled = true;

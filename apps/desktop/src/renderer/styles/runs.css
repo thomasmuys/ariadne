@@ -300,10 +300,6 @@ button.runs-item[aria-current='true'] {
 .new-run-prompt {
   flex: 1;
   min-width: 0;
-  padding: 6px 8px;
-  font: inherit;
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
   resize: vertical;
 }
 
@@ -350,10 +346,6 @@ button.new-run-link {
 
 .new-run-field select {
   max-width: 100%;
-  padding: 4px 6px;
-  font: inherit;
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
 }
 
 /* Agent and model side by side; they wrap in a narrow window. */

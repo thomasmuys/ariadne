@@ -77,7 +77,7 @@ function addChoice(
   events: FieldRowEvents,
 ): HTMLInputElement {
   const input = el('input', {
-    className: 'field-add-choice',
+    className: 'field field-add-choice',
     maxLength: 40,
     placeholder: 'Add a choice and press Enter',
   });
@@ -137,6 +137,7 @@ export function createFieldRows(
         );
       },
     );
+    rename.classList.add('field');
     rename.dataset.focusKey = `field:${field.id}:choice:${choice.id}`;
     const remove = deleteButton(
       `${choice.name} from ${field.name}`,
@@ -164,7 +165,7 @@ export function createFieldRows(
         (f) => `Renamed to ${f.name}.`,
       );
     });
-    name.className = 'field-name';
+    name.className = 'field field-name';
     name.dataset.focusKey = `field:${field.id}:name`;
     const remove = deleteButton(field.name, () => {
       context.api.call('customFields.delete', { id: field.id }).then(

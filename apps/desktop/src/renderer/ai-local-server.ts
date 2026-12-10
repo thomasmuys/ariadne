@@ -152,6 +152,7 @@ function statusText(
 function formParts() {
   const input = el('input', {
     id: 'ai-server-input',
+    className: 'field',
     // Not `url`: the browser's own check would block the form with its
     // own bubble, before this form can say what an address looks like.
     type: 'text',

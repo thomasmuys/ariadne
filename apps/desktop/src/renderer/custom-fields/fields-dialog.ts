@@ -173,7 +173,7 @@ function dialogParts() {
     textContent: 'Custom fields',
     tabIndex: -1,
   });
-  const project = el('select', { className: 'fields-project' });
+  const project = el('select', { className: 'field fields-project' });
   const problem = el('p', { className: 'fields-problem' });
   problem.setAttribute('role', 'alert');
   const status = el('p', { className: 'visually-hidden' });
@@ -211,16 +211,19 @@ function createNewFieldForm(
     failed: (error: unknown) => void;
   },
 ): HTMLFormElement {
-  const name = el('input', { className: 'field-new-name', maxLength: 40 });
+  const name = el('input', {
+    className: 'field field-new-name',
+    maxLength: 40,
+  });
   name.required = true;
   const type = fillSelect(
-    el('select', { className: 'field-new-type' }),
+    el('select', { className: 'field field-new-type' }),
     CUSTOM_FIELD_TYPES,
     FIELD_TYPE_LABELS,
   );
   type.value = 'choice';
   const choices = el('input', {
-    className: 'field-new-choices',
+    className: 'field field-new-choices',
     placeholder: 'Unity, Godot',
   });
   const choicesField = labelled('Choices, separated by commas', choices);

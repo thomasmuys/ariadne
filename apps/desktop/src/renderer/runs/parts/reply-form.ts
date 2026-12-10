@@ -26,7 +26,7 @@ export function createReplyForm({
   runChanged,
 }: ReplyFormOptions): ReplyForm {
   const input = el('textarea', {
-    className: 'run-reply-input',
+    className: 'field run-reply-input',
     rows: 3,
     placeholder: 'Reply (Ctrl+Enter to send)',
   });

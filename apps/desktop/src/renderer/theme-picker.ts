@@ -16,7 +16,7 @@ const LABELS: Record<ThemeSource, string> = {
  */
 export function createThemePicker(root: HTMLElement, api: ThemeApi): void {
   const label = el('label', { textContent: 'Theme' });
-  const select = el('select');
+  const select = el('select', { className: 'field' });
   select.id = 'theme-select';
   label.htmlFor = select.id;
   for (const source of THEME_SOURCES) {

@@ -122,19 +122,6 @@
   display: none;
 }
 
-/* Fields per docs/design.md (Field, Select): the control height, a border
-   and the theme's surface. */
-.fields-dialog input,
-.fields-dialog select {
-  height: var(--control-height);
-  padding: 0 var(--space-2);
-  font-size: var(--text-base);
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-}
-
 /* A task's values: quiet in the table's dense rows, like its other fields. */
 .task-detail-fields .task-field-value {
   height: var(--control-height-sm);
