@@ -50,6 +50,8 @@ export interface StartRun {
   permissionMode: RunPermissionMode;
   /** Wait in the queue and work on a new branch in its own worktree. */
   queue?: boolean | undefined;
+  /** Queue the same prompt for a second agent too, as a pair to compare. */
+  alsoRun?: { harness: RunHarness; model?: string | undefined } | undefined;
 }
 
 /**
@@ -242,14 +244,33 @@ export class AgentRuns {
       if (task.projectId !== null && task.projectId !== params.projectId)
         throw new RunError('The task is in another project');
     }
+    if (params.alsoRun && !params.queue)
+      throw new RunError('Only queued runs can run on two agents');
     if (params.queue) {
       await this.#queue.checkFolder(folder);
       this.#refuseIfClosed();
     }
-    const id = this.#insert(params, folder);
+    const id = randomUUID();
+    const partner = params.alsoRun ? randomUUID() : null;
+    this.#insert(id, params, folder, partner);
+    if (params.alsoRun && partner !== null)
+      this.#insert(
+        partner,
+        {
+          ...params,
+          harness: params.alsoRun.harness,
+          model: params.alsoRun.model,
+          alsoRun: undefined,
+        },
+        folder,
+        id,
+      );
     this.#records.append(id, [{ kind: 'user', text: params.prompt }]);
+    if (partner !== null)
+      this.#records.append(partner, [{ kind: 'user', text: params.prompt }]);
     if (params.queue) {
       const run = this.#records.announce(id);
+      if (partner !== null) this.#records.announce(partner);
       this.#queue.pump();
       return run;
     }
@@ -285,6 +306,11 @@ export class AgentRuns {
   /** Throws a queued run's work away: its worktree and its branch. */
   discard(id: string): Promise<AgentRun> {
     return this.#review.discard(id);
+  }
+
+  /** Keeps one run of a pair and discards the other's work. */
+  keep(id: string): Promise<AgentRun> {
+    return this.#review.keep(id);
   }
 
   /**
@@ -348,10 +374,14 @@ export class AgentRuns {
     await this.#sessions.close();
   }
 
-  /** Stores a new run, queued or about to start. Returns its id. */
-  #insert(params: StartRun, folder: string): string {
+  /** Stores a new run, queued or about to start, maybe one of a pair. */
+  #insert(
+    id: string,
+    params: StartRun,
+    folder: string,
+    pairedWith: string | null,
+  ): void {
     const now = this.#now().toISOString();
-    const id = randomUUID();
     const title = runTitle(params.prompt);
     this.#records.insert({
       id,
@@ -363,6 +393,7 @@ export class AgentRuns {
       model: params.model ?? null,
       permissionMode: params.permissionMode,
       status: params.queue ? 'queued' : 'running',
+      pairedWith,
       createdAt: now,
       updatedAt: now,
       ...(params.queue
@@ -373,7 +404,6 @@ export class AgentRuns {
           }
         : {}),
     });
-    return id;
   }
 
   #refuseIfClosed(): void {

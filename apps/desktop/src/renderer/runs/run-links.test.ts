@@ -27,6 +27,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     branch: null,
     review: null,
     pullRequestUrl: null,
+    pairedWith: null,
     createdAt: new Date(Date.UTC(2026, 11, 9, 10, n)).toISOString(),
     updatedAt: new Date(Date.UTC(2026, 11, 9, 10, n)).toISOString(),
     endedAt: null,

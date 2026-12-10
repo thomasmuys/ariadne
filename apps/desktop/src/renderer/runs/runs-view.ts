@@ -158,6 +158,9 @@ function followRunEvents(
       runList.render();
       if (run.id === context.selected)
         runPane.render(context.list.get(run.id) ?? run);
+      // The other run of the pair shown: Compare and Keep follow it.
+      else if (context.list.get(context.selected ?? '')?.pairedWith === run.id)
+        runPane.renderShown();
       return;
     }
     if (event.event === 'run.events' && event.data.runId === context.selected)
@@ -194,6 +197,7 @@ function createPanes(
     area: options.root,
     select,
     startNew,
+    loaded: () => runPane.renderShown(),
   });
   const runPane = createRunPane({
     context,
@@ -297,7 +301,9 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     if (queued) {
       // Stay on the form: the next task can go in the queue right away.
       runList.render();
-      options.onNotice('Added to the queue.');
+      options.onNotice(
+        `Added ${run.pairedWith ? 'both runs ' : ''}to the queue.`,
+      );
     } else if (
       context.visible &&
       context.selected === undefined &&

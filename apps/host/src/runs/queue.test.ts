@@ -268,6 +268,7 @@ describe('AgentRuns queue', () => {
     expect(accepted).toMatchObject({
       review: 'accepted',
       pullRequestUrl: null,
+      pairedWith: null,
     });
     expect(existsSync(join(worktrees, id))).toBe(false);
     expect(git(folder, 'log', '--format=%s', `main..${branch!}`).trim()).toBe(

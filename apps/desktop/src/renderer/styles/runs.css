@@ -586,6 +586,8 @@ button.run-task {
 
 .run-tabs {
   display: flex;
+  /* Three tabs for a pair: they wrap rather than run out of a narrow pane. */
+  flex-wrap: wrap;
   gap: 4px;
   padding: 8px 24px 0;
   border-bottom: 1px solid var(--border);
@@ -751,4 +753,36 @@ button.run-pr-link {
 
 button.runs-schedules[aria-pressed='true'] {
   background: var(--selected);
+}
+
+/* Compare: the two runs of a pair side by side; stacked when narrow. */
+.run-compare-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 32ch), 1fr));
+  gap: 16px;
+}
+
+.run-compare-side {
+  min-width: 0;
+}
+
+.run-compare-keep {
+  margin-top: 8px;
+}
+
+.run-compare-side[hidden],
+.run-compare-keep[hidden] {
+  display: none;
+}
+
+.run-compare-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.run-review h3.run-compare-agent {
+  margin: 0;
+  font-size: var(--text-md);
 }

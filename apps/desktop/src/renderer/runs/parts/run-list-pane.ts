@@ -2,7 +2,7 @@ import { toReview, type AgentRun } from '@ariadne/contracts';
 import { nameOf } from '../../connection-names.ts';
 import { createEmptyState } from '../../empty-state.ts';
 import { runTime } from '../run-time.ts';
-import { runBadge } from '../state/run-text.ts';
+import { agentLabel, runBadge } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
@@ -23,6 +23,8 @@ interface RunListPaneOptions {
   select(id: string): void;
   /** Opens the new run form, empty, with focus in it. */
   startNew(): void;
+  /** A fetched list arrived: the run shown may have news, or its pair. */
+  loaded(): void;
 }
 
 /** The side list of runs: to review, queued, and the rest. */
@@ -31,6 +33,7 @@ export function createRunListPane({
   area,
   select,
   startNew,
+  loaded,
 }: RunListPaneOptions): RunListPane {
   const listElement = el('div', { className: 'runs-groups' });
   const element = el('nav', { className: 'runs-side' }, listElement);
@@ -66,29 +69,6 @@ export function createRunListPane({
       listElement.replaceChildren(empty.element);
   }
 
-  function item(run: AgentRun, all: boolean): HTMLLIElement {
-    const badge = runBadge(run);
-    const project = all
-      ? context.projects().find((p) => p.id === run.projectId)
-      : undefined;
-    const button = el(
-      'button',
-      { type: 'button', className: 'runs-item' },
-      el('span', { className: 'runs-item-title', textContent: run.title }),
-      el(
-        'span',
-        { className: 'runs-item-meta' },
-        el('span', { className: badge.className, textContent: badge.text }),
-        ` ${runTime(run.createdAt)} · ${nameOf(run.harness)}`,
-        all && run.projectId ? ` · ${project ? project.name : ''}` : '',
-      ),
-    );
-    button.dataset['runId'] = run.id;
-    button.setAttribute('aria-current', String(run.id === context.selected));
-    button.addEventListener('click', () => select(run.id));
-    return el('li', {}, button);
-  }
-
   function render(): void {
     if (guard.held()) return;
     const focused = (document.activeElement as HTMLElement | null)?.dataset[
@@ -111,7 +91,7 @@ export function createRunListPane({
       const ul = el(
         'ul',
         { className: 'runs-list' },
-        ...runs.map((run) => item(run, all)),
+        ...runs.map((run) => runItem(context, run, all, select)),
       );
       if (runs.length === 0 && empty)
         ul.append(
@@ -152,9 +132,46 @@ export function createRunListPane({
       for (const run of runs) context.list.put(run);
       loadedFor = projectId ?? null;
       render();
+      loaded();
     },
     cancel() {
       sequence += 1;
     },
   };
+}
+
+/** A run's row: its title, badge, when, agent and maybe its project. */
+function runItem(
+  context: RunsContext,
+  run: AgentRun,
+  all: boolean,
+  select: (id: string) => void,
+): HTMLLIElement {
+  const badge = runBadge(run);
+  const project = all
+    ? context.projects().find((p) => p.id === run.projectId)
+    : undefined;
+  const button = el(
+    'button',
+    { type: 'button', className: 'runs-item' },
+    el('span', { className: 'runs-item-title', textContent: run.title }),
+    el(
+      'span',
+      { className: 'runs-item-meta' },
+      el('span', { className: badge.className, textContent: badge.text }),
+      ` ${runTime(run.createdAt)} · ${nameOf(run.harness)}`,
+      pairText(context, run),
+      all && run.projectId ? ` · ${project ? project.name : ''}` : '',
+    ),
+  );
+  button.dataset['runId'] = run.id;
+  button.setAttribute('aria-current', String(run.id === context.selected));
+  button.addEventListener('click', () => select(run.id));
+  return el('li', {}, button);
+}
+
+/** Which agent the other run of a pair uses, so a pair reads as one. */
+function pairText(context: RunsContext, run: AgentRun): string {
+  const other = run.pairedWith ? context.list.get(run.pairedWith) : undefined;
+  return other ? ` · paired with ${agentLabel(other)}` : '';
 }

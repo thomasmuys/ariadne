@@ -92,6 +92,7 @@ function runHandlers<C>(
     'runs.review': ({ id }) => agentRuns.review(id),
     'runs.accept': ({ id, pullRequest }) => agentRuns.accept(id, pullRequest),
     'runs.discard': ({ id }) => agentRuns.discard(id),
+    'runs.keep': ({ id }) => agentRuns.keep(id),
     'runs.queueLimit': () => ({ limit: agentRuns.queueLimit() }),
     'runs.setQueueLimit': ({ limit }) => ({
       limit: agentRuns.setQueueLimit(limit),

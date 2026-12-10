@@ -174,6 +174,47 @@ export class RunReview {
     });
   }
 
+  /**
+   * Keeps one run of a pair: accepts its work, keeping its branch, then
+   * discards the other's. Refused while either still works, so the user
+   * never throws away work they have not seen.
+   */
+  async keep(id: string): Promise<AgentRun> {
+    const row = this.#records.require(id);
+    if (row.pairedWith === null)
+      throw new RunError('This run was not started as a pair');
+    const other = this.#records.exists(row.pairedWith)
+      ? this.#records.require(row.pairedWith)
+      : undefined;
+    if (
+      other &&
+      (other.status === 'queued' ||
+        this.#working(other.id) ||
+        this.#settling.has(other.id))
+    )
+      throw new RunError('Wait until both runs stop working');
+    const kept = await this.accept(id, false);
+    // Only work still waiting for review: the other may already be settled,
+    // or have stopped before it had a worktree.
+    const left = other ? this.#records.require(other.id) : undefined;
+    if (
+      left?.review === 'pending' &&
+      left.worktree !== null &&
+      left.status !== 'queued' &&
+      // Being discarded or kept from its own Changes tab meanwhile.
+      !this.#settling.has(left.id)
+    ) {
+      try {
+        await this.discard(left.id);
+      } catch (error) {
+        throw new RunError(
+          `Kept this run, but the other run’s work could not be discarded: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    return this.#records.get(kept.id);
+  }
+
   /** Accepts or discards a run waiting for review, one at a time. */
   async #conclude(
     id: string,

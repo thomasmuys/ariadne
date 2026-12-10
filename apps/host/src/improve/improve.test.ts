@@ -40,6 +40,7 @@ const run = (params: StartRun): AgentRun =>
     branch: 'ariadne/run',
     review: null,
     pullRequestUrl: null,
+    pairedWith: null,
     createdAt: '2026-12-10T00:00:00.000Z',
     updatedAt: '2026-12-10T00:00:00.000Z',
     endedAt: null,
