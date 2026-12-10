@@ -1,8 +1,15 @@
-import type { Event, Input, WebContents, WebContentsView } from 'electron';
+import type {
+  ContextMenuParams,
+  Event,
+  Input,
+  WebContents,
+  WebContentsView,
+} from 'electron';
 import { MAX_CLIP_MARKDOWN } from '@ariadne/contracts';
 import { webUrl } from './address.ts';
 import type { BrowserTab, ClipMode, PageClip } from './browser-state.ts';
 import { clipScript, parseClipText } from './clip-reader.ts';
+import type { PageMenuAction } from './context-menu.ts';
 import { withTimeout } from '../with-timeout.ts';
 
 /** Chromium's code for a load that was cut short by another one. */
@@ -37,7 +44,23 @@ export interface TabPageEvents {
   openWindow(url: string, background: boolean): void;
   /** A key pressed in the page, before the page sees it. */
   key(event: Event, input: Input): void;
+  /** The page was right-clicked (or its menu key pressed). */
+  contextMenu(params: ContextMenuParams): void;
 }
+
+/** Menu actions the page runs itself, on the spot or field right-clicked. */
+export type PageAction = Extract<
+  PageMenuAction,
+  {
+    type:
+      | 'copy-image'
+      | 'save-image'
+      | 'edit'
+      | 'replace-misspelling'
+      | 'add-to-dictionary'
+      | 'inspect';
+  }
+>;
 
 /**
  * One tab's page: its `WebContentsView`, what it loads and finds, and its
@@ -138,6 +161,26 @@ export class TabPage {
     return text;
   }
 
+  /** Runs a right-click menu action on the page. */
+  run(action: PageAction): void {
+    if (!this.alive) return;
+    const { contents } = this;
+    if (action.type === 'copy-image') contents.copyImageAt(action.x, action.y);
+    // A download like any other: profiles' sessions save it to the folder.
+    else if (action.type === 'save-image') contents.downloadURL(action.url);
+    else if (action.type === 'edit') contents[action.command]();
+    else if (action.type === 'replace-misspelling') {
+      contents.replaceMisspelling(action.word);
+    } else if (action.type === 'add-to-dictionary') {
+      contents.session.addWordToSpellCheckerDictionary(action.word);
+    } else {
+      // Docked DevTools don't show beside a view laid over a window.
+      if (!contents.isDevToolsOpened())
+        contents.openDevTools({ mode: 'detach' });
+      contents.inspectElement(action.x, action.y);
+    }
+  }
+
   close(): void {
     if (this.alive) this.contents.close();
   }
@@ -169,6 +212,9 @@ export class TabPage {
     contents.on('will-redirect', webOnly);
     contents.on('before-input-event', (event, input) => {
       events.key(event, input);
+    });
+    contents.on('context-menu', (_event, params) => {
+      events.contextMenu(params);
     });
     // Ctrl with the mouse wheel.
     contents.on('zoom-changed', (_event, direction) => {

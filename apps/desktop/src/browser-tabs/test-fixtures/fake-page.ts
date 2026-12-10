@@ -58,6 +58,28 @@ export class FakeContents extends EventEmitter {
     return this.finds.length;
   }
   stopFindInPage = (action: string) => this.calls.push(`stop-find:${action}`);
+  /** Right-click menu actions run in the page, as `name:argument`. */
+  menuCalls: string[] = [];
+  copyImageAt = (x: number, y: number) =>
+    this.menuCalls.push(`copy-image:${x},${y}`);
+  downloadURL = (url: string) => this.menuCalls.push(`download:${url}`);
+  cut = () => this.menuCalls.push('cut');
+  copy = () => this.menuCalls.push('copy');
+  paste = () => this.menuCalls.push('paste');
+  selectAll = () => this.menuCalls.push('selectAll');
+  replaceMisspelling = (word: string) => this.menuCalls.push(`replace:${word}`);
+  readonly session = {
+    addWordToSpellCheckerDictionary: (word: string) =>
+      this.menuCalls.push(`dictionary:${word}`),
+  };
+  devToolsOpen = false;
+  isDevToolsOpened = () => this.devToolsOpen;
+  openDevTools = (options: { mode: string }) => {
+    this.devToolsOpen = true;
+    this.menuCalls.push(`devtools:${options.mode}`);
+  };
+  inspectElement = (x: number, y: number) =>
+    this.menuCalls.push(`inspect:${x},${y}`);
   zoomFactor = 1;
   setZoomFactor(factor: number) {
     this.zoomFactor = factor;

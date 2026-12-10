@@ -18,6 +18,7 @@ function setUp() {
     openWindow: (url, background) =>
       said.push(`open ${url}${background ? ' behind' : ''}`),
     key,
+    contextMenu: (params) => said.push(`menu at ${params.x},${params.y}`),
   };
   const page = new TabPage(asView(view), events);
   return { page, view, contents, key, said };
@@ -163,6 +164,26 @@ describe('TabPage', () => {
     contents.emit('zoom-changed', {}, 'in');
     expect(key).toHaveBeenCalledWith({}, input);
     expect(said).toEqual(['zoom in']);
+  });
+
+  it('passes on right-clicks and runs menu actions on the page', () => {
+    const { page, contents, said } = setUp();
+    contents.emit('context-menu', {}, { x: 5, y: 6 });
+    expect(said).toEqual(['menu at 5,6']);
+    page.run({ type: 'copy-image', x: 5, y: 6 });
+    page.run({ type: 'save-image', url: 'https://a.example/cat.png' });
+    page.run({ type: 'edit', command: 'selectAll' });
+    page.run({ type: 'replace-misspelling', word: 'the' });
+    page.run({ type: 'add-to-dictionary', word: 'teh' });
+    page.close();
+    page.run({ type: 'edit', command: 'cut' });
+    expect(contents.menuCalls).toEqual([
+      'copy-image:5,6',
+      'download:https://a.example/cat.png',
+      'selectAll',
+      'replace:the',
+      'dictionary:teh',
+    ]);
   });
 
   it('steps history only where there is a page that way', () => {

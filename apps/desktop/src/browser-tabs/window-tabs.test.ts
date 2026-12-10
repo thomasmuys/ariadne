@@ -1,4 +1,8 @@
-import type { BrowserWindow, WebContents } from 'electron';
+import type {
+  BrowserWindow,
+  MenuItemConstructorOptions,
+  WebContents,
+} from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from './browser-state.ts';
 import { asView, FakeContents, FakeView } from './test-fixtures/fake-page.ts';
@@ -28,6 +32,11 @@ function setUp(agentProfile: () => string = () => AGENT_PROFILE_ID) {
   const stepWindow = vi.fn();
   const pages: [string, string, boolean][] = [];
   const zoom = new ZoomStore({ saved: undefined, save: vi.fn() });
+  const menus: {
+    template: MenuItemConstructorOptions[];
+    at: { x: number; y: number } | undefined;
+  }[] = [];
+  const copied: string[] = [];
   const tabs = new WindowTabs({
     // The fakes stand in for the few parts of Electron's types used here.
     window: window as unknown as BrowserWindow,
@@ -40,6 +49,8 @@ function setUp(agentProfile: () => string = () => AGENT_PROFILE_ID) {
     focusAddress,
     openFind,
     stepWindow,
+    showMenu: (template, at) => menus.push({ template, at }),
+    copyText: (text) => copied.push(text),
     zoom,
     onPage: (tab, navigated) => pages.push([tab.url, tab.title, navigated]),
     now: () => time,
@@ -73,6 +84,8 @@ function setUp(agentProfile: () => string = () => AGENT_PROFILE_ID) {
     stepWindow,
     zoom,
     pages,
+    menus,
+    copied,
     state: () => state!,
     tick: (ms: number) => (time += ms),
     key,
@@ -654,6 +667,107 @@ describe('WindowTabs', () => {
       await expect(
         t.tabs.clip(t.state().tabs[0]!.id, 'article'),
       ).rejects.toThrow('This tab shows no page to clip.');
+    });
+  });
+
+  describe('right-click menu', () => {
+    const at = { x: 30, y: 40 };
+    const params = (more: object = {}) => ({
+      ...at,
+      linkURL: '',
+      srcURL: '',
+      pageURL: 'https://example.com/',
+      mediaType: 'none',
+      hasImageContents: false,
+      isEditable: false,
+      selectionText: '',
+      misspelledWord: '',
+      dictionarySuggestions: [],
+      editFlags: { canCut: true, canCopy: true, canPaste: true },
+      menuSourceType: 'mouse',
+      ...more,
+    });
+    function shown() {
+      const t = setUp();
+      t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+      t.tabs.act({ type: 'open', text: 'example.com' });
+      const contents = t.views[0]!.webContents;
+      contents.url = 'https://example.com/';
+      contents.emit('did-stop-loading');
+      const rightClick = (more?: object) => {
+        contents.emit('context-menu', {}, params(more));
+        return t.menus.at(-1);
+      };
+      const click = (label: string, more?: object) => {
+        const item = rightClick(more)?.template.find((i) => i.label === label);
+        if (!item?.click) throw new Error(`No ${label} item`);
+        // The menu's own click arguments aren't read.
+        (item.click as () => void)();
+      };
+      return { t, contents, rightClick, click };
+    }
+
+    it('shows at the pointer for a mouse, under the spot for the menu key', () => {
+      const { rightClick } = shown();
+      expect(rightClick()?.at).toBeUndefined();
+      expect(rightClick({ menuSourceType: 'keyboard' })?.at).toEqual({
+        x: 270,
+        y: 120,
+      });
+    });
+
+    it('shows nothing while the browser is hidden', () => {
+      const { t, rightClick } = shown();
+      t.tabs.act({ type: 'layout', shown: false });
+      expect(rightClick()).toBeUndefined();
+    });
+
+    it("opens a link in a new tab, in front or behind, in the page's profile", () => {
+      const { t, click } = shown();
+      const [first] = t.state().tabs;
+      const link = { linkURL: 'https://example.com/a' };
+      click('Open link in background tab', link);
+      expect(t.state().activeId).toBe(first!.id);
+      expect(t.views[1]!.webContents.loads).toEqual(['https://example.com/a']);
+      click('Open link in new tab', link);
+      expect(t.state().tabs).toHaveLength(3);
+      expect(t.state().activeId).toBe(t.state().tabs[1]!.id);
+      expect(t.state().tabs.map((tab) => tab.profile)).toEqual(
+        Array(3).fill(first!.profile),
+      );
+    });
+
+    it('opens a page’s source in a new tab', () => {
+      const { t, click } = shown();
+      click('View page source');
+      expect(t.views[1]!.webContents.loads).toEqual([
+        'view-source:https://example.com/',
+      ]);
+    });
+
+    it('copies the link address and runs the page’s own actions', () => {
+      const { t, contents, click } = shown();
+      click('Copy link address', { linkURL: 'mailto:me@example.com' });
+      expect(t.copied).toEqual(['mailto:me@example.com']);
+      click('Paste', { isEditable: true });
+      click('Inspect');
+      click('Inspect');
+      expect(contents.menuCalls).toEqual([
+        'paste',
+        'devtools:detach',
+        'inspect:30,40',
+        'inspect:30,40',
+      ]);
+    });
+
+    it('does nothing once its tab closed', () => {
+      const { t, contents, rightClick } = shown();
+      const item = rightClick({ isEditable: true })?.template.find(
+        (i) => i.label === 'Paste',
+      );
+      t.tabs.act({ type: 'close', id: t.state().tabs[0]!.id });
+      (item?.click as () => void)();
+      expect(contents.menuCalls).toEqual([]);
     });
   });
 });

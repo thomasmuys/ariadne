@@ -127,6 +127,7 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Esc                   | Find: close                                                                                       |
 | Ctrl+plus, Ctrl+minus | Zoom in, zoom out                                                                                 |
 | Ctrl+0                | Back to 100%                                                                                      |
+| Menu key or Shift+F10 | The page's [right-click menu](/use/browser#right-click-menu)                                      |
 
 ## Agents, assistant and comments
 
