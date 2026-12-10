@@ -1,0 +1,192 @@
+/**
+ * Browser profiles: named sets of cookies, storage and sign-ins, so work and
+ * personal browsing stay apart. Pure, so the renderer imports the types and
+ * the naming rules are tested on their own; main keeps the list on disk.
+ */
+
+/** A profile the user made, or the one every install starts with. */
+export interface BrowserProfile {
+  id: string;
+  name: string;
+}
+
+/** The profiles the user has, in the order they were made. */
+export interface BrowserProfiles {
+  /** Grows with every change, so a window keeps the newest. */
+  version: number;
+  profiles: BrowserProfile[];
+}
+
+/**
+ * The profile every install starts with. It keeps the session tabs used
+ * before profiles existed, so nobody is signed out by the update.
+ */
+export const DEFAULT_PROFILE: BrowserProfile = {
+  id: 'personal',
+  name: 'Personal',
+};
+
+/**
+ * Agents' own profile: signed out of everything, never listed for the user.
+ * Agents use it only while `AGENT_TABS_PROFILE` names it.
+ */
+export const AGENT_PROFILE_ID = 'agent';
+
+/**
+ * The profile tabs that agents open use. Agents share the default profile,
+ * Thomas's signed-in one, until he chooses otherwise; set this to
+ * `AGENT_PROFILE_ID` to give them their own.
+ */
+export const AGENT_TABS_PROFILE: string = DEFAULT_PROFILE.id;
+
+/** Most profiles one install keeps, the default included. */
+export const MAX_PROFILES = 12;
+/** Longest profile name. */
+export const MAX_PROFILE_NAME = 40;
+
+/** A profile's id: the default's, agents', or `p-` and a random part. */
+export const isProfileId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(value);
+
+/** Where a profile's cookies and storage live (an Electron partition). */
+export function profilePartition(id: string): string {
+  // The default keeps the partition tabs used before profiles existed.
+  return id === DEFAULT_PROFILE.id
+    ? 'persist:browser'
+    : `persist:browser-${id}`;
+}
+
+/** A name as stored: one line, trimmed, at most `MAX_PROFILE_NAME` long. */
+export function cleanProfileName(name: string): string {
+  return name.replace(/\s+/g, ' ').trim().slice(0, MAX_PROFILE_NAME).trim();
+}
+
+/**
+ * The profile a new tab opens in when none is named: the active tab's, so
+ * new tabs stay in the profile the user is in. Agents' profile is not the
+ * user's to browse in, so a tab opened from one of its tabs gets the default.
+ */
+export function profileForNewTab(activeProfile: string | undefined): string {
+  return activeProfile && activeProfile !== AGENT_PROFILE_ID
+    ? activeProfile
+    : DEFAULT_PROFILE.id;
+}
+
+/** What a window asks to change about the profiles. */
+export type ProfileAction =
+  | { type: 'create'; name: string }
+  | { type: 'rename'; id: string; name: string }
+  | { type: 'delete'; id: string };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/** A window's message as a `ProfileAction`, or undefined when it is not one. */
+export function parseProfileAction(value: unknown): ProfileAction | undefined {
+  if (!isRecord(value)) return undefined;
+  const { type, id, name } = value;
+  if (type === 'create' && typeof name === 'string') {
+    return { type, name: name.slice(0, MAX_PROFILE_NAME * 4) };
+  }
+  if (type === 'rename' && isProfileId(id) && typeof name === 'string') {
+    return { type, id, name: name.slice(0, MAX_PROFILE_NAME * 4) };
+  }
+  if (type === 'delete' && isProfileId(id)) return { type, id };
+  return undefined;
+}
+
+/**
+ * The user's profiles and the rules for changing them: names are needed and
+ * unique (ignoring case), and the default profile always stays.
+ */
+export class ProfileList {
+  #profiles: BrowserProfile[];
+  #version: number;
+  readonly #newId: () => string;
+
+  /** `version` carries on from a list this one replaces. */
+  constructor(saved: BrowserProfile[], newId: () => string, version = 0) {
+    this.#newId = newId;
+    this.#version = version;
+    this.#profiles = [DEFAULT_PROFILE];
+    for (const profile of saved) {
+      const name = cleanProfileName(profile.name);
+      if (!isProfileId(profile.id) || profile.id === AGENT_PROFILE_ID) continue;
+      if (!name || this.#profiles.length >= MAX_PROFILES) continue;
+      if (profile.id === DEFAULT_PROFILE.id) {
+        if (!this.#nameTaken(name, profile.id)) {
+          this.#profiles[0] = { id: profile.id, name };
+        }
+      } else if (!this.get(profile.id) && !this.#nameTaken(name)) {
+        this.#profiles.push({ id: profile.id, name });
+      }
+    }
+  }
+
+  get(id: string): BrowserProfile | undefined {
+    return this.#profiles.find((profile) => profile.id === id);
+  }
+
+  state(): BrowserProfiles {
+    return {
+      version: this.#version,
+      profiles: this.#profiles.map((profile) => ({ ...profile })),
+    };
+  }
+
+  /** Adds a profile and returns it; throws with words for the user. */
+  create(name: string): BrowserProfile {
+    if (this.#profiles.length >= MAX_PROFILES) {
+      throw new Error(`Ariadne keeps ${MAX_PROFILES} profiles at most.`);
+    }
+    const profile = { id: this.#newId(), name: this.#checkName(name) };
+    if (!isProfileId(profile.id) || this.get(profile.id)) {
+      throw new Error('Could not make the profile. Try again.');
+    }
+    this.#profiles.push(profile);
+    this.#version++;
+    return profile;
+  }
+
+  /** Renames a profile; false when the name did not change. */
+  rename(id: string, name: string): boolean {
+    const at = this.#profiles.findIndex((profile) => profile.id === id);
+    const profile = this.#profiles[at];
+    if (!profile) throw new Error('That profile no longer exists.');
+    const clean = this.#checkName(name, id);
+    if (clean === profile.name) return false;
+    this.#profiles[at] = { ...profile, name: clean };
+    this.#version++;
+    return true;
+  }
+
+  /** Removes a profile; the default one stays. */
+  delete(id: string): void {
+    if (id === DEFAULT_PROFILE.id) {
+      throw new Error(`The ${this.#profiles[0]!.name} profile always stays.`);
+    }
+    const before = this.#profiles.length;
+    this.#profiles = this.#profiles.filter((profile) => profile.id !== id);
+    if (this.#profiles.length === before) {
+      throw new Error('That profile no longer exists.');
+    }
+    this.#version++;
+  }
+
+  #nameTaken(name: string, except?: string): boolean {
+    const key = name.toLocaleLowerCase();
+    return this.#profiles.some(
+      (profile) =>
+        profile.id !== except && profile.name.toLocaleLowerCase() === key,
+    );
+  }
+
+  #checkName(name: string, except?: string): string {
+    const clean = cleanProfileName(name);
+    if (!clean) throw new Error('Give the profile a name.');
+    if (this.#nameTaken(clean, except)) {
+      throw new Error(`There is already a profile called ${clean}.`);
+    }
+    return clean;
+  }
+}

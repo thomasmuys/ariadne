@@ -8,6 +8,14 @@ describe('parseBrowserAction', () => {
       type: 'open',
       text: 'a.com',
     });
+    expect(parseBrowserAction({ type: 'open', profile: 'p-1a' })).toEqual({
+      type: 'open',
+      profile: 'p-1a',
+    });
+    // A profile id that could not be one is dropped, not passed on.
+    expect(parseBrowserAction({ type: 'open', profile: '../x' })).toEqual({
+      type: 'open',
+    });
     expect(
       parseBrowserAction({ type: 'navigate', id: 'tab-1', text: 'a.com' }),
     ).toEqual({ type: 'navigate', id: 'tab-1', text: 'a.com' });

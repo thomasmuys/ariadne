@@ -23,6 +23,7 @@ import {
   type BrowserShortcut,
   type KeyInput,
 } from './shortcuts.ts';
+import { AGENT_TABS_PROFILE } from './profiles.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
 
 /** Chromium's code for a load that was cut short by another one. */
@@ -42,12 +43,14 @@ const CLIP_TIMEOUT_MS = 10_000;
 
 export interface WindowTabsOptions {
   window: BrowserWindow;
-  /** Makes a hidden view for one tab's page, in the browsing session. */
-  createView(): WebContentsView;
+  /** Makes a hidden view for one tab's page, in its profile's session. */
+  createView(profile: string): WebContentsView;
   /** Sends the tabs to the window after every change. */
   send(state: BrowserState): void;
   /** Asks the window to put the cursor in its address bar. */
   focusAddress(): void;
+  /** The profile agents' tabs open in; `AGENT_TABS_PROFILE` unless a test says. */
+  agentProfile?: string;
   /** Used to space out pop-ups; tests pass a fixed clock. */
   now?(): number;
 }
@@ -90,7 +93,7 @@ export class WindowTabs {
 
   act(action: BrowserAction): void {
     if (action.type === 'open') {
-      if (!this.#open(action.text)) {
+      if (!this.#open(action.text, action.profile)) {
         throw new Error(
           `Close a tab first: a window keeps ${MAX_TABS} at most.`,
         );
@@ -131,7 +134,11 @@ export class WindowTabs {
   async openForAgent(url: string, waitMs: number): Promise<BrowserTab> {
     const checked = webUrl(url);
     if (!checked) throw new Error('Agents may only open web pages.');
-    const tab = this.#list.open({ background: true, byAgent: true });
+    const tab = this.#list.open({
+      background: true,
+      byAgent: true,
+      profile: this.#options.agentProfile ?? AGENT_TABS_PROFILE,
+    });
     if (!tab) {
       throw new Error(
         `The window has ${MAX_TABS} tabs open, the most it keeps.`,
@@ -154,6 +161,17 @@ export class WindowTabs {
     if (!tab.byAgent)
       throw new Error('Agents may only close tabs they opened.');
     this.#close(id);
+    this.#sync();
+  }
+
+  /** Closes every tab in a profile, which is being deleted. */
+  closeProfile(profile: string): void {
+    const ids = this.#list
+      .state()
+      .tabs.filter((tab) => tab.profile === profile)
+      .map((tab) => tab.id);
+    if (ids.length === 0) return;
+    for (const id of ids) this.#close(id);
     this.#sync();
   }
 
@@ -189,8 +207,8 @@ export class WindowTabs {
   }
 
   /** Opens a tab, loading `text` when given; undefined when the window is full. */
-  #open(text?: string): BrowserTab | undefined {
-    const tab = this.#list.open();
+  #open(text?: string, profile?: string): BrowserTab | undefined {
+    const tab = this.#list.open(profile ? { profile } : {});
     if (tab && text) this.#navigate(tab.id, text);
     return tab;
   }
@@ -205,7 +223,12 @@ export class WindowTabs {
     if (!this.#shown || opener !== this.#list.activeId) return;
     if (now - last < OPEN_INTERVAL_MS) return;
     this.#lastOpen.set(opener, now);
-    const tab = this.#list.open({ background });
+    // The new page shares its opener's sign-ins, as a pop-up to sign in must.
+    const profile = this.#list.get(opener)?.profile;
+    const tab = this.#list.open({
+      background,
+      ...(profile ? { profile } : {}),
+    });
     if (!tab) return;
     this.#load(tab.id, url);
     this.#sync();
@@ -218,8 +241,9 @@ export class WindowTabs {
 
   /** Loads a checked web address in a tab; its page takes focus unless `focus` is false. */
   #load(id: string, url: string, { focus = true } = {}): void {
-    if (!this.#list.get(id)) return;
-    const contents = this.#viewFor(id).webContents;
+    const tab = this.#list.get(id);
+    if (!tab) return;
+    const contents = this.#viewFor(tab).webContents;
     this.#list.update(id, { url, error: undefined });
     // Failures arrive as did-fail-load and show in the tab.
     contents.loadURL(url).catch(() => undefined);
@@ -247,10 +271,10 @@ export class WindowTabs {
     if (!view.webContents.isDestroyed()) view.webContents.close();
   }
 
-  #viewFor(id: string): WebContentsView {
+  #viewFor({ id, profile }: BrowserTab): WebContentsView {
     const existing = this.#views.get(id);
     if (existing) return existing;
-    const view = this.#options.createView();
+    const view = this.#options.createView(profile);
     view.setVisible(false);
     this.#views.set(id, view);
     this.#options.window.contentView.addChildView(view);

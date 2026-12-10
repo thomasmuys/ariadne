@@ -5,6 +5,7 @@ import type {
   ClipRequest,
   PageClip,
 } from './browser-state.ts';
+import type { BrowserProfiles, ProfileAction } from './profiles.ts';
 
 /** A window asks for its web tabs' `BrowserState`; main pushes changes on STATE. */
 export const GET_BROWSER_STATE_CHANNEL = 'ariadne:get-browser-state';
@@ -15,6 +16,12 @@ export const BROWSER_ACTION_CHANNEL = 'ariadne:browser-action';
 export const BROWSER_FOCUS_ADDRESS_CHANNEL = 'ariadne:browser-focus-address';
 /** A window reads a clip (`ClipRequest`) from one of its tabs' pages. */
 export const BROWSER_CLIP_CHANNEL = 'ariadne:browser-clip';
+
+/** A window asks for the `BrowserProfiles`; main pushes changes to every window on PROFILES. */
+export const GET_BROWSER_PROFILES_CHANNEL = 'ariadne:get-browser-profiles';
+export const BROWSER_PROFILES_CHANNEL = 'ariadne:browser-profiles';
+/** A window adds, renames or deletes a profile (`ProfileAction`). */
+export const BROWSER_PROFILE_ACTION_CHANNEL = 'ariadne:browser-profile-action';
 
 /** A window's web tabs. */
 export interface BrowserApi {
@@ -27,6 +34,11 @@ export interface BrowserApi {
   onBrowserFocusAddress(listener: () => void): () => void;
   /** Reads the text selected in a tab's page, or its article, to clip it. */
   readClip(request: ClipRequest): Promise<PageClip>;
+  /** The browser profiles, the same in every window. */
+  getBrowserProfiles(): Promise<BrowserProfiles>;
+  onBrowserProfiles(listener: (profiles: BrowserProfiles) => void): () => void;
+  /** Adds, renames or deletes a profile; a deleted one's tabs close everywhere. */
+  browserProfileAction(action: ProfileAction): Promise<void>;
 }
 
 export function browserApi(ipc: RendererIpc): BrowserApi {
@@ -40,5 +52,11 @@ export function browserApi(ipc: RendererIpc): BrowserApi {
       listen(ipc, BROWSER_FOCUS_ADDRESS_CHANNEL, () => listener()),
     readClip: (request) =>
       ipc.invoke(BROWSER_CLIP_CHANNEL, request) as Promise<PageClip>,
+    getBrowserProfiles: () =>
+      ipc.invoke(GET_BROWSER_PROFILES_CHANNEL) as Promise<BrowserProfiles>,
+    onBrowserProfiles: (listener) =>
+      listen(ipc, BROWSER_PROFILES_CHANNEL, listener),
+    browserProfileAction: (action) =>
+      ipc.invoke(BROWSER_PROFILE_ACTION_CHANNEL, action) as Promise<void>,
   };
 }
