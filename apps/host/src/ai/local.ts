@@ -4,13 +4,30 @@ import {
   ModelId,
   type LocalServer,
 } from '@ariadne/contracts';
-import { APICallError } from 'ai';
+import { createOpenAI } from '@ai-sdk/openai';
+import { APICallError, type LanguageModel } from 'ai';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { WorkspaceDb } from './db/index.ts';
-import { workspaceMeta } from './db/schema.ts';
+import type { WorkspaceDb } from '../db/index.ts';
+import { workspaceMeta } from '../db/schema.ts';
 
 const URL_KEY = 'ai.localServer';
+
+/** How Ask AI names the local server to the user. */
+export const LOCAL_LABEL = 'The local model server';
+
+/** Said before a reply from a model that refused the page's tools. */
+export const NO_TOOLS_NOTE =
+  'This model cannot use tools, so it answers from the page text and cannot change the page.';
+
+/** A model on the local server at `url`. */
+export function localModel(url: string, model: string): LanguageModel {
+  // Local servers speak Chat Completions, not the newer Responses API,
+  // and ignore the key the client insists on sending.
+  return createOpenAI({ baseURL: url, apiKey: 'local', name: 'local' }).chat(
+    model,
+  );
+}
 
 /** Largest model list read from a server; Ollama's is a few KB. */
 const MAX_LIST_BYTES = 1024 * 1024;

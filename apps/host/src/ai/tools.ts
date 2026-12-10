@@ -16,15 +16,13 @@ import {
   pagePassages,
   threadsText,
   type CommentStore,
-} from './comments.ts';
-import { AI_ORIGIN } from './origins.ts';
-import { addText, EditError, replaceText } from './page-edit.ts';
-import type { PageStore } from './pages.ts';
-import { pageText } from './search.ts';
-import type { MeaningSearch } from './semantic.ts';
-import { TaskError, type TaskStore } from './tasks/store.ts';
-
-export { AI_ORIGIN };
+} from '../comments.ts';
+import { AI_ORIGIN } from '../origins.ts';
+import { addText, EditError, replaceText } from '../page-edit.ts';
+import type { PageStore } from '../pages.ts';
+import { pageText } from '../search.ts';
+import type { MeaningSearch } from '../semantic.ts';
+import { TaskError, type TaskStore } from '../tasks/store.ts';
 
 /** Longest text one tool call may add or put in. */
 const MAX_EDIT_CHARS = 20_000;
@@ -63,50 +61,69 @@ function short(text: string, max = 40): string {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
 
+export interface PageToolsOptions {
+  pages: PageStore;
+  pageId: string;
+  /** Tells the user what was done. */
+  note: (text: string) => void;
+  tasks?: TaskStore | undefined;
+  semantic?: MeaningSearch | undefined;
+  comments?: CommentStore | undefined;
+}
+
+/** What every group of page tools shares within one reply. */
+interface Reply extends Pick<PageToolsOptions, 'pages' | 'pageId' | 'note'> {
+  title: () => string;
+  /** Whether the reply has used up its edits. */
+  full: () => boolean;
+  /** Counts one more edit. */
+  count: () => void;
+}
+
+const ENOUGH = {
+  ok: false as const,
+  error: 'That is enough edits for one reply. Ask the user to continue.',
+};
+
 /**
  * Tools that let the model read and edit the page the user has open, and
  * turn what it says into tasks. Each edit is stored by the host, so open
  * editors and task lists update like for any other change. `note` tells the
  * user what was done.
  */
-export function pageTools(
-  pages: PageStore,
-  pageId: string,
-  note: (text: string) => void,
-  tasks?: TaskStore,
-  semantic?: MeaningSearch,
-  comments?: CommentStore,
-) {
+export function pageTools({
+  pages,
+  pageId,
+  note,
+  tasks,
+  semantic,
+  comments,
+}: PageToolsOptions) {
   let edits = 0;
-  let created = 0;
-  const title = () =>
-    pages.list().find((p) => p.id === pageId)?.title || 'Untitled';
-  const enough = {
-    ok: false as const,
-    error: 'That is enough edits for one reply. Ask the user to continue.',
-  };
-  const edit = (change: (doc: Y.Doc) => string) => {
-    if (edits >= MAX_EDITS) return enough;
-    const doc = new Y.Doc();
-    try {
-      Y.applyUpdate(doc, pages.load(pageId));
-      const before = Y.encodeStateVector(doc);
-      const summary = `${change(doc)} in “${short(title())}”`;
-      pages.applyUpdate(pageId, Y.encodeStateAsUpdate(doc, before), AI_ORIGIN);
+  const reply: Reply = {
+    pages,
+    pageId,
+    note,
+    title: () => pages.list().find((p) => p.id === pageId)?.title || 'Untitled',
+    full: () => edits >= MAX_EDITS,
+    count: () => {
       edits += 1;
-      note(summary);
-      return { ok: true as const, done: summary };
-    } catch (error) {
-      if (error instanceof EditError) {
-        return { ok: false as const, error: error.message };
-      }
-      throw error;
-    } finally {
-      doc.destroy();
-    }
+    },
   };
+  return {
+    ...(tasks && taskTools(reply, tasks)),
+    ...(semantic && searchTools(semantic)),
+    ...(comments && commentTools(reply, comments)),
+    ...editTools(reply),
+  };
+}
 
-  const taskTools = tasks && {
+function taskTools(
+  { pages, pageId, note, full, count }: Reply,
+  tasks: TaskStore,
+) {
+  let created = 0;
+  return {
     create_task: tool({
       description: `Create a task in the user’s task list, such as an action item from the open page. Use it only when the user asks for tasks. \`description\` is optional plain text; each line becomes a paragraph. Give a priority, due date (today is ${localDay()}) or labels only when the user or the text says so.`,
       inputSchema: z.object({
@@ -125,7 +142,7 @@ export function pageTools(
           .describe('Label names; new ones are created'),
       }),
       execute: ({ title, description, priority, dueDate, labels }) => {
-        if (edits >= MAX_EDITS) return enough;
+        if (full()) return ENOUGH;
         if (created >= MAX_TASKS) {
           return {
             ok: false as const,
@@ -148,7 +165,7 @@ export function pageTools(
           }
           throw error;
         }
-        edits += 1;
+        count();
         created += 1;
         if (description?.trim()) {
           tasks.writeDescription(
@@ -176,8 +193,10 @@ export function pageTools(
       },
     }),
   };
+}
 
-  const searchTools = semantic && {
+function searchTools(semantic: MeaningSearch) {
+  return {
     search_workspace: tool({
       description:
         'Find pages and tasks in the user’s workspace about a topic, even when they use other words or another language. Returns titles and the passage that matched best. Use it when the user asks about something that may be written down elsewhere.',
@@ -199,15 +218,20 @@ export function pageTools(
       },
     }),
   };
+}
 
-  const failed = (error: unknown) => {
-    if (error instanceof EditError || error instanceof CommentError) {
-      return { ok: false as const, error: error.message };
-    }
-    throw error;
-  };
+function failed(error: unknown) {
+  if (error instanceof EditError || error instanceof CommentError) {
+    return { ok: false as const, error: error.message };
+  }
+  throw error;
+}
 
-  const commentTools = comments && {
+function commentTools(
+  { pages, pageId, note, title, full, count }: Reply,
+  comments: CommentStore,
+) {
+  return {
     read_comments: tool({
       description:
         'Read the open comment threads on the open page: the passage each is on and its comments, oldest first. Use it when the user mentions comments or notes on the page.',
@@ -243,13 +267,13 @@ export function pageTools(
         body: CommentBody,
       }),
       execute: ({ quote, body }) => {
-        if (edits >= MAX_EDITS) return enough;
+        if (full()) return ENOUGH;
         try {
           commentOnPassage(pages, comments, pageId, quote, body, AI_ORIGIN);
         } catch (error) {
           return failed(error);
         }
-        edits += 1;
+        count();
         const done = `Commented on “${short(quote)}”`;
         note(done);
         return { ok: true as const, done };
@@ -260,7 +284,7 @@ export function pageTools(
         'Answer in a comment thread on the open page, by the thread id read_comments gives.',
       inputSchema: z.object({ thread_id: CommentId, body: CommentBody }),
       execute: ({ thread_id, body }) => {
-        if (edits >= MAX_EDITS) return enough;
+        if (full()) return ENOUGH;
         try {
           if (comments.thread(thread_id).pageId !== pageId) {
             return {
@@ -272,18 +296,37 @@ export function pageTools(
         } catch (error) {
           return failed(error);
         }
-        edits += 1;
+        count();
         const done = 'Replied to a comment';
         note(done);
         return { ok: true as const, done };
       },
     }),
   };
+}
 
+function editTools({ pages, pageId, note, title, full, count }: Reply) {
+  const edit = (change: (doc: Y.Doc) => string) => {
+    if (full()) return ENOUGH;
+    const doc = new Y.Doc();
+    try {
+      Y.applyUpdate(doc, pages.load(pageId));
+      const before = Y.encodeStateVector(doc);
+      const summary = `${change(doc)} in “${short(title())}”`;
+      pages.applyUpdate(pageId, Y.encodeStateAsUpdate(doc, before), AI_ORIGIN);
+      count();
+      note(summary);
+      return { ok: true as const, done: summary };
+    } catch (error) {
+      if (error instanceof EditError) {
+        return { ok: false as const, error: error.message };
+      }
+      throw error;
+    } finally {
+      doc.destroy();
+    }
+  };
   return {
-    ...taskTools,
-    ...searchTools,
-    ...commentTools,
     read_page: tool({
       description:
         'Read the open page as it is now: its title and its text, one line per paragraph. Use it after editing, or when the text in the instructions may be out of date.',
