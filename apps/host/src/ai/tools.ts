@@ -80,10 +80,10 @@ interface Reply extends Pick<PageToolsOptions, 'pages' | 'pageId' | 'note'> {
   count: () => void;
 }
 
-const ENOUGH = {
+const ENOUGH = Object.freeze({
   ok: false as const,
   error: 'That is enough edits for one reply. Ask the user to continue.',
-};
+});
 
 /**
  * Tools that let the model read and edit the page the user has open, and
