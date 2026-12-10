@@ -71,6 +71,13 @@ describe('safeHtml', () => {
     ).toBe(false);
   });
 
+  it('lets no live link out through a style or an svg', () => {
+    const { html } = safeHtml(
+      '<style></style><a href="https://x.example/">a</a><svg><style><a href="https://y.example/">b</a></style></svg>',
+    );
+    expect(html).not.toMatch(/href="https?:/);
+  });
+
   it('keeps inline styles and tables, which mail is laid out with', () => {
     const { html } = safeHtml(
       '<table width="600" cellpadding="0"><tr><td style="color: red" align="center">Hi</td></tr></table>',

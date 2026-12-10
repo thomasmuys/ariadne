@@ -145,6 +145,8 @@ export function safeHtml(html: string): {
       'font',
       'span',
     ],
+    // Needed for `<style>`, which mail is laid out with. Safe here: the
+    // frame runs no scripts and loads nothing its policy does not allow.
     allowVulnerableTags: true,
     allowedAttributes: {
       '*': [

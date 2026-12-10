@@ -41,6 +41,9 @@ interface Stored {
   internalDate: Date;
 }
 
+/** Largest command it reads, literals included; a client past it is dropped. */
+const MAX_COMMAND_BYTES = 1_000_000;
+
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 
 function imapDate(date: Date): string {
@@ -255,6 +258,10 @@ function serve(socket: Socket, mailbox: Mailbox): void {
 
   socket.on('data', (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk]);
+    if (buffer.length > MAX_COMMAND_BYTES) {
+      socket.destroy();
+      return;
+    }
     for (;;) {
       if (pending) {
         if (buffer.length < pending.need) return;
@@ -286,7 +293,7 @@ function serve(socket: Socket, mailbox: Mailbox): void {
     const spec = line.slice(open + 1, -1);
     const plus = spec.endsWith('+');
     const need = Number(plus ? spec.slice(0, -1) : spec);
-    if (!Number.isInteger(need)) return false;
+    if (!Number.isInteger(need) || need > MAX_COMMAND_BYTES) return false;
     pending = { line: line.slice(0, open), need };
     if (!plus) send('+ Ready\r\n');
     return true;

@@ -91,4 +91,12 @@ describe('MailCredentials', () => {
     expect(fake.stored()).toBeUndefined();
     expect(fake.call).toHaveBeenLastCalledWith('mail.disconnect');
   });
+
+  it('keeps nothing when a disconnect comes while signing in', async () => {
+    const fake = fakes();
+    const connecting = fake.credentials.connect(LOGIN);
+    await fake.credentials.disconnect();
+    await expect(connecting).rejects.toThrow(/disconnected/);
+    expect(fake.stored()).toBeUndefined();
+  });
 });

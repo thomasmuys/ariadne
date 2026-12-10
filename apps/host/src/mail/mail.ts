@@ -11,7 +11,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { paragraph } from '../page-edit.ts';
 import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
-import type { MailSession, OpenMailSession } from './imap.ts';
+import { MailRefused, type MailSession, type OpenMailSession } from './imap.ts';
 import { parseBody, parseHeaders } from './parse.ts';
 import { MailStore, type NewMessage } from './store.ts';
 
@@ -58,6 +58,7 @@ export class Mail {
   #queue: Promise<unknown> = Promise.resolve();
   /** Bumped when the account changes, so older work drops its answer. */
   #generation = 0;
+  #closed = false;
   readonly #bodies = new Map<number, MailMessage>();
 
   constructor(options: MailOptions) {
@@ -89,8 +90,14 @@ export class Mail {
 
   /** Signs in with a new account; keeps it only when that works. */
   connect(login: MailLogin): Promise<MailStatus> {
+    const generation = this.#generation;
     return this.#serial(async () => {
       const session = await this.#open(login);
+      // A disconnect, or the host closing, while signing in wins.
+      if (generation !== this.#generation || this.#closed) {
+        void session.close().catch(() => undefined);
+        throw new RpcError('bad_request', 'The mail account changed.');
+      }
       this.#forget();
       this.#store.replaceAccount(login.account);
       this.#password = login.password;
@@ -105,7 +112,7 @@ export class Mail {
   unlock(password: string): MailStatus {
     if (!this.#store.account())
       throw new RpcError('bad_request', 'No mail account is connected.');
-    if (this.#password === password) return this.status();
+    if (this.#password === password || this.#closed) return this.status();
     this.#forget();
     this.#password = password;
     this.#follow();
@@ -126,7 +133,7 @@ export class Mail {
   /** Checks the inbox now. Problems end up in the status, not thrown. */
   sync(): Promise<MailStatus> {
     return this.#serial(async () => {
-      if (this.#password === undefined) return this.status();
+      if (this.#password === undefined || this.#closed) return this.status();
       await this.#syncNow();
       return this.status();
     });
@@ -181,6 +188,7 @@ export class Mail {
 
   /** Stops checking and closes the connection before the host stops. */
   async close(): Promise<void> {
+    this.#closed = true;
     this.#forget();
     await this.#queue;
   }
@@ -198,6 +206,7 @@ export class Mail {
 
   #follow(): void {
     clearInterval(this.#timer);
+    if (this.#closed) return;
     this.#timer = setInterval(() => void this.sync(), this.#syncEveryMs);
     this.#timer.unref();
   }
@@ -258,6 +267,9 @@ export class Mail {
     } catch (error) {
       if (generation !== this.#generation) return;
       this.#dropSession();
+      // Retrying a refused password every few minutes can get the account
+      // locked: wait for the user to connect again.
+      if (error instanceof MailRefused) clearInterval(this.#timer);
       this.#state = 'error';
       this.#error =
         error instanceof RpcError
@@ -287,7 +299,11 @@ export class Mail {
         const headers = await parseHeaders(
           fetched.headers.subarray(0, MAX_HEADER_BYTES),
         );
-        const date = headers.date ?? fetched.internalDate ?? new Date();
+        // The sender writes the Date header: one from the future would stay
+        // on top for good, so it never goes past when the server got it.
+        const received = fetched.internalDate ?? new Date();
+        const date =
+          headers.date && headers.date < received ? headers.date : received;
         add.push({
           uid: fetched.uid,
           from: headers.from,

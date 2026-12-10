@@ -58,10 +58,13 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
     reconnecting: false,
   };
   const seq = { status: 0, list: 0, message: 0 };
+  /** Messages opened here, kept seen over any list answer that predates it. */
+  const seenHere = new Set<number>();
   const render = () => draw(layout, state);
 
   function apply(next: MailStatus): void {
     seq.status += 1;
+    if (!state.visible) return;
     state.status = next;
     render();
     void loadList().catch(onError);
@@ -79,12 +82,21 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
     const at = ++seq.list;
     const next = await api.call('mail.list');
     if (at !== seq.list || !state.visible) return;
-    state.messages = next;
+    state.messages = next.map((m) =>
+      seenHere.has(m.id) ? { ...m, seen: true } : m,
+    );
     if (!next.some((message) => message.id === state.openId)) {
       state.openId = undefined;
       layout.reader.show({ kind: 'none' });
     }
     render();
+  }
+
+  /** Checks for new mail; an answer older than another status is dropped. */
+  async function sync(): Promise<void> {
+    const at = ++seq.status;
+    const next = await api.call('mail.sync');
+    if (at === seq.status) apply(next);
   }
 
   function open(id: number): void {
@@ -96,7 +108,7 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
       (message) => {
         if (at !== seq.message || !state.visible) return;
         // Mark it read here too: the host's event may come before or after.
-        seq.list += 1;
+        seenHere.add(id);
         state.messages = state.messages.map((m) =>
           m.id === id ? { ...m, seen: true } : m,
         );
@@ -111,7 +123,7 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
   }
 
   const layout = createMailLayout(root, {
-    check: () => void api.call('mail.sync').then(apply, onError),
+    check: () => void sync().catch(onError),
     disconnect: () =>
       void api.disconnectMail().then((next) => {
         state.messages = [];
@@ -133,11 +145,7 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
   });
 
   api.onHostEvent((event) => {
-    if (event.event !== 'mail.changed' || !state.visible) return;
-    seq.status += 1;
-    state.status = event.data.status;
-    render();
-    void loadList().catch(onError);
+    if (event.event === 'mail.changed') apply(event.data.status);
   });
 
   render();
@@ -153,8 +161,7 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
       void Promise.all([loadStatus(), loadList()])
         .then(() => {
           const now = state.status?.state;
-          if (now === 'ready' || now === 'error')
-            return api.call('mail.sync').then(apply);
+          if (now === 'ready' || now === 'error') return sync();
           if (now === 'none') layout.form.focus();
           return undefined;
         })

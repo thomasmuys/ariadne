@@ -126,16 +126,36 @@ export function mailLinkUrl(target: string): string {
   return `${LINK_PREFIX}${encodeURIComponent(target)}`;
 }
 
-/** The web or mailto address in a URL made by `mailLinkUrl`, or undefined. */
+/** Longest link a message may open. */
+const MAX_LINK_CHARS = 2_048;
+
+/**
+ * The web or mailto address in a URL made by `mailLinkUrl`, or undefined.
+ * A mailto link keeps only its address, subject and body: other fields
+ * (`attach`, `cc`) are how mail links trick some mail apps.
+ */
 export function mailLinkTarget(url: string): string | undefined {
-  if (!url.startsWith(LINK_PREFIX)) return undefined;
-  let target: string;
+  if (!url.startsWith(LINK_PREFIX) || url.length > MAX_LINK_CHARS * 4)
+    return undefined;
+  let target: URL;
   try {
-    target = decodeURIComponent(url.slice(LINK_PREFIX.length));
+    target = new URL(decodeURIComponent(url.slice(LINK_PREFIX.length)));
   } catch {
     return undefined;
   }
-  return /^(https?:\/\/|mailto:)/i.test(target) ? target : undefined;
+  if (target.protocol === 'http:' || target.protocol === 'https:') {
+    if (target.username || target.password) return undefined;
+    return target.href.length <= MAX_LINK_CHARS ? target.href : undefined;
+  }
+  if (target.protocol !== 'mailto:') return undefined;
+  const kept = new URLSearchParams();
+  for (const field of ['subject', 'body']) {
+    const value = target.searchParams.get(field);
+    if (value !== null) kept.set(field, value);
+  }
+  const query = kept.size > 0 ? `?${kept.toString()}` : '';
+  const mailto = `mailto:${target.pathname}${query}`;
+  return mailto.length <= MAX_LINK_CHARS ? mailto : undefined;
 }
 
 export const MailMethods = {

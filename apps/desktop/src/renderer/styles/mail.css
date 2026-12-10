@@ -227,7 +227,8 @@ button.mail-item[data-seen='false'] .mail-item-subject {
   overflow: auto;
 }
 
-/* Mail is written for a light page, so the frame keeps one in both themes. */
+/* Mail is written for a light page, so the frame keeps one in both themes,
+ * as mail apps do: a deliberate raw colour (see frame.ts, mailPage). */
 .mail-frame {
   flex: 1;
   min-height: 0;

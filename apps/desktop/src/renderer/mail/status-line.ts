@@ -23,7 +23,7 @@ export function statusWord(
     case 'none':
       return '';
     case 'locked':
-      return 'Unlocking…';
+      return 'Not checked';
     case 'syncing':
       return 'Checking…';
     case 'error':
@@ -41,5 +41,10 @@ export function statusProblem(
 ): string | undefined {
   if (status?.state === 'error')
     return status.error ?? 'Ariadne could not check the mail.';
+  // The app hands the host the password as soon as they connect, so a
+  // lasting `locked` means this computer has none: a restored backup, or a
+  // keychain that can't be read.
+  if (status?.state === 'locked')
+    return 'Ariadne needs this account’s app password on this computer.';
   return undefined;
 }
