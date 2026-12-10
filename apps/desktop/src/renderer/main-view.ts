@@ -1,3 +1,4 @@
+import { openingView } from './diagnostics/slow-window.ts';
 import { didAction } from './tips/actions.ts';
 import type { CommandRegistry } from './commands/registry.ts';
 import { button, el } from './dom.ts';
@@ -158,12 +159,14 @@ export function createMainViews(options: MainViewsOptions): MainViews {
 
     function show(target?: T): void {
       if (needsHost && !connected()) return;
+      const opened = openingView(spec.label, name);
       options.showPages();
       options.beforeShow();
       main.dataset.view = name;
       row.setAttribute('aria-pressed', 'true');
       const shown = view.show(target);
       if (shown) options.run(shown);
+      opened.done(shown);
     }
 
     function hide(): void {

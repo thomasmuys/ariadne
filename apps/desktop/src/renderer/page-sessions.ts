@@ -8,6 +8,7 @@ import {
   type Editor,
 } from '@ariadne/editor';
 import * as Y from 'yjs';
+import { openingView } from './diagnostics/slow-window.ts';
 import {
   $,
   FROM_HOST,
@@ -84,8 +85,10 @@ export function createPageSessions(
   async function openPage(id: string): Promise<void> {
     if (shell.current?.id === id) return;
     shell.opening += 1;
+    const opened = openingView('a page', 'page');
     try {
       await openPageNow(id);
+      opened.done();
     } finally {
       shell.opening -= 1;
     }

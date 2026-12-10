@@ -1,5 +1,5 @@
 import { createPageEditor, pageBodyLabel, fromBase64 } from '@ariadne/editor';
-import { reportWindowErrors } from './diagnostics/report-errors.ts';
+import { watchWindow } from './diagnostics/watch-window.ts';
 import type { ShortcutTarget } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
@@ -53,7 +53,7 @@ declare global {
 // shares `shell` between them, and switches between the views.
 
 const api = window.ariadne;
-reportWindowErrors(api);
+watchWindow(api);
 const { showNotice, showError, run } = createNotice($('#notice'));
 const titleInput = $<HTMLTextAreaElement>('#page-title');
 const editorElement = $('#editor');

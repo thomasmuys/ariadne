@@ -164,6 +164,29 @@ describe('DiagnosticsLog', () => {
     log.record({ level: 'error', source: 'window', message: 'later' });
     expect(all(log)[0]?.message).toBe('later');
   });
+
+  it('counts slow entries apart, at most 20 a minute, and lists them by kind', () => {
+    const log = new DiagnosticsLog({ folder, now });
+    for (let n = 0; n < 30; n++)
+      log.record({
+        level: 'info',
+        kind: 'slow',
+        source: 'host',
+        message: `pages.list took ${300 + n} ms`,
+      });
+    log.record({ level: 'error', source: 'host', message: 'still logged' });
+    expect(all(log)).toHaveLength(21);
+
+    const slow = log.list({ kind: 'slow', limit: 200 }).entries;
+    expect(slow).toHaveLength(20);
+    expect(slow.every((e) => e.kind === 'slow')).toBe(true);
+    // Errors only leaves the slow entries out; a reload keeps their kind.
+    expect(log.list({ level: 'error', limit: 200 }).entries).toHaveLength(1);
+    const reopened = new DiagnosticsLog({ folder, now });
+    expect(reopened.list({ kind: 'slow', limit: 200 }).entries).toHaveLength(
+      20,
+    );
+  });
 });
 
 describe('captureConsole', () => {

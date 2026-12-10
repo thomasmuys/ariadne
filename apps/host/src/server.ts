@@ -18,6 +18,7 @@ import {
 } from './backups/restore.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { DiagnosticsLog } from './diagnostics/log.ts';
+import { startPhases, timeHandlers } from './diagnostics/slow.ts';
 import type { Embedder } from './embeddings.ts';
 import { startFeatures } from './features.ts';
 import { agentAccessProblem, health } from './health.ts';
@@ -128,6 +129,8 @@ function openHostDatabase(options: HostOptions): OpenedDatabase {
  */
 export async function startHost(options: HostOptions): Promise<RunningHost> {
   const startedAt = new Date();
+  const phases = startPhases();
+  const diagnostics = options.diagnostics ?? new DiagnosticsLog();
   let accessKnown!: (access: AgentAccess | undefined) => void;
   /** Settles once the MCP server for agents has started or failed to. */
   const agentAccess = new Promise<AgentAccess | undefined>(
@@ -142,6 +145,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     (request) =>
       closing === undefined && isAllowed(request, token, allowedOrigins),
   );
+  phases.phase('listen');
 
   let database: OpenedDatabase;
   try {
@@ -150,8 +154,10 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     await new Promise<void>((resolve) => wss.close(() => resolve()));
     throw error;
   }
+  phases.phase('database');
 
   const workspace = openWorkspace(database.db, options);
+  phases.phase('workspace');
   const connections = new Set<Connection>();
   const clients: Clients = {
     broadcast(event: HostEvent, to?: (connection: Connection) => boolean) {
@@ -182,15 +188,20 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         ? undefined
         : dirname(options.databasePath),
     restart: options.onRestart ?? (() => undefined),
-    diagnostics: options.diagnostics ?? new DiagnosticsLog(),
+    diagnostics,
   });
-  const handlers: RpcHandlers<Connection> = {
-    // Waits for the MCP start, so the first reply already says whether
-    // agents can reach the workspace. `startMcp` only binds a port and
-    // reads a local file: keep it quick, or the app's first call waits.
-    health: async () => health(startedAt, options.version, await agentAccess),
-    ...collectHandlers(features),
-  };
+  phases.phase('features');
+  // A call over its budget is logged as slow, for Settings > Diagnostics.
+  const handlers: RpcHandlers<Connection> = timeHandlers(
+    {
+      // Waits for the MCP start, so the first reply already says whether
+      // agents can reach the workspace. `startMcp` only binds a port and
+      // reads a local file: keep it quick, or the app's first call waits.
+      health: async () => health(startedAt, options.version, await agentAccess),
+      ...collectHandlers(features),
+    },
+    diagnostics,
+  );
   const pending = new Set<Promise<void>>();
 
   wss.on('error', (error) => console.error('[host] server error', error));
@@ -256,6 +267,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     }
   }
   accessKnown(access);
+  phases.phase('mcp');
+  phases.report(diagnostics);
 
   const stopPurging = workspace.pages.trash.purgeHourly();
 
