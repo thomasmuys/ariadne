@@ -253,22 +253,10 @@ export function createAttachmentList(
     ),
   );
   list.setAttribute('aria-label', 'Attachments');
-  // The reader read only the start of a large message: files past it are
-  // missing, and the last one listed may be cut short.
-  const partial = message.truncated
-    ? [
-        el('p', {
-          className: 'mail-note',
-          textContent:
-            'More files may be attached than this list shows, and the last size may be too small.',
-        }),
-      ]
-    : [];
   return el(
     'div',
     { className: 'mail-attachment-area' },
     list,
-    ...partial,
     finder.element,
     status.element,
   );

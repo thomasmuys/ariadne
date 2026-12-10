@@ -95,7 +95,7 @@ describe('safeHtml', () => {
 });
 
 describe('parseBody', () => {
-  it('reads the text, the safe HTML and the attachments of a message', async () => {
+  it('reads the text and the safe HTML of a message, leaving files out', async () => {
     const body = await parseBody(
       message(
         [
@@ -131,7 +131,6 @@ describe('parseBody', () => {
       text: 'Plain hello',
       html: '<p>Hello</p>',
       remoteImages: false,
-      attachments: [{ name: 'plan.pdf', size: 5 }],
       thread: { replyTo: undefined, messageId: undefined, references: [] },
     });
   });

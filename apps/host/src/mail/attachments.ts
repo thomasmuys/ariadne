@@ -12,27 +12,31 @@ import { editPage } from '../page-edit.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { Mail } from './mail.ts';
-import { parseAttachments, type MailAttachmentFile } from './parse.ts';
+import { decodePart, listedParts } from './parts.ts';
 import { MailStore } from './store.ts';
 
 /**
- * Most of a message's source fetched for its attachments: one attachment
- * as large as a page can hold, in base64 with its line breaks, plus room
- * for the text around it.
+ * Most bytes fetched for one attachment: one as large as a page can hold,
+ * in base64 with its line breaks.
  */
-export const MAX_ATTACHMENT_SOURCE_BYTES =
-  Math.ceil((MAX_MAIL_ATTACHMENT_BYTES / 57) * 78) + 2_000_000;
+const MAX_PART_BYTES = Math.ceil((MAX_MAIL_ATTACHMENT_BYTES / 57) * 78) + 1_000;
 
-/** How long the last message's attachments stay in memory after a read. */
+/** How long the last attachment stays in memory after a read. */
 const KEEP_MS = 60_000;
 
 const GONE = 'That message is no longer in the inbox.';
 
-/** One message's attachments, fetched once for several reads. */
+/** A file sent with a message, fetched. */
+interface AttachmentFile {
+  name: string;
+  content: Buffer;
+}
+
+/** One attachment, fetched once for several reads. */
 interface Kept {
-  /** The account, the inbox's UIDVALIDITY and the UID: the message itself. */
+  /** The account, the inbox's UIDVALIDITY, the UID and the place in the list. */
   key: string;
-  files: Promise<MailAttachmentFile[]>;
+  file: Promise<AttachmentFile>;
 }
 
 export interface MailAttachmentsOptions {
@@ -45,8 +49,9 @@ export interface MailAttachmentsOptions {
 /**
  * The files sent with messages. The reader only lists them; their bytes
  * are fetched from the server when the user opens, saves or adds one to a
- * page, and the last message's stay in memory for a minute, so reading one
- * in parts fetches it once. Nothing is stored unless it goes in a page.
+ * page, one MIME part at a time, and the last one stays in memory for a
+ * minute, so reading it in parts fetches it once. Nothing is stored unless
+ * it goes in a page.
  */
 export class MailAttachments {
   readonly #mail: Mail;
@@ -96,56 +101,38 @@ export class MailAttachments {
     this.#kept = undefined;
   }
 
-  async #attachment({
-    id,
-    index,
-  }: MailAttachmentRef): Promise<MailAttachmentFile> {
-    const files = await this.#filesOf(id);
-    const file = files[index];
-    if (!file)
-      throw new RpcError(
-        'bad_request',
-        'That attachment is not in the message.',
-      );
-    if (!attachmentFits(file.content.length))
-      throw new RpcError(
-        'bad_request',
-        file.content.length === 0
-          ? `${file.name} is empty.`
-          : `${file.name} is larger than ${MAX_MAIL_ATTACHMENT_BYTES / 1024 / 1024} MB, the most Ariadne fetches.`,
-      );
-    return file;
-  }
-
   /**
-   * The message's attachments, kept or fetched. They stay for a minute
-   * after the fetch ends and after each read, never less while a fetch
-   * runs: a slow server would otherwise fetch the whole message again for
-   * every part.
+   * The attachment, kept or fetched. It stays for a minute after the fetch
+   * ends and after each read, never less while a fetch runs: a slow server
+   * would otherwise fetch it again for every part.
    */
-  #filesOf(id: number): Promise<MailAttachmentFile[]> {
+  #attachment({ id, index }: MailAttachmentRef): Promise<AttachmentFile> {
     const row = this.#store.find(id);
     const account = this.#store.account();
     if (!row || !account)
       return Promise.reject(new RpcError('bad_request', GONE));
-    const key = [account.host, account.user, account.uidValidity, row.uid].join(
-      '\n',
-    );
+    const key = [
+      account.host,
+      account.user,
+      account.uidValidity,
+      row.uid,
+      index,
+    ].join('\n');
     if (this.#kept?.key === key) {
       this.#keepFor(this.#kept);
-      return this.#kept.files;
+      return this.#kept.file;
     }
     clearTimeout(this.#drop);
-    const kept: Kept = { key, files: this.#fetch(row.uid, () => kept) };
+    const kept: Kept = { key, file: this.#fetch(row.uid, index, () => kept) };
     this.#kept = kept;
-    kept.files.then(
+    kept.file.then(
       () => this.#keepFor(kept),
       // A failed fetch is not kept: the next try asks the server again.
       () => {
         if (this.#kept === kept) this.#kept = undefined;
       },
     );
-    return kept.files;
+    return kept.file;
   }
 
   /** Drops `kept` a minute from now, unless something else is kept by then. */
@@ -158,23 +145,47 @@ export class MailAttachments {
     this.#drop.unref();
   }
 
-  #fetch(uid: number, kept: () => Kept): Promise<MailAttachmentFile[]> {
+  /** Fetches only the attachment's own part, found by its place in the list. */
+  #fetch(
+    uid: number,
+    index: number,
+    kept: () => Kept,
+  ): Promise<AttachmentFile> {
     return this.#mail.act(async (session, current) => {
-      // One byte more than the cap tells a message that fits from one cut short.
-      const source = await session.source(uid, MAX_ATTACHMENT_SOURCE_BYTES + 1);
-      if (!source) throw new RpcError('bad_request', GONE);
-      if (source.length > MAX_ATTACHMENT_SOURCE_BYTES)
+      const structure = await session.structure(uid);
+      if (!structure) throw new RpcError('bad_request', GONE);
+      const part = listedParts(structure)[index];
+      if (!part)
         throw new RpcError(
           'bad_request',
-          'This message is too large for Ariadne to fetch its attachments.',
+          'That attachment is not in the message.',
         );
-      const files = await parseAttachments(source);
+      if (part.encodedSize > MAX_PART_BYTES) throw tooLarge(part.name);
+      // Bounded by the cap, not the size the server listed, which can be
+      // missing or wrong: one byte more tells a part that fits from one cut.
+      const sections = await session.sections(uid, [
+        { section: part.section, start: 0, length: MAX_PART_BYTES + 1 },
+      ]);
+      const raw = sections?.get(part.section);
+      if (!raw) throw new RpcError('bad_request', GONE);
+      if (raw.length > MAX_PART_BYTES) throw tooLarge(part.name);
+      const content = decodePart(part.encoding, raw);
       // Another account's files are never kept, however briefly.
       if (!current()) {
         if (this.#kept === kept()) this.#kept = undefined;
         throw new RpcError('bad_request', 'The mail account changed.');
       }
-      return files;
+      if (content.length === 0)
+        throw new RpcError('bad_request', `${part.name} is empty.`);
+      if (!attachmentFits(content.length)) throw tooLarge(part.name);
+      return { name: part.name, content };
     });
   }
+}
+
+function tooLarge(name: string): RpcError {
+  return new RpcError(
+    'bad_request',
+    `${name} is larger than ${MAX_MAIL_ATTACHMENT_BYTES / 1024 / 1024} MB, the most Ariadne fetches.`,
+  );
 }

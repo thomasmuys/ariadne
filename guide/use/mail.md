@@ -23,7 +23,7 @@ Files sent with a message are listed above its text, each with its size:
 - **Save…** asks where to save a copy.
 - **Add to page…** puts the file at the end of a page, as a file you can read or open there. Type to find the page, use ↑ and ↓ to choose another, and press Enter. Type a name no page has to make a new page. **Open page** then takes you there.
 
-Ariadne fetches a file from the mail server only when you press one of these, and handles files up to 25 MB, the same as a page: a larger file is marked **too large**, and a message that is very large as a whole can't have its files fetched at all. Pictures shown inside the message aren't listed.
+Every file in the message is listed with its size, however large the message is. Ariadne fetches a file from the mail server only when you press one of these, and only that file, so a big file never holds up a small one next to it. It handles files up to 25 MB, the same as a page: a larger file is marked **too large**. Pictures shown inside the message aren't listed.
 
 ![A message with a PDF and a text file attached, each with Open, Save… and Add to page…](/shots/mail-attachments.png)
 

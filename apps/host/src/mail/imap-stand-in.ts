@@ -1,11 +1,13 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
+import { fetchParts, type Stored } from './imap-stand-in-fetch.ts';
 
 /**
  * A stand-in IMAP server for tests and end-to-end runs: one user, an inbox
  * and a few folders, plain text on loopback. It speaks just enough
  * IMAP4rev1 (with MOVE, UIDPLUS and SPECIAL-USE) for imapflow to sign in,
- * list folders, open them, search, fetch headers and sources, move
+ * list folders, open them, search, fetch headers, sources, BODYSTRUCTURE
+ * and parts by section, move
  * messages and change their \Seen flag. Never point it at anything but
  * this computer.
  */
@@ -15,6 +17,8 @@ export interface StandInMessage {
   raw: string;
   seen?: boolean;
   internalDate?: Date;
+  /** Answer `BODYSTRUCTURE NIL` for it. */
+  noStructure?: boolean;
 }
 
 export interface ImapStandIn {
@@ -35,6 +39,8 @@ export interface ImapStandIn {
   dropFolder(name: string): void;
   /** How many sign-ins it accepted. */
   readonly logins: number;
+  /** The items of every FETCH so far, in upper case: what was downloaded. */
+  readonly fetches: string[];
   close(): Promise<void>;
 }
 
@@ -55,13 +61,6 @@ export interface ImapStandInOptions {
   noMove?: boolean;
 }
 
-interface Stored {
-  uid: number;
-  raw: Buffer;
-  seen: boolean;
-  internalDate: Date;
-}
-
 /** A folder: its messages, UIDs and special use. */
 interface Folder {
   name: string;
@@ -79,13 +78,6 @@ const DEFAULT_FOLDERS = [
 /** Largest command it reads, literals included; a client past it is dropped. */
 const MAX_COMMAND_BYTES = 1_000_000;
 
-const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-
-function imapDate(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${pad(date.getUTCDate())}-${MONTHS[date.getUTCMonth()] ?? 'Jan'}-${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} +0000`;
-}
-
 /**
  * The user and access token in a base64 XOAUTH2 answer
  * (`user=…^Aauth=Bearer …^A^A`), or empty strings for anything else.
@@ -102,24 +94,6 @@ export function xoauth2Login(base64: string): { user: string; token: string } {
 
 function crlf(text: string): Buffer {
   return Buffer.from(text.replace(/\r?\n/g, '\r\n'));
-}
-
-/** Header lines whose names are in `fields`, folded lines kept. */
-function headerFields(raw: Buffer, fields: Set<string>): Buffer {
-  const text = raw.toString('utf8');
-  const end = text.indexOf('\r\n\r\n');
-  const lines = (end === -1 ? text : text.slice(0, end)).split('\r\n');
-  const out: string[] = [];
-  let keep = false;
-  for (const line of lines) {
-    if (line.startsWith(' ') || line.startsWith('\t')) {
-      if (keep) out.push(line);
-      continue;
-    }
-    keep = fields.has(line.slice(0, line.indexOf(':')).trim().toLowerCase());
-    if (keep) out.push(line);
-  }
-  return Buffer.from(`${out.join('\r\n')}\r\n\r\n`);
 }
 
 /** The UIDs a set like `1,4:6,9:*` names among `all`. */
@@ -167,6 +141,7 @@ export async function startImapStandIn(
   options: ImapStandInOptions,
 ): Promise<ImapStandIn> {
   let logins = 0;
+  const fetches: string[] = [];
   const folder = (name: string, use?: string): Folder => ({
     name,
     use,
@@ -185,6 +160,7 @@ export async function startImapStandIn(
       raw: crlf(message.raw),
       seen: message.seen ?? false,
       internalDate: message.internalDate ?? new Date(),
+      noStructure: message.noStructure,
     });
     return uid;
   };
@@ -202,6 +178,7 @@ export async function startImapStandIn(
         return ok;
       },
       folders,
+      fetched: (query) => fetches.push(query),
       capabilities: CAPABILITIES.split(' ')
         .filter(
           (name) =>
@@ -242,6 +219,7 @@ export async function startImapStandIn(
     get logins() {
       return logins;
     },
+    fetches,
     close: () =>
       new Promise<void>((resolve) => {
         for (const socket of sockets) socket.destroy();
@@ -253,6 +231,7 @@ export async function startImapStandIn(
 interface Mailbox {
   check(user: string, password: string): boolean;
   folders: Map<string, Folder>;
+  fetched(query: string): void;
   capabilities: string;
 }
 
@@ -553,6 +532,7 @@ function uidCommand(command: Command): void {
     return;
   }
   const query = items.join(' ').toUpperCase();
+  command.mailbox.fetched(query);
   const all = folder.messages.map((message) => message.uid);
   for (const uid of inSet(set, all)) {
     const message = folder.messages.find((stored) => stored.uid === uid);
@@ -565,35 +545,4 @@ function uidCommand(command: Command): void {
         send(part);
   }
   send(`${tag} OK Fetch done\r\n`);
-}
-
-/** One message's FETCH answer, with the items `query` asks for. */
-function fetchParts(
-  message: Stored,
-  seq: number,
-  query: string,
-): (string | Buffer)[] {
-  const fields = /HEADER\.FIELDS \(([^)]*)\)/.exec(query)?.[1];
-  const range = /BODY\.PEEK\[\]<(\d+)\.(\d+)>/.exec(query);
-  const parts: (string | Buffer)[] = [`* ${seq} FETCH (UID ${message.uid}`];
-  if (query.includes('FLAGS'))
-    parts.push(` FLAGS (${message.seen ? '\\Seen' : ''})`);
-  if (query.includes('INTERNALDATE'))
-    parts.push(` INTERNALDATE "${imapDate(message.internalDate)}"`);
-  if (fields) {
-    const names = new Set(fields.toLowerCase().split(' ').filter(Boolean));
-    const block = headerFields(message.raw, names);
-    parts.push(` BODY[HEADER.FIELDS (${fields})] {${block.length}}\r\n`, block);
-  }
-  if (range || query.includes('BODY.PEEK[]')) {
-    const start = Number(range?.[1] ?? 0);
-    const length = Number(range?.[2] ?? message.raw.length);
-    const slice = message.raw.subarray(start, start + length);
-    parts.push(
-      ` BODY[]${range ? `<${start}>` : ''} {${slice.length}}\r\n`,
-      slice,
-    );
-  }
-  parts.push(')\r\n');
-  return parts;
 }

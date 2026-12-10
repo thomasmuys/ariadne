@@ -16,6 +16,26 @@ export interface HeaderFetch {
   internalDate: Date | undefined;
 }
 
+/** A MIME part as BODYSTRUCTURE describes it (imapflow's shape). */
+export interface MailPart {
+  type: string;
+  parameters?: Record<string, string> | undefined;
+  encoding?: string | undefined;
+  /** Bytes on the server, transfer encoding included. */
+  size?: number | undefined;
+  disposition?: string | undefined;
+  dispositionParameters?: Record<string, string> | undefined;
+  childNodes?: MailPart[] | undefined;
+}
+
+/** Bytes `start` to `start + length` of a message's MIME part. */
+export interface SectionRange {
+  /** The part's IMAP section, such as `2` or `1.3`. */
+  section: string;
+  start: number;
+  length: number;
+}
+
 /** Where a message can be moved out of the inbox to. */
 export type MailFolderKind = 'archive' | 'trash';
 
@@ -37,8 +57,24 @@ export interface MailSession {
   headers(uids: number[]): Promise<HeaderFetch[]>;
   /** Whether each of `uids` is read on the server: one FLAGS fetch, no bodies. */
   seen(uids: number[]): Promise<Map<number, boolean>>;
-  /** The message's source, up to `maxBytes`; undefined when it is gone. */
-  source(uid: number, maxBytes: number): Promise<Buffer | undefined>;
+  /**
+   * The message's source, up to `maxBytes`, and its MIME structure, in one
+   * fetch; undefined when it is gone.
+   */
+  source(
+    uid: number,
+    maxBytes: number,
+  ): Promise<{ source: Buffer; structure: MailPart } | undefined>;
+  /** The message's MIME structure; undefined when it is gone. */
+  structure(uid: number): Promise<MailPart | undefined>;
+  /**
+   * Stretches of the message's parts, in one fetch, by section; undefined
+   * when the message is gone. A part asked twice gets one of its ranges.
+   */
+  sections(
+    uid: number,
+    ranges: SectionRange[],
+  ): Promise<Map<string, Buffer> | undefined>;
   /**
    * The account's folder for `kind`, by its special use or a known name.
    * An account without an archive gets an `Archive` folder; one without a
@@ -307,6 +343,48 @@ async function moveBack(
   }
 }
 
+async function structureOf(
+  client: ImapFlow,
+  uid: number,
+): Promise<MailPart | undefined> {
+  await inboxOpen(client);
+  const message = await client.fetchOne(
+    String(uid),
+    { uid: true, bodyStructure: true },
+    { uid: true },
+  );
+  return message ? structureFrom(message) : undefined;
+}
+
+/**
+ * A message's structure, or one text part when the server sent none or
+ * imapflow dropped one too large to read: the message still opens, with
+ * no files listed.
+ */
+function structureFrom(message: { bodyStructure?: MailPart | undefined }) {
+  return message.bodyStructure ?? { type: 'text/plain' };
+}
+
+async function sectionsOf(
+  client: ImapFlow,
+  uid: number,
+  ranges: SectionRange[],
+): Promise<Map<string, Buffer> | undefined> {
+  if (ranges.length === 0) return new Map();
+  await inboxOpen(client);
+  const bodyParts = ranges.map(({ section, start, length }) => ({
+    key: section,
+    start,
+    maxLength: length,
+  }));
+  const message = await client.fetchOne(
+    String(uid),
+    { uid: true, bodyParts },
+    { uid: true },
+  );
+  return message ? (message.bodyParts ?? new Map()) : undefined;
+}
+
 function imapSession(
   client: ImapFlow,
   account: MailLogin['account'],
@@ -403,11 +481,15 @@ function imapSession(
         await inboxOpen(client);
         const message = await client.fetchOne(
           String(uid),
-          { uid: true, source: { maxLength: maxBytes } },
+          { uid: true, source: { maxLength: maxBytes }, bodyStructure: true },
           { uid: true },
         );
-        return message ? message.source : undefined;
+        return message && message.source
+          ? { source: message.source, structure: structureFrom(message) }
+          : undefined;
       }),
+    structure: (uid) => guard(() => structureOf(client, uid)),
+    sections: (uid, ranges) => guard(() => sectionsOf(client, uid, ranges)),
     close: async () => {
       try {
         await client.logout();
