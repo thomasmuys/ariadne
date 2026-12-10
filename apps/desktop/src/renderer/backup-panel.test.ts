@@ -35,12 +35,18 @@ function status(overrides: Partial<BackupStatus> = {}): BackupStatus {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-function setup(first: BackupStatus) {
+const CONNECTED = {
+  status: 'connected',
+  health: { status: 'ok', version: '0.0.0' },
+} as const;
+
+function setup(first: BackupStatus, hostState: { status: string } = CONNECTED) {
   document.body.innerHTML =
     '<button id="open-settings">Settings</button><div id="backups"></div>';
   const root = document.querySelector<HTMLElement>('#backups')!;
   const settingsButton = document.querySelector<HTMLElement>('#open-settings')!;
   let hostEvent: (event: HostEvent) => void = () => undefined;
+  let hostStateListener: (state: { status: string }) => void = () => undefined;
   let current = first;
   const calls: { method: string; params: unknown }[] = [];
   const api = {
@@ -52,7 +58,11 @@ function setup(first: BackupStatus) {
       hostEvent = listener;
       return () => undefined;
     },
-    onHostState: () => () => undefined,
+    getHostState: vi.fn(() => Promise.resolve(hostState)),
+    onHostState: (listener: (state: { status: string }) => void) => {
+      hostStateListener = listener;
+      return () => undefined;
+    },
     pickBackupFolder: vi.fn(() => Promise.resolve<string | null>(FOLDER)),
     restoreBackup: vi.fn(() => Promise.resolve()),
   };
@@ -75,6 +85,7 @@ function setup(first: BackupStatus) {
     buttonNamed,
     setStatus: (next: BackupStatus) => (current = next),
     fire: (event: HostEvent) => hostEvent(event),
+    setHostState: (state: { status: string }) => hostStateListener(state),
   };
 }
 
@@ -166,6 +177,61 @@ describe('backup panel', () => {
     select.blur();
     await settle();
     expect(panel.root.textContent).toContain('Backing up…');
+  });
+
+  it('waits for the host connection before asking for the status', async () => {
+    const panel = setup(status(), { status: 'connecting' });
+    await settle();
+    expect(panel.calls).toEqual([]);
+    expect(panel.root.querySelector<HTMLElement>('.backup-error')?.hidden).toBe(
+      true,
+    );
+
+    panel.setHostState(CONNECTED);
+    await settle();
+    expect(panel.calls.map((c) => c.method)).toEqual(['backups.status']);
+    expect(panel.root.textContent).toContain(FOLDER);
+  });
+
+  it('clears a failed first call once the connection is up', async () => {
+    const panel = setup(status({ folder: null, backups: [] }));
+    panel.api.call.mockRejectedValueOnce(
+      new Error('Not connected to the host'),
+    );
+    await settle();
+    expect(panel.root.textContent).toContain('Not connected to the host');
+
+    panel.setHostState(CONNECTED);
+    await settle();
+    expect(panel.root.textContent).not.toContain('Not connected');
+    expect(panel.root.textContent).toContain('once a day');
+  });
+
+  it('asks again after a reconnect', async () => {
+    const panel = setup(status({ backups: [] }));
+    await settle();
+    expect(panel.root.textContent).toContain('No backup yet.');
+
+    panel.setHostState({ status: 'reconnecting' });
+    panel.setStatus(status());
+    panel.setHostState(CONNECTED);
+    await settle();
+    expect(panel.calls.map((c) => c.method)).toEqual([
+      'backups.status',
+      'backups.status',
+    ]);
+    expect(panel.root.textContent).toContain('Last backup: ');
+  });
+
+  it('keeps a failed action in view when the status loads again', async () => {
+    const panel = setup(status());
+    await settle();
+    panel.api.call.mockRejectedValueOnce(new Error('The folder is offline.'));
+    panel.buttonNamed('Back up now')?.click();
+    await settle();
+    panel.fire({ type: 'event', event: 'backups.changed', data: {} });
+    await settle();
+    expect(panel.root.textContent).toContain('The folder is offline.');
   });
 
   it('restores the chosen backup after a confirmation', async () => {
