@@ -3,22 +3,17 @@
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /**
- * GitHub answers an asset request with a redirect to signed storage: follow
- * it only to an `https:` address, asking for the file alone.
+ * GitHub answers an asset request with a redirect to signed storage, which
+ * the fetch follows. Electron's `net.fetch` cannot hand back a redirect
+ * itself: with `redirect: 'manual'` it fails every request with "Redirect
+ * was cancelled", so the redirect is never stepped through by hand.
  */
-export async function fetchAsset(
+export function fetchAsset(
   fetch: Fetch,
   url: string,
   headers: Record<string, string>,
 ): Promise<Response> {
-  const first = await fetch(url, { headers, redirect: 'manual' });
-  const location = first.headers.get('location');
-  if (first.status < 300 || first.status >= 400 || !location) return first;
-  const target = new URL(location, url);
-  if (target.protocol !== 'https:') return new Response(null, { status: 502 });
-  return fetch(target.href, {
-    headers: { accept: 'application/octet-stream' },
-  });
+  return fetch(url, { headers, redirect: 'follow' });
 }
 
 /** Reads a response body as text, refusing more than `max` bytes. */
