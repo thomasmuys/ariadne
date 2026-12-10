@@ -203,6 +203,29 @@ describe('browser view', () => {
     expect(layouts().at(-1)).toEqual({ type: 'layout', shown: false });
   });
 
+  it('stops the page above a notice floating over it', async () => {
+    const ui = setUp({ version: 1, tabs: [tab('tab-1')], activeId: 'tab-1' });
+    const notice = document.createElement('p');
+    notice.id = 'notice';
+    notice.hidden = true;
+    document.body.append(notice);
+    notice.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: 260, y: 620, width: 300, height: 40 });
+    ui.view.show();
+    await flush();
+    const bounds = () => {
+      const last = ui.sent.filter((a) => a.type === 'layout').at(-1);
+      return last?.type === 'layout' ? last.bounds : undefined;
+    };
+    expect(bounds()).toEqual({ x: 240, y: 80, width: 800, height: 600 });
+    notice.hidden = false;
+    await flush();
+    expect(bounds()).toEqual({ x: 240, y: 80, width: 800, height: 528 });
+    notice.hidden = true;
+    await flush();
+    expect(bounds()).toEqual({ x: 240, y: 80, width: 800, height: 600 });
+  });
+
   it('says why a page did not load and offers to reload it', async () => {
     const ui = setUp({
       version: 1,

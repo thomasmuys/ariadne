@@ -29,6 +29,14 @@ class FakeContents extends EventEmitter {
   }
   getURL = () => this.url;
   focus = () => this.calls.push('focus');
+  sent: { type: string; keyCode: string; modifiers: string[] }[] = [];
+  sendInputEvent(input: {
+    type: string;
+    keyCode: string;
+    modifiers: string[];
+  }) {
+    this.sent.push(input);
+  }
   reload = () => this.calls.push('reload');
   stop = () => this.calls.push('stop');
   close = () => {
@@ -255,6 +263,40 @@ describe('WindowTabs', () => {
     expect(t.views[0]!.webContents.calls).toContain('close');
     // With no tab left, Ctrl+W closes the window as usual.
     expect(t.key(t.windowContents, 'w', t.command)).toBe(false);
+  });
+
+  it("passes the window's command keys from a page to the window", () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    const page = t.views[0]!.webContents;
+    const modifiers = [mac ? 'meta' : 'control'];
+    expect(t.key(page, 'k', t.command)).toBe(true);
+    expect(t.windowContents.calls).toEqual(['focus']);
+    expect(t.windowContents.sent).toEqual([
+      { type: 'keyDown', keyCode: 'K', modifiers },
+      { type: 'keyUp', keyCode: 'K', modifiers },
+    ]);
+    // Hiding the sidebar keeps the keyboard in the page.
+    t.windowContents.calls = [];
+    t.windowContents.sent = [];
+    expect(t.key(page, '\\', t.command)).toBe(true);
+    expect(t.windowContents.calls).toEqual([]);
+    expect(t.windowContents.sent.map((e) => e.keyCode)).toEqual(['\\', '\\']);
+    // A held key goes once; other keys stay with the page.
+    t.windowContents.sent = [];
+    expect(t.key(page, 'j', { ...t.command, isAutoRepeat: true })).toBe(true);
+    expect(t.key(page, 'k')).toBe(false);
+    expect(t.key(page, 'b', t.command)).toBe(false);
+    expect(t.windowContents.sent).toEqual([]);
+    // Nothing goes to a window that is closing.
+    t.windowContents.destroyed = true;
+    expect(t.key(page, 'k', t.command)).toBe(true);
+    expect(t.windowContents.sent).toEqual([]);
+    t.windowContents.destroyed = false;
+    // Not while the window shows another view.
+    t.tabs.act({ type: 'layout', shown: false });
+    expect(t.key(page, 'k', t.command)).toBe(false);
   });
 
   it('closes every page with the window', () => {

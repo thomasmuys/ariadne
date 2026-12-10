@@ -1,6 +1,7 @@
 import type { DailyNote, Page, Project, Task } from '@ariadne/contracts';
 import type { Editor, UpdateBatcher } from '@ariadne/editor';
 import type * as Y from 'yjs';
+import type { WindowKey } from '../browser-tabs/shortcuts.ts';
 import type { AriadneBridge } from '../ipc.ts';
 
 /** Finds an element the window's HTML is known to have. */
@@ -12,8 +13,15 @@ export function commandKey(event: KeyboardEvent | MouseEvent): boolean {
   return navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
 }
 
-/** Runs `run` on the command key plus `key` (a lower-case letter), without Alt or Shift. */
-export function onCommandKey(key: string, run: () => void): void {
+/**
+ * Runs `run` on the command key plus `key` (a lower-case letter), without
+ * Alt or Shift. The key must be one of `WINDOW_KEYS`, so web pages in the
+ * browser pass it on too.
+ */
+export function onCommandKey(
+  key: Exclude<WindowKey, '\\'>,
+  run: () => void,
+): void {
   document.addEventListener('keydown', (event) => {
     if (
       commandKey(event) &&
