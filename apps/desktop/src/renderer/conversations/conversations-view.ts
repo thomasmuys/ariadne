@@ -1,6 +1,7 @@
 import type { Conversation } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
-import { createChatLayout } from './parts/layout.ts';
+import { createChatLayout, type ChatActions } from './parts/layout.ts';
+import { createUndo } from './parts/undo.ts';
 import type { OpenLink } from './parts/rich-text.ts';
 import {
   applyEvent,
@@ -43,6 +44,14 @@ export function createConversationsView({
   let connected = false;
   /** Bumped by every fetch of a conversation's messages, and by leaving. */
   let messagesSequence = 0;
+  const undo = createUndo({
+    api,
+    onError,
+    open: () => current,
+    redraw: () => {
+      if (visible) render();
+    },
+  });
 
   const { heading, listPane, head, transcript, composer } = createChatLayout(
     root,
@@ -51,15 +60,8 @@ export function createConversationsView({
       select: (id) => openOne(id),
       startNew: () => startNew(),
       send,
-      stop,
-      rename: (id, title) =>
-        void api
-          .call('conversations.rename', { id, title })
-          .then(took)
-          .catch(onError),
-      // The host's event takes the conversation away.
-      remove: (id) =>
-        void api.call('conversations.delete', { id }).catch(onError),
+      ...hostActions(api, { open: () => current, took, onError }),
+      ...undo,
     },
   );
 
@@ -117,11 +119,6 @@ export function createConversationsView({
     return true;
   }
 
-  function stop(): void {
-    const params = { id: current.id };
-    void api.call('conversations.stop', params).then(took).catch(onError);
-  }
-
   function took(conversation: Conversation): void {
     // The host also sends every change as an event, which may come before
     // or after this answer: an answer only fills in what no event has.
@@ -169,6 +166,36 @@ export function createConversationsView({
       current.live = undefined;
       await Promise.all([loadList(), loadMessages()]);
     },
+  };
+}
+
+/** Stopping a reply, and renaming and deleting a conversation. */
+function hostActions(
+  api: Pick<AriadneBridge, 'call'>,
+  {
+    open,
+    took,
+    onError,
+  }: {
+    open: () => OpenConversation;
+    took: (conversation: Conversation) => void;
+    onError: (error: unknown) => void;
+  },
+): Pick<ChatActions, 'stop' | 'rename' | 'remove'> {
+  return {
+    stop: () =>
+      void api
+        .call('conversations.stop', { id: open().id })
+        .then(took)
+        .catch(onError),
+    rename: (id, title) =>
+      void api
+        .call('conversations.rename', { id, title })
+        .then(took)
+        .catch(onError),
+    // The host's event takes the conversation away.
+    remove: (id) =>
+      void api.call('conversations.delete', { id }).catch(onError),
   };
 }
 

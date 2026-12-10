@@ -515,8 +515,8 @@ export const conversations = sqliteTable(
 );
 
 /**
- * A conversation's messages, in order. `reads` and `created` are the pages
- * and tasks a reply read and created, as JSON lists of `ConversationRef`.
+ * A conversation's messages, in order. `reads` are the pages and tasks a
+ * reply read, as a JSON list of `ConversationRef`.
  */
 export const conversationMessages = sqliteTable(
   'conversation_messages',
@@ -528,7 +528,6 @@ export const conversationMessages = sqliteTable(
     role: text('role', { enum: ['user', 'assistant'] }).notNull(),
     text: text('text').notNull(),
     reads: text('reads').notNull().default('[]'),
-    created: text('created').notNull().default('[]'),
     error: text('error'),
     at: text('at').notNull(),
   },
@@ -538,4 +537,33 @@ export const conversationMessages = sqliteTable(
       table.id,
     ),
   ],
+);
+
+/**
+ * What a reply changed in the workspace, so the user can undo each change.
+ * `ref` is the page or task as a JSON `ConversationRef`; `undo` is what takes
+ * the change back, as JSON for its `kind` (see `conversations/changes.ts`).
+ */
+export const replyChanges = sqliteTable(
+  'reply_changes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    messageId: integer('message_id')
+      .notNull()
+      .references(() => conversationMessages.id, { onDelete: 'cascade' }),
+    kind: text('kind', {
+      enum: [
+        'page-created',
+        'page-edited',
+        'page-renamed',
+        'task-created',
+        'task-updated',
+      ],
+    }).notNull(),
+    ref: text('ref').notNull(),
+    summary: text('summary').notNull(),
+    undo: text('undo').notNull().default('{}'),
+    undoneAt: text('undone_at'),
+  },
+  (table) => [index('reply_changes_message').on(table.messageId, table.id)],
 );

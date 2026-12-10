@@ -4,11 +4,15 @@ import type {
   SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { ConversationMessage } from '@ariadne/contracts';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import * as Y from 'yjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeEnv, type RunQuery } from '../claude-code/claude-code.ts';
 import { NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { workspaceServer } from '../mcp.ts';
 import { PageStore } from '../pages.ts';
 import { Runs } from '../runs/tracker.ts';
 import { TaskStore } from '../tasks/store.ts';
@@ -115,6 +119,23 @@ const aborted = (options: Options) =>
     ),
   );
 
+/** Calls a workspace tool the way Claude Code would, on the reply's server. */
+async function callTool(
+  options: Options,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<unknown> {
+  const server = (options.mcpServers!['ariadne'] as { instance: McpServer })
+    .instance;
+  const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'test', version: '0' });
+  await server.connect(serverSide);
+  await client.connect(clientSide);
+  const result = await client.callTool({ name, arguments: args });
+  await client.close();
+  return result;
+}
+
 let database: OpenedDatabase;
 let pages: PageStore;
 let tasks: TaskStore;
@@ -134,15 +155,33 @@ afterEach(async () => {
   database.close();
 });
 
+function pageText(id: string): string {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, pages.load(id));
+  return doc.getXmlFragment('content').toString();
+}
+
+/** Adds a paragraph at the end, as the user's editor would. */
+function typeInto(id: string, text: string): void {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, pages.load(id));
+  const before = Y.encodeStateVector(doc);
+  const paragraph = new Y.XmlElement('paragraph');
+  paragraph.insert(0, [new Y.XmlText(text)]);
+  const content = doc.getXmlFragment('content');
+  content.insert(content.length, [paragraph]);
+  pages.applyUpdate(id, Y.encodeStateAsUpdate(doc, before));
+}
+
 function create(
   query: RunQuery,
   extra: { findClaudePath?: () => Promise<string | undefined> } = {},
 ): Conversations {
   service = new Conversations({
     db: database.db,
-    pages: () => pages.list(),
-    tasks: () => tasks.list(),
-    tools: () => new McpServer({ name: 'ariadne', version: '0' }),
+    pages,
+    tasks,
+    tools: (around) => workspaceServer({ pages, tasks, around }),
     query,
     findClaudePath: () => Promise.resolve('/found/claude'),
     env: claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-secret' }),
@@ -215,7 +254,7 @@ describe('Conversations', () => {
       role: 'assistant',
       text: `You chose a grid ([Inventory system](ariadne:page/${page.id})).`,
       reads: [{ kind: 'page', id: page.id, title: 'Inventory system' }],
-      created: [],
+      changes: [],
       error: null,
     });
     await idle(conversations);
@@ -254,7 +293,7 @@ describe('Conversations', () => {
     expect(options.disallowedTools).toContain('mcp__ariadne__delete_page');
   });
 
-  it('creates a few pages and tasks per reply, and nothing else', async () => {
+  it('changes a few pages and tasks per reply, and nothing else', async () => {
     let canUseTool: CanUseTool | undefined;
     const conversations = create(
       fakeClaude((_prompt, options) => {
@@ -273,12 +312,14 @@ describe('Conversations', () => {
       } as never).then((answer) => answer?.behavior);
 
     expect(await ask('mcp__ariadne__read_page')).toBe('allow');
-    expect(await ask('mcp__ariadne__update_task')).toBe('deny');
+    expect(await ask('mcp__ariadne__delete_page')).toBe('deny');
+    expect(await ask('mcp__ariadne__add_comment')).toBe('deny');
     expect(await ask('Bash')).toBe('deny');
-    const tasksAllowed = [];
-    for (let i = 0; i < 6; i++)
-      tasksAllowed.push(await ask('mcp__ariadne__create_task'));
-    expect(tasksAllowed).toEqual([
+    const taskWrites = [];
+    for (const tool of ['create_task', 'update_task'])
+      for (let i = 0; i < 3; i++)
+        taskWrites.push(await ask(`mcp__ariadne__${tool}`));
+    expect(taskWrites).toEqual([
       'allow',
       'allow',
       'allow',
@@ -286,29 +327,72 @@ describe('Conversations', () => {
       'allow',
       'deny',
     ]);
-    expect(await ask('mcp__ariadne__create_page')).toBe('allow');
+    const pageWrites = [];
+    for (let i = 0; i < 11; i++)
+      pageWrites.push(await ask('mcp__ariadne__append_to_page'));
+    expect(pageWrites.filter((answer) => answer === 'allow')).toHaveLength(10);
+    expect(pageWrites.at(-1)).toBe('deny');
   });
 
-  it('lists what a reply created', async () => {
+  it('lists each change a reply made, and undoes one exactly', async () => {
+    const page = pages.create(null, 'Game design');
     const conversations = create(
-      fakeClaude(() => {
-        const page = pages.create(null, 'Week plan');
-        return [
-          assistant(toolUse('t1', 'create_page', { title: 'Week plan' })),
-          toolResult('t1', `Created “Week plan” (id: ${page.id}).`),
-          assistant(toolUse('t2', 'create_task', { title: 'Broken' })),
-          toolResult('t2', 'Not allowed', true),
-          assistant({ type: 'text', text: 'Made it.' }),
-        ];
+      fakeClaude(async function* (_prompt, options) {
+        yield assistant(
+          toolUse('t1', 'append_to_page', {
+            id: page.id,
+            markdown: '## Risks\n\nThe art is late.',
+          }),
+        );
+        await callTool(options, 'append_to_page', {
+          id: page.id,
+          markdown: '## Risks\n\nThe art is late.',
+        });
+        await callTool(options, 'replace_in_page', {
+          id: page.id,
+          find: 'nowhere',
+          replace: 'x',
+        });
+        yield toolResult('t1', 'Added 2 block(s).');
+        yield assistant({ type: 'text', text: 'Added a Risks section.' });
       }),
     );
     const reply = replied(conversations);
-    conversations.send(ID, 'Make a page for the week');
+    conversations.send(ID, 'Add a risks section to the design page');
     const message = await reply;
-    expect(message.created).toEqual([
-      { kind: 'page', id: pages.list()[0]!.id, title: 'Week plan' },
+    expect(message.changes).toEqual([
+      {
+        id: expect.any(Number),
+        kind: 'page-edited',
+        ref: { kind: 'page', id: page.id, title: 'Game design' },
+        summary: 'Added to',
+        undone: false,
+      },
     ]);
-    expect(message.reads).toEqual([]);
+    expect(conversations.get(ID).messages[1]!.changes).toEqual(message.changes);
+    expect(pageText(page.id)).toContain('Risks');
+
+    // The user writes on after the chat's change; undo keeps that.
+    typeInto(page.id, 'My own note');
+    const changeId = message.changes[0]!.id;
+    const undone = conversations.undo(changeId);
+    expect(pageText(page.id)).not.toContain('Risks');
+    expect(pageText(page.id)).not.toContain('The art is late');
+    expect(pageText(page.id)).toContain('My own note');
+    expect(undone).toEqual({
+      conversationId: ID,
+      message: {
+        ...message,
+        changes: [{ ...message.changes[0], undone: true }],
+      },
+    });
+    expect(changes.at(-1)).toEqual({ kind: 'message', ...undone });
+
+    // A second undo changes nothing more.
+    typeInto(page.id, 'Risks are fine');
+    conversations.undo(changeId);
+    expect(pageText(page.id)).toContain('Risks are fine');
+    expect(() => conversations.undo(9999)).toThrow(/gone/);
   });
 
   it('sends the conversation so far with a follow-up', async () => {
@@ -452,8 +536,8 @@ describe('Conversations', () => {
   it('says so in the conversation when a reply fails outright', async () => {
     service = new Conversations({
       db: database.db,
-      pages: () => pages.list(),
-      tasks: () => tasks.list(),
+      pages,
+      tasks,
       tools: () => {
         throw new Error('no tools');
       },

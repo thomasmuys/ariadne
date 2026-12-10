@@ -1,3 +1,4 @@
+import type { ReplyChange } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
 import { createViewHead } from '../../view-head.ts';
 import { createComposer, type Composer } from './composer.ts';
@@ -26,6 +27,10 @@ export interface ChatActions {
   stop(): void;
   rename(id: string, title: string): void;
   remove(id: string): void;
+  /** Takes back a change a reply made. */
+  undo(change: ReplyChange): void;
+  /** Changes whose undo is on its way. */
+  undoing: ReadonlySet<number>;
 }
 
 /**
@@ -45,7 +50,7 @@ export function createChatLayout(
   const heading = viewHead.title;
   heading.textContent = 'Chat';
   const head = createConversationHead(actions);
-  const transcript = createTranscript(actions.open);
+  const transcript = createTranscript(actions);
   const composer = createComposer(actions);
   const pane = el(
     'section',

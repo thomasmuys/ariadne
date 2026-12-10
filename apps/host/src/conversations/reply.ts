@@ -30,8 +30,8 @@ export interface ReplyRequest {
   system: string;
   prompt: string;
   abort: AbortController;
-  /** Names the page or task a finished tool call read or created. */
-  refOf(call: ToolCall, result: string): ConversationRef | undefined;
+  /** Names the page or task a finished tool call read. */
+  refOf(call: ToolCall): ConversationRef | undefined;
   onText(text: string): void;
   onStep(step: string): void;
 }
@@ -39,14 +39,13 @@ export interface ReplyRequest {
 export interface Reply {
   text: string;
   reads: ConversationRef[];
-  created: ConversationRef[];
   error: string | undefined;
 }
 
 /**
  * Asks Claude Code one question with the workspace tools and nothing else:
  * no file, shell or web tools, no user settings, and only Ariadne's own MCP
- * server. It reads freely and creates a few pages and tasks at most.
+ * server. It reads freely and changes a few pages and tasks at most.
  */
 export async function reply(request: ReplyRequest): Promise<Reply> {
   const state = new ReplyState(request);
@@ -102,8 +101,7 @@ class ReplyState {
   readonly #texts: string[] = [];
   readonly #calls = new Map<string, ToolCall>();
   readonly #reads = new Map<string, ConversationRef>();
-  readonly #created: ConversationRef[] = [];
-  #creates = { page: 0, task: 0 };
+  #writes = { page: 0, task: 0 };
   /** Text streamed since the model's last message started. */
   #streamed = false;
   #wrote = false;
@@ -112,7 +110,7 @@ class ReplyState {
     this.#request = request;
   }
 
-  /** Allows creating pages and tasks up to their caps; anything else no. */
+  /** Allows reading, and changing pages and tasks up to their caps; nothing else. */
   readonly canUseTool: CanUseTool = (tool, _input, { mcpServer }) => {
     const name = tool.startsWith('mcp__ariadne__')
       ? tool.slice('mcp__ariadne__'.length)
@@ -123,22 +121,22 @@ class ReplyState {
     if (name !== undefined && ours) {
       if (TOOLS.read.includes(name))
         return Promise.resolve({ behavior: 'allow' });
-      const kind = TOOLS.create[name];
-      // Counted when allowed, so a create that then fails still counts.
-      if (kind && this.#creates[kind] < TOOLS.maxCreates[kind]) {
-        this.#creates[kind] += 1;
+      const kind = TOOLS.write[name];
+      // Counted when allowed, so a change that then fails still counts.
+      if (kind && this.#writes[kind] < TOOLS.maxWrites[kind]) {
+        this.#writes[kind] += 1;
         return Promise.resolve({ behavior: 'allow' });
       }
       if (kind)
         return Promise.resolve({
           behavior: 'deny',
-          message: `That is the most ${kind}s one reply may create. Tell the user what else you would create.`,
+          message: `That is the most changes to ${kind}s one reply may make. Tell the user what else you would change.`,
         });
     }
     return Promise.resolve({
       behavior: 'deny',
       message:
-        'The chat may only read the workspace and create pages and tasks.',
+        'The chat may only read the workspace, and create and change pages and tasks.',
     });
   };
 
@@ -164,7 +162,6 @@ class ReplyState {
     return {
       text: this.#texts.join('\n\n').slice(0, MAX_REPLY_CHARS),
       reads: [...this.#reads.values()],
-      created: this.#created,
       error: this.error,
     };
   }
@@ -210,27 +207,8 @@ class ReplyState {
     for (const block of content) {
       if (block.type !== 'tool_result' || block.is_error === true) continue;
       const call = this.#calls.get(block.tool_use_id);
-      if (!call) continue;
-      const ref = this.#request.refOf(call, resultText(block.content));
-      if (!ref) continue;
-      if (call.name in TOOLS.create) this.#created.push(ref);
-      else this.#reads.set(`${ref.kind}:${ref.id}`, ref);
+      const ref = call && this.#request.refOf(call);
+      if (ref) this.#reads.set(`${ref.kind}:${ref.id}`, ref);
     }
   }
-}
-
-/** The text of a tool result's content, which is a string or blocks. */
-function resultText(content: unknown): string {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return (content as unknown[])
-    .map((block) =>
-      typeof block === 'object' &&
-      block !== null &&
-      'text' in block &&
-      typeof block.text === 'string'
-        ? block.text
-        : '',
-    )
-    .join('\n');
 }

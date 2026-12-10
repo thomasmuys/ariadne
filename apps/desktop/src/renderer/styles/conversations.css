@@ -199,6 +199,42 @@ button.chat-item[aria-current='true'] {
   font-weight: 600;
 }
 
+/* What a reply changed: one row each, with Undo at the end. */
+.chat-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.chat-change-what {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-change.undone .chat-change-what {
+  text-decoration: line-through;
+}
+
+.chat-change-state {
+  color: var(--text-2);
+}
+
+.chat-change button[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
 .chat-step {
   color: var(--text-2);
   font-size: var(--text-sm);

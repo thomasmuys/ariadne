@@ -1,10 +1,12 @@
 import type { ConversationMessage, ConversationRef } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
+import { holdWhilePressed } from '../../press-guard.ts';
 import type {
   LiveReply,
   OpenConversation,
 } from '../state/conversation-state.ts';
-import { itemLink, richText, type OpenLink } from './rich-text.ts';
+import { replyChanges, type ReplyChangesOptions } from './reply-changes.ts';
+import { itemLink, richText } from './rich-text.ts';
 
 export interface Transcript {
   readonly element: HTMLElement;
@@ -15,10 +17,11 @@ export interface Transcript {
 }
 
 const INTRO =
-  'Ask about anything in your workspace. Claude searches and reads your pages and tasks, answers with links to what it read, and can create pages and tasks when you ask. It uses your Claude Code sign-in, so replies count against your Claude subscription, not an API key.';
+  'Ask about anything in your workspace. Claude searches and reads your pages and tasks, answers with links to what it read, and can create and change pages and tasks when you ask. Every change is listed under its reply, where you can undo it. It uses your Claude Code sign-in, so replies count against your Claude subscription, not an API key.';
 
 /** The messages of the open conversation, as a log. */
-export function createTranscript(open: OpenLink): Transcript {
+export function createTranscript(options: ReplyChangesOptions): Transcript {
+  const { open } = options;
   const list = el('ol', { className: 'chat-messages' });
   const element = el('div', { className: 'chat-transcript' }, list);
   element.setAttribute('role', 'log');
@@ -56,7 +59,7 @@ export function createTranscript(open: OpenLink): Transcript {
       { className: 'chat-message chat-answer' },
       ...(message.text ? [richText(message.text, open)] : []),
       ...refs('Read', message.reads),
-      ...refs('Created', message.created),
+      ...replyChanges(message.changes, options),
       ...(message.error
         ? [el('p', { className: 'chat-error', textContent: message.error })]
         : []),
@@ -71,45 +74,83 @@ export function createTranscript(open: OpenLink): Transcript {
     ];
   }
 
+  /** What was last asked to be drawn, for a redraw held while pressing. */
+  let last: { open: OpenConversation | undefined; answering: boolean } = {
+    open: undefined,
+    answering: false,
+  };
+  const guard = holdWhilePressed(element, () =>
+    render(last.open, last.answering),
+  );
+
+  /** The change whose link or Undo has focus, and which of the two. */
+  function focusedChange(): { id: string; button: boolean } | undefined {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !list.contains(active)) return;
+    const id = active.dataset['change'];
+    return id === undefined
+      ? undefined
+      : { id, button: active.tagName === 'BUTTON' };
+  }
+
+  /** Focus back on that change's button, or its link once it is undone. */
+  function refocus({ id, button }: { id: string; button: boolean }): void {
+    const matches = [
+      ...list.querySelectorAll<HTMLElement>('[data-change]'),
+    ].filter((node) => node.dataset['change'] === id);
+    const target =
+      matches.find((node) => (node.tagName === 'BUTTON') === button) ??
+      matches[0];
+    target?.focus();
+  }
+
   /** Whether the user is reading the end, so new text should follow. */
   const atEnd = () =>
     element.scrollHeight - element.scrollTop - element.clientHeight < 48;
 
-  return {
-    element,
-    render(conversation, answering) {
-      if (liveFrame !== undefined) cancelAnimationFrame(liveFrame);
+  function render(
+    conversation: OpenConversation | undefined,
+    answering: boolean,
+  ): void {
+    last = { open: conversation, answering };
+    // A redraw would take away the Undo button being pressed.
+    if (guard.held()) return;
+    if (liveFrame !== undefined) cancelAnimationFrame(liveFrame);
+    liveFrame = undefined;
+    const follow = atEnd();
+    liveItem = undefined;
+    if (!conversation || conversation.messages().length === 0) {
+      list.replaceChildren(
+        el('li', { className: 'chat-intro', textContent: INTRO }),
+      );
+      return;
+    }
+    const items = conversation.messages().map(messageItem);
+    if (answering) {
+      liveItem = el(
+        'li',
+        { className: 'chat-message chat-answer chat-live' },
+        ...liveContent(conversation.live),
+      );
+      items.push(liveItem);
+    }
+    const focused = focusedChange();
+    list.replaceChildren(...items);
+    if (focused) refocus(focused);
+    if (follow) element.scrollTop = element.scrollHeight;
+  }
+
+  function renderLive(conversation: OpenConversation): void {
+    // Text comes in many small pieces: draw at most once a frame.
+    if (!liveItem || liveFrame !== undefined) return;
+    liveFrame = requestAnimationFrame(() => {
       liveFrame = undefined;
+      if (!liveItem) return;
       const follow = atEnd();
-      liveItem = undefined;
-      if (!conversation || conversation.messages().length === 0) {
-        list.replaceChildren(
-          el('li', { className: 'chat-intro', textContent: INTRO }),
-        );
-        return;
-      }
-      const items = conversation.messages().map(messageItem);
-      if (answering) {
-        liveItem = el(
-          'li',
-          { className: 'chat-message chat-answer chat-live' },
-          ...liveContent(conversation.live),
-        );
-        items.push(liveItem);
-      }
-      list.replaceChildren(...items);
+      liveItem.replaceChildren(...liveContent(conversation.live));
       if (follow) element.scrollTop = element.scrollHeight;
-    },
-    renderLive(conversation) {
-      // Text comes in many small pieces: draw at most once a frame.
-      if (!liveItem || liveFrame !== undefined) return;
-      liveFrame = requestAnimationFrame(() => {
-        liveFrame = undefined;
-        if (!liveItem) return;
-        const follow = atEnd();
-        liveItem.replaceChildren(...liveContent(conversation.live));
-        if (follow) element.scrollTop = element.scrollHeight;
-      });
-    },
-  };
+    });
+  }
+
+  return { element, render, renderLive };
 }

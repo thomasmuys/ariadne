@@ -17,6 +17,7 @@ export function conversationHandlers<C>(
     'conversations.delete': ({ id }) => ({
       deleted: conversations.delete(id),
     }),
+    'conversations.undo': ({ changeId }) => conversations.undo(changeId),
   };
 }
 
