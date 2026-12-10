@@ -41,6 +41,7 @@ export function task(
     sprintId: null,
     fieldValues: {},
     blockedBy: [],
+    repeat: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };
@@ -93,6 +94,7 @@ export function setup(
         endDate: string;
         subtasks?: 'done' | 'open';
         fieldValues?: Record<string, string | number | null>;
+        repeat?: Task['repeat'];
       };
       switch (method) {
         case 'tasks.list':
@@ -178,6 +180,7 @@ export function setup(
                     ? {}
                     : { projectId: p.projectId }),
                   ...(p.sprintId === undefined ? {} : { sprintId: p.sprintId }),
+                  ...(p.repeat === undefined ? {} : { repeat: p.repeat }),
                   fieldValues: withValues(t.fieldValues, p.fieldValues),
                 }
               : t,

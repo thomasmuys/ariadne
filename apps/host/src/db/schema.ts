@@ -1,3 +1,4 @@
+import type { TaskRepeat } from '@ariadne/contracts';
 import { isNull, sql } from 'drizzle-orm';
 import {
   blob,
@@ -177,6 +178,11 @@ export const tasks = sqliteTable(
     sprintId: text('sprint_id').references(() => sprints.id, {
       onDelete: 'set null',
     }),
+    /**
+     * How it repeats once done (a `TaskRepeat`, checked when it is set), or
+     * null. The copy made when it is done takes it over.
+     */
+    repeat: text('repeat', { mode: 'json' }).$type<TaskRepeat>(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

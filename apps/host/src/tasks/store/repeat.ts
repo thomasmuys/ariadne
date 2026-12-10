@@ -1,0 +1,111 @@
+import { nextDueDate, TaskRepeat, withMonthDay } from '@ariadne/contracts';
+import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { taskFieldValues } from '../../db/custom-fields-schema.ts';
+import { taskDocs, taskLabelLinks, tasks } from '../../db/schema.ts';
+import { column, labelsOf, takeNumber } from './queries.ts';
+import { now, type TaskRow, type Tx } from './rows.ts';
+import { inheritedSprint, requireSprint } from './sprint.ts';
+
+/** The ids of the tasks that repeat and are not done. */
+export function openRepeating(tx: Tx): Set<string> {
+  const rows = tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(isNotNull(tasks.repeat), ne(tasks.status, 'done')))
+    .all();
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * Adds the next copy of every task in `moved` that was open and repeating
+ * (`repeating`) and is now done, at the end of To do, due on the repeat's
+ * next day after `today`. The copy takes the repeat over, so finishing,
+ * reopening and finishing the old one again makes no second copy. Returns
+ * `moved` with those tasks' repeat gone, then the copies.
+ */
+export function repeatFinished(
+  tx: Tx,
+  moved: readonly TaskRow[],
+  { repeating, today }: { repeating: ReadonlySet<string>; today: string },
+): TaskRow[] {
+  const finished = moved.filter(
+    (row) => row.status === 'done' && repeating.has(row.id),
+  );
+  if (finished.length === 0) return [...moved];
+  const copies = finished.flatMap((row) => copyOf(tx, row, today) ?? []);
+  const ids = finished.map((row) => row.id);
+  tx.update(tasks).set({ repeat: null }).where(inArray(tasks.id, ids)).run();
+  return [
+    ...moved.map((row) =>
+      ids.includes(row.id) ? { ...row, repeat: null } : row,
+    ),
+    ...copies,
+  ];
+}
+
+/**
+ * Adds the next copy of `row`, with its labels, fields and description. A
+ * repeat the database holds in a shape no version wrote makes none.
+ */
+function copyOf(tx: Tx, row: TaskRow, today: string): TaskRow | undefined {
+  const parsed = TaskRepeat.safeParse(row.repeat);
+  if (!parsed.success) {
+    console.warn(`[host] ${row.id} has a repeat that cannot be read`);
+    return undefined;
+  }
+  // A monthly repeat keeps the day of the month the first due date had.
+  const repeat = withMonthDay(parsed.data, row.dueDate ?? today);
+  const at = now();
+  const copy: TaskRow = {
+    ...row,
+    id: randomUUID(),
+    number: takeNumber(tx),
+    status: 'todo',
+    position: column(tx, 'todo').length,
+    dueDate: nextDueDate(repeat, { dueDate: row.dueDate, doneDay: today }),
+    doneAt: null,
+    sprintId: copySprint(tx, row),
+    repeat,
+    createdAt: at,
+    updatedAt: at,
+  };
+  tx.insert(tasks).values(copy).run();
+  const labels = labelsOf(tx, [row.id]).get(row.id) ?? [];
+  if (labels.length > 0) {
+    tx.insert(taskLabelLinks)
+      .values(labels.map((labelId) => ({ taskId: copy.id, labelId })))
+      .run();
+  }
+  const values = tx
+    .select()
+    .from(taskFieldValues)
+    .where(eq(taskFieldValues.taskId, row.id))
+    .all();
+  if (values.length > 0) {
+    tx.insert(taskFieldValues)
+      .values(values.map((value) => ({ ...value, taskId: copy.id })))
+      .run();
+  }
+  const doc = tx
+    .select({ state: taskDocs.state })
+    .from(taskDocs)
+    .where(eq(taskDocs.taskId, row.id))
+    .get();
+  if (doc)
+    tx.insert(taskDocs)
+      .values({ taskId: copy.id, ...doc })
+      .run();
+  return copy;
+}
+
+/**
+ * The sprint the copy goes in: the one the task was in while it is still
+ * open, else its parent's, else the backlog. An epic is never in one.
+ */
+function copySprint(tx: Tx, row: TaskRow): string | null {
+  if (row.kind === 'epic') return null;
+  if (row.sprintId && requireSprint(tx, row.sprintId).closedAt === null)
+    return row.sprintId;
+  return inheritedSprint(tx, row.parentId) ?? null;
+}

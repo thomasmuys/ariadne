@@ -1,11 +1,13 @@
 import {
   descendantsOf,
+  localDay,
   type CustomFieldValue,
   type LabelColor,
   type Task,
   type TaskKind,
   type TaskLabel,
   type TaskPriority,
+  type TaskRepeat,
   type TaskStatus,
 } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
@@ -32,6 +34,7 @@ import { CustomFieldStore } from './custom-fields.ts';
 import { writeValues } from './store/field-values.ts';
 import { replaceLinks, setBlock } from './store/blocks.ts';
 import { loadTasks } from './store/load.ts';
+import { openRepeating, repeatFinished } from './store/repeat.ts';
 import {
   checkPlacement,
   placementChange,
@@ -48,6 +51,7 @@ import {
   boardOrder,
   byName,
   now,
+  plainChanges,
   TaskError,
   toLabel,
   toTask,
@@ -76,6 +80,8 @@ export interface TaskFields extends PlacementFields {
   blockedBy?: readonly string[] | undefined;
   /** Every task it blocks; replaces the whole set. */
   blocks?: readonly string[] | undefined;
+  /** How it repeats once done; null stops it. */
+  repeat?: TaskRepeat | null | undefined;
 }
 
 /** Where a new task goes in the epic, task, subtask chain. */
@@ -93,6 +99,7 @@ export interface NewTask extends TaskPlacement {
   dueDate?: string | null | undefined;
   /** Label names; ones that do not exist yet are made. */
   labels?: readonly string[] | undefined;
+  repeat?: TaskRepeat | undefined;
 }
 
 /** Tasks and their descriptions, stored in the workspace database. */
@@ -247,10 +254,7 @@ export class TaskStore {
               : inheritedSprint(tx, placement.parentId),
         }),
       };
-      if (fields.priority !== undefined && fields.priority !== before.priority)
-        set.priority = fields.priority;
-      if (fields.dueDate !== undefined && fields.dueDate !== before.dueDate)
-        set.dueDate = fields.dueDate;
+      Object.assign(set, plainChanges(before, fields));
       const labelsChanged =
         fields.labels !== undefined && replaceLabels(tx, id, fields.labels);
       const valuesChanged =
@@ -385,6 +389,7 @@ export class TaskStore {
         doneAt: status === 'done' ? now() : null,
         projectId: project,
         sprintId: inheritedSprint(tx, parentId) ?? null,
+        repeat: null,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -406,18 +411,22 @@ export class TaskStore {
    * tells listeners once.
    */
   add(title: string, task: NewTask = {}, origin?: unknown): Task {
-    const { status = 'todo', priority, dueDate, labels, ...placement } = task;
+    const {
+      status = 'todo',
+      priority,
+      dueDate,
+      labels,
+      repeat,
+      ...placement
+    } = task;
     return this.hold(() => {
       // Labels first: one that cannot be made leaves no task behind.
       const ids = labels && this.labelIds(labels, origin);
       const created = this.create(title, status, origin, placement);
-      if (priority === undefined && dueDate === undefined && ids === undefined)
+      const fields = { priority, dueDate, labels: ids, repeat };
+      if (Object.values(fields).every((value) => value === undefined))
         return created;
-      return this.setFields(
-        created.id,
-        { priority, dueDate, labels: ids },
-        origin,
-      );
+      return this.setFields(created.id, fields, origin);
     });
   }
 
@@ -438,11 +447,19 @@ export class TaskStore {
   /**
    * Moves a task within or between statuses. Moving it to Done with
    * `subtasks: 'done'` also moves every open task inside it to the end of
-   * Done, in board order. Returns every task whose status or position changed.
+   * Done, in board order. A repeating task that moves to Done leaves its
+   * next copy at the end of To do. Returns every task whose status or
+   * position changed, then the copies.
    */
   move(id: string, to: TaskMove, origin?: unknown): Task[] {
     const changed = this.#db.transaction((tx) => {
-      return loadTasks(tx, leaveClosedSprints(tx, moveTask(tx, id, to)));
+      const repeating =
+        to.status === 'done' ? openRepeating(tx) : new Set<string>();
+      const moved = leaveClosedSprints(tx, moveTask(tx, id, to));
+      return loadTasks(
+        tx,
+        repeatFinished(tx, moved, { repeating, today: localDay() }),
+      );
     });
     // Dropping a task back where it was changes nothing to tell anyone.
     if (changed.length > 0) this.#emit({ kind: 'list', origin });

@@ -31,6 +31,26 @@ export const boardOrder = (
   b: { status: TaskStatus; position: number },
 ) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.position - b.position;
 
+/** The priority, due date and repeat in `fields` that differ from `before`. */
+export function plainChanges(
+  before: TaskRow,
+  fields: {
+    [K in 'priority' | 'dueDate' | 'repeat']?: TaskRow[K] | undefined;
+  },
+): Partial<Pick<TaskRow, 'priority' | 'dueDate' | 'repeat'>> {
+  const set: Partial<Pick<TaskRow, 'priority' | 'dueDate' | 'repeat'>> = {};
+  if (fields.priority !== undefined && fields.priority !== before.priority)
+    set.priority = fields.priority;
+  if (fields.dueDate !== undefined && fields.dueDate !== before.dueDate)
+    set.dueDate = fields.dueDate;
+  if (
+    fields.repeat !== undefined &&
+    JSON.stringify(fields.repeat) !== JSON.stringify(before.repeat)
+  )
+    set.repeat = fields.repeat;
+  return set;
+}
+
 /** What a task carries beyond its own row. */
 export interface TaskExtras {
   labels?: readonly string[] | undefined;
@@ -58,6 +78,7 @@ export function toTask(
     sprintId: row.sprintId,
     fieldValues: { ...fieldValues },
     blockedBy: [...blockedBy],
+    repeat: row.repeat,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

@@ -21,9 +21,11 @@ import { createViewTabs } from './saved-views/view-tabs.ts';
 import { storedFilters } from './task-fields.ts';
 import { createTaskFilterBar } from './task-filter-bar.ts';
 import {
+  copiesAndRepeats,
   groupByStatus,
   openInside,
   planMoveWithSubtasks,
+  withChanged,
 } from './task-moves.ts';
 import { createTaskCalendar } from './task-calendar-view.ts';
 import { createLayoutSwitch, storedLayout } from './task-layout-switch.ts';
@@ -294,7 +296,7 @@ export function createTasksView({
       active instanceof HTMLElement &&
       root.contains(active) &&
       active.matches(
-        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value, [aria-expanded="true"]',
+        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value, .task-repeat-gap-input, [aria-expanded="true"]',
       )
     );
   }
@@ -370,7 +372,7 @@ export function createTasksView({
 
   /**
    * Applies a task's priority, due date, labels, kind, parent, sprint,
-   * custom fields and blockers from the host, and only those: its status may have moved
+   * custom fields, blockers and repeat from the host, and only those: its status may have moved
    * since, in a call still on its way.
    */
   function mergeFields(changed: Task): void {
@@ -387,15 +389,15 @@ export function createTasksView({
           sprintId: changed.sprintId,
           fieldValues: changed.fieldValues,
           blockedBy: changed.blockedBy,
+          repeat: changed.repeat,
         })),
     );
   }
 
-  /** Applies tasks the host returned after a change. */
+  /** Applies tasks the host returned after a change, and adds copies it made. */
   function merge(changed: readonly Task[]): void {
     context.changes += 1;
-    const byId = new Map(changed.map((task) => [task.id, task]));
-    context.tasks = context.tasks.map((task) => byId.get(task.id) ?? task);
+    context.tasks = withChanged(context.tasks, changed);
     render();
   }
 
@@ -461,9 +463,9 @@ export function createTasksView({
       .then(
         (changed) => {
           movesInFlight -= 1;
-          // A later move is already on screen; its own answer comes next.
+          // A later move is already on screen; keep only this one's copies.
           if (movesInFlight === 0) merge(changed);
-          else context.changes += 1;
+          else merge(copiesAndRepeats(context.tasks, changed));
         },
         (error: unknown) => {
           movesInFlight -= 1;

@@ -101,6 +101,13 @@ blocks). A task is **blocked** while one of its blockers is not done. A task
 cannot block itself, nor a task that blocks it.
 _Avoid_: Dependency, prerequisite
 
+**Repeat**: How a task comes back once done (`repeat` on the task: daily,
+every weekday, weekly on some days, monthly, or every few days, counted from
+its due date or from the day it is done). Moving a repeating task to Done
+leaves its next **copy** in To do, due on the repeat's next day; the copy
+takes the repeat over.
+_Avoid_: Recurrence, recurring task, schedule
+
 **Sprint**: A time box with a first and a last day that tasks are pulled
 into. It stays open until it is closed; closing it moves its unfinished tasks
 to another open sprint or back to the backlog. The current sprint is the open

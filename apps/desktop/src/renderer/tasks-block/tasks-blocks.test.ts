@@ -132,6 +132,21 @@ describe('a tasks block', () => {
     expect(s.box(a).checked).toBe(true);
   });
 
+  it('adds the next copy of a repeating task it ticks off', async () => {
+    const repeat = { rule: 'daily', from: 'due' } as const;
+    const a = { ...task('Water plants', 'todo', 0), repeat };
+    const s = setup([a], { status: 'open' });
+    s.tick(a);
+    const done = { ...a, status: 'done' as const, repeat: null };
+    const copy = { ...task('Water plants', 'todo', 0), repeat };
+    s.moves[0]!.answer.resolve([done, copy]);
+    await flush();
+    expect(s.options.takeTasks).toHaveBeenCalledWith([done, copy]);
+    // The ticked one stays in place, the copy follows it unticked.
+    expect(s.titles()).toEqual(['Water plants', 'Water plants']);
+    expect(s.box(copy).checked).toBe(false);
+  });
+
   it('keeps focus on the box through a redraw', () => {
     const a = task('Slots', 'todo', 0);
     const s = setup([a]);

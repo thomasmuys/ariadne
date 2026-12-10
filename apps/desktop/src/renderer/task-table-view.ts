@@ -1,5 +1,6 @@
 import { progressOf, type Task } from '@ariadne/contracts';
 import { blockedMark } from './task-blocks.ts';
+import { repeatMark } from './task-repeat.ts';
 import { progressMark, type TaskControls } from './task-controls.ts';
 import {
   fieldIdOf,
@@ -214,12 +215,15 @@ export function createTaskTableView(
       () => Node | undefined
     > = {
       key: () => {
-        const blocked = blockedMark(context.tasks, task);
+        const marks = [
+          blockedMark(context.tasks, task),
+          repeatMark(task),
+        ].filter((mark) => mark !== undefined);
         const key = openKeyButton(context, task);
-        if (!blocked) return key;
-        const both = document.createDocumentFragment();
-        both.append(key, blocked);
-        return both;
+        if (marks.length === 0) return key;
+        const all = document.createDocumentFragment();
+        all.append(key, ...marks);
+        return all;
       },
       title: () => controls.titleInput(task),
       status: () => controls.rowStatus(task),

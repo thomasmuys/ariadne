@@ -326,7 +326,7 @@ describe('MCP server', () => {
         labels: [],
       }),
     ).toEqual({
-      text: 'T-2 has no priority, due date, labels or custom fields.',
+      text: 'T-2 has no priority, due date, labels, repeat or custom fields.',
       isError: false,
     });
     expect(

@@ -31,7 +31,13 @@ import {
   text,
   type ToolResult,
 } from './mcp/text.ts';
-import { DueDateArg, LabelsArg, TaskRef, Title } from './mcp/args.ts';
+import {
+  DueDateArg,
+  LabelsArg,
+  RepeatArg,
+  TaskRef,
+  Title,
+} from './mcp/args.ts';
 import { updateTask, UpdateInput, type TaskUpdate } from './mcp/update.ts';
 import { listFields } from './mcp/fields.ts';
 
@@ -73,6 +79,7 @@ const CreateInput = {
   priority: TaskPriority.optional(),
   due_date: DueDateArg,
   labels: LabelsArg,
+  repeat: RepeatArg.optional(),
   project: ProjectRef.optional(),
 };
 
@@ -162,7 +169,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'Create task',
       description:
-        "Create a task at the end of a status (to do by default), optionally with a Markdown description, a priority, a due date and labels. Make it an epic to group other tasks, or put it inside an epic or task with `parent`; the chain goes at most epic, task, subtask. Give a project to put it in that project; a task inside another joins the parent's project. Returns its key.",
+        "Create a task at the end of a status (to do by default), optionally with a Markdown description, a priority, a due date, labels and a repeat. Make it an epic to group other tasks, or put it inside an epic or task with `parent`; the chain goes at most epic, task, subtask. Give a project to put it in that project; a task inside another joins the parent's project. Returns its key.",
       inputSchema: CreateInput,
     },
     guard((args: CreateArgs) => createTask(tools, args)),
@@ -173,7 +180,7 @@ export function registerTaskTools(server: McpServer, tools: TaskTools): void {
     {
       title: 'Update task',
       description:
-        'Rename a task, move it to another status (todo, doing, done), for example to mark it done, or set its priority, due date, labels, custom fields, kind (task or epic), parent, or blocking links: `blocked_by` lists the tasks that must be done before it, `blocks` the tasks waiting on it. A task cannot block itself or a task that blocks it. A moved task goes to the end of its new status unless `index` says where (0 is the top). Moving a task with open subtasks to done leaves them open unless `subtasks` is done.',
+        'Rename a task, move it to another status (todo, doing, done), for example to mark it done, or set its priority, due date, labels, custom fields, repeat, kind (task or epic), parent, or blocking links: `blocked_by` lists the tasks that must be done before it, `blocks` the tasks waiting on it. A task cannot block itself or a task that blocks it. A moved task goes to the end of its new status unless `index` says where (0 is the top). Moving a task with open subtasks to done leaves them open unless `subtasks` is done.',
       inputSchema: UpdateInput,
     },
     guard((args: TaskUpdate) => updateTask(tasks, args)),

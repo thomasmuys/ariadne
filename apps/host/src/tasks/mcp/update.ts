@@ -8,7 +8,14 @@ import {
 import { z } from 'zod';
 import { AGENT_ORIGIN } from '../../origins.ts';
 import type { TaskStore } from '../store.ts';
-import { BlockRefsArg, DueDateArg, LabelsArg, TaskRef, Title } from './args.ts';
+import {
+  BlockRefsArg,
+  DueDateArg,
+  LabelsArg,
+  RepeatArg,
+  TaskRef,
+  Title,
+} from './args.ts';
 import { fieldValuesByName, FieldValuesArg } from './fields.ts';
 import {
   blocksText,
@@ -37,6 +44,9 @@ export const UpdateInput = {
   due_date: DueDateArg,
   labels: LabelsArg,
   fields: FieldValuesArg,
+  repeat: RepeatArg.nullable()
+    .optional()
+    .describe('How it repeats once done, or null to stop it repeating'),
   blocked_by: BlockRefsArg.describe(
     'The tasks that block this one (keys or ids); replaces them all. [] removes them all.',
   ),
@@ -56,7 +66,7 @@ export function updateTask(tasks: TaskStore, args: TaskUpdate): ToolResult {
   const { task: ref, ...changes } = args;
   if (Object.values(changes).every((value) => value === undefined)) {
     return failure(
-      'Give a new title, status, index, priority, due date, labels, fields, kind, parent, blocked_by or blocks.',
+      'Give a new title, status, index, priority, due date, labels, fields, repeat, kind, parent, blocked_by or blocks.',
     );
   }
   const task = tasks.find(ref);
@@ -85,6 +95,7 @@ function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
     parentId,
     blockedBy: ids(args.blocked_by),
     blocks: ids(args.blocks),
+    repeat: args.repeat,
   };
   if (Object.values(fields).every((value) => value === undefined)) return [];
   const before = fieldsText(task, taskNames(tasks));
@@ -97,7 +108,7 @@ function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
     done.push(
       after
         ? `now has ${after}`
-        : 'has no priority, due date, labels or custom fields',
+        : 'has no priority, due date, labels, repeat or custom fields',
     );
   }
   if (linksAfter !== linksBefore) {
@@ -143,6 +154,7 @@ function move(
   const finishing = subtasks === 'done' && open.length > 0;
   const stays = target === task.status && index === undefined;
   if (stays && !finishing) return [];
+  const known = new Set(tasks.list().map((t) => t.id));
   const moved = tasks.move(
     task.id,
     { status: target, index, subtasks },
@@ -167,5 +179,15 @@ function move(
       `still has open tasks inside: ${keys} (pass subtasks: done to finish them too)`,
     );
   }
-  return done;
+  return [...done, ...copiesText(moved, known)];
+}
+
+/** The copies repeating tasks left, such as `left its next copy T-9 due 2026-12-17`. */
+function copiesText(moved: readonly Task[], known: ReadonlySet<string>) {
+  return moved
+    .filter((t) => !known.has(t.id))
+    .map(
+      (t) =>
+        `left its next copy ${t.key}${t.dueDate ? ` due ${t.dueDate}` : ''}`,
+    );
 }

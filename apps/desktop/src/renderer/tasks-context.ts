@@ -10,6 +10,7 @@ import {
   type TaskKind,
   type TaskLabel,
   type TaskPriority,
+  type TaskRepeat,
   type TaskStatus,
   type TasksLayout,
 } from '@ariadne/contracts';
@@ -37,6 +38,8 @@ export interface TaskFieldChange {
   sprintId?: string | null;
   /** Custom field values by field id; null clears one. */
   fieldValues?: Record<string, CustomFieldValue | null>;
+  /** How it repeats once done; null stops it. */
+  repeat?: TaskRepeat | null;
 }
 
 /**

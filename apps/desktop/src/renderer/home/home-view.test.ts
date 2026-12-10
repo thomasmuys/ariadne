@@ -34,6 +34,7 @@ function task(title: string, fields: Partial<Task> = {}): Task {
     sprintId: null,
     fieldValues: {},
     blockedBy: [],
+    repeat: null,
     createdAt: NOW.toISOString(),
     updatedAt: NOW.toISOString(),
     ...fields,

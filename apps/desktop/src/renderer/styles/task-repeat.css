@@ -1,0 +1,55 @@
+/* A task's Repeat field and the repeat icon in its rows (task-repeat.ts). */
+
+.task-repeat-field,
+.task-repeat-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.task-repeat-details {
+  gap: var(--space-3);
+}
+
+.task-repeat-days {
+  display: flex;
+  gap: 2px;
+}
+
+.task-repeat-day {
+  min-width: 0;
+  padding: 0 6px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+
+.task-repeat-day[aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.task-repeat-gap-input {
+  width: 7ch;
+}
+
+.task-repeat-mark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-2);
+}
+
+.task-repeat-mark .icon-glyph {
+  width: 14px;
+  height: 14px;
+}
+
+/* Beside the key in the table's first column. */
+.task-table [data-column='key'] .task-repeat-mark {
+  margin-left: 6px;
+  vertical-align: middle;
+}

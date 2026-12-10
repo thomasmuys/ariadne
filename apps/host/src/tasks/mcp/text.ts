@@ -2,6 +2,7 @@ import {
   blockedTasks,
   fieldValueText,
   progressOf,
+  repeatText,
   type CustomField,
   type Task,
   type TaskStatus,
@@ -51,6 +52,7 @@ export function fieldsText(
   const parts: string[] = [];
   if (task.priority !== 'none') parts.push(`priority: ${task.priority}`);
   if (task.dueDate) parts.push(`due: ${task.dueDate}`);
+  if (task.repeat) parts.push(`repeats: ${repeatText(task.repeat)}`);
   const labels = task.labels.map((id) => names.labels.get(id)).filter(Boolean);
   if (labels.length > 0) parts.push(`labels: ${labels.join(', ')}`);
   for (const field of names.fields) {
