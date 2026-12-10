@@ -18,7 +18,7 @@ describe('mayCall', () => {
     );
     expect(allowed).toEqual(['tasks.create', 'inbox.add']);
     expect(mayCall('capture', 'pages.delete')).toBe(false);
-    expect(mayCall('capture', 'ai.chat')).toBe(false);
+    expect(mayCall('capture', 'ai.localServer')).toBe(false);
   });
 
   it('refuses every other frame', () => {

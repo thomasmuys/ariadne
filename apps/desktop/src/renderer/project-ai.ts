@@ -1,7 +1,6 @@
 import {
   AiChoice,
   PROVIDERS,
-  type AssistantChoice,
   type Project,
   type ProviderId,
 } from '@ariadne/contracts';
@@ -132,7 +131,11 @@ export function providerGroups(
 export function providerChoices(
   choice: AiChoice | null,
   localModels: readonly string[],
-): { label: string; models: { value: string; text: string }[] }[] {
+): {
+  id: ProviderId;
+  label: string;
+  models: { value: string; text: string }[];
+}[] {
   return PROVIDERS.flatMap((provider) => {
     const models =
       provider.id === 'local'
@@ -145,6 +148,7 @@ export function providerChoices(
       models.push({ id: choice.model, label: choice.model });
     if (models.length === 0) return [];
     return {
+      id: provider.id,
       label: provider.label,
       models: models.map((m) => ({
         value: choiceValue({ provider: provider.id, model: m.id }),
@@ -152,21 +156,6 @@ export function providerChoices(
       })),
     };
   });
-}
-
-/**
- * Who the assistant starts with for a project's model: Claude models on
- * the user's own Claude sign-in, as before any provider could answer;
- * other providers with their key or local server. Undefined for Claude
- * Code's default.
- */
-export function assistantChoiceOf(
-  choice: AiChoice | null,
-): AssistantChoice | undefined {
-  if (!choice) return undefined;
-  return choice.provider === 'anthropic'
-    ? { provider: 'claude', model: choice.model }
-    : choice;
 }
 
 /**
@@ -198,7 +187,7 @@ export function projectAiField(
     el('span', {
       className: 'hint',
       textContent:
-        'Mail and the assistant start with it here. In the assistant, Claude models use your Claude sign-in.',
+        'Mail and the assistant start with it here. Claude models use your Claude subscription.',
     }),
   );
 }

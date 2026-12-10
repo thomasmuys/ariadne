@@ -105,17 +105,17 @@ describe('ProjectStore', () => {
     expect(game.ai).toBeNull();
     const heard: unknown[] = [];
     projects.onChange(({ origin }) => heard.push(origin));
-    const choice = { provider: 'google', model: 'gemini-4-neon' } as const;
+    const choice = { provider: 'local', model: 'qwen3:8b' } as const;
     expect(projects.update(game.id, { ai: choice }, 'me').ai).toEqual(choice);
     projects.update(site.id, {
-      ai: { provider: 'anthropic', model: 'claude-opus-5-5' },
+      ai: { provider: 'claude', model: 'claude-opus-5-5' },
     });
     // Leaving it out or setting the same one changes nothing.
     projects.update(game.id, { name: 'Game' }, 'me');
     projects.update(game.id, { ai: { ...choice } }, 'me');
     expect(heard).toEqual(['me', undefined]);
     expect(projects.list().map((p) => p.ai?.model)).toEqual([
-      'gemini-4-neon',
+      'qwen3:8b',
       'claude-opus-5-5',
     ]);
     expect(projects.update(game.id, { ai: null }).ai).toBeNull();

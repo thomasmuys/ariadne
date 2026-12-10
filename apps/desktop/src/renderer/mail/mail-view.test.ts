@@ -110,7 +110,7 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
     root,
     api,
     openTask,
-    aiChoice: () => ({ provider: 'anthropic', model: 'claude-haiku-5-5' }),
+    aiChoice: () => ({ provider: 'claude', model: 'claude-haiku-5-5' }),
     onError: vi.fn(),
   });
   return {
@@ -364,7 +364,7 @@ describe('Mail view', () => {
     expect(triage?.getAttribute('aria-disabled')).toBe('true');
     await flush();
     expect(app.call).toHaveBeenCalledWith('mail.triage', {
-      ai: { provider: 'anthropic', model: 'claude-haiku-5-5' },
+      ai: { provider: 'claude', model: 'claude-haiku-5-5' },
     });
     expect(app.root.querySelector('.mail-triage-note')?.textContent).toBe(
       'Triaged 2 messages. 1 could not be read; try again later.',

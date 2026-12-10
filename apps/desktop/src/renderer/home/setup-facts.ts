@@ -34,8 +34,6 @@ export interface SetupFactsLoader {
   loadShortcut(): void;
   /** Reads again whether anything was captured. */
   readCaptured(): void;
-  /** Looks for a provider's key while that step is not done. */
-  pollKeys(): void;
 }
 
 export function createSetupFacts({
@@ -54,11 +52,10 @@ export function createSetupFacts({
   const facts: SetupFacts = {
     projects: undefined,
     signIn: undefined,
-    provider: undefined,
     captured: storage.getItem(CAPTURED_KEY) !== null,
     shortcut: undefined,
   };
-  const asked = { projects: 0, signIn: 0, provider: 0 };
+  const asked = { projects: 0, signIn: 0 };
   let checks = 0;
 
   /** Asks for one kind of answer; only the latest asked is kept. */
@@ -98,18 +95,6 @@ export function createSetupFacts({
     });
   }
 
-  /** Whether a provider has a key, or else a local server lists a model. */
-  const loadProvider = () =>
-    load(
-      'provider',
-      async () => {
-        const providers = await api.call('ai.providers');
-        if (providers.some((p) => p.hasKey)) return true;
-        return (await api.call('ai.localServer')).models.length > 0;
-      },
-      (error) => void onError(error),
-    );
-
   /**
    * A workspace that captured before the guide existed has an Inbox but no
    * note of it: count that as having tried quick capture.
@@ -128,7 +113,6 @@ export function createSetupFacts({
     const projectsDone = facts.projects?.some((p) => p.folders.length > 0);
     if (!undoneOnly || !projectsDone) void loadProjects();
     if (!undoneOnly || facts.signIn !== 'signedIn') void checkSignIn();
-    if (!undoneOnly || facts.provider !== true) void loadProvider();
     lookForInbox().catch(onError);
   }
 
@@ -151,23 +135,6 @@ export function createSetupFacts({
         facts.shortcut = state;
         changed();
       }, onError);
-    },
-    // A key added in Settings beside Home raises no event.
-    pollKeys() {
-      if (facts.provider !== false) return;
-      api.call('ai.providers').then(
-        (providers) => {
-          if (facts.provider !== false || !providers.some((p) => p.hasKey))
-            return;
-          // Counts as the latest answer: one asked earlier must not undo it.
-          asked.provider += 1;
-          facts.provider = true;
-          changed();
-        },
-        () => {
-          // The next look tries again; a lost host shows in the sidebar.
-        },
-      );
     },
   };
 }

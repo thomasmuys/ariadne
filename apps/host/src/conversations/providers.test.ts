@@ -3,7 +3,6 @@ import type { ConversationMessage } from '@ariadne/contracts';
 import { APICallError, simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { AiService, type ModelFactory } from '../ai/ai.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
@@ -83,16 +82,14 @@ afterEach(async () => {
 function create(model: MockLanguageModelV4 | ModelFactory): {
   conversations: Conversations;
   ai: AiService;
-  asked: { provider: string; model: string; access: string }[];
+  asked: { model: string; url: string }[];
 } {
-  const asked: { provider: string; model: string; access: string }[] = [];
+  const asked: { model: string; url: string }[] = [];
   const ai = new AiService({
     db: database.db,
-    model: (provider, name, access) => {
-      asked.push({ provider, model: name, access });
-      return typeof model === 'function'
-        ? model(provider, name, access)
-        : model;
+    model: (name, url) => {
+      asked.push({ model: name, url });
+      return typeof model === 'function' ? model(name, url) : model;
     },
   });
   const artifacts = new ArtifactStore(database.db);
@@ -127,9 +124,9 @@ function replied(conversations: Conversations): Promise<ConversationMessage> {
   });
 }
 
-const OPENAI = { provider: 'openai', model: 'gpt-6.2-astra' } as const;
+const LOCAL = { provider: 'local', model: 'qwen3:8b' } as const;
 
-describe('the assistant with a provider key or a local model', () => {
+describe('the assistant with a local model', () => {
   it('adds tasks with the workspace tools, each of which can be undone', async () => {
     const epic = tasks.add('Inventory', { kind: 'epic' });
     const model = new MockLanguageModelV4({
@@ -148,20 +145,15 @@ describe('the assistant with a provider key or a local model', () => {
         step('Done: three tasks under Inventory.'),
       ],
     });
-    const { conversations, ai, asked } = create(model);
-    ai.setKey('openai', 'sk-openai-secret');
+    const { conversations, asked } = create(model);
     const reply = replied(conversations);
     conversations.send(ID, 'Add three tasks for the inventory epic', {
-      ai: OPENAI,
+      ai: LOCAL,
     });
     const message = await reply;
 
     expect(asked).toEqual([
-      {
-        provider: 'openai',
-        model: 'gpt-6.2-astra',
-        access: 'sk-openai-secret',
-      },
+      { model: 'qwen3:8b', url: 'http://localhost:11434/v1' },
     ]);
     expect(message.error).toBeNull();
     expect(message.text).toBe(
@@ -184,7 +176,7 @@ describe('the assistant with a provider key or a local model', () => {
       conversationId: ID,
       step: 'Creating task “Item slots”',
     });
-    expect(conversations.get(ID).conversation.ai).toEqual(OPENAI);
+    expect(conversations.get(ID).conversation.ai).toEqual(LOCAL);
 
     const undone = conversations.undo(message.changes[0]!.id);
     expect(undone.message.changes[0]!.undone).toBe(true);
@@ -195,11 +187,10 @@ describe('the assistant with a provider key or a local model', () => {
 
   it('offers the same tools as Claude, without the hidden ones', async () => {
     const model = new MockLanguageModelV4({ doStream: [step('Hi')] });
-    const { conversations, ai } = create(model);
-    ai.setKey('google', 'google-key');
+    const { conversations } = create(model);
     const reply = replied(conversations);
     conversations.send(ID, 'Hello', {
-      ai: { provider: 'google', model: 'gemini-4-neon' },
+      ai: LOCAL,
     });
     await reply;
     const offered = (model.doStreamCalls[0]!.tools ?? []).map((t) => t.name);
@@ -245,10 +236,9 @@ describe('the assistant with a provider key or a local model', () => {
         step('Read it.'),
       ],
     });
-    const { conversations, ai } = create(model);
-    ai.setKey('openai', 'sk-openai-secret');
+    const { conversations } = create(model);
     const reply = replied(conversations);
-    conversations.send(ID, 'What is on the level page?', { ai: OPENAI });
+    conversations.send(ID, 'What is on the level page?', { ai: LOCAL });
     const message = await reply;
     expect(message.reads).toEqual([
       { kind: 'page', id: page.id, title: 'Level design' },
@@ -280,11 +270,10 @@ describe('the assistant with a provider key or a local model', () => {
         step('Left five comments.'),
       ],
     });
-    const { conversations, ai } = create(model);
-    ai.setKey('openai', 'sk-openai-secret');
+    const { conversations } = create(model);
     const reply = replied(conversations);
     conversations.send(ID, 'Comment on the weak parts', {
-      ai: OPENAI,
+      ai: LOCAL,
       page: { id: page.id },
     });
     const message = await reply;
@@ -335,50 +324,20 @@ describe('the assistant with a provider key or a local model', () => {
     expect(model.doStreamCalls[1]!.tools ?? []).toEqual([]);
   });
 
-  it('asks for a key that is not set, without calling the model', async () => {
-    const model = new MockLanguageModelV4({ doStream: [step('Hi')] });
-    const { conversations } = create(model);
-    const reply = replied(conversations);
-    conversations.send(ID, 'Hello', { ai: OPENAI });
-    expect((await reply).error).toBe(
-      'Add your OpenAI key first, in Settings under AI.',
-    );
-    expect(model.doStreamCalls).toEqual([]);
-  });
-
-  it("sends the tools in a form OpenAI's and Google's APIs take", async () => {
+  it('sends the tools in a form Chat Completions servers take', async () => {
     const bodies: Record<string, unknown>[] = [];
     const fetch = (_url: unknown, init?: { body?: unknown }) => {
       bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return Promise.resolve(new Response('{}', { status: 400 }));
     };
-    const { conversations, ai } = create((provider, name, key) =>
-      provider === 'google'
-        ? createGoogleGenerativeAI({ apiKey: key, fetch })(name)
-        : createOpenAI({ apiKey: key, fetch })(name),
+    const { conversations } = create((name, url) =>
+      createOpenAI({ baseURL: url, apiKey: 'local', fetch }).chat(name),
     );
-    ai.setKey('openai', 'sk-openai-secret');
-    ai.setKey('google', 'google-key');
-    for (const [id, choice] of [
-      [ID, OPENAI],
-      [crypto.randomUUID(), { provider: 'google', model: 'gemini-4-neon' }],
-    ] as const) {
-      const reply = replied(conversations);
-      conversations.send(id, 'Hello', { ai: choice });
-      expect((await reply).error).toMatch(/failed/);
-    }
-    const [openai, google] = bodies;
-    const openaiTools = openai!['tools'] as {
-      name: string;
-      parameters: object;
-    }[];
-    expect(openaiTools.map((t) => t.name)).toContain('create_task');
-    const googleTools = (
-      google!['tools'] as { functionDeclarations: { name: string }[] }[]
-    )[0]!.functionDeclarations;
-    expect(googleTools.map((t) => t.name)).toContain('create_task');
-    // Gemini refuses JSON Schema's meta keys.
-    expect(JSON.stringify(googleTools)).not.toContain('$schema');
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello', { ai: LOCAL });
+    expect((await reply).error).toMatch(/failed|answered/);
+    const tools = bodies[0]!['tools'] as { function: { name: string } }[];
+    expect(tools.map((t) => t.function.name)).toContain('create_task');
   });
 
   it('caps task changes per reply, as for Claude', async () => {
@@ -394,10 +353,9 @@ describe('the assistant with a provider key or a local model', () => {
         step('Made five.'),
       ],
     });
-    const { conversations, ai } = create(model);
-    ai.setKey('openai', 'sk-openai-secret');
+    const { conversations } = create(model);
     const reply = replied(conversations);
-    conversations.send(ID, 'Make six tasks', { ai: OPENAI });
+    conversations.send(ID, 'Make six tasks', { ai: LOCAL });
     const message = await reply;
     expect(message.changes).toHaveLength(5);
     expect(tasks.list()).toHaveLength(5);

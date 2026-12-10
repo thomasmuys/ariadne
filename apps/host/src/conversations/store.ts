@@ -63,9 +63,18 @@ function suggestions(json: string): MemorySuggestion[] {
 /** Who answered last; null for none, or one written by a newer build that does not parse. */
 export function storedChoice(json: string | null): AssistantChoice | null {
   if (json === null) return null;
-  const found = AssistantChoice.safeParse(parsed(json));
+  const value = parsed(json);
+  // Before subscriptions only, Claude through a key was `anthropic`.
+  const found = AssistantChoice.safeParse(
+    isAnthropic(value) ? { ...value, provider: 'claude' } : value,
+  );
   return found.success ? found.data : null;
 }
+
+const isAnthropic = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' &&
+  value !== null &&
+  (value as { provider?: unknown }).provider === 'anthropic';
 
 type ChangeRow = typeof replyChanges.$inferSelect;
 

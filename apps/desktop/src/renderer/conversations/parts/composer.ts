@@ -25,7 +25,7 @@ export interface Composer {
 
 /** The Claude models the sign-in offers, after Claude Code's own default. */
 const CLAUDE_MODELS =
-  PROVIDERS.find((provider) => provider.id === 'anthropic')?.models ?? [];
+  PROVIDERS.find((provider) => provider.id === 'claude')?.models ?? [];
 
 /** Composers made so far, for ids that differ. */
 let composers = 0;
@@ -165,7 +165,7 @@ export function createComposer({
 
 /**
  * Fills the model picker: Claude on the user's own sign-in first, then
- * every provider from Settings > Assistant and keys, and picks `choice`. Only the model
+ * the local server's models, and picks `choice`. Only the model
  * asked for now shows under its own name when a list lacks it.
  */
 function fillAssistantChoices(
@@ -188,14 +188,12 @@ function fillAssistantChoices(
   const providers = providerChoices(
     choice && choice.provider !== 'claude' ? choice : null,
     localModels,
-  ).flatMap(({ label, models }) =>
-    models.map((m) => ({
-      ...m,
-      // A picked choice shows without its group: tell the two Claudes apart.
-      text: m.value.startsWith('anthropic:') ? `${m.text} (API key)` : m.text,
-      group: label,
-    })),
-  );
+  )
+    // Claude is listed above, with Claude Code's own default.
+    .filter(({ id }) => id !== 'claude')
+    .flatMap(({ label, models }) =>
+      models.map((m) => ({ ...m, group: label })),
+    );
   picker.setChoices([
     { value: '', text: "Claude Code's default", group },
     ...claude,

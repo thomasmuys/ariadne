@@ -2,7 +2,6 @@
 import type { AiChoice, Project } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  assistantChoiceOf,
   choiceFrom,
   choiceValue,
   followProjectAi,
@@ -27,12 +26,13 @@ function project(ai: AiChoice | null): Project {
 
 describe('project AI choice', () => {
   it('reads a select value back, models with colons included', () => {
-    const local = { provider: 'openai', model: 'qwen3:8b' } as const;
-    expect(choiceValue(local)).toBe('openai:qwen3:8b');
-    expect(choiceFrom('openai:qwen3:8b')).toEqual(local);
+    const local = { provider: 'local', model: 'qwen3:8b' } as const;
+    expect(choiceValue(local)).toBe('local:qwen3:8b');
+    expect(choiceFrom('local:qwen3:8b')).toEqual(local);
     expect(choiceFrom('')).toBeNull();
-    expect(choiceFrom('retired:model')).toBeNull();
-    expect(choiceFrom('google:bad name')).toBeNull();
+    // Providers that took an API key are gone.
+    expect(choiceFrom('openai:gpt-6.2-sol')).toBeNull();
+    expect(choiceFrom('local:bad name')).toBeNull();
   });
 
   it('follows the chosen project only when it or its model changes', () => {
@@ -44,23 +44,13 @@ describe('project AI choice', () => {
     );
     follow();
     follow();
-    const gemini = { provider: 'google', model: 'gemini-4-neon' } as const;
+    const gemini = { provider: 'local', model: 'gemma3:4b' } as const;
     state = projectAi([project(gemini)], GAME);
     follow();
     follow();
     state = projectAi([project(null)], GAME);
     follow();
     expect(applied).toEqual([null, gemini, null]);
-  });
-
-  it('starts the assistant with the project model, Claude ones on the Claude sign-in', () => {
-    expect(
-      assistantChoiceOf({ provider: 'anthropic', model: 'claude-haiku-5-5' }),
-    ).toEqual({ provider: 'claude', model: 'claude-haiku-5-5' });
-    expect(
-      assistantChoiceOf({ provider: 'google', model: 'gemini-4-neon' }),
-    ).toEqual({ provider: 'google', model: 'gemini-4-neon' });
-    expect(assistantChoiceOf(null)).toBeUndefined();
   });
 });
 
@@ -69,7 +59,7 @@ describe('projectAiField', () => {
     const saved: (AiChoice | null)[] = [];
     let fail = false;
     const field = projectAiField(
-      project({ provider: 'openai', model: 'my-own' }),
+      project({ provider: 'claude', model: 'claude-future-6' }),
       (ai) => {
         saved.push(ai);
         return fail ? Promise.reject(new Error('offline')) : Promise.resolve();
@@ -79,25 +69,25 @@ describe('projectAiField', () => {
     const select = field.querySelector('select')!;
     expect(field.querySelector('label')!.textContent).toBe('AI model');
     // A model the list lacks still shows, under its provider.
-    expect(select.value).toBe('openai:my-own');
+    expect(select.value).toBe('claude:claude-future-6');
     expect(
       [...select.querySelectorAll('optgroup')].map((group) => group.label),
-    ).toEqual(['Anthropic', 'OpenAI', 'Google']);
+    ).toEqual(['Claude subscription']);
 
-    select.value = 'anthropic:claude-sonnet-5-5';
+    select.value = 'claude:claude-sonnet-5-5';
     select.dispatchEvent(new Event('change'));
     select.value = '';
     select.dispatchEvent(new Event('change'));
     expect(saved).toEqual([
-      { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+      { provider: 'claude', model: 'claude-sonnet-5-5' },
       null,
     ]);
 
     fail = true;
-    select.value = 'google:gemini-4-neon';
+    select.value = 'claude:claude-haiku-5-5';
     select.dispatchEvent(new Event('change'));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(select.value).toBe('openai:my-own');
+    expect(select.value).toBe('claude:claude-future-6');
   });
 
   it("offers the local server's models, and keeps one it no longer lists", () => {

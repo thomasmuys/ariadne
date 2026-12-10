@@ -167,7 +167,7 @@ function formParts() {
   status.setAttribute('role', 'status');
   const form = el(
     'form',
-    { className: 'ai-key', hidden: true },
+    { className: 'ai-server-form', hidden: true },
     el('label', { htmlFor: input.id, textContent: 'Model server address' }),
     input,
     el('div', { className: 'ai-row' }, save, cancel),
@@ -181,7 +181,7 @@ function formParts() {
   /** Opens the form again once the server answers with models. */
   const button = el('button', {
     type: 'button',
-    className: 'quiet small ai-key-button',
+    className: 'quiet small ai-server-button',
     hidden: true,
   });
   return { input, save, cancel, status, form, button };

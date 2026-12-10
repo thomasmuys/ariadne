@@ -1,8 +1,14 @@
 import Database from 'better-sqlite3';
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
+import { forgetKeysIn } from '../db/forget-keys.ts';
 import { RpcError } from '../rpc.ts';
-import { keepSecrets } from './secrets.ts';
 
 /**
  * A restore happens in two steps, because the running host holds the
@@ -23,9 +29,9 @@ export function setAsideFolder(databasePath: string): string {
 
 /**
  * Swaps a staged backup in for the workspace file, keeping the current file
- * (with its WAL, if a crash left one) in `before-restore`, and the AI keys it
- * has (`keepSecrets`). Call after binding
- * the port and before opening the database. Returns where the old data went,
+ * (with its WAL, if a crash left one) in `before-restore`. Call after
+ * binding the port and before opening the database. Returns where the old
+ * data went,
  * or undefined when no restore was staged.
  */
 export function applyStagedRestore(
@@ -36,7 +42,6 @@ export function applyStagedRestore(
   // A copy a crash left half-made is never used.
   rmSync(`${staged}.partial`, { force: true });
   if (!existsSync(staged)) return undefined;
-  keepSecrets(staged, databasePath);
   const folder = setAsideFolder(databasePath);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const kept = join(folder, `workspace-${fileStamp(now)}.sqlite`);
@@ -49,6 +54,19 @@ export function applyStagedRestore(
   }
   renameSync(staged, databasePath);
   return kept;
+}
+
+/**
+ * Deletes the API keys an older Ariadne kept from the workspaces a restore
+ * set aside, as migration 0038 does for the live one (subscriptions only,
+ * DECISIONS.md 2026-12-10). Returns how many copies held keys.
+ */
+export function forgetSetAsideKeys(databasePath: string): number {
+  const folder = setAsideFolder(databasePath);
+  if (!existsSync(folder)) return 0;
+  return readdirSync(folder)
+    .filter((name) => name.endsWith('.sqlite'))
+    .filter((name) => forgetKeysIn(join(folder, name))).length;
 }
 
 /**

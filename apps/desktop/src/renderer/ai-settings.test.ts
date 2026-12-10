@@ -1,41 +1,31 @@
 // @vitest-environment happy-dom
-import type { LocalServer, ProviderStatus } from '@ariadne/contracts';
+import type { ClaudeSignIn, LocalServer } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import type { Picker } from './picker/picker.ts';
-import { createAiSettings } from './ai-settings.ts';
-
-const keyed: ProviderStatus[] = [
-  { id: 'anthropic', hasKey: true, keyHint: 'abcd' },
-  { id: 'openai', hasKey: false, keyHint: null },
-  { id: 'google', hasKey: false, keyHint: null },
-];
+import { createAiSettings, REMOVED_KEYS_TEXT } from './ai-settings.ts';
 
 function setUp({
   local = { url: 'http://localhost:11434/v1', models: [], error: null },
   stored = {},
-}: { local?: LocalServer; stored?: Record<string, string> } = {}) {
+  signIn = 'signedIn',
+  removed = false,
+}: {
+  local?: LocalServer;
+  stored?: Record<string, string>;
+  signIn?: ClaudeSignIn;
+  removed?: boolean;
+} = {}) {
   document.body.innerHTML = '<div id="ai"></div>';
   const calls: { method: string; params: unknown }[] = [];
   const store = new Map<string, string>(Object.entries(stored));
-  const errors: unknown[] = [];
   const settings = createAiSettings({
     root: document.querySelector<HTMLElement>('#ai')!,
     api: {
       call: (async (method: string, params?: unknown) => {
         calls.push({ method, params });
         await Promise.resolve();
-        if (method === 'ai.providers') return keyed;
-        if (method === 'ai.setKey') {
-          const { provider, key } = params as {
-            provider: string;
-            key: string | null;
-          };
-          return {
-            id: provider,
-            hasKey: key !== null,
-            keyHint: key?.slice(-4) ?? null,
-          };
-        }
+        if (method === 'runs.claudeSignIn') return { state: signIn };
+        if (method === 'ai.removedKeys') return { removed };
         if (method === 'ai.localServer') return local;
         if (method === 'ai.setLocalServer')
           return {
@@ -50,7 +40,6 @@ function setUp({
       getItem: (k) => store.get(k) ?? null,
       setItem: (k, v) => void store.set(k, v),
     },
-    onError: (e) => errors.push(e),
   });
   const q = <T extends Element>(s: string) => document.querySelector<T>(s)!;
   const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -59,42 +48,57 @@ function setUp({
     select.value = provider;
     select.dispatchEvent(new Event('change'));
   };
-  return { settings, calls, store, errors, q, flush, pick };
+  return { settings, calls, store, q, flush, pick };
 }
 
 describe('AI settings', () => {
-  it('asks for a key a provider lacks and stores it with the host', async () => {
-    const { settings, calls, q, flush, pick } = setUp();
+  it('never asks for an API key', async () => {
+    const { settings } = setUp();
     await settings.refresh();
-    expect(q<Picker>('#ai-provider').labels?.[0]?.textContent).toBe('Provider');
-    expect(q<HTMLFormElement>('.ai-key').hidden).toBe(true);
-    expect(q('.ai-key-button').textContent).toBe('Key ••••abcd');
-
-    pick('openai');
-    expect(q<HTMLFormElement>('.ai-key').hidden).toBe(false);
-    q<HTMLInputElement>('#ai-key-input').value = '  sk-test-9999  ';
-    q<HTMLFormElement>('.ai-key').requestSubmit();
-    await flush();
-    expect(calls.at(-1)).toEqual({
-      method: 'ai.setKey',
-      params: { provider: 'openai', key: 'sk-test-9999' },
-    });
-    expect(q<HTMLFormElement>('.ai-key').hidden).toBe(true);
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/API key/i);
   });
 
-  it('remembers the chosen provider and model for Mail and projects', () => {
-    const { store, q, pick } = setUp();
-    pick('openai');
+  it('lists each subscription and whether Claude Code is signed in', async () => {
+    const { settings, q } = setUp({ signIn: 'apiKey' });
+    await settings.refresh();
+    const names = [...document.querySelectorAll('.ai-sub-name')].map(
+      (n) => n.textContent,
+    );
+    expect(names).toEqual([
+      'Claude Code',
+      'Codex',
+      'Gemini CLI',
+      'Antigravity CLI',
+    ]);
+    expect(q('.ai-sub-state').textContent).toBe(
+      'Set up with an API key, which Ariadne refuses',
+    );
+    expect(q<HTMLElement>('.ai-sub-state').dataset['state']).toBe('failed');
+    expect(q('.ai-sub:nth-child(2) code').textContent).toBe('codex login');
+  });
+
+  it('says once that the old API keys were deleted', async () => {
+    const { settings, q, flush } = setUp({ removed: true });
+    await settings.refresh();
+    await flush();
+    expect(q<HTMLElement>('.ai-notice').hidden).toBe(false);
+    expect(q('.ai-notice').textContent).toBe(REMOVED_KEYS_TEXT);
+  });
+
+  it('remembers the chosen model for Mail and projects', () => {
+    const { store, q } = setUp();
+    expect(q<Picker>('#ai-provider').value).toBe('claude');
     const model = q<Picker>('#ai-model');
     model.value = model.choices[1]!.value;
     model.dispatchEvent(new Event('change'));
     expect(JSON.parse(store.get('ariadne:ai-choice')!)).toEqual({
-      provider: 'openai',
+      provider: 'claude',
       model: model.choices[1]!.value,
     });
   });
 
-  it("lists the local server's models and needs no key", async () => {
+  it("lists the local server's models", async () => {
     const { calls, q, flush, pick } = setUp({
       stored: {
         'ariadne:ai-choice': JSON.stringify({
@@ -108,7 +112,6 @@ describe('AI settings', () => {
     pick('local');
     await flush();
     const form = q<HTMLInputElement>('#ai-server-input').form!;
-    expect(q<HTMLInputElement>('#ai-key-input').form!.hidden).toBe(true);
     expect(form.hidden).toBe(false);
     q<HTMLInputElement>('#ai-server-input').value = 'http://127.0.0.1:1234/v1/';
     form.requestSubmit();
@@ -119,5 +122,18 @@ describe('AI settings', () => {
     });
     const models = q<Picker>('#ai-model');
     expect([...models.choices].map((o) => o.value)).toEqual(['qwen3:8b']);
+  });
+
+  it('forgets an old provider and starts with Claude', () => {
+    const { q } = setUp({
+      stored: {
+        'ariadne:ai-choice': JSON.stringify({
+          provider: 'openai',
+          model: 'gpt-6.2-sol',
+        }),
+      },
+    });
+    expect(q<Picker>('#ai-provider').value).toBe('claude');
+    expect(q<Picker>('#ai-model').value).toBe('claude-opus-5-5');
   });
 });

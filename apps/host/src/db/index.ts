@@ -6,6 +6,7 @@ import {
   type BetterSQLite3Database,
 } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { hasKeyTable, wipeFreePages } from './forget-keys.ts';
 import * as calendarTables from './calendars-schema.ts';
 import * as customFieldTables from './custom-fields-schema.ts';
 import * as mailTables from './mail-schema.ts';
@@ -49,7 +50,10 @@ export function openDatabase(
     sqlite.pragma('foreign_keys = ON');
     sqlite.pragma('busy_timeout = 5000');
     const db = drizzle(sqlite, { schema });
+    const hadKeys = hasKeyTable(sqlite);
     migrate(db, { migrationsFolder });
+    // Migration 0038 dropped the old API keys: leave no copy in free pages.
+    if (hadKeys && !hasKeyTable(sqlite)) wipeFreePages(sqlite);
     return {
       db,
       close() {

@@ -29,7 +29,7 @@ export interface ProviderReplyRequest {
 }
 
 /**
- * Asks a provider from Settings > AI one question with the same workspace
+ * Asks a local model from Settings > AI one question with the same workspace
  * tools Claude Code gets: the reply's own MCP server, called in process,
  * so every change is recorded for undo the same way, and `ToolGate` caps
  * them the same way.

@@ -22,7 +22,7 @@ export const mailSection: SettingsSection = {
   label: 'Mail',
   group: 'Apps',
   description:
-    'Mail reads one inbox over IMAP, sorts it, and drafts replies with your AI provider.',
+    'Mail reads one inbox over IMAP, sorts it, and drafts replies with your AI subscription or local model.',
   keywords: ['inbox', 'email', 'account', 'imap', 'outlook'],
   mount(root, { api, connected, openView, onError }) {
     const summary = el('p', { className: 'settings-status' });

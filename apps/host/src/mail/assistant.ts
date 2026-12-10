@@ -123,7 +123,7 @@ export class MailAssistant {
         triaged += 1;
         this.#options.changed();
       } catch (error) {
-        // A missing key or a provider that fails fails for every message.
+        // Claude Code signed out or a model that fails fails for every message.
         const reason =
           error instanceof RpcError ? error.message : 'The model failed.';
         return { triaged, skipped, error: reason };

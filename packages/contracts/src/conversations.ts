@@ -5,8 +5,8 @@ import { AiChoice, ModelId } from './models.ts';
 /**
  * Conversations: chats with the assistant about the whole workspace, in the
  * Assistant view or the side panel beside a page. The host keeps them and
- * answers through the user's own Claude Code sign-in, or with a provider key
- * or local model from Settings > AI. Every provider reads and changes pages
+ * answers through the user's own Claude Code sign-in, or with a local model
+ * from Settings > AI. Every provider reads and changes pages
  * and tasks with the tools agents get over MCP, and every change it makes
  * can be undone.
  */
@@ -42,8 +42,8 @@ export type ConversationPage = z.infer<typeof ConversationPage>;
 
 /**
  * Who answers in a conversation: Claude through the user's own Claude Code
- * sign-in (`model` left out for Claude Code's default), or a provider from
- * Settings > AI with its key, or a model on the local server.
+ * sign-in (`model` left out for Claude Code's default), or a model on the
+ * local server. Never an API key.
  */
 export const AssistantChoice = z.union([
   z.object({ provider: z.literal('claude'), model: ModelId.optional() }),

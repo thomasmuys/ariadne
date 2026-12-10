@@ -22,11 +22,7 @@ claude auth login
 
 Come back to Ariadne and choose **Check again**. Other agents (Codex, Gemini CLI, Antigravity CLI) are optional; see [Agent runs](/use/agent-runs).
 
-## 4. Choose an AI provider
-
-Ariadne uses the AI subscriptions you already have, such as Claude, ChatGPT or Gemini, or a model server on your own computer such as Ollama. Mail and projects use the provider you choose. Choose **Open Settings** and pick it under **AI › Assistant and keys**. See [Settings › AI](/settings/ai).
-
-## 5. Try quick capture
+## 4. Try quick capture
 
 Press **Alt+Shift+Space** (Control+Shift+Space on macOS, with the ⌃ key, not ⌘) from any app, type a note and press Enter. It lands in your **Inbox** page. Press Tab in the box to make it a task instead. See [Quick capture](/use/home#quick-capture).
 

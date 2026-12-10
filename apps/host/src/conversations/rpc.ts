@@ -1,5 +1,6 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import { AiService } from '../ai/ai.ts';
+import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
@@ -39,7 +40,11 @@ export function conversationFeature({
         mailSubject: (messageId) => mail.subjectOf(messageId),
         around,
       }),
-    ai: new AiService({ db, ...(aiModel ? { model: aiModel } : {}) }),
+    ai: new AiService({
+      db,
+      claude: claudeAccess(claude),
+      ...(aiModel ? { model: aiModel } : {}),
+    }),
     tracker,
     ...claude,
   });

@@ -1,8 +1,7 @@
 import { ipcMain, type WebContents } from 'electron';
-import { PageId, RunId, RpcMethods, type HostEvent } from '@ariadne/contracts';
+import { PageId, RunId, type HostEvent } from '@ariadne/contracts';
 import type { AppWindows } from './app-windows.ts';
 import type { CaptureWindow } from './capture-window.ts';
-import { ChatRoutes } from './chat-routes.ts';
 import type { HostClient } from './host-client.ts';
 import {
   GET_HOST_STATE_CHANNEL,
@@ -12,7 +11,7 @@ import {
   WATCH_PAGES_CHANNEL,
   WATCH_RUNS_CHANNEL,
 } from './host-channels.ts';
-import { mayCall, type RendererMethod } from './ipc.ts';
+import { mayCall } from './ipc.ts';
 import { PageWatch } from './page-watch.ts';
 import { RunWatch } from './run-watch.ts';
 
@@ -68,14 +67,13 @@ export function bridgeHost(bridge: Bridge): HostBridge {
         : pages.watch.targets(event, except);
     for (const contents of targets) sendTo(contents, event);
   };
-  const chats = routeChats(client);
   client.onEvent((event) => {
     // Agents' requests for tabs are main's to answer (browser-tabs.ts).
     if (event.event === 'browser.request') return;
     if (event.event === 'run.events') {
       for (const contents of runs.watch.targets(event.data.runId))
         sendTo(contents, event);
-    } else if (!chats.route(event)) {
+    } else {
       notify(event);
     }
   });
@@ -89,7 +87,8 @@ export function bridgeHost(bridge: Bridge): HostBridge {
           ? 'capture'
           : 'other';
       if (!mayCall(frame, method)) throw new Error('Not allowed');
-      const result = await chats.call(event.sender, method, params);
+      // The host validates params against the contracts.
+      const result = await client.call(method, params as never);
       // Windows share one connection, so the host does not tell the others.
       for (const change of PageWatch.eventsFromWindow(method, params, result))
         notify(change, event.sender);
@@ -101,8 +100,6 @@ export function bridgeHost(bridge: Bridge): HostBridge {
     if (state.status === 'connected') {
       pages.send();
       runs.send();
-    } else {
-      chats.lost();
     }
     windows.send(HOST_STATE_CHANNEL, state);
   });
@@ -159,93 +156,4 @@ function watchFromWindows<Watch extends WindowWatch>(
     if (watch.set(contents, parsed)) send();
   });
   return { watch, send };
-}
-
-interface ChatRouter {
-  /** Sends a chat event to its window; false for any other event. */
-  route(event: HostEvent): boolean;
-  /** Makes a window's call, keeping track of the chats it starts or cancels. */
-  call(
-    sender: WebContents,
-    method: RendererMethod,
-    params: unknown,
-  ): Promise<unknown>;
-  /** Replies stop with the connection that carried them. */
-  lost(): void;
-}
-
-/** Chat replies go only to the window that asked. */
-function routeChats(client: HostClient): ChatRouter {
-  const chats = new ChatRoutes<WebContents>();
-  const known = new WeakSet<WebContents>();
-  const cancel = (chatId: string) => {
-    client.call('ai.cancel', { chatId }).catch(() => undefined);
-  };
-  const start = (contents: WebContents, params: unknown) => {
-    const parsed = RpcMethods['ai.chat'].params.safeParse(params);
-    // The host answers bad params with a clear error.
-    if (!parsed.success) return undefined;
-    const { chatId } = parsed.data;
-    if (!chats.start(chatId, contents)) throw new Error('Chat already running');
-    if (!known.has(contents)) {
-      known.add(contents);
-      // A closed or reloaded window stops paying for its replies.
-      const stop = () => {
-        for (const id of chats.release(contents)) cancel(id);
-      };
-      // did-navigate, not did-start-navigation: that one also fires for
-      // navigations will-navigate blocks, which would strand the reply.
-      contents.on('did-navigate', stop);
-      contents.once('destroyed', stop);
-    }
-    return chatId;
-  };
-  return {
-    /** Sends a chat event to its window; false for any other event. */
-    route(event: HostEvent): boolean {
-      if (event.event === 'ai.delta' || event.event === 'ai.note') {
-        sendTo(chats.owner(event.data.chatId), event);
-      } else if (event.event === 'ai.finished') {
-        sendTo(chats.owner(event.data.chatId), event);
-        chats.finish(event.data.chatId);
-      } else {
-        return false;
-      }
-      return true;
-    },
-    /** Makes a window's call, keeping track of the chats it starts or cancels. */
-    async call(
-      sender: WebContents,
-      method: RendererMethod,
-      params: unknown,
-    ): Promise<unknown> {
-      if (method === 'ai.cancel') {
-        const parsed = RpcMethods['ai.cancel'].params.safeParse(params);
-        if (parsed.success && chats.owner(parsed.data.chatId) !== sender)
-          return { cancelled: false };
-      }
-      const chatId = method === 'ai.chat' ? start(sender, params) : undefined;
-      try {
-        // The host validates params against the contracts.
-        return await client.call(method, params as never);
-      } catch (error) {
-        if (chatId) {
-          chats.finish(chatId);
-          // A timed-out call may still have started the reply.
-          cancel(chatId);
-        }
-        throw error;
-      }
-    },
-    /** Replies stop with the connection that carried them. */
-    lost(): void {
-      for (const [chatId, contents] of chats.drain()) {
-        sendTo(contents, {
-          type: 'event',
-          event: 'ai.finished',
-          data: { chatId, error: 'Lost the connection to the host.' },
-        });
-      }
-    },
-  };
 }

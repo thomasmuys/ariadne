@@ -2,12 +2,12 @@
 
 Every setting lives in **Settings**: click **Settings** at the bottom of the sidebar, or press Ctrl+K and type `>` and the section's name. Settings opens as a page with its sections grouped on the left. Click **Settings** again to go back.
 
-![Settings, on AI › Assistant and keys](/shots/settings.png)
+![Settings, on AI › Assistant and subscriptions](/shots/settings.png)
 
 | Group                        | Sections                                                     |
 | ---------------------------- | ------------------------------------------------------------ |
 | [General](/settings/general) | Appearance, Notifications, Quick capture, Keyboard shortcuts |
-| [AI](/settings/ai)           | Assistant and keys, Agents                                   |
+| [AI](/settings/ai)           | Assistant and subscriptions, Agents                          |
 | [Apps](/settings/apps)       | Browser, Mail, Calendars                                     |
 | [Data](/settings/data)       | Backups                                                      |
 | [Ariadne](/settings/ariadne) | About and updates                                            |

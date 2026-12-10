@@ -14,15 +14,11 @@ import {
 
 /** Set once the guide is dismissed, or found done on a first look. */
 export const SETUP_HIDDEN_KEY = 'ariadne:setup-guide-hidden';
-/** How often a step done in a side panel (an API key) is looked for again. */
-export const SETUP_POLL_MS = 5_000;
 
 export interface SetupGuideOptions {
   api: SetupGuideApi;
   /** Opens Projects, where projects are made and folders linked. */
   editProjects(): void;
-  /** Opens Settings, where a provider's key goes. */
-  openAiSettings(): void;
   /** Where focus goes once the guide is hidden. */
   afterHide(): void;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
@@ -98,7 +94,6 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
   let visible = false;
   /** Whether this window showed a step not done; then "all set" shows too. */
   let shownUndone = false;
-  let poll: ReturnType<typeof setInterval> | undefined;
   let drawn = '';
 
   const count = el('span', { className: 'hint setup-count' });
@@ -123,20 +118,13 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
 
   function dismiss(byUser: boolean): void {
     storage.setItem(SETUP_HIDDEN_KEY, new Date().toISOString());
-    stop();
     const hadFocus = element.contains(document.activeElement);
     element.hidden = true;
     if (byUser || hadFocus) options.afterHide();
   }
 
-  function stop(): void {
-    clearInterval(poll);
-    poll = undefined;
-  }
-
   function act(does: SetupAction): void {
     if (does === 'projects') options.editProjects();
-    else if (does === 'provider') options.openAiSettings();
     else if (does === 'capture') api.openCapture();
     else if (does === 'checkSignIn') void loader.checkSignIn();
     else void api.openExternal(CLAUDE_SETUP_URL).catch(options.onError);
@@ -155,12 +143,10 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
   function render(): void {
     if (isHidden()) {
       // Hidden here or in another window.
-      stop();
       element.hidden = true;
       return;
     }
     if (!visible || guard.held()) return;
-    if (facts.provider === true) stop();
     loader.readCaptured();
     const steps = setupSteps(facts);
     const { done, known } = setupProgress(steps);
@@ -212,12 +198,9 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
       drawn = '';
       loader.refresh();
       loader.loadShortcut();
-      stop();
-      poll = setInterval(() => loader.pollKeys(), SETUP_POLL_MS);
     },
     hide() {
       visible = false;
-      stop();
     },
     render,
   };

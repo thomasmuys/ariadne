@@ -16,10 +16,6 @@ const URL_KEY = 'ai.localServer';
 /** How Settings name the local server to the user. */
 export const LOCAL_LABEL = 'The local model server';
 
-/** Said before a reply from a model that refused the page's tools. */
-export const NO_TOOLS_NOTE =
-  'This model cannot use tools, so it answers from the page text and cannot change the page.';
-
 /** A model on the local server at `url`. */
 export function localModel(url: string, model: string): LanguageModel {
   // Local servers speak Chat Completions, not the newer Responses API,

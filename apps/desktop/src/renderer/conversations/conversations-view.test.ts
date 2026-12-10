@@ -222,22 +222,19 @@ describe('the Assistant view', () => {
       provider: 'claude',
       model: 'claude-sonnet-5-5',
     });
-    // Any provider from Settings, and the local server's models.
-    expect((await ask('Three', 'openai:gpt-6.2-astra')).ai).toEqual({
-      provider: 'openai',
-      model: 'gpt-6.2-astra',
-    });
+    // The local server's models.
     view.setLocalModels(['qwen3:8b']);
     expect((await ask('Four', 'local:qwen3:8b')).ai).toEqual({
       provider: 'local',
       model: 'qwen3:8b',
     });
-    // The Anthropic key's Claude reads apart from the sign-in's.
-    model.value = 'anthropic:claude-opus-5-5';
-    expect(model.textContent).toBe('Claude Opus 5.5 (API key)');
+    // Claude is listed once, on the sign-in, never through a key.
+    expect(
+      model.choices.filter((c) => c.text === 'Claude Opus 5.5'),
+    ).toHaveLength(1);
     // One the list lacks shows under its own name.
-    view.useDefault({ provider: 'google', model: 'gemini-9' });
-    expect(model.textContent).toBe('gemini-9');
+    view.useDefault({ provider: 'local', model: 'gemma-9' });
+    expect(model.textContent).toBe('gemma-9');
     view.useDefault(undefined);
     expect(model.value).toBe('');
   });
@@ -245,46 +242,46 @@ describe('the Assistant view', () => {
   it('keeps who answers in each conversation, whatever the default', async () => {
     const other = '00000000-0000-4000-8000-0000000000a2';
     const { root, view } = setup([
-      conversation({ ai: { provider: 'openai', model: 'gpt-6.2-sol' } }),
+      conversation({ ai: { provider: 'claude', model: 'claude-haiku-5-5' } }),
       conversation({ id: other, title: 'Quests' }),
     ]);
-    view.useDefault({ provider: 'claude', model: 'claude-haiku-5-5' });
+    view.useDefault({ provider: 'claude', model: 'claude-opus-5-5' });
     await view.show(ID);
     const model = root.querySelector<Picker>('.chat-model')!;
-    expect(model.value).toBe('openai:gpt-6.2-sol');
+    expect(model.value).toBe('claude:claude-haiku-5-5');
     // A new default leaves a conversation that has asked as it is.
     view.useDefault({ provider: 'local', model: 'gemma3' });
-    expect(model.value).toBe('openai:gpt-6.2-sol');
+    expect(model.value).toBe('claude:claude-haiku-5-5');
     await view.show(other);
     expect(model.value).toBe('local:gemma3');
   });
 
   it('follows who answers when another pane asks, but not while the picker is open', async () => {
     const { root, view, emit } = setup([
-      conversation({ ai: { provider: 'openai', model: 'gpt-6.2-sol' } }),
+      conversation({ ai: { provider: 'claude', model: 'claude-haiku-5-5' } }),
     ]);
     await view.show(ID);
     await flush();
     const model = root.querySelector<Picker>('.chat-model')!;
-    expect(model.value).toBe('openai:gpt-6.2-sol');
+    expect(model.value).toBe('claude:claude-haiku-5-5');
     // The side panel asked a local model in the same conversation.
     emit({
       type: 'event',
       event: 'conversations.changed',
       data: {
         conversation: conversation({
-          ai: { provider: 'google', model: 'gemini-4-neon' },
+          ai: { provider: 'local', model: 'gemma3:4b' },
         }),
       },
     });
-    expect(model.value).toBe('google:gemini-4-neon');
+    expect(model.value).toBe('local:gemma3:4b');
     // New local models wait until the user leaves the picker.
     model.focus();
     view.setLocalModels(['qwen3:8b']);
     expect(model.choices.map((c) => c.value)).not.toContain('local:qwen3:8b');
     model.blur();
     expect(model.choices.map((c) => c.value)).toContain('local:qwen3:8b');
-    expect(model.value).toBe('google:gemini-4-neon');
+    expect(model.value).toBe('local:gemma3:4b');
   });
 
   it('streams a reply, then shows it with links to what it read', async () => {
