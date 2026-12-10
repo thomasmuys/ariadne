@@ -231,6 +231,11 @@ describe('the Assistant view', () => {
       provider: 'local',
       model: 'qwen3:8b',
     });
+    // The Anthropic key's Claude reads apart from the sign-in's.
+    model.value = 'anthropic:claude-opus-5-5';
+    expect(model.selectedOptions[0]!.textContent).toBe(
+      'Claude Opus 5.5 (API key)',
+    );
     // One the list lacks shows under its own name.
     view.useDefault({ provider: 'google', model: 'gemini-9' });
     expect(model.selectedOptions[0]!.textContent).toBe('gemini-9');

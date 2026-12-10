@@ -168,5 +168,10 @@ function fillAssistantChoices(
       localModels,
     ),
   );
+  // A picked option shows without its group: tell the two Claudes apart.
+  for (const item of select.querySelectorAll<HTMLOptionElement>(
+    'option[value^="anthropic:"]',
+  ))
+    item.textContent = `${item.textContent} (API key)`;
   select.value = assistantValue(choice);
 }

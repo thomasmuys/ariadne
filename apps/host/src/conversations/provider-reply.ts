@@ -13,7 +13,7 @@ const MAX_REPLY_CHARS = 50_000;
 
 /** Said before a reply from a model that refused the workspace tools. */
 export const NO_TOOLS_TEXT =
-  "_This model can't use Ariadne's tools, so it answered without looking at or changing your workspace._\n\n";
+  "*This model can't use Ariadne's tools, so it answered without looking at or changing your workspace.*\n\n";
 
 export interface ProviderReplyRequest {
   ai: Pick<AiService, 'reply'>;
