@@ -15,6 +15,18 @@ Your inbox is listed newest first, unread in bold. **Mail** in the sidebar shows
 
 To find a message, press **Ctrl+K** and type a sender's name, an address or words from the subject: messages show marked **Mail**, and Enter opens one here. Search also reads the AI summary from triage and the text of messages you opened recently.
 
+## Attachments
+
+Files sent with a message are listed above its text, each with its size:
+
+- **Open** opens the file with its app on your computer, such as your PDF reader. Programs and scripts aren't run: Ariadne shows them in their folder instead.
+- **Save…** asks where to save a copy.
+- **Add to page…** puts the file at the end of a page, as a file you can read or open there. Type to find the page, use ↑ and ↓ to choose another, and press Enter. Type a name no page has to make a new page. **Open page** then takes you there.
+
+Ariadne fetches a file from the mail server only when you press one of these, and handles files up to 25 MB, the same as a page: a larger file is marked **too large**, and a message that is very large as a whole can't have its files fetched at all. Pictures shown inside the message aren't listed.
+
+![A message with a PDF and a text file attached, each with Open, Save… and Add to page…](/shots/mail-attachments.png)
+
 ## Archive, delete and mark unread
 
 Each change happens in your real mailbox, so Outlook, Gmail and your phone see it too.

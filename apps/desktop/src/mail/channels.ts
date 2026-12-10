@@ -1,4 +1,8 @@
-import type { MailLogin, MailStatus } from '@ariadne/contracts';
+import type {
+  MailAttachmentRef,
+  MailLogin,
+  MailStatus,
+} from '@ariadne/contracts';
 import type { RendererIpc } from '../bridge-ipc.ts';
 
 /** Signs in to a mail account and keeps its password in the OS keychain. */
@@ -9,6 +13,13 @@ export const MICROSOFT_SIGN_IN_CHANNEL = 'ariadne:mail-microsoft-sign-in';
 export const CANCEL_MICROSOFT_CHANNEL = 'ariadne:mail-microsoft-cancel';
 /** Forgets the mail account and its stored password. */
 export const DISCONNECT_MAIL_CHANNEL = 'ariadne:mail-disconnect';
+/** Opens a message's attachment with the computer's own app. */
+export const OPEN_ATTACHMENT_CHANNEL = 'ariadne:mail-open-attachment';
+/** Saves a message's attachment where the user chooses. */
+export const SAVE_ATTACHMENT_CHANNEL = 'ariadne:mail-save-attachment';
+
+/** An attachment, with the name the reader shows for it. */
+export type NamedAttachment = MailAttachmentRef & { name: string };
 
 /**
  * What only main does for mail: it holds the account's secret, so a
@@ -22,6 +33,13 @@ export interface MailApi {
   signInWithMicrosoft(): Promise<MailStatus>;
   cancelMicrosoftSignIn(): Promise<void>;
   disconnectMail(): Promise<MailStatus>;
+  /**
+   * Opens an attachment with its default app, or shows it in its folder
+   * when it is a program or script.
+   */
+  openMailAttachment(attachment: NamedAttachment): Promise<void>;
+  /** Asks where to save an attachment and saves it; false when cancelled. */
+  saveMailAttachment(attachment: NamedAttachment): Promise<boolean>;
 }
 
 export function mailApi(ipc: RendererIpc): MailApi {
@@ -34,5 +52,9 @@ export function mailApi(ipc: RendererIpc): MailApi {
       ipc.invoke(CANCEL_MICROSOFT_CHANNEL) as Promise<void>,
     disconnectMail: () =>
       ipc.invoke(DISCONNECT_MAIL_CHANNEL) as Promise<MailStatus>,
+    openMailAttachment: (attachment) =>
+      ipc.invoke(OPEN_ATTACHMENT_CHANNEL, attachment) as Promise<void>,
+    saveMailAttachment: (attachment) =>
+      ipc.invoke(SAVE_ATTACHMENT_CHANNEL, attachment) as Promise<boolean>,
   };
 }

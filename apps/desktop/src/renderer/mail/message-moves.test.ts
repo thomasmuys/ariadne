@@ -88,6 +88,10 @@ function setUp(moveAnswer: () => Promise<unknown>) {
     api,
     openTask: vi.fn(),
     aiChoice: () => ({ provider: 'claude', model: 'claude-haiku-5-5' }),
+    pages: () => [],
+    project: () => undefined,
+    onPageCreated: vi.fn(),
+    openPage: vi.fn(),
     onError,
   });
   return {

@@ -193,6 +193,7 @@ export const RENDERER_METHODS = [
   'mail.move',
   'mail.undoMove',
   'mail.markUnread',
+  'mail.attachToPage',
   // Only the Send buttons of a reply and of a new mail call these, after
   // the user presses them twice.
   'mail.send',

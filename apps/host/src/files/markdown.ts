@@ -46,9 +46,14 @@ export function fileFromLine(
   const id = fileIdFromUrl(FILE_LINK + link.rest);
   const stored = id && lookup(id);
   if (!stored) return undefined;
+  return fileBlock(stored, link.label);
+}
+
+/** A file block for a stored file, under `name`. */
+export function fileBlock(stored: StoredFile, name: string): Y.XmlElement {
   const element = new Y.XmlElement(FILE_NODE);
   element.setAttribute('src', fileUrl(stored.id));
-  element.setAttribute('name', fileName(link.label));
+  element.setAttribute('name', fileName(name));
   element.setAttribute('type', stored.type);
   // Yjs keeps attributes as given; the editor reads a number.
   element.setAttribute('size', stored.size as unknown as string);
