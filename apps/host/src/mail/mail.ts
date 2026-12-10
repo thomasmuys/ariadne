@@ -17,6 +17,7 @@ import type { TaskStore } from '../tasks/store.ts';
 import { MailRefused, type MailSession, type OpenMailSession } from './imap.ts';
 import { replySubject, replyText } from './assist.ts';
 import { parseBody, type MailThread } from './parse.ts';
+import { attachmentList } from './parts.ts';
 import { searchMail } from './search.ts';
 import type { SendMail } from './smtp.ts';
 import { MailStore, type StoredMessage } from './store.ts';
@@ -511,17 +512,21 @@ export class Mail {
   async #fetch(row: StoredMessage): Promise<Omit<OpenedMessage, 'row'>> {
     const session = await this.#sessionNow();
     // One byte more than the cap tells a message that fits from one cut short.
-    const source = await session.source(row.uid, MAX_MAIL_SOURCE_BYTES + 1);
-    if (!source)
+    const fetched = await session.source(row.uid, MAX_MAIL_SOURCE_BYTES + 1);
+    if (!fetched)
       throw new RpcError(
         'bad_request',
         'That message is no longer in the inbox.',
       );
+    const { source, structure } = fetched;
+    // The files come from the message's structure, so a message too large
+    // to read in full still lists every one.
+    const attachments = await attachmentList(session, row.uid, structure);
     const truncated = source.length > MAX_MAIL_SOURCE_BYTES;
     const { thread, ...body } = await parseBody(
       source.subarray(0, MAX_MAIL_SOURCE_BYTES),
     );
-    return { body: { ...body, truncated }, thread };
+    return { body: { ...body, attachments, truncated }, thread };
   }
 }
 

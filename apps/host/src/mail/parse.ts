@@ -1,6 +1,5 @@
 import {
   MAIL_URL_SCHEME,
-  MAX_MAIL_ATTACHMENTS,
   MAX_MAIL_FIELD_CHARS,
   mailLinkUrl,
   MessageIdHeader,
@@ -106,7 +105,6 @@ export interface MailBody {
   text: string;
   html: string | null;
   remoteImages: boolean;
-  attachments: { name: string; size: number }[];
   thread: MailThread;
 }
 
@@ -136,40 +134,7 @@ function thread(parsed: ParsedMail): MailThread {
   };
 }
 
-/** A file sent with a message, as the reader lists it. */
-export interface MailAttachmentFile {
-  name: string;
-  content: Buffer;
-}
-
-/**
- * The attachments the reader lists, in its order: files not shown inside
- * the message, capped. Their place in this list is how the app names one.
- */
-function listed(parsed: ParsedMail): MailAttachmentFile[] {
-  return parsed.attachments
-    .filter((attachment) => attachment.contentDisposition !== 'inline')
-    .slice(0, MAX_MAIL_ATTACHMENTS)
-    .map((attachment) => ({
-      name: oneLine(attachment.filename) || 'Attachment',
-      content: attachment.content,
-    }));
-}
-
-/** Reads only a message's attachments, as `parseBody` lists them. */
-export async function parseAttachments(
-  source: Buffer,
-): Promise<MailAttachmentFile[]> {
-  const parsed = await simpleParser(source, {
-    skipHtmlToText: true,
-    skipTextToHtml: true,
-    skipTextLinks: true,
-    skipImageLinks: true,
-  });
-  return listed(parsed);
-}
-
-/** Reads a message's whole source: its text, safe HTML and attachments. */
+/** Reads a message's source: its text and safe HTML. */
 export async function parseBody(source: Buffer): Promise<MailBody> {
   const parsed = await simpleParser(source, {
     skipTextToHtml: true,
@@ -182,10 +147,6 @@ export async function parseBody(source: Buffer): Promise<MailBody> {
     text: (parsed.text ?? '').slice(0, MAX_MAIL_TEXT_CHARS),
     html: safe && safe.html.length <= MAX_MAIL_HTML_CHARS ? safe.html : null,
     remoteImages: safe?.remoteImages ?? false,
-    attachments: listed(parsed).map(({ name, content }) => ({
-      name,
-      size: content.length,
-    })),
     thread: thread(parsed),
   };
 }

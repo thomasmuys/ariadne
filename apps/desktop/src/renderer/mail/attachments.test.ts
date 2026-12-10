@@ -8,10 +8,7 @@ import {
   type AttachmentActions,
 } from './attachments.ts';
 
-const message = (
-  attachments: MailMessage['attachments'],
-  truncated = false,
-): MailMessage => ({
+const message = (attachments: MailMessage['attachments']): MailMessage => ({
   id: 4,
   from: { name: 'Ann Lee', address: 'ann@example.com' },
   subject: 'Report',
@@ -25,7 +22,7 @@ const message = (
   text: 'See attached.',
   html: null,
   remoteImages: false,
-  truncated,
+  truncated: false,
   attachments,
   reply: {
     to: { name: 'Ann Lee', address: 'ann@example.com' },
@@ -42,7 +39,7 @@ const PAGES: ClipTarget[] = [
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
-function setUp(attachments: MailMessage['attachments'], truncated = false) {
+function setUp(attachments: MailMessage['attachments']) {
   const actions = {
     openAttachment: vi.fn(() => Promise.resolve()),
     saveAttachment: vi.fn(() => Promise.resolve(true)),
@@ -59,10 +56,7 @@ function setUp(attachments: MailMessage['attachments'], truncated = false) {
     ),
     openPage: vi.fn(),
   } satisfies AttachmentActions;
-  const element = createAttachmentList(
-    message(attachments, truncated),
-    actions,
-  );
+  const element = createAttachmentList(message(attachments), actions);
   if (element) document.body.replaceChildren(element);
   const buttonFor = (name: string) => {
     const found = [...document.querySelectorAll('button')].find(
@@ -149,13 +143,6 @@ describe('createAttachmentList', () => {
     );
     open.click();
     expect(actions.openAttachment).not.toHaveBeenCalled();
-  });
-
-  it('says the list may be short when the message was too large to read in full', () => {
-    setUp([{ name: 'a.pdf', size: 10 }], true);
-    expect(document.querySelector('.mail-note')?.textContent).toContain(
-      'More files may be attached',
-    );
   });
 
   it('adds an attachment to the page chosen with the keyboard, then offers to open it', async () => {
