@@ -216,6 +216,7 @@ describe('Home', () => {
             id: ID(900),
             name: 'Work',
             site: 'example.com',
+            hasLink: true,
             color: 'blue',
             shown: true,
             syncedAt: null,

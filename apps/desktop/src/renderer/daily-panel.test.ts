@@ -112,6 +112,7 @@ describe('daily panel', () => {
         id: '00000000-0000-4000-b000-000000000001',
         name: 'Work',
         site: 'example.com',
+        hasLink: true,
         color: 'blue',
         shown: true,
         syncedAt: null,
