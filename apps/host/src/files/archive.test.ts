@@ -117,7 +117,8 @@ describe('File archive', () => {
     const kept = store('kept');
     const page = pageWith(old);
     clear(page);
-    expect(archived()).toEqual([kept, old]);
+    // Made in the same millisecond, so ordered by random id: compare as sets.
+    expect(new Set(archived())).toEqual(new Set([kept, old]));
 
     // A version saved while the page still showed it keeps it in use.
     const other = pageWith(kept);
@@ -241,7 +242,9 @@ describe('Delete forever', () => {
   it('keeps a file a page took back since the archive was listed', () => {
     const back = store('back');
     const gone = store('gone');
-    expect(archived()).toEqual([gone, back]);
+    // Both made in the same millisecond: the list then orders them by their
+    // random ids, so only which files it holds is fixed.
+    expect(new Set(archived())).toEqual(new Set([gone, back]));
     pageWith(back);
     expect(archive.deleteForever([back, gone]).deleted).toEqual([gone]);
     expect(workspace.files.info(back)).toBeDefined();
