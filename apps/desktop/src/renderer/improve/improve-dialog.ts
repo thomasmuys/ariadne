@@ -275,7 +275,8 @@ function renderFolder(
   parts.chooseFolder.textContent = folder ? 'Change…' : 'Choose folder…';
   parts.chooseFolder.setAttribute(
     'aria-label',
-    folder ? 'Change source folder…' : 'Choose source folder…',
+    // The name starts with the visible text, for voice control.
+    folder ? 'Change… the source folder' : 'Choose folder… for the source',
   );
   parts.setupHint.hidden = folder !== null;
 }
