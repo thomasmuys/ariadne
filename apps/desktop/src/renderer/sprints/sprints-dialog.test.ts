@@ -53,7 +53,7 @@ describe('sprints dialog', () => {
     expect(t.dialog.querySelector('.sprint-close p')!.textContent).toContain(
       '2 of 3 tasks are not done.',
     );
-    const carry = t.dialog.querySelector<HTMLSelectElement>('.sprint-carry')!;
+    const carry = t.dialog.querySelector<Picker>('.sprint-carry')!;
     // No sprint planned after it: a new one is offered first.
     expect(carry.value).toBe('new');
     t.click('Close sprint');
@@ -84,7 +84,7 @@ describe('sprints dialog', () => {
     const t = await sprintView();
     t.opener.click();
     t.click('Close sprint…');
-    t.dialog.querySelector<HTMLSelectElement>('.sprint-carry')!.value = '';
+    t.dialog.querySelector<Picker>('.sprint-carry')!.value = '';
     t.click('Close sprint');
     await t.settle();
     expect(t.calls.some((c) => c.method === 'sprints.create')).toBe(false);

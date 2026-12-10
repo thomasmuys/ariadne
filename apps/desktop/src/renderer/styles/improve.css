@@ -54,16 +54,6 @@
   resize: vertical;
 }
 
-.improve-agent {
-  height: var(--control-height);
-  padding: 0 var(--space-2);
-  font-size: var(--text-base);
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-}
-
 .improve-dialog button[aria-disabled='true'] {
   opacity: 0.5;
 }

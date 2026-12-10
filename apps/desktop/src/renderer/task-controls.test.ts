@@ -278,6 +278,43 @@ describe('priority, due date and labels', () => {
     expect(t.errors).toEqual([]);
   });
 
+  it('recolours a label, keeping its colour menu open through a redraw', async () => {
+    const bug = label(1, 'Bug');
+    const t = setup([task('Fix', 'todo', 0)], undefined, {
+      today: () => TODAY,
+    });
+    t.setLabels([bug]);
+    await t.view.show();
+    t.rowOf('Fix').querySelector<HTMLButtonElement>('.task-labels')!.click();
+    const picker = t.root.querySelector<HTMLElement>('.label-picker')!;
+    const color = () =>
+      picker.querySelector<Picker>('[aria-label="Bug colour"]')!;
+    // Ticked, then its colour menu opened before the host answers.
+    picker.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    const first = color();
+    expect(first.value).toBe(bug.color);
+    first.focus();
+    first.click();
+    expect(first.open).toBe(true);
+    // The answer's redraw waits for the menu, rather than closing it.
+    await t.settle();
+    await t.settle();
+    expect(t.calls.some((c) => c.method === 'tasks.setFields')).toBe(true);
+    expect(color()).toBe(first);
+    expect(first.open).toBe(true);
+    // Picking shows the new colour at once and saves it.
+    [...picker.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find((option) => option.textContent === 'Green')!
+      .click();
+    expect(picker.querySelector('li')!.dataset.color).toBe('green');
+    for (let i = 0; i < 4; i++) await t.settle();
+    expect(
+      t.calls.find((c) => c.method === 'taskLabels.update')!.params,
+    ).toEqual({ id: bug.id, color: 'green' });
+    expect(color().value).toBe('green');
+    expect(t.errors).toEqual([]);
+  });
+
   it('drops a label filter whose label was deleted', async () => {
     const bug = label(1, 'Bug');
     const t = setup(

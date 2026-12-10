@@ -3,6 +3,7 @@ import type { AgentRun, HostEvent, ImproveStatus } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostConnectionState } from '../../host-client.ts';
 import { createImprove, IMPROVE_AGENT_KEY } from './improve-dialog.ts';
+import type { Picker } from '../picker/picker.ts';
 
 const PROJECT = '00000000-0000-4000-8000-0000000000a1';
 const SOURCE = '/home/thomas/code/ariadne';
@@ -162,8 +163,7 @@ describe('Improve Ariadne', () => {
 
     t.idea.value = '  Show word counts  ';
     t.idea.dispatchEvent(new Event('input'));
-    t.dialog.querySelector<HTMLSelectElement>('.improve-agent')!.value =
-      'codex';
+    t.dialog.querySelector<Picker>('.improve-agent')!.value = 'codex';
     t.idea.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }),
     );
@@ -179,9 +179,9 @@ describe('Improve Ariadne', () => {
 
     // Next time the same agent is picked.
     t.open();
-    expect(
-      t.dialog.querySelector<HTMLSelectElement>('.improve-agent')!.value,
-    ).toBe('codex');
+    expect(t.dialog.querySelector<Picker>('.improve-agent')!.value).toBe(
+      'codex',
+    );
   });
 
   it('keeps the idea and says why when the run cannot start', async () => {

@@ -26,7 +26,8 @@ export interface PickerOptions {
  * value and opens a menu of the choices, in place of a native `<select>`.
  * It reads like one to the code around it: `value` gets and sets the choice
  * (a value that isn't one picks nothing, as `''`), `disabled` works, and
- * picking another choice fires `change`. Screen readers meet a select-only
+ * picking another choice fires `change`. Its menu closing fires `close`, so a
+ * view that held a redraw while it was open can draw then. Screen readers meet a select-only
  * combobox: the focus stays on the button and the menu is a listbox it
  * points into, so a redraw that keeps the button keeps the focus.
  */
@@ -37,6 +38,8 @@ export class Picker extends HTMLButtonElement {
   /** The open menu's options, by choice. */
   #items: HTMLElement[] = [];
   #active = -1;
+  /** The value of the choice the keys are on, kept through new choices. */
+  #activeValue: string | undefined;
   #typed = '';
   #typedAt = 0;
   readonly #listId = `picker-list-${++lists}`;
@@ -111,9 +114,12 @@ export class Picker extends HTMLButtonElement {
   }
 
   override set value(value: string) {
-    this.#value = this.#choices.some((choice) => choice.value === value)
+    const next = this.#choices.some((choice) => choice.value === value)
       ? value
       : '';
+    // The same value again leaves an open menu where the keys are.
+    if (next === this.#value) return;
+    this.#value = next;
     this.#draw();
   }
 
@@ -134,6 +140,7 @@ export class Picker extends HTMLButtonElement {
     document.removeEventListener('pointerdown', this.#pressOutside, true);
     document.removeEventListener('scroll', this.#scrolled, true);
     window.removeEventListener('resize', this.#resized);
+    this.dispatchEvent(new Event('close'));
   }
 
   // Turned off while open (an answer starts), the menu closes, as a
@@ -156,9 +163,15 @@ export class Picker extends HTMLButtonElement {
     this.#text.textContent = choice?.shown ?? choice?.text ?? '';
     if (!this.#list) return;
     this.#fill(this.#list);
-    // New choices while open: the keys go on from the value, or the top.
+    // New choices while open: the keys stay on their choice if it is still
+    // there, else go on from the value, or the top.
+    const kept = this.#choices.findIndex(
+      (choice) => choice.value === this.#activeValue && !choice.disabled,
+    );
     const current = this.#index;
-    this.#activate(current === -1 ? edge(this.#choices, 1) : current);
+    this.#activate(
+      kept !== -1 ? kept : current === -1 ? edge(this.#choices, 1) : current,
+    );
   }
 
   #show(at?: number): void {
@@ -266,6 +279,7 @@ export class Picker extends HTMLButtonElement {
     const list = this.#list;
     if (!list || index < 0) return;
     this.#active = index;
+    this.#activeValue = this.#choices[index]?.value;
     for (const [at, item] of this.#items.entries()) {
       item.setAttribute('aria-selected', String(at === index));
     }

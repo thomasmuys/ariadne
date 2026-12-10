@@ -1,10 +1,12 @@
 import {
   connectionName,
   modelWithConnection,
+  RunHarness,
   type ConnectionId,
   type ConnectionNames,
 } from '@ariadne/contracts';
 import { followHost, type FollowHostApi } from './follow-host.ts';
+import type { PickerChoice } from './picker/choices.ts';
 import type { AriadneBridge } from '../ipc.ts';
 
 /**
@@ -29,6 +31,14 @@ export function nameOf(id: ConnectionId): string {
 /** A chosen model with its route, such as `Claude Opus 5.5 · Claude Code`. */
 export function modelVia(model: string, id: ConnectionId): string {
   return modelWithConnection(model, nameOf(id));
+}
+
+/** The agents that run work, each by its connection's name, for a picker. */
+export function agentChoices(): PickerChoice[] {
+  return RunHarness.options.map((harness) => ({
+    value: harness,
+    text: nameOf(harness),
+  }));
 }
 
 /** Calls `listener` after each change of names; returns how to stop. */

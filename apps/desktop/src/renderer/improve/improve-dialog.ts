@@ -5,11 +5,12 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { CommandRegistry } from '../commands/registry.ts';
-import { nameOf, onConnectionNames } from '../connection-names.ts';
-import { el, option } from '../dom.ts';
+import { agentChoices, onConnectionNames } from '../connection-names.ts';
+import { el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { followHost, type FollowHostApi } from '../follow-host.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
+import { createPicker } from '../picker/picker.ts';
 
 export type ImproveApi = Pick<AriadneBridge, 'call' | 'pickFolders'> &
   FollowHostApi;
@@ -203,20 +204,13 @@ function layout() {
     rows: 5,
     placeholder: 'Describe the change. (Ctrl+Enter to start)',
   });
-  const agent = el('select', {
-    className: 'improve-agent',
-    id: 'improve-agent',
+  const agent = createPicker({
+    className: 'field improve-agent',
+    choices: agentChoices(),
   });
+  agent.id = 'improve-agent';
   // Each agent by its connection's name; what is picked stays.
-  const nameAgents = () => {
-    const picked = agent.value;
-    agent.replaceChildren(
-      ...RunHarness.options.map((h) => option(nameOf(h), h)),
-    );
-    if (picked) agent.value = picked;
-  };
-  nameAgents();
-  onConnectionNames(nameAgents);
+  onConnectionNames(() => agent.setChoices(agentChoices()));
   const error = el('p', { className: 'improve-error' });
   error.setAttribute('role', 'alert');
   error.hidden = true;
@@ -281,7 +275,8 @@ function renderFolder(
   parts.chooseFolder.textContent = folder ? 'Change…' : 'Choose folder…';
   parts.chooseFolder.setAttribute(
     'aria-label',
-    folder ? 'Change source folder…' : 'Choose source folder…',
+    // The name starts with the visible text, for voice control.
+    folder ? 'Change source folder' : 'Choose folder for the source',
   );
   parts.setupHint.hidden = folder !== null;
 }

@@ -5,10 +5,11 @@ import {
   type CustomField,
   type CustomFieldType,
 } from '@ariadne/contracts';
-import { button, el, option } from '../dom.ts';
+import { button, el } from '../dom.ts';
 import { holdRedraws } from '../hold-redraws.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
-import { fillSelect } from '../task-fields.ts';
+import { labelled as choicesFrom } from '../picker/choices.ts';
+import { createPicker } from '../picker/picker.ts';
 import type { TasksContext } from '../tasks-context.ts';
 import { FIELD_TYPE_LABELS } from './field-filters.ts';
 import { createFieldRows } from './field-rows.ts';
@@ -98,18 +99,19 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
     if (!element.hidden) draw();
   });
 
+  /** The projects to pick from, by icon and name. */
+  const projectChoices = () =>
+    context.projects().map((p) => ({
+      value: p.id,
+      text: `${p.icon} ${p.name}`.trim(),
+    }));
+
   /** Draws the fields; unless `force`, waits while a redraw would lose something. */
   function draw(force = false): void {
     if (!force && busy()) return;
-    const projects = context.projects();
-    const chosen = project.value;
-    project.replaceChildren(
-      ...projects.map((p) => option(`${p.icon} ${p.name}`.trim(), p.id)),
-    );
-    project.value = projects.some((p) => p.id === chosen)
-      ? chosen
-      : (projects[0]?.id ?? '');
-    const has = projects.length > 0;
+    // The chosen project stays while it is there; otherwise the first.
+    project.setChoices(projectChoices());
+    const has = project.choices.length > 0;
     noProject.hidden = has;
     projectField.hidden = !has;
     form.hidden = !has;
@@ -129,6 +131,7 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
     draw(true);
   });
   function open(): void {
+    project.setChoices(projectChoices());
     project.value = context.project ?? '';
     problem.textContent = '';
     element.hidden = false;
@@ -173,7 +176,7 @@ function dialogParts() {
     textContent: 'Custom fields',
     tabIndex: -1,
   });
-  const project = el('select', { className: 'field fields-project' });
+  const project = createPicker({ className: 'field fields-project' });
   const problem = el('p', { className: 'fields-problem' });
   problem.setAttribute('role', 'alert');
   const status = el('p', { className: 'visually-hidden' });
@@ -216,12 +219,11 @@ function createNewFieldForm(
     maxLength: 40,
   });
   name.required = true;
-  const type = fillSelect(
-    el('select', { className: 'field field-new-type' }),
-    CUSTOM_FIELD_TYPES,
-    FIELD_TYPE_LABELS,
-  );
-  type.value = 'choice';
+  const type = createPicker({
+    className: 'field field-new-type',
+    choices: choicesFrom(CUSTOM_FIELD_TYPES, FIELD_TYPE_LABELS),
+    value: 'choice',
+  });
   const choices = el('input', {
     className: 'field field-new-choices',
     placeholder: 'Unity, Godot',

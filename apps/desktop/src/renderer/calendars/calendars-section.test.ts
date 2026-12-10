@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import type { Calendar } from '@ariadne/contracts';
 import { calendarsSummary } from './calendars-section.ts';

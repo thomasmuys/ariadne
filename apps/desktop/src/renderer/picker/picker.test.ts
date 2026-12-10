@@ -157,6 +157,21 @@ describe('picker', () => {
     expect(escapes).toEqual(['Escape']);
   });
 
+  it('fires close whenever its menu closes, picked or not', () => {
+    const { picker } = setup();
+    const closes: string[] = [];
+    picker.addEventListener('close', () => closes.push(picker.value));
+    picker.close();
+    expect(closes).toEqual([]);
+    press(picker, 'ArrowDown');
+    press(picker, 'Escape');
+    press(picker, 'ArrowDown');
+    press(picker, 'ArrowDown');
+    press(picker, 'Enter');
+    expect(closes).toEqual(['a', 'a']);
+    expect(picker.value).toBe('b');
+  });
+
   it('picks the active choice on Tab', () => {
     const { picker, changes } = setup();
     press(picker, 'ArrowDown');
@@ -239,6 +254,18 @@ describe('picker', () => {
     expect(picker.value).toBe('a');
     expect(active(picker)).toBe('Apple');
     expect(options()).toHaveLength(2);
+  });
+
+  it('keeps the keys where they are through a refresh while open', () => {
+    const { picker } = setup('a');
+    press(picker, 'ArrowDown');
+    press(picker, 'ArrowDown');
+    expect(active(picker)).toBe('Banana');
+    // A refresh: the same choices, plus one, and the same value again.
+    picker.setChoices([...FRUIT, { value: 'e', text: 'Damson' }]);
+    picker.value = 'a';
+    expect(active(picker)).toBe('Banana');
+    expect(picker.open).toBe(true);
   });
 
   it('closes when turned off while open, and then picks nothing', () => {

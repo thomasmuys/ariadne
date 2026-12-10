@@ -1,5 +1,6 @@
 import type { Sprint } from '@ariadne/contracts';
-import { button, el, option } from '../dom.ts';
+import { button, el } from '../dom.ts';
+import { createPicker, type Picker } from '../picker/picker.ts';
 import type { TasksContext } from '../tasks-context.ts';
 import {
   nextSprintDraft,
@@ -34,7 +35,7 @@ export function createCloseStep(
     tabIndex: -1,
   });
   const message = el('p');
-  const target = el('select', { className: 'field sprint-carry' });
+  const target = createPicker({ className: 'field sprint-carry' });
   const targetField = el(
     'label',
     { className: 'sprint-carry-field' },
@@ -145,7 +146,7 @@ export function createCloseStep(
 
 /** Where the tasks left over can go: open sprints, a new one, the backlog. */
 function fillTargets(
-  target: HTMLSelectElement,
+  target: Picker,
   context: TasksContext,
   sprint: Sprint,
 ): void {
@@ -154,14 +155,17 @@ function fillTargets(
     (s) => s.closedAt === null && s.id !== sprint.id,
   );
   const draft = nextSprintDraft(context.sprints, today);
-  target.replaceChildren(
-    ...others.map((s) => option(`${s.name} (${sprintDays(s, today)})`, s.id)),
-    option(
-      `A new sprint: ${draft.name} (${sprintDays(draft, today)})`,
-      NEW_SPRINT,
-    ),
-    option('The backlog', ''),
-  );
+  target.setChoices([
+    ...others.map((s) => ({
+      value: s.id,
+      text: `${s.name} (${sprintDays(s, today)})`,
+    })),
+    {
+      value: NEW_SPRINT,
+      text: `A new sprint: ${draft.name} (${sprintDays(draft, today)})`,
+    },
+    { value: '', text: 'The backlog' },
+  ]);
   target.value = sprintAfter(context.sprints, sprint)?.id ?? NEW_SPRINT;
 }
 

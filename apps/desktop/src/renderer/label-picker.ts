@@ -6,7 +6,9 @@ import {
   type TaskLabel,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
-import { COLOR_LABELS, fillSelect } from './task-fields.ts';
+import { labelled } from './picker/choices.ts';
+import { createPicker, Picker } from './picker/picker.ts';
+import { COLOR_LABELS } from './task-fields.ts';
 
 export interface LabelPickerOptions {
   api: Pick<AriadneBridge, 'call'>;
@@ -79,6 +81,10 @@ export function createLabelPicker({
   /** The label whose delete button waits for a second press. */
   let armed: string | undefined;
   let armTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Colours picked that the host has not confirmed yet, by label. */
+  const colors = new Map<string, LabelColor>();
+  /** Whether a redraw waits for an open colour menu to close. */
+  let waiting = false;
 
   const wantedFor = (id: string) =>
     pending.get(id)?.wanted ?? [...(task(id)?.labels ?? [])];
@@ -142,11 +148,20 @@ export function createLabelPicker({
   }
 
   function setColor(label: TaskLabel, color: LabelColor): void {
+    colors.set(label.id, color);
+    const settle = () => {
+      if (colors.get(label.id) === color) colors.delete(label.id);
+    };
     run(
       api
         .call('taskLabels.update', { id: label.id, color })
-        .then(() => onLabelsChanged()),
+        .then(() => onLabelsChanged())
+        .finally(() => {
+          settle();
+          render();
+        }),
     );
+    render();
   }
 
   function remove(button: HTMLButtonElement, label: TaskLabel): void {
@@ -181,6 +196,27 @@ export function createLabelPicker({
 
   function render(): void {
     if (!openId) return;
+    if (!task(openId)) {
+      close(false);
+      return;
+    }
+    // A redraw would close a colour menu in use: draw once it closes.
+    const menu = list.querySelector<Picker>('.picker[aria-expanded="true"]');
+    if (menu) {
+      if (!waiting) {
+        waiting = true;
+        menu.addEventListener(
+          'close',
+          () =>
+            setTimeout(() => {
+              waiting = false;
+              render();
+            }, 0),
+          { once: true },
+        );
+      }
+      return;
+    }
     const current = task(openId);
     if (!current) {
       close(false);
@@ -192,8 +228,9 @@ export function createLabelPicker({
       .pickerKey;
     list.replaceChildren(
       ...matches().map((label) => {
+        const shown = colors.get(label.id) ?? label.color;
         const item = document.createElement('li');
-        item.dataset.color = label.color;
+        item.dataset.color = shown;
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.id = `label-${label.id}`;
@@ -203,14 +240,13 @@ export function createLabelPicker({
         const name = document.createElement('label');
         name.htmlFor = box.id;
         name.className = 'label-chip';
-        name.dataset.color = label.color;
+        name.dataset.color = shown;
         name.textContent = label.name;
-        const color = fillSelect(
-          document.createElement('select'),
-          LABEL_COLORS,
-          COLOR_LABELS,
-        );
-        color.value = label.color;
+        const color = createPicker({
+          className: 'field small',
+          choices: labelled(LABEL_COLORS, COLOR_LABELS),
+          value: shown,
+        });
         color.dataset.pickerKey = `${label.id}:color`;
         color.setAttribute('aria-label', `${label.name} colour`);
         color.addEventListener('change', () =>

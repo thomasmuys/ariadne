@@ -8,6 +8,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { task } from '../tasks-test-setup.ts';
 import { createTasksBlocks, type TasksBlocksOptions } from './tasks-blocks.ts';
+import type { Picker } from '../picker/picker.ts';
 
 const LABEL: TaskLabel = {
   id: '7a6b5c4d-3e2f-4a1b-8c9d-0e1f2a3b4c5d',
@@ -196,18 +197,37 @@ describe('a tasks block', () => {
     const a = task('Slots', 'todo', 0);
     const s = setup([a]);
     s.dom
-      .querySelector('select')!
+      .querySelector('.tasks-block-filter')!
       .dispatchEvent(new Event('pointerdown', { bubbles: true }));
     s.state.tasks = [{ ...a, title: 'Renamed' }];
     s.blocks.refresh();
     expect(s.titles()).toEqual(['Renamed']);
   });
 
+  it('keeps an open filter menu as it is through a refresh, and fills it once closed', async () => {
+    const epic = { ...task('Combat', 'todo', 0), kind: 'epic' as const };
+    const s = setup([task('Slots', 'todo', 0)]);
+    const filter = s.dom.querySelector<Picker>('[aria-label="Epic"]')!;
+    filter.focus();
+    filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    const keysOn = filter.getAttribute('aria-activedescendant');
+    expect(filter.open).toBe(true);
+    s.state.tasks = [...s.state.tasks, epic];
+    s.blocks.refresh();
+    expect(filter.open).toBe(true);
+    expect(filter.getAttribute('aria-activedescendant')).toBe(keysOn);
+    expect(filter.choices.map((c) => c.text)).not.toContain(
+      `${epic.key} Combat`,
+    );
+    filter.close();
+    await flush();
+    expect(filter.choices.map((c) => c.text)).toContain(`${epic.key} Combat`);
+  });
+
   it('shows the saved filter again when a change is not taken', () => {
     const s = setup([task('Slots', 'todo', 0)]);
-    const status = s.dom.querySelector<HTMLSelectElement>(
-      'select[aria-label="Status"]',
-    )!;
+    const status = s.dom.querySelector<Picker>('[aria-label="Status"]')!;
     status.value = 'done';
     status.dispatchEvent(new Event('change'));
     expect(status.value).toBe('any');
@@ -247,14 +267,14 @@ describe('a tasks block', () => {
     const s = setup([task('Slots', 'todo', 0)], {
       label: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
     });
-    const selects = [...s.dom.querySelectorAll('select')];
+    const selects = [...s.dom.querySelectorAll<Picker>('.tasks-block-filter')];
     const label = selects.find(
       (e) => e.getAttribute('aria-label') === 'Label',
     )!;
-    expect(label.selectedOptions[0]?.textContent).toBe('Loading…');
+    expect(label.textContent).toBe('Loading…');
     await flush();
-    expect(label.selectedOptions[0]?.textContent).toBe('Deleted');
-    expect([...label.options].map((o) => o.textContent)).toContain('Art');
+    expect(label.textContent).toBe('Deleted');
+    expect(label.choices.map((c) => c.text)).toContain('Art');
     const status = selects.find(
       (e) => e.getAttribute('aria-label') === 'Status',
     )!;

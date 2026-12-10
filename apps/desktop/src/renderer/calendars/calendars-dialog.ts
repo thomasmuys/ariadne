@@ -10,7 +10,9 @@ import { errorText } from '../error-text.ts';
 import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 import { nameInput } from '../name-input.ts';
-import { COLOR_LABELS, fillSelect } from '../task-fields.ts';
+import { labelled } from '../picker/choices.ts';
+import { createPicker } from '../picker/picker.ts';
+import { COLOR_LABELS } from '../task-fields.ts';
 import type { CalendarApi, CalendarSource } from './calendar-source.ts';
 import { linkForm } from './link-form.ts';
 
@@ -267,12 +269,11 @@ function calendarRow(scope: DialogScope, calendar: Calendar): HTMLLIElement {
   );
   name.className = 'calendar-name';
   name.dataset.focusKey = `calendar:${calendar.id}:name`;
-  const color = fillSelect(
-    el('select', { className: 'calendar-color' }),
-    LABEL_COLORS,
-    COLOR_LABELS,
-  );
-  color.value = calendar.color;
+  const color = createPicker({
+    className: 'field calendar-color',
+    choices: labelled(LABEL_COLORS, COLOR_LABELS),
+    value: calendar.color,
+  });
   color.dataset.focusKey = `calendar:${calendar.id}:color`;
   color.setAttribute('aria-label', `Colour of ${calendar.name}`);
   color.addEventListener('change', () => {

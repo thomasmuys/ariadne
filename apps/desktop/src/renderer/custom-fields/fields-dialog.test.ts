@@ -53,9 +53,7 @@ describe('custom fields in the task view', () => {
     const t = await gameTable();
     t.opener.click();
     expect(t.dialog.hidden).toBe(false);
-    expect(
-      t.dialog.querySelector<HTMLSelectElement>('.fields-project')!.value,
-    ).toBe(GAME);
+    expect(t.dialog.querySelector<Picker>('.fields-project')!.value).toBe(GAME);
     t.input('.field-new-name').value = 'Engine';
     t.input('.field-new-choices').value = 'Unity, Godot, ';
     t.dialog.querySelector('form')!.requestSubmit();
@@ -228,7 +226,7 @@ describe('custom fields in the task view', () => {
     await t.view.refresh();
     t.opener.click();
     t.input('.field-new-name').value = 'Notes';
-    t.input('.field-new-type').value = 'text';
+    t.dialog.querySelector<Picker>('.field-new-type')!.value = 'text';
     const name = t.input('.field-name');
     name.value = 'Poin';
     name.dispatchEvent(new Event('input'));
