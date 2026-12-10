@@ -612,6 +612,18 @@ main {
   font-size: var(--text-sm);
 }
 
+/* A notice with a button (Undo after a delete): words, then the button. */
+#notice:not([hidden]):has(.notice-action) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+#notice .notice-action {
+  flex: none;
+}
+
 li[role='treeitem']:focus {
   outline: none;
 }

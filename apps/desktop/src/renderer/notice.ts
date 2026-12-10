@@ -56,7 +56,7 @@ function actionButton(
 ): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'quiet small notice-action';
+  button.className = 'small notice-action';
   button.textContent = action.label;
   if (action.name) button.setAttribute('aria-label', action.name);
   button.addEventListener(
