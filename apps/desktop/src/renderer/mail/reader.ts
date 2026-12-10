@@ -221,11 +221,10 @@ export function createReader(actions: ReaderActions): Reader {
         );
         return;
       }
-      const same = shown?.message.id === view.message.id;
       shown = {
         message: view.message,
-        images: same && shown ? shown.images : false,
-        asText: same && shown ? shown.asText : false,
+        images: false,
+        asText: false,
         element,
         drawBody,
       };

@@ -24,7 +24,7 @@ describe('mailScreen', () => {
 describe('statusWord', () => {
   it('says what the account is doing', () => {
     expect(statusWord(status({ state: 'syncing' }))).toBe('Checking…');
-    expect(statusWord(status({ state: 'locked' }))).toBe('Unlocking…');
+    expect(statusWord(status({ state: 'locked' }))).toBe('Not checked');
     expect(statusWord(status({ state: 'error' }))).toBe('Not checked');
     expect(statusWord(status({ account: null, state: 'none' }))).toBe('');
   });
@@ -44,5 +44,9 @@ describe('statusProblem', () => {
       'No way in.',
     );
     expect(statusProblem(status({ state: 'ready' }))).toBeUndefined();
+  });
+
+  it('asks for the password again when this computer has none', () => {
+    expect(statusProblem(status({ state: 'locked' }))).toMatch(/app password/);
   });
 });

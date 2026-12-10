@@ -40,12 +40,15 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1']);
  * STARTTLS before the password is sent, except on this computer (a local
  * bridge or a test server).
  */
-function transport({ host, port }: MailLogin['account']) {
+export function transport({ host, port }: MailLogin['account']) {
   if (port === 993) return { secure: true };
   return LOOPBACK.has(host.toLowerCase())
     ? { secure: false }
     : { secure: false, doSTARTTLS: true };
 }
+
+/** The server refused the user name or password. */
+export class MailRefused extends RpcError {}
 
 /** An IMAP error in words the user can act on; never the password. */
 export function mailError(error: unknown, host: string): RpcError {
@@ -56,7 +59,7 @@ export function mailError(error: unknown, host: string): RpcError {
     tlsFailed?: unknown;
   };
   if (details.authenticationFailed === true)
-    return new RpcError(
+    return new MailRefused(
       'bad_request',
       'The server refused the user name or app password. Check both, and use an app password if the account has two-step sign-in.',
     );

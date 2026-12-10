@@ -19,6 +19,8 @@ export interface PasswordStore {
 export class MailCredentials {
   readonly #host: MailHost;
   readonly #passwords: PasswordStore;
+  /** Bumped by every disconnect, so a sign-in that ends after one keeps nothing. */
+  #disconnects = 0;
 
   constructor(host: MailHost, passwords: PasswordStore) {
     this.#host = host;
@@ -44,12 +46,16 @@ export class MailCredentials {
     const login = MailLogin.parse(input);
     if (!this.#passwords.available())
       throw new Error('This computer cannot store the password securely.');
+    const disconnects = this.#disconnects;
     const status = await this.#host.call('mail.connect', login);
+    if (disconnects !== this.#disconnects)
+      throw new Error('The account was disconnected while signing in.');
     this.#passwords.set(login.password);
     return status;
   }
 
   async disconnect(): Promise<MailStatus> {
+    this.#disconnects += 1;
     this.#passwords.set(null);
     return this.#host.call('mail.disconnect');
   }

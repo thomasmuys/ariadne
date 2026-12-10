@@ -2,9 +2,10 @@ import { PAGE_CONTENT_FIELD, type MailStatus } from '@ariadne/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { TaskStore } from '../tasks/store.ts';
-import { openImapSession } from './imap.ts';
+import { openImapSession, transport } from './imap.ts';
 import { startImapStandIn, type ImapStandIn } from './imap-stand-in.ts';
 import { Mail } from './mail.ts';
+import { MAX_MAIL_MESSAGES, MAX_MAIL_SOURCE_BYTES } from '@ariadne/contracts';
 
 const USER = 'me@example.com';
 const PASSWORD = 'app pass "word" 1';
@@ -221,5 +222,74 @@ describe('Mail', () => {
     });
     expect(mail.list()).toEqual([]);
     expect(() => mail.unlock(PASSWORD)).toThrow(/No mail account/);
+  });
+
+  it('keeps a disconnect that comes while signing in', async () => {
+    const connecting = mail.connect(login());
+    mail.disconnect();
+    await expect(connecting).rejects.toThrow(/changed/);
+    expect(mail.status().state).toBe('none');
+    expect(mail.list()).toEqual([]);
+  });
+
+  it('keeps only the newest messages, by UID', async () => {
+    for (let n = 0; n < MAX_MAIL_MESSAGES + 5; n += 1)
+      server.add({
+        raw: raw({
+          subject: `Bulk ${n}`,
+          date: 'Wed, 09 Dec 2026 10:00:00 +0000',
+        }),
+      });
+    await mail.connect(login());
+    const subjects = mail.list().map((m) => m.subject);
+    expect(subjects).toHaveLength(MAX_MAIL_MESSAGES);
+    expect(subjects).toContain(`Bulk ${MAX_MAIL_MESSAGES + 4}`);
+    expect(subjects).not.toContain('Older');
+  });
+
+  it('never dates a message later than the server got it', async () => {
+    server.add({
+      raw: raw({
+        subject: 'From the future',
+        date: 'Fri, 01 Jan 2100 00:00:00 +0000',
+      }),
+      internalDate: new Date('2026-12-10T07:00:00.000Z'),
+    });
+    await mail.connect(login());
+    expect(mail.list().find((m) => m.subject === 'From the future')?.date).toBe(
+      '2026-12-10T07:00:00.000Z',
+    );
+  });
+
+  it('says when a message was too large to fetch in full', async () => {
+    const id = server.add({
+      raw: raw({
+        subject: 'Huge',
+        date: 'Thu, 10 Dec 2026 09:00:00 +0000',
+        body: 'x'.repeat(MAX_MAIL_SOURCE_BYTES + 10),
+      }),
+    });
+    await mail.connect(login());
+    const huge = mail.list().find((m) => m.subject === 'Huge');
+    expect(id).toBeGreaterThan(0);
+    if (!huge) throw new Error('no message');
+    expect((await mail.get(huge.id)).truncated).toBe(true);
+  });
+});
+
+describe('transport', () => {
+  it('sends the password only over TLS, except on this computer', () => {
+    expect(
+      transport({ host: 'imap.example.com', port: 993, user: 'u' }),
+    ).toEqual({ secure: true });
+    expect(
+      transport({ host: 'imap.example.com', port: 143, user: 'u' }),
+    ).toEqual({
+      secure: false,
+      doSTARTTLS: true,
+    });
+    expect(transport({ host: 'localhost', port: 1143, user: 'u' })).toEqual({
+      secure: false,
+    });
   });
 });
