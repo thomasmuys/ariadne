@@ -65,7 +65,7 @@ describe('agents profile setting', () => {
   it("lists agents' own profile first, then the user's", () => {
     expect(
       agentProfileChoices(state(1, AGENT_PROFILE_ID)).map((c) => c.text),
-    ).toEqual(['Agents (signed out)', 'Personal', 'Work']);
+    ).toEqual(['Agents’ own profile', 'Personal', 'Work']);
   });
 
   it('shows where agents browse and sends a new choice', async () => {
@@ -112,16 +112,61 @@ describe('agents profile setting', () => {
     expect(t.alert.textContent).toBe('That profile no longer exists.');
   });
 
+  it('ignores a refusal once a later choice is on its way', async () => {
+    const answers: ((ok: boolean) => void)[] = [];
+    const t = setUp(
+      () =>
+        new Promise<void>((resolve, reject) =>
+          answers.push((ok) =>
+            ok ? resolve() : reject(new Error('Could not save.')),
+          ),
+        ),
+    );
+    t.push(state(2, AGENT_PROFILE_ID));
+    t.pick('personal');
+    t.pick('p-1');
+    answers[0]!(false);
+    await flush();
+    expect(t.alert.hidden).toBe(true);
+    expect(t.picker.value).toBe('p-1');
+    answers[1]!(true);
+    t.push(state(3, 'p-1'));
+    await flush();
+    expect(t.alert.hidden).toBe(true);
+    expect(t.picker.value).toBe('p-1');
+  });
+
+  it('shows what main has when the choice on its way was deleted', () => {
+    const t = setUp(() => new Promise<void>(() => undefined));
+    t.push(state(2, AGENT_PROFILE_ID));
+    t.pick('p-1');
+    t.push({
+      version: 3,
+      profiles: [{ id: 'personal', name: 'Personal' }],
+      agentProfile: AGENT_PROFILE_ID,
+    });
+    expect(t.picker.value).toBe(AGENT_PROFILE_ID);
+  });
+
   it('follows a profile renamed or deleted elsewhere', () => {
     const t = setUp(() => Promise.resolve());
     t.push(state(2, 'p-1'));
     t.push({
       version: 3,
+      profiles: [
+        { id: 'personal', name: 'Personal' },
+        { id: 'p-1', name: 'Clients' },
+      ],
+      agentProfile: 'p-1',
+    });
+    expect(t.root.textContent).toContain('your Clients profile');
+    t.push({
+      version: 4,
       profiles: [{ id: 'personal', name: 'Home' }],
       agentProfile: AGENT_PROFILE_ID,
     });
     expect(t.picker.choices.map((c) => c.text)).toEqual([
-      'Agents (signed out)',
+      'Agents’ own profile',
       'Home',
     ]);
     expect(t.picker.value).toBe(AGENT_PROFILE_ID);

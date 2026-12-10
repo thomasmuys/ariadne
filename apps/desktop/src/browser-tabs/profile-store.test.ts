@@ -48,7 +48,7 @@ describe('ProfileStore', () => {
       path,
       '{"profiles":[{"id":"p-1"},7,{"id":"p-2","name":"B"}]}',
     );
-    expect(store.load()).toEqual({
+    expect(store.load()).toStrictEqual({
       profiles: [{ id: 'p-2', name: 'B' }],
       agentProfile: undefined,
     });

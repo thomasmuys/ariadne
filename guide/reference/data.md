@@ -36,7 +36,7 @@ Your pages, tasks, projects, conversations with the assistant, agent runs, mail 
 - Your **backup passphrase** is encrypted by your operating system in the app's own folder and never goes into the workspace or a backup.
 - Ariadne never stores an **AI key**. The assistant and agent runs use Claude Code, Codex, Gemini CLI or Antigravity CLI as you signed in to them yourself, and each keeps its own sign-in in its own place.
 - **Calendar links** are kept in the workspace, because each one reads a calendar for anyone who has it. They stay on this computer and are left out of backups.
-- **Agents in the browser** use your Personal profile, so they are signed in to the same sites as you.
+- **Agents in the browser** use a profile of their own, which starts signed out of every site, unless you pick one of your profiles under **Agents browse in** in [Settings › Browser](/settings/apps#browser).
 
 ## Backups
 

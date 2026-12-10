@@ -38,14 +38,12 @@ export const DEFAULT_PROFILE: BrowserProfile = {
 };
 
 /**
- * Agents' own profile: signed out of everything and never listed among the
+ * Agents' own profile: signed out of everything at first, never listed among the
  * user's profiles. Agents' tabs open in it unless Settings › Browser points
  * them at one of the user's profiles, so a page an agent reads can't act in
  * the user's accounts.
  */
 export const AGENT_PROFILE_ID = 'agent';
-/** What Settings calls agents' own profile. */
-export const AGENT_PROFILE_NAME = 'Agents';
 
 /** Most profiles one install keeps, the default included. */
 export const MAX_PROFILES = 12;

@@ -1,6 +1,5 @@
 import {
   AGENT_PROFILE_ID,
-  AGENT_PROFILE_NAME,
   type BrowserProfiles,
 } from '../../browser-tabs/profiles.ts';
 import type { AriadneBridge } from '../../ipc.ts';
@@ -14,7 +13,7 @@ import { newerState } from './tab-display.ts';
 /** The choices: agents' own profile first, then the user's, in their order. */
 export function agentProfileChoices(profiles: BrowserProfiles): PickerChoice[] {
   return [
-    { value: AGENT_PROFILE_ID, text: `${AGENT_PROFILE_NAME} (signed out)` },
+    { value: AGENT_PROFILE_ID, text: 'Agents’ own profile' },
     ...profiles.profiles.map(({ id, name }) => ({ value: id, text: name })),
   ];
 }
@@ -57,13 +56,19 @@ export function mountAgentsProfileSetting(
   function render(): void {
     if (!state) return;
     picker.setChoices(agentProfileChoices(state));
-    const chosen = pending ?? state.agentProfile;
+    // A choice deleted elsewhere while on its way shows what main has.
+    const chosen =
+      pending !== undefined &&
+      (pending === AGENT_PROFILE_ID ||
+        state.profiles.some(({ id }) => id === pending))
+        ? pending
+        : state.agentProfile;
     picker.value = chosen;
     picker.disabled = false;
     const name = state.profiles.find(({ id }) => id === chosen)?.name;
     note.textContent = name
       ? `Tabs that agents open use your ${name} profile, signed in where you are there. A page an agent reads could try to make it act in those accounts.`
-      : 'Tabs that agents open use a profile of their own, signed out of every site, so a page an agent reads can’t act in your accounts.';
+      : 'Tabs that agents open use a profile of their own, which starts signed out of every site, so a page an agent reads can’t act in your accounts.';
   }
 
   picker.addEventListener('change', () => {
@@ -77,7 +82,9 @@ export function mountAgentsProfileSetting(
         render();
       },
       (error: unknown) => {
-        if (pending === id) pending = undefined;
+        // A later choice is on its way: this one's refusal no longer matters.
+        if (pending !== id) return;
+        pending = undefined;
         message.textContent = errorText(error);
         message.hidden = false;
         render();

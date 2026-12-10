@@ -35,7 +35,9 @@ export interface ProfileMenu {
   /** Shows the profiles, and `current`, the one new tabs open in. */
   render(current: string): void;
   /** The profile name a tab shows, if any (`profileBadge`). */
-  badge(tab: Pick<BrowserTab, 'profile'>): string | undefined;
+  badge(
+    tab: Pick<BrowserTab, 'profile'> & { byAgent?: boolean },
+  ): string | undefined;
 }
 
 interface Row {
