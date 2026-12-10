@@ -71,11 +71,7 @@ export function createImprove({
   }
 
   function render(): void {
-    const folder = status.folder;
-    parts.folderText.textContent = folder ?? 'Not chosen yet.';
-    parts.folderText.title = folder ?? '';
-    parts.chooseFolder.textContent = folder ? 'Change…' : 'Choose folder…';
-    parts.setupHint.hidden = folder !== null;
+    renderFolder(parts, status.folder);
     renderStart();
   }
 
@@ -84,11 +80,14 @@ export function createImprove({
     start.textContent = busy ? 'Starting…' : 'Start';
     // Stays focusable while busy (docs/lessons.md): presses are ignored.
     start.setAttribute('aria-disabled', String(busy || !ready));
+    // A start on its way finishes in the dialog: it cannot be closed under it.
+    parts.cancel.setAttribute('aria-disabled', String(busy));
   }
 
   function say(text: string): void {
-    error.textContent = text;
+    // Shown before it is filled, so screen readers announce the alert.
     error.hidden = !text;
+    error.textContent = text;
   }
 
   function act(work: () => Promise<void>): void {
@@ -109,7 +108,7 @@ export function createImprove({
       const [path] = await api.pickFolders();
       if (path === undefined) return;
       apply(await api.call('improve.setFolder', { path }));
-      idea.focus();
+      if (!backdrop.hidden) idea.focus();
     });
 
   function submit(): void {
@@ -125,6 +124,7 @@ export function createImprove({
       const { run } = await api.call('improve.start', { idea: text, harness });
       // Clear only what was sent; the user may have typed more meanwhile.
       if (idea.value.trim() === text) idea.value = '';
+      busy = false;
       close();
       openRun(run);
     });
@@ -132,7 +132,8 @@ export function createImprove({
 
   function open(): void {
     if (!backdrop.hidden) return;
-    opener = document.activeElement as HTMLElement | null;
+    const active = document.activeElement;
+    opener = active instanceof HTMLElement ? active : null;
     say('');
     const saved = RunHarness.safeParse(localStorage.getItem(IMPROVE_AGENT_KEY));
     if (saved.success) agent.value = saved.data;
@@ -144,7 +145,7 @@ export function createImprove({
   }
 
   function close(): void {
-    if (backdrop.hidden) return;
+    if (backdrop.hidden || busy) return;
     backdrop.hidden = true;
     setOthersInert(backdrop, false);
     if (opener?.isConnected) opener.focus();
@@ -155,7 +156,7 @@ export function createImprove({
   parts.cancel.addEventListener('click', close);
   start.addEventListener('click', submit);
   idea.addEventListener('input', renderStart);
-  bindKeys(parts, { submit, close, busy: () => busy });
+  bindKeys(parts, { submit, close });
   api.onHostEvent((event) => {
     // A deleted project or unlinked folder ends the Ariadne project.
     if (event.event === 'projects.changed') refresh();
@@ -251,10 +252,28 @@ function layout() {
   };
 }
 
+/** The source folder line: the folder, or that none is chosen yet. */
+function renderFolder(
+  parts: Pick<
+    ReturnType<typeof layout>,
+    'folderText' | 'chooseFolder' | 'setupHint'
+  >,
+  folder: string | null,
+): void {
+  parts.folderText.textContent = folder ?? 'Not chosen yet.';
+  parts.folderText.title = folder ?? '';
+  parts.chooseFolder.textContent = folder ? 'Change…' : 'Choose folder…';
+  parts.chooseFolder.setAttribute(
+    'aria-label',
+    folder ? 'Change source folder…' : 'Choose source folder…',
+  );
+  parts.setupHint.hidden = folder !== null;
+}
+
 /** Ctrl+Enter in the idea starts; Escape and a click outside close. */
 function bindKeys(
   { backdrop, idea }: Pick<ReturnType<typeof layout>, 'backdrop' | 'idea'>,
-  actions: { submit(): void; close(): void; busy(): boolean },
+  actions: { submit(): void; close(): void },
 ): void {
   idea.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -269,6 +288,6 @@ function bindKeys(
     actions.close();
   });
   backdrop.addEventListener('click', (event) => {
-    if (event.target === backdrop && !actions.busy()) actions.close();
+    if (event.target === backdrop) actions.close();
   });
 }

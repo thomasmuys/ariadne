@@ -567,8 +567,8 @@ const projects = createSidebarProjects(shell, {
     start: (projectId) => showRuns({ start: { projectId, prompt: '' } }),
     open: (id) => showRuns({ run: id }),
     showAll: () => showRuns(),
-    improve,
   },
+  improve,
 });
 
 // ── Views in the page's place ──────────────────────────────────────────────

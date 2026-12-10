@@ -1,7 +1,11 @@
 import type { Project } from '@ariadne/contracts';
 import { withLocalTitle } from './page-sidebar.ts';
 import type { MoveTarget } from './page-tree.ts';
-import { createProjectHome, type ProjectHomeRuns } from './project-home.ts';
+import {
+  createProjectHome,
+  type ProjectHomeImprove,
+  type ProjectHomeRuns,
+} from './project-home.ts';
 import { createProjectsView } from './projects-view.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
@@ -16,6 +20,8 @@ export interface SidebarProjectsOptions {
   projectChanged(): void;
   /** Agent runs on the project home. */
   runs: Omit<ProjectHomeRuns, 'api'>;
+  /** Improve Ariadne on the Ariadne project's home. */
+  improve: ProjectHomeImprove;
 }
 
 export interface SidebarProjects {
@@ -49,6 +55,7 @@ export function createSidebarProjects(
     hideComments,
     projectChanged,
     runs,
+    improve,
   }: SidebarProjectsOptions,
 ): SidebarProjects {
   const { api, run } = shell;
@@ -267,6 +274,7 @@ export function createSidebarProjects(
       }),
     editProjects: () => showProjects(),
     runs: { api, ...runs },
+    improve,
     onError: shell.showError,
   });
 

@@ -1,4 +1,4 @@
-import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
+import { PAGE_CONTENT_FIELD, type Page } from '@ariadne/contracts';
 import { eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { WorkspaceDb } from '../db/index.ts';
 import { workspaceMeta } from '../db/schema.ts';
 import { fromMarkdown } from '../markdown.ts';
+import { AGENT_ORIGIN } from '../origins.ts';
 import { editPage } from '../page-edit.ts';
 import type { PageStore } from '../pages.ts';
 
@@ -59,19 +60,18 @@ export class DocPages {
         text: await readCapped(join(folder, path), MAX_DOC_BYTES),
       })),
     );
-    const live = new Set(this.#pages.list().map((page) => page.id));
+    const all = this.#pages.list();
+    const live = new Set(all.map((page) => page.id));
     const kept = this.#read();
-    const parentId =
-      kept &&
-      live.has(kept.parentId) &&
-      this.#inProject(kept.parentId, projectId)
-        ? kept.parentId
-        : this.#pages.create(null, DOCS_TITLE, undefined, projectId).id;
+    const parentId = this.#parent(kept, all, projectId);
     const mirror: Mirror = { parentId, pages: {} };
     for (const { path, text } of files) {
-      if (text === undefined) continue;
       const before = parentId === kept?.parentId ? kept.pages[path] : undefined;
-      const page = this.#syncOne({ parentId, path, text, before }, live);
+      // A file missing for now keeps its page, so it is not made twice.
+      const page =
+        text === undefined
+          ? before
+          : this.#syncOne({ parentId, path, text, before }, live);
       if (page) mirror.pages[path] = page;
     }
     this.#write(mirror);
@@ -105,20 +105,38 @@ export class DocPages {
       before && live.has(before.id)
         ? before.id
         : this.#pages.create(parentId, docTitle(path, text)).id;
-    editPage(this.#pages, id, (doc) => {
-      const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
-      doc.transact(() => {
-        content.delete(0, content.length);
-        content.insert(0, blocks);
-      });
-    });
+    // As an agent's change: the page's history first keeps what the user
+    // wrote there, even within the last minute (docs/lessons.md, PR #365).
+    editPage(
+      this.#pages,
+      id,
+      (doc) => {
+        const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
+        doc.transact(() => {
+          content.delete(0, content.length);
+          content.insert(0, blocks);
+        });
+      },
+      AGENT_ORIGIN,
+    );
     return { id, hash };
   }
 
-  #inProject(pageId: string, projectId: string): boolean {
-    return this.#pages
-      .list()
-      .some((page) => page.id === pageId && page.projectId === projectId);
+  /**
+   * The Docs page: the one made before, moved back into the project if it
+   * left it (a deleted project leaves its pages in none), or a new one.
+   */
+  #parent(
+    kept: Mirror | undefined,
+    all: readonly Page[],
+    projectId: string,
+  ): string {
+    const page = kept && all.find((p) => p.id === kept.parentId);
+    if (!page)
+      return this.#pages.create(null, DOCS_TITLE, undefined, projectId).id;
+    if (page.projectId !== projectId || page.parentId !== null)
+      this.#pages.move(page.id, null, 0, undefined, projectId);
+    return page.id;
   }
 
   #read(): Mirror | undefined {
@@ -174,7 +192,11 @@ export async function readCapped(
     const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
     const text = buffer.subarray(0, bytesRead).toString('utf8');
     if (bytesRead <= max) return text;
-    return text.slice(0, Math.max(0, text.lastIndexOf('\n', max)));
+    // The decoded text is never longer than its bytes, and a character cut
+    // in half can only be the last one: drop everything after the last line
+    // end, or, with none, that last character.
+    const end = text.lastIndexOf('\n', max);
+    return end >= 0 ? text.slice(0, end) : text.slice(0, -1);
   } catch {
     return undefined; // A folder by that name, or a read error.
   } finally {

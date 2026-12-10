@@ -79,6 +79,7 @@ function setup({
   files = [] as RunFile[],
   remembered = RUN,
   listed = true,
+  improve = undefined as (() => void) | undefined,
 } = {}) {
   document.body.innerHTML = '<section id="runs" hidden></section>';
   localStorage.clear();
@@ -172,6 +173,7 @@ function setup({
     openTask,
     taskOf: (id: string) =>
       id === TASK ? { key: 'T-7', title: 'Jump higher' } : undefined,
+    ...(improve ? { improve } : {}),
     onNotice: vi.fn(),
     onError: (error) => errors.push(error),
   });
@@ -196,6 +198,13 @@ function setup({
 describe('runs view', () => {
   beforeEach(() => {
     clock = 0;
+  });
+
+  it('offers Improve Ariadne in its header only when given', () => {
+    expect(setup().root.querySelector('.runs-improve')).toBeNull();
+    const improve = vi.fn();
+    setup({ improve }).q('.runs-improve').click();
+    expect(improve).toHaveBeenCalled();
   });
 
   it('opens the run it showed last and streams its events', async () => {

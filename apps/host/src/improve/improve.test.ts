@@ -9,7 +9,10 @@ import { ProjectStore } from '../projects.ts';
 import type { StartRun } from '../runs/runs.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import { TaskStore } from '../tasks/store.ts';
+import { docTitle, MAX_DOC_BYTES, readCapped } from './docs.ts';
 import { ImproveAriadne } from './improve.ts';
+import { taskTitle } from './prompt.ts';
+import { addText, editPage } from '../page-edit.ts';
 
 let dir: string;
 let source: string;
@@ -152,6 +155,54 @@ describe('ImproveAriadne', () => {
     expect(markdown(titled('Vision')!.id)).toContain('A calm workspace.');
   });
 
+  it('leaves an edited doc page alone while its file is the same', async () => {
+    await improve.setFolder(source);
+    const vision = titled('Vision')!;
+    editPage(pages, vision.id, (doc) => addText(doc, 'My note.', 'end'));
+    await improve.setFolder(source);
+    expect(markdown(vision.id)).toContain('My note.');
+  });
+
+  it('keeps the user’s edits in the page’s history when the file changes', async () => {
+    await improve.setFolder(source);
+    const vision = titled('Vision')!;
+    // Within the pause, so no version was saved for the edit yet.
+    editPage(pages, vision.id, (doc) => addText(doc, 'My note.', 'end'));
+    await writeFile(join(source, 'docs/vision.md'), '# Vision\n\nRewritten.\n');
+    await improve.setFolder(source);
+    expect(markdown(vision.id)).not.toContain('My note.');
+    const kept = pages
+      .history(vision.id)
+      .map((v) =>
+        storedMarkdown(pages.version(vision.id, v.id), { pages, tasks }),
+      );
+    expect(kept.some((text) => text.includes('My note.'))).toBe(true);
+  });
+
+  it('keeps one Docs page when the project is deleted and made again', async () => {
+    const first = await improve.setFolder(source);
+    projects.delete(first.projectId!);
+    const second = await improve.setFolder(source);
+    const docs = pages.list().filter((p) => p.title === 'Docs');
+    expect(docs).toHaveLength(1);
+    expect(docs[0]!.projectId).toBe(second.projectId);
+    expect(pages.list().filter((p) => p.title === 'Vision')).toHaveLength(1);
+    expect(titled('Vision')?.projectId).toBe(second.projectId);
+  });
+
+  it('keeps a doc’s page while its file is missing for a while', async () => {
+    await improve.setFolder(source);
+    const vision = titled('Vision')!;
+    await rm(join(source, 'docs/vision.md'));
+    await improve.setFolder(source);
+    await writeFile(join(source, 'docs/vision.md'), '# Vision\n\nBack.\n');
+    await improve.setFolder(source);
+    expect(pages.list().filter((p) => p.title === 'Vision')).toEqual([
+      expect.objectContaining({ id: vision.id }),
+    ]);
+    expect(markdown(vision.id)).toContain('Back.');
+  });
+
   it('forgets the project once it is deleted, or the folder unlinked', async () => {
     const { projectId } = await improve.setFolder(source);
     projects.removeFolder(projectId!, source);
@@ -204,5 +255,33 @@ describe('ImproveAriadne', () => {
       /source first/,
     );
     expect(tasks.list()).toEqual([]);
+  });
+});
+
+describe('doc files', () => {
+  it('titles a doc by its first heading, or its file name', () => {
+    expect(docTitle('docs/vision.md', 'Intro\n# Vision\n')).toBe('Vision');
+    expect(docTitle('docs/lessons.md', 'No heading here.')).toBe('lessons.md');
+  });
+
+  it('cuts a long file at a line end, or a whole character', async () => {
+    const lines = `${'é'.repeat(40)}\n`.repeat(
+      Math.ceil(MAX_DOC_BYTES / 80) + 5,
+    );
+    await writeFile(join(dir, 'long.md'), lines);
+    const text = (await readCapped(join(dir, 'long.md'), MAX_DOC_BYTES))!;
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(MAX_DOC_BYTES);
+    expect(text.endsWith('é')).toBe(true);
+    expect(text).not.toContain('\uFFFD');
+
+    await writeFile(join(dir, 'one-line.md'), 'é'.repeat(10));
+    expect(await readCapped(join(dir, 'one-line.md'), 7)).toBe('ééé');
+    expect(await readCapped(join(dir, 'missing.md'), 7)).toBeUndefined();
+  });
+
+  it('shortens a long first line for the task title', () => {
+    const title = taskTitle(`\n  ${'word '.repeat(40)}\nmore`);
+    expect(title.length).toBeLessThanOrEqual(120);
+    expect(title.endsWith('word…')).toBe(true);
   });
 });

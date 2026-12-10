@@ -17,6 +17,7 @@ function setup(first: ImproveStatus) {
   /** Answers to `improve.status` held back until released. */
   const held: (() => void)[] = [];
   let hold = false;
+  let startHeld = false;
   const calls: { method: string; params: unknown }[] = [];
   const api = {
     call: vi.fn((method: string, params?: unknown) => {
@@ -26,6 +27,10 @@ function setup(first: ImproveStatus) {
         return Promise.resolve(status);
       }
       if (method === 'improve.start') {
+        if (startHeld)
+          return new Promise((resolve) =>
+            held.push(() => resolve({ task: {}, run: RUN })),
+          );
         return refuse
           ? Promise.reject(refuse)
           : Promise.resolve({ task: {}, run: RUN });
@@ -70,6 +75,7 @@ function setup(first: ImproveStatus) {
     refuse: (error: Error) => (refuse = error),
     fire: (event: HostEvent) => hostEvent(event),
     holdStatus: () => (hold = true),
+    holdStart: () => (startHeld = true),
     release: () => held.splice(0).forEach((resolve) => resolve()),
   };
 }
@@ -153,6 +159,26 @@ describe('Improve Ariadne', () => {
       'not a Git repository',
     );
     expect(t.opened).toEqual([]);
+  });
+
+  it('stays open while a start is on its way', async () => {
+    const t = setup({ projectId: PROJECT, folder: SOURCE });
+    await settle();
+    t.open();
+    t.holdStart();
+    t.idea.value = 'Faster search';
+    t.idea.dispatchEvent(new Event('input'));
+    t.named('Start').click();
+    expect(t.named('Starting…').getAttribute('aria-disabled')).toBe('true');
+    t.idea.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    t.named('Cancel').click();
+    expect(t.dialog.hidden).toBe(false);
+    t.release();
+    await settle();
+    expect(t.dialog.hidden).toBe(true);
+    expect(t.opened).toEqual([RUN]);
   });
 
   it('closes on Escape and gives the keyboard back', async () => {

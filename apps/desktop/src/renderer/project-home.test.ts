@@ -5,6 +5,7 @@ import {
   createProjectHome,
   HOME_RUNS,
   openTasksOf,
+  type ProjectHomeImprove,
   type ProjectHomeRuns,
 } from './project-home.ts';
 
@@ -70,7 +71,7 @@ const task = (
   updatedAt: NOW,
 });
 
-function setup(runs?: ProjectHomeRuns) {
+function setup(runs?: ProjectHomeRuns, improve?: ProjectHomeImprove) {
   document.body.innerHTML = '<section id="home" hidden></section>';
   const root = document.querySelector<HTMLElement>('#home')!;
   const top = page('Design', P1, null, 0);
@@ -110,6 +111,7 @@ function setup(runs?: ProjectHomeRuns) {
     openFolder,
     editProjects,
     ...(runs ? { runs } : {}),
+    ...(improve ? { improve } : {}),
     onError: (error) => errors.push(error),
   });
   const texts = (selector: string) =>
@@ -258,7 +260,7 @@ describe('Claude Code runs on the project home', () => {
     endedAt: null,
   });
 
-  function withRuns(list: AgentRun[]) {
+  function withRuns(list: AgentRun[], improve?: ProjectHomeImprove) {
     const calls: unknown[] = [];
     const runs = {
       api: {
@@ -271,8 +273,8 @@ describe('Claude Code runs on the project home', () => {
       start: vi.fn(),
       open: vi.fn(),
       showAll: vi.fn(),
-    } as ProjectHomeRuns;
-    return { runs, calls, ...setup(runs) };
+    };
+    return { runs, calls, ...setup(runs, improve) };
   }
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -299,10 +301,9 @@ describe('Claude Code runs on the project home', () => {
   });
 
   it('offers Improve Ariadne on the Ariadne project only', () => {
-    const t = withRuns([]);
     const open = vi.fn();
     let ariadne = P2;
-    t.runs.improve = { isAriadne: (id: string) => id === ariadne, open };
+    const t = withRuns([], { isAriadne: (id) => id === ariadne, open });
     t.home.show();
     expect(t.root.querySelector('.home-improve')).toBeNull();
     ariadne = P1;

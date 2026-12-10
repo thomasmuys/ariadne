@@ -111,7 +111,7 @@ export class ImproveAriadne {
         this.#projects.removeFolder(id, old);
     }
     this.#remember(id, folder);
-    await this.#docs.sync(id, folder);
+    await this.#syncDocs(id, folder);
     return this.status();
   }
 
@@ -127,10 +127,7 @@ export class ImproveAriadne {
     const { projectId, folder } = this.status();
     if (projectId === null || folder === null)
       throw new ImproveError('Choose the folder of Ariadne’s source first');
-    await this.#docs.sync(projectId, folder).catch((error: unknown) => {
-      // Old docs are no reason to hold back the run.
-      console.warn('[host] could not refresh Ariadne’s docs', error);
-    });
+    await this.#syncDocs(projectId, folder);
     const task = this.#tasks.add(taskTitle(idea), {
       status: 'doing',
       projectId,
@@ -150,6 +147,15 @@ export class ImproveAriadne {
     } catch (error) {
       this.#tasks.delete(task.id);
       throw error;
+    }
+  }
+
+  /** Brings the docs in; a docs problem never fails the folder or the run. */
+  async #syncDocs(projectId: string, folder: string): Promise<void> {
+    try {
+      await this.#docs.sync(projectId, folder);
+    } catch (error) {
+      console.warn('[host] could not bring in Ariadne’s docs', error);
     }
   }
 
