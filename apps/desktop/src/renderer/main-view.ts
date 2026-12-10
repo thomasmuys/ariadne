@@ -69,6 +69,8 @@ export interface MainViews {
     mount: (root: HTMLElement) => V,
     afterHide?: () => void,
   ): MainViewSwitch<T, V>;
+  /** Shows the registered view named `name`, such as `browser`. */
+  show(name: string): void;
   /** Hides whichever registered view shows. */
   hideAll(): void;
   /** Whether a registered view shows. */
@@ -86,8 +88,10 @@ export interface MainViews {
 export function createMainViews(options: MainViewsOptions): MainViews {
   const { main, nav, connected } = options;
   const entries: {
+    name: string;
     view: MainAreaView<never>;
     row: HTMLButtonElement;
+    show(): void;
     hide(): void;
     needsHost: boolean;
   }[] = [];
@@ -139,12 +143,15 @@ export function createMainViews(options: MainViewsOptions): MainViews {
       afterHide?.();
     }
 
-    entries.push({ view, row, hide, needsHost });
+    entries.push({ name, view, row, show: () => show(), hide, needsHost });
     return { view, show, hide };
   }
 
   return {
     add,
+    show(name) {
+      entries.find((entry) => entry.name === name)?.show();
+    },
     hideAll() {
       for (const entry of entries) entry.hide();
     },

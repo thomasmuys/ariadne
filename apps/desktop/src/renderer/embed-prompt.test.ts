@@ -52,6 +52,20 @@ describe('embed prompt', () => {
     await expect(second).resolves.toBeUndefined();
   });
 
+  it('says what it asks for: an embed, or a live web page', async () => {
+    const { form, prompt, input, submit } = setup();
+    const web = prompt.ask({ left: 0, top: 0, bottom: 0 }, 'web');
+    expect(form.getAttribute('aria-label')).toBe('Show a live web page');
+    expect(input.placeholder).toBe("Paste the web page's address");
+    input.value = 'https://thomas.itch.io/labyrinth';
+    submit();
+    await expect(web).resolves.toBe('https://thomas.itch.io/labyrinth');
+    void prompt.ask({ left: 0, top: 0, bottom: 0 });
+    expect(form.getAttribute('aria-label')).toBe('Embed a link');
+    expect(input.placeholder).toBe('Paste a YouTube, Vimeo or web link');
+    prompt.cancel();
+  });
+
   it('cancels when closed from outside', async () => {
     const { prompt } = setup();
     const answer = prompt.ask({ left: 0, top: 0, bottom: 0 });

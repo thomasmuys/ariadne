@@ -71,6 +71,9 @@ describe('blockLines', () => {
     image.setAttribute('alt', 'Map');
     const card = new Y.XmlElement('linkCard');
     card.setAttribute('url', 'https://example.com/');
+    const web = new Y.XmlElement('webEmbed');
+    web.setAttribute('url', 'https://thomas.itch.io/labyrinth');
+    web.setAttribute('height', 720 as unknown as string);
     const bold = new Y.XmlText();
     bold.insert(0, 'Bold', { bold: true });
     bold.insert(4, ' and plain');
@@ -86,6 +89,7 @@ describe('blockLines', () => {
         ),
         image,
         card,
+        web,
       ]),
     );
     expect(
@@ -97,6 +101,7 @@ describe('blockLines', () => {
       'See ↗ Roadmap',
       '[Image: Map]',
       '[Link: https://example.com/]',
+      '[Web page: https://thomas.itch.io/labyrinth, 720 px]',
     ]);
   });
 });

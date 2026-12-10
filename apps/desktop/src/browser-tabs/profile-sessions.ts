@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { app, session, type Session } from 'electron';
 import type { AppWindows } from '../app-windows.ts';
+import { plainUserAgent } from '../session-locks.ts';
 import {
   BROWSER_PROFILE_ACTION_CHANNEL,
   BROWSER_PROFILES_CHANNEL,
@@ -29,14 +30,7 @@ function browserSession(partition: string): Session {
   browsing.setPermissionCheckHandler((_contents, permission) =>
     ALLOWED_PERMISSIONS.has(permission),
   );
-  const hidden = [`Electron/`, `${app.getName()}/`];
-  browsing.setUserAgent(
-    browsing
-      .getUserAgent()
-      .split(' ')
-      .filter((part) => !hidden.some((name) => part.startsWith(name)))
-      .join(' '),
-  );
+  browsing.setUserAgent(plainUserAgent(browsing.getUserAgent()));
   // Downloads keep Electron's default: the user picks where to save each one.
   return browsing;
 }

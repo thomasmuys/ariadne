@@ -1,4 +1,9 @@
-import { PAGE_CONTENT_FIELD, TASKS_BLOCK_NODE } from '@ariadne/contracts';
+import {
+  PAGE_CONTENT_FIELD,
+  TASKS_BLOCK_NODE,
+  WEB_EMBED_NODE,
+  webUrl,
+} from '@ariadne/contracts';
 import { Editor, type Range } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
@@ -18,7 +23,7 @@ import { Callout } from './callout.ts';
 import { CommentMark } from './comment.ts';
 import { CodeBlock } from './code-block.ts';
 import { PageImage } from './image.ts';
-import { LinkCard, webUrl } from './link-card.ts';
+import { LinkCard } from './link-card.ts';
 import { ConversationLink } from './conversation-link.ts';
 import { PageLink, PageLinkSuggest } from './page-link.ts';
 import {
@@ -31,10 +36,21 @@ import { TaskMention, TaskMentionSuggest } from './task-mention.ts';
 import { TasksBlock } from './tasks-block.ts';
 import { PageTable, TableTools } from './table.ts';
 import { Toggle } from './toggle.ts';
+import {
+  imageFiles,
+  isImageOnlyPaste,
+  linkOnlyPaste,
+  videoOnlyPaste,
+} from './paste.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
+import { WebEmbed } from './web-embed.ts';
 import type { PageEditorOptions } from './editor-options.ts';
 
-export type { LinkCardDetails, PageEditorOptions } from './editor-options.ts';
+export type {
+  EmbedKind,
+  LinkCardDetails,
+  PageEditorOptions,
+} from './editor-options.ts';
 
 /** Name of the Yjs fragment that holds a page's Tiptap content. */
 export const PAGE_FRAGMENT = PAGE_CONTENT_FIELD;
@@ -74,6 +90,7 @@ interface SlashActions {
   commands: SlashCommand[];
   image?: (at: number) => Promise<void>;
   embed?: (at: number) => Promise<void>;
+  web?: (at: number) => Promise<void>;
   tasks?: (range: Range) => boolean;
 }
 
@@ -99,7 +116,8 @@ export function runSlashCommand(
   const actions = slashActions.get(editor);
   switch (id) {
     case 'image':
-    case 'embed': {
+    case 'embed':
+    case 'web': {
       const action = actions?.[id];
       if (!action) return false;
       editor.chain().focus().deleteRange(range).run();
@@ -118,43 +136,6 @@ export function runSlashCommand(
     default:
       return applyBlockCommand(editor, range, id);
   }
-}
-
-/** The image files in a paste or drop, in order. */
-function imageFiles(list: Iterable<File> | null | undefined): File[] {
-  return [...(list ?? [])].filter((file) => file.type.startsWith('image/'));
-}
-
-/**
- * True when a paste is just an image. Office apps put a picture of the copied
- * cells or text next to the real content: that paste must stay text.
- */
-export function isImageOnlyPaste(data: DataTransfer | null): boolean {
-  if (!data || imageFiles(data.files).length === 0) return false;
-  if (data.getData('text/plain').trim()) return false;
-  const html = data.getData('text/html');
-  if (!html) return true;
-  // Only an <img> (as browsers add when copying an image) and no other text.
-  const text = html
-    .replace(/<img\b[^>]*>/gi, '')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .trim();
-  return text === '';
-}
-
-/** The web link in a paste that is just one link, if any. */
-export function linkOnlyPaste(data: DataTransfer | null): string | undefined {
-  const text = data?.getData('text/plain').trim();
-  if (!text || /\s/.test(text)) return undefined;
-  return webUrl(text);
-}
-
-/** The video in a paste that is just one video link, if any. */
-export function videoOnlyPaste(data: DataTransfer | null) {
-  const text = data?.getData('text/plain').trim();
-  if (!text || /\s/.test(text)) return undefined;
-  return parseVideoUrl(text);
 }
 
 /**
@@ -182,6 +163,7 @@ export function createPageEditor({
   slashMenu,
   chooseImages,
   askEmbedUrl,
+  openWebPage,
   openThreads = () => {},
   artifact = () => undefined,
   artifactsReady = () => true,
@@ -350,6 +332,7 @@ export function createPageEditor({
         setNetwork: setArtifactNetwork,
       }),
       TasksBlock.configure({ blocks: tasksBlocks }),
+      WebEmbed.configure({ openWebPage }),
     ],
     editorProps: {
       // A function, so `refreshEditorLabel` can rename the text box.
@@ -410,7 +393,7 @@ export function createPageEditor({
     commands: SLASH_COMMANDS.filter(
       ({ id }) =>
         (id !== 'image' || (!!uploadImage && !!chooseImages)) &&
-        (id !== 'embed' || !!askEmbedUrl) &&
+        ((id !== 'embed' && id !== 'web') || !!askEmbedUrl) &&
         (id !== 'task' || !!taskMenu) &&
         (id !== 'tasks' || !!tasksBlocks),
     ),
@@ -432,9 +415,16 @@ export function createPageEditor({
         recall(spot) ?? editor.state.selection.from,
       ).catch(onImageError);
     },
+    web: async (at) => {
+      const spot = remember(at);
+      const url = webUrl((await askEmbedUrl?.('web'))?.trim());
+      if (!url || editor.isDestroyed) return;
+      const node = editor.schema.nodes[WEB_EMBED_NODE]!.create({ url });
+      insertBlockAt(recall(spot) ?? editor.state.selection.from, node);
+    },
     embed: async (at) => {
       const spot = remember(at);
-      const embed = embedFor((await askEmbedUrl?.()) ?? '');
+      const embed = embedFor((await askEmbedUrl?.('embed')) ?? '');
       if (!embed || editor.isDestroyed) return;
       const pos = recall(spot) ?? editor.state.selection.from;
       if (embed.kind === 'video') {
@@ -533,7 +523,7 @@ export {
 } from './table.ts';
 export { Toggle } from './toggle.ts';
 export { PageImage } from './image.ts';
-export { LinkCard, webUrl } from './link-card.ts';
+export { LinkCard } from './link-card.ts';
 export {
   dismissLinkMenu,
   findLinkQuery,
@@ -569,6 +559,8 @@ export {
 } from './task-mention.ts';
 export { embedSrc, parseVideoUrl, VideoEmbed, watchUrl } from './video.ts';
 export { ArtifactEmbed, refreshArtifactEmbeds } from './artifact.ts';
+export { WebEmbed } from './web-embed.ts';
+export { isImageOnlyPaste, linkOnlyPaste, videoOnlyPaste } from './paste.ts';
 export {
   TasksBlock,
   type TasksBlocks,

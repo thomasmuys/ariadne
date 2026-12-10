@@ -1,18 +1,6 @@
+import { webUrl } from '@ariadne/contracts';
 import { Node } from '@tiptap/core';
 import { isStoredImageSource } from './image.ts';
-
-/** The address, if it is a web link a card may point at. */
-export function webUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string' || value.length > 2048) return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' || url.protocol === 'http:'
-      ? url.href
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 

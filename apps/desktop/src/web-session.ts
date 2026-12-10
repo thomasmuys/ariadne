@@ -8,6 +8,7 @@ import {
 import { setUpArtifactViews } from './artifact-views.ts';
 import type { HostClient } from './host-client.ts';
 import { serveMail } from './mail/scheme.ts';
+import { setUpWebEmbedSession } from './web-embed-views.ts';
 import { APP_REFERER, isPlayerUrl, PLAYER_URLS } from './web-links.ts';
 
 /**
@@ -29,8 +30,8 @@ export function registerAppSchemes(): void {
 
 /**
  * What the windows' web session allows: video players may go fullscreen and
- * get a Referer, stored files come from the host, and artifacts run in
- * sessions of their own. Call once the app is ready.
+ * get a Referer, stored files come from the host, and artifacts and web
+ * embeds run in sessions of their own. Call once the app is ready.
  */
 export function setUpSession(client: HostClient): void {
   // The only permission granted: video players may go fullscreen.
@@ -71,4 +72,5 @@ export function setUpSession(client: HostClient): void {
   });
   setUpArtifactViews(client);
   serveMail(client);
+  setUpWebEmbedSession();
 }

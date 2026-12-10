@@ -52,6 +52,7 @@ export * from './shortcuts.ts';
 export * from './sprints.ts';
 export * from './tasks.ts';
 export * from './tasks-block.ts';
+export * from './web-embed.ts';
 export * from './time.ts';
 
 /** Version of the wire protocol between the host and its clients. */

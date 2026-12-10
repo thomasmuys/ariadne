@@ -9,6 +9,16 @@ import { join } from 'node:path';
 import { artifactIdFromUrl, artifactPartition } from '@ariadne/contracts';
 import { serveArtifacts } from './artifact-scheme.ts';
 import type { HostClient } from './host-client.ts';
+import {
+  lockPreferences,
+  refuseBluetooth,
+  refuseDevices,
+} from './session-locks.ts';
+import {
+  guardWebEmbedView,
+  isWebEmbed,
+  lockWebEmbedView,
+} from './web-embed-views.ts';
 
 /*
  * Artifacts run in `<webview>`s, each its own page with its own session,
@@ -53,24 +63,8 @@ export function lockArtifactView(
   const partition = params.partition ?? '';
   if (!PARTITIONS.has(partition)) return false;
   if (!artifactIdFromUrl(params.src ?? '')) return false;
-  // Start from nothing, so no key the page set (a preload, Node, web
-  // security, experimental features) survives into the view.
-  for (const key of Object.keys(preferences)) {
-    delete (preferences as Record<string, unknown>)[key];
-  }
-  Object.assign(preferences, {
-    // Electron takes the view's session from here, not from `params`.
-    partition,
-    preload,
-    sandbox: true,
-    contextIsolation: true,
-    nodeIntegration: false,
-    nodeIntegrationInSubFrames: false,
-    webviewTag: false,
-    disableDialogs: true,
-    navigateOnDragDrop: false,
-    spellcheck: false,
-  } satisfies WebPreferences);
+  // Electron takes the view's session from here, not from `params`.
+  lockPreferences(preferences, { partition, preload, spellcheck: false });
   return true;
 }
 
@@ -83,11 +77,7 @@ function guardView(contents: WebContents): void {
     if (!viewMayNavigate(event.url)) event.preventDefault();
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
-  // Electron would otherwise pick the first Bluetooth device it finds.
-  contents.on('select-bluetooth-device', (event, _devices, callback) => {
-    event.preventDefault();
-    callback('');
-  });
+  refuseBluetooth(contents);
 }
 
 /**
@@ -99,19 +89,7 @@ function denyPermissions(target: Session): void {
     callback(false),
   );
   target.setPermissionCheckHandler(() => false);
-  target.setDevicePermissionHandler(() => false);
-  target.on('select-hid-device', (event, _details, callback) => {
-    event.preventDefault();
-    callback();
-  });
-  target.on('select-serial-port', (event, _ports, _contents, callback) => {
-    event.preventDefault();
-    callback('');
-  });
-  target.on('select-usb-device', (event, _details, callback) => {
-    event.preventDefault();
-    callback();
-  });
+  refuseDevices(target);
 }
 
 /**
@@ -136,16 +114,20 @@ export function setUpArtifactViews(client: HostClient): void {
     });
     serveArtifacts(target, web, client, ready);
   }
-  // Every webview is an artifact view: windows refuse any other (below).
+  // Every webview is an artifact view or a web embed: windows refuse any
+  // other (below). Anything not in the embeds' session gets the stricter lock.
   app.on('web-contents-created', (_event, contents) => {
-    if (contents.getType() === 'webview') guardView(contents);
+    if (contents.getType() !== 'webview') return;
+    if (isWebEmbed(contents)) guardWebEmbedView(contents);
+    else guardView(contents);
   });
 }
 
-/** Lets a window attach artifact views and nothing else. */
-export function allowArtifactViews(contents: WebContents): void {
+/** Lets a window attach artifact views and web embeds, and nothing else. */
+export function allowEmbeddedViews(contents: WebContents): void {
   const preload = join(import.meta.dirname, 'artifact-preload.cjs');
   contents.on('will-attach-webview', (event, preferences, params) => {
-    if (!lockArtifactView(preferences, params, preload)) event.preventDefault();
+    if (lockArtifactView(preferences, params, preload)) return;
+    if (!lockWebEmbedView(preferences, params)) event.preventDefault();
   });
 }

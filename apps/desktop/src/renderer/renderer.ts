@@ -104,6 +104,7 @@ const shell: Shell = {
   showPages,
   showTasks,
   leaveForPage,
+  showView: (name) => views.show(name),
   loadTasks: () => chips.loadTasks(),
   renderDaily: () => daily.render(),
   renderPageProject: () => projects.renderPageProject(),
@@ -228,19 +229,17 @@ const sessions = createPageSessions(shell, {
       doc,
       uploadImage,
       onImageError: showError,
-      previewLink: links.previewLink,
-      pageTitle: links.pageTitle,
+      ...links.editorOptions,
       openPage: (target) => {
         shell.focusedId = target;
         run(sessions.openPage(target));
       },
-      linkMenu: links.linkMenu,
       ...chips.chipOptions,
       ...chat.editorOptions,
       ...chips.pageOptions,
       slashMenu,
       chooseImages,
-      askEmbedUrl: () => askEmbedUrl(editor),
+      askEmbedUrl: (kind) => askEmbedUrl(editor, kind),
       openThreads: (ids) => commentsPanel.showThreads(ids),
       label: () => pageBodyLabel(titleInput.value),
     });

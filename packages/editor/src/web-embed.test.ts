@@ -1,0 +1,187 @@
+// @vitest-environment happy-dom
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WebEmbed } from './web-embed.ts';
+
+const ITCH = 'https://thomas.itch.io/labyrinth';
+let editor: Editor | undefined;
+
+afterEach(() => {
+  editor?.destroy();
+  editor = undefined;
+  document.body.replaceChildren();
+});
+
+function embedIn(
+  attrs: Record<string, unknown> = { url: ITCH, height: 480 },
+  openWebPage?: (url: string) => void,
+) {
+  const element = document.createElement('div');
+  document.body.append(element);
+  editor = new Editor({
+    element,
+    extensions: [StarterKit, WebEmbed.configure({ openWebPage })],
+    content: {
+      type: 'doc',
+      content: [{ type: 'webEmbed', attrs }, { type: 'paragraph' }],
+    },
+  });
+  const dom = element.querySelector<HTMLElement>('.web-embed')!;
+  const parts = {
+    dom,
+    editor,
+    view: () => dom.querySelector<HTMLElement>('webview'),
+    size: dom.querySelector<HTMLSelectElement>('.web-embed-size')!,
+    card: dom.querySelector<HTMLButtonElement>('.web-embed-fallback')!,
+    button: (text: string) =>
+      [...dom.querySelectorAll('button')].find(
+        (button) => button.textContent === text,
+      )!,
+  };
+  return parts;
+}
+
+const heightOf = (editor: Editor) =>
+  editor.state.doc.firstChild?.attrs.height as unknown;
+
+/** What a webview sends when its page fails to load. */
+function failLoad(view: HTMLElement, fields: Record<string, unknown>): void {
+  view.dispatchEvent(Object.assign(new Event('did-fail-load'), fields));
+}
+
+describe('WebEmbed', () => {
+  it('shows the page in a view of its own, in the web embeds’ session', () => {
+    const { dom, view } = embedIn();
+    expect(dom.querySelector('.web-embed-site')?.textContent).toBe(
+      'thomas.itch.io',
+    );
+    expect(view()?.getAttribute('partition')).toBe('persist:web-embeds');
+    expect(view()?.getAttribute('src')).toBe(ITCH);
+    expect(view()?.style.height).toBe('480px');
+    expect(view()?.getAttribute('aria-label')).toBe('thomas.itch.io, web page');
+  });
+
+  it('saves the height picked, as one step undo takes back', () => {
+    const { size, view, editor } = embedIn();
+    expect([...size.options].map((option) => option.textContent)).toEqual([
+      'Small',
+      'Medium',
+      'Large',
+      'Tall',
+    ]);
+    expect(size.value).toBe('480');
+    const shown = view();
+    size.value = '960';
+    size.dispatchEvent(new Event('change'));
+    expect(heightOf(editor)).toBe(960);
+    // The same page goes on running, just taller.
+    expect(view()).toBe(shown);
+    expect(shown?.style.height).toBe('960px');
+  });
+
+  it('lists a height none of the sizes has, such as one an agent wrote', () => {
+    const { size } = embedIn({ url: ITCH, height: 600 });
+    expect(size.value).toBe('600');
+    expect(size.selectedOptions[0]?.textContent).toBe('600 px');
+  });
+
+  it('keeps the height in a page that cannot change', () => {
+    const { size, editor } = embedIn();
+    editor.setEditable(false);
+    size.value = '320';
+    size.dispatchEvent(new Event('change'));
+    expect(heightOf(editor)).toBe(480);
+    expect(size.value).toBe('480');
+    expect(size.disabled).toBe(true);
+  });
+
+  it('opens the address in a tab with one click', () => {
+    const openWebPage = vi.fn();
+    const { button } = embedIn(undefined, openWebPage);
+    button('Open in tab').click();
+    expect(openWebPage).toHaveBeenCalledWith(ITCH);
+  });
+
+  it('offers no tab without the app', () => {
+    expect(embedIn().button('Open in tab').hidden).toBe(true);
+  });
+
+  it('falls back to a link card when the page cannot load', () => {
+    const openWebPage = vi.fn();
+    const { view, card } = embedIn(undefined, openWebPage);
+    expect(card.hidden).toBe(true);
+    failLoad(view()!, {
+      errorCode: -105,
+      errorDescription: 'ERR_NAME_NOT_RESOLVED',
+      isMainFrame: true,
+    });
+    expect(view()).toBeNull();
+    expect(card.hidden).toBe(false);
+    expect(card.textContent).toContain("thomas.itch.io can't be shown here");
+    expect(card.textContent).toContain('ERR_NAME_NOT_RESOLVED');
+    expect(card.closest('[role="status"]')).not.toBeNull();
+    card.click();
+    expect(openWebPage).toHaveBeenCalledWith(ITCH);
+  });
+
+  it('keeps the page for a stopped load or a frame inside it that failed', () => {
+    const { view, card } = embedIn();
+    failLoad(view()!, { errorCode: -3, isMainFrame: true });
+    failLoad(view()!, { errorCode: -105, isMainFrame: false });
+    expect(view()).not.toBeNull();
+    expect(card.hidden).toBe(true);
+  });
+
+  it('falls back when the page crashes, and reload tries again in a fresh view', () => {
+    const { view, card, button } = embedIn();
+    const first = view()!;
+    first.dispatchEvent(new Event('render-process-gone'));
+    expect(card.hidden).toBe(false);
+    button('Reload').click();
+    expect(card.hidden).toBe(true);
+    expect(view()).not.toBe(first);
+    expect(view()?.getAttribute('src')).toBe(ITCH);
+    // A late event from the old view changes nothing.
+    first.dispatchEvent(new Event('render-process-gone'));
+    expect(card.hidden).toBe(true);
+  });
+
+  it('loads afresh only when the address changes', () => {
+    const { view, editor } = embedIn();
+    const first = view();
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, 'x');
+    expect(view()).toBe(first);
+    editor.view.dispatch(
+      editor.state.tr.setNodeMarkup(0, undefined, {
+        url: 'https://itch.io/',
+        height: 480,
+      }),
+    );
+    expect(view()).not.toBe(first);
+    expect(view()?.getAttribute('src')).toBe('https://itch.io/');
+  });
+
+  it('loads nothing for an address that is not a web page', () => {
+    const { dom } = embedIn({ url: 'file:///etc/passwd', height: 480 });
+    expect(dom.classList.contains('missing')).toBe(true);
+    expect(dom.querySelector('webview')).toBeNull();
+  });
+
+  it('copies and pastes as itself', () => {
+    const { editor } = embedIn({ url: ITCH, height: 720 });
+    const html = editor.getHTML();
+    expect(html).toContain(
+      'data-web-embed="ariadne:web?height=720&amp;url=https%3A%2F%2Fthomas.itch.io%2Flabyrinth"',
+    );
+    editor.commands.setContent(html);
+    expect(editor.state.doc.firstChild?.attrs).toEqual({
+      url: ITCH,
+      height: 720,
+    });
+    editor.commands.setContent(
+      '<div data-web-embed="ariadne:web?url=file%3A%2F%2F%2Fetc%2Fpasswd">x</div>',
+    );
+    expect(editor.state.doc.firstChild?.type.name).not.toBe('webEmbed');
+  });
+});

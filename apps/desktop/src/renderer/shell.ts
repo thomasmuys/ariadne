@@ -107,6 +107,8 @@ export interface Shell {
   showTasks(taskId?: string): void;
   /** Leaves any other view for page `id` and opens it. */
   leaveForPage(id: string): void;
+  /** Shows a view that takes the page's place, such as `browser`. */
+  showView(name: string): void;
 
   // Tasks, daily notes and projects.
   loadTasks(): Promise<void>;

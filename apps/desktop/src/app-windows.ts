@@ -10,7 +10,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { join } from 'node:path';
-import { allowArtifactViews } from './artifact-views.ts';
+import { allowEmbeddedViews } from './artifact-views.ts';
 import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';
@@ -156,7 +156,7 @@ export class AppWindows {
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
-        // Only for artifact views: allowArtifactViews refuses any other.
+        // Only for artifacts and web embeds: allowEmbeddedViews refuses others.
         webviewTag: true,
       },
     });
@@ -177,8 +177,9 @@ export class AppWindows {
       return { action: 'deny' };
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
-    // Artifacts run in views of their own, locked down as they attach.
-    allowArtifactViews(window.webContents);
+    // Artifacts and web embeds run in views of their own, locked down as
+    // they attach.
+    allowEmbeddedViews(window.webContents);
     // A message's frame only ever shows messages: its links open in the
     // default browser.
     window.webContents.on('will-frame-navigate', (event) => {
