@@ -35,7 +35,8 @@ const DROPPED_ENV = new Set([
   'ELECTRON_RUN_AS_NODE',
 ]);
 
-function gitEnv(): NodeJS.ProcessEnv {
+/** The environment Git and `gh` run in: no repository overrides, no prompts. */
+export function gitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (DROPPED_ENV.has(key.toUpperCase())) continue;
@@ -96,7 +97,7 @@ export function programCandidates(
 const found = new Map<string, Promise<string | undefined>>();
 
 /** The program to run, looked for once per host. */
-function findProgram(name: 'git' | 'gh'): Promise<string | undefined> {
+export function findProgram(name: 'git' | 'gh'): Promise<string | undefined> {
   let search = found.get(name);
   if (!search) {
     search = (async () => {

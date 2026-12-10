@@ -1,6 +1,10 @@
 import type { Page, Project, Task } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { buildTree, type TreeNode } from './page-tree.ts';
+import {
+  createFileBrowser,
+  type FileBrowserOptions,
+} from './project-files/file-browser.ts';
 import { createRunLinks, type RunLinks } from './runs/run-links.ts';
 import { createViewHead } from './view-head.ts';
 import { button, el } from './dom.ts';
@@ -36,8 +40,8 @@ export interface ProjectHomeOptions {
   tasksReady: () => boolean;
   openPage: (id: string) => void;
   openTask: (id: string) => void;
-  /** Shows a linked folder in the system file manager. */
-  openFolder: (path: string) => Promise<void>;
+  /** Reads the linked folders and opens their files, for the Files section. */
+  files: FileBrowserOptions['api'];
   /** Opens the projects list, to rename the project or link folders. */
   editProjects: () => void;
   /** Lists the project's runs and starts new ones. Left out, no runs show. */
@@ -82,9 +86,10 @@ export function openTasksOf(tasks: readonly Task[], projectId: string): Task[] {
 }
 
 /**
- * A project's home: its pages as a tree, its open tasks and its linked
- * folders, each opening on click. It draws only from data the window has
- * already loaded, so it never waits on the host except to open a folder.
+ * A project's home: its pages as a tree, its open tasks, its runs and the
+ * files in its linked folders, each opening on click. Pages and tasks come
+ * from data the window has already loaded; the Files section reads the
+ * folders itself and keeps its own rows, outside the home's redraws.
  */
 export function createProjectHome({
   root,
@@ -94,7 +99,7 @@ export function createProjectHome({
   tasksReady,
   openPage,
   openTask,
-  openFolder,
+  files,
   editProjects,
   runs,
   improve,
@@ -225,43 +230,6 @@ export function createProjectHome({
     return s;
   }
 
-  function foldersSection(p: Project): HTMLElement {
-    const s = section('Folders', p.folders.length);
-    if (p.folders.length === 0) {
-      s.append(hint('No folders linked yet.'));
-    } else {
-      const ul = el('ul', { className: 'home-folders' });
-      ul.setAttribute('aria-label', 'Folders');
-      for (const folder of p.folders) {
-        const li = el('li');
-        const b = homeButton(folder.path, `folder:${folder.path}`, () => {
-          void openFolder(folder.path).catch(onError);
-        });
-        b.className = 'home-item folder-path';
-        b.title = 'Show in the file manager';
-        b.setAttribute(
-          'aria-label',
-          `Open ${folder.path} in the file manager${folder.missing ? ' (not found)' : ''}`,
-        );
-        li.append(b);
-        if (folder.missing) {
-          const missing = el('span', {
-            className: 'badge',
-            textContent: 'Not found',
-            title: 'This folder is not on this computer right now.',
-          });
-          li.append(missing);
-        }
-        ul.append(li);
-      }
-      s.append(ul);
-    }
-    const link = homeButton('Link folder…', 'link-folder', editProjects);
-    link.className = 'link-folder';
-    s.append(link);
-    return s;
-  }
-
   function runsSection(p: Project): HTMLElement {
     const s = section('Agent runs', undefined);
     if (!runs || !runLinks) return s;
@@ -292,7 +260,17 @@ export function createProjectHome({
   const heading = head.title;
   const body = el('div');
   body.className = 'home-body';
-  root.replaceChildren(head.element, body);
+  const fileBrowser = createFileBrowser({
+    api: files,
+    pages: () => {
+      const id = project()?.id;
+      return pages().filter((page) => page.projectId === id);
+    },
+    openPage,
+    editProjects,
+    onError,
+  });
+  root.replaceChildren(head.element, body, fileBrowser.element);
 
   function render(): void {
     if (root.hidden) return;
@@ -305,6 +283,7 @@ export function createProjectHome({
     if (!p) {
       heading.textContent = 'Project';
       body.replaceChildren(hint('Choose a project to see its home.'));
+      fileBrowser.element.hidden = true;
       return;
     }
     const active = document.activeElement as HTMLElement | null;
@@ -314,8 +293,9 @@ export function createProjectHome({
       pagesSection(p.id),
       tasksSection(p.id),
       ...(runs ? [runsSection(p)] : []),
-      foldersSection(p),
     );
+    fileBrowser.element.hidden = false;
+    fileBrowser.update(p);
     // A failed load shows nothing new; a reconnect loads again.
     void runLinks?.show({ projectId: p.id }).catch(() => {});
     if (focus) {
@@ -330,11 +310,15 @@ export function createProjectHome({
   return {
     show() {
       root.hidden = false;
+      // Before the redraw, which then finds the folders already read.
+      const p = project();
+      if (p) fileBrowser.show(p);
       render();
       heading.focus();
     },
     hide() {
       root.hidden = true;
+      fileBrowser.hide();
       pressing = false;
       renderLater = false;
       void runLinks?.show(undefined);

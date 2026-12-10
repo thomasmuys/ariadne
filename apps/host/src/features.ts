@@ -17,6 +17,7 @@ import { linkFeature } from './links.ts';
 import { mailFeature } from './mail/rpc.ts';
 import { memoryFeature } from './memory.ts';
 import { pageFeature } from './page-rpc.ts';
+import { projectFileFeature } from './project-files/rpc.ts';
 import { projectFeature } from './project-rpc.ts';
 import { runFeature } from './runs/rpc.ts';
 import { scheduleFeature } from './runs/schedule-rpc.ts';
@@ -38,6 +39,7 @@ export function startFeatures(context: HostContext) {
     savedViewFeature(context),
     dailyFeature(context),
     projectFeature(context),
+    projectFileFeature(context),
     inboxFeature(context),
     shortcutFeature(context),
     fileFeature(context),

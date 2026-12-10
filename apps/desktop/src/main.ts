@@ -14,6 +14,7 @@ import { bridgeHost } from './host-bridge.ts';
 import { HostClient } from './host-client.ts';
 import { createHostLauncher } from './host-start.ts';
 import { handleMail } from './mail/setup.ts';
+import { handleProjectFiles } from './project-files/handlers.ts';
 import { setUpQuickCapture } from './quick-capture.ts';
 import { setUpRunNotices } from './run-notices/setup.ts';
 
@@ -46,6 +47,7 @@ function run(): void {
   handleBackups({ windows, client });
   handleFiles({ windows, client });
   handleHelp(windows);
+  handleProjectFiles({ windows, client });
   handleMail({ windows, client });
   setUpBrowserTabs(windows, client);
   const updates = setUpUpdates({ windows, client, launcher });

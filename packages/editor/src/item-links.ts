@@ -1,9 +1,11 @@
+import { fileNameOf } from '@ariadne/contracts';
 import { ConversationLink } from './conversation-link.ts';
 import type { PageEditorOptions } from './editor-options.ts';
+import { FileLink } from './file-link.ts';
 import { MailLink } from './mail-link.ts';
 import { PageLink } from './page-link.ts';
 
-/** What the chips that link to pages, conversations and mail take. */
+/** What the chips that link to pages, conversations, mail and files take. */
 export type ItemLinkOptions = Pick<
   PageEditorOptions,
   | 'pageTitle'
@@ -15,6 +17,7 @@ export type ItemLinkOptions = Pick<
   | 'mailSubject'
   | 'openMail'
   | 'mailReady'
+  | 'openProjectFile'
 >;
 
 const unknown = () => undefined;
@@ -38,6 +41,11 @@ export function itemLinks(options: ItemLinkOptions) {
       titleOf: options.mailSubject ?? unknown,
       open: options.openMail ?? nothing,
       ready: options.mailReady ?? loaded,
+    }),
+    FileLink.configure({
+      // A file's name comes from its path, so a chip never looks gone.
+      titleOf: fileNameOf,
+      open: options.openProjectFile ?? nothing,
     }),
   ];
 }

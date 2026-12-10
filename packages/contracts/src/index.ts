@@ -8,6 +8,7 @@ import { BookmarkEvents, BrowserHistoryMethods } from './browser-history.ts';
 import { CalendarEvents, CalendarMethods } from './calendars.ts';
 import { CaptureMethods } from './capture.ts';
 import { ClipMethods } from './clips.ts';
+import { ProjectFileMethods } from './project-files.ts';
 import { CommentEvents, CommentMethods } from './comments.ts';
 import { ConnectionEvents, ConnectionMethods } from './connections.ts';
 import { ConversationEvents, ConversationMethods } from './conversations.ts';
@@ -37,6 +38,7 @@ export * from './browser-history.ts';
 export * from './calendars.ts';
 export * from './capture.ts';
 export * from './clips.ts';
+export * from './project-files.ts';
 export * from './comments.ts';
 export * from './connections.ts';
 export * from './conversations.ts';
@@ -263,6 +265,7 @@ export const RpcMethods = {
   ...FileMethods,
   ...LinkMethods,
   ...ClipMethods,
+  ...ProjectFileMethods,
   ...AiMethods,
   ...ConnectionMethods,
   ...CommentMethods,

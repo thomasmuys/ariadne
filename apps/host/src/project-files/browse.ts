@@ -1,0 +1,116 @@
+import {
+  FILE_LINK_NODE,
+  fileNameOf,
+  PAGE_CONTENT_FIELD,
+  type FolderEntry,
+  type FoundFile,
+} from '@ariadne/contracts';
+import * as Y from 'yjs';
+import { editPage } from '../page-edit.ts';
+import type { PageStore } from '../pages.ts';
+import type { ProjectStore } from '../projects.ts';
+import { locateFile, locateInside } from './inside.ts';
+import { listFolder } from './listing.ts';
+import { filesOf, matchFiles, type FolderFiles } from './search.ts';
+
+/** How long a folder's file list serves searches before it is read again. */
+export const FILES_FRESH_MS = 30_000;
+
+export interface ProjectFilesOptions {
+  projects: Pick<ProjectStore, 'get' | 'list'>;
+  pages: PageStore;
+  now?: () => number;
+}
+
+/**
+ * The folders projects link, read only: what is in them, files by name, and
+ * chips that open a file from a page. It never writes in a linked folder,
+ * and answers only for paths inside one, links followed.
+ */
+export class ProjectFiles {
+  readonly #projects: ProjectFilesOptions['projects'];
+  readonly #pages: PageStore;
+  readonly #now: () => number;
+  /** Each linked folder's files (by its real path), and when they were read. */
+  readonly #files = new Map<
+    string,
+    { at: number; files: Promise<FolderFiles> }
+  >();
+
+  constructor(options: ProjectFilesOptions) {
+    this.#projects = options.projects;
+    this.#pages = options.pages;
+    this.#now = options.now ?? Date.now;
+  }
+
+  #foldersOf(projectId: string): string[] {
+    return this.#projects.get(projectId).folders.map((folder) => folder.path);
+  }
+
+  async list(
+    projectId: string,
+    path: string,
+  ): Promise<{ entries: FolderEntry[]; truncated: boolean }> {
+    return listFolder(await locateInside(path, this.#foldersOf(projectId)));
+  }
+
+  async search(
+    projectId: string,
+    query: string,
+  ): Promise<{ files: FoundFile[]; truncated: boolean }> {
+    const folders = this.#projects
+      .get(projectId)
+      .folders.filter((folder) => !folder.missing);
+    const listed = await Promise.all(
+      folders.map(async ({ path }) => {
+        try {
+          const { realFolder } = await locateInside(path, [path]);
+          return { folder: path, ...(await this.#filesIn(realFolder)) };
+        } catch {
+          // A folder that is gone or hangs leaves the others searchable.
+          return { folder: path, files: [], cut: true };
+        }
+      }),
+    );
+    const { files, more } = matchFiles(listed, query);
+    return { files, truncated: more || listed.some((each) => each.cut) };
+  }
+
+  /** A folder's files, read again once they are `FILES_FRESH_MS` old. */
+  #filesIn(realFolder: string): Promise<FolderFiles> {
+    const kept = this.#files.get(realFolder);
+    if (kept && this.#now() - kept.at < FILES_FRESH_MS) return kept.files;
+    const files = filesOf(realFolder);
+    this.#files.set(realFolder, { at: this.#now(), files });
+    // A failed read is not kept.
+    files.catch(() => this.#files.delete(realFolder));
+    return files;
+  }
+
+  /** Where a file some project links really is, for the app to open it. */
+  async locate(path: string): Promise<string> {
+    const folders = this.#projects
+      .list()
+      .flatMap((project) => project.folders.map((folder) => folder.path));
+    return (await locateFile(path, folders)).real;
+  }
+
+  /** Adds a chip that opens the file to the end of the page. */
+  async linkInPage(
+    projectId: string,
+    path: string,
+    pageId: string,
+  ): Promise<void> {
+    const file = await locateFile(path, this.#foldersOf(projectId));
+    const chip = new Y.XmlElement(FILE_LINK_NODE);
+    chip.setAttribute('path', file.path);
+    chip.setAttribute('title', fileNameOf(file.path));
+    const paragraph = new Y.XmlElement('paragraph');
+    paragraph.insert(0, [chip]);
+    // The user's own edit: every client hears of it, the asking one too.
+    editPage(this.#pages, pageId, (doc) => {
+      const content = doc.getXmlFragment(PAGE_CONTENT_FIELD);
+      content.insert(content.length, [paragraph]);
+    });
+  }
+}

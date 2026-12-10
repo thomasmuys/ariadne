@@ -89,6 +89,11 @@ main {
   content: '\2709\FE0E ';
 }
 
+/* A file in a project's folder: the same chip, marked with a page. */
+.page-editor .file-link::before {
+  content: '\1F4C4\FE0E ';
+}
+
 .page-editor .page-link.missing {
   color: var(--text-2);
   text-decoration: line-through;

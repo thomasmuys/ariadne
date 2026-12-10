@@ -10,7 +10,6 @@ import { createProjectsView } from './projects-view.ts';
 import type { Command } from './commands/registry.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
-import { errorText } from './error-text.ts';
 import { createMenuButton, type MenuChoice } from './menu-button.ts';
 
 export interface SidebarProjectsOptions {
@@ -348,10 +347,7 @@ export function createSidebarProjects(
       );
     },
     openTask: (id) => shell.showTasks(id),
-    openFolder: (path) =>
-      api.openFolder(path).catch((error: unknown) => {
-        throw new Error(errorText(error));
-      }),
+    files: api,
     editProjects: () => showProjects(),
     runs: { api, ...runs },
     improve,
