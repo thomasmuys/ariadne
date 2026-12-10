@@ -13,7 +13,7 @@ const MAX_SETTINGS_BYTES = 1024 * 1024;
 const READ_TIMEOUT_MS = 3_000;
 
 /**
- * JSON with `//` and `/* *\/` comments taken out, as Gemini CLI allows in
+ * JSON with `//` and `/* *\/` comments taken out, as the agents allow in
  * its settings. Strings are kept as they are.
  */
 export function withoutComments(text: string): string {
@@ -88,7 +88,7 @@ export function objectOf(text: string): Record<string, unknown> | undefined {
   try {
     settings = JSON.parse(withoutComments(text));
   } catch {
-    return undefined; // The agent would refuse it too, and say why.
+    return undefined;
   }
   return typeof settings === 'object' &&
     settings !== null &&

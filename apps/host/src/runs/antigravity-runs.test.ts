@@ -14,6 +14,7 @@ import {
   create,
   dir,
   fakeClaude,
+  folder,
   projectId,
   settled,
   until,
@@ -122,6 +123,18 @@ describe('Antigravity CLI runs', () => {
     expect(run.status).toBe('failed');
     expect(run.error).toContain('Gemini API key');
     expect(run.error).toContain('run `agy` in a terminal');
+    expect(agent.started).toEqual([]);
+  });
+
+  it('refuses a project folder’s API key setting too', async () => {
+    mkdirSync(join(folder, '.gemini', 'antigravity-cli'), { recursive: true });
+    writeFileSync(
+      join(folder, '.gemini', 'antigravity-cli', 'settings.json'),
+      '{"modelProvider": "gemini"}',
+    );
+    const { agent, runs } = withAgent(() => {});
+    const run = await settled(runs, (await start(runs)).id);
+    expect(run.error).toContain("the project folder's");
     expect(agent.started).toEqual([]);
   });
 

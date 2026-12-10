@@ -16,36 +16,80 @@ import { fieldsOf, objectOf, readSmall } from './settings-file.ts';
 /** What to do to sign in, ending a sentence for the user. */
 export const ANTIGRAVITY_SIGN_IN =
   'run `agy` in a terminal and sign in with your Google account, then reply to try again.';
-const SIGN_IN = ANTIGRAVITY_SIGN_IN;
 
-/** Antigravity CLI's own settings, and those its programs share. */
-export function antigravitySettingsFiles(home: string): {
-  cli: string;
-  shared: string;
-} {
+/** A settings file's text, and how a message names it. */
+export interface SettingsText {
+  name: string;
+  /** Undefined when there is no such file. */
+  text: string | undefined;
+}
+
+/**
+ * Antigravity CLI's settings files: its own (the user's, and a project
+ * folder's in case it reads one the way Gemini CLI does), and the settings
+ * Antigravity's programs share.
+ */
+export function antigravitySettingsFiles(
+  cwd: string,
+  home: string,
+): { cli: { name: string; path: string }[]; shared: string } {
   return {
-    cli: join(home, '.gemini', 'antigravity-cli', 'settings.json'),
+    cli: [
+      {
+        name: '~/.gemini/antigravity-cli/settings.json',
+        path: join(home, '.gemini', 'antigravity-cli', 'settings.json'),
+      },
+      {
+        name: "the project folder's .gemini/antigravity-cli/settings.json",
+        path: join(cwd, '.gemini', 'antigravity-cli', 'settings.json'),
+      },
+    ],
     shared: join(home, '.gemini', 'config', 'config.json'),
   };
 }
 
-/** Why the settings' texts send it past the Google account, or undefined. */
+/**
+ * The settings in a file, or words for the user when it is there but cannot
+ * be read: a check that cannot read a file must not let a run through.
+ */
+function settingsIn(
+  file: SettingsText,
+): Record<string, unknown> | string | undefined {
+  if (file.text === undefined) return undefined;
+  return (
+    objectOf(file.text) ??
+    `Ariadne could not read ${file.name} to check how Antigravity CLI signs in: fix the file or remove it, then reply to try again.`
+  );
+}
+
+/** Why a `modelProvider` setting sends it past the Google account. */
+function providerProblem(provider: unknown, name: string): string | undefined {
+  if (provider === undefined || provider === null || provider === '')
+    return undefined;
+  const what =
+    provider === 'gemini'
+      ? 'a Gemini API key'
+      : typeof provider === 'string'
+        ? `the model provider ${provider.slice(0, 60)}`
+        : 'another model provider';
+  return `Antigravity CLI is set up to use ${what}, not your Google account (\`modelProvider\` in ${name}): remove that setting, ${ANTIGRAVITY_SIGN_IN}`;
+}
+
+/** Why the settings send it past the Google account, or undefined. */
 export function antigravityProblemIn(
-  cli: string | undefined,
-  shared: string | undefined,
+  cli: SettingsText[],
+  shared: SettingsText,
 ): string | undefined {
-  const provider =
-    cli === undefined ? undefined : objectOf(cli)?.['modelProvider'];
-  if (provider === 'gemini')
-    return `Antigravity CLI is set up to use a Gemini API key, not your Google account (\`modelProvider\` in ~/.gemini/antigravity-cli/settings.json): remove that setting, ${SIGN_IN}`;
-  if (typeof provider === 'string' && provider.trim())
-    return `Antigravity CLI is set up to use the model provider ${provider.slice(0, 60)}, not your Google account (\`modelProvider\` in ~/.gemini/antigravity-cli/settings.json): remove that setting, ${SIGN_IN}`;
-  const adc =
-    shared === undefined
-      ? undefined
-      : fieldsOf(objectOf(shared), 'userSettings')['enableAdc'];
-  if (adc === true)
-    return `Antigravity is set up to sign in with Application Default Credentials and a Google Cloud project, not your Google account (\`enableAdc\` in ~/.gemini/config/config.json): turn that off, ${SIGN_IN}`;
+  for (const file of cli) {
+    const settings = settingsIn(file);
+    if (typeof settings === 'string') return settings;
+    const problem = providerProblem(settings?.['modelProvider'], file.name);
+    if (problem) return problem;
+  }
+  const settings = settingsIn(shared);
+  if (typeof settings === 'string') return settings;
+  if (fieldsOf(settings, 'userSettings')['enableAdc'] === true)
+    return `Antigravity is set up to sign in with Application Default Credentials and a Google Cloud project, not your Google account (\`enableAdc\` in ${shared.name}): turn that off, ${ANTIGRAVITY_SIGN_IN}`;
   return undefined;
 }
 
@@ -57,10 +101,13 @@ export async function antigravitySignInProblem(where: {
   cwd: string;
   home: string;
 }): Promise<string | undefined> {
-  const files = antigravitySettingsFiles(where.home);
-  const [cli, shared] = await Promise.all([
-    readSmall(files.cli),
+  const files = antigravitySettingsFiles(where.cwd, where.home);
+  const [shared, ...cli] = await Promise.all([
     readSmall(files.shared),
+    ...files.cli.map((file) => readSmall(file.path)),
   ]);
-  return antigravityProblemIn(cli, shared);
+  return antigravityProblemIn(
+    files.cli.map((file, index) => ({ name: file.name, text: cli[index] })),
+    { name: '~/.gemini/config/config.json', text: shared },
+  );
 }

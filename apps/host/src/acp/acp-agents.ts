@@ -130,6 +130,7 @@ const BLOCKED_ENV = [
   'GEMINI_API_KEY',
   'GOOGLE_API_KEY',
   'GOOGLE_GENAI_USE_VERTEXAI',
+  // Vertex's new name in Google's Gen AI SDK, which Antigravity is built on.
   'GOOGLE_GENAI_USE_ENTERPRISE',
   'GOOGLE_APPLICATION_CREDENTIALS',
   // Antigravity CLI: Application Default Credentials, and another endpoint.
