@@ -5,6 +5,8 @@ import { errorText } from '../error-text.ts';
 
 export interface HomeCaptureOptions {
   api: Pick<AriadneBridge, 'call'>;
+  /** Where a capture is noted, for the first-start guide. */
+  storage: Pick<Storage, 'getItem' | 'setItem'>;
   /** After a save: a new task should show in the lists that hold tasks. */
   saved(kind: CaptureKind): void;
 }
@@ -31,6 +33,7 @@ const SAVED: Record<CaptureKind, string> = {
  */
 export function createHomeCapture({
   api,
+  storage,
   saved,
 }: HomeCaptureOptions): HomeCapture {
   let kind: CaptureKind = 'task';
@@ -82,7 +85,7 @@ export function createHomeCapture({
     input.readOnly = true;
     const savedKind = kind;
     try {
-      await saveCapture(api, savedKind, text);
+      await saveCapture(api, { kind: savedKind, text }, storage);
       input.value = '';
       status.textContent = SAVED[savedKind];
       saved(savedKind);

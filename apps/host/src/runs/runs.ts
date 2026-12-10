@@ -1,5 +1,6 @@
 import type {
   AgentRun,
+  ClaudeSignIn,
   RunEvent,
   RunFile,
   RunHarness,
@@ -124,6 +125,9 @@ export class AgentRuns {
   readonly #queue: RunQueue;
   readonly #review: RunReview;
   readonly #harnesses: Record<RunHarness, Harness>;
+  readonly #claude: ClaudeHarness;
+  /** A sign-in check on its way, which windows asking meanwhile share. */
+  #signIn: Promise<ClaudeSignIn> | undefined;
   /** Each harness's models: a list on its way, or kept once it came. */
   readonly #models = new Map<RunHarness, Promise<RunModel[]>>();
   #closed = false;
@@ -175,13 +179,14 @@ export class AgentRuns {
       now,
       pendingOf: (id) => this.#sessions.pending(id),
     });
+    this.#claude = new ClaudeHarness({
+      query,
+      // Looked for at each start, so installing Claude Code needs no restart.
+      path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
+      env,
+    });
     this.#harnesses = {
-      claude: new ClaudeHarness({
-        query,
-        // Looked for at each start, so installing Claude Code needs no restart.
-        path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
-        env,
-      }),
+      claude: this.#claude,
       codex: new CodexHarness({
         path:
           codex.path ??
@@ -268,6 +273,18 @@ export class AgentRuns {
     );
     this.#models.set(harness, asked);
     return asked;
+  }
+
+  /**
+   * Whether Claude Code is signed in to the user's subscription. Asked
+   * afresh each time, since signing in happens in a terminal; checks asked
+   * for while one is on its way share its answer.
+   */
+  claudeSignIn(): Promise<ClaudeSignIn> {
+    this.#signIn ??= this.#claude.signIn().finally(() => {
+      this.#signIn = undefined;
+    });
+    return this.#signIn;
   }
 
   #forget(harness: RunHarness, list: Promise<RunModel[]>): void {

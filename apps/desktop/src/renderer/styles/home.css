@@ -59,3 +59,95 @@ main[data-view='home'] > #empty {
 .home-runs-all {
   margin-top: var(--space-2);
 }
+
+/* The first-start guide: a bordered card above the capture box. */
+.setup-guide {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.setup-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.setup-guide .setup-head h2 {
+  margin: 0;
+}
+
+.setup-count {
+  flex: 1 1 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.setup-steps {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-step {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-2) 0;
+}
+
+.setup-step + .setup-step {
+  border-top: 1px solid var(--border);
+}
+
+.setup-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--text-2);
+  border-radius: var(--radius-full);
+}
+
+.setup-step[data-done='true'] .setup-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.setup-mark .icon-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.setup-step[data-done='checking'] .setup-mark {
+  border-style: dashed;
+}
+
+.setup-text {
+  flex: 1 1 30ch;
+  min-width: 0;
+}
+
+.setup-title {
+  font-weight: 600;
+}
+
+.setup-step[data-done='true'] .setup-title {
+  font-weight: 400;
+  color: var(--text-2);
+}
+
+.setup-guide .setup-text .hint {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+}
+
+.setup-step > button {
+  flex: none;
+}

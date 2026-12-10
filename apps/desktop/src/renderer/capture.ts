@@ -21,14 +21,25 @@ export function captureProblem(
     : undefined;
 }
 
-/** Saves captured text as a new task, or as a note at the end of Inbox. */
+/**
+ * Set the first time anything is captured, so Home's first-start guide can
+ * tick off quick capture. App windows share this storage.
+ */
+export const CAPTURED_KEY = 'ariadne:captured';
+
+/**
+ * Saves captured text as a new task, or as a note at the end of Inbox, and
+ * notes in `storage` that something was captured.
+ */
 export async function saveCapture(
   api: Pick<AriadneBridge, 'call'>,
-  kind: CaptureKind,
-  text: string,
+  { kind, text }: { kind: CaptureKind; text: string },
+  storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
 ): Promise<void> {
   if (kind === 'task') await api.call('tasks.create', { title: text });
   else await api.call('inbox.add', { text });
+  if (storage.getItem(CAPTURED_KEY) === null)
+    storage.setItem(CAPTURED_KEY, new Date().toISOString());
 }
 
 /**
@@ -84,7 +95,7 @@ export function createCapture(
     input.readOnly = true;
     showError(null);
     try {
-      await saveCapture(api, kind, text);
+      await saveCapture(api, { kind, text });
       reset();
       close();
     } catch (error) {

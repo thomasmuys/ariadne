@@ -1,5 +1,4 @@
 import type { Shortcut, ShortcutTarget, Task } from '@ariadne/contracts';
-import type { AriadneBridge } from '../../ipc.ts';
 import { dayTasks, localDay } from '../daily-note.ts';
 import { button, el } from '../dom.ts';
 import type { MainAreaView, MainViewSpec } from '../main-view.ts';
@@ -9,8 +8,10 @@ import { attentionRuns } from '../runs/run-attention.ts';
 import { createRunLinks } from '../runs/run-links.ts';
 import { createViewHead } from '../view-head.ts';
 import { createHomeCapture } from './home-capture.ts';
+import { createSetupGuide, type SetupGuideOptions } from './setup-guide.ts';
 import {
   homeSection,
+  keepingFocus,
   recentItems,
   recentSection,
   taskSections,
@@ -45,22 +46,9 @@ export function opensHome(
   return firstConnection && shownView === undefined;
 }
 
-/** Redraws inside `area`, then focuses the row (by `data-focus-key`) that had focus. */
-function keepingFocus(area: HTMLElement, redraw: () => void): void {
-  const focused = area.contains(document.activeElement)
-    ? (document.activeElement as HTMLElement).dataset.focusKey
-    : undefined;
-  redraw();
-  if (focused) {
-    area
-      .querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focused)}"]`)
-      ?.focus();
-  }
-}
-
 export interface HomeOptions {
   root: HTMLElement;
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  api: SetupGuideOptions['api'];
   /** Every task as last loaded, and whether they have loaded once. */
   tasks(): readonly Task[];
   tasksReady(): boolean;
@@ -72,6 +60,10 @@ export interface HomeOptions {
   openRun(id: string): void;
   showRuns(): void;
   openToday(): void;
+  /** Opens Projects, for the first-start guide. */
+  editProjects(): void;
+  /** Opens Settings, for the first-start guide. */
+  openAiSettings(): void;
   /** Where the time of the last visit is kept. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   now?: () => Date;
@@ -86,10 +78,49 @@ export interface HomeView extends MainAreaView<never> {
   setRecent(recent: readonly Shortcut[]): void;
 }
 
+/** Home's header, its date, the first-start guide and the capture box. */
+function createHomeTop(
+  options: HomeOptions,
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+) {
+  const { api } = options;
+  const today = button("Today's note", () => options.openToday(), {
+    className: 'quiet small',
+    title: "Open today's daily note (Ctrl D)",
+  });
+  const head = createViewHead(today);
+  head.title.textContent = 'Home';
+  const date = el('p', { className: 'home-date' });
+  const guide = createSetupGuide({
+    api,
+    editProjects: () => options.editProjects(),
+    openAiSettings: () => options.openAiSettings(),
+    afterHide: () => head.title.focus(),
+    storage,
+    onError: options.onError,
+  });
+  const capture = createHomeCapture({
+    api,
+    storage,
+    saved: (kind) => {
+      // The host doesn't tell this window about its own changes.
+      if (kind === 'task') void options.loadTasks().catch(options.onError);
+      guide.render();
+    },
+  });
+  return {
+    head,
+    date,
+    guide,
+    parts: [head.element, date, guide.element, capture.element],
+  };
+}
+
 /**
  * Home, where the app opens: tasks overdue and due today, runs that wait on
  * the user or ended since the last visit, recent pages and conversations,
- * and a capture box. It draws from what the window already loaded, except
+ * a capture box and, in a new workspace, the first-start guide. It draws
+ * from what the window already loaded, except
  * the runs, which it lists and follows itself.
  */
 export function createHomeView(options: HomeOptions): HomeView {
@@ -104,20 +135,7 @@ export function createHomeView(options: HomeOptions): HomeView {
   /** What the lists showed when last drawn, to skip redraws that change nothing. */
   let drawn = '';
 
-  const today = button("Today's note", () => options.openToday(), {
-    className: 'quiet small',
-    title: "Open today's daily note (Ctrl D)",
-  });
-  const head = createViewHead(today);
-  head.title.textContent = 'Home';
-  const date = el('p', { className: 'home-date' });
-  const capture = createHomeCapture({
-    api,
-    saved: (kind) => {
-      // The host doesn't tell this window about its own changes.
-      if (kind === 'task') void options.loadTasks().catch(options.onError);
-    },
-  });
+  const { head, date, guide, parts } = createHomeTop(options, storage);
   const runLinks = createRunLinks({
     api,
     openRun: (id) => options.openRun(id),
@@ -138,7 +156,7 @@ export function createHomeView(options: HomeOptions): HomeView {
     homeSection('Agent runs', runLinks.element, allRuns),
     recentArea,
   );
-  root.replaceChildren(head.element, date, capture.element, body);
+  root.replaceChildren(...parts, body);
   const guard = holdWhilePressed(body, render);
 
   function render(): void {
@@ -200,6 +218,7 @@ export function createHomeView(options: HomeOptions): HomeView {
       visible = true;
       root.hidden = false;
       render();
+      guide.show();
       head.title.focus();
       runsSeen = false;
       void runLinks
@@ -213,6 +232,7 @@ export function createHomeView(options: HomeOptions): HomeView {
       if (!visible) return;
       visible = false;
       root.hidden = true;
+      guide.hide();
       remember();
       // Hidden, Home follows no runs; the next visit lists them again.
       void runLinks.show(undefined);

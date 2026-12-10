@@ -2,6 +2,7 @@
 import type { AgentRun, HostEvent, Shortcut, Task } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { createHomeView, HOME_LEFT_KEY, opensHome } from './home-view.ts';
+import { SETUP_HIDDEN_KEY } from './setup-guide.ts';
 
 // 10 December 2026, 09:00 local time.
 const NOW = new Date(2026, 11, 10, 9, 0);
@@ -62,6 +63,7 @@ function setup({
   tasks = [] as Task[],
   runs = [] as AgentRun[],
   left = undefined as string | undefined,
+  setupHidden = true,
 } = {}) {
   document.body.innerHTML = '<section id="home" hidden></section>';
   const root = document.querySelector<HTMLElement>('#home')!;
@@ -71,8 +73,22 @@ function setup({
       if (method === 'runs.list') return Promise.resolve(runs);
       if (method === 'tasks.create')
         return Promise.resolve(task((params as { title: string }).title));
+      if (
+        method === 'projects.list' ||
+        method === 'ai.providers' ||
+        method === 'pages.list'
+      )
+        return Promise.resolve([]);
+      if (method === 'ai.localServer') return Promise.resolve({ models: [] });
+      if (method === 'runs.claudeSignIn')
+        return Promise.resolve({ state: 'signedOut' });
       return Promise.resolve({});
     }),
+    getCaptureShortcut: () =>
+      Promise.resolve({ accelerator: null, label: '', status: 'off' }),
+    onCaptureShortcut: () => () => undefined,
+    openCapture: vi.fn(),
+    openExternal: vi.fn(() => Promise.resolve()),
     onHostEvent: (listener: (event: HostEvent) => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -80,6 +96,7 @@ function setup({
   };
   const stored = new Map<string, string>();
   if (left) stored.set(HOME_LEFT_KEY, left);
+  if (setupHidden) stored.set(SETUP_HIDDEN_KEY, '2026-12-01T00:00:00.000Z');
   const storage = {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => void stored.set(key, value),
@@ -92,6 +109,8 @@ function setup({
     showRuns: vi.fn(),
     openToday: vi.fn(),
     loadTasks: vi.fn(() => Promise.resolve()),
+    editProjects: vi.fn(),
+    openAiSettings: vi.fn(),
   };
   let clock = NOW;
   const home = createHomeView({
@@ -370,5 +389,30 @@ describe('Home', () => {
       .find((b) => b.textContent === "Today's note")!
       .click();
     expect(t.openToday).toHaveBeenCalled();
+  });
+
+  it('guides a fresh workspace, and ticks capture off from the box', async () => {
+    const t = setup({ setupHidden: false });
+    t.home.show();
+    const guide = t.root.querySelector<HTMLElement>('.setup-guide')!;
+    await vi.waitFor(() => expect(guide.hidden).toBe(false));
+    // Above the capture box, under the date.
+    expect(guide.previousElementSibling?.className).toBe('home-date');
+    const captureRow = () =>
+      [...guide.querySelectorAll<HTMLElement>('.setup-step')].at(-1)!;
+    expect(captureRow().dataset.done).toBe('false');
+
+    t.root.querySelector<HTMLInputElement>('.home-capture-text')!.value =
+      'Sketch the boss fight';
+    t.root
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(captureRow().dataset.done).toBe('true'));
+
+    [...guide.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Hide guide')!
+      .click();
+    expect(guide.hidden).toBe(true);
+    expect(document.activeElement).toBe(t.root.querySelector('.view-title'));
   });
 });
