@@ -1,17 +1,62 @@
 # Where your data lives
 
-Ariadne keeps your workspace on your own computer. Nothing is stored in the cloud unless you send it there, for example by asking an AI provider a question.
+Ariadne keeps your workspace on your own computer. It has no account or cloud of its own and sends no usage data. Things only leave your computer when you use a feature that talks to someone else, such as asking the assistant, reading mail or loading a calendar (see [What leaves your computer](#what-leaves-your-computer)).
 
-| What                                                               | Where                                                                  |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| Your workspace: pages, tasks, projects, conversations, attachments | `~/.ariadne` (`%USERPROFILE%\.ariadne` on Windows), as one SQLite file |
-| The token agents use to connect over MCP                           | `~/.ariadne/mcp-token`                                                 |
-| The data from before a restore                                     | `~/.ariadne/before-restore/`                                           |
-| Window size and place, layout, filters and table columns           | the app's own folder (`%APPDATA%\Ariadne` on Windows)                  |
-| Daily backups, without calendar links                              | the folder you chose in [Settings › Data › Backups](/settings/data)    |
+## Your workspace
 
-AI sign-ins are only sent to the service they belong to. Mail passwords and Microsoft sign-ins are encrypted with your operating system's key store and only sent to your mail server.
+Your pages, tasks, projects, conversations with the assistant, agent runs, mail list and calendar events are all in **one file**: `workspace.sqlite` in the `.ariadne` folder in your home folder (`%USERPROFILE%\.ariadne` on Windows). Files you put in pages, such as images, PDFs and recordings, are inside that file too, up to 25 MB each.
+
+| What                                                                                                 | Where                                                               |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Your workspace, files in pages included                                                              | `.ariadne/workspace.sqlite`                                         |
+| The token agents use to connect over MCP                                                             | `.ariadne/mcp-token`                                                |
+| The model for search by meaning, downloaded once                                                     | `.ariadne/models/`                                                  |
+| Working copies for queued agent runs                                                                 | `.ariadne/worktrees/`                                               |
+| Your workspace as it was before each restore                                                         | `.ariadne/before-restore/`, kept until you delete it                |
+| Window size and place, theme, quick capture shortcut, view settings such as task filters and columns | the app's own folder (`%APPDATA%\Ariadne` on Windows)               |
+| Browser profiles with their sign-ins and cookies, and zoom per site                                  | the app's own folder                                                |
+| Your mail password or Microsoft sign-in, encrypted by your operating system                          | the app's own folder                                                |
+| Daily backups                                                                                        | the folder you chose in [Settings › Data › Backups](/settings/data) |
+
+## What Ariadne keeps
+
+- **Pages** keep up to 100 earlier versions each, saved when you pause typing for a minute and before the assistant or an agent changes the page. Deleted pages stay in the trash for 30 days.
+- **Tasks** have no trash: a deleted task is gone, unless you restore a backup.
+- **Conversations** with the assistant stay until you delete them, with a record of each change an answer made so you can undo it.
+- **Agent runs** keep what the agent did and which files it changed. Runs can't be deleted yet.
+- **Mail**: the newest 500 messages in your inbox, as sender, subject and date, with the assistant's summary and any reply you started. A message's text is fetched from your mail server when you open it and not kept.
+- **Calendars**: each calendar's link, and its events from about four months back to a year ahead, so the calendar works offline.
+- **Browser**: Ariadne keeps no history and no bookmarks, and doesn't reopen your tabs. Each profile keeps its own sign-ins and cookies.
+
+## Passwords and sign-ins
+
+- Your **mail password** or Microsoft sign-in is encrypted by your operating system and never goes into the workspace or a backup.
+- Ariadne never stores an **AI key**. The assistant and agent runs use Claude Code, Codex, Gemini CLI or Antigravity CLI as you signed in to them yourself, and each keeps its own sign-in in its own place.
+- **Calendar links** are kept in the workspace, because each one reads a calendar for anyone who has it. They stay on this computer and are left out of backups.
+- **Agents in the browser** use your Personal profile, so they are signed in to the same sites as you.
+
+## Backups
+
+A backup is a copy of `workspace.sqlite`, made once a day in the folder you chose; the newest seven are kept. It holds everything in your workspace except calendar links. It doesn't hold anything from the app's own folder: your window and view settings, browser profiles and your mail sign-in. Backups are not encrypted, so keep the folder somewhere only you can open. See [Backups and restore](/use/backups).
+
+## What leaves your computer
+
+- **The assistant and agent runs**: your question, your Memory page and the pages and tasks the answer reads go to the AI company of the tool you picked (Anthropic, OpenAI or Google), through that tool. Mail summaries and drafts send the message's text. An agent run sends what the agent reads in its folder. A local model server keeps it all on your computer.
+- **Mail**: Ariadne talks to your mail server, and to Microsoft's sign-in page for an Outlook account.
+- **Calendars**: Ariadne loads each calendar's link every half hour.
+- **Links**: a link card loads the page you pasted to show its title and picture. Browser tabs and web embeds load sites as any browser does.
+- **Updates**: Ariadne looks for new versions on GitHub.
+- **Search by meaning** downloads its model from Hugging Face once.
+
+## Remove everything
+
+1. Quit Ariadne and uninstall it.
+2. Delete the `.ariadne` folder in your home folder.
+3. Delete the app's own folder: `%APPDATA%\Ariadne` on Windows. On Windows, also delete `ariadne-host` and `ariadne-rollback` in `%LOCALAPPDATA%`.
+4. Delete your backup folder if you no longer want the backups.
 
 ## The host
 
 A background service, the host, owns your data, AI calls and agent runs. The window is a client of it, which is why agent runs keep going when you close the window. Only programs on this computer can reach it, and agents need the MCP token.
+
+The full technical map, table by table, is in [How Ariadne stores data](https://github.com/thomasmuys/ariadne/blob/main/docs/data.md).
