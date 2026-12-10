@@ -25,14 +25,13 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 function setup(first: BackupStatus = status()) {
   document.body.innerHTML = '';
   const api = {
-    call: vi.fn(() => Promise.resolve(first)),
     setBackupPassphrase: vi.fn((passphrase: string | null) =>
       Promise.resolve(
         status({ encryption: passphrase === null ? 'off' : 'on' }),
       ),
     ),
   };
-  const block = createBackupEncryption(api as never);
+  const block = createBackupEncryption(api);
   document.body.append(block.element);
   block.update(first);
   const buttonNamed = (name: string) =>
@@ -92,7 +91,6 @@ describe('Encrypt backups', () => {
     expect(input('backup-passphrase-again').value).toBe('');
     await settle();
     expect(api.setBackupPassphrase).toHaveBeenCalledWith('correct horse');
-    expect(api.call).toHaveBeenCalledWith('backups.run');
     expect(error().hidden).toBe(true);
     expect(block.element.querySelector('form')?.hidden).toBe(true);
 
@@ -123,7 +121,15 @@ describe('Encrypt backups', () => {
     submit();
     await settle();
     expect(error().textContent).toContain('cannot store the passphrase');
-    expect(api.call).not.toHaveBeenCalled();
+  });
+
+  it('clears what was typed when the section closes', () => {
+    const { block, buttonNamed, input } = setup();
+    buttonNamed('Encrypt backups…')?.click();
+    input('backup-passphrase').value = 'half typ';
+    block.close();
+    expect(input('backup-passphrase').value).toBe('');
+    expect(block.element.querySelector('form')?.hidden).toBe(true);
   });
 
   it('asks for the passphrase when this computer does not have it', () => {
@@ -142,6 +148,5 @@ describe('Encrypt backups', () => {
     buttonNamed('Press again to stop')?.click();
     await settle();
     expect(api.setBackupPassphrase).toHaveBeenCalledWith(null);
-    expect(api.call).not.toHaveBeenCalled();
   });
 });

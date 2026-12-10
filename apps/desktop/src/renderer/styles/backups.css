@@ -49,22 +49,17 @@
 
 .backup-encryption[hidden],
 .backup-encryption .backup-actions[hidden],
-.backup-passphrase[hidden],
-.backup-field[hidden] {
+.backup-passphrase[hidden] {
   display: none;
 }
 
-.backup-subtitle {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: 600;
+.backup-encryption .settings-field[hidden],
+.dialog .settings-field[hidden] {
+  display: none;
 }
 
-.backup-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+.backup-encryption input.field,
+.dialog .settings-field input.field {
+  flex: 1 1 200px;
   max-width: 320px;
-  font-size: var(--text-sm);
 }

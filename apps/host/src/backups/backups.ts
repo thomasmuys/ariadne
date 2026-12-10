@@ -16,6 +16,7 @@ import { workspaceMeta } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
 import {
   checkBackup,
+  ENCRYPT_KEY,
   setAsideFolder,
   setAsideUsage,
   stagedRestorePath,
@@ -30,12 +31,6 @@ import {
 import { removeSecrets } from './secrets.ts';
 
 const FOLDER_KEY = 'backups.folder';
-/**
- * `on` while new backups are encrypted. The passphrase itself is never in
- * the workspace: only this flag, so a host that starts without it makes no
- * plain backup by mistake.
- */
-const ENCRYPT_KEY = 'backups.encrypt';
 
 const LOCKED_PROBLEM =
   'Backups are encrypted, and this computer does not have the passphrase. Enter it under Encrypt backups to keep backing up.';
@@ -174,12 +169,34 @@ export class Backups {
    */
   setPassphrase(passphrase: string | null): Promise<BackupStatus> {
     this.#refuseIfClosed();
+    // The user turned encryption on or chose a new passphrase, as opposed
+    // to the app handing over the one it keeps (at every connect).
+    const chosen =
+      passphrase !== null &&
+      this.encryption() !== 'locked' &&
+      passphrase !== this.#passphrase;
     this.#setMeta(ENCRYPT_KEY, passphrase === null ? null : 'on');
     this.#passphrase = passphrase ?? undefined;
     this.#onChange();
+    const folder = this.folder();
+    // Today's backup again, so no plain one, or one under the old
+    // passphrase, stays the newest.
+    if (chosen && folder !== null) this.#again(folder);
     // A backup skipped while the passphrase was missing goes now.
-    void this.backUpIfDue();
+    else void this.backUpIfDue();
     return this.status();
+  }
+
+  /** Writes today's backup again once the work in flight is done. */
+  #again(folder: string): void {
+    const before = this.#inFlight();
+    const again: Promise<void> = (async () => {
+      await before;
+      await this.#start(folder);
+    })().finally(() => {
+      if (this.#checking === again) this.#checking = undefined;
+    });
+    this.#checking = again;
   }
 
   /** Backs up now, replacing today's backup; waits for one already running. */
@@ -210,10 +227,12 @@ export class Backups {
     if (folder === null) return;
     // Tracked from the first await, so `close` also waits for a check that
     // has not started its backup yet.
-    this.#checking = this.#backUpIfDue(folder).finally(() => {
-      this.#checking = undefined;
+    const checking: Promise<void> = this.#backUpIfDue(folder).finally(() => {
+      // `#again` may have taken over meanwhile: leave its work tracked.
+      if (this.#checking === checking) this.#checking = undefined;
     });
-    await this.#checking;
+    this.#checking = checking;
+    await checking;
   }
 
   async #backUpIfDue(folder: string): Promise<void> {
@@ -418,9 +437,10 @@ export class Backups {
       else await encryptFile(clean, partial, passphrase, this.#cost);
       await rename(partial, join(folder, name));
       // Today's backup in the other form, from before encryption changed.
+      // Best effort: should it stay, the next backup removes it.
       await rm(join(folder, backupName(day, passphrase === undefined)), {
         force: true,
-      });
+      }).catch(() => undefined);
       await prune(folder);
       this.#problem = null;
     } catch (error) {
@@ -478,8 +498,13 @@ const PARTIAL = /^\.ariadne-\d{4}-\d{2}-\d{2}\.sqlite(\.enc)?\.partial$/;
 async function prune(folder: string): Promise<void> {
   const backups = await listBackups(folder);
   const partials = (await readdir(folder)).filter((name) => PARTIAL.test(name));
+  // Counted by day: a day left with a plain and an encrypted file takes one slot.
+  const days = [...new Set(backups.map((backup) => backup.day))];
+  const kept = new Set(days.slice(0, KEPT_BACKUPS));
   for (const name of [
-    ...backups.slice(KEPT_BACKUPS).map((backup) => backup.name),
+    ...backups
+      .filter((backup) => !kept.has(backup.day))
+      .map((backup) => backup.name),
     ...partials,
   ]) {
     await rm(join(folder, name), { force: true });

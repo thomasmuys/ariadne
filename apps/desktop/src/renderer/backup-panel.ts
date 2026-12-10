@@ -356,7 +356,7 @@ export function createRestoreDialog(
   });
   const passphraseRow = el(
     'div',
-    { className: 'backup-field' },
+    { className: 'settings-field' },
     el('label', {
       htmlFor: passphrase.id,
       textContent: 'Passphrase of this backup',
@@ -470,6 +470,11 @@ export const backupsSection: SettingsSection = {
       onAttention: attention,
       onStatus: encryption.update,
     });
-    return { hide: () => dialog.close() };
+    return {
+      hide: () => {
+        dialog.close();
+        encryption.close();
+      },
+    };
   },
 };

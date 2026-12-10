@@ -55,6 +55,7 @@ export function applyStagedRestore(
   rmSync(`${staged}.partial`, { force: true });
   if (!existsSync(staged)) return undefined;
   keepSecrets(staged, databasePath);
+  keepEncryption(staged, databasePath);
   const folder = setAsideFolder(databasePath);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const kept = join(folder, `workspace-${fileStamp(now)}.sqlite`);
@@ -72,6 +73,55 @@ export function applyStagedRestore(
     console.warn('[backups] could not note the last copy', error);
   }
   return kept;
+}
+
+/**
+ * `workspace_meta` key, `on` while new backups are encrypted. The passphrase
+ * itself is never in the workspace: only this flag, so a host that starts
+ * without it makes no plain backup by mistake. A choice of this computer,
+ * kept across restores (`keepEncryption`).
+ */
+export const ENCRYPT_KEY = 'backups.encrypt';
+
+/**
+ * Gives a staged restore the workspace's choice whether backups are
+ * encrypted. A backup from before encryption was turned on would otherwise
+ * bring back plain backups, and one from before it was turned off a host
+ * waiting for a passphrase. Runs before the swap, reads the workspace
+ * without changing it, and never throws: the app hands the passphrase over
+ * at connect, which turns encryption back on.
+ */
+function keepEncryption(stagedPath: string, workspacePath: string): void {
+  if (!existsSync(workspacePath)) return;
+  try {
+    const workspace = new Database(workspacePath, {
+      readonly: true,
+      fileMustExist: true,
+    });
+    let value: unknown;
+    try {
+      value = workspace
+        .prepare('SELECT value FROM workspace_meta WHERE key = ?')
+        .pluck()
+        .get(ENCRYPT_KEY);
+    } finally {
+      workspace.close();
+    }
+    const staged = new Database(stagedPath, { fileMustExist: true });
+    try {
+      staged
+        .prepare('DELETE FROM workspace_meta WHERE key = ?')
+        .run(ENCRYPT_KEY);
+      if (typeof value === 'string')
+        staged
+          .prepare('INSERT INTO workspace_meta (key, value) VALUES (?, ?)')
+          .run(ENCRYPT_KEY, value);
+    } finally {
+      staged.close();
+    }
+  } catch (error) {
+    console.warn('[backups] could not keep the encryption choice', error);
+  }
 }
 
 /** The copies in `before-restore`, newest first: their names sort by time. */

@@ -351,7 +351,7 @@ describe('backup panel', () => {
     const field = document.querySelector<HTMLInputElement>(
       '#restore-passphrase',
     )!;
-    expect(field.closest<HTMLElement>('.backup-field')?.hidden).toBe(false);
+    expect(field.closest<HTMLElement>('.settings-field')?.hidden).toBe(false);
     expect(document.activeElement).toBe(field);
     field.value = 'correct horse';
     panel.buttonNamed('Restore')?.click();
@@ -380,7 +380,7 @@ describe('backup panel', () => {
     panel.buttonNamed('Restore…')?.click();
     const row = document
       .querySelector('#restore-passphrase')!
-      .closest<HTMLElement>('.backup-field')!;
+      .closest<HTMLElement>('.settings-field')!;
     expect(row.hidden).toBe(true);
 
     panel.api.restoreBackup.mockRejectedValueOnce(

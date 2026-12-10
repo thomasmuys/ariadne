@@ -8,10 +8,7 @@ import { armOnce } from './armed-button.ts';
 import { button, el } from './dom.ts';
 import { errorText } from './error-text.ts';
 
-export type BackupEncryptionApi = Pick<
-  AriadneBridge,
-  'call' | 'setBackupPassphrase'
->;
+export type BackupEncryptionApi = Pick<AriadneBridge, 'setBackupPassphrase'>;
 
 /** What the block says about backups in each state. */
 export const ENCRYPTION_TEXT: Record<BackupEncryption, string> = {
@@ -45,10 +42,13 @@ export interface BackupEncryptionBlock {
   element: HTMLElement;
   /** Shows `status`; never touches what the user is typing. */
   update(status: BackupStatus | undefined): void;
+  /** Clears and hides the form, when the user leaves the section. */
+  close(): void;
 }
 
 /**
- * Encrypt backups, under Settings › Backups: turn it on with a passphrase,
+ * Encrypt backups, under Settings › Backups (the host makes today's backup
+ * again when encryption is turned on or the passphrase changes): turn it on with a passphrase,
  * change it, or stop. Every element is made once and only shown, hidden or
  * relabelled, so a host event never replaces a field the user types in. The
  * passphrase goes to the app's main process, which keeps it in the OS
@@ -58,7 +58,6 @@ export function createBackupEncryption(
   api: BackupEncryptionApi,
 ): BackupEncryptionBlock {
   let state: BackupEncryption = 'off';
-  let folder: string | null = null;
   let busy = false;
   const text = el('p');
   const error = el('p', { className: 'backup-error' });
@@ -93,7 +92,7 @@ export function createBackupEncryption(
   const element = el(
     'div',
     { className: 'backup-encryption', hidden: true },
-    el('h3', { className: 'backup-subtitle', textContent: 'Encrypt backups' }),
+    el('h3', { className: 'settings-subhead', textContent: 'Encrypt backups' }),
     text,
     actions,
     form,
@@ -107,12 +106,16 @@ export function createBackupEncryption(
     first.input.focus();
   }
 
-  function closeForm(): void {
+  function clearForm(): void {
     first.input.value = '';
     second.input.value = '';
     form.hidden = true;
     actions.hidden = false;
     setError('');
+  }
+
+  function closeForm(): void {
+    clearForm();
     openForm.focus();
   }
 
@@ -156,8 +159,6 @@ export function createBackupEncryption(
       form.hidden = true;
       actions.hidden = false;
       announcer.textContent = done;
-      // Today's backup again, so it is encrypted with this passphrase.
-      if (passphrase !== null && folder !== null) await api.call('backups.run');
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -166,8 +167,7 @@ export function createBackupEncryption(
   }
 
   function update(status: BackupStatus | undefined): void {
-    folder = status?.folder ?? null;
-    element.hidden = folder === null;
+    element.hidden = !status?.folder;
     state = status?.encryption ?? 'off';
     text.textContent = ENCRYPTION_TEXT[state];
     text.className = state === 'locked' ? 'backup-error' : '';
@@ -176,7 +176,7 @@ export function createBackupEncryption(
     stop.hidden = state === 'off';
   }
 
-  return { element, update };
+  return { element, update, close: clearForm };
 }
 
 function passwordField(
@@ -192,7 +192,7 @@ function passwordField(
   });
   const row = el(
     'div',
-    { className: 'backup-field' },
+    { className: 'settings-field' },
     el('label', { htmlFor: id, textContent: label }),
     input,
   );

@@ -80,8 +80,9 @@ describe('Backups with a passphrase', () => {
     await backups.backUpIfDue();
     expect(readdirSync(folder)).toEqual([TODAY]);
 
+    // Turning encryption on makes today's backup again, encrypted.
     await backups.setPassphrase(PASSPHRASE);
-    await backups.run();
+    await backups.backUpIfDue();
 
     // Today's plain backup is replaced by the encrypted one.
     expect(readdirSync(folder)).toEqual([`${TODAY}.enc`]);
@@ -144,8 +145,10 @@ describe('Backups with a passphrase', () => {
   it('tells a passphrase on this computer that no longer fits', async () => {
     await backups.setFolder(folder);
     await backups.setPassphrase(PASSPHRASE);
-    await backups.run();
+    await backups.backUpIfDue();
+    now = new Date(2026, 11, 11, 9);
     await backups.setPassphrase('a newer passphrase');
+    await backups.backUpIfDue();
     await expect(backups.restore(`${TODAY}.enc`)).rejects.toThrow(
       'Enter the one it was made with',
     );
@@ -177,6 +180,52 @@ describe('Backups with a passphrase', () => {
     const status = await backups.status();
     expect(status.encryption).toBe('on');
     expect(status.problem).toBeNull();
+  });
+
+  it('writes today again when the passphrase changes, not when it is handed over', async () => {
+    await backups.setFolder(folder);
+    await backups.setPassphrase(PASSPHRASE);
+    await backups.backUpIfDue();
+    const first = readFileSync(join(folder, `${TODAY}.enc`));
+    // The app handing over the same passphrase at a reconnect changes nothing.
+    await backups.setPassphrase(PASSPHRASE);
+    await backups.backUpIfDue();
+    expect(readFileSync(join(folder, `${TODAY}.enc`)).equals(first)).toBe(true);
+    // A new one rewrites today's backup, which the old one no longer opens.
+    await backups.setPassphrase('a newer passphrase');
+    await backups.backUpIfDue();
+    await expect(backups.restore(`${TODAY}.enc`, PASSPHRASE)).rejects.toThrow(
+      'does not open',
+    );
+    await backups.restore(`${TODAY}.enc`);
+  });
+
+  it('keeps this workspace’s choice through a restore of an older backup', async () => {
+    await backups.setFolder(folder);
+    await backups.backUpIfDue();
+    await backups.setPassphrase(PASSPHRASE);
+    await backups.backUpIfDue();
+    // Yesterday's plain backup, from before encryption.
+    const yesterday = 'ariadne-2026-12-09.sqlite';
+    const sqlite = new Database(workspacePath);
+    sqlite
+      .prepare("DELETE FROM workspace_meta WHERE key = 'backups.encrypt'")
+      .run();
+    sqlite.prepare('VACUUM INTO ?').run(join(folder, yesterday));
+    sqlite
+      .prepare(
+        "INSERT INTO workspace_meta (key, value) VALUES ('backups.encrypt', 'on')",
+      )
+      .run();
+    sqlite.close();
+
+    await backups.restore(yesterday);
+    await backups.close();
+    database.close();
+    applyStagedRestore(workspacePath);
+    open();
+    // No plain backup slips out before the app hands the passphrase over.
+    expect((await backups.status()).encryption).toBe('locked');
   });
 
   it('goes back to plain backups when encryption is turned off', async () => {

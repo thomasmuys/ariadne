@@ -22,7 +22,7 @@ From then on every backup is encrypted. The backups from before stay as they wer
 
 Ariadne keeps the passphrase on this computer, encrypted by your operating system, never in the workspace or a backup. **Change passphrase…** sets a new one for new backups; older backups still need the one they were made with. **Stop encrypting** (press it twice) makes new backups plain files again.
 
-On a new computer, or after a restore, Ariadne may know that backups are encrypted but not have the passphrase. It then makes no backups, and the Backups section asks you to **Enter passphrase…**.
+If this computer loses the passphrase, Ariadne still knows that backups are encrypted but cannot make them. It then makes no backups, and the Backups section asks you to **Enter passphrase…**.
 
 ## Restore a backup
 

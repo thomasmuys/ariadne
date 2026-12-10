@@ -55,6 +55,11 @@ export const DEFAULT_COST: ScryptCost = { logN: 17, r: 8, p: 1 };
  * from a folder others can write to, so its cost is checked before use.
  */
 const MAX_SCRYPT_MEMORY = 512 * 1024 * 1024;
+/**
+ * The most work (N·r·p) a file's cost may ask for: four times the default,
+ * so a crafted header cannot keep the host busy for minutes.
+ */
+const MAX_SCRYPT_WORK = 2 ** 22;
 
 /** The passphrase does not open this file. */
 export class WrongPassphrase extends Error {
@@ -119,13 +124,11 @@ export async function decryptFile(
   const stored = header.subarray(nonceAt + NONCE_BYTES);
   const { key, check } = await deriveKey(passphrase, salt, cost);
   if (!timingSafeEqual(check, stored)) throw new WrongPassphrase();
+  const last = size - TAG_BYTES - 1;
   const decipher = createDecipheriv('aes-256-gcm', key, nonce);
   decipher.setAAD(header);
   decipher.setAuthTag(tag);
   const output = createWriteStream(target, { mode: 0o600 });
-  // A workspace is never empty: a file with no encrypted bytes was cut short.
-  const last = size - TAG_BYTES - 1;
-  if (last < HEADER_BYTES) throw new DamagedBackup('Nothing encrypted');
   try {
     await pipeline(
       createReadStream(source, { start: HEADER_BYTES, end: last }),
@@ -148,7 +151,8 @@ async function readEnds(
   const file = await open(path, 'r');
   try {
     const { size } = await file.stat();
-    if (size < HEADER_BYTES + TAG_BYTES)
+    // A workspace is never empty: a file with no encrypted bytes was cut short.
+    if (size <= HEADER_BYTES + TAG_BYTES)
       throw new DamagedBackup('Too short to be an encrypted backup');
     const header = Buffer.alloc(HEADER_BYTES);
     const tag = Buffer.alloc(TAG_BYTES);
@@ -177,6 +181,8 @@ function readCost(header: Buffer): ScryptCost {
     logN > 22 ||
     r < 1 ||
     p < 1 ||
+    p > 4 ||
+    2 ** logN * r * p > MAX_SCRYPT_WORK ||
     memoryFor(cost) > MAX_SCRYPT_MEMORY
   )
     throw new DamagedBackup('Unreasonable key derivation cost');

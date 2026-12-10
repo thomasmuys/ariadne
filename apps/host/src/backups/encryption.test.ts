@@ -113,5 +113,11 @@ describe('encrypted backup files', () => {
     await expect(decryptFile(sealed, opened, 'correct horse')).rejects.toThrow(
       'Unreasonable',
     );
+    // Little memory, but minutes of work: log2 N 21, r 1, p 255.
+    bytes.set([21, 1, 255], 16);
+    writeFileSync(sealed, bytes);
+    await expect(decryptFile(sealed, opened, 'correct horse')).rejects.toThrow(
+      'Unreasonable',
+    );
   });
 });
