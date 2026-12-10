@@ -8,3 +8,14 @@ packages:
 onlyBuiltDependencies:
   - electron
   - esbuild
+
+# Patched versions of build-time packages with known flaws (issue #571).
+# electron-builder 26 and the packages under it still ask for tar 7 and older
+# minimatch, and VitePress 1.6 for Vite 5; none of them ships in the app. Drop
+# each line once its parent asks for a patched version itself.
+overrides:
+  app-builder-lib>tar: ^8.0.2
+  node-gyp>tar: ^8.0.2
+  app-builder-lib>minimatch: ^11.0.8
+  '@electron/universal>minimatch': ^11.0.8
+  vitepress>vite: ^6.4.4

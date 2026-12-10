@@ -21,7 +21,7 @@ A background **host** owns all data, AI calls and agent runs. Every screen is a 
 Node 24 and pnpm 10.
 
 - `pnpm install`
-- `pnpm check` runs typecheck, lint, import rules, file budgets, format check and tests (the same as CI)
+- `pnpm check` runs typecheck, lint, import rules, file budgets, pinned actions, format check and tests (the same as CI)
 - `pnpm budgets:update` locks in a file or lint budget you improved (it only ever lowers the numbers)
 - `pnpm test` runs the Vitest suites
 - `pnpm --filter @ariadne/desktop dev` builds and opens the desktop app, which starts a host if none is running
