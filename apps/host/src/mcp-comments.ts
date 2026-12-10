@@ -84,7 +84,7 @@ export function registerCommentTools(
     guard(
       ({
         page_id,
-        include_resolved,
+        include_resolved = false,
       }: {
         page_id?: string | undefined;
         include_resolved?: boolean | undefined;

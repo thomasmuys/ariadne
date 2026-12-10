@@ -42,6 +42,7 @@ afterEach(async () => {
 
 function makeLauncher(): HostLauncher {
   launcher = new HostLauncher({
+    hostOutput: 'ignore',
     dataDir: dir,
     hostEntry,
     nodePath: process.execPath,
@@ -104,6 +105,7 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
     const port = (blocker.address() as AddressInfo).port;
     try {
       launcher = new HostLauncher({
+        hostOutput: 'ignore',
         dataDir: dir,
         hostEntry,
         nodePath: process.execPath,
@@ -130,6 +132,7 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
 
   it('replaces its own host when it stops answering', async () => {
     launcher = new HostLauncher({
+      hostOutput: 'ignore',
       dataDir: dir,
       hostEntry: hangingHost,
       nodePath: process.execPath,
@@ -181,6 +184,7 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
 
   it('still quits when its host has hung', async () => {
     launcher = new HostLauncher({
+      hostOutput: 'ignore',
       dataDir: dir,
       hostEntry: hangingHost,
       nodePath: process.execPath,
@@ -217,6 +221,7 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
 
     function launcherFor(canOutliveApp: boolean, quietMs = 0): HostLauncher {
       return new HostLauncher({
+        hostOutput: 'ignore',
         dataDir: dir,
         hostEntry,
         nodePath: process.execPath,
@@ -273,6 +278,7 @@ describe('HostLauncher', { timeout: 30_000 }, () => {
     it('runs the host in place when it fails to start from the copy', async () => {
       let calls = 0;
       launcher = new HostLauncher({
+        hostOutput: 'ignore',
         dataDir: dir,
         hostEntry,
         nodePath: process.execPath,

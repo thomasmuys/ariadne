@@ -124,7 +124,7 @@ export function pageTools(
           .optional()
           .describe('Label names; new ones are created'),
       }),
-      execute: async ({ title, description, priority, dueDate, labels }) => {
+      execute: ({ title, description, priority, dueDate, labels }) => {
         if (edits >= MAX_EDITS) return enough;
         if (created >= MAX_TASKS) {
           return {
@@ -212,7 +212,7 @@ export function pageTools(
       description:
         'Read the open comment threads on the open page: the passage each is on and its comments, oldest first. Use it when the user mentions comments or notes on the page.',
       inputSchema: z.object({}),
-      execute: async () => {
+      execute: () => {
         const open = comments
           .list(pageId)
           .filter((thread) => !thread.resolvedAt);
@@ -242,7 +242,7 @@ export function pageTools(
         quote: z.string().min(1).max(MAX_COMMENT_QUOTE),
         body: CommentBody,
       }),
-      execute: async ({ quote, body }) => {
+      execute: ({ quote, body }) => {
         if (edits >= MAX_EDITS) return enough;
         try {
           commentOnPassage(pages, comments, pageId, quote, body, AI_ORIGIN);
@@ -259,7 +259,7 @@ export function pageTools(
       description:
         'Answer in a comment thread on the open page, by the thread id read_comments gives.',
       inputSchema: z.object({ thread_id: CommentId, body: CommentBody }),
-      execute: async ({ thread_id, body }) => {
+      execute: ({ thread_id, body }) => {
         if (edits >= MAX_EDITS) return enough;
         try {
           if (comments.thread(thread_id).pageId !== pageId) {
@@ -288,7 +288,7 @@ export function pageTools(
       description:
         'Read the open page as it is now: its title and its text, one line per paragraph. Use it after editing, or when the text in the instructions may be out of date.',
       inputSchema: z.object({}),
-      execute: async () => {
+      execute: () => {
         const doc = new Y.Doc();
         try {
           Y.applyUpdate(doc, pages.load(pageId));
@@ -309,7 +309,7 @@ export function pageTools(
         text: z.string().min(1).max(MAX_EDIT_CHARS),
         where: z.enum(['start', 'end']).default('end'),
       }),
-      execute: async ({ text, where }) =>
+      execute: ({ text, where }) =>
         edit((doc) => {
           const added = addText(doc, text, where);
           return `Added ${added === 1 ? 'a paragraph' : `${added} paragraphs`} at the ${where}`;
@@ -322,7 +322,7 @@ export function pageTools(
         find: z.string().min(1).max(MAX_EDIT_CHARS),
         replace: z.string().max(MAX_EDIT_CHARS),
       }),
-      execute: async ({ find, replace }) =>
+      execute: ({ find, replace }) =>
         edit((doc) => {
           replaceText(doc, find, replace);
           return replace

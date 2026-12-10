@@ -6,6 +6,7 @@ import {
   type Editor,
   type Range,
 } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import {
@@ -61,6 +62,11 @@ function label(task: { key: string; title: string }): string {
   return task.key ? `${task.key} ${title}` : title;
 }
 
+/** The key and title a chip kept from when the task was mentioned. */
+function storedTask(node: PMNode): { key: string; title: string } {
+  return { key: String(node.attrs.key), title: String(node.attrs.title) };
+}
+
 /**
  * A task mentioned in a page, shown as a chip with the task's key, current
  * title and status. `key` and `title` keep what it was when mentioned, for a
@@ -103,7 +109,7 @@ export const TaskMention = Node.create<TaskMentionOptions, TaskMentionStorage>({
         getAttrs: (element) => {
           const id = taskId(element.getAttribute('data-task-mention'));
           if (!id) return false;
-          const text = element.textContent ?? '';
+          const text = element.textContent;
           const match = /^(T-\d+)\s*([\s\S]*)$/.exec(text);
           return match
             ? { taskId: id, key: match[1], title: match[2] }
@@ -120,15 +126,13 @@ export const TaskMention = Node.create<TaskMentionOptions, TaskMentionStorage>({
     return [
       'a',
       { class: 'task-mention', 'data-task-mention': id },
-      label(task ?? { key: node.attrs.key, title: node.attrs.title }),
+      label(task ?? storedTask(node)),
     ];
   },
 
   renderText({ node }) {
     const task = this.options.task(String(node.attrs.taskId));
-    return label(
-      task ?? { key: String(node.attrs.key), title: String(node.attrs.title) },
-    );
+    return label(task ?? storedTask(node));
   },
 
   addNodeView() {
@@ -151,10 +155,7 @@ export const TaskMention = Node.create<TaskMentionOptions, TaskMentionStorage>({
         const task = this.options.task(id);
         const loading = !task && !this.options.tasksReady();
         dom.classList.toggle('missing', !task && !loading);
-        const shown = task ?? {
-          key: String(node.attrs.key),
-          title: String(node.attrs.title),
-        };
+        const shown = task ?? storedTask(node);
         key.textContent = shown.key;
         title.textContent =
           shown.title.replace(/\s+/g, ' ').trim() || 'Untitled';

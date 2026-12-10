@@ -32,7 +32,7 @@ export function createDailyNotes(shell: Shell): DailyNotes {
 
   function renderDaily(): void {
     const { current, dailyNotes } = shell;
-    const note = current && dailyNotes.find((n) => n.pageId === current?.id);
+    const note = current && dailyNotes.find((n) => n.pageId === current.id);
     if (!note) {
       dailyPanel.hide();
       return;

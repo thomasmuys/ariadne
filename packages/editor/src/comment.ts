@@ -322,6 +322,16 @@ export function cancelComment(editor: Editor): void {
   );
 }
 
+/** Whether any text lies between `from` and `to`. */
+function hasText(doc: PMNode, from: number, to: number): boolean {
+  let found = false;
+  doc.nodesBetween(from, to, (node) => {
+    found ||= node.isText;
+    return !found;
+  });
+  return found;
+}
+
 /**
  * Marks the passage of the comment being written with `threadId`, where it
  * is now, as one undo step. False when the passage is gone.
@@ -335,11 +345,7 @@ export function commitComment(editor: Editor, threadId: string): boolean {
     cancelComment(editor);
     return false;
   }
-  let text = false;
-  editor.state.doc.nodesBetween(range.from, range.to, (node) => {
-    if (node.isText) text = true;
-  });
-  if (!text) {
+  if (!hasText(editor.state.doc, range.from, range.to)) {
     cancelComment(editor);
     return false;
   }

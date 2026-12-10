@@ -75,13 +75,13 @@ const BREAK_NEXT_UPDATE = 'break-next-update';
  * update from and get undefined.
  */
 export async function startUpdates(options: {
-  prepareInstall(): Promise<boolean>;
+  prepareInstall: () => Promise<boolean>;
   /** Where to run the rollback watchdog from, made on demand. */
-  watchdog(): Promise<WatchdogRuntime | undefined>;
+  watchdog: () => Promise<WatchdogRuntime | undefined>;
   /** This build failed its trial: stop the host and quit, for the rollback. */
-  onBadStart(reason: string): void;
+  onBadStart: (reason: string) => void;
   /** Why the host cannot be reached right now, if it cannot. */
-  hostProblem(): string | undefined;
+  hostProblem: () => string | undefined;
 }): Promise<Updates | undefined> {
   if (!app.isPackaged || process.platform !== 'win32') return undefined;
 

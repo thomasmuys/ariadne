@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  if (child && child.exitCode === null) child.kill();
+  if (child?.exitCode === null) child.kill();
   child = undefined;
   await other?.close();
   other = undefined;

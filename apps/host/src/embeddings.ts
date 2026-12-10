@@ -70,7 +70,7 @@ export class LocalEmbedder implements Embedder {
     return texts.map((_, i) => output.data.slice(i * size, (i + 1) * size));
   }
 
-  async dispose(): Promise<void> {
+  dispose(): Promise<void> {
     const loading = this.#loading;
     this.#loading = undefined;
     // Freed once it has arrived and every run on it has returned, never
@@ -85,6 +85,7 @@ export class LocalEmbedder implements Embedder {
         () => {},
       );
     }
+    return Promise.resolve();
   }
 
   #model() {

@@ -101,7 +101,7 @@ export function createChoiceMenu<C>(
     if (choices.length > 0) {
       root.setAttribute('aria-activedescendant', `${idPrefix}${active}`);
     } else root.removeAttribute('aria-activedescendant');
-    root.querySelector('[aria-selected="true"]')?.scrollIntoView?.({
+    root.querySelector('[aria-selected="true"]')?.scrollIntoView({
       block: 'nearest',
     });
   };

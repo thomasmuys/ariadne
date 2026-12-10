@@ -27,11 +27,11 @@ export function pageText(doc: Y.Doc): string {
     // Link cards keep their text in attributes; search finds them by it.
     if (node instanceof Y.XmlElement && node.nodeName === 'linkCard') {
       const parts = ['title', 'description', 'siteName']
-        .map((name) => node.getAttribute(name))
+        .map((name): unknown => node.getAttribute(name))
         .filter(
           (value): value is string => typeof value === 'string' && !!value,
         );
-      const url = node.getAttribute('url');
+      const url: unknown = node.getAttribute('url');
       if (typeof url === 'string' && URL.canParse(url)) {
         parts.push(new URL(url).hostname.replace(/^www\./, ''));
       }

@@ -147,7 +147,8 @@ export function createSidebarProjects(
 
   async function movePageToProject(projectId: string | null): Promise<void> {
     const page = shell.pages.find((p) => p.id === shell.current?.id);
-    if (!page || page.parentId !== null || page.projectId === projectId) return;
+    // Only top-level pages move between projects.
+    if (page?.parentId !== null || page.projectId === projectId) return;
     pageProjectBusy = true;
     pageProject.disabled = true;
     try {

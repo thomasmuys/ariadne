@@ -1,45 +1,104 @@
 # Ariadne language
 
-Ariadne keeps personal content and its relationships independently of the places
-where that content is shown.
+The words Ariadne's code, UI and reviews share. Name a type, function or label
+with the word here; when a new concept appears, add it.
 
-## Language
+## Pages
 
-**Content item**: One independently identified note, project, game, task, media
-item, source, or collection. The same item can appear in multiple contexts.
-_Avoid_: Copy, project-owned content
+**Page**: A document in the page tree: a title, a place among its siblings and
+rich content kept as a Yjs document. A page can hold other pages.
+_Avoid_: Note (for any page), document, item
 
-**Item identity**: The permanent identity of a content item, independent of its
-title, location, memberships, external provider, and resource representations.
-_Avoid_: Title key, path key
+**Daily note**: The page for one calendar day, under the top-level Daily notes
+page. Made from the user's template titled Daily note, or the starter of that
+name.
+_Avoid_: Journal, diary
 
-**Source record**: A content item identifying a referenced web source by a title
-and URL. A source record does not imply that the page has been captured locally.
-_Avoid_: Capture, downloaded original
+**Template**: A page that New page offers as a starting point (`isTemplate`).
+A **starter** is a template that comes with Ariadne.
+_Avoid_: Blueprint, preset
 
-**Resource**: A catalog record with a stable resource ID and descriptive
-metadata. Its identity is independent of original name or context and is
-distinct from both a content item ID and the original's object key.
-_Avoid_: Item ID, filename key
+**Inbox**: The top-level page quick capture adds text to.
+_Avoid_: Scratchpad
 
-**Resource object**: An immutable managed original identified by a digest-derived
-object key. Several resource records can refer to the same bytes; current or
-retained resource history keeps the original needed for recovery.
-_Avoid_: Item, attachment copy, editable file
+**Page link**: A chip in a page that points to another page. The page it
+points to lists the linking page as a **backlink**.
+_Avoid_: Reference, wiki link
 
-**Provider identity**: An external provider's key for its own record. It is
-provenance or lookup information, not an Ariadne item's identity.
-_Avoid_: Item ID
+**Version**: A saved copy of a page's content in its history, made when a
+pause, another author or a restore ends a stretch of edits. Each version
+records who made its changes: the user, the AI or an agent.
+_Avoid_: Snapshot, revision
+
+**Comment**: A note on a passage of a page. A **comment thread** is the first
+comment and its replies; resolving a thread hides it from the page.
+_Avoid_: Annotation, remark
 
 **Trash**: Where a deleted page goes, with the pages inside it, for 30 days.
 A page in the trash keeps its content, history and comments, counts as
 missing everywhere else, and can be restored or deleted for good.
 _Avoid_: Archive, recycle bin
 
+**Favourites** and **Recent**: The sidebar's lists of pages and tasks the user
+starred or opened lately.
+_Avoid_: Bookmarks, pins
+
+## Tasks
+
+**Task**: Work to do, with a key, a title, a status (To do, Doing, Done), a
+priority, a due date, labels and a description. Shown as a list, board,
+table or calendar.
+_Avoid_: Issue, ticket, todo
+
+**Key**: A task's short handle, such as `T-42`. It never changes.
+_Avoid_: Number, task ID (the ID is the UUID)
+
+**Epic**: A task that groups other tasks (`kind: 'epic'`). The deepest chain
+is epic, task, subtask.
+_Avoid_: Parent task, initiative
+
+**Subtask**: A task that belongs to another task (`kind: 'subtask'`).
+_Avoid_: Child task, checklist item
+
+**Label**: A coloured name a task can carry. Names are unique, ignoring case.
+_Avoid_: Tag
+
+**Task mention**: A chip in a page that shows a task's key, current title and
+status. The task lists the page under Mentioned in.
+_Avoid_: Task link, task reference
+
 **Code link**: A commit whose message, or a pull request whose title, mentions a
 task's key (`T-42`). Read from the Git history of the linked folders of the
 task's project, and from GitHub; never stored.
 _Avoid_: Commit reference, smart commit
+
+## Projects and agents
+
+**Project**: A game or product: a name, an icon and its linked folders. Pages
+and tasks can belong to one; a page's children share its project.
+_Avoid_: Workspace (that is all of Ariadne's data), space
+
+**Linked folder**: A folder on this computer that a project points to, where
+its code lives. Ariadne remembers the path and never copies the folder.
+_Avoid_: Repository, mount
+
+**Run**: Claude Code working in a project's linked folder, started from
+Ariadne, maybe for a task (`AgentRun` in code). A **queued run** waits its turn, works on its own
+branch, and ends in a review where the user accepts, sends back or discards
+its changes.
+_Avoid_: Job, session (that is Claude Code's own)
+
+**Agent**: An outside AI tool, such as Claude Code, that reads and changes the
+workspace through Ariadne's MCP server.
+_Avoid_: Bot, assistant
+
+**AI panel**: The side panel where the user asks the AI about the page that is
+open; it can add comments, tasks and edits.
+_Avoid_: Copilot, assistant
+
+**Search by meaning**: Search that finds pages and tasks close in meaning to
+the query, from a model that runs on this computer. Shown under Related.
+_Avoid_: Semantic search (in UI text), vector search
 
 **Conversation**: A saved chat with the AI about the whole workspace, in the
 Chat view. Its replies link the pages and tasks they read and list what they

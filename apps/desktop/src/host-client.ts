@@ -9,7 +9,14 @@ import {
   type RpcInput,
   type RpcResult,
 } from '@ariadne/contracts';
-import { WebSocket } from 'ws';
+import { WebSocket, type RawData } from 'ws';
+
+/** A WebSocket message as text, in whichever form `ws` hands it over. */
+export function messageText(data: RawData): string {
+  if (Buffer.isBuffer(data)) return data.toString();
+  if (Array.isArray(data)) return Buffer.concat(data).toString();
+  return Buffer.from(data).toString();
+}
 
 /** Where to reach the host and how to prove who we are. */
 export interface HostEndpoint {
@@ -124,7 +131,7 @@ export class HostClient {
     params?: RpcInput<M>,
   ): Promise<RpcResult<M>> {
     const socket = this.#socket;
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
+    if (socket?.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error('Not connected to the host'));
     }
     const id = String(this.#nextId++);
@@ -140,6 +147,14 @@ export class HostClient {
     );
   }
 
+  /**
+   * Read through a call, not the field: `stop()` can run during any `await`,
+   * and TypeScript would keep the answer of a check made before it.
+   */
+  #isStopped(): boolean {
+    return this.#stopped;
+  }
+
   async #connect(): Promise<void> {
     if (this.#stopped) return;
     let endpoint: HostEndpoint;
@@ -149,7 +164,7 @@ export class HostClient {
       this.#scheduleRetry(errorMessage(error));
       return;
     }
-    if (this.#stopped) return;
+    if (this.#isStopped()) return;
 
     let socket: WebSocket;
     try {
@@ -172,7 +187,7 @@ export class HostClient {
       if (socket.readyState === WebSocket.CONNECTING) stoppedAnswering();
     }, this.#options.callTimeoutMs);
 
-    socket.on('message', (data) => this.#onMessage(data.toString()));
+    socket.on('message', (data) => this.#onMessage(messageText(data)));
     socket.on('pong', () => {
       alive = true;
     });

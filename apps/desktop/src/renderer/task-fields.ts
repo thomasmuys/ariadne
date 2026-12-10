@@ -114,13 +114,14 @@ export function isFiltered(filters: TaskFilters): boolean {
 /** Reads stored filters, dropping anything unknown. */
 export function parseFilters(stored: string | null): TaskFilters {
   if (!stored) return { ...NO_FILTERS };
-  let raw: Partial<Record<keyof TaskFilters, unknown>>;
+  let parsed: unknown;
   try {
-    raw = JSON.parse(stored) as typeof raw;
+    parsed = JSON.parse(stored);
   } catch {
     return { ...NO_FILTERS };
   }
-  if (typeof raw !== 'object' || raw === null) return { ...NO_FILTERS };
+  if (typeof parsed !== 'object' || parsed === null) return { ...NO_FILTERS };
+  const raw: Partial<Record<keyof TaskFilters, unknown>> = parsed;
   const pick = <T extends string>(
     options: readonly T[],
     value: unknown,

@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WebSocket } from 'ws';
-import type { HostEndpoint } from './host-client.ts';
+import { messageText, type HostEndpoint } from './host-client.ts';
 
 export interface HostLauncherOptions {
   /** Folder with the workspace and `host.json`. */
@@ -27,6 +27,8 @@ export interface HostLauncherOptions {
   readyTimeoutMs?: number;
   /** How long a host that seems hung gets to answer a fresh health call. */
   probeTimeoutMs?: number;
+  /** Where a started host's output and crash reports go. Tests drop them. */
+  hostOutput?: 'inherit' | 'ignore';
   /**
    * Called before each start, once no other host answers. What it returns
    * replaces `hostEntry`, `nodePath` and `env` for that start. Packaged
@@ -89,11 +91,15 @@ export class HostLauncher {
   /** True while the host we started is running. */
   get ownsHost(): boolean {
     const child = this.#child;
-    return (
-      child !== undefined &&
-      child.exitCode === null &&
-      child.signalCode === null
-    );
+    return child !== undefined && !hasExited(child);
+  }
+
+  /**
+   * Reads the field through a call: `stop()` can run during any `await`, and
+   * TypeScript would keep the answer of a check made before it.
+   */
+  #throwIfStopped(): void {
+    if (this.#stopped) throw new Error('Launcher stopped');
   }
 
   /**
@@ -101,10 +107,10 @@ export class HostLauncher {
    * Pass this as `HostClient`'s `endpoint`.
    */
   endpoint = async (): Promise<HostEndpoint> => {
-    if (this.#stopped) throw new Error('Launcher stopped');
+    this.#throwIfStopped();
     // A hung child is being checked or replaced: wait, or we hand it out again.
     if (this.#checking) await this.#checking;
-    if (this.#stopped) throw new Error('Launcher stopped');
+    this.#throwIfStopped();
     // Our own child is still running: never start a second one.
     if (this.ownsHost && this.#childEndpoint) return this.#childEndpoint;
     if (this.#starting) return this.#starting;
@@ -113,7 +119,7 @@ export class HostLauncher {
     if (existing && (await canConnect(existing))) {
       return { url: existing.url, token: existing.token };
     }
-    if (this.#stopped) throw new Error('Launcher stopped');
+    this.#throwIfStopped();
     if (this.ownsHost && this.#childEndpoint) return this.#childEndpoint;
 
     if (
@@ -230,7 +236,7 @@ export class HostLauncher {
     this.#child = undefined;
     this.#childEndpoint = undefined;
     // From here on the host stops on its own; the app no longer waits for it.
-    if (child.connected) child.disconnect();
+    if (isConnected(child)) child.disconnect();
     child.unref();
     return true;
   }
@@ -241,7 +247,7 @@ export class HostLauncher {
     const child = this.#child;
     this.#child = undefined;
     this.#childEndpoint = undefined;
-    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    if (!child || hasExited(child)) return;
     const exited = new Promise<void>((resolve) =>
       child.once('exit', () => resolve()),
     );
@@ -259,7 +265,7 @@ export class HostLauncher {
   }
 
   async #start(): Promise<HostEndpoint> {
-    if (this.#stopped) throw new Error('Launcher stopped');
+    this.#throwIfStopped();
     const { runtime } = this.#options;
     if (!runtime || this.#runtimeFailures >= MAX_RUNTIME_FAILURES) {
       return this.#fork(this.#options);
@@ -284,7 +290,12 @@ export class HostLauncher {
 
   #fork(runtime: HostRuntime): Promise<HostEndpoint> {
     if (this.#stopped) return Promise.reject(new Error('Launcher stopped'));
-    const { dataDir, port, readyTimeoutMs = 15_000 } = this.#options;
+    const {
+      dataDir,
+      port,
+      readyTimeoutMs = 15_000,
+      hostOutput = 'inherit',
+    } = this.#options;
     const canOutlive = runtime.canOutliveApp === true;
     const child = fork(runtime.hostEntry, {
       execPath: runtime.nodePath,
@@ -297,7 +308,7 @@ export class HostLauncher {
         [HOST_TOKEN_ENV]: this.#token,
         ...(port === undefined ? {} : { ARIADNE_HOST_PORT: String(port) }),
       },
-      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      stdio: ['ignore', hostOutput, hostOutput, 'ipc'],
       // On Windows a child that is not detached is stopped with the app. The
       // host still stops when the app goes away, through IPC `disconnect`,
       // unless it was handed over.
@@ -352,9 +363,21 @@ function readConnectionInfo(dataDir: string): HostConnectionInfo | undefined {
   }
 }
 
+/*
+ * A child's state, read through calls: it changes during any `await`, and
+ * TypeScript would keep the answer of a check made before it.
+ */
+function hasExited(child: ChildProcess): boolean {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+function isConnected(child: ChildProcess): boolean {
+  return child.connected;
+}
+
 /** Kills a child that no longer listens, and waits until it is gone. */
 async function killAndWait(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (hasExited(child)) return;
   const exited = new Promise<void>((resolve) =>
     child.once('exit', () => resolve()),
   );
@@ -368,7 +391,7 @@ async function killAndWait(child: ChildProcess): Promise<void> {
     }),
   ]);
   clearTimeout(timer);
-  if (child.exitCode === null && child.signalCode === null) {
+  if (!hasExited(child)) {
     console.error(`[launcher] host process ${child.pid} did not exit`);
   }
 }
@@ -394,7 +417,7 @@ function answersHealth(
     );
     socket.on('message', (data) => {
       try {
-        const reply = JSON.parse(data.toString()) as { id?: unknown };
+        const reply = JSON.parse(messageText(data)) as { id?: unknown };
         if (reply.id === 'probe') done(true);
       } catch {
         // Not the answer we wait for.

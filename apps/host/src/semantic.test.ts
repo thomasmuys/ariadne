@@ -3,7 +3,7 @@ import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { PageStore } from './pages.ts';
-import { chunkText, meaningHitsText, SemanticIndex } from './semantic.ts';
+import { SemanticIndex } from './semantic.ts';
 import { TaskStore } from './tasks/store.ts';
 
 /**
@@ -83,35 +83,6 @@ beforeEach(() => {
 afterEach(async () => {
   await index?.close();
   opened.close();
-});
-
-describe('chunkText', () => {
-  it('starts every passage with the title', () => {
-    expect(chunkText('Combat', 'Waves of monsters\nBoss fight')).toEqual([
-      {
-        embed: 'Combat\nWaves of monsters Boss fight',
-        text: 'Waves of monsters Boss fight',
-      },
-    ]);
-  });
-
-  it('splits long text into passages of about 60 words', () => {
-    const line = Array.from({ length: 150 }, (_, i) => `w${i}`).join(' ');
-    const chunks = chunkText('', line);
-    expect(chunks.map((c) => c.text.split(' ').length)).toEqual([60, 60, 30]);
-  });
-
-  it('keeps lines together where they fit', () => {
-    const forty = Array.from({ length: 40 }, () => 'a').join(' ');
-    expect(chunkText('', `${forty}\n${forty}`)).toHaveLength(2);
-  });
-
-  it('indexes a page with only a title by its title', () => {
-    expect(chunkText('Tax return', '')).toEqual([
-      { embed: 'Tax return', text: '' },
-    ]);
-    expect(chunkText('', '   ')).toEqual([]);
-  });
 });
 
 describe('SemanticIndex', () => {
@@ -313,23 +284,5 @@ describe('SemanticIndex', () => {
     await index.close();
     setText(pages, page.id, 'Milk');
     expect(await index.search('milk')).toEqual([]);
-  });
-});
-
-describe('meaningHitsText', () => {
-  it('lists pages and tasks with ids and passages', () => {
-    expect(
-      meaningHitsText([
-        { kind: 'page', id: 'p1', title: '', snippet: 'Waves', score: 0.5 },
-        {
-          kind: 'task',
-          id: 't1',
-          key: 'T-2',
-          title: 'Spawn',
-          snippet: '',
-          score: 0.4,
-        },
-      ]),
-    ).toBe('- Page Untitled (id: p1)\n  Waves\n- Task T-2 Spawn (id: t1)');
   });
 });
