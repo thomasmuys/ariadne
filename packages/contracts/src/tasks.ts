@@ -44,6 +44,34 @@ export const LABEL_COLORS = [
 export const LabelColor = z.enum(LABEL_COLORS);
 export type LabelColor = z.infer<typeof LabelColor>;
 
+/** Where code links come from: local Git history, or GitHub. */
+export const CodeLinkSource = z.enum(['commits', 'pullRequests']);
+export type CodeLinkSource = z.infer<typeof CodeLinkSource>;
+
+/**
+ * A code link: a commit whose message, or a pull request whose title,
+ * mentions a task's key.
+ */
+export const CodeLink = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('commit'),
+    sha: z.string().regex(/^[0-9a-f]{40,64}$/),
+    title: z.string(),
+    author: z.string(),
+    at: z.iso.datetime(),
+    /** The commit on GitHub, when the repository's `origin` is there. */
+    url: z.url().nullable(),
+  }),
+  z.object({
+    kind: z.literal('pullRequest'),
+    number: z.number().int().positive(),
+    title: z.string(),
+    url: z.url(),
+    state: z.enum(['open', 'closed', 'merged']),
+  }),
+]);
+export type CodeLink = z.infer<typeof CodeLink>;
+
 /** A label's name: one line, no surrounding spaces. */
 export const TaskLabelName = z
   .string()
@@ -228,6 +256,16 @@ export const TaskMethods = {
   'tasks.mentions': {
     params: z.object({ id: TaskId }),
     result: z.array(PageRef),
+  },
+  /**
+   * Commits and pull requests that mention the task's key, from the linked
+   * folders of its project (every project's, when it has none). Commits come
+   * from Git on this computer; pull requests from GitHub, through the GitHub
+   * CLI when it is signed in. Asked for separately, since GitHub is slower.
+   */
+  'tasks.codeLinks': {
+    params: z.object({ id: TaskId, source: CodeLinkSource }),
+    result: z.array(CodeLink),
   },
 } as const;
 

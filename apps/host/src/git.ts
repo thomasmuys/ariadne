@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
+import { z } from 'zod';
 
 /**
  * Git and the GitHub CLI for queued runs: each works on its own branch in
@@ -122,6 +123,7 @@ async function run(
   name: 'git' | 'gh',
   args: readonly string[],
   cwd: string,
+  timeout = GIT_TIMEOUT_MS,
 ): Promise<string> {
   const program = await findProgram(name);
   if (!program) throw new GitError(MISSING[name]);
@@ -132,7 +134,7 @@ async function run(
       {
         cwd,
         env: gitEnv(),
-        timeout: GIT_TIMEOUT_MS,
+        timeout,
         maxBuffer: MAX_OUTPUT_BYTES,
         windowsHide: true,
         encoding: 'utf8',
@@ -413,4 +415,135 @@ export async function openPullRequest(
     .find((line) => /^https:\/\/\S+$/.test(line));
   if (!url) throw new GitError('gh did not say where the pull request is.');
   return url;
+}
+
+/** A commit whose message mentions something, as `git log` tells it. */
+export interface LoggedCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  /** When it was written, as ISO 8601 in UTC. */
+  at: string;
+}
+
+/** Longest commit subject or pull request title kept. */
+const MAX_TITLE_CHARS = 300;
+/**
+ * A history search or a pull request search runs each time a task opens:
+ * give up on it long before a push would.
+ */
+const SEARCH_TIMEOUT_MS = 20_000;
+
+/**
+ * The newest commits on any branch of the repository at `root` whose message
+ * matches `pattern`, an extended regular expression, at most `limit`.
+ */
+export async function commitsMatching(
+  root: string,
+  pattern: string,
+  limit: number,
+): Promise<LoggedCommit[]> {
+  const out = await run(
+    'git',
+    [
+      'log',
+      '--all',
+      // NUL between commits: the only byte a commit message cannot hold.
+      '-z',
+      '--extended-regexp',
+      `--grep=${pattern}`,
+      `--max-count=${limit}`,
+      // The subject goes last, so a separator inside it stays in it.
+      '--format=%H%x1f%an%x1f%aI%x1f%s',
+    ],
+    root,
+    SEARCH_TIMEOUT_MS,
+  );
+  const commits: LoggedCommit[] = [];
+  for (const record of out.split('\0')) {
+    const [sha, author, at, ...subject] = record.trim().split('\x1f');
+    if (!sha || !/^[0-9a-f]{40,64}$/.test(sha) || at === undefined) continue;
+    const date = new Date(at);
+    if (Number.isNaN(date.getTime())) continue;
+    commits.push({
+      sha,
+      author: (author ?? '').slice(0, MAX_TITLE_CHARS),
+      at: date.toISOString(),
+      subject: subject.join('\x1f').slice(0, MAX_TITLE_CHARS),
+    });
+  }
+  return commits;
+}
+
+/** Where `origin` of the repository at `root` points, if it has one. */
+export async function originUrl(root: string): Promise<string | undefined> {
+  const url = await git(root, 'remote', 'get-url', 'origin').catch(() => '');
+  return url.trim() || undefined;
+}
+
+/** A pull request as `gh` tells it. */
+export interface FoundPullRequest {
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed' | 'merged';
+}
+
+/** What `gh pr list --json number,title,url,state` prints. */
+const GhPullRequests = z.array(
+  z.object({
+    number: z.number().int().positive(),
+    title: z.string(),
+    url: z.url({ protocol: /^https$/ }),
+    state: z.string(),
+  }),
+);
+
+/**
+ * Pull requests of the GitHub repository `repository` (`owner/name`, the
+ * one at `root`) whose title has `words`, through the GitHub CLI and the
+ * account it is signed in with (or `GH_TOKEN`). Throws `GitError` when `gh`
+ * is missing, signed out or offline.
+ */
+export async function pullRequestsTitled(
+  root: string,
+  repository: string,
+  words: string,
+  limit: number,
+): Promise<FoundPullRequest[]> {
+  const out = await run(
+    'gh',
+    [
+      'pr',
+      'list',
+      // Named, since a clone with several GitHub remotes makes `gh` ask.
+      '--repo',
+      repository,
+      '--state',
+      'all',
+      '--search',
+      `"${words.replace(/"/g, '')}" in:title`,
+      '--limit',
+      String(limit),
+      '--json',
+      'number,title,url,state',
+    ],
+    root,
+    SEARCH_TIMEOUT_MS,
+  );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(out);
+  } catch {
+    throw new GitError('gh did not answer with a list of pull requests.');
+  }
+  const list = GhPullRequests.safeParse(parsed);
+  if (!list.success)
+    throw new GitError('gh did not answer with a list of pull requests.');
+  return list.data.slice(0, limit).map(({ number, title, url, state }) => ({
+    number,
+    title: title.slice(0, MAX_TITLE_CHARS),
+    url,
+    state: state === 'MERGED' ? 'merged' : state === 'OPEN' ? 'open' : 'closed',
+  }));
 }
