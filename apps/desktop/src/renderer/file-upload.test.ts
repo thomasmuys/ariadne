@@ -47,6 +47,22 @@ describe('uploadFile', () => {
     });
   });
 
+  it('cancels the upload when a part cannot be read', async () => {
+    const { api, calls } = fakeHost();
+    const broken = {
+      size: 10,
+      slice: () => ({
+        arrayBuffer: () => Promise.reject(new Error('File was moved')),
+      }),
+    } as unknown as Blob;
+    await expect(uploadFile(api, broken)).rejects.toThrow('File was moved');
+    expect(calls.map((call) => call.method)).toEqual([
+      'files.begin',
+      'files.cancel',
+    ]);
+    expect(calls[1]!.params).toEqual({ upload: UPLOAD });
+  });
+
   it('refuses empty files and files over the cap before sending anything', async () => {
     const { api, calls } = fakeHost();
     await expect(uploadFile(api, new Blob([]))).rejects.toThrow(/empty/);

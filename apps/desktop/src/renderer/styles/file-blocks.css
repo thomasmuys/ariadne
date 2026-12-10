@@ -72,6 +72,7 @@ audio.file-block-player {
   box-sizing: border-box;
 }
 
+/* Black bars, as every player has them, in both themes. */
 video.file-block-player {
   max-height: 480px;
   background: #000;

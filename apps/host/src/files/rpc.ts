@@ -1,5 +1,6 @@
 import type { RpcMethodName } from '@ariadne/contracts';
 import type { Connection, HostContext, HostFeature } from '../host-feature.ts';
+import { RpcError } from '../rpc.ts';
 import { FileUploads } from './uploads.ts';
 
 /**
@@ -36,6 +37,15 @@ export function fileFeature({
       },
       'files.finish': ({ upload }, connection) =>
         uploadsOf(connection).finish(upload),
+      'files.cancel': ({ upload }, connection) => {
+        uploads.get(connection)?.cancel(upload);
+        return null;
+      },
+      'files.info': ({ id }) => {
+        const info = workspace.files.info(id);
+        if (!info) throw new RpcError('bad_request', 'File not found');
+        return info;
+      },
       'files.read': ({ id, offset, length }) => {
         const slice = workspace.files.read(id, offset, length);
         return {

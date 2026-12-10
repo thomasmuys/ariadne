@@ -133,6 +133,80 @@ describe('FileBlock', () => {
     });
   });
 
+  it('stores dropped files where they land', async () => {
+    const uploadFile = vi.fn(async () => ({
+      src: SRC,
+      type: 'application/pdf',
+      size: 5,
+    }));
+    const { editor } = setup({ uploadFile });
+    editor.commands.setContent('<p>above</p>');
+    const data = new DataTransfer();
+    data.items.add(
+      new File(['%PDF-'], 'deck.pdf', { type: 'application/pdf' }),
+    );
+    const { view } = editor;
+    const drop = new Event('drop') as DragEvent;
+    Object.assign(drop, { dataTransfer: data, clientX: 0, clientY: 0 });
+    const handled = view.someProp('handleDrop', (onDrop) =>
+      onDrop(view, drop, Slice.empty, false),
+    );
+    expect(handled).toBe(true);
+    await vi.waitFor(() =>
+      expect(
+        editor.state.doc.content.content.map((node) => node.type.name),
+      ).toContain('file'),
+    );
+    expect(editor.getText()).toContain('above');
+    // Moving a block inside the page is not a drop of files.
+    expect(
+      view.someProp('handleDrop', (onDrop) =>
+        onDrop(view, drop, Slice.empty, true),
+      ),
+    ).toBeFalsy();
+  });
+
+  it('sends images it cannot show as images to the file store', async () => {
+    const uploadImage = vi.fn(async () => SRC);
+    const uploadFile = vi.fn(async (file: File) => ({
+      src: SRC,
+      // The host knows a PNG by its bytes, whatever the browser called it.
+      type: file.name.endsWith('.png')
+        ? 'image/png'
+        : 'application/octet-stream',
+      size: 3,
+    }));
+    const { editor } = setup({ uploadImage, uploadFile });
+    const data = new DataTransfer();
+    data.items.add(new File(['<svg>'], 'logo.svg', { type: 'image/svg+xml' }));
+    data.items.add(new File(['x'], 'shot.png', { type: '' }));
+    const { view } = editor;
+    view.someProp('handlePaste', (paste) =>
+      paste(view, { clipboardData: data } as ClipboardEvent, Slice.empty),
+    );
+    await vi.waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(
+        editor.state.doc.content.content.map((node) => node.type.name),
+      ).toEqual(['file', 'image', 'paragraph']),
+    );
+    expect(uploadImage).not.toHaveBeenCalled();
+  });
+
+  it('keeps sizes and names it is handed within bounds', () => {
+    const { editor } = setup();
+    editor.commands.setContent(
+      fileHtml({
+        'data-file': SRC,
+        'data-size': '1e308',
+        'data-name': 'n'.repeat(400),
+      }),
+    );
+    const attrs = editor.state.doc.firstChild!.attrs;
+    expect(attrs.size).toBe(0);
+    expect((attrs.name as string).length).toBe(255);
+  });
+
   it('leaves other files alone when the app takes only images', () => {
     const { editor } = setup({ uploadImage: async () => SRC });
     const data = new DataTransfer();

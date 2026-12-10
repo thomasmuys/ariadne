@@ -84,6 +84,7 @@ export const RENDERER_METHODS = [
   'files.begin',
   'files.append',
   'files.finish',
+  'files.cancel',
   'links.preview',
   'clips.link',
   'clips.text',

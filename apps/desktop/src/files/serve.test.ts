@@ -1,6 +1,6 @@
 import { FILE_PART_BYTES, type StoredFileType } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
-import { byteRange, fileResponse, type ReadFilePart } from './serve.ts';
+import { byteRange, fileResponse, type StoredFiles } from './serve.ts';
 
 const ID = '0b7c3a2e-8f6d-4c1a-9e5b-2d4f6a8c0e1f';
 const URL = `ariadne-file://files/${ID}`;
@@ -8,14 +8,20 @@ const URL = `ariadne-file://files/${ID}`;
 /** A file store stand-in holding one file. */
 function store(bytes: Uint8Array, type: StoredFileType = 'audio/mpeg') {
   const reads: [number, number][] = [];
-  const read: ReadFilePart = async (id, offset, length) => {
-    if (id !== ID) throw new Error('File not found');
-    reads.push([offset, length]);
-    return {
-      type,
-      size: bytes.length,
-      data: bytes.slice(offset, offset + length),
-    };
+  const read: StoredFiles = {
+    info: async (id) => {
+      if (id !== ID) throw new Error('File not found');
+      return { type, size: bytes.length };
+    },
+    read: async (id, offset, length) => {
+      if (id !== ID) throw new Error('File not found');
+      reads.push([offset, length]);
+      return {
+        type,
+        size: bytes.length,
+        data: bytes.slice(offset, offset + length),
+      };
+    },
   };
   return { read, reads };
 }
@@ -69,10 +75,10 @@ describe('fileResponse', () => {
     expect(response.headers.get('content-length')).toBe(String(bytes.length));
     const body = new Uint8Array(await response.arrayBuffer());
     expect(body).toEqual(bytes);
-    expect(reads.map(([offset]) => offset)).toEqual([
-      0,
-      FILE_PART_BYTES,
-      FILE_PART_BYTES * 2,
+    expect(reads).toEqual([
+      [0, FILE_PART_BYTES],
+      [FILE_PART_BYTES, FILE_PART_BYTES],
+      [FILE_PART_BYTES * 2, 10],
     ]);
   });
 
@@ -87,7 +93,6 @@ describe('fileResponse', () => {
     expect(new Uint8Array(await small.arrayBuffer())).toEqual(
       bytes.slice(10, 20),
     );
-    reads.length = 0;
     const open = await fileResponse(get({ range: 'bytes=5-' }), read);
     expect(open.headers.get('content-range')).toBe(
       `bytes 5-${bytes.length - 1}/${bytes.length}`,
@@ -113,8 +118,8 @@ describe('fileResponse', () => {
     const reader = response.body!.getReader();
     await reader.read();
     await reader.cancel();
-    // The size probe and at most the part ahead of the one taken.
-    expect(reads.length).toBeLessThanOrEqual(3);
+    // The part taken and at most the one ahead of it.
+    expect(reads.length).toBeLessThanOrEqual(2);
   });
 
   it('never serves files of unknown type, missing files or other URLs', async () => {

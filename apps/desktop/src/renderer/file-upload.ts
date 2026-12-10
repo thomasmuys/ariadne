@@ -23,10 +23,16 @@ export async function uploadFile(
     );
   }
   const { upload } = await api.call('files.begin', { size: file.size });
-  for (let offset = 0; offset < file.size; offset += FILE_PART_BYTES) {
-    const part = file.slice(offset, offset + FILE_PART_BYTES);
-    const data = toBase64(new Uint8Array(await part.arrayBuffer()));
-    await api.call('files.append', { upload, offset, data });
+  try {
+    for (let offset = 0; offset < file.size; offset += FILE_PART_BYTES) {
+      const part = file.slice(offset, offset + FILE_PART_BYTES);
+      const data = toBase64(new Uint8Array(await part.arrayBuffer()));
+      await api.call('files.append', { upload, offset, data });
+    }
+  } catch (error) {
+    // The file moved, or the host refused a part: free the parts it holds.
+    await api.call('files.cancel', { upload }).catch(() => null);
+    throw error;
   }
   const stored = await api.call('files.finish', { upload });
   return { src: fileUrl(stored.id), type: stored.type, size: stored.size };

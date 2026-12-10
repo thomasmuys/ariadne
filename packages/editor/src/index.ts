@@ -1,6 +1,9 @@
 import {
   ARTIFACT_EMBED_NODE,
   FILE_NODE,
+  fileKind,
+  IMAGE_TYPES,
+  MAX_FILE_BYTES,
   PAGE_CONTENT_FIELD,
   TASKS_BLOCK_NODE,
   WEB_EMBED_NODE,
@@ -197,7 +200,14 @@ export function createPageEditor({
     editor.view.dispatch(fill.setMeta('addToHistory', false));
   };
 
-  const isImage = (file: File) => file.type.startsWith('image/');
+  /**
+   * Whether a file goes in as an image: the types pages show as images, and
+   * GIFs only when small enough to keep their animation. Anything else
+   * (SVG, HEIC, a Photoshop file) is a file block like any other file.
+   */
+  const isImage = (file: File) =>
+    (IMAGE_TYPES as readonly string[]).includes(file.type) &&
+    (file.type !== 'image/gif' || file.size <= MAX_FILE_BYTES);
   /** Whether the app takes this file: images and other files apart. */
   const accepted = (file: File) =>
     isImage(file) ? !!uploadImage : !!uploadFile;
@@ -211,10 +221,11 @@ export function createPageEditor({
         : undefined;
     }
     const stored = await uploadFile?.(file);
-    return (
-      stored &&
-      editor.schema.nodes[FILE_NODE]!.create({ ...stored, name: file.name })
-    );
+    if (!stored) return undefined;
+    // An image that came without its type still shows as an image.
+    return fileKind(stored.type) === 'image'
+      ? editor.schema.nodes.image!.create({ src: stored.src, alt: '' })
+      : editor.schema.nodes[FILE_NODE]!.create({ ...stored, name: file.name });
   };
 
   /**
@@ -239,7 +250,8 @@ export function createPageEditor({
   const pickFiles = async (accept: 'image' | 'any', at: number) => {
     const spot = remember(at);
     const files = ((await chooseFiles?.(accept)) ?? []).filter(
-      (file) => accepted(file) && (accept === 'any' || isImage(file)),
+      (file) =>
+        accepted(file) && (accept === 'any' || file.type.startsWith('image/')),
     );
     if (files.length === 0 || editor.isDestroyed) return;
     await insertFiles(files, recall(spot) ?? editor.state.selection.from).catch(

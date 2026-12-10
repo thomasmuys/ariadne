@@ -36,7 +36,12 @@ export function fileTypeLabel(file: Pick<FileShown, 'name' | 'type'>): string {
   }
 }
 
-/** The player or reader for a file a page shows inline, if any. */
+/**
+ * The player or reader for a file a page shows inline, if any. The type
+ * comes from the page, which anyone can write, so it only picks the player:
+ * the app serves each file as what its bytes are, and never serves one it
+ * does not recognise.
+ */
 function createBody(file: FileShown): HTMLElement | undefined {
   switch (fileKind(file.type)) {
     case 'pdf': {

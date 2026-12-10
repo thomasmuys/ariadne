@@ -1,14 +1,14 @@
 import { FILE_PART_BYTES, FileId } from '@ariadne/contracts';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { ReadFilePart } from './serve.ts';
+import type { StoredFiles } from './serve.ts';
 
 /** What a window sends to open a file block's file. */
 const FileRequest = z.object({ id: FileId, name: z.string().max(1000) });
 
 /** What opening a stored file needs from the computer. */
 export interface OpenFileDeps {
-  read: ReadFilePart;
+  files: StoredFiles;
   /** The folder opened files are written to, one subfolder per file. */
   folder: string;
   /** The size of the file at `path`, or undefined when there is none. */
@@ -28,7 +28,29 @@ export interface OpenFileDeps {
  * folder; the user decides there.
  */
 const RUNNABLE = new Set([
-  // Windows
+  // Windows, and disk images that mount without the download mark
+  'ade',
+  'adp',
+  'appinstaller',
+  'chm',
+  'diagcab',
+  'hlp',
+  'img',
+  'iso',
+  'library-ms',
+  'mde',
+  'msh',
+  'msh1',
+  'msh2',
+  'mshxml',
+  'ps1xml',
+  'ps2',
+  'psc1',
+  'search-ms',
+  'vhd',
+  'vhdx',
+  'website',
+  'xll',
   'appref-ms',
   'application',
   'bat',
@@ -66,6 +88,9 @@ const RUNNABLE = new Set([
   'wsf',
   'wsh',
   // macOS
+  'fileloc',
+  'inetloc',
+  'webloc',
   'app',
   'command',
   'dmg',
@@ -125,12 +150,12 @@ export function safeFileName(name: string): string {
 }
 
 /** Reads a whole stored file from the host, part by part. */
-async function readAll(read: ReadFilePart, id: FileId): Promise<Uint8Array[]> {
+async function readAll(files: StoredFiles, id: FileId): Promise<Uint8Array[]> {
   const parts: Uint8Array[] = [];
   let offset = 0;
   let size = 1;
   while (offset < size) {
-    const part = await read(id, offset, FILE_PART_BYTES);
+    const part = await files.read(id, offset, FILE_PART_BYTES);
     size = part.size;
     // Every pass must move on, whatever the host answers.
     if (part.data.length === 0) throw new Error('The stored file ended early');
@@ -154,9 +179,9 @@ export async function openStoredFile(
   if (!parsed.success) throw new Error('Not a stored file');
   const { id, name } = parsed.data;
   const path = join(deps.folder, id, safeFileName(name));
-  const first = await deps.read(id, 0, 1);
-  if ((await deps.sizeOf(path)) !== first.size) {
-    await deps.write(path, await readAll(deps.read, id));
+  const { size } = await deps.files.info(id);
+  if ((await deps.sizeOf(path)) !== size) {
+    await deps.write(path, await readAll(deps.files, id));
   }
   if (isRunnable(path)) {
     deps.showItemInFolder(path);

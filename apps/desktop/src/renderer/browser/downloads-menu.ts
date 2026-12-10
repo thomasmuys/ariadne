@@ -1,4 +1,4 @@
-import { sizeLabel } from '../../download-speed.ts';
+import { sizeLabel } from '@ariadne/contracts';
 import {
   isActive,
   overallPercent,

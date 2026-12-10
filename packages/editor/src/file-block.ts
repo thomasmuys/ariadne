@@ -11,18 +11,26 @@ export interface FileBlockOptions {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
+/** Longest file name a block keeps; names come from pasted HTML and agents too. */
+const MAX_NAME = 255;
+
+/** A size as a block keeps it: a whole number of bytes, or 0 when unknown. */
+function fileSize(value: unknown): number {
+  const size = Number(value);
+  return Number.isSafeInteger(size) && size > 0 ? size : 0;
+}
+
 /** A block's attributes as shown, or undefined without a stored file. */
 function shownOf(node: PMNode): FileShown | undefined {
   const src = text(node.attrs.src);
   const id = fileIdFromUrl(src);
   if (!id) return undefined;
-  const size = Number(node.attrs.size);
   return {
     id,
     src,
-    name: text(node.attrs.name) || 'File',
+    name: text(node.attrs.name).slice(0, MAX_NAME) || 'File',
     type: text(node.attrs.type),
-    size: Number.isSafeInteger(size) && size > 0 ? size : 0,
+    size: fileSize(node.attrs.size),
   };
 }
 
@@ -61,9 +69,9 @@ export const FileBlock = Node.create<FileBlockOptions>({
           if (!fileIdFromUrl(src ?? '')) return false;
           return {
             src,
-            name: element.getAttribute('data-name') ?? '',
-            type: element.getAttribute('data-type') ?? '',
-            size: Number(element.getAttribute('data-size')) || 0,
+            name: (element.getAttribute('data-name') ?? '').slice(0, MAX_NAME),
+            type: (element.getAttribute('data-type') ?? '').slice(0, 100),
+            size: fileSize(element.getAttribute('data-size')),
           };
         },
       },

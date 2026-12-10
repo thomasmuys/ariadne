@@ -5,11 +5,20 @@ import type { FileStore } from './store.ts';
 
 /** Uploads one client may have open at once. */
 export const MAX_OPEN_UPLOADS = 4;
+/**
+ * How long an upload may wait for its next part before it is dropped. A
+ * window can close or fail to read its file mid-upload, and every window
+ * shares main's one connection, so waiting for the client to leave is not
+ * enough.
+ */
+export const UPLOAD_IDLE_MS = 60_000;
 
 interface Upload {
   size: number;
   received: number;
   parts: Buffer[];
+  /** When the last part (or the start) came in. */
+  touched: number;
 }
 
 /**
@@ -20,12 +29,15 @@ interface Upload {
 export class FileUploads {
   #files: FileStore;
   #open = new Map<UploadId, Upload>();
+  #now: () => number;
 
-  constructor(files: FileStore) {
+  constructor(files: FileStore, now: () => number = Date.now) {
     this.#files = files;
+    this.#now = now;
   }
 
   begin(size: number): UploadId {
+    this.#dropIdle();
     if (this.#open.size >= MAX_OPEN_UPLOADS) {
       throw new RpcError(
         'bad_request',
@@ -33,7 +45,7 @@ export class FileUploads {
       );
     }
     const id = randomUUID();
-    this.#open.set(id, { size, received: 0, parts: [] });
+    this.#open.set(id, { size, received: 0, parts: [], touched: this.#now() });
     return id;
   }
 
@@ -50,6 +62,7 @@ export class FileUploads {
     }
     upload.parts.push(part);
     upload.received += part.length;
+    upload.touched = this.#now();
   }
 
   /** Stores the whole file once every byte is in. */
@@ -62,12 +75,25 @@ export class FileUploads {
     return this.#files.store(Buffer.concat(upload.parts, upload.size));
   }
 
+  /** Drops an upload the client gave up on; nothing if already gone. */
+  cancel(id: UploadId): void {
+    this.#open.delete(id);
+  }
+
   /** Drops every unfinished upload, as when the client leaves. */
   clear(): void {
     this.#open.clear();
   }
 
+  #dropIdle(): void {
+    const now = this.#now();
+    for (const [id, upload] of this.#open) {
+      if (now - upload.touched > UPLOAD_IDLE_MS) this.#open.delete(id);
+    }
+  }
+
   #upload(id: UploadId): Upload {
+    this.#dropIdle();
     const upload = this.#open.get(id);
     if (!upload) throw new RpcError('bad_request', 'Upload not found');
     return upload;

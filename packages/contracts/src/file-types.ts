@@ -75,6 +75,19 @@ const ascii = (bytes: Uint8Array, at: number, text: string) =>
 
 /** Brands of MP4 files that hold only sound (iTunes audio and books). */
 const AUDIO_MP4_BRANDS = ['M4A ', 'M4B ', 'M4P '];
+/** Brands of MP4 video that Chromium plays. */
+const VIDEO_MP4_BRANDS = [
+  'isom',
+  'iso2',
+  'iso4',
+  'iso5',
+  'iso6',
+  'mp41',
+  'mp42',
+  'avc1',
+  'M4V ',
+  'dash',
+];
 
 /** An MPEG audio frame (MP3) or ADTS (AAC) header at the start. */
 function sniffMpegAudio(bytes: Uint8Array): StoredFileType | undefined {
@@ -93,8 +106,11 @@ export function sniffFileType(bytes: Uint8Array): StoredFileType {
   if (image) return image;
   if (ascii(bytes, 0, '%PDF-')) return 'application/pdf';
   if (ascii(bytes, 4, 'ftyp')) {
-    const audioOnly = AUDIO_MP4_BRANDS.some((brand) => ascii(bytes, 8, brand));
-    return audioOnly ? 'audio/mp4' : 'video/mp4';
+    const brand = (list: string[]) => list.some((b) => ascii(bytes, 8, b));
+    if (brand(AUDIO_MP4_BRANDS)) return 'audio/mp4';
+    // HEIC, AVIF, QuickTime and 3GP share the box but no player here.
+    if (brand(VIDEO_MP4_BRANDS)) return 'video/mp4';
+    return UNKNOWN_FILE_TYPE;
   }
   if (ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WAVE')) return 'audio/wav';
   if (ascii(bytes, 0, 'OggS')) return 'audio/ogg';

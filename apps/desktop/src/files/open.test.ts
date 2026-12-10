@@ -14,11 +14,17 @@ const FOLDER = join('tmp', 'Ariadne files');
 function computer(bytes: Uint8Array, existing?: number) {
   const written = new Map<string, Uint8Array[]>();
   const deps = {
-    read: vi.fn(async (_id: string, offset: number, length: number) => ({
-      type: 'application/octet-stream' as const,
-      size: bytes.length,
-      data: bytes.slice(offset, offset + length),
-    })),
+    files: {
+      info: async () => ({
+        type: 'application/octet-stream' as const,
+        size: bytes.length,
+      }),
+      read: vi.fn(async (_id: string, offset: number, length: number) => ({
+        type: 'application/octet-stream' as const,
+        size: bytes.length,
+        data: bytes.slice(offset, offset + length),
+      })),
+    },
     folder: FOLDER,
     sizeOf: async () => existing,
     write: vi.fn(async (path: string, parts: Uint8Array[]) => {
@@ -79,7 +85,7 @@ describe('openStoredFile', () => {
 
   it('stops when the host answers with nothing', async () => {
     const { deps } = computer(new Uint8Array(3));
-    deps.read.mockImplementation(async () => ({
+    deps.files.read.mockImplementation(async () => ({
       type: 'application/octet-stream' as const,
       size: 3,
       data: new Uint8Array(),
@@ -111,6 +117,9 @@ describe('isRunnable', () => {
   it('knows programs and scripts by their extension', () => {
     expect(isRunnable('x.exe')).toBe(true);
     expect(isRunnable('x.Command')).toBe(true);
+    expect(isRunnable('manual.chm')).toBe(true);
+    expect(isRunnable('disk.iso')).toBe(true);
+    expect(isRunnable('site.webloc')).toBe(true);
     expect(isRunnable('x.pdf')).toBe(false);
     expect(isRunnable('exe')).toBe(false);
   });

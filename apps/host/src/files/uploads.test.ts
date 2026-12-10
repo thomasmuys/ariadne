@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { FileStore } from './store.ts';
-import { FileUploads, MAX_OPEN_UPLOADS } from './uploads.ts';
+import { FileUploads, MAX_OPEN_UPLOADS, UPLOAD_IDLE_MS } from './uploads.ts';
 
 const text = (value: string) => Buffer.from(value, 'utf8');
 
@@ -48,5 +48,18 @@ describe('FileUploads', () => {
     expect(() => uploads.begin(1)).toThrow(/at once/);
     uploads.clear();
     expect(() => uploads.begin(1)).not.toThrow();
+  });
+
+  it('drops uploads left waiting, and ones the client cancels', () => {
+    let now = 0;
+    const timed = new FileUploads(store, () => now);
+    const left = timed.begin(3);
+    for (let i = 1; i < MAX_OPEN_UPLOADS; i++) timed.begin(3);
+    now = UPLOAD_IDLE_MS + 1;
+    // A window closed mid-upload doesn't block uploads for good.
+    const next = timed.begin(3);
+    expect(() => timed.append(left, 0, text('abc'))).toThrow(/not found/);
+    timed.cancel(next);
+    expect(() => timed.finish(next)).toThrow(/not found/);
   });
 });

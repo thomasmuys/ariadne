@@ -84,6 +84,16 @@ export const FileMethods = {
     params: z.object({ upload: UploadId }),
     result: StoredFile,
   },
+  /** Drops an upload the client gave up on, as when it can't read the file. */
+  'files.cancel': {
+    params: z.object({ upload: UploadId }),
+    result: z.null(),
+  },
+  /** What a stored file is, without its bytes. */
+  'files.info': {
+    params: z.object({ id: FileId }),
+    result: StoredFile,
+  },
   /** Up to `length` bytes of a stored file from `offset`, base64-encoded. */
   'files.read': {
     params: z.object({

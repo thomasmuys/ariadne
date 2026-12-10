@@ -73,13 +73,16 @@ it('takes the largest file in parts, each one message', async () => {
     type: 'application/pdf',
     size: MAX_UPLOAD_BYTES,
   });
+  expect(result(await client.call('files.info', { id: stored.id }))).toEqual(
+    stored,
+  );
   expect((await readAll(client, stored.id, bytes.length)).equals(bytes)).toBe(
     true,
   );
   client.socket.close();
 });
 
-it("keeps each client's uploads to itself", async () => {
+it("keeps each client's uploads to itself, until it cancels them", async () => {
   const client = await start();
   const other = await connectClient(host!.url, token);
   const { upload } = result<{ upload: string }>(
@@ -87,6 +90,13 @@ it("keeps each client's uploads to itself", async () => {
   );
   expect(
     await other.call('files.append', { upload, offset: 0, data: 'JQ==' }),
+  ).toHaveProperty('error.message', 'Upload not found');
+  expect(await client.call('files.cancel', { upload })).toHaveProperty(
+    'result',
+    null,
+  );
+  expect(
+    await client.call('files.append', { upload, offset: 0, data: 'JQ==' }),
   ).toHaveProperty('error.message', 'Upload not found');
   client.socket.close();
   other.socket.close();

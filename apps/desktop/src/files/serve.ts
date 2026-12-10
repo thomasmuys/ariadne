@@ -13,12 +13,13 @@ export interface FilePart {
   data: Uint8Array<ArrayBuffer>;
 }
 
-/** Reads up to `length` bytes of a stored file from `offset`. */
-export type ReadFilePart = (
-  id: FileId,
-  offset: number,
-  length: number,
-) => Promise<FilePart>;
+/** The host's file store, as main reaches it. */
+export interface StoredFiles {
+  /** What a file is, without reading its bytes. */
+  info(id: FileId): Promise<{ type: StoredFileType; size: number }>;
+  /** Up to `length` bytes of a file from `offset`. */
+  read(id: FileId, offset: number, length: number): Promise<FilePart>;
+}
 
 /**
  * The bytes a `Range: bytes=…` header asks for in a file of `size` bytes,
@@ -46,13 +47,12 @@ const notFound = () => new Response(null, { status: 404 });
 
 /**
  * Bytes `start` to `end` (inclusive) of a file, read from the host one part
- * at a time as the reader takes them, starting with `first` when that part
- * was read already. A player that seeks elsewhere cancels the rest.
+ * at a time as the reader takes them. A player that seeks elsewhere cancels
+ * the rest.
  */
 function streamSpan(
   read: (offset: number, length: number) => Promise<FilePart>,
   { start, end }: { start: number; end: number },
-  first?: Uint8Array<ArrayBuffer>,
 ): ReadableStream<Uint8Array<ArrayBuffer>> {
   let next = start;
   const take = (
@@ -65,9 +65,6 @@ function streamSpan(
     if (next > end) controller.close();
   };
   return new ReadableStream({
-    start(controller) {
-      if (first) take(controller, first);
-    },
     async pull(controller) {
       const part = await read(next, Math.min(FILE_PART_BYTES, end + 1 - next));
       // A file never changes, so a short part means it ends early: stop.
@@ -89,35 +86,32 @@ function streamSpan(
  */
 export async function fileResponse(
   request: Request,
-  read: ReadFilePart,
+  files: StoredFiles,
 ): Promise<Response> {
   // The PDF viewer's settings ride in the fragment, which is not the file's.
   const id = fileIdFromUrl(request.url.split('#')[0] ?? '');
   if (!id || request.method !== 'GET') return notFound();
   const range = request.headers.get('range');
-  let first: FilePart;
+  let info: { type: StoredFileType; size: number };
   try {
-    first = await read(id, 0, range ? 1 : FILE_PART_BYTES);
+    info = await files.info(id);
   } catch {
     return notFound();
   }
-  if (first.type === UNKNOWN_FILE_TYPE) return notFound();
+  if (info.type === UNKNOWN_FILE_TYPE) return notFound();
   const headers = {
-    'content-type': first.type,
+    'content-type': info.type,
     // Stored files never change: the same id is always the same bytes.
     'cache-control': 'private, max-age=31536000, immutable',
     'x-content-type-options': 'nosniff',
     'accept-ranges': 'bytes',
   };
-  const { size } = first;
-  const partOf = (offset: number, length: number) => read(id, offset, length);
+  const { size } = info;
+  const partOf = (offset: number, length: number) =>
+    files.read(id, offset, length);
   if (!range) {
     const whole = { start: 0, end: size - 1 };
-    const body =
-      first.data.length >= size
-        ? first.data
-        : streamSpan(partOf, whole, first.data);
-    return new Response(body, {
+    return new Response(streamSpan(partOf, whole), {
       headers: { ...headers, 'content-length': String(size) },
     });
   }

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { sniffImageType, MAX_UPLOAD_BYTES } from '@ariadne/contracts';
@@ -100,5 +103,23 @@ describe('FileStore', () => {
     expect(() => store.store(new Uint8Array(MAX_UPLOAD_BYTES + 1))).toThrow(
       /too large/,
     );
+  });
+
+  it('keeps files in the workspace file across a restart', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ariadne-files-'));
+    try {
+      const path = join(dir, 'workspace.sqlite');
+      const first = openDatabase(path);
+      const mp3 = Uint8Array.from([0x49, 0x44, 0x33, 4, 0, 0, 1, 2, 3]);
+      const { id } = new FileStore(first.db).store(mp3);
+      first.close();
+      const again = openDatabase(path);
+      const reopened = new FileStore(again.db);
+      expect(reopened.info(id)).toEqual({ id, type: 'audio/mpeg', size: 9 });
+      expect(reopened.read(id, 0, 100).data).toEqual(mp3);
+      again.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

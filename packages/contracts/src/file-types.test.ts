@@ -33,6 +33,14 @@ describe('sniffFileType', () => {
     );
   });
 
+  it('keeps HEIC, AVIF and QuickTime out of the video player', () => {
+    for (const brand of ['heic', 'avif', 'mif1', 'qt  ', '3gp4']) {
+      expect(sniffFileType(bytes([0, 0, 0, 24], `ftyp${brand}`))).toBe(
+        'application/octet-stream',
+      );
+    }
+  });
+
   it('keeps anything else unknown, whatever it claims to be', () => {
     expect(sniffFileType(bytes('PK', [3, 4]))).toBe('application/octet-stream');
     expect(sniffFileType(bytes('<html><script>'))).toBe(
