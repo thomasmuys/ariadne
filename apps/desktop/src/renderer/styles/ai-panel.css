@@ -23,13 +23,6 @@
 
 .ai-field select {
   min-width: 0;
-  height: var(--control-height);
-  font: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-  padding: 0 var(--space-1);
 }
 
 .ai-key {
@@ -54,16 +47,6 @@
 
 .ai-server-status.error {
   color: var(--danger);
-}
-
-.ai-key input,
-.ai-compose textarea {
-  font: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-  padding: var(--space-1) var(--space-2);
 }
 
 .ai-row {

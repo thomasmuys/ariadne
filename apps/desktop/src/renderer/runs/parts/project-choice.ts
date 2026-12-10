@@ -20,8 +20,8 @@ export interface ProjectChoice {
 
 /** Where a new run works: a project that links a folder, and the folder. */
 export function createProjectChoice(context: RunsContext): ProjectChoice {
-  const projectSelect = el('select', { className: 'new-run-project' });
-  const folderSelect = el('select', { className: 'new-run-folder' });
+  const projectSelect = el('select', { className: 'field new-run-project' });
+  const folderSelect = el('select', { className: 'field new-run-folder' });
   const folderField = field('Folder', folderSelect);
 
   /** Projects that link a folder: only those can run Claude Code. */

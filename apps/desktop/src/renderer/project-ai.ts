@@ -113,7 +113,7 @@ export function projectAiField(
 ): HTMLElement {
   const select = el('select', {
     id: `project-ai-${project.id}`,
-    className: 'project-ai-model',
+    className: 'field project-ai-model',
   });
   select.dataset.focusKey = `${project.id}:ai`;
   fillChoices(select, 'Last one used', project.ai, localModels);

@@ -104,12 +104,6 @@
 
 .comment-thread textarea,
 .comment-composer textarea {
-  font: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-  padding: 5px 8px;
   resize: vertical;
 }
 

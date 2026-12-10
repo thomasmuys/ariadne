@@ -208,12 +208,15 @@ function onSubmit(
 /** The form's fields, made once. */
 function layout(context: RunsContext, editProjects: () => void) {
   const choice = createProjectChoice(context);
-  const modeSelect = el('select', { className: 'new-run-mode' });
+  const modeSelect = el('select', { className: 'field new-run-mode' });
   for (const mode of RunPermissionMode.options)
     modeSelect.append(option(PERMISSION_MODE_LABEL[mode], mode));
   modeSelect.value = 'acceptEdits';
   const agent = createAgentChoice(context);
-  const promptInput = el('textarea', { className: 'new-run-prompt', rows: 6 });
+  const promptInput = el('textarea', {
+    className: 'field new-run-prompt',
+    rows: 6,
+  });
   const describe = (name: string) => {
     promptInput.placeholder = `What should ${name} do? (Ctrl+Enter to start)`;
   };

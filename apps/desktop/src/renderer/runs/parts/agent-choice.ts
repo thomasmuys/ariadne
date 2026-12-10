@@ -21,10 +21,10 @@ export interface AgentChoice {
 
 /** The choice of agent (harness) and model for a new run. */
 export function createAgentChoice(context: RunsContext): AgentChoice {
-  const harnessSelect = el('select', { className: 'new-run-harness' });
+  const harnessSelect = el('select', { className: 'field new-run-harness' });
   for (const harness of RunHarness.options)
     harnessSelect.append(option(RUN_HARNESSES[harness].name, harness));
-  const modelSelect = el('select', { className: 'new-run-model' });
+  const modelSelect = el('select', { className: 'field new-run-model' });
   const hint = el('p', { className: 'hint new-run-agent-hint' });
   /** Each agent's models, once it listed some. */
   const lists = new Map<RunHarness, RunModel[]>();

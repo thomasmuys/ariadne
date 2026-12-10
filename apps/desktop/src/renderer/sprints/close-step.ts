@@ -34,7 +34,7 @@ export function createCloseStep(
     tabIndex: -1,
   });
   const message = el('p');
-  const target = el('select', { className: 'sprint-carry' });
+  const target = el('select', { className: 'field sprint-carry' });
   const targetField = el(
     'label',
     { className: 'sprint-carry-field' },

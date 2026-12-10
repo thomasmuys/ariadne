@@ -90,8 +90,11 @@ export function createAiPanel(options: AiPanelOptions) {
 
   root.replaceChildren();
   const head = createPanelHead(root, 'Ask AI', 'Close AI panel', hide);
-  const providerSelect = el('select', { id: 'ai-provider' });
-  const modelSelect = el('select', { id: 'ai-model' });
+  const providerSelect = el('select', {
+    id: 'ai-provider',
+    className: 'field',
+  });
+  const modelSelect = el('select', { id: 'ai-model', className: 'field' });
   const settings = el(
     'div',
     { className: 'ai-settings' },
@@ -112,6 +115,7 @@ export function createAiPanel(options: AiPanelOptions) {
   const keyLabel = el('label', { htmlFor: 'ai-key-input' });
   const keyInput = el('input', {
     id: 'ai-key-input',
+    className: 'field',
     type: 'password',
     autocomplete: 'off',
     spellcheck: false,
@@ -153,6 +157,7 @@ export function createAiPanel(options: AiPanelOptions) {
     textContent: 'Ask about the open page, or anything else.',
   });
   const input = el('textarea', {
+    className: 'field',
     rows: 3,
     placeholder: 'Ask a question',
   });

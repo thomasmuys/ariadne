@@ -172,13 +172,6 @@ main {
 
 .embed-prompt input {
   width: 100%;
-  height: var(--control-height);
-  padding: 0 var(--space-2);
-  font: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
 }
 
 .embed-prompt .embed-message {
