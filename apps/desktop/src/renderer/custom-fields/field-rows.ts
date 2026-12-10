@@ -165,7 +165,7 @@ export function createFieldRows(
         (f) => `Renamed to ${f.name}.`,
       );
     });
-    name.className = 'field field-name';
+    name.classList.add('field', 'field-name');
     name.dataset.focusKey = `field:${field.id}:name`;
     const remove = deleteButton(field.name, () => {
       context.api.call('customFields.delete', { id: field.id }).then(
