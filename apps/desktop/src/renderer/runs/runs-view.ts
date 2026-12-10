@@ -9,6 +9,7 @@ import {
   createSchedulesPane,
   type SchedulesPane,
 } from './parts/schedules-pane.ts';
+import { onConnectionNames } from '../connection-names.ts';
 import { RunList } from './state/run-list.ts';
 import { createViewHead } from '../view-head.ts';
 
@@ -128,6 +129,14 @@ function followRunEvents(
   runPane: RunPane,
   schedulesPane: SchedulesPane,
 ): void {
+  // Runs and schedules name their agent by its connection.
+  onConnectionNames(() => {
+    if (!context.visible) return;
+    runList.render();
+    const shown = context.selected && context.list.get(context.selected);
+    if (shown) runPane.render(shown);
+    if (context.schedules) schedulesPane.load();
+  });
   context.api.onHostEvent((event) => {
     if (!context.visible) return;
     if (event.event === 'schedules.changed') {

@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import type { AiChoice, Project } from '@ariadne/contracts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   choiceFrom,
   choiceValue,
   followProjectAi,
+  modelChoices,
   projectAi,
-  projectAiField,
 } from './project-ai.ts';
+import { useConnectionNames } from './connection-names.ts';
 
 const GAME = '00000000-0000-4000-a000-000000000001';
 
@@ -54,55 +55,44 @@ describe('project AI choice', () => {
   });
 });
 
-describe('projectAiField', () => {
-  it('saves the model picked, and shows the stored one again when that fails', async () => {
-    const saved: (AiChoice | null)[] = [];
-    let fail = false;
-    const field = projectAiField(
-      project({ provider: 'claude', model: 'claude-future-6' }),
-      (ai) => {
-        saved.push(ai);
-        return fail ? Promise.reject(new Error('offline')) : Promise.resolve();
-      },
-    );
-    document.body.replaceChildren(field);
-    const select = field.querySelector('select')!;
-    expect(field.querySelector('label')!.textContent).toBe('AI model');
-    // A model the list lacks still shows, under its provider.
-    expect(select.value).toBe('claude:claude-future-6');
-    expect(
-      [...select.querySelectorAll('optgroup')].map((group) => group.label),
-    ).toEqual(['Claude subscription']);
+describe('modelChoices', () => {
+  afterEach(() => useConnectionNames({}));
 
-    select.value = 'claude:claude-sonnet-5-5';
-    select.dispatchEvent(new Event('change'));
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
-    expect(saved).toEqual([
-      { provider: 'claude', model: 'claude-sonnet-5-5' },
-      null,
+  it('lists each model under its connection, showing its route once picked', () => {
+    const choices = modelChoices(null, ['qwen3:8b']);
+    expect(choices.map((c) => [c.group, c.text, c.shown])).toEqual([
+      ['Claude Code', 'Claude Opus 5.5', 'Claude Opus 5.5 · Claude Code'],
+      ['Claude Code', 'Claude Sonnet 5.5', 'Claude Sonnet 5.5 · Claude Code'],
+      ['Claude Code', 'Claude Haiku 5.5', 'Claude Haiku 5.5 · Claude Code'],
+      ['Local model server', 'qwen3:8b', 'qwen3:8b · Local model server'],
     ]);
-
-    fail = true;
-    select.value = 'claude:claude-haiku-5-5';
-    select.dispatchEvent(new Event('change'));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(select.value).toBe('claude:claude-future-6');
   });
 
-  it("offers the local server's models, and keeps one it no longer lists", () => {
-    const field = projectAiField(
-      project({ provider: 'local', model: 'llama3.2' }),
-      () => Promise.resolve(),
-      ['qwen3:8b'],
+  it('tells the same model apart by its connection', () => {
+    const opus = modelChoices(null, ['claude-opus-5-5']).filter((c) =>
+      /opus/i.test(c.text),
     );
-    const select = field.querySelector('select')!;
-    const local = [...select.querySelectorAll('optgroup')].at(-1)!;
-    expect(local.label).toBe('On this computer');
-    expect([...local.querySelectorAll('option')].map((o) => o.value)).toEqual([
-      'local:qwen3:8b',
-      'local:llama3.2',
+    expect(opus.map((c) => [c.value, c.group, c.shown])).toEqual([
+      [
+        'claude:claude-opus-5-5',
+        'Claude Code',
+        'Claude Opus 5.5 · Claude Code',
+      ],
+      [
+        'local:claude-opus-5-5',
+        'Local model server',
+        'claude-opus-5-5 · Local model server',
+      ],
     ]);
-    expect(select.value).toBe('local:llama3.2');
+  });
+
+  it('uses the names the user gave connections', () => {
+    useConnectionNames({ claude: 'Work Claude' });
+    const [first] = modelChoices(null, []);
+    expect(first).toMatchObject({
+      value: 'claude:claude-opus-5-5',
+      group: 'Work Claude',
+      shown: 'Claude Opus 5.5 · Work Claude',
+    });
   });
 });

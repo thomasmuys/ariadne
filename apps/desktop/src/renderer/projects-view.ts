@@ -2,7 +2,8 @@ import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { armOnce } from './armed-button.ts';
 import { createEmptyState } from './empty-state.ts';
-import { projectAiField } from './project-ai.ts';
+import { Picker } from './picker/picker.ts';
+import { projectAiField } from './project-ai-field.ts';
 import { createViewHead } from './view-head.ts';
 
 export interface ProjectsViewOptions {
@@ -101,8 +102,7 @@ export function createProjectsView({
     const active = document.activeElement;
     return (
       pressing ||
-      ((active instanceof HTMLInputElement ||
-        active instanceof HTMLSelectElement) &&
+      ((active instanceof HTMLInputElement || active instanceof Picker) &&
         root.contains(active) &&
         active !== nameInput)
     );

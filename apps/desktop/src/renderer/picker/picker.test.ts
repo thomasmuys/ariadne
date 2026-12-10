@@ -55,6 +55,23 @@ describe('picker', () => {
     expect(picker.textContent).toBe('');
   });
 
+  it('shows what a choice asks for once picked, and its text in the menu', () => {
+    const picker = createPicker({
+      choices: [
+        {
+          value: 'a',
+          text: 'Apple',
+          group: 'Orchard',
+          shown: 'Apple · Orchard',
+        },
+      ],
+    });
+    document.body.append(picker);
+    expect(picker.textContent).toBe('Apple · Orchard');
+    picker.click();
+    expect(options().map((o) => o.textContent)).toEqual(['Apple']);
+  });
+
   it('keeps its value through new choices, or picks the first one', () => {
     const { picker } = setup('d');
     picker.setChoices([...FRUIT, { value: 'e', text: 'Elderberry' }]);

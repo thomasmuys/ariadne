@@ -5,6 +5,7 @@ import {
   type RunPermissionMode,
   type RunStatus,
 } from '@ariadne/contracts';
+import { nameOf } from '../../connection-names.ts';
 
 /** Words for a run's status, as the list and the run's header show it. */
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
@@ -44,7 +45,7 @@ export function speakerOf(run: Pick<AgentRun, 'harness'> | undefined): string {
 
 /** The agent a run uses, with its model when one was picked. */
 export function agentLabel(run: Pick<AgentRun, 'harness' | 'model'>): string {
-  const { name } = RUN_HARNESSES[run.harness];
+  const name = nameOf(run.harness);
   return run.model ? `${name} (${run.model})` : name;
 }
 

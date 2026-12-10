@@ -4,7 +4,7 @@
 
 ## Agents you can use
 
-Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in:
+Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in, and shows under the name you gave its connection in [Settings › AI](/settings/ai#assistant-and-subscriptions), if any:
 
 | Agent           | Install                                                                | Sign in once in a terminal                                                                     |
 | --------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

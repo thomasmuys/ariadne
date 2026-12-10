@@ -15,7 +15,7 @@ Ask things like "What did I decide about the inventory system?" or "Add three ta
 
 ## Models
 
-By default the assistant uses your Claude subscription through Claude Code (see [First start](/start/first-start#_3-sign-in-to-claude-code)). The **Model** menu under the question box picks a Claude model, or one from a model server on your computer, set up in [Settings › AI](/settings/ai). A project can choose which model the assistant starts with; see [Projects](/start/projects#choose-a-project-s-ai-model). Each conversation remembers its model.
+By default the assistant uses your Claude subscription through Claude Code (see [First start](/start/first-start#_3-sign-in-to-claude-code)). The **Model** menu under the question box picks a Claude model, or one from a model server on your computer, set up in [Settings › AI](/settings/ai). It lists models under the connection they run through, and shows the one you picked with it, such as **Claude Opus 5.5 · Claude Code**; you can [rename connections](/settings/ai#assistant-and-subscriptions). A project can choose which model the assistant starts with; see [Projects](/start/projects#choose-a-project-s-ai-model). Each conversation remembers its model.
 
 ## Memory
 

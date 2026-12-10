@@ -12,6 +12,7 @@ import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { openPageContext } from './ai-page-context.ts';
 import { createCommentsPanel } from './comments-panel.ts';
+import { followConnectionNames } from './connection-names.ts';
 import { createChatSwitch } from './conversations/chat-switch.ts';
 import { createDailyNotes } from './daily-notes.ts';
 import { createEditorTools } from './editor-tools.ts';
@@ -162,6 +163,8 @@ function showHostState(state: HostConnectionState): void {
       .catch(showError);
   }
 }
+
+followConnectionNames(api, showError);
 
 // ── Changes made elsewhere ─────────────────────────────────────────────────
 

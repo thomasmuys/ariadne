@@ -1,16 +1,20 @@
 import {
+  CONNECTION_DEFAULT_NAMES,
   RUN_HARNESSES,
+  RunHarness,
   type ClaudeSignIn,
-  type RunHarness,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { connectionNameField } from './ai-connection-name.ts';
 import { el } from './dom.ts';
 
 /**
- * Settings' list of the AI subscriptions Ariadne uses: each company's own
- * tool on this computer, signed in to the user's plan. Ariadne never takes
- * an API key. Claude Code says whether it is signed in; the others are
- * checked when a run starts (a live check for each is #587).
+ * Settings' list of connections: the AI subscriptions Ariadne uses (each
+ * company's own tool on this computer, signed in to the user's plan) and
+ * the local model server, each with the name model pickers show it by.
+ * Ariadne never takes an API key. Claude Code says whether it is signed
+ * in; the others are checked when a run starts (a live check for each is
+ * #587).
  */
 
 /** Claude Code's sign-in, in words, and whether it is fine as it is. */
@@ -52,14 +56,14 @@ export function createAiSubscriptions(
     className: 'quiet small',
     textContent: 'Check again',
   });
-  const rows = (Object.keys(RUN_HARNESSES) as RunHarness[]).map((id) =>
-    row(id, id === 'claude' ? [claudeState, check] : []),
+  const rows = RunHarness.options.map((id) =>
+    row(api, id, id === 'claude' ? [claudeState, check] : []),
   );
   const element = el(
     'div',
     { className: 'ai-subs' },
-    el('h3', { className: 'ai-subs-title', textContent: 'Subscriptions' }),
-    el('ul', { className: 'ai-subs-list' }, ...rows),
+    el('h3', { className: 'ai-subs-title', textContent: 'Connections' }),
+    el('ul', { className: 'ai-subs-list' }, ...rows, localRow(api)),
   );
 
   /** Counts checks, so only the newest answer is shown. */
@@ -85,7 +89,11 @@ export function createAiSubscriptions(
   return { element, refresh };
 }
 
-function row(id: RunHarness, status: HTMLElement[]): HTMLLIElement {
+function row(
+  api: Pick<AriadneBridge, 'call'>,
+  id: RunHarness,
+  status: HTMLElement[],
+): HTMLLIElement {
   const info = RUN_HARNESSES[id];
   return el(
     'li',
@@ -107,5 +115,32 @@ function row(id: RunHarness, status: HTMLElement[]): HTMLLIElement {
       el('code', { textContent: info.signIn }),
       ' in a terminal.',
     ),
+    connectionNameField(api, id),
+  );
+}
+
+/** The model server on this computer, set up under Default model. */
+function localRow(api: Pick<AriadneBridge, 'call'>): HTMLLIElement {
+  return el(
+    'li',
+    { className: 'ai-sub' },
+    el(
+      'div',
+      { className: 'ai-sub-head' },
+      el('span', {
+        className: 'ai-sub-name',
+        textContent: CONNECTION_DEFAULT_NAMES.local,
+      }),
+      el('span', {
+        className: 'ai-sub-account',
+        textContent: 'Ollama, LM Studio or similar',
+      }),
+    ),
+    el(
+      'p',
+      { className: 'hint' },
+      'The assistant and Mail. Pick it under Default model to set its address.',
+    ),
+    connectionNameField(api, 'local'),
   );
 }

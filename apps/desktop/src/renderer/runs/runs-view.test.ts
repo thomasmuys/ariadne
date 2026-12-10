@@ -7,6 +7,7 @@ import type {
   RunFile,
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConnectionNames } from '../connection-names.ts';
 import type { Picker } from '../picker/picker.ts';
 import { createRunsView, RUN_KEY } from './runs-view.ts';
 
@@ -472,6 +473,13 @@ describe('runs view', () => {
       'Antigravity CLI',
     ]);
     expect(labels(model)).toEqual(['Default', 'Opus']);
+    // Each agent goes by the name its connection was given.
+    harness.value = 'codex';
+    useConnectionNames({ codex: 'Codex Plus' });
+    expect(labels(harness)[1]).toBe('Codex Plus');
+    expect(harness.value).toBe('codex');
+    useConnectionNames({});
+    harness.value = 'claude';
     expect(t.q('.new-run-agent-hint').textContent).toContain(
       'claude auth login',
     );

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { ClaudeSignIn, LocalServer } from '@ariadne/contracts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useConnectionNames } from './connection-names.ts';
 import type { Picker } from './picker/picker.ts';
 import { createAiSettings, REMOVED_KEYS_TEXT } from './ai-settings.ts';
 
@@ -27,6 +28,11 @@ function setUp({
         if (method === 'runs.claudeSignIn') return { state: signIn };
         if (method === 'ai.removedKeys') return { removed };
         if (method === 'ai.localServer') return local;
+        if (method === 'connections.rename') {
+          const { id, name } = params as { id: string; name: string };
+          if (name === 'Offline') throw new Error('Not connected');
+          return name ? { [id]: name } : {};
+        }
         if (method === 'ai.setLocalServer')
           return {
             url: (params as { url: string }).url,
@@ -51,6 +57,8 @@ function setUp({
   return { settings, calls, store, q, flush, pick };
 }
 
+afterEach(() => useConnectionNames({}));
+
 describe('AI settings', () => {
   it('never asks for an API key', async () => {
     const { settings } = setUp();
@@ -70,6 +78,7 @@ describe('AI settings', () => {
       'Codex',
       'Gemini CLI',
       'Antigravity CLI',
+      'Local model server',
     ]);
     expect(q('.ai-sub-state').textContent).toBe(
       'Set up with an API key, which Ariadne refuses',
@@ -135,5 +144,43 @@ describe('AI settings', () => {
     });
     expect(q<Picker>('#ai-provider').value).toBe('claude');
     expect(q<Picker>('#ai-model').value).toBe('claude-opus-5-5');
+  });
+
+  it('names a connection, as every picker shows it, and puts the default back', async () => {
+    const { calls, q, flush } = setUp();
+    const name = q<HTMLInputElement>('#connection-name-claude');
+    expect(name.value).toBe('Claude Code');
+    name.focus();
+    name.value = '  Work Claude ';
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    // Leaving after Enter sends it only once.
+    name.blur();
+    await flush();
+    const renames = () =>
+      calls.filter((c) => c.method === 'connections.rename');
+    expect(renames().map((c) => c.params)).toEqual([
+      { id: 'claude', name: 'Work Claude' },
+    ]);
+    expect(name.value).toBe('Work Claude');
+    expect(q<Picker>('#ai-provider').textContent).toBe('Work Claude');
+
+    // Typing the tool's own name, or nothing, is the default again.
+    name.focus();
+    name.value = '';
+    name.blur();
+    await flush();
+    expect(renames().at(-1)!.params).toEqual({ id: 'claude', name: '' });
+    expect(name.value).toBe('Claude Code');
+    expect(q<Picker>('#ai-provider').textContent).toBe('Claude Code');
+
+    // A failed save keeps what was typed, to try again.
+    name.focus();
+    name.value = 'Offline';
+    name.blur();
+    await flush();
+    expect(name.value).toBe('Offline');
+    expect(q('#connection-name-claude-error').textContent).toBe(
+      'Not saved; try again',
+    );
   });
 });

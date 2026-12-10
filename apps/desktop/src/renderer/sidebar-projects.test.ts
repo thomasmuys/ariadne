@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import type { Project } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { switchChoices, switchCommands } from './sidebar-projects.ts';

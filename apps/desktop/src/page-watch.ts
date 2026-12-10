@@ -1,4 +1,4 @@
-import type { HostEvent } from '@ariadne/contracts';
+import type { ConnectionNames, HostEvent } from '@ariadne/contracts';
 
 /** The host accepts at most this many watched pages per connection. */
 export const MAX_WATCHED_PAGES = 100;
@@ -104,6 +104,12 @@ export class PageWatch<Window> {
       case 'savedViews.update':
       case 'savedViews.delete':
         return { type: 'event', event: 'savedViews.changed', data: {} };
+      case 'connections.rename':
+        return {
+          type: 'event',
+          event: 'connections.changed',
+          data: { names: result as ConnectionNames },
+        };
       case 'shortcuts.star':
       case 'shortcuts.opened':
         return { type: 'event', event: 'shortcuts.changed', data: {} };

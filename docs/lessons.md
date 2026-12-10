@@ -47,6 +47,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 
 - Wiping free pages after migrating does not remove data a migration dropped: a later migration in the same run can take those pages over, and a reused page keeps old bytes in its unused space. Turn `secure_delete` on before migrating whenever sensitive data is about to be dropped. Only the next migration (0039) showed it. (PR for #505 build)
 - Links with a direction and a no-loop rule (a task blocking another) must take off every link being removed, on both sides, before checking and adding any new one: otherwise turning a link round in one call is refused as a loop. Undo of such a change has the same trap, so it first takes off the links the change added on every task, then puts the old ones back. (PR for #505 review)
+- A stored map keyed by an enum (`z.partialRecord`) refuses the whole copy over one key this build doesn't know, such as a connection a newer build added, and the next write then drops every name. Parse it entry by entry and keep unknown keys in storage untouched. A rename's own answer must not be dropped by a sequence counter that events also bump: changes reach a window in order, so the last one in wins; only loads need the counter. (PR for #588 review)
 
 ## Desktop app and views
 

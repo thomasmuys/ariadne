@@ -152,7 +152,8 @@ export class Picker extends HTMLButtonElement {
   }
 
   #draw(): void {
-    this.#text.textContent = this.#choices[this.#index]?.text ?? '';
+    const choice = this.#choices[this.#index];
+    this.#text.textContent = choice?.shown ?? choice?.text ?? '';
     if (!this.#list) return;
     this.#fill(this.#list);
     // New choices while open: the keys go on from the value, or the top.
