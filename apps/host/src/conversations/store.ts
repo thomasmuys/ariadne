@@ -1,13 +1,25 @@
-import { ConversationRef, type ConversationMessage } from '@ariadne/contracts';
-import { asc, desc, eq } from 'drizzle-orm';
+import {
+  ConversationRef,
+  type ConversationMessage,
+  type ReplyChange,
+} from '@ariadne/contracts';
+import { asc, desc, eq, inArray } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
-import { conversationMessages, conversations } from '../db/schema.ts';
+import {
+  conversationMessages,
+  conversations,
+  replyChanges,
+} from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
+import { Undo, type NewChange } from './changes.ts';
+import type { StoredChange } from './undo.ts';
 
 export type ConversationRow = typeof conversations.$inferSelect;
 
-/** A message before it is stored. */
-export type NewMessage = Omit<ConversationMessage, 'id' | 'at'>;
+/** A message before it is stored, with the changes a reply made. */
+export type NewMessage = Omit<ConversationMessage, 'id' | 'at' | 'changes'> & {
+  changes: NewChange[];
+};
 
 /** Longest title made from a question. */
 const MAX_TITLE_CHARS = 80;
@@ -24,13 +36,34 @@ export function titleFrom(question: string): string {
 
 const Refs = ConversationRef.array();
 
+/** Stored JSON, or undefined when it does not parse. */
+function parsed(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Stored refs; a row written by a newer build that does not parse shows none. */
 function refs(json: string): ConversationRef[] {
-  try {
-    return Refs.parse(JSON.parse(json));
-  } catch {
-    return [];
-  }
+  const found = Refs.safeParse(parsed(json));
+  return found.success ? found.data : [];
+}
+
+type ChangeRow = typeof replyChanges.$inferSelect;
+
+/** A stored change as clients see it; one that does not parse is left out. */
+function replyChange(row: ChangeRow): ReplyChange | undefined {
+  const ref = ConversationRef.safeParse(parsed(row.ref));
+  if (!ref.success) return undefined;
+  return {
+    id: row.id,
+    kind: row.kind,
+    ref: ref.data,
+    summary: row.summary,
+    undone: row.undoneAt !== null,
+  };
 }
 
 /** The stored side of conversations: their rows and messages. */
@@ -91,21 +124,91 @@ export class ConversationStore {
   }
 
   messages(id: string): ConversationMessage[] {
-    return this.#db
+    const rows = this.#db
       .select()
       .from(conversationMessages)
       .where(eq(conversationMessages.conversationId, id))
       .orderBy(asc(conversationMessages.id))
-      .all()
-      .map((row) => ({
-        id: row.id,
-        role: row.role,
-        text: row.text,
-        reads: refs(row.reads),
-        created: refs(row.created),
-        error: row.error,
-        at: row.at,
-      }));
+      .all();
+    const changes = this.#changesOf(rows.map((row) => row.id));
+    return rows.map((row) => ({
+      id: row.id,
+      role: row.role,
+      text: row.text,
+      reads: refs(row.reads),
+      changes: changes.get(row.id) ?? [],
+      error: row.error,
+      at: row.at,
+    }));
+  }
+
+  /** One message, with the conversation it is in. */
+  message(messageId: number): {
+    conversationId: string;
+    message: ConversationMessage;
+  } {
+    const row = this.#db
+      .select({ conversationId: conversationMessages.conversationId })
+      .from(conversationMessages)
+      .where(eq(conversationMessages.id, messageId))
+      .get();
+    const message =
+      row && this.messages(row.conversationId).find((m) => m.id === messageId);
+    if (!row || !message)
+      throw new RpcError('bad_request', 'That conversation is gone');
+    return { conversationId: row.conversationId, message };
+  }
+
+  #changesOf(messageIds: number[]): Map<number, ReplyChange[]> {
+    const byMessage = new Map<number, ReplyChange[]>();
+    if (messageIds.length === 0) return byMessage;
+    const rows = this.#db
+      .select()
+      .from(replyChanges)
+      .where(inArray(replyChanges.messageId, messageIds))
+      .orderBy(asc(replyChanges.id))
+      .all();
+    for (const row of rows) {
+      const change = replyChange(row);
+      if (!change) continue;
+      const list = byMessage.get(row.messageId) ?? [];
+      list.push(change);
+      byMessage.set(row.messageId, list);
+    }
+    return byMessage;
+  }
+
+  /** A change, with what takes it back, its message, and whether it was undone. */
+  change(
+    changeId: number,
+  ): StoredChange & { messageId: number; undone: boolean } {
+    const row = this.#db
+      .select()
+      .from(replyChanges)
+      .where(eq(replyChanges.id, changeId))
+      .get();
+    if (!row) throw new RpcError('bad_request', 'That change is gone');
+    const ref = ConversationRef.safeParse(parsed(row.ref));
+    const stored = parsed(row.undo);
+    const undo = Undo.safeParse(
+      typeof stored === 'object' ? { ...stored, kind: row.kind } : undefined,
+    );
+    if (!ref.success || !undo.success)
+      throw new RpcError('bad_request', 'This change cannot be undone');
+    return {
+      targetId: ref.data.id,
+      undo: undo.data,
+      messageId: row.messageId,
+      undone: row.undoneAt !== null,
+    };
+  }
+
+  markUndone(changeId: number): void {
+    this.#db
+      .update(replyChanges)
+      .set({ undoneAt: this.#now().toISOString() })
+      .where(eq(replyChanges.id, changeId))
+      .run();
   }
 
   /** Stores a message and marks its conversation active now. */
@@ -119,17 +222,31 @@ export class ConversationStore {
           role: message.role,
           text: message.text,
           reads: JSON.stringify(message.reads),
-          created: JSON.stringify(message.created),
           error: message.error,
           at,
         })
         .returning({ id: conversationMessages.id })
         .get();
+      const changes = message.changes.map((change) => {
+        const stored = tx
+          .insert(replyChanges)
+          .values({
+            messageId: row.id,
+            kind: change.undo.kind,
+            ref: JSON.stringify(change.ref),
+            summary: change.summary,
+            undo: JSON.stringify(change.undo),
+          })
+          .returning({ id: replyChanges.id })
+          .get();
+        const { undo, ref, summary } = change;
+        return { id: stored.id, kind: undo.kind, ref, summary, undone: false };
+      });
       tx.update(conversations)
         .set({ updatedAt: at })
         .where(eq(conversations.id, id))
         .run();
-      return { ...message, id: row.id, at };
+      return { ...message, changes, id: row.id, at };
     });
   }
 }

@@ -63,7 +63,8 @@ export interface LiveReply {
 
 /**
  * The open conversation's messages, from a fetch and from pushed events in
- * any order: messages never change once stored, so each id is kept once.
+ * any order. A stored message changes only when one of its changes is
+ * undone, which is never taken back, so an older copy cannot hide that.
  */
 export class OpenConversation {
   readonly id: string;
@@ -86,9 +87,11 @@ export class OpenConversation {
   }
 
   add(message: ConversationMessage): void {
-    this.#messages.set(message.id, message);
-    // The stored reply replaces what streamed in.
-    if (message.role === 'assistant') this.live = undefined;
+    const known = this.#messages.get(message.id);
+    this.#messages.set(message.id, keepUndone(known, message));
+    // A new stored reply replaces what streamed in; an earlier one that
+    // comes again (a change in it was undone) leaves the stream alone.
+    if (message.role === 'assistant' && !known) this.live = undefined;
   }
 
   progress({
@@ -103,6 +106,23 @@ export class OpenConversation {
     if (text) live.text = (live.text + text).slice(0, MAX_LIVE_CHARS);
     if (step) live.step = step;
   }
+}
+
+/** `next`, with every change either copy says is undone marked so. */
+function keepUndone(
+  known: ConversationMessage | undefined,
+  next: ConversationMessage,
+): ConversationMessage {
+  const undone = new Set(
+    known?.changes.filter((c) => c.undone).map((c) => c.id) ?? [],
+  );
+  if (undone.size === 0) return next;
+  return {
+    ...next,
+    changes: next.changes.map((change) =>
+      undone.has(change.id) ? { ...change, undone: true } : change,
+    ),
+  };
 }
 
 /**

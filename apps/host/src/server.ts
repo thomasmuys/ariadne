@@ -200,18 +200,19 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       : { worktrees: join(dirname(options.databasePath), 'worktrees') }),
     ...claudeStandIn,
   });
+  /** What the tools agents and the chat get work with. */
+  const workspace = {
+    pages: pageStore,
+    tasks: taskStore,
+    semantic,
+    comments: commentStore,
+    projects: projectStore,
+  };
   const conversations = new Conversations({
     db: database.db,
-    pages: () => pageStore.list(),
-    tasks: () => taskStore.list(),
-    tools: () =>
-      workspaceServer(
-        pageStore,
-        taskStore,
-        semantic,
-        commentStore,
-        projectStore,
-      ),
+    pages: pageStore,
+    tasks: taskStore,
+    tools: (around) => workspaceServer({ ...workspace, around }),
     tracker: runs,
     ...claudeStandIn,
   });
@@ -477,15 +478,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   let access: AgentAccess | undefined;
   if (options.mcp) {
     try {
-      mcp = await startMcp({
-        pages: pageStore,
-        tasks: taskStore,
-        comments: commentStore,
-        projects: projectStore,
-        semantic,
-        runs,
-        ...options.mcp,
-      });
+      mcp = await startMcp({ ...workspace, runs, ...options.mcp });
       access = { status: 'on', url: mcp.url };
     } catch (error) {
       // Agents lose access, but the app itself keeps working. The app says

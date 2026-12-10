@@ -7,9 +7,9 @@ export interface ToolCall {
 }
 
 /**
- * Which of the agents' MCP tools the chat gets. It reads freely and creates a
- * few pages and tasks per reply; changing or deleting what is there waits
- * until the user can undo it (#451).
+ * Which of the agents' MCP tools the chat gets. It reads freely, and creates
+ * and changes a few pages and tasks per reply, each of which the user can
+ * undo from the reply (see `changes.ts`).
  */
 export const TOOLS = {
   read: [
@@ -25,26 +25,25 @@ export const TOOLS = {
     'list_projects',
     'find_project',
   ],
-  create: { create_page: 'page', create_task: 'task' } as Record<
-    string,
-    'page' | 'task' | undefined
-  >,
-  /** Tasks cannot be taken back with Ctrl+Z, so fewer of them. */
-  maxCreates: { page: 5, task: 5 },
-  /** Kept out of the model's sight altogether. */
-  hidden: [
-    'append_to_page',
-    'replace_in_page',
-    'rename_page',
-    'delete_page',
-    'update_task',
-    'add_comment',
-    'reply_to_comment',
-    'resolve_comment',
-  ],
+  write: {
+    create_page: 'page',
+    append_to_page: 'page',
+    replace_in_page: 'page',
+    rename_page: 'page',
+    create_task: 'task',
+    update_task: 'task',
+  } as Record<string, 'page' | 'task' | undefined>,
+  /**
+   * Most writes per reply. Page edits also go through the open editor's
+   * Ctrl+Z; tasks do not, so fewer of them.
+   */
+  maxWrites: { page: 10, task: 5 },
+  /** Kept out of the model's sight altogether: no undo for these yet. */
+  hidden: ['delete_page', 'add_comment', 'reply_to_comment', 'resolve_comment'],
 };
 
-const field = (input: unknown, name: string): string | undefined => {
+/** A string field of a tool's input, which the model wrote. */
+export const field = (input: unknown, name: string): string | undefined => {
   if (typeof input !== 'object' || input === null) return undefined;
   const value = (input as Record<string, unknown>)[name];
   return typeof value === 'string' ? value : undefined;
@@ -56,48 +55,45 @@ const quote = (value: string | undefined) =>
     ? ''
     : ` “${value.length > 60 ? `${value.slice(0, 59)}…` : value}”`;
 
+/** Steps in words for tools whose input says nothing worth showing. */
+const STEPS: Record<string, string | undefined> = {
+  list_pages: 'Listing pages',
+  list_tasks: 'Listing tasks',
+  read_page: 'Reading a page',
+  page_links: 'Reading a page',
+  list_comments: 'Reading a page',
+  read_task: 'Reading a task',
+  list_projects: 'Looking at projects',
+  find_project: 'Looking at projects',
+  append_to_page: 'Editing a page',
+  replace_in_page: 'Editing a page',
+};
+
+/** Steps that quote one field of the input: the words, and which field. */
+const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
+  search_pages: ['Searching for', 'query'],
+  search_tasks: ['Searching for', 'query'],
+  search_by_meaning: ['Searching for', 'query'],
+  create_page: ['Creating page', 'title'],
+  rename_page: ['Renaming a page to', 'title'],
+  create_task: ['Creating task', 'title'],
+  update_task: ['Changing task', 'task'],
+};
+
 /** What a tool call is doing, in words for the user while it works. */
-export function toolStep(call: ToolCall): string | undefined {
-  const { name, input } = call;
-  switch (name) {
-    case 'search_pages':
-    case 'search_tasks':
-    case 'search_by_meaning':
-      return `Searching for${quote(field(input, 'query'))}`;
-    case 'list_pages':
-      return 'Listing pages';
-    case 'list_tasks':
-      return 'Listing tasks';
-    case 'read_page':
-    case 'page_links':
-    case 'list_comments':
-      return 'Reading a page';
-    case 'read_task':
-      return 'Reading a task';
-    case 'list_projects':
-    case 'find_project':
-      return 'Looking at projects';
-    case 'create_page':
-      return `Creating page${quote(field(input, 'title'))}`;
-    case 'create_task':
-      return `Creating task${quote(field(input, 'title'))}`;
-    default:
-      return undefined;
-  }
+export function toolStep({ name, input }: ToolCall): string | undefined {
+  const quoted = QUOTED_STEPS[name];
+  if (quoted) return `${quoted[0]}${quote(field(input, quoted[1]))}`;
+  return STEPS[name];
 }
 
-/** The last `(id: …)` in a tool's answer: what create tools return. */
-const CREATED_ID =
-  /\(id: ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)\.?$/;
-
 /**
- * The page or task a finished call read or created, named as it is now.
- * Searches and lists read nothing in particular.
+ * The page or task a finished call read, named as it is now. Searches and
+ * lists read nothing in particular.
  */
 export function refOf(
   { pages, tasks }: { pages: () => Page[]; tasks: () => Task[] },
   call: ToolCall,
-  result: string,
 ): ConversationRef | undefined {
   const page = (id: string | undefined) => {
     const found = id && pages().find((p) => p.id === id);
@@ -122,10 +118,6 @@ export function refOf(
       return page(field(call.input, 'id'));
     case 'read_task':
       return task(field(call.input, 'task'));
-    case 'create_page':
-      return page(CREATED_ID.exec(result.trim())?.[1]);
-    case 'create_task':
-      return task(CREATED_ID.exec(result.trim())?.[1]);
     default:
       return undefined;
   }

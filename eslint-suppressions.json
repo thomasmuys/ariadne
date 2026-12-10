@@ -230,9 +230,6 @@
   "apps/host/src/mcp.ts": {
     "max-lines-per-function": {
       "count": 1
-    },
-    "max-params": {
-      "count": 1
     }
   },
   "apps/host/src/page-history.ts": {

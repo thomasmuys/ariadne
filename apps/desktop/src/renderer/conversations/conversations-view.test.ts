@@ -3,6 +3,7 @@ import type {
   Conversation,
   ConversationMessage,
   HostEvent,
+  ReplyChange,
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConversationsView } from './conversations-view.ts';
@@ -27,7 +28,7 @@ const message = (
   role: 'user',
   text: 'What did I decide?',
   reads: [],
-  created: [],
+  changes: [],
   error: null,
   at: '2026-12-09T09:00:00.000Z',
   ...fields,
@@ -35,9 +36,33 @@ const message = (
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+const change = (undone = false): ReplyChange => ({
+  id: 7,
+  kind: 'page-edited',
+  ref: { kind: 'page', id: PAGE, title: 'Game design' },
+  summary: 'Added to',
+  undone,
+});
+
+const reply = (undone = false) =>
+  message(2, {
+    role: 'assistant',
+    text: 'Added a Risks section.',
+    changes: [change(undone)],
+  });
+
+/** The host's answer to an undo: the reply with that change undone. */
+let undoAnswer = (): unknown => ({
+  conversationId: ID,
+  message: reply(true),
+});
+
 function setup(
   stored: Conversation[] = [],
   messages: ConversationMessage[] = [],
+  onError: (error: unknown) => void = (error) => {
+    throw error;
+  },
 ) {
   const listeners = new Set<(event: HostEvent) => void>();
   const call = vi.fn(async (method: string, params?: unknown) => {
@@ -47,6 +72,8 @@ function setup(
         return stored;
       case 'conversations.get':
         return { conversation: stored[0], messages };
+      case 'conversations.undo':
+        return undoAnswer();
       case 'conversations.send':
         return conversation({
           id: (params as { id: string }).id,
@@ -69,9 +96,7 @@ function setup(
       },
     },
     open,
-    onError: (error) => {
-      throw error;
-    },
+    onError,
   });
   view.setConnected(true);
   const emit = (event: HostEvent) => {
@@ -235,5 +260,69 @@ describe('the Chat view', () => {
     });
     expect(texts(root, '.chat-item-title')).toEqual(['Other', 'Inventory']);
     expect(root.querySelector('.chat-question')).toBe(question);
+  });
+
+  it('lists what a reply changed and undoes one', async () => {
+    const { root, view, call, open, emit } = setup(
+      [conversation()],
+      [message(1), reply()],
+    );
+    let answer!: () => void;
+    undoAnswer = () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ conversationId: ID, message: reply(true) });
+      });
+    await view.show(ID);
+    await flush();
+    expect(texts(root, '.chat-change-what')).toEqual(['Added to Game design']);
+    (root.querySelector('.chat-change a') as HTMLElement).click();
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: PAGE }));
+
+    const undo = root.querySelector<HTMLButtonElement>('.chat-change button')!;
+    expect(undo.getAttribute('aria-label')).toBe('Undo, Added to Game design');
+    undo.focus();
+    undo.click();
+    expect(call).toHaveBeenCalledWith('conversations.undo', { changeId: 7 });
+    const busy = root.querySelector<HTMLButtonElement>('.chat-change button')!;
+    expect(busy.textContent).toBe('Undoing…');
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    busy.click();
+    expect(
+      call.mock.calls.filter(([m]) => m === 'conversations.undo'),
+    ).toHaveLength(1);
+    expect(document.activeElement).toBe(busy);
+
+    // The host's event comes before the answer; an older fetch after both.
+    await flush();
+    emit({
+      type: 'event',
+      event: 'conversation.message',
+      data: { conversationId: ID, message: reply(true) },
+    });
+    answer();
+    await flush();
+    await flush();
+    expect(texts(root, '.chat-change-state')).toEqual(['Undone']);
+    expect(root.querySelector('.chat-change button')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('.chat-change a'));
+    await view.catchUp();
+    expect(texts(root, '.chat-change-state')).toEqual(['Undone']);
+  });
+
+  it('offers Undo again when it could not be done', async () => {
+    const onError = vi.fn();
+    const { root, view } = setup(
+      [conversation()],
+      [message(1), reply()],
+      onError,
+    );
+    undoAnswer = () => Promise.reject(new Error('Could not undo that'));
+    await view.show(ID);
+    await flush();
+    root.querySelector<HTMLButtonElement>('.chat-change button')!.click();
+    await flush();
+    await flush();
+    expect(onError).toHaveBeenCalledWith(new Error('Could not undo that'));
+    expect(texts(root, '.chat-change button')).toEqual(['Undo']);
   });
 });

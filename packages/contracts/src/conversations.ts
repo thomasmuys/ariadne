@@ -4,7 +4,8 @@ import { z } from 'zod';
  * Conversations: chats with the AI about the whole workspace, from the Chat
  * view. The host keeps them and answers through the user's own Claude Code
  * sign-in, so replies use their Claude subscription, never an API key. The
- * model reads and creates pages and tasks with the tools agents get over MCP.
+ * model reads and changes pages and tasks with the tools agents get over MCP,
+ * and every change it makes can be undone.
  */
 
 export const ConversationId = z.uuid();
@@ -34,6 +35,34 @@ export const ConversationRef = z.object({
 });
 export type ConversationRef = z.infer<typeof ConversationRef>;
 
+/** What kind of change a reply made, which says how undo takes it back. */
+export const ReplyChangeKind = z.enum([
+  /** Undo moves the page to the trash. */
+  'page-created',
+  /** Content added or replaced; undo reverses that Yjs update. */
+  'page-edited',
+  /** Undo gives the page its old title. */
+  'page-renamed',
+  /** Undo deletes the task. */
+  'task-created',
+  /** Undo puts back the fields, title and place the update changed. */
+  'task-updated',
+]);
+export type ReplyChangeKind = z.infer<typeof ReplyChangeKind>;
+
+/** A change a reply made to the workspace, listed under it with Undo. */
+export const ReplyChange = z.object({
+  id: z.number().int().positive(),
+  kind: ReplyChangeKind,
+  /** The page or task it changed, as titled right after. */
+  ref: ConversationRef,
+  /** What it did, in words for the user, such as `Added to`. */
+  summary: z.string().max(700),
+  /** True once the user took it back. */
+  undone: z.boolean(),
+});
+export type ReplyChange = z.infer<typeof ReplyChange>;
+
 /** `answering` while the AI works on a reply. */
 export const ConversationStatus = z.enum(['idle', 'answering']);
 export type ConversationStatus = z.infer<typeof ConversationStatus>;
@@ -54,8 +83,8 @@ export const ConversationMessage = z.object({
   text: z.string(),
   /** Pages and tasks the reply read, in the order it read them. */
   reads: z.array(ConversationRef),
-  /** Pages and tasks the reply created. */
-  created: z.array(ConversationRef),
+  /** What the reply changed, in the order it changed it. */
+  changes: z.array(ReplyChange),
   /** Why a reply stopped short, in words for the user. */
   error: z.string().nullable(),
   at: z.iso.datetime(),
@@ -96,6 +125,17 @@ export const ConversationMethods = {
     params: z.object({ id: ConversationId }),
     result: z.object({ deleted: z.boolean() }),
   },
+  /**
+   * Takes back one change a reply made. Answers with that reply as it is
+   * now; undoing a change twice does nothing more.
+   */
+  'conversations.undo': {
+    params: z.object({ changeId: z.number().int().positive() }),
+    result: z.object({
+      conversationId: ConversationId,
+      message: ConversationMessage,
+    }),
+  },
 } as const;
 
 /** Sent to every client: conversations change on their own as replies come. */
@@ -111,7 +151,7 @@ export const ConversationEvents = [
     event: z.literal('conversations.deleted'),
     data: z.object({ id: ConversationId }),
   }),
-  /** A message was stored: a question, or a finished reply. */
+  /** A message was stored (a question, or a finished reply), or one of its changes was undone. */
   z.object({
     type: z.literal('event'),
     event: z.literal('conversation.message'),
