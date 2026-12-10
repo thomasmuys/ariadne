@@ -132,3 +132,9 @@ button.file-folder.folder-path {
 .file-link-panel > button {
   align-self: flex-end;
 }
+
+/* A file in the tree lines up with the folders beside it. */
+.file-roots button.file-item:not(.file-folder)::before {
+  content: '▸';
+  visibility: hidden;
+}
