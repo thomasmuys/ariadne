@@ -15,10 +15,11 @@
     "lint": "eslint . --max-warnings 0",
     "lint:imports": "depcruise apps packages scripts --output-type err",
     "budgets": "node scripts/file-budgets.mjs",
+    "actions:pinned": "node scripts/pinned-actions.mjs",
     "budgets:update": "node scripts/file-budgets.mjs --update && eslint . --prune-suppressions",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm typecheck && pnpm lint && pnpm lint:imports && pnpm budgets && pnpm format:check && pnpm test && pnpm guide:build",
+    "check": "pnpm typecheck && pnpm lint && pnpm lint:imports && pnpm budgets && pnpm actions:pinned && pnpm format:check && pnpm test && pnpm guide:build",
     "guide:build": "pnpm --filter @ariadne/guide build"
   },
   "devDependencies": {
