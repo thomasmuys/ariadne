@@ -16,12 +16,13 @@ import {
   toolResultEvents,
   type ResultMessage,
 } from './claude-messages.ts';
-import type {
-  Harness,
-  HarnessProcess,
-  HarnessSink,
-  HarnessStart,
-  ToolAnswer,
+import {
+  startedNote,
+  type Harness,
+  type HarnessProcess,
+  type HarnessSink,
+  type HarnessStart,
+  type ToolAnswer,
 } from './harness.ts';
 
 const SDK_MODES: Record<RunPermissionMode, PermissionMode> = {
@@ -148,7 +149,9 @@ class ClaudeProcess implements HarnessProcess {
       this.#sink.session(message.session_id);
 
     if (message.type === 'system' && message.subtype === 'init') {
-      this.#sink.note(`Claude Code ${message.claude_code_version} started.`);
+      this.#sink.note(
+        startedNote('Claude Code', message.claude_code_version, message.model),
+      );
       // End the run before its first request rather than bill an API account.
       const problem = signInProblem(message.apiKeySource);
       if (problem) this.#sink.fail(problem);

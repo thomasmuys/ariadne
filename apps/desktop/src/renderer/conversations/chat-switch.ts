@@ -1,6 +1,7 @@
 import { refreshConversationLinks, type Editor } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
+import { chatModelOf, followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
 import {
   createConversationLinks,
@@ -34,6 +35,11 @@ export interface ChatSwitchOptions {
   editors(): (Editor | undefined)[];
   /** The page that stays open behind the view, if any. */
   currentPage(): string | undefined;
+  /**
+   * The chosen project and its model. Questions start with that model when
+   * it is a Claude one, and with Claude Code's default otherwise.
+   */
+  projectAi(): ProjectAi;
   run(work: Promise<unknown>): void;
   onError(error: unknown): void;
 }
@@ -51,6 +57,8 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   hide(): void;
   /** Loads conversation titles again on each new connection. */
   setConnected(connected: boolean): void;
+  /** The chosen project, or its model, changed. */
+  projectChanged(): void;
 } {
   const { shortcuts } = options;
   const chatSwitch = options.views.add(
@@ -83,8 +91,13 @@ export function createChatSwitch(options: ChatSwitchOptions): {
       }
     },
   });
+  const projectChanged = followProjectAi(options.projectAi, (choice) =>
+    view.useModel(chatModelOf(choice)),
+  );
+  projectChanged();
   let connected = false;
   return {
+    projectChanged,
     view,
     links,
     // The view itself hears of it through the views' own `setConnected`.

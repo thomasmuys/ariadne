@@ -141,8 +141,11 @@ export class Conversations {
     };
   }
 
-  /** Stores a question, starting the conversation if it is new, and answers it. */
-  send(id: string, text: string): Conversation {
+  /**
+   * Stores a question, starting the conversation if it is new, and answers
+   * it with `model`, or Claude Code's own default when left out.
+   */
+  send(id: string, text: string, model?: string): Conversation {
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
     if (this.#live.has(id))
       throw new RpcError('bad_request', 'Wait for the reply, or stop it');
@@ -170,7 +173,7 @@ export class Conversations {
     this.#emit({ kind: 'message', conversationId: id, message: question });
     const conversation = this.#announce(id);
     const endWork = this.#deps.tracker?.begin();
-    live.done = this.#answer(row, live, promptFor(history, text))
+    live.done = this.#answer(row, live, promptFor(history, text), model)
       .catch((error: unknown) => {
         console.error('[host] a reply failed', error);
         this.#storeFailure(id);
@@ -271,6 +274,7 @@ export class Conversations {
     row: ConversationRow,
     live: Live,
     prompt: string,
+    model: string | undefined,
   ): Promise<void> {
     const id = row.id;
     const path = await this.#deps.claudePath();
@@ -297,6 +301,7 @@ export class Conversations {
         system: systemPrompt(this.#deps.now(), memory?.text),
         memoryPageId: memory?.pageId,
         prompt,
+        model,
         abort: live.abort,
         refOf: (call) =>
           refOf({ pages: () => pages.list(), tasks: () => tasks.list() }, call),

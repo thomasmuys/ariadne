@@ -2,6 +2,7 @@ import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { armOnce } from './armed-button.ts';
 import { createEmptyState } from './empty-state.ts';
+import { projectAiField } from './project-ai.ts';
 import { createViewHead } from './view-head.ts';
 
 export interface ProjectsViewOptions {
@@ -27,9 +28,10 @@ export interface ProjectsView {
 }
 
 /**
- * Where projects are made and kept: a name, an icon and the folders on disk
- * each one links. Names and icons save on Enter or when the field is left;
- * a delete asks twice and leaves the project's pages and tasks in place.
+ * Where projects are made and kept: a name, an icon, the AI model the AI
+ * panel and chat start with, and the folders on disk each one links. Names
+ * and icons save on Enter or when the field is left; a delete asks twice
+ * and leaves the project's pages and tasks in place.
  */
 export function createProjectsView({
   root,
@@ -84,7 +86,8 @@ export function createProjectsView({
     const active = document.activeElement;
     return (
       pressing ||
-      (active instanceof HTMLInputElement &&
+      ((active instanceof HTMLInputElement ||
+        active instanceof HTMLSelectElement) &&
         root.contains(active) &&
         active !== nameInput)
     );
@@ -303,7 +306,15 @@ export function createProjectsView({
     add.textContent = 'Link folder…';
     add.dataset.focusKey = `${project.id}:folders`;
     add.addEventListener('click', () => linkFolders(project));
-    li.append(head, folders, add);
+    const ai = projectAiField(project, (choice) => {
+      const work = api
+        .call('projects.update', { id: project.id, ai: choice })
+        // The window's projects list redraws this view.
+        .then(onProject);
+      run(work);
+      return work;
+    });
+    li.append(head, ai, folders, add);
     return li;
   }
 

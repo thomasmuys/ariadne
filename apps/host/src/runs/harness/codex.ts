@@ -23,12 +23,13 @@ import {
   toolCall,
 } from './codex-items.ts';
 import { record } from './record.ts';
-import type {
-  Harness,
-  HarnessProcess,
-  HarnessSink,
-  HarnessStart,
-  ToolAnswer,
+import {
+  startedNote,
+  type Harness,
+  type HarnessProcess,
+  type HarnessSink,
+  type HarnessStart,
+  type ToolAnswer,
 } from './harness.ts';
 
 /**
@@ -292,7 +293,10 @@ class CodexProcess implements HarnessProcess {
       ...MODES[permissionMode],
       ...(model ? { model } : {}),
     };
-    const { thread } = await server.request<{ thread: { id: string } }>(
+    const { thread, model: used } = await server.request<{
+      thread: { id: string };
+      model?: unknown;
+    }>(
       resume ? 'thread/resume' : 'thread/start',
       resume ? { threadId: resume, ...settings } : settings,
     );
@@ -302,7 +306,7 @@ class CodexProcess implements HarnessProcess {
       typeof userAgent === 'string'
         ? /\/(\d[\w.-]*)/.exec(userAgent)?.[1]
         : undefined;
-    this.#sink.note(version ? `Codex ${version} started.` : 'Codex started.');
+    this.#sink.note(startedNote('Codex', version, used));
     this.#next();
   }
 

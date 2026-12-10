@@ -95,6 +95,12 @@ _Avoid_: Commit reference, smart commit
 and tasks can belong to one; a page's children share its project.
 _Avoid_: Workspace (that is all of Ariadne's data), space
 
+**Project's AI model**: The provider and model a project starts Ask AI and
+Chat with (`AiChoice` in code). Chat only runs Claude models, so it uses
+Claude Code's default when the project's model is another provider's. The
+user can still pick another while working in the project.
+_Avoid_: Default model (that is each provider's first, or Claude Code's own)
+
 **Linked folder**: A folder on this computer that a project points to, where
 its code lives. Ariadne remembers the path and never copies the folder.
 _Avoid_: Repository, mount

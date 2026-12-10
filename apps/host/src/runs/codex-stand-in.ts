@@ -83,7 +83,10 @@ function replies(
           : options.account,
       requiresOpenaiAuth: options.requiresOpenaiAuth ?? true,
     }),
-    'thread/start': () => ({ thread: { id: 'thread-1' } }),
+    'thread/start': () => ({
+      thread: { id: 'thread-1' },
+      model: 'gpt-6.2-astra',
+    }),
     'thread/resume': (params) => ({ thread: { id: params['threadId'] } }),
     'model/list': () => ({ data: options.models ?? [] }),
   };

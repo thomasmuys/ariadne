@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AiChoice } from './models.ts';
 
 export const ProjectId = z.uuid();
 export type ProjectId = z.infer<typeof ProjectId>;
@@ -38,6 +39,11 @@ export const Project = z.object({
   position: z.number().int().nonnegative(),
   /** In the order they were linked. */
   folders: z.array(ProjectFolder),
+  /**
+   * The provider and model the AI panel and chat start with in this
+   * project. Null for the user's own last choice.
+   */
+  ai: AiChoice.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -61,12 +67,16 @@ export const ProjectMethods = {
     }),
     result: Project,
   },
-  /** Renames a project or changes its icon. Fields left out stay as they are. */
+  /**
+   * Renames a project, changes its icon or its AI model. Fields left out
+   * stay as they are; `ai: null` clears the model.
+   */
   'projects.update': {
     params: z.object({
       id: ProjectId,
       name: ProjectName.optional(),
       icon: ProjectIcon.optional(),
+      ai: AiChoice.nullable().optional(),
     }),
     result: Project,
   },

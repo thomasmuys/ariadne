@@ -25,7 +25,7 @@ export interface ChatActions extends MemoryAnswers {
   open: OpenLink;
   select(id: string): void;
   startNew(): void;
-  send(text: string): Promise<boolean>;
+  send(text: string, model: string | undefined): Promise<boolean>;
   stop(): void;
   rename(id: string, title: string): void;
   remove(id: string): void;
