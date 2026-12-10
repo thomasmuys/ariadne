@@ -51,9 +51,54 @@ export const TOOLS = {
     WriteKind,
     number
   >,
+  /** Most model turns in one reply, counting each round of tool use. */
+  maxTurns: 16,
   /** Kept out of the model's sight altogether: no undo for these yet. */
   hidden: ['delete_page', 'add_comment', 'reply_to_comment', 'resolve_comment'],
 };
+
+/** Said to the model for any tool outside the assistant's own. */
+export const NOT_ALLOWED =
+  'The chat may only read the workspace, and create and change pages, tasks and artifacts.';
+
+/**
+ * What one reply may still do: read freely, suggest facts, and change
+ * pages, tasks and artifacts up to their caps, but never the Memory page.
+ * The same for every provider.
+ */
+export class ToolGate {
+  readonly #memoryPageId: string | undefined;
+  readonly #writes = { page: 0, task: 0, artifact: 0 };
+
+  constructor(memoryPageId: string | undefined) {
+    this.#memoryPageId = memoryPageId;
+  }
+
+  /**
+   * Why the model may not call workspace tool `name` with `input`, or
+   * undefined when it may. A change allowed counts towards its cap, even if
+   * it then fails.
+   */
+  refusal(name: string, input: unknown): string | undefined {
+    if (TOOLS.read.includes(name) || TOOLS.suggest.includes(name))
+      return undefined;
+    const kind = TOOLS.write[name];
+    if (!kind) return NOT_ALLOWED;
+    const memory = this.#memoryPageId;
+    if (kind === 'page' && memory && field(input, 'id') === memory)
+      return 'Only the user changes their Memory page. Suggest a fact with suggest_memory instead.';
+    if (this.#writes[kind] >= TOOLS.maxWrites[kind])
+      return `That is the most changes to ${kind}s one reply may make. Tell the user what else you would change.`;
+    this.#writes[kind] += 1;
+    return undefined;
+  }
+}
+
+/** Whether the assistant offers workspace tool `name` at all. */
+export const offered = (name: string): boolean =>
+  TOOLS.read.includes(name) ||
+  TOOLS.suggest.includes(name) ||
+  TOOLS.write[name] !== undefined;
 
 /** A string field of a tool's input, which the model wrote. */
 export const field = (input: unknown, name: string): string | undefined => {

@@ -1,4 +1,8 @@
-import type { Conversation, ConversationPage } from '@ariadne/contracts';
+import type {
+  AssistantChoice,
+  Conversation,
+  ConversationPage,
+} from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { el } from '../../dom.ts';
 import type { LinkTarget } from '../state/markdown.ts';
@@ -18,6 +22,7 @@ import {
 } from './memory-suggestions.ts';
 import { createTranscript } from './transcript.ts';
 import { createUndo } from './undo.ts';
+import { assistantValue } from '../state/assistant-choice.ts';
 
 export interface ConversationPaneOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -58,6 +63,12 @@ export interface ConversationPane {
   catchUp(): Promise<void>;
   /** Opens the Memory page. */
   openMemory(): void;
+  /**
+   * Who answers in conversations that have not asked anyone yet (the
+   * project's model); undefined for Claude Code's default. A conversation
+   * that has keeps its own.
+   */
+  useDefault(choice: AssistantChoice | undefined): void;
 }
 
 /**
@@ -100,6 +111,7 @@ export function createConversationPane(
     composer.element,
   );
   element.setAttribute('aria-label', 'Conversation');
+  const choice = createChoice(composer);
 
   const stored = () => list.get(current.id);
   const openId = () => (current.isNew ? undefined : current.id);
@@ -117,12 +129,14 @@ export function createConversationPane(
   function startNew(): void {
     messagesSequence += 1;
     current = new OpenConversation(crypto.randomUUID(), true);
+    choice.show(current.id, undefined);
     redraw();
   }
 
   async function loadList(): Promise<void> {
     if (!(await fetchList(api, list, visible))) return;
     if (!current.isNew && !stored()) startNew();
+    else choice.learned(current.id, stored());
     render();
   }
 
@@ -137,8 +151,13 @@ export function createConversationPane(
   }
 
   function select(id: string): void {
-    if (id === current.id && !current.isNew) return;
+    if (id === current.id && !current.isNew) {
+      // Another pane or window may have asked someone else in it meanwhile.
+      choice.learned(id, stored());
+      return;
+    }
     current = new OpenConversation(id, false);
+    choice.show(id, stored());
     render();
     void loadMessages().catch(onError);
   }
@@ -147,6 +166,7 @@ export function createConversationPane(
     // The host also sends every change as an event, which may come before
     // or after this answer: an answer only fills in what no event has.
     if (!list.get(conversation.id)) list.put(conversation);
+    if (conversation.id === current.id) choice.asked(conversation);
     redraw();
   }
 
@@ -154,6 +174,9 @@ export function createConversationPane(
     const change = applyEvent(event, list, current);
     if (change === 'gone') startNew();
     else if (!visible()) return;
+    if (change === 'list' || change === 'all')
+      choice.learned(current.id, stored());
+    if (change === 'gone') return;
     else if (change === 'live') transcript.renderLive(current);
     else if (change === 'list') renderList();
     else if (change === 'all') render();
@@ -181,6 +204,50 @@ export function createConversationPane(
       await Promise.all([loadList(), loadMessages()]);
     },
     openMemory: () => actions.openMemory(),
+    useDefault: (ai) => choice.useDefault(ai, current.id, stored()),
+  };
+}
+
+/**
+ * Who answers, as the composer shows it: the open conversation's own
+ * choice once it has asked someone, the default before. Shown only on
+ * opening a conversation and on a new default, so a pick the user has not
+ * sent yet stays.
+ */
+function createChoice(composer: Composer) {
+  let fallback: AssistantChoice | undefined;
+  /** The conversation whose own stored choice the composer last showed. */
+  let shown: { id: string; value: string } | undefined;
+  const remember = (id: string, ai: AssistantChoice | null | undefined) =>
+    (shown = ai ? { id, value: assistantValue(ai) } : undefined);
+  const show = (id: string, stored: Conversation | undefined) => {
+    remember(id, stored?.ai);
+    composer.useChoice(stored?.ai ?? fallback);
+  };
+  return {
+    show,
+    /**
+     * The list says who answers in conversation `id`: shows it when that
+     * changed since it was last shown (opened before the list knew, or
+     * asked from another pane or window).
+     */
+    learned(id: string, stored: Conversation | undefined) {
+      if (!stored?.ai) return;
+      if (shown?.id !== id || shown.value !== assistantValue(stored.ai))
+        show(id, stored);
+    },
+    /** The open conversation asked: the composer already shows whom. */
+    asked(conversation: Conversation) {
+      if (conversation.ai) remember(conversation.id, conversation.ai);
+    },
+    useDefault(
+      ai: AssistantChoice | undefined,
+      id: string,
+      stored: Conversation | undefined,
+    ) {
+      fallback = ai;
+      if (!stored?.ai) show(id, stored);
+    },
   };
 }
 
@@ -219,14 +286,17 @@ function hostActions(
   },
 ) {
   return {
-    async send(text: string, model: string | undefined): Promise<boolean> {
+    async send(
+      text: string,
+      ai: AssistantChoice | undefined,
+    ): Promise<boolean> {
       const target = open();
       const sent = await (aboutPage?.() ?? Promise.resolve(undefined))
         .then((page) =>
           api.call('conversations.send', {
             id: target.id,
             text,
-            ...(model ? { model } : {}),
+            ...(ai ? { ai } : {}),
             ...(page ? { page } : {}),
           }),
         )

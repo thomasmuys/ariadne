@@ -137,9 +137,9 @@ and tasks can belong to one; a page's children share its project.
 _Avoid_: Workspace (that is all of Ariadne's data), space
 
 **Project's AI model**: The provider and model a project starts the
-assistant and Mail with (`AiChoice` in code). The assistant only runs Claude
-models, so it uses Claude Code's default when the project's model is another
-provider's. The user can still pick another while working in the project.
+assistant and Mail with (`AiChoice` in code). In the assistant, a Claude
+model runs on the user's Claude sign-in. The user can still pick another
+for each conversation.
 _Avoid_: Default model (that is each provider's first, or Claude Code's own)
 
 **Project home**: A project's own page of pages, open tasks, folders and
@@ -178,7 +178,8 @@ workspace through Ariadne's MCP server.
 _Avoid_: Bot, assistant (that is the AI inside Ariadne)
 
 **Assistant**: The AI the user talks to in conversations, through their
-Claude Code sign-in. It shows full screen in the **Assistant view** (`chat`
+Claude Code sign-in, a provider key from Settings or a local model, each
+with the same workspace tools. It shows full screen in the **Assistant view** (`chat`
 in code) or in the **assistant panel**, the side panel beside a page, which
 sends the open page along with a question. The sidebar row and Ctrl+J open
 the panel beside a page and the view anywhere else.
@@ -190,7 +191,8 @@ _Avoid_: Semantic search (in UI text), vector search
 
 **Conversation**: A saved chat with the assistant about the whole workspace,
 in the Assistant view or the assistant panel. Its replies link the pages and
-tasks they read and list what they changed.
+tasks they read and list what they changed. It remembers who answered in it
+(`AssistantChoice` in code), and new ones start with the project's AI model.
 _Avoid_: Chat (for the saved item), thread, session
 
 **Artifact**: A small, self-contained HTML page the AI made (a calculator, a

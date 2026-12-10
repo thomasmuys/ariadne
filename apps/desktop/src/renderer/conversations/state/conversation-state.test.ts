@@ -12,6 +12,7 @@ const conversation = (
   id,
   title: id,
   status,
+  ai: null,
   createdAt: '2026-12-01T00:00:00.000Z',
   updatedAt,
 });

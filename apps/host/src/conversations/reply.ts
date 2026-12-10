@@ -12,12 +12,16 @@ import {
   type RunQuery,
 } from '../claude-code/claude-code.ts';
 import { InputQueue } from '../claude-code/input-queue.ts';
-import { field, toolStep, TOOLS, type ToolCall } from './tools.ts';
+import {
+  NOT_ALLOWED,
+  ToolGate,
+  toolStep,
+  TOOLS,
+  type ToolCall,
+} from './tools.ts';
 
-/** Most model turns in one reply, counting each round of tool use. */
-const MAX_TURNS = 16;
 /** Longest reply kept, in characters. */
-const MAX_REPLY_CHARS = 50_000;
+export const MAX_REPLY_CHARS = 50_000;
 
 export interface ReplyRequest {
   query: RunQuery;
@@ -73,7 +77,7 @@ export async function reply(request: ReplyRequest): Promise<Reply> {
     strictMcpConfig: true,
     persistSession: false,
     includePartialMessages: true,
-    maxTurns: MAX_TURNS,
+    maxTurns: TOOLS.maxTurns,
     mcpServers: {
       ariadne: { type: 'sdk', name: 'ariadne', instance: request.server },
     },
@@ -106,16 +110,18 @@ class ReplyState {
   readonly #texts: string[] = [];
   readonly #calls = new Map<string, ToolCall>();
   readonly #reads = new Map<string, ConversationRef>();
-  #writes = { page: 0, task: 0, artifact: 0 };
   /** Text streamed since the model's last message started. */
   #streamed = false;
   #wrote = false;
 
+  readonly #gate: ToolGate;
+
   constructor(request: ReplyRequest) {
     this.#request = request;
+    this.#gate = new ToolGate(request.memoryPageId);
   }
 
-  /** Allows reading, and changing pages, tasks and artifacts up to their caps; nothing else. */
+  /** Allows what `ToolGate` allows of Ariadne's own tools; nothing else. */
   readonly canUseTool: CanUseTool = (tool, input, { mcpServer }) => {
     const name = tool.startsWith('mcp__ariadne__')
       ? tool.slice('mcp__ariadne__'.length)
@@ -123,33 +129,15 @@ class ReplyState {
     // Older Claude Code sends no source; with strictMcpConfig and no
     // settings, Ariadne's own server is the only one there is.
     const ours = mcpServer === undefined || mcpServer.source === 'sdk';
-    if (name !== undefined && ours) {
-      if (TOOLS.read.includes(name) || TOOLS.suggest.includes(name))
-        return Promise.resolve({ behavior: 'allow' });
-      const kind = TOOLS.write[name];
-      const memory = this.#request.memoryPageId;
-      if (kind === 'page' && memory && field(input, 'id') === memory)
-        return Promise.resolve({
-          behavior: 'deny',
-          message:
-            'Only the user changes their Memory page. Suggest a fact with suggest_memory instead.',
-        });
-      // Counted when allowed, so a change that then fails still counts.
-      if (kind && this.#writes[kind] < TOOLS.maxWrites[kind]) {
-        this.#writes[kind] += 1;
-        return Promise.resolve({ behavior: 'allow' });
-      }
-      if (kind)
-        return Promise.resolve({
-          behavior: 'deny',
-          message: `That is the most changes to ${kind}s one reply may make. Tell the user what else you would change.`,
-        });
-    }
-    return Promise.resolve({
-      behavior: 'deny',
-      message:
-        'The chat may only read the workspace, and create and change pages, tasks and artifacts.',
-    });
+    const refusal =
+      name !== undefined && ours
+        ? this.#gate.refusal(name, input)
+        : NOT_ALLOWED;
+    return Promise.resolve(
+      refusal === undefined
+        ? { behavior: 'allow' }
+        : { behavior: 'deny', message: refusal },
+    );
   };
 
   handle(message: SDKMessage): void {

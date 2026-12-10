@@ -8,6 +8,7 @@ const conversation = (title: string, status = 'idle'): Conversation => ({
   id: ID,
   title,
   status: status as Conversation['status'],
+  ai: null,
   createdAt: '2026-12-09T09:00:00.000Z',
   updatedAt: '2026-12-09T09:00:00.000Z',
 });

@@ -77,33 +77,34 @@ function setUp() {
 }
 
 describe('the assistant switch', () => {
-  it("starts questions with the chosen project's Claude model, in the view and the panel", () => {
+  it("starts new conversations with the chosen project's model, in the view and the panel", () => {
     const { state, chat } = setUp();
     const models = () => [
       ...document.querySelectorAll<HTMLSelectElement>('.chat-model'),
     ];
     expect(models()).toHaveLength(2);
     const [model] = models();
+    // Claude models on the Claude sign-in.
     expect(models().map((m) => m.value)).toEqual([
-      'claude-sonnet-5-5',
-      'claude-sonnet-5-5',
+      'claude:claude-sonnet-5-5',
+      'claude:claude-sonnet-5-5',
     ]);
 
     state.project = 'game';
     state.choice = { provider: 'google', model: 'gemini-4-neon' };
     chat.projectChanged();
-    expect(model!.value).toBe('');
+    expect(model!.value).toBe('google:gemini-4-neon');
 
     // A pick stays until the project or its model changes.
-    model!.value = 'claude-haiku-5-5';
+    model!.value = 'claude:claude-haiku-5-5';
     chat.projectChanged();
-    expect(model!.value).toBe('claude-haiku-5-5');
+    expect(model!.value).toBe('claude:claude-haiku-5-5');
     state.project = 'site';
     state.choice = { provider: 'anthropic', model: 'claude-opus-5-5' };
     chat.projectChanged();
     expect(models().map((m) => m.value)).toEqual([
-      'claude-opus-5-5',
-      'claude-opus-5-5',
+      'claude:claude-opus-5-5',
+      'claude:claude-opus-5-5',
     ]);
   });
 

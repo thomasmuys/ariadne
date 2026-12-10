@@ -14,6 +14,7 @@ const conversation = (fields: Partial<Conversation> = {}): Conversation => ({
   id: ID,
   title: 'Level ideas',
   status: 'idle',
+  ai: null,
   createdAt: '2026-12-10T09:00:00.000Z',
   updatedAt: '2026-12-10T09:00:00.000Z',
   ...fields,

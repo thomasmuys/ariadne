@@ -15,6 +15,8 @@ export const conversations = sqliteTable(
   {
     id: text('id').primaryKey(),
     title: text('title').notNull(),
+    /** Who answered last, as a JSON `AssistantChoice`; null until then. */
+    ai: text('ai'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

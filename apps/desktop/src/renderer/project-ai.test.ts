@@ -2,7 +2,7 @@
 import type { AiChoice, Project } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  chatModelOf,
+  assistantChoiceOf,
   choiceFrom,
   choiceValue,
   followProjectAi,
@@ -53,14 +53,14 @@ describe('project AI choice', () => {
     expect(applied).toEqual([null, gemini, null]);
   });
 
-  it('starts chat with the project model only when it is a Claude one', () => {
+  it('starts the assistant with the project model, Claude ones on the Claude sign-in', () => {
     expect(
-      chatModelOf({ provider: 'anthropic', model: 'claude-haiku-5-5' }),
-    ).toBe('claude-haiku-5-5');
+      assistantChoiceOf({ provider: 'anthropic', model: 'claude-haiku-5-5' }),
+    ).toEqual({ provider: 'claude', model: 'claude-haiku-5-5' });
     expect(
-      chatModelOf({ provider: 'google', model: 'gemini-4-neon' }),
-    ).toBeUndefined();
-    expect(chatModelOf(null)).toBeUndefined();
+      assistantChoiceOf({ provider: 'google', model: 'gemini-4-neon' }),
+    ).toEqual({ provider: 'google', model: 'gemini-4-neon' });
+    expect(assistantChoiceOf(null)).toBeUndefined();
   });
 });
 

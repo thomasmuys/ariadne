@@ -65,6 +65,7 @@ describe('linkChoices with conversations', () => {
     id: crypto.randomUUID(),
     title,
     status: 'idle',
+    ai: null,
     createdAt: updatedAt,
     updatedAt,
   });

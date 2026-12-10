@@ -1,6 +1,7 @@
 import {
   AiChoice,
   PROVIDERS,
+  type AssistantChoice,
   type Project,
   type ProviderId,
 } from '@ariadne/contracts';
@@ -95,9 +96,7 @@ export function choiceFrom(value: string): AiChoice | null {
 /**
  * Fills `select` with every provider's models, grouped by provider, after
  * an option for none, and selects `choice`. `localModels` are the ones the
- * local server listed. A model typed in elsewhere, or no longer on the local
- * server, still shows under its own name. A provider without models is left
- * out.
+ * local server listed.
  */
 export function fillChoices(
   select: HTMLSelectElement,
@@ -105,7 +104,24 @@ export function fillChoices(
   choice: AiChoice | null,
   localModels: readonly string[] = [],
 ): void {
-  const groups = PROVIDERS.flatMap((provider) => {
+  select.replaceChildren(
+    option(none, ''),
+    ...providerGroups(choice, localModels),
+  );
+  select.value = choice ? choiceValue(choice) : '';
+}
+
+/**
+ * Every provider's models as option groups, valued by `choiceValue`. A
+ * model typed in elsewhere, or no longer on the local server, still shows
+ * under its own name when it is `choice`. A provider without models is
+ * left out.
+ */
+export function providerGroups(
+  choice: AiChoice | null,
+  localModels: readonly string[],
+): HTMLOptGroupElement[] {
+  return PROVIDERS.flatMap((provider) => {
     const models =
       provider.id === 'local'
         ? localModels.map((id) => ({ id, label: id }))
@@ -124,13 +140,21 @@ export function fillChoices(
       ),
     );
   });
-  select.replaceChildren(option(none, ''), ...groups);
-  select.value = choice ? choiceValue(choice) : '';
 }
 
-/** The Claude model chat starts with: the project's, when it is Claude. */
-export function chatModelOf(choice: AiChoice | null): string | undefined {
-  return choice?.provider === 'anthropic' ? choice.model : undefined;
+/**
+ * Who the assistant starts with for a project's model: Claude models on
+ * the user's own Claude sign-in, as before any provider could answer;
+ * other providers with their key or local server. Undefined for Claude
+ * Code's default.
+ */
+export function assistantChoiceOf(
+  choice: AiChoice | null,
+): AssistantChoice | undefined {
+  if (!choice) return undefined;
+  return choice.provider === 'anthropic'
+    ? { provider: 'claude', model: choice.model }
+    : choice;
 }
 
 /**
@@ -162,7 +186,7 @@ export function projectAiField(
     el('span', {
       className: 'hint',
       textContent:
-        'Mail and the assistant start with it here. The assistant uses Claude only.',
+        'Mail and the assistant start with it here. In the assistant, Claude models use your Claude sign-in.',
     }),
   );
 }

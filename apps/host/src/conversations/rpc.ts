@@ -1,4 +1,5 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
+import { AiService } from '../ai/ai.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { workspaceServer } from '../mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
@@ -13,6 +14,7 @@ export function conversationFeature({
   clients,
   tracker,
   claude,
+  aiModel,
 }: HostContext): HostFeature<ConversationMethod> {
   const { pages, tasks, semantic, comments, projects, memory, artifacts } =
     workspace;
@@ -33,6 +35,7 @@ export function conversationFeature({
         conversationTitle: (id) => conversations.title(id),
         around,
       }),
+    ai: new AiService({ db, ...(aiModel ? { model: aiModel } : {}) }),
     tracker,
     ...claude,
   });
@@ -53,9 +56,9 @@ function conversationHandlers<C>(
   return {
     'conversations.list': () => conversations.list(),
     'conversations.get': ({ id }) => conversations.get(id),
-    'conversations.send': ({ id, text, model, page }) =>
+    'conversations.send': ({ id, text, ai, page }) =>
       conversations.send(id, text, {
-        ...(model ? { model } : {}),
+        ...(ai ? { ai } : {}),
         ...(page ? { page } : {}),
       }),
     'conversations.stop': ({ id }) => conversations.stop(id),

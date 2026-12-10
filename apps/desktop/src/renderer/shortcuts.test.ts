@@ -101,6 +101,7 @@ describe('shortcuts', () => {
           id: OTHER,
           title,
           status: 'answering',
+          ai: null,
           createdAt: '2026-12-09T09:00:00.000Z',
           updatedAt: '2026-12-09T09:00:00.000Z',
         },
