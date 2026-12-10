@@ -136,6 +136,7 @@ function setup({
     root,
     api: api as never,
     tasks: () => state.tasks,
+    projects: () => [],
     tasksReady: () => state.ready,
     storage,
     now: () => clock,
@@ -450,6 +451,30 @@ describe('Home', () => {
     expect(t.root.querySelector('.home-capture-status')!.textContent).toBe(
       'Task added.',
     );
+  });
+
+  it('reads a task’s date and priority from its words, but not a note’s', async () => {
+    const t = setup();
+    void t.home.show();
+    const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
+    input.value = 'Call the printer fri !urgent';
+    input.dispatchEvent(new Event('input'));
+    const chips = () =>
+      [...t.root.querySelectorAll('.task-word-chip')].map((c) => c.textContent);
+    expect(chips()).toEqual(['Due tomorrow', 'Urgent priority']);
+    t.root.querySelector<HTMLElement>('[data-kind="note"]')!.click();
+    expect(chips()).toEqual([]);
+    t.root.querySelector<HTMLElement>('[data-kind="task"]')!.click();
+    t.root
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(t.loadTasks).toHaveBeenCalled());
+    expect(t.api.call).toHaveBeenCalledWith('tasks.create', {
+      title: 'Call the printer',
+      dueDate: '2026-12-11',
+      priority: 'urgent',
+    });
+    expect(chips()).toEqual([]);
   });
 
   it('adds a note to Inbox when Note is chosen, and keeps the text when saving fails', async () => {

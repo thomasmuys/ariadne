@@ -1,7 +1,9 @@
+import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { captureProblem, saveCapture, type CaptureKind } from '../capture.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
+import { createTaskWordChips } from '../task-words/task-word-chips.ts';
 
 export interface HomeCaptureOptions {
   api: Pick<AriadneBridge, 'call'>;
@@ -9,6 +11,9 @@ export interface HomeCaptureOptions {
   storage: Pick<Storage, 'getItem' | 'setItem'>;
   /** After a save: a new task should show in the lists that hold tasks. */
   saved(kind: CaptureKind): void;
+  /** Projects a task's `#Name` can pick. */
+  projects(): readonly Project[];
+  now(): Date;
 }
 
 export interface HomeCapture {
@@ -35,6 +40,8 @@ export function createHomeCapture({
   api,
   storage,
   saved,
+  projects,
+  now,
 }: HomeCaptureOptions): HomeCapture {
   let kind: CaptureKind = 'task';
   let saving = false;
@@ -63,7 +70,13 @@ export function createHomeCapture({
   status.setAttribute('role', 'status');
   const form = el('form', { className: 'home-capture' }, kinds, input, add);
   form.setAttribute('aria-label', 'Capture');
-  const element = el('div', {}, form, status);
+  const chips = createTaskWordChips({
+    input,
+    projects,
+    isTask: () => kind === 'task',
+    now,
+  });
+  const element = el('div', {}, form, chips.element, status);
 
   function setKind(next: CaptureKind): void {
     kind = next;
@@ -71,10 +84,11 @@ export function createHomeCapture({
     for (const toggle of toggles) {
       toggle.setAttribute('aria-pressed', String(toggle.dataset.kind === kind));
     }
+    chips.update();
   }
 
   async function save(): Promise<void> {
-    const text = input.value.trim();
+    const { title: text, fields } = chips.read();
     if (saving || !text) return;
     const problem = captureProblem(kind, text);
     if (problem) {
@@ -85,8 +99,9 @@ export function createHomeCapture({
     input.readOnly = true;
     const savedKind = kind;
     try {
-      await saveCapture(api, { kind: savedKind, text }, storage);
+      await saveCapture(api, { kind: savedKind, text, fields }, storage);
       input.value = '';
+      chips.reset();
       status.textContent = SAVED[savedKind];
       saved(savedKind);
     } catch (error) {

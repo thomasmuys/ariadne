@@ -21,6 +21,11 @@ _Avoid_: Blueprint, preset
 **Inbox**: The top-level page quick capture adds text to.
 _Avoid_: Scratchpad
 
+**Task words**: Words in a new task's text that set its due date, reminder,
+project or priority (`tomorrow`, `14:00`, `#Cave Game`, `!high`), shown as
+chips under the box and taken out of the title.
+_Avoid_: Smart add, natural language
+
 **Page link**: A chip in a page that points to another page. The page it
 points to lists the linking page as a **backlink**. A **conversation link**
 is the same chip pointing to a conversation, which opens in the Assistant view,

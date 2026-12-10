@@ -45,7 +45,8 @@ export function quickReminders(now: Date): { pick: QuickPick; at: Date }[] {
   ];
 }
 
-const timeOf = (date: Date) =>
+/** A reminder's time of day, as the user's locale writes it. */
+export const reminderTime = (date: Date) =>
   date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 /** A reminder's time in words: "Today, 16:30", "Tomorrow, 09:00" or a date. */
@@ -66,14 +67,14 @@ export function reminderText(at: Date, now: Date): string {
               ? {}
               : { year: 'numeric' }),
           });
-  return `${day}, ${timeOf(at)}`;
+  return `${day}, ${reminderTime(at)}`;
 }
 
 const QUICK_LABELS: Record<QuickPick, (at: Date) => string> = {
   hour: () => 'In 1 hour',
-  evening: (at) => `This evening, ${timeOf(at)}`,
-  tomorrow: (at) => `Tomorrow, ${timeOf(at)}`,
-  monday: (at) => `Next Monday, ${timeOf(at)}`,
+  evening: (at) => `This evening, ${reminderTime(at)}`,
+  tomorrow: (at) => `Tomorrow, ${reminderTime(at)}`,
+  monday: (at) => `Next Monday, ${reminderTime(at)}`,
 };
 
 /** `date` as a `datetime-local` value, in local time. */

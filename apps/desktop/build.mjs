@@ -85,6 +85,13 @@ const builds = [
     bundle: true,
     target: 'chrome130',
   }),
+  // Quick capture's sheet, with the task word chips it shares.
+  build({
+    entryPoints: ['src/renderer/capture.css'],
+    outfile: `${out}/capture.css`,
+    bundle: true,
+    target: 'chrome130',
+  }),
   build({
     entryPoints: ['src/renderer/capture-main.ts'],
     outfile: `${out}/capture.js`,
@@ -193,7 +200,7 @@ if (packaging) {
 await Promise.all(builds);
 rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 
-for (const file of ['index.html', 'capture.html', 'capture.css', 'theme.css']) {
+for (const file of ['index.html', 'capture.html', 'theme.css']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }
 // The user guide, for Help: the same pages GitHub Pages publishes, as the

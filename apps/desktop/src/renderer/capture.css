@@ -1,4 +1,6 @@
 /* Quick capture window. Colours: theme.css. */
+@import url('styles/removable-chips.css');
+
 :root {
   font-family: var(--font-ui);
   font-size: var(--text-base);
@@ -24,6 +26,18 @@ body {
 
 #capture-root {
   padding: 12px 14px 8px;
+}
+
+/* The chips take the hint's line while there are any. */
+.task-word-chips:not([hidden]) + .capture-hint {
+  display: none;
+}
+
+/* One line in the fixed-height window; a chip that has focus scrolls in. */
+.task-word-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .capture {

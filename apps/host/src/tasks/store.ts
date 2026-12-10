@@ -97,14 +97,13 @@ export interface TaskPlacement {
   projectId?: string | null | undefined;
 }
 
+type NewTaskFields = 'priority' | 'dueDate' | 'repeat' | 'remindAt';
 /** A task for `add`: its place and fields, with labels given by name. */
-export interface NewTask extends TaskPlacement {
+export interface NewTask
+  extends TaskPlacement, Pick<TaskFields, NewTaskFields> {
   status?: TaskStatus | undefined;
-  priority?: TaskPriority | undefined;
-  dueDate?: string | null | undefined;
   /** Label names; ones that do not exist yet are made. */
   labels?: readonly string[] | undefined;
-  repeat?: TaskRepeat | undefined;
 }
 
 /** Tasks and their descriptions, stored in the workspace database. */
@@ -426,13 +425,14 @@ export class TaskStore {
       dueDate,
       labels,
       repeat,
+      remindAt,
       ...placement
     } = task;
     return this.hold(() => {
       // Labels first: one that cannot be made leaves no task behind.
       const ids = labels && this.labelIds(labels, origin);
       const created = this.create(title, status, origin, placement);
-      const fields = { priority, dueDate, labels: ids, repeat };
+      const fields = { priority, dueDate, labels: ids, repeat, remindAt };
       if (Object.values(fields).every((value) => value === undefined))
         return created;
       return this.setFields(created.id, fields, origin);

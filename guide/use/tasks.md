@@ -4,9 +4,28 @@ Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you 
 
 ## Add and edit tasks
 
-Type a title in **Add a task** and press Enter. Click a title to rename it, and use each row's controls for status (**To do**, **Doing**, **Done**), priority (from **Low** to **Urgent**), due date and **+ Label**. A task due in the past turns red.
+Type a title in **Add a task** and press Enter. Words in it can set the task's due date, reminder, project and priority as you type; see [Dates, projects and priority as you type](#dates-projects-and-priority-as-you-type). Click a title to rename it, and use each row's controls for status (**To do**, **Doing**, **Done**), priority (from **Low** to **Urgent**), due date and **+ Label**. A task due in the past turns red.
 
 Click a task's key to open it. There you can write a **Description**, set its fields and type, add subtasks, mark which tasks block it, see where it is **Mentioned in**, and follow its agent runs and code.
+
+## Dates, projects and priority as you type
+
+In **Add a task**, the capture box on Home and quick capture (as a **Task**), a few words set the new task's fields. Each shows as a chip under the box, and the words leave the title. Typing `Call Jonas tomorrow #Cave Game !high` adds **Call Jonas**, due tomorrow, in Cave Game, with High priority.
+
+![Add a task with chips for the due date, project and priority read from its words](/shots/task-words.png)
+
+| Type                                                               | Sets                                                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `today`, `tomorrow`, `fri` or `friday`, `next week`, `next friday` | The due date (a weekday is the next one)                                              |
+| `in 3 days`, `in 2 weeks`, `next month`                            | The due date                                                                          |
+| `14 dec`, `dec 14`, `14 dec 2027`, `2027-01-31`                    | The due date (without a year, the next 14 Dec)                                        |
+| `14:00`, `9:30`, `2pm`, `at 2:30pm`                                | A reminder at that time on the due date, or today (tomorrow once the time has passed) |
+| `#` and a project's name, such as `#Cave Game`                     | The project                                                                           |
+| `!low`, `!medium`, `!high`, `!urgent`                              | The priority                                                                          |
+
+`on`, `by` and `due` before a date go with it: `Send the report by friday` adds **Send the report**. `sun`, `wed` and `sat` count only after one of them (`on sat`), so `Buy sun cream` stays as it is.
+
+Each kind is read once, from the first words that fit. Press a chip to take it off: its words stay in the title until you change them. A time that has already passed on today's due date stays in the title too, rather than reminding you at once. A box with only such words (just `tomorrow`) saves them as the title.
 
 ## Delete and restore tasks
 

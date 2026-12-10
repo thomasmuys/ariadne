@@ -595,6 +595,56 @@ describe('tasks of one project', () => {
     ...t,
     projectId,
   });
+  const project = (
+    id: string,
+    name: string,
+    icon: string,
+    position: number,
+  ) => ({
+    id,
+    name,
+    icon,
+    color: null,
+    pinned: false,
+    position,
+    folders: [],
+    ai: null,
+    createdAt: '2026-12-09T00:00:00.000Z',
+    updatedAt: '2026-12-09T00:00:00.000Z',
+  });
+  const PROJECTS = [
+    project(GAME, 'Game', '🎮', 0),
+    project(OTHER, 'Other', '', 1),
+  ];
+
+  it('adds a task with the date, project and priority its words set', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 10, 10, 0));
+    const t = setup([], new Map(), { projects: () => PROJECTS });
+    t.view.setProject(GAME);
+    await t.view.show();
+    const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
+    add.value = 'Draw the map tomorrow #other !high';
+    add.dispatchEvent(new Event('input'));
+    const chips = () =>
+      [...t.root.querySelectorAll('.task-word-chip')].map((c) => c.textContent);
+    expect(chips()).toEqual(['Due tomorrow', 'Other', 'High priority']);
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'tasks.create',
+      params: {
+        title: 'Draw the map',
+        dueDate: '2026-12-11',
+        projectId: OTHER,
+        priority: 'high',
+      },
+    });
+    expect(chips()).toEqual([]);
+    expect(t.root.querySelector('[role="status"]')?.textContent).toContain(
+      'added to another project',
+    );
+  });
 
   it('shows only the chosen project’s tasks and adds new ones to it', async () => {
     const t = setup([
@@ -651,34 +701,7 @@ describe('tasks of one project', () => {
 
   it('moves the open task to another project', async () => {
     const one = inProject(task('One', 'todo', 0), GAME);
-    const t = setup([one], new Map(), {
-      projects: () => [
-        {
-          id: GAME,
-          name: 'Game',
-          icon: '🎮',
-          color: null,
-          pinned: false,
-          position: 0,
-          folders: [],
-          ai: null,
-          createdAt: '2026-12-09T00:00:00.000Z',
-          updatedAt: '2026-12-09T00:00:00.000Z',
-        },
-        {
-          id: OTHER,
-          name: 'Other',
-          icon: '',
-          color: null,
-          pinned: false,
-          position: 1,
-          folders: [],
-          ai: null,
-          createdAt: '2026-12-09T00:00:00.000Z',
-          updatedAt: '2026-12-09T00:00:00.000Z',
-        },
-      ],
-    });
+    const t = setup([one], new Map(), { projects: () => PROJECTS });
     await t.view.show(one.id);
     const select = t.root.querySelector<Picker>('.task-project-select')!;
     expect([...select.choices].map((o) => o.text)).toEqual([

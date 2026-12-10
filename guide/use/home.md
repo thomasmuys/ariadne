@@ -4,7 +4,7 @@
 
 Ariadne opens on **Home**; the house at the top of the project rail brings you back, and pressing it while Home shows keeps you there. It shows today's date and:
 
-- a capture box: type and press Enter to add a **Task**, or switch to **Note** to add the text to the end of your Inbox page;
+- a capture box: type and press Enter to add a **Task**, or switch to **Note** to add the text to the end of your Inbox page. A task's words can set its [due date, reminder, project and priority](/use/tasks#dates-projects-and-priority-as-you-type);
 - **Agenda**: today's events from your [calendars](/use/calendars), in time order. The event under way is marked **Now**; when none is, the next one is marked **Next**. Without a calendar, **Add a calendar** opens Settings where you add one;
 - **Overdue** and **Due today**: tasks with those due dates, which open when clicked;
 - **Mail**, once a [mail account](/use/mail) is connected: how many messages are unread and the newest three. Click one to read it in Mail, or press **Open Mail**;
@@ -34,7 +34,9 @@ Quick capture adds a note or a task without leaving the app you are in.
 
 1. Press **Alt+Shift+Space** (Control+Shift+Space on macOS, with the ⌃ key, not ⌘) anywhere.
 2. Type, and press **Enter**. Notes go to the end of the **Inbox** page.
-3. Press **Tab** first to switch between **Note** and **Task**. **Escape** closes the box and keeps what you typed.
+3. Press **Tab** first to switch between **Note** and **Task**. **Escape** closes the box and clears it.
+
+As a **Task**, words like `tomorrow`, `14:00`, `#Cave Game` and `!high` set its [due date, reminder, project and priority](/use/tasks#dates-projects-and-priority-as-you-type), shown as chips in place of the hint line. **Shift+Tab** moves to the chips, so you can take one off with Enter; **Escape** goes back to the text. A note keeps its words as typed; when it has such words, the hint says Tab makes it a task.
 
 You can also open it from **Settings › General › Quick capture**, where you change or turn off the shortcut. If another app already holds the shortcut, Ariadne says so there and keeps the old one.
 
