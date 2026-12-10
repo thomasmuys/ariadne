@@ -10,7 +10,7 @@ function setUp(connected?: () => boolean) {
     get visible() {
       return visible;
     },
-    show: vi.fn((_target?: string) => {
+    show: vi.fn<(target?: string) => Promise<void>>(() => {
       visible = true;
       return Promise.resolve();
     }),
