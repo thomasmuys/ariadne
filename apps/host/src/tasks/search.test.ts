@@ -39,8 +39,10 @@ describe('TaskSearch', () => {
   it('lists the task with a typed key once, before title matches', () => {
     store.add('Write the intro');
     store.add('Fix T-1 typo');
+    store.add('Try 1 more time');
+    store.add('Fix T-10 too');
     expect(keys('T-1')).toEqual(['T-1', 'T-2']);
-    expect(keys('t1')).toEqual(['T-1']);
+    expect(keys('t1')).toEqual(['T-1', 'T-2']);
     expect(keys('T-1', 1)).toEqual(['T-1']);
     expect(keys('T-99')).toEqual([]);
   });
@@ -86,7 +88,14 @@ describe('tasks.search over RPC', () => {
     const host = await startHost({ token, databasePath: ':memory:', port: 0 });
     try {
       const app = await connectClient(host.url, token);
-      for (const title of ['Plan the trip', 'Plan the party', 'Pack']) {
+      for (const title of [
+        'Plan the trip',
+        'Plan the party',
+        'Pack',
+        'Pay',
+        'Pin',
+        'Pot',
+      ]) {
         await app.call('tasks.create', { title });
       }
       expect(
@@ -96,7 +105,7 @@ describe('tasks.search over RPC', () => {
       ).toHaveLength(1);
       expect(
         result<unknown[]>(await app.call('tasks.search', { query: 'p' })),
-      ).toHaveLength(3);
+      ).toHaveLength(5);
       expect(
         await app.call('tasks.search', { query: 'x'.repeat(501) }),
       ).toMatchObject({ error: { code: 'invalid_params' } });

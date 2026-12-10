@@ -7,6 +7,7 @@ import {
   type Page,
   type PageSearchHit,
   type SiteSuggestion,
+  TASK_SEARCH_HITS,
   type TaskSearchHit,
 } from '@ariadne/contracts';
 import { shortUrl } from './browser/site-menu.ts';
@@ -77,7 +78,7 @@ const taskHit = (task: TaskSearchHit): PaletteHit => ({
 });
 
 /** Most tasks the palette lists for one search; the host finds them. */
-export const MAX_TASK_HITS = 5;
+export const MAX_TASK_HITS = TASK_SEARCH_HITS;
 
 /** Puts the tasks the host found before the pages it found. */
 export function withTaskHits(

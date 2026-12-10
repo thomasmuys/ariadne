@@ -151,6 +151,9 @@ export type Task = z.infer<typeof Task>;
 /** Most tasks one task search returns. */
 export const MAX_TASK_SEARCH_HITS = 50;
 
+/** How many tasks a task search returns when not told. */
+export const TASK_SEARCH_HITS = 5;
+
 /** A task a search found, with just what a search result shows. */
 export const TaskSearchHit = Task.pick({
   id: true,
@@ -177,7 +180,12 @@ export const TaskMethods = {
   'tasks.search': {
     params: z.object({
       query: z.string().max(500),
-      limit: z.number().int().min(1).max(MAX_TASK_SEARCH_HITS).default(5),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_TASK_SEARCH_HITS)
+        .default(TASK_SEARCH_HITS),
     }),
     result: z.array(TaskSearchHit),
   },

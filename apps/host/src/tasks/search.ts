@@ -42,7 +42,9 @@ export class TaskSearch {
           )
           .get(Number(keyed[1])) as HitRow | undefined)
       : undefined;
-    const query = matchQuery(input);
+    // A typed key finds titles that mention it (`Fix T-3`), not any title
+    // with words starting with `t` and `3`.
+    const query = keyed ? `"t ${Number(keyed[1])}"` : matchQuery(input);
     const byTitle = query
       ? (sqlite
           .prepare(
