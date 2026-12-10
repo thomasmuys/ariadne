@@ -337,6 +337,13 @@
       "when": 1796933850507,
       "tag": "0047_run_pairs",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1796936650004,
+      "tag": "0048_semantic_stale",
+      "breakpoints": true
     }
   ]
 }
