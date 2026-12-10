@@ -10,6 +10,7 @@ import {
 } from '../../browser-tabs/site-permissions.ts';
 import { button, el } from '../dom.ts';
 import { iconButton } from '../icons.ts';
+import { createSharePicker, type SharePicker } from './share-picker.ts';
 
 export interface PermissionBar {
   /** Shows the active tab's question, if it has one. */
@@ -19,8 +20,10 @@ export interface PermissionBar {
 /**
  * The bar under the address bar where a page asks to use the camera,
  * microphone, notifications, location or clipboard: Allow, Block, or close
- * to answer later. It redraws only for another question, so a push from
- * main never replaces a button being pressed, and it never takes focus.
+ * to answer later. A page that asks to share the screen gets a list of
+ * screens and windows instead, and Share. It redraws only for another
+ * question, so a push from main never replaces a button being pressed,
+ * and it never takes focus.
  */
 export function createPermissionBar(options: {
   /** The empty, hidden row the bar is drawn in. */
@@ -41,42 +44,72 @@ export function createPermissionBar(options: {
   const block = button('Block', () => answer('block'), {
     className: 'small',
   });
+  const share = button('Share', () => answer('allow'), {
+    className: 'small primary',
+  });
   const later = iconButton('close', 'Not now');
   later.addEventListener('click', () => answer('dismiss'));
-  root.append(text, allow, block, later);
+  root.append(text, allow, block, share, later);
   root.hidden = true;
 
   /** The question on show, with the tab it is on. */
   let shown: { tab: string; prompt: PermissionPrompt } | undefined;
+  /** The screens and windows to pick from, while a page asks to share one. */
+  let picker: SharePicker | undefined;
+  showPicker(undefined);
 
   function answer(given: PromptAnswer): void {
     if (!shown) return;
+    const source = picker?.picked();
+    if (picker && given === 'allow' && !source) return;
     const hadFocus = root.contains(document.activeElement);
     act({
       type: 'permission',
       id: shown.tab,
       prompt: shown.prompt.id,
       answer: given,
+      ...(source ? { source } : {}),
     });
+    clear();
+    if (hadFocus) options.afterAnswer();
+  }
+
+  function clear(): void {
     shown = undefined;
     root.hidden = true;
-    if (hadFocus) options.afterAnswer();
+    showPicker(undefined);
+  }
+
+  /** Swaps the list of screens and windows for `sources`' (or none). */
+  function showPicker(sources: PermissionPrompt['share']): void {
+    picker?.root.remove();
+    picker?.dispose();
+    picker = sources
+      ? createSharePicker(sources, () => (share.disabled = false))
+      : undefined;
+    if (picker) root.insertBefore(picker.root, allow);
+    allow.hidden = block.hidden = !!picker;
+    share.hidden = !picker;
+    share.disabled = true;
   }
 
   return {
     render(tab) {
       const prompt = tab?.permission;
       if (!tab || !prompt) {
-        shown = undefined;
-        root.hidden = true;
+        if (shown) clear();
         return;
       }
       if (shown?.tab === tab.id && shown.prompt.id === prompt.id) return;
       shown = { tab: tab.id, prompt };
       // Shown before the words change, so screen readers hear the change.
       root.hidden = false;
+      showPicker(prompt.share);
       const site = el('strong', { textContent: siteName(prompt.origin) });
-      text.replaceChildren(site, ` wants to ${promptText(prompt.kinds)}.`);
+      const wants = prompt.share
+        ? 'see a screen or window. Pick one to share'
+        : promptText(prompt.kinds);
+      text.replaceChildren(site, ` wants to ${wants}.`);
     },
   };
 }

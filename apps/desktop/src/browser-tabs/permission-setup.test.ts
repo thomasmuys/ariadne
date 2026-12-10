@@ -11,9 +11,14 @@ import type { WindowTabs } from './window-tabs.ts';
 
 const ipcMain = new EventEmitter();
 const userData = mkdtempSync(join(tmpdir(), 'ariadne-permissions-'));
+/** The page each frame belongs to, for `webContents.fromFrame`. */
+const pages = new Map<unknown, WebContents>();
+const getSources = vi.fn();
 vi.mock('electron', () => ({
   app: { getPath: () => userData },
   ipcMain,
+  desktopCapturer: { getSources },
+  webContents: { fromFrame: (frame: unknown) => pages.get(frame) },
 }));
 
 const { setUpSitePermissions } = await import('./permission-setup.ts');
@@ -45,11 +50,14 @@ function setUp(shown: BrowserTab = tab()) {
     send: (channel: string, payload: unknown) => sent.push([channel, payload]),
   } as unknown as AppWindows;
   const mainFrame = {};
+  const forcefullyCrashRenderer = vi.fn();
   const contents = {
     getURL: () => shown.url,
     isDestroyed: () => false,
     mainFrame,
+    forcefullyCrashRenderer,
   } as unknown as WebContents;
+  pages.set(mainFrame, contents);
   const asked: PermissionRequest[] = [];
   const showTab = vi.fn();
   const windowSent: string[] = [];
@@ -88,7 +96,9 @@ function setUp(shown: BrowserTab = tab()) {
     handlers,
     sent,
     contents,
+    shown,
     mainFrame,
+    forcefullyCrashRenderer,
     asked,
     showTab,
     windowSent,
@@ -163,5 +173,132 @@ describe('setUpSitePermissions', () => {
     click(t.mainFrame);
     expect(t.showTab).toHaveBeenCalledTimes(1);
     ipcMain.removeAllListeners();
+  });
+});
+
+/** A screen or window as `desktopCapturer` lists it. */
+const source = (id: string, name: string) => ({
+  id,
+  name,
+  thumbnail: {
+    isEmpty: () => false,
+    toJPEG: () => Buffer.from(`jpeg of ${name}`),
+  },
+});
+
+describe('sharing a screen', () => {
+  const sources = [
+    source('screen:0:0', 'Entire screen'),
+    source('window:7:0', 'Slides'),
+  ];
+
+  /**
+   * A page's `getDisplayMedia`, as Electron runs it: the permission
+   * request, and inside its grant the display media handler.
+   */
+  function share(t: ReturnType<typeof setUp>) {
+    const answered = vi.fn();
+    const granted = vi.fn((allowed: boolean) => {
+      if (!allowed) return;
+      t.permissions.session.display(
+        {
+          frame: t.mainFrame,
+          securityOrigin: 'https://meet.example/',
+          videoRequested: true,
+          audioRequested: false,
+          userGesture: true,
+        } as never,
+        answered,
+      );
+    });
+    t.permissions.session.request(t.contents, 'display-capture', granted, {
+      isMainFrame: true,
+      requestingUrl: t.shown.url,
+      mediaTypes: ['video'],
+    });
+    return { granted, answered };
+  }
+
+  it('asks on the tab which screen or window to share, every time', async () => {
+    getSources.mockResolvedValue(sources);
+    const t = setUp();
+    const { granted, answered } = share(t);
+    expect(granted).toHaveBeenCalledWith(true);
+    await vi.waitFor(() => expect(t.asked).toHaveLength(1));
+    const asked = t.asked[0]!;
+    expect(asked.origin).toBe('https://meet.example');
+    expect(asked.check()).toEqual([]);
+    expect(asked.share).toEqual([
+      {
+        id: 'screen:0:0',
+        name: 'Entire screen',
+        kind: 'screen',
+        thumbnail: Buffer.from('jpeg of Entire screen').toString('base64'),
+      },
+      {
+        id: 'window:7:0',
+        name: 'Slides',
+        kind: 'window',
+        thumbnail: Buffer.from('jpeg of Slides').toString('base64'),
+      },
+    ]);
+    asked.done(true, 'window:7:0');
+    expect(answered).toHaveBeenCalledWith({ video: sources[1] });
+    // Nothing is remembered: the next share asks again.
+    asked.remember([], 'allow');
+    share(t);
+    await vi.waitFor(() => expect(t.asked).toHaveLength(2));
+    expect(t.forcefullyCrashRenderer).not.toHaveBeenCalled();
+  });
+
+  it('shares nothing when the user says no or picks what was not offered', async () => {
+    getSources.mockResolvedValue(sources);
+    const t = setUp();
+    const no = share(t);
+    const unknown = share(t);
+    await vi.waitFor(() => expect(t.asked).toHaveLength(2));
+    t.asked[0]!.done(false);
+    t.asked[1]!.done(true, 'screen:9:0');
+    expect(no.answered).toHaveBeenCalledWith(null);
+    expect(unknown.answered).toHaveBeenCalledWith(null);
+  });
+
+  it('shares nothing once the tab left the site while the list was made', async () => {
+    getSources.mockResolvedValue(sources);
+    const t = setUp();
+    const { answered } = share(t);
+    t.shown.url = 'https://other.example/';
+    await vi.waitFor(() => expect(answered).toHaveBeenCalledWith(null));
+    expect(t.asked).toHaveLength(0);
+  });
+
+  it('refuses agents’ tabs without asking', () => {
+    const t = setUp(tab({ byAgent: true }));
+    const { granted } = share(t);
+    expect(granted).toHaveBeenCalledWith(false);
+    const answered = vi.fn();
+    t.permissions.session.display(
+      { frame: t.mainFrame, videoRequested: true } as never,
+      answered,
+    );
+    expect(answered).toHaveBeenCalledWith(null);
+    expect(getSources).not.toHaveBeenCalled();
+  });
+
+  it('stops a page that captures the screen without the picker', () => {
+    const t = setUp();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // `getUserMedia` with `chromeMediaSource` asks for the same permission
+    // but never reaches the display media handler.
+    const granted = vi.fn();
+    t.permissions.session.request(t.contents, 'display-capture', granted, {
+      isMainFrame: true,
+      requestingUrl: t.shown.url,
+      mediaTypes: ['video'],
+    });
+    expect(granted).toHaveBeenCalledWith(true);
+    expect(t.forcefullyCrashRenderer).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 });

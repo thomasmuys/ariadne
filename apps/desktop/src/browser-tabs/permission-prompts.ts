@@ -3,6 +3,7 @@ import type {
   PermissionKind,
   PermissionPrompt,
   PromptAnswer,
+  ShareSource,
 } from './site-permissions.ts';
 
 /** Requests one tab may have waiting; more are refused at once. */
@@ -15,13 +16,19 @@ export interface PermissionRequest {
   origin: string;
   /**
    * What is still to ask, or the answer once the site has one (the user
-   * answered an earlier question meanwhile).
+   * answered an earlier question meanwhile). A share has nothing to
+   * remember, so it answers an empty list: always ask.
    */
   check(): boolean | PermissionKind[];
   /** Keeps the user's answer for the site. */
   remember(kinds: PermissionKind[], answer: PermissionAnswer): void;
-  /** Ends the request; called once, with whether the page gets what it asked. */
-  done(granted: boolean): void;
+  /**
+   * Ends the request; called once, with whether the page gets what it
+   * asked and, for a share, the id of the screen or window picked.
+   */
+  done(granted: boolean, source?: string): void;
+  /** For a request to share the screen: what the user may pick from. */
+  share?: ShareSource[];
 }
 
 interface Waiting {
@@ -63,12 +70,17 @@ export class PermissionPrompts {
     if (waiting.length === 1) this.#next(tab);
   }
 
-  /** The user answered question `id` on `tab`'s bar; an older bar's click does nothing. */
-  answer(tab: string, id: string, answer: PromptAnswer): void {
+  /**
+   * The user answered question `id` on `tab`'s bar; an older bar's click
+   * does nothing. Sharing is allowed only with a `source` it offered.
+   */
+  answer(tab: string, id: string, answer: PromptAnswer, source?: string): void {
     const waiting = this.#byTab.get(tab);
     const first = waiting?.[0];
     if (!waiting || first?.prompt?.id !== id) return;
     const { request, prompt } = first;
+    const picked = prompt.share?.find((offered) => offered.id === source);
+    if (prompt.share && answer === 'allow' && !picked) return;
     waiting.shift();
     if (answer === 'dismiss') {
       const counts = this.#dismissed.get(tab) ?? new Map<string, number>();
@@ -86,7 +98,7 @@ export class PermissionPrompts {
       try {
         request.remember(prompt.kinds, answer);
       } finally {
-        request.done(answer === 'allow');
+        request.done(answer === 'allow', picked?.id);
       }
     }
     this.#next(tab);
@@ -113,10 +125,12 @@ export class PermissionPrompts {
     for (let first = waiting[0]; first; first = waiting[0]) {
       const open = first.request.check();
       if (Array.isArray(open)) {
+        const { origin, share } = first.request;
         first.prompt = {
           id: `ask-${this.#nextId++}`,
-          origin: first.request.origin,
+          origin,
           kinds: open,
+          ...(share ? { share } : {}),
         };
         this.#show(tab, first.prompt);
         return;

@@ -67,8 +67,17 @@ export type BrowserAction =
   /** Ends a find; `focusPage` hands the keyboard back to the page. */
   | { type: 'stop-find'; id: string; focusPage: boolean }
   | { type: 'zoom'; id: string; change: ZoomChange }
-  /** The user's answer to the tab's question `prompt` (`PermissionPrompt.id`). */
-  | { type: 'permission'; id: string; prompt: string; answer: PromptAnswer }
+  /**
+   * The user's answer to the tab's question `prompt` (`PermissionPrompt.id`),
+   * with the screen or window picked when it asks to share one.
+   */
+  | {
+      type: 'permission';
+      id: string;
+      prompt: string;
+      answer: PromptAnswer;
+      source?: string;
+    }
   /**
    * Where the browser view is: `shown` while it is the window's current
    * view, `bounds` undefined while something covers the page or the active
@@ -195,13 +204,16 @@ function parsePageAction(
 /** The user's answer to a tab's permission question. */
 function parsePermissionAnswer(
   id: string,
-  { prompt, answer }: Record<string, unknown>,
+  { prompt, answer, source }: Record<string, unknown>,
 ): BrowserAction | undefined {
   if (!isId(prompt)) return undefined;
   if (answer !== 'allow' && answer !== 'block' && answer !== 'dismiss') {
     return undefined;
   }
-  return { type: 'permission', id, prompt, answer };
+  if (source === undefined) return { type: 'permission', id, prompt, answer };
+  return isId(source)
+    ? { type: 'permission', id, prompt, answer, source }
+    : undefined;
 }
 
 /** A window's clip request, or undefined when it is not one. */

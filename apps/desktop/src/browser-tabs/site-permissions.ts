@@ -44,11 +44,27 @@ export interface SitePermissionAction {
   origin: string;
 }
 
-/** A question on a tab's bar: what `origin` asks for. */
+/** A screen or window a page may be shown, to share in a call. */
+export interface ShareSource {
+  /** Electron's id for it (`screen:0:0`, `window:42:0`). */
+  id: string;
+  /** "Entire screen", "Screen 2", or the window's title. */
+  name: string;
+  kind: 'screen' | 'window';
+  /** A small picture of it, as base64 JPEG; empty when there is none. */
+  thumbnail: string;
+}
+
+/**
+ * A question on a tab's bar: what `origin` asks for. A request to share
+ * the screen has `share`, the screens and windows to pick from, and no
+ * `kinds`: it is asked every time and never remembered.
+ */
 export interface PermissionPrompt {
   id: string;
   origin: string;
   kinds: PermissionKind[];
+  share?: ShareSource[];
 }
 
 /** Permissions every page gets without asking, agents' too. */
