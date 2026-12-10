@@ -14,6 +14,7 @@ import {
   gt,
   inArray,
   isNull,
+  lt,
   ne,
   notInArray,
   or,
@@ -144,20 +145,35 @@ export class RunRecords {
     return this.#toRun(this.require(id));
   }
 
-  /** A run's events after `after`, a page at a time, and its files. */
+  /**
+   * A run's events after `after`, a page at a time, and its files. With
+   * `before`, the newest page of those before it, still oldest first, and
+   * `more` tells of older ones.
+   */
   read(
     id: string,
     after = 0,
+    before?: number,
   ): { run: AgentRun; events: RunEvent[]; more: boolean; files: RunFile[] } {
     const run = this.get(id);
-    const rows = this.#db
+    const query = this.#db
       .select()
       .from(agentRunEvents)
-      .where(and(eq(agentRunEvents.runId, id), gt(agentRunEvents.id, after)))
-      .orderBy(asc(agentRunEvents.id))
+      .where(
+        and(
+          eq(agentRunEvents.runId, id),
+          gt(agentRunEvents.id, after),
+          before === undefined ? undefined : lt(agentRunEvents.id, before),
+        ),
+      )
+      .orderBy(
+        before === undefined ? asc(agentRunEvents.id) : desc(agentRunEvents.id),
+      )
       .limit(MAX_RUN_EVENTS_PAGE + 1)
       .all();
-    const more = rows.length > MAX_RUN_EVENTS_PAGE;
+    const more = query.length > MAX_RUN_EVENTS_PAGE;
+    const page = query.slice(0, MAX_RUN_EVENTS_PAGE);
+    if (before !== undefined) page.reverse();
     const files = this.#db
       .select()
       .from(agentRunFiles)
@@ -167,7 +183,7 @@ export class RunRecords {
       .map(({ path, change, at }) => ({ path, change, at }));
     return {
       run,
-      events: rows.slice(0, MAX_RUN_EVENTS_PAGE).map(toEvent),
+      events: page.map(toEvent),
       more,
       files,
     };

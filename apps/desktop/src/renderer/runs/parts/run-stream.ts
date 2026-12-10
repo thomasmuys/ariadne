@@ -1,4 +1,8 @@
-import type { RpcResult, RunEvent } from '@ariadne/contracts';
+import {
+  LATEST_RUN_EVENTS,
+  type RpcResult,
+  type RunEvent,
+} from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
 
 /** One page of a run's events, as `runs.get` answers. */
@@ -7,12 +11,17 @@ export type RunPage = RpcResult<'runs.get'>;
 export interface RunStream {
   /** Another run shows, or the view is left: drops loads on their way. */
   reset(): void;
-  /** Loads the selected run; `failed` runs if that load fails. */
+  /**
+   * Loads the selected run from its newest events; `failed` runs if that
+   * load fails.
+   */
   open(failed: () => void): void;
   /** Events the host pushed for the run shown. */
   pushed(events: readonly RunEvent[]): void;
   /** Loads events after the last one shown, a page at a time. */
   catchUp(): Promise<void>;
+  /** Loads the page before the first event shown, if there is one. */
+  loadOlder(): Promise<void>;
   /** The host connection dropped: pushed events may have gaps. */
   markStale(): void;
 }
@@ -21,20 +30,27 @@ interface RunStreamOptions {
   context: RunsContext;
   /** The id of the last event shown. */
   after(): number;
+  /** The id of the first event shown, if any. */
+  before(): number | undefined;
   /** Shows a page loaded for run `id`. */
   take(id: string, page: RunPage): void;
+  /** Shows a page of events from before the first one shown. */
+  takeOlder(page: RunPage): void;
   /** Shows pushed events. */
   add(events: readonly RunEvent[]): void;
 }
 
 /**
- * Keeps the shown run's events complete: loads them page by page and takes
- * pushed ones only when nothing can be missing between them.
+ * Keeps the shown run's events complete from its newest page on: loads them
+ * page by page, takes pushed ones only when nothing can be missing between
+ * them, and loads older pages when asked.
  */
 export function createRunStream({
   context,
   after,
+  before,
   take,
+  takeOlder,
   add,
 }: RunStreamOptions): RunStream {
   /** Bumped when the shown run changes; drops loads for another run. */
@@ -48,8 +64,16 @@ export function createRunStream({
    * were never pushed, so pushed events wait for a catch-up until one ends.
    */
   let stale = false;
+  /** Whether the host has events from before the first one shown. */
+  let older = false;
+  /** The `sequence` of the older page in flight, if any. */
+  let loadingOlder: number | undefined;
 
-  async function catchUp(): Promise<void> {
+  /**
+   * Loads what is missing at the end, starting with the newest page when
+   * `newest`: a long run then shows at once.
+   */
+  async function catchUp(newest = false): Promise<void> {
     if (!context.visible || context.selected === undefined) return;
     if (catching === sequence) {
       pushedDuring += 1;
@@ -59,6 +83,20 @@ export function createRunStream({
     catching = mine;
     const id = context.selected;
     try {
+      if (newest) {
+        const pushes = pushedDuring;
+        const page = await context.api.call('runs.get', {
+          id,
+          before: LATEST_RUN_EVENTS,
+        });
+        if (mine !== sequence) return;
+        older = page.more;
+        take(id, page);
+        if (pushedDuring === pushes) {
+          if (context.connected) stale = false;
+          return;
+        }
+      }
       for (;;) {
         const pushes = pushedDuring;
         const page = await context.api.call('runs.get', { id, after: after() });
@@ -74,13 +112,33 @@ export function createRunStream({
     }
   }
 
+  async function loadOlder(): Promise<void> {
+    const first = before();
+    const id = context.selected;
+    if (!older || loadingOlder === sequence || first === undefined) return;
+    if (!context.visible || id === undefined) return;
+    const mine = sequence;
+    loadingOlder = mine;
+    try {
+      const page = await context.api.call('runs.get', { id, before: first });
+      if (mine !== sequence) return;
+      older = page.more;
+      // Done before the page shows, so it may ask for the next one.
+      loadingOlder = undefined;
+      takeOlder(page);
+    } finally {
+      if (loadingOlder === mine) loadingOlder = undefined;
+    }
+  }
+
   return {
     reset() {
       sequence += 1;
+      older = false;
     },
     open(failed) {
       const mine = sequence;
-      void catchUp().catch((error: unknown) => {
+      void catchUp(true).catch((error: unknown) => {
         if (mine === sequence) failed();
         context.onError(error);
       });
@@ -101,7 +159,8 @@ export function createRunStream({
       }
       add(events);
     },
-    catchUp,
+    catchUp: () => catchUp(),
+    loadOlder,
     markStale() {
       stale = true;
     },

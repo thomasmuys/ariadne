@@ -6,6 +6,7 @@ import type {
   RunEvent,
   RunFile,
 } from '@ariadne/contracts';
+import { LATEST_RUN_EVENTS } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionNames } from '../connection-names.ts';
 import type { Picker } from '../picker/picker.ts';
@@ -108,11 +109,18 @@ function setup({
         case 'runs.list':
           return listed ? [run, ...others] : [];
         case 'runs.get': {
-          const after = (p['after'] as number) ?? 0;
+          const after = (p['after'] as number | undefined) ?? 0;
+          const before = p['before'] as number | undefined;
+          const between = events.filter(
+            (e) => e.id > after && (before === undefined || e.id < before),
+          );
+          // Pages of 500, the newest of them when `before` is given.
+          const page =
+            before === undefined ? between.slice(0, 500) : between.slice(-500);
           return {
             run,
-            events: events.filter((e) => e.id > after),
-            more: false,
+            events: page,
+            more: page.length < between.length,
             files: state.files,
           };
         }
@@ -296,9 +304,44 @@ describe('runs view', () => {
     expect(
       t.calls.filter((c) => c.method === 'runs.get').map((c) => c.params),
     ).toEqual([
-      { id: RUN, after: 0 },
+      { id: RUN, before: LATEST_RUN_EVENTS },
       { id: RUN, after: 4 },
     ]);
+  });
+
+  it('opens a long run at its newest events and loads older ones above', async () => {
+    const many = Array.from({ length: 1200 }, (_, i) =>
+      text(i + 1, `e${i + 1}`),
+    );
+    const t = setup({ events: many });
+    await t.view.show();
+    for (let i = 0; i < 5; i++) await flush();
+    // The newest page first, then older ones while the top is near.
+    expect(
+      t.calls.filter((c) => c.method === 'runs.get').map((c) => c.params),
+    ).toEqual([
+      { id: RUN, before: LATEST_RUN_EVENTS },
+      { id: RUN, before: 701 },
+      { id: RUN, before: 201 },
+    ]);
+    // Only the rows in view are drawn, the first ones in order.
+    const shown = [...t.root.querySelectorAll('.run-text p')].map(
+      (p) => p.textContent,
+    );
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBeLessThan(100);
+    expect(shown.slice(0, 3)).toEqual(['e1', 'e2', 'e3']);
+
+    // Pushed events still land at the end.
+    t.emit({
+      type: 'event',
+      event: 'run.events',
+      data: { runId: RUN, events: [text(1201, 'e1201')], files: [] },
+    });
+    await flush();
+    expect(
+      t.calls.filter((c) => c.method === 'runs.get').map((c) => c.params),
+    ).toHaveLength(3);
   });
 
   it('after a lost connection, loads what it missed before taking pushes', async () => {

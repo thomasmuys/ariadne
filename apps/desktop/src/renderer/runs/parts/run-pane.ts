@@ -8,8 +8,11 @@ import { createPermissionRequests } from './permission-requests.ts';
 import { createReplyForm } from './reply-form.ts';
 import { createReviewPane } from './review-pane.ts';
 import { createRunHeader } from './run-header.ts';
-import { createRunStream, type RunPage } from './run-stream.ts';
+import { createRunStream, type RunPage, type RunStream } from './run-stream.ts';
 import { createChangedFiles, createTimeline } from './timeline.ts';
+
+/** How near the first event shown the user scrolls before older ones load. */
+const OLDER_MARGIN_PX = 1000;
 
 export interface RunPane {
   readonly element: HTMLElement;
@@ -61,7 +64,7 @@ export function createRunPane({
   const { list } = context;
   const header = createRunHeader({ context, openTask, taskOf, runChanged });
   const reply = createReplyForm({ context, runChanged });
-  const { runError, timeline, requests, files, scroller } = conversation(
+  const { runError, timeline, requests, files, scroller, end } = conversation(
     context,
     reply,
   );
@@ -84,18 +87,23 @@ export function createRunPane({
   const stream = createRunStream({
     context,
     after: () => events.last,
+    before: () => events.first,
     take,
+    takeOlder(page) {
+      const older = events.takeOlder(page.events);
+      keepInPlace(scroller, () => timeline.prepend(older));
+      nearStart();
+    },
     add,
   });
 
-  const end = followEnd(scroller);
-  const { scrollToEnd } = end;
+  const nearStart = loadOlderNearStart(scroller, stream, context.onError);
 
   function add(incoming: readonly RunEvent[]): void {
-    for (const event of events.take(incoming)) timeline.append(event);
+    timeline.append(events.take(incoming));
     // Appending fires no scroll event, so whether the user follows the end
     // is still what it was before.
-    scrollToEnd();
+    end.scrollToEnd();
   }
 
   /** Takes files the run touched; true when the list changed. */
@@ -110,7 +118,8 @@ export function createRunPane({
     add(page.events);
     takeFiles(page.files);
     render(list.get(id) ?? page.run);
-    scrollToEnd();
+    end.scrollToEnd();
+    nearStart();
   }
 
   function render(run: AgentRun): void {
@@ -118,7 +127,7 @@ export function createRunPane({
     runError.textContent = run.error ?? '';
     runError.hidden = !run.error;
     reply.render(run);
-    if (requests.render(run)) scrollToEnd();
+    if (requests.render(run)) end.scrollToEnd();
     review.render(run);
   }
 
@@ -138,6 +147,8 @@ export function createRunPane({
     element,
     reset() {
       stream.reset();
+      // Another run opens at its end.
+      end.follow();
       events = new RunEvents();
       timeline.clear();
       requests.clear();
@@ -159,7 +170,7 @@ export function createRunPane({
     renderShown,
     pushed(incoming, touched) {
       stream.pushed(incoming);
-      if (takeFiles(touched)) scrollToEnd();
+      if (takeFiles(touched)) end.scrollToEnd();
     },
     catchUp: stream.catchUp,
     cancel() {
@@ -176,6 +187,33 @@ export function createRunPane({
       review.setConnected();
     },
   };
+}
+
+/** Runs `change`, which adds rows above, keeping the rows in view in place. */
+function keepInPlace(scroller: HTMLElement, change: () => void): void {
+  const { scrollTop, scrollHeight } = scroller;
+  // The browser's own anchoring would move them a second time.
+  scroller.style.overflowAnchor = 'none';
+  change();
+  scroller.scrollTop = scrollTop + scroller.scrollHeight - scrollHeight;
+  scroller.style.overflowAnchor = '';
+}
+
+/**
+ * Loads older events whenever the user scrolls near the first ones shown;
+ * the function returned checks again, as after a page shows.
+ */
+function loadOlderNearStart(
+  scroller: HTMLElement,
+  stream: RunStream,
+  onError: (error: unknown) => void,
+): () => void {
+  const check = () => {
+    if (scroller.scrollTop < OLDER_MARGIN_PX)
+      void stream.loadOlder().catch(onError);
+  };
+  scroller.addEventListener('scroll', check, { passive: true });
+  return check;
 }
 
 /** The run's conversation: its error, timeline, requests and files. */
@@ -199,7 +237,8 @@ function conversation(
     requests.element,
     files.element,
   );
-  return { runError, timeline, requests, files, scroller };
+  const end = followEnd(scroller);
+  return { runError, timeline, requests, files, scroller, end };
 }
 
 /** Who speaks in the shown run: Claude or Codex. */

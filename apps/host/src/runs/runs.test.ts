@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { LATEST_RUN_EVENTS } from '@ariadne/contracts';
 import { agentRuns } from '../db/schema.ts';
 import { claudeEnv } from '../claude-code/claude-code.ts';
 import { runTitle } from './records/text.ts';
@@ -182,6 +183,33 @@ describe('AgentRuns', () => {
     expect(rest.more).toBe(false);
     expect(rest.events[0]!.id).toBeGreaterThan(first.events.at(-1)!.id);
     expect(first.events.length + rest.events.length).toBe(1 + 1 + 600 + 1);
+  });
+
+  it('reads the newest page first, then older ones', async () => {
+    const runs = create(
+      fakeClaude(function* () {
+        for (let i = 0; i < 600; i++)
+          yield assistant({ type: 'text', text: `line ${i}` });
+      }),
+    );
+    const { id } = await runs.start({
+      projectId,
+      prompt: 'Count',
+      permissionMode: 'plan',
+    });
+    await settled(runs, id);
+
+    const all = [...runs.read(id).events, ...runs.read(id, 500).events];
+    const newest = runs.read(id, 0, LATEST_RUN_EVENTS);
+    expect(newest.more).toBe(true);
+    expect(newest.events).toEqual(all.slice(-500));
+    const older = runs.read(id, 0, newest.events[0]!.id);
+    expect(older.more).toBe(false);
+    expect(older.events).toEqual(all.slice(0, -500));
+    // Between two ids, as a catch-up after a gap would ask.
+    const between = runs.read(id, all[1]!.id, all[4]!.id);
+    expect(between.events).toEqual(all.slice(2, 4));
+    expect(between.more).toBe(false);
   });
 
   it('keeps a file the run wrote as written after it edits it', async () => {

@@ -26,6 +26,12 @@ export interface VirtualListOptions<T> {
 export interface VirtualList<T> {
   /** Shows `items`, drawing every row in view afresh. */
   setItems(items: readonly T[]): void;
+  /**
+   * Shows `items`, keeping the rows drawn already as they are: for lists
+   * that grow at either end and whose rows change in place (a run's
+   * timeline).
+   */
+  update(items: readonly T[]): void;
   /** The row of `key` if it is drawn. */
   row(key: string): HTMLElement | undefined;
   /** Draws the row of `key`, scrolls it into view and returns it. */
@@ -130,7 +136,7 @@ export function createVirtualList<T>(
     }
     for (const child of old) child.remove();
     drawn = next;
-    if (virtual()) measure();
+    if (virtual()) measure(drawn, measured);
   }
 
   function gap(height: number): HTMLElement {
@@ -141,16 +147,11 @@ export function createVirtualList<T>(
     return spacer;
   }
 
-  function measure(): void {
-    for (const [key, row] of drawn) {
-      const height = row.offsetHeight;
-      if (height > 0) measured.set(key, height);
-    }
-  }
-
   /** Draws what came into view since the last draw. */
   function follow(): void {
     if (!virtual() || container.getClientRects().length === 0) return;
+    // Rows drawn may have changed height since (a tool's output opened).
+    measure(drawn, measured);
     const now = spanInView(heights());
     if (now.start !== span.start || now.end !== span.end) draw(false);
   }
@@ -172,13 +173,16 @@ export function createVirtualList<T>(
   }
   window.addEventListener('resize', follow);
 
+  function show(next: readonly T[], fresh: boolean): void {
+    items = next;
+    keys = items.map(options.key);
+    indexOf = new Map(keys.map((key, index) => [key, index]));
+    draw(fresh);
+  }
+
   return {
-    setItems(next) {
-      items = next;
-      keys = items.map(options.key);
-      indexOf = new Map(keys.map((key, index) => [key, index]));
-      draw(true);
-    },
+    setItems: (next) => show(next, true),
+    update: (next) => show(next, false),
     row: (key) => drawn.get(key),
     reveal(key) {
       if (!indexOf.has(key)) return undefined;
@@ -194,4 +198,23 @@ export function createVirtualList<T>(
       return drawn.get(key);
     },
   };
+}
+
+/**
+ * Each drawn row's height with the space below it: a row's bottom margin
+ * (a run's timeline spaces its events so) belongs to it, or a spacer
+ * standing in for many rows comes out short and the rows jump.
+ */
+function measure(
+  drawn: ReadonlyMap<string, HTMLElement>,
+  measured: Map<string, number>,
+): void {
+  for (const [key, row] of drawn) {
+    const height = row.offsetHeight;
+    if (height > 0)
+      measured.set(
+        key,
+        height + parseFloat(getComputedStyle(row).marginBottom || '0'),
+      );
+  }
 }

@@ -156,4 +156,15 @@ describe('virtual list', () => {
     expect(t.drawn()).toEqual(['row 1', 'row 2']);
     expect(t.list.row('row 1')).not.toBe(before);
   });
+
+  it('keeps the rows drawn when items grow at either end', () => {
+    const t = setup(1000);
+    const row3 = t.list.row('row 3');
+    const items = Array.from({ length: 1000 }, (_, at) => `row ${at}`);
+    t.list.update(['row new', ...items, 'row end']);
+    expect(t.list.row('row 3')).toBe(row3);
+    expect(t.drawn()[0]).toBe('row new');
+    // Only the new row in view was built.
+    expect(t.built).toHaveLength(46);
+  });
 });

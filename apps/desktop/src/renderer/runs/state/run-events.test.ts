@@ -23,6 +23,19 @@ describe('RunEvents', () => {
     expect(events.last).toBe(12);
   });
 
+  it('takes older events before the first one, once each', () => {
+    const events = new RunEvents();
+    expect(events.first).toBeUndefined();
+    events.take([note(20), note(30)]);
+    expect(events.first).toBe(20);
+    expect(
+      events.takeOlder([note(15), note(4), note(20)]).map((e) => e.id),
+    ).toEqual([4, 15]);
+    expect(events.takeOlder([note(15)])).toEqual([]);
+    expect(events.first).toBe(4);
+    expect(events.last).toBe(30);
+  });
+
   it('keeps a file written once as written', () => {
     const events = new RunEvents();
     events.takeFiles([{ path: 'b.ts', change: 'written', at: '1' }]);

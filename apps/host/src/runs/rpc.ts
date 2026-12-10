@@ -79,7 +79,7 @@ function runHandlers<C>(
   return {
     'runs.list': (filter) => agentRuns.list(filter),
     'runs.attention': ({ since }) => agentRuns.attention(since),
-    'runs.get': ({ id, after }) => agentRuns.read(id, after),
+    'runs.get': ({ id, after, before }) => agentRuns.read(id, after, before),
     'runs.models': async ({ harness }) => ({
       models: await agentRuns.models(harness),
     }),

@@ -307,6 +307,9 @@ export const MAX_ATTENTION_RUNS = 50;
 /** Most events one `runs.get` returns; `more` says there are others. */
 export const MAX_RUN_EVENTS_PAGE = 500;
 
+/** `runs.get`'s `before` for the newest page of a run's events. */
+export const LATEST_RUN_EVENTS = Number.MAX_SAFE_INTEGER;
+
 export const RunMethods = {
   /** Runs, newest first, of one project or task when given. */
   'runs.list': {
@@ -327,11 +330,18 @@ export const RunMethods = {
     params: z.object({ since: z.iso.datetime() }),
     result: z.array(AgentRun).max(MAX_ATTENTION_RUNS),
   },
-  /** A run with its events after `after` (all when left out) and its files. */
+  /**
+   * A run with its files and a page of its events after `after` (all when
+   * left out), oldest first; `more` says newer ones remain. With `before`,
+   * the newest page of the events between the two instead, still oldest
+   * first, and `more` says older ones remain: `LATEST_RUN_EVENTS` as
+   * `before` reads the end of a run, so a long one opens at once.
+   */
   'runs.get': {
     params: z.object({
       id: RunId,
       after: z.number().int().nonnegative().default(0),
+      before: z.number().int().positive().optional(),
     }),
     result: z.object({
       run: AgentRun,
