@@ -1,10 +1,16 @@
-import type { BrowserTab } from '../../browser-tabs/browser-state.ts';
+import type {
+  BrowserAction,
+  BrowserTab,
+} from '../../browser-tabs/browser-state.ts';
 import { pageMessage } from './tab-display.ts';
 
 /** The elements of the browser view. */
 export interface BrowserDom {
   strip: HTMLElement;
   newTab: HTMLButtonElement;
+  /** Opens the profile menu; named after the profile new tabs open in. */
+  profiles: HTMLButtonElement;
+  profileMenu: HTMLElement;
   back: HTMLButtonElement;
   forward: HTMLButtonElement;
   reload: HTMLButtonElement;
@@ -33,9 +39,19 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
     textContent: 'New tab',
   });
   newTab.title = 'New tab (Ctrl+T)';
+  const profiles = Object.assign(document.createElement('button'), {
+    type: 'button' as const,
+    className: 'quiet small',
+  });
+  const profileMenu = document.createElement('div');
+  profileMenu.id = 'browser-profiles';
+  profileMenu.className = 'menu browser-profiles';
+  const profileGroup = document.createElement('div');
+  profileGroup.className = 'browser-profile-group';
+  profileGroup.append(profiles, profileMenu);
   const head = document.createElement('div');
   head.className = 'browser-head';
-  head.append(strip, newTab);
+  head.append(strip, newTab, profileGroup);
 
   const back = Object.assign(document.createElement('button'), {
     type: 'button' as const,
@@ -90,7 +106,35 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   body.append(page, clipPanel);
   root.replaceChildren(head, bar, body);
   const dom = { strip, newTab, back, forward, reload, address, clip, bar };
-  return { ...dom, page, clipPanel, message, messageText, messageAction };
+  const parts = { page, clipPanel, message, messageText, messageAction };
+  return { ...dom, ...parts, profiles, profileMenu };
+}
+
+/** Makes the toolbar's buttons and the page message's button work. */
+export function wireToolbar(
+  dom: BrowserDom,
+  handlers: {
+    act(action: BrowserAction): void;
+    openTab(): void;
+    active(): BrowserTab | undefined;
+  },
+): void {
+  const { act, openTab, active } = handlers;
+  /** Acts on the active tab. */
+  const onActive = (type: 'back' | 'forward' | 'reload' | 'stop') => {
+    const id = active()?.id;
+    if (id) act({ type, id });
+  };
+  dom.newTab.addEventListener('click', openTab);
+  dom.back.addEventListener('click', () => onActive('back'));
+  dom.forward.addEventListener('click', () => onActive('forward'));
+  dom.reload.addEventListener('click', () =>
+    onActive(active()?.loading ? 'stop' : 'reload'),
+  );
+  dom.messageAction.addEventListener('click', () => {
+    if (active()) onActive('reload');
+    else openTab();
+  });
 }
 
 /** Enables the toolbar for what the active tab can do. */

@@ -2,11 +2,18 @@ import type {
   BrowserAction,
   BrowserState,
 } from '../../browser-tabs/browser-state.ts';
+import { profileForNewTab } from '../../browser-tabs/profiles.ts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { MainViewPlugin } from '../main-view.ts';
-import { createBrowserDom, showMessage, showToolbar } from './browser-dom.ts';
+import {
+  createBrowserDom,
+  showMessage,
+  showToolbar,
+  wireToolbar,
+} from './browser-dom.ts';
 import { createClipPanel, type ClipPanelOptions } from './clip-panel.ts';
 import { watchPagePlacement } from './page-placement.ts';
+import { createProfileMenu } from './profile-menu.ts';
 import { activeTab, newerState } from './tab-display.ts';
 import { createTabStrip } from './tab-strip.ts';
 
@@ -20,6 +27,9 @@ export interface BrowserViewOptions {
     | 'browserAction'
     | 'onBrowserFocusAddress'
     | 'readClip'
+    | 'getBrowserProfiles'
+    | 'onBrowserProfiles'
+    | 'browserProfileAction'
     | 'call'
   >;
   /** Where clips can go and how to open them. */
@@ -55,15 +65,10 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
   const act = (action: BrowserAction) =>
     void api.browserAction(action).catch(onError);
   const sendLayout = watchPagePlacement({
-    root,
     page: dom.page,
     visible: () => visible,
     send: act,
   });
-  const onActive = (type: 'back' | 'forward' | 'reload' | 'stop' | 'close') => {
-    const id = state?.activeId;
-    if (id) act({ type, id });
-  };
   const clipPanel = createClipPanel({
     ...options.clip,
     panel: dom.clipPanel,
@@ -78,20 +83,25 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
     close: (id) => act({ type: 'close', id }),
   });
 
-  function openTab(): void {
+  /** Opens a tab, in `profile` or else the one main picks for new tabs. */
+  function openTab(profile?: string): void {
     awaitingNewTab = true;
-    act({ type: 'open' });
+    act(profile ? { type: 'open', profile } : { type: 'open' });
   }
 
-  dom.newTab.addEventListener('click', openTab);
-  dom.back.addEventListener('click', () => onActive('back'));
-  dom.forward.addEventListener('click', () => onActive('forward'));
-  dom.reload.addEventListener('click', () =>
-    onActive(activeTab(state)?.loading ? 'stop' : 'reload'),
-  );
-  dom.messageAction.addEventListener('click', () => {
-    if (activeTab(state)) onActive('reload');
-    else openTab();
+  const profileMenu = createProfileMenu({
+    toggle: dom.profiles,
+    panel: dom.profileMenu,
+    api,
+    openTab,
+    onChange: () => render(),
+    onError,
+  });
+
+  wireToolbar(dom, {
+    act,
+    openTab: () => openTab(),
+    active: () => activeTab(state),
   });
   address.addEventListener('input', () => (editing = true));
   address.addEventListener('keydown', (event) => {
@@ -110,8 +120,9 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
   });
 
   function render(): void {
+    profileMenu.render(profileForNewTab(activeTab(state)?.profile));
     if (!state) return;
-    tabs.render(state);
+    tabs.render(state, profileMenu.badge);
     const tab = activeTab(state);
     address.disabled = !tab;
     if (tab?.id !== shownTab) {
@@ -144,6 +155,7 @@ export function createBrowserView(options: BrowserViewOptions): BrowserView {
       if (visible) return;
       visible = true;
       root.hidden = false;
+      profileMenu.load();
       void api
         .getBrowserState()
         .then((next) => {

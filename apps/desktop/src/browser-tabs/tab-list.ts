@@ -1,4 +1,5 @@
 import type { BrowserState, BrowserTab } from './browser-state.ts';
+import { profileForNewTab } from './profiles.ts';
 
 /** Most tabs one window keeps open; opening more is refused. */
 export const MAX_TABS = 50;
@@ -31,7 +32,13 @@ export class TabList {
    * one showing.
    */
   open(
-    options: { url?: string; background?: boolean; byAgent?: boolean } = {},
+    options: {
+      url?: string;
+      background?: boolean;
+      byAgent?: boolean;
+      /** The tab's profile; by default the one `profileForNewTab` picks. */
+      profile?: string;
+    } = {},
   ): BrowserTab | undefined {
     if (this.#tabs.length >= MAX_TABS) return undefined;
     const tab: BrowserTab = {
@@ -43,6 +50,7 @@ export class TabList {
       canGoForward: false,
       error: undefined,
       byAgent: options.byAgent ?? false,
+      profile: options.profile ?? profileForNewTab(this.#activeProfile()),
     };
     const at = this.#tabs.findIndex((t) => t.id === this.#activeId);
     this.#tabs.splice(at < 0 ? this.#tabs.length : at + 1, 0, tab);
@@ -87,6 +95,10 @@ export class TabList {
     this.#tabs[at] = next;
     this.#version++;
     return true;
+  }
+
+  #activeProfile(): string | undefined {
+    return this.#tabs.find((tab) => tab.id === this.#activeId)?.profile;
   }
 
   state(): BrowserState {

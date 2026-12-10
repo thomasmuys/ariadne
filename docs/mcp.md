@@ -84,7 +84,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 
 Tools that take a task accept its key, such as `T-12`, or its id.
 
-The browser tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in the same session as your own tabs, so it is signed in where you are. Agents may close only the tabs they opened.
+The browser tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in your default browser profile (Personal), so it is signed in where you are there, and never in your other profiles. Agents can still list and read the tabs you opened in any profile. Agents may close only the tabs they opened.
 
 `list_pages`, `search_pages`, `search_by_meaning`, `create_page`, `list_tasks`, `search_tasks` and `create_task` take an optional `project`: its name, its id, or a full path inside one of its linked folders, such as the agent's working folder. With it, an agent sees and creates only that project's pages and tasks. Without it, they work on the whole workspace.
 

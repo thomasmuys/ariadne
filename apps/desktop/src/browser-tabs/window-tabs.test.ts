@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { BrowserWindow, WebContentsView } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from './browser-state.ts';
+import { AGENT_PROFILE_ID, AGENT_TABS_PROFILE } from './profiles.ts';
 import { WindowTabs } from './window-tabs.ts';
 
 const mac = process.platform === 'darwin';
@@ -58,6 +59,10 @@ class FakeContents extends EventEmitter {
 
 class FakeView {
   readonly webContents = new FakeContents();
+  readonly profile: string;
+  constructor(profile: string) {
+    this.profile = profile;
+  }
   visible = true;
   bounds: unknown;
   setVisible(visible: boolean) {
@@ -68,7 +73,7 @@ class FakeView {
   }
 }
 
-function setUp() {
+function setUp(agentProfile?: string) {
   const views: FakeView[] = [];
   const windowContents = new FakeContents();
   const children = new Set<FakeView>();
@@ -86,14 +91,15 @@ function setUp() {
   const tabs = new WindowTabs({
     // The fakes stand in for the few parts of Electron's types used here.
     window: window as unknown as BrowserWindow,
-    createView: () => {
-      const view = new FakeView();
+    createView: (profile) => {
+      const view = new FakeView(profile);
       views.push(view);
       return view as unknown as WebContentsView;
     },
     send: (next) => (state = next),
     focusAddress,
     now: () => time,
+    ...(agentProfile ? { agentProfile } : {}),
   });
   const key = (target: FakeContents, k: string, mods: object = {}) => {
     const event = {
@@ -246,6 +252,43 @@ describe('WindowTabs', () => {
     expect(t.views).toHaveLength(2);
   });
 
+  it('opens new tabs in the profile of the tab showing, or the one asked for', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open', text: 'a.example' });
+    t.tabs.act({ type: 'open', text: 'b.example', profile: 'p-studio' });
+    t.tabs.act({ type: 'open', text: 'c.example' });
+    expect(t.views.map((view) => view.profile)).toEqual([
+      'personal',
+      'p-studio',
+      'p-studio',
+    ]);
+    // A page's new window signs in where its opener is signed in.
+    t.views[2]!.webContents.openHandler!({
+      url: 'https://login.example/',
+      disposition: 'foreground-tab',
+    });
+    expect(t.views[3]!.profile).toBe('p-studio');
+    expect(t.state().tabs.map((tab) => tab.profile)).toEqual([
+      'personal',
+      'p-studio',
+      'p-studio',
+      'p-studio',
+    ]);
+  });
+
+  it("closes a deleted profile's tabs and pages", () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open', text: 'a.example' });
+    t.tabs.act({ type: 'open', text: 'b.example', profile: 'p-studio' });
+    t.tabs.act({ type: 'open', profile: 'p-studio' });
+    t.tabs.closeProfile('p-studio');
+    expect(t.state().tabs.map((tab) => tab.profile)).toEqual(['personal']);
+    expect(t.views[1]!.webContents.destroyed).toBe(true);
+    expect(t.views[0]!.visible).toBe(true);
+  });
+
   it('reads shortcuts in pages and, while the browser shows, in the window', () => {
     const t = setUp();
     expect(t.key(t.windowContents, 't', t.command)).toBe(false);
@@ -329,10 +372,24 @@ describe('WindowTabs', () => {
         title: 'Docs',
         loading: false,
         byAgent: true,
+        profile: AGENT_TABS_PROFILE,
       });
+      expect(t.views[1]!.profile).toBe(AGENT_TABS_PROFILE);
       expect(t.state().activeId).toBe(mine);
       expect(t.views[1]!.visible).toBe(false);
       expect(contents.calls).not.toContain('focus');
+    });
+
+    it("opens in agents' own profile when they have one", async () => {
+      const t = setUp(AGENT_PROFILE_ID);
+      const opening = t.tabs.openForAgent('https://docs.example/', 20_000);
+      t.views[0]!.webContents.emit('did-stop-loading');
+      expect((await opening).profile).toBe(AGENT_PROFILE_ID);
+      expect(t.views[0]!.profile).toBe(AGENT_PROFILE_ID);
+      // The user's next tab is theirs, not agents'.
+      t.tabs.act({ type: 'select', id: (await opening).id });
+      t.tabs.act({ type: 'open' });
+      expect(t.state().tabs.at(-1)?.profile).toBe('personal');
     });
 
     it('gives the tab as it is when the page takes too long', async () => {
