@@ -67,7 +67,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `rename_page`        | A new title                                                                        |
 | `delete_page`        | A page and its subpages moved to the trash, restorable for 30 days                 |
 | `list_tasks`         | Open tasks (or one status, or all) with key, status and id                         |
-| `search_tasks`       | Tasks matching a key or words in their title or description                        |
+| `search_tasks`       | Tasks matching a key or words in their title or description, as the search palette |
 | `read_task`          | A task with its description as Markdown                                            |
 | `create_task`        | A new task, optionally with a status and Markdown description                      |
 | `update_task`        | A new title, or a move to another status or position                               |

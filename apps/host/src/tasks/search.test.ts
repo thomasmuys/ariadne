@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { PageStore } from '../pages.ts';
+import { ProjectStore } from '../projects.ts';
 import { startHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
@@ -20,7 +23,7 @@ describe('TaskSearch', () => {
   afterEach(() => database.close());
 
   const keys = (query: string, limit = 5) =>
-    search.search(query, limit).map((hit) => hit.key);
+    search.search(query, { limit }).map((hit) => hit.key);
 
   it('finds tasks by the start of each typed word, open ones first', () => {
     const intro = store.add('Write the intro');
@@ -31,7 +34,7 @@ describe('TaskSearch', () => {
     expect(keys('writ')).toEqual(['T-4', 'T-1', 'T-3']);
     expect(keys('WRITE intro')).toEqual(['T-1', 'T-3']);
     expect(keys('rite')).toEqual([]);
-    expect(search.search('intro', 1)).toEqual([
+    expect(search.search('intro', { limit: 1 })).toEqual([
       { id: intro.id, key: 'T-1', title: 'Write the intro', status: 'todo' },
     ]);
   });
@@ -59,6 +62,70 @@ describe('TaskSearch', () => {
     expect(keys('lunch')).toEqual([]);
   });
 
+  const describe_ = (id: string, words: string) =>
+    store.writeDescription(id, (doc) => {
+      const content = doc.getXmlFragment('content');
+      content.delete(0, content.length);
+      const paragraph = new Y.XmlElement('paragraph');
+      paragraph.insert(0, [new Y.XmlText(words)]);
+      content.insert(0, [paragraph]);
+    });
+
+  it('finds words in descriptions, after title matches, and follows edits', () => {
+    const notes = store.add('Write notes');
+    describe_(notes.id, 'Mention the harbour crane');
+    store.add('Harbour map');
+    expect(keys('harb')).toEqual(['T-2', 'T-1']);
+    expect(keys('notes crane')).toEqual(['T-1']);
+    describe_(notes.id, 'Only the lighthouse now');
+    expect(keys('crane')).toEqual([]);
+    expect(keys('lighthouse')).toEqual(['T-1']);
+    expect(
+      database.db.$client.prepare('SELECT * FROM task_search_stale').all(),
+    ).toEqual([]);
+  });
+
+  it('finds a description again once its task comes back from the trash', () => {
+    const task = store.add('Ferry');
+    describe_(task.id, 'timetable');
+    store.trash.put([task.id]);
+    expect(keys('timetable')).toEqual([]);
+    store.trash.untrash([task.id]);
+    expect(keys('timetable')).toEqual(['T-1']);
+  });
+
+  it('reads descriptions left stale at start', () => {
+    const task = store.add('Ferry');
+    describe_(task.id, 'timetable');
+    const sqlite = database.db.$client;
+    // As after migration 0053: every description waits to be read.
+    sqlite.prepare('UPDATE task_search SET body = NULL').run();
+    sqlite
+      .prepare(
+        'INSERT OR IGNORE INTO task_search_stale SELECT task_id FROM task_docs',
+      )
+      .run();
+    const fresh = new TaskSearch(database.db);
+    expect(sqlite.prepare('SELECT * FROM task_search_stale').all()).toEqual([]);
+    expect(fresh.search('timetable', { limit: 5 })).toHaveLength(1);
+  });
+
+  it('searches one project, its keys included', () => {
+    const projects = new ProjectStore(
+      database.db,
+      new PageStore(database.db),
+      store,
+    );
+    const game = projects.create('Game').id;
+    store.add('Tune the boss', { projectId: game });
+    store.add('Tune the site');
+    const inGame = (query: string) =>
+      search.search(query, { limit: 5, projectId: game }).map((h) => h.key);
+    expect(inGame('tune')).toEqual(['T-1']);
+    expect(inGame('T-1')).toEqual(['T-1']);
+    expect(inGame('T-2')).toEqual([]);
+  });
+
   it('finds a task among 10,000 within 100 ms', () => {
     const sqlite = database.db.$client;
     const insert = sqlite.prepare(
@@ -75,7 +142,7 @@ describe('TaskSearch', () => {
     const times: number[] = [];
     for (const query of ['weav', 'thread', 'T-9999', 's', 'spinning 42']) {
       const started = performance.now();
-      expect(search.search(query, 5).length).toBeGreaterThan(0);
+      expect(search.search(query, { limit: 5 }).length).toBeGreaterThan(0);
       times.push(performance.now() - started);
     }
     expect(Math.max(...times)).toBeLessThan(100);

@@ -55,8 +55,9 @@ export type TaskSearchHit = z.infer<typeof TaskSearchHit>;
 export const SearchMethods = {
   /**
    * Up to `limit` tasks matching `query`: the task whose key it is (`T-3`, `t3`), then
-   * tasks with every typed word starting a word of their title, open ones
-   * before done ones, most recently changed first.
+   * tasks with every typed word starting a word of their title or
+   * description, open ones before done ones, title matches first, most
+   * recently changed first. The agents' `search_tasks` finds the same.
    */
   'tasks.search': {
     params: z.object({

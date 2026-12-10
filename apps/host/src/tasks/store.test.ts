@@ -348,7 +348,7 @@ describe('TaskStore', () => {
       store.search(query, { limit }).map((task) => task.title);
     expect(titles('waves ENEMY')).toEqual(['Spawn waves']);
     expect(titles('T-1')).toEqual(['Spawn waves']);
-    expect(titles('task', 2)).toEqual(['Task 2', 'Task 3']);
+    expect(titles('task', 2)).toEqual(['Task 10', 'Task 9']);
     expect(titles('enemy missing')).toEqual([]);
     expect(
       store.readDescription(one.id, (doc) =>
