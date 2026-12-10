@@ -223,6 +223,13 @@ describe('the Assistant view', () => {
       provider: 'claude',
       model: 'claude-sonnet-5-5',
     });
+    // Gemini CLI, with its own default.
+    expect((await ask('Three', 'gemini:')).ai).toEqual({ provider: 'gemini' });
+    // Antigravity CLI is not offered yet, but a conversation using it keeps it.
+    expect(model.choices.some((c) => c.value === 'antigravity:')).toBe(false);
+    view.useDefault({ provider: 'antigravity' });
+    expect(model.textContent).toBe('Default model · Antigravity CLI');
+    expect((await ask('Three again')).ai).toEqual({ provider: 'antigravity' });
     // The local server's models.
     view.setLocalModels(['qwen3:8b']);
     expect((await ask('Four', 'local:qwen3:8b')).ai).toEqual({

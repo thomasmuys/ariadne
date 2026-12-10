@@ -33,7 +33,7 @@ const CLAUDE_STATE: Record<ClaudeSignIn, { text: string; ok: boolean }> = {
 const USED_FOR: Record<RunHarness, string> = {
   claude: 'The assistant, Mail and agent runs.',
   codex: 'The assistant and agent runs.',
-  gemini: 'Agent runs.',
+  gemini: 'The assistant and agent runs.',
   antigravity: 'Agent runs.',
 };
 

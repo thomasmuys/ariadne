@@ -19,6 +19,7 @@ By default the assistant uses your Claude subscription through Claude Code (see 
 
 - **Claude Code**: its **Default model** or a Claude model, on your Claude subscription.
 - **Codex**: its **Default model** or one of the models Codex lists, on your ChatGPT plan. Install [Codex](https://developers.openai.com/codex/cli) and run `codex login` once in a terminal, choosing **Sign in with ChatGPT**. The assistant gets only Ariadne's own tools through Codex: it can't run commands, change files on your computer or search the web, and it doesn't use other tools you added to Codex. Codex can still look at pictures on your computer when it's asked to.
+- **Gemini CLI**: its **Default model**, on your Google account. Install [Gemini CLI](https://geminicli.com) and run `gemini` once in a terminal, choosing **Sign in with Google**. The assistant gets only Ariadne's own tools through Gemini CLI: its own file, command and web search tools and the other tools you added to it are switched off, and if it still starts one of them, Ariadne stops the answer.
 - **Local model server**: a model from a server on your computer, set up in [Settings › AI](/settings/ai).
 
 Whichever you pick, the assistant reads and changes your pages and tasks the same way, and every change shows under **Changed** with **Undo**. A project can choose which model the assistant starts with; see [Projects](/start/projects#choose-a-project-s-ai-model). Each conversation remembers its model.

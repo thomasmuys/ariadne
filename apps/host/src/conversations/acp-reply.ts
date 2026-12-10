@@ -1,0 +1,407 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ConversationRef } from '@ariadne/contracts';
+import { randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AcpAccess } from '../acp/acp-access.ts';
+import {
+  AUTH_REQUIRED,
+  initializeAgent,
+  outcome,
+  PROTOCOL_VERSION,
+  record,
+} from '../acp/acp-protocol.ts';
+import { LineRpc, LineRpcError, type LineChannel } from '../line-rpc.ts';
+import { ariadneTool } from './acp-permission.ts';
+import { serveReplyTools, type ReplyEndpoint } from './reply-endpoint.ts';
+import { openReplyTools, type ReplyTools } from './reply-tools.ts';
+import { MAX_REPLY_CHARS, type Reply } from './reply.ts';
+import type { ToolCall } from './tools.ts';
+
+export interface AcpReplyRequest {
+  acp: AcpAccess;
+  /** The workspace tools, made for this reply. */
+  server: McpServer;
+  system: string;
+  prompt: string;
+  /** The Memory page, which the model may suggest additions to but not change. */
+  memoryPageId?: string | undefined;
+  abort: AbortController;
+  /** Names the page or task a finished tool call read. */
+  refOf(call: ToolCall): ConversationRef | undefined;
+  onText(text: string): void;
+  onStep(step: string): void;
+}
+
+/**
+ * The MCP server name the agent knows the reply's tools by, new for each
+ * reply: a server the user set up themselves (Ariadne's own MCP endpoint
+ * is often called `ariadne`) can never pass for it.
+ */
+const serverName = () => `ariadne_${randomBytes(4).toString('hex')}`;
+
+/** How much of a foreign tool's title the error quotes. */
+const MAX_QUOTED_CHARS = 80;
+
+/**
+ * How long the agent may take to start and open its session. One that
+ * waits for a sign-in of its own (Gemini CLI does, when its login has
+ * expired) never answers.
+ */
+const OPEN_TIMEOUT_MS = 60_000;
+
+/** How long a killed agent may take to exit before its folder is removed. */
+const EXIT_WAIT_MS = 2_000;
+
+/** The turn ended some other way than an answer, in words for the user. */
+const STOP_WORDS: Record<string, string> = {
+  max_tokens: "stopped at the model's length limit.",
+  max_turn_requests: 'stopped after too many steps.',
+  refusal: 'refused to answer this.',
+};
+
+/**
+ * Asks an ACP agent (Gemini CLI, Antigravity CLI) one question with the
+ * workspace tools, on the user's own Google sign-in. The agent reaches the
+ * tools as an MCP server on a loopback port of this reply's own, with a
+ * token made for it, and works in an empty folder. Where the agent lets a
+ * client say so, its own tools are switched off; every permission request
+ * for anything but Ariadne's tools is refused. Like runs, it refuses to go
+ * on when the agent is set up to use an API key.
+ */
+export async function acpReply(request: AcpReplyRequest): Promise<Reply> {
+  const { agent } = request.acp;
+  const program = await request.acp.find();
+  if (!program) return { text: '', reads: [], error: agent.notInstalled };
+  // The agent works in `work`, which stays empty; `setup` holds its flags' files.
+  const folder = await mkdtemp(join(tmpdir(), 'ariadne-acp-'));
+  const work = join(folder, 'work');
+  const setup = join(folder, 'setup');
+  let tools: ReplyTools | undefined;
+  let endpoint: ReplyEndpoint | undefined;
+  const server = serverName();
+  try {
+    const problem = await agent.signInProblem?.({
+      cwd: work,
+      home: request.acp.home ?? homedir(),
+    });
+    if (problem) return { text: '', reads: [], error: problem };
+    await mkdir(work);
+    await mkdir(setup);
+    for (const [name, text] of Object.entries(
+      agent.reply.files?.(server) ?? {},
+    ))
+      await writeFile(join(setup, name), text);
+    tools = await openReplyTools(request);
+    endpoint = await serveReplyTools(tools);
+    const args = [...program.args, ...agent.reply.args(setup, server)];
+    return await new AcpTurn(request, tools, endpoint, server).run(
+      { command: program.command, args },
+      work,
+    );
+  } finally {
+    await endpoint?.close();
+    await tools?.close();
+    // Windows may hold a folder a moment after the program in it exited.
+    await rm(folder, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    }).catch(() => {});
+  }
+}
+
+/** The agent did not open a session in time; the message says so. */
+class NotStarted extends Error {}
+
+/** One agent process, answering one question. */
+class AcpTurn {
+  readonly #request: AcpReplyRequest;
+  readonly #tools: ReplyTools;
+  readonly #endpoint: ReplyEndpoint;
+  readonly #name: string;
+  /** The reply's MCP server name, and its tools' names. */
+  readonly #server: string;
+  readonly #names: ReadonlySet<string>;
+  #text = '';
+  /** Set when a tool call came after text: the next text is a new paragraph. */
+  #gap = false;
+  #error: string | undefined;
+  #sessionId: string | undefined;
+  /** Set once the turn ended: the agent exiting after that is no failure. */
+  #over = false;
+  /** Cancels the turn and stops the agent. */
+  #halt: () => void = () => {};
+
+  constructor(
+    request: AcpReplyRequest,
+    tools: ReplyTools,
+    endpoint: ReplyEndpoint,
+    server: string,
+  ) {
+    this.#request = request;
+    this.#tools = tools;
+    this.#endpoint = endpoint;
+    this.#server = server;
+    this.#names = new Set(tools.tools.map(({ name }) => name));
+    this.#name = request.acp.agent.name;
+  }
+
+  async run(
+    program: { command: string; args: string[] },
+    work: string,
+  ): Promise<Reply> {
+    const { acp, abort } = this.#request;
+    if (abort.signal.aborted) return this.#result();
+    const channel = acp.spawn(program, {
+      cwd: work,
+      env: { ...acp.env, ...acp.agent.extraEnv },
+    });
+    let rpc: LineRpc | undefined;
+    const stop = () => {
+      if (rpc && this.#sessionId)
+        rpc.notify('session/cancel', { sessionId: this.#sessionId });
+      channel.kill();
+    };
+    this.#halt = stop;
+    abort.signal.addEventListener('abort', stop, { once: true });
+    try {
+      rpc = this.#connect(channel);
+      const exited = channel.exited.then(({ code, stderr }) => {
+        if (this.#over) return;
+        const last = stderr.trim().split('\n').pop()?.trim().slice(0, 300);
+        this.#error ??= `${this.#name} stopped${code === null ? '' : ` with code ${code}`}${last ? `: ${last}` : ''}.`;
+      });
+      await Promise.race([this.#ask(rpc, work), exited]);
+    } catch (error) {
+      this.#error ??= this.#words(error);
+    } finally {
+      this.#over = true;
+      abort.signal.removeEventListener('abort', stop);
+      // Leave nothing running once the reply is read, and let its folder go.
+      channel.kill();
+      await Promise.race([
+        channel.exited,
+        new Promise((resolve) => setTimeout(resolve, EXIT_WAIT_MS)),
+      ]);
+    }
+    return this.#result();
+  }
+
+  #connect(channel: LineChannel): LineRpc {
+    return new LineRpc(
+      channel,
+      {
+        notification: (method, params) => {
+          if (!this.#over && method === 'session/update') this.#updated(params);
+        },
+        request: (method, params) => this.#asked(method, params),
+        broken: () => channel.kill(),
+      },
+      { name: this.#name, jsonrpc: true },
+    );
+  }
+
+  /** Opens a session with the reply's tools, and asks. */
+  async #ask(rpc: LineRpc, work: string): Promise<void> {
+    const opened = await this.#openInTime(rpc, work);
+    if (!opened) return;
+    const { system, prompt } = this.#request;
+    const answer = record(
+      await rpc.request('session/prompt', {
+        sessionId: opened,
+        prompt: [
+          { type: 'text', text: system },
+          { type: 'text', text: prompt },
+        ],
+      }),
+    );
+    this.#over = true;
+    const reason = answer['stopReason'];
+    if (typeof reason === 'string' && reason !== 'end_turn')
+      this.#error ??=
+        reason === 'cancelled'
+          ? undefined
+          : `${this.#name} ${STOP_WORDS[reason] ?? `stopped (${reason.slice(0, 40)}).`}`;
+  }
+
+  /** Opens the session, or says why not; ends if that takes too long. */
+  async #openInTime(rpc: LineRpc, work: string): Promise<string | undefined> {
+    let timer: NodeJS.Timeout | undefined;
+    const open = this.#open(rpc, work);
+    // Once the time is up, what it does later no longer matters.
+    open.catch(() => {});
+    try {
+      return await Promise.race([
+        open,
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () =>
+              reject(
+                new NotStarted(
+                  `${this.#name} did not start in time. It may be waiting for you to sign in: ${this.#request.acp.agent.signIn}`,
+                ),
+              ),
+            this.#request.acp.openTimeoutMs ?? OPEN_TIMEOUT_MS,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async #open(rpc: LineRpc, work: string): Promise<string | undefined> {
+    const init = await initializeAgent(rpc);
+    if (init['protocolVersion'] !== PROTOCOL_VERSION) {
+      this.#error = `${this.#name} speaks a version of the Agent Client Protocol Ariadne does not know. Update it, or Ariadne, then ask again.`;
+      return undefined;
+    }
+    const mcp = record(record(init['agentCapabilities'])['mcpCapabilities']);
+    if (mcp['http'] !== true) {
+      this.#error = `${this.#name} cannot reach Ariadne's tools: it takes no MCP servers over HTTP. Update it, then ask again.`;
+      return undefined;
+    }
+    const session = record(
+      await rpc.request('session/new', {
+        cwd: work,
+        mcpServers: [
+          {
+            type: 'http',
+            name: this.#server,
+            url: this.#endpoint.url,
+            headers: [
+              {
+                name: 'Authorization',
+                value: `Bearer ${this.#endpoint.token}`,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const id = session['sessionId'];
+    if (typeof id !== 'string' || !id) throw new Error('it started no session');
+    this.#sessionId = id;
+    return (await this.#asking(rpc, id, record(session['modes'])))
+      ? id
+      : undefined;
+  }
+
+  /**
+   * Puts the agent in a mode that asks before its own tools act, which it
+   * starts in unless the user changed its default. Answers false, with the
+   * reason stored, when it cannot.
+   */
+  async #asking(
+    rpc: LineRpc,
+    sessionId: string,
+    modes: Record<string, unknown>,
+  ): Promise<boolean> {
+    const current = modes['currentModeId'];
+    const asking = this.#request.acp.agent.modes.ask;
+    if (typeof current !== 'string' || asking.includes(current)) return true;
+    const available = Array.isArray(modes['availableModes'])
+      ? modes['availableModes'].map((mode) => record(mode)['id'])
+      : [];
+    const mode = asking.find((id) => available.includes(id));
+    if (mode !== undefined) {
+      try {
+        await rpc.request('session/set_mode', { sessionId, modeId: mode });
+        return true;
+      } catch {
+        // Said below.
+      }
+    }
+    this.#error = `${this.#name} works in its ${current.slice(0, 40)} mode, which may not ask before it acts, and did not switch out of it. Change its default approval mode, then ask again.`;
+    return false;
+  }
+
+  #updated(params: unknown): void {
+    const data = record(params);
+    if (data['sessionId'] !== this.#sessionId) return;
+    const update = record(data['update']);
+    const kind = update['sessionUpdate'];
+    if (kind === 'tool_call' || kind === 'tool_call_update') {
+      this.#toolCall(update, kind === 'tool_call');
+      return;
+    }
+    if (kind !== 'agent_message_chunk') return;
+    const content = record(update['content']);
+    const text = content['text'];
+    if (content['type'] !== 'text' || typeof text !== 'string' || !text) return;
+    const room = MAX_REPLY_CHARS - this.#text.length;
+    if (room <= 0) return;
+    const words = ((this.#gap ? '\n\n' : '') + text).slice(0, room);
+    this.#gap = false;
+    this.#text += words;
+    this.#request.onText(words);
+  }
+
+  /**
+   * Watches the agent's tool calls. Not every agent asks before each of its
+   * own tools, and not every one lets a client switch them off, so a call
+   * to anything but Ariadne's tools stops the reply at once.
+   */
+  #toolCall(update: Record<string, unknown>, started: boolean): void {
+    if (started && this.#text) this.#gap = true;
+    // Updates name the tool again only when it changes.
+    if (
+      !started &&
+      update['title'] === undefined &&
+      update['kind'] === undefined
+    )
+      return;
+    if (ariadneTool(update, this.#server, this.#names) !== undefined) return;
+    const title = update['title'];
+    const named =
+      typeof title === 'string' && title.trim()
+        ? ` (${title.trim().slice(0, MAX_QUOTED_CHARS)})`
+        : '';
+    this.#error ??= `${this.#name} started one of its own tools${named}, which the assistant may not use, so Ariadne stopped it.`;
+    this.#halt();
+  }
+
+  /**
+   * Answers the agent's requests: a permission request is allowed only for
+   * one of Ariadne's tools, whose own gate then decides; anything else the
+   * agent asks is refused, since the reply has no one to ask.
+   */
+  #asked(method: string, params: unknown): Promise<unknown> {
+    if (method !== 'session/request_permission')
+      return Promise.reject(new Error(`Ariadne does not answer ${method}`));
+    if (this.#over)
+      return Promise.resolve({ outcome: { outcome: 'cancelled' } });
+    const data = record(params);
+    const toolCall = record(data['toolCall']);
+    const allowed =
+      ariadneTool(toolCall, this.#server, this.#names) !== undefined;
+    const options = Array.isArray(data['options'])
+      ? data['options'].map(record)
+      : [];
+    return Promise.resolve(outcome(options, allowed));
+  }
+
+  #words(error: unknown): string {
+    if (error instanceof LineRpcError && error.code === AUTH_REQUIRED)
+      return `${this.#name} is not signed in: ${this.#request.acp.agent.signIn}`;
+    if (error instanceof NotStarted) return error.message;
+    const message = error instanceof Error ? error.message : String(error);
+    return `${this.#name} stopped: ${message.slice(0, 300)}`;
+  }
+
+  #result(): Reply {
+    const text = this.#text.trim().slice(0, MAX_REPLY_CHARS);
+    const aborted = this.#request.abort.signal.aborted;
+    return {
+      text,
+      reads: this.#tools.reads(),
+      error: aborted
+        ? undefined
+        : (this.#error ??
+          (text ? undefined : `${this.#name} ended without an answer.`)),
+    };
+  }
+}

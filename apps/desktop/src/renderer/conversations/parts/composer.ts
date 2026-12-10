@@ -188,8 +188,8 @@ function sameList<T>(
 /**
  * Fills the model picker with every connection's models, under its name:
  * Claude on the user's own sign-in first, with Claude Code's own default,
- * then Codex on their ChatGPT sign-in, with Codex's own default, then the
- * local server's models, and picks `choice`. Only the model asked
+ * then Codex on their ChatGPT sign-in, with Codex's own default, then
+ * Gemini CLI on their Google sign-in, with its own default, then the local server's models, and picks `choice`. Only the model asked
  * for now shows under its own name when a list lacks it.
  */
 function fillAssistantChoices(
@@ -197,11 +197,12 @@ function fillAssistantChoices(
   choice: AssistantChoice | undefined,
   models: OfferedModels,
 ): void {
-  const model = choice?.model;
+  const asked =
+    choice?.provider === 'claude' || choice?.provider === 'local'
+      ? choice
+      : undefined;
   const others = modelChoices(
-    choice && model && choice.provider !== 'codex'
-      ? { provider: choice.provider, model }
-      : null,
+    asked?.model ? { provider: asked.provider, model: asked.model } : null,
     models.local,
   );
   const claude = others.filter((c) => c.value.startsWith('claude:'));
@@ -215,9 +216,29 @@ function fillAssistantChoices(
     },
     ...claude,
     ...codexChoices(choice, models.codex),
+    ...acpChoices(choice),
     ...local,
   ]);
   picker.value = assistantValue(choice);
+}
+
+/**
+ * Gemini CLI's own default, on the Google sign-in. Antigravity CLI is
+ * offered only to a conversation that already uses it, until its own tools
+ * are known to stay off on the real program (see the host's acp-agents).
+ */
+function acpChoices(choice: AssistantChoice | undefined): PickerChoice[] {
+  const offered = ['gemini' as const];
+  const providers =
+    choice?.provider === 'antigravity'
+      ? [...offered, choice.provider]
+      : offered;
+  return providers.map((provider) => ({
+    value: assistantValue({ provider }),
+    text: DEFAULT_MODEL,
+    group: nameOf(provider),
+    shown: modelVia(DEFAULT_MODEL, provider),
+  }));
 }
 
 /** Codex's own default, then the models it lists, on the ChatGPT sign-in. */

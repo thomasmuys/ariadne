@@ -7,6 +7,8 @@ describe('assistant choices as select values', () => {
       { provider: 'claude', model: 'claude-haiku-5-5' },
       { provider: 'codex', model: 'gpt-6.2-sol' },
       { provider: 'codex' },
+      { provider: 'gemini' },
+      { provider: 'antigravity' },
       { provider: 'local', model: 'qwen3:8b' },
     ] as const)
       expect(assistantChoiceFrom(assistantValue(choice))).toEqual(choice);

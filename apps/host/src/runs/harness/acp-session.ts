@@ -1,4 +1,10 @@
 import type { AcpAgent } from '../../acp/acp-agents.ts';
+import {
+  AUTH_REQUIRED,
+  initializeAgent,
+  outcome as acpOutcome,
+  PROTOCOL_VERSION,
+} from '../../acp/acp-protocol.ts';
 import { LineRpcError, type LineRpc } from '../../line-rpc.ts';
 import type { HarnessSink, HarnessStart, ToolAnswer } from './harness.ts';
 import { record } from './record.ts';
@@ -7,10 +13,6 @@ import { record } from './record.ts';
 // session, and the agent's own mode for the run's permission mode. What the
 // agent answers comes from another program, so every field is checked.
 
-/** The ACP version Ariadne speaks. */
-const PROTOCOL_VERSION = 1;
-/** ACP's error for a session the agent cannot start before signing in. */
-export const AUTH_REQUIRED = -32000;
 /** Longest session id kept from the agent. */
 const MAX_SESSION_ID_CHARS = 200;
 
@@ -37,22 +39,7 @@ export interface OpenedSession {
 /** Greets the agent, then opens the run's session in the right mode. */
 export async function openSession(start: SessionStart): Promise<OpenedSession> {
   const { rpc, agent, sink } = start;
-  const init = record(
-    await rpc.request('initialize', {
-      protocolVersion: PROTOCOL_VERSION,
-      // The agent uses its own file tools and terminal, inside its own
-      // permission checks; Ariadne answers only permission requests.
-      clientCapabilities: {
-        fs: { readTextFile: false, writeTextFile: false },
-        terminal: false,
-      },
-      clientInfo: {
-        name: 'ariadne',
-        title: 'Ariadne',
-        version: start.version ?? 'dev',
-      },
-    }),
-  );
+  const init = await initializeAgent(rpc, start.version);
   if (init['protocolVersion'] !== PROTOCOL_VERSION)
     throw new RunEnds(
       `${agent.name} speaks a version of the Agent Client Protocol Ariadne does not know (${String(init['protocolVersion']).slice(0, 20)}). Update it, or Ariadne, then reply to try again.`,
@@ -190,22 +177,10 @@ async function switchMode(
   }
 }
 
-/**
- * ACP's form of the user's answer: the option of the matching kind, once
- * rather than always where the agent offers both, so an answer never
- * changes the agent's own settings. ACP takes no reason with a denial.
- */
+/** ACP's form of the user's answer to a permission request. */
 export function outcome(
   options: Record<string, unknown>[],
   answer: ToolAnswer,
 ): { outcome: { outcome: string; optionId?: string } } {
-  const kinds = answer.allow
-    ? ['allow_once', 'allow_always']
-    : ['reject_once', 'reject_always'];
-  for (const kind of kinds) {
-    const option = options.find((candidate) => candidate['kind'] === kind);
-    if (typeof option?.['optionId'] === 'string')
-      return { outcome: { outcome: 'selected', optionId: option['optionId'] } };
-  }
-  return { outcome: { outcome: 'cancelled' } };
+  return acpOutcome(options, answer.allow);
 }

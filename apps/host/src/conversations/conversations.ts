@@ -16,6 +16,8 @@ import {
 } from '../claude-code/claude-code.ts';
 import { findClaude, NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
 import { codexAccess, type CodexAccess } from '../codex/codex.ts';
+import { acpAccess, type AcpAccess, type AcpStart } from '../acp/acp-access.ts';
+import { ANTIGRAVITY_CLI, GEMINI_CLI } from '../acp/acp-agents.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { Memory } from '../memory.ts';
@@ -25,6 +27,7 @@ import type { Runs } from '../runs/tracker.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { recordChanges, type NewChange } from './changes.ts';
+import { acpReply } from './acp-reply.ts';
 import { codexReply } from './codex-reply.ts';
 import { addMemoryTool } from './memory-tool.ts';
 import { promptFor, systemPrompt, type AskedPage } from './prompt.ts';
@@ -61,10 +64,10 @@ interface Live {
 
 /**
  * Chats with the AI about the whole workspace. The host keeps every
- * conversation and answers through the user's own Claude Code or Codex, so
- * replies use their Claude or ChatGPT subscription, or through a local model
- * from Settings > AI. Every way, replies get the same tools and go on when
- * windows close.
+ * conversation and answers through the user's own Claude Code, Codex,
+ * Gemini CLI or Antigravity CLI, so replies use their Claude, ChatGPT or
+ * Google subscription, or through a local model from Settings > AI. Every
+ * way, replies get the same tools and go on when windows close.
  */
 export class Conversations {
   readonly #store: ConversationStore;
@@ -83,6 +86,7 @@ export class Conversations {
     claudePath: () => Promise<string | undefined>;
     env: Record<string, string | undefined>;
     codex: CodexAccess;
+    acp: Record<'gemini' | 'antigravity', AcpAccess>;
     cwd: string;
     tracker: Runs | undefined;
     now: () => Date;
@@ -103,6 +107,7 @@ export class Conversations {
     findClaudePath = findClaude,
     env = claudeEnv(process.env),
     codex = codexAccess(),
+    acp = {},
     cwd = tmpdir(),
     tracker,
     now = () => new Date(),
@@ -126,6 +131,8 @@ export class Conversations {
     env?: Record<string, string | undefined>;
     /** The user's Codex, for replies on their ChatGPT plan. */
     codex?: CodexAccess;
+    /** How Gemini CLI and Antigravity CLI start: stand-ins in tests. */
+    acp?: AcpStart;
     cwd?: string;
     /** Counts replies as agent work, so an update waits for them. */
     tracker?: Runs | undefined;
@@ -148,6 +155,10 @@ export class Conversations {
         : findClaudePath,
       env,
       codex,
+      acp: {
+        gemini: acpAccess(GEMINI_CLI, acp),
+        antigravity: acpAccess(ANTIGRAVITY_CLI, acp),
+      },
       cwd,
       tracker,
       now,
@@ -355,7 +366,7 @@ export class Conversations {
   }
 
   /**
-   * One reply from Claude Code, Codex or a provider, with the same tools: changes
+   * One reply from Claude Code, Codex, an ACP agent or a provider, with the same tools: changes
    * they make go to `changes`, facts they suggest to `suggested`.
    */
   async #reply({
@@ -400,6 +411,8 @@ export class Conversations {
         codex: this.#deps.codex,
         model: ai.model,
       });
+    if (ai.provider === 'gemini' || ai.provider === 'antigravity')
+      return acpReply({ ...common, acp: this.#deps.acp[ai.provider] });
     if (ai.provider !== 'claude')
       return providerReply({ ...common, ai: this.#deps.ai, choice: ai });
     const claudePath = await this.#deps.claudePath();

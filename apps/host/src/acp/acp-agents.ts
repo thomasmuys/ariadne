@@ -1,4 +1,5 @@
 import type { RunPermissionMode } from '@ariadne/contracts';
+import { join } from 'node:path';
 import { joinFor, onPath, type ProgramSearch } from '../installed-program.ts';
 import {
   ANTIGRAVITY_SIGN_IN,
@@ -17,6 +18,8 @@ import { geminiSignInProblem } from './gemini-settings.ts';
 export interface AcpAgent {
   /** Its name for the user, such as `Gemini CLI`. */
   name: string;
+  /** A variable that names the program to start, for end-to-end runs. */
+  pathVariable: string;
   /** Places it can be installed, best first. */
   candidates(search: ProgramSearch): string[];
   /** The arguments that start it as an ACP agent over stdio. */
@@ -41,6 +44,23 @@ export interface AcpAgent {
   }): Promise<string | undefined>;
   /** Variables it gets on top of the host's own, without API keys. */
   extraEnv?: Record<string, string>;
+  /** How the assistant starts it for one reply. */
+  reply: AcpReplyProfile;
+}
+
+/**
+ * How an agent starts for one assistant reply, with Ariadne's tools as its
+ * only tools as far as it lets a client say so.
+ */
+export interface AcpReplyProfile {
+  /**
+   * The arguments that start it as an ACP agent for a reply. `setup` is a
+   * folder of the reply's own, outside the one it works in, holding
+   * `files`; `server` is the name of the reply's MCP server.
+   */
+  args(setup: string, server: string): string[];
+  /** Files written to `setup` before it starts, by name. */
+  files?(server: string): Record<string, string>;
 }
 
 /** Mode ids ACP agents use: Gemini CLI's and Antigravity CLI's. */
@@ -55,6 +75,7 @@ const GEMINI_SIGN_IN =
 
 export const GEMINI_CLI: AcpAgent = {
   name: 'Gemini CLI',
+  pathVariable: 'ARIADNE_GEMINI_PATH',
   candidates(search) {
     const { platform, env, home } = search;
     const joinPath = joinFor(platform);
@@ -91,10 +112,50 @@ export const GEMINI_CLI: AcpAgent = {
   // Gemini CLI starts itself again in a child process with more memory
   // unless told not to; stopping a run would then leave that child running.
   extraEnv: { GEMINI_CLI_NO_RELAUNCH: 'true' },
+  reply: {
+    // Only the reply's own MCP server loads (the user's are left out), the
+    // empty folder it works in is trusted so that server loads at all, and
+    // a policy denies every tool but MCP ones. Checked on Gemini CLI 0.73:
+    // the model is then offered Ariadne's tools alone, which run without
+    // asking, since Ariadne's own gate decides.
+    args: (setup, server) => [
+      '--acp',
+      '--skip-trust',
+      '--allowed-mcp-server-names',
+      server,
+      '--policy',
+      join(setup, GEMINI_POLICY_FILE),
+    ],
+    files: () => ({ [GEMINI_POLICY_FILE]: GEMINI_REPLY_POLICY }),
+  },
 };
+
+const GEMINI_POLICY_FILE = 'ariadne-reply.toml';
+
+/**
+ * Gemini CLI's policy for a reply. A rule for one server (`mcpName =
+ * "ariadne"`) does not match its tools in 0.73, so the allow rule names
+ * every MCP server: with `--allowed-mcp-server-names` that is the reply's.
+ * An admin's policy outranks this one, so the reply also stops the moment
+ * the agent calls a tool that is not Ariadne's.
+ */
+const GEMINI_REPLY_POLICY = `# Written by Ariadne for one assistant reply.
+[[rule]]
+toolName = "*"
+decision = "deny"
+priority = 998
+denyMessage = "Only Ariadne's tools are available here."
+
+[[rule]]
+mcpName = "*"
+toolName = "*"
+decision = "allow"
+priority = 999
+`;
 
 export const ANTIGRAVITY_CLI: AcpAgent = {
   name: 'Antigravity CLI',
+  pathVariable: 'ARIADNE_ANTIGRAVITY_PATH',
   candidates(search) {
     const { platform, env, home } = search;
     const joinPath = joinFor(platform);
@@ -120,6 +181,12 @@ export const ANTIGRAVITY_CLI: AcpAgent = {
   // plans; its `auto` mode never asks, so runs leave it.
   modes: MODES,
   signInProblem: antigravitySignInProblem,
+  reply: {
+    // Its docs: MCP servers a client sends over HTTP need a worker process
+    // per session. It has no switch for its own tools; Ariadne refuses
+    // their permission requests instead.
+    args: () => ['acp', '--process-per-session'],
+  },
 };
 
 /**
