@@ -94,6 +94,13 @@ describe('sample content', () => {
     expect(dailyNotes()).toEqual([]);
     expect(sample.get()).toBeNull();
     expect(sample.remove()).toBe(false);
+    // The Daily notes page it made is forgotten, and made again when needed.
+    const meta = database.db.$client
+      .prepare(
+        "SELECT key FROM workspace_meta WHERE key = 'daily_notes_parent'",
+      )
+      .all();
+    expect(meta).toEqual([]);
   });
 
   it('can be added again after it was removed', () => {
@@ -105,10 +112,11 @@ describe('sample content', () => {
     ]);
   });
 
-  it('refuses to add a second copy', () => {
-    sample.add('2026-12-10', DAY);
-    expect(() => sample.add('2026-12-10', DAY)).toThrow(/already/);
+  it('answers with the sample already there instead of adding a second', () => {
+    const first = sample.add('2026-12-10', DAY);
+    expect(sample.add('2026-12-10', DAY)).toEqual(first);
     expect(workspace.projects.list()).toHaveLength(1);
+    expect(workspace.tasks.list()).toHaveLength(8);
   });
 
   it("keeps the user's own work beside and inside the sample", () => {
@@ -200,6 +208,35 @@ describe('sample content', () => {
       labels: [],
     });
     expect(sample.get()).toBeNull();
+  });
+  it("keeps the user's pages that went to the trash inside a sample page", () => {
+    sample.add('2026-12-10', DAY);
+    const design = workspace.pages
+      .list()
+      .find((p) => p.title === 'Game design doc');
+    const mine = workspace.pages.create(design!.id, 'My idea');
+    workspace.pages.delete(design!.id);
+    sample.remove();
+    expect(workspace.pages.trash.list().map((p) => p.id)).toEqual([mine.id]);
+    const [restored] = workspace.pages.trash.untrash(mine.id);
+    expect(restored).toMatchObject({ title: 'My idea', parentId: null });
+  });
+
+  it("leaves that day alone when the user's note for it is in the trash", () => {
+    const daily = workspace.pages.create(null, 'Mine');
+    database.db.$client
+      .prepare('INSERT INTO daily_notes (date, page_id) VALUES (?, ?)')
+      .run(DAY.date, daily.id);
+    workspace.pages.delete(daily.id);
+    sample.add('2026-12-10', DAY);
+    sample.remove();
+    expect(dailyNotes()).toEqual([{ date: DAY.date, pageId: daily.id }]);
+  });
+
+  it('marks its daily note as sample content', () => {
+    sample.add('2026-12-10', DAY);
+    const [note] = dailyNotes();
+    expect(markdownOf(note!.pageId)).toMatch(/^\*A sample daily note/);
   });
 });
 

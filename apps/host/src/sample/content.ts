@@ -201,6 +201,7 @@ export const SAMPLE_PAGES: readonly SamplePage[] = [
 /** Yesterday's daily note. */
 export const sampleDailyNote = (links: SampleLinks): string =>
   [
+    `*A sample daily note, from ${links.page('start')}. Remove sample content deletes it with the rest.*`,
     '## Plan',
     `- ${links.task('moths')}`,
     `- ${links.task('dawn')}`,

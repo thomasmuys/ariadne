@@ -4,13 +4,13 @@ import type { Shell } from '../shell.ts';
 export const OPEN_SAMPLE_COMMAND = 'sample.open';
 
 /**
- * Adds "Open the sample content" to the palette, which Settings also runs
+ * Adds "Open sample content" to the palette, which Settings also runs
  * once the sample is added. Without sample content it says where to add it.
  */
 export function addSampleCommand(shell: Shell): void {
   shell.commands.add({
     id: OPEN_SAMPLE_COMMAND,
-    title: 'Open the sample content',
+    title: 'Open sample content',
     keywords: ['demo', 'example', 'tour', 'start here'],
     enabled: () => shell.connected,
     run: () =>

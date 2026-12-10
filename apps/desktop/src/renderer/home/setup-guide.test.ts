@@ -397,7 +397,7 @@ describe('the first-start guide', () => {
     t.press('Open sample content');
     expect(t.openPage).toHaveBeenCalledTimes(2);
     expect(
-      t.guide.element.querySelector('.sample-control button.quiet')!
+      t.guide.element.querySelector('.sample-control .sample-remove')!
         .textContent,
     ).toBe('Remove sample content');
   });

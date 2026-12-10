@@ -107,6 +107,34 @@ export class PageTrash {
   }
 
   /**
+   * Takes the trashed pages inside any of `parents` that are not among
+   * `parents` themselves out of them, as trash entries of their own that
+   * restore under the page they were in, so deleting `parents` for good
+   * leaves them. Returns their ids.
+   */
+  detachFrom(parents: ReadonlySet<string>): string[] {
+    const ids = this.#db
+      .select({ id: pages.id, parentId: pages.parentId })
+      .from(pages)
+      .where(isNotNull(pages.trashedAt))
+      .all()
+      .filter(
+        (row) =>
+          !parents.has(row.id) &&
+          row.parentId !== null &&
+          parents.has(row.parentId),
+      );
+    for (const row of ids) {
+      this.#db
+        .update(pages)
+        .set({ parentId: null, trashedParentId: row.parentId })
+        .where(eq(pages.id, row.id))
+        .run();
+    }
+    return ids.map((row) => row.id);
+  }
+
+  /**
    * Puts a trashed page and the pages inside it back: under the parent it
    * had at the position it had, or at the end of its project's top level
    * when that parent is gone or in the trash. Returns the restored pages.

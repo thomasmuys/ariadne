@@ -149,13 +149,6 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
     (next ?? hideButton).focus();
   }
 
-  /** The sample's project, which is no project of the user's own. */
-  function sampleProject(): string | null | undefined {
-    return sample.content === undefined
-      ? undefined
-      : (sample.content?.projectId ?? null);
-  }
-
   function render(): void {
     if (isHidden()) {
       // Hidden here or in another window.
@@ -164,7 +157,7 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
     }
     if (!visible || guard.held()) return;
     loader.readCaptured();
-    const steps = setupSteps(facts, sampleProject());
+    const steps = setupSteps(facts, sample.projectId());
     const { done, known } = setupProgress(steps);
     if (known && done === steps.length && !shownUndone) {
       // Set up before the guide ever showed a gap: nothing to guide.
@@ -212,8 +205,8 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
       if (isHidden()) return;
       visible = true;
       drawn = '';
-      sample.refresh();
       loader.refresh();
+      sample.refresh();
       loader.loadShortcut();
     },
     hide() {

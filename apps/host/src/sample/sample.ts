@@ -4,17 +4,16 @@ import {
   type SampleContent,
   type Task,
 } from '@ariadne/contracts';
-import { eq } from 'drizzle-orm';
+import { addDays } from '@ariadne/contracts';
+import { and, eq, inArray } from 'drizzle-orm';
 import * as Y from 'yjs';
 import { z } from 'zod';
-import { shiftDay } from '../calendars/ics.ts';
-import { DailyNotes } from '../daily.ts';
+import { DAILY_PARENT_KEY, DailyNotes } from '../daily.ts';
 import type { WorkspaceDb } from '../db/index.ts';
-import { workspaceMeta } from '../db/schema.ts';
+import { dailyNotes, workspaceMeta } from '../db/schema.ts';
 import { pageLinkMarkdown, taskLinkMarkdown } from '../markdown/chips.ts';
 import { fromMarkdown } from '../markdown/parse.ts';
 import { editPage } from '../page-edit.ts';
-import { RpcError } from '../rpc.ts';
 import type { Workspace } from '../workspace.ts';
 import {
   SAMPLE_PAGES,
@@ -85,12 +84,9 @@ export class SampleService {
     today: string,
     dailyNote: { date: string; title: string },
   ): SampleContent {
-    if (this.#record()) {
-      throw new RpcError(
-        'bad_request',
-        'The sample content is already in this workspace',
-      );
-    }
+    // Added from another window meanwhile: that one is the answer.
+    const existing = this.get();
+    if (existing) return existing;
     const { pages, tasks, projects } = this.#stores;
     const project = projects.create(SAMPLE_PROJECT.name, SAMPLE_PROJECT.icon);
     try {
@@ -113,8 +109,9 @@ export class SampleService {
 
   /**
    * Deletes everything the sample added, for good, whatever was changed in
-   * it. Pages the user put inside a sample page move to the top level, and
-   * the user's tasks inside a sample task stay. Returns false when there
+   * it. Pages the user put inside a sample page move to the top level (or
+   * stay in the trash, out of it), and the user's tasks inside a sample
+   * task stay. Returns false when there
    * was nothing to remove.
    */
   remove(): boolean {
@@ -133,10 +130,6 @@ export class SampleService {
             if (sprints.has(sprint.id)) tasks.sprints.delete(sprint.id);
           }
           this.#deletePages(record);
-          this.#db
-            .delete(workspaceMeta)
-            .where(eq(workspaceMeta.key, RECORD_KEY))
-            .run();
         }),
       ),
     );
@@ -144,6 +137,11 @@ export class SampleService {
     if (projects.list().some((p) => p.id === record.projectId)) {
       projects.delete(record.projectId);
     }
+    // Last, so a removal stopped midway can run again and finish.
+    this.#db
+      .delete(workspaceMeta)
+      .where(eq(workspaceMeta.key, RECORD_KEY))
+      .run();
     return true;
   }
 
@@ -172,8 +170,22 @@ export class SampleService {
         pages.delete(page.id);
       }
     }
+    // The user's pages in the trash inside sample ones stay there too.
+    pages.trash.detachFrom(gone);
     // Then delete them for good, with any the user had trashed already.
     pages.trash.empty([...gone]);
+    // The Daily notes page is made again when a note needs it.
+    if (holders.length > 0) {
+      this.#db
+        .delete(workspaceMeta)
+        .where(
+          and(
+            eq(workspaceMeta.key, DAILY_PARENT_KEY),
+            inArray(workspaceMeta.value, holders),
+          ),
+        )
+        .run();
+    }
   }
 
   /** Makes the sample's items and returns their ids. */
@@ -186,7 +198,7 @@ export class SampleService {
     const sprint = tasks.sprints.create({
       name: SAMPLE_SPRINT.name,
       startDate: today,
-      endDate: shiftDay(today, SAMPLE_SPRINT.days - 1),
+      endDate: addDays(today, SAMPLE_SPRINT.days - 1),
     });
     const madeTasks = this.#addTasks(projectId, today, sprint.id);
     const madePages = new Map<SamplePageKey, string>();
@@ -249,7 +261,7 @@ export class SampleService {
         kind: task.kind,
         ...(task.parent ? { parentId: id(task.parent) } : { projectId }),
         dueDate:
-          task.dueIn === undefined ? undefined : shiftDay(today, task.dueIn),
+          task.dueIn === undefined ? undefined : addDays(today, task.dueIn),
       });
       made.set(
         task.key,
@@ -265,7 +277,7 @@ export class SampleService {
   }
 
   /**
-   * The sample's daily note, unless that day has one already. Returns it
+   * The sample's daily note, unless that day has or had one. Returns it
    * and the Daily notes page when that was made for it.
    */
   #addDailyNote(note: {
@@ -273,6 +285,13 @@ export class SampleService {
     title: string;
   }): { pageId: string; holders: string[] } | undefined {
     const { pages, tasks, templates } = this.#stores;
+    // That day has a note of the user's, maybe in the trash: leave it be.
+    const taken = this.#db
+      .select({ pageId: dailyNotes.pageId })
+      .from(dailyNotes)
+      .where(eq(dailyNotes.date, note.date))
+      .get();
+    if (taken) return undefined;
     const before = new Set(pages.list().map((page) => page.id));
     const daily = new DailyNotes(this.#db, pages, tasks, templates);
     const { page, created } = daily.open(note.date, note.title);

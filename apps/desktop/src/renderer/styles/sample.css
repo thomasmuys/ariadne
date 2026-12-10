@@ -20,3 +20,9 @@
 .setup-guide .sample-control .sample-status {
   font-size: var(--text-sm);
 }
+
+.sample-remove[data-armed='true'] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+}

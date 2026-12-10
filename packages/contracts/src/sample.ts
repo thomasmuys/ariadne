@@ -18,6 +18,15 @@ export const SampleContent = z.object({
 });
 export type SampleContent = z.infer<typeof SampleContent>;
 
+export const SampleEvents = [
+  /** The sample content was added or removed. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('sample.changed'),
+    data: z.object({}),
+  }),
+] as const;
+
 export const SampleMethods = {
   /** The sample content in the workspace, or null when there is none. */
   'sample.get': {
@@ -27,7 +36,8 @@ export const SampleMethods = {
   /**
    * Adds the sample content. `today` is the user's own day, which the
    * sprint and due dates start from; `dailyNote` is the day before, with
-   * its title as the app writes it. Refused while sample content is there.
+   * its title as the app writes it. While sample content is there already
+   * (added from another window), answers with that instead.
    */
   'sample.add': {
     params: z.object({

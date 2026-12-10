@@ -109,7 +109,7 @@ describe('the sample content control', () => {
     t.control.refresh();
     await settle();
     const remove =
-      t.control.element.querySelector<HTMLButtonElement>('button.quiet')!;
+      t.control.element.querySelector<HTMLButtonElement>('.sample-remove')!;
     remove.focus();
     remove.click();
     await settle();
@@ -129,7 +129,7 @@ describe('the sample content control', () => {
     t.control.refresh();
     await settle();
     t.set(SAMPLE);
-    t.emit({ type: 'event', event: 'projects.changed', data: {} });
+    t.emit({ type: 'event', event: 'sample.changed', data: {} });
     await settle();
     expect(t.control.content).toEqual(SAMPLE);
   });
@@ -159,5 +159,27 @@ describe('the sample content control', () => {
     expect(t.onError).toHaveBeenCalled();
     expect(t.openStart).not.toHaveBeenCalled();
     expect(t.visible()).toEqual(['Explore with sample content']);
+  });
+
+  it('frees its buttons when adding fails and the host cannot say why', async () => {
+    const t = setup();
+    t.control.refresh();
+    await settle();
+    t.call.mockImplementation(() => Promise.reject(new Error('host gone')));
+    t.press('Explore with sample content');
+    await settle();
+    const main = t.control.element.querySelector('button')!;
+    expect(main.hasAttribute('aria-disabled')).toBe(false);
+    expect(t.control.element.textContent).not.toContain('Adding');
+    // The guide's steps go on without knowing the sample's project.
+    expect(t.control.projectId()).toBeNull();
+  });
+
+  it('knows the project only once the host answered', async () => {
+    const t = setup(SAMPLE);
+    expect(t.control.projectId()).toBeUndefined();
+    t.control.refresh();
+    await settle();
+    expect(t.control.projectId()).toBe(SAMPLE.projectId);
   });
 });

@@ -20,6 +20,11 @@ export interface SampleControl {
   readonly element: HTMLElement;
   /** Where the sample is; null when there is none, undefined while asking. */
   readonly content: SampleContent | null | undefined;
+  /**
+   * The sample's project; null when there is none or the host could not
+   * say, undefined only while first asking.
+   */
+  projectId(): string | null | undefined;
   /** Asks the host again, as when the view it is in shows. */
   refresh(): void;
   /** Calls `listener` whenever `content` changes. */
@@ -38,6 +43,31 @@ function yesterday(now: Date): string {
   );
 }
 
+/** The row's line of text and its two buttons. */
+function layout(actions: { act: () => void; remove: () => void }) {
+  const status = el('p', { className: 'hint sample-status', textContent: '' });
+  status.setAttribute('aria-live', 'polite');
+  const main = button('Explore with sample content', actions.act);
+  main.dataset.focusKey = 'sample:main';
+  const remove = button('Remove sample content', () => undefined, {
+    className: 'danger sample-remove',
+    hidden: true,
+  });
+  remove.dataset.focusKey = 'sample:remove';
+  armOnce(remove, {
+    armedText: 'Confirm remove',
+    armedLabel: 'Confirm: remove the sample content for good',
+    onConfirm: actions.remove,
+  });
+  const element = el(
+    'div',
+    { className: 'sample-control', hidden: true },
+    status,
+    el('div', { className: 'sample-actions' }, main, remove),
+  );
+  return { element, status, main, remove };
+}
+
 /**
  * Adds, opens and removes the sample content: one row the Home guide and
  * Settings both show. Its buttons stay the same elements as the state
@@ -49,30 +79,16 @@ export function createSampleControl(
   const { api, onError, now = () => new Date() } = options;
   let content: SampleContent | null | undefined;
   let busy = false;
+  /** Whether the last question to the host failed. */
+  let failed = false;
   /** Bumped by every load and every change, so only the latest answer counts. */
   let sequence = 0;
   const listeners = new Set<() => void>();
 
-  const status = el('p', { className: 'hint sample-status', textContent: '' });
-  status.setAttribute('aria-live', 'polite');
-  const main = button('Explore with sample content', () => void act());
-  main.dataset.focusKey = 'sample:main';
-  const remove = button('Remove sample content', () => undefined, {
-    className: 'quiet',
-    hidden: true,
+  const { element, status, main, remove } = layout({
+    act: () => void act(),
+    remove: () => void removeAll(),
   });
-  remove.dataset.focusKey = 'sample:remove';
-  armOnce(remove, {
-    armedText: 'Confirm remove',
-    armedLabel: 'Confirm: remove the sample content for good',
-    onConfirm: () => void removeAll(),
-  });
-  const element = el(
-    'div',
-    { className: 'sample-control', hidden: true },
-    status,
-    el('div', { className: 'sample-actions' }, main, remove),
-  );
 
   function set(next: SampleContent | null): void {
     content = next;
@@ -80,11 +96,16 @@ export function createSampleControl(
     for (const listener of listeners) listener();
   }
 
+  function say(text: string): void {
+    if (status.textContent !== text) status.textContent = text;
+  }
+
   function draw(): void {
     element.hidden = content === undefined;
     const present = Boolean(content);
     if (!busy) {
-      status.textContent = present ? PRESENT : ABOUT;
+      // Rewriting the same words would read them out again.
+      say(present ? PRESENT : ABOUT);
       main.textContent = present
         ? 'Open sample content'
         : 'Explore with sample content';
@@ -99,9 +120,18 @@ export function createSampleControl(
 
   function refresh(): void {
     const asked = ++sequence;
-    api.call('sample.get').then((answer) => {
-      if (asked === sequence && !busy) set(answer);
-    }, onError);
+    api.call('sample.get').then(
+      (answer) => {
+        failed = false;
+        if (asked === sequence && !busy) set(answer);
+      },
+      (error: unknown) => {
+        if (asked !== sequence) return;
+        failed = true;
+        onError(error);
+        for (const listener of listeners) listener();
+      },
+    );
   }
 
   /** Runs `work` with the buttons held, then keeps its answer. */
@@ -112,7 +142,7 @@ export function createSampleControl(
     if (busy) return undefined;
     busy = true;
     ++sequence;
-    status.textContent = saying;
+    say(saying);
     draw();
     try {
       const next = await work();
@@ -122,6 +152,7 @@ export function createSampleControl(
       return next;
     } catch (error) {
       busy = false;
+      draw();
       onError(error);
       refresh();
       return undefined;
@@ -153,13 +184,17 @@ export function createSampleControl(
 
   // Added or removed in another window.
   api.onHostEvent((event) => {
-    if (event.event === 'projects.changed') refresh();
+    if (event.event === 'sample.changed') refresh();
   });
 
   return {
     element,
     get content() {
       return content;
+    },
+    projectId() {
+      if (content === undefined) return failed ? null : undefined;
+      return content?.projectId ?? null;
     },
     refresh,
     onChange(listener) {
