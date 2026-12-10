@@ -1,4 +1,5 @@
 import type { ConversationRef, Page, Task } from '@ariadne/contracts';
+import { SUGGEST_MEMORY } from './memory-tool.ts';
 
 /** A call the model made to one of the workspace tools, without its prefix. */
 export interface ToolCall {
@@ -25,6 +26,8 @@ export const TOOLS = {
     'list_projects',
     'find_project',
   ],
+  /** Saves nothing: the user chooses under the reply (see `memory-tool.ts`). */
+  suggest: [SUGGEST_MEMORY],
   write: {
     create_page: 'page',
     append_to_page: 'page',
@@ -67,6 +70,7 @@ const STEPS: Record<string, string | undefined> = {
   find_project: 'Looking at projects',
   append_to_page: 'Editing a page',
   replace_in_page: 'Editing a page',
+  [SUGGEST_MEMORY]: 'Suggesting something to remember',
 };
 
 /** Steps that quote one field of the input: the words, and which field. */

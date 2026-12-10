@@ -1,0 +1,1 @@
+ALTER TABLE `conversation_messages` ADD `memory` text DEFAULT '[]' NOT NULL;

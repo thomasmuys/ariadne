@@ -528,6 +528,8 @@ export const conversationMessages = sqliteTable(
     role: text('role', { enum: ['user', 'assistant'] }).notNull(),
     text: text('text').notNull(),
     reads: text('reads').notNull().default('[]'),
+    /** Facts the reply suggested remembering, as a JSON list of `MemorySuggestion`. */
+    memory: text('memory').notNull().default('[]'),
     error: text('error'),
     at: text('at').notNull(),
   },

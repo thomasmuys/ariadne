@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isAutomated } from './origins.ts';
 import { AgentRuns, type RunQuery } from './runs/runs.ts';
-import { AiService, type ModelFactory } from './ai.ts';
+import { aiHandlers, AiService, type ModelFactory } from './ai.ts';
 import { CodeLinks } from './code-links.ts';
 import { CommentStore } from './comments.ts';
 import { Conversations } from './conversations/conversations.ts';
@@ -28,6 +28,7 @@ import { addToInbox } from './inbox.ts';
 import { clipHandlers } from './clips.ts';
 import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
+import { Memory } from './memory.ts';
 import {
   DEFAULT_MCP_PORT,
   startMcp,
@@ -151,6 +152,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       : { versionPauseMs: options.versionPauseMs },
   );
   const taskStore = new TaskStore(database.db);
+  const workspaceStores = { pages: pageStore, tasks: taskStore };
   const timeStore = new TimeEntryStore(database.db);
   timeStore.follow(taskStore);
   const commentStore = new CommentStore(database.db);
@@ -174,12 +176,13 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     db: database.db,
     files: fileStore,
   });
+  const memory = new Memory({ db: database.db, ...workspaceStores });
   const ai = new AiService({
     db: database.db,
-    pages: pageStore,
-    tasks: taskStore,
+    ...workspaceStores,
     semantic,
     comments: commentStore,
+    memory,
     ...(options.aiModel ? { model: options.aiModel } : {}),
   });
   // A stand-in Claude Code needs no installed program.
@@ -203,8 +206,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   });
   /** What the tools agents and the chat get work with. */
   const workspace = {
-    pages: pageStore,
-    tasks: taskStore,
+    ...workspaceStores,
     semantic,
     comments: commentStore,
     projects: projectStore,
@@ -213,8 +215,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   };
   const conversations = new Conversations({
     db: database.db,
-    pages: pageStore,
-    tasks: taskStore,
+    ...workspaceStores,
+    memory,
     tools: (around) => workspaceServer({ ...workspace, around }),
     tracker: runs,
     ...claudeStandIn,
@@ -264,15 +266,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     }),
     'links.preview': ({ url }) => linkPreviewer.preview(url),
     ...clipHandlers(pageStore, linkPreviewer),
-    'ai.providers': () => ai.providers(),
-    'ai.setKey': ({ provider, key }) => ai.setKey(provider, key),
-    'ai.chat': (request, connection) => {
-      ai.chat(request, connection, (event) => send(connection, event));
-      return { chatId: request.chatId };
-    },
-    'ai.cancel': ({ chatId }, connection) => ({
-      cancelled: ai.cancel(chatId, connection),
-    }),
+    ...aiHandlers(ai, send),
     'comments.list': ({ pageId }) => commentStore.list(pageId),
     'comments.create': ({ pageId, id, quote, body }, connection) =>
       commentStore.create(pageId, id, quote, body, connection),
@@ -303,6 +297,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       return { watching: connection.watchingRuns.size };
     },
     ...conversationHandlers(conversations),
+    'memory.open': () => memory.open(),
     'files.get': ({ id }) => {
       const file = fileStore.get(id);
       return {

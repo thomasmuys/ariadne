@@ -169,6 +169,13 @@
       "when": 1796871725773,
       "tag": "0023_reply_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1796881109325,
+      "tag": "0024_message_memory",
+      "breakpoints": true
     }
   ]
 }

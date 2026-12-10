@@ -231,6 +231,12 @@ button.chat-item[aria-current='true'] {
   color: var(--text-2);
 }
 
+.chat-change-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
 .chat-change button[aria-disabled='true'] {
   opacity: 0.5;
 }

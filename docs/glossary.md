@@ -112,6 +112,12 @@ _Avoid_: Chat (for the saved item), thread, session
 listed under the reply with **Undo**, which takes back exactly that change.
 _Avoid_: Edit, action
 
+**Memory**: Facts and preferences the AI keeps in mind in every chat and in
+the AI panel, on an ordinary page titled "Memory" that the user reads and
+edits. A reply can only **suggest** a fact to remember; it goes on the page
+when the user presses **Save to memory** under the reply.
+_Avoid_: Profile, custom instructions, context
+
 **Browser tab**: A web page open inside Ariadne, in the Browser view. Tabs
 belong to a window, browse in their own session apart from the app, and close
 with the window.

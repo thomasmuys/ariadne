@@ -1,5 +1,6 @@
 import {
   ConversationRef,
+  MemorySuggestion,
   type ConversationMessage,
   type ReplyChange,
 } from '@ariadne/contracts';
@@ -35,6 +36,7 @@ export function titleFrom(question: string): string {
 }
 
 const Refs = ConversationRef.array();
+const Suggestions = MemorySuggestion.array();
 
 /** Stored JSON, or undefined when it does not parse. */
 function parsed(json: string): unknown {
@@ -48,6 +50,12 @@ function parsed(json: string): unknown {
 /** Stored refs; a row written by a newer build that does not parse shows none. */
 function refs(json: string): ConversationRef[] {
   const found = Refs.safeParse(parsed(json));
+  return found.success ? found.data : [];
+}
+
+/** Stored suggestions; ones written by a newer build that do not parse show none. */
+function suggestions(json: string): MemorySuggestion[] {
+  const found = Suggestions.safeParse(parsed(json));
   return found.success ? found.data : [];
 }
 
@@ -137,6 +145,7 @@ export class ConversationStore {
       text: row.text,
       reads: refs(row.reads),
       changes: changes.get(row.id) ?? [],
+      memory: suggestions(row.memory),
       error: row.error,
       at: row.at,
     }));
@@ -211,6 +220,36 @@ export class ConversationStore {
       .run();
   }
 
+  /**
+   * Marks a fact a reply suggested as saved or dismissed. Answers with the
+   * suggestion as it was, or undefined when there is none at `index`.
+   */
+  answerMemory(
+    messageId: number,
+    index: number,
+    status: 'saved' | 'dismissed',
+  ): MemorySuggestion | undefined {
+    return this.#db.transaction((tx) => {
+      const row = tx
+        .select({ memory: conversationMessages.memory })
+        .from(conversationMessages)
+        .where(eq(conversationMessages.id, messageId))
+        .get();
+      if (!row) throw new RpcError('bad_request', 'That conversation is gone');
+      const list = suggestions(row.memory);
+      const found = list[index];
+      if (!found) return undefined;
+      if (found.status === 'suggested') {
+        list[index] = { ...found, status };
+        tx.update(conversationMessages)
+          .set({ memory: JSON.stringify(list) })
+          .where(eq(conversationMessages.id, messageId))
+          .run();
+      }
+      return found;
+    });
+  }
+
   /** Stores a message and marks its conversation active now. */
   append(id: string, message: NewMessage): ConversationMessage {
     const at = this.#now().toISOString();
@@ -222,6 +261,7 @@ export class ConversationStore {
           role: message.role,
           text: message.text,
           reads: JSON.stringify(message.reads),
+          memory: JSON.stringify(message.memory),
           error: message.error,
           at,
         })

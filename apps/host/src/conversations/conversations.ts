@@ -9,11 +9,13 @@ import {
 import { findClaude, NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import type { ToolHook } from '../mcp-hook.ts';
+import type { Memory } from '../memory.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { Runs } from '../runs/tracker.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { recordChanges, type NewChange } from './changes.ts';
+import { addMemoryTool } from './memory-tool.ts';
 import { promptFor, systemPrompt } from './prompt.ts';
 import { reply, type Reply } from './reply.ts';
 import { ConversationStore, titleFrom, type ConversationRow } from './store.ts';
@@ -53,6 +55,7 @@ export class Conversations {
     db: WorkspaceDb;
     pages: PageStore;
     tasks: TaskStore;
+    memory: Memory;
     tools: (around: ToolHook) => McpServer;
     query: RunQuery;
     claudePath: () => Promise<string | undefined>;
@@ -67,6 +70,7 @@ export class Conversations {
     db,
     pages,
     tasks,
+    memory,
     tools,
     query = defaultQuery,
     claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
@@ -80,6 +84,8 @@ export class Conversations {
     /** Names what a reply read, and records and undoes what it changed. */
     pages: PageStore;
     tasks: TaskStore;
+    /** Sent with every question; saves the facts replies suggest. */
+    memory: Memory;
     /** The workspace tools agents get, made fresh for each reply. */
     tools: (around: ToolHook) => McpServer;
     query?: RunQuery;
@@ -97,6 +103,7 @@ export class Conversations {
       db,
       pages,
       tasks,
+      memory,
       tools,
       query,
       // Looked for at each reply, so installing Claude Code needs no restart.
@@ -151,6 +158,7 @@ export class Conversations {
       text,
       reads: [],
       changes: [],
+      memory: [],
       error: null,
     });
     const live: Live = {
@@ -205,6 +213,33 @@ export class Conversations {
     return found;
   }
 
+  /**
+   * Saves a fact a reply suggested to the Memory page, or dismisses it, and
+   * tells clients about the reply as it is now. One already answered stays
+   * as it is.
+   */
+  answerMemory(
+    messageId: number,
+    index: number,
+    save: boolean,
+  ): { conversationId: string; message: ConversationMessage } {
+    const { db, pages, memory } = this.#deps;
+    // Clients hear of the page's change only once both writes commit.
+    pages.hold(() =>
+      db.transaction(() => {
+        const before = this.#store.answerMemory(
+          messageId,
+          index,
+          save ? 'saved' : 'dismissed',
+        );
+        if (save && before?.status === 'suggested') memory.add(before.text);
+      }),
+    );
+    const found = this.#store.message(messageId);
+    this.#emit({ kind: 'message', ...found });
+    return found;
+  }
+
   rename(id: string, title: string): Conversation {
     this.#store.rename(id, title);
     return this.#announce(id);
@@ -240,22 +275,26 @@ export class Conversations {
     const id = row.id;
     const path = await this.#deps.claudePath();
     const changes: NewChange[] = [];
+    const suggested: string[] = [];
     let result: Reply;
     if (!path) {
       result = { text: '', reads: [], error: NO_CLAUDE_TEXT };
     } else if (live.abort.signal.aborted) {
       result = { text: '', reads: [], error: undefined };
     } else {
-      const { pages, tasks } = this.#deps;
+      const { pages, tasks, memory } = this.#deps;
+      const server = this.#deps.tools(
+        recordChanges({ pages, tasks }, (change) => changes.push(change)),
+      );
+      addMemoryTool(server, suggested);
       result = await reply({
         query: this.#deps.query,
         claudePath: path,
         env: this.#deps.env,
         cwd: this.#deps.cwd,
-        server: this.#deps.tools(
-          recordChanges({ pages, tasks }, (change) => changes.push(change)),
-        ),
-        system: systemPrompt(this.#deps.now()),
+        server,
+        system: systemPrompt(this.#deps.now(), memory.prompt()),
+        memoryPageId: memory.page()?.id,
         prompt,
         abort: live.abort,
         refOf: (call) =>
@@ -280,6 +319,7 @@ export class Conversations {
       text: result.text,
       reads: result.reads,
       changes,
+      memory: suggested.map((text) => ({ text, status: 'suggested' as const })),
       error: error ?? null,
     });
     this.#emit({ kind: 'message', conversationId: id, message });
@@ -294,6 +334,7 @@ export class Conversations {
         text: '',
         reads: [],
         changes: [],
+        memory: [],
         error: 'Something went wrong while answering. Ask again.',
       });
       this.#emit({ kind: 'message', conversationId: id, message });

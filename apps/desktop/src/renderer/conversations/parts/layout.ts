@@ -8,6 +8,7 @@ import {
   type ConversationStar,
 } from './conversation-head.ts';
 import { createListPane, type ListPane } from './list-pane.ts';
+import type { MemoryAnswers } from './memory-suggestions.ts';
 import type { OpenLink } from './rich-text.ts';
 import { createTranscript, type Transcript } from './transcript.ts';
 
@@ -20,7 +21,7 @@ export interface ChatLayout {
 }
 
 /** What the user can do in the Chat view, for its parts to call. */
-export interface ChatActions {
+export interface ChatActions extends MemoryAnswers {
   open: OpenLink;
   select(id: string): void;
   startNew(): void;
@@ -49,7 +50,13 @@ export function createChatLayout(
     className: 'quiet small',
     textContent: 'New conversation',
   });
-  const viewHead = createViewHead(newButton);
+  const memoryButton = el('button', {
+    type: 'button',
+    className: 'quiet small',
+    textContent: 'Memory',
+  });
+  memoryButton.addEventListener('click', () => actions.openMemory());
+  const viewHead = createViewHead(memoryButton, newButton);
   const heading = viewHead.title;
   heading.textContent = 'Chat';
   const head = createConversationHead(actions);

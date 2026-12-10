@@ -13,6 +13,7 @@ import { claudeEnv, type RunQuery } from '../claude-code/claude-code.ts';
 import { NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
+import { Memory } from '../memory.ts';
 import { PageStore } from '../pages.ts';
 import { Runs } from '../runs/tracker.ts';
 import { TaskStore } from '../tasks/store.ts';
@@ -139,6 +140,7 @@ async function callTool(
 let database: OpenedDatabase;
 let pages: PageStore;
 let tasks: TaskStore;
+let memory: Memory;
 let service: Conversations | undefined;
 let changes: ConversationChange[];
 
@@ -146,6 +148,7 @@ beforeEach(() => {
   database = openDatabase(':memory:');
   pages = new PageStore(database.db);
   tasks = new TaskStore(database.db);
+  memory = new Memory({ db: database.db, pages, tasks });
   changes = [];
 });
 
@@ -181,6 +184,7 @@ function create(
     db: database.db,
     pages,
     tasks,
+    memory,
     tools: (around) => workspaceServer({ pages, tasks, around }),
     query,
     findClaudePath: () => Promise.resolve('/found/claude'),
@@ -538,6 +542,7 @@ describe('Conversations', () => {
       db: database.db,
       pages,
       tasks,
+      memory,
       tools: () => {
         throw new Error('no tools');
       },
@@ -549,6 +554,71 @@ describe('Conversations', () => {
     service.send(ID, 'Hello');
     expect((await reply).error).toMatch(/went wrong/);
     error.mockRestore();
+  });
+
+  it('suggests facts to remember and saves only those the user keeps', async () => {
+    const query = fakeClaude(async function* (prompt, options) {
+      if (prompt !== 'My games use Godot. Keep answers short.') {
+        yield assistant({ type: 'text', text: 'Godot it is.' });
+        return;
+      }
+      for (const fact of [
+        'Their games use the Godot engine.',
+        'Their games use the Godot engine.',
+        'They like short answers.',
+        'They work alone.',
+        'They live in Brussels.',
+      ])
+        await callTool(options, 'suggest_memory', { fact });
+      yield assistant({ type: 'text', text: 'Noted.' });
+    });
+    const conversations = create(query);
+    const reply = replied(conversations);
+    conversations.send(ID, 'My games use Godot. Keep answers short.');
+    const message = await reply;
+    // Repeats are dropped and three at most are kept.
+    expect(message.memory).toEqual([
+      { text: 'Their games use the Godot engine.', status: 'suggested' },
+      { text: 'They like short answers.', status: 'suggested' },
+      { text: 'They work alone.', status: 'suggested' },
+    ]);
+    // Nothing is saved before the user says so.
+    expect(memory.page()).toBeUndefined();
+    await idle(conversations);
+
+    const saved = conversations.answerMemory(message.id, 0, true);
+    expect(saved.message.memory[0]!.status).toBe('saved');
+    expect(changes.at(-1)).toEqual({ kind: 'message', ...saved });
+    conversations.answerMemory(message.id, 1, false);
+    // Answering again changes nothing.
+    conversations.answerMemory(message.id, 0, true);
+    conversations.answerMemory(message.id, 1, true);
+    expect(conversations.get(ID).messages[1]!.memory).toEqual([
+      { text: 'Their games use the Godot engine.', status: 'saved' },
+      { text: 'They like short answers.', status: 'dismissed' },
+      { text: 'They work alone.', status: 'suggested' },
+    ]);
+    const memoryPage = memory.page()!;
+    expect(pageText(memoryPage.id).split('Godot')).toHaveLength(2);
+    expect(pageText(memoryPage.id)).not.toContain('short answers');
+
+    // A later chat knows it, and may not change the Memory page itself.
+    const later = replied(conversations);
+    conversations.send(OTHER, 'Which engine should the jam game use?');
+    await later;
+    const { options } = query.calls[1]!;
+    expect(options.systemPrompt).toContain(
+      '- Their games use the Godot engine.',
+    );
+    const ask = (input: Record<string, unknown>) =>
+      options.canUseTool!('mcp__ariadne__append_to_page', input, {
+        signal: new AbortController().signal,
+        toolUseID: 'x',
+        mcpServer: { name: 'ariadne', source: 'sdk' },
+      } as never).then((answer) => answer?.behavior);
+    const other = pages.create(null, 'Jam');
+    expect(await ask({ id: memoryPage.id, markdown: 'x' })).toBe('deny');
+    expect(await ask({ id: other.id, markdown: 'x' })).toBe('allow');
   });
 
   it('tells clients about each change', () => {

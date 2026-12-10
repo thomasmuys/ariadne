@@ -88,7 +88,7 @@ export class OpenConversation {
 
   add(message: ConversationMessage): void {
     const known = this.#messages.get(message.id);
-    this.#messages.set(message.id, keepUndone(known, message));
+    this.#messages.set(message.id, keepAnswered(known, message));
     // A new stored reply replaces what streamed in; an earlier one that
     // comes again (a change in it was undone) leaves the stream alone.
     if (message.role === 'assistant' && !known) this.live = undefined;
@@ -108,20 +108,28 @@ export class OpenConversation {
   }
 }
 
-/** `next`, with every change either copy says is undone marked so. */
-function keepUndone(
+/**
+ * `next`, with every change either copy says is undone marked so, and every
+ * suggestion either copy says was answered kept answered: an older answer
+ * can land after a newer one, and neither ever goes back.
+ */
+function keepAnswered(
   known: ConversationMessage | undefined,
   next: ConversationMessage,
 ): ConversationMessage {
+  if (!known) return next;
   const undone = new Set(
-    known?.changes.filter((c) => c.undone).map((c) => c.id) ?? [],
+    known.changes.filter((c) => c.undone).map((c) => c.id),
   );
-  if (undone.size === 0) return next;
   return {
     ...next,
     changes: next.changes.map((change) =>
       undone.has(change.id) ? { ...change, undone: true } : change,
     ),
+    memory: next.memory.map((suggestion, index) => {
+      const before = known.memory[index];
+      return before && suggestion.status === 'suggested' ? before : suggestion;
+    }),
   };
 }
 

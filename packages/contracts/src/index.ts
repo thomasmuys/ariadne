@@ -7,6 +7,7 @@ import { ConversationEvents, ConversationMethods } from './conversations.ts';
 import { DailyMethods } from './daily.ts';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
+import { MemoryMethods } from './memory.ts';
 import { PageId, PageMethods } from './pages.ts';
 import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
@@ -23,6 +24,7 @@ export * from './conversations.ts';
 export * from './daily.ts';
 export * from './files.ts';
 export * from './links.ts';
+export * from './memory.ts';
 export * from './pages.ts';
 export * from './search.ts';
 export * from './projects.ts';
@@ -227,6 +229,7 @@ export const RpcMethods = {
   ...CommentMethods,
   ...RunMethods,
   ...ConversationMethods,
+  ...MemoryMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

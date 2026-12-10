@@ -32,6 +32,7 @@ const message = (
   text: 'What did I decide?',
   reads: [],
   changes: [],
+  memory: [],
   error: null,
   at: '2026-12-09T09:00:00.000Z',
   ...fields,
@@ -52,6 +53,16 @@ const reply = (undone = false) =>
     role: 'assistant',
     text: 'Added a Risks section.',
     changes: [change(undone)],
+  });
+
+const MEMORY_PAGE = '5a9c3e21-7b4d-4f6a-8c2e-1d3f5b7a9c0e';
+
+/** A reply that suggested remembering one fact. */
+const suggesting = (status: 'suggested' | 'saved' | 'dismissed') =>
+  message(2, {
+    role: 'assistant',
+    text: 'Noted.',
+    memory: [{ text: 'Their games use Godot.', status }],
   });
 
 /** The host's answer to an undo: the reply with that change undone. */
@@ -78,6 +89,10 @@ function setup(
         return { conversation: stored[0], messages };
       case 'conversations.undo':
         return undoAnswer();
+      case 'conversations.answerMemory':
+        return { conversationId: ID, message: suggesting('saved') };
+      case 'memory.open':
+        return { id: MEMORY_PAGE, title: 'Memory' };
       case 'conversations.send':
         return conversation({
           id: (params as { id: string }).id,
@@ -358,5 +373,53 @@ describe('the Chat view', () => {
     await flush();
     expect(onError).toHaveBeenCalledWith(new Error('Could not undo that'));
     expect(texts(root, '.chat-change button')).toEqual(['Undo']);
+  });
+
+  it('saves a fact a reply suggested to the Memory page, and opens it', async () => {
+    const { root, view, call, open } = setup(
+      [conversation()],
+      [message(1), suggesting('suggested')],
+    );
+    await view.show(ID);
+    await flush();
+    expect(texts(root, '.chat-change-what')).toEqual([
+      'Their games use Godot.',
+    ]);
+    expect(texts(root, '.chat-change button')).toEqual([
+      'Save to memory',
+      'Dismiss',
+    ]);
+    const save = root.querySelector<HTMLButtonElement>('.chat-change button')!;
+    expect(save.getAttribute('aria-label')).toBe(
+      'Save to memory, Their games use Godot.',
+    );
+    save.focus();
+    save.click();
+    expect(call).toHaveBeenCalledWith('conversations.answerMemory', {
+      messageId: 2,
+      index: 0,
+      save: true,
+    });
+    expect(document.activeElement?.textContent).toBe('Saving…');
+    await flush();
+    await flush();
+    expect(texts(root, '.chat-change-state')).toEqual(['Saved']);
+    // Focus stays on the row: on its Open Memory button now.
+    const openMemory = document.activeElement as HTMLButtonElement;
+    expect(openMemory.textContent).toBe('Open Memory');
+    openMemory.click();
+    await flush();
+    await flush();
+    expect(call).toHaveBeenCalledWith('memory.open');
+    expect(open).toHaveBeenCalledWith({ kind: 'page', id: MEMORY_PAGE });
+
+    // So does the Memory button in the header.
+    open.mockClear();
+    [...root.querySelectorAll<HTMLButtonElement>('.view-actions button')]
+      .find((b) => b.textContent === 'Memory')!
+      .click();
+    await flush();
+    await flush();
+    expect(open).toHaveBeenCalledWith({ kind: 'page', id: MEMORY_PAGE });
   });
 });

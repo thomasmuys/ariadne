@@ -18,6 +18,8 @@ export function conversationHandlers<C>(
       deleted: conversations.delete(id),
     }),
     'conversations.undo': ({ changeId }) => conversations.undo(changeId),
+    'conversations.answerMemory': ({ messageId, index, save }) =>
+      conversations.answerMemory(messageId, index, save),
   };
 }
 
