@@ -1,4 +1,4 @@
-import type { SavedViewSettings } from '@ariadne/contracts';
+import { MAX_SAVED_VIEWS, type SavedViewSettings } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startHost, type RunningHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
@@ -158,6 +158,36 @@ describe('saved views over RPC', () => {
         settings: BOARD,
       }),
     ).toMatchObject({ error: { code: 'invalid_params' } });
+    // An update must change something.
+    const kept = result<{ id: string }>(
+      await app.call('savedViews.create', {
+        projectId: null,
+        name: 'View 0',
+        settings: BOARD,
+      }),
+    );
+    expect(await app.call('savedViews.update', { id: kept.id })).toMatchObject({
+      error: { code: 'invalid_params' },
+    });
+    // At most MAX_SAVED_VIEWS per project.
+    for (let n = 1; n < MAX_SAVED_VIEWS; n++) {
+      await app.call('savedViews.create', {
+        projectId: null,
+        name: `View ${n}`,
+        settings: BOARD,
+      });
+    }
+    expect(
+      await app.call('savedViews.create', {
+        projectId: null,
+        name: 'One too many',
+        settings: BOARD,
+      }),
+    ).toMatchObject({
+      error: {
+        message: `A project can keep ${MAX_SAVED_VIEWS} views. Delete one first.`,
+      },
+    });
     app.socket.close();
   });
 });

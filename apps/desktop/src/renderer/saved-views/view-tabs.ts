@@ -80,12 +80,11 @@ export function createViewTabs(
     );
     rename.setAttribute('aria-label', `Rename ${view.name}`);
     rename.dataset.focusKey = 'view:rename';
-    return [
-      ...edited,
-      rename,
-      deleteButton(view.name, () => context.run(remove(view.id))),
-      add,
-    ];
+    const removeButton = deleteButton(view.name, () =>
+      context.run(remove(view.id)),
+    );
+    removeButton.dataset.focusKey = 'view:delete';
+    return [...edited, rename, removeButton, add];
   }
 
   /** Says what happened, draws it, and keeps the focus on the shown tab. */
@@ -200,6 +199,7 @@ function tabButton({
   item.dataset.focusKey = `view:${id ?? 'own'}`;
   if (selected && edited) {
     item.append(el('span', { className: 'saved-view-edited' }, 'Edited'));
+    item.setAttribute('aria-label', `${name}, edited`);
   }
   return item;
 }

@@ -146,6 +146,15 @@ describe('saved views', () => {
 
     // The keyboard moves between tabs too.
     tab(t.root, 'Writing').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    );
+    expect(tabs(t.root)).toEqual(['All tasks *', 'Bugs', 'Writing']);
+    tab(t.root, 'All tasks').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    );
+    expect(tabs(t.root)).toEqual(['All tasks', 'Bugs *', 'Writing']);
+    expect(document.activeElement).toBe(tab(t.root, 'Bugs'));
+    tab(t.root, 'Bugs').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Home', bubbles: true }),
     );
     expect(tabs(t.root)).toEqual(['All tasks *', 'Bugs', 'Writing']);
@@ -270,7 +279,7 @@ describe('saved views', () => {
     expect(again.root.dataset.layout).toBe('board');
   });
 
-  it('keeps custom field and sprint choices it cannot check yet', async () => {
+  it('keeps custom field and sprint choices in what it saves', async () => {
     const settings: SavedViewSettings = {
       ...WRITING,
       filters: {
@@ -279,8 +288,29 @@ describe('saved views', () => {
         sort: `field:${FIELD}`,
       },
     };
-    const t = setup([task('Typo', 'todo', 0)]);
-    t.setSavedViews([view(1, 'Writing', settings)]);
+    const t = setup([{ ...task('Typo', 'todo', 0), projectId: GAME }]);
+    // A sprint after the current one, so the filter names it by id.
+    t.setSprints([
+      {
+        id: '00000000-0000-4000-c000-000000000009',
+        name: 'Sprint 6',
+        startDate: '2026-11-23',
+        endDate: '2026-12-06',
+        closedAt: null,
+      },
+      {
+        id: SPRINT,
+        name: 'Sprint 7',
+        startDate: '2026-12-07',
+        endDate: '2026-12-20',
+        closedAt: null,
+      },
+    ]);
+    t.setFields([
+      { id: FIELD, projectId: GAME, name: 'Engine', type: 'text', choices: [] },
+    ]);
+    t.setSavedViews([view(1, 'Writing', settings, GAME)]);
+    t.view.setProject(GAME);
     await t.view.show();
     tab(t.root, 'Writing').click();
     action(t.root, 'Save view').click();
@@ -289,6 +319,10 @@ describe('saved views', () => {
     const sent = t.calls.find((c) => c.method === 'savedViews.create')!
       .params as { settings: SavedViewSettings };
     expect(sent.settings.table.order).toContain(`field:${FIELD}`);
+    expect(sent.settings.filters).toMatchObject({
+      sprint: SPRINT,
+      sort: `field:${FIELD}`,
+    });
   });
 
   it('goes back to the own settings when another window deletes the view shown', async () => {
@@ -304,5 +338,56 @@ describe('saved views', () => {
     expect(t.root.querySelector('[role="status"]')!.textContent).toBe(
       'The saved view was deleted.',
     );
+  });
+
+  it('keeps what shows when another window saves into the view shown', async () => {
+    const t = setup([
+      urgent(task('Crash', 'todo', 0)),
+      task('Typo', 'todo', 1),
+    ]);
+    t.setSavedViews([view(1, 'Bugs', BUGS)]);
+    await t.view.show();
+    tab(t.root, 'Bugs').click();
+    t.setSavedViews([
+      view(1, 'Bugs', {
+        ...BUGS,
+        layout: 'list',
+        filters: { ...BUGS.filters, priority: 'any' },
+      }),
+    ]);
+    t.emit({ type: 'event', event: 'savedViews.changed', data: {} });
+    await t.settle();
+    // Nothing moved under the user; Revert takes the new settings.
+    expect(t.root.dataset.layout).toBe('board');
+    expect(tabs(t.root)).toEqual(['All tasks', 'BugsEdited *']);
+    action(t.root, 'Revert').click();
+    expect(t.root.dataset.layout).toBe('list');
+    expect(t.rows('todo')).toEqual(['Crash', 'Typo']);
+  });
+
+  it('asks for the views again when a change dropped a list on its way', async () => {
+    const t = setup([task('Typo', 'todo', 0)]);
+    await t.view.show();
+    const call = t.api.call;
+    let release: () => void = () => {};
+    t.api.call = async (method: string, params?: unknown) => {
+      if (method === 'savedViews.list') {
+        await new Promise<void>((resolve) => (release = resolve));
+      }
+      return call(method, params);
+    };
+    // Another window saved a view; its list is still on its way.
+    t.setSavedViews([view(1, 'Elsewhere', BUGS)]);
+    t.emit({ type: 'event', event: 'savedViews.changed', data: {} });
+    action(t.root, 'Save view').click();
+    typeName(t.root, 'Mine');
+    await t.settle();
+    release();
+    await t.settle();
+    t.api.call = call;
+    release();
+    await t.settle();
+    await t.settle();
+    expect(tabs(t.root)).toEqual(['All tasks', 'Elsewhere', 'Mine *']);
   });
 });

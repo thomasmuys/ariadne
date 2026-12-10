@@ -1,4 +1,4 @@
-import type { SavedView } from '@ariadne/contracts';
+import type { SavedView, SavedViewSettings } from '@ariadne/contracts';
 import type { TasksContext } from '../tasks-context.ts';
 import {
   readSettings,
@@ -52,6 +52,9 @@ export function createSavedViews(context: TasksContext): SavedViews {
     views: [],
     loaded: false,
     requested: 0,
+    dropped: false,
+    changing: 0,
+    lastChange: 0,
     settledScope: undefined,
     drafts: new Map(),
     shown: storedShownViews(storage),
@@ -61,16 +64,45 @@ export function createSavedViews(context: TasksContext): SavedViews {
     state.views.find((view) => view.id === id);
   const show = (id: string | undefined) => showView(context, state, id);
 
-  /** Sends a change; lists asked for before it may not have it. */
-  function change<T>(work: Promise<T>): Promise<T> {
-    state.requested += 1;
-    return work;
+  async function load(): Promise<void> {
+    const ticket = ++state.requested;
+    const listed = await api.call('savedViews.list');
+    if (ticket !== state.requested) {
+      // A change of ours went out after this list was asked for; the list
+      // may also hold another window's change, so ask again once ours land.
+      if (ticket < state.lastChange) {
+        if (state.changing > 0) state.dropped = true;
+        else reload();
+      }
+      return;
+    }
+    const before = find(context.savedView)?.settings;
+    state.views = listed;
+    state.loaded = true;
+    for (const id of drafts.keys()) if (!find(id)) drafts.delete(id);
+    settle(context, state, before);
   }
 
-  function replace(changed: SavedView): void {
-    state.views = state.views.map((view) =>
-      view.id === changed.id ? changed : view,
-    );
+  /**
+   * Sends a change; lists asked for before it may not have it. A list it
+   * dropped (another window's change) is asked for again once it settles.
+   */
+  async function change<T>(work: Promise<T>): Promise<T> {
+    state.lastChange = ++state.requested;
+    state.changing += 1;
+    try {
+      return await work;
+    } finally {
+      state.changing -= 1;
+      if (state.dropped && state.changing === 0) {
+        state.dropped = false;
+        reload();
+      }
+    }
+  }
+
+  function reload(): void {
+    context.run(load().then(() => context.render()));
   }
 
   return {
@@ -84,15 +116,7 @@ export function createSavedViews(context: TasksContext): SavedViews {
         !sameSettings(draft, readSettings(view.settings))
       );
     },
-    async load() {
-      const ticket = ++state.requested;
-      const listed = await api.call('savedViews.list');
-      if (ticket !== state.requested) return;
-      state.views = listed;
-      state.loaded = true;
-      for (const id of drafts.keys()) if (!find(id)) drafts.delete(id);
-      settle(context, state);
-    },
+    load,
     projectChanged() {
       state.settledScope = undefined;
       // Until the views load, the project shows the view's own settings.
@@ -127,7 +151,7 @@ export function createSavedViews(context: TasksContext): SavedViews {
       const saved = await change(
         api.call('savedViews.update', { id, settings: settingsOf(sent) }),
       );
-      replace(saved);
+      replaceView(state, saved);
       // Changes made while it was on its way stay unsaved.
       const draft = drafts.get(id);
       if (draft && sameSettings(draft, readSettings(saved.settings))) {
@@ -142,7 +166,7 @@ export function createSavedViews(context: TasksContext): SavedViews {
     },
     async rename(id, name) {
       const renamed = await change(api.call('savedViews.update', { id, name }));
-      replace(renamed);
+      replaceView(state, renamed);
       return renamed;
     },
     async remove(id) {
@@ -160,6 +184,12 @@ interface State {
   loaded: boolean;
   /** Counts lists asked for and changes made: only the latest list lands. */
   requested: number;
+  /** A list was dropped for a change made meanwhile; ask again after it. */
+  dropped: boolean;
+  /** Changes sent and not answered yet. */
+  changing: number;
+  /** The `requested` count of the latest change sent. */
+  lastChange: number;
   /** The project whose saved view was put in place, by `scopeKey`. */
   settledScope: string | undefined;
   /** Changes not saved into their view yet, by view id. */
@@ -206,11 +236,18 @@ function showView(
 
 /**
  * After a list or a project change: shows the project's saved view the
- * first time, leaves a deleted one, and takes in settings saved in another
- * window unless this one has changes of its own.
+ * first time and leaves a deleted one. When another window saved new
+ * settings into the view shown (`before` were the old ones), what shows
+ * stays and counts as unsaved changes, so nothing moves under the user and
+ * Revert takes the new settings.
  */
-function settle(context: TasksContext, state: State): void {
+function settle(
+  context: TasksContext,
+  state: State,
+  before?: SavedViewSettings,
+): void {
   if (!state.loaded) return;
+  forgetGone(context, state);
   const scope = scopeKey(context.project);
   const inScope = viewsIn(state.views, context.project);
   if (state.settledScope !== scope) {
@@ -220,13 +257,36 @@ function settle(context: TasksContext, state: State): void {
     return;
   }
   const id = context.savedView;
-  if (id === undefined || state.drafts.has(id)) return;
+  if (id === undefined) return;
   const view = inScope.find((v) => v.id === id);
   if (!view) {
     showView(context, state, undefined);
     context.announce('The saved view was deleted.');
     return;
   }
-  const saved = readSettings(view.settings);
-  if (!sameSettings(saved, current(context))) apply(context, saved);
+  const changedElsewhere =
+    before !== undefined &&
+    !sameSettings(readSettings(before), readSettings(view.settings));
+  if (changedElsewhere && !state.drafts.has(id)) {
+    state.drafts.set(id, current(context));
+  }
+}
+
+/** Forgets the shown view of projects whose view is gone. */
+function forgetGone(context: TasksContext, state: State): void {
+  const ids = new Set(state.views.map((view) => view.id));
+  let gone = false;
+  for (const [scope, id] of state.shown) {
+    if (!ids.has(id)) {
+      state.shown.delete(scope);
+      gone = true;
+    }
+  }
+  if (gone) storeShownViews(context.storage, state.shown);
+}
+
+function replaceView(state: State, changed: SavedView): void {
+  state.views = state.views.map((view) =>
+    view.id === changed.id ? changed : view,
+  );
 }

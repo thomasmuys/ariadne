@@ -16,6 +16,7 @@ export type TasksLayout = (typeof TASK_LAYOUTS)[number];
 /** A saved view's name: one line, no surrounding spaces. */
 export const SavedViewName = z
   .string()
+  .max(200)
   .transform((name) => name.replace(/\s+/g, ' ').trim())
   .pipe(z.string().min(1, 'Give the view a name.').max(60));
 
@@ -86,11 +87,15 @@ export const SavedViewMethods = {
   },
   /** Renames a view, or saves new settings into it. */
   'savedViews.update': {
-    params: z.object({
-      id: SavedViewId,
-      name: SavedViewName.optional(),
-      settings: SavedViewSettings.optional(),
-    }),
+    params: z
+      .object({
+        id: SavedViewId,
+        name: SavedViewName.optional(),
+        settings: SavedViewSettings.optional(),
+      })
+      .refine((c) => c.name !== undefined || c.settings !== undefined, {
+        error: 'Give the view a new name or settings.',
+      }),
     result: SavedView,
   },
   'savedViews.delete': {

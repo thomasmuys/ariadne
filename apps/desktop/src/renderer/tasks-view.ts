@@ -573,6 +573,8 @@ export function createTasksView({
       context.project = id;
       // Pinned tasks belong to the filters of the project left behind.
       context.pinned.clear();
+      // A name typed for the project left behind does not belong here.
+      viewTabs.close();
       savedViews.projectChanged();
       if (context.openId && context.project !== undefined) {
         const open = context.tasks.find((t) => t.id === context.openId);

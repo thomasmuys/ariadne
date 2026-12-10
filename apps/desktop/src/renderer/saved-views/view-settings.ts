@@ -117,10 +117,13 @@ export function storedShownViews(
     );
     if (typeof parsed !== 'object' || parsed === null) return new Map();
     return new Map(
-      Object.entries(parsed).filter(
-        (entry): entry is [string, string] =>
-          typeof entry[1] === 'string' && entry[1].length <= 64,
-      ),
+      // One per project at most; a few hundred is plenty.
+      Object.entries(parsed)
+        .slice(0, 500)
+        .filter(
+          (entry): entry is [string, string] =>
+            typeof entry[1] === 'string' && entry[1].length <= 64,
+        ),
     );
   } catch {
     // Unreadable or unavailable: every project shows its own settings.
