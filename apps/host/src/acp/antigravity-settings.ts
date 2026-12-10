@@ -9,8 +9,10 @@ import { fieldsOf, objectOf, readSmall } from './settings-file.ts';
  * Antigravity's programs share, which signs in with Application Default
  * Credentials and a Google Cloud project's billing (Agent Platform). Ariadne
  * leaves the matching variables out of its environment, and a run checks
- * these settings before it starts. A missing Google login needs no check of
- * its own: Antigravity CLI then answers that it needs a sign-in.
+ * these settings before it starts. The Google login itself is in the
+ * system keychain (Windows' Credential Manager), shared with the
+ * Antigravity app, so it needs no check of its own: Antigravity CLI answers
+ * that it needs a sign-in when it has none. Checked against agy 1.5.28.
  */
 
 /** What to do to sign in, ending a sentence for the user. */
@@ -25,34 +27,46 @@ export interface SettingsText {
 }
 
 /**
- * Antigravity CLI's settings files: its own (the user's, and a project
- * folder's in case it reads one the way Gemini CLI does), and the settings
- * Antigravity's programs share.
+ * Antigravity CLI's settings files: its own, in the home folder only (it
+ * reads no project folder's copy), and the settings Antigravity's programs
+ * share. Its home folder is the user's profile; it honours no variable
+ * like Gemini CLI's `GEMINI_CLI_HOME`.
  */
-export function antigravitySettingsFiles(
-  cwd: string,
-  home: string,
-): { cli: { name: string; path: string }[]; shared: string } {
+export function antigravitySettingsFiles(home: string): {
+  cli: string;
+  shared: string;
+} {
   return {
-    cli: [
-      {
-        name: '~/.gemini/antigravity-cli/settings.json',
-        path: join(home, '.gemini', 'antigravity-cli', 'settings.json'),
-      },
-      {
-        name: "the project folder's .gemini/antigravity-cli/settings.json",
-        path: join(cwd, '.gemini', 'antigravity-cli', 'settings.json'),
-      },
-    ],
+    cli: join(home, '.gemini', 'antigravity-cli', 'settings.json'),
     shared: join(home, '.gemini', 'config', 'config.json'),
   };
 }
 
 /**
- * The settings in a file, or words for the user when it is there but cannot
- * be read: a check that cannot read a file must not let a run through.
+ * Antigravity CLI's own settings. It reads them as strict JSON and starts
+ * on its defaults, the Google account, when it cannot: a file with a
+ * comment or a trailing comma sets nothing.
  */
-function settingsIn(
+function cliSettings(text: string | undefined): Record<string, unknown> {
+  if (text === undefined) return {};
+  try {
+    const settings: unknown = JSON.parse(text);
+    return typeof settings === 'object' &&
+      settings !== null &&
+      !Array.isArray(settings)
+      ? (settings as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The shared settings, or words for the user when the file is there but
+ * cannot be read: how Antigravity reads it is not known, so a check that
+ * cannot read it must not let a run through.
+ */
+function sharedSettings(
   file: SettingsText,
 ): Record<string, unknown> | string | undefined {
   if (file.text === undefined) return undefined;
@@ -77,16 +91,15 @@ function providerProblem(provider: unknown, name: string): string | undefined {
 
 /** Why the settings send it past the Google account, or undefined. */
 export function antigravityProblemIn(
-  cli: SettingsText[],
+  cli: SettingsText,
   shared: SettingsText,
 ): string | undefined {
-  for (const file of cli) {
-    const settings = settingsIn(file);
-    if (typeof settings === 'string') return settings;
-    const problem = providerProblem(settings?.['modelProvider'], file.name);
-    if (problem) return problem;
-  }
-  const settings = settingsIn(shared);
+  const problem = providerProblem(
+    cliSettings(cli.text)['modelProvider'],
+    cli.name,
+  );
+  if (problem) return problem;
+  const settings = sharedSettings(shared);
   if (typeof settings === 'string') return settings;
   if (fieldsOf(settings, 'userSettings')['enableAdc'] === true)
     return `Antigravity is set up to sign in with Application Default Credentials and a Google Cloud project, not your Google account (\`enableAdc\` in ${shared.name}): turn that off, ${ANTIGRAVITY_SIGN_IN}`;
@@ -98,16 +111,15 @@ export function antigravityProblemIn(
  * in words for the user; undefined when it uses the user's Google account.
  */
 export async function antigravitySignInProblem(where: {
-  cwd: string;
   home: string;
 }): Promise<string | undefined> {
-  const files = antigravitySettingsFiles(where.cwd, where.home);
-  const [shared, ...cli] = await Promise.all([
+  const files = antigravitySettingsFiles(where.home);
+  const [cli, shared] = await Promise.all([
+    readSmall(files.cli),
     readSmall(files.shared),
-    ...files.cli.map((file) => readSmall(file.path)),
   ]);
   return antigravityProblemIn(
-    files.cli.map((file, index) => ({ name: file.name, text: cli[index] })),
+    { name: '~/.gemini/antigravity-cli/settings.json', text: cli },
     { name: '~/.gemini/config/config.json', text: shared },
   );
 }

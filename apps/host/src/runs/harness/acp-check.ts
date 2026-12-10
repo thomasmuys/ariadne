@@ -1,15 +1,20 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LineRpc } from '../line-rpc.ts';
-import { openSession, RunEnds } from '../runs/harness/acp-session.ts';
+import { pathToFileURL } from 'node:url';
+import { LineRpc } from '../../line-rpc.ts';
+import { openSession, RunEnds } from './acp-session.ts';
 import {
   acpEnv,
   ANTIGRAVITY_CLI,
   GEMINI_CLI,
   type AcpAgent,
-} from './acp-agents.ts';
-import { findAgent, spawnAgent, type SpawnAgent } from './acp-program.ts';
+} from '../../acp/acp-agents.ts';
+import {
+  findAgent,
+  spawnAgent,
+  type SpawnAgent,
+} from '../../acp/acp-program.ts';
 
 /**
  * Checks an installed ACP agent the way a run starts it, without sending a
@@ -19,7 +24,9 @@ import { findAgent, spawnAgent, type SpawnAgent } from './acp-program.ts';
  * profile built from docs and stand-ins can be checked against the real
  * program. Run it on a computer where the agent is installed:
  *
- *   node apps/host/src/acp/acp-check.ts antigravity [--home <folder>]
+ *   node apps/host/src/runs/harness/acp-check.ts antigravity [--home <folder>]
+ *
+ * (Node 22 before 22.18 needs `--experimental-strip-types`.)
  *
  * `--home` points the agent's home folder variables at another folder, to
  * see what it does with no saved settings there.
@@ -134,7 +141,8 @@ export async function checkAcpAgent(check: AcpCheck): Promise<AcpReport> {
           session: () => {},
           note: (text) => report.notes.push(text),
           append: () => {},
-          ask: () => Promise.resolve({ allow: false }),
+          ask: () =>
+            Promise.resolve({ allow: false, message: 'Only a check.' }),
           turnEnded: () => {},
           error: (text) => report.notes.push(text),
           fail: (text) => report.notes.push(text),
@@ -161,13 +169,13 @@ export async function checkAcpAgent(check: AcpCheck): Promise<AcpReport> {
   return report;
 }
 
-/** The variables that name a home folder, all pointed at `home`. */
+/**
+ * The variables that name a home folder, all pointed at `home`. Antigravity
+ * CLI takes its home from `USERPROFILE` on Windows and keeps its Google
+ * login in the system keychain, so another home does not sign it out.
+ */
 function homeEnv(home: string): Record<string, string> {
-  return {
-    HOME: home,
-    USERPROFILE: home,
-    GEMINI_CLI_HOME: home,
-  };
+  return { HOME: home, USERPROFILE: home, GEMINI_CLI_HOME: home };
 }
 
 async function main(argv: string[]): Promise<void> {
@@ -191,9 +199,7 @@ async function main(argv: string[]): Promise<void> {
     const report = await checkAcpAgent({
       agent,
       find: () =>
-        findAgent(
-          agent.candidates({ platform: process.platform, env, home }),
-        ),
+        findAgent(agent.candidates({ platform: process.platform, env, home })),
       spawn: spawnAgent,
       env,
       cwd,
@@ -205,4 +211,7 @@ async function main(argv: string[]): Promise<void> {
   }
 }
 
-if (import.meta.main) await main(process.argv.slice(2));
+// Run as a program (Node before 24 has no `import.meta.main`).
+const script = process.argv[1];
+if (script && import.meta.url === pathToFileURL(script).href)
+  await main(process.argv.slice(2));

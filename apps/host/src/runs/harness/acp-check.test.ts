@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ANTIGRAVITY, fakeAcp } from '../runs/acp-stand-in.ts';
+import { ANTIGRAVITY, fakeAcp } from '../acp-stand-in.ts';
 import { checkAcpAgent, type AcpCheck } from './acp-check.ts';
-import { ANTIGRAVITY_CLI } from './acp-agents.ts';
+import { ANTIGRAVITY_CLI } from '../../acp/acp-agents.ts';
 
 const where = { env: {}, cwd: '/work', home: '/nowhere' };
 
-function check(agent: ReturnType<typeof fakeAcp>, more: Partial<AcpCheck> = {}) {
+function check(
+  agent: ReturnType<typeof fakeAcp>,
+  more: Partial<AcpCheck> = {},
+) {
   return checkAcpAgent({
     agent: ANTIGRAVITY_CLI,
     find: agent.find,
@@ -32,7 +35,9 @@ describe('checkAcpAgent', () => {
   });
 
   it('reports a missing sign-in as a run would', async () => {
-    const report = await check(fakeAcp(() => {}, { ...ANTIGRAVITY, authRequired: true }));
+    const report = await check(
+      fakeAcp(() => {}, { ...ANTIGRAVITY, authRequired: true }),
+    );
     expect(report.session).toEqual({
       error: `Antigravity CLI is not signed in: ${ANTIGRAVITY_CLI.signIn}`,
     });
@@ -42,18 +47,24 @@ describe('checkAcpAgent', () => {
   });
 
   it('gives up on an agent that never answers', async () => {
-    const report = await check(fakeAcp(() => {}, { silent: true }), {
-      timeoutMs: 20,
-    });
+    const report = await check(
+      fakeAcp(() => {}, { silent: true }),
+      {
+        timeoutMs: 20,
+      },
+    );
     expect(report.session).toEqual({
       error: 'it did not open a session in time',
     });
   });
 
   it('says when the agent is not installed', async () => {
-    const report = await check(fakeAcp(() => {}), {
-      find: () => Promise.resolve(undefined),
-    });
+    const report = await check(
+      fakeAcp(() => {}),
+      {
+        find: () => Promise.resolve(undefined),
+      },
+    );
     expect(report.started).toBeNull();
     expect(report.session).toEqual({ error: ANTIGRAVITY_CLI.notInstalled });
   });

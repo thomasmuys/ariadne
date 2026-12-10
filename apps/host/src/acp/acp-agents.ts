@@ -116,7 +116,8 @@ export const ANTIGRAVITY_CLI: AcpAgent = {
   notInstalled:
     'Antigravity CLI is not installed on this computer. Install it (https://antigravity.google/docs/cli/install), sign in once by running `agy` in a terminal and choosing your Google account, then reply to try again.',
   signIn: ANTIGRAVITY_SIGN_IN,
-  // `default` asks, `accept-edits` writes files without asking, `plan` plans.
+  // `default` asks, `accept-edits` writes files without asking, `plan`
+  // plans; its `auto` mode never asks, so runs leave it.
   modes: MODES,
   signInProblem: antigravitySignInProblem,
 };
@@ -139,14 +140,22 @@ const BLOCKED_ENV = [
   'ELECTRON_RUN_AS_NODE',
 ];
 
+/**
+ * Prefixes of variables ACP agents never get: Ariadne's own, and Antigravity
+ * CLI's gateway settings (`AGY_LLM_GATEWAY_*`), which send its model calls to
+ * another endpoint.
+ */
+const BLOCKED_PREFIXES = ['ARIADNE_', 'AGY_LLM_GATEWAY_'];
+
 /** The environment an ACP agent starts with: the host's own, without API keys. */
 export function acpEnv(
   source: NodeJS.ProcessEnv,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(source)) {
-    if (BLOCKED_ENV.includes(key.toUpperCase())) continue;
-    if (key.toUpperCase().startsWith('ARIADNE_')) continue;
+    const upper = key.toUpperCase();
+    if (BLOCKED_ENV.includes(upper)) continue;
+    if (BLOCKED_PREFIXES.some((prefix) => upper.startsWith(prefix))) continue;
     env[key] = value;
   }
   return env;
