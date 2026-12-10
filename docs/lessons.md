@@ -54,6 +54,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Deleting a set of pages for good must first look in the trash too: `pages.list()` skips trashed pages, so a user's page inside a trashed page of the set went with it by cascade. Take such pages out as trash entries of their own (`PageTrash.detachFrom`) before `empty`. A record of what a feature added is deleted last, after every step that can fail, so the removal can run again. (PR for #670 review)
 
 - A change applied to several tasks one after another must not meet a subtask before its parent when the parent's own change carries the subtask along (a project): changed first, the subtask leaves a parent still in the old project. Skip targets inside another target, and test with the subtask in an earlier status than its parent. Moving the chat's task undo into `tasks/task-undo.ts` let bulk changes share it (`taskDiffs`, `restoreTasks`). (PR for #611 review)
+- Rows stored in the same call share their times, so an order by time alone (the queue's `queuedAt`, `createdAt`) is left to chance between them: the two runs of a pair started in either order, and a test that waited for the first one to run hung now and then under load. Break ties with `rowid` (insertion order). A view that opens on a side only once it knows a related row (a pair's other run) must redraw when that row arrives from a list load or an event, not only when the shown row changes. (PR for #669 build)
 
 ## Desktop app and views
 
