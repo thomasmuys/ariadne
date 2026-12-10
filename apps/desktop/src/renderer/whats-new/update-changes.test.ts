@@ -29,12 +29,13 @@ function setup(
     }),
     getReleaseChangelog: vi.fn(changelog),
   };
-  createUpdateChanges(root, api);
-  return { root, api, push: (state: UpdateState) => push(state) };
+  const part = createUpdateChanges(root, api);
+  part.show();
+  return { root, api, part, push: (state: UpdateState) => push(state) };
 }
 
 const headings = (root: HTMLElement) =>
-  [...root.querySelectorAll('h3.whats-new-build')].map(
+  [...root.querySelectorAll('h4.whats-new-build')].map(
     (h) => h.firstChild?.textContent,
   );
 
@@ -112,9 +113,9 @@ describe('update changes', () => {
     expect(headings(root)).toEqual(['Build 9', 'Build 8', 'Build 7']);
   });
 
-  it('says so when offline, and tries again at the next check', async () => {
+  it('says so when offline, and tries again when Updates shows again', async () => {
     let online = false;
-    const { root, api, push } = setup(
+    const { root, api, part, push } = setup(
       { current: '0.1.6', status: 'available', version: '0.1.8' },
       async () => {
         if (!online) throw new Error('offline');
@@ -132,11 +133,34 @@ describe('update changes', () => {
     });
     expect(api.getReleaseChangelog).toHaveBeenCalledTimes(1);
     online = true;
-    push({ current: '0.1.6', status: 'checking' });
-    push({ current: '0.1.6', status: 'available', version: '0.1.8' });
+    part.hide();
+    part.show();
     await tick();
     expect(api.getReleaseChangelog).toHaveBeenCalledTimes(2);
     expect(headings(root)).toEqual(['Build 8', 'Build 7']);
+  });
+
+  it('waits until Updates shows before asking GitHub', async () => {
+    document.body.innerHTML = '<section id="changes"></section>';
+    const root = document.querySelector<HTMLElement>('#changes')!;
+    const api = {
+      getUpdateState: vi.fn(async (): Promise<UpdateState> => ({
+        current: '0.1.6',
+        status: 'available',
+        version: '0.1.8',
+      })),
+      onUpdateState: vi.fn(() => () => undefined),
+      getReleaseChangelog: vi.fn(async () => published),
+    };
+    const part = createUpdateChanges(root, api);
+    await tick();
+    expect(api.getReleaseChangelog).not.toHaveBeenCalled();
+    expect(root.hidden).toBe(true);
+    part.show();
+    await tick();
+    expect(api.getReleaseChangelog).toHaveBeenCalledWith('0.1.8');
+    expect(root.hidden).toBe(false);
+    expect(root.getAttribute('aria-labelledby')).toBe('update-changes-title');
   });
 
   it('says when the release carries no changelog', async () => {

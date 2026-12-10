@@ -35,10 +35,9 @@ export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
         id: 'open-whats-new',
       });
       const changes = el('section', { id: 'update-changes' });
-      changes.setAttribute('aria-label', 'What the update brings');
       root.append(details, update, changes, whatsNew);
       createUpdatePanel(update, api, attention);
-      createUpdateChanges(changes, api);
+      return createUpdateChanges(changes, api);
     },
   };
 

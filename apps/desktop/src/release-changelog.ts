@@ -1,4 +1,4 @@
-import { fetchAsset, readCapped, type Fetch } from './good-installer.ts';
+import { fetchAsset, readCapped, type Fetch } from './release-assets.ts';
 
 /** The changelog is a few hundred KB at most; refuse anything far larger. */
 const MAX_CHANGELOG_BYTES = 2 * 1024 * 1024;
@@ -31,5 +31,32 @@ export async function fetchReleaseChangelog(options: {
   );
   if (response.status === 404) return undefined;
   if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-  return JSON.parse(await readCapped(response, MAX_CHANGELOG_BYTES)) as unknown;
+  const text = await readCapped(response, MAX_CHANGELOG_BYTES);
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    // A broken file stays broken: say it isn't published, not "try again".
+    return undefined;
+  }
+}
+
+/**
+ * `fetchReleaseChangelog` for every window at once: one request per build,
+ * kept while it succeeds and dropped when it fails, so the next try asks
+ * GitHub again.
+ */
+export function cachedReleaseChangelog(
+  load: (version: string) => Promise<unknown>,
+): (version: unknown) => Promise<unknown> {
+  const cache = new Map<string, Promise<unknown>>();
+  return (version) => {
+    if (typeof version !== 'string') return Promise.resolve(undefined);
+    let answer = cache.get(version);
+    if (!answer) {
+      answer = load(version);
+      cache.set(version, answer);
+      answer.catch(() => cache.delete(version));
+    }
+    return answer;
+  };
 }

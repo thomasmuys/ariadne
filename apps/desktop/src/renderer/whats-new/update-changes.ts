@@ -47,38 +47,45 @@ export function offeredBuilds(
 
 /**
  * Settings › Updates, under the update line: what the offered update brings,
- * per build, read from its release. Draws once per offered build, so the
- * download's progress never redraws it under the user.
+ * per build, read from its release. Loads only while Updates shows, once per
+ * offered build, so the download's progress never redraws it under the user;
+ * after a failure, showing Updates again tries again.
  */
 export function createUpdateChanges(
   root: HTMLElement,
   api: UpdateChangesApi,
-): void {
+): { show(): void; hide(): void } {
   root.hidden = true;
+  let state: UpdateState | undefined;
+  /** Updates shows now. */
+  let visible = false;
   /** The offered build the list is for (or loading for). */
   let shownFor: string | undefined;
-  /** The last load failed: try again at the next check. */
+  /** The last load failed: the next show tries again. */
   let failed = false;
   /** Answers for an older offer must not replace a newer one. */
   let sequence = 0;
 
-  const heading = el('h3', { className: 'settings-subhead' });
+  const heading = el('h3', {
+    className: 'settings-subhead',
+    id: 'update-changes-title',
+  });
+  root.setAttribute('aria-labelledby', heading.id);
   const note = (text: string) =>
     el('p', { className: 'update-changes-note', textContent: text });
 
-  function load(state: UpdateState, offered: string): void {
+  function load(offered: string, current: string): void {
     shownFor = offered;
     failed = false;
     const sent = ++sequence;
-    const from = buildOf(state.current);
+    const from = buildOf(current);
     heading.textContent =
       from === undefined ? 'In this update' : `New since build ${from}`;
     root.replaceChildren(heading, note('Loading what changed…'));
-    root.hidden = false;
     api.getReleaseChangelog(offered).then(
       (data) => {
         if (sent !== sequence) return;
-        const builds = offeredBuilds(data, state.current, offered);
+        const builds = offeredBuilds(data, current, offered);
         if (!builds?.length) {
           root.replaceChildren(
             heading,
@@ -91,7 +98,7 @@ export function createUpdateChanges(
           el(
             'div',
             { className: 'whats-new-list' },
-            ...builds.map((entry) => drawBuild(entry, false)),
+            ...builds.map((entry) => drawBuild(entry, false, 'h4')),
           ),
         );
       },
@@ -101,36 +108,47 @@ export function createUpdateChanges(
         root.replaceChildren(
           heading,
           note(
-            "Can't load what changed right now. Ariadne tries again at the next check.",
+            "Can't load what changed right now. Ariadne tries again the next time you open Updates.",
           ),
         );
       },
     );
   }
 
-  function follow(state: UpdateState | undefined): void {
+  function update(): void {
     const offered = offeredVersion(state);
     if (!state || offered === undefined) {
-      // Checking again: a failed load gets another try.
-      if (failed) shownFor = undefined;
-      if (state?.status !== 'checking') {
-        root.hidden = true;
-        shownFor = undefined;
-        sequence += 1;
-      }
+      root.hidden = true;
+      shownFor = undefined;
+      // A late answer for an offer that is gone is dropped.
+      sequence += 1;
       return;
     }
-    if (offered !== shownFor) load(state, offered);
-    else root.hidden = false;
+    if (visible && offered !== shownFor) load(offered, state.current);
+    root.hidden = shownFor !== offered;
   }
 
   let pushed = false;
-  api.onUpdateState((state) => {
+  api.onUpdateState((next) => {
     pushed = true;
-    follow(state);
+    state = next;
+    update();
   });
   void api.getUpdateState().then((initial) => {
     // A pushed state may already be newer.
-    if (!pushed) follow(initial);
+    if (pushed) return;
+    state = initial;
+    update();
   });
+
+  return {
+    show() {
+      visible = true;
+      if (failed) shownFor = undefined;
+      update();
+    },
+    hide() {
+      visible = false;
+    },
+  };
 }
