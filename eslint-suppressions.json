@@ -166,14 +166,6 @@
       "count": 1
     }
   },
-  "apps/host/src/ai-tools.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "apps/host/src/comments.ts": {
     "max-params": {
       "count": 2

@@ -1,4 +1,4 @@
-import { aiFeature } from './ai-rpc.ts';
+import { aiFeature } from './ai/rpc.ts';
 import { artifactFeature } from './artifacts/rpc.ts';
 import { backupFeature } from './backups/rpc.ts';
 import { browserFeature } from './browser/rpc.ts';
