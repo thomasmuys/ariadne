@@ -90,6 +90,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Electron's `ipcRenderer` is an event emitter, so an eleventh view that follows host events printed a listener-leak warning. The preload keeps one IPC listener per channel and hands each event to a set of the views' listeners. Driving the app showed it; unit tests never load the preload. (PR for #349, app run)
 
 - A grid column of `1fr` never shrinks below its content's min-content width, so one wide child (a form, a long word) pushes the whole view sideways. Use `minmax(0, 1fr)` for the view's column and give board-like grids a minimum per column with `overflow-x: auto` on the grid itself. `overflow-wrap: anywhere` breaks words mid-letter whenever space is tight; `break-word` with `min-width: 0` on the flex item breaks only words that can't fit. A Playwright check for mid-word breaks: a `Range` over each word with more than one distinct `getClientRects()` top. (PR for #386, app run)
+- An edit that sends a whole list (a field's choices) must build it from the latest stored copy when it is sent, and wait for the edit before it on the same item: two quick adds built from the copy on screen made the second drop the first. A number or date input with unreadable text (`1e`, half a date) reports `value === ''`, so check `validity.badInput` before treating it as cleared. (PR for #469 review)
 
 ## Editor and Markdown
 
