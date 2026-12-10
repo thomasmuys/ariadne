@@ -34,18 +34,6 @@
   overflow-wrap: break-word;
 }
 
-/* A field's box, in the theme's colours: native selects keep the OS's grey
-   in the dark scheme otherwise. */
-.web-embed-size {
-  height: var(--control-height-sm);
-  padding: 0 var(--space-1);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-}
-
 /* A web page draws its own background; white is what most expect. A
    webview lays its page out with flex, and fills the width it is given. */
 .web-embed-frame {

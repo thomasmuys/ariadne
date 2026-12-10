@@ -197,6 +197,8 @@ button.picker > .icon-glyph {
   max-width: min(480px, calc(100vw - 16px));
   overflow-y: auto;
   color: var(--text);
+  /* Beside its button, so inside a page it would take the writing font. */
+  font-family: var(--font-ui);
   font-size: var(--text-base);
 }
 

@@ -65,6 +65,11 @@ afterEach(() => {
 });
 
 const archived = () => archive.list().map((file) => file.id);
+/**
+ * The archived ids, in any order: files stored in the same millisecond tie on
+ * their date, and their order then falls to their random ids.
+ */
+const archivedSet = () => new Set(archived());
 const store = (seed: string, padding?: number) =>
   workspace.files.put('image/png', png(seed, padding));
 
@@ -117,7 +122,7 @@ describe('File archive', () => {
     const kept = store('kept');
     const page = pageWith(old);
     clear(page);
-    expect(archived()).toEqual([kept, old]);
+    expect(archivedSet()).toEqual(new Set([kept, old]));
 
     // A version saved while the page still showed it keeps it in use.
     const other = pageWith(kept);
@@ -241,7 +246,7 @@ describe('Delete forever', () => {
   it('keeps a file a page took back since the archive was listed', () => {
     const back = store('back');
     const gone = store('gone');
-    expect(archived()).toEqual([gone, back]);
+    expect(archivedSet()).toEqual(new Set([gone, back]));
     pageWith(back);
     expect(archive.deleteForever([back, gone]).deleted).toEqual([gone]);
     expect(workspace.files.info(back)).toBeDefined();

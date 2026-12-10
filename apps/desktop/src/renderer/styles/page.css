@@ -238,11 +238,17 @@ main {
   margin: 0;
 }
 
-.page-editor .code-language {
+/* Over the code's top right corner. */
+.page-editor .code-language-bar {
   position: absolute;
   top: 6px;
   right: 6px;
-  padding: 1px 4px;
+}
+
+/* A quiet picker that shows its box while the block is pointed at or it
+   has the focus. */
+.page-editor button.picker.code-language {
+  height: var(--control-height-sm);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -250,8 +256,9 @@ main {
   font: var(--text-sm) var(--font-ui);
 }
 
-.page-editor .code-block:hover .code-language,
-.page-editor .code-language:focus {
+.page-editor .code-block:hover button.picker.code-language,
+.page-editor button.picker.code-language:focus-visible,
+.page-editor button.picker.code-language[aria-expanded='true'] {
   border-color: var(--border);
   background: var(--surface);
 }
