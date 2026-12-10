@@ -10,8 +10,8 @@ const OVERLAYS = '[role="dialog"], .menu, [aria-modal="true"]';
  * is hidden: the page stops above it instead of hiding it.
  */
 const FLOATING = '#notice';
-/** Space left between the page and a notice above or over it. */
-const FLOATING_GAP = 8;
+/** Space left between the page and a notice over it: `--space-3`, as the notice sits from the window's edge. */
+const FLOATING_GAP = 12;
 
 /**
  * Keeps main told where the browser view's page area is. Pages are drawn

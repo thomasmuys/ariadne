@@ -289,6 +289,11 @@ describe('WindowTabs', () => {
     expect(t.key(page, 'k')).toBe(false);
     expect(t.key(page, 'b', t.command)).toBe(false);
     expect(t.windowContents.sent).toEqual([]);
+    // Nothing goes to a window that is closing.
+    t.windowContents.destroyed = true;
+    expect(t.key(page, 'k', t.command)).toBe(true);
+    expect(t.windowContents.sent).toEqual([]);
+    t.windowContents.destroyed = false;
     // Not while the window shows another view.
     t.tabs.act({ type: 'layout', shown: false });
     expect(t.key(page, 'k', t.command)).toBe(false);

@@ -220,7 +220,7 @@ describe('browser view', () => {
     expect(bounds()).toEqual({ x: 240, y: 80, width: 800, height: 600 });
     notice.hidden = false;
     await flush();
-    expect(bounds()).toEqual({ x: 240, y: 80, width: 800, height: 532 });
+    expect(bounds()).toEqual({ x: 240, y: 80, width: 800, height: 528 });
     notice.hidden = true;
     await flush();
     expect(bounds()).toEqual({ x: 240, y: 80, width: 800, height: 600 });

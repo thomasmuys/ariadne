@@ -78,5 +78,5 @@ export function windowKey(
   if (mac ? input.control : input.meta) return undefined;
   if (input.code === 'Backslash') return '\\';
   const key = input.key.toLowerCase();
-  return WINDOW_KEYS.find((windowKey) => windowKey === key);
+  return WINDOW_KEYS.find((candidate) => candidate === key);
 }
