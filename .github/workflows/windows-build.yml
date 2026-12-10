@@ -125,11 +125,11 @@ jobs:
           test -n "$exe"
           installed=$(dirname "$exe")
           sleep 10
-          ls -R "${folders[@]}" || true
-          tasklist | grep -i ariadne || true
-          for folder in "${folders[@]}"; do
-            test -f "$folder/pending/leftover"
-          done
+          # The installer starts the app again, and the app prunes host copies
+          # it does not use (the planted one included); the folders stay.
+          test -n "$(ls -A "$LOCALAPPDATA/ariadne-host")"
+          test -f "$LOCALAPPDATA/ariadne-rollback/pending/leftover"
+          test -f "$updater/pending/leftover"
           test -f "$token"
           # A host running from its copy, as after an update: the uninstaller
           # must stop it to remove the copy.
