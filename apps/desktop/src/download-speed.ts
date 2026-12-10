@@ -47,10 +47,10 @@ export class DownloadMeter {
     const { transferred, total } = progress;
     if (!isCount(transferred)) return {};
     const at = this.#now();
-    const samples = this.#samples;
-    const last = samples.at(-1);
     // A download that started over (a retry) measures afresh.
-    if (last && transferred < last.transferred) samples.length = 0;
+    const last = this.#samples.at(-1);
+    if (last && transferred < last.transferred) this.#samples = [];
+    const samples = this.#samples;
     samples.push({ at, transferred });
     // Keep the newest report from before the window, so the window is full.
     while (samples.length > 2 && at - samples[1]!.at >= WINDOW_MS) {
