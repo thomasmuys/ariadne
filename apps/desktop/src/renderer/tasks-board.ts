@@ -1,5 +1,6 @@
 import { TASK_STATUSES, type Task, type TaskStatus } from '@ariadne/contracts';
 import type { TaskControls } from './task-controls.ts';
+import { createTaskDrag } from './task-drag.ts';
 import { laneOf, SORT_LABELS } from './task-fields.ts';
 import { dropIndex, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import {
@@ -42,27 +43,10 @@ export function createTasksBoard(
   hint.className = 'task-board-hint';
   hint.textContent =
     'Drag cards to move them, or press Alt and an arrow key on a selected card.';
-  /** The card being dragged, if any. */
-  let dragging: string | undefined;
-
-  // A drag the card never hears the end of (its element went away, or the
-  // system cancelled it) must not leave the view frozen.
-  const stray = () => {
-    if (dragging) endDrag();
-  };
-  document.addEventListener('dragend', stray, true);
-  document.addEventListener('drop', () => setTimeout(stray, 0), true);
-  document.addEventListener('pointerdown', stray, true);
-
-  /** Ends a drag and draws anything that changed while it went on. */
-  function endDrag(): void {
-    dragging = undefined;
+  const drag = createTaskDrag(root, () => {
     for (const marker of root.querySelectorAll('.drop-marker')) marker.remove();
-    for (const li of root.querySelectorAll('.task-card.dragging')) {
-      li.classList.remove('dragging');
-    }
     drawWaiting();
-  }
+  });
 
   /**
    * Moves a card with Alt and an arrow key, and says where it went. Up and
@@ -218,7 +202,7 @@ export function createTasksBoard(
     /** The dragged card belongs in this column's row. */
     const accepts = () => {
       if (lane === undefined) return true;
-      const task = context.tasks.find((t) => t.id === dragging);
+      const task = context.tasks.find((t) => t.id === drag.id);
       return task !== undefined && laneOf(context.tasks, task) === lane;
     };
     title.textContent = statusTitle(context, status, cards.length, total);
@@ -234,7 +218,7 @@ export function createTasksBoard(
     const indexAt = (y: number) => {
       const others = [
         ...list.querySelectorAll<HTMLElement>('li.task-card'),
-      ].filter((li) => li.dataset.id !== dragging);
+      ].filter((li) => li.dataset.id !== drag.id);
       const index = dropIndex(
         others.map((li) => {
           const box = li.getBoundingClientRect();
@@ -245,7 +229,7 @@ export function createTasksBoard(
       return { index, before: others[index] };
     };
     column.addEventListener('dragover', (event) => {
-      if (!dragging || !accepts()) return;
+      if (!drag.id || !accepts()) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
       for (const other of root.querySelectorAll('.drop-marker')) {
@@ -261,13 +245,13 @@ export function createTasksBoard(
       if (to && !column.contains(to)) marker.remove();
     });
     column.addEventListener('drop', (event) => {
-      if (!dragging || !accepts()) return;
+      if (!drag.id || !accepts()) return;
       event.preventDefault();
-      const id = dragging;
+      const id = drag.id;
       // The cards on screen may be older than `tasks` (redraws wait for the
       // drop), so land before the card the marker showed, wherever it is now.
       const beforeId = indexAt(event.clientY).before?.dataset.id;
-      endDrag();
+      drag.end();
       const others = groupByStatus(context.tasks)[status].filter(
         (t) => t.id !== id,
       );
@@ -287,18 +271,7 @@ export function createTasksBoard(
     const item = document.createElement('li');
     item.className = 'task-card';
     item.dataset.id = task.id;
-    item.draggable = true;
-    item.addEventListener('dragstart', (event) => {
-      dragging = task.id;
-      item.classList.add('dragging');
-      if (event.dataTransfer) {
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData('text/plain', `${task.key} ${task.title}`);
-      }
-    });
-    item.addEventListener('dragend', () => {
-      if (dragging) endDrag();
-    });
+    drag.draggable(item, task);
 
     const open = document.createElement('button');
     open.type = 'button';
@@ -352,9 +325,9 @@ export function createTasksBoard(
     element: board,
     hint,
     get dragging() {
-      return dragging;
+      return drag.id;
     },
-    endStrayDrag: stray,
+    endStrayDrag: () => drag.endStray(),
     render() {
       const shown = context.layout === 'board';
       hint.hidden = !shown;
