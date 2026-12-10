@@ -80,13 +80,17 @@ export interface Controls {
   readonly row: HTMLElement;
   /** The link field, shown in the row's place. */
   readonly linkForm: HTMLFormElement;
-  readonly linkInput: HTMLInputElement;
   /** Shows the actions for the editor the bar is now showing for. */
   setActions(actions: readonly SelectionAction[]): void;
   /** Marks the marks and block the selection has; hides missing actions. */
   refresh(editor: Editor): void;
-  /** Fills the link field from the link the selection is in. */
-  fillLink(editor: Editor): void;
+  /**
+   * Shows the link field in the row's place, filled from the link the
+   * selection is in, and focuses it.
+   */
+  showLink(editor: Editor): void;
+  /** Shows the row of buttons again. */
+  showRow(): void;
 }
 
 /** The marks, Link, Turn into and the actions, and the link field. */
@@ -126,7 +130,6 @@ export function createControls(options: ControlsOptions): Controls {
   return {
     row,
     linkForm: link.form,
-    linkInput: link.input,
     setActions(list) {
       actions = list.map((action) => ({
         action,
@@ -157,7 +160,16 @@ export function createControls(options: ControlsOptions): Controls {
       }
       actionsGroup.hidden = shown === 0;
     },
-    fillLink: link.fill,
+    showLink(current) {
+      link.fill(current);
+      row.hidden = true;
+      link.form.hidden = false;
+      link.input.focus();
+    },
+    showRow() {
+      row.hidden = false;
+      link.form.hidden = true;
+    },
   };
 }
 

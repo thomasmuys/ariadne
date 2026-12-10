@@ -91,9 +91,9 @@ function pieces(markdown: string): Piece[] {
 
 /*
  * Escapes, code, bold, strike, highlight (`==`), italic (underscores only
- * between words) and links with balanced parentheses. Each alternative excludes its own closing
- * character or is lazy up to it, and paragraphs are capped above, so a
- * hostile paragraph cannot make this run long.
+ * between words) and links with balanced parentheses. Each alternative
+ * excludes its own closing character or is lazy up to it, and paragraphs are
+ * capped above, so a hostile paragraph cannot make this run long.
  */
 const INLINE =
   /\\([\\`*_~=[\]()#>+\-.!<|])|(`+)([^`][\s\S]*?)\2|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|==(?!=)((?:\\[\s\S]|[^\\])+?)==|\*([^*\s][^*]*?)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*?)_(?![\p{L}\p{N}])|\[((?:\\[^\n]|[^\]\\\n]){0,500})\]\(((?:[^\s()]|\([^\s()]*\)){1,2000})\)/gu;

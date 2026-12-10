@@ -249,7 +249,7 @@ const sessions = createPageSessions(shell, {
       openThreads: (ids) => commentsPanel.showThreads(ids),
       label: () => pageBodyLabel(titleInput.value),
     });
-    chips.watchSelection(editor);
+    chips.watchPageSelection(editor);
     editor.on('update', () => commentsPanel.passagesChanged());
     return editor;
   },
@@ -268,7 +268,7 @@ const sessions = createPageSessions(shell, {
     chips.taskMenu.hide();
     slashMenu.hide();
     embedPrompt.cancel();
-    chips.hideMakeTask();
+    chips.hideFormatBar();
     commentsPanel.setPage(undefined);
     links.showBacklinks([]);
     daily.hide();

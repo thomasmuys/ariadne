@@ -168,6 +168,16 @@ describe('turnInto', () => {
     expect(html(editor)).not.toContain('<ol>');
   });
 
+  it('takes a list inside a to-do item all the way out', () => {
+    const editor = setup(
+      '<ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>plan</p><ul><li><p>step</p></li></ul></li></ul>',
+    );
+    select(editor, 'step');
+    expect(turnInto(editor, 'text')).toBe(true);
+    expect(blockKind(editor)).toBe('text');
+    expect(editor.state.selection.$from.depth).toBe(1);
+  });
+
   it('quotes text and takes it out of the quote again', () => {
     const editor = setup('<p>Wise words</p>');
     select(editor, 'Wise');

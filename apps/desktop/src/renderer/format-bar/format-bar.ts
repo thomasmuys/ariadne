@@ -47,6 +47,48 @@ function barElement(row: HTMLElement, linkForm: HTMLElement): HTMLElement {
   return bar;
 }
 
+interface EditorEvents {
+  /** The selection or the document changed. */
+  change(): void;
+  focus(): void;
+  blur(): void;
+  destroy(): void;
+  /** A key pressed in the text. */
+  key(event: KeyboardEvent): void;
+}
+
+/** Calls `events` for what happens in `editor`, until it is destroyed. */
+function followEditor(editor: Editor, events: EditorEvents): void {
+  editor.on('selectionUpdate', events.change);
+  editor.on('transaction', events.change);
+  editor.on('focus', events.focus);
+  editor.on('blur', events.blur);
+  editor.on('destroy', events.destroy);
+  editor.view.dom.addEventListener('keydown', events.key);
+}
+
+/**
+ * The selection the bar was put away from (Escape, Make task): it stays away
+ * until the selection changes or the editor is focused again, however many
+ * transactions (another window's edits) come meanwhile.
+ */
+function createDismissal() {
+  let at: { editor: Editor; from: number; to: number } | undefined;
+  return {
+    set(editor: Editor): void {
+      const { from, to } = editor.state.selection;
+      at = { editor, from, to };
+    },
+    clear(editor: Editor): void {
+      if (at?.editor === editor) at = undefined;
+    },
+    holds(editor: Editor): boolean {
+      const { from, to } = editor.state.selection;
+      return at?.editor === editor && at.from === from && at.to === to;
+    },
+  };
+}
+
 /**
  * The toolbar over selected text (docs/design.md, Menu and popover): marks,
  * Link with its address field, Turn into and the editor's own actions. Alt+F10
@@ -58,27 +100,24 @@ export function createFormatBar(mac: boolean): FormatBar {
   /** The actions of each editor watched, for when it shows the bar. */
   const actionsOf = new WeakMap<Editor, readonly SelectionAction[]>();
   let mode: 'buttons' | 'link' = 'buttons';
+  const dismissed = createDismissal();
 
   const controls = createControls({
     editor: () => editor,
-    openLink: () => openLink(),
-    backToEditor: () => backToEditor(),
+    openLink,
+    backToEditor,
     mac,
   });
   const bar = barElement(controls.row, controls.linkForm);
-  const showRow = (row: boolean) => {
-    controls.row.hidden = !row;
-    controls.linkForm.hidden = row;
-  };
 
   // Layout moves without an edit too: an image loads, a toggle folds.
-  const resized = new ResizeObserver(() => place());
+  const resized = new ResizeObserver(place);
 
   function hide(): void {
     if (bar.hidden) return;
     bar.hidden = true;
     mode = 'buttons';
-    showRow(true);
+    controls.showRow();
     resized.disconnect();
   }
 
@@ -100,6 +139,7 @@ export function createFormatBar(mac: boolean): FormatBar {
       if (editor === current) hide();
       return;
     }
+    if (bar.hidden && dismissed.holds(current)) return;
     if (editor !== current || bar.hidden) {
       // Losing focus hides it later (`leftBar`): while focus moves, nothing
       // has it yet.
@@ -117,17 +157,15 @@ export function createFormatBar(mac: boolean): FormatBar {
     const current = editor;
     if (!current) return;
     mode = 'link';
-    controls.fillLink(current);
-    showRow(false);
     bar.hidden = false;
+    controls.showLink(current);
     place();
-    controls.linkInput.focus();
   }
 
   function backToEditor(): void {
     const current = editor;
     mode = 'buttons';
-    showRow(true);
+    controls.showRow();
     if (!current || current.isDestroyed) return hide();
     // At once, unlike `commands.focus()`, which waits a frame: the bar's
     // `focusout` would find the focus nowhere and hide it in between.
@@ -135,12 +173,27 @@ export function createFormatBar(mac: boolean): FormatBar {
     update(current);
   }
 
-  /** Hides the bar once the focus has left both it and the editor. */
+  /** Puts the bar away until the selection changes. */
+  function dismiss(): void {
+    if (editor) dismissed.set(editor);
+    hide();
+  }
+
+  /**
+   * Hides the bar once the focus has left both it and the editor, and closes
+   * the link field once the focus is back in the text.
+   */
   function leftBar(): void {
     // Switching to another app leaves everything as it was.
-    if (!document.hasFocus()) return;
     const current = editor;
-    if (current && !focusInside(bar, current)) hide();
+    if (!document.hasFocus() || !current) return;
+    if (!focusInside(bar, current)) return hide();
+    const active = document.activeElement;
+    if (mode === 'link' && !(active && bar.contains(active))) {
+      mode = 'buttons';
+      controls.showRow();
+      update(current);
+    }
   }
 
   bar.addEventListener('focusout', () => setTimeout(leftBar));
@@ -152,6 +205,9 @@ export function createFormatBar(mac: boolean): FormatBar {
   /** Keys the editor passes to the bar: Alt+F10 and the link key. */
   function editorKey(current: Editor, event: KeyboardEvent): void {
     const action = editorKeyAction(event, mac);
+    // Esc puts the bar away, as it closes any popover; menus in the text
+    // see the key too.
+    if (event.key === 'Escape' && !bar.hidden && editor === current) dismiss();
     if (action === 'format') didAction('format-key-used');
     if (action === 'toolbar' && !bar.hidden && editor === current) {
       event.preventDefault();
@@ -166,33 +222,29 @@ export function createFormatBar(mac: boolean): FormatBar {
     openLink();
   }
 
-  window.addEventListener('scroll', () => place(), {
-    capture: true,
-    passive: true,
-  });
-  window.addEventListener('resize', () => place());
+  // The selection moves on screen when anything around it scrolls.
+  window.addEventListener('scroll', place, { capture: true, passive: true });
+  window.addEventListener('resize', place);
 
   return {
     watch(current, actions = []) {
       actionsOf.set(current, actions);
-      const onChange = () => update(current);
-      current.on('selectionUpdate', onChange);
-      current.on('transaction', onChange);
-      current.on('focus', onChange);
-      current.on('blur', () =>
-        setTimeout(() => {
-          if (editor === current) leftBar();
-        }),
-      );
-      current.on('destroy', () => {
-        if (editor !== current) return;
-        hide();
-        editor = undefined;
+      followEditor(current, {
+        change: () => update(current),
+        focus: () => {
+          dismissed.clear(current);
+          update(current);
+        },
+        // Where the focus went is known only after the move.
+        blur: () => setTimeout(() => editor === current && leftBar()),
+        destroy: () => {
+          if (editor !== current) return;
+          hide();
+          editor = undefined;
+        },
+        key: (event) => editorKey(current, event),
       });
-      current.view.dom.addEventListener('keydown', (event) =>
-        editorKey(current, event),
-      );
     },
-    hide,
+    hide: dismiss,
   };
 }

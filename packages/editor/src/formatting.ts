@@ -91,17 +91,28 @@ export function canTurnInto(editor: Editor, kind: BlockKind): boolean {
   return kind === 'text' || !inTable(editor);
 }
 
+/** The item node of the list nearest around the selection, if any. */
+function nearestListItem(editor: Editor): 'taskItem' | 'listItem' | undefined {
+  const { $from } = editor.state.selection;
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const name = $from.node(depth).type.name;
+    if (name === 'taskItem' || name === 'listItem') return name;
+    if (name === 'blockquote') return undefined;
+  }
+  return undefined;
+}
+
 /**
  * Takes the selected blocks out of every list and quote around them, one
- * level at a time. Bounded, so a lift that keeps succeeding can't loop.
+ * level at a time, innermost first. Bounded, so a lift that keeps
+ * succeeding can't loop.
  */
 function unwrap(editor: Editor): void {
   for (let level = 0; level < 32; level++) {
-    const lifted = editor.isActive('taskList')
-      ? editor.commands.liftListItem('taskItem')
-      : editor.isActive('bulletList') || editor.isActive('orderedList')
-        ? editor.commands.liftListItem('listItem')
-        : editor.isActive('blockquote') && editor.commands.lift('blockquote');
+    const item = nearestListItem(editor);
+    const lifted = item
+      ? editor.commands.liftListItem(item)
+      : editor.isActive('blockquote') && editor.commands.lift('blockquote');
     if (!lifted) return;
   }
 }

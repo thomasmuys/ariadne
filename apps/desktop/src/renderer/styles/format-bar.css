@@ -20,7 +20,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .format-link {
@@ -28,7 +28,7 @@
 }
 
 .format-link input {
-  width: 260px;
+  width: calc(var(--space-7) * 5);
   max-width: 60vw;
 }
 
@@ -79,11 +79,4 @@
   flex-basis: 100%;
   color: var(--danger);
   font-size: var(--text-sm);
-}
-
-/* Highlighted text in a page or task description. */
-.page-editor mark {
-  background: var(--text-highlight);
-  color: inherit;
-  border-radius: 2px;
 }

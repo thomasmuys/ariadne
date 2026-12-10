@@ -153,6 +153,30 @@ describe('the format bar', () => {
     expect(named(bar, 'Make task').hidden).toBe(true);
   });
 
+  it('closes the link field when the text is clicked again', async () => {
+    const { editor, bar } = setup('<p>read the docs</p>');
+    select(editor, 'docs');
+    named(bar, 'Link').click();
+    const form = bar.querySelector('form')!;
+    expect(form.hidden).toBe(false);
+    editor.view.focus();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(form.hidden).toBe(true);
+    expect(bar.hidden).toBe(false);
+  });
+
+  it('stays away after Escape until the selection changes', () => {
+    const { editor, bar } = setup('<p>one two three</p>');
+    select(editor, 'two');
+    press(editor.view.dom, 'Escape');
+    expect(bar.hidden).toBe(true);
+    // Another window's edit is a transaction too.
+    editor.view.dispatch(editor.state.tr.setMeta('remote', true));
+    expect(bar.hidden).toBe(true);
+    select(editor, 'three');
+    expect(bar.hidden).toBe(false);
+  });
+
   it('reports when a mark comes from the bar or from its key', () => {
     const seen: string[] = [];
     const stop = onAction((action) => seen.push(action));

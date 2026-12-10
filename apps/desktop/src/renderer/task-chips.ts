@@ -68,8 +68,8 @@ export interface TaskChips {
    * Shows the format toolbar, with Make task and Comment, above text
    * selected in the page's `editor`.
    */
-  watchSelection(editor: Editor): void;
-  hideMakeTask(): void;
+  watchPageSelection(editor: Editor): void;
+  hideFormatBar(): void;
 }
 
 /**
@@ -225,7 +225,7 @@ export function createTaskChips(
     const title = selectedTitle(editor);
     if (!title) return;
     const { from, to } = editor.state.selection;
-    hideMakeTask();
+    hideFormatBar();
     // Follow the selection through edits made while the task is created.
     const range = followRange(editor, { from, to });
     creatingTask = true;
@@ -248,12 +248,12 @@ export function createTaskChips(
     replaceSelectionWithTask(editor, { ...now, text: title }, task);
   }
 
-  function hideMakeTask(): void {
+  function hideFormatBar(): void {
     formatBar.hide();
   }
 
   /** Shows the toolbar, with Make task and Comment, over selected text. */
-  function watchSelection(editor: Editor): void {
+  function watchPageSelection(editor: Editor): void {
     const online = () => shell.connected && selectedTitle(editor) !== undefined;
     formatBar.watch(editor, [
       {
@@ -267,7 +267,7 @@ export function createTaskChips(
         title: `Comment on the selected text (${keyLabel('Mod-Alt-m')})`,
         available: online,
         run: () => {
-          hideMakeTask();
+          hideFormatBar();
           startComment();
         },
       },
@@ -304,7 +304,7 @@ export function createTaskChips(
       ) {
         event.preventDefault();
         event.stopPropagation();
-        hideMakeTask();
+        hideFormatBar();
         startComment();
       }
     },
@@ -341,7 +341,7 @@ export function createTaskChips(
     get descriptionEditor() {
       return descriptionEditor;
     },
-    watchSelection,
-    hideMakeTask,
+    watchPageSelection,
+    hideFormatBar,
   };
 }
