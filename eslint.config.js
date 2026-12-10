@@ -1,3 +1,4 @@
+import comments from '@eslint-community/eslint-plugin-eslint-comments/configs';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
@@ -6,7 +7,8 @@ import tseslint from 'typescript-eslint';
 // only go down (see "Budgets" there). File sizes are checked by
 // scripts/file-budgets.mjs.
 
-const TESTS = ['**/*.test.ts', '**/tasks-test-setup.ts', '**/test-fixtures/**'];
+// Keep in step with TEST in .dependency-cruiser.cjs.
+const TESTS = ['**/*.test.ts', '**/*test-setup.ts', '**/test-fixtures/**'];
 
 export default tseslint.config(
   {
@@ -20,6 +22,15 @@ export default tseslint.config(
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    // A disable comment names its rule and says why, and goes once unused.
+    ...comments.recommended,
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    rules: {
+      ...comments.recommended.rules,
+      '@eslint-community/eslint-comments/require-description': 'error',
+    },
+  },
   {
     // Build and CI scripts run on Node.
     files: ['**/*.mjs'],
@@ -68,7 +79,6 @@ export default tseslint.config(
         'error',
         { allowNumber: true, allowBoolean: true, allowNullish: true },
       ],
-      '@typescript-eslint/unbound-method': 'off', // DOM and Tiptap APIs trip it on purpose-built bound methods.
 
       // Budgets: keep files and functions small enough to read in one go.
       'max-lines-per-function': [
@@ -79,6 +89,11 @@ export default tseslint.config(
       'max-depth': ['error', 4],
       'max-params': ['error', 4],
     },
+  },
+  {
+    // DOM and Tiptap APIs pass methods around that are bound already.
+    files: ['apps/desktop/src/renderer/**/*.ts', 'packages/editor/src/**/*.ts'],
+    rules: { '@typescript-eslint/unbound-method': 'off' },
   },
   {
     // Tests read best as long, flat scenarios; keep their budgets looser.

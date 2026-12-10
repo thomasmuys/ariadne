@@ -107,7 +107,7 @@ Code that already broke a budget or a newer lint rule when it was added is liste
 - `file-budgets.json` holds each over-budget file's size. It may shrink, never grow.
 - `eslint-suppressions.json` counts the old lint problems per file and rule. A new problem in the same file and rule fails.
 
-When you fix one, run `pnpm budgets:update`, which lowers both lists; `pnpm check` fails until you do, so the gain is locked in. Never add to either list or raise a number by hand. If a change cannot fit a budget, split the code; if a rule is wrong for a case, change the rule in a pull request that says why. An `eslint-disable` comment needs a reason on the same line.
+Any edit that makes a listed file smaller, or fixes a listed problem, needs `pnpm budgets:update` (about 30 seconds), which lowers both lists; `pnpm check` fails until you run it, so the gain is locked in. `pnpm budgets` also compares both lists with the branch's base on `main` and fails on any new entry or higher number, so they cannot be used to get a check to pass. After a rebase that conflicts in either list, take `main`'s version and run `pnpm budgets:update` again. If a change cannot fit a budget, split the code; if a rule is wrong for a case, change the rule in a pull request that says why. An `eslint-disable` comment must name its rule and give a reason after `--` (lint checks both).
 
 ## Review
 

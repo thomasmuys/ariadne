@@ -4,11 +4,16 @@
 // are listed in file-budgets.json with their size at the time: they may shrink
 // but never grow. `--update` lowers those numbers and drops files that fit
 // again; it never raises one. See docs/engineering.md, "Budgets".
+//
+// Both lists are also compared with the branch's base (BUDGET_BASE, else where
+// the branch left origin/main): a new entry or a higher number fails, so
+// neither list can be used to make a check pass.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const BASELINE = 'file-budgets.json';
+const SUPPRESSIONS = 'eslint-suppressions.json';
 
 /** Lines allowed per kind of file, first match wins. */
 const BUDGETS = [
@@ -30,7 +35,7 @@ const files = execFileSync(
   .filter((file) => BUDGETS.some((budget) => budget.test.test(file)));
 
 /** @type {Record<string, number>} */
-const baseline = JSON.parse(readFileSync(BASELINE, 'utf8'));
+const baseline = read(BASELINE);
 /** @type {Record<string, number>} */
 const next = {};
 const problems = [];
@@ -75,6 +80,72 @@ for (const file of files) {
 for (const file of Object.keys(baseline)) {
   if (!files.includes(file) && !update)
     problems.push(`${file} is gone: run \`pnpm budgets:update\`.`);
+}
+
+problems.push(...growthSinceBase());
+
+/** Entries added or raised in the lists since the branch's base commit. */
+function growthSinceBase() {
+  const base = baseCommit();
+  if (base === undefined) {
+    console.warn(
+      'No origin/main to compare the budget lists with; skipped that check.',
+    );
+    return [];
+  }
+  const found = [];
+  const before = readAt(base, BASELINE);
+  const was = readAt(base, SUPPRESSIONS);
+  if (before === undefined || was === undefined) return found; // lists are new
+  for (const [file, lines] of Object.entries(read(BASELINE))) {
+    if (before[file] === undefined || lines > before[file]) {
+      found.push(
+        `${BASELINE} may not gain or raise entries (${file}). Split the file instead.`,
+      );
+    }
+  }
+  for (const [file, rules] of Object.entries(read(SUPPRESSIONS))) {
+    for (const [rule, { count }] of Object.entries(rules)) {
+      if (count > (was[file]?.[rule]?.count ?? 0)) {
+        found.push(
+          `${SUPPRESSIONS} may not gain or raise entries (${file}, ${rule}). Fix the code instead.`,
+        );
+      }
+    }
+  }
+  return found;
+}
+
+function baseCommit() {
+  const git = (...args) =>
+    execFileSync('git', args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  try {
+    return process.env.BUDGET_BASE
+      ? git('rev-parse', process.env.BUDGET_BASE)
+      : git('merge-base', 'HEAD', 'origin/main');
+  } catch {
+    return undefined;
+  }
+}
+
+function read(file) {
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+function readAt(commit, file) {
+  try {
+    return JSON.parse(
+      execFileSync('git', ['show', `${commit}:${file}`], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }),
+    );
+  } catch {
+    return undefined; // the list did not exist yet
+  }
 }
 
 if (update) {

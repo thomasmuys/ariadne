@@ -2,6 +2,7 @@
 // Import rules for Ariadne, checked by `pnpm lint:imports` (part of `pnpm check`).
 // The why is in docs/engineering.md ("Modules and boundaries").
 
+// Keep in step with TESTS in eslint.config.js.
 const TEST = '\\.test\\.ts$|test-setup\\.ts$|/test-fixtures/';
 
 /**

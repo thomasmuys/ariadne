@@ -260,6 +260,9 @@
     "@typescript-eslint/prefer-optional-chain": {
       "count": 3
     },
+    "@typescript-eslint/unbound-method": {
+      "count": 2
+    },
     "complexity": {
       "count": 1
     }
@@ -272,6 +275,9 @@
   "apps/desktop/src/updates.ts": {
     "@typescript-eslint/prefer-nullish-coalescing": {
       "count": 1
+    },
+    "@typescript-eslint/unbound-method": {
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 1
