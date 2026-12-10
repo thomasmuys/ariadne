@@ -102,9 +102,6 @@ jobs:
       # removes them and keeps the workspace and the other settings.
       - name: Check uninstalling cleans up
         working-directory: apps/desktop/dist
-        env:
-          # Pass /S as written; Git Bash would turn it into the path S:/.
-          MSYS_NO_PATHCONV: 1
         run: |
           set -x
           setup="$PWD/Ariadne-Setup-0.1.$BUILD.exe"
@@ -128,40 +125,47 @@ jobs:
             return 1
           }
           running() { tasklist | grep -qi "^$1"; }
-          timeout 300 "$setup" --updated /S
-          for folder in "${folders[@]}"; do
-            test -f "$folder/pending/leftover"
-          done
-          test -f "$token"
+          kept() {
+            for folder in "${folders[@]}"; do
+              test -f "$folder/pending/leftover"
+            done
+            test -f "$token"
+          }
+          # MSYS_NO_PATHCONV passes /S as written (see the rollback step).
+          MSYS_NO_PATHCONV=1 timeout 300 "$setup" --updated /S
+          kept
           echo "An update kept the update and host folders."
+          MSYS_NO_PATHCONV=1 timeout 300 "$setup" /S
+          kept
+          echo "A reinstall kept the update and host folders."
           exe=$(find "$LOCALAPPDATA/Programs" -maxdepth 2 -iname ariadne.exe | head -1)
           test -n "$exe"
           installed=$(dirname "$exe")
-          # Start the app as a user would; it starts its host from a copy in
-          # ariadne-host. If it does not, run a stand-in host from a copy.
+          # A host that outlives the app, as after an update: a stand-in that
+          # runs from a copy in ariadne-host and never stops by itself.
+          hostcopy="$LOCALAPPDATA/ariadne-host/0.0.0-ci"
+          cp -r win-unpacked "$hostcopy"
+          mv "$hostcopy/ariadne.exe" "$hostcopy/ariadne-host.exe"
+          ELECTRON_RUN_AS_NODE=1 "$hostcopy/ariadne-host.exe" -e 'setInterval(() => {}, 1e9)' &
+          wait_for 'running ariadne-host.exe'
+          # And the app as a user leaves it open, with its own host.
           "$exe" &
-          if ! wait_for 'running ariadne-host.exe' 90; then
-            echo "The app started no host; starting a stand-in."
-            hostcopy="$LOCALAPPDATA/ariadne-host/0.0.0-ci"
-            cp -r win-unpacked "$hostcopy"
-            mv "$hostcopy/ariadne.exe" "$hostcopy/ariadne-host.exe"
-            ELECTRON_RUN_AS_NODE=1 "$hostcopy/ariadne-host.exe" -e 'setInterval(() => {}, 1e9)' &
-            wait_for 'running ariadne-host.exe'
-          fi
+          wait_for 'test "$(tasklist | grep -ci "^ariadne-host.exe")" -ge 2' 90 ||
+            echo "The app started no host of its own; going on with the stand-in."
           tasklist | grep -iE '^ariadne' || true
           uninstaller=$(find "$installed" -maxdepth 1 -iname 'Uninstall*.exe' | head -1)
           test -n "$uninstaller"
           # The uninstaller copies itself elsewhere (Un_A.exe) and returns at once.
-          "$uninstaller" /S
+          MSYS_NO_PATHCONV=1 "$uninstaller" /S
           sleep 2
           if ! wait_for '! test -e "$exe" && ! running Un_' 120; then
-            tasklist /V | grep -iE 'ariadne|Un_' || true
+            tasklist //V | grep -iE 'ariadne|Un_' || true
             ls "$installed" "${folders[@]}" || true
-            taskkill /IM Un_A.exe /F || true
+            taskkill //IM Un_A.exe //F || true
             exit 1
           fi
           if ! wait_for '! running ariadne' 10; then
-            tasklist /V | grep -iE 'ariadne' || true
+            tasklist //V | grep -iE 'ariadne' || true
             exit 1
           fi
           for folder in "${folders[@]}"; do

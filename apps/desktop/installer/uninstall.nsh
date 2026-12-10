@@ -19,14 +19,30 @@
 ;
 ; The workspace (~/.ariadne) and the app's other settings always stay.
 !macro customUnInstall
+  ; Every installer-run uninstall passes /KEEP_APP_DATA; --updated is a
+  ; second guard.
   ClearErrors
   ${GetParameters} $R0
   ${GetOptions} $R0 "/KEEP_APP_DATA" $R1
   ${if} ${Errors}
   ${AndIfNot} ${isUpdated}
+    ; A host the app started stops by itself once the app is gone (the
+    ; template stopped the app before this): give it a few seconds to close
+    ; the workspace cleanly. A host that outlives the app (after an update)
+    ; or does not stop in time is stopped; /t also stops the agent runs it
+    ; started. Only the host copies run under this name.
     DetailPrint "Stopping the Ariadne host..."
-    ; Only host copies run under this name; /t also stops agent runs it started.
-    nsExec::Exec '"$SYSDIR\taskkill.exe" /f /t /im ariadne-host.exe'
+    StrCpy $R2 0
+    ${Do}
+      nsExec::Exec `"$SYSDIR\cmd.exe" /C tasklist /FI "IMAGENAME eq ariadne-host.exe" /FI "USERNAME eq %USERNAME%" /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"ariadne-host.exe\""`
+      Pop $0
+      ${If} $0 != 0
+        ${Break}
+      ${EndIf}
+      IntOp $R2 $R2 + 1
+      Sleep 500
+    ${LoopUntil} $R2 >= 10
+    nsExec::Exec `"$SYSDIR\cmd.exe" /C taskkill /F /T /IM ariadne-host.exe /FI "USERNAME eq %USERNAME%"`
     Pop $0
     ; Windows lets go of a stopped program's files a moment later.
     StrCpy $R2 0
