@@ -221,8 +221,8 @@ const TABS_AND_LISTS: readonly ShortcutEntry[] = [
 
 const AGENTS: readonly ShortcutEntry[] = [
   press('Start a run, send a reply, or start an improvement', 'Mod-Enter'),
-  press('Send in chat and Ask AI', 'Enter'),
-  press('New line in chat and Ask AI', 'Shift-Enter'),
+  press('Send to the assistant', 'Enter'),
+  press('New line in the assistant', 'Shift-Enter'),
 ];
 
 const MAC_NAMES: Record<string, string> = {
