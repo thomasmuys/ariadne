@@ -2,6 +2,7 @@ import type { RpcMethodName } from '@ariadne/contracts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { WebFetcher } from '../web-fetch.ts';
 import { shiftDay } from './ics.ts';
+import { MeetingNotes } from './meeting-notes.ts';
 import { CalendarStore } from './store.ts';
 import { CalendarSync } from './sync.ts';
 
@@ -18,10 +19,11 @@ export interface CalendarFeatureOptions {
 
 /**
  * Calendars the user subscribes to by their ICS link: fetched now and then,
- * kept for offline use, and shown read-only in the calendar view.
+ * kept for offline use, shown read-only in the calendar view, and given
+ * meeting notes.
  */
 export function calendarFeature(
-  { db, clients }: Pick<HostContext, 'db' | 'clients'>,
+  { db, clients, workspace }: Pick<HostContext, 'db' | 'clients' | 'workspace'>,
   {
     web = new WebFetcher({ userAgent: USER_AGENT }),
   }: CalendarFeatureOptions = {},
@@ -29,6 +31,7 @@ export function calendarFeature(
   const store = new CalendarStore(db);
   const changed = () =>
     clients.broadcast({ type: 'event', event: 'calendars.changed', data: {} });
+  const notes = new MeetingNotes({ db, store, ...workspace });
   const sync = new CalendarSync({ store, web, onChange: changed });
   const stop = sync.every({ firstMs: FIRST_FETCH_MS, everyMs: FETCH_EVERY_MS });
   return {
@@ -57,6 +60,12 @@ export function calendarFeature(
       // off UTC, and it places the events on its own days.
       'calendars.events': ({ from, to }) =>
         store.events(shiftDay(from, -1), shiftDay(to, 2)),
+      'calendars.meetingNote': ({ calendarId, eventId, timeZone }) => {
+        const opened = notes.open(calendarId, eventId, timeZone);
+        // Windows showing the event offer the note it now has.
+        if (opened.created) changed();
+        return opened;
+      },
     },
     async close() {
       stop();

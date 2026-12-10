@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { NoParams } from './no-params.ts';
+import { Page, PageId } from './pages.ts';
 import { LabelColor } from './tasks.ts';
 
 export const CalendarId = z.uuid();
@@ -68,9 +69,13 @@ export const CalendarEvent = z.object({
   calendarId: CalendarId,
   title: z.string(),
   location: z.string(),
+  /** Who is invited, by name or address, as the feed lists them. */
+  attendees: z.array(z.string()),
   allDay: z.boolean(),
   start: z.union([z.iso.date(), z.iso.datetime()]),
   end: z.union([z.iso.date(), z.iso.datetime()]),
+  /** The meeting note made for it, while that page is not in the trash. */
+  notePageId: PageId.nullable(),
 });
 export type CalendarEvent = z.infer<typeof CalendarEvent>;
 
@@ -121,6 +126,19 @@ export const CalendarMethods = {
         `Ask for at most ${MAX_EVENT_DAYS} days, from before to.`,
       ),
     result: z.array(CalendarEvent),
+  },
+  /**
+   * The event's meeting note: the page made for it before, or a new one
+   * from the meeting template with the event's title, time and attendees.
+   * `timeZone` is the client's, for the time the page shows.
+   */
+  'calendars.meetingNote': {
+    params: z.object({
+      calendarId: CalendarId,
+      eventId: z.string().max(2000),
+      timeZone: z.string().max(100),
+    }),
+    result: z.object({ page: Page, created: z.boolean() }),
   },
 } as const;
 

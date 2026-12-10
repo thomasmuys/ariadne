@@ -22,11 +22,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/renderer/daily-note.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/renderer/history-view.ts": {
     "max-lines-per-function": {
       "count": 1

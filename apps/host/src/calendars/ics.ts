@@ -5,6 +5,8 @@ export interface ParsedEvent {
   id: string;
   title: string;
   location: string;
+  /** Who is invited, by name or else address; at most `MAX_ATTENDEES`. */
+  attendees: string[];
   allDay: boolean;
   start: string;
   end: string;
@@ -37,6 +39,9 @@ const STEPS_PER_TURN = 2_000;
 const LOOK_BACK_MS = 31 * 86_400_000;
 const MAX_TITLE = 500;
 const MAX_LOCATION = 300;
+/** The most attendees kept for one event; the feed may list a whole company. */
+export const MAX_ATTENDEES = 50;
+const MAX_ATTENDEE = 120;
 
 /** The feed is not a calendar, or is too broken to read. */
 export class NotACalendar extends Error {}
@@ -215,6 +220,7 @@ class Expander {
       id: this.#unique(id),
       title: textOf(item.summary, MAX_TITLE),
       location: textOf(item.location, MAX_LOCATION),
+      attendees: attendeesOf(item.component),
       allDay,
       start,
       end,
@@ -264,6 +270,24 @@ function textOf(value: unknown, max: number): string {
   return typeof value === 'string'
     ? value.replace(/\s+/g, ' ').trim().slice(0, max)
     : '';
+}
+
+/**
+ * Who an event invites: each attendee's name (`CN`), or else the address
+ * without `mailto:`, once each, in the feed's order.
+ */
+function attendeesOf(component: ICAL.Component): string[] {
+  const names = new Set<string>();
+  for (const attendee of component.getAllProperties('attendee')) {
+    if (names.size >= MAX_ATTENDEES) break;
+    const address = textOf(attendee.getFirstValue(), MAX_ATTENDEE).replace(
+      /^mailto:/i,
+      '',
+    );
+    const name = textOf(attendee.getParameter('cn'), MAX_ATTENDEE) || address;
+    if (name) names.add(name);
+  }
+  return [...names];
 }
 
 /** `date` moved by `days`, as a day in UTC. */

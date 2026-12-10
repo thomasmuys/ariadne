@@ -5,14 +5,16 @@ import {
   type CalendarEvent,
   type LabelColor,
 } from '@ariadne/contracts';
-import { and, asc, eq, gt, lt } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import {
+  calendarEventNotes,
   calendarEvents,
   calendars,
   NO_CALENDAR_LINK,
 } from '../db/calendars-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
+import { pages } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
 import type { ParsedCalendar } from './ics.ts';
 
@@ -185,12 +187,57 @@ export class CalendarStore {
    * `before` are days and the caller widens them for time zones.
    */
   events(after: string, before: string): CalendarEvent[] {
+    return this.#events(
+      and(lt(calendarEvents.start, before), gt(calendarEvents.end, after)),
+    );
+  }
+
+  /** One event occurrence, or undefined once a fetch dropped it. */
+  event(calendarId: string, id: string): CalendarEvent | undefined {
+    return this.#events(
+      and(eq(calendarEvents.calendarId, calendarId), eq(calendarEvents.id, id)),
+    )[0];
+  }
+
+  /** Links the meeting note `pageId` to an event, replacing an older one. */
+  linkNote(calendarId: string, eventId: string, pageId: string): void {
+    this.#db
+      .insert(calendarEventNotes)
+      .values({ calendarId, eventId, pageId })
+      .onConflictDoUpdate({
+        target: [calendarEventNotes.calendarId, calendarEventNotes.eventId],
+        set: { pageId },
+      })
+      .run();
+  }
+
+  /** Events with their meeting note, when it is not in the trash. */
+  #events(where: SQL | undefined): CalendarEvent[] {
     return this.#db
-      .select()
+      .select({
+        id: calendarEvents.id,
+        calendarId: calendarEvents.calendarId,
+        title: calendarEvents.title,
+        location: calendarEvents.location,
+        attendees: calendarEvents.attendees,
+        allDay: calendarEvents.allDay,
+        start: calendarEvents.start,
+        end: calendarEvents.end,
+        notePageId: pages.id,
+      })
       .from(calendarEvents)
-      .where(
-        and(lt(calendarEvents.start, before), gt(calendarEvents.end, after)),
+      .leftJoin(
+        calendarEventNotes,
+        and(
+          eq(calendarEventNotes.calendarId, calendarEvents.calendarId),
+          eq(calendarEventNotes.eventId, calendarEvents.id),
+        ),
       )
+      .leftJoin(
+        pages,
+        and(eq(pages.id, calendarEventNotes.pageId), isNull(pages.trashedAt)),
+      )
+      .where(where)
       .orderBy(asc(calendarEvents.start))
       .all();
   }

@@ -10,6 +10,11 @@ export interface CalendarSource {
   /** The events loaded for the days asked for last. */
   readonly events: readonly CalendarEvent[];
   /**
+   * The calendars arrived, and the events of the days asked for last too
+   * when there are any calendars: a view can say there are none.
+   */
+  readonly ready: boolean;
+  /**
    * Loads the calendars the first time, and the events of `from` to `to`
    * unless they are loaded or loading.
    */
@@ -49,6 +54,9 @@ export function createCalendarSource({
   let eventsSeq = 0;
   /** The days asked for, `from/to`; loaded or loading. */
   let range: { from: string; to: string } | undefined;
+  /** The days whose events arrived last, `from/to`; '' once only a list did. */
+  let loaded: string | undefined;
+  const asked = () => range && `${range.from}/${range.to}`;
   /** Show or hide changes sent and not answered, by calendar. */
   const pending = new Map<string, { shown: boolean; count: number }>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,6 +80,7 @@ export function createCalendarSource({
         return;
       }
       calendars = list;
+      loaded ??= '';
       // Their events changed too, or were waiting for the list.
       loadEvents();
       changed();
@@ -82,9 +91,11 @@ export function createCalendarSource({
   function loadEvents(): void {
     if (!range || calendars.length === 0) return;
     const seq = ++eventsSeq;
+    const days = asked();
     api.call('calendars.events', range).then((list) => {
       if (seq !== eventsSeq) return;
       events = list;
+      loaded = days;
       changed();
     }, onError);
   }
@@ -119,13 +130,13 @@ export function createCalendarSource({
   return {
     watch,
     get calendars() {
-      return calendars.map((c) => {
-        const sent = pending.get(c.id);
-        return sent ? { ...c, shown: sent.shown } : c;
-      });
+      return withPending(calendars, pending);
     },
     get events() {
       return events;
+    },
+    get ready() {
+      return loaded !== undefined && (!calendars.length || loaded === asked());
     },
     want(from, to) {
       watch();
@@ -140,17 +151,15 @@ export function createCalendarSource({
       if (listed) stale = true;
     },
     setShown(id, shown) {
-      const before = pending.get(id);
-      pending.set(id, { shown, count: (before?.count ?? 0) + 1 });
+      pending.set(id, { shown, count: (pending.get(id)?.count ?? 0) + 1 });
       listSeq += 1;
       changed();
       api
         .call('calendars.update', { id, shown })
         .then(
           (calendar) => {
-            const now = pending.get(id);
             // Only the last answer is the state the user chose.
-            if (now?.count === 1) merge(calendar);
+            if (pending.get(id)?.count === 1) merge(calendar);
           },
           (error: unknown) => {
             onError(error);
@@ -168,6 +177,17 @@ export function createCalendarSource({
       changed();
     },
   };
+}
+
+/** The calendars with the show or hide changes still on their way. */
+function withPending(
+  calendars: readonly Calendar[],
+  pending: Map<string, { shown: boolean }>,
+): Calendar[] {
+  return calendars.map((c) => {
+    const sent = pending.get(c.id);
+    return sent ? { ...c, shown: sent.shown } : c;
+  });
 }
 
 /** An answer about calendar `id` is in: forget its change after the last one. */

@@ -475,13 +475,8 @@ const improve = createImprove({
   api,
   openRun: (started) => showRuns({ run: started.id }),
   changed: () => projects.renderHome(),
-});
-shell.commands.add({
-  id: 'improve.open',
-  title: 'Improve Ariadne',
-  keywords: ['source', 'folder', 'feedback'],
-  enabled: () => shell.connected,
-  run: () => improve.open(),
+  commands: shell.commands,
+  connected: () => shell.connected,
 });
 
 const projects = createSidebarProjects(shell, {
@@ -526,6 +521,8 @@ const homeSwitch = views.add(HOME_VIEW, (root) =>
     showRuns: () => showRuns(),
     openToday: () => shell.commands.run('today.open'),
     editProjects: () => projects.showProjects(),
+    openMail: (id) => mail.open(id),
+    addCalendar: () => openSettings('calendars'),
     onError: showError,
   }),
 );

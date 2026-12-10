@@ -38,6 +38,8 @@ export function createMailSwitch({
   editorOptions: MailLinks['chipOptions'];
   /** Loads the inbox for chips again on each new connection. */
   setConnected(connected: boolean): void;
+  /** Shows Mail, on a message when given one. */
+  open(id?: number): void;
 } {
   const mailSwitch = views.add(MAIL_VIEW, (root) =>
     createMailView({
@@ -64,6 +66,7 @@ export function createMailSwitch({
   return {
     links,
     editorOptions: links.chipOptions,
+    open: (id) => mailSwitch.show(id),
     setConnected(value) {
       if (value && !connected) shell.run(links.load());
       connected = value;

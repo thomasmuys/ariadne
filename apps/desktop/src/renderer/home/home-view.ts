@@ -1,4 +1,5 @@
 import type { Shortcut, ShortcutTarget, Task } from '@ariadne/contracts';
+import { createAgenda } from '../agenda/agenda-section.ts';
 import { dayTasks, localDay } from '../daily-note.ts';
 import { button, el } from '../dom.ts';
 import type { MainAreaView, MainViewSpec } from '../main-view.ts';
@@ -7,6 +8,7 @@ import { holdWhilePressed } from '../press-guard.ts';
 import { createRunLinks } from '../runs/run-links.ts';
 import { createViewHead } from '../view-head.ts';
 import { createHomeCapture } from './home-capture.ts';
+import { createHomeMail } from './home-mail.ts';
 import { createSetupGuide, type SetupGuideOptions } from './setup-guide.ts';
 import {
   homeSection,
@@ -71,6 +73,10 @@ export interface HomeOptions {
   openToday(): void;
   /** Opens Projects, for the first-start guide. */
   editProjects(): void;
+  /** Opens Mail, on a message when given one. */
+  openMail(id?: number): void;
+  /** Opens Settings at Calendars, where the first calendar is added. */
+  addCalendar(): void;
   /** Where the time of the last visit is kept. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   now?: () => Date;
@@ -122,9 +128,29 @@ function createHomeTop(
   };
 }
 
+/** Today's events and unread mail, which Home loads and follows itself. */
+function createHomeFeeds(options: HomeOptions, now: () => Date) {
+  const { api, onError } = options;
+  return {
+    agenda: createAgenda({
+      api,
+      className: 'home-section',
+      openPage: (id) => options.open({ kind: 'page', id }),
+      addCalendar: () => options.addCalendar(),
+      onError,
+      now,
+    }),
+    mail: createHomeMail({
+      api,
+      openMail: (id) => options.openMail(id),
+      onError,
+    }),
+  };
+}
+
 /**
- * Home, where the app opens: tasks overdue and due today, runs that wait on
- * the user or ended since the last visit, recent pages and conversations,
+ * Home, where the app opens: today's events, tasks overdue and due today,
+ * unread mail, runs that wait on the user or ended since the last visit, recent pages and conversations,
  * a capture box and, in a new workspace, the first-start guide. It draws
  * from what the window already loaded, except
  * the runs, which it lists and follows itself.
@@ -150,12 +176,15 @@ export function createHomeView(options: HomeOptions): HomeView {
   const allRuns = button('All runs', () => options.showRuns(), {
     className: 'quiet small home-runs-all',
   });
+  const { agenda, mail } = createHomeFeeds(options, now);
   const tasksArea = el('div');
   const recentArea = el('div');
   const body = el(
     'div',
     { className: 'home-body' },
+    agenda.element,
     tasksArea,
+    mail.element,
     homeSection('Agent runs', runLinks.element, allRuns),
     recentArea,
   );
@@ -220,6 +249,8 @@ export function createHomeView(options: HomeOptions): HomeView {
       root.hidden = false;
       render();
       guide.show();
+      agenda.show();
+      mail.show();
       head.title.focus();
       runsSeen = false;
       void runLinks
@@ -234,6 +265,8 @@ export function createHomeView(options: HomeOptions): HomeView {
       visible = false;
       root.hidden = true;
       guide.hide();
+      agenda.hide();
+      mail.hide();
       remember();
       // Hidden, Home follows no runs; the next visit lists them again.
       void runLinks.show(undefined);

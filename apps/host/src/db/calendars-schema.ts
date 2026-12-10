@@ -6,6 +6,7 @@ import {
   sqliteTable,
   text,
 } from 'drizzle-orm/sqlite-core';
+import { pages } from './schema.ts';
 
 // Calendars live apart from schema.ts, which is at its size budget.
 // drizzle.config.ts and `openDatabase` read every schema file.
@@ -45,6 +46,11 @@ export const calendarEvents = sqliteTable(
     id: text('id').notNull(),
     title: text('title').notNull(),
     location: text('location').notNull(),
+    /** Who is invited, by name or address, as a JSON array of strings. */
+    attendees: text('attendees', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
     allDay: integer('all_day', { mode: 'boolean' }).notNull(),
     start: text('start').notNull(),
     end: text('end').notNull(),
@@ -53,4 +59,23 @@ export const calendarEvents = sqliteTable(
     primaryKey({ columns: [table.calendarId, table.id] }),
     index('calendar_events_start').on(table.start),
   ],
+);
+
+/**
+ * The meeting note made for an event occurrence. Kept apart from the events,
+ * which each fetch replaces, so the link outlives a fetch. Removing the
+ * calendar or deleting the page for good drops it.
+ */
+export const calendarEventNotes = sqliteTable(
+  'calendar_event_notes',
+  {
+    calendarId: text('calendar_id')
+      .notNull()
+      .references(() => calendars.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    pageId: text('page_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+  },
+  (table) => [primaryKey({ columns: [table.calendarId, table.eventId] })],
 );

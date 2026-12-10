@@ -37,6 +37,8 @@ const event = (
   calendarId: calendar.id,
   title,
   location: '',
+  attendees: [],
+  notePageId: null,
   allDay: !start.includes('T'),
   start,
   end,

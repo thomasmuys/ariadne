@@ -71,6 +71,8 @@ function setup(
     api: api as never,
     openRun: (run) => opened.push(run),
     changed,
+    commands: { add: () => undefined },
+    connected: () => true,
   });
   const dialog = document.querySelector<HTMLElement>('.improve-backdrop')!;
   const idea = dialog.querySelector<HTMLTextAreaElement>('.improve-idea')!;

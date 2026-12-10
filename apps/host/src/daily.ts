@@ -4,20 +4,18 @@ import {
   type DailyNote,
   type RpcMethodName,
   type Page,
-  type TemplateRef,
 } from '@ariadne/contracts';
 import { asc, eq, isNull } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import type { HostContext, HostFeature } from './host-feature.ts';
-import { dailyNotes, pages, workspaceMeta } from './db/schema.ts';
+import { dailyNotes, pages } from './db/schema.ts';
+import { noteTemplate, notesParent } from './note-pages.ts';
 import type { PageStore } from './pages.ts';
 import type { TaskStore } from './tasks/store.ts';
 import type { TemplateService } from './templates.ts';
 
 /** Where the page that holds the daily notes is remembered. */
 const PARENT_KEY = 'daily_notes_parent';
-
-const fold = (title: string) => title.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Daily notes: one page per day. */
 export function dailyFeature({
@@ -83,9 +81,13 @@ export class DailyNotes {
           const existing = known && all.find((p) => p.id === known.pageId);
           if (existing) return { page: existing, created: false };
 
-          const parentId = this.#parent(all);
+          const parentId = notesParent(
+            { db: this.#db, pages: this.#pages },
+            all,
+            { key: PARENT_KEY, title: DAILY_PARENT_TITLE },
+          );
           const { page } = this.#templates.create(
-            this.#template(all),
+            noteTemplate(all, DAILY_TEMPLATE_TITLE, 'daily-note'),
             parentId,
             title,
           );
@@ -117,38 +119,5 @@ export class DailyNotes {
         }),
       ),
     );
-  }
-
-  /** The user's own "Daily note" template if there is one, else the starter. */
-  #template(all: readonly Page[]): TemplateRef {
-    const own = all.find(
-      (page) =>
-        page.isTemplate && fold(page.title) === fold(DAILY_TEMPLATE_TITLE),
-    );
-    return own
-      ? { kind: 'page', id: own.id }
-      : { kind: 'starter', id: 'daily-note' };
-  }
-
-  /** The page daily notes go under, made again if it was deleted. */
-  #parent(all: readonly Page[]): string {
-    const stored = this.#db
-      .select({ value: workspaceMeta.value })
-      .from(workspaceMeta)
-      .where(eq(workspaceMeta.key, PARENT_KEY))
-      .get();
-    if (stored && all.some((page) => page.id === stored.value)) {
-      return stored.value;
-    }
-    const parent = this.#pages.create(null, DAILY_PARENT_TITLE);
-    this.#db
-      .insert(workspaceMeta)
-      .values({ key: PARENT_KEY, value: parent.id })
-      .onConflictDoUpdate({
-        target: workspaceMeta.key,
-        set: { value: parent.id },
-      })
-      .run();
-    return parent.id;
   }
 }

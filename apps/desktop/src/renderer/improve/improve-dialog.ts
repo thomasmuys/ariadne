@@ -5,6 +5,7 @@ import {
   type ImproveStatus,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
+import type { CommandRegistry } from '../commands/registry.ts';
 import { el, option } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { followHost, type FollowHostApi } from '../follow-host.ts';
@@ -22,6 +23,9 @@ export interface ImproveOptions {
   openRun: (run: AgentRun) => void;
   /** The Ariadne project changed: the project home redraws. */
   changed: () => void;
+  /** Where its Improve Ariadne command goes, enabled while `connected`. */
+  commands: Pick<CommandRegistry, 'add'>;
+  connected: () => boolean;
 }
 
 export interface Improve {
@@ -40,6 +44,8 @@ export function createImprove({
   api,
   openRun,
   changed,
+  commands,
+  connected,
 }: ImproveOptions): Improve {
   let status: ImproveStatus = { projectId: null, folder: null };
   /** Bumped by every status request and answer kept (stale answers). */
@@ -159,6 +165,13 @@ export function createImprove({
   bindKeys(parts, { submit, close });
   // A deleted project or unlinked folder ends the Ariadne project.
   const host = followHost(api, { load: refresh, events: ['projects.changed'] });
+  commands.add({
+    id: 'improve.open',
+    title: 'Improve Ariadne',
+    keywords: ['source', 'folder', 'feedback'],
+    enabled: connected,
+    run: open,
+  });
 
   return {
     open,

@@ -71,7 +71,14 @@ function setup({
   runs = [] as AgentRun[],
   left = undefined as string | undefined,
   setupHidden = true,
+  answers: extra = {},
 } = {}) {
+  /** What the host answers, by method, besides the runs and tasks below. */
+  const answers: Record<string, unknown> = {
+    'calendars.list': [],
+    'mail.status': { account: null, state: 'none', syncedAt: null },
+    ...extra,
+  };
   document.body.innerHTML = '<section id="home" hidden></section>';
   const root = document.querySelector<HTMLElement>('#home')!;
   const listeners = new Set<(event: HostEvent) => void>();
@@ -87,6 +94,7 @@ function setup({
       if (method === 'projects.list' || method === 'pages.list')
         return Promise.resolve([]);
       if (method === 'ai.localServer') return Promise.resolve({ models: [] });
+      if (method in answers) return Promise.resolve(answers[method]);
       if (method === 'runs.claudeSignIn')
         return Promise.resolve({ state: 'signedOut' });
       return Promise.resolve({});
@@ -117,6 +125,8 @@ function setup({
     openToday: vi.fn(),
     loadTasks: vi.fn(() => Promise.resolve()),
     editProjects: vi.fn(),
+    openMail: vi.fn(),
+    addCalendar: vi.fn(),
   };
   let clock = NOW;
   const home = createHomeView({
@@ -196,6 +206,74 @@ describe('Home', () => {
       t.api.call.mock.calls.filter(([m]) => m === 'runs.attention'),
     ).toHaveLength(2);
     expect(t.texts('.run-link-title')).toEqual(['Asks']);
+  });
+
+  it('puts the agenda first and unread mail after the tasks', async () => {
+    const t = setup({
+      answers: {
+        'calendars.list': [
+          {
+            id: ID(900),
+            name: 'Work',
+            site: 'example.com',
+            color: 'blue',
+            shown: true,
+            syncedAt: null,
+            problem: null,
+          },
+        ],
+        'calendars.events': [],
+        'mail.status': {
+          account: {
+            host: 'imap.example.com',
+            port: 993,
+            user: 'me@example.com',
+            smtp: null,
+            signIn: 'password',
+          },
+          state: 'ready',
+          syncedAt: null,
+        },
+        'mail.list': [],
+      },
+    });
+    t.home.show();
+    await flush();
+    await flush();
+    expect(
+      [...t.root.querySelectorAll<HTMLElement>('.home-body section')]
+        .filter((s) => !s.hidden)
+        .map((s) => s.querySelector('h2')?.textContent),
+    ).toEqual(['Agenda', 'Due today', 'Mail', 'Agent runs', 'Recent']);
+    t.home.hide();
+  });
+
+  it('offers to add a calendar, and opens Mail from its section', async () => {
+    const t = setup({
+      answers: {
+        'mail.status': {
+          account: {
+            host: 'imap.example.com',
+            port: 993,
+            user: 'me@example.com',
+            smtp: null,
+            signIn: 'password',
+          },
+          state: 'ready',
+          syncedAt: null,
+        },
+        'mail.list': [],
+      },
+    });
+    t.home.show();
+    await flush();
+    t.section('Agenda')!
+      .querySelector<HTMLButtonElement>('.empty-state button')!
+      .click();
+    expect(t.addCalendar).toHaveBeenCalled();
+    t.section('Mail')!.querySelector<HTMLButtonElement>('.home-more')!.click();
+    expect(t.openMail).toHaveBeenCalled();
+    t.home.hide();
   });
 
   it("lists today's due and overdue tasks and opens one", () => {
