@@ -56,13 +56,20 @@ main[data-view='tasks'] > #empty {
   font-variant-numeric: tabular-nums;
 }
 
+/* A row's title wraps onto more lines instead of being cut short. */
 .task-title {
+  display: block;
   flex: 1;
   min-width: 0;
   padding: 4px;
   border: 1px solid transparent;
   border-radius: var(--radius);
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  overflow-wrap: break-word;
   font: inherit;
+  line-height: 1.4;
   color: var(--text);
   background: transparent;
 }

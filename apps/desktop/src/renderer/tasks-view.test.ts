@@ -99,18 +99,21 @@ describe('tasks view', () => {
     await t.view.show();
     const title = t
       .rowOf('Old')
-      .querySelector<HTMLInputElement>('.task-title')!;
+      .querySelector<HTMLTextAreaElement>('.task-title')!;
     title.focus();
     title.value = 'New na';
     title.dispatchEvent(new Event('input'));
+    title.setSelectionRange(3, 3);
 
     // Someone else changes another task meanwhile.
     t.emit({ type: 'event', event: 'tasks.changed', data: {} });
     await vi.advanceTimersByTimeAsync(150);
     const typed = t
       .rowOf('New na')
-      .querySelector<HTMLInputElement>('.task-title')!;
+      .querySelector<HTMLTextAreaElement>('.task-title')!;
     expect(document.activeElement).toBe(typed);
+    // The redrawn title keeps the caret where it was.
+    expect([typed.selectionStart, typed.selectionEnd]).toEqual([3, 3]);
 
     // The redrawn field never fires change; leaving it still saves.
     typed.value = 'New name';
@@ -121,6 +124,32 @@ describe('tasks view', () => {
       params: { title: 'New name' },
     });
     expect(t.rows('todo')).toEqual(['New name']);
+  });
+
+  it('keeps a row title on one line and saves it on Enter', async () => {
+    const t = setup([task('Old', 'todo', 0)]);
+    await t.view.show();
+    const title = t
+      .rowOf('Old')
+      .querySelector<HTMLTextAreaElement>('.task-title')!;
+    expect(title.tagName).toBe('TEXTAREA');
+    title.focus();
+    // A pasted line break becomes a space.
+    title.value = 'Two\nlines';
+    title.dispatchEvent(new Event('input'));
+    expect(title.value).toBe('Two lines');
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      cancelable: true,
+    });
+    title.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    await t.settle();
+    expect(t.calls.at(-1)).toMatchObject({
+      method: 'tasks.rename',
+      params: { title: 'Two lines' },
+    });
+    expect(t.rows('todo')).toEqual(['Two lines']);
   });
 
   it('changes status from the menu and deletes after a second press', async () => {
@@ -172,7 +201,7 @@ describe('tasks view', () => {
     const refreshing = t.view.refresh();
     const title = t
       .rowOf('Old')
-      .querySelector<HTMLInputElement>('.task-title')!;
+      .querySelector<HTMLTextAreaElement>('.task-title')!;
     title.focus();
     title.value = 'New';
     title.blur();

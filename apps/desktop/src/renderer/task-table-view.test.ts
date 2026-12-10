@@ -14,7 +14,7 @@ describe('table', () => {
   };
   const tableRows = (root: HTMLElement) =>
     [
-      ...root.querySelectorAll<HTMLInputElement>(
+      ...root.querySelectorAll<HTMLTextAreaElement>(
         '.task-table tbody .task-title',
       ),
     ].map((input) => input.value);
@@ -31,7 +31,7 @@ describe('table', () => {
       ...root.querySelectorAll<HTMLTableRowElement>('.task-table tbody tr'),
     ].find(
       (tr) =>
-        tr.querySelector<HTMLInputElement>('.task-title')!.value === title,
+        tr.querySelector<HTMLTextAreaElement>('.task-title')!.value === title,
     )!;
 
   it('sorts by due date from a header and changes a status from a cell; the board shows it', async () => {
@@ -175,9 +175,10 @@ describe('table', () => {
     const t = tableSetup([epic, hit, loose]);
     await t.view.show();
 
-    const title = rowOf(t.root, 'Menu music').querySelector<HTMLInputElement>(
-      '.task-title',
-    )!;
+    const title = rowOf(
+      t.root,
+      'Menu music',
+    ).querySelector<HTMLTextAreaElement>('.task-title')!;
     title.focus();
     title.value = 'Menu theme';
     title.dispatchEvent(new Event('input'));

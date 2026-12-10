@@ -297,6 +297,7 @@ button.task-labels:focus-visible {
 
 .task-main .task-title {
   flex: none;
+  width: 100%;
 }
 
 .task .task-key {

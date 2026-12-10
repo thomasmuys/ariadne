@@ -198,11 +198,11 @@ export function setup(
       ...root.querySelectorAll<HTMLLIElement>(
         `[data-status="${status}"] li.task`,
       ),
-    ].map((li) => li.querySelector<HTMLInputElement>('.task-title')!.value);
+    ].map((li) => li.querySelector<HTMLTextAreaElement>('.task-title')!.value);
   const rowOf = (title: string) =>
     [...root.querySelectorAll<HTMLLIElement>('li.task')].find(
       (li) =>
-        li.querySelector<HTMLInputElement>('.task-title')!.value === title,
+        li.querySelector<HTMLTextAreaElement>('.task-title')!.value === title,
     )!;
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   const cards = (status: TaskStatus) =>
