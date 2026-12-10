@@ -1,0 +1,1 @@
+ALTER TABLE `agent_runs` ADD `harness` text DEFAULT 'claude' NOT NULL;

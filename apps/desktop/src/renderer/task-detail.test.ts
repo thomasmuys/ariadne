@@ -367,6 +367,7 @@ describe('Claude Code runs of a task', () => {
     folder: '/work/game',
     title: 'Work on the jump',
     model: null,
+    harness: 'claude',
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: null,

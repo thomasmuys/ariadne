@@ -1,0 +1,86 @@
+import type { RunModel, RunPermissionMode } from '@ariadne/contracts';
+import type { NewEvent, NewFile } from '../records/records.ts';
+
+/**
+ * The seam between a run and the agent program it works with (Claude Code,
+ * Codex). A harness starts the program, turns what it says into run events
+ * and asks the user through the sink; the run's life (statuses, permission
+ * requests, stopping, how it ended) stays with `Sessions`, the same for all.
+ */
+
+/** The user's answer to a tool call. */
+export type ToolAnswer =
+  | { allow: true }
+  | {
+      allow: false;
+      /** Told to the agent, so it can do something else. */
+      message: string;
+      /** Also ends the agent's turn, when the run is ending. */
+      interrupt?: boolean;
+    };
+
+/** What a harness reports about the run it works on. */
+export interface HarnessSink {
+  /** The agent's session id, which a reply later resumes. */
+  session(id: string): void;
+  /** Something about the run itself, such as which version started. */
+  note(text: string): void;
+  append(events: NewEvent[], files?: NewFile[]): void;
+  /**
+   * Asks the user about a tool call. Settles with their answer, or a denial
+   * once the run ends or `signal` aborts.
+   */
+  ask(call: {
+    tool: string;
+    input: unknown;
+    signal?: AbortSignal | undefined;
+  }): Promise<ToolAnswer>;
+  /**
+   * A turn ended. `costUsd` is what this process has cost so far, when the
+   * agent reports one.
+   */
+  turnEnded(end: {
+    isError: boolean;
+    text: string;
+    turns: number;
+    costUsd?: number | undefined;
+  }): void;
+  /**
+   * An error the agent reported, in words for the user. The run fails with
+   * it unless a later turn ends well.
+   */
+  error(text: string): void;
+  /** The run cannot go on (not installed, signed in with an API key). */
+  fail(text: string): void;
+}
+
+/** The agent program working on one run. */
+export interface HarnessProcess {
+  /** Sends the user's next message. False once it takes no more. */
+  send(text: string): boolean;
+  /** Takes no more messages: it exits once its work is answered. */
+  end(): void;
+  /** Ends the program now. */
+  abort(): void;
+  /** Settles once the program has exited; rejects when it broke down. */
+  readonly done: Promise<void>;
+}
+
+export interface HarnessStart {
+  /** The folder the agent works in. */
+  cwd: string;
+  model: string | null;
+  permissionMode: RunPermissionMode;
+  /** The first message. */
+  text: string;
+  /** The agent's session to resume, if any. */
+  resume?: string | undefined;
+}
+
+export interface Harness {
+  /** Its name in errors, such as `Claude Code`. */
+  readonly name: string;
+  start(params: HarnessStart, sink: HarnessSink): HarnessProcess;
+  /** The models it offers, its default first; none when it cannot say. */
+  models(): Promise<RunModel[]>;
+}

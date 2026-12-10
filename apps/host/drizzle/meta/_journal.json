@@ -169,6 +169,13 @@
       "when": 1796871725773,
       "tag": "0023_reply_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1796879360866,
+      "tag": "0024_run_harness",
+      "breakpoints": true
     }
   ]
 }

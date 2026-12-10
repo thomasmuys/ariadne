@@ -1,5 +1,6 @@
 import type { AgentRun, RunEvent, RunFile } from '@ariadne/contracts';
 import { RunEvents } from '../state/run-events.ts';
+import { speakerOf } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 import { followEnd } from './follow-end.ts';
@@ -59,7 +60,7 @@ export function createRunPane({
   const header = createRunHeader({ context, openTask, taskOf, runChanged });
   const runError = el('p', { className: 'run-error' });
   runError.setAttribute('role', 'status');
-  const timeline = createTimeline();
+  const timeline = createTimeline(speakerFor(context));
   const reply = createReplyForm({ context, runChanged });
   const requests = createPermissionRequests({
     context,
@@ -177,4 +178,9 @@ export function createRunPane({
       review.setConnected();
     },
   };
+}
+
+/** Who speaks in the shown run: Claude or Codex. */
+function speakerFor(context: RunsContext): () => string {
+  return () => speakerOf(context.list.get(context.selected ?? ''));
 }

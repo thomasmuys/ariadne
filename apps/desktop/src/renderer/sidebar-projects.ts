@@ -12,7 +12,7 @@ export interface SidebarProjectsOptions {
   movePage(id: string, target: MoveTarget): Promise<void>;
   /** Hides the comments panel when another view takes the page's place. */
   hideComments(): void;
-  /** Claude Code runs on the project home. */
+  /** Agent runs on the project home. */
   runs: Omit<ProjectHomeRuns, 'api'>;
 }
 

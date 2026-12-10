@@ -52,8 +52,9 @@ describe('lastTestRun', () => {
         id: 3,
         kind: 'tool',
         toolUseId: 'b',
-        name: 'Bash',
-        input: '{"command":"pnpm check"}',
+        // Codex's shell tool counts too.
+        name: 'Shell',
+        input: '{"command":"pnpm check","cwd":"/work"}',
       },
       {
         ...base,

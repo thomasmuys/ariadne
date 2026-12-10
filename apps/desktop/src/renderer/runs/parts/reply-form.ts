@@ -1,5 +1,5 @@
-import { isRunLive, type AgentRun } from '@ariadne/contracts';
-import { toReview } from '../state/run-text.ts';
+import { isRunLive, RUN_HARNESSES, type AgentRun } from '@ariadne/contracts';
+import { speakerOf, toReview } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 
@@ -28,7 +28,7 @@ export function createReplyForm({
   const input = el('textarea', {
     className: 'run-reply-input',
     rows: 3,
-    placeholder: 'Reply to Claude (Ctrl+Enter to send)',
+    placeholder: 'Reply (Ctrl+Enter to send)',
   });
   input.setAttribute('aria-label', 'Reply');
   const button = el('button', {
@@ -92,12 +92,15 @@ export function createReplyForm({
 }
 
 function placeholder(run: AgentRun): string {
+  const who = speakerOf(run);
   if (run.status === 'queued')
-    return 'Add to what Claude is told when its turn comes (Ctrl+Enter to send)';
+    return `Add to what ${who} is told when its turn comes (Ctrl+Enter to send)`;
   if (isRunLive(run.status))
-    return 'Message Claude while it works (Ctrl+Enter to send)';
+    return RUN_HARNESSES[run.harness].repliesMidTurn
+      ? `Message ${who} while it works (Ctrl+Enter to send)`
+      : `Message ${who}: it reads this once its current turn ends (Ctrl+Enter to send)`;
   if (toReview(run))
-    return 'Send it back: tell Claude what to change (Ctrl+Enter to send)';
+    return `Send it back: tell ${who} what to change (Ctrl+Enter to send)`;
   if (run.status === 'interrupted')
     return 'Reply to resume this run (Ctrl+Enter to send)';
   return 'Reply to continue (Ctrl+Enter to send)';

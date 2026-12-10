@@ -356,6 +356,17 @@ button.new-run-link {
   border-radius: var(--radius);
 }
 
+/* Agent and model side by side; they wrap in a narrow window. */
+.new-run-agent {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+}
+
+.new-run-agent > .new-run-field {
+  flex: 1 1 14ch;
+}
+
 .new-run-actions {
   display: flex;
   justify-content: flex-end;

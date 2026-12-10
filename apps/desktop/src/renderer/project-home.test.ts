@@ -240,6 +240,7 @@ describe('Claude Code runs on the project home', () => {
     folder: '/work/game',
     title: `Run ${i}`,
     model: null,
+    harness: 'claude',
     permissionMode: 'acceptEdits',
     status: 'done',
     sessionId: null,

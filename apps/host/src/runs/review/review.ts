@@ -27,6 +27,9 @@ const MAX_PR_BODY_CHARS = 20_000;
 const TEST_COMMAND =
   /\b(?:test|tests|check|vitest|jest|pytest|mocha|rspec|phpunit|ctest|tox)\b/i;
 
+/** Tools that run a shell command: Claude Code's and Codex's. */
+const COMMAND_TOOLS = new Set(['Bash', 'Shell']);
+
 /** The last test or check command in a run's tool calls, newest first. */
 export function lastTestRun(
   events: readonly RunEvent[],
@@ -38,8 +41,8 @@ export function lastTestRun(
       results.set(event.toolUseId, event);
       continue;
     }
-    if (event.kind !== 'tool' || event.name !== 'Bash') continue;
-    const command = bashCommand(event.input);
+    if (event.kind !== 'tool' || !COMMAND_TOOLS.has(event.name)) continue;
+    const command = commandOf(event.input);
     if (!TEST_COMMAND.test(command)) continue;
     const result = results.get(event.toolUseId);
     if (!result) continue;
@@ -48,8 +51,8 @@ export function lastTestRun(
   return null;
 }
 
-/** The command of a Bash tool call from its stored input. */
-function bashCommand(input: string): string {
+/** The command of a shell tool call from its stored input. */
+function commandOf(input: string): string {
   try {
     const parsed = JSON.parse(input) as { command?: unknown };
     if (typeof parsed.command === 'string') return parsed.command;
