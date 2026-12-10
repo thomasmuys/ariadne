@@ -36,10 +36,11 @@ SQLite through `better-sqlite3`, with Drizzle as the query layer. `openDatabase`
 
 ### `secure_delete` and `VACUUM INTO`
 
-The live file runs with SQLite's default `secure_delete = OFF`: deleted rows leave their bytes in free pages until SQLite reuses them, and nothing ever runs `VACUUM` on the live file. `withSecureDelete` (`db/secure-delete.ts`) turns it on around work that must leave no copy:
+The live file runs with SQLite's default `secure_delete = OFF`: deleted rows leave their bytes in free pages until SQLite reuses them, and only deleting files for good runs `VACUUM` on the live file. `withSecureDelete` (`db/secure-delete.ts`) turns it on around work that must leave no copy:
 
 - **Removing the old API keys.** Migration 0038 drops `provider_keys`. When a workspace still has that table, `openDatabase` turns `secure_delete` on for the whole migration run, then overwrites every free page with zeros (`wipeFreePages` in `db/forget-keys.ts`, cheaper than a VACUUM) and checkpoints the WAL. Copies in `before-restore/` get the same treatment at every start (`forgetSetAsideKeys`).
 - **Clearing browser history.** **Clear** in History deletes with `secure_delete` on and writes the WAL back. Visits dropped by the 90-day limit are not zeroed.
+- **Deleting files for good.** **Delete forever** in the File archive deletes with `secure_delete` on, then runs `VACUUM` on the live file, so it shrinks, and writes the WAL back (see [Files in pages](#files-in-pages)). This is the only `VACUUM` of the live file.
 - **Backups.** A backup is written with `VACUUM INTO`, which copies only what the tables hold now: no free pages and no stale bytes from deleted or changed rows reach the backup folder (see [Backups](#backups)).
 
 ### Tables
@@ -69,7 +70,7 @@ The live file runs with SQLite's default `secure_delete = OFF`: deleted rows lea
 - **Markdown is generated, not stored.** `toMarkdown` (`apps/host/src/markdown/write.ts`) writes a page's Yjs state as Markdown on demand, with chips showing current titles. Agents (MCP), the assistant and runs read pages this way, and Markdown they send is parsed back into Yjs. There is no Markdown copy on disk and, today, no export of pages to `.md` files.
 - **Search.** `page_search` (FTS5, accent-insensitive, prefix indexes) holds each page's title and plain text; triggers keep titles in step and the host fills the text on save. Search by meaning embeds passages in the background with the local model.
 - **History.** `page_versions` keeps whole Yjs states with a snapshot of each, the author (`user`, `ai` or `agent`) and, for a restore, which version it brought back. A version is saved once editing pauses for 60 seconds, and before an AI or agent change lands on unsaved work, so every such change can be taken back. The newest 100 versions per page are kept. Task descriptions have no history.
-- **Trash.** Deleting a page sets `trashed_at` on it and every page inside it; nothing is erased. Pages trashed more than 30 days ago are deleted for good at start and hourly; **Delete forever** and **Empty trash** do it at once. Deleting for good removes the page's content, versions, comments and links by cascade, but not its files (next section).
+- **Trash.** Deleting a page sets `trashed_at` on it and every page inside it; nothing is erased. Pages trashed more than 30 days ago are deleted for good at start and hourly; **Delete forever** and **Empty trash** do it at once. Deleting for good removes the page's content, versions, comments and links by cascade; its files go to the File archive (next section).
 - **Comments** live in `comments`; the passage they are on carries a `comment` mark with the thread id in the Yjs document, so it follows edits.
 - **Memory** for the AI is an ordinary page whose id is `memory_page` in `workspace_meta`.
 
@@ -77,7 +78,9 @@ The live file runs with SQLite's default `secure_delete = OFF`: deleted rows lea
 
 Every file in a page (pasted images, PDFs, sound, video, anything else) is a blob in the `files` table, inside the workspace file: no separate folder. The same bytes keep one row (unique `sha256`), and the type always comes from the bytes, never the name. An image stored in one call is at most 5 MB; any file is at most 25 MB (`MAX_UPLOAD_BYTES`), sent in 4 MB parts since one WebSocket message is capped at 8 MB. Main serves files to windows from `ariadne-file:` URLs. **Open** copies a file into `Opened files` in `userData` (emptied at every start), marked as downloaded so the OS treats it with care, and hands it to its app. Link cards keep the fetched preview in `link_previews` (reused for 7 days) and its image in `files`.
 
-**Nothing ever deletes a row from `files` or `link_previews`.** A file removed from a page, or in a page deleted for good, stays in `workspace.sqlite` and in every later backup, and the file only grows. Clearing unused files (and running `VACUUM`) is not built.
+**Nothing deletes a file on its own.** A file nothing refers to any more is listed in the **File archive** (`files.archive`, `apps/host/src/files/archive.ts`) until the user deletes it for good (Thomas, 2026-12-10). A file counts as used while any value in any table holds its id: `files/references.ts` reads every row of every ordinary table but `files` itself, as text or as the raw bytes of a blob, and looks for UUIDs, also inside long base64 runs (the assistant's undo records keep Yjs updates in base64). That covers pages in the tree and in the trash, kept versions, task descriptions, conversations and their undo records, artifacts, link previews and whatever a later feature stores, without knowing their formats. Yjs writes each string in one piece, so an id in a page's state shows up whole, and a false match only keeps a file. Link previews last fetched more than 30 days ago are dropped when the archive is listed; a card fetches its preview again after 7 days anyway, and the image it shows is in the page itself.
+
+**Delete forever** (`files.deleteForever`) checks the references again in the same transaction as the delete and keeps any file in use again, deletes with `secure_delete` on, then runs `VACUUM` and checkpoints the WAL, so the bytes are gone from the live file and it shrinks. It is refused while a backup is being taken or a restore prepared (`Backups.working`). Older backups, and workspaces a restore set aside in `before-restore/`, still hold the file until they are rotated out or removed.
 
 ## Tasks and boards
 

@@ -32,6 +32,7 @@ import { taskFeature } from './tasks/rpc.ts';
  */
 export function startFeatures(context: HostContext) {
   const runs = runFeature(context);
+  const backups = backupFeature(context);
   return [
     pageFeature(context),
     searchFeature(context),
@@ -42,7 +43,7 @@ export function startFeatures(context: HostContext) {
     projectFileFeature(context),
     inboxFeature(context),
     shortcutFeature(context),
-    fileFeature(context),
+    fileFeature(context, backups.backups),
     linkFeature(context),
     clipFeature(context),
     aiFeature(context),
@@ -56,7 +57,7 @@ export function startFeatures(context: HostContext) {
     memoryFeature(context),
     browserFeature(),
     browserHistoryFeature(context),
-    backupFeature(context),
+    backups,
     artifactFeature(context),
     calendarFeature(context),
     mailFeature(context),

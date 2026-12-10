@@ -9,6 +9,10 @@ import {
   type PageEditorOptions,
 } from '@ariadne/editor';
 import { createEmbedPrompt } from './embed-prompt.ts';
+import {
+  createFileArchive,
+  FILE_ARCHIVE_COMMAND,
+} from './file-archive/file-archive.ts';
 import { uploadFile } from './file-upload.ts';
 import { prepareImage } from './images.ts';
 import { $, type Shell } from './shell.ts';
@@ -48,6 +52,18 @@ export function createEditorTools(shell: Shell) {
     });
   }
 
+  const openFile = (file: { id: FileId; name: string }) =>
+    shell.run(shell.api.openFile(file));
+  const archive = createFileArchive({ api: shell.api, openFile });
+  document.body.append(archive.element);
+  shell.commands.add({
+    id: FILE_ARCHIVE_COMMAND,
+    title: 'Open File archive',
+    keywords: ['files', 'unused', 'images', 'attachments', 'delete', 'storage'],
+    enabled: () => shell.connected,
+    run: () => archive.browse(),
+  });
+
   /** Everything the editors need to take, pick and open files. */
   const fileOptions = {
     uploadImage,
@@ -56,11 +72,11 @@ export function createEditorTools(shell: Shell) {
         shell.showError(error);
         return undefined;
       }),
-    openFile: (file: { id: FileId; name: string }) =>
-      shell.run(shell.api.openFile(file)),
+    openFile,
     openProjectFile: (path: string) =>
       shell.run(shell.api.openProjectFile({ path, show: false })),
     chooseFiles,
+    chooseArchivedFile: () => archive.pick(),
     onImageError: (error: unknown) => shell.showError(error),
   } satisfies Partial<PageEditorOptions>;
 

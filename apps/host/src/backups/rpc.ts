@@ -13,7 +13,9 @@ export function backupFeature({
   tracker,
   clients,
   restart,
-}: HostContext): HostFeature<Extract<RpcMethodName, `backups.${string}`>> {
+}: HostContext): HostFeature<Extract<RpcMethodName, `backups.${string}`>> & {
+  backups: Backups;
+} {
   const backups = new Backups({
     db,
     busy: () => tracker.active,
@@ -29,6 +31,7 @@ export function backupFeature({
     everyMs: CHECK_EVERY_MS,
   });
   return {
+    backups,
     handlers: {
       'backups.status': () => backups.status(),
       'backups.setFolder': ({ folder }) => backups.setFolder(folder),

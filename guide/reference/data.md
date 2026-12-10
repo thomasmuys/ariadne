@@ -21,7 +21,7 @@ Your pages, tasks, projects, conversations with the assistant, agent runs, mail 
 ## What Ariadne keeps
 
 - **Pages** keep up to 100 earlier versions each, saved when you pause typing for a minute and before the assistant or an agent changes the page. Deleted pages stay in the trash for 30 days.
-- **Files in pages** stay in the workspace, and in later backups, even after you remove them from a page or delete the page for good. Ariadne can't clear them yet.
+- **Files in pages** stay in the workspace after you remove them from every page. Once no page (in the trash too), saved version, task or conversation uses a file, it shows up in the [File archive](/use/pages#file-archive), where you can put it back or delete it for good. Ariadne never deletes a file on its own. A file you delete for good is gone from the workspace, but backups made before that still hold it until they are replaced.
 - **Tasks** have no trash: a deleted task is gone, unless you restore a backup.
 - **Conversations** with the assistant stay until you delete them, with a record of each change an answer made so you can undo it.
 - **Agent runs** keep what the agent did and which files it changed. Runs can't be deleted yet.

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { ALL_TASKS_BLOCK, fileUrl } from '@ariadne/contracts';
+import { ALL_TASKS_BLOCK, FILE_NODE, fileUrl } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
@@ -104,6 +104,7 @@ describe('matching commands', () => {
       'Heading 2',
       'Heading 3',
       'Divider',
+      'Archived file',
     ]);
     expect(titles('h2')).toEqual(['Heading 2']);
     expect(titles('list')).toEqual([
@@ -145,6 +146,7 @@ describe('the slash menu', () => {
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('embed');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('web');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('artifact');
+    expect(slashCommands(editor).map((c) => c.id)).not.toContain('archived');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('task');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('tasks');
     const full = setup({
@@ -153,6 +155,7 @@ describe('the slash menu', () => {
       chooseFiles: async () => [],
       askEmbedUrl: async () => undefined,
       chooseArtifact: async () => undefined,
+      chooseArchivedFile: async () => undefined,
       tasksBlocks: {
         mount: () => ({ update: () => {}, destroy: () => {} }),
         defaults: () => ALL_TASKS_BLOCK,
@@ -360,6 +363,41 @@ describe('/artifact', () => {
     await Promise.resolve();
     expect(blocks(editor)).toEqual(['paragraph']);
     expect(editor.getText()).toBe('');
+  });
+});
+
+describe('/archived', () => {
+  const ID = '6d1f0b8e-4a5c-4b7e-9f21-0c3e8d7a5b64';
+
+  it('puts the picked image back where /archived was typed', async () => {
+    const chooseArchivedFile = vi.fn(async () => ({
+      src: fileUrl(ID),
+      type: 'image/png',
+      size: 120,
+      name: 'Archived image.png',
+    }));
+    const { editor, queries } = setup({ chooseArchivedFile });
+    type(editor, 'Above');
+    editor.commands.enter();
+    expect(slash(editor, queries, 'archived')).toBe(true);
+    await vi.waitFor(() => expect(blocks(editor)).toContain('image'));
+    expect(blocks(editor)).toEqual(['paragraph', 'image', 'paragraph']);
+    expect(editor.state.doc.child(1).attrs.src).toBe(fileUrl(ID));
+  });
+
+  it('puts any other file back as a file block', async () => {
+    const chosen = {
+      src: fileUrl(ID),
+      type: 'application/pdf',
+      size: 2048,
+      name: 'Archived file.pdf',
+    };
+    const { editor, queries } = setup({
+      chooseArchivedFile: async () => chosen,
+    });
+    slash(editor, queries, 'archived');
+    await vi.waitFor(() => expect(blocks(editor)).toContain(FILE_NODE));
+    expect(editor.state.doc.child(0).attrs).toEqual(chosen);
   });
 });
 

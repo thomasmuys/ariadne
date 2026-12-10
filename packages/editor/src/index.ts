@@ -43,6 +43,7 @@ import { WebEmbed } from './web-embed.ts';
 import type { PageEditorOptions } from './editor-options.ts';
 
 export type {
+  ArchivedFileChoice,
   ChosenArtifact,
   EmbedKind,
   LinkCardDetails,
@@ -91,7 +92,26 @@ interface SlashActions {
   embed?: (at: number) => Promise<void>;
   web?: (at: number) => Promise<void>;
   artifact?: (at: number) => Promise<void>;
+  archived?: (at: number) => Promise<void>;
   tasks?: (range: Range) => boolean;
+}
+
+/** The slash menu's commands that the app can carry out with `options`. */
+function offeredCommands(options: {
+  [K in keyof PageEditorOptions]?: PageEditorOptions[K] | undefined;
+}): SlashCommand[] {
+  const picks = !!options.chooseFiles;
+  const needs: Partial<Record<SlashCommand['id'], boolean>> = {
+    image: !!options.uploadImage && picks,
+    file: !!options.uploadFile && picks,
+    embed: !!options.askEmbedUrl,
+    web: !!options.askEmbedUrl,
+    artifact: !!options.chooseArtifact,
+    archived: !!options.chooseArchivedFile,
+    task: !!options.taskMenu,
+    tasks: !!options.tasksBlocks,
+  };
+  return SLASH_COMMANDS.filter(({ id }) => needs[id] ?? true);
 }
 
 /** The slash menu's app-backed commands, for each page editor. */
@@ -104,7 +124,7 @@ export function slashCommands(editor: Editor): SlashCommand[] {
 
 /**
  * Runs the slash menu command the user chose, in place of the typed
- * `/query` at `range`. Image, embed and artifact ask the app first and insert where
+ * `/query` at `range`. Image, embed, artifact and archived file ask the app first and insert where
  * the command was typed, even if the page changed meanwhile.
  */
 export function runSlashCommand(
@@ -119,7 +139,8 @@ export function runSlashCommand(
     case 'file':
     case 'embed':
     case 'web':
-    case 'artifact': {
+    case 'artifact':
+    case 'archived': {
       const action = actions?.[id];
       if (!action) return false;
       editor.chain().focus().deleteRange(range).run();
@@ -163,6 +184,7 @@ export function createPageEditor({
   chooseFiles,
   askEmbedUrl,
   chooseArtifact,
+  chooseArchivedFile,
   openWebPage,
   openThreads = () => {},
   artifact = () => undefined,
@@ -363,15 +385,16 @@ export function createPageEditor({
   });
 
   slashActions.set(editor, {
-    commands: SLASH_COMMANDS.filter(
-      ({ id }) =>
-        (id !== 'image' || (!!uploadImage && !!chooseFiles)) &&
-        (id !== 'file' || (!!uploadFile && !!chooseFiles)) &&
-        ((id !== 'embed' && id !== 'web') || !!askEmbedUrl) &&
-        (id !== 'artifact' || !!chooseArtifact) &&
-        (id !== 'task' || !!taskMenu) &&
-        (id !== 'tasks' || !!tasksBlocks),
-    ),
+    commands: offeredCommands({
+      uploadImage,
+      uploadFile,
+      chooseFiles,
+      askEmbedUrl,
+      chooseArtifact,
+      chooseArchivedFile,
+      taskMenu,
+      tasksBlocks,
+    }),
     tasks: (range) => {
       if (!tasksBlocks) return false;
       editor.chain().focus().deleteRange(range).run();
@@ -398,6 +421,17 @@ export function createPageEditor({
         artifactId: chosen.id,
         title: chosen.title,
       });
+      insertBlockAt(recall(spot) ?? editor.state.selection.from, node);
+    },
+    archived: async (at) => {
+      const spot = remember(at);
+      const chosen = await chooseArchivedFile?.();
+      if (!chosen || editor.isDestroyed) return;
+      const { nodes } = editor.schema;
+      const node =
+        fileKind(chosen.type) === 'image'
+          ? nodes.image!.create({ src: chosen.src, alt: '' })
+          : nodes[FILE_NODE]!.create({ ...chosen });
       insertBlockAt(recall(spot) ?? editor.state.selection.from, node);
     },
     embed: async (at) => {

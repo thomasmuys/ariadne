@@ -14,7 +14,7 @@ Pages hold your notes, documents and plans. They save as you type: the header sa
 
 ## Write
 
-Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), code blocks with highlighting (`/code`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`) and artifacts (`/artifact`).
+Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (`/table`), callouts (`/callout`, or `/warning`; click its icon to switch between note, tip, important, warning and caution), toggles (`/toggle`), code blocks with highlighting (`/code`), images (`/image`), files (`/file`), videos and link cards (`/embed`), live web pages (`/web`), task lists (`/tasks`), artifacts (`/artifact`) and files from the [File archive](#file-archive) (`/archived`).
 
 - Paste or drop **images** to add them inline.
 - Paste or drop **any other file**, up to 25 MB, or pick one with `/file`. A **PDF** shows its pages to scroll through; a web link in it opens in a [browser](/use/browser) tab, an email address opens your mail app, and a link to another place in the PDF jumps there. **Sound and video** (MP3, M4A, WAV, OGG, FLAC, MP4, WebM) get a player, and anything else shows as a card with its name and size. **Open** opens the file in its usual app; a program or script is only shown in its folder, so you decide whether to run it. Files are kept in your workspace, so they are in your [backups](/use/backups) and page history. Agents and the assistant can place a file that is already in one of your pages in another page too, with the same viewer or player.
@@ -53,3 +53,15 @@ Press **Template** on any page to make it a template: it gets a badge in the tre
 ## Trash
 
 Press × on a page, or **Delete** in the tree, to move it and its subpages to the **Trash** at the bottom of the sidebar. Trashed pages stay 30 days. **Restore** puts a page back where it was, with its history; **Delete forever** and **Empty trash** ask once more before removing them for good.
+
+## File archive
+
+A file you take out of every page stays in your workspace. Once nothing uses it any more (no page, also none in the trash, no saved version, task or conversation), it shows up in the **File archive**. Ariadne never deletes a file there on its own.
+
+![The File archive with two pictures no page uses](/shots/file-archive.png)
+
+Open it with **File archive** under the Trash at the bottom of the sidebar, or **Open File archive** in the command palette. Each file shows a preview or its type, its size and when it was added. Files there have no name any more, since names live in the pages.
+
+- **Open** opens the file with its app.
+- To put a file back, type **/archived** in a page and pick it.
+- **Delete forever** removes a file for good, and **Delete all forever** every file listed; both ask once more. The file is erased from your workspace, which gets smaller. Backups made before still hold it until they are replaced, after seven days. Ariadne waits until a backup in progress has finished.

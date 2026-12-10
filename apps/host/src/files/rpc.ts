@@ -1,15 +1,24 @@
 import type { RpcMethodName } from '@ariadne/contracts';
+import type { Backups } from '../backups/backups.ts';
 import type { Connection, HostContext, HostFeature } from '../host-feature.ts';
 import { RpcError } from '../rpc.ts';
+import { FileArchive } from './archive.ts';
 import { FileUploads } from './uploads.ts';
 
 /**
  * Stored files: windows upload images and other files for pages, and main
- * reads them, part by part, to serve `ariadne-file:`.
+ * reads them, part by part, to serve `ariadne-file:`. Files nothing uses any
+ * more wait in the File archive until the user deletes them for good.
  */
-export function fileFeature({
-  workspace,
-}: HostContext): HostFeature<Extract<RpcMethodName, `files.${string}`>> {
+export function fileFeature(
+  { db, workspace }: HostContext,
+  backups: Pick<Backups, 'working'>,
+): HostFeature<Extract<RpcMethodName, `files.${string}`>> {
+  const archive = new FileArchive({
+    db,
+    backingUp: () => backups.working(),
+    forgetStalePreviews: () => workspace.linkPreviewer.forgetStale(),
+  });
   const uploads = new WeakMap<Connection, FileUploads>();
   const uploadsOf = (connection: Connection) => {
     let open = uploads.get(connection);
@@ -54,6 +63,10 @@ export function fileFeature({
           data: Buffer.from(slice.data).toString('base64'),
         };
       },
+      'files.archive': () => archive.list(),
+      'files.deleteForever': ({ ids }) => ({
+        deleted: archive.deleteForever(ids),
+      }),
     },
     disconnect: (connection) => uploads.get(connection)?.clear(),
   };

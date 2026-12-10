@@ -47,6 +47,8 @@ export class Backups {
   #running: Promise<void> | undefined;
   /** A check whether a backup is due, then any backup it starts. */
   #checking: Promise<void> | undefined;
+  /** Restores being checked and copied next to the workspace. */
+  #restoring = 0;
   #closed = false;
   #problem: string | null = null;
 
@@ -61,6 +63,15 @@ export class Backups {
   get #databasePath(): string | undefined {
     const sqlite = this.#db.$client;
     return sqlite.memory ? undefined : sqlite.name;
+  }
+
+  /**
+   * Whether a backup is being checked for or taken, or a restore prepared:
+   * work that reads the whole workspace, which nothing should rewrite
+   * meanwhile.
+   */
+  working(): boolean {
+    return this.#inFlight() !== undefined || this.#restoring > 0;
   }
 
   folder(): string | null {
@@ -195,11 +206,21 @@ export class Backups {
         'Agents are working in the workspace. Restore once they finish.',
       );
     }
-    await this.#idle();
-    const staged = stagedRestorePath(databasePath);
+    this.#restoring += 1;
+    try {
+      await this.#idle();
+      await this.#stage(join(folder, name), stagedRestorePath(databasePath));
+    } finally {
+      this.#restoring -= 1;
+    }
+    return { setAside: setAsideFolder(databasePath) };
+  }
+
+  /** Checks the backup at `from` and copies it to `staged`. */
+  async #stage(from: string, staged: string): Promise<void> {
     const partial = `${staged}.partial`;
     try {
-      await copyFile(join(folder, name), partial);
+      await copyFile(from, partial);
       checkBackup(partial, this.#migrationCount());
       await rename(partial, staged);
     } catch (error) {
@@ -210,7 +231,6 @@ export class Backups {
         `Could not read the backup: ${folderProblem(error)}`,
       );
     }
-    return { setAside: setAsideFolder(databasePath) };
   }
 
   /**

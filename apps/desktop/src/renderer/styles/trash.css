@@ -83,3 +83,8 @@
 .trash-empty {
   margin: 4px;
 }
+
+.trash-archive {
+  display: block;
+  margin: 4px;
+}
