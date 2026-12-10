@@ -161,14 +161,7 @@ export function createComposer({
       fill('keep');
     },
     setCodexModels(codex) {
-      if (
-        sameList(
-          codex,
-          models.codex,
-          (a, b) => a.id === b.id && a.label === b.label,
-        )
-      )
-        return;
+      if (sameList(codex, models.codex, sameModel)) return;
       models = { ...models, codex };
       fill('keep');
     },
@@ -180,6 +173,9 @@ interface OfferedModels {
   local: readonly string[];
   codex: readonly RunModel[];
 }
+
+const sameModel = (a: RunModel, b: RunModel) =>
+  a.id === b.id && a.label === b.label;
 
 function sameList<T>(
   a: readonly T[],
