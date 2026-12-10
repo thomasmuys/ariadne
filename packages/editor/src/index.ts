@@ -46,8 +46,6 @@ export type {
   ArchivedFileChoice,
   ChosenArtifact,
   CreatePicker,
-  EditorPicker,
-  EditorPickerChoice,
   EmbedKind,
   LinkCardDetails,
   PageEditorOptions,
