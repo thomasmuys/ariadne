@@ -3,6 +3,7 @@ import {
   app,
   ipcMain,
   type BrowserWindow,
+  type DisplayMediaRequestHandlerHandlerRequest,
   type PermissionCheckHandlerHandlerDetails,
   type PermissionRequest as ElectronPermissionRequest,
   type WebContents,
@@ -17,6 +18,7 @@ import {
   SHOW_BROWSER_CHANNEL,
   WEB_NOTIFICATION_CLICK_CHANNEL,
 } from './channels.ts';
+import { ScreenShare, type DisplayCallback } from './screen-share.ts';
 import {
   checkAnswer,
   checkedKind,
@@ -53,6 +55,11 @@ export interface SessionPermissions {
     permission: string,
     details: PermissionCheckHandlerHandlerDetails,
   ): boolean;
+  /** A page asks to share a screen or window (`getDisplayMedia`). */
+  display(
+    request: DisplayMediaRequestHandlerHandlerRequest,
+    callback: DisplayCallback,
+  ): void;
 }
 
 export interface SitePermissions {
@@ -78,6 +85,8 @@ export function setUpSitePermissions(
     return found && !found.tab.byAgent ? found : undefined;
   };
 
+  const share = new ScreenShare(userTab);
+
   const session: SessionPermissions = {
     request(contents, permission, callback, details) {
       const kinds = requestedKinds(permission, details.mediaTypes);
@@ -85,10 +94,14 @@ export function setUpSitePermissions(
       const found = userTab(contents);
       // Asked for the page the tab shows: a frame inside it asks as that site.
       const origin = originOf(contents.getURL());
-      if (!kinds || !found || !origin) return callback(false);
+      if (!found || !origin) return callback(false);
       // A request from a page the tab already left is not the new site's.
       if (details.isMainFrame && originOf(details.requestingUrl) !== origin)
         return callback(false);
+      // The screen to share is picked on the bar, by the display handler.
+      if (permission === 'display-capture')
+        return share.grant(contents, callback);
+      if (!kinds) return callback(false);
       const { profile } = found.tab;
       const check = () => decide(store().answers(profile, origin), kinds);
       const answer = check();
@@ -108,6 +121,7 @@ export function setUpSitePermissions(
       if (!kind || !found || !origin) return false;
       return checkAnswer(store().answers(found.tab.profile, origin), kind);
     },
+    display: (request, callback) => share.display(request, callback),
   };
 
   watchNotificationClicks(find, (found) => {

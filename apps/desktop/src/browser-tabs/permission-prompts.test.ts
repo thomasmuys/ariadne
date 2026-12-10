@@ -112,4 +112,42 @@ describe('PermissionPrompts', () => {
     t.prompts.dropAll();
     expect(t.results.at(-1)).toBe('other:false');
   });
+
+  it('shares only a screen or window the question offered', () => {
+    const t = setUp();
+    const share = [
+      {
+        id: 'screen:0:0',
+        name: 'Entire screen',
+        kind: 'screen' as const,
+        thumbnail: '',
+      },
+    ];
+    const picked: (string | undefined)[] = [];
+    const sharing = (): PermissionRequest => ({
+      origin: 'https://meet.example',
+      check: () => [],
+      remember: () => undefined,
+      done: (granted, source) => picked.push(granted ? source : 'refused'),
+      share,
+    });
+    t.prompts.ask('tab-1', sharing());
+    const asked = t.shown.get('tab-1')!;
+    expect(asked).toEqual({
+      id: 'ask-1',
+      origin: 'https://meet.example',
+      kinds: [],
+      share,
+    });
+    // Share without a pick, or with one not on the list, does nothing.
+    t.prompts.answer('tab-1', 'ask-1', 'allow');
+    t.prompts.answer('tab-1', 'ask-1', 'allow', 'window:9:0');
+    expect(picked).toEqual([]);
+    t.prompts.answer('tab-1', 'ask-1', 'allow', 'screen:0:0');
+    expect(picked).toEqual(['screen:0:0']);
+    // Asked again: closing the bar shares nothing.
+    t.prompts.ask('tab-1', sharing());
+    t.prompts.answer('tab-1', 'ask-2', 'dismiss');
+    expect(picked).toEqual(['screen:0:0', 'refused']);
+  });
 });

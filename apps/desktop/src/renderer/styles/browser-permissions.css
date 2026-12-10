@@ -22,6 +22,65 @@
   overflow-wrap: break-word;
 }
 
+/* A page asks to share the screen: the screens and windows, each with a
+   picture, on a row of their own under the question. */
+.browser-share-sources {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-2);
+  max-height: 260px;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+}
+
+.browser-share-source {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.browser-share-source:hover {
+  background: var(--hover);
+}
+
+.browser-share-source:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.browser-share-source:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The radio stays for the keyboard and screen readers; the card shows the pick. */
+.browser-share-source input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.browser-share-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: var(--canvas);
+}
+
+.browser-share-name {
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
 /* The address bar's Site button opens its list under it, to the right. */
 .browser-sites.browser-permissions {
   left: 0;

@@ -32,9 +32,9 @@ export type OnDownload = (
 
 /**
  * A profile's browsing session, set up once: permissions as the user
- * answered them (`permissions`), a user agent without Electron's and the
- * app's names, which some sites refuse, and its downloads handed to
- * `onDownload`.
+ * answered them and screen sharing (`permissions`), a user agent without
+ * Electron's and the app's names, which some sites refuse, and its
+ * downloads handed to `onDownload`.
  */
 function browserSession(
   partition: string,
@@ -48,6 +48,9 @@ function browserSession(
   );
   browsing.setPermissionCheckHandler((contents, permission, _origin, details) =>
     permissions.check(contents, permission, details),
+  );
+  browsing.setDisplayMediaRequestHandler((request, callback) =>
+    permissions.display(request, callback),
   );
   browsing.setUserAgent(plainUserAgent(browsing.getUserAgent()));
   // A session lives as long as the app, so its listener is added once.

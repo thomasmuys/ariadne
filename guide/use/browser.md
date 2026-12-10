@@ -66,7 +66,13 @@ Ariadne remembers your answer for each site in each profile, so a video call sit
 
 **Site**, before the address, lists what the current site may use, such as **Camera Allowed** or **Location Blocked**. **Reset permissions** forgets your answers, so the site asks again. A camera or microphone already in use keeps going until you reload the page. [Settings › Browser](/settings/apps#browser) lists every site you answered.
 
-Agents' tabs are never asked: sites they open get no camera, microphone, notifications, location or clipboard.
+Agents' tabs are never asked: sites they open get no camera, microphone, notifications, location, clipboard or screen.
+
+## Share your screen in a call
+
+When you press a call's present or share screen button (in Meet, Teams, Zoom or another site), the bar under the address bar shows your screens and windows, each with a small picture. Pick the one to share and press **Share**. **×** (Not now) shares nothing. The site asks every time: Ariadne never remembers a share, and nothing is picked until you pick it. The sound from your computer is not shared, only the picture.
+
+To stop sharing, use the call's own stop button, or close the tab.
 
 ## Downloads
 

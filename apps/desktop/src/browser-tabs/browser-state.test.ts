@@ -46,6 +46,21 @@ describe('parseBrowserAction', () => {
     ).toEqual({ type: 'layout', shown: true });
   });
 
+  it('accepts a permission answer with the screen picked to share', () => {
+    const answer = { type: 'permission', id: 'tab-1', prompt: 'ask-1' };
+    expect(parseBrowserAction({ ...answer, answer: 'block' })).toEqual({
+      ...answer,
+      answer: 'block',
+    });
+    expect(
+      parseBrowserAction({ ...answer, answer: 'allow', source: 'window:7:0' }),
+    ).toEqual({ ...answer, answer: 'allow', source: 'window:7:0' });
+    expect(
+      parseBrowserAction({ ...answer, answer: 'allow', source: 3 }),
+    ).toBeUndefined();
+    expect(parseBrowserAction({ ...answer, answer: 'maybe' })).toBeUndefined();
+  });
+
   it('refuses anything else', () => {
     expect(parseBrowserAction(undefined)).toBeUndefined();
     expect(parseBrowserAction({ type: 'eval', id: 'tab-1' })).toBeUndefined();

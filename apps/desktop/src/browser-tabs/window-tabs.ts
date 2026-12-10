@@ -145,7 +145,8 @@ export class WindowTabs {
       this.#stopFind(action.id, action.focusPage);
     } else if (action.type === 'zoom') this.#zoom(action.id, action.change);
     else if (action.type === 'permission') {
-      this.#prompts.answer(action.id, action.prompt, action.answer);
+      const { id, prompt, answer, source } = action;
+      this.#prompts.answer(id, prompt, answer, source);
     } else this.#onTab(action.type, action.id);
     this.#sync();
   }
