@@ -138,6 +138,11 @@ jobs:
           mv "$hostcopy/ariadne.exe" "$hostcopy/ariadne-host.exe"
           ELECTRON_RUN_AS_NODE=1 "$hostcopy/ariadne-host.exe" -e 'setInterval(() => {}, 1e9)' &
           wait_for 'tasklist | grep -qi "^ariadne-host.exe"'
+          # Close the window the installer started, as a user would before
+          # uninstalling; its host keeps running from its copy.
+          taskkill //IM ariadne.exe //F || true
+          wait_for '! tasklist | grep -qi "^ariadne.exe"'
+          tasklist | grep -qi '^ariadne-host.exe'
           uninstaller=$(find "$installed" -maxdepth 1 -iname 'Uninstall*.exe' | head -1)
           test -n "$uninstaller"
           "$uninstaller" /S
