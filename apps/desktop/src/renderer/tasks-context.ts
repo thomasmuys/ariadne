@@ -43,7 +43,7 @@ export interface TaskFieldChange {
  */
 export interface TasksContext {
   readonly root: HTMLElement;
-  readonly api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  readonly api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'openExternal'>;
   readonly onError: (error: unknown) => void;
   readonly storage: Pick<Storage, 'getItem' | 'setItem'>;
   /** Today as `YYYY-MM-DD`. */

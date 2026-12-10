@@ -35,6 +35,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - drizzle-kit drops `ON DELETE` when it adds a column with a foreign key through `ALTER TABLE ADD`. Read every generated migration and fix it by hand. Never let it rebuild a table that others reference: the migrator runs in a transaction where `PRAGMA foreign_keys=OFF` does nothing, so dropping the old table cascades into its children. (PR for #333 build)
 - A soft delete in a table whose rows cascade from a parent (`pages.parent_id ON DELETE CASCADE`) must detach the soft-deleted row from that parent, or deleting the parent for good takes it along. Keep the old parent in a column without a foreign key, and leave soft-deleted rows out of every sibling and position query, not just the list. (PR for #385 build)
 - Raw SQL that must skip trashed pages reads the `live_pages` view, declared with `sqliteView` in the schema so drizzle-kit tracks it. A migration that rebuilds `pages` must drop that view first and create it again after, or SQLite refuses the rename. (PR for #385 review)
+- Host tests can stand in for `gh` (or `git`) with a script first on `PATH`, set before the first call in that test file: `git.ts` looks each program up once per process and keeps the answer. Run Git in a test repository with a fixed identity and `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE`, so CI machines without a Git identity get the same history. (PR for #338 build)
 
 ## Desktop app and views
 

@@ -9,6 +9,7 @@ import {
 import type * as Y from 'yjs';
 import type { LabelPicker } from './label-picker.ts';
 import { createRunLinks } from './run-links.ts';
+import { createTaskCodeLinks } from './task-code-links.ts';
 import type { StarButton } from './shortcuts.ts';
 import {
   createTaskDescriptions,
@@ -82,7 +83,8 @@ function canHoldTasks(tasks: readonly Task[], task: Task): boolean {
 
 /**
  * One open task: its title, status, fields, the tasks inside it, its
- * description and the pages that mention it.
+ * description, the commits and pull requests that mention its key and the
+ * pages that mention it.
  */
 export function createTaskDetail({
   context,
@@ -182,6 +184,8 @@ export function createTaskDetail({
     const task = context.tasks.find((t) => t.id === context.openId);
     if (task && !startButton.disabled) startRun?.(task);
   });
+  // Commits and pull requests that mention the open task's key.
+  const codeLinks = createTaskCodeLinks({ api, onError });
   detail.append(
     head,
     detailFields,
@@ -190,6 +194,7 @@ export function createTaskDetail({
     editorHost,
     runs,
     mentions,
+    codeLinks.element,
   );
 
   const descriptions = createTaskDescriptions({
@@ -285,6 +290,7 @@ export function createTaskDetail({
     // Whatever another task showed goes at once; this one's list follows.
     showMentions([]);
     run(loadMentions());
+    run(codeLinks.show(id));
     if (startRun) run(runLinks.show({ taskId: id }).catch(() => {}));
     try {
       await descriptions.open(id);
@@ -308,6 +314,7 @@ export function createTaskDetail({
     picker.close(false);
     mentionsSequence += 1;
     showMentions([]);
+    run(codeLinks.show(undefined));
     run(runLinks.show(undefined));
     detail.hidden = true;
     showList(true);

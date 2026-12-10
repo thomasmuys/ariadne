@@ -20,7 +20,7 @@ import { dirname } from 'node:path';
 import * as Y from 'yjs';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from './origins.ts';
-import { fromMarkdown, MarkdownError, toMarkdown } from './markdown.ts';
+import { fromMarkdown, MarkdownError } from './markdown.ts';
 import { registerCommentTools } from './mcp-comments.ts';
 import {
   findProject,
@@ -30,6 +30,7 @@ import {
 } from './mcp-projects.ts';
 import { registerTrashTools } from './mcp-trash.ts';
 import { registerTaskTools } from './mcp-tasks.ts';
+import { storedMarkdown } from './stored-markdown.ts';
 import { EditError, replaceText } from './page-edit.ts';
 import type { CommentStore } from './comments.ts';
 import type { PageStore } from './pages.ts';
@@ -401,28 +402,15 @@ export function workspaceServer(
       annotations: { readOnlyHint: true },
     },
     guard(({ id }: { id: string }) => {
-      const doc = new Y.Doc();
-      try {
-        Y.applyUpdate(doc, pages.load(id));
-        const titles = new Map(
-          pages.list().map((page) => [page.id, page.title]),
-        );
-        const byId = new Map(tasks.list().map((task) => [task.id, task]));
-        const markdown = toMarkdown(
-          doc,
-          (target) => titles.get(target),
-          (target) => byId.get(target),
-        );
-        const open =
-          comments?.list(id).filter((thread) => !thread.resolvedAt).length ?? 0;
-        const note =
-          open > 0
-            ? `\n\n---\n${open === 1 ? 'One open comment thread is' : `${open} open comment threads are`} on this page; read them with list_comments.`
-            : '';
-        return text(`# ${titles.get(id) || 'Untitled'}\n\n${markdown}${note}`);
-      } finally {
-        doc.destroy();
-      }
+      const markdown = storedMarkdown(pages.load(id), { pages, tasks });
+      const title = pages.list().find((page) => page.id === id)?.title;
+      const open =
+        comments?.list(id).filter((thread) => !thread.resolvedAt).length ?? 0;
+      const note =
+        open > 0
+          ? `\n\n---\n${open === 1 ? 'One open comment thread is' : `${open} open comment threads are`} on this page; read them with list_comments.`
+          : '';
+      return text(`# ${title || 'Untitled'}\n\n${markdown}${note}`);
     }),
   );
 
