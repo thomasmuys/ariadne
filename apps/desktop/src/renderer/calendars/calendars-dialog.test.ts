@@ -1,0 +1,99 @@
+// @vitest-environment happy-dom
+import type { Calendar } from '@ariadne/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CalendarApi, CalendarSource } from './calendar-source.ts';
+import { createCalendarsDialog } from './calendars-dialog.ts';
+
+afterEach(() => document.body.replaceChildren());
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const work: Calendar = {
+  id: '00000000-0000-4000-b000-000000000001',
+  name: 'Work',
+  site: 'outlook.office365.com',
+  color: 'blue',
+  shown: true,
+  syncedAt: '2026-12-10T08:00:00.000Z',
+  problem: null,
+};
+
+function setUp(call: CalendarApi['call']) {
+  let calendars: Calendar[] = [work];
+  const source = {
+    get calendars() {
+      return calendars;
+    },
+    events: [],
+    want: () => {},
+    pause: () => {},
+    setShown: () => {},
+    merge(calendar: Calendar) {
+      calendars = calendars.map((c) => (c.id === calendar.id ? calendar : c));
+    },
+    replace(list: readonly Calendar[]) {
+      calendars = [...list];
+    },
+  } satisfies CalendarSource;
+  const api = { call, onHostEvent: () => () => {} } as unknown as CalendarApi;
+  const dialog = createCalendarsDialog(api, source);
+  const opener = document.createElement('button');
+  document.body.append(opener, dialog.element);
+  dialog.open(opener);
+  const name = () =>
+    dialog.element.querySelector<HTMLInputElement>('.calendar-name')!;
+  return { dialog, source, name };
+}
+
+describe('calendars dialog', () => {
+  it('keeps its rows, and the focus, when a refresh brings nothing new', async () => {
+    const t = setUp(vi.fn());
+    const field = t.name();
+    field.focus();
+    t.dialog.render();
+    // Leaving the field asks for a redraw too.
+    field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await tick();
+    await tick();
+    expect(t.name()).toBe(field);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('redraws a changed calendar once, and gives the focus back', async () => {
+    const t = setUp(vi.fn());
+    const field = t.name();
+    field.focus();
+    t.source.merge({ ...work, color: 'green' });
+    t.dialog.render();
+    const redrawn = t.name();
+    expect(redrawn).not.toBe(field);
+    expect(document.activeElement).toBe(redrawn);
+    // The old field's focusout, as Chromium fires it, draws nothing more.
+    field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await tick();
+    await tick();
+    expect(t.name()).toBe(redrawn);
+  });
+
+  it('puts the stored name back when the host refuses a rename', async () => {
+    const call = vi.fn(async () => {
+      throw new Error('The host is busy.');
+    });
+    const t = setUp(call);
+    const field = t.name();
+    field.focus();
+    field.value = 'Office';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.blur();
+    await tick();
+    await tick();
+    expect(call).toHaveBeenCalledWith('calendars.update', {
+      id: work.id,
+      name: 'Office',
+    });
+    expect(t.name().value).toBe('Work');
+    expect(
+      t.dialog.element.querySelector('[role="alert"]')?.textContent,
+    ).toContain('busy');
+  });
+});

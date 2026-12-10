@@ -7,7 +7,7 @@ import { deleteButton } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { createEmptyState } from '../empty-state.ts';
-import { holdRedraws } from '../hold-redraws.ts';
+import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 import { nameInput } from '../name-input.ts';
 import { runTime } from '../runs/run-time.ts';
@@ -72,7 +72,7 @@ export function createArtifactBrowser(
   let picking: ((chosen: ChosenArtifact | undefined) => void) | undefined;
   let opener: Element | null = null;
   /** What the rows show now. */
-  let drawn = '';
+  const drawn = drawnState();
   /** Bumped on every open and close, so late answers stay out of the next. */
   let sessions = 0;
   const scope: RowScope = {
@@ -106,9 +106,8 @@ export function createArtifactBrowser(
     const shown = matchArtifacts(all, find.value);
     // New rows take the focus from the old, and leaving a row asks for a
     // redraw: draw only when something changed, or the two never stop.
-    const drawing = JSON.stringify([Boolean(picking), options.ready(), shown]);
-    if (!force && drawing === drawn) return;
-    drawn = drawing;
+    const changed = drawn.changed([Boolean(picking), options.ready(), shown]);
+    if (!force && !changed) return;
     const focused = document.activeElement as HTMLElement | null;
     const key = rows.contains(focused) ? focused?.dataset.focusKey : undefined;
     rows.replaceChildren(
