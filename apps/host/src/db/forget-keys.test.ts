@@ -1,5 +1,6 @@
 import {
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -8,6 +9,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import Database from 'better-sqlite3';
+import { forgetSetAsideKeys } from '../backups/restore.ts';
+import { wipeFreePages } from './forget-keys.ts';
 import { MIGRATIONS_FOLDER, openDatabase } from './index.ts';
 
 let dir: string;
@@ -83,17 +87,10 @@ describe('the subscriptions-only migration', () => {
         .pluck()
         .get(),
     ).toBe('true');
+    // Neither the file nor its WAL holds the key, even before closing.
+    expect(readFileSync(file).includes(KEY)).toBe(false);
+    expect(readFileSync(`${file}-wal`).includes(KEY)).toBe(false);
     opened.close();
-    // Neither the file nor its WAL holds the key any more.
-    for (const name of [file, `${file}-wal`]) {
-      let bytes: Buffer;
-      try {
-        bytes = readFileSync(name);
-      } catch {
-        continue;
-      }
-      expect(bytes.includes(KEY)).toBe(false);
-    }
   });
 
   it('says nothing when there were no keys', () => {
@@ -108,5 +105,48 @@ describe('the subscriptions-only migration', () => {
         .get(),
     ).toBe(0);
     opened.close();
+  });
+});
+
+describe('wiping free pages', () => {
+  it('zeroes more free pages than one chunk holds', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ariadne-keys-'));
+    const file = join(dir, 'w.db');
+    const sqlite = new Database(file);
+    sqlite.exec('CREATE TABLE t (v TEXT)');
+    const insert = sqlite.prepare('INSERT INTO t VALUES (?)');
+    for (let i = 0; i < 50; i += 1)
+      insert.run(`${KEY}-${i}-${'x'.repeat(3000)}`);
+    sqlite.exec('DROP TABLE t');
+    expect(
+      Number(sqlite.pragma('freelist_count', { simple: true })),
+    ).toBeGreaterThan(4);
+    // Two pages at a time, so the wipe takes many chunks.
+    wipeFreePages(
+      sqlite,
+      2 * Number(sqlite.pragma('page_size', { simple: true })),
+    );
+    sqlite.close();
+    expect(readFileSync(file).includes(KEY)).toBe(false);
+  });
+
+  it('removes old keys from the workspaces a restore set aside', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ariadne-keys-'));
+    const workspace = join(dir, 'workspace.sqlite');
+    mkdirSync(join(dir, 'before-restore'));
+    const kept = join(dir, 'before-restore', 'workspace-1.sqlite');
+    const old = openDatabase(kept, {
+      migrationsFolder: migrationsBefore('0038_no_api_keys'),
+    });
+    old.db.$client
+      .prepare(
+        'INSERT INTO provider_keys (provider, key, updated_at) VALUES (?, ?, ?)',
+      )
+      .run('openai', KEY, '2026-12-01T00:00:00.000Z');
+    old.close();
+    expect(forgetSetAsideKeys(workspace)).toBe(1);
+    expect(readFileSync(kept).includes(KEY)).toBe(false);
+    // Already clean: nothing to do the next time.
+    expect(forgetSetAsideKeys(workspace)).toBe(0);
   });
 });

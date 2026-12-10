@@ -60,8 +60,8 @@ interface Live {
 /**
  * Chats with the AI about the whole workspace. The host keeps every
  * conversation and answers through the user's own Claude Code, so replies
- * use their Claude subscription, or through a provider from Settings > AI.
- * Either way replies get the same tools and go on when windows close.
+ * use their Claude subscription, or through a local model from Settings >
+ * AI. Either way replies get the same tools and go on when windows close.
  */
 export class Conversations {
   readonly #store: ConversationStore;
@@ -112,7 +112,7 @@ export class Conversations {
     memory: Memory;
     /** The workspace tools agents get, made fresh for each reply. */
     tools: (around: ToolHook) => McpServer;
-    /** Answers with a provider key or a local model. */
+    /** Answers with a local model. */
     ai: Pick<AiService, 'reply'>;
     query?: RunQuery;
     /** Claude Code to start, instead of looking for one. */

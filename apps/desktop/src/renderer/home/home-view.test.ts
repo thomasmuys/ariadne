@@ -83,11 +83,7 @@ function setup({
         );
       if (method === 'tasks.create')
         return Promise.resolve(task((params as { title: string }).title));
-      if (
-        method === 'projects.list' ||
-        method === 'ai.providers' ||
-        method === 'pages.list'
-      )
+      if (method === 'projects.list' || method === 'pages.list')
         return Promise.resolve([]);
       if (method === 'ai.localServer') return Promise.resolve({ models: [] });
       if (method === 'runs.claudeSignIn')

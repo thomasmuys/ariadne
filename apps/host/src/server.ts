@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net';
 import { dirname } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ModelFactory } from './ai/ai.ts';
-import { applyStagedRestore } from './backups/restore.ts';
+import { applyStagedRestore, forgetSetAsideKeys } from './backups/restore.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { startFeatures } from './features.ts';
@@ -92,6 +92,27 @@ export interface RunningHost {
 }
 
 /**
+ * Applies a staged restore, opens and migrates the database, then forgets any
+ * API keys left in data set aside by a restore.
+ */
+function openHostDatabase(options: HostOptions): OpenedDatabase {
+  const onDisk = options.databasePath !== ':memory:';
+  if (onDisk) {
+    const setAside = applyStagedRestore(options.databasePath);
+    if (setAside)
+      console.log(`[host] restored a backup; kept the old data in ${setAside}`);
+  }
+  const database = openDatabase(
+    options.databasePath,
+    options.migrationsFolder === undefined
+      ? {}
+      : { migrationsFolder: options.migrationsFolder },
+  );
+  if (onDisk) forgetSetAsideKeys(options.databasePath);
+  return database;
+}
+
+/**
  * Starts the RPC server on localhost, then opens the database and runs migrations.
  * Binding first makes the port a single-instance lock: a second host on the
  * same port fails before it touches the database.
@@ -115,19 +136,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
 
   let database: OpenedDatabase;
   try {
-    if (options.databasePath !== ':memory:') {
-      const setAside = applyStagedRestore(options.databasePath);
-      if (setAside)
-        console.log(
-          `[host] restored a backup; kept the old data in ${setAside}`,
-        );
-    }
-    database = openDatabase(
-      options.databasePath,
-      options.migrationsFolder === undefined
-        ? {}
-        : { migrationsFolder: options.migrationsFolder },
-    );
+    database = openHostDatabase(options);
   } catch (error) {
     await new Promise<void>((resolve) => wss.close(() => resolve()));
     throw error;

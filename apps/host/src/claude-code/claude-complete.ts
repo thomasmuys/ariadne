@@ -41,7 +41,19 @@ export interface ClaudeCompletion {
   /** Most text kept. */
   maxChars: number;
   signal?: AbortSignal | undefined;
+  /** How long the answer may take before it counts as stalled. */
+  timeoutMs?: number;
 }
+
+/** Long enough for a thinking model; a stalled Claude Code ends here. */
+const DEFAULT_TIMEOUT_MS = 180_000;
+
+/**
+ * Claude Code's words for runs and the assistant say to reply; a completion
+ * is asked again with a button.
+ */
+const forCompletion = (text: string) =>
+  text.replaceAll('reply to try again', 'try again');
 
 /** Why a completion failed, in words for the user. */
 export class ClaudeCompletionError extends Error {}
@@ -54,12 +66,25 @@ export class ClaudeCompletionError extends Error {}
  */
 export async function claudeComplete(
   access: ClaudeAccess,
-  { model, instructions, prompt, maxChars, signal }: ClaudeCompletion,
+  {
+    model,
+    instructions,
+    prompt,
+    maxChars,
+    signal,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+  }: ClaudeCompletion,
 ): Promise<string> {
   const claudePath = await access.claudePath();
-  if (!claudePath) throw new ClaudeCompletionError(NO_CLAUDE_TEXT);
+  if (!claudePath)
+    throw new ClaudeCompletionError(forCompletion(NO_CLAUDE_TEXT));
   const abort = new AbortController();
   const stop = () => abort.abort();
+  const state = { timedOut: false };
+  const timer = setTimeout(() => {
+    state.timedOut = true;
+    abort.abort();
+  }, timeoutMs);
   if (signal?.aborted) stop();
   signal?.addEventListener('abort', stop, { once: true });
   const input = new InputQueue();
@@ -95,12 +120,17 @@ export async function claudeComplete(
   } catch (caught) {
     if (!abort.signal.aborted) answer.failed(caught);
   } finally {
+    clearTimeout(timer);
     input.end();
     signal?.removeEventListener('abort', stop);
     // Leave nothing running once the answer is read.
     abort.abort();
   }
   if (signal?.aborted) throw new ClaudeCompletionError('Stopped.');
+  if (state.timedOut)
+    throw new ClaudeCompletionError(
+      'Claude Code stopped responding. Try again.',
+    );
   return answer.text();
 }
 
@@ -137,7 +167,8 @@ class Answer {
 
   /** The answer, or throws why there is none. */
   text(): string {
-    if (this.#error !== undefined) throw new ClaudeCompletionError(this.#error);
+    if (this.#error !== undefined)
+      throw new ClaudeCompletionError(forCompletion(this.#error));
     return this.#texts.join('\n\n').slice(0, this.#maxChars);
   }
 

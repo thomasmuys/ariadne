@@ -1,6 +1,13 @@
 import Database from 'better-sqlite3';
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
+import { forgetKeysIn } from '../db/forget-keys.ts';
 import { RpcError } from '../rpc.ts';
 
 /**
@@ -47,6 +54,19 @@ export function applyStagedRestore(
   }
   renameSync(staged, databasePath);
   return kept;
+}
+
+/**
+ * Deletes the API keys an older Ariadne kept from the workspaces a restore
+ * set aside, as migration 0038 does for the live one (subscriptions only,
+ * DECISIONS.md 2026-12-10). Returns how many copies held keys.
+ */
+export function forgetSetAsideKeys(databasePath: string): number {
+  const folder = setAsideFolder(databasePath);
+  if (!existsSync(folder)) return 0;
+  return readdirSync(folder)
+    .filter((name) => name.endsWith('.sqlite'))
+    .filter((name) => forgetKeysIn(join(folder, name))).length;
 }
 
 /**

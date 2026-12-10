@@ -1,7 +1,6 @@
 import {
   AiChoice,
   PROVIDERS,
-  type AssistantChoice,
   type Project,
   type ProviderId,
 } from '@ariadne/contracts';
@@ -160,17 +159,6 @@ export function providerChoices(
 }
 
 /**
- * Who the assistant starts with for a project's model: a Claude model on
- * the user's own Claude sign-in, or a model on the local server. Undefined
- * for Claude Code's default.
- */
-export function assistantChoiceOf(
-  choice: AiChoice | null,
-): AssistantChoice | undefined {
-  return choice ?? undefined;
-}
-
-/**
  * A project's AI model field in the Projects view. A select commits once,
  * so it saves on change; a failed save shows the stored model again.
  */
@@ -199,7 +187,7 @@ export function projectAiField(
     el('span', {
       className: 'hint',
       textContent:
-        'Mail and the assistant start with it here. In the assistant, Claude models use your Claude sign-in.',
+        'Mail and the assistant start with it here. Claude models use your Claude subscription.',
     }),
   );
 }

@@ -2,11 +2,7 @@ import { refreshConversationLinks, type Editor } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
 import { createArtifacts, type Artifacts } from '../artifacts/artifacts.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
-import {
-  assistantChoiceOf,
-  followProjectAi,
-  type ProjectAi,
-} from '../project-ai.ts';
+import { followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
 import { createAssistantPanel, type OpenPage } from './assistant-panel.ts';
 import {
@@ -158,8 +154,9 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     },
   });
   const projectChanged = followProjectAi(options.projectAi, (choice) => {
-    view.useDefault(assistantChoiceOf(choice));
-    panel.useDefault(assistantChoiceOf(choice));
+    // A project's model is who the assistant starts with; none is Claude Code's default.
+    view.useDefault(choice ?? undefined);
+    panel.useDefault(choice ?? undefined);
   });
   /** Bumped by every load of the local server's models. */
   let localSequence = 0;

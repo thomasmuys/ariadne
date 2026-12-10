@@ -2,7 +2,6 @@
 import type { AiChoice, Project } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  assistantChoiceOf,
   choiceFrom,
   choiceValue,
   followProjectAi,
@@ -52,16 +51,6 @@ describe('project AI choice', () => {
     state = projectAi([project(null)], GAME);
     follow();
     expect(applied).toEqual([null, gemini, null]);
-  });
-
-  it('starts the assistant with the project model', () => {
-    expect(
-      assistantChoiceOf({ provider: 'claude', model: 'claude-haiku-5-5' }),
-    ).toEqual({ provider: 'claude', model: 'claude-haiku-5-5' });
-    expect(
-      assistantChoiceOf({ provider: 'local', model: 'gemma3:4b' }),
-    ).toEqual({ provider: 'local', model: 'gemma3:4b' });
-    expect(assistantChoiceOf(null)).toBeUndefined();
   });
 });
 
