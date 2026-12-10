@@ -48,6 +48,12 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
+/** Chooses the backup folder and waits for the backup that starts. */
+async function chooseFolder(): Promise<void> {
+  await backups.setFolder(folder);
+  await backups.backUpIfDue();
+}
+
 /** Page titles in a workspace file. */
 function titlesIn(path: string): string[] {
   const sqlite = new Database(path, { readonly: true });
@@ -83,8 +89,7 @@ describe('Backups', () => {
 
   it('backs up at once when a folder is chosen, one file a day', async () => {
     new PageStore(database.db).create(null, 'Recipes');
-    await backups.setFolder(folder);
-    await backups.close();
+    await chooseFolder();
 
     expect(readdirSync(folder)).toEqual(['ariadne-2026-12-10.sqlite']);
     expect(titlesIn(join(folder, 'ariadne-2026-12-10.sqlite'))).toEqual([
@@ -102,9 +107,32 @@ describe('Backups', () => {
     expect(changes).toBeGreaterThanOrEqual(2);
   });
 
-  it('backs up on demand, replacing that day’s backup', async () => {
-    await backups.setFolder(folder);
+  it('waits on close for a backup still checking whether it is due', async () => {
+    await chooseFolder();
+    now = new Date(2026, 11, 11, 9);
+    // Closing while the check still reads the folder must wait for the
+    // backup it then starts, before close returns.
+    const check = backups.backUpIfDue();
     await backups.close();
+    expect(readdirSync(folder).sort()).toEqual([
+      'ariadne-2026-12-10.sqlite',
+      'ariadne-2026-12-11.sqlite',
+    ]);
+    await check;
+  });
+
+  it('starts no backup once closed', async () => {
+    await chooseFolder();
+    await backups.close();
+    now = new Date(2026, 11, 11, 9);
+    await backups.backUpIfDue();
+    await expect(backups.run()).rejects.toThrow('shutting down');
+    await expect(backups.setFolder(folder)).rejects.toThrow('shutting down');
+    expect(readdirSync(folder)).toEqual(['ariadne-2026-12-10.sqlite']);
+  });
+
+  it('backs up on demand, replacing that day’s backup', async () => {
+    await chooseFolder();
     new PageStore(database.db).create(null, 'Later');
     await backups.run();
     expect(readdirSync(folder)).toEqual(['ariadne-2026-12-10.sqlite']);
@@ -115,8 +143,7 @@ describe('Backups', () => {
 
   it('backs up once a day and keeps the newest seven', async () => {
     writeFileSync(join(folder, 'holiday.jpg'), 'not ours');
-    await backups.setFolder(folder);
-    await backups.close();
+    await chooseFolder();
     for (let day = 11; day <= 19; day++) {
       now = new Date(2026, 11, day, 9);
       await backups.backUpIfDue();
@@ -139,8 +166,7 @@ describe('Backups', () => {
   });
 
   it('says when the folder is gone, and recovers once it is back', async () => {
-    await backups.setFolder(folder);
-    await backups.close();
+    await chooseFolder();
     rmSync(folder, { recursive: true });
     now = new Date(2026, 11, 11, 9);
 
@@ -154,8 +180,7 @@ describe('Backups', () => {
   });
 
   it('clears a folder it could not read once it can again', async () => {
-    await backups.setFolder(folder);
-    await backups.close();
+    await chooseFolder();
     const kept = join(dir, 'kept');
     renameSync(folder, kept);
     await backups.backUpIfDue();
@@ -167,16 +192,14 @@ describe('Backups', () => {
   });
 
   it('removes copies a crash left half-written', async () => {
-    await backups.setFolder(folder);
-    await backups.close();
+    await chooseFolder();
     writeFileSync(join(folder, '.ariadne-2026-12-09.sqlite.partial'), 'half');
     await backups.run();
     expect(readdirSync(folder)).toEqual(['ariadne-2026-12-10.sqlite']);
   });
 
   it('stages a checked backup for the next start', async () => {
-    await backups.setFolder(folder);
-    await backups.close();
+    await chooseFolder();
     const staged = join(dir, 'data', 'workspace.sqlite.restore');
 
     busy = true;
@@ -197,8 +220,7 @@ describe('Backups', () => {
   });
 
   it('refuses a damaged backup and one from a newer build', async () => {
-    await backups.setFolder(folder);
-    await backups.close();
+    await chooseFolder();
     const newer = join(folder, 'ariadne-2026-12-10.sqlite');
     const sqlite = new Database(newer);
     sqlite
