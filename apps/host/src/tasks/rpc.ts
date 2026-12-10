@@ -4,19 +4,25 @@ import type { PageStore } from '../pages.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import type { TaskStore } from './store.ts';
+import type { TimeEntryStore } from './time.ts';
 
 type TaskMethod = Extract<
   RpcMethodName,
-  `tasks.${string}` | `taskLabels.${string}`
+  `tasks.${string}` | `taskLabels.${string}` | `timeEntries.${string}`
 >;
 
-/** The `tasks.*` and `taskLabels.*` RPC methods: thin adapters over the task store. */
+/**
+ * The `tasks.*`, `taskLabels.*` and `timeEntries.*` RPC methods: thin
+ * adapters over the task and time entry stores.
+ */
 export function taskHandlers<C>({
   tasks,
+  time,
   pages,
   codeLinks,
 }: {
   tasks: TaskStore;
+  time: TimeEntryStore;
   pages: Pick<PageStore, 'list' | 'taskMentions'>;
   codeLinks: Pick<CodeLinks, 'forTask'>;
 }): Pick<RpcHandlers<C>, TaskMethod> {
@@ -58,5 +64,12 @@ export function taskHandlers<C>({
     'taskLabels.delete': ({ id }, connection) => ({
       deleted: tasks.deleteLabel(id, connection),
     }),
+    'timeEntries.list': ({ taskId }) => time.list(taskId),
+    'timeEntries.running': () => time.running(),
+    'timeEntries.start': ({ taskId }) => time.start(taskId),
+    'timeEntries.stop': ({ id }) => time.stop(id),
+    'timeEntries.add': ({ taskId, ...times }) => time.add(taskId, times),
+    'timeEntries.update': ({ id, ...times }) => time.update(id, times),
+    'timeEntries.delete': ({ id }) => ({ deleted: time.delete(id) }),
   };
 }

@@ -42,6 +42,7 @@ import { SemanticIndex } from './semantic.ts';
 import { ShortcutStore } from './shortcuts.ts';
 import { taskHandlers } from './tasks/rpc.ts';
 import { TaskStore } from './tasks/store.ts';
+import { TimeEntryStore } from './tasks/time.ts';
 import { TemplateService } from './templates.ts';
 import { tokensMatch } from './token.ts';
 
@@ -149,6 +150,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       : { versionPauseMs: options.versionPauseMs },
   );
   const taskStore = new TaskStore(database.db);
+  const timeStore = new TimeEntryStore(database.db);
+  timeStore.follow(taskStore);
   const commentStore = new CommentStore(database.db);
   const semantic =
     options.embedder &&
@@ -222,7 +225,12 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     // reads a local file: keep it quick, or the app's first call waits.
     health: async () => health(startedAt, options.version, await agentAccess),
     ...pageHandlers(pageStore, templates),
-    ...taskHandlers({ tasks: taskStore, pages: pageStore, codeLinks }),
+    ...taskHandlers({
+      tasks: taskStore,
+      time: timeStore,
+      pages: pageStore,
+      codeLinks,
+    }),
     'search.meaning': async ({ query, limit }) =>
       semantic
         ? { hits: await semantic.search(query, limit), state: semantic.state }
@@ -304,18 +312,14 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     if (change.kind === 'backlinks' || change.kind === 'mentions') {
       // Every client, the one that made the link too: its other windows
       // share its connection and may show those pages' backlinks.
-      const message = JSON.stringify({
+      broadcast(connections, {
         type: 'event',
         event:
           change.kind === 'backlinks'
             ? 'backlinks.changed'
             : 'taskMentions.changed',
         data: { ids: change.ids },
-      } satisfies HostEvent);
-      for (const connection of connections) {
-        if (connection.socket.readyState === connection.socket.OPEN)
-          connection.socket.send(message);
-      }
+      });
       return;
     }
     if (change.kind === 'versions') {
@@ -370,38 +374,32 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
             },
           }
         : { type: 'event', event: 'tasks.changed', data: {} };
-    const message = JSON.stringify(event);
-    for (const connection of connections) {
-      if (connection === change.origin) continue;
-      if (connection.socket.readyState === connection.socket.OPEN)
-        connection.socket.send(message);
-    }
+    broadcast(connections, event, change.origin);
   });
-  projectStore.onChange(({ origin }) => {
-    const message = JSON.stringify({
+  projectStore.onChange(({ origin }) =>
+    broadcast(
+      connections,
+      { type: 'event', event: 'projects.changed', data: {} },
+      origin,
+    ),
+  );
+  // Every client, the maker too: its other windows show the timer as well.
+  timeStore.onChange(({ taskIds }) =>
+    broadcast(connections, {
       type: 'event',
-      event: 'projects.changed',
-      data: {},
-    } satisfies HostEvent);
-    for (const connection of connections) {
-      if (connection === origin) continue;
-      if (connection.socket.readyState === connection.socket.OPEN)
-        connection.socket.send(message);
-    }
-  });
+      event: 'timeEntries.changed',
+      data: { taskIds },
+    }),
+  );
   // Every client, the one that made the change too: its other windows share
   // its connection and may show the same page.
-  commentStore.onChange(({ pageId }) => {
-    const message = JSON.stringify({
+  commentStore.onChange(({ pageId }) =>
+    broadcast(connections, {
       type: 'event',
       event: 'comments.changed',
       data: { pageId },
-    } satisfies HostEvent);
-    for (const connection of connections) {
-      if (connection.socket.readyState === connection.socket.OPEN)
-        connection.socket.send(message);
-    }
-  });
+    }),
+  );
   // Run changes go to every client, the one that asked too, since runs
   // change on their own and its other windows share its connection. Events
   // within a run only go to clients that follow it.
@@ -429,25 +427,16 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         connection.socket.send(message);
     }
   });
-  conversations.onChange((change) => {
-    const message = JSON.stringify(conversationEvent(change));
-    for (const connection of connections) {
-      if (connection.socket.readyState === connection.socket.OPEN)
-        connection.socket.send(message);
-    }
-  });
-  shortcutStore.onChange(({ origin }) => {
-    const message = JSON.stringify({
-      type: 'event',
-      event: 'shortcuts.changed',
-      data: {},
-    } satisfies HostEvent);
-    for (const connection of connections) {
-      if (connection === origin) continue;
-      if (connection.socket.readyState === connection.socket.OPEN)
-        connection.socket.send(message);
-    }
-  });
+  conversations.onChange((change) =>
+    broadcast(connections, conversationEvent(change)),
+  );
+  shortcutStore.onChange(({ origin }) =>
+    broadcast(
+      connections,
+      { type: 'event', event: 'shortcuts.changed', data: {} },
+      origin,
+    ),
+  );
   const pending = new Set<Promise<void>>();
 
   wss.on('error', (error) => console.error('[host] server error', error));
@@ -554,6 +543,20 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       return closing;
     },
   };
+}
+
+/** Sends `event` to every open connection except `except`, the change's maker. */
+function broadcast(
+  connections: Iterable<Connection>,
+  event: HostEvent,
+  except?: unknown,
+): void {
+  const message = JSON.stringify(event);
+  for (const connection of connections) {
+    if (connection === except) continue;
+    if (connection.socket.readyState === connection.socket.OPEN)
+      connection.socket.send(message);
+  }
 }
 
 /** A connection must come from an allowed origin (or none) and carry the token. */
