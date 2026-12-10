@@ -58,9 +58,11 @@ Refreshed by the retrospective. The backlog view is live.
 
 ### Next
 
-- #650 **Reach the workspace from the phone and other computers**: phone first, other machines and offline sync later. Investigating.
+Nothing yet. Thomas moves an epic up from Later when he wants it planned.
 
 ### Later
 
+- #650 **Reach the workspace from the phone and other computers**: phone first, other machines and offline sync later. Investigating. Its first sketch, #353, is parked.
 - #651 **Stay fast with large game projects**: measure the app at a real game project's size and keep every view within time budgets. Investigating.
 - #652 **Make Ariadne the browser to live in**: what it takes to be the main browser for Thomas and his agents. Investigating.
+- #673 **Run the software factory inside Ariadne**: the long-term goal; the app decides what to build next, builds, tests and updates itself. Investigating. #486 was the first step; its first part is #674, a Diagnostics view of the app's logs and events.
