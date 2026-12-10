@@ -192,3 +192,12 @@ _Avoid_: Log, session
 **Timer**: A time entry that is still running: it has a start and no end. Only
 one runs at a time; starting another stops it.
 _Avoid_: Stopwatch, clock
+
+**Mail account**: The one IMAP account the Mail view reads, connected with its
+server, user name and an app password. The password stays in the computer's
+keychain, not in the workspace.
+_Avoid_: Mailbox, email integration
+
+**Message**: One mail in the account's inbox. Opening it in Ariadne marks it
+read in Ariadne; **Make task** turns it into a task with its sender and text.
+_Avoid_: Email (for one message), mail item

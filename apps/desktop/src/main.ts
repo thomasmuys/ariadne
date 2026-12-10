@@ -10,6 +10,7 @@ import { handleDesktopActions } from './desktop-actions.ts';
 import { bridgeHost } from './host-bridge.ts';
 import { HostClient } from './host-client.ts';
 import { createHostLauncher } from './host-start.ts';
+import { handleMail } from './mail/setup.ts';
 import { setUpQuickCapture } from './quick-capture.ts';
 
 /**
@@ -37,6 +38,7 @@ function run(): void {
   bridgeHost({ windows, capture, client });
   handleDesktopActions({ windows, client });
   handleBackups({ windows, client });
+  handleMail({ windows, client });
   setUpBrowserTabs(windows, client);
   const updates = setUpUpdates({ windows, client, launcher });
   const quickCapture = setUpQuickCapture({ windows, capture });

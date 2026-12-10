@@ -11,6 +11,7 @@ import {
 } from 'electron';
 import { join } from 'node:path';
 import { frameMayNavigate } from './artifact-scheme.ts';
+import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';
 import { isVideoSiteUrl } from './web-links.ts';
@@ -168,7 +169,8 @@ export class AppWindows {
       return { action: 'deny' };
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
-    // An artifact's frame may only ever show artifacts.
+    // An artifact's frame may only ever show artifacts, and a message's
+    // frame only messages: its links open in the default browser.
     window.webContents.on('will-frame-navigate', (event) => {
       if (event.isMainFrame) return;
       let from: string | undefined;
@@ -178,7 +180,14 @@ export class AppWindows {
         // The frame is gone: there is nothing left in it to keep.
         return;
       }
-      if (!frameMayNavigate(from, event.url)) event.preventDefault();
+      if (!frameMayNavigate(from, event.url)) {
+        event.preventDefault();
+        return;
+      }
+      const mail = mailNavigation(from, event.url);
+      if (mail.kind === 'allow') return;
+      event.preventDefault();
+      if (mail.kind === 'open') void shell.openExternal(mail.url);
     });
     // Give the page a moment to save pending edits before it closes.
     window.on('close', (event) => {

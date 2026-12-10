@@ -4,6 +4,7 @@ import { browserApi } from './browser-tabs/channels.ts';
 import { captureApi } from './capture-channels.ts';
 import { desktopApi } from './desktop-channels.ts';
 import { hostApi } from './host-channels.ts';
+import { mailApi } from './mail/channels.ts';
 import { themeApi } from './theme-channels.ts';
 import { updateApi } from './update-channels.ts';
 
@@ -123,6 +124,13 @@ export const RENDERER_METHODS = [
   'improve.status',
   'improve.setFolder',
   'improve.start',
+  // `mail.connect`, `mail.unlock` and `mail.disconnect` stay in main: it
+  // holds the app password (see mail/credentials.ts).
+  'mail.status',
+  'mail.list',
+  'mail.get',
+  'mail.sync',
+  'mail.makeTask',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
@@ -163,6 +171,7 @@ const BRIDGE_PARTS = [
   updateApi,
   browserApi,
   backupApi,
+  mailApi,
 ] as const;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (
