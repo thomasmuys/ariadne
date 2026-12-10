@@ -339,14 +339,6 @@
       "count": 1
     }
   },
-  "apps/host/src/mcp-tasks.ts": {
-    "complexity": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "apps/host/src/mcp.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -418,17 +410,6 @@
     },
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "apps/host/src/tasks.ts": {
-    "@typescript-eslint/no-unnecessary-condition": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 2
     }
   },
   "packages/contracts/src/tasks.ts": {

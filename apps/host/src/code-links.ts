@@ -8,7 +8,7 @@ import {
   repositoryOf,
 } from './git.ts';
 import type { ProjectStore } from './projects.ts';
-import type { TaskStore } from './tasks.ts';
+import type { TaskStore } from './tasks/store.ts';
 
 /** Most commits or pull requests asked of each repository. */
 const PER_REPOSITORY = 20;

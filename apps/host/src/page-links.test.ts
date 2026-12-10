@@ -6,7 +6,7 @@ import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { linkTargets, mentionedTasks } from './page-links.ts';
 import { PageStore, type PageChange } from './pages.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 
 let database: OpenedDatabase;
 let store: PageStore;

@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
 import { branchName } from '../git.ts';
 import type { ProjectStore } from '../projects.ts';
-import type { TaskStore } from '../tasks.ts';
+import type { TaskStore } from '../tasks/store.ts';
 import {
   claudeEnv,
   defaultQuery,

@@ -18,7 +18,7 @@ import type { WorkspaceDb } from './db/index.ts';
 import { providerKeys } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
 import { RpcError } from './rpc.ts';
-import type { TaskStore } from './tasks.ts';
+import type { TaskStore } from './tasks/store.ts';
 
 /** Builds the model to call. Tests pass a fake one. */
 export type ModelFactory = (
