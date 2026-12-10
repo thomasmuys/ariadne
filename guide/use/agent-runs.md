@@ -26,6 +26,8 @@ If an agent is not signed in, or is set to use an API key, the run stops at once
 
 While it works, the run streams its messages and tool calls. When it asks permission, choose **Allow** or **Deny**. Type a reply and press **Send** to continue the same session, or **Stop** to end it.
 
+A run opens at its latest messages, however long it is. Scroll up to read what came before: older messages load as you go. A tool call you opened stays open while you scroll.
+
 You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt) or from a project's home.
 
 ## Saved prompts

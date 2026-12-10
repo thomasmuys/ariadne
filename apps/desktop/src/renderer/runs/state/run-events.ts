@@ -6,12 +6,18 @@ import type { RunEvent, RunFile } from '@ariadne/contracts';
  * the ones after the last taken, in id order.
  */
 export class RunEvents {
+  #first: number | undefined;
   #last = 0;
   readonly #files = new Map<string, RunFile>();
 
   /** The id of the last event taken; a catch-up asks for events after it. */
   get last(): number {
     return this.#last;
+  }
+
+  /** The id of the first event taken; older pages load before it. */
+  get first(): number | undefined {
+    return this.#first;
   }
 
   /** Files the run touched, by path. */
@@ -26,7 +32,21 @@ export class RunEvents {
     const added = [...events]
       .sort((a, b) => a.id - b.id)
       .filter((event) => event.id > this.#last);
-    if (added.length > 0) this.#last = added.at(-1)!.id;
+    if (added.length > 0) {
+      this.#last = added.at(-1)!.id;
+      this.#first ??= added[0]!.id;
+    }
+    return added;
+  }
+
+  /** Takes the events before the first one taken, and returns them in order. */
+  takeOlder(events: readonly RunEvent[]): RunEvent[] {
+    const first = this.#first;
+    if (first === undefined) return this.take(events);
+    const added = [...events]
+      .sort((a, b) => a.id - b.id)
+      .filter((event) => event.id < first);
+    if (added.length > 0) this.#first = added[0]!.id;
     return added;
   }
 

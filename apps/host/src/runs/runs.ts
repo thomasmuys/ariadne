@@ -176,12 +176,13 @@ export class AgentRuns {
     return this.#records.get(id);
   }
 
-  /** A run's events after `after`, a page at a time, and its files. */
+  /** A run's events after `after` (or before `before`) a page at a time. */
   read(
     id: string,
     after = 0,
+    before?: number,
   ): { run: AgentRun; events: RunEvent[]; more: boolean; files: RunFile[] } {
-    return this.#records.read(id, after);
+    return this.#records.read(id, after, before);
   }
 
   /**

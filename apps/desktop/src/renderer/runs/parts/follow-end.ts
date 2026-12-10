@@ -14,17 +14,39 @@ export interface FollowEnd {
  */
 export function followEnd(scroller: HTMLElement): FollowEnd {
   let stick = true;
+  /** Where `scrollToEnd` last put the scroller, until the user scrolls. */
+  let pinned: number | undefined;
+
+  function toEnd(): void {
+    scroller.scrollTop = scroller.scrollHeight;
+    pinned = scroller.scrollTop;
+  }
+
+  // The user's own scrolling is never ours, even downwards.
+  for (const input of ['wheel', 'pointerdown', 'keydown', 'touchstart']) {
+    scroller.addEventListener(input, () => (pinned = undefined), {
+      passive: true,
+    });
+  }
   scroller.addEventListener('scroll', () => {
-    stick =
-      scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <
-      FOLLOW_SLACK_PX;
+    const gap =
+      scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    // Our own scroll: rows drawn on the way (a long timeline draws the
+    // rows in view only) may have made the end move further down.
+    if (stick && pinned !== undefined && scroller.scrollTop >= pinned - 1) {
+      if (gap >= 1) toEnd();
+      return;
+    }
+    pinned = undefined;
+    stick = gap < FOLLOW_SLACK_PX;
   });
   return {
     scrollToEnd() {
-      if (stick) scroller.scrollTop = scroller.scrollHeight;
+      if (stick) toEnd();
     },
     follow() {
       stick = true;
+      pinned = undefined;
     },
   };
 }
