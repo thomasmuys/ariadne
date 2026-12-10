@@ -8,6 +8,7 @@ import { conversationFeature } from './conversations/rpc.ts';
 import { dailyFeature } from './daily.ts';
 import { fileFeature } from './files.ts';
 import type { HostContext } from './host-feature.ts';
+import { improveFeature } from './improve/rpc.ts';
 import { inboxFeature } from './inbox.ts';
 import { linkFeature } from './links.ts';
 import { memoryFeature } from './memory.ts';
@@ -24,6 +25,7 @@ import { taskFeature } from './tasks/rpc.ts';
  * line here; `startHost` serves their methods and closes them in this order.
  */
 export function startFeatures(context: HostContext) {
+  const runs = runFeature(context);
   return [
     pageFeature(context),
     searchFeature(context),
@@ -38,7 +40,8 @@ export function startFeatures(context: HostContext) {
     clipFeature(context),
     aiFeature(context),
     commentFeature(context),
-    runFeature(context),
+    runs,
+    improveFeature(context, runs.agentRuns),
     conversationFeature(context),
     memoryFeature(context),
     browserFeature(),

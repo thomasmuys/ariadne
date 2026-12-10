@@ -29,7 +29,8 @@ import {
   type RunsTarget,
   type RunsView,
 } from './runs/runs-view.ts';
-import { taskPrompt } from './runs/task-prompt.ts';
+import { taskRunTarget } from './runs/task-prompt.ts';
+import { createImprove } from './improve/improve-dialog.ts';
 import {
   $,
   onCommandKey,
@@ -548,6 +549,12 @@ historyButton.addEventListener('click', () => {
 
 const daily = createDailyNotes(shell);
 
+const improve = createImprove({
+  api,
+  openRun: (started) => showRuns({ run: started.id }),
+  changed: () => projects.renderHome(),
+});
+
 const projects = createSidebarProjects(shell, {
   tasksView,
   movePage: (id, target) => sidebar.movePage(id, target),
@@ -561,6 +568,7 @@ const projects = createSidebarProjects(shell, {
     open: (id) => showRuns({ run: id }),
     showAll: () => showRuns(),
   },
+  improve,
 });
 
 // ── Views in the page's place ──────────────────────────────────────────────
@@ -588,6 +596,7 @@ const runsSwitch = views.add<RunsTarget, RunsView>(RUNS_VIEW, (root) =>
     openTask: (id) => showTasks(id),
     taskOf: (id) => shell.taskList.find((task) => task.id === id),
     openUrl: (url) => void api.openExternal(url).catch(showError),
+    improve: () => improve.open(),
     onNotice: showNotice,
     onError: showError,
   }),
@@ -598,31 +607,12 @@ runsView.setConnected(shell.connected);
 $('#project-switch').addEventListener('change', () => runsView.setProject());
 const showRuns = (target?: RunsTarget) => runsSwitch.show(target);
 
-/**
- * Opens the new run form for a task, its prompt the task's title at once
- * and its description once the host has it.
- */
+/** Opens the new run form for a task; its description follows. */
 function startRunFor(task: Task): void {
-  if (!task.projectId) return;
-  const fullPrompt = tasksView
-    .saveNow()
-    .then(() => api.call('tasks.markdown', { id: task.id }))
-    .then(({ markdown }) => taskPrompt(task, markdown))
-    // The short prompt stays; the user can add to it.
-    .catch(() => undefined);
-  showRuns({
-    start: {
-      projectId: task.projectId,
-      task: {
-        id: task.id,
-        key: task.key,
-        title: task.title,
-        projectId: task.projectId,
-      },
-      prompt: taskPrompt(task),
-      fullPrompt,
-    },
-  });
+  const target = taskRunTarget(task, () =>
+    tasksView.saveNow().then(() => api.call('tasks.markdown', { id: task.id })),
+  );
+  if (target) showRuns(target);
 }
 
 // ── Chat ───────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 import { RunId, type AgentRun, type Project } from '@ariadne/contracts';
 import type { RunsApi, RunsContext } from './parts/context.ts';
-import { el } from '../dom.ts';
+import { button, el } from '../dom.ts';
 import type { MainViewSpec } from '../main-view.ts';
 import { createNewRunForm, type NewRunDraft } from './parts/new-run-form.ts';
 import { createRunListPane, type RunListPane } from './parts/run-list-pane.ts';
@@ -36,6 +36,8 @@ export interface RunsViewOptions {
   taskOf?: (id: string) => { key: string; title: string } | undefined;
   /** Opens a web address, such as a pull request, in the browser. */
   openUrl?: (url: string) => void;
+  /** Opens Improve Ariadne; left out, the view offers no such button. */
+  improve?: () => void;
   onNotice: (text: string) => void;
   onError: (error: unknown) => void;
 }
@@ -58,13 +60,23 @@ export interface RunsView {
 }
 
 /** The view's frame: its heading, New run, the list and the pane beside it. */
-function layout(root: HTMLElement, side: HTMLElement) {
+function layout(
+  { root, improve }: Pick<RunsViewOptions, 'root' | 'improve'>,
+  side: HTMLElement,
+) {
   const newButton = el('button', {
     type: 'button',
     className: 'runs-new quiet small',
     textContent: 'New run',
   });
-  const head = createViewHead(newButton);
+  const improveButton = improve
+    ? [
+        button('Improve Ariadne', improve, {
+          className: 'runs-improve quiet small',
+        }),
+      ]
+    : [];
+  const head = createViewHead(...improveButton, newButton);
   const heading = head.title;
   heading.textContent = 'Agent runs';
   const pane = el('div', { className: 'runs-pane' });
@@ -136,7 +148,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     editProjects: options.editProjects,
     started,
   });
-  const { newButton, pane, heading } = layout(root, runList.element);
+  const { newButton, pane, heading } = layout(options, runList.element);
 
   /** Shows `id`, or the new run form for undefined, and remembers it. */
   function choose(id: string | undefined): void {
