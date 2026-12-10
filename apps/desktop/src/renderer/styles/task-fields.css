@@ -107,7 +107,12 @@ button.filter-chip {
 }
 
 button.filter-chip:hover {
-  background: var(--hover-strong);
+  background: color-mix(in srgb, var(--selected) 88%, var(--text));
+}
+
+/* No empty gap after the Filter button. */
+.filter-chips:empty {
+  display: none;
 }
 
 button.filter-chip > .icon-glyph {

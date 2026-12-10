@@ -2,6 +2,7 @@
 import type { SavedViewSettings, Task, TaskLabel } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import type { Picker } from './picker/picker.ts';
+import { FILTERS_KEY } from './task-fields.ts';
 import { setup, task } from './tasks-test-setup.ts';
 
 const BUG: TaskLabel = {
@@ -37,6 +38,12 @@ function pick(root: HTMLElement, name: string, value: string): void {
   const picker = root.querySelector<Picker>(`[aria-label="${name}"]`)!;
   picker.value = value;
   picker.dispatchEvent(new Event('change'));
+}
+
+/** Waits out the view's pause before it lists the tasks again. */
+async function refreshed(t: { settle(): Promise<unknown> }): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  await t.settle();
 }
 
 describe('the Filter button', () => {
@@ -126,6 +133,33 @@ describe('the Filter button', () => {
     pick(t.root, 'Sort by', 'priority');
     expect(chip(t.root, 'Priority: Urgent')).toBe(before);
     expect(document.activeElement).toBe(before);
+  });
+
+  it('changes a chip in place when a host event changes it', async () => {
+    const stored = new Map([
+      [FILTERS_KEY, JSON.stringify({ label: BUG.id, priority: 'urgent' })],
+    ]);
+    const t = setup(tasks(), stored);
+    t.setLabels([BUG]);
+    await t.view.show();
+    expect(chips(t.root)).toEqual(['Priority: Urgent', 'Label: Bug']);
+
+    // A host event renames the label under the focused chip: it stays.
+    const focused = chip(t.root, 'Label: Bug');
+    focused.focus();
+    t.setLabels([{ ...BUG, name: 'Defect' }]);
+    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    await refreshed(t);
+    expect(chips(t.root)).toEqual(['Priority: Urgent', 'Label: Defect']);
+    expect(chip(t.root, 'Label: Defect')).toBe(focused);
+    expect(document.activeElement).toBe(focused);
+
+    // The label goes: so does its chip, and the keyboard moves to the one left.
+    t.setLabels([]);
+    t.emit({ type: 'event', event: 'tasks.changed', data: {} });
+    await refreshed(t);
+    expect(chips(t.root)).toEqual(['Priority: Urgent']);
+    expect(document.activeElement).toBe(chip(t.root, 'Priority: Urgent'));
   });
 
   it('restores a saved view as its chips', async () => {

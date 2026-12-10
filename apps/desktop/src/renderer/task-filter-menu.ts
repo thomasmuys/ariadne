@@ -79,38 +79,72 @@ export function createTaskFilterMenu(
     clear,
   );
 
-  /** What the chips show, so they redraw only when it changes. */
-  let drawn = '';
+  /** The chip of each filter in use, kept and changed in place. */
+  const shown = new Map<FilterKey, HTMLButtonElement>();
 
-  function chip({
-    key,
-    name,
-    picker,
-    named,
-  }: FilterControl): HTMLButtonElement {
-    const text =
-      picker.choices.find((choice) => choice.value === picker.value)?.text ??
-      name;
-    const words = named && picker.value !== 'none' ? `${name}: ${text}` : text;
-    const remove = button(words, () => {
+  /** Puts the keyboard on the chip now at `at`, or the button if none is left. */
+  function focusChip(at: number): void {
+    const next = chips.children[at] ?? chips.lastElementChild;
+    (next instanceof HTMLElement ? next : toggle).focus();
+  }
+
+  function makeChip(key: FilterKey): HTMLButtonElement {
+    const remove = button('', () => {
       const at = [...chips.children].indexOf(remove);
       change({ [key]: 'any' });
-      // The chips redrew: keep the keyboard on the one now in this place.
-      const next = chips.children[at] ?? chips.lastElementChild;
-      (next instanceof HTMLElement ? next : toggle).focus();
+      focusChip(at);
     });
     remove.className = 'filter-chip';
     remove.dataset['filter'] = key;
-    remove.setAttribute('aria-label', `Remove filter ${words}`);
     remove.title = 'Remove filter';
-    remove.append(icon('close'));
+    remove.append(el('span'), icon('close'));
     return remove;
+  }
+
+  /** The words of a filter's chip. */
+  function words({ name, picker, named }: FilterControl): string {
+    const text =
+      picker.choices.find((choice) => choice.value === picker.value)?.text ??
+      name;
+    return named && picker.value !== 'none' ? `${name}: ${text}` : text;
+  }
+
+  function renderChips(active: readonly FilterControl[]): void {
+    for (const [key, chip] of shown) {
+      if (active.some((control) => control.key === key)) continue;
+      // Gone without a click (a host event): keep the keyboard nearby.
+      const at = [...chips.children].indexOf(chip);
+      const hadFocus = chip === document.activeElement;
+      chip.remove();
+      shown.delete(key);
+      if (hadFocus) focusChip(at);
+    }
+    active.forEach((control, at) => {
+      let chip = shown.get(control.key);
+      if (!chip) {
+        chip = makeChip(control.key);
+        shown.set(control.key, chip);
+      }
+      // Only new chips move, so a focused one keeps the keyboard.
+      if (chips.children[at] !== chip) {
+        chips.insertBefore(chip, chips.children[at] ?? null);
+      }
+      const text = words(control);
+      const label = chip.firstElementChild!;
+      if (label.textContent !== text) label.textContent = text;
+      chip.setAttribute('aria-label', `Remove filter ${text}`);
+    });
   }
 
   function render(filters: TaskFilters): void {
     controls.forEach(({ picker }, i) => {
       const row = rows[i];
-      if (row) row.hidden = picker.hidden;
+      if (!row) return;
+      // A row that hides under the keyboard hands it to the first menu.
+      if (picker.hidden && row.contains(document.activeElement)) {
+        controls[0]?.picker.focus();
+      }
+      row.hidden = picker.hidden;
     });
     const active = controls.filter(({ key }) => filters[key] !== 'any');
     count.textContent = active.length ? String(active.length) : '';
@@ -122,14 +156,7 @@ export function createTaskFilterMenu(
       );
     } else toggle.removeAttribute('aria-description');
     clear.hidden = active.length === 0;
-    const made = active.map(chip);
-    const shown = made
-      .map((c) => `${c.dataset['filter']}=${c.textContent}`)
-      .join('\n');
-    // Redrawing would drop the keyboard from a chip the user is on.
-    if (shown === drawn) return;
-    drawn = shown;
-    chips.replaceChildren(...made);
+    renderChips(active);
   }
 
   return { element, render };
