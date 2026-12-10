@@ -29,6 +29,10 @@ const PATHS = {
   settings:
     'M8 5.75a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 1 0 0-4.5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4',
   sidebar: 'M2.5 3h11v10h-11zM6.5 3v10',
+  /** The selection toolbar's marks (docs/design.md, Button). */
+  code: 'M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5',
+  link: 'M6.75 9.25a2.5 2.5 0 0 0 3.54 0l2.47-2.47a2.5 2.5 0 0 0-3.54-3.54l-.97.97M9.25 6.75a2.5 2.5 0 0 0-3.54 0L3.24 9.22a2.5 2.5 0 0 0 3.54 3.54l.97-.97',
+  highlight: 'M10 2.5 13.5 6l-6 6H4V8.5zM2.5 14.5h11',
 } as const;
 
 export type IconName = keyof typeof PATHS;

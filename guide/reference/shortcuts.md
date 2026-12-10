@@ -55,6 +55,9 @@ Every menu that picks one value, such as a task's status, a label's colour or a 
 | Ctrl+B, Ctrl+I, Ctrl+U         | Bold, italic, underline                      |
 | Ctrl+Shift+S                   | Strikethrough                                |
 | Ctrl+E                         | Inline code                                  |
+| Ctrl+Shift+H                   | Highlight                                    |
+| Ctrl+Shift+K                   | Link the selected text                       |
+| Alt+F10                        | Move to the toolbar above selected text      |
 | Ctrl+Alt+0                     | Normal text                                  |
 | Ctrl+Alt+1 to 6                | Heading 1 to 6                               |
 | Ctrl+Shift+7, 8, 9             | Numbered, bulleted and to-do list            |

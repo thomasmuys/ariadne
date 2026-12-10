@@ -24,14 +24,25 @@ Type **/** for the block menu: headings, to-do lists, quotes, dividers, tables (
 - A **code block** guesses its language. To set one, use the language menu at its top right (it shows **Auto** until you pick), then type a language's first letters to jump to it.
 - In a table, Tab moves between cells, and the toolbar above it adds and removes rows and columns.
 
-See [Keyboard shortcuts](/reference/shortcuts#writing-in-a-page) for formatting keys.
+## Format text
+
+Select some text and a toolbar appears above it. It works the same in a task's description.
+
+- **B**, **I** and **S** make the text bold, italic or struck through. The next buttons make it inline code or highlight it, and a pressed button means the text already has it.
+- **Link** opens an address field: paste or type an address, such as `example.com` or a mail address, and press Enter or **Apply**. With the cursor in a link, **Link** changes its address, and **Remove link** takes it off.
+- **Turn into** makes the line text, a heading, a bulleted, numbered or to-do list, or a quote.
+- In a page, **Make task** and **Comment** sit at the end.
+
+Point at a button to see its key, such as **Ctrl+B** for bold or **Ctrl+Shift+K** for a link. To reach the toolbar from the keyboard, press **Alt+F10**, move along it with the arrow keys, and press **Esc** to go back to your text.
+
+See [Keyboard shortcuts](/reference/shortcuts#writing-in-a-page) for every formatting key.
 
 ## Link pages, tasks and conversations
 
 - Type `[[` and part of a title to link a page or an assistant conversation. The chip follows renames.
 - A page lists the pages that link to it under **Linked from** at the bottom.
 - To link a file from a project's folder, use **Link in page…** under **Files** on the [project home](/start/projects#files). Clicking its chip opens the file in its usual app.
-- Type `/task` and a title to create a task and mention it, or type a task key such as `T-12` followed by a space. Select text and press **Ctrl+Shift+Enter** (or **Make task**) to turn it into a task. Chips show when a task is done.
+- Type `/task` and a title to create a task and mention it, or type a task key such as `T-12` followed by a space. Select text and press **Ctrl+Shift+Enter** (or **Make task** on the toolbar) to turn it into a task. Chips show when a task is done.
 
 ## Live content in pages
 

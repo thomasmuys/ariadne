@@ -12,6 +12,7 @@ import {
 import { Editor, type Range } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import Collaboration from '@tiptap/extension-collaboration';
+import Highlight from '@tiptap/extension-highlight';
 import StarterKit from '@tiptap/starter-kit';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
@@ -297,6 +298,7 @@ export function createPageEditor({
         codeBlock: false,
         link: { openOnClick: false },
       }),
+      Highlight,
       CodeBlock.configure({ createPicker }),
       Callout,
       ...Toggle,
@@ -517,6 +519,23 @@ export {
   type CalloutKind,
 } from './callout.ts';
 export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
+/** The highlight mark, which host tests need in the page's schema. */
+export { default as Highlight } from '@tiptap/extension-highlight';
+export {
+  applyLink,
+  BLOCK_KINDS,
+  blockKind,
+  canTurnInto,
+  FORMAT_MARKS,
+  LINK_KEY,
+  linkHref,
+  removeLink,
+  selectedLink,
+  toggleFormat,
+  turnInto,
+  type BlockKind,
+  type FormatMark,
+} from './formatting.ts';
 export {
   beginComment,
   cancelComment,

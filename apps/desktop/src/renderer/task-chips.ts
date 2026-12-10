@@ -5,6 +5,7 @@ import {
   findTaskQuery,
   followRange,
   insertTaskMention,
+  keyLabel,
   refreshTaskMentions,
   replaceSelectionWithTask,
   selectedTitle,
@@ -15,6 +16,7 @@ import {
   type TasksBlocks,
 } from '@ariadne/editor';
 import type * as Y from 'yjs';
+import { createFormatBar } from './format-bar/format-bar.ts';
 import { $, commandKey, isMac, type Shell } from './shell.ts';
 import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
@@ -62,7 +64,10 @@ export interface TaskChips {
     options: Omit<PageEditorOptions, 'element' | 'doc' | 'label'>,
   ): MountedEditor;
   readonly descriptionEditor: Editor | undefined;
-  /** Shows "Make task" and "Comment" above text selected in `editor`. */
+  /**
+   * Shows the format toolbar, with Make task and Comment, above text
+   * selected in the page's `editor`.
+   */
   watchSelection(editor: Editor): void;
   hideMakeTask(): void;
 }
@@ -76,10 +81,9 @@ export function createTaskChips(
   { openTask, startComment }: TaskChipsOptions,
 ): TaskChips {
   const { api, run } = shell;
-  const mainArea = $('main');
   const editorElement = $('#editor');
-  const makeTaskButton = $<HTMLButtonElement>('#make-task');
-  const addCommentButton = $<HTMLButtonElement>('#add-comment');
+  // One toolbar over selected text, for the page and task descriptions.
+  const formatBar = createFormatBar(isMac());
 
   let tasksById = new Map<string, Task>();
   let tasksByKey = new Map<string, Task>();
@@ -245,59 +249,31 @@ export function createTaskChips(
   }
 
   function hideMakeTask(): void {
-    makeTaskButton.hidden = true;
-    addCommentButton.hidden = true;
+    formatBar.hide();
   }
 
-  /** Shows "Make task" above selected text while the editor has focus. */
+  /** Shows the toolbar, with Make task and Comment, over selected text. */
   function watchSelection(editor: Editor): void {
-    const update = () => {
-      if (
-        !shell.connected ||
-        !editor.isFocused ||
-        editor.isDestroyed ||
-        !selectedTitle(editor)
-      ) {
-        hideMakeTask();
-        return;
-      }
-      const { to } = editor.state.selection;
-      const coords = editor.view.coordsAtPos(to);
-      makeTaskButton.hidden = false;
-      const width = makeTaskButton.offsetWidth;
-      makeTaskButton.style.left = `${Math.max(8, Math.min(coords.left, window.innerWidth - width - 8))}px`;
-      makeTaskButton.style.top = `${Math.max(8, coords.top - makeTaskButton.offsetHeight - 6)}px`;
-      // Comment sits beside it, or before it near the right edge.
-      addCommentButton.hidden = false;
-      const left = parseFloat(makeTaskButton.style.left);
-      const commentWidth = addCommentButton.offsetWidth;
-      addCommentButton.style.left = `${
-        left + width + 4 + commentWidth <= window.innerWidth - 8
-          ? left + width + 4
-          : Math.max(8, left - commentWidth - 4)
-      }px`;
-      addCommentButton.style.top = makeTaskButton.style.top;
-    };
-    editor.on('selectionUpdate', update);
-    editor.on('focus', update);
-    editor.on('blur', hideMakeTask);
+    const online = () => shell.connected && selectedTitle(editor) !== undefined;
+    formatBar.watch(editor, [
+      {
+        text: 'Make task',
+        title: `Make a task from the selected text (${keyLabel('Mod-Shift-Enter')})`,
+        available: online,
+        run: () => run(makeTaskFromSelection()),
+      },
+      {
+        text: 'Comment',
+        title: `Comment on the selected text (${keyLabel('Mod-Alt-m')})`,
+        available: online,
+        run: () => {
+          hideMakeTask();
+          startComment();
+        },
+      },
+    ]);
   }
 
-  // It is placed once; scrolling or resizing would leave it behind.
-  mainArea.addEventListener('scroll', hideMakeTask, true);
-  window.addEventListener('resize', hideMakeTask);
-  // The button must not take the selection away from the editor.
-  makeTaskButton.addEventListener('mousedown', (event) =>
-    event.preventDefault(),
-  );
-  makeTaskButton.addEventListener('click', () => run(makeTaskFromSelection()));
-  addCommentButton.addEventListener('mousedown', (event) =>
-    event.preventDefault(),
-  );
-  addCommentButton.addEventListener('click', () => {
-    hideMakeTask();
-    startComment();
-  });
   editorElement.addEventListener(
     'keydown',
     (event) => {
@@ -350,6 +326,7 @@ export function createTaskChips(
         createPicker,
         label: () => label,
       });
+      formatBar.watch(editor);
       descriptionEditor = editor;
       return {
         destroy: () => {

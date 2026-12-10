@@ -45,6 +45,8 @@ export function escape(text: string): string {
   return (
     text
       .replace(/([\\`*_~[\]])/g, '\\$1')
+      // `==` would start a highlight; a single `=` (a = b) stays as it is.
+      .replace(/=(?==)/g, '\\=')
       // Tags Ariadne reads (toggles, breaks in table cells) stay text.
       .replace(/<(\/?details|br)\b/gi, '\\<$1')
   );

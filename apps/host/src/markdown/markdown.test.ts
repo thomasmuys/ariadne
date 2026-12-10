@@ -1,4 +1,10 @@
-import { Callout, CodeBlock, PageTable, Toggle } from '@ariadne/editor';
+import {
+  Callout,
+  CodeBlock,
+  Highlight,
+  PageTable,
+  Toggle,
+} from '@ariadne/editor';
 import { getSchema } from '@tiptap/core';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import StarterKit from '@tiptap/starter-kit';
@@ -14,6 +20,7 @@ import { toMarkdown } from './write.ts';
 // As the page editor has it.
 const schema = getSchema([
   StarterKit.configure({ codeBlock: false }),
+  Highlight,
   CodeBlock,
   Callout,
   ...Toggle,
@@ -304,6 +311,48 @@ describe('toMarkdown', () => {
     ['a paragraph that starts with a number', '4.5 is the speed'],
   ])('round-trips %s', (_name, markdown) => {
     expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
+  });
+
+  it('reads and writes highlighted text as ==text==', () => {
+    const markdown = 'Keep ==this== and ==**that**== in mind.';
+    const paragraph = editorJson(pageFrom(markdown)).content[0];
+    expect(paragraph).toEqual({
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'Keep ' },
+        { type: 'text', text: 'this', marks: [{ type: 'highlight' }] },
+        { type: 'text', text: ' and ' },
+        {
+          type: 'text',
+          text: 'that',
+          marks: [{ type: 'bold' }, { type: 'highlight' }],
+        },
+        { type: 'text', text: ' in mind.' },
+      ],
+    });
+    expect(toMarkdown(pageFrom(markdown))).toBe(markdown);
+  });
+
+  it.each([
+    ['equals signs in plain text', 'a == b, c = d and x === y'],
+    ['a highlight that starts and ends with =', '=x='],
+  ])('keeps %s as they were', (_name, text) => {
+    const doc = new Y.Doc();
+    const marks = text.startsWith('=') ? [{ type: 'highlight' }] : [];
+    prosemirrorJSONToYXmlFragment(
+      schema,
+      {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text, marks }] },
+        ],
+      },
+      doc.getXmlFragment('content'),
+    );
+    expect(editorJson(pageFrom(toMarkdown(doc))).content[0]).toEqual({
+      type: 'paragraph',
+      content: [{ type: 'text', text, ...(marks.length > 0 ? { marks } : {}) }],
+    });
   });
 
   it('escapes a paragraph that starts like a heading', () => {

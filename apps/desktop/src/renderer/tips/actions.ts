@@ -23,6 +23,10 @@ export type TipAction =
   | 'task-field-set'
   /** Two or more tasks selected for a change to all of them. */
   | 'tasks-selected'
+  /** A mark, link or Turn into used from the toolbar over selected text. */
+  | 'format-bar-used'
+  /** Selected text formatted by its key (Ctrl+B, Ctrl+Shift+K…). */
+  | 'format-key-used'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */
