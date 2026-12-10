@@ -1,48 +1,17 @@
-import { hostSubprotocols, HostEvent, RpcResponse } from '@ariadne/contracts';
+import type { HostEvent } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
 import { startHost, type RunningHost } from '../server.ts';
+import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
 
 const TOKEN = createHostToken();
+const client = (url: string) => connectClient(url, TOKEN);
 let host: RunningHost | undefined;
 
 afterEach(async () => {
   await host?.close();
   host = undefined;
 });
-
-/** A client that keeps answers and events apart. */
-async function client(url: string) {
-  const socket = new WebSocket(url, hostSubprotocols(TOKEN));
-  socket.on('error', () => {});
-  await new Promise((resolve) => socket.once('open', resolve));
-  const events: HostEvent[] = [];
-  const waiting = new Map<string, (response: RpcResponse) => void>();
-  socket.on('message', (data) => {
-    const message = JSON.parse(data.toString()) as { type: string };
-    if (message.type === 'event') events.push(HostEvent.parse(message));
-    else {
-      const response = RpcResponse.parse(message);
-      waiting.get(response.id ?? '')?.(response);
-    }
-  });
-  let next = 0;
-  return {
-    socket,
-    events,
-    call(method: string, params?: unknown): Promise<RpcResponse> {
-      const id = String((next += 1));
-      return new Promise((resolve) => {
-        waiting.set(id, resolve);
-        socket.send(JSON.stringify({ id, method, params }));
-      });
-    },
-  };
-}
-
-const result = <T>(response: RpcResponse): T =>
-  ('result' in response ? response.result : undefined) as T;
 
 describe('time entries over RPC', () => {
   it('starts and stops a timer and tells every client, the caller too', async () => {

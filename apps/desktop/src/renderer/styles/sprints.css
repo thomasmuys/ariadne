@@ -1,0 +1,149 @@
+/* Sprints: the dialog that plans and closes them. The sprint filter and a
+   task's Sprint field use the shared task field styles. */
+.sprints-dialog {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2 * var(--space-5));
+  overflow-y: auto;
+}
+
+.sprints-main,
+.sprint-close {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sprints-main[hidden],
+.sprint-close[hidden],
+.sprint-empty[hidden],
+.sprints-closed[hidden],
+.sprint-carry-field[hidden],
+.sprints-dialog button[hidden] {
+  display: none;
+}
+
+.sprint-empty {
+  color: var(--text-2);
+}
+
+.sprint-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sprint-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.sprint-summary {
+  flex: 1 1 16em;
+  min-width: 0;
+}
+
+.sprint-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+/* The running sprint: a word in the accent, not colour alone. */
+.sprint-row button[data-armed='true'] {
+  color: var(--danger);
+}
+
+.sprint-current {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-full);
+  color: var(--accent);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+
+.sprint-facts {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.sprint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.sprints-closed summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.sprints-closed[open] summary {
+  margin-bottom: var(--space-1);
+}
+
+.sprint-form {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.sprint-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sprint-fields legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sprint-fields label,
+.sprint-carry-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.sprint-fields label:first-of-type {
+  flex: 1 1 12em;
+}
+
+.sprint-problem {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.sprint-problem:empty {
+  display: none;
+}
+
+/* Fields per docs/design.md (Field, Select): the control height, a border
+   and the theme's surface. */
+.sprints-dialog input,
+.sprints-dialog select {
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  font-size: var(--text-base);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+}

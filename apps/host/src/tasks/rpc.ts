@@ -8,12 +8,15 @@ import type { TimeEntryStore } from './time.ts';
 
 type TaskMethod = Extract<
   RpcMethodName,
-  `tasks.${string}` | `taskLabels.${string}` | `timeEntries.${string}`
+  | `tasks.${string}`
+  | `taskLabels.${string}`
+  | `sprints.${string}`
+  | `timeEntries.${string}`
 >;
 
 /**
- * The `tasks.*`, `taskLabels.*` and `timeEntries.*` RPC methods: thin
- * adapters over the task and time entry stores.
+ * The `tasks.*`, `taskLabels.*`, `sprints.*` and `timeEntries.*` RPC
+ * methods: thin adapters over the task, sprint and time entry stores.
  */
 export function taskHandlers<C>({
   tasks,
@@ -63,6 +66,16 @@ export function taskHandlers<C>({
       tasks.updateLabel(id, fields, connection),
     'taskLabels.delete': ({ id }, connection) => ({
       deleted: tasks.deleteLabel(id, connection),
+    }),
+    'sprints.list': () => tasks.sprints.list(),
+    'sprints.create': (fields, connection) =>
+      tasks.sprints.create(fields, connection),
+    'sprints.update': ({ id, ...fields }, connection) =>
+      tasks.sprints.update(id, fields, connection),
+    'sprints.close': ({ id, carryTo }, connection) =>
+      tasks.sprints.close(id, carryTo, connection),
+    'sprints.delete': ({ id }, connection) => ({
+      deleted: tasks.sprints.delete(id, connection),
     }),
     'timeEntries.list': ({ taskId }) => time.list(taskId),
     'timeEntries.running': () => time.running(),

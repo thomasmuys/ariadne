@@ -17,7 +17,7 @@ export function parseCalendarMode(stored: string | null): CalendarMode {
 }
 
 /** Days as `YYYY-MM-DD`, worked out at noon UTC, clear of daylight saving. */
-function toTime(day: string): number {
+export function toTime(day: string): number {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return Date.UTC(y, m - 1, d, 12);
 }

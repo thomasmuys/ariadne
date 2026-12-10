@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ProjectId } from './projects.ts';
 import { PageRef, YjsState, YjsUpdate } from './pages.ts';
+import { SprintId } from './sprints.ts';
 
 export const TaskId = z.uuid();
 export type TaskId = z.infer<typeof TaskId>;
@@ -134,6 +135,8 @@ export const Task = z.object({
   doneAt: z.iso.datetime().nullable(),
   /** The project it belongs to, or null. Subtasks share their parent's. */
   projectId: ProjectId.nullable(),
+  /** The sprint it is pulled into, or null while it waits in the backlog. */
+  sprintId: SprintId.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -182,12 +185,14 @@ export const TaskMethods = {
   },
   /**
    * Sets a task's priority, due date (null clears it), labels (the whole
-   * set), kind, parent (null takes it out) or project. Fields left out stay
-   * as they are. Making a task an epic without naming a parent takes it out
-   * of its parent. A kind or parent that breaks the epic, task, subtask chain
-   * is refused. Tasks inside it move to its project too; a new parent brings
-   * its own project, and a new project takes the task out of a parent in
-   * another one.
+   * set), kind, parent (null takes it out), project or sprint (null puts it
+   * back in the backlog). Fields left out stay as they are. Making a task an
+   * epic without naming a parent takes it out of its parent. A kind or parent
+   * that breaks the epic, task, subtask chain is refused. Tasks inside it
+   * move to its project too; a new parent brings its own project and sprint,
+   * and a new project takes the task out of a parent in another one. Only an
+   * open sprint takes tasks, and never an epic; the open tasks inside a task
+   * follow it into a sprint, and an epic leaves its sprint.
    */
   'tasks.setFields': {
     params: z.object({
@@ -198,6 +203,7 @@ export const TaskMethods = {
       kind: TaskKind.optional(),
       parentId: TaskId.nullable().optional(),
       projectId: ProjectId.nullable().optional(),
+      sprintId: SprintId.nullable().optional(),
     }),
     result: Task,
   },
@@ -272,7 +278,7 @@ export const TaskMethods = {
 
 /** Events the host pushes about tasks. */
 export const TaskEvents = [
-  /** Tasks or labels were created, changed, moved or deleted. */
+  /** Tasks, labels or sprints were created, changed, moved or deleted. */
   z.object({
     type: z.literal('event'),
     event: z.literal('tasks.changed'),

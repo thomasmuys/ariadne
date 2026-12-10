@@ -79,6 +79,11 @@ export interface TaskFilters {
   label: string;
   /** `any`, `none` (tasks in no epic) or an epic's id: it and its tasks. */
   epic: string;
+  /**
+   * `any`, `current` (the current sprint: the open one that starts first),
+   * `none` (the backlog: tasks in no sprint) or a sprint's id.
+   */
+  sprint: string;
   sort: TaskSort;
   /** The board in one row per epic, or not. */
   group: TaskGroup;
@@ -96,6 +101,7 @@ export const NO_FILTERS: TaskFilters = {
   due: 'any',
   label: 'any',
   epic: 'any',
+  sprint: 'any',
   sort: 'manual',
   group: 'none',
 };
@@ -108,7 +114,8 @@ export function isFiltered(filters: TaskFilters): boolean {
     filters.priority !== 'any' ||
     filters.due !== 'any' ||
     filters.label !== 'any' ||
-    filters.epic !== 'any'
+    filters.epic !== 'any' ||
+    filters.sprint !== 'any'
   );
 }
 
@@ -135,6 +142,7 @@ export function parseFilters(stored: string | null): TaskFilters {
     due: pick(DUE_FILTERS, raw.due, 'any'),
     label: id(raw.label),
     epic: id(raw.epic),
+    sprint: id(raw.sprint),
     sort: pick(TASK_SORTS, raw.sort, 'manual'),
     group: pick(TASK_GROUPS, raw.group, 'none'),
   };
@@ -159,15 +167,35 @@ export function laneOf(tasks: readonly Task[], task: Task): string {
   return epicOf(tasks, task)?.id ?? 'none';
 }
 
-/** The tasks the filters let through, in the order given. */
+/**
+ * Whether `task` is in the sprint `filter` names. `current` is the sprint
+ * with id `current`; with none running, no task is in it.
+ */
+function matchesSprint(
+  task: Task,
+  filter: string,
+  current: string | undefined,
+): boolean {
+  if (filter === 'any') return true;
+  if (filter === 'none') return task.sprintId === null;
+  const id = filter === 'current' ? current : filter;
+  return id !== undefined && task.sprintId === id;
+}
+
+/**
+ * The tasks the filters let through, in the order given. `currentSprint` is
+ * the id of the current sprint, if any.
+ */
 export function filterTasks(
   tasks: readonly Task[],
   filters: TaskFilters,
   today: string,
+  currentSprint?: string,
 ): Task[] {
   return tasks.filter(
     (task) =>
       (filters.epic === 'any' || laneOf(tasks, task) === filters.epic) &&
+      matchesSprint(task, filters.sprint, currentSprint) &&
       matchesPriority(task.priority, filters.priority) &&
       matchesDue(task, filters.due, today) &&
       (filters.label === 'any' ||

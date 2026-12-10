@@ -1,4 +1,5 @@
 import { DUE_FILTERS, PRIORITY_FILTERS } from '@ariadne/contracts';
+import { sprintFilterOptions } from './sprints/sprint-text.ts';
 import {
   DUE_FILTER_LABELS,
   fillSelect,
@@ -26,7 +27,7 @@ export interface TaskFilterBar {
 
 /**
  * Filters and order, shared by the list, the board and the table: priority,
- * due date, label and epic, the sort, how the board groups, and `extra`
+ * due date, label, epic and sprint, the sort, how the board groups, and `extra`
  * (the table's column menu).
  */
 export function createTaskFilterBar(
@@ -48,6 +49,8 @@ export function createTaskFilterBar(
   labelFilter.setAttribute('aria-label', 'Filter by label');
   const epicFilter = el('select');
   epicFilter.setAttribute('aria-label', 'Filter by epic');
+  const sprintFilter = el('select');
+  sprintFilter.setAttribute('aria-label', 'Filter by sprint');
   const groupSelect = fillSelect(el('select'), TASK_GROUPS, GROUP_LABELS);
   groupSelect.setAttribute('aria-label', 'Group the board');
   const sortSelect = fillSelect(el('select'), TASK_SORTS, SORT_LABELS);
@@ -64,6 +67,7 @@ export function createTaskFilterBar(
     dueFilter,
     labelFilter,
     epicFilter,
+    sprintFilter,
     sortSelect,
     groupSelect,
     extra,
@@ -89,6 +93,9 @@ export function createTaskFilterBar(
   epicFilter.addEventListener('change', () =>
     onFilter({ epic: epicFilter.value }),
   );
+  sprintFilter.addEventListener('change', () =>
+    onFilter({ sprint: sprintFilter.value }),
+  );
   sortSelect.addEventListener('change', () =>
     onFilter({ sort: sortSelect.value as TaskFilters['sort'] }),
   );
@@ -96,7 +103,13 @@ export function createTaskFilterBar(
     onFilter({ group: groupSelect.value as TaskFilters['group'] }),
   );
   clearFilters.addEventListener('click', () => {
-    onFilter({ priority: 'any', due: 'any', label: 'any', epic: 'any' });
+    onFilter({
+      priority: 'any',
+      due: 'any',
+      label: 'any',
+      epic: 'any',
+      sprint: 'any',
+    });
     priorityFilter.focus();
   });
 
@@ -161,6 +174,7 @@ export function createTaskFilterBar(
     }
     fillOptions(epicFilter, epics);
     epicFilter.value = context.filters.epic;
+    renderSprintFilter();
     groupSelect.value = context.filters.group;
     groupSelect.hidden = layout !== 'board';
     // The table sorts by its headers instead.
@@ -170,6 +184,20 @@ export function createTaskFilterBar(
     filterSummary.textContent = isFiltered(context.filters)
       ? `Showing ${shown} of ${tasks.length} tasks`
       : '';
+  }
+
+  function renderSprintFilter(): void {
+    const { sprint } = context.filters;
+    let options = sprintFilterOptions(context.sprints);
+    if (!options.some(([value]) => value === sprint)) {
+      if (context.tasksLoaded) {
+        // The sprint is gone or closed; so is its filter.
+        context.filters = { ...context.filters, sprint: 'any' };
+        saveFilters(context);
+      } else options = [...options, [sprint, 'Sprint']];
+    }
+    fillOptions(sprintFilter, options);
+    sprintFilter.value = context.filters.sprint;
   }
 
   return { element: filterBar, render };
