@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { createCommandRegistry } from './commands/registry.ts';
 import { createMainViews, type MainViewSpec } from './main-view.ts';
 
 const RUNS: MainViewSpec = {
@@ -38,7 +39,9 @@ function setUp() {
   const showPages = vi.fn();
   const beforeShow = vi.fn();
   const run = vi.fn();
+  const commands = createCommandRegistry(() => {});
   const views = createMainViews({
+    commands,
     main,
     nav,
     showPages,
@@ -59,6 +62,7 @@ function setUp() {
     showPages,
     beforeShow,
     run,
+    commands,
     setConnected: (value: boolean) => (connected = value),
   };
 }
@@ -174,6 +178,17 @@ describe('createMainViews', () => {
     expect(t.row.disabled).toBe(true);
     t.views.setConnected(true);
     expect(t.row.disabled).toBe(false);
+  });
+
+  it('adds an Open command that shows the view while the host is there', () => {
+    const t = setUp();
+    t.setConnected(false);
+    expect(t.commands.list()).toEqual([]);
+    t.setConnected(true);
+    expect(t.commands.list().map((c) => c.title)).toEqual(['Open Claude Code']);
+    expect(t.commands.run('view.runs')).toBe(true);
+    expect(t.view.show).toHaveBeenCalled();
+    expect(t.main.dataset.view).toBe('runs');
   });
 
   it('lets every view catch up after a reconnect', async () => {

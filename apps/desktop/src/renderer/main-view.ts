@@ -1,3 +1,4 @@
+import type { CommandRegistry } from './commands/registry.ts';
 import { button, el } from './dom.ts';
 import type { Shell } from './shell.ts';
 
@@ -59,6 +60,8 @@ export interface MainViewsOptions {
   /** Whether the host is connected now. */
   connected(): boolean;
   run(work: Promise<unknown>): void;
+  /** Where each view adds its Open command. */
+  commands: CommandRegistry;
 }
 
 /** The views that take the page's place, each registered from its own module. */
@@ -83,7 +86,8 @@ export interface MainViews {
 
 /**
  * The main-area views: their sidebar rows and roots, the `data-view` the
- * stylesheets hide the page by, the rows' pressed state, and their clicks.
+ * stylesheets hide the page by, the rows' pressed state, their clicks and
+ * their Open commands in the palette.
  */
 export function createMainViews(options: MainViewsOptions): MainViews {
   const { main, nav, connected } = options;
@@ -143,6 +147,13 @@ export function createMainViews(options: MainViewsOptions): MainViews {
       afterHide?.();
     }
 
+    options.commands.add({
+      id: `view.${name}`,
+      title: `Open ${spec.label}`,
+      keywords: ['go', 'show', 'view'],
+      enabled: () => !needsHost || connected(),
+      run: () => show(),
+    });
     entries.push({ name, view, row, show: () => show(), hide, needsHost });
     return { view, show, hide };
   }

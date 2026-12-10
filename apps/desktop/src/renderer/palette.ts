@@ -7,10 +7,16 @@ import {
   type PageSearchHit,
   type Task,
 } from '@ariadne/contracts';
+import {
+  keyLabel,
+  matchCommand,
+  type Command,
+  type CommandMatch,
+} from './commands/registry.ts';
 
-/** One row in the palette: a page, or a task with its key. */
+/** One row in the palette: a page, a task with its key, or a command. */
 export interface PaletteHit {
-  kind: 'page' | 'task';
+  kind: 'page' | 'task' | 'command';
   id: string;
   title: string;
   /** Matched text with markers from the host, for pages. */
@@ -19,6 +25,8 @@ export interface PaletteHit {
   key?: string;
   /** Found by meaning rather than by the words typed. */
   related?: boolean;
+  /** A command's key, such as `Ctrl D`. */
+  shortcut?: string;
 }
 
 export const pageHit = (hit: PageSearchHit): PaletteHit => ({
@@ -102,7 +110,81 @@ export function withMeaningHits(
 /** Whether a query is worth a search by meaning: not a key or a fragment. */
 export function wantsMeaning(query: string): boolean {
   const text = query.trim();
-  return text.length >= 3 && !/^t-?\d+$/i.test(text);
+  return (
+    text.length >= 3 &&
+    !/^t-?\d+$/i.test(text) &&
+    commandQuery(query) === undefined
+  );
+}
+
+/** The text after a leading `>`, which asks for commands only. */
+export function commandQuery(query: string): string | undefined {
+  const text = query.trimStart();
+  return text.startsWith('>') ? text.slice(1) : undefined;
+}
+
+const commandHit = (command: Command, mac: boolean): PaletteHit => ({
+  kind: 'command',
+  id: command.id,
+  title: command.title,
+  snippet: '',
+  ...(command.key ? { shortcut: keyLabel(command.key, mac) } : {}),
+});
+
+/**
+ * Commands that match `text`: those whose title starts with it first, each
+ * group in the order of their titles.
+ */
+function rankCommands(
+  text: string,
+  commands: readonly Command[],
+): { command: Command; match: CommandMatch }[] {
+  return commands
+    .map((command) => ({ command, match: matchCommand(text, command) }))
+    .filter(
+      (found): found is { command: Command; match: CommandMatch } =>
+        found.match !== undefined,
+    )
+    .sort(
+      (a, b) =>
+        Number(a.match === 'words') - Number(b.match === 'words') ||
+        a.command.title.localeCompare(b.command.title),
+    );
+}
+
+/** Every command that matches `text`, for a query after `>`. */
+export function commandHits(
+  text: string,
+  commands: readonly Command[],
+  mac: boolean,
+): PaletteHit[] {
+  return rankCommands(text, commands).map(({ command }) =>
+    commandHit(command, mac),
+  );
+}
+
+/** Most commands listed with the search results, before and after them. */
+export const MAX_COMMAND_HITS = 3;
+
+/**
+ * Adds commands to what search `found`: those whose title starts with the
+ * text before it (typing "new task" then Enter makes a task), those that
+ * match by word after it. A single letter lists none.
+ */
+export function withCommandHits(
+  query: string,
+  commands: readonly Command[],
+  found: readonly PaletteHit[],
+  mac: boolean,
+): PaletteHit[] {
+  if (query.trim().length < 2) return [...found];
+  const ranked = rankCommands(query, commands);
+  const hits = (match: CommandMatch) =>
+    ranked
+      .filter((entry) => entry.match === match)
+      .slice(0, MAX_COMMAND_HITS)
+      .map(({ command }) => commandHit(command, mac));
+  return [...hits('title'), ...found, ...hits('words')];
 }
 
 /** What the palette says under the results while Related ones may be missing. */
@@ -157,6 +239,12 @@ export function recentPages(pages: Page[], count = 8): PaletteHit[] {
     .map((page) => pageHit({ id: page.id, title: page.title, snippet: '' }));
 }
 
+/** What the palette says when nothing matches `query`. */
+function emptyText(query: string): string {
+  if (commandQuery(query) !== undefined) return 'No commands match';
+  return query.trim() ? 'Nothing found' : 'No pages yet';
+}
+
 export interface PaletteOptions {
   root: HTMLElement;
   input: HTMLInputElement;
@@ -169,7 +257,7 @@ export interface PaletteOptions {
   onError(error: unknown): void;
 }
 
-/** The Ctrl+K finder for pages and tasks. */
+/** The Ctrl+K palette: finds pages and tasks, and runs commands. */
 export function createPalette(options: PaletteOptions): {
   show(): void;
   hide(): void;
@@ -202,6 +290,12 @@ export function createPalette(options: PaletteOptions): {
         title.className = 'hit-title';
         title.textContent = hit.title || 'Untitled';
         item.append(title);
+        if (hit.shortcut) {
+          const shortcut = document.createElement('kbd');
+          shortcut.className = 'hit-shortcut';
+          shortcut.textContent = hit.shortcut;
+          item.append(shortcut);
+        }
         if (hit.related) {
           // Found by meaning: the typed words may not appear. Read out too.
           const tag = document.createElement('span');
@@ -235,7 +329,7 @@ export function createPalette(options: PaletteOptions): {
     empty.className = 'palette-empty';
     empty.setAttribute('role', 'presentation');
     if (hits.length === 0) {
-      empty.textContent = input.value.trim() ? 'Nothing found' : 'No pages yet';
+      empty.textContent = emptyText(input.value);
       list.append(empty);
     }
     if (note) {
@@ -333,7 +427,8 @@ export function createPalette(options: PaletteOptions): {
   const choose = (index: number) => {
     const hit = hits[index];
     if (!hit) return;
-    hide(false);
+    // A command that opens nothing (a theme) leaves focus where it was.
+    hide(hit.kind === 'command');
     options.open(hit);
   };
 

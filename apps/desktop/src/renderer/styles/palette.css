@@ -1,4 +1,4 @@
-/* Search (Ctrl+K): the palette and the key hints. */
+/* Search and commands (Ctrl+K): the palette and the key hints. */
 
 kbd {
   font: inherit;
@@ -119,4 +119,19 @@ kbd {
   color: var(--text-2);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+}
+
+/* A command reads as an action, in regular weight, with its key at the end. */
+#palette-results li[data-kind='command'] {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+#palette-results li[data-kind='command'] .hit-title {
+  font-weight: 400;
+}
+
+.hit-shortcut {
+  margin-left: auto;
 }

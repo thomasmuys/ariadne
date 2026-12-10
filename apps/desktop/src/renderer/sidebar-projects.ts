@@ -7,6 +7,7 @@ import {
   type ProjectHomeRuns,
 } from './project-home.ts';
 import { createProjectsView } from './projects-view.ts';
+import type { Command } from './commands/registry.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
 import { errorText } from './error-text.ts';
@@ -248,6 +249,40 @@ export function createSidebarProjects(
     if (projectsView.visible) hideProjects();
     else showProjects();
   });
+  shell.commands.add({
+    id: 'projects.open',
+    title: 'Open Projects',
+    keywords: ['go', 'show', 'view', 'manage', 'folders'],
+    enabled: () => shell.connected,
+    run: showProjects,
+  });
+  shell.commands.addSource(() => (shell.connected ? switchCommands() : []));
+
+  /** Switch to each other project, and back to all of them. */
+  function switchCommands(): Command[] {
+    const { selectedProject } = shell;
+    // Through the menu, so everything that follows it hears of the switch.
+    const pick = (id: string) => {
+      projectSwitch.value = id;
+      projectSwitch.dispatchEvent(new Event('change'));
+    };
+    const all: Command = {
+      id: 'project.all',
+      title: 'Show all projects',
+      keywords: ['switch', 'every'],
+      run: () => pick(''),
+    };
+    return [
+      ...(selectedProject === undefined ? [] : [all]),
+      ...shell.projects
+        .filter((project) => project.id !== selectedProject)
+        .map((project) => ({
+          id: `project.${project.id}`,
+          title: `Switch to project ${projectLabel(project)}`,
+          run: () => pick(project.id),
+        })),
+    ];
+  }
 
   const projectHome = createProjectHome({
     root: $('#project-home'),

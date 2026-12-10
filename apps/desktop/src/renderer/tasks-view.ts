@@ -70,8 +70,11 @@ export interface TasksViewOptions {
 }
 
 export interface TasksView {
-  /** Loads the tasks and shows the view, with `taskId` open if given. */
-  show(taskId?: string): Promise<void>;
+  /**
+   * Loads the tasks and shows the view, with `taskId` open if given; its
+   * title takes focus with `focus` set to `title`, as for a new task.
+   */
+  show(taskId?: string, focus?: 'title'): Promise<void>;
   /** Hides the view and closes the open task, saving its description. */
   hide(): void;
   readonly visible: boolean;
@@ -536,7 +539,7 @@ export function createTasksView({
   }
 
   return {
-    async show(taskId) {
+    async show(taskId, focus) {
       board.endStrayDrag();
       calendar.endStrayDrag();
       root.hidden = false;
@@ -544,7 +547,7 @@ export function createTasksView({
       await savedViews.load().catch(onError);
       await refresh();
       if (taskId && context.tasks.some((task) => task.id === taskId)) {
-        await detail.open(taskId);
+        await detail.open(taskId, focus);
       } else if (!context.openId) {
         add.focus();
       } else {

@@ -3,6 +3,7 @@ import type { Editor, UpdateBatcher } from '@ariadne/editor';
 import type * as Y from 'yjs';
 import type { WindowKey } from '../browser-tabs/shortcuts.ts';
 import type { AriadneBridge } from '../ipc.ts';
+import type { CommandRegistry } from './commands/registry.ts';
 
 /** Finds an element the window's HTML is known to have. */
 export const $ = <T extends HTMLElement>(selector: string) =>
@@ -55,6 +56,8 @@ export interface Session {
  */
 export interface Shell {
   readonly api: AriadneBridge;
+  /** What the Ctrl+K palette can run; each part adds its own. */
+  readonly commands: CommandRegistry;
 
   /** Every page, with titles still being typed kept over stored ones. */
   pages: Page[];

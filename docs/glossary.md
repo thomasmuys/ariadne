@@ -232,3 +232,13 @@ _Avoid_: Sort, classify
 (**Draft reply**), kept until it is sent or discarded. Only the user's press of
 Send sends it, to the address the message names.
 _Avoid_: Response, answer
+
+**Palette**: The Ctrl+K box that finds pages and tasks and runs commands.
+Text after `>` lists only commands.
+_Avoid_: Spotlight, launcher, quick open
+
+**Command**: Something the window can do from the palette, such as New task
+or Switch to dark theme, and maybe from a key (Ctrl+D runs Open Today). Each
+view adds its own to the window's command registry
+(`renderer/commands/registry.ts`).
+_Avoid_: Action (in UI text), shortcut (for the command itself)

@@ -1,5 +1,6 @@
 import type { AriadneBridge } from '../ipc.ts';
 import { THEME_SOURCES, type ThemeSource } from '../theme.ts';
+import type { Command, CommandRegistry } from './commands/registry.ts';
 import { el, option } from './dom.ts';
 
 type ThemeApi = Pick<AriadneBridge, 'getTheme' | 'onTheme' | 'setTheme'>;
@@ -10,11 +11,23 @@ const LABELS: Record<ThemeSource, string> = {
   dark: 'Dark',
 };
 
+/** The palette's words for switching to each theme. */
+const COMMANDS: Record<ThemeSource, string> = {
+  system: 'Switch theme to follow the system',
+  light: 'Switch to light theme',
+  dark: 'Switch to dark theme',
+};
+
 /**
- * The theme setting in the sidebar: Follow system, Light or Dark. The main
- * process applies and keeps the choice; the window's CSS follows on its own.
+ * The theme setting in the sidebar: Follow system, Light or Dark, and a
+ * palette command for each theme not in force. The main process applies and
+ * keeps the choice; the window's CSS follows on its own.
  */
-export function createThemePicker(root: HTMLElement, api: ThemeApi): void {
+export function createThemePicker(
+  root: HTMLElement,
+  api: ThemeApi,
+  commands: CommandRegistry,
+): void {
   const label = el('label', { textContent: 'Theme' });
   const select = el('select', { className: 'field' });
   select.id = 'theme-select';
@@ -43,8 +56,10 @@ export function createThemePicker(root: HTMLElement, api: ThemeApi): void {
     held = undefined;
   });
 
-  select.addEventListener('change', () => {
-    const theme = select.value as ThemeSource;
+  select.addEventListener('change', () => choose(select.value as ThemeSource));
+
+  function choose(theme: ThemeSource): void {
+    select.value = theme;
     held = undefined;
     sequence += 1;
     const sent = sequence;
@@ -58,7 +73,18 @@ export function createThemePicker(root: HTMLElement, api: ThemeApi): void {
         })
         .catch(() => undefined);
     });
-  });
+  }
+
+  commands.addSource(() =>
+    THEME_SOURCES.filter((source) => source !== (held ?? select.value)).map(
+      (source): Command => ({
+        id: `theme.${source}`,
+        title: COMMANDS[source],
+        keywords: ['appearance', 'colour', 'color', 'mode', LABELS[source]],
+        run: () => choose(source),
+      }),
+    ),
+  );
 
   api.onTheme((theme) => {
     sequence += 1;

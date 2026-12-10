@@ -268,6 +268,15 @@ describe('tasks view', () => {
     expect(t.rows('todo')).toEqual(['Sketch level 1']);
   });
 
+  it('opens a new task with its title focused for typing', async () => {
+    const fresh = task('', 'todo', 0);
+    const t = setup([fresh]);
+    await t.view.show(fresh.id, 'title');
+    expect(document.activeElement).toBe(
+      t.root.querySelector('.task-detail-title'),
+    );
+  });
+
   it('keeps a wrapping task title on one line', async () => {
     const sketch = task('Sketch', 'todo', 0);
     const t = setup([sketch]);

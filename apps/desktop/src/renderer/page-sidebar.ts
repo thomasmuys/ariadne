@@ -479,6 +479,13 @@ export function createPageSidebar(
   });
 
   newPageButton.addEventListener('click', () => run(createPage(null)));
+  shell.commands.add({
+    id: 'page.new',
+    title: 'New page',
+    keywords: ['create', 'add', 'document'],
+    enabled: () => shell.connected,
+    run: () => run(createPage(null)),
+  });
   const templateMenu = createTemplateMenu({
     button: templateButton,
     menu: $('#template-menu'),

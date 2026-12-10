@@ -17,11 +17,12 @@ import { createCommentsPanel } from './comments-panel.ts';
 import { createChatSwitch } from './conversations/chat-switch.ts';
 import { createDailyNotes } from './daily-notes.ts';
 import { createEditorTools } from './editor-tools.ts';
-import { createHistoryView } from './history-view.ts';
+import { createHistorySwitch } from './history-switch.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar } from './page-sidebar.ts';
 import { createNotice } from './notice.ts';
+import { createCommandRegistry } from './commands/registry.ts';
 import { createMainViews } from './main-view.ts';
 import {
   createRunsView,
@@ -74,6 +75,7 @@ let everConnected = false;
 
 const shell: Shell = {
   api,
+  commands: createCommandRegistry(onCommandKey),
   pages: [],
   projects: [],
   selectedProject: localStorage.getItem(PROJECT_KEY) ?? undefined,
@@ -113,7 +115,7 @@ const shell: Shell = {
 
 // ── Host connection ────────────────────────────────────────────────────────
 
-const footer = createSidebarFooter(api);
+const footer = createSidebarFooter(api, shell.commands);
 createSidebarToggle({ button: $('#toggle-sidebar'), sidebar: $('#sidebar') });
 
 function showHostState(state: HostConnectionState): void {
@@ -330,8 +332,13 @@ commentsButton.addEventListener('click', () => {
     return;
   commentsPanel.toggle();
 });
-onCommandKey('j', () => {
-  if (shell.connected) aiPanel.toggle();
+shell.commands.add({
+  id: 'ai.toggle',
+  title: 'Ask AI',
+  keywords: ['assistant', 'question', 'panel'],
+  key: 'j',
+  enabled: () => shell.connected,
+  run: () => aiPanel.toggle(),
 });
 
 // ── Images, slash menu and embeds ──────────────────────────────────────────
@@ -431,9 +438,9 @@ function openItem(target: ShortcutTarget | { kind: 'web'; url: string }) {
 
 /**
  * Shows the task list in place of the page, or one task when `taskId` is
- * given; the page stays open behind it.
+ * given (with its title focused for `title`); the page stays open behind it.
  */
-function showTasks(taskId?: string): void {
+function showTasks(taskId?: string, focus?: 'title'): void {
   historyView.hide();
   views.hideAll();
   projects.hideProjects();
@@ -442,7 +449,7 @@ function showTasks(taskId?: string): void {
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
   if (!taskId) shortcuts.setCurrent(undefined);
-  run(tasksView.show(taskId));
+  run(tasksView.show(taskId, focus));
 }
 
 /**
@@ -481,67 +488,35 @@ tasksButton.addEventListener('click', () => {
   if (tasksView.visible) showPages();
   else showTasks();
 });
+shell.commands.add(
+  {
+    id: 'tasks.open',
+    title: 'Open Tasks',
+    keywords: ['go', 'show', 'view'],
+    enabled: () => shell.connected,
+    run: () => showTasks(),
+  },
+  {
+    id: 'tasks.new',
+    title: 'New task',
+    keywords: ['create', 'add', 'todo'],
+    enabled: () => shell.connected,
+    // An untitled task in the chosen project, opened to type its title.
+    run: () =>
+      run(
+        api
+          .call('tasks.create', { projectId: shell.selectedProject ?? null })
+          .then((task) => showTasks(task.id, 'title')),
+      ),
+  },
+);
 
 // ── History ────────────────────────────────────────────────────────────────
 
-const historyView = createHistoryView({
-  root: $('#history'),
-  api,
-  current: () =>
-    shell.current && {
-      id: shell.current.id,
-      title: titleInput.value,
-      doc: shell.current.doc,
-    },
-  mountPreview: (element, doc, label) => {
-    const editor = createPageEditor({
-      element,
-      doc,
-      label,
-      pageTitle: links.pageTitle,
-      openPage: (target) => {
-        // After the click is handled: leaving History destroys this editor.
-        setTimeout(() => {
-          shell.focusedId = target;
-          showPages();
-          run(sessions.openPage(target));
-        });
-      },
-    });
-    editor.setEditable(false);
-    return () => {
-      editor.destroy();
-      element.replaceChildren();
-    };
-  },
+const historyView = createHistorySwitch(shell, {
   pageTitle: links.pageTitle,
   saveNow: () => sessions.saveNow(),
-  applyRestore: (id, update) => {
-    // As the AI's changes are: one step that Ctrl+Z takes back.
-    const { current } = shell;
-    if (current?.id === id) applyAiUpdate(current.editor, current.doc, update);
-  },
-  onClose: (hadFocus) => {
-    if (mainArea.dataset.view === 'history') delete mainArea.dataset.view;
-    historyButton.setAttribute('aria-pressed', 'false');
-    if (hadFocus) shell.current?.editor.commands.focus();
-  },
-  onNotice: showNotice,
-  onError: showError,
-});
-
-function showHistory(): void {
-  if (!shell.current || !shell.connected) return;
-  showPages();
-  commentsPanel.hide();
-  mainArea.dataset.view = 'history';
-  historyButton.setAttribute('aria-pressed', 'true');
-  run(historyView.show());
-}
-
-historyButton.addEventListener('click', () => {
-  if (historyView.visible) historyView.hide();
-  else showHistory();
+  hideComments: () => commentsPanel.hide(),
 });
 
 // ── Daily notes and projects ───────────────────────────────────────────────
@@ -580,6 +555,7 @@ const views = createMainViews({
   beforeShow: () => commentsPanel.hide(),
   connected: () => shell.connected,
   run,
+  commands: shell.commands,
 });
 
 // ── Agent runs ─────────────────────────────────────────────────────────────
@@ -605,6 +581,14 @@ runsView.setConnected(shell.connected);
 // After the sidebar's own listener has switched the project.
 $('#project-switch').addEventListener('change', () => runsView.setProject());
 const showRuns = (target?: RunsTarget) => runsSwitch.show(target);
+shell.commands.add({
+  id: 'runs.start',
+  title: 'Start an agent run',
+  keywords: ['new', 'claude', 'codex', 'gemini'],
+  enabled: () => shell.connected,
+  run: () =>
+    showRuns({ start: { projectId: shell.selectedProject ?? '', prompt: '' } }),
+});
 
 /** Opens the new run form for a task; its description follows. */
 function startRunFor(task: Task): void {
