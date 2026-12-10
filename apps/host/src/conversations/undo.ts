@@ -169,7 +169,7 @@ function unlinkAdded(tasks: TaskStore, changes: TaskChange[]): Set<string> {
 /**
  * Puts back each field the update changed that still holds what the update
  * set, all or nothing, in the order the changes give. The copies finished
- * repeating tasks left go first, unless they were done since.
+ * repeating tasks left go first, unless they changed since they were made.
  */
 function restoreTasks(
   { db, tasks }: UndoStores,
@@ -181,7 +181,9 @@ function restoreTasks(
   tasks.hold(() =>
     db.transaction(() => {
       for (const id of copies) {
-        if (exists(id) && tasks.get(id).status !== 'done')
+        const copy = exists(id) ? tasks.get(id) : undefined;
+        // Renamed, described, moved or done since: it is the user's now.
+        if (copy && copy.updatedAt === copy.createdAt)
           tasks.delete(id, AGENT_ORIGIN);
       }
       const relinked = unlinkAdded(tasks, changes);

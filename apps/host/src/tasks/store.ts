@@ -453,7 +453,8 @@ export class TaskStore {
    */
   move(id: string, to: TaskMove, origin?: unknown): Task[] {
     const changed = this.#db.transaction((tx) => {
-      const repeating = openRepeating(tx);
+      const repeating =
+        to.status === 'done' ? openRepeating(tx) : new Set<string>();
       const moved = leaveClosedSprints(tx, moveTask(tx, id, to));
       return loadTasks(
         tx,

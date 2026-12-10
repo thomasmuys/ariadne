@@ -1,6 +1,14 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
@@ -296,13 +304,25 @@ describe('recordChanges and undoChange', () => {
   });
 
   it('takes back a repeating task the chat finished, and its copy', async () => {
+    // A Thursday, so the copy is due a week later.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 10, 15));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const playtest = tasks.add('Playtest', {
       dueDate: '2026-12-10',
       repeat: { rule: 'weekly', days: ['thu'], from: 'due' },
     });
-    await call('update_task', { task: playtest.key, status: 'done' });
+    const done = await call('update_task', {
+      task: playtest.key,
+      status: 'done',
+    });
+    expect(JSON.stringify(done.content)).toContain(
+      'moved to Done and left its next copy T-2 due 2026-12-17',
+    );
     expect(tasks.list()).toHaveLength(2);
-    expect(recorded.at(-1)?.summary).toBe('Changed status and repeat of');
+    expect(recorded.at(-1)?.summary).toBe('Changed status of');
     undoLast();
     expect(tasks.list()).toEqual([
       expect.objectContaining({
@@ -313,7 +333,27 @@ describe('recordChanges and undoChange', () => {
     ]);
   });
 
+  it('keeps a copy the user changed since', async () => {
+    const playtest = tasks.add('Playtest', {
+      repeat: { rule: 'daily', from: 'due' },
+    });
+    await call('update_task', { task: playtest.key, status: 'done' });
+    const copy = tasks.list().find((t) => t.id !== playtest.id)!;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    tasks.rename(copy.id, 'Playtest with sound');
+    undoLast();
+    expect(tasks.list().map((t) => [t.title, t.status])).toEqual([
+      ['Playtest', 'todo'],
+      ['Playtest with sound', 'todo'],
+    ]);
+  });
+
   it('sets and stops a repeat for the chat', async () => {
+    const created = await call('create_task', {
+      title: 'Back up',
+      repeat: { rule: 'weekly', days: ['mon'], from: 'due' },
+    });
+    expect(JSON.stringify(created.content)).toContain('repeats: weekly on Mon');
     const chore = tasks.add('Water plants');
     const set = await call('update_task', {
       task: chore.key,

@@ -3,6 +3,7 @@ import type { Task, TaskRepeat } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
+import { copiesAndRepeats } from './task-moves.ts';
 import { repeatFor, toggledDays } from './task-repeat.ts';
 import { setup, task } from './tasks-test-setup.ts';
 
@@ -52,6 +53,20 @@ describe('toggledDays', () => {
   });
 });
 
+describe('copiesAndRepeats', () => {
+  it('takes the copy and the handed-on repeat from an answer a later move overtook', () => {
+    const playtest = { ...task('Playtest', 'done', 0), repeat: WEEKLY };
+    const other = task('Ship', 'todo', 0);
+    const copy = { ...task('Playtest', 'todo', 1), repeat: WEEKLY };
+    expect(
+      copiesAndRepeats(
+        [playtest, other],
+        [{ ...playtest, status: 'todo', repeat: null }, other, copy],
+      ),
+    ).toEqual([{ ...playtest, repeat: null }, copy]);
+  });
+});
+
 describe('repeating tasks in the task view', () => {
   it('sets a weekly repeat from the open task and picks its days', async () => {
     const playtest = { ...task('Playtest', 'todo', 0), dueDate: '2026-12-10' };
@@ -88,6 +103,43 @@ describe('repeating tasks in the task view', () => {
     await t.settle();
     expect(t.calls.at(-1)?.params).toEqual({ id: playtest.id, repeat: null });
     expect(t.root.querySelector('.task-repeat-days')).toBeNull();
+  });
+
+  it('builds quick day toggles on each other across a redraw', async () => {
+    const playtest = { ...task('Playtest', 'todo', 0), repeat: WEEKLY };
+    const t = setup([playtest]);
+    await t.view.show(playtest.id);
+    const call = t.api.call;
+    const held: (() => void)[] = [];
+    t.api.call = async (method: string, params?: unknown) => {
+      const answer = await call(method, params);
+      if (method !== 'tasks.setFields') return answer;
+      await new Promise<void>((resolve) => held.push(resolve));
+      return answer;
+    };
+    const day = (name: string) =>
+      [...t.root.querySelectorAll<HTMLButtonElement>('.task-repeat-day')].find(
+        (b) => b.textContent === name,
+      )!;
+    day('Mon').click();
+    day('Tue').click();
+    await t.settle();
+    // The answer to Mon draws the field again before Tue's lands.
+    held[0]!();
+    await t.settle();
+    expect(day('Tue').getAttribute('aria-pressed')).toBe('true');
+    day('Wed').click();
+    await t.settle();
+    expect(t.calls.at(-1)?.params).toEqual({
+      id: playtest.id,
+      repeat: {
+        rule: 'weekly',
+        days: ['mon', 'tue', 'wed', 'thu'],
+        from: 'due',
+      },
+    });
+    held.forEach((release) => release());
+    await t.settle();
   });
 
   it('saves every few days on Enter and puts back a gap out of range', async () => {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { nextDueDate, repeatText, TaskRepeat } from './task-repeat.ts';
+import {
+  nextDueDate,
+  repeatText,
+  TaskRepeat,
+  withMonthDay,
+} from './task-repeat.ts';
 
 // 2026-12-10 is a Thursday.
 const THURSDAY = '2026-12-10';
@@ -86,6 +91,27 @@ describe('nextDueDate', () => {
     expect(
       nextDueDate(repeat, { dueDate: '2028-01-30', doneDay: '2028-01-30' }),
     ).toBe('2028-02-29');
+  });
+
+  it('keeps a monthly task on its day after a shorter month', () => {
+    const repeat = TaskRepeat.parse({ rule: 'monthly', day: 31, from: 'due' });
+    expect(
+      nextDueDate(repeat, { dueDate: '2027-02-28', doneDay: '2027-02-28' }),
+    ).toBe('2027-03-31');
+    // Caught up over a short month in one go.
+    expect(
+      nextDueDate(repeat, { dueDate: '2027-01-31', doneDay: '2027-03-05' }),
+    ).toBe('2027-03-31');
+    expect(
+      withMonthDay({ rule: 'monthly', from: 'due' }, '2027-01-31'),
+    ).toEqual({ rule: 'monthly', day: 31, from: 'due' });
+  });
+
+  it('counts from the day it was done when the due date is too old', () => {
+    const repeat = TaskRepeat.parse({ rule: 'daily', from: 'due' });
+    expect(
+      nextDueDate(repeat, { dueDate: '1990-01-01', doneDay: THURSDAY }),
+    ).toBe('2026-12-11');
   });
 
   it('crosses daylight saving changes by whole days', () => {

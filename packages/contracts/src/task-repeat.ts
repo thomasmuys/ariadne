@@ -53,7 +53,16 @@ export const TaskRepeat = z.discriminatedUnion('rule', [
   z.object({ rule: z.literal('daily'), from: RepeatFrom }),
   z.object({ rule: z.literal('weekdays'), from: RepeatFrom }),
   z.object({ rule: z.literal('weekly'), days: RepeatDaySet, from: RepeatFrom }),
-  z.object({ rule: z.literal('monthly'), from: RepeatFrom }),
+  z.object({
+    rule: z.literal('monthly'),
+    /**
+     * The day of the month it falls on, so a month too short for it (the
+     * 31st in February) does not move it for good. Left out, the task's
+     * due date sets it when the first copy is made.
+     */
+    day: z.number().int().min(1).max(31).optional(),
+    from: RepeatFrom,
+  }),
   z.object({
     rule: z.literal('everyDays'),
     days: z.number().int().min(1).max(MAX_REPEAT_DAYS),
@@ -79,15 +88,23 @@ function addDays(day: string, days: number): string {
   return dayOf(new Date(noon(day).getTime() + days * DAY_MS));
 }
 
-/** The same day of the next month, or its last day when that is shorter. */
-function nextMonth(day: string): string {
+/**
+ * Day `anchor` of the month after `day`'s (its own day when left out), or
+ * that month's last day when it is shorter.
+ */
+function nextMonth(day: string, anchor?: number): string {
   const date = noon(day);
   const year = date.getUTCFullYear();
   const month = date.getUTCMonth() + 1;
   const last = new Date(Date.UTC(year, month + 1, 0, 12)).getUTCDate();
-  return dayOf(
-    new Date(Date.UTC(year, month, Math.min(date.getUTCDate(), last), 12)),
-  );
+  const wanted = anchor ?? date.getUTCDate();
+  return dayOf(new Date(Date.UTC(year, month, Math.min(wanted, last), 12)));
+}
+
+/** A monthly repeat tied to `day`'s day of the month, unless it has one. */
+export function withMonthDay(repeat: TaskRepeat, day: string): TaskRepeat {
+  if (repeat.rule !== 'monthly' || repeat.day !== undefined) return repeat;
+  return { ...repeat, day: noon(day).getUTCDate() };
 }
 
 /** The first day after `day` whose weekday is one of `days` (Monday is 0). */
@@ -113,7 +130,7 @@ function step(repeat: TaskRepeat, day: string): string {
         repeat.days.map((d) => REPEAT_DAYS.indexOf(d)),
       );
     case 'monthly':
-      return nextMonth(day);
+      return nextMonth(day, repeat.day);
     case 'everyDays':
       return addDays(day, repeat.days);
   }
@@ -139,7 +156,8 @@ export function nextDueDate(
   for (let steps = 0; next <= doneDay && steps < MAX_STEPS; steps += 1) {
     next = step(repeat, next);
   }
-  return next;
+  // A due date too old to catch up with counts from the day it was done.
+  return next > doneDay ? next : step(repeat, doneDay);
 }
 
 /** Short day names, as the Repeat field shows them. */
@@ -167,7 +185,9 @@ export function repeatText(repeat: TaskRepeat): string {
     case 'weekly':
       return `weekly on ${repeat.days.map((d) => REPEAT_DAY_NAMES[d]).join(', ')}${from}`;
     case 'monthly':
-      return `monthly${from}`;
+      return repeat.day === undefined
+        ? `monthly${from}`
+        : `monthly on day ${repeat.day}${from}`;
     case 'everyDays':
       return repeat.days === 1
         ? `daily${from}`

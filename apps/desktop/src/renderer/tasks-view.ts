@@ -21,7 +21,7 @@ import { createViewTabs } from './saved-views/view-tabs.ts';
 import { storedFilters } from './task-fields.ts';
 import { createTaskFilterBar } from './task-filter-bar.ts';
 import {
-  addedTasks,
+  copiesAndRepeats,
   groupByStatus,
   openInside,
   planMoveWithSubtasks,
@@ -465,7 +465,7 @@ export function createTasksView({
           movesInFlight -= 1;
           // A later move is already on screen; keep only this one's copies.
           if (movesInFlight === 0) merge(changed);
-          else merge(addedTasks(context.tasks, changed));
+          else merge(copiesAndRepeats(context.tasks, changed));
         },
         (error: unknown) => {
           movesInFlight -= 1;

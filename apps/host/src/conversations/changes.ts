@@ -286,7 +286,7 @@ const WATCHERS: Record<string, Watcher | undefined> = {
       return {
         ref: taskRef(tasks.get(target.id)),
         summary: own
-          ? `Changed ${fieldWords(own)} of`
+          ? `Changed ${fieldWords(own, copies.length > 0)} of`
           : changed.some((t) => 'status' in t.before)
             ? 'Finished tasks inside'
             : 'Changed the tasks blocked by',
@@ -443,10 +443,12 @@ const FIELD_WORDS: [keyof TaskFields, string][] = [
 ];
 
 /** The changed fields in words, such as `status and priority`. */
-function fieldWords({ before }: TaskChange): string {
-  const words = FIELD_WORDS.filter(([key]) => key in before).map(
-    ([, word]) => word,
-  );
+function fieldWords({ before }: TaskChange, copied: boolean): string {
+  // Finishing a repeating task hands its repeat to the copy: not a change
+  // anyone asked for.
+  const words = FIELD_WORDS.filter(
+    ([key]) => key in before && !(copied && key === 'repeat'),
+  ).map(([, word]) => word);
   // A move within its own status changes only the place.
   if ('status' in before) words.unshift('status');
   else if ('position' in before) words.unshift('place');

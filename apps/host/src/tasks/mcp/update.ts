@@ -154,6 +154,7 @@ function move(
   const finishing = subtasks === 'done' && open.length > 0;
   const stays = target === task.status && index === undefined;
   if (stays && !finishing) return [];
+  const known = new Set(tasks.list().map((t) => t.id));
   const moved = tasks.move(
     task.id,
     { status: target, index, subtasks },
@@ -178,5 +179,15 @@ function move(
       `still has open tasks inside: ${keys} (pass subtasks: done to finish them too)`,
     );
   }
-  return done;
+  return [...done, ...copiesText(moved, known)];
+}
+
+/** The copies repeating tasks left, such as `left its next copy T-9 due 2026-12-17`. */
+function copiesText(moved: readonly Task[], known: ReadonlySet<string>) {
+  return moved
+    .filter((t) => !known.has(t.id))
+    .map(
+      (t) =>
+        `left its next copy ${t.key}${t.dueDate ? ` due ${t.dueDate}` : ''}`,
+    );
 }

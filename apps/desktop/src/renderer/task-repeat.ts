@@ -3,6 +3,7 @@ import {
   REPEAT_FROM,
   REPEAT_RULES,
   repeatText,
+  withMonthDay,
   REPEAT_DAY_NAMES,
   REPEAT_DAYS,
   type RepeatFrom,
@@ -59,8 +60,9 @@ export function repeatFor(
       return null;
     case 'daily':
     case 'weekdays':
-    case 'monthly':
       return { rule, from };
+    case 'monthly':
+      return withMonthDay({ rule, from }, task.dueDate ?? today);
     case 'weekly':
       return {
         rule,
@@ -109,11 +111,19 @@ export function repeatMark(task: Task): HTMLElement | undefined {
   return mark;
 }
 
+/**
+ * Repeats sent but not answered yet, by task id. The field is drawn again
+ * on every answer, so a change made after one answer and before the next
+ * builds on these, not on the task the older answer brought.
+ */
+export type PendingRepeats = Map<string, TaskRepeat | null>;
+
 interface RepeatFieldOptions {
   task: Task;
   today: () => string;
-  /** Sends the new repeat; null stops it. */
-  save(repeat: TaskRepeat | null): void;
+  pending: PendingRepeats;
+  /** Sends the new repeat (null stops it), calling `done` once answered. */
+  save(repeat: TaskRepeat | null, done: () => void): void;
 }
 
 /**
@@ -134,15 +144,21 @@ interface RepeatDraft {
 export function createRepeatField({
   task,
   today,
+  pending,
   save,
 }: RepeatFieldOptions): HTMLElement {
-  let current = task.repeat;
+  let current = pending.has(task.id)
+    ? (pending.get(task.id) ?? null)
+    : task.repeat;
   const draft: RepeatDraft = {
     task,
     current: () => current,
     send(next) {
       current = next;
-      save(next);
+      pending.set(task.id, next);
+      save(next, () => {
+        if (pending.get(task.id) === next) pending.delete(task.id);
+      });
     },
   };
   const field = el('div', { className: 'task-repeat-field' });
@@ -150,7 +166,7 @@ export function createRepeatField({
   const rule = createPicker({
     className: 'task-repeat-rule',
     choices: labelled(['none', ...REPEAT_RULES] as const, RULE_LABELS),
-    value: task.repeat?.rule ?? 'none',
+    value: current?.rule ?? 'none',
   });
   rule.dataset.focusKey = 'detail:repeat';
   rule.setAttribute('aria-label', `${task.key} repeat`);
@@ -164,7 +180,7 @@ export function createRepeatField({
     ),
   );
   field.append(name, rule);
-  const repeat = task.repeat;
+  const repeat = current;
   if (!repeat) return field;
   const details = el('div', { className: 'task-repeat-details' });
   if (repeat.rule === 'weekly') details.append(dayToggles(draft, repeat.days));
@@ -237,7 +253,7 @@ function gapInput(draft: RepeatDraft, shown: number): HTMLElement {
   };
   input.addEventListener('blur', commit);
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') commit();
+    if (event.key === 'Enter' && !event.isComposing) commit();
   });
   label.append('Every ', input, ' days');
   return label;

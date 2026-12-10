@@ -1,4 +1,4 @@
-import { nextDueDate } from '@ariadne/contracts';
+import { nextDueDate, TaskRepeat, withMonthDay } from '@ariadne/contracts';
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { taskFieldValues } from '../../db/custom-fields-schema.ts';
@@ -33,7 +33,7 @@ export function repeatFinished(
     (row) => row.status === 'done' && repeating.has(row.id),
   );
   if (finished.length === 0) return [...moved];
-  const copies = finished.map((row) => copyOf(tx, row, today));
+  const copies = finished.flatMap((row) => copyOf(tx, row, today) ?? []);
   const ids = finished.map((row) => row.id);
   tx.update(tasks).set({ repeat: null }).where(inArray(tasks.id, ids)).run();
   return [
@@ -44,10 +44,18 @@ export function repeatFinished(
   ];
 }
 
-/** Adds the next copy of `row`, with its labels, fields and description. */
-function copyOf(tx: Tx, row: TaskRow, today: string): TaskRow {
-  const repeat = row.repeat;
-  if (!repeat) throw new Error('Only a repeating task is copied.');
+/**
+ * Adds the next copy of `row`, with its labels, fields and description. A
+ * repeat the database holds in a shape no version wrote makes none.
+ */
+function copyOf(tx: Tx, row: TaskRow, today: string): TaskRow | undefined {
+  const parsed = TaskRepeat.safeParse(row.repeat);
+  if (!parsed.success) {
+    console.warn(`[host] ${row.id} has a repeat that cannot be read`);
+    return undefined;
+  }
+  // A monthly repeat keeps the day of the month the first due date had.
+  const repeat = withMonthDay(parsed.data, row.dueDate ?? today);
   const at = now();
   const copy: TaskRow = {
     ...row,
