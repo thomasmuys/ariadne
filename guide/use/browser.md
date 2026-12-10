@@ -2,6 +2,8 @@
 
 Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your tabs stay open while you switch views and come back when you restart.
 
+Web links you click elsewhere in Ariadne (in a page, a task, a mail message, the assistant or Help) open here too, in a new tab. To send them to your computer's own browser instead, pick **Your default browser** under **Open web links in** in [Settings > Browser](/settings/apps#browser).
+
 ## Tabs and the address bar
 
 - Type an address, or search words for a DuckDuckGo search, in the address bar and press Enter.

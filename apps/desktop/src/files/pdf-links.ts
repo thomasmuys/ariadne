@@ -4,7 +4,6 @@ import {
   type OutsideLink,
 } from '@ariadne/contracts';
 import { shell, type WebContents, type WebFrameMain } from 'electron';
-import { PDF_LINK_CHANNEL } from './channels.ts';
 
 /*
  * A PDF in a page shows in Chromium's own viewer, an extension frame inside
@@ -89,12 +88,13 @@ function framesOf(contents: WebContents): FrameSeen[] {
 
 /**
  * Opens links clicked in a PDF that `contents` (a main window's page)
- * shows: a web link in one of the window's browser tabs, through the page,
- * and a mailto link in the computer's mail app. The window's own
+ * shows: a web link with `openWeb` (where Settings › Browser says), and a
+ * mailto link in the computer's mail app. The window's own
  * `will-navigate` handler keeps the page itself where it is.
  */
 export function openPdfLinks(
   contents: WebContents,
+  openWeb: (url: string) => void,
   now: () => number = Date.now,
 ): void {
   let lastOpened = -Infinity;
@@ -109,7 +109,7 @@ export function openPdfLinks(
     event.preventDefault();
     if (now() - lastOpened < PDF_LINK_PACE_MS) return;
     lastOpened = now();
-    if (link.kind === 'web') contents.send(PDF_LINK_CHANNEL, link.url);
+    if (link.kind === 'web') openWeb(link.url);
     else void shell.openExternal(link.url);
   });
 }

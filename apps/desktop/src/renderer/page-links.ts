@@ -16,7 +16,8 @@ import {
   type LinkMenuOptions,
 } from './link-menu.ts';
 import { subjectLine } from './mail/sender.ts';
-import { $, commandKey, type Shell } from './shell.ts';
+import { openLinksOnClick } from './link-clicks.ts';
+import { $, type Shell } from './shell.ts';
 import { el } from './dom.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
 
@@ -67,26 +68,10 @@ export function createPageLinks(
     }
   }
 
-  // Links open on Ctrl+click (Cmd on macOS). A link card also opens on a
-  // click once it is selected, so the first click only selects it (to move or
-  // delete it), and a plain click in text still places the cursor.
-  let cardWasSelected = false;
-  editorElement.addEventListener('mousedown', (event) => {
-    const card = (event.target as Element).closest('.link-card');
-    cardWasSelected = !!card?.classList.contains('ProseMirror-selectednode');
-  });
-  editorElement.addEventListener('click', (event) => {
-    const link = (event.target as Element).closest<HTMLAnchorElement>(
-      'a[href]',
-    );
-    if (!link) return;
-    event.preventDefault();
-    const mod = commandKey(event);
-    const isWeb = /^https?:$/.test(new URL(link.href).protocol);
-    if (isWeb && (mod || (link.matches('.link-card') && cardWasSelected))) {
-      api.openExternal(link.href).catch(shell.showError);
-    }
-  });
+  openLinksOnClick(
+    editorElement,
+    (url) => void api.openWebLink(url).catch(shell.showError),
+  );
 
   const linkMenu = createLinkMenu({
     root: $('#link-menu'),
@@ -160,9 +145,6 @@ export function createPageLinks(
   }
 
   const openWebPage = webPageOpener(shell);
-  // A web link clicked in a PDF the page shows opens in a tab, like
-  // "Open in tab" on a web embed. Page links live as long as the window.
-  api.onPdfLink(openWebPage);
   const pageTitle = (id: string) => shell.pagesById.get(id)?.title;
   const pageIcon = (id: string) => shell.pagesById.get(id)?.icon ?? '';
   return {

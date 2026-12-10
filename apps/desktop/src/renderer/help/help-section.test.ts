@@ -61,7 +61,7 @@ beforeAll(() => {
   const context: SettingsContext = {
     api: {
       guide: () => new Promise<GuideBundle>((resolve) => (answer = resolve)),
-      openExternal: vi.fn(() => Promise.resolve()),
+      openWebLink: vi.fn(() => Promise.resolve()),
     } as never,
     commands,
     onError: vi.fn(),

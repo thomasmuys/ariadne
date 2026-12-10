@@ -15,7 +15,7 @@ import { openPdfLinks } from './files/pdf-links.ts';
 import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';
-import { isVideoSiteUrl } from './web-links.ts';
+import { isVideoSiteUrl, isWebUrl } from './web-links.ts';
 import { WindowStateKeeper } from './window-state/keeper.ts';
 
 /** How the first window's start went; an update's trial waits on it. */
@@ -39,11 +39,21 @@ export class AppWindows {
   readonly #onCreate: ((window: BrowserWindow) => void)[] = [];
   readonly #onAllClosed: () => void;
   readonly #state: WindowStateKeeper;
+  readonly #openWebLink: (window: BrowserWindow, url: string) => void;
 
-  /** `stateFile` keeps how the window was left, for the next start. */
-  constructor(options: { onAllClosed: () => void; stateFile: string }) {
+  /**
+   * `stateFile` keeps how the window was left, for the next start;
+   * `openWebLink` opens a web link clicked in a window's mail or PDFs
+   * where Settings › Browser says.
+   */
+  constructor(options: {
+    onAllClosed: () => void;
+    stateFile: string;
+    openWebLink: (window: BrowserWindow, url: string) => void;
+  }) {
     this.#onAllClosed = options.onAllClosed;
     this.#state = new WindowStateKeeper(options.stateFile);
+    this.#openWebLink = options.openWebLink;
   }
 
   get count(): number {
@@ -197,19 +207,20 @@ export class AppWindows {
     });
     // New windows never open inside the app shell. "Watch on YouTube" and
     // similar links from a player open in the default browser; nothing else
-    // may open there, since a player could call window.open without a click.
+    // may open there. Not in a tab: a player could call window.open without
+    // a click, and a tab would take the user away from what they were doing.
     window.webContents.setWindowOpenHandler(({ url }) => {
       if (isVideoSiteUrl(url)) void shell.openExternal(url);
       return { action: 'deny' };
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
-    openPdfLinks(window.webContents);
+    openPdfLinks(window.webContents, (url) => this.#openWebLink(window, url));
     for (const listener of this.#onCreate) listener(window);
     // Artifacts and web embeds run in views of their own, locked down as
     // they attach.
     allowEmbeddedViews(window.webContents);
-    // A message's frame only ever shows messages: its links open in the
-    // default browser.
+    // A message's frame only ever shows messages: its web links open like
+    // any other, and mail links in the mail app.
     window.webContents.on('will-frame-navigate', (event) => {
       if (event.isMainFrame) return;
       let from: string | undefined;
@@ -222,7 +233,9 @@ export class AppWindows {
       const mail = mailNavigation(from, event.url);
       if (mail.kind === 'allow') return;
       event.preventDefault();
-      if (mail.kind === 'open') void shell.openExternal(mail.url);
+      if (mail.kind !== 'open') return;
+      if (isWebUrl(mail.url)) this.#openWebLink(window, mail.url);
+      else void shell.openExternal(mail.url);
     });
     // Give the page a moment to save pending edits before it closes.
     window.on('close', (event) => {

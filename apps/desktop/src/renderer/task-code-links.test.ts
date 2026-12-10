@@ -41,7 +41,7 @@ function setup() {
           waiting.push({ id, source, answer }),
         ),
     ),
-    openExternal: vi.fn((url: string) => {
+    openWebLink: vi.fn((url: string) => {
       opened.push(url);
       return Promise.resolve();
     }),

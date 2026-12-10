@@ -9,7 +9,8 @@ import {
  * scripts, forms or popups. Its policy lets it load nothing but its own
  * inline styles and data: images, plus images from the web once the user
  * asks for them. Links in it are rewritten by the host to go through this
- * scheme, so main sees each click and opens it in the default browser.
+ * scheme, so main sees each click and opens it where Settings › Browser
+ * says (Ariadne's own tabs or the system browser).
  */
 
 /** The Content-Security-Policy a message is served with. */
@@ -29,12 +30,12 @@ export function mailPolicy(images: boolean): string {
 export type MailNavigation =
   | { kind: 'allow' }
   | { kind: 'block' }
-  /** A link the user clicked: open it outside the app. */
+  /** A link the user clicked: open it outside the message. */
   | { kind: 'open'; url: string };
 
 /**
  * A frame that shows a message only ever shows messages; a click on one
- * of its links opens the link in the default browser instead.
+ * of its links opens the link outside the frame instead.
  */
 export function mailNavigation(
   from: string | undefined,

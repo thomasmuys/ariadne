@@ -42,6 +42,8 @@ function run(): void {
     // The hidden capture window must not keep the app running on its own.
     onAllClosed: () => capture.destroy(),
     stateFile: join(app.getPath('userData'), 'window-state.json'),
+    // Windows open only once the app is ready, after the tabs are set up.
+    openWebLink: (window, url) => browserTabs.openLink(window, url),
   });
 
   // First, so what the other parts log reaches Settings > Diagnostics.

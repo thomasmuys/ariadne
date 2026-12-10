@@ -14,7 +14,11 @@ export const MAX_COPY_CHARS = 20_000;
 
 /** What windows ask of the computer: links, folders. */
 export interface DesktopApi {
-  /** Opens an http(s) link in the default browser. */
+  /**
+   * Opens an http(s) link in the default browser, whatever Settings ›
+   * Browser says: for sign-ins and installs. Links in content use
+   * `openWebLink`.
+   */
   openExternal(url: string): Promise<void>;
   /** Asks the user to choose folders; resolves to [] when they cancel. */
   pickFolders(): Promise<string[]>;

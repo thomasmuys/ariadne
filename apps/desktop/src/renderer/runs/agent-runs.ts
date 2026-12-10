@@ -51,7 +51,7 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
       openQueueSettings: options.openQueueSettings,
       openTask: options.openTask,
       taskOf: (id) => shell.taskList.find((task) => task.id === id),
-      openUrl: (url) => void api.openExternal(url).catch(onError),
+      openUrl: (url) => void api.openWebLink(url).catch(onError),
       improve: options.improve,
       onShow: (id) => badge.seen(id),
       onNotice: options.onNotice,

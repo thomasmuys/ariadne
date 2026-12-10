@@ -2,7 +2,9 @@
 
 ## Browser
 
-Where browser downloads are saved, and where agents browse. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
+Where web links open, where browser downloads are saved, and where agents browse. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
+
+Under **Links**, **Open web links in** chooses where a web link you click in a page, a task, a mail message, a PDF, the assistant, an agent run or Help opens. **Ariadne’s browser**, the default, opens it in a new [browser](/use/browser) tab and shows the Browser. **Your default browser** sends it to your computer's browser instead. Signing in to a mail account or an AI tool always opens your default browser, whatever you pick.
 
 Under **Downloads**, the folder [downloaded files](/use/browser#downloads) go to: your system's Downloads folder until you pick another. **Change folder…** picks another, such as one on a NAS; **Use the Downloads folder** goes back.
 
