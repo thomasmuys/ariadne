@@ -7,11 +7,12 @@ import {
 import type { AriadneBridge } from '../../ipc.ts';
 import { el, option } from '../dom.ts';
 import { errorText } from '../error-text.ts';
+import { followHost } from '../follow-host.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 
 export type ImproveApi = Pick<
   AriadneBridge,
-  'call' | 'onHostEvent' | 'onHostState' | 'pickFolders'
+  'call' | 'getHostState' | 'onHostEvent' | 'onHostState' | 'pickFolders'
 >;
 
 /** The agent last used to improve Ariadne, kept for next time. */
@@ -157,14 +158,8 @@ export function createImprove({
   start.addEventListener('click', submit);
   idea.addEventListener('input', renderStart);
   bindKeys(parts, { submit, close });
-  api.onHostEvent((event) => {
-    // A deleted project or unlinked folder ends the Ariadne project.
-    if (event.event === 'projects.changed') refresh();
-  });
-  api.onHostState((state) => {
-    if (state.status === 'connected') refresh();
-  });
-  refresh();
+  // A deleted project or unlinked folder ends the Ariadne project.
+  followHost(api, { load: refresh, events: ['projects.changed'] });
 
   return {
     open,

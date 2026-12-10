@@ -3,10 +3,10 @@ import {
   type BackupStatus,
   KEPT_BACKUPS,
 } from '@ariadne/contracts';
-import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { button, el, option } from './dom.ts';
 import { errorText } from './error-text.ts';
+import { followHost } from './follow-host.ts';
 import { versionTime } from './history.ts';
 import { modalDialog, setOthersInert } from './modal.ts';
 import { holdWhilePressed } from './press-guard.ts';
@@ -68,9 +68,7 @@ export function createBackupPanel({
   let loadProblem = '';
   /** The backup picked in the restore list, kept across redraws. */
   let chosen: string | undefined;
-  const announcer = el('p', { className: 'visually-hidden' });
-  announcer.setAttribute('role', 'status');
-  root.after(announcer);
+  const announcer = statusLineAfter(root);
   const dialog = createRestoreDialog(api, () => settingsButton.focus());
   const guard = holdWhilePressed(root, render);
   /** A redraw waits until the backup list loses focus. */
@@ -182,27 +180,19 @@ export function createBackupPanel({
   }
 
   render();
-  followHost(api, refresh, loadFailed);
+  followHost(api, {
+    load: refresh,
+    events: ['backups.changed'],
+    onError: loadFailed,
+  });
 }
 
-/**
- * Runs `load` once the host is connected, again on every connect, and on each
- * `backups.changed`. A window can open before the first connection, and a call
- * made then fails (issue #512).
- */
-function followHost(
-  api: Pick<BackupPanelApi, 'getHostState' | 'onHostEvent' | 'onHostState'>,
-  load: () => void,
-  onError: (error: unknown) => void,
-): void {
-  const loadIfConnected = (state: HostConnectionState) => {
-    if (state.status === 'connected') load();
-  };
-  api.onHostEvent((event) => {
-    if (event.event === 'backups.changed') load();
-  });
-  api.onHostState(loadIfConnected);
-  api.getHostState().then(loadIfConnected, onError);
+/** A hidden line after `element` that screen readers announce. */
+function statusLineAfter(element: HTMLElement): HTMLParagraphElement {
+  const line = el('p', { className: 'visually-hidden' });
+  line.setAttribute('role', 'status');
+  element.after(line);
+  return line;
 }
 
 /** What backups do, before a folder is chosen. */

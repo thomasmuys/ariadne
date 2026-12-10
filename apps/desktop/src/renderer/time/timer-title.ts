@@ -1,5 +1,6 @@
 import { entryMs, type RunningTimer } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
+import { followHost, type FollowHostApi } from '../follow-host.ts';
 import { clockText } from './time-text.ts';
 
 /** The window title while a timer runs: `0:12:34 · T-3 Write the doc — Ariadne`. */
@@ -23,7 +24,7 @@ export function showTimerInTitle({
   target = document,
   now = () => new Date(),
 }: {
-  api: Pick<AriadneBridge, 'call' | 'onHostEvent' | 'onHostState'>;
+  api: Pick<AriadneBridge, 'call'> & FollowHostApi;
   target?: Pick<Document, 'title'>;
   now?: () => Date;
 }): void {
@@ -52,15 +53,8 @@ export function showTimerInTitle({
     draw();
   }
 
-  api.onHostEvent((event) => {
-    if (
-      event.event === 'timeEntries.changed' ||
-      event.event === 'tasks.changed'
-    )
-      void load();
+  followHost(api, {
+    load: () => void load(),
+    events: ['timeEntries.changed', 'tasks.changed'],
   });
-  api.onHostState((state) => {
-    if (state.status === 'connected') void load();
-  });
-  void load();
 }

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { AgentRun, HostEvent, ImproveStatus } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HostConnectionState } from '../../host-client.ts';
 import { createImprove, IMPROVE_AGENT_KEY } from './improve-dialog.ts';
 
 const PROJECT = '00000000-0000-4000-8000-0000000000a1';
@@ -9,10 +10,24 @@ const RUN = { id: '00000000-0000-4000-8000-0000000000b1' } as AgentRun;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-function setup(first: ImproveStatus) {
+const CONNECTED = {
+  status: 'connected',
+  health: {
+    status: 'ok',
+    protocolVersion: 1,
+    hostVersion: '0.0.0',
+    startedAt: '2026-12-10T08:00:00.000Z',
+  },
+} satisfies HostConnectionState;
+
+function setup(
+  first: ImproveStatus,
+  hostState: HostConnectionState = CONNECTED,
+) {
   document.body.innerHTML = '<button id="opener">Improve</button>';
   let status = first;
   let hostEvent: (event: HostEvent) => void = () => undefined;
+  let hostStateListener: (state: HostConnectionState) => void = () => undefined;
   let refuse: Error | undefined;
   /** Answers to `improve.status` held back until released. */
   const held: (() => void)[] = [];
@@ -43,7 +58,11 @@ function setup(first: ImproveStatus) {
       hostEvent = listener;
       return () => undefined;
     },
-    onHostState: () => () => undefined,
+    getHostState: () => Promise.resolve(hostState),
+    onHostState: (listener: (state: HostConnectionState) => void) => {
+      hostStateListener = listener;
+      return () => undefined;
+    },
     pickFolders: vi.fn(() => Promise.resolve([SOURCE])),
   };
   const opened: AgentRun[] = [];
@@ -74,6 +93,7 @@ function setup(first: ImproveStatus) {
     setStatus: (next: ImproveStatus) => (status = next),
     refuse: (error: Error) => (refuse = error),
     fire: (event: HostEvent) => hostEvent(event),
+    setHostState: (state: HostConnectionState) => hostStateListener(state),
     holdStatus: () => (hold = true),
     holdStart: () => (startHeld = true),
     release: () => held.splice(0).forEach((resolve) => resolve()),
@@ -83,6 +103,22 @@ function setup(first: ImproveStatus) {
 beforeEach(() => localStorage.clear());
 
 describe('Improve Ariadne', () => {
+  it('waits for the host connection before asking for the status', async () => {
+    const t = setup(
+      { projectId: PROJECT, folder: SOURCE },
+      {
+        status: 'connecting',
+      },
+    );
+    await settle();
+    expect(t.calls).toEqual([]);
+
+    t.setHostState(CONNECTED);
+    await settle();
+    expect(t.calls.map((c) => c.method)).toEqual(['improve.status']);
+    expect(t.improve.isAriadne(PROJECT)).toBe(true);
+  });
+
   it('asks for the source folder first, then starts from there', async () => {
     const t = setup({ projectId: null, folder: null });
     await settle();

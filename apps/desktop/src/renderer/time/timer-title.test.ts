@@ -45,13 +45,15 @@ describe('showTimerInTitle', () => {
           listeners.push(listener);
           return () => {};
         },
+        getHostState: () => Promise.resolve({ status: 'connected' }),
         onHostState: () => () => {},
       } as never,
       target,
       now: () => clock,
     });
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.waitFor(() =>
+      expect(target.title).toBe('0:00:05 · T-3 Write the design doc — Ariadne'),
+    );
     expect(target.title).toBe('0:00:05 · T-3 Write the design doc — Ariadne');
     clock = new Date('2026-12-10T09:00:06.000Z');
     vi.advanceTimersByTime(1000);
@@ -69,5 +71,33 @@ describe('showTimerInTitle', () => {
     expect(target.title).toBe('Ariadne');
     vi.advanceTimersByTime(5000);
     expect(target.title).toBe('Ariadne');
+  });
+
+  it('asks for the running timer only once the host is connected', async () => {
+    const call = vi.fn(() => Promise.resolve(running));
+    let hostState: (state: { status: string }) => void = () => undefined;
+    const target = { title: 'Ariadne' };
+    showTimerInTitle({
+      api: {
+        call,
+        onHostEvent: () => () => {},
+        getHostState: () => Promise.resolve({ status: 'connecting' }),
+        onHostState: (listener: (state: { status: string }) => void) => {
+          hostState = listener;
+          return () => {};
+        },
+      } as never,
+      target,
+      now: () => new Date('2026-12-10T09:00:05.000Z'),
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(call).not.toHaveBeenCalled();
+    expect(target.title).toBe('Ariadne');
+
+    hostState({ status: 'connected' });
+    await vi.waitFor(() =>
+      expect(target.title).toBe('0:00:05 · T-3 Write the design doc — Ariadne'),
+    );
+    expect(call).toHaveBeenCalledTimes(1);
   });
 });
