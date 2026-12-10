@@ -54,7 +54,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     title: 'Make the player jump',
     model: null,
     harness: 'claude',
-    connection: 'claude',
+    connection: fields.harness ?? 'claude',
     permissionMode: 'acceptEdits',
     status: 'running',
     sessionId: 's1',

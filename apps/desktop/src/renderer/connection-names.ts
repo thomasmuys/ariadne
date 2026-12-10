@@ -75,6 +75,12 @@ export function useConnectionSetup(next: ConnectionSetup): void {
   show(next);
 }
 
+/** Forgets every name, added connection and listener; for tests. */
+export function resetConnectionNames(): void {
+  listeners.clear();
+  useConnectionSetup({ names: {}, added: [] });
+}
+
 /** Takes names alone, with no added connections (tests). */
 export function useConnectionNames(
   names: ConnectionNames,

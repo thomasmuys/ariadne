@@ -10,7 +10,7 @@ import {
   checkConnections,
   resetConnectionChecks,
 } from './connection-checks.ts';
-import { useConnectionNames } from './connection-names.ts';
+import { resetConnectionNames } from './connection-names.ts';
 import type { Picker } from './picker/picker.ts';
 import { createAiSettings, REMOVED_KEYS_TEXT } from './ai-settings.ts';
 
@@ -143,7 +143,8 @@ const rowOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-connection="${id}"]`)!;
 
 afterEach(() => {
-  useConnectionNames({});
+  // Each test's Settings follows the names for good; start the next afresh.
+  resetConnectionNames();
   resetConnectionChecks();
 });
 
