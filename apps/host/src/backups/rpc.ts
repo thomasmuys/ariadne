@@ -36,8 +36,10 @@ export function backupFeature({
       'backups.status': () => backups.status(),
       'backups.setFolder': ({ folder }) => backups.setFolder(folder),
       'backups.run': () => backups.run(),
-      'backups.restore': async ({ name }) => {
-        const result = await backups.restore(name);
+      'backups.setPassphrase': ({ passphrase }) =>
+        backups.setPassphrase(passphrase),
+      'backups.restore': async ({ name, passphrase }) => {
+        const result = await backups.restore(name, passphrase);
         // After this answer has gone out: the next start swaps the backup in.
         setImmediate(restart);
         return result;

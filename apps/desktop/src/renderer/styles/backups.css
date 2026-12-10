@@ -1,5 +1,7 @@
 /* Backups in Settings, and the question before a restore. */
-#backups {
+#backups,
+.backup-encryption,
+.backup-passphrase {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -16,7 +18,8 @@
 
 #backups .backup-actions,
 #backups .backup-restore,
-#backups .backup-set-aside {
+#backups .backup-set-aside,
+.backup-encryption .backup-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -37,4 +40,31 @@
 
 .backup-error[hidden] {
   display: none;
+}
+
+/* Encrypt backups, under the backup folder. */
+.backup-encryption {
+  margin-top: var(--space-4);
+}
+
+.backup-encryption[hidden],
+.backup-encryption .backup-actions[hidden],
+.backup-passphrase[hidden],
+.backup-field[hidden] {
+  display: none;
+}
+
+.backup-subtitle {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.backup-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 320px;
+  font-size: var(--text-sm);
 }

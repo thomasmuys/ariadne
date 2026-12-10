@@ -32,13 +32,14 @@ Your pages, tasks, projects, conversations with the assistant, agent runs, mail 
 ## Passwords and sign-ins
 
 - Your **mail password** or Microsoft sign-in is encrypted by your operating system and never goes into the workspace or a backup.
+- Your **backup passphrase** is encrypted by your operating system in the app's own folder and never goes into the workspace or a backup.
 - Ariadne never stores an **AI key**. The assistant and agent runs use Claude Code, Codex, Gemini CLI or Antigravity CLI as you signed in to them yourself, and each keeps its own sign-in in its own place.
 - **Calendar links** are kept in the workspace, because each one reads a calendar for anyone who has it. They stay on this computer and are left out of backups.
 - **Agents in the browser** use your Personal profile, so they are signed in to the same sites as you.
 
 ## Backups
 
-A backup is a copy of `workspace.sqlite`, made once a day in the folder you chose; the newest seven are kept. It holds everything in your workspace except calendar links. It doesn't hold anything from the app's own folder: your window and view settings, browser profiles and your mail sign-in. Backups are not encrypted, so keep the folder somewhere only you can open. See [Backups and restore](/use/backups).
+A backup is a copy of `workspace.sqlite`, made once a day in the folder you chose; the newest seven are kept. It holds everything in your workspace except calendar links. It doesn't hold anything from the app's own folder: your window and view settings, browser profiles and your mail sign-in. Backups are plain files unless you [encrypt them with a passphrase](/use/backups#encrypt-backups-with-a-passphrase); a plain backup can be read by anyone who can open the folder. See [Backups and restore](/use/backups).
 
 ## What leaves your computer
 

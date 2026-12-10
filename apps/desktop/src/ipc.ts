@@ -146,7 +146,8 @@ export const RENDERER_METHODS = [
   'conversations.answerMemory',
   'memory.open',
   // `backups.restore` stays in main: it restarts the host and reloads every
-  // window (see backups.ts).
+  // window (see backups.ts). So does `backups.setPassphrase`: main keeps the
+  // passphrase in the OS keychain (see backup-passphrase.ts).
   'backups.status',
   'backups.setFolder',
   'backups.run',
