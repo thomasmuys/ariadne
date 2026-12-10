@@ -2,7 +2,7 @@
 
 ## Backups
 
-Daily copies of your workspace in a folder you choose, and restoring one of them.
+Daily copies of your workspace in a folder you choose, and restoring one of them. Calendar links stay out of backups.
 
 - **Choose folder…** picks the folder and makes the first backup. The line under it says when the last backup was made.
 - **Back up now** makes one straight away.

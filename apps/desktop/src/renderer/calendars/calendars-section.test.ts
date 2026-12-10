@@ -6,6 +6,7 @@ const calendar = (name: string): Calendar => ({
   id: name,
   name,
   site: 'outlook.live.com',
+  hasLink: true,
   color: 'blue',
   shown: true,
   syncedAt: null,

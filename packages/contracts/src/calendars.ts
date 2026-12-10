@@ -38,8 +38,16 @@ export const CalendarName = z
 export const Calendar = z.object({
   id: CalendarId,
   name: z.string(),
-  /** The site the link points at, such as `outlook.office365.com`. */
+  /**
+   * The site the link points at, such as `outlook.office365.com`; empty
+   * without a link.
+   */
   site: z.string(),
+  /**
+   * False when the calendar has no link: backups leave links out, so a
+   * calendar restored on another computer waits for the user to paste it.
+   */
+  hasLink: z.boolean(),
   color: LabelColor,
   /** False when the user hid its events in the calendar view. */
   shown: z.boolean(),
@@ -77,10 +85,14 @@ export const CalendarMethods = {
     params: z.object({ url: CalendarUrl }),
     result: Calendar,
   },
-  /** Renames a calendar, changes its colour, or shows or hides its events. */
+  /**
+   * Renames a calendar, changes its colour, shows or hides its events, or
+   * gives it a new link. Resolves after a new link's first fetch.
+   */
   'calendars.update': {
     params: z.object({
       id: CalendarId,
+      url: CalendarUrl.optional(),
       name: CalendarName.optional(),
       color: LabelColor.optional(),
       shown: z.boolean().optional(),

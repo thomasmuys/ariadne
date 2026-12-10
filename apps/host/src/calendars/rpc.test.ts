@@ -102,6 +102,7 @@ describe('calendars', () => {
     expect(added).toMatchObject({
       name: 'Work',
       site: '127.0.0.1',
+      hasLink: true,
       color: 'red',
       shown: true,
       problem: null,
@@ -208,6 +209,57 @@ describe('calendars', () => {
     expect(
       await call('calendars.events', { from: day(0).date, to: day(6).date }),
     ).toEqual([]);
+  });
+
+  it("waits for a restored calendar's link and fetches once it is pasted", async () => {
+    pages['/work.ics'] = { status: 200, body: feed('Work', 'Design review') };
+    const { id } = await call('calendars.add', { url: `${base}/work.ics` });
+    // As a restore on another computer leaves it: backups hold no links.
+    opened.db.$client.prepare("UPDATE calendars SET url = ''").run();
+    pages['/work.ics'] = { status: 200, body: feed('Work', 'Retro') };
+
+    const [waiting] = await call('calendars.refresh');
+    expect(waiting).toMatchObject({ name: 'Work', hasLink: false, site: '' });
+
+    const linked = await call('calendars.update', {
+      id,
+      url: `${base}/work.ics`,
+    });
+    expect(linked).toMatchObject({ hasLink: true, site: '127.0.0.1' });
+    const events = await call('calendars.events', {
+      from: day(0).date,
+      to: day(6).date,
+    });
+    expect(events.map((e) => e.title)).toEqual(['Retro', 'Trip']);
+  });
+
+  it('drops the answer from a link replaced while it was fetched', async () => {
+    pages['/old.ics'] = { status: 200, body: feed('Old', 'Old event') };
+    const { id } = await call('calendars.add', { url: `${base}/old.ics` });
+    pages['/old.ics'] = { status: 200, body: feed('Old', 'Stale event') };
+    let open!: () => void;
+    gate = new Promise((resolve) => (open = resolve));
+    const refreshing = call('calendars.refresh');
+    // The new link has nothing yet: only its own answer may count.
+    const linking = call('calendars.update', { id, url: `${base}/new.ics` });
+    open();
+    await refreshing;
+    expect((await linking).problem).toMatch(/no calendar at this link/);
+    const events = await call('calendars.events', {
+      from: day(0).date,
+      to: day(6).date,
+    });
+    expect(events.map((e) => e.title)).toEqual(['Old event', 'Trip']);
+  });
+
+  it('refuses a new link another calendar already has', async () => {
+    pages['/a.ics'] = { status: 200, body: feed('A', 'One') };
+    pages['/b.ics'] = { status: 200, body: feed('B', 'Two') };
+    await call('calendars.add', { url: `${base}/a.ics` });
+    const { id } = await call('calendars.add', { url: `${base}/b.ics` });
+    await expect(
+      call('calendars.update', { id, url: `${base}/a.ics` }),
+    ).rejects.toThrow('already added');
   });
 
   it('takes webcal links and refuses anything else', () => {

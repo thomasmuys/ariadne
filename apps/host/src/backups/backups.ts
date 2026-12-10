@@ -13,6 +13,7 @@ import type { WorkspaceDb } from '../db/index.ts';
 import { workspaceMeta } from '../db/schema.ts';
 import { RpcError } from '../rpc.ts';
 import { checkBackup, setAsideFolder, stagedRestorePath } from './restore.ts';
+import { removeSecrets } from './secrets.ts';
 
 const FOLDER_KEY = 'backups.folder';
 
@@ -29,8 +30,8 @@ export interface BackupsOptions {
  * Daily copies of the workspace in a folder the user chooses, such as one on
  * a NAS, and restoring one of them. The workspace is a single SQLite file
  * (attachments included), so a backup is a consistent snapshot of it taken
- * with SQLite's online backup while the host keeps working. One file per
- * day, the last
+ * with SQLite's online backup while the host keeps working, less the
+ * calendar links (see `removeSecrets`). One file per day, the last
  * `KEPT_BACKUPS` days kept.
  */
 export class Backups {
@@ -258,7 +259,13 @@ export class Backups {
       await this.#db.$client.backup(snapshot).catch((error: unknown) => {
         throw new SnapshotError(error);
       });
-      await copyFile(snapshot, partial);
+      const clean = join(scratch, `clean-${name}`);
+      try {
+        removeSecrets(snapshot, clean);
+      } catch (error) {
+        throw new SnapshotError(error);
+      }
+      await copyFile(clean, partial);
       await rename(partial, join(folder, name));
       await prune(folder);
       this.#problem = null;

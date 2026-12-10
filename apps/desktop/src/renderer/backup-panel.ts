@@ -195,7 +195,7 @@ function statusLineAfter(element: HTMLElement): HTMLParagraphElement {
 /** What backups do, before a folder is chosen. */
 function introLine(): HTMLParagraphElement {
   return el('p', {
-    textContent: `Copy the workspace to a folder once a day, such as one on a NAS. The last ${KEPT_BACKUPS} days are kept.`,
+    textContent: `Copy the workspace to a folder once a day, such as one on a NAS. The last ${KEPT_BACKUPS} days are kept. Calendar links stay on this computer, since each one reads a calendar.`,
   });
 }
 

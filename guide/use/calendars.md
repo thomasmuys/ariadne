@@ -13,6 +13,10 @@ Events from your Outlook, Google or iCloud calendars show beside your tasks in t
 
 Recurring events show on every day they repeat. In the dialog you can rename a calendar, change its colour, or **Remove** it (press twice).
 
+## Paste a link again
+
+Backups leave calendar links out, since a link like Google's secret address lets anyone who has it read the calendar. When you restore a backup on another computer, the calendars show **not updated** above the grid, and the dialog says **Backups leave calendar links out** under each one. Open **Calendars**, paste the calendar's ICS link into the field under it and press **Save**.
+
 ## Show and hide
 
 Untick a calendar above the grid to hide its events. It stays hidden after a restart until you tick it again.

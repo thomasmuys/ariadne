@@ -1,6 +1,5 @@
 import {
   CalendarName,
-  CalendarUrl,
   LABEL_COLORS,
   type Calendar,
   type LabelColor,
@@ -13,6 +12,7 @@ import { modalDialog, setOthersInert } from '../modal.ts';
 import { nameInput } from '../name-input.ts';
 import { COLOR_LABELS, fillSelect } from '../task-fields.ts';
 import type { CalendarApi, CalendarSource } from './calendar-source.ts';
+import { linkForm } from './link-form.ts';
 
 export interface CalendarsDialog {
   readonly element: HTMLElement;
@@ -33,6 +33,8 @@ interface DialogScope {
 
 /** When a calendar was last fetched, or why that failed. */
 export function syncText(calendar: Calendar): string {
+  if (!calendar.hasLink)
+    return 'Backups leave calendar links out. Paste this one again to fetch new events.';
   if (calendar.problem) return calendar.problem;
   if (!calendar.syncedAt) return 'Not fetched yet.';
   const at = new Date(calendar.syncedAt).toLocaleString(undefined, {
@@ -47,7 +49,8 @@ let dialogs = 0;
 
 /**
  * The calendars the user subscribes to: a form to add one by its link, and
- * each one's name, colour, last fetch and a Remove button. A modal dialog
+ * each one's name, colour, last fetch and a Remove button, and a field for
+ * its link when a restore left it without one. A modal dialog
  * over the task view or Settings.
  */
 export function createCalendarsDialog(
@@ -159,60 +162,43 @@ export function createCalendarsDialog(
 
 /** The form that subscribes to a calendar by its link. */
 function addForm({ api, source, tell }: DialogScope): HTMLFormElement {
-  const link = el('input', {
-    type: 'url',
-    className: 'calendar-new-link',
-    placeholder: 'https://… or webcal://…',
-    required: true,
+  return linkForm({
+    className: 'calendar-new',
+    label: 'Calendar link',
+    action: 'Add',
+    busy: 'Adding…',
+    tell,
+    send: (url) => api.call('calendars.add', { url }),
+    sent(calendar) {
+      source.merge(calendar);
+      if (calendar.problem) tell(`${calendar.name}: ${calendar.problem}`, true);
+      else tell(`${calendar.name} added.`);
+    },
+  }).form;
+}
+
+/**
+ * The field that gives a calendar restored from a backup its link again:
+ * backups leave links out, since each one reads the calendar.
+ */
+function relinkForm(
+  { api, source, tell }: DialogScope,
+  calendar: Calendar,
+): HTMLFormElement {
+  const { form, link } = linkForm({
+    className: 'calendar-new calendar-relink',
+    label: `Link of ${calendar.name}`,
+    action: 'Save',
+    busy: 'Saving…',
+    tell,
+    send: (url) => api.call('calendars.update', { id: calendar.id, url }),
+    sent(updated) {
+      source.merge(updated);
+      if (updated.problem) tell(`${updated.name}: ${updated.problem}`, true);
+      else tell(`${updated.name} updated.`);
+    },
   });
-  const add = el('button', {
-    type: 'submit',
-    className: 'primary',
-    textContent: 'Add',
-  });
-  let adding = false;
-  const form = el(
-    'form',
-    { className: 'calendar-new' },
-    el('label', {}, el('span', { textContent: 'Calendar link' }), link),
-    add,
-  );
-  // The browser's own check would refuse webcal:// links.
-  form.noValidate = true;
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (adding) return;
-    const typed = link.value.trim();
-    const parsed = CalendarUrl.safeParse(typed);
-    if (!parsed.success) {
-      tell(parsed.error.issues[0]?.message ?? 'Paste a calendar link.', true);
-      link.focus();
-      return;
-    }
-    adding = true;
-    // Stays enabled, so the focus stays on it while the calendar loads.
-    add.setAttribute('aria-disabled', 'true');
-    add.textContent = 'Adding…';
-    tell('Fetching the calendar…');
-    api
-      .call('calendars.add', { url: parsed.data })
-      .then(
-        (calendar) => {
-          // Keep a link typed meanwhile.
-          if (link.value.trim() === typed) link.value = '';
-          source.merge(calendar);
-          if (calendar.problem)
-            tell(`${calendar.name}: ${calendar.problem}`, true);
-          else tell(`${calendar.name} added.`);
-        },
-        (error: unknown) => tell(errorText(error), true),
-      )
-      .finally(() => {
-        adding = false;
-        add.removeAttribute('aria-disabled');
-        add.textContent = 'Add';
-      });
-  });
+  link.dataset.focusKey = `calendar:${calendar.id}:link`;
   return form;
 }
 
@@ -308,15 +294,18 @@ function calendarRow(scope: DialogScope, calendar: Calendar): HTMLLIElement {
   remove.dataset.focusKey = `calendar:${calendar.id}:remove`;
   const sync = el('p', {
     className: 'calendar-sync',
-    textContent: `${calendar.site} · ${syncText(calendar)}`,
+    textContent: [calendar.site, syncText(calendar)]
+      .filter(Boolean)
+      .join(' · '),
   });
-  if (calendar.problem) sync.dataset.problem = '';
+  if (calendar.problem || !calendar.hasLink) sync.dataset.problem = '';
   const row = el(
     'li',
     { className: 'calendar-row' },
     el('div', { className: 'calendar-row-head' }, color, name, remove),
     sync,
   );
+  if (!calendar.hasLink) row.append(relinkForm(scope, calendar));
   row.dataset.color = calendar.color;
   return row;
 }

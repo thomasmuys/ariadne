@@ -9,6 +9,7 @@ import {
 import { dirname, join } from 'node:path';
 import { forgetKeysIn } from '../db/forget-keys.ts';
 import { RpcError } from '../rpc.ts';
+import { keepSecrets } from './secrets.ts';
 
 /**
  * A restore happens in two steps, because the running host holds the
@@ -29,10 +30,10 @@ export function setAsideFolder(databasePath: string): string {
 
 /**
  * Swaps a staged backup in for the workspace file, keeping the current file
- * (with its WAL, if a crash left one) in `before-restore`. Call after
- * binding the port and before opening the database. Returns where the old
- * data went,
- * or undefined when no restore was staged.
+ * (with its WAL, if a crash left one) in `before-restore`, and the calendar
+ * links it has (`keepSecrets`). Call after binding the port and before
+ * opening the database. Returns where the old data went, or undefined when
+ * no restore was staged.
  */
 export function applyStagedRestore(
   databasePath: string,
@@ -42,6 +43,7 @@ export function applyStagedRestore(
   // A copy a crash left half-made is never used.
   rmSync(`${staged}.partial`, { force: true });
   if (!existsSync(staged)) return undefined;
+  keepSecrets(staged, databasePath);
   const folder = setAsideFolder(databasePath);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const kept = join(folder, `workspace-${fileStamp(now)}.sqlite`);

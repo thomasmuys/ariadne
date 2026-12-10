@@ -63,7 +63,7 @@ export function createCalendarLayer({
           el('span', { textContent: calendar.name }),
         );
         toggle.dataset.color = calendar.color;
-        if (calendar.problem) {
+        if (calendar.problem || !calendar.hasLink) {
           // Colour never stands alone: the mark has words for everyone.
           toggle.dataset.problem = '';
           toggle.title = syncText(calendar);
