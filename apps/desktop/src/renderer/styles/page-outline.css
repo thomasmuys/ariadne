@@ -1,0 +1,115 @@
+/* A page's outline (page-outline/): its headings in a slim list beside the
+   page, in the margin on its right, that stays in view as the page
+   scrolls. In a window too narrow for that, it opens from the Outline
+   button as a popover over the page (docs/design.md, Menu and popover). */
+#page {
+  /* OUTLINE_ROOM in page-outline.ts: the outline's width plus a margin. */
+  --outline-room: 192px;
+  position: relative;
+}
+
+/* Beside the page, the page and the outline are centred together, and the
+   page gives up some width when the window is short of room. */
+#page[data-outline='beside'] {
+  max-width: min(
+    calc(var(--measure) + 2 * var(--space-6)),
+    calc(100% - var(--outline-room))
+  );
+  margin-left: max(
+    0px,
+    calc((100% - var(--measure) - 2 * var(--space-6) - var(--outline-room)) / 2)
+  );
+}
+
+.page-outline {
+  width: calc(var(--outline-room) - var(--space-4));
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
+
+.page-outline[hidden] {
+  display: none;
+}
+
+/* Beside the page: as tall as the page, with the list sticking at the top. */
+.page-outline[data-mode='beside'] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  padding-top: var(--space-7);
+}
+
+.page-outline[data-mode='beside'] > * {
+  position: sticky;
+  top: var(--space-5);
+  max-height: calc(100vh - 2 * var(--space-6));
+  overflow-y: auto;
+}
+
+/* Over the page, under the button (its top is set from the button). */
+.page-outline[data-mode='over'] {
+  position: absolute;
+  right: var(--space-4);
+  z-index: 25;
+  width: min(280px, calc(100% - 2 * var(--space-4)));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--elevation-2);
+}
+
+.page-outline-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.page-outline-item {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+
+.page-outline-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.page-outline-item.level-2 {
+  padding-left: calc(var(--space-2) + var(--space-3));
+}
+
+.page-outline-item.level-3 {
+  padding-left: calc(var(--space-2) + 2 * var(--space-3));
+}
+
+.page-outline-item.untitled {
+  font-style: italic;
+}
+
+/* The section on screen: the accent marks the current place. */
+.page-outline-item[aria-current] {
+  border-left-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* A heading the outline goes to keeps some room above it. */
+.page-editor > :is(h1, h2, h3) {
+  scroll-margin-top: var(--space-5);
+}

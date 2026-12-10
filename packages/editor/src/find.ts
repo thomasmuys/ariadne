@@ -8,7 +8,7 @@ import {
   type Transaction,
 } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { yUndoPluginKey } from '@tiptap/y-tiptap';
+import { oneUndoStep } from './undo-step.ts';
 
 /** The longest text a find takes; longer text is cut. */
 export const MAX_FIND_LENGTH = 500;
@@ -240,14 +240,6 @@ export function selectFindMatch(editor: Editor): void {
   editor.view.dispatch(
     tr.setSelection(TextSelection.create(tr.doc, range.from, range.to)),
   );
-}
-
-/** Runs `change` as one step of its own for undo. */
-function oneUndoStep(editor: Editor, change: () => void): void {
-  const undo = yUndoPluginKey.getState(editor.state)?.undoManager;
-  undo?.stopCapturing();
-  change();
-  undo?.stopCapturing();
 }
 
 /**

@@ -2,7 +2,10 @@ import {
   CodeBlockLowlight,
   type CodeBlockLowlightOptions,
 } from '@tiptap/extension-code-block-lowlight';
+import type { Editor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import { common, createLowlight } from 'lowlight';
+import { oneUndoStep } from './undo-step.ts';
 import type { CreatePicker, EditorPickerChoice } from './editor-options.ts';
 
 const lowlight = createLowlight(common);
@@ -78,9 +81,41 @@ function languageChoices(language: string): EditorPickerChoice[] {
   return choices;
 }
 
+/** The line that closes a code block in Markdown. */
+const FENCE = '```';
+
+/**
+ * Ends the code block when its last line, with the cursor at its end, is
+ * only a closing ```: that line goes and the cursor moves to a new paragraph
+ * below. False when Enter should do what it always does.
+ */
+export function exitOnFence(editor: Editor): boolean {
+  const { $from, empty } = editor.state.selection;
+  const block = $from.parent;
+  if (!empty || !block.type.spec.code) return false;
+  if ($from.parentOffset !== block.content.size) return false;
+  const text = block.textContent;
+  const lineStart = text.lastIndexOf('\n') + 1;
+  if (text.slice(lineStart).trim() !== FENCE) return false;
+  // The line break before the fence goes too, unless it is the only line.
+  const from = $from.start() + Math.max(lineStart - 1, 0);
+  const { tr } = editor.state;
+  tr.delete(from, $from.end());
+  // An empty paragraph right below (the page's last line) takes the cursor;
+  // otherwise a new one goes in.
+  const after = tr.mapping.map($from.after());
+  const next = tr.doc.nodeAt(after);
+  if (next?.type.name !== 'paragraph' || next.content.size > 0) {
+    tr.insert(after, editor.schema.nodes.paragraph!.create());
+  }
+  tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView();
+  oneUndoStep(editor, () => editor.view.dispatch(tr));
+  return true;
+}
+
 /**
  * A code block with syntax highlighting and a language picker. Without a
- * language, the highlighter guesses one.
+ * language, the highlighter guesses one. A closing ``` and Enter end it.
  */
 export const CodeBlock = CodeBlockLowlight.extend<
   CodeBlockLowlightOptions & CodeBlockOptions
@@ -89,6 +124,15 @@ export const CodeBlock = CodeBlockLowlight.extend<
     return {
       ...(this.parent?.() as CodeBlockLowlightOptions),
       createPicker: undefined,
+    };
+  },
+
+  addKeyboardShortcuts() {
+    const parent = this.parent?.() ?? {};
+    return {
+      ...parent,
+      Enter: (props) =>
+        exitOnFence(props.editor) || (parent.Enter?.(props) ?? false),
     };
   },
 
