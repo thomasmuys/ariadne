@@ -12,13 +12,12 @@ import {
 } from './page-tree.ts';
 import { $, LAST_PAGE_KEY, type Shell } from './shell.ts';
 import { createTrashView } from './trash-view.ts';
-import {
-  createTemplateMenu,
-  templateChoices,
-  type TemplateChoice,
-} from './template-menu.ts';
+import { templateChoices, type TemplateChoice } from './template-menu.ts';
+import { createMenuButton } from './menu-button.ts';
 import { button, el } from './dom.ts';
 import { createVirtualList } from './virtual-list/virtual-list.ts';
+import { prependIcon } from './page-icons/icon-label.ts';
+import { createPageIconControl } from './page-icons/page-icon-control.ts';
 
 export interface PageSidebarOptions {
   /** Called when pages were listed, renamed or deleted, for favourites. */
@@ -63,6 +62,7 @@ export function createPageSidebar(
   const pageTemplateToggle = $<HTMLButtonElement>('#page-template');
   const empty = $('#empty');
   const titleInput = $<HTMLTextAreaElement>('#page-title');
+  const pageIcon = createPageIconControl(shell, onPagesChanged);
 
   /** Counts daily note lists asked for and applied, newest wins. */
   let dailyRequests = 0;
@@ -164,9 +164,10 @@ export function createPageSidebar(
     treeList.setItems(rows);
     if (hadFocus && roving) treeList.row(roving)?.focus();
     // Titles may have changed: link chips show the current ones.
-    shell.titles = new Map(shell.pages.map((page) => [page.id, page.title]));
+    shell.pagesById = new Map(shell.pages.map((page) => [page.id, page]));
     if (shell.current) refreshPageLinks(shell.current.editor);
     showTemplateToggle();
+    pageIcon.render();
     // Project names may have loaded since.
     trash.render();
     shell.renderPageProject();
@@ -196,6 +197,7 @@ export function createPageSidebar(
     const label = el('span');
     label.className = 'label';
     label.textContent = node.page.title || 'Untitled';
+    prependIcon(label, node.page.icon);
     row.append(label);
     if (node.page.isTemplate) {
       const badge = el('span');
@@ -486,7 +488,7 @@ export function createPageSidebar(
     enabled: () => shell.connected,
     run: () => run(createPage(null)),
   });
-  const templateMenu = createTemplateMenu({
+  const templateMenu = createMenuButton({
     button: templateButton,
     menu: $('#template-menu'),
     choices: () =>
@@ -505,6 +507,7 @@ export function createPageSidebar(
       newPageButton.disabled = !connected;
       templateButton.disabled = !connected;
       pageTemplateToggle.disabled = !connected || templateToggleBusy;
+      pageIcon.setConnected(connected);
       trash.setConnected(connected);
       if (!connected) templateMenu.close();
     },

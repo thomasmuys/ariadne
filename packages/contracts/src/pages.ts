@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ProjectId } from './projects.ts';
+import { ProjectIcon, ProjectId } from './projects.ts';
 
 /**
  * Largest Yjs update a client may send in one call, as base64. Must stay
@@ -21,11 +21,15 @@ export type PageId = z.infer<typeof PageId>;
 
 export const PageTitle = z.string().max(500);
 
+/** A short mark shown before the title, usually one emoji. Empty for none. */
+export const PageIcon = ProjectIcon;
+
 /** One page in the tree. Its content lives in a separate Yjs document. */
 export const Page = z.object({
   id: PageId,
   parentId: PageId.nullable(),
   title: PageTitle,
+  icon: PageIcon,
   /** Position among siblings, from 0. */
   position: z.number().int().nonnegative(),
   /** New page offers it as a starting point. */
@@ -169,6 +173,11 @@ export const PageMethods = {
   },
   'pages.rename': {
     params: z.object({ id: PageId, title: PageTitle }),
+    result: Page,
+  },
+  /** Gives a page an icon, or takes it away with `''`. */
+  'pages.setIcon': {
+    params: z.object({ id: PageId, icon: PageIcon }),
     result: Page,
   },
   /**

@@ -48,6 +48,7 @@ export function createSearchPalette(
     },
     related: (query) => api.call('search.meaning', { query }),
     recent: () => recentPages(shell.pages.map((p) => withLocalTitle(shell, p))),
+    pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
     open: (hit) => {
       if (hit.kind === 'command') {
         commands.run(hit.id);

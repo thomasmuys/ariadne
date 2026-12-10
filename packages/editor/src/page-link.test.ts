@@ -27,7 +27,10 @@ afterEach(() => {
   for (const editor of editors.splice(0)) editor.destroy();
 });
 
-function setup(titles: Record<string, string>) {
+function setup(
+  titles: Record<string, string>,
+  icons: Record<string, string> = {},
+) {
   const queries: (LinkQuery | undefined)[] = [];
   const onKey = vi.fn(() => false);
   const openPage = vi.fn();
@@ -37,7 +40,11 @@ function setup(titles: Record<string, string>) {
     element,
     extensions: [
       StarterKit,
-      PageLink.configure({ titleOf: (id) => titles[id], open: openPage }),
+      PageLink.configure({
+        titleOf: (id) => titles[id],
+        iconOf: (id) => icons[id] ?? '',
+        open: openPage,
+      }),
       PageLinkSuggest.configure({
         menu: { onQuery: (q) => queries.push(q), onKey },
       }),
@@ -88,6 +95,19 @@ describe('PageLink', () => {
     refreshPageLinks(editor);
     expect(link.textContent).toBe('Combat system');
     expect(editor.getText()).toBe('See Combat system');
+  });
+
+  it('marks the chip with the page’s icon, outside its title', () => {
+    const icons: Record<string, string> = { [A]: '🎮' };
+    const { editor, element } = setup({ [A]: 'Design doc' }, icons);
+    editor.commands.setContent(chip(A));
+    const link = element.querySelector<HTMLElement>('.page-link')!;
+    expect(link.dataset.icon).toBe('🎮');
+    expect(link.textContent).toBe('Design doc');
+    expect(editor.getText()).toBe('See Design doc');
+    icons[A] = '';
+    refreshPageLinks(editor);
+    expect(link.dataset.icon).toBeUndefined();
   });
 
   it('keeps the old title for a deleted page and does not open it', () => {

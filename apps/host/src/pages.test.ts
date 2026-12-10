@@ -88,6 +88,16 @@ describe('PageStore', () => {
     expect(() => store.load(a1x.id)).toThrow(PageError);
   });
 
+  it('gives a page an icon and takes it away', () => {
+    const page = store.create(null, 'Design doc');
+    expect(page.icon).toBe('');
+    expect(store.setIcon(page.id, ' 🎮 ').icon).toBe('🎮');
+    expect(store.list()[0]).toMatchObject({ title: 'Design doc', icon: '🎮' });
+    expect(store.setIcon(page.id, '').icon).toBe('');
+    store.delete(page.id);
+    expect(() => store.setIcon(page.id, '🎮')).toThrow(PageError);
+  });
+
   it('merges editor updates into the stored document', () => {
     const page = store.create(null, 'Notes');
     const editor = new Y.Doc();

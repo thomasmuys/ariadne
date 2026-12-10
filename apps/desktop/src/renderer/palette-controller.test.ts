@@ -21,6 +21,7 @@ function setup(
     search,
     ...(related ? { related } : {}),
     recent: () => [hit('recent')],
+    pageIcon: (id) => (id === 'design' ? '🎮' : ''),
     open: (found) => opened.push(found.id),
     onError: (error) => errors.push(error),
   });
@@ -50,6 +51,17 @@ describe('palette', () => {
     type('loom');
     await vi.advanceTimersByTimeAsync(100);
     expect(titles()).toEqual(['found loom']);
+  });
+
+  it('marks a page with its icon, hidden from screen readers', async () => {
+    const { palette, type } = setup(async (q) => [hit(q)]);
+    palette.show();
+    type('design');
+    await vi.advanceTimersByTimeAsync(100);
+    const mark = document.querySelector('#list .page-icon')!;
+    expect(mark.textContent).toBe('🎮');
+    expect(mark.getAttribute('aria-hidden')).toBe('true');
+    expect(mark.parentElement?.textContent).toBe('🎮design');
   });
 
   it('opens the result for what was just typed when Enter comes early', async () => {

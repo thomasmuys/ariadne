@@ -24,6 +24,7 @@ export function toPage(row: PageRow): Page {
     id: row.id,
     parentId: row.parentId,
     title: row.title,
+    icon: row.icon,
     position: row.position,
     isTemplate: row.isTemplate,
     projectId: row.projectId,

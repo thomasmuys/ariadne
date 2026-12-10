@@ -9,6 +9,8 @@ export interface LinkChipOptions {
   open: (id: string) => void;
   /** False until titles have loaded, so chips don't look deleted meanwhile. */
   ready: () => boolean;
+  /** The item's icon (an emoji) shown before its title, or empty for none. */
+  iconOf: (id: string) => string;
 }
 
 interface LinkChipStorage {
@@ -57,7 +59,12 @@ export function linkChipNode(spec: LinkChipSpec) {
     selectable: true,
 
     addOptions() {
-      return { titleOf: () => undefined, open: () => {}, ready: () => true };
+      return {
+        titleOf: () => undefined,
+        open: () => {},
+        ready: () => true,
+        iconOf: () => '',
+      };
     },
 
     addStorage() {
@@ -120,6 +127,10 @@ export function linkChipNode(spec: LinkChipSpec) {
           const stored = String(node.attrs.title);
           const gone = title === undefined && this.options.ready();
           dom.classList.toggle('missing', gone);
+          // Drawn by the stylesheet in place of the usual mark.
+          const icon = gone ? '' : this.options.iconOf(id);
+          if (icon) dom.dataset.icon = icon;
+          else delete dom.dataset.icon;
           dom.textContent = gone
             ? stored || spec.goneText
             : (title ?? stored) || 'Untitled';

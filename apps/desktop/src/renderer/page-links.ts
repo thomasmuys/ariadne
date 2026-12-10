@@ -16,12 +16,13 @@ import {
 import { createLinkMenu, type LinkChoice } from './link-menu.ts';
 import { $, commandKey, type Shell } from './shell.ts';
 import { el } from './dom.ts';
+import { prependIcon } from './page-icons/icon-label.ts';
 
 export interface PageLinks {
   /** What the page editor needs for links, link cards and web embeds. */
   readonly editorOptions: Pick<
     PageEditorOptions,
-    'linkMenu' | 'pageTitle' | 'previewLink' | 'openWebPage'
+    'linkMenu' | 'pageTitle' | 'pageIcon' | 'previewLink' | 'openWebPage'
   >;
   /** The `[[` menu that links to another page. */
   readonly linkMenu: ReturnType<typeof createLinkMenu>;
@@ -147,6 +148,7 @@ export function createPageLinks(
         button.type = 'button';
         button.textContent =
           shell.pendingRenames.get(id) ?? (title || 'Untitled');
+        prependIcon(button, shell.pagesById.get(id)?.icon ?? '');
         button.addEventListener('click', () => {
           shell.focusedId = id;
           run(shell.openPage(id));
@@ -158,9 +160,10 @@ export function createPageLinks(
   }
 
   const openWebPage = webPageOpener(shell);
-  const pageTitle = (id: string) => shell.titles.get(id);
+  const pageTitle = (id: string) => shell.pagesById.get(id)?.title;
+  const pageIcon = (id: string) => shell.pagesById.get(id)?.icon ?? '';
   return {
-    editorOptions: { linkMenu, pageTitle, previewLink, openWebPage },
+    editorOptions: { linkMenu, pageTitle, pageIcon, previewLink, openWebPage },
     linkMenu,
     pageTitle,
     previewLink,

@@ -200,6 +200,7 @@ export class PageStore {
         id: randomUUID(),
         parentId,
         title,
+        icon: '',
         position: (last?.value ?? -1) + 1,
         isTemplate: false,
         projectId: project,
@@ -222,22 +223,28 @@ export class PageStore {
   }
 
   rename(id: string, title: string, origin?: unknown): Page {
-    const [row] = this.#db
-      .update(pages)
-      .set({ title, updatedAt: now() })
-      .where(and(eq(pages.id, id), live))
-      .returning()
-      .all();
-    if (!row) throw new PageError('Page not found');
-    this.#emit({ kind: 'tree', origin });
-    return toPage(row);
+    return this.#set(id, { title }, origin);
+  }
+
+  /** Gives a page an icon (usually one emoji), or takes it away with `''`. */
+  setIcon(id: string, icon: string, origin?: unknown): Page {
+    return this.#set(id, { icon: icon.trim() }, origin);
   }
 
   /** Marks a page as a template, or makes it an ordinary page again. */
   setTemplate(id: string, isTemplate: boolean, origin?: unknown): Page {
+    return this.#set(id, { isTemplate }, origin);
+  }
+
+  /** Changes fields of a live page that only the tree shows. */
+  #set(
+    id: string,
+    fields: Partial<Pick<PageRow, 'title' | 'icon' | 'isTemplate'>>,
+    origin: unknown,
+  ): Page {
     const [row] = this.#db
       .update(pages)
-      .set({ isTemplate, updatedAt: now() })
+      .set({ ...fields, updatedAt: now() })
       .where(and(eq(pages.id, id), live))
       .returning()
       .all();

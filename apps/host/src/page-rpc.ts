@@ -76,6 +76,8 @@ function pageHandlers<C extends { watching: Set<string> }>(
       pages.setTemplate(id, isTemplate, connection),
     'pages.rename': ({ id, title }, connection) =>
       pages.rename(id, title, connection),
+    'pages.setIcon': ({ id, icon }, connection) =>
+      pages.setIcon(id, icon, connection),
     'pages.move': ({ id, parentId, index, projectId }, connection) =>
       pages.move(id, parentId, index, connection, projectId),
     'pages.delete': ({ id }, connection) => ({

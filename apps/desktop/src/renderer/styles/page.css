@@ -73,6 +73,12 @@ main {
   font-size: 0.8em;
 }
 
+/* A page with an icon is marked with it instead. */
+.page-editor .page-link[data-icon]::before {
+  content: attr(data-icon) ' ';
+  font-size: 1em;
+}
+
 /* A conversation link: the same chip, marked with a speech balloon. */
 .page-editor .conversation-link::before {
   content: '\1F4AC\FE0E ';

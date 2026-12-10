@@ -53,6 +53,8 @@ export const pages = sqliteTable(
       onDelete: 'cascade',
     }),
     title: text('title').notNull().default(''),
+    /** A short mark before the title, usually one emoji; empty for none. */
+    icon: text('icon').notNull().default(''),
     position: integer('position').notNull(),
     /** Offered by New page as a starting point for new pages. */
     isTemplate: integer('is_template', { mode: 'boolean' })

@@ -9,6 +9,7 @@ import {
 } from '@ariadne/contracts';
 import { rankCommands, type CommandMatch } from './commands/rank.ts';
 import { keyLabel, type Command } from './commands/registry.ts';
+import { prependIcon } from './page-icons/icon-label.ts';
 
 /** One row in the palette: a page, a task with its key, or a command. */
 export interface PaletteHit {
@@ -228,6 +229,8 @@ export interface PaletteOptions {
   /** Matches by meaning, added below once they arrive. */
   related?(query: string): Promise<MeaningResult>;
   recent(): PaletteHit[];
+  /** A page's icon, shown before its title; empty for none. */
+  pageIcon(id: string): string;
   open(hit: PaletteHit): void;
   onError(error: unknown): void;
 }
@@ -267,6 +270,7 @@ export function createPalette(options: PaletteOptions): {
         const title = document.createElement('span');
         title.className = 'hit-title';
         title.textContent = hit.title || 'Untitled';
+        if (hit.kind === 'page') prependIcon(title, options.pageIcon(hit.id));
         item.append(title);
         if (hit.shortcut) {
           const shortcut = document.createElement('kbd');

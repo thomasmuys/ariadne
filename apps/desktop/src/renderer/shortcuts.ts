@@ -6,6 +6,7 @@ import type {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { el } from './dom.ts';
+import { prependIcon } from './page-icons/icon-label.ts';
 
 export interface ShortcutsOptions {
   /** Where Favourites and Recent are drawn. */
@@ -15,6 +16,8 @@ export interface ShortcutsOptions {
   open(target: ShortcutTarget): void;
   /** A title typed but not saved yet, shown over the stored one. */
   localTitle?(target: ShortcutTarget): string | undefined;
+  /** A page's icon, shown before its title; empty for none. */
+  pageIcon?(id: string): string;
   onError(error: unknown): void;
   /** Called with both lists as drawn, local titles included, on each draw. */
   onChange?(lists: Shortcuts): void;
@@ -58,6 +61,7 @@ export function createShortcuts({
   api,
   open,
   localTitle = () => undefined,
+  pageIcon = () => '',
   onError,
   onChange,
 }: ShortcutsOptions): ShortcutsView {
@@ -171,6 +175,7 @@ export function createShortcuts({
     const label = el('span');
     label.className = 'label';
     label.textContent = title || 'Untitled';
+    if (item.kind === 'page') prependIcon(label, pageIcon(item.id));
     button.append(label);
     if (item.kind === 'conversation') {
       // Marked like its chips in pages, and named for screen readers.

@@ -84,7 +84,7 @@ const shell: Shell = {
   taskList: [],
   tasksReady: false,
   dailyNotes: [],
-  titles: new Map(),
+  pagesById: new Map(),
   run,
   showError,
   showNotice,
@@ -335,6 +335,7 @@ const shortcuts = createShortcuts({
   onChange: (lists) => home.setRecent(lists.recent),
   localTitle: (target) =>
     target.kind === 'page' ? shell.pendingRenames.get(target.id) : undefined,
+  pageIcon: (id) => shell.pagesById.get(id)?.icon ?? '',
   onError: showError,
 });
 const pageStar = shortcuts.starButton('page');
@@ -472,6 +473,7 @@ const projects = createSidebarProjects(shell, {
   movePage: (id, target) => sidebar.movePage(id, target),
   hideComments: () => commentsPanel.hide(),
   projectChanged: () => chat.projectChanged(),
+  switched: () => runsView.setProject(),
   runs: {
     start: (projectId) => showRuns({ start: { projectId, prompt: '' } }),
     open: (id) => showRuns({ run: id }),

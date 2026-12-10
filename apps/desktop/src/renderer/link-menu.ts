@@ -1,6 +1,7 @@
 import type { Conversation, Page } from '@ariadne/contracts';
 import type { LinkQuery, PageLinkMenu } from '@ariadne/editor';
 import { createChoiceMenu } from './suggest-menu.ts';
+import { iconTitle } from './page-icons/icon-label.ts';
 
 /** Most items the menu lists. */
 const MAX_CHOICES = 8;
@@ -109,7 +110,7 @@ export function createLinkMenu(
     row: (choice) => {
       switch (choice.kind) {
         case 'page':
-          return { text: choice.page.title || 'Untitled' };
+          return { text: iconTitle(choice.page) };
         case 'conversation':
           return {
             text: choice.conversation.title || 'Untitled',
