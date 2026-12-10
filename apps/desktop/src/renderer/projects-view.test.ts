@@ -182,7 +182,7 @@ describe('projects view', () => {
     ]);
   });
 
-  it('sets the AI model the project starts Ask AI and Chat with', async () => {
+  it('sets the AI model the project starts Mail and the assistant with', async () => {
     const game = project('Game');
     const t = setup([game]);
     t.view.show();

@@ -94,7 +94,7 @@ export function createProjectsView({
       localModels = models;
       render();
     } catch {
-      // The field still offers every other provider; Ask AI says what failed.
+      // The field still offers every other provider; Settings say what failed.
     }
   }
   const busy = () => {

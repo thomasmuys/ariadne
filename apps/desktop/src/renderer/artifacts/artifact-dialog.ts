@@ -10,7 +10,7 @@ export interface ArtifactDialogOptions {
 
 export interface ArtifactDialog {
   readonly element: HTMLElement;
-  /** Shows an artifact running, from the Chat view's links to it. */
+  /** Shows an artifact running, from the links to it under replies. */
   show(id: string): void;
   /** Draws it again after artifacts changed, if it is open. */
   refresh(): void;
@@ -19,7 +19,7 @@ export interface ArtifactDialog {
 
 /**
  * An artifact running in a dialog, with its network switch: where the
- * Chat view opens the artifacts a reply made. The frame stays the same
+ * assistant opens the artifacts a reply made. The frame stays the same
  * while it is open, so a refresh never resets what the user is doing in it.
  */
 export function createArtifactDialog(

@@ -11,7 +11,6 @@ import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { openPageContext } from './ai-page-context.ts';
-import { createAiPanel } from './ai-panel.ts';
 import { createCommentsPanel } from './comments-panel.ts';
 import { createChatSwitch } from './conversations/chat-switch.ts';
 import { createDailyNotes } from './daily-notes.ts';
@@ -65,7 +64,6 @@ const { showNotice, showError, run } = createNotice($('#notice'));
 const titleInput = $<HTMLTextAreaElement>('#page-title');
 const editorElement = $('#editor');
 const searchButton = $<HTMLButtonElement>('#open-search');
-const aiButton = $<HTMLButtonElement>('#open-ai');
 const tasksButton = $<HTMLButtonElement>('#open-tasks');
 const todayButton = $<HTMLButtonElement>('#open-today');
 const mainArea = $('main');
@@ -119,7 +117,7 @@ const shell: Shell = {
 
 // ── Host connection ────────────────────────────────────────────────────────
 
-const footer = createSidebarFooter(api, shell.commands);
+const footer = createSidebarFooter(api, shell.commands, showError);
 createSidebarToggle({ button: $('#toggle-sidebar'), sidebar: $('#sidebar') });
 
 function showHostState(state: HostConnectionState): void {
@@ -129,7 +127,6 @@ function showHostState(state: HostConnectionState): void {
   shell.connected = connected;
   sidebar.setConnected(connected);
   searchButton.disabled = !connected;
-  aiButton.disabled = !connected;
   tasksButton.disabled = !connected;
   views.setConnected(connected);
   chat.setConnected(connected);
@@ -298,19 +295,6 @@ showTimerInTitle({ api });
 // ── Search ─────────────────────────────────────────────────────────────────
 
 const palette = createSearchPalette(shell, searchButton);
-
-// ── AI ─────────────────────────────────────────────────────────────────────
-
-const aiPanel = createAiPanel({
-  root: $('#ai-panel'),
-  api,
-  context: () => openPageContext(shell, titleInput.value),
-  projectAi: () => projectAi(shell.projects, shell.selectedProject),
-  beforeSend: () => sessions.saveNow(),
-  onError: showError,
-});
-
-aiButton.addEventListener('click', () => aiPanel.toggle());
 
 // ── Comments ───────────────────────────────────────────────────────────────
 
@@ -492,10 +476,7 @@ const projects = createSidebarProjects(shell, {
   tasksView,
   movePage: (id, target) => sidebar.movePage(id, target),
   hideComments: () => commentsPanel.hide(),
-  projectChanged: () => {
-    aiPanel.projectChanged();
-    chat.projectChanged();
-  },
+  projectChanged: () => chat.projectChanged(),
   runs: {
     start: (projectId) => showRuns({ start: { projectId, prompt: '' } }),
     open: (id) => showRuns({ run: id }),
@@ -560,7 +541,7 @@ runsView.setConnected(shell.connected);
 $('#project-switch').addEventListener('change', () => runsView.setProject());
 const showRuns = (target?: RunsTarget) => runsSwitch.show(target);
 addWindowCommands(shell, {
-  toggleAi: () => aiPanel.toggle(),
+  toggleAssistant: () => chat.toggle(),
   showTasks,
   showRuns,
 });
@@ -573,7 +554,7 @@ function startRunFor(task: Task): void {
   if (target) showRuns(target);
 }
 
-// ── Chat ───────────────────────────────────────────────────────────────────
+// ── Assistant ──────────────────────────────────────────────────────────────
 
 const chat = createChatSwitch({
   views,
@@ -582,6 +563,14 @@ const chat = createChatSwitch({
   open: openItem,
   editors: () => [shell.current?.editor, chips.descriptionEditor],
   currentPage: () => shell.current?.id,
+  panelRoot: $('#ai-panel'),
+  // Every view shown in the page's place names itself in `data-view`.
+  pageInFront: () =>
+    mainArea.dataset.view === undefined
+      ? openPageContext(shell, titleInput.value)
+      : undefined,
+  beforeSend: () => sessions.saveNow(),
+  connected: () => shell.connected,
   projectAi: () => projectAi(shell.projects, shell.selectedProject),
   run,
   onError: showError,

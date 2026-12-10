@@ -1,61 +1,126 @@
 // @vitest-environment happy-dom
 import type { AiChoice } from '@ariadne/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MainViews } from '../main-view.ts';
+import type { OpenPage } from './assistant-panel.ts';
 import { createChatSwitch } from './chat-switch.ts';
 
-describe('the chat switch', () => {
-  it("starts questions with the chosen project's Claude model", () => {
-    let project = 'site';
-    let choice: AiChoice | null = {
-      provider: 'anthropic',
-      model: 'claude-sonnet-5-5',
-    };
-    const views = {
-      add: (_spec: unknown, mount: (root: HTMLElement) => unknown) => {
-        const root = document.createElement('section');
-        document.body.replaceChildren(root);
-        return { view: mount(root), show: () => {}, hide: () => {} };
-      },
-    } as unknown as MainViews;
-    const chat = createChatSwitch({
-      views,
-      api: {
-        call: (() => new Promise(() => {})) as never,
-        onHostEvent: () => () => {},
-      },
-      shortcuts: {
-        starButton: () => ({
-          element: document.createElement('button'),
-          show: () => {},
-        }),
-        setCurrent: () => {},
-        opened: () => {},
-      },
-      open: () => {},
-      editors: () => [],
-      currentPage: () => undefined,
-      projectAi: () => ({ key: `${project}|${choice?.model}`, choice }),
-      run: () => {},
-      onError: (error) => {
-        throw error;
-      },
-    });
-    const model = document.querySelector<HTMLSelectElement>('#chat-model')!;
-    expect(model.value).toBe('claude-sonnet-5-5');
+function setUp() {
+  const state: {
+    project: string;
+    choice: AiChoice | null;
+    page: OpenPage | undefined;
+    rowClick?: (() => void) | undefined;
+  } = {
+    project: 'site',
+    choice: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+    page: undefined,
+  };
+  const panelRoot = document.createElement('aside');
+  panelRoot.id = 'ai-panel';
+  panelRoot.hidden = true;
+  const viewRoot = document.createElement('section');
+  document.body.replaceChildren(viewRoot, panelRoot);
+  let viewShown = false;
+  const showView = vi.fn(() => (viewShown = true));
+  const views = {
+    add: (
+      _spec: unknown,
+      mount: (root: HTMLElement) => { visible: boolean },
+      hooks: { rowClick?: () => void },
+    ) => {
+      state.rowClick = hooks.rowClick;
+      const view = mount(viewRoot);
+      return {
+        view: {
+          ...view,
+          get visible() {
+            return viewShown;
+          },
+        },
+        show: showView,
+        hide: () => (viewShown = false),
+      };
+    },
+  } as unknown as MainViews;
+  const chat = createChatSwitch({
+    views,
+    api: {
+      call: (() => new Promise(() => {})) as never,
+      onHostEvent: () => () => {},
+    },
+    shortcuts: {
+      starButton: () => ({
+        element: document.createElement('button'),
+        show: () => {},
+      }),
+      setCurrent: () => {},
+      opened: () => {},
+    },
+    open: () => {},
+    editors: () => [],
+    currentPage: () => undefined,
+    panelRoot,
+    pageInFront: () => state.page,
+    beforeSend: () => Promise.resolve(),
+    connected: () => true,
+    projectAi: () => ({
+      key: `${state.project}|${state.choice?.model}`,
+      choice: state.choice,
+    }),
+    run: () => {},
+    onError: (error) => {
+      throw error;
+    },
+  });
+  return { state, chat, panelRoot, viewRoot, showView };
+}
 
-    project = 'game';
-    choice = { provider: 'google', model: 'gemini-4-neon' };
+describe('the assistant switch', () => {
+  it("starts questions with the chosen project's Claude model, in the view and the panel", () => {
+    const { state, chat } = setUp();
+    const models = () => [
+      ...document.querySelectorAll<HTMLSelectElement>('.chat-model'),
+    ];
+    expect(models()).toHaveLength(2);
+    const [model] = models();
+    expect(models().map((m) => m.value)).toEqual([
+      'claude-sonnet-5-5',
+      'claude-sonnet-5-5',
+    ]);
+
+    state.project = 'game';
+    state.choice = { provider: 'google', model: 'gemini-4-neon' };
     chat.projectChanged();
-    expect(model.value).toBe('');
+    expect(model!.value).toBe('');
 
     // A pick stays until the project or its model changes.
-    model.value = 'claude-haiku-5-5';
+    model!.value = 'claude-haiku-5-5';
     chat.projectChanged();
-    expect(model.value).toBe('claude-haiku-5-5');
-    project = 'site';
-    choice = { provider: 'anthropic', model: 'claude-opus-5-5' };
+    expect(model!.value).toBe('claude-haiku-5-5');
+    state.project = 'site';
+    state.choice = { provider: 'anthropic', model: 'claude-opus-5-5' };
     chat.projectChanged();
-    expect(model.value).toBe('claude-opus-5-5');
+    expect(models().map((m) => m.value)).toEqual([
+      'claude-opus-5-5',
+      'claude-opus-5-5',
+    ]);
+  });
+
+  it('opens the side panel beside a page, and the view anywhere else', () => {
+    const { state, chat, panelRoot, showView } = setUp();
+    state.page = { id: 'p1', title: 'Level design' };
+    chat.toggle();
+    expect(panelRoot.hidden).toBe(false);
+    expect(panelRoot.textContent).toContain('Include the page “Level design”');
+    expect(showView).not.toHaveBeenCalled();
+    // The sidebar row does the same as Ctrl+J.
+    state.rowClick!();
+    expect(panelRoot.hidden).toBe(true);
+
+    state.page = undefined;
+    chat.toggle();
+    expect(panelRoot.hidden).toBe(true);
+    expect(showView).toHaveBeenCalledTimes(1);
   });
 });

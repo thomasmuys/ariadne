@@ -196,7 +196,7 @@ describe('the Chat view', () => {
     const { root, view, call } = setup();
     await view.show();
     const input = root.querySelector('textarea')!;
-    const model = root.querySelector<HTMLSelectElement>('#chat-model')!;
+    const model = root.querySelector<HTMLSelectElement>('.chat-model')!;
     const newConversation = [...root.querySelectorAll('button')].find(
       (button) => button.textContent === 'New conversation',
     )!;

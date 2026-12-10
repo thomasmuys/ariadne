@@ -1,15 +1,8 @@
-import type { Conversation } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { ConversationStar } from './parts/conversation-head.ts';
-import { createChatLayout, type ChatActions } from './parts/layout.ts';
-import { createMemoryAnswers } from './parts/memory-suggestions.ts';
-import { createUndo } from './parts/undo.ts';
+import { createChatLayout } from './parts/layout.ts';
+import { createConversationPane } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
-import {
-  applyEvent,
-  ConversationList,
-  OpenConversation,
-} from './state/conversation-state.ts';
 
 export interface ConversationsViewOptions {
   root: HTMLElement;
@@ -41,110 +34,35 @@ export interface ConversationsView {
 }
 
 /**
- * The Chat view: saved conversations with the AI about the whole
- * workspace. The host answers and keeps them; this view only asks, and
- * follows replies through host events.
+ * The Assistant view: saved conversations with the assistant about the
+ * whole workspace, full screen. The host answers and keeps them; this view
+ * only asks, and follows replies through host events.
  */
 export function createConversationsView({
   root,
   api,
   open,
+  star,
   onShown = () => {},
   onError,
-  // The star and Artifacts go to the layout as they are.
-  ...layoutParts
+  openArtifacts,
 }: ConversationsViewOptions): ConversationsView {
-  const list = new ConversationList();
-  let current = new OpenConversation(crypto.randomUUID(), true);
   let visible = false;
-  let connected = false;
   const shown = reporter(onShown);
-  /** Bumped by every fetch of a conversation's messages, and by leaving. */
-  let messagesSequence = 0;
-  const redraw = () => {
-    if (visible) render();
-  };
-  const undo = createUndo({ api, onError, open: () => current, redraw });
-  const memory = createMemoryAnswers({
+  const pane = createConversationPane({
     api,
-    onError,
-    open: () => current,
-    openPage: (id) => open({ kind: 'page', id }),
+    open,
+    star,
+    askLabel: 'Ask about your workspace',
     visible: () => visible,
-    redraw,
+    renderList: (list, openId) => layout.listPane.render(list, openId),
+    onRender: (id) => shown.report(id),
+    onError,
   });
-
-  const { heading, listPane, head, transcript, composer } = createChatLayout(
-    root,
-    {
-      open: (target) =>
-        target.kind === 'conversation' ? openOne(target.id) : open(target),
-      select: (id) => openOne(id),
-      startNew: () => startNew(),
-      ...layoutParts,
-      ...hostActions(api, { open: () => current, took, onError }),
-      ...undo,
-      ...memory,
-    },
-  );
-
-  const stored = () => list.get(current.id);
-
-  const renderList = () =>
-    listPane.render(list.shown(), current.isNew ? undefined : current.id);
-
-  function render(): void {
-    if (visible) shown.report(current.isNew ? undefined : current.id);
-    renderList();
-    const answering = stored()?.status === 'answering';
-    head.render(stored());
-    transcript.render(current, answering);
-    composer.render({ answering, connected });
-  }
-
-  function startNew(): void {
-    messagesSequence += 1;
-    current = new OpenConversation(crypto.randomUUID(), true);
-    if (visible) render();
-  }
-
-  async function loadList(): Promise<void> {
-    if (!(await fetchList(api, list, () => visible))) return;
-    if (!current.isNew && !stored()) startNew();
-    render();
-  }
-
-  async function loadMessages(): Promise<void> {
-    if (current.isNew) return;
-    const sequence = ++messagesSequence;
-    const target = current;
-    const { messages } = await api.call('conversations.get', { id: target.id });
-    if (sequence !== messagesSequence || !visible) return;
-    target.take(messages);
-    render();
-  }
-
-  function openOne(id: string): void {
-    if (id === current.id && !current.isNew) return;
-    current = new OpenConversation(id, false);
-    render();
-    void loadMessages().catch(onError);
-  }
-
-  function took(conversation: Conversation): void {
-    // The host also sends every change as an event, which may come before
-    // or after this answer: an answer only fills in what no event has.
-    if (!list.get(conversation.id)) list.put(conversation);
-    if (visible) render();
-  }
-
-  api.onHostEvent((event) => {
-    const redraw = applyEvent(event, list, current);
-    if (redraw === 'gone') startNew();
-    else if (!visible) return;
-    else if (redraw === 'live') transcript.renderLive(current);
-    else if (redraw === 'list') renderList();
-    else if (redraw === 'all') render();
+  const layout = createChatLayout(root, {
+    pane,
+    openArtifacts,
+    openMemory: () => pane.openMemory(),
   });
 
   return {
@@ -155,31 +73,25 @@ export function createConversationsView({
       const wasVisible = visible;
       visible = true;
       root.hidden = false;
-      if (id) openOne(id);
-      render();
-      if (!wasVisible) heading.focus();
-      await Promise.all([loadList(), id ? undefined : loadMessages()]);
-      if (!wasVisible && current.isNew) composer.input.focus();
+      if (id) pane.select(id);
+      pane.render();
+      if (!wasVisible) layout.heading.focus();
+      await Promise.all([
+        pane.loadList(),
+        id ? undefined : pane.loadMessages(),
+      ]);
+      if (!wasVisible && pane.openId === undefined) pane.composer.input.focus();
     },
     hide() {
       // Answers on their way belong to a view nobody looks at now.
-      if (visible) messagesSequence += 1;
+      if (visible) pane.leave();
       visible = false;
       shown.report(undefined, { quiet: true });
       root.hidden = true;
     },
-    setConnected(value) {
-      connected = value;
-      if (visible) render();
-    },
-    useModel: (model) => composer.useModel(model),
-    async catchUp() {
-      if (!visible) return;
-      // Text streamed before the connection dropped is gone; show it whole
-      // once the stored reply comes.
-      current.live = undefined;
-      await Promise.all([loadList(), loadMessages()]);
-    },
+    setConnected: (value) => pane.setConnected(value),
+    useModel: (model) => pane.composer.useModel(model),
+    catchUp: () => pane.catchUp(),
   };
 }
 
@@ -193,66 +105,4 @@ function reporter(onShown: (id: string | undefined) => void) {
       if (!quiet) onShown(id);
     },
   };
-}
-
-/** Asking, stopping a reply, and renaming and deleting a conversation. */
-function hostActions(
-  api: Pick<AriadneBridge, 'call'>,
-  {
-    open,
-    took,
-    onError,
-  }: {
-    open: () => OpenConversation;
-    took: (conversation: Conversation) => void;
-    onError: (error: unknown) => void;
-  },
-): Pick<ChatActions, 'send' | 'stop' | 'rename' | 'remove'> {
-  return {
-    async send(text, model) {
-      const target = open();
-      const sent = await api
-        .call('conversations.send', {
-          id: target.id,
-          text,
-          ...(model ? { model } : {}),
-        })
-        .catch((error: unknown) => void onError(error));
-      if (!sent) return false;
-      target.isNew = false;
-      took(sent);
-      return true;
-    },
-    stop: () =>
-      void api
-        .call('conversations.stop', { id: open().id })
-        .then(took)
-        .catch(onError),
-    rename: (id, title) =>
-      void api
-        .call('conversations.rename', { id, title })
-        .then(took)
-        .catch(onError),
-    // The host's event takes the conversation away.
-    remove: (id) =>
-      void api.call('conversations.delete', { id }).catch(onError),
-  };
-}
-
-/**
- * Fetches the conversations into `list`. A list asked for before a pushed
- * change may be older than it, so it is asked for again. False once the
- * view was left.
- */
-async function fetchList(
-  api: Pick<AriadneBridge, 'call'>,
-  list: ConversationList,
-  visible: () => boolean,
-): Promise<boolean> {
-  for (;;) {
-    const askedAt = list.version;
-    const fetched = await api.call('conversations.list');
-    if (!visible()) return false;
-    if (list.take(fetched, askedAt)) return true;
-  }
 }

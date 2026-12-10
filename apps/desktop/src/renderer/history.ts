@@ -12,7 +12,7 @@ import * as Y from 'yjs';
 
 /** Who made a version, as the history list says it. */
 export function authorLabel(author: PageVersionAuthor): string {
-  return { user: 'You', ai: 'AI panel', agent: 'Agent' }[author];
+  return { user: 'You', ai: 'Assistant', agent: 'Agent' }[author];
 }
 
 /** A version's time: "Today 14:02", "Yesterday 09:10" or "3 Dec 14:02". */

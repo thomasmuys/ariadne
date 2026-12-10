@@ -307,9 +307,55 @@ describe('Conversations', () => {
     const query = fakeClaude(() => [assistant({ type: 'text', text: 'Hi' })]);
     const conversations = create(query);
     const reply = replied(conversations);
-    conversations.send(ID, 'Hello', 'claude-haiku-5-5');
+    conversations.send(ID, 'Hello', { model: 'claude-haiku-5-5' });
     await reply;
     expect(query.calls[0]!.options.model).toBe('claude-haiku-5-5');
+  });
+
+  it('sends the page a question is about, and lists it on the question', async () => {
+    const page = pages.create(null, 'Level design');
+    typeInto(page.id, 'Three caves, then the boss.');
+    const query = fakeClaude(() => [assistant({ type: 'text', text: 'Ok' })]);
+    const conversations = create(query);
+    let reply = replied(conversations);
+    conversations.send(ID, 'Shorten this', {
+      page: { id: page.id, selection: 'Three caves' },
+    });
+    await reply;
+    await idle(conversations);
+    const first = query.calls[0]!.prompt;
+    expect(first).toContain(
+      `beside the page [Level design](ariadne:page/${page.id})`,
+    );
+    expect(first).toContain('<page>\nThree caves, then the boss.\n</page>');
+    expect(first).toContain('<selection>\nThree caves\n</selection>');
+    expect(first.endsWith('The user now asks:\n\nShorten this')).toBe(true);
+    const question = conversations.get(ID).messages[0]!;
+    expect(question.reads).toEqual([
+      { kind: 'page', id: page.id, title: 'Level design' },
+    ]);
+
+    // A follow-up without the page still says which page the first was about.
+    reply = replied(conversations);
+    conversations.send(ID, 'And make it funnier');
+    await reply;
+    const second = query.calls[1]!.prompt;
+    expect(second).toContain(
+      `User (about the page [Level design](ariadne:page/${page.id})): Shorten this`,
+    );
+    expect(second).not.toContain('<page>');
+  });
+
+  it('asks without the page once it is gone', async () => {
+    const query = fakeClaude(() => [assistant({ type: 'text', text: 'Ok' })]);
+    const conversations = create(query);
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello', {
+      page: { id: '5a1f7c0e-9d2b-4c3a-8e6f-1b2c3d4e5f60' },
+    });
+    await reply;
+    expect(query.calls[0]!.prompt).toBe('Hello');
+    expect(conversations.get(ID).messages[0]!.reads).toEqual([]);
   });
 
   it('changes a few pages and tasks per reply, and nothing else', async () => {

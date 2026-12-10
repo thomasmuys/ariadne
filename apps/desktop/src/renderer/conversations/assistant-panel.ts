@@ -1,0 +1,204 @@
+import { MAX_SELECTION_CHARS, type ConversationPage } from '@ariadne/contracts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { button, el } from '../dom.ts';
+import { createPanelHead } from '../view-head.ts';
+import { createListPane } from './parts/list-pane.ts';
+import { createConversationPane } from './parts/pane.ts';
+import type { LinkTarget } from './state/markdown.ts';
+
+/** The page open in front, as the side panel offers it to a question. */
+export interface OpenPage {
+  id: string;
+  /** As typed, which may not be saved yet. */
+  title: string;
+  /** Text the user has selected on it, if any. */
+  selection?: string | undefined;
+}
+
+export interface AssistantPanelOptions {
+  root: HTMLElement;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  /** Opens a page, task, artifact or web link from a reply. */
+  open(target: Exclude<LinkTarget, { kind: 'conversation' }>): void;
+  /** The page open in front, if any. */
+  page(): OpenPage | undefined;
+  /** Saves pending edits, so the reply reads the latest text. */
+  beforeSend(): Promise<unknown>;
+  /** Shows conversation `id` in the Assistant view; a new one when undefined. */
+  openFullScreen(id: string | undefined): void;
+  onError(error: unknown): void;
+}
+
+export interface AssistantPanel {
+  readonly visible: boolean;
+  show(): void;
+  hide(): void;
+  toggle(): void;
+  setConnected(connected: boolean): void;
+  catchUp(): Promise<void>;
+  /** Picks the Claude model to ask with; undefined for Claude Code's default. */
+  useModel(model: string | undefined): void;
+}
+
+/**
+ * The assistant in the side panel, beside a page: the same conversations
+ * as the Assistant view, with the open page sent along with each question
+ * unless the user turns that off. Full screen opens the same conversation
+ * in the Assistant view.
+ */
+export function createAssistantPanel(
+  options: AssistantPanelOptions,
+): AssistantPanel {
+  const { root, api, onError } = options;
+  root.replaceChildren();
+  const head = createPanelHead(root, 'Assistant', 'Close assistant', hide);
+  const about = createPageToggle(options.page);
+  const pane = createConversationPane({
+    api,
+    open: options.open,
+    aboutPage: () => about.ask(options.beforeSend),
+    askLabel: 'Ask the assistant',
+    visible: () => !root.hidden,
+    renderList: (list, openId) => listPane.render(list, openId),
+    onError,
+  });
+  const listButton = button('Conversations', () => showList(!listOpen), {
+    className: 'quiet small',
+  });
+  listButton.setAttribute('aria-expanded', 'false');
+  const listPane = createListPane({
+    area: root,
+    select: (id) => {
+      pane.select(id);
+      showList(false);
+      pane.composer.input.focus();
+    },
+  });
+  const list = listPane.element;
+  list.hidden = true;
+  const toolbar = el(
+    'div',
+    { className: 'assistant-toolbar' },
+    listButton,
+    button(
+      'New',
+      () => {
+        pane.startNew();
+        showList(false);
+        pane.composer.input.focus();
+      },
+      { className: 'quiet small', title: 'Start a new conversation' },
+    ),
+    button(
+      'Full screen',
+      () => {
+        options.openFullScreen(pane.openId);
+        hide();
+      },
+      {
+        className: 'quiet small',
+        title: 'Open this conversation in the Assistant view',
+      },
+    ),
+  );
+  root.append(head.element, toolbar, list, about.element, pane.element);
+
+  let listOpen = false;
+
+  function showList(open: boolean): void {
+    listOpen = open;
+    list.hidden = !open;
+    listButton.setAttribute('aria-expanded', String(open));
+  }
+
+  // The page in front changes while the panel stays open.
+  root.addEventListener('focusin', () => about.render());
+  root.addEventListener('pointerenter', () => about.render());
+  root.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    if (listOpen) {
+      showList(false);
+      listButton.focus();
+    } else hide();
+  });
+
+  let returnFocus: HTMLElement | undefined;
+
+  function show(): void {
+    if (!root.hidden) return;
+    const active = document.activeElement;
+    returnFocus =
+      active instanceof HTMLElement && active !== document.body
+        ? active
+        : undefined;
+    root.hidden = false;
+    document.body.classList.add('ai-open');
+    about.render();
+    pane.render();
+    pane.composer.input.focus();
+    const loads = [pane.loadList(), pane.loadMessages()];
+    void Promise.all(loads).catch(onError);
+  }
+
+  function hide(): void {
+    if (root.hidden) return;
+    const hadFocus = root.contains(document.activeElement);
+    root.hidden = true;
+    pane.leave();
+    showList(false);
+    document.body.classList.remove('ai-open');
+    if (hadFocus && returnFocus?.isConnected) returnFocus.focus();
+  }
+
+  return {
+    get visible() {
+      return !root.hidden;
+    },
+    show,
+    hide,
+    toggle: () => (root.hidden ? show() : hide()),
+    setConnected: (connected) => pane.setConnected(connected),
+    catchUp: () => pane.catchUp(),
+    useModel: (model) => pane.composer.useModel(model),
+  };
+}
+
+/**
+ * The checkbox that sends the open page along with a question. It names
+ * the page, hides when none is open, and stays as the user set it.
+ */
+function createPageToggle(page: () => OpenPage | undefined) {
+  const checkbox = el('input', { type: 'checkbox', checked: true });
+  const name = el('span', { className: 'assistant-page-title' });
+  const element = el(
+    'label',
+    { className: 'assistant-page' },
+    checkbox,
+    el('span', {}, 'Include the page ', name),
+  );
+
+  function render(): void {
+    const open = page();
+    element.hidden = !open;
+    name.textContent = `“${open?.title || 'Untitled'}”`;
+  }
+
+  return {
+    element,
+    render,
+    /** The page to send with a question, after saving its edits. */
+    async ask(
+      beforeSend: () => Promise<unknown>,
+    ): Promise<ConversationPage | undefined> {
+      render();
+      if (!checkbox.checked || !page()) return undefined;
+      // A failed save still asks, about the text the host has.
+      await beforeSend().catch(() => undefined);
+      const open = page();
+      if (!open) return undefined;
+      const selection = open.selection?.slice(0, MAX_SELECTION_CHARS);
+      return { id: open.id, ...(selection?.trim() ? { selection } : {}) };
+    },
+  };
+}

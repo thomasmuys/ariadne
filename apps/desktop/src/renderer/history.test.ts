@@ -32,7 +32,7 @@ describe('versionTime', () => {
 
   it('names who made a version and what a restore brought back', () => {
     expect(authorLabel('user')).toBe('You');
-    expect(authorLabel('ai')).toBe('AI panel');
+    expect(authorLabel('ai')).toBe('Assistant');
     expect(authorLabel('agent')).toBe('Agent');
     expect(
       versionDetail(

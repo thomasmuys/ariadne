@@ -18,7 +18,11 @@ function setUp(selectedProject?: string) {
     openSequence: 0,
     run: (work: Promise<unknown>) => void work,
   } as unknown as Shell;
-  const actions = { toggleAi: vi.fn(), showTasks: vi.fn(), showRuns: vi.fn() };
+  const actions = {
+    toggleAssistant: vi.fn(),
+    showTasks: vi.fn(),
+    showRuns: vi.fn(),
+  };
   addWindowCommands(shell, actions);
   return { shell, call, actions, answer: (id: string) => answer({ id }) };
 }

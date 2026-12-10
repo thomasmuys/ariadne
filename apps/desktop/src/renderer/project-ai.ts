@@ -7,12 +7,12 @@ import {
 import { el, option } from './dom.ts';
 
 /**
- * A project's AI model, as the AI panel and chat start with it: the
+ * A project's AI model, as the assistant and Mail start with it: the
  * provider and model in one select value, and following the chosen project
  * as the user switches.
  */
 
-/** What the AI panel and chat follow: the chosen project and its model. */
+/** What the assistant follows: the chosen project and its model. */
 export interface ProjectAi {
   /** Changes when the user picks another project or changes its model. */
   key: string;
@@ -20,11 +20,11 @@ export interface ProjectAi {
   choice: AiChoice | null;
 }
 
-/** Where the AI panel keeps the last provider and model the user picked. */
+/** Where Settings keep the last provider and model the user picked. */
 export const AI_CHOICE_KEY = 'ariadne:ai-choice';
 
 /**
- * The provider and model the user last picked in the AI panel, or the
+ * The provider and model the user last picked in Settings, or the
  * first offered when there is none.
  */
 export function lastAiChoice(storage: Pick<Storage, 'getItem'>): {
@@ -47,7 +47,7 @@ export function lastAiChoice(storage: Pick<Storage, 'getItem'>): {
   return { provider: first.id, model: first.models[0]!.id };
 }
 
-/** The chosen project's model, as the AI panel and chat follow it. */
+/** The chosen project's model, as the assistant and Mail follow it. */
 export function projectAi(
   projects: readonly Project[],
   selected: string | undefined,
@@ -161,7 +161,8 @@ export function projectAiField(
     select,
     el('span', {
       className: 'hint',
-      textContent: 'Ask AI and Chat start with it here. Chat uses Claude only.',
+      textContent:
+        'Mail and the assistant start with it here. The assistant uses Claude only.',
     }),
   );
 }

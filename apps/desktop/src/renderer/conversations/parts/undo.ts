@@ -9,7 +9,7 @@ export interface Undo {
   readonly undoing: ReadonlySet<number>;
 }
 
-/** Undo for the changes listed under replies in the Chat view. */
+/** Undo for the changes listed under replies in a conversation. */
 export function createUndo({
   api,
   onError,

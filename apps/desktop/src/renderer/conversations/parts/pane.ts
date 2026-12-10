@@ -1,0 +1,271 @@
+import type { Conversation, ConversationPage } from '@ariadne/contracts';
+import type { AriadneBridge } from '../../../ipc.ts';
+import { el } from '../../dom.ts';
+import type { LinkTarget } from '../state/markdown.ts';
+import {
+  applyEvent,
+  ConversationList,
+  OpenConversation,
+} from '../state/conversation-state.ts';
+import { createComposer, type Composer } from './composer.ts';
+import {
+  createConversationHead,
+  type ConversationStar,
+} from './conversation-head.ts';
+import {
+  createMemoryAnswers,
+  type MemoryAnswers,
+} from './memory-suggestions.ts';
+import { createTranscript } from './transcript.ts';
+import { createUndo } from './undo.ts';
+
+export interface ConversationPaneOptions {
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  /** Opens a page, task, artifact or web link from a reply. */
+  open(target: Exclude<LinkTarget, { kind: 'conversation' }>): void;
+  /** Stars the open conversation into Favourites. */
+  star?: ConversationStar | undefined;
+  /** The page a question is about, sent along with it; none for most. */
+  aboutPage?: () => Promise<ConversationPage | undefined>;
+  /** What the question box says it is for. */
+  askLabel: string;
+  /** Whether the pane is on screen: answers for a hidden one are dropped. */
+  visible(): boolean;
+  /** Draws the list of conversations beside the pane, on every change. */
+  renderList(list: Conversation[], openId: string | undefined): void;
+  /** Each redraw, with the saved conversation shown (none for a new one). */
+  onRender?(openId: string | undefined): void;
+  onError(error: unknown): void;
+}
+
+/** One conversation on screen and the list it belongs to, kept with the host. */
+export interface ConversationPane {
+  readonly element: HTMLElement;
+  readonly composer: Composer;
+  /** The saved conversation shown; undefined for a new one not asked in yet. */
+  readonly openId: string | undefined;
+  /** Shows conversation `id`, loading its messages. */
+  select(id: string): void;
+  /** Shows a new, empty conversation. */
+  startNew(): void;
+  render(): void;
+  loadList(): Promise<void>;
+  loadMessages(): Promise<void>;
+  /** The pane was hidden: answers on their way are for nobody now. */
+  leave(): void;
+  setConnected(connected: boolean): void;
+  /** Text streamed before the connection dropped is gone: load it whole. */
+  catchUp(): Promise<void>;
+  /** Opens the Memory page. */
+  openMemory(): void;
+}
+
+/**
+ * A conversation with the assistant: its title, messages and question box,
+ * and the list of every conversation, following host events. The Assistant
+ * view shows it beside the list, and the side panel beside a page.
+ */
+export function createConversationPane(
+  options: ConversationPaneOptions,
+): ConversationPane {
+  const { api, visible, onError } = options;
+  const list = new ConversationList();
+  let current = new OpenConversation(crypto.randomUUID(), true);
+  let connected = false;
+  /** Bumped by every fetch of a conversation's messages, and by leaving. */
+  let messagesSequence = 0;
+  const redraw = () => {
+    if (visible()) render();
+  };
+  const actions = {
+    open: (target: LinkTarget) =>
+      target.kind === 'conversation' ? select(target.id) : options.open(target),
+    ...createUndo({ api, onError, open: () => current, redraw }),
+    ...memoryAnswers(options, () => current, redraw),
+    ...hostActions(api, {
+      open: () => current,
+      took,
+      onError,
+      aboutPage: options.aboutPage,
+    }),
+  };
+  const head = createConversationHead({ ...actions, star: options.star });
+  const transcript = createTranscript(actions);
+  const composer = createComposer({ ...actions, label: options.askLabel });
+  const element = el(
+    'section',
+    { className: 'chat-pane' },
+    head.element,
+    transcript.element,
+    composer.element,
+  );
+  element.setAttribute('aria-label', 'Conversation');
+
+  const stored = () => list.get(current.id);
+  const openId = () => (current.isNew ? undefined : current.id);
+  const renderList = () => options.renderList(list.shown(), openId());
+
+  function render(): void {
+    options.onRender?.(openId());
+    renderList();
+    const answering = stored()?.status === 'answering';
+    head.render(stored());
+    transcript.render(current, answering);
+    composer.render({ answering, connected });
+  }
+
+  function startNew(): void {
+    messagesSequence += 1;
+    current = new OpenConversation(crypto.randomUUID(), true);
+    redraw();
+  }
+
+  async function loadList(): Promise<void> {
+    if (!(await fetchList(api, list, visible))) return;
+    if (!current.isNew && !stored()) startNew();
+    render();
+  }
+
+  async function loadMessages(): Promise<void> {
+    if (current.isNew) return;
+    const sequence = ++messagesSequence;
+    const target = current;
+    const { messages } = await api.call('conversations.get', { id: target.id });
+    if (sequence !== messagesSequence || !visible()) return;
+    target.take(messages);
+    render();
+  }
+
+  function select(id: string): void {
+    if (id === current.id && !current.isNew) return;
+    current = new OpenConversation(id, false);
+    render();
+    void loadMessages().catch(onError);
+  }
+
+  function took(conversation: Conversation): void {
+    // The host also sends every change as an event, which may come before
+    // or after this answer: an answer only fills in what no event has.
+    if (!list.get(conversation.id)) list.put(conversation);
+    redraw();
+  }
+
+  api.onHostEvent((event) => {
+    const change = applyEvent(event, list, current);
+    if (change === 'gone') startNew();
+    else if (!visible()) return;
+    else if (change === 'live') transcript.renderLive(current);
+    else if (change === 'list') renderList();
+    else if (change === 'all') render();
+  });
+
+  return {
+    element,
+    composer,
+    get openId() {
+      return openId();
+    },
+    select,
+    startNew,
+    render,
+    loadList,
+    loadMessages,
+    leave: () => void (messagesSequence += 1),
+    setConnected(value) {
+      connected = value;
+      redraw();
+    },
+    async catchUp() {
+      if (!visible()) return;
+      current.live = undefined;
+      await Promise.all([loadList(), loadMessages()]);
+    },
+    openMemory: () => actions.openMemory(),
+  };
+}
+
+/** Saving or dismissing what a reply suggested remembering. */
+function memoryAnswers(
+  options: Pick<
+    ConversationPaneOptions,
+    'api' | 'onError' | 'open' | 'visible'
+  >,
+  open: () => OpenConversation,
+  redraw: () => void,
+): MemoryAnswers {
+  return createMemoryAnswers({
+    api: options.api,
+    onError: options.onError,
+    open,
+    openPage: (id) => options.open({ kind: 'page', id }),
+    visible: options.visible,
+    redraw,
+  });
+}
+
+/** Asking, stopping a reply, and renaming and deleting a conversation. */
+function hostActions(
+  api: Pick<AriadneBridge, 'call'>,
+  {
+    open,
+    took,
+    onError,
+    aboutPage,
+  }: {
+    open: () => OpenConversation;
+    took: (conversation: Conversation) => void;
+    onError: (error: unknown) => void;
+    aboutPage?: (() => Promise<ConversationPage | undefined>) | undefined;
+  },
+) {
+  return {
+    async send(text: string, model: string | undefined): Promise<boolean> {
+      const target = open();
+      const sent = await (aboutPage?.() ?? Promise.resolve(undefined))
+        .then((page) =>
+          api.call('conversations.send', {
+            id: target.id,
+            text,
+            ...(model ? { model } : {}),
+            ...(page ? { page } : {}),
+          }),
+        )
+        .catch((error: unknown) => void onError(error));
+      if (!sent) return false;
+      target.isNew = false;
+      took(sent);
+      return true;
+    },
+    stop: () =>
+      void api
+        .call('conversations.stop', { id: open().id })
+        .then(took)
+        .catch(onError),
+    rename: (id: string, title: string) =>
+      void api
+        .call('conversations.rename', { id, title })
+        .then(took)
+        .catch(onError),
+    // The host's event takes the conversation away.
+    remove: (id: string) =>
+      void api.call('conversations.delete', { id }).catch(onError),
+  };
+}
+
+/**
+ * Fetches the conversations into `list`. A list asked for before a pushed
+ * change may be older than it, so it is asked for again. False once the
+ * pane was left.
+ */
+async function fetchList(
+  api: Pick<AriadneBridge, 'call'>,
+  list: ConversationList,
+  visible: () => boolean,
+): Promise<boolean> {
+  for (;;) {
+    const askedAt = list.version;
+    const fetched = await api.call('conversations.list');
+    if (!visible()) return false;
+    if (list.take(fetched, askedAt)) return true;
+  }
+}

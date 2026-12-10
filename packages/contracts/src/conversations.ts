@@ -3,8 +3,8 @@ import { MemorySuggestion } from './memory.ts';
 import { ModelId } from './models.ts';
 
 /**
- * Conversations: chats with the AI about the whole workspace, from the Chat
- * view. The host keeps them and answers through the user's own Claude Code
+ * Conversations: chats with the assistant about the whole workspace, in the
+ * Assistant view or the side panel beside a page. The host keeps them and answers through the user's own Claude Code
  * sign-in, so replies use their Claude subscription, never an API key. The
  * model reads and changes pages and tasks with the tools agents get over MCP,
  * and every change it makes can be undone.
@@ -24,6 +24,20 @@ export const ConversationText = z
   .max(MAX_CONVERSATION_TEXT_CHARS)
   .transform((text) => text.trim())
   .pipe(z.string().min(1));
+
+/** Most of the selected text sent with a question about the open page. */
+export const MAX_SELECTION_CHARS = 20_000;
+
+/**
+ * The page open beside the assistant, sent along with a question so the
+ * reply can read and change it. The host reads the page itself.
+ */
+export const ConversationPage = z.object({
+  id: z.uuid(),
+  /** Text the user has selected on the page, if any. */
+  selection: z.string().max(MAX_SELECTION_CHARS).optional(),
+});
+export type ConversationPage = z.infer<typeof ConversationPage>;
 
 export const ConversationTitle = z
   .string()
@@ -90,7 +104,10 @@ export const ConversationMessage = z.object({
   role: z.enum(['user', 'assistant']),
   /** Markdown; links to items read `[Title](ariadne:page/<id>)`. */
   text: z.string(),
-  /** Pages and tasks the reply read, in the order it read them. */
+  /**
+   * Pages and tasks the reply read, in the order it read them. On a
+   * question: the page it was asked about.
+   */
   reads: z.array(ConversationRef),
   /** What the reply changed, in the order it changed it. */
   changes: z.array(ReplyChange),
@@ -125,6 +142,8 @@ export const ConversationMethods = {
       text: ConversationText,
       /** A Claude model for this reply; left out, Claude Code's own default. */
       model: ModelId.optional(),
+      /** The page the question is about, from the assistant panel. */
+      page: ConversationPage.optional(),
     }),
     result: Conversation,
   },

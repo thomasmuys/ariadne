@@ -1,5 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { Conversation, ConversationMessage } from '@ariadne/contracts';
+import type {
+  Conversation,
+  ConversationMessage,
+  ConversationPage,
+} from '@ariadne/contracts';
 import { tmpdir } from 'node:os';
 import type { ArtifactStore } from '../artifacts/store.ts';
 import {
@@ -14,10 +18,11 @@ import type { Memory } from '../memory.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { Runs } from '../runs/tracker.ts';
+import { storedMarkdown } from '../stored-markdown.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { recordChanges, type NewChange } from './changes.ts';
 import { addMemoryTool } from './memory-tool.ts';
-import { promptFor, systemPrompt } from './prompt.ts';
+import { promptFor, systemPrompt, type AskedPage } from './prompt.ts';
 import { reply, type Reply } from './reply.ts';
 import { ConversationStore, titleFrom, type ConversationRow } from './store.ts';
 import { refOf } from './tools.ts';
@@ -148,9 +153,14 @@ export class Conversations {
 
   /**
    * Stores a question, starting the conversation if it is new, and answers
-   * it with `model`, or Claude Code's own default when left out.
+   * it with `model`, or Claude Code's own default when left out. A question
+   * asked beside a `page` sends that page along and lists it on the question.
    */
-  send(id: string, text: string, model?: string): Conversation {
+  send(
+    id: string,
+    text: string,
+    { model, page }: { model?: string; page?: ConversationPage } = {},
+  ): Conversation {
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
     if (this.#live.has(id))
       throw new RpcError('bad_request', 'Wait for the reply, or stop it');
@@ -159,12 +169,13 @@ export class Conversations {
         'bad_request',
         'Other conversations are still answering. Try again in a moment.',
       );
+    const asked = page && this.#askedPage(page);
     const row = this.#store.find(id) ?? this.#store.create(id, titleFrom(text));
     const history = this.#store.messages(id);
     const question = this.#store.append(id, {
       role: 'user',
       text,
-      reads: [],
+      reads: asked ? [{ kind: 'page', id: asked.id, title: asked.title }] : [],
       changes: [],
       memory: [],
       error: null,
@@ -178,7 +189,8 @@ export class Conversations {
     this.#emit({ kind: 'message', conversationId: id, message: question });
     const conversation = this.#announce(id);
     const endWork = this.#deps.tracker?.begin();
-    live.done = this.#answer(row, live, promptFor(history, text), model)
+    const prompt = promptFor(history, text, asked);
+    live.done = this.#answer(row, live, prompt, model)
       .catch((error: unknown) => {
         console.error('[host] a reply failed', error);
         this.#storeFailure(id);
@@ -336,6 +348,19 @@ export class Conversations {
       error: error ?? null,
     });
     this.#emit({ kind: 'message', conversationId: id, message });
+  }
+
+  /** The page a question is about, as it reads now; none once it is gone. */
+  #askedPage({ id, selection }: ConversationPage): AskedPage | undefined {
+    const { pages, tasks } = this.#deps;
+    const found = pages.list().find((p) => p.id === id);
+    if (!found) return undefined;
+    const markdown = storedMarkdown(pages.load(id), {
+      pages,
+      tasks,
+      conversationTitle: (conversation) => this.title(conversation),
+    });
+    return { id, title: found.title, markdown, selection };
   }
 
   /** Says so in the conversation when a reply failed before it could. */

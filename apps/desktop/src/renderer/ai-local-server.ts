@@ -10,7 +10,7 @@ export interface LocalServerFormOptions {
 }
 
 /**
- * The AI panel's settings for a model server on this computer: its address,
+ * Settings' fields for a model server on this computer: its address,
  * a check that it answers, and the models it has. Shown in place of the key
  * form when the provider is "On this computer".
  */
