@@ -12,6 +12,7 @@ import {
 } from '@tiptap/y-tiptap';
 import * as Y from 'yjs';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { ArtifactEmbed } from './artifact.ts';
 import { BlockHandle } from './block-handle.ts';
 import { Callout } from './callout.ts';
 import { CommentMark } from './comment.ts';
@@ -178,6 +179,9 @@ export function createPageEditor({
   chooseImages,
   askEmbedUrl,
   openThreads = () => {},
+  artifact = () => undefined,
+  artifactsReady = () => true,
+  setArtifactNetwork,
   label,
 }: PageEditorOptions): Editor {
   const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
@@ -335,6 +339,11 @@ export function createPageEditor({
       SlashMenu.configure({ menu: slashMenu }),
       BlockHandle,
       CommentMark.configure({ openThreads }),
+      ArtifactEmbed.configure({
+        artifact,
+        ready: artifactsReady,
+        setNetwork: setArtifactNetwork,
+      }),
     ],
     editorProps: {
       // A function, so `refreshEditorLabel` can rename the text box.
@@ -543,5 +552,12 @@ export {
   type TaskChipInfo,
 } from './task-mention.ts';
 export { embedSrc, parseVideoUrl, VideoEmbed, watchUrl } from './video.ts';
+export { ArtifactEmbed, refreshArtifactEmbeds } from './artifact.ts';
+export {
+  createArtifactFrame,
+  frameHeight,
+  type ArtifactFrame,
+  type ArtifactInfo,
+} from './artifact-frame.ts';
 export { fromBase64, toBase64, UpdateBatcher } from './sync.ts';
 export type { Editor } from '@tiptap/core';

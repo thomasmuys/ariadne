@@ -10,6 +10,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { join } from 'node:path';
+import { frameMayNavigate } from './artifact-scheme.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';
 import { isVideoSiteUrl } from './web-links.ts';
@@ -167,6 +168,18 @@ export class AppWindows {
       return { action: 'deny' };
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
+    // An artifact's frame may only ever show artifacts.
+    window.webContents.on('will-frame-navigate', (event) => {
+      if (event.isMainFrame) return;
+      let from: string | undefined;
+      try {
+        from = event.frame?.url;
+      } catch {
+        // The frame is gone: there is nothing left in it to keep.
+        return;
+      }
+      if (!frameMayNavigate(from, event.url)) event.preventDefault();
+    });
     // Give the page a moment to save pending edits before it closes.
     window.on('close', (event) => {
       if (this.#closable.has(window) || window.webContents.isCrashed()) return;

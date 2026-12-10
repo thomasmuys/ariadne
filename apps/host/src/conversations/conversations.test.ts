@@ -17,6 +17,7 @@ import { Memory } from '../memory.ts';
 import { PageStore } from '../pages.ts';
 import { Runs } from '../runs/tracker.ts';
 import { TaskStore } from '../tasks/store.ts';
+import { ArtifactStore } from '../artifacts/store.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
 import { conversationEvent } from './rpc.ts';
 
@@ -140,6 +141,7 @@ async function callTool(
 let database: OpenedDatabase;
 let pages: PageStore;
 let tasks: TaskStore;
+let artifacts: ArtifactStore;
 let memory: Memory;
 let service: Conversations | undefined;
 let changes: ConversationChange[];
@@ -148,6 +150,7 @@ beforeEach(() => {
   database = openDatabase(':memory:');
   pages = new PageStore(database.db);
   tasks = new TaskStore(database.db);
+  artifacts = new ArtifactStore(database.db);
   memory = new Memory({ db: database.db, pages, tasks });
   changes = [];
 });
@@ -184,8 +187,9 @@ function create(
     db: database.db,
     pages,
     tasks,
+    artifacts,
     memory,
-    tools: (around) => workspaceServer({ pages, tasks, around }),
+    tools: (around) => workspaceServer({ pages, tasks, artifacts, around }),
     query,
     findClaudePath: () => Promise.resolve('/found/claude'),
     env: claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-secret' }),
@@ -553,6 +557,7 @@ describe('Conversations', () => {
       db: database.db,
       pages,
       tasks,
+      artifacts,
       memory,
       tools: () => {
         throw new Error('no tools');

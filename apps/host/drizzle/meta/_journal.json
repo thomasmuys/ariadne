@@ -211,6 +211,13 @@
       "when": 1796887045981,
       "tag": "0029_saved_views",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796893692741,
+      "tag": "0030_artifacts",
+      "breakpoints": true
     }
   ]
 }

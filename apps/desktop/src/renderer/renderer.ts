@@ -235,7 +235,7 @@ const sessions = createPageSessions(shell, {
       },
       linkMenu: links.linkMenu,
       ...chips.chipOptions,
-      ...chat.links.chipOptions,
+      ...chat.editorOptions,
       taskMenu: chips.taskMenu,
       slashMenu,
       chooseImages,
@@ -393,7 +393,7 @@ const tasksView = createTasksView({
       onImageError: showError,
       previewLink: links.previewLink,
       ...chips.chipOptions,
-      ...chat.links.chipOptions,
+      ...chat.editorOptions,
       label: () => label,
     });
     chips.setDescriptionEditor(editor);

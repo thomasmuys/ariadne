@@ -7,6 +7,7 @@ import { workspaceServer } from '../mcp.ts';
 import { PageStore } from '../pages.ts';
 import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
+import { ArtifactStore } from '../artifacts/store.ts';
 import {
   recordChanges,
   recordedTools,
@@ -19,6 +20,7 @@ import { undoChange } from './undo.ts';
 let database: OpenedDatabase;
 let pages: PageStore;
 let tasks: TaskStore;
+let artifacts: ArtifactStore;
 let recorded: NewChange[];
 let client: Client;
 
@@ -26,11 +28,15 @@ beforeEach(async () => {
   database = openDatabase(':memory:');
   pages = new PageStore(database.db);
   tasks = new TaskStore(database.db);
+  artifacts = new ArtifactStore(database.db);
   recorded = [];
   const server = workspaceServer({
     pages,
     tasks,
-    around: recordChanges({ pages, tasks }, (change) => recorded.push(change)),
+    artifacts,
+    around: recordChanges({ pages, tasks, artifacts }, (change) =>
+      recorded.push(change),
+    ),
   });
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test', version: '0' });
@@ -50,7 +56,7 @@ const call = (name: string, args: Record<string, unknown>) =>
 function undoLast(): void {
   const change = recorded.at(-1)!;
   undoChange(
-    { db: database.db, pages, tasks },
+    { db: database.db, pages, tasks, artifacts },
     { targetId: change.ref.id, undo: change.undo },
   );
 }
@@ -245,6 +251,50 @@ describe('recordChanges and undoChange', () => {
     await call('rename_page', { id: page.id, title: 'Final' });
     pages.delete(page.id);
     expect(() => undoLast()).toThrow(/Could not undo that: Page not found\./);
+  });
+
+  it('deletes an artifact the chat made', async () => {
+    await call('create_artifact', { title: 'Damage', html: '<p>1</p>' });
+    const made = artifacts.list()[0]!;
+    expect(recorded).toEqual([
+      {
+        ref: { kind: 'artifact', id: made.id, title: 'Damage' },
+        summary: 'Made',
+        undo: { kind: 'artifact-created' },
+      },
+    ]);
+    undoLast();
+    expect(artifacts.list()).toEqual([]);
+  });
+
+  it('puts back what an artifact update changed, unless it changed again', async () => {
+    const made = artifacts.create({ title: 'Damage', html: '<p>v1</p>' });
+    await call('update_artifact', {
+      id: made.id,
+      title: 'Damage calc',
+      html: '<p>v2</p>',
+    });
+    expect(recorded.at(-1)?.summary).toBe('Changed');
+    // The user's own change since stays; the HTML still goes back.
+    artifacts.update(made.id, { title: 'Mine' });
+    artifacts.setNetwork(made.id, true);
+    undoLast();
+    // Older code is new code to the user: offline again.
+    expect(artifacts.get(made.id)).toMatchObject({
+      title: 'Mine',
+      html: '<p>v1</p>',
+      network: false,
+    });
+  });
+
+  it('records no artifact update that changed nothing', async () => {
+    const made = artifacts.create({ title: 'Same', html: '<p>x</p>' });
+    await call('update_artifact', { id: made.id, html: '<p>x</p>' });
+    await call('update_artifact', {
+      id: '00000000-0000-4000-8000-000000000009',
+      html: '<p>y</p>',
+    });
+    expect(recorded).toEqual([]);
   });
 
   it('records every tool the chat may write with', () => {

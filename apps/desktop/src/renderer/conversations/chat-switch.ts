@@ -1,5 +1,6 @@
 import { refreshConversationLinks, type Editor } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
+import { createArtifacts, type Artifacts } from '../artifacts/artifacts.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import { chatModelOf, followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
@@ -30,7 +31,12 @@ export interface ChatSwitchOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
   shortcuts: Pick<ShortcutsView, 'starButton' | 'setCurrent' | 'opened'>;
   /** Opens a page, task or web link from a reply. */
-  open: ConversationsViewOptions['open'];
+  open(
+    target: Exclude<
+      Parameters<ConversationsViewOptions['open']>[0],
+      { kind: 'artifact' }
+    >,
+  ): void;
   /** The editors whose conversation chips follow renames and deletes. */
   editors(): (Editor | undefined)[];
   /** The page that stays open behind the view, if any. */
@@ -47,11 +53,16 @@ export interface ChatSwitchOptions {
 /**
  * The Chat view in the main window: the view itself with its star, the
  * sidebar row that switches to it, Recent following the conversation it
- * shows, and the conversation titles that link chips in pages show.
+ * shows, the conversation titles that link chips in pages show, and the
+ * artifacts replies make, which pages embed.
  */
 export function createChatSwitch(options: ChatSwitchOptions): {
   view: ConversationsView;
   links: ConversationLinks;
+  /** The artifacts replies make, which pages embed. */
+  artifacts: Artifacts;
+  /** What page editors need for conversation chips and artifact embeds. */
+  editorOptions: ConversationLinks['chipOptions'] & Artifacts['editorOptions'];
   /** Shows the Chat view, on conversation `id` when given. */
   show(id?: string): void;
   hide(): void;
@@ -61,13 +72,17 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   projectChanged(): void;
 } {
   const { shortcuts } = options;
+  const artifacts = createArtifacts(options);
   const chatSwitch = options.views.add(
     CHAT_VIEW,
     (root) =>
       createConversationsView({
         root,
         api: options.api,
-        open: options.open,
+        open: (target) =>
+          target.kind === 'artifact'
+            ? artifacts.open(target.id)
+            : options.open(target),
         star: shortcuts.starButton('conversation'),
         onShown: (id) => {
           shortcuts.setCurrent(id ? { kind: 'conversation', id } : undefined);
@@ -100,8 +115,11 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     projectChanged,
     view,
     links,
+    artifacts,
+    editorOptions: { ...links.chipOptions, ...artifacts.editorOptions },
     // The view itself hears of it through the views' own `setConnected`.
     setConnected(value) {
+      artifacts.setConnected(value);
       if (value && !connected) options.run(links.load());
       connected = value;
     },

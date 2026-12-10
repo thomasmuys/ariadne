@@ -116,6 +116,8 @@ export const RENDERER_METHODS = [
   'backups.status',
   'backups.setFolder',
   'backups.run',
+  'artifacts.list',
+  'artifacts.setNetwork',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

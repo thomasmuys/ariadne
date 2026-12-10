@@ -1,21 +1,31 @@
 import { protocol, session } from 'electron';
-import { FILE_URL_SCHEME, fileIdFromUrl } from '@ariadne/contracts';
+import {
+  ARTIFACT_URL_SCHEME,
+  FILE_URL_SCHEME,
+  fileIdFromUrl,
+} from '@ariadne/contracts';
+import { serveArtifacts } from './artifact-scheme.ts';
 import type { HostClient } from './host-client.ts';
 import { APP_REFERER, isPlayerUrl, PLAYER_URLS } from './web-links.ts';
 
 /**
- * Pages show stored images from ariadne-file:// URLs, served from the host.
- * Electron only takes this before the app is ready.
+ * Pages show stored images from ariadne-file:// URLs and artifacts from
+ * ariadne-artifact:// URLs, both served from the host. Electron only takes
+ * this before the app is ready, and only once.
  */
-export function registerFileScheme(): void {
+export function registerAppSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: FILE_URL_SCHEME, privileges: { standard: true, secure: true } },
+    {
+      scheme: ARTIFACT_URL_SCHEME,
+      privileges: { standard: true, secure: true },
+    },
   ]);
 }
 
 /**
  * What the windows' web session allows: video players may go fullscreen and
- * get a Referer, and stored files come from the host. Call once the app is
+ * get a Referer, and stored files and artifacts come from the host. Call once the app is
  * ready.
  */
 export function setUpSession(client: HostClient): void {
@@ -55,4 +65,5 @@ export function setUpSession(client: HostClient): void {
       return new Response(null, { status: 404 });
     }
   });
+  serveArtifacts(client);
 }

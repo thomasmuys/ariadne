@@ -8,6 +8,8 @@ describe('mayCall', () => {
     for (const method of RENDERER_METHODS)
       expect(mayCall('app', method)).toBe(true);
     expect(mayCall('app', 'files.get')).toBe(false);
+    // Only main reads an artifact's HTML, to serve it into its sandbox.
+    expect(mayCall('app', 'artifacts.get')).toBe(false);
   });
 
   it('lets the capture window only add notes and tasks', () => {

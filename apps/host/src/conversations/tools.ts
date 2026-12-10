@@ -7,6 +7,9 @@ export interface ToolCall {
   input: unknown;
 }
 
+/** What a write tool changes, which caps how many one reply may make. */
+export type WriteKind = 'page' | 'task' | 'artifact';
+
 /**
  * Which of the agents' MCP tools the chat gets. It reads freely, and creates
  * and changes a few pages and tasks per reply, each of which the user can
@@ -25,6 +28,8 @@ export const TOOLS = {
     'list_comments',
     'list_projects',
     'find_project',
+    'list_artifacts',
+    'read_artifact',
   ],
   /** Saves nothing: the user chooses under the reply (see `memory-tool.ts`). */
   suggest: [SUGGEST_MEMORY],
@@ -35,12 +40,17 @@ export const TOOLS = {
     rename_page: 'page',
     create_task: 'task',
     update_task: 'task',
-  } as Record<string, 'page' | 'task' | undefined>,
+    create_artifact: 'artifact',
+    update_artifact: 'artifact',
+  } as Record<string, WriteKind | undefined>,
   /**
    * Most writes per reply. Page edits also go through the open editor's
-   * Ctrl+Z; tasks do not, so fewer of them.
+   * Ctrl+Z; tasks and artifacts do not, so fewer of them.
    */
-  maxWrites: { page: 10, task: 5 },
+  maxWrites: { page: 10, task: 5, artifact: 3 } satisfies Record<
+    WriteKind,
+    number
+  >,
   /** Kept out of the model's sight altogether: no undo for these yet. */
   hidden: ['delete_page', 'add_comment', 'reply_to_comment', 'resolve_comment'],
 };
@@ -68,6 +78,9 @@ const STEPS: Record<string, string | undefined> = {
   read_task: 'Reading a task',
   list_projects: 'Looking at projects',
   find_project: 'Looking at projects',
+  list_artifacts: 'Listing artifacts',
+  read_artifact: 'Reading an artifact',
+  update_artifact: 'Changing an artifact',
   append_to_page: 'Editing a page',
   replace_in_page: 'Editing a page',
   [SUGGEST_MEMORY]: 'Suggesting something to remember',
@@ -81,6 +94,7 @@ const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
   create_page: ['Creating page', 'title'],
   rename_page: ['Renaming a page to', 'title'],
   create_task: ['Creating task', 'title'],
+  create_artifact: ['Making artifact', 'title'],
   update_task: ['Changing task', 'task'],
 };
 

@@ -6,7 +6,8 @@ import {
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { LocalEmbedder } from './embeddings.ts';
-import { DEFAULT_MCP_PORT, mcpToken } from './mcp.ts';
+import { DEFAULT_MCP_PORT } from './mcp.ts';
+import { mcpToken } from './mcp-token.ts';
 import { Runs } from './runs/tracker.ts';
 import { startHost, type RunningHost } from './server.ts';
 import {

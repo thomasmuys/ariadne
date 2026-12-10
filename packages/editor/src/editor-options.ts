@@ -1,4 +1,5 @@
 import type * as Y from 'yjs';
+import type { ArtifactInfo } from './artifact-frame.ts';
 import type { PageLinkMenu } from './page-link.ts';
 import type { SuggestMenu } from './suggest.ts';
 import type { TaskChipInfo } from './task-mention.ts';
@@ -59,6 +60,12 @@ export interface PageEditorOptions {
   askEmbedUrl?: () => Promise<string | undefined>;
   /** Shows these comment threads when their passage is clicked. */
   openThreads?: (ids: string[]) => void;
+  /** An embedded artifact as it is now, or undefined once it is deleted. */
+  artifact?: (id: string) => ArtifactInfo | undefined;
+  /** False until artifacts have loaded, so embeds don't look deleted meanwhile. */
+  artifactsReady?: () => boolean;
+  /** Lets an embedded artifact reach the web, or takes that back. */
+  setArtifactNetwork?: (id: string, network: boolean) => void;
   /**
    * The editor's accessible name, such as "Game design notes, page body".
    * Read again by `refreshEditorLabel`, so it can follow a renamed page.

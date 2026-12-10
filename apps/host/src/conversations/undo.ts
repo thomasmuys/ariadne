@@ -1,14 +1,16 @@
+import type { ArtifactStore } from '../artifacts/store.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
-import { sameValue, type TaskChange, type Undo } from './changes.ts';
+import { htmlHash, sameValue, type TaskChange, type Undo } from './changes.ts';
 
 export interface UndoStores {
   db: WorkspaceDb;
   pages: PageStore;
   tasks: TaskStore;
+  artifacts: ArtifactStore;
 }
 
 /** A stored change to take back: the page or task, and what undoes it. */
@@ -58,7 +60,33 @@ function undoOne(stores: UndoStores, id: string, undo: Undo): void {
     case 'task-updated':
       restoreTasks(stores, undo.tasks);
       return;
+    case 'artifact-created':
+    case 'artifact-updated':
+      undoArtifact(stores.artifacts, id, undo);
+      return;
   }
+}
+
+function undoArtifact(
+  artifacts: ArtifactStore,
+  id: string,
+  undo: Extract<Undo, { kind: 'artifact-created' | 'artifact-updated' }>,
+): void {
+  if (undo.kind === 'artifact-created') {
+    // Pages that embed it say it is gone; already gone is as good as undone.
+    artifacts.delete(id);
+    return;
+  }
+  const now = artifacts.find(id);
+  if (!now) return;
+  // Only what still holds what the update set goes back.
+  const html = htmlHash(now.html) === undo.htmlHash;
+  const title = now.title === undo.renamed;
+  if (html || title)
+    artifacts.update(id, {
+      ...(html ? { html: undo.html } : {}),
+      ...(title ? { title: undo.title } : {}),
+    });
 }
 
 /**
