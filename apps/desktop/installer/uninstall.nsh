@@ -15,7 +15,8 @@
 ; - @ariadnedesktop-updater: electron-updater's downloads and the installer
 ;   copy every install leaves there. The name comes from the package name;
 ;   CI checks it against app-update.yml.
-; In %APPDATA%\Ariadne, the encrypted GitHub token for updates.
+; In %APPDATA%\Ariadne, the encrypted GitHub token for updates that builds
+; before #521 kept (an install updated but never started since may have one).
 ;
 ; The workspace (~/.ariadne) and the app's other settings always stay.
 !macro customUnInstall

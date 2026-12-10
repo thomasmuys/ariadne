@@ -508,7 +508,6 @@ button.star[hidden] {
 
 #update[data-status='available'],
 #update[data-status='ready'],
-#update[data-status='needs-token'],
 #update[data-status='error'] {
   padding: 6px 8px;
   border: 1px solid var(--border);
