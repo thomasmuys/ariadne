@@ -69,6 +69,8 @@ describe.each([
     }
     expect(ratio('epic', 'epic-bg')).toBeGreaterThanOrEqual(4.5);
     expect(ratio('text', 'text-highlight')).toBeGreaterThanOrEqual(7);
+    expect(ratio('text', 'find-match')).toBeGreaterThanOrEqual(7);
+    expect(ratio('text', 'find-match-active')).toBeGreaterThanOrEqual(7);
     expect(ratio('danger', 'danger-bg')).toBeGreaterThanOrEqual(4.5);
     for (const label of labels) {
       expect(

@@ -17,6 +17,7 @@ import {
 } from '@ariadne/editor';
 import type * as Y from 'yjs';
 import { createFormatBar } from './format-bar/format-bar.ts';
+import { createPageFind } from './page-find/page-find.ts';
 import { $, commandKey, isMac, type Shell } from './shell.ts';
 import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
@@ -66,7 +67,7 @@ export interface TaskChips {
   readonly descriptionEditor: Editor | undefined;
   /**
    * Shows the format toolbar, with Make task and Comment, above text
-   * selected in the page's `editor`.
+   * selected in the page's `editor`, and lets Ctrl+F find in it.
    */
   watchPageSelection(editor: Editor): void;
   hideFormatBar(): void;
@@ -84,6 +85,8 @@ export function createTaskChips(
   const editorElement = $('#editor');
   // One toolbar over selected text, for the page and task descriptions.
   const formatBar = createFormatBar(isMac());
+  // And one find bar (Ctrl+F) for both.
+  const pageFind = createPageFind(isMac());
 
   let tasksById = new Map<string, Task>();
   let tasksByKey = new Map<string, Task>();
@@ -254,6 +257,7 @@ export function createTaskChips(
 
   /** Shows the toolbar, with Make task and Comment, over selected text. */
   function watchPageSelection(editor: Editor): void {
+    pageFind.watch(editor);
     const online = () => shell.connected && selectedTitle(editor) !== undefined;
     formatBar.watch(editor, [
       {
@@ -327,6 +331,7 @@ export function createTaskChips(
         label: () => label,
       });
       formatBar.watch(editor);
+      pageFind.watch(editor);
       descriptionEditor = editor;
       return {
         destroy: () => {

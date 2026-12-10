@@ -1,6 +1,7 @@
 import { TABLE_ACTIONS } from '@ariadne/editor';
 import type { CaptureShortcutState } from '../../capture-shortcut.ts';
 import type { Command } from '../commands/registry.ts';
+import { replaceKey } from '../page-find/find-keys.ts';
 
 /** One line of the sheet: what to press, and what it does. */
 export interface ShortcutEntry {
@@ -55,6 +56,7 @@ export function shortcutGroups({
     { title: 'Anywhere', entries: anywhere(commands, capture, mac) },
     { title: 'Search and commands', entries: PALETTE },
     { title: 'Writing in a page', entries: WRITING },
+    { title: 'Find in a page', entries: findInPage(mac) },
     { title: 'Tables', entries: tables() },
     { title: 'Page tree', entries: PAGE_TREE },
     { title: 'Tasks', entries: TASKS },
@@ -215,6 +217,18 @@ function browser(mac: boolean): ShortcutEntry[] {
     press('Find: close', 'Escape'),
     press('Zoom in, zoom out', 'Mod-Plus', 'Mod-Minus'),
     press('Back to 100%', 'Mod-0'),
+  ];
+}
+
+/** As `findKeyAction` reads them: Cmd+H hides the app on macOS. */
+function findInPage(mac: boolean): ShortcutEntry[] {
+  return [
+    press('Find in the page or task description', 'Mod-f'),
+    press('Find and replace', replaceKey(mac)),
+    press('Find: next or previous match', 'Enter', 'Shift-Enter'),
+    press('Replace: this match', 'Enter'),
+    press('Replace: every match', 'Mod-Alt-Enter'),
+    press('Find: close', 'Escape'),
   ];
 }
 

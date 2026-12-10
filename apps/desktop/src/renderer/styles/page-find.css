@@ -1,0 +1,64 @@
+/* The find bar of pages and task descriptions (page-find/): a popover
+   (docs/design.md, Menu and popover) right above the text, like the
+   browser's find bar, so it never covers the first lines; it stays in view
+   as the page scrolls. */
+.page-find {
+  position: sticky;
+  top: var(--space-2);
+  z-index: 20;
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-2);
+  pointer-events: none;
+}
+
+.page-find[hidden],
+.page-find [hidden] {
+  display: none;
+}
+
+.page-find-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: max-content;
+  max-width: 100%;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  pointer-events: auto;
+}
+
+.page-find-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.page-find-field {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.page-find-count {
+  min-width: 9ch;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.page-find-row button[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+/* The matches in the text; the current one stands out. */
+.find-match {
+  background: var(--find-match);
+  color: inherit;
+  border-radius: var(--radius-sm);
+}
+
+.find-match.find-match-active {
+  background: var(--find-match-active);
+}
