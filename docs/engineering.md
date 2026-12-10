@@ -57,7 +57,7 @@ We borrow the useful core of domain-driven design and skip the ceremony.
 
 ### The renderer
 
-Views are plain TypeScript and DOM, no framework. Each view is made by a `createXView(options)` function that returns a small interface (`show`, `hide`, `dispose`…). Keep the state logic (filters, ordering, diffing, what to show) in pure functions next to the view and test those; keep the DOM layer thin. Build elements with `el()`, `button()` and `option()` from `apps/desktop/src/renderer/dom.ts`; never write another copy of them. A list that can grow past a few hundred rows (the page tree, the task list and table) draws its rows through `createVirtualList` (`renderer/virtual-list/`), which draws only those in view; reach other rows through its `reveal`, not `querySelector`, and `node scripts/benchmark-lists.mjs` times them with 5,000 pages and tasks. Every colour and size comes from `theme.css` tokens. Styles live in one sheet per feature in `apps/desktop/src/renderer/styles/`, listed in `styles/index.css` in cascade order (later sheets win ties); a new view adds its own sheet rather than growing another.
+Views are plain TypeScript and DOM, no framework. Each view is made by a `createXView(options)` function that returns a small interface (`show`, `hide`, `dispose`…). Keep the state logic (filters, ordering, diffing, what to show) in pure functions next to the view and test those; keep the DOM layer thin. Build elements with `el()`, `button()` and `option()` from `apps/desktop/src/renderer/dom.ts`; never write another copy of them. A list that can grow past a few hundred rows (the page tree, the task list and table) draws its rows through `createVirtualList` (`renderer/virtual-list/`), which draws only those in view; reach other rows through its `reveal`, not `querySelector`. The full-app benchmark (see [Speed](#speed)) times them in a large workspace. Every colour and size comes from `theme.css` tokens. Styles live in one sheet per feature in `apps/desktop/src/renderer/styles/`, listed in `styles/index.css` in cascade order (later sheets win ties); a new view adds its own sheet rather than growing another.
 
 ### Plugging a feature in
 
@@ -120,6 +120,14 @@ Code that already broke a budget or a newer lint rule when it was added is liste
 - `eslint-suppressions.json` counts the old lint problems per file and rule. A new problem in the same file and rule fails.
 
 Any edit that makes a listed file smaller, or fixes a listed problem, needs `pnpm budgets:update` (about 30 seconds), which lowers both lists; `pnpm check` fails until you run it, so the gain is locked in. `pnpm budgets` also compares both lists with the branch's base on `main` and fails on any new entry or higher number, so they cannot be used to get a check to pass. After a rebase that conflicts in either list, take `main`'s version and run `pnpm budgets:update` again. If a change cannot fit a budget, split the code; if a rule is wrong for a case, change the rule in a pull request that says why. An `eslint-disable` comment must name its rule and give a reason after `--` (lint checks both).
+
+## Speed
+
+Ariadne must stay fast in a big project (epic #651). `node scripts/benchmark/run.mjs`, run under a display (`xvfb-run` on Linux) after `pnpm --filter @ariadne/desktop build`, seeds a workspace of that size through the host's own stores (10,000 pages, 10,000 tasks, 5,000 images, 1,000 runs, linked folders of 150,000 and 20,000 files, mail and a calendar; the sizes live in `apps/host/src/benchmark/sizes.ts`), then opens the app and times start, every view, the search palette, finding a file, typing, scrolling and an agent's changes. It prints one line per budget, writes a JSON report (`--report`) and compares it with an earlier one (`--compare <file or folder>`). It takes about 15 minutes and exits with 1 when a budget is missed.
+
+- The daily quality review runs it on `main` and keeps the reports (see [quality-review.md](quality-review.md)).
+- A change to a hot path (lists, search, change events, start, the run view) runs it before its pull request and puts the lines it changed in the PR.
+- When real projects get close to the sizes, raise them in `sizes.ts`.
 
 ## Review
 

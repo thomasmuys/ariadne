@@ -1,0 +1,181 @@
+// Starting the app and its host for the benchmark, and talking to the host
+// as a second client, the way an agent's change reaches the window.
+import { clearTimeout, setTimeout } from 'node:timers';
+import { execFileSync, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const repo = path.resolve(import.meta.dirname, '../..');
+const desktop = path.join(repo, 'apps/desktop');
+const requireFromDesktop = createRequire(path.join(desktop, 'package.json'));
+const requireFromHost = createRequire(
+  path.join(repo, 'apps/host/package.json'),
+);
+
+/**
+ * Playwright is not a dependency of the repository: it comes from the
+ * folder `PLAYWRIGHT_FROM` names (a `node_modules` that holds it), else the
+ * machine's global modules, else the repository.
+ */
+function loadPlaywright() {
+  const places = [
+    process.env.PLAYWRIGHT_FROM,
+    '/opt/node22/lib/node_modules',
+    repo,
+  ].filter(Boolean);
+  for (const place of places) {
+    try {
+      return createRequire(path.join(path.resolve(place), 'noop.js'))(
+        'playwright',
+      );
+    } catch {
+      // Not there: try the next place.
+    }
+  }
+  throw new Error(
+    'Playwright not found; set PLAYWRIGHT_FROM to a node_modules that has it',
+  );
+}
+
+const { _electron } = loadPlaywright();
+const electron = requireFromDesktop('electron');
+
+/** The commit the app was built from, or `unknown` outside Git. */
+export function commit() {
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo })
+      .toString()
+      .trim();
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * Seeds the workspace into `dataDir` with the host's own stores and returns
+ * what the benchmark needs to find (`SeededWorkspace`).
+ */
+export function seed(dataDir, foldersRoot) {
+  const script = path.join(repo, 'apps/host/src/benchmark/seed-main.ts');
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script, dataDir, foldersRoot], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    let out = '';
+    child.stdout.on('data', (chunk) => (out += chunk));
+    child.on('error', reject);
+    child.on('exit', (code) => {
+      if (code !== 0) reject(new Error(`Seeding failed with code ${code}`));
+      else resolve(JSON.parse(out.trim().split('\n').at(-1)));
+    });
+  });
+}
+
+/** Opens the app on `dataDir`; it starts a host unless one runs. */
+export async function launch({ dataDir, profileDir }) {
+  const app = await _electron.launch({
+    executablePath: electron,
+    args: [desktop, `--user-data-dir=${profileDir}`],
+    env: { ...process.env, ARIADNE_DATA_DIR: dataDir, ARIADNE_MCP_PORT: '0' },
+  });
+  const window = await app.firstWindow();
+  // A view that draws thousands of rows can hold the window for seconds.
+  window.setDefaultTimeout(60_000);
+  await window.setViewportSize({ width: 1280, height: 800 });
+  return { app, window };
+}
+
+/**
+ * Quits the app and waits for its process to end. The host it started
+ * keeps running, as it does for the user, so the next start is warm.
+ */
+export async function quit(app) {
+  const exited = new Promise((resolve) => app.process().once('exit', resolve));
+  await app.evaluate(({ app: electronApp }) => electronApp.quit());
+  await exited;
+}
+
+/** Where the running host listens, its token and its process id. */
+export function hostInfo(dataDir) {
+  return JSON.parse(fs.readFileSync(path.join(dataDir, 'host.json'), 'utf8'));
+}
+
+/** The host's resident memory in MB, or undefined where /proc is missing. */
+export function hostMemoryMb(pid) {
+  try {
+    const status = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
+    const kb = Number(/VmRSS:\s+(\d+)/.exec(status)?.[1]);
+    return Number.isFinite(kb) ? kb / 1024 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Stops the host the app left running, and waits until it is gone. */
+export async function stopHost(pid) {
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    return;
+  }
+  for (let wait = 0; wait < 100; wait++) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  process.kill(pid, 'SIGKILL');
+}
+
+/** Longest wait for the host's answer to the agent's call. */
+const CALL_MS = 30_000;
+
+/** A second RPC client of the host: it changes things as an agent would. */
+export async function connectAgent({ url, token }) {
+  const { WebSocket } = requireFromHost('ws');
+  const socket = new WebSocket(url, ['ariadne.v1', `ariadne.token.${token}`]);
+  socket.on('error', (error) => console.error('agent socket:', error.message));
+  await new Promise((resolve, reject) => {
+    socket.once('open', resolve);
+    socket.once('close', () =>
+      reject(new Error('The host closed the agent socket')),
+    );
+  });
+  const waiting = new Map();
+  socket.on('close', () => {
+    for (const settle of waiting.values()) {
+      settle({ error: { message: 'The host closed the agent socket' } });
+    }
+  });
+  socket.on('message', (data) => {
+    const message = JSON.parse(data.toString());
+    if (message.type === 'event') return;
+    waiting.get(message.id)?.(message);
+  });
+  let next = 0;
+  return {
+    call(method, params) {
+      const id = String((next += 1));
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () =>
+            waiting.get(id)?.({
+              error: { message: `${method} got no answer` },
+            }),
+          CALL_MS,
+        );
+        waiting.set(id, (message) => {
+          clearTimeout(timer);
+          waiting.delete(id);
+          if ('error' in message) reject(new Error(message.error.message));
+          else resolve(message.result);
+        });
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+    },
+    close: () => socket.close(),
+  };
+}
