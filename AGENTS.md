@@ -6,14 +6,14 @@ Ariadne is a personal, AI-powered workspace: projects, knowledge base, agents, a
 
 A background **host** owns all data, AI calls and agent runs. Every screen is a **client** of the host over one typed API. Clients never touch the database directly.
 
-| Path                 | What lives there                                                    |
-| -------------------- | ------------------------------------------------------------------- |
-| `apps/host`          | Host service: SQLite, Yjs pages, search, AI layer, agents, RPC, MCP |
-| `apps/desktop`       | Electron client: windows, editor UI, browser tabs                   |
-| `packages/contracts` | Zod schemas for everything that crosses the host/client boundary    |
-| `packages/editor`    | Tiptap editor, extensions and Yjs helpers                           |
-| `docs/`              | Vision, glossary, engineering guide, design system, MCP setup       |
-| `scripts/`           | Repository checks run by `pnpm check`                               |
+| Path                 | What lives there                                                           |
+| -------------------- | -------------------------------------------------------------------------- |
+| `apps/host`          | Host service: SQLite, Yjs pages, search, AI layer, agents, RPC, MCP        |
+| `apps/desktop`       | Electron client: windows, editor UI, browser tabs                          |
+| `packages/contracts` | Zod schemas for everything that crosses the host/client boundary           |
+| `packages/editor`    | Tiptap editor, extensions and Yjs helpers                                  |
+| `docs/`              | Vision, glossary, engineering guide, design system and baseline, MCP setup |
+| `scripts/`           | Repository checks run by `pnpm check`                                      |
 
 ## Commands
 

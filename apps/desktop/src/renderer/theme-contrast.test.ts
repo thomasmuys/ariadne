@@ -11,7 +11,9 @@ function token(name: string, dark: boolean): string {
   const part = dark ? css.slice(darkStart) : css.slice(0, darkStart);
   const hex = new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(part)?.[1];
   if (!hex)
-    throw new Error(`no --${name} in the ${dark ? 'dark' : 'light'} theme`);
+    throw new Error(
+      `no --${name}: #rrggbb (lower case) in the ${dark ? 'dark' : 'light'} theme`,
+    );
   return hex;
 }
 
@@ -60,7 +62,9 @@ describe.each([
       expect(ratio('accent', bg)).toBeGreaterThanOrEqual(4.5);
       expect(ratio('danger', bg)).toBeGreaterThanOrEqual(4.5);
     }
+    expect(ratio('accent', 'selected')).toBeGreaterThanOrEqual(4.5);
     expect(ratio('on-accent', 'accent')).toBeGreaterThanOrEqual(4.5);
+    expect(ratio('epic', 'epic-bg')).toBeGreaterThanOrEqual(4.5);
     expect(ratio('danger', 'danger-bg')).toBeGreaterThanOrEqual(4.5);
     for (const label of labels) {
       expect(
