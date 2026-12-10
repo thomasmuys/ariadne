@@ -5,6 +5,10 @@ import type { MainViewSpec } from '../main-view.ts';
 import { createNewRunForm, type NewRunDraft } from './parts/new-run-form.ts';
 import { createRunListPane, type RunListPane } from './parts/run-list-pane.ts';
 import { createRunPane, type RunPane } from './parts/run-pane.ts';
+import {
+  createSchedulesPane,
+  type SchedulesPane,
+} from './parts/schedules-pane.ts';
 import { RunList } from './state/run-list.ts';
 import { createViewHead } from '../view-head.ts';
 
@@ -75,6 +79,11 @@ function layout(
     className: 'runs-new quiet small',
     textContent: 'New run',
   });
+  const schedulesButton = el('button', {
+    type: 'button',
+    className: 'runs-schedules quiet small',
+    textContent: 'Schedules',
+  });
   const improveButton = improve
     ? [
         button('Improve Ariadne', improve, {
@@ -82,7 +91,7 @@ function layout(
         }),
       ]
     : [];
-  const head = createViewHead(...improveButton, newButton);
+  const head = createViewHead(...improveButton, schedulesButton, newButton);
   const heading = head.title;
   heading.textContent = 'Agent runs';
   const pane = el('div', { className: 'runs-pane' });
@@ -90,7 +99,7 @@ function layout(
     head.element,
     el('div', { className: 'runs-columns' }, side, pane),
   );
-  return { newButton, pane, heading };
+  return { newButton, schedulesButton, pane, heading };
 }
 
 function createContext(options: RunsViewOptions): RunsContext {
@@ -108,6 +117,7 @@ function createContext(options: RunsViewOptions): RunsContext {
     selected: RunId.safeParse(stored).success
       ? (stored ?? undefined)
       : undefined,
+    schedules: false,
   };
 }
 
@@ -116,9 +126,14 @@ function followRunEvents(
   context: RunsContext,
   runList: RunListPane,
   runPane: RunPane,
+  schedulesPane: SchedulesPane,
 ): void {
   context.api.onHostEvent((event) => {
     if (!context.visible) return;
+    if (event.event === 'schedules.changed') {
+      if (context.schedules) schedulesPane.load();
+      return;
+    }
     if (event.event === 'runs.changed') {
       const { run } = event.data;
       if (!context.list.put(run)) return;
@@ -139,21 +154,29 @@ function chooseRun(
   id: string | undefined,
 ): void {
   runPane.saveDraft();
+  context.schedules = false;
   context.selected = id;
   if (id === undefined) localStorage.removeItem(RUN_KEY);
   else localStorage.setItem(RUN_KEY, id);
 }
 
-/**
- * Agent runs: a list of the project's runs beside the one chosen,
- * which streams its messages, tool calls and changed files as they happen.
- * The user replies, answers permission requests and stops a run from here,
- * and starts new runs in a project's folder.
- */
-export function createRunsView(options: RunsViewOptions): RunsView {
-  const { root, api } = options;
-  const context = createContext(options);
-  const runList = createRunListPane({ context, area: root, select, startNew });
+/** The view's parts: the run list, a run, the new run form and schedules. */
+function createPanes(
+  options: RunsViewOptions,
+  context: RunsContext,
+  actions: {
+    select(id: string | undefined): void;
+    startNew(): void;
+    started(run: AgentRun, queued: boolean): void;
+  },
+) {
+  const { select, startNew, started } = actions;
+  const runList = createRunListPane({
+    context,
+    area: options.root,
+    select,
+    startNew,
+  });
   const runPane = createRunPane({
     context,
     openTask: options.openTask,
@@ -167,7 +190,62 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     openQueueSettings: options.openQueueSettings,
     started,
   });
-  const { newButton, pane, heading } = layout(options, runList.element);
+  const schedulesPane = createSchedulesPane({
+    context,
+    area: options.root,
+    openRun: select,
+  });
+  return { runList, runPane, form, schedulesPane };
+}
+
+/** Shows the chosen run, the new run form or the schedules, and loads it. */
+function showSelected(
+  {
+    context,
+    pane,
+    onShow,
+  }: {
+    context: RunsContext;
+    pane: HTMLElement;
+    onShow: RunsViewOptions['onShow'];
+  },
+  { runPane, form, schedulesPane }: ReturnType<typeof createPanes>,
+): void {
+  const { api, selected, visible } = context;
+  runPane.reset();
+  if (context.schedules) {
+    api.watchRuns([]);
+    pane.replaceChildren(schedulesPane.element);
+    schedulesPane.open();
+    return;
+  }
+  api.watchRuns(visible && selected ? [selected] : []);
+  if (selected === undefined) {
+    form.render();
+    if (visible && context.connected) form.load();
+    pane.replaceChildren(form.element);
+    return;
+  }
+  runPane.open();
+  pane.replaceChildren(runPane.element);
+  if (visible) onShow?.(selected);
+}
+
+/**
+ * Agent runs: a list of the project's runs beside the one chosen,
+ * which streams its messages, tool calls and changed files as they happen.
+ * The user replies, answers permission requests and stops a run from here,
+ * and starts new runs in a project's folder.
+ */
+export function createRunsView(options: RunsViewOptions): RunsView {
+  const { root, api } = options;
+  const context = createContext(options);
+  const panes = createPanes(options, context, { select, startNew, started });
+  const { runList, runPane, form, schedulesPane } = panes;
+  const { newButton, schedulesButton, pane, heading } = layout(
+    options,
+    runList.element,
+  );
 
   const choose = (id: string | undefined) => chooseRun(context, runPane, id);
   function select(id: string | undefined): void {
@@ -176,21 +254,8 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     openSelected();
   }
 
-  /** Shows the chosen run, or the new run form, and loads it. */
-  function openSelected(): void {
-    runPane.reset();
-    const { selected, visible } = context;
-    api.watchRuns(visible && selected ? [selected] : []);
-    if (selected === undefined) {
-      form.render();
-      if (visible && context.connected) form.load();
-      pane.replaceChildren(form.element);
-      return;
-    }
-    runPane.open();
-    pane.replaceChildren(runPane.element);
-    if (visible) options.onShow?.(selected);
-  }
+  const openSelected = () =>
+    showSelected({ context, pane, onShow: options.onShow }, panes);
 
   function started(run: AgentRun, queued: boolean): void {
     context.list.put(run);
@@ -198,7 +263,11 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       // Stay on the form: the next task can go in the queue right away.
       runList.render();
       options.onNotice('Added to the queue.');
-    } else if (context.visible && context.selected === undefined) {
+    } else if (
+      context.visible &&
+      context.selected === undefined &&
+      !context.schedules
+    ) {
       select(run.id);
       runPane.focusReply();
     } else {
@@ -213,8 +282,14 @@ export function createRunsView(options: RunsViewOptions): RunsView {
   }
 
   newButton.addEventListener('click', startNew);
+  schedulesButton.addEventListener('click', () => {
+    choose(undefined);
+    context.schedules = true;
+    runList.render();
+    openSelected();
+  });
 
-  followRunEvents(context, runList, runPane);
+  followRunEvents(context, runList, runPane, schedulesPane);
 
   return {
     async show(target) {
@@ -244,6 +319,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       runList.cancel();
       runPane.cancel();
       form.cancel();
+      schedulesPane.cancel();
       runPane.saveDraft();
       api.watchRuns([]);
     },
@@ -263,6 +339,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       if (!context.visible) return;
       runList.render();
       form.projectsChanged();
+      schedulesPane.projectsChanged();
     },
     setConnected(next) {
       context.connected = next;
@@ -272,6 +349,8 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       if (next && context.visible && context.selected === undefined)
         form.load();
       newButton.disabled = !next;
+      schedulesPane.setConnected();
+      if (next && context.visible && context.schedules) schedulesPane.load();
     },
     async catchUp() {
       if (!context.visible) return;

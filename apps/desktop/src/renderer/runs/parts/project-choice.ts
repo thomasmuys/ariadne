@@ -13,8 +13,11 @@ export interface ProjectChoice {
   readonly any: boolean;
   /** Redraws the choices, keeping the user's. */
   render(): void;
-  /** Starts from `projectId` when it can run, whatever was picked before. */
-  pick(projectId: string): void;
+  /**
+   * Starts from `projectId` when it can run, whatever was picked before,
+   * and from `folder` when the project links it.
+   */
+  pick(projectId: string, folder?: string | null): void;
   /** Runs when the user picks another project. */
   onChange(listener: () => void): void;
 }
@@ -73,12 +76,13 @@ export function createProjectChoice(context: RunsContext): ProjectChoice {
       return runnable().length > 0;
     },
     render,
-    pick(projectId) {
+    pick(projectId, folder) {
       projectSelect.value = '';
       render();
       if (runnable().some((p) => p.id === projectId)) {
         projectSelect.value = projectId;
         renderFolders();
+        if (folder) folderSelect.value = folder;
       }
     },
     onChange(listener) {

@@ -17,6 +17,7 @@ import { memoryFeature } from './memory.ts';
 import { pageFeature } from './page-rpc.ts';
 import { projectFeature } from './project-rpc.ts';
 import { runFeature } from './runs/rpc.ts';
+import { scheduleFeature } from './runs/schedule-rpc.ts';
 import { savedViewFeature } from './tasks/saved-views.ts';
 import { searchFeature } from './search-rpc.ts';
 import { shortcutFeature } from './shortcut-rpc.ts';
@@ -42,6 +43,8 @@ export function startFeatures(context: HostContext) {
     clipFeature(context),
     aiFeature(context),
     commentFeature(context),
+    // Before runs, so it stops starting runs before they close.
+    scheduleFeature(context, runs.agentRuns),
     runs,
     improveFeature(context, runs.agentRuns),
     conversationFeature(context),

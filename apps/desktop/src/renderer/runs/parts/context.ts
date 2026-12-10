@@ -21,4 +21,6 @@ export interface RunsContext {
   connected: boolean;
   /** The run shown, or undefined for the new run form. */
   selected: string | undefined;
+  /** The pane shows the schedules, not a run or the new run form. */
+  schedules: boolean;
 }
