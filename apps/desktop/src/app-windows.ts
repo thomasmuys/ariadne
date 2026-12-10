@@ -11,6 +11,7 @@ import {
 } from 'electron';
 import { join } from 'node:path';
 import { allowEmbeddedViews } from './embedded-views.ts';
+import { openPdfLinks } from './files/pdf-links.ts';
 import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';
@@ -196,6 +197,7 @@ export class AppWindows {
       return { action: 'deny' };
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
+    openPdfLinks(window.webContents);
     // Artifacts and web embeds run in views of their own, locked down as
     // they attach.
     allowEmbeddedViews(window.webContents);

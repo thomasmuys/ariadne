@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { outsideLink } from './links.ts';
 import { AiChoice } from './models.ts';
 import { NoParams } from './no-params.ts';
 
@@ -236,36 +237,16 @@ export function mailLinkUrl(target: string): string {
   return `${LINK_PREFIX}${encodeURIComponent(target)}`;
 }
 
-/** Longest link a message may open. */
-const MAX_LINK_CHARS = 2_048;
-
-/**
- * The web or mailto address in a URL made by `mailLinkUrl`, or undefined.
- * A mailto link keeps only its address, subject and body: other fields
- * (`attach`, `cc`) are how mail links trick some mail apps.
- */
+/** The web or mailto address in a URL made by `mailLinkUrl`, as `outsideLink` keeps it, or undefined. */
 export function mailLinkTarget(url: string): string | undefined {
-  if (!url.startsWith(LINK_PREFIX) || url.length > MAX_LINK_CHARS * 4)
-    return undefined;
-  let target: URL;
+  if (!url.startsWith(LINK_PREFIX)) return undefined;
+  let target: string;
   try {
-    target = new URL(decodeURIComponent(url.slice(LINK_PREFIX.length)));
+    target = decodeURIComponent(url.slice(LINK_PREFIX.length));
   } catch {
     return undefined;
   }
-  if (target.protocol === 'http:' || target.protocol === 'https:') {
-    if (target.username || target.password) return undefined;
-    return target.href.length <= MAX_LINK_CHARS ? target.href : undefined;
-  }
-  if (target.protocol !== 'mailto:') return undefined;
-  const kept = new URLSearchParams();
-  for (const field of ['subject', 'body']) {
-    const value = target.searchParams.get(field);
-    if (value !== null) kept.set(field, value);
-  }
-  const query = kept.size > 0 ? `?${kept.toString()}` : '';
-  const mailto = `mailto:${target.pathname}${query}`;
-  return mailto.length <= MAX_LINK_CHARS ? mailto : undefined;
+  return outsideLink(target)?.url;
 }
 
 export const MailMethods = {
