@@ -25,7 +25,6 @@
 /* A page asks to share the screen: the screens and windows, each with a
    picture, on a row of their own under the question. */
 .browser-share-sources {
-  order: 1;
   flex: 1 0 100%;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
@@ -75,7 +74,6 @@
   aspect-ratio: 16 / 9;
   object-fit: contain;
   background: var(--canvas);
-  border-radius: var(--radius-sm);
 }
 
 .browser-share-name {

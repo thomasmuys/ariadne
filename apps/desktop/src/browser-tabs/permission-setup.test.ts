@@ -51,12 +51,12 @@ function setUp(shown: BrowserTab = tab()) {
   } as unknown as AppWindows;
   const mainFrame = {};
   const forcefullyCrashRenderer = vi.fn();
-  const contents = {
+  const contents = Object.assign(new EventEmitter(), {
     getURL: () => shown.url,
     isDestroyed: () => false,
     mainFrame,
     forcefullyCrashRenderer,
-  } as unknown as WebContents;
+  }) as unknown as WebContents;
   pages.set(mainFrame, contents);
   const asked: PermissionRequest[] = [];
   const showTab = vi.fn();
@@ -255,6 +255,7 @@ describe('sharing a screen', () => {
     getSources.mockResolvedValue(sources);
     const t = setUp();
     const no = share(t);
+    await vi.waitFor(() => expect(t.asked).toHaveLength(1));
     const unknown = share(t);
     await vi.waitFor(() => expect(t.asked).toHaveLength(2));
     t.asked[0]!.done(false);
@@ -263,13 +264,58 @@ describe('sharing a screen', () => {
     expect(unknown.answered).toHaveBeenCalledWith(null);
   });
 
-  it('shares nothing once the tab left the site while the list was made', async () => {
+  it('shares nothing once the page changed while the list was made', async () => {
     getSources.mockResolvedValue(sources);
     const t = setUp();
     const { answered } = share(t);
-    t.shown.url = 'https://other.example/';
+    // A reload on the same site is a new document, which did not ask.
+    t.contents.emit('did-navigate');
     await vi.waitFor(() => expect(answered).toHaveBeenCalledWith(null));
     expect(t.asked).toHaveLength(0);
+    expect(t.contents.listenerCount('did-navigate')).toBe(0);
+  });
+
+  it('shares nothing when no screen can be listed', async () => {
+    const t = setUp();
+    getSources.mockResolvedValueOnce([]);
+    const empty = share(t);
+    await vi.waitFor(() => expect(empty.answered).toHaveBeenCalledWith(null));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    getSources.mockRejectedValueOnce(new Error('no screen access'));
+    const failed = share(t);
+    await vi.waitFor(() => expect(failed.answered).toHaveBeenCalledWith(null));
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+    expect(t.asked).toHaveLength(0);
+  });
+
+  it('asks only after a click, one list at a time, and answers once', async () => {
+    getSources.mockResolvedValue(sources);
+    const t = setUp();
+    const display = (change: object) => {
+      const answered = vi.fn();
+      t.permissions.session.display(
+        {
+          frame: t.mainFrame,
+          videoRequested: true,
+          userGesture: true,
+          ...change,
+        } as never,
+        answered,
+      );
+      return answered;
+    };
+    expect(display({ userGesture: false })).toHaveBeenCalledWith(null);
+    expect(display({ frame: null })).toHaveBeenCalledWith(null);
+    const first = display({});
+    // Asked again before the first list is made: refused.
+    expect(display({})).toHaveBeenCalledWith(null);
+    await vi.waitFor(() => expect(t.asked).toHaveLength(1));
+    t.asked[0]!.done(true, 'screen:0:0');
+    // The tab closing after the answer changes nothing.
+    t.asked[0]!.done(false);
+    expect(first.mock.calls).toEqual([[{ video: sources[0] }]]);
+    expect(getSources).toHaveBeenCalledOnce();
   });
 
   it('refuses agents’ tabs without asking', () => {

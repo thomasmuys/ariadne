@@ -87,8 +87,10 @@ export function createPermissionBar(options: {
     picker = sources
       ? createSharePicker(sources, () => (share.disabled = false))
       : undefined;
-    if (picker) root.insertBefore(picker.root, allow);
-    allow.hidden = block.hidden = !!picker;
+    // Last, so the keyboard meets it after the buttons, as it is drawn.
+    if (picker) root.append(picker.root);
+    allow.hidden = !!picker;
+    block.hidden = !!picker;
     share.hidden = !picker;
     share.disabled = true;
   }
