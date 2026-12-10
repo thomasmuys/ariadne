@@ -9,6 +9,12 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createAddConnection } from './ai-connection-add.ts';
+import {
+  createToolInstall,
+  runFixLabel,
+  type ToolInstallApi,
+  type ToolInstallPart,
+} from './ai-tool-install.ts';
 import { connectionNameField } from './ai-connection-name.ts';
 import { armOnce } from './armed-button.ts';
 import {
@@ -43,10 +49,8 @@ import { drawnState } from './hold-redraws.ts';
  */
 
 /** What the section uses of the window's bridge. */
-export type SubscriptionsApi = Pick<
-  AriadneBridge,
-  'call' | 'openExternal' | 'copyText'
->;
+export type SubscriptionsApi = Pick<AriadneBridge, 'openExternal'> &
+  ToolInstallApi;
 
 /** The account each connection uses, after "Your". */
 const ACCOUNTS: Record<DefaultConnectionId, string> = {
@@ -80,7 +84,9 @@ export function createAiSubscriptions(api: SubscriptionsApi): AiSubscriptions {
     className: 'quiet small',
     textContent: 'Check again',
   });
-  const defaults = DefaultConnectionId.options.map((id) => createRow(api, id));
+  const defaults = DefaultConnectionId.options.map((id) =>
+    createRow(api, { id, refresh: () => refresh() }),
+  );
   /** Rows of added connections, by id, in the order they were added. */
   const added = new Map<ConnectionId, Row>();
   const list = el('ul', { className: 'ai-subs-list' });
@@ -126,7 +132,10 @@ export function createAiSubscriptions(api: SubscriptionsApi): AiSubscriptions {
       }
     const fresh = now.filter((connection) => !added.has(connection.id));
     for (const connection of fresh)
-      added.set(connection.id, createRow(api, connection.id, connection));
+      added.set(
+        connection.id,
+        createRow(api, { id: connection.id, added: connection, refresh }),
+      );
     // Put in place without taking out rows that stay, so focus stays put.
     for (const row of rows())
       if (row.element.parentElement !== list) list.append(row.element);
@@ -174,10 +183,16 @@ interface Row {
   dispose(): void;
 }
 
+interface RowOptions {
+  id: ConnectionId;
+  added?: AddedConnection;
+  /** Checks every connection again, as after an install. */
+  refresh: () => Promise<void>;
+}
+
 function createRow(
   api: SubscriptionsApi,
-  id: ConnectionId,
-  added?: AddedConnection,
+  { id, added, refresh }: RowOptions,
 ): Row {
   const state = el('span', { className: 'save-status ai-sub-state' });
   const facts = el('ul', { className: 'ai-sub-facts' });
@@ -198,6 +213,12 @@ function createRow(
   const testing = el('div', { className: 'ai-sub-test' }, test, tested);
   const { head, title } = rowHead(id, added, state);
   const naming = connectionNameField(api, id);
+  const install = rowInstall(api, {
+    refresh,
+    fixes,
+    title,
+    row: () => element,
+  });
   const element = el(
     'li',
     { className: 'ai-sub' },
@@ -205,6 +226,7 @@ function createRow(
     facts,
     problem,
     fixes,
+    install.element,
     testing,
     naming.element,
     ...(added ? [removePart(api, added)] : []),
@@ -250,21 +272,10 @@ function createRow(
     problem.dataset['state'] = words.state;
     testing.hidden =
       words.state === 'off' && !testing.contains(document.activeElement);
-    const focused = fixes.contains(document.activeElement)
-      ? (document.activeElement as HTMLElement).dataset['key']
-      : undefined;
-    fixes.replaceChildren(
-      ...(typeof status === 'object' ? status.fixes : []).map((fix) =>
-        fixPart(api, fix),
-      ),
-    );
-    // A redraw under the keyboard puts it back on the same fix, or on Test.
-    if (focused !== undefined)
-      (
-        fixes.querySelector<HTMLElement>(
-          `[data-key="${CSS.escape(focused)}"]`,
-        ) ?? test
-      ).focus();
+    drawFixes(fixes, typeof status === 'object' ? status.fixes : [], {
+      draw: (fix) => fixPart(api, fix, install),
+      fallback: test,
+    });
   }
 
   test.addEventListener('click', () => {
@@ -300,8 +311,36 @@ function createRow(
     dispose: () => {
       stopNaming();
       naming.stop();
+      install.dispose();
     },
   };
+}
+
+/**
+ * A row's install part. Once installed, the next step is signing in, so
+ * the keyboard moves to its fix after the row is checked again.
+ */
+function rowInstall(
+  api: SubscriptionsApi,
+  parts: {
+    refresh: () => Promise<void>;
+    fixes: HTMLElement;
+    title: HTMLElement;
+    row: () => HTMLElement;
+  },
+): ToolInstallPart {
+  const { refresh, fixes, title, row } = parts;
+  return createToolInstall(api, {
+    onDone: (result) => {
+      void refresh().then(() => {
+        if (!result.ok || !row().isConnected) return;
+        const signIn = fixes.querySelector<HTMLElement>('[data-sign-in]');
+        if (signIn && row().contains(document.activeElement)) signIn.focus();
+      });
+    },
+    onClose: () =>
+      (fixes.querySelector<HTMLElement>('[data-key^="run:"]') ?? title).focus(),
+  });
 }
 
 /** A row's name, account, state and what it is for. */
@@ -382,6 +421,29 @@ function removePart(
   return el('div', { className: 'ai-sub-fixes' }, button, said);
 }
 
+/**
+ * Draws a row's fixes. A redraw under the keyboard puts it back on the
+ * same fix, or on `fallback` when that fix is gone.
+ */
+function drawFixes(
+  fixes: HTMLElement,
+  list: readonly ConnectionFix[],
+  {
+    draw,
+    fallback,
+  }: { draw: (fix: ConnectionFix) => HTMLElement; fallback: HTMLElement },
+): void {
+  const focused = fixes.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset['key']
+    : undefined;
+  fixes.replaceChildren(...list.map(draw));
+  if (focused !== undefined)
+    (
+      fixes.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`) ??
+      fallback
+    ).focus();
+}
+
 /** The status dot for each state, as `.save-status` draws them. */
 const DOT: Record<ConnectionState, string> = {
   checking: 'pending',
@@ -390,13 +452,32 @@ const DOT: Record<ConnectionState, string> = {
   off: 'off',
 };
 
-/** One way to fix a problem: open the install page, or copy a command. */
-function fixPart(api: SubscriptionsApi, fix: ConnectionFix): HTMLElement {
+/**
+ * One way to fix a problem: install or update the tool, open its install
+ * page, or copy a command.
+ */
+function fixPart(
+  api: SubscriptionsApi,
+  fix: ConnectionFix,
+  install: ToolInstallPart,
+): HTMLElement {
+  if (fix.kind === 'run') {
+    const button = el('button', {
+      type: 'button',
+      className: fix.action === 'install' ? 'primary small' : 'small',
+      textContent: runFixLabel(fix),
+    });
+    button.dataset['key'] = `run:${fix.action}`;
+    button.addEventListener('click', () => {
+      if (!install.busy()) install.open(fix);
+    });
+    return button;
+  }
   if (fix.kind === 'install') {
     const button = el('button', {
       type: 'button',
       className: 'small',
-      textContent: 'Install…',
+      textContent: 'Install page…',
       title: fix.url,
     });
     button.dataset['key'] = `install:${fix.url}`;
@@ -411,6 +492,7 @@ function fixPart(api: SubscriptionsApi, fix: ConnectionFix): HTMLElement {
     textContent: 'Copy',
   });
   button.dataset['key'] = `command:${fix.command}`;
+  if (fix.label === 'Sign in') button.dataset['signIn'] = '';
   button.setAttribute('aria-label', `Copy ${fix.command}`);
   button.addEventListener('click', () => {
     api.copyText(fix.command).then(

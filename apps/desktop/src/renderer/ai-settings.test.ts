@@ -3,9 +3,14 @@ import type {
   AddedConnection,
   ConnectionStatus,
   ConnectionTest,
+  HostEvent,
+  InstallPlan,
+  InstallResult,
+  InstallTool,
   LocalServer,
 } from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { HostConnectionState } from '../host-client.ts';
 import {
   checkConnections,
   resetConnectionChecks,
@@ -20,13 +25,25 @@ function setUp({
   statuses = READY,
   test = { ok: true, asked: true, text: 'Ready', ms: 1234 },
   removed = false,
+  plan,
+  install = () => Promise.resolve(INSTALLED),
 }: {
   local?: LocalServer;
   stored?: Record<string, string>;
-  statuses?: ConnectionStatus[] | Error;
+  statuses?: ConnectionStatus[] | Error | (() => ConnectionStatus[]);
   test?: ConnectionTest | Error;
   removed?: boolean;
+  plan?: InstallPlan;
+  install?: () => Promise<InstallResult>;
 } = {}) {
+  const hostListeners = new Set<(event: HostEvent) => void>();
+  const stateListeners = new Set<(state: HostConnectionState) => void>();
+  const hostState = (state: HostConnectionState) => {
+    for (const listener of stateListeners) listener(state);
+  };
+  const hostEvent = (event: HostEvent) => {
+    for (const listener of hostListeners) listener(event);
+  };
   document.body.innerHTML = '<div id="ai"></div>';
   const calls: { method: string; params: unknown }[] = [];
   const opened: string[] = [];
@@ -42,7 +59,8 @@ function setUp({
         await Promise.resolve();
         if (method === 'connections.status') {
           if (statuses instanceof Error) throw statuses;
-          return [...statuses, ...added.map(signedOut)];
+          const now = typeof statuses === 'function' ? statuses() : statuses;
+          return [...now, ...added.map(signedOut)];
         }
         if (method === 'connections.add') {
           const { harness, name } = params as AddedConnection;
@@ -66,6 +84,18 @@ function setUp({
           return test;
         }
         if (method === 'ai.removedKeys') return { removed };
+        if (method === 'connections.installPlan' && plan) return plan;
+        if (method === 'connections.install') {
+          const tool = (params as { tool: InstallTool }).tool;
+          void install().then((result) =>
+            hostEvent({
+              type: 'event',
+              event: 'connections.installDone',
+              data: { tool, result },
+            }),
+          );
+          return plan;
+        }
         if (method === 'ai.localServer') return local;
         if (method === 'connections.rename') {
           const { id, name } = params as { id: string; name: string };
@@ -88,6 +118,14 @@ function setUp({
         copied.push(text);
         return Promise.resolve();
       },
+      onHostState: (listener) => {
+        stateListeners.add(listener);
+        return () => stateListeners.delete(listener);
+      },
+      onHostEvent: (listener) => {
+        hostListeners.add(listener);
+        return () => hostListeners.delete(listener);
+      },
     },
     storage: {
       getItem: (k) => store.get(k) ?? null,
@@ -101,8 +139,37 @@ function setUp({
     select.value = provider;
     select.dispatchEvent(new Event('change'));
   };
-  return { settings, calls, opened, copied, store, q, flush, pick };
+  return {
+    settings,
+    calls,
+    opened,
+    copied,
+    store,
+    q,
+    flush,
+    pick,
+    hostEvent,
+    hostState,
+  };
 }
+
+/** What installing Codex runs, as the host plans it. */
+const CODEX_PLAN: InstallPlan = {
+  tool: 'codex',
+  action: 'install',
+  how: 'its own installer, from OpenAI',
+  command: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+  where: '/home/me/.local/bin',
+  blocked: null,
+  manual: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+};
+
+const INSTALLED: InstallResult = {
+  ok: true,
+  text: 'Codex 0.180.0 is installed.',
+  version: '0.180.0',
+  log: 'Downloading Codex\nDone\n',
+};
 
 /** Every connection set up and signed in. */
 const READY: ConnectionStatus[] = (
@@ -462,5 +529,189 @@ describe('AI settings', () => {
     ).toBeNull();
     // The keyboard stays in the list rather than falling to the page.
     expect(document.activeElement?.textContent).toBe('Add connection…');
+  });
+
+  it('installs a missing tool after saying what will run, then asks to sign in', async () => {
+    let installed = false;
+    let finish: (result: InstallResult) => void = () => undefined;
+    const missing = withRow('codex', {
+      found: null,
+      version: null,
+      signedIn: null,
+      problem: 'Codex is not installed on this computer.',
+      fixes: [
+        { kind: 'run', tool: 'codex', action: 'install', version: null },
+        { kind: 'install', url: 'https://developers.openai.com/codex/cli' },
+      ],
+    });
+    const signedOutCodex = withRow('codex', {
+      signedIn: false,
+      problem: 'Codex is not signed in.',
+      fixes: [{ kind: 'command', command: 'codex login', label: 'Sign in' }],
+    });
+    const { settings, calls, flush, hostEvent } = setUp({
+      statuses: () => (installed ? signedOutCodex : missing),
+      plan: CODEX_PLAN,
+      install: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    });
+    await settings.refresh();
+    const codex = rowOf('codex');
+    const button = codex.querySelector<HTMLButtonElement>(
+      '[data-key="run:install"]',
+    )!;
+    expect(button.textContent).toBe('Install Codex…');
+    button.focus();
+    button.click();
+    await flush();
+    const part = codex.querySelector<HTMLElement>('.ai-install')!;
+    expect(part.hidden).toBe(false);
+    expect(part.querySelector('.ai-install-said')!.textContent).toBe(
+      'Install Codex with its own installer, from OpenAI? Ariadne will run:',
+    );
+    expect(part.querySelector('code')!.textContent).toBe(CODEX_PLAN.command);
+    // Nothing runs before the user agrees.
+    expect(calls.some((c) => c.method === 'connections.install')).toBe(false);
+    part.querySelector<HTMLButtonElement>('[data-key="install-go"]')!.click();
+    await flush();
+    expect(calls.at(-1)).toEqual({
+      method: 'connections.install',
+      params: { tool: 'codex', action: 'install' },
+    });
+    expect(part.querySelector('.ai-install-said')!.textContent).toBe(
+      'Installing Codex…',
+    );
+    hostEvent({
+      type: 'event',
+      event: 'connections.installOutput',
+      data: { tool: 'gemini', text: 'Not this one\n' },
+    });
+    hostEvent({
+      type: 'event',
+      event: 'connections.installOutput',
+      data: { tool: 'codex', text: 'Downloading Codex 0.180.0\n' },
+    });
+    expect(part.querySelector('.ai-install-latest')!.textContent).toBe(
+      'Downloading Codex 0.180.0',
+    );
+    // A check while it installs leaves the install in place.
+    await settings.refresh();
+    expect(part.isConnected && !part.hidden).toBe(true);
+    installed = true;
+    finish(INSTALLED);
+    await flush();
+    await flush();
+    await flush();
+    expect(part.querySelector('.ai-install-said')!.textContent).toBe(
+      'Codex 0.180.0 is installed. Sign in to it next.',
+    );
+    expect(codex.querySelector('.ai-sub-problem')!.textContent).toBe(
+      'Codex is not signed in.',
+    );
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Copy codex login',
+    );
+  });
+
+  it('shows the steps for a terminal when an install needs admin rights', async () => {
+    const { settings, calls, flush, copied } = setUp({
+      statuses: withRow('gemini', {
+        fixes: [
+          { kind: 'run', tool: 'gemini', action: 'update', version: '0.80.0' },
+        ],
+      }),
+      plan: {
+        tool: 'gemini',
+        action: 'update',
+        how: 'its npm package, from Google',
+        command: null,
+        where: '/usr/bin',
+        blocked: 'npm puts programs in /usr, which needs admin rights.',
+        manual: 'npm install -g @google/gemini-cli@latest',
+      },
+    });
+    await settings.refresh();
+    const gemini = rowOf('gemini');
+    const button = gemini.querySelector<HTMLButtonElement>(
+      '[data-key="run:update"]',
+    )!;
+    expect(button.textContent).toBe('Update to 0.80.0…');
+    button.click();
+    await flush();
+    const part = gemini.querySelector<HTMLElement>('.ai-install')!;
+    expect(part.querySelector('.ai-install-said')!.textContent).toBe(
+      'npm puts programs in /usr, which needs admin rights.',
+    );
+    expect(part.querySelector('[data-key="install-go"]')).toBeNull();
+    part.querySelector<HTMLButtonElement>('.ai-sub-fix button')!.click();
+    await flush();
+    expect(copied).toEqual(['npm install -g @google/gemini-cli@latest']);
+    expect(calls.some((c) => c.method === 'connections.install')).toBe(false);
+  });
+
+  it('shows what the installer printed when it fails', async () => {
+    const { settings, flush } = setUp({
+      statuses: withRow('codex', {
+        fixes: [
+          { kind: 'run', tool: 'codex', action: 'update', version: '9.0.0' },
+        ],
+      }),
+      plan: { ...CODEX_PLAN, action: 'update' },
+      install: () =>
+        Promise.resolve({
+          ok: false,
+          text: 'The update stopped with an error (exit code 1). What it printed is below.',
+          version: null,
+          log: 'curl: (6) Could not resolve host\n',
+        }),
+    });
+    await settings.refresh();
+    const codex = rowOf('codex');
+    codex.querySelector<HTMLButtonElement>('[data-key="run:update"]')!.click();
+    await flush();
+    codex.querySelector<HTMLButtonElement>('[data-key="install-go"]')!.click();
+    await flush();
+    await flush();
+    const part = codex.querySelector<HTMLElement>('.ai-install')!;
+    expect(part.querySelector('.ai-install-said')!.textContent).toBe(
+      'The update stopped with an error (exit code 1). What it printed is below.',
+    );
+    const details = part.querySelector<HTMLDetailsElement>('details')!;
+    expect(details.hidden).toBe(false);
+    expect(details.open).toBe(true);
+    expect(details.querySelector('pre')!.textContent).toBe(
+      'curl: (6) Could not resolve host\n',
+    );
+  });
+
+  it('stops waiting when the host goes away mid-install', async () => {
+    const { settings, flush, hostState } = setUp({
+      statuses: withRow('codex', {
+        fixes: [
+          { kind: 'run', tool: 'codex', action: 'update', version: '9.0.0' },
+        ],
+      }),
+      plan: { ...CODEX_PLAN, action: 'update' },
+      install: () => new Promise(() => undefined),
+    });
+    await settings.refresh();
+    const codex = rowOf('codex');
+    codex.querySelector<HTMLButtonElement>('[data-key="run:update"]')!.click();
+    await flush();
+    codex.querySelector<HTMLButtonElement>('[data-key="install-go"]')!.click();
+    await flush();
+    hostState({ status: 'connecting' });
+    expect(codex.querySelector('.ai-install-said')!.textContent).toMatch(
+      /^Ariadne lost touch with its background service/,
+    );
+    // The row's button works again.
+    codex
+      .querySelector<HTMLButtonElement>('[data-key="install-close"]')!
+      .click();
+    codex.querySelector<HTMLButtonElement>('[data-key="run:update"]')!.click();
+    await flush();
+    expect(codex.querySelector<HTMLElement>('.ai-install')!.hidden).toBe(false);
   });
 });

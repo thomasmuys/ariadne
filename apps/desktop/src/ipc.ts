@@ -127,6 +127,8 @@ export const RENDERER_METHODS = [
   'connections.remove',
   'connections.status',
   'connections.test',
+  'connections.installPlan',
+  'connections.install',
   'comments.list',
   'comments.create',
   'comments.reply',

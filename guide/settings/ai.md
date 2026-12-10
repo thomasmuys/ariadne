@@ -16,7 +16,22 @@ Each row checks its tool when you open the section, without using any of your pl
 
 - **Ready**, **Needs attention**, **Not installed**, or for the local server **Not running**.
 - The tool's **Version**, where it is **Installed at**, and who it is **Signed in as** where the tool says (your email and plan for Claude Code and Codex, your Google account for Gemini CLI). Antigravity CLI keeps its sign-in in your computer's keychain, so only **Test** can check it. For the local server, its **Address** and how many models it **Has**.
-- What is wrong, in red, with a way to fix it: **Install…** opens the tool's install page, and a command such as `claude auth login` with **Copy**, to paste into a terminal. Ariadne refuses a tool set up with an API key; the row says so and how to sign in with your subscription instead.
+- What is wrong, in red, with a way to fix it: **Install…** (see below), **Install page…** to open the tool's own install page, and a command such as `claude auth login` with **Copy**, to paste into a terminal. Ariadne refuses a tool set up with an API key; the row says so and how to sign in with your subscription instead.
+
+### Install or update a tool
+
+A tool that isn't on your computer yet has an **Install** button in its row, such as **Install Codex…**. When a newer version is out, the row shows **Update to** and the version, such as **Update to 0.180.0…**.
+
+1. Choose the button. The row says which method it uses and shows the exact command it will run, and where the tool will go. Nothing runs yet.
+2. Choose **Install** (or **Update**) to go ahead, or **Cancel**.
+
+   ![Gemini CLI's row, saying what installing it will run](/shots/ai-install.png)
+
+3. While it works, the row shows the installer's latest line, and **What the installer printed** shows all of it. When it is done, the row says which version is installed and checks the tool again. The next step is signing in: the keyboard lands on the **Sign in** command's **Copy**.
+
+Ariadne only uses each company's own method: Anthropic's installer for Claude Code and OpenAI's for Codex, which both go in your own user folder, and Google's npm package for Gemini CLI. Gemini CLI needs Node.js 20 or later. Ariadne never asks for admin rights: if npm would need them on your computer, or a program the installer needs is missing, the row says why and gives the command to **Copy** and run in a terminal instead. If an install fails, the row says so and opens what the installer printed. Antigravity CLI and the local model server keep their **Install page…** link for now.
+
+To tell when an update is out, Ariadne asks npm for each tool's newest version, at most every few hours. That request sends nothing about you.
 
 **Test** asks the tool for one word, the same way the assistant asks it, and says what it answered and how long it took, or why it failed. It uses a little of your plan (Claude Code asks its smallest model). Antigravity CLI isn't asked anything: its test starts it and checks it can open a session, which also shows whether it is signed in. **Check again**, beside **Connections**, checks every tool once more after you install or sign in to one. The **Get started** checklist on Home and the assistant's **Model** menu show what the last check found, so all three always agree.
 
