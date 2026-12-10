@@ -20,14 +20,12 @@ publish:
   releaseType: prerelease
 # The host runs on Electron's Node (ELECTRON_RUN_AS_NODE), so never disable
 # the RunAsNode fuse.
-# icon/ holds the app icon; icon/make-icon.mjs draws the .png and .ico from
-# icon/icon.svg.
 win:
   target: nsis
+  # Also the installer's and uninstaller's icon. icon/make-icon.mjs draws the
+  # .ico and .png from icon/icon.svg.
   icon: icon/icon.ico
 nsis:
-  installerIcon: icon/icon.ico
-  uninstallerIcon: icon/icon.ico
   oneClick: true
   perMachine: false
   artifactName: Ariadne-Setup-${version}.${ext}

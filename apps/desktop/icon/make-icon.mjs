@@ -6,7 +6,8 @@
 //   node apps/desktop/icon/make-icon.mjs
 //
 // It renders with Playwright's Chromium, which is not a dependency of the
-// repository: point NODE_PATH at a global install if `playwright` is not found.
+// repository: point NODE_PATH at a global install if `playwright` is not found
+// (createRequire honours NODE_PATH).
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
