@@ -37,28 +37,40 @@ export function markWords(
   typed: readonly string[],
   cut = false,
 ): string {
+  // Mail can hold the marker characters itself: they would fake marks.
+  const clean = text.replaceAll(MATCH_START, '').replaceAll(MATCH_END, '');
   let marked = '';
   let at = 0;
   let first = -1;
-  for (const match of text.matchAll(WORD)) {
+  for (const match of clean.matchAll(WORD)) {
     const word = match[0];
     const folded = fold(word);
     if (!typed.some((each) => folded.startsWith(each))) continue;
     if (first < 0) first = match.index;
-    marked += `${text.slice(at, match.index)}${MATCH_START}${word}${MATCH_END}`;
+    marked += `${clean.slice(at, match.index)}${MATCH_START}${word}${MATCH_END}`;
     at = match.index + word.length;
   }
-  marked += text.slice(at);
+  marked += clean.slice(at);
   if (!cut || first < 0) return marked;
   // The first mark starts at `first` in `marked` too: nothing before it moved.
-  const start = Math.max(0, first - SNIPPET_CONTEXT);
-  const end = marked.indexOf(MATCH_END, first) + 1 + SNIPPET_CONTEXT;
+  const start = whole(marked, Math.max(0, first - SNIPPET_CONTEXT), -1);
+  const end = whole(
+    marked,
+    marked.indexOf(MATCH_END, first) + 1 + SNIPPET_CONTEXT,
+    1,
+  );
   const piece = marked.slice(start, end);
   // A cut must not split a mark: drop an unclosed one at the end.
   const open = piece.lastIndexOf(MATCH_START);
-  const whole =
+  const shown =
     open > piece.lastIndexOf(MATCH_END) ? piece.slice(0, open) : piece;
-  return `${start > 0 ? '…' : ''}${whole.trim()}${end < marked.length ? '…' : ''}`;
+  return `${start > 0 ? '…' : ''}${shown.trim()}${end < marked.length ? '…' : ''}`;
+}
+
+/** `at`, moved by `step` when it would cut a character such as an emoji in two. */
+function whole(text: string, at: number, step: 1 | -1): number {
+  const code = text.charCodeAt(at);
+  return code >= 0xdc00 && code <= 0xdfff ? at + step : at;
 }
 
 /**

@@ -94,6 +94,19 @@ describe('markWords', () => {
     );
   });
 
+  it('drops marker characters the mail itself holds', () => {
+    expect(markWords(mark('a] [key'), ['key'])).toBe(mark('a [key]'));
+  });
+
+  it('never cuts an emoji in two', () => {
+    // Both cuts land inside an emoji: before the match and after it.
+    const text = `a😀${'c'.repeat(38)} key ${'d'.repeat(38)}😀 end`;
+    const cut = markWords(text, ['key'], true);
+    expect(cut.isWellFormed()).toBe(true);
+    expect(cut.startsWith('…😀c')).toBe(true);
+    expect(cut.endsWith('d😀…')).toBe(true);
+  });
+
   it('never leaves a mark open when it cuts', () => {
     const text = `${'a '.repeat(50)}key ${'b '.repeat(5)}keyboard ${'c '.repeat(50)}`;
     const cut = markWords(text, ['key'], true);

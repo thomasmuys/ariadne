@@ -34,7 +34,8 @@ export interface MailSwitchOptions {
 
 /**
  * Mail in the main window: the Mail view and its sidebar row with the
- * unread count, and the links to messages that pages hold, which open the view on that message.
+ * unread count, and the links to messages that pages hold, which open the
+ * view on that message.
  */
 export function createMailSwitch({
   views,

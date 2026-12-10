@@ -51,7 +51,14 @@ function setUp() {
   const enter = () =>
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
   return {
-    ...{ call, newTask, type, rows, enter, answers, browserAction, showView },
+    call,
+    newTask,
+    type,
+    rows,
+    enter,
+    answers,
+    browserAction,
+    showView,
     openMail,
   };
 }
