@@ -71,6 +71,8 @@ export function createTaskTableView(
   tableElement.append(tableCaption, tableHead, tableBody);
   const tableEmpty = document.createElement('p');
   tableEmpty.className = 'task-table-empty';
+  // No task at all shows the view's empty state instead (tasks-empty.ts).
+  tableEmpty.textContent = 'No tasks match the filters.';
   tableWrap.append(tableElement, tableEmpty);
 
   function saveTable(): void {
@@ -110,10 +112,6 @@ export function createTaskTableView(
     );
     tableBody.replaceChildren(...rows.map((task) => tableRow(task, columns)));
     tableEmpty.hidden = rows.length > 0;
-    tableEmpty.textContent =
-      context.tasks.length === 0
-        ? 'No tasks yet. Add one above.'
-        : 'No tasks match the filters.';
     renderColumnsMenu();
   }
 

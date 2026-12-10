@@ -83,8 +83,3 @@
 .trash-empty {
   margin: 4px;
 }
-
-.trash-none {
-  padding: 4px;
-  color: var(--text-2);
-}

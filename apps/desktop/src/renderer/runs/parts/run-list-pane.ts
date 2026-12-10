@@ -1,4 +1,5 @@
 import type { AgentRun } from '@ariadne/contracts';
+import { createEmptyState } from '../../empty-state.ts';
 import { runTime } from '../run-time.ts';
 import { runBadge, toReview } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
@@ -19,6 +20,8 @@ interface RunListPaneOptions {
   /** Where a pressed button holds back redraws: the whole view. */
   area: HTMLElement;
   select(id: string): void;
+  /** Opens the new run form, empty, with focus in it. */
+  startNew(): void;
 }
 
 /** The side list of runs: to review, queued, and the rest. */
@@ -26,13 +29,41 @@ export function createRunListPane({
   context,
   area,
   select,
+  startNew,
 }: RunListPaneOptions): RunListPane {
   const listElement = el('div', { className: 'runs-groups' });
   const element = el('nav', { className: 'runs-side' }, listElement);
   element.setAttribute('aria-label', 'Runs');
   /** Bumped by every list fetch, and by leaving the view. */
   let sequence = 0;
+  /**
+   * The project whose list arrived last (null for all of them). Until the
+   * shown project's list arrives, no runs means not known yet.
+   */
+  let loadedFor: string | null | undefined;
   const guard = holdWhilePressed(area, render);
+  const sentence = (where: string) =>
+    `No runs ${where}yet. Start Claude Code on a task or a prompt, and its runs show here.`;
+  const empty = createEmptyState({
+    text: sentence(''),
+    action: { label: 'New run', run: startNew },
+    compact: true,
+  });
+
+  /** The empty state once the shown list is known; left in place if there. */
+  function renderEmpty(projectId: string | undefined): void {
+    if ((projectId ?? null) !== loadedFor) {
+      listElement.replaceChildren();
+      return;
+    }
+    empty.say(sentence(projectId === undefined ? '' : 'in this project '));
+    // Replacing it would take focus off New run under a keyboard user.
+    if (
+      listElement.firstChild !== empty.element ||
+      listElement.childNodes.length > 1
+    )
+      listElement.replaceChildren(empty.element);
+  }
 
   function item(run: AgentRun, all: boolean): HTMLLIElement {
     const badge = runBadge(run);
@@ -70,6 +101,10 @@ export function createRunListPane({
     const rest = shown.filter(
       (run) => run.status !== 'queued' && !toReview(run),
     );
+    if (shown.length === 0) {
+      renderEmpty(context.selectedProject());
+      return;
+    }
     const grouped = review.length > 0 || queued.length > 0;
     const group = (name: string, runs: AgentRun[], empty?: string) => {
       const ul = el(
@@ -94,7 +129,7 @@ export function createRunListPane({
     listElement.replaceChildren(
       ...(review.length > 0 ? group('To review', review) : []),
       ...(queued.length > 0 ? group('Queued', queued) : []),
-      ...group('Runs', rest, grouped ? 'None.' : 'No runs yet.'),
+      ...group('Runs', rest, grouped ? 'None.' : undefined),
     );
     if (focused)
       listElement
@@ -114,6 +149,7 @@ export function createRunListPane({
       );
       if (mine !== sequence || !context.visible) return;
       for (const run of runs) context.list.put(run);
+      loadedFor = projectId ?? null;
       render();
     },
     cancel() {

@@ -30,6 +30,46 @@ describe('tasks view', () => {
     expect(add.value).toBe('');
   });
 
+  it('shows the empty state in place of the list and board until the first task', async () => {
+    const t = setup([]);
+    const showing = t.view.show();
+    const empty = t.root.querySelector<HTMLElement>('.empty-state')!;
+    // Not before the list has arrived: there may well be tasks.
+    expect(empty.hidden).toBe(true);
+    await showing;
+    const add = t.root.querySelector<HTMLInputElement>('.new-task')!;
+    expect(empty.hidden).toBe(false);
+    expect(empty.textContent).toContain('No tasks yet.');
+    expect(document.activeElement).toBe(add);
+    // No status sections, columns or table with nothing in them.
+    expect(t.root.querySelector<HTMLElement>('.task-sections')!.hidden).toBe(
+      true,
+    );
+    t.root
+      .querySelector<HTMLButtonElement>('button[data-layout="board"]')!
+      .click();
+    expect(t.root.querySelector<HTMLElement>('.task-board')!.hidden).toBe(true);
+
+    add.value = 'Playtest';
+    add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await t.settle();
+    expect(empty.hidden).toBe(true);
+  });
+
+  it('keeps the keyboard in the view when the last task goes', async () => {
+    const t = setup([task('Ship', 'todo', 0)]);
+    await t.view.show();
+    const del = t.root.querySelector<HTMLButtonElement>('.task button.icon')!;
+    del.focus();
+    del.click();
+    del.click();
+    await t.settle();
+    expect(t.root.querySelector<HTMLElement>('.empty-state')!.hidden).toBe(
+      false,
+    );
+    expect(document.activeElement).toBe(t.root.querySelector('.new-task'));
+  });
+
   it('finishes and reopens a task with its checkbox', async () => {
     const t = setup([task('Sketch', 'todo', 0)]);
     await t.view.show();

@@ -65,6 +65,10 @@ main[data-view='projects'] > #empty {
   list-style: none;
 }
 
+.project-list[hidden] {
+  display: none;
+}
+
 .project {
   padding: 12px;
   background: var(--surface);

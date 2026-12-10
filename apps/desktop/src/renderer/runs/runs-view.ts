@@ -112,7 +112,7 @@ function followHost(
 export function createRunsView(options: RunsViewOptions): RunsView {
   const { root, api } = options;
   const context = createContext(options);
-  const runList = createRunListPane({ context, area: root, select });
+  const runList = createRunListPane({ context, area: root, select, startNew });
   const runPane = createRunPane({
     context,
     openTask: options.openTask,
@@ -170,11 +170,13 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     }
   }
 
-  newButton.addEventListener('click', () => {
+  function startNew(): void {
     form.startOver();
     select(undefined);
     form.focus();
-  });
+  }
+
+  newButton.addEventListener('click', startNew);
 
   followHost(context, runList, runPane);
 
