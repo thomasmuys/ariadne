@@ -9,8 +9,8 @@ function setUp(change: Partial<ProfileServiceOptions<string>> = {}) {
   let next = 0;
   const events: string[] = [];
   const options: ProfileServiceOptions<string> = {
-    saved: [],
-    save: vi.fn((list) => events.push(`save ${list.length}`)),
+    saved: { profiles: [] },
+    save: vi.fn((list) => events.push(`save ${list.profiles.length}`)),
     newId: () => `p-${++next}`,
     broadcast: vi.fn((state) => events.push(`broadcast v${state.version}`)),
     closeProfile: (id) => events.push(`close ${id}`),
@@ -59,13 +59,14 @@ describe('ProfileService', () => {
     expect(service.state()).toEqual({
       version: 0,
       profiles: [DEFAULT_PROFILE],
+      agentProfile: AGENT_PROFILE_ID,
     });
     expect(options.broadcast).not.toHaveBeenCalled();
   });
 
   it('does not report a failed clear: the profile is gone either way', async () => {
     const { service } = setUp({
-      saved: [{ id: 'p-9', name: 'Old' }],
+      saved: { profiles: [{ id: 'p-9', name: 'Old' }] },
       clearPartition: () => Promise.reject(new Error('busy')),
     });
     await expect(
@@ -84,5 +85,41 @@ describe('ProfileService', () => {
     );
     expect(options.openSession).toHaveBeenCalledTimes(2);
     expect(() => service.check('p-7')).toThrow('no longer exists');
+  });
+
+  it('saves where agents browse, and sends them home with a deleted profile', async () => {
+    const { service, options, events } = setUp();
+    expect(service.agentProfile()).toBe(AGENT_PROFILE_ID);
+    await service.act({ type: 'create', name: 'Work' });
+    await service.act({ type: 'agent-profile', id: 'p-1' });
+    await service.act({ type: 'agent-profile', id: 'p-1' });
+    expect(service.agentProfile()).toBe('p-1');
+    expect(options.save).toHaveBeenLastCalledWith({
+      profiles: [DEFAULT_PROFILE, { id: 'p-1', name: 'Work' }],
+      agentProfile: 'p-1',
+    });
+    await service.act({ type: 'delete', id: 'p-1' });
+    expect(service.agentProfile()).toBe(AGENT_PROFILE_ID);
+    expect(events).toContain('close p-1');
+    await expect(
+      service.act({ type: 'agent-profile', id: 'p-1' }),
+    ).rejects.toThrow('no longer exists');
+  });
+
+  it('keeps where agents browse when saving it fails', async () => {
+    const { service, options } = setUp({
+      saved: {
+        profiles: [{ id: 'p-1', name: 'Work' }],
+        agentProfile: 'p-1',
+      },
+      save: () => {
+        throw new Error('Disk full');
+      },
+    });
+    await expect(
+      service.act({ type: 'agent-profile', id: AGENT_PROFILE_ID }),
+    ).rejects.toThrow('Disk full');
+    expect(service.agentProfile()).toBe('p-1');
+    expect(options.broadcast).not.toHaveBeenCalled();
   });
 });

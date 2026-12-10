@@ -2,9 +2,11 @@
 
 ## Browser
 
-Where browser downloads are saved. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
+Where browser downloads are saved, and where agents browse. Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
 
 Under **Downloads**, the folder [downloaded files](/use/browser#downloads) go to: your system's Downloads folder until you pick another. **Change folder…** picks another, such as one on a NAS; **Use the Downloads folder** goes back.
+
+Under **Agents**, **Agents browse in** picks the profile [tabs that agents open](/use/browser#agents-in-the-browser) use. **Agents’ own profile**, the default, starts signed out of every site, so a page an agent reads can't make it act in your mail or other accounts. Pick one of your profiles instead when an agent needs your sign-ins; it then browses signed in wherever you are in that profile. Tabs agents already opened stay where they are; the choice applies to the next one. If you delete the profile agents use, they go back to their own.
 
 ## Mail
 

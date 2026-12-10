@@ -21,7 +21,6 @@ import {
   type BrowserShortcut,
   type KeyInput,
 } from './shortcuts.ts';
-import { AGENT_TABS_PROFILE } from './profiles.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
 import { TabPage } from './tab-page.ts';
 import {
@@ -57,8 +56,8 @@ export interface WindowTabsOptions {
    * history. Called for agents' tabs too; history leaves them out.
    */
   onPage?(tab: BrowserTab, navigated: boolean): void;
-  /** The profile agents' tabs open in; `AGENT_TABS_PROFILE` unless a test says. */
-  agentProfile?: string;
+  /** The profile agents' tabs open in, read at each open (Settings › Browser). */
+  agentProfile(): string;
   /** Used to space out pop-ups; tests pass a fixed clock. */
   now?(): number;
 }
@@ -146,7 +145,7 @@ export class WindowTabs {
     const tab = this.#list.open({
       background: true,
       byAgent: true,
-      profile: this.#options.agentProfile ?? AGENT_TABS_PROFILE,
+      profile: this.#options.agentProfile(),
     });
     if (!tab) {
       throw new Error(

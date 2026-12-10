@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   AGENT_PROFILE_ID,
-  AGENT_TABS_PROFILE,
   cleanProfileName,
   DEFAULT_PROFILE,
   MAX_PROFILE_NAME,
@@ -20,12 +19,16 @@ const names = (list: ProfileList) =>
 
 describe('ProfileList', () => {
   it('starts with the default profile', () => {
-    const list = new ProfileList([], ids());
-    expect(list.state()).toEqual({ version: 0, profiles: [DEFAULT_PROFILE] });
+    const list = new ProfileList({ profiles: [] }, ids());
+    expect(list.state()).toEqual({
+      version: 0,
+      profiles: [DEFAULT_PROFILE],
+      agentProfile: AGENT_PROFILE_ID,
+    });
   });
 
   it('adds, renames and deletes profiles, counting each change', () => {
-    const list = new ProfileList([], ids());
+    const list = new ProfileList({ profiles: [] }, ids());
     const studio = list.create('  Studio\n work ');
     expect(studio).toEqual({ id: 'p-1', name: 'Studio work' });
     expect(list.rename(studio.id, 'Studio')).toBe(true);
@@ -37,7 +40,7 @@ describe('ProfileList', () => {
   });
 
   it('needs a name no other profile has, ignoring case', () => {
-    const list = new ProfileList([], ids());
+    const list = new ProfileList({ profiles: [] }, ids());
     list.create('Studio');
     expect(() => list.create('   ')).toThrow('Give the profile a name.');
     expect(() => list.create('studio')).toThrow('already a profile');
@@ -49,7 +52,7 @@ describe('ProfileList', () => {
   });
 
   it('keeps the default profile, which may be renamed', () => {
-    const list = new ProfileList([], ids());
+    const list = new ProfileList({ profiles: [] }, ids());
     list.rename(DEFAULT_PROFILE.id, 'Home');
     expect(() => list.delete(DEFAULT_PROFILE.id)).toThrow(
       'The Home profile always stays.',
@@ -58,28 +61,58 @@ describe('ProfileList', () => {
   });
 
   it(`keeps ${MAX_PROFILES} profiles at most`, () => {
-    const list = new ProfileList([], ids());
+    const list = new ProfileList({ profiles: [] }, ids());
     for (let n = 1; n < MAX_PROFILES; n++) list.create(`P${n}`);
     expect(() => list.create('One more')).toThrow(`${MAX_PROFILES} profiles`);
   });
 
   it('reads back only sound saved profiles', () => {
     const list = new ProfileList(
-      [
-        { id: 'personal', name: 'Home' },
-        { id: 'p-a', name: 'Studio' },
-        { id: 'p-b', name: 'studio' },
-        { id: 'p-a', name: 'Again' },
-        { id: AGENT_PROFILE_ID, name: 'Agents' },
-        { id: '../../x', name: 'Bad id' },
-        { id: 'p-c', name: '  ' },
-      ],
+      {
+        profiles: [
+          { id: 'personal', name: 'Home' },
+          { id: 'p-a', name: 'Studio' },
+          { id: 'p-b', name: 'studio' },
+          { id: 'p-a', name: 'Again' },
+          { id: AGENT_PROFILE_ID, name: 'Agents' },
+          { id: '../../x', name: 'Bad id' },
+          { id: 'p-c', name: '  ' },
+        ],
+        agentProfile: 'p-a',
+      },
       ids(),
     );
     expect(list.state().profiles).toEqual([
       { id: 'personal', name: 'Home' },
       { id: 'p-a', name: 'Studio' },
     ]);
+    expect(list.state().agentProfile).toBe('p-a');
+  });
+
+  it('sends agents to their own profile unless a known one was chosen', () => {
+    for (const agentProfile of [undefined, 'p-gone', 7, AGENT_PROFILE_ID]) {
+      const list = new ProfileList({ profiles: [], agentProfile }, ids());
+      expect(list.state().agentProfile).toBe(AGENT_PROFILE_ID);
+    }
+  });
+
+  it('points agents at a profile, and back at their own when it goes', () => {
+    const list = new ProfileList({ profiles: [] }, ids());
+    const work = list.create('Work');
+    expect(list.setAgentProfile(work.id)).toBe(true);
+    expect(list.setAgentProfile(work.id)).toBe(false);
+    expect(list.saved()).toEqual({
+      profiles: [DEFAULT_PROFILE, work],
+      agentProfile: work.id,
+    });
+    expect(() => list.setAgentProfile('p-9')).toThrow('no longer exists');
+    list.delete(work.id);
+    expect(list.state()).toMatchObject({
+      version: 3,
+      agentProfile: AGENT_PROFILE_ID,
+    });
+    expect(list.setAgentProfile(DEFAULT_PROFILE.id)).toBe(true);
+    expect(list.setAgentProfile(AGENT_PROFILE_ID)).toBe(true);
   });
 });
 
@@ -88,10 +121,6 @@ describe('profiles', () => {
     expect(profilePartition(DEFAULT_PROFILE.id)).toBe('persist:browser');
     expect(profilePartition('p-1')).toBe('persist:browser-p-1');
     expect(profilePartition(AGENT_PROFILE_ID)).toBe('persist:browser-agent');
-  });
-
-  it("give agents' tabs the shared default profile until Thomas chooses", () => {
-    expect(AGENT_TABS_PROFILE).toBe(DEFAULT_PROFILE.id);
   });
 
   it('clean names to one short line', () => {
@@ -111,7 +140,13 @@ describe('profiles', () => {
       type: 'delete',
       id: 'p-1',
     });
+    expect(
+      parseProfileAction({ type: 'agent-profile', id: AGENT_PROFILE_ID }),
+    ).toEqual({ type: 'agent-profile', id: AGENT_PROFILE_ID });
     expect(parseProfileAction({ type: 'delete', id: '../x' })).toBeUndefined();
+    expect(
+      parseProfileAction({ type: 'agent-profile', id: 7 }),
+    ).toBeUndefined();
     expect(parseProfileAction({ type: 'create' })).toBeUndefined();
     expect(parseProfileAction('create')).toBeUndefined();
   });

@@ -23,6 +23,7 @@ const HEALTH: HealthResponse = {
 const ONE_PROFILE: BrowserProfiles = {
   version: 0,
   profiles: [{ id: 'personal', name: 'Personal' }],
+  agentProfile: 'agent',
 };
 const TWO_PROFILES: BrowserProfiles = {
   version: 1,
@@ -30,6 +31,7 @@ const TWO_PROFILES: BrowserProfiles = {
     { id: 'personal', name: 'Personal' },
     { id: 'p-1', name: 'Studio' },
   ],
+  agentProfile: 'agent',
 };
 
 const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
@@ -366,11 +368,14 @@ describe('browser view', () => {
           title: 'Docs',
           url: 'https://docs.example/',
           byAgent: true,
+          profile: 'agent',
         }),
+        // In the user's profile, an agent's tab says whose sign-ins it uses.
+        tab('tab-3', { title: 'Inbox', byAgent: true }),
       ],
       activeId: 'tab-1',
     });
-    expect(ui.tabs()).toEqual(['Mine', 'AgentDocs']);
+    expect(ui.tabs()).toEqual(['Mine', 'AgentDocs', 'AgentPersonalInbox']);
     const docs = ui.root.querySelectorAll<HTMLElement>('[role="tab"]')[1]!;
     expect(docs.title).toBe('Opened by an agent: Docs\nhttps://docs.example/');
   });

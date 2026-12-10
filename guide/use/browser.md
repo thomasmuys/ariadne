@@ -53,3 +53,5 @@ Click a link to a file and it saves straight to your Downloads folder, or to the
 ## Agents in the browser
 
 Agents connected over [MCP](/reference/mcp) can open tabs, read pages and see what you selected. Their tabs are marked **Agent**; click one to watch. Agents can close their own tabs, but not yours, and their tabs can't download files.
+
+Agents browse in a profile of their own, which starts signed out of every site, so a page they read can't make them act in your accounts. To let them use your sign-ins, pick one of your profiles under **Agents browse in** in [Settings › Browser](/settings/apps#browser); their tabs then always show that profile's name.

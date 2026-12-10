@@ -2,14 +2,14 @@ import type { BrowserWindow, WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from './browser-state.ts';
 import { asView, FakeContents, FakeView } from './test-fixtures/fake-page.ts';
-import { AGENT_PROFILE_ID, AGENT_TABS_PROFILE } from './profiles.ts';
+import { AGENT_PROFILE_ID } from './profiles.ts';
 import { WindowTabs } from './window-tabs.ts';
 import { ZoomStore } from './zoom.ts';
 
 const mac = process.platform === 'darwin';
 const BOUNDS = { x: 240, y: 80, width: 800, height: 600 };
 
-function setUp(agentProfile?: string) {
+function setUp(agentProfile: () => string = () => AGENT_PROFILE_ID) {
   const views: FakeView[] = [];
   const windowContents = new FakeContents();
   const children = new Set<FakeView>();
@@ -43,7 +43,7 @@ function setUp(agentProfile?: string) {
     zoom,
     onPage: (tab, navigated) => pages.push([tab.url, tab.title, navigated]),
     now: () => time,
-    ...(agentProfile ? { agentProfile } : {}),
+    agentProfile,
   });
   const key = (target: FakeContents, k: string, mods: object = {}) => {
     const event = {
@@ -534,16 +534,16 @@ describe('WindowTabs', () => {
         title: 'Docs',
         loading: false,
         byAgent: true,
-        profile: AGENT_TABS_PROFILE,
+        profile: AGENT_PROFILE_ID,
       });
-      expect(t.views[1]!.profile).toBe(AGENT_TABS_PROFILE);
+      expect(t.views[1]!.profile).toBe(AGENT_PROFILE_ID);
       expect(t.state().activeId).toBe(mine);
       expect(t.views[1]!.visible).toBe(false);
       expect(contents.calls).not.toContain('focus');
     });
 
-    it("opens in agents' own profile when they have one", async () => {
-      const t = setUp(AGENT_PROFILE_ID);
+    it("opens in agents' own profile, and the user's next tab in theirs", async () => {
+      const t = setUp();
       const opening = t.tabs.openForAgent('https://docs.example/', 20_000);
       t.views[0]!.webContents.emit('did-stop-loading');
       expect((await opening).profile).toBe(AGENT_PROFILE_ID);
@@ -552,6 +552,22 @@ describe('WindowTabs', () => {
       t.tabs.act({ type: 'select', id: (await opening).id });
       t.tabs.act({ type: 'open' });
       expect(t.state().tabs.at(-1)?.profile).toBe('personal');
+    });
+
+    it('opens in the profile chosen for agents at the time', async () => {
+      let chosen = 'p-work';
+      const t = setUp(() => chosen);
+      const first = t.tabs.openForAgent('https://a.example/', 20_000);
+      t.views[0]!.webContents.emit('did-stop-loading');
+      expect((await first).profile).toBe('p-work');
+      chosen = AGENT_PROFILE_ID;
+      const second = t.tabs.openForAgent('https://b.example/', 20_000);
+      t.views[1]!.webContents.emit('did-stop-loading');
+      expect((await second).profile).toBe(AGENT_PROFILE_ID);
+      expect(t.views.map((view) => view.profile)).toEqual([
+        'p-work',
+        AGENT_PROFILE_ID,
+      ]);
     });
 
     it('gives the tab as it is when the page takes too long', async () => {

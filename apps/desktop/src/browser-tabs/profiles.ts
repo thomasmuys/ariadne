@@ -17,6 +17,15 @@ export interface BrowserProfiles {
   /** Grows with every change, so a window keeps the newest. */
   version: number;
   profiles: BrowserProfile[];
+  /** Where agents' tabs open: `AGENT_PROFILE_ID` or one of `profiles`. */
+  agentProfile: string;
+}
+
+/** What the profiles file keeps. */
+export interface SavedProfiles {
+  profiles: BrowserProfile[];
+  /** Checked on load: an unknown profile means agents' own. */
+  agentProfile?: unknown;
 }
 
 /**
@@ -29,17 +38,12 @@ export const DEFAULT_PROFILE: BrowserProfile = {
 };
 
 /**
- * Agents' own profile: signed out of everything, never listed for the user.
- * Agents use it only while `AGENT_TABS_PROFILE` names it.
+ * Agents' own profile: signed out of everything at first, never listed among the
+ * user's profiles. Agents' tabs open in it unless Settings › Browser points
+ * them at one of the user's profiles, so a page an agent reads can't act in
+ * the user's accounts.
  */
 export const AGENT_PROFILE_ID = 'agent';
-
-/**
- * The profile tabs that agents open use. Agents share the default profile,
- * Thomas's signed-in one, until he chooses otherwise; set this to
- * `AGENT_PROFILE_ID` to give them their own.
- */
-export const AGENT_TABS_PROFILE: string = DEFAULT_PROFILE.id;
 
 /** Most profiles one install keeps, the default included. */
 export const MAX_PROFILES = 12;
@@ -78,7 +82,9 @@ export function profileForNewTab(activeProfile: string | undefined): string {
 export type ProfileAction =
   | { type: 'create'; name: string }
   | { type: 'rename'; id: string; name: string }
-  | { type: 'delete'; id: string };
+  | { type: 'delete'; id: string }
+  /** Where agents' tabs open from now on. */
+  | { type: 'agent-profile'; id: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -94,24 +100,28 @@ export function parseProfileAction(value: unknown): ProfileAction | undefined {
     return { type, id, name: name.slice(0, MAX_PROFILE_NAME * 4) };
   }
   if (type === 'delete' && isProfileId(id)) return { type, id };
+  if (type === 'agent-profile' && isProfileId(id)) return { type, id };
   return undefined;
 }
 
 /**
  * The user's profiles and the rules for changing them: names are needed and
- * unique (ignoring case), and the default profile always stays.
+ * unique (ignoring case), and the default profile always stays. Also where
+ * agents' tabs open, which goes back to agents' own profile when the
+ * profile chosen for them is deleted.
  */
 export class ProfileList {
   #profiles: BrowserProfile[];
   #version: number;
+  #agentProfile: string = AGENT_PROFILE_ID;
   readonly #newId: () => string;
 
   /** `version` carries on from a list this one replaces. */
-  constructor(saved: BrowserProfile[], newId: () => string, version = 0) {
+  constructor(saved: SavedProfiles, newId: () => string, version = 0) {
     this.#newId = newId;
     this.#version = version;
     this.#profiles = [DEFAULT_PROFILE];
-    for (const profile of saved) {
+    for (const profile of saved.profiles) {
       const name = cleanProfileName(profile.name);
       if (!isProfileId(profile.id) || profile.id === AGENT_PROFILE_ID) continue;
       if (!name || this.#profiles.length >= MAX_PROFILES) continue;
@@ -123,6 +133,10 @@ export class ProfileList {
         this.#profiles.push({ id: profile.id, name });
       }
     }
+    const agents = saved.agentProfile;
+    if (typeof agents === 'string' && this.get(agents)) {
+      this.#agentProfile = agents;
+    }
   }
 
   get(id: string): BrowserProfile | undefined {
@@ -133,7 +147,25 @@ export class ProfileList {
     return {
       version: this.#version,
       profiles: this.#profiles.map((profile) => ({ ...profile })),
+      agentProfile: this.#agentProfile,
     };
+  }
+
+  /** What the profiles file keeps. */
+  saved(): SavedProfiles {
+    const { profiles, agentProfile } = this.state();
+    return { profiles, agentProfile };
+  }
+
+  /** Points agents' tabs at a profile; false when they already use it. */
+  setAgentProfile(id: string): boolean {
+    if (id !== AGENT_PROFILE_ID && !this.get(id)) {
+      throw new Error('That profile no longer exists.');
+    }
+    if (id === this.#agentProfile) return false;
+    this.#agentProfile = id;
+    this.#version++;
+    return true;
   }
 
   /** Adds a profile and returns it; throws with words for the user. */
@@ -172,6 +204,7 @@ export class ProfileList {
     if (this.#profiles.length === before) {
       throw new Error('That profile no longer exists.');
     }
+    if (this.#agentProfile === id) this.#agentProfile = AGENT_PROFILE_ID;
     this.#version++;
   }
 

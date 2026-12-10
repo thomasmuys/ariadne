@@ -369,16 +369,16 @@ button.browser-profile-open[aria-current='true'] {
   justify-content: flex-end;
 }
 
-/* Settings > Browser: the downloads folder. */
+/* Settings > Browser: the downloads folder and agents' profile. */
 .settings-download-folder {
   overflow-wrap: anywhere;
 }
 
-.settings-download-error {
+.settings-browser-error {
   color: var(--danger);
 }
 
-.settings-download-error[hidden],
+.settings-browser-error[hidden],
 #settings-browser .settings-actions button[hidden] {
   display: none;
 }

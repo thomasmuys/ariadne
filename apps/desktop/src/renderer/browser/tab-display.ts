@@ -52,12 +52,15 @@ export function activeTab(
 
 /**
  * The profile name a tab shows, once there is more than one profile to tell
- * apart. Agents' own profile shows none: the tab already says Agent.
+ * apart. Agents' own profile shows none: the tab already says Agent. An
+ * agent's tab in one of the user's profiles always names it, so the user
+ * sees it browses with their sign-ins.
  */
 export function profileBadge(
   profiles: BrowserProfiles | undefined,
-  tab: Pick<BrowserTab, 'profile'>,
+  tab: Pick<BrowserTab, 'profile'> & { byAgent?: boolean },
 ): string | undefined {
-  if (!profiles || profiles.profiles.length < 2) return undefined;
+  if (!profiles) return undefined;
+  if (profiles.profiles.length < 2 && !tab.byAgent) return undefined;
   return profiles.profiles.find((profile) => profile.id === tab.profile)?.name;
 }

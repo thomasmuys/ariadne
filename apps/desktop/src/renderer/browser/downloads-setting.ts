@@ -18,7 +18,7 @@ export function mountDownloadsSetting(
   let state: DownloadsState | undefined;
   const folder = el('p', { className: 'settings-download-folder' });
   const note = el('p', { className: 'settings-intro' });
-  const message = el('p', { className: 'settings-download-error' });
+  const message = el('p', { className: 'settings-browser-error' });
   message.setAttribute('role', 'alert');
   message.hidden = true;
   const send = (type: 'choose-folder' | 'default-folder') => {
