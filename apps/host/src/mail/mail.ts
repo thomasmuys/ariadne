@@ -412,6 +412,7 @@ export class Mail {
       this.#error = undefined;
     } catch (error) {
       if (generation !== this.#generation) return;
+      console.warn('[mail] could not check the mail', error);
       this.#dropSession();
       // Retrying a refused password every few minutes can get the account
       // locked: wait for the user to connect again, or for a fresh token.

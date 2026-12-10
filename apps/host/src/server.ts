@@ -17,6 +17,7 @@ import {
   pruneSetAside,
 } from './backups/restore.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
+import { DiagnosticsLog } from './diagnostics/log.ts';
 import type { Embedder } from './embeddings.ts';
 import { startFeatures } from './features.ts';
 import { agentAccessProblem, health } from './health.ts';
@@ -81,6 +82,8 @@ export interface HostOptions {
    * it, a staged restore waits for the next start.
    */
   onRestart?: () => void;
+  /** Where what goes wrong is kept. Defaults to a log in memory. */
+  diagnostics?: DiagnosticsLog;
 }
 
 export interface RunningHost {
@@ -179,6 +182,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         ? undefined
         : dirname(options.databasePath),
     restart: options.onRestart ?? (() => undefined),
+    diagnostics: options.diagnostics ?? new DiagnosticsLog(),
   });
   const handlers: RpcHandlers<Connection> = {
     // Waits for the MCP start, so the first reply already says whether

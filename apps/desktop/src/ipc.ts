@@ -3,6 +3,7 @@ import type { RendererIpc } from './bridge-ipc.ts';
 import { browserApi } from './browser-tabs/channels.ts';
 import { captureApi } from './capture-channels.ts';
 import { desktopApi } from './desktop-channels.ts';
+import { diagnosticsApi } from './diagnostics/channels.ts';
 import { filesApi } from './files/channels.ts';
 import { helpApi } from './help/guide-channels.ts';
 import { projectFilesApi } from './project-files/channels.ts';
@@ -183,6 +184,9 @@ export const RENDERER_METHODS = [
   'mail.markUnread',
   // Only the reader's Send button calls it, after the user presses it twice.
   'mail.send',
+  'diagnostics.list',
+  // A window reports its own errors; the host redacts them.
+  'diagnostics.record',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 
@@ -229,6 +233,7 @@ const BRIDGE_PARTS = [
   runNoticesApi,
   taskRemindersApi,
   helpApi,
+  diagnosticsApi,
 ] as const;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

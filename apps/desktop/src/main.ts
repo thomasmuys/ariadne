@@ -9,6 +9,7 @@ import { handleFiles } from './files/handlers.ts';
 import { setUpBrowserTabs } from './browser-tabs/browser-tabs.ts';
 import { CaptureWindow } from './capture-window.ts';
 import { handleDesktopActions } from './desktop-actions.ts';
+import { setUpDiagnostics } from './diagnostics/setup.ts';
 import { handleHelp } from './help/setup.ts';
 import { bridgeHost } from './host-bridge.ts';
 import { HostClient } from './host-client.ts';
@@ -42,6 +43,8 @@ function run(): void {
     stateFile: join(app.getPath('userData'), 'window-state.json'),
   });
 
+  // First, so what the other parts log reaches Settings > Diagnostics.
+  setUpDiagnostics({ windows, client });
   const bridge = bridgeHost({ windows, capture, client });
   const notifier = setUpRunNotices({
     windows,

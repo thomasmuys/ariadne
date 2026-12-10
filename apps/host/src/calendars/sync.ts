@@ -96,6 +96,7 @@ export class CalendarSync {
     const url = linkOf();
     if (url === undefined) return;
     let save: () => void;
+    let problem: string | undefined;
     try {
       const answer = await this.#web.get(url, {
         accept: 'text/calendar, */*;q=0.5',
@@ -105,8 +106,9 @@ export class CalendarSync {
         timeoutMs: TIMEOUT_MS,
       });
       if (!answer.ok) {
-        const problem = refusalText(answer);
-        save = () => this.#store.saveProblem(id, problem);
+        const refused = refusalText(answer);
+        problem = refused;
+        save = () => this.#store.saveProblem(id, refused);
       } else {
         const now = this.#now().getTime();
         const parsed = await parseCalendar(
@@ -119,11 +121,17 @@ export class CalendarSync {
         save = () => this.#store.saveFetch(id, parsed);
       }
     } catch (error) {
-      const problem = failureText(error);
-      save = () => this.#store.saveProblem(id, problem);
+      const failed = failureText(error);
+      problem = failed;
+      save = () => this.#store.saveProblem(id, failed);
     }
     // The user gave it another link meanwhile: this answer no longer counts.
     if (linkOf() !== url) return;
+    if (problem !== undefined)
+      console.warn('[calendars] could not update a calendar', {
+        calendar: id,
+        problem,
+      });
     save();
     this.#onChange();
   }
