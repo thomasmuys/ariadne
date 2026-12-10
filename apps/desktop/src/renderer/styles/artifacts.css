@@ -85,3 +85,96 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+
+/* The list of every artifact: to open, rename or delete one, or to pick
+   one to embed in a page. */
+.dialog.artifact-browser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(600px, 100%);
+  max-height: calc(100vh - 2 * var(--space-5));
+  overflow-y: auto;
+}
+
+.artifact-browser .dialog-title,
+.artifact-browser-intro,
+.artifact-browser-problem {
+  margin: 0;
+}
+
+.artifact-browser-intro {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.artifact-browser-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artifact-browser-list:empty {
+  display: none;
+}
+
+.artifact-browser-row {
+  border-bottom: 1px solid var(--border);
+}
+
+.artifact-browser-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+input.artifact-browser-name {
+  flex: 1 1 14em;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.artifact-browser-row > .artifact-browser-meta {
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.artifact-browser-meta {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+/* A row to pick is one button: the title over when it last changed. */
+button.artifact-browser-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  text-align: left;
+}
+
+button.artifact-browser-pick:hover {
+  background: var(--hover);
+}
+
+.artifact-browser-pick .artifact-browser-name {
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.artifact-browser-problem {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.artifact-browser-problem:empty,
+.artifact-browser input[hidden] {
+  display: none;
+}

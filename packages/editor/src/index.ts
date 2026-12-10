@@ -1,4 +1,5 @@
 import {
+  ARTIFACT_EMBED_NODE,
   PAGE_CONTENT_FIELD,
   TASKS_BLOCK_NODE,
   WEB_EMBED_NODE,
@@ -47,6 +48,7 @@ import { WebEmbed } from './web-embed.ts';
 import type { PageEditorOptions } from './editor-options.ts';
 
 export type {
+  ChosenArtifact,
   EmbedKind,
   LinkCardDetails,
   PageEditorOptions,
@@ -91,6 +93,7 @@ interface SlashActions {
   image?: (at: number) => Promise<void>;
   embed?: (at: number) => Promise<void>;
   web?: (at: number) => Promise<void>;
+  artifact?: (at: number) => Promise<void>;
   tasks?: (range: Range) => boolean;
 }
 
@@ -104,7 +107,7 @@ export function slashCommands(editor: Editor): SlashCommand[] {
 
 /**
  * Runs the slash menu command the user chose, in place of the typed
- * `/query` at `range`. Image and embed ask the app first and insert where
+ * `/query` at `range`. Image, embed and artifact ask the app first and insert where
  * the command was typed, even if the page changed meanwhile.
  */
 export function runSlashCommand(
@@ -117,7 +120,8 @@ export function runSlashCommand(
   switch (id) {
     case 'image':
     case 'embed':
-    case 'web': {
+    case 'web':
+    case 'artifact': {
       const action = actions?.[id];
       if (!action) return false;
       editor.chain().focus().deleteRange(range).run();
@@ -163,6 +167,7 @@ export function createPageEditor({
   slashMenu,
   chooseImages,
   askEmbedUrl,
+  chooseArtifact,
   openWebPage,
   openThreads = () => {},
   artifact = () => undefined,
@@ -394,6 +399,7 @@ export function createPageEditor({
       ({ id }) =>
         (id !== 'image' || (!!uploadImage && !!chooseImages)) &&
         ((id !== 'embed' && id !== 'web') || !!askEmbedUrl) &&
+        (id !== 'artifact' || !!chooseArtifact) &&
         (id !== 'task' || !!taskMenu) &&
         (id !== 'tasks' || !!tasksBlocks),
     ),
@@ -420,6 +426,16 @@ export function createPageEditor({
       const url = webUrl((await askEmbedUrl?.('web'))?.trim());
       if (!url || editor.isDestroyed) return;
       const node = editor.schema.nodes[WEB_EMBED_NODE]!.create({ url });
+      insertBlockAt(recall(spot) ?? editor.state.selection.from, node);
+    },
+    artifact: async (at) => {
+      const spot = remember(at);
+      const chosen = await chooseArtifact?.();
+      if (!chosen || editor.isDestroyed) return;
+      const node = editor.schema.nodes[ARTIFACT_EMBED_NODE]!.create({
+        artifactId: chosen.id,
+        title: chosen.title,
+      });
       insertBlockAt(recall(spot) ?? editor.state.selection.from, node);
     },
     embed: async (at) => {

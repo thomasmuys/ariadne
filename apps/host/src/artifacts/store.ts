@@ -104,6 +104,11 @@ export class ArtifactStore {
     });
   }
 
+  /** Gives it another title, kept as `artifactTitle` keeps it. */
+  rename(id: string, title: string): ArtifactSummary {
+    return summary(this.update(id, { title }));
+  }
+
   /** Lets it reach the web, or takes that back. */
   setNetwork(id: string, network: boolean): ArtifactSummary {
     return summary(this.#change(id, { network }));

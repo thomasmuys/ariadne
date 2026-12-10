@@ -121,6 +121,7 @@ function setup(
       },
     },
     open,
+    openArtifacts: () => {},
     onError,
     ...more,
   });

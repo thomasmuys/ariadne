@@ -21,6 +21,13 @@ export class ArtifactList {
     return this.#ready;
   }
 
+  /** Every artifact, most recently changed first. */
+  all(): ArtifactSummary[] {
+    return [...this.#items.values()].sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt),
+    );
+  }
+
   get(id: string): ArtifactSummary | undefined {
     return this.#items.get(id);
   }
@@ -53,6 +60,8 @@ export class ArtifactList {
   /** Keeps a changed artifact, unless a newer copy is already here. */
   put(artifact: ArtifactSummary): void {
     this.#version += 1;
+    // A late answer about one deleted meanwhile must not bring it back.
+    if (this.#removed.has(artifact.id)) return;
     const known = this.#items.get(artifact.id);
     if (known && known.updatedAt > artifact.updatedAt) return;
     this.#items.set(artifact.id, artifact);

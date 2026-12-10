@@ -77,6 +77,17 @@ describe('ArtifactStore', () => {
     );
   });
 
+  it('renames an artifact on one line, keeping its web access', () => {
+    const made = store.create({ title: 'A', html: '<p>1</p>' });
+    store.setNetwork(made.id, true);
+    expect(store.rename(made.id, '  Damage\n calculator ')).toMatchObject({
+      title: 'Damage calculator',
+      network: true,
+    });
+    expect(store.get(made.id).html).toBe('<p>1</p>');
+    expect(() => store.rename(crypto.randomUUID(), 'B')).toThrow(/gone/);
+  });
+
   it('deletes an artifact once, and says it is gone after', () => {
     const made = store.create({ title: 'A', html: '' });
     expect(store.delete(made.id)).toBe(true);

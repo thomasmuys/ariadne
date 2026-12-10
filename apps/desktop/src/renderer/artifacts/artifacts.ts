@@ -1,5 +1,10 @@
-import { refreshArtifactEmbeds, type Editor } from '@ariadne/editor';
+import {
+  refreshArtifactEmbeds,
+  type ChosenArtifact,
+  type Editor,
+} from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
+import { createArtifactBrowser } from './artifact-browser.ts';
 import { createArtifactDialog } from './artifact-dialog.ts';
 import { ArtifactList } from './artifact-list.ts';
 
@@ -17,6 +22,8 @@ export interface ArtifactsOptions {
 export interface Artifacts {
   /** Shows an artifact running, in a dialog. */
   open(id: string): void;
+  /** Lists every artifact, to open, rename or delete one. */
+  browse(): void;
   /** Loads the list again on each new connection. */
   setConnected(connected: boolean): void;
   /** What page editors need to show embedded artifacts. */
@@ -24,13 +31,15 @@ export interface Artifacts {
     artifact(id: string): ReturnType<ArtifactList['get']>;
     artifactsReady(): boolean;
     setArtifactNetwork(id: string, network: boolean): void;
+    /** Lets the user pick an artifact to embed, for the slash menu. */
+    chooseArtifact(): Promise<ChosenArtifact | undefined>;
   };
 }
 
 /**
  * Artifacts in the main window: the list that embeds in pages and the
- * artifact dialog show, kept current from host events, and the switch that
- * lets one reach the web.
+ * artifact dialogs show, kept current from host events, the switch that
+ * lets one reach the web, and renaming and deleting them.
  */
 export function createArtifacts({
   api,
@@ -43,13 +52,28 @@ export function createArtifacts({
     artifact: (id) => list.get(id),
     setNetwork,
   });
-  document.body.append(dialog.element);
+  const browser = createArtifactBrowser({
+    artifacts: () => list.all(),
+    ready: () => list.ready,
+    open: (id) => dialog.show(id),
+    rename: async (id, title) => {
+      list.put(await api.call('artifacts.rename', { id, title }));
+      redraw();
+    },
+    remove: async (id) => {
+      await api.call('artifacts.delete', { id });
+      list.remove(id);
+      redraw();
+    },
+  });
+  document.body.append(dialog.element, browser.element);
 
   function redraw(): void {
     for (const editor of editors()) {
       if (editor) refreshArtifactEmbeds(editor);
     }
     dialog.refresh();
+    browser.refresh();
   }
 
   async function load(): Promise<void> {
@@ -84,6 +108,7 @@ export function createArtifacts({
   let connected = false;
   return {
     open: (id) => dialog.show(id),
+    browse: () => browser.browse(),
     setConnected(value) {
       if (value && !connected) run(load());
       connected = value;
@@ -92,6 +117,7 @@ export function createArtifacts({
       artifact: (id) => list.get(id),
       artifactsReady: () => list.ready,
       setArtifactNetwork: setNetwork,
+      chooseArtifact: () => browser.pick(),
     },
   };
 }

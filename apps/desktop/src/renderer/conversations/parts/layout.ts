@@ -1,5 +1,5 @@
 import type { ReplyChange } from '@ariadne/contracts';
-import { el } from '../../dom.ts';
+import { button, el } from '../../dom.ts';
 import { createViewHead } from '../../view-head.ts';
 import { createComposer, type Composer } from './composer.ts';
 import {
@@ -35,6 +35,8 @@ export interface ChatActions extends MemoryAnswers {
   undoing: ReadonlySet<number>;
   /** Stars the open conversation into Favourites. */
   star?: ConversationStar | undefined;
+  /** Lists every artifact replies made. */
+  openArtifacts(): void;
 }
 
 /**
@@ -56,7 +58,10 @@ export function createChatLayout(
     textContent: 'Memory',
   });
   memoryButton.addEventListener('click', () => actions.openMemory());
-  const viewHead = createViewHead(memoryButton, newButton);
+  const artifactsButton = button('Artifacts', () => actions.openArtifacts(), {
+    className: 'quiet small',
+  });
+  const viewHead = createViewHead(memoryButton, artifactsButton, newButton);
   const heading = viewHead.title;
   heading.textContent = 'Chat';
   const head = createConversationHead(actions);

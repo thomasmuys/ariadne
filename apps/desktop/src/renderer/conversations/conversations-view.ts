@@ -18,6 +18,8 @@ export interface ConversationsViewOptions {
   open(target: Exclude<LinkTarget, { kind: 'conversation' }>): void;
   /** Stars the open conversation into Favourites. */
   star?: ConversationStar;
+  /** Lists every artifact replies made. */
+  openArtifacts(): void;
   /**
    * The saved conversation the view shows, each time that changes while
    * it is visible: undefined for a new one not asked in yet.
@@ -47,9 +49,10 @@ export function createConversationsView({
   root,
   api,
   open,
-  star,
   onShown = () => {},
   onError,
+  // The star and Artifacts go to the layout as they are.
+  ...layoutParts
 }: ConversationsViewOptions): ConversationsView {
   const list = new ConversationList();
   let current = new OpenConversation(crypto.randomUUID(), true);
@@ -78,7 +81,7 @@ export function createConversationsView({
         target.kind === 'conversation' ? openOne(target.id) : open(target),
       select: (id) => openOne(id),
       startNew: () => startNew(),
-      star,
+      ...layoutParts,
       ...hostActions(api, { open: () => current, took, onError }),
       ...undo,
       ...memory,

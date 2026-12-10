@@ -143,12 +143,14 @@ describe('the slash menu', () => {
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('image');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('embed');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('web');
+    expect(slashCommands(editor).map((c) => c.id)).not.toContain('artifact');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('task');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('tasks');
     const full = setup({
       uploadImage: async () => undefined,
       chooseImages: async () => [],
       askEmbedUrl: async () => undefined,
+      chooseArtifact: async () => undefined,
       tasksBlocks: {
         mount: () => ({ update: () => {}, destroy: () => {} }),
         defaults: () => ALL_TASKS_BLOCK,
@@ -300,6 +302,41 @@ describe('the slash menu', () => {
     await vi.waitFor(() => expect(askEmbedUrl).toHaveBeenCalled());
     await Promise.resolve();
     expect(blocks(editor)).toEqual(['paragraph']);
+  });
+});
+
+describe('/artifact', () => {
+  const ID = '3f0c5a52-8d0e-4c41-9d55-2b1b0c7d9e10';
+
+  it('embeds the artifact the user picks where /artifact was typed', async () => {
+    let pick: (chosen: { id: string; title: string }) => void = () => {};
+    const chooseArtifact = vi.fn(
+      () => new Promise<{ id: string; title: string }>((r) => (pick = r)),
+    );
+    const { editor, queries } = setup({ chooseArtifact });
+    type(editor, 'Above');
+    editor.commands.enter();
+    expect(slash(editor, queries, 'artif')).toBe(true);
+    // Typing elsewhere while the picker is open moves nothing.
+    editor.commands.insertContentAt(1, 'Still ');
+    pick({ id: ID, title: 'Damage calculator' });
+    await vi.waitFor(() => expect(blocks(editor)).toContain('artifactEmbed'));
+    expect(blocks(editor)).toEqual(['paragraph', 'artifactEmbed', 'paragraph']);
+    expect(editor.state.doc.firstChild?.textContent).toBe('Still Above');
+    expect(editor.state.doc.child(1).attrs).toEqual({
+      artifactId: ID,
+      title: 'Damage calculator',
+    });
+  });
+
+  it('adds nothing when the user cancels the picker', async () => {
+    const chooseArtifact = vi.fn(async () => undefined);
+    const { editor, queries } = setup({ chooseArtifact });
+    slash(editor, queries, 'artifact');
+    await vi.waitFor(() => expect(chooseArtifact).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(blocks(editor)).toEqual(['paragraph']);
+    expect(editor.getText()).toBe('');
   });
 });
 
