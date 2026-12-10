@@ -1,6 +1,6 @@
 # First start
 
-Ariadne opens on [Home](/use/home). On a new workspace, Home shows a **Get started** checklist with five steps. Each one ticks itself when it is done, and **Hide guide** puts the checklist away for good.
+Ariadne opens on [Home](/use/home). On a new workspace, Home shows a **Get started** checklist with four steps, and an offer to explore Ariadne with sample content first. Each one ticks itself when it is done, and **Hide guide** puts the checklist away for good.
 
 ![Home with the Get started checklist](/shots/home.png)
 
@@ -25,6 +25,19 @@ Come back to Ariadne and choose **Check again**. Other agents (Codex, Gemini CLI
 ## 4. Try quick capture
 
 Press **Alt+Shift+Space** (Control+Shift+Space on macOS, with the ⌃ key, not ⌘) from any app, type a note and press Enter. It lands in your **Inbox** page. Press Tab in the box to make it a task instead. See [Quick capture](/use/home#quick-capture).
+
+## Explore with sample content
+
+Under the steps, **Explore with sample content** fills the workspace with a small made-up game project, **Lantern Keeper (sample)**, and opens its **Start here** page. It has:
+
+- a few pages that link to each other, one inside another;
+- eight tasks across To do, Doing and Done, with an epic, priorities, due dates and one task blocked by another;
+- **Sample sprint**, which runs for two weeks from today;
+- yesterday's daily note.
+
+![The sample content's Start here page](/shots/sample-start-here.png)
+
+Change anything you like. When you are done, choose **Remove sample content** under the steps, or in **Settings › Sample content**, and press it again to confirm. Everything the sample added is deleted for good, with any changes you made to it. Your own pages and tasks stay, even ones you put inside the sample project or under a sample page. The sample project doesn't count as **Create a project**: that step waits for a project of your own.
 
 ## Find your way around
 

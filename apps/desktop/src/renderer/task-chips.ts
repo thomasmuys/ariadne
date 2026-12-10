@@ -19,6 +19,7 @@ import { $, commandKey, isMac, type Shell } from './shell.ts';
 import type { MountedEditor } from './task-descriptions.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
+import { createPicker } from './picker/picker.ts';
 
 export interface TaskChipsOptions {
   /** Opens a task in the task view. */
@@ -37,10 +38,14 @@ export interface TaskChips {
   };
   /** The `/task` menu. */
   readonly taskMenu: ReturnType<typeof createTaskMenu>;
-  /** What only a page's editor needs: the `/task` menu and tasks blocks. */
+  /**
+   * What only a page's editor needs: the `/task` menu, tasks blocks, and the
+   * picker its other blocks draw their menus with.
+   */
   readonly pageOptions: {
     taskMenu: ReturnType<typeof createTaskMenu>;
     tasksBlocks: TasksBlocks;
+    createPicker: typeof createPicker;
   };
   loadTasks(): Promise<void>;
   /** Takes a newer list of tasks (from the task view) over any on its way. */
@@ -333,7 +338,7 @@ export function createTaskChips(
   return {
     chipOptions,
     taskMenu,
-    pageOptions: { taskMenu, tasksBlocks: blocks.editor },
+    pageOptions: { taskMenu, tasksBlocks: blocks.editor, createPicker },
     loadTasks,
     takeTasks,
     mountDescription(element, doc, label, options) {
@@ -342,6 +347,7 @@ export function createTaskChips(
         doc,
         ...options,
         ...chipOptions,
+        createPicker,
         label: () => label,
       });
       descriptionEditor = editor;

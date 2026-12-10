@@ -105,6 +105,7 @@ function createHomeTop(
   const guide = createSetupGuide({
     api,
     editProjects: () => options.editProjects(),
+    openPage: (id) => options.open({ kind: 'page', id }),
     afterHide: () => head.title.focus(),
     storage,
     onError: options.onError,

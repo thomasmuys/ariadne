@@ -45,6 +45,18 @@ const SIGN_IN_TEXT: Record<ClaudeSignIn, string> = {
     'Ariadne could not tell whether Claude Code is signed in. Update Claude Code, then check again.',
 };
 
+/**
+ * The user's own projects: without the sample's, and unknown until it is
+ * known which project that is.
+ */
+function ownProjects(
+  projects: readonly Project[] | undefined,
+  sampleProject: string | null | undefined,
+): readonly Project[] | undefined {
+  if (sampleProject === undefined) return undefined;
+  return projects?.filter((project) => project.id !== sampleProject);
+}
+
 function projectSteps(projects: readonly Project[] | undefined): SetupStep[] {
   const hasProject = projects && projects.length > 0;
   const hasFolder = projects?.some((p) => p.folders.length > 0);
@@ -88,10 +100,17 @@ function captureDetail(shortcut: CaptureShortcutState | undefined): string {
   return 'Jot down a note or a task without leaving what you are doing. Pick a shortcut for it in Settings.';
 }
 
-/** The guide's steps, in the order a new workspace takes them. */
-export function setupSteps(facts: SetupFacts): SetupStep[] {
+/**
+ * The guide's steps, in the order a new workspace takes them. The sample
+ * content's project (`sampleProject`, undefined while asking) is not one
+ * the user made.
+ */
+export function setupSteps(
+  facts: SetupFacts,
+  sampleProject: string | null | undefined,
+): SetupStep[] {
   return [
-    ...projectSteps(facts.projects),
+    ...projectSteps(ownProjects(facts.projects, sampleProject)),
     claudeStep(facts.signIn),
     {
       id: 'capture',

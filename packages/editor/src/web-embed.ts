@@ -9,12 +9,15 @@ import {
 } from '@ariadne/contracts';
 import { Node } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import type { CreatePicker } from './editor-options.ts';
 import { createWebEmbedView } from './web-embed-view.ts';
 
 /** What web embeds need from the app. */
 export interface WebEmbedOptions {
   /** Opens an embed's address in a browser tab. Without it, no button. */
   openWebPage: ((url: string) => void) | undefined;
+  /** Makes an embed's height menu. Without it, no menu. */
+  createPicker: CreatePicker | undefined;
 }
 
 const embedOf = (node: PMNode): WebEmbedValue => ({
@@ -35,7 +38,7 @@ export const WebEmbed = Node.create<WebEmbedOptions>({
   draggable: false,
 
   addOptions() {
-    return { openWebPage: undefined };
+    return { openWebPage: undefined, createPicker: undefined };
   },
 
   addAttributes() {
@@ -70,7 +73,7 @@ export const WebEmbed = Node.create<WebEmbedOptions>({
   },
 
   addNodeView() {
-    const { openWebPage } = this.options;
+    const { openWebPage, createPicker } = this.options;
     return ({ node: initial, editor, getPos }) => {
       let node = initial;
       const dom = document.createElement('div');
@@ -81,6 +84,7 @@ export const WebEmbed = Node.create<WebEmbedOptions>({
       }
       const view = createWebEmbedView(embedOf(node), {
         openWebPage,
+        createPicker,
         editable: () => editor.isEditable,
         setHeight: (height) => {
           const pos = getPos();
@@ -95,6 +99,9 @@ export const WebEmbed = Node.create<WebEmbedOptions>({
           return true;
         },
       });
+      // `setEditable` redraws no node view, but it does send `update`.
+      const followEditable = () => view.followEditable();
+      editor.on('update', followEditable);
       return {
         dom: view.dom,
         update: (next) => {
@@ -103,12 +110,16 @@ export const WebEmbed = Node.create<WebEmbedOptions>({
           view.update(embedOf(node));
           return true;
         },
-        // Its controls are the app's, not the editor's, and so is the page.
+        // Its controls are the app's, not the editor's, and so are the
+        // size menu's list (a listbox beside it) and the page.
         stopEvent: (event) =>
           event.target instanceof Element &&
-          event.target.closest('select, button, webview') !== null,
+          event.target.closest('button, [role="listbox"], webview') !== null,
         ignoreMutation: () => true,
-        destroy: () => view.destroy(),
+        destroy: () => {
+          editor.off('update', followEditable);
+          view.destroy();
+        },
       };
     };
   },

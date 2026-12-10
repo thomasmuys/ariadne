@@ -185,6 +185,11 @@ sidebar to that project. A tile shows the project's icon or first letter on
 its **tile colour**, chosen in the Projects view or picked from its name.
 _Avoid_: Project switcher (the menu it replaced), dock, sidebar
 
+**Sample content**: A made-up project (Lantern Keeper) with linked pages,
+tasks, a sprint and a daily note, added from Get started or Settings to try
+Ariadne, and removed in one step (`SampleService`). Only what it added goes.
+_Avoid_: Demo data, example workspace, seed
+
 **Linked folder**: A folder on this computer that a project points to, where
 its code lives. Ariadne remembers the path and never copies the folder.
 _Avoid_: Repository, mount

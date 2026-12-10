@@ -9,6 +9,7 @@ import { tipsSection } from '../tips/tips-section.ts';
 import { mailSection } from '../mail/mail-section.ts';
 import { notificationsSection } from '../runs/notice-setting.ts';
 import { agentsSection } from '../runs/queue-limit.ts';
+import { sampleSection } from '../sample/sample-section.ts';
 import { shortcutsSection } from '../shortcut-sheet/shortcuts-section.ts';
 import { appearanceSection } from '../theme-picker.ts';
 import { whatsNewSection } from '../whats-new/whats-new-section.ts';
@@ -31,6 +32,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   mailSection,
   calendarsSection,
   backupsSection,
+  sampleSection,
   helpSection,
   tipsSection,
   whatsNewSection,

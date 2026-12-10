@@ -15,7 +15,7 @@ import type { TaskStore } from './tasks/store.ts';
 import type { TemplateService } from './templates.ts';
 
 /** Where the page that holds the daily notes is remembered. */
-const PARENT_KEY = 'daily_notes_parent';
+export const DAILY_PARENT_KEY = 'daily_notes_parent';
 
 /** Daily notes: one page per day. */
 export function dailyFeature({
@@ -84,7 +84,7 @@ export class DailyNotes {
           const parentId = notesParent(
             { db: this.#db, pages: this.#pages },
             all,
-            { key: PARENT_KEY, title: DAILY_PARENT_TITLE },
+            { key: DAILY_PARENT_KEY, title: DAILY_PARENT_TITLE },
           );
           const { page } = this.#templates.create(
             noteTemplate(all, DAILY_TEMPLATE_TITLE, 'daily-note'),
