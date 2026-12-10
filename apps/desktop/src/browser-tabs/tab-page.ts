@@ -1,0 +1,219 @@
+import type { Event, Input, WebContents, WebContentsView } from 'electron';
+import { MAX_CLIP_MARKDOWN } from '@ariadne/contracts';
+import { webUrl } from './address.ts';
+import type { BrowserTab, ClipMode, PageClip } from './browser-state.ts';
+import { clipScript, parseClipText } from './clip-reader.ts';
+import { withTimeout } from '../with-timeout.ts';
+
+/** Chromium's code for a load that was cut short by another one. */
+const ERR_ABORTED = -3;
+/** Longest page title kept; pages choose their own. */
+const MAX_TITLE_LENGTH = 500;
+/**
+ * The JavaScript world clips are read in: apart from the page's own (0) and
+ * from Electron's for preloads (999), so the page's scripts can't change
+ * what the reader calls.
+ */
+const CLIP_WORLD = 1047;
+/** How long a page may take to give a clip; a busy page may never answer. */
+const CLIP_TIMEOUT_MS = 10_000;
+
+/** What a tab's page tells the window it lies in. */
+export interface TabPageEvents {
+  /** The tab's fields as the page now shows them; may change nothing. */
+  update(change: Partial<BrowserTab>): void;
+  /** The current load ended or failed, or the page stopped. */
+  settled(): void;
+  /** A new document: it takes its site's zoom. */
+  newDocument(): void;
+  /**
+   * The page shows something new: another address (`navigated`) or a new
+   * title, for history.
+   */
+  seen(navigated: boolean): void;
+  /** Ctrl with the mouse wheel. */
+  zoom(direction: 'in' | 'out'): void;
+  /** The page asked to open a web address in a new window. */
+  openWindow(url: string, background: boolean): void;
+  /** A key pressed in the page, before the page sees it. */
+  key(event: Event, input: Input): void;
+}
+
+/**
+ * One tab's page: its `WebContentsView`, what it loads and finds, and its
+ * events turned into changes to the tab. Pages may only go to web
+ * addresses and open new windows as tabs, never outside the app.
+ */
+export class TabPage {
+  readonly view: WebContentsView;
+  readonly #events: TabPageEvents;
+  /** The latest find, so results of older ones are dropped. */
+  #find: { request: number; text: string } | undefined;
+
+  constructor(view: WebContentsView, events: TabPageEvents) {
+    this.view = view;
+    this.#events = events;
+    this.#watch();
+  }
+
+  get contents(): WebContents {
+    return this.view.webContents;
+  }
+
+  /** False once the page closed or its process is gone for good. */
+  get alive(): boolean {
+    return !this.contents.isDestroyed();
+  }
+
+  /** Loads a checked web address; failures show as the tab's error. */
+  load(url: string): void {
+    this.contents.loadURL(url).catch(() => undefined);
+  }
+
+  go(step: 'back' | 'forward' | 'reload' | 'stop'): void {
+    if (!this.alive) return;
+    const history = this.contents.navigationHistory;
+    if (step === 'back' && history.canGoBack()) history.goBack();
+    else if (step === 'forward' && history.canGoForward()) history.goForward();
+    else if (step === 'reload') this.contents.reload();
+    else if (step === 'stop') this.contents.stop();
+  }
+
+  /** True when the page has an entry that way to step to. */
+  canGo(step: 'back' | 'forward'): boolean {
+    if (!this.alive) return false;
+    const history = this.contents.navigationHistory;
+    return step === 'back' ? history.canGoBack() : history.canGoForward();
+  }
+
+  /** Starts a find, or steps to the next match of the one going on (`again`). */
+  find(text: string, { forward, again }: { forward: boolean; again: boolean }) {
+    // Electron's `findNext` means "start a new find", despite its name.
+    const request = this.contents.findInPage(text, {
+      forward,
+      findNext: !again,
+    });
+    this.#find = { request, text };
+  }
+
+  /** Ends the find, keeping the match it stopped on selected. */
+  stopFind(): void {
+    this.#find = undefined;
+    if (this.alive) this.contents.stopFindInPage('keepSelection');
+  }
+
+  setZoom(factor: number): void {
+    this.contents.setZoomFactor(factor);
+  }
+
+  /** Reads the text selected in the page, or its article, for a clip. */
+  async clip(mode: ClipMode): Promise<Omit<PageClip, 'url' | 'title'>> {
+    const read = this.contents.executeJavaScriptInIsolatedWorld(CLIP_WORLD, [
+      { code: clipScript(mode) },
+    ]) as Promise<unknown>;
+    const text = parseClipText(
+      await withTimeout(read, CLIP_TIMEOUT_MS),
+      MAX_CLIP_MARKDOWN,
+    );
+    if (!text) throw new Error('The page did not answer. Try again.');
+    return text;
+  }
+
+  close(): void {
+    if (this.alive) this.contents.close();
+  }
+
+  /** The address and history buttons as the page now has them. */
+  #history(): Partial<BrowserTab> {
+    const url = this.contents.getURL();
+    return {
+      // Empty after a first load that failed: keep the address typed.
+      ...(url ? { url } : {}),
+      canGoBack: this.contents.navigationHistory.canGoBack(),
+      canGoForward: this.contents.navigationHistory.canGoForward(),
+    };
+  }
+
+  #watch(): void {
+    const { contents } = this;
+    const events = this.#events;
+    // A page opens new windows as tabs here; nothing opens outside the app.
+    contents.setWindowOpenHandler(({ url, disposition }) => {
+      const checked = webUrl(url);
+      if (checked) events.openWindow(checked, disposition === 'background-tab');
+      return { action: 'deny' };
+    });
+    const webOnly = (event: { url: string; preventDefault(): void }) => {
+      if (!webUrl(event.url)) event.preventDefault();
+    };
+    contents.on('will-navigate', webOnly);
+    contents.on('will-redirect', webOnly);
+    contents.on('before-input-event', (event, input) => {
+      events.key(event, input);
+    });
+    // Ctrl with the mouse wheel.
+    contents.on('zoom-changed', (_event, direction) => {
+      events.zoom(direction);
+    });
+    this.#watchLoads();
+    this.#watchFinds();
+  }
+
+  #watchLoads(): void {
+    const { contents } = this;
+    const events = this.#events;
+    contents.on('did-start-loading', () =>
+      events.update({ loading: true, error: undefined }),
+    );
+    contents.on('did-stop-loading', () => {
+      events.update({ loading: false, ...this.#history() });
+      events.settled();
+    });
+    contents.on('did-navigate', () => {
+      // A new document ends any find and takes its site's zoom.
+      this.#find = undefined;
+      // A new entry's title comes later (the one kept is the page before's);
+      // a reload or Back keeps its entry's, and Chromium sends no new one.
+      const entries = contents.navigationHistory;
+      const { title } = entries.getEntryAtIndex(entries.getActiveIndex());
+      events.update({ ...this.#history(), found: undefined, title });
+      events.newDocument();
+      events.seen(true);
+    });
+    contents.on('did-navigate-in-page', (_event, _url, mainFrame) => {
+      if (!mainFrame) return;
+      events.update(this.#history());
+      events.seen(true);
+    });
+    contents.on('page-title-updated', (_event, title) => {
+      events.update({ title: title.slice(0, MAX_TITLE_LENGTH) });
+      events.seen(false);
+    });
+    contents.on(
+      'did-fail-load',
+      // eslint-disable-next-line max-params -- Electron's did-fail-load signature
+      (_event, code, description, _url, mainFrame) => {
+        if (mainFrame && code !== ERR_ABORTED) {
+          events.update({ loading: false, error: description });
+          events.settled();
+        }
+      },
+    );
+    contents.on('render-process-gone', (_event, details) => {
+      events.update({
+        loading: false,
+        error: `The page stopped (${details.reason})`,
+      });
+      events.settled();
+    });
+  }
+
+  #watchFinds(): void {
+    this.contents.on('found-in-page', (_event, result) => {
+      const find = this.#find;
+      if (find?.request !== result.requestId) return;
+      const { activeMatchOrdinal: active, matches } = result;
+      this.#events.update({ found: { text: find.text, active, matches } });
+    });
+  }
+}

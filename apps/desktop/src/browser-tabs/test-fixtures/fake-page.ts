@@ -1,0 +1,87 @@
+import { EventEmitter } from 'node:events';
+import type { WebContentsView } from 'electron';
+
+/** Stands in for a tab's `webContents`: records calls, emits events. */
+export class FakeContents extends EventEmitter {
+  url = '';
+  destroyed = false;
+  loads: string[] = [];
+  calls: string[] = [];
+  openHandler:
+    | ((details: { url: string; disposition: string }) => { action: string })
+    | undefined;
+  history = { back: false, forward: false };
+  readonly navigationHistory = {
+    canGoBack: () => this.history.back,
+    canGoForward: () => this.history.forward,
+    goBack: () => this.calls.push('back'),
+    goForward: () => this.calls.push('forward'),
+    getActiveIndex: () => 0,
+    getEntryAtIndex: () => ({ url: this.url, title: this.entryTitle }),
+  };
+  /** The current history entry's title: empty until the page gives one. */
+  entryTitle = '';
+  loadURL(url: string) {
+    this.loads.push(url);
+    return Promise.resolve();
+  }
+  getURL = () => this.url;
+  focus = () => this.calls.push('focus');
+  sent: { type: string; keyCode: string; modifiers: string[] }[] = [];
+  sendInputEvent(input: {
+    type: string;
+    keyCode: string;
+    modifiers: string[];
+  }) {
+    this.sent.push(input);
+  }
+  reload = () => this.calls.push('reload');
+  stop = () => this.calls.push('stop');
+  close = () => {
+    this.destroyed = true;
+    this.calls.push('close');
+  };
+  isDestroyed = () => this.destroyed;
+  /** What the page's isolated world gives back for a script. */
+  scriptAnswer: Promise<unknown> = Promise.resolve(undefined);
+  scripts: { world: number; code: string }[] = [];
+  executeJavaScriptInIsolatedWorld(world: number, scripts: { code: string }[]) {
+    this.scripts.push(...scripts.map(({ code }) => ({ world, code })));
+    return this.scriptAnswer;
+  }
+  setWindowOpenHandler(handler: FakeContents['openHandler']) {
+    this.openHandler = handler;
+  }
+  finds: { text: string; forward: boolean; findNext: boolean }[] = [];
+  findInPage(text: string, options: { forward: boolean; findNext: boolean }) {
+    this.finds.push({ text, ...options });
+    return this.finds.length;
+  }
+  stopFindInPage = (action: string) => this.calls.push(`stop-find:${action}`);
+  zoomFactor = 1;
+  setZoomFactor(factor: number) {
+    this.zoomFactor = factor;
+  }
+}
+
+export class FakeView {
+  readonly webContents = new FakeContents();
+  readonly profile: string;
+  constructor(profile: string) {
+    this.profile = profile;
+  }
+  visible = true;
+  bounds: unknown;
+  setVisible(visible: boolean) {
+    this.visible = visible;
+  }
+  setBounds(bounds: unknown) {
+    this.bounds = bounds;
+  }
+}
+
+/** The fake as the `WebContentsView` code under test takes. */
+export function asView(view: FakeView): WebContentsView {
+  // The fake stands in for the few parts of Electron's types used here.
+  return view as unknown as WebContentsView;
+}

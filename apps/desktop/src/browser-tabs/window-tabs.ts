@@ -5,7 +5,6 @@ import type {
   WebContents,
   WebContentsView,
 } from 'electron';
-import { MAX_CLIP_MARKDOWN } from '@ariadne/contracts';
 import { addressUrl, webUrl } from './address.ts';
 import type {
   BrowserAction,
@@ -15,7 +14,6 @@ import type {
   PageClip,
   ViewBounds,
 } from './browser-state.ts';
-import { clipScript, parseClipText } from './clip-reader.ts';
 import { withTimeout } from '../with-timeout.ts';
 import {
   browserShortcut,
@@ -25,6 +23,7 @@ import {
 } from './shortcuts.ts';
 import { AGENT_TABS_PROFILE } from './profiles.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
+import { TabPage } from './tab-page.ts';
 import {
   siteOf,
   zoomPercent,
@@ -33,20 +32,8 @@ import {
   type ZoomChange,
 } from './zoom.ts';
 
-/** Chromium's code for a load that was cut short by another one. */
-const ERR_ABORTED = -3;
-/** Longest page title kept; pages choose their own. */
-const MAX_TITLE_LENGTH = 500;
 /** How long after opening a window a page must wait to open another. */
 const OPEN_INTERVAL_MS = 1000;
-/**
- * The JavaScript world clips are read in: apart from the page's own (0) and
- * from Electron's for preloads (999), so the page's scripts can't change
- * what the reader calls.
- */
-const CLIP_WORLD = 1047;
-/** How long a page may take to give a clip; a busy page may never answer. */
-const CLIP_TIMEOUT_MS = 10_000;
 
 export interface WindowTabsOptions {
   window: BrowserWindow;
@@ -77,16 +64,16 @@ export interface WindowTabsOptions {
 }
 
 /**
- * One window's web tabs. Each tab with a page has its own `WebContentsView`
- * laid over the window where the browser view's page area is. Pages get no
- * preload, no Node and the browsing session, and may only load http(s).
+ * One window's web tabs. Each tab with a page has its own `TabPage`, whose
+ * view is laid over the window where the browser view's page area is.
+ * Pages get no preload, no Node and the browsing session.
  */
 export class WindowTabs {
   readonly #options: WindowTabsOptions;
   /** Kept: a closed window's `webContents` getter throws. */
   readonly #windowContents: WebContents;
   readonly #list = new TabList();
-  readonly #views = new Map<string, WebContentsView>();
+  readonly #pages = new Map<string, TabPage>();
   #shown = false;
   #bounds: ViewBounds | undefined;
   /** When each tab's page last opened a window, against pop-up floods. */
@@ -97,8 +84,6 @@ export class WindowTabs {
   #focusOnShow: string | undefined;
   /** Called once each tab's current load ends, fails or the tab closes. */
   readonly #onSettled = new Map<string, (() => void)[]>();
-  /** Each tab's latest find, so results of older ones are dropped. */
-  readonly #finds = new Map<string, { request: number; text: string }>();
   readonly #stopZoomWatch: () => void;
   #disposed = false;
   readonly #mac = process.platform === 'darwin';
@@ -145,18 +130,9 @@ export class WindowTabs {
   /** Reads the text selected in a tab's page, or its article, for a clip. */
   async clip(id: string, mode: ClipMode): Promise<PageClip> {
     const tab = this.#list.get(id);
-    const contents = this.#views.get(id)?.webContents;
-    if (!tab?.url || tab.error || !contents || contents.isDestroyed()) {
-      throw new Error('This tab shows no page to clip.');
-    }
-    const read = contents.executeJavaScriptInIsolatedWorld(CLIP_WORLD, [
-      { code: clipScript(mode) },
-    ]) as Promise<unknown>;
-    const text = parseClipText(
-      await withTimeout(read, CLIP_TIMEOUT_MS),
-      MAX_CLIP_MARKDOWN,
-    );
-    if (!text) throw new Error('The page did not answer. Try again.');
+    const page = this.#pageOf(id);
+    if (!tab || !page) throw new Error('This tab shows no page to clip.');
+    const text = await page.clip(mode);
     return { url: tab.url, title: tab.title, ...text };
   }
 
@@ -199,8 +175,8 @@ export class WindowTabs {
 
   /** The tab whose page `contents` is, if it is one of this window's. */
   tabOf(contents: WebContents): BrowserTab | undefined {
-    for (const [id, view] of this.#views) {
-      if (view.webContents === contents) return this.#list.get(id);
+    for (const [id, page] of this.#pages) {
+      if (page.contents === contents) return this.#list.get(id);
     }
     return undefined;
   }
@@ -211,8 +187,8 @@ export class WindowTabs {
    * or becomes a new tab again if the user typed the address in it.
    */
   closeIfBlank(id: string): void {
-    const contents = this.#views.get(id)?.webContents;
-    if (!contents || contents.isDestroyed() || contents.getURL()) return;
+    const page = this.#pages.get(id);
+    if (!page?.alive || page.contents.getURL()) return;
     if (this.#fromPage.has(id)) this.#close(id);
     else this.#list.update(id, { url: '', loading: false });
     this.#sync();
@@ -241,10 +217,8 @@ export class WindowTabs {
     if (!this.#windowContents.isDestroyed()) {
       this.#windowContents.off('before-input-event', this.#onWindowKey);
     }
-    for (const view of this.#views.values()) {
-      if (!view.webContents.isDestroyed()) view.webContents.close();
-    }
-    this.#views.clear();
+    for (const page of this.#pages.values()) page.close();
+    this.#pages.clear();
     for (const id of [...this.#onSettled.keys()]) this.#settle(id);
   }
 
@@ -301,128 +275,52 @@ export class WindowTabs {
   #load(id: string, url: string, { focus = true } = {}): void {
     const tab = this.#list.get(id);
     if (!tab) return;
-    const contents = this.#viewFor(tab).webContents;
+    const page = this.#pageFor(tab);
     this.#list.update(id, { url, error: undefined });
-    // Failures arrive as did-fail-load and show in the tab.
-    contents.loadURL(url).catch(() => undefined);
+    page.load(url);
     if (focus && id === this.#list.activeId) this.#focusOnShow = id;
   }
 
   #onTab(type: 'back' | 'forward' | 'reload' | 'stop', id: string): void {
-    const contents = this.#views.get(id)?.webContents;
-    if (!contents || contents.isDestroyed()) return;
-    const history = contents.navigationHistory;
-    if (type === 'back' && history.canGoBack()) history.goBack();
-    else if (type === 'forward' && history.canGoForward()) history.goForward();
-    else if (type === 'reload') contents.reload();
-    else if (type === 'stop') contents.stop();
+    this.#pages.get(id)?.go(type);
   }
 
   #close(id: string): void {
     if (!this.#list.close(id)) return;
     this.#settle(id);
-    const view = this.#views.get(id);
-    if (!view) return;
-    this.#views.delete(id);
+    const page = this.#pages.get(id);
+    if (!page) return;
+    this.#pages.delete(id);
     this.#lastOpen.delete(id);
     this.#fromPage.delete(id);
-    this.#finds.delete(id);
-    this.#options.window.contentView.removeChildView(view);
-    if (!view.webContents.isDestroyed()) view.webContents.close();
+    this.#options.window.contentView.removeChildView(page.view);
+    page.close();
   }
 
-  #viewFor({ id, profile }: BrowserTab): WebContentsView {
-    const existing = this.#views.get(id);
+  #pageFor({ id, profile }: BrowserTab): TabPage {
+    const existing = this.#pages.get(id);
     if (existing) return existing;
     const view = this.#options.createView(profile);
     view.setVisible(false);
-    this.#views.set(id, view);
-    this.#options.window.contentView.addChildView(view);
-    this.#watch(id, view.webContents);
-    return view;
-  }
-
-  #watch(id: string, contents: WebContents): void {
-    const update = (change: Partial<BrowserTab>) => {
-      if (this.#list.update(id, change)) this.#sync();
-    };
-    const history = () => {
-      const url = contents.getURL();
-      return {
-        // Empty after a first load that failed: keep the address typed.
-        ...(url ? { url } : {}),
-        canGoBack: contents.navigationHistory.canGoBack(),
-        canGoForward: contents.navigationHistory.canGoForward(),
-      };
-    };
-    // A page opens new windows as tabs here; nothing opens outside the app.
-    contents.setWindowOpenHandler(({ url, disposition }) => {
-      const checked = webUrl(url);
-      if (checked) {
-        this.#openFromPage(id, checked, disposition === 'background-tab');
-      }
-      return { action: 'deny' };
-    });
-    const webOnly = (event: { url: string; preventDefault(): void }) => {
-      if (!webUrl(event.url)) event.preventDefault();
-    };
-    contents.on('will-navigate', webOnly);
-    contents.on('will-redirect', webOnly);
-    contents.on('did-start-loading', () =>
-      update({ loading: true, error: undefined }),
-    );
-    contents.on('did-stop-loading', () => {
-      update({ loading: false, ...history() });
-      this.#settle(id);
-    });
-    contents.on('did-navigate', () => {
-      // A new document ends any find and takes its site's zoom.
-      this.#finds.delete(id);
-      // A new entry's title comes later (the one kept is the page before's);
-      // a reload or Back keeps its entry's, and Chromium sends no new one.
-      const entries = contents.navigationHistory;
-      const { title } = entries.getEntryAtIndex(entries.getActiveIndex());
-      update({ ...history(), found: undefined, title });
-      if (this.#applyZoom(id)) this.#sync();
-      this.#seen(id, true);
-    });
-    contents.on('found-in-page', (_event, result) => {
-      const find = this.#finds.get(id);
-      if (find?.request !== result.requestId) return;
-      const { activeMatchOrdinal: active, matches } = result;
-      update({ found: { text: find.text, active, matches } });
-    });
-    // Ctrl with the mouse wheel.
-    contents.on('zoom-changed', (_event, direction) => {
-      this.#zoom(id, direction);
-    });
-    contents.on('did-navigate-in-page', (_event, _url, mainFrame) => {
-      if (!mainFrame) return;
-      update(history());
-      this.#seen(id, true);
-    });
-    contents.on('page-title-updated', (_event, title) => {
-      update({ title: title.slice(0, MAX_TITLE_LENGTH) });
-      this.#seen(id, false);
-    });
-    contents.on(
-      'did-fail-load',
-      // eslint-disable-next-line max-params -- Electron's did-fail-load signature
-      (_event, code, description, _url, mainFrame) => {
-        if (mainFrame && code !== ERR_ABORTED) {
-          update({ loading: false, error: description });
-          this.#settle(id);
-        }
+    const page = new TabPage(view, {
+      update: (change) => {
+        if (this.#list.update(id, change)) this.#sync();
       },
-    );
-    contents.on('render-process-gone', (_event, details) => {
-      update({ loading: false, error: `The page stopped (${details.reason})` });
-      this.#settle(id);
+      settled: () => this.#settle(id),
+      newDocument: () => {
+        if (this.#applyZoom(id)) this.#sync();
+      },
+      seen: (navigated) => this.#seen(id, navigated),
+      zoom: (direction) => this.#zoom(id, direction),
+      openWindow: (url, background) => this.#openFromPage(id, url, background),
+      key: (event, input) => {
+        if (!this.#shown || this.#onKey(event, input)) return;
+        this.#passWindowKey(event, input);
+      },
     });
-    contents.on('before-input-event', (event, input) => {
-      if (!this.#shown || this.#onKey(event, input)) return;
-      this.#passWindowKey(event, input);
-    });
+    this.#pages.set(id, page);
+    this.#options.window.contentView.addChildView(view);
+    return page;
   }
 
   /** Tells `onPage` what a tab shows now. */
@@ -470,13 +368,9 @@ export class WindowTabs {
    */
   stepHistory(step: 'back' | 'forward'): boolean {
     const active = this.#list.activeId;
-    const contents = active && this.#views.get(active)?.webContents;
-    if (!this.#shown || !contents || contents.isDestroyed()) return false;
-    const history = contents.navigationHistory;
-    if (step === 'back' ? !history.canGoBack() : !history.canGoForward()) {
-      return false;
-    }
-    this.#onTab(step, active);
+    const page = active && this.#pages.get(active);
+    if (!this.#shown || !page || !page.canGo(step)) return false;
+    page.go(step);
     return true;
   }
 
@@ -503,14 +397,12 @@ export class WindowTabs {
     else this.#onTab(shortcut, active);
   }
 
-  /** The page of a tab that shows one, to find in or zoom. */
-  #pageOf(id: string): WebContents | undefined {
+  /** The page of a tab that shows one, to clip, find in or zoom. */
+  #pageOf(id: string): TabPage | undefined {
     const tab = this.#list.get(id);
-    const contents = this.#views.get(id)?.webContents;
-    if (!tab?.url || tab.error || !contents || contents.isDestroyed()) {
-      return undefined;
-    }
-    return contents;
+    const page = this.#pages.get(id);
+    if (!tab?.url || tab.error || !page?.alive) return undefined;
+    return page;
   }
 
   /** Ctrl+F: the window opens its find bar, if the tab shows a page. */
@@ -521,22 +413,16 @@ export class WindowTabs {
   }
 
   #find(action: Extract<BrowserAction, { type: 'find' }>): void {
-    const contents = this.#pageOf(action.id);
-    if (!contents) return;
-    const { text, forward, again } = action;
-    // Electron's `findNext` means "start a new find", despite its name.
-    const request = contents.findInPage(text, { forward, findNext: !again });
-    this.#finds.set(action.id, { request, text });
+    const { id, text, forward, again } = action;
+    this.#pageOf(id)?.find(text, { forward, again });
   }
 
   #stopFind(id: string, focusPage: boolean): void {
-    this.#finds.delete(id);
     this.#list.update(id, { found: undefined });
-    const contents = this.#pageOf(id);
-    if (!contents) return;
-    contents.stopFindInPage('keepSelection');
+    const page = this.#pages.get(id);
+    page?.stopFind();
     if (focusPage && this.#shown && id === this.#list.activeId) {
-      contents.focus();
+      this.#pageOf(id)?.contents.focus();
     }
   }
 
@@ -562,11 +448,11 @@ export class WindowTabs {
   /** Gives a tab's page its site's zoom; true when the bar must show another. */
   #applyZoom(id: string): boolean {
     const tab = this.#list.get(id);
-    const contents = this.#views.get(id)?.webContents;
-    if (!tab || !contents || contents.isDestroyed()) return false;
+    const page = this.#pages.get(id);
+    if (!tab || !page?.alive) return false;
     const site = siteOf(tab.url);
     const factor = site ? this.#options.zoom.get(tab.profile, site) : 1;
-    contents.setZoomFactor(factor);
+    page.setZoom(factor);
     return this.#list.update(id, { zoom: zoomPercent(factor) });
   }
 
@@ -581,7 +467,7 @@ export class WindowTabs {
     const { window } = this.#options;
     if (window.isDestroyed()) return;
     const bounds = this.#shown ? this.#bounds : undefined;
-    for (const [id, view] of this.#views) {
+    for (const [id, { view }] of this.#pages) {
       const tab = this.#list.get(id);
       const visible =
         !!bounds && id === this.#list.activeId && !!tab?.url && !tab.error;

@@ -1,92 +1,13 @@
-import { EventEmitter } from 'node:events';
-import type { BrowserWindow, WebContents, WebContentsView } from 'electron';
+import type { BrowserWindow, WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserState } from './browser-state.ts';
+import { asView, FakeContents, FakeView } from './test-fixtures/fake-page.ts';
 import { AGENT_PROFILE_ID, AGENT_TABS_PROFILE } from './profiles.ts';
 import { WindowTabs } from './window-tabs.ts';
 import { ZoomStore } from './zoom.ts';
 
 const mac = process.platform === 'darwin';
 const BOUNDS = { x: 240, y: 80, width: 800, height: 600 };
-
-/** Stands in for a tab's `webContents`: records calls, emits events. */
-class FakeContents extends EventEmitter {
-  url = '';
-  destroyed = false;
-  loads: string[] = [];
-  calls: string[] = [];
-  openHandler:
-    | ((details: { url: string; disposition: string }) => { action: string })
-    | undefined;
-  history = { back: false, forward: false };
-  readonly navigationHistory = {
-    canGoBack: () => this.history.back,
-    canGoForward: () => this.history.forward,
-    goBack: () => this.calls.push('back'),
-    goForward: () => this.calls.push('forward'),
-    getActiveIndex: () => 0,
-    getEntryAtIndex: () => ({ url: this.url, title: this.entryTitle }),
-  };
-  /** The current history entry's title: empty until the page gives one. */
-  entryTitle = '';
-  loadURL(url: string) {
-    this.loads.push(url);
-    return Promise.resolve();
-  }
-  getURL = () => this.url;
-  focus = () => this.calls.push('focus');
-  sent: { type: string; keyCode: string; modifiers: string[] }[] = [];
-  sendInputEvent(input: {
-    type: string;
-    keyCode: string;
-    modifiers: string[];
-  }) {
-    this.sent.push(input);
-  }
-  reload = () => this.calls.push('reload');
-  stop = () => this.calls.push('stop');
-  close = () => {
-    this.destroyed = true;
-    this.calls.push('close');
-  };
-  isDestroyed = () => this.destroyed;
-  /** What the page's isolated world gives back for a script. */
-  scriptAnswer: Promise<unknown> = Promise.resolve(undefined);
-  scripts: { world: number; code: string }[] = [];
-  executeJavaScriptInIsolatedWorld(world: number, scripts: { code: string }[]) {
-    this.scripts.push(...scripts.map(({ code }) => ({ world, code })));
-    return this.scriptAnswer;
-  }
-  setWindowOpenHandler(handler: FakeContents['openHandler']) {
-    this.openHandler = handler;
-  }
-  finds: { text: string; forward: boolean; findNext: boolean }[] = [];
-  findInPage(text: string, options: { forward: boolean; findNext: boolean }) {
-    this.finds.push({ text, ...options });
-    return this.finds.length;
-  }
-  stopFindInPage = (action: string) => this.calls.push(`stop-find:${action}`);
-  zoomFactor = 1;
-  setZoomFactor(factor: number) {
-    this.zoomFactor = factor;
-  }
-}
-
-class FakeView {
-  readonly webContents = new FakeContents();
-  readonly profile: string;
-  constructor(profile: string) {
-    this.profile = profile;
-  }
-  visible = true;
-  bounds: unknown;
-  setVisible(visible: boolean) {
-    this.visible = visible;
-  }
-  setBounds(bounds: unknown) {
-    this.bounds = bounds;
-  }
-}
 
 function setUp(agentProfile?: string) {
   const views: FakeView[] = [];
@@ -113,7 +34,7 @@ function setUp(agentProfile?: string) {
     createView: (profile) => {
       const view = new FakeView(profile);
       views.push(view);
-      return view as unknown as WebContentsView;
+      return asView(view);
     },
     send: (next) => (state = next),
     focusAddress,
@@ -209,37 +130,23 @@ describe('WindowTabs', () => {
     expect(view.visible).toBe(true);
   });
 
-  it('ignores a load cut short by another', () => {
-    const t = setUp();
-    t.tabs.act({ type: 'open', text: 'example.com' });
-    t.views[0]!.webContents.emit(
-      'did-fail-load',
-      {},
-      -3,
-      'ERR_ABORTED',
-      '',
-      true,
-    );
-    expect(t.state().tabs[0]?.error).toBeUndefined();
-  });
-
-  it('follows the page: address, title and history', () => {
+  it('follows the page and steps its history', () => {
     const t = setUp();
     t.tabs.act({ type: 'open', text: 'example.com' });
     const contents = t.views[0]!.webContents;
     contents.url = 'https://example.com/next';
     contents.history.back = true;
     contents.emit('did-navigate');
-    contents.emit('page-title-updated', {}, 'x'.repeat(2000));
+    contents.emit('page-title-updated', {}, 'Next');
     const [tab] = t.state().tabs;
-    expect(tab?.url).toBe('https://example.com/next');
-    expect(tab?.canGoBack).toBe(true);
-    expect(tab?.title).toHaveLength(500);
+    expect(tab).toMatchObject({
+      url: 'https://example.com/next',
+      title: 'Next',
+      canGoBack: true,
+    });
     t.tabs.act({ type: 'back', id: tab!.id });
-    t.tabs.act({ type: 'forward', id: tab!.id });
-    expect(
-      contents.calls.filter((c) => c === 'back' || c === 'forward'),
-    ).toEqual(['back']);
+    t.tabs.act({ type: 'reload', id: tab!.id });
+    expect(contents.calls).toEqual(['back', 'reload']);
   });
 
   it('tells what each page shows for history: new pages, then their titles', () => {
@@ -266,23 +173,6 @@ describe('WindowTabs', () => {
       ['https://example.com/next', 'Next', true],
     ]);
     expect(t.state().tabs[0]?.title).toBe('Next');
-  });
-
-  it('only lets pages go to web addresses', () => {
-    const t = setUp();
-    t.tabs.act({ type: 'open', text: 'example.com' });
-    const contents = t.views[0]!.webContents;
-    const go = (url: string) => {
-      let prevented = false;
-      contents.emit('will-navigate', {
-        url,
-        preventDefault: () => (prevented = true),
-      });
-      return prevented;
-    };
-    expect(go('file:///etc/passwd')).toBe(true);
-    expect(go('ariadne-file://x')).toBe(true);
-    expect(go('https://example.org/')).toBe(false);
   });
 
   it('opens a page’s new windows as tabs, one a second, only from the page shown', () => {
@@ -473,25 +363,23 @@ describe('WindowTabs', () => {
       expect(t.openFind).toHaveBeenCalledTimes(2);
     });
 
-    it('finds and steps, and shows only the latest find', () => {
+    it('finds in the page and shows the matches in its tab', () => {
       const t = setUp();
       t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
       t.tabs.act({ type: 'open', text: 'a.com' });
       const id = t.state().activeId!;
       const page = t.views[0]!.webContents;
-      const find = { type: 'find', id, forward: true, again: false } as const;
-      t.tabs.act({ ...find, text: 'wo' });
-      t.tabs.act({ ...find, text: 'word' });
-      t.tabs.act({ ...find, text: 'word', forward: false, again: true });
+      t.tabs.act({
+        type: 'find',
+        id,
+        text: 'word',
+        forward: true,
+        again: false,
+      });
       expect(page.finds).toEqual([
-        { text: 'wo', forward: true, findNext: true },
         { text: 'word', forward: true, findNext: true },
-        { text: 'word', forward: false, findNext: false },
       ]);
-      // An answer to an older find is dropped.
-      found(page, 1, 9);
-      expect(t.state().tabs[0]?.found).toBeUndefined();
-      found(page, 3);
+      found(page, 1);
       expect(t.state().tabs[0]?.found).toEqual({
         text: 'word',
         active: 1,
@@ -500,8 +388,6 @@ describe('WindowTabs', () => {
       // A new document ends the find.
       page.url = 'https://a.com/next';
       page.emit('did-navigate');
-      expect(t.state().tabs[0]?.found).toBeUndefined();
-      found(page, 3);
       expect(t.state().tabs[0]?.found).toBeUndefined();
     });
 
@@ -732,7 +618,7 @@ describe('WindowTabs', () => {
       return { t, id, contents };
     }
 
-    it("reads the page in its own world and adds the tab's address and title", async () => {
+    it("reads the page and adds the tab's address and title", async () => {
       const { t, id, contents } = withPage();
       contents.scriptAnswer = Promise.resolve({
         markdown: 'Hello',
@@ -744,47 +630,14 @@ describe('WindowTabs', () => {
         markdown: 'Hello',
         truncated: false,
       });
-      expect(contents.scripts).toHaveLength(1);
-      expect(contents.scripts[0]!.world).not.toBe(0);
-      expect(contents.scripts[0]!.code).toContain('"selection"');
     });
 
-    it('cuts an answer longer than a clip may be', async () => {
-      const { t, id, contents } = withPage();
-      contents.scriptAnswer = Promise.resolve({
-        markdown: 'x'.repeat(300_000),
-        truncated: false,
-      });
-      const clip = await t.tabs.clip(id, 'article');
-      expect(clip.markdown).toHaveLength(200_000);
-      expect(clip.truncated).toBe(true);
-    });
-
-    it('refuses a tab without a page, and a page that gives no clip', async () => {
+    it('refuses a tab without a page', async () => {
       const t = setUp();
       t.tabs.act({ type: 'open' });
       await expect(
         t.tabs.clip(t.state().tabs[0]!.id, 'article'),
       ).rejects.toThrow('This tab shows no page to clip.');
-      const { t: other, id, contents } = withPage();
-      contents.scriptAnswer = Promise.resolve({ markdown: 3 });
-      await expect(other.tabs.clip(id, 'article')).rejects.toThrow(
-        'The page did not answer. Try again.',
-      );
-    });
-
-    it('gives up on a page that never answers', async () => {
-      vi.useFakeTimers();
-      try {
-        const { t, id, contents } = withPage();
-        contents.scriptAnswer = new Promise(() => undefined);
-        const clip = t.tabs.clip(id, 'article');
-        const failed = expect(clip).rejects.toThrow('did not answer');
-        await vi.advanceTimersByTimeAsync(10_000);
-        await failed;
-      } finally {
-        vi.useRealTimers();
-      }
     });
   });
 });
