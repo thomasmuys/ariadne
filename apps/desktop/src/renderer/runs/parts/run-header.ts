@@ -1,7 +1,7 @@
 import { isRunLive, type AgentRun } from '@ariadne/contracts';
 import { runBadge } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
-import { el } from './dom.ts';
+import { el } from '../../dom.ts';
 
 export interface RunHeader {
   readonly element: HTMLElement;

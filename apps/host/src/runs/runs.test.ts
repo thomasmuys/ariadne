@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { agentRuns } from '../db/schema.ts';
-import { claudeEnv } from './session/claude-code.ts';
+import { claudeEnv } from '../claude-code/claude-code.ts';
 import { runTitle } from './records/text.ts';
 import { RunError } from './run-error.ts';
-import { NO_CLAUDE_TEXT } from './session/claude-program.ts';
+import { NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
 import type { RunChange } from './runs.ts';
 import {
   assistant,

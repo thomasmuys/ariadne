@@ -476,3 +476,44 @@ export const agentRunFiles = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.runId, table.path] })],
 );
+
+/**
+ * Conversations with the AI about the whole workspace, from the Chat view.
+ * Kept until the user deletes them.
+ */
+export const conversations = sqliteTable(
+  'conversations',
+  {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('conversations_updated').on(table.updatedAt)],
+);
+
+/**
+ * A conversation's messages, in order. `reads` and `created` are the pages
+ * and tasks a reply read and created, as JSON lists of `ConversationRef`.
+ */
+export const conversationMessages = sqliteTable(
+  'conversation_messages',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    conversationId: text('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['user', 'assistant'] }).notNull(),
+    text: text('text').notNull(),
+    reads: text('reads').notNull().default('[]'),
+    created: text('created').notNull().default('[]'),
+    error: text('error'),
+    at: text('at').notNull(),
+  },
+  (table) => [
+    index('conversation_messages_conversation').on(
+      table.conversationId,
+      table.id,
+    ),
+  ],
+);

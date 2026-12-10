@@ -14,13 +14,13 @@ import {
   claudeEnv,
   defaultQuery,
   type RunQuery,
-} from './session/claude-code.ts';
+} from '../claude-code/claude-code.ts';
 import { RunQueue } from './queue/queue.ts';
 import { RunRecords, type RunChange } from './records/records.ts';
 import { runTitle } from './records/text.ts';
 import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
-import { findClaude } from './session/claude-program.ts';
+import { findClaude } from '../claude-code/claude-program.ts';
 import { checkFolder, folderFor } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';

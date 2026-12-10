@@ -52,7 +52,7 @@ The light theme is warm (green-grey text on off-white). The dark theme is neutra
 | `--text-base`    | 14 px | Default interface text, buttons, fields, menus |
 | `--text-md`      | 16 px | Panel and dialog titles                        |
 | `--text-lg`      | 20 px | Headings inside a view                         |
-| `--text-xl`      | 24 px | View titles (Tasks, Projects, Runs, History)   |
+| `--text-xl`      | 24 px | View titles (Tasks, Projects, Runs, Chat, History) |
 | `--text-display` | 32 px | A page's or task's title                       |
 | `--writing-size` | 18 px | Page body text, at line height 1.7             |
 

@@ -11,12 +11,12 @@ import type {
   RunStatus,
 } from '@ariadne/contracts';
 import { randomUUID } from 'node:crypto';
-import { signInProblem, type RunQuery } from './claude-code.ts';
+import { signInProblem, type RunQuery } from '../../claude-code/claude-code.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
 import { cap, json, MAX_ERROR_CHARS, thrownText } from '../records/text.ts';
 import type { Runs } from '../tracker.ts';
-import { NO_CLAUDE_TEXT } from './claude-program.ts';
-import { InputQueue } from './input-queue.ts';
+import { NO_CLAUDE_TEXT } from '../../claude-code/claude-program.ts';
+import { InputQueue } from '../../claude-code/input-queue.ts';
 import {
   assistantEvents,
   MAX_TOOL_CHARS,

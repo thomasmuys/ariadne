@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-10: The Chat view answers through the user's Claude Code, one fresh session per reply
+
+Saved conversations (the Chat view) are answered by Claude through the Claude Agent SDK and the user's installed, signed-in Claude Code, like agent runs, so they use the Claude subscription and never an API key; a reply stops before its first request if Claude Code would sign in with a key. Claude Code starts with no built-in tools, no user settings and only Ariadne's own MCP tools, served in process (`workspaceServer`), so the chat uses exactly the tools agents get. It may read anything and create a few pages and tasks per reply; edits wait for undo (#451). Each reply starts a fresh, unsaved Claude Code session and carries the earlier messages in its prompt, so nothing depends on Claude Code's own session files. The conversations live in the workspace database (`conversations`, `conversation_messages`).
+
 ## 2026-12-09: Deleted pages go to a trash for 30 days
 
 Deleting a page (from the tree, the keyboard or an agent over MCP) marks it and every page inside it with `trashed_at` instead of erasing the rows, so content, history, comments, links and stars stay and come back on restore. Lists, search, links, backlinks, search by meaning, favourites and agents treat trashed pages as missing. The page that was trashed itself loses its `parent_id` while in the trash and keeps the old one in `trashed_parent_id`, which has no foreign key: otherwise deleting the parent for good would cascade into a page the user still expects to restore. A restore goes back under that parent at its old position, or to the end of its project's top level when the parent is gone or trashed. The host deletes pages trashed more than 30 days ago at start and hourly; Delete forever and Empty trash do it sooner. Agents can trash pages but not empty the trash.

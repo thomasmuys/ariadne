@@ -1,0 +1,62 @@
+import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
+import type { RpcHandlers } from '../rpc.ts';
+import type { ConversationChange, Conversations } from './conversations.ts';
+
+type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
+
+/** The `conversations.*` RPC methods: thin adapters over `Conversations`. */
+export function conversationHandlers<C>(
+  conversations: Conversations,
+): Pick<RpcHandlers<C>, ConversationMethod> {
+  return {
+    'conversations.list': () => conversations.list(),
+    'conversations.get': ({ id }) => conversations.get(id),
+    'conversations.send': ({ id, text }) => conversations.send(id, text),
+    'conversations.stop': ({ id }) => conversations.stop(id),
+    'conversations.rename': ({ id, title }) => conversations.rename(id, title),
+    'conversations.delete': ({ id }) => ({
+      deleted: conversations.delete(id),
+    }),
+  };
+}
+
+/**
+ * The event clients hear about a change. Every client hears every change,
+ * the one that asked too: replies come on their own, and its other windows
+ * share its connection.
+ */
+export function conversationEvent(change: ConversationChange): HostEvent {
+  switch (change.kind) {
+    case 'conversation':
+      return {
+        type: 'event',
+        event: 'conversations.changed',
+        data: { conversation: change.conversation },
+      };
+    case 'deleted':
+      return {
+        type: 'event',
+        event: 'conversations.deleted',
+        data: { id: change.id },
+      };
+    case 'message':
+      return {
+        type: 'event',
+        event: 'conversation.message',
+        data: {
+          conversationId: change.conversationId,
+          message: change.message,
+        },
+      };
+    case 'progress':
+      return {
+        type: 'event',
+        event: 'conversation.progress',
+        data: {
+          conversationId: change.conversationId,
+          ...(change.text === undefined ? {} : { text: change.text }),
+          ...(change.step === undefined ? {} : { step: change.step }),
+        },
+      };
+  }
+}

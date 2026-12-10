@@ -1,0 +1,109 @@
+import type { Conversation } from '@ariadne/contracts';
+import { el } from '../../dom.ts';
+
+export interface ConversationHead {
+  readonly element: HTMLElement;
+  /** Shows the open conversation, or the start of a new one. */
+  render(conversation: Conversation | undefined): void;
+}
+
+/** How long Delete waits for its confirming second press. */
+const ARMED_MS = 4_000;
+
+/** The open conversation's title, with Rename and Delete. */
+export function createConversationHead({
+  rename,
+  remove,
+}: {
+  rename(id: string, title: string): void;
+  remove(id: string): void;
+}): ConversationHead {
+  const title = el('h2', { className: 'chat-title' });
+  const field = el('input', { className: 'chat-title-field', hidden: true });
+  field.setAttribute('aria-label', 'Conversation title');
+  const renameButton = el('button', {
+    type: 'button',
+    className: 'quiet small',
+    textContent: 'Rename',
+  });
+  const deleteButton = el('button', {
+    type: 'button',
+    className: 'quiet small danger',
+    textContent: 'Delete',
+  });
+  const element = el(
+    'div',
+    { className: 'chat-pane-head' },
+    title,
+    field,
+    renameButton,
+    deleteButton,
+  );
+  let shown: Conversation | undefined;
+  let armedTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const disarm = () => {
+    clearTimeout(armedTimer);
+    armedTimer = undefined;
+    deleteButton.textContent = 'Delete';
+  };
+
+  /** Ends renaming, saving what was typed unless `save` is false. */
+  function finishRename(save: boolean): void {
+    if (field.hidden) return;
+    const value = field.value.trim();
+    field.hidden = true;
+    title.hidden = false;
+    renameButton.hidden = false;
+    if (save && shown && value && value !== shown.title)
+      rename(shown.id, value);
+  }
+
+  renameButton.addEventListener('click', () => {
+    if (!shown) return;
+    field.value = shown.title;
+    field.hidden = false;
+    title.hidden = true;
+    renameButton.hidden = true;
+    field.focus();
+    field.select();
+  });
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      finishRename(true);
+      renameButton.focus();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      finishRename(false);
+      renameButton.focus();
+    }
+  });
+  field.addEventListener('blur', () => finishRename(true));
+  deleteButton.addEventListener('click', () => {
+    if (!shown) return;
+    if (armedTimer === undefined) {
+      deleteButton.textContent = 'Delete for good?';
+      armedTimer = setTimeout(disarm, ARMED_MS);
+      return;
+    }
+    disarm();
+    remove(shown.id);
+  });
+  deleteButton.addEventListener('blur', disarm);
+
+  return {
+    element,
+    render(conversation) {
+      // Another conversation: what was being typed belongs to the last one.
+      if (conversation?.id !== shown?.id) {
+        finishRename(true);
+        disarm();
+      }
+      shown = conversation;
+      title.textContent = conversation?.title ?? 'New conversation';
+      renameButton.hidden = !conversation || !field.hidden;
+      deleteButton.hidden = !conversation;
+    },
+  };
+}

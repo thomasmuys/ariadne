@@ -1,7 +1,7 @@
 import type { AgentRun, RunEvent, RunFile } from '@ariadne/contracts';
 import { RunEvents } from '../state/run-events.ts';
 import type { RunsContext } from './context.ts';
-import { el } from './dom.ts';
+import { el } from '../../dom.ts';
 import { followEnd } from './follow-end.ts';
 import { createPermissionRequests } from './permission-requests.ts';
 import { createReplyForm } from './reply-form.ts';

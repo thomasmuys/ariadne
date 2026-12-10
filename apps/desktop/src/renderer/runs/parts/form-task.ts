@@ -1,4 +1,4 @@
-import { el } from './dom.ts';
+import { el } from '../../dom.ts';
 
 /** The task a run is for. */
 export interface TaskLink {

@@ -123,6 +123,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 
 - Runs that work side by side need their own copy of the folder: queued runs each get a Git worktree on a new branch, outside the user's folders (`<data>/worktrees/<run>`), and Claude Code starts in the same subfolder inside it. A review diff stages everything first (`git add --all`, then `git diff --cached <base>`), or files the run created never show. (PR for #337 build)
 - A reusable stand-in for `claude` that writes a file and runs "tests" is in the project files (`e2e/fake-claude`, with `e2e/run-queue.mjs` driving the queue end to end). It answers every `control_request` with success, sends `system/init` after `initialize`, and ends each turn with a `result` that lists the turn's `user_message_uuids`. (PR for #337, app run)
+- The Agent SDK skips `canUseTool` for every tool named in `allowedTools` and warns about it on each start (`CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`). To cap or check calls, leave `allowedTools` out and decide everything in `canUseTool`. The host's own `McpServer` (`workspaceServer`) works as an in-process server (`type: 'sdk'`), and a stand-in `claude` can call its tools with a `control_request` of subtype `mcp_message` (`e2e/fake-claude-chat`). (PR for #450 build)
 
 ## Build, CI and end-to-end runs
 

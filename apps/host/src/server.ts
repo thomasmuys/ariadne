@@ -15,6 +15,11 @@ import { AgentRuns, type RunQuery } from './runs/runs.ts';
 import { AiService, type ModelFactory } from './ai.ts';
 import { CodeLinks } from './code-links.ts';
 import { CommentStore } from './comments.ts';
+import { Conversations } from './conversations/conversations.ts';
+import {
+  conversationEvent,
+  conversationHandlers,
+} from './conversations/rpc.ts';
 import { DailyNotes } from './daily.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
@@ -22,7 +27,12 @@ import { agentAccessProblem, health } from './health.ts';
 import { addToInbox } from './inbox.ts';
 import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
-import { DEFAULT_MCP_PORT, startMcp, type RunningMcp } from './mcp.ts';
+import {
+  DEFAULT_MCP_PORT,
+  startMcp,
+  workspaceServer,
+  type RunningMcp,
+} from './mcp.ts';
 import { pageHandlers } from './page-rpc.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
@@ -168,6 +178,13 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     comments: commentStore,
     ...(options.aiModel ? { model: options.aiModel } : {}),
   });
+  // A stand-in Claude Code needs no installed program.
+  const claudeStandIn = options.runQuery
+    ? {
+        query: options.runQuery,
+        findClaudePath: () => Promise.resolve('claude'),
+      }
+    : {};
   const agentRuns = new AgentRuns({
     db: database.db,
     projects: projectStore,
@@ -178,13 +195,22 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     ...(options.databasePath === ':memory:'
       ? {}
       : { worktrees: join(dirname(options.databasePath), 'worktrees') }),
-    // A stand-in Claude Code needs no installed program.
-    ...(options.runQuery
-      ? {
-          query: options.runQuery,
-          findClaudePath: () => Promise.resolve('claude'),
-        }
-      : {}),
+    ...claudeStandIn,
+  });
+  const conversations = new Conversations({
+    db: database.db,
+    pages: () => pageStore.list(),
+    tasks: () => taskStore.list(),
+    tools: () =>
+      workspaceServer(
+        pageStore,
+        taskStore,
+        semantic,
+        commentStore,
+        projectStore,
+      ),
+    tracker: runs,
+    ...claudeStandIn,
   });
   const send = (connection: Connection, event: HostEvent) => {
     if (connection.socket.readyState === connection.socket.OPEN)
@@ -263,6 +289,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       connection.watchingRuns = new Set(ids);
       return { watching: connection.watchingRuns.size };
     },
+    ...conversationHandlers(conversations),
     'files.get': ({ id }) => {
       const file = fileStore.get(id);
       return {
@@ -402,6 +429,13 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         connection.socket.send(message);
     }
   });
+  conversations.onChange((change) => {
+    const message = JSON.stringify(conversationEvent(change));
+    for (const connection of connections) {
+      if (connection.socket.readyState === connection.socket.OPEN)
+        connection.socket.send(message);
+    }
+  });
   shortcutStore.onChange(({ origin }) => {
     const message = JSON.stringify({
       type: 'event',
@@ -493,6 +527,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         await mcp?.close();
         // Working runs become interrupted; a reply resumes them later.
         await agentRuns.close();
+        // Replies on their way keep what they got so far.
+        await conversations.close();
         for (const client of wss.clients) {
           client.close(1001, 'Host shutting down');
         }
