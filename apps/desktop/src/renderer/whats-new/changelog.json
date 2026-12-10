@@ -1,6 +1,42 @@
 {
   "builds": [
     {
+      "build": 264,
+      "date": "2026-12-10",
+      "through": 624,
+      "changes": [
+        {
+          "pr": 624,
+          "text": "Antigravity CLI runs start when the Antigravity app is signed in, as the real agy allows."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 263,
+      "date": "2026-12-10",
+      "through": 620,
+      "changes": [
+        {
+          "pr": 620,
+          "text": "Calendar links stay out of workspace backups."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
+      "build": 262,
+      "date": "2026-12-10",
+      "through": 619,
+      "changes": [
+        {
+          "pr": 619,
+          "text": "See how large an update is, and whether your drive has room, before it downloads."
+        }
+      ],
+      "upkeep": 0
+    },
+    {
       "build": 260,
       "date": "2026-12-10",
       "through": 606,
