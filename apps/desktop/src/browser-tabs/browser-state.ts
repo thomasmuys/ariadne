@@ -1,0 +1,107 @@
+/**
+ * What crosses between the main process and a window about browser tabs.
+ * Pure: the renderer imports its types, main parses what windows send.
+ */
+
+/** One web tab as the window shows it. */
+export interface BrowserTab {
+  id: string;
+  /** The page's address, or '' for a new tab that has not loaded anything. */
+  url: string;
+  title: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  /** Why the page did not load, until the next load starts. */
+  error: string | undefined;
+}
+
+/** A window's tabs. `version` grows with every change, so a window keeps the newest. */
+export interface BrowserState {
+  version: number;
+  tabs: BrowserTab[];
+  activeId: string | undefined;
+}
+
+/** Where the active tab's page goes, in the window's CSS pixels. */
+export interface ViewBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** What a window asks of its tabs. */
+export type BrowserAction =
+  | { type: 'open'; text?: string }
+  | { type: 'navigate'; id: string; text: string }
+  | { type: TabActionType; id: string }
+  /**
+   * Where the browser view is: `shown` while it is the window's current
+   * view, `bounds` undefined while something covers the page or the active
+   * tab shows no page.
+   */
+  | { type: 'layout'; shown: boolean; bounds?: ViewBounds };
+
+/** Longest address or search a window may send; longer text is cut. */
+export const MAX_ADDRESS_LENGTH = 2048;
+
+const TAB_ACTIONS = [
+  'back',
+  'forward',
+  'reload',
+  'stop',
+  'close',
+  'select',
+] as const;
+/** Actions on one tab. */
+export type TabActionType = (typeof TAB_ACTIONS)[number];
+
+const isTabActionType = (type: string): type is TabActionType =>
+  (TAB_ACTIONS as readonly string[]).includes(type);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+const isId = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= 64;
+
+const pixels = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? Math.round(value)
+    : undefined;
+
+function parseBounds(value: unknown): ViewBounds | undefined {
+  if (!isRecord(value)) return undefined;
+  const x = pixels(value.x);
+  const y = pixels(value.y);
+  const width = pixels(value.width);
+  const height = pixels(value.height);
+  if (x === undefined || y === undefined || !width || !height) return undefined;
+  if (width < 0 || height < 0) return undefined;
+  return { x, y, width, height };
+}
+
+/** A window's message as a `BrowserAction`, or undefined when it is not one. */
+export function parseBrowserAction(value: unknown): BrowserAction | undefined {
+  if (!isRecord(value) || typeof value.type !== 'string') return undefined;
+  const { type, id, text } = value;
+  if (type === 'open') {
+    return typeof text === 'string'
+      ? { type, text: text.slice(0, MAX_ADDRESS_LENGTH) }
+      : { type };
+  }
+  if (type === 'navigate') {
+    if (!isId(id) || typeof text !== 'string') return undefined;
+    return { type, id, text: text.slice(0, MAX_ADDRESS_LENGTH) };
+  }
+  if (type === 'layout') {
+    if (typeof value.shown !== 'boolean') return undefined;
+    const bounds = parseBounds(value.bounds);
+    return bounds
+      ? { type, shown: value.shown, bounds }
+      : { type, shown: value.shown };
+  }
+  if (isTabActionType(type) && isId(id)) return { type, id };
+  return undefined;
+}

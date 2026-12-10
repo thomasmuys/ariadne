@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_TABS, TabList } from './tab-list.ts';
+
+const ids = (list: TabList) => list.state().tabs.map((tab) => tab.id);
+
+describe('TabList', () => {
+  it('opens a tab after the active one and shows it', () => {
+    const list = new TabList();
+    const a = list.open()!;
+    const b = list.open()!;
+    list.select(a.id);
+    const c = list.open()!;
+    expect(ids(list)).toEqual([a.id, c.id, b.id]);
+    expect(list.activeId).toBe(c.id);
+  });
+
+  it('keeps the active tab when one opens in the background', () => {
+    const list = new TabList();
+    const a = list.open()!;
+    list.open({ url: 'https://a.example/', background: true });
+    expect(list.activeId).toBe(a.id);
+  });
+
+  it('shows the tab to the right after closing the active one, else the left', () => {
+    const list = new TabList();
+    const [a, b, c] = [list.open()!, list.open()!, list.open()!];
+    list.select(b.id);
+    list.close(b.id);
+    expect(list.activeId).toBe(c.id);
+    list.close(c.id);
+    expect(list.activeId).toBe(a.id);
+    list.close(a.id);
+    expect(list.activeId).toBeUndefined();
+  });
+
+  it('keeps the active tab when another closes', () => {
+    const list = new TabList();
+    const a = list.open()!;
+    const b = list.open()!;
+    list.close(a.id);
+    expect(list.activeId).toBe(b.id);
+  });
+
+  it('counts only real changes in its version', () => {
+    const list = new TabList();
+    const a = list.open()!;
+    const version = list.state().version;
+    expect(list.update(a.id, { title: '' })).toBe(false);
+    expect(list.select(a.id)).toBe(true);
+    expect(list.state().version).toBe(version);
+    expect(list.update(a.id, { title: 'Docs' })).toBe(true);
+    expect(list.state().version).toBe(version + 1);
+    expect(list.close('missing')).toBe(false);
+  });
+
+  it(`refuses more than ${MAX_TABS} tabs`, () => {
+    const list = new TabList();
+    for (let i = 0; i < MAX_TABS; i++) list.open();
+    expect(list.open()).toBeUndefined();
+    expect(list.size).toBe(MAX_TABS);
+  });
+});

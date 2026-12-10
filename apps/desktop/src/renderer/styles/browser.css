@@ -1,0 +1,115 @@
+/* Web tabs: the tab row, the address bar and the area the page is drawn over. */
+
+/* The browser replaces the page view; the page stays open behind it. */
+main[data-view='browser'] > #page,
+main[data-view='browser'] > #empty {
+  display: none;
+}
+
+#browser {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+#browser[hidden] {
+  display: none;
+}
+
+.browser-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) 0;
+  background: var(--canvas);
+}
+
+.browser-tabs {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.browser-tab {
+  display: flex;
+  align-items: center;
+  flex: 0 1 200px;
+  min-width: 96px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.browser-tab:hover {
+  background: var(--hover);
+}
+
+.browser-tab:has([aria-selected='true']) {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+button.browser-tab-title {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-height);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  border: none;
+  background: transparent;
+  font-size: var(--text-sm);
+}
+
+button.browser-tab-title[aria-selected='true'] {
+  font-weight: 600;
+}
+
+button.browser-tab-title[aria-busy='true'] {
+  color: var(--text-2);
+}
+
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.browser-address {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-height);
+  margin-left: var(--space-1);
+}
+
+.browser-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+}
+
+.browser-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: var(--measure);
+  padding: var(--space-4);
+  color: var(--text-2);
+  text-align: center;
+}
+
+.browser-message[hidden],
+.browser-message button[hidden] {
+  display: none;
+}

@@ -7,6 +7,7 @@ import type {
   SetCaptureShortcutResult,
 } from './capture-shortcut.ts';
 import type { ThemeSource } from './theme.ts';
+import type { BrowserState } from './browser-tabs/browser-state.ts';
 import {
   CAPTURE_SHORTCUT_CHANNEL,
   CLOSE_CAPTURE_CHANNEL,
@@ -31,6 +32,10 @@ import {
   GET_THEME_CHANNEL,
   SET_THEME_CHANNEL,
   THEME_CHANNEL,
+  BROWSER_ACTION_CHANNEL,
+  BROWSER_FOCUS_ADDRESS_CHANNEL,
+  BROWSER_STATE_CHANNEL,
+  GET_BROWSER_STATE_CHANNEL,
   type AriadneBridge,
 } from './ipc.ts';
 
@@ -102,6 +107,20 @@ const bridge: AriadneBridge = {
     ipcRenderer.invoke(UPDATE_ACTION_CHANNEL, 'update') as Promise<void>,
   setUpdateToken: (token) =>
     ipcRenderer.invoke(UPDATE_TOKEN_CHANNEL, token) as Promise<void>,
+  getBrowserState: () =>
+    ipcRenderer.invoke(GET_BROWSER_STATE_CHANNEL) as Promise<BrowserState>,
+  onBrowserState(listener) {
+    const handler = (_event: unknown, state: BrowserState) => listener(state);
+    ipcRenderer.on(BROWSER_STATE_CHANNEL, handler);
+    return () => ipcRenderer.off(BROWSER_STATE_CHANNEL, handler);
+  },
+  browserAction: (action) =>
+    ipcRenderer.invoke(BROWSER_ACTION_CHANNEL, action) as Promise<void>,
+  onBrowserFocusAddress(listener) {
+    const handler = () => listener();
+    ipcRenderer.on(BROWSER_FOCUS_ADDRESS_CHANNEL, handler);
+    return () => ipcRenderer.off(BROWSER_FOCUS_ADDRESS_CHANNEL, handler);
+  },
   onFlushRequest(flush) {
     ipcRenderer.on(FLUSH_CHANNEL, () => {
       void flush()
