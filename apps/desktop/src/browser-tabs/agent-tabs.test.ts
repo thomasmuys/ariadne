@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import type { HostEvent } from '@ariadne/contracts';
+import { describe, expect, it, vi } from 'vitest';
+import type { HostConnectionState } from '../host-client.ts';
 import {
   answerAgent,
+  serveAgents,
+  type AgentHost,
   type AgentWindow,
   type AgentWindows,
   type AgentWindowTabs,
@@ -150,7 +154,7 @@ describe('answerAgent', () => {
   it('refuses ids of no open tab, and tabs that show no page', async () => {
     const all = windows(first, second);
 
-    for (const id of ['3.tab-1', '1.tab-7', 'tab-1', '1tab-1']) {
+    for (const id of ['3.tab-1', '1.tab-7', 'tab-1', '1tab-1', '12']) {
       await expect(
         answerAgent({ kind: 'read', id, part: 'article' }, all),
       ).resolves.toEqual({
@@ -203,5 +207,71 @@ describe('answerAgent', () => {
       kind: 'error',
       message: 'The tab gave an answer Ariadne cannot send.',
     });
+  });
+});
+
+describe('serveAgents', () => {
+  function fakeHost() {
+    let onState: (state: HostConnectionState) => void = () => undefined;
+    let onEvent: (event: HostEvent) => void = () => undefined;
+    const call = vi.fn<AgentHost['call']>(() => Promise.resolve({} as never));
+    const host = {
+      call,
+      onState: (listener) => {
+        onState = listener;
+        return () => undefined;
+      },
+      onEvent: (listener) => {
+        onEvent = listener;
+        return () => undefined;
+      },
+    } as AgentHost;
+    return {
+      host,
+      call,
+      state: (state: HostConnectionState) => onState(state),
+      event: (event: HostEvent) => onEvent(event),
+    };
+  }
+
+  it('asks to serve the browser on every connect', () => {
+    const fake = fakeHost();
+    serveAgents(fake.host, windows(first));
+
+    fake.state({ status: 'connecting' });
+    fake.state({ status: 'connected', health: {} as never });
+    fake.state({ status: 'reconnecting', attempt: 1, retryInMs: 250 });
+    fake.state({ status: 'connected', health: {} as never });
+
+    expect(fake.call.mock.calls).toEqual([
+      ['browser.serve'],
+      ['browser.serve'],
+    ]);
+  });
+
+  it("answers each request under the host's id and ignores other events", async () => {
+    const fake = fakeHost();
+    serveAgents(fake.host, windows(first));
+
+    fake.event({ type: 'event', event: 'tasks.changed', data: {} });
+    fake.event({
+      type: 'event',
+      event: 'browser.request',
+      data: { requestId: 'browser-7', request: { kind: 'close', id: '9.x' } },
+    });
+    await vi.waitFor(() => expect(fake.call).toHaveBeenCalled());
+
+    expect(fake.call.mock.calls).toEqual([
+      [
+        'browser.answer',
+        {
+          requestId: 'browser-7',
+          answer: {
+            kind: 'error',
+            message: 'No tab has that id. It may have been closed.',
+          },
+        },
+      ],
+    ]);
   });
 });

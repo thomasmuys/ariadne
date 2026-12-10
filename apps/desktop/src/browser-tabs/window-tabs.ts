@@ -71,6 +71,7 @@ export class WindowTabs {
   #focusOnShow: string | undefined;
   /** Called once each tab's current load ends, fails or the tab closes. */
   readonly #onSettled = new Map<string, (() => void)[]>();
+  #disposed = false;
   readonly #mac = process.platform === 'darwin';
   readonly #onWindowKey = (event: Event, input: Input) => {
     // The window's own keys only count while it shows the browser.
@@ -140,6 +141,7 @@ export class WindowTabs {
     this.#load(tab.id, checked, { focus: false });
     this.#sync();
     await withTimeout(settled, waitMs);
+    if (this.#isDisposed()) throw new Error('The window closed.');
     const opened = this.#list.get(tab.id);
     if (!opened) throw new Error('The tab was closed before its page loaded.');
     return opened;
@@ -155,8 +157,14 @@ export class WindowTabs {
     this.#sync();
   }
 
+  /** A call, so a check after `await` sees `dispose()` (see docs/lessons.md). */
+  #isDisposed(): boolean {
+    return this.#disposed;
+  }
+
   /** Closes every tab's page; the window is gone or going. */
   dispose(): void {
+    this.#disposed = true;
     if (!this.#windowContents.isDestroyed()) {
       this.#windowContents.off('before-input-event', this.#onWindowKey);
     }

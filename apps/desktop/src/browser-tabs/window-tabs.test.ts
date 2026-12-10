@@ -363,6 +363,13 @@ describe('WindowTabs', () => {
       await expect(opening).rejects.toThrow('closed before its page loaded');
     });
 
+    it('fails when the window closes before the page loads', async () => {
+      const t = setUp();
+      const opening = t.tabs.openForAgent('https://docs.example/', 20_000);
+      t.tabs.dispose();
+      await expect(opening).rejects.toThrow('The window closed.');
+    });
+
     it("closes the agents' own tabs only", async () => {
       const t = setUp();
       t.tabs.act({ type: 'open', text: 'mine.example' });

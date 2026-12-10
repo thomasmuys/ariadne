@@ -113,7 +113,7 @@ export function registerBrowserTools(
       description:
         "Read a web tab's page as Markdown: its main text without navigation, sidebars and footers, or with part 'selection' only the text the user selected in it. Get tab ids from list_tabs or open_tab.",
       inputSchema: { id: AgentTabId, part: TabPart.optional() },
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     async ({
       id,

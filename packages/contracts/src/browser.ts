@@ -13,6 +13,12 @@ export const AgentTabId = z
   .string()
   .regex(/^[A-Za-z0-9.:_-]{1,64}$/, 'Not a tab id');
 
+/** Longest web address in an answer. */
+export const MAX_AGENT_URL = 2048;
+
+/** Longest reason in an answer: why a page did not load, or a refusal. */
+export const MAX_AGENT_ERROR = 500;
+
 /** Most tabs one answer lists. */
 export const MAX_AGENT_TABS = 500;
 
@@ -20,7 +26,7 @@ export const MAX_AGENT_TABS = 500;
 export const AgentTab = z.object({
   id: AgentTabId,
   /** The page's address, or '' for a tab that has not loaded anything. */
-  url: z.string().max(2048),
+  url: z.string().max(MAX_AGENT_URL),
   title: z.string().max(MAX_CLIP_TITLE),
   loading: z.boolean(),
   /** The tab shows in its window's tab row as the current one. */
@@ -28,7 +34,7 @@ export const AgentTab = z.object({
   /** An agent opened it, so agents may close it. */
   byAgent: z.boolean(),
   /** Why the page did not load. */
-  error: z.string().max(500).optional(),
+  error: z.string().max(MAX_AGENT_ERROR).optional(),
 });
 export type AgentTab = z.infer<typeof AgentTab>;
 
@@ -57,7 +63,7 @@ export const BrowserAnswer = z.discriminatedUnion('kind', [
   /** For `read`: the page's text as untrusted Markdown. */
   z.object({
     kind: z.literal('text'),
-    url: z.string().max(2048),
+    url: z.string().max(MAX_AGENT_URL),
     title: z.string().max(MAX_CLIP_TITLE),
     markdown: z.string().max(MAX_CLIP_MARKDOWN),
     truncated: z.boolean(),
@@ -65,7 +71,10 @@ export const BrowserAnswer = z.discriminatedUnion('kind', [
   /** For `close`. */
   z.object({ kind: z.literal('closed') }),
   /** Any request the app could not do, in words for the agent. */
-  z.object({ kind: z.literal('error'), message: z.string().max(500) }),
+  z.object({
+    kind: z.literal('error'),
+    message: z.string().max(MAX_AGENT_ERROR),
+  }),
 ]);
 export type BrowserAnswer = z.infer<typeof BrowserAnswer>;
 

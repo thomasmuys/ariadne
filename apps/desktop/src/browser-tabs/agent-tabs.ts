@@ -1,9 +1,12 @@
 import {
   BrowserAnswer,
+  MAX_AGENT_ERROR,
   MAX_AGENT_TABS,
+  MAX_AGENT_URL,
   type AgentTab,
   type BrowserRequest,
 } from '@ariadne/contracts';
+import type { HostClient } from '../host-client.ts';
 import type { BrowserTab } from './browser-state.ts';
 import type { WindowTabs } from './window-tabs.ts';
 
@@ -40,12 +43,12 @@ function agentTab(
 ): AgentTab {
   return {
     id: agentTabId(windowId, tab.id),
-    url: tab.url.slice(0, 2048),
+    url: tab.url.slice(0, MAX_AGENT_URL),
     title: tab.title,
     loading: tab.loading,
     active: tab.id === activeId,
     byAgent: tab.byAgent,
-    ...(tab.error ? { error: tab.error.slice(0, 500) } : {}),
+    ...(tab.error ? { error: tab.error.slice(0, MAX_AGENT_ERROR) } : {}),
   };
 }
 
@@ -55,6 +58,7 @@ function findTab(
   id: string,
 ): { window: AgentWindow; tab: BrowserTab } | undefined {
   const dot = id.indexOf('.');
+  if (dot < 0) return undefined;
   const window = windows
     .list()
     .find((candidate) => String(candidate.id) === id.slice(0, dot));
@@ -102,7 +106,7 @@ async function answer(
         return { kind: 'error', message: 'That tab shows no page.' };
       }
       const clip = await found.window.tabs.clip(found.tab.id, request.part);
-      return { kind: 'text', ...clip, url: clip.url.slice(0, 2048) };
+      return { kind: 'text', ...clip, url: clip.url.slice(0, MAX_AGENT_URL) };
     }
     case 'close': {
       const found = findTab(windows, request.id);
@@ -131,6 +135,33 @@ export async function answerAgent(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { kind: 'error', message: message.slice(0, 500) };
+    return { kind: 'error', message: message.slice(0, MAX_AGENT_ERROR) };
   }
+}
+
+/** What serving agents uses of the host connection. */
+export type AgentHost = Pick<HostClient, 'call' | 'onState' | 'onEvent'>;
+
+/**
+ * Serves the tabs to agents: asks the host for their requests on every
+ * connect, and answers each one.
+ */
+export function serveAgents(client: AgentHost, windows: AgentWindows): void {
+  client.onState((state) => {
+    if (state.status !== 'connected') return;
+    client.call('browser.serve').catch((error: unknown) => {
+      // Agents hear the browser is not available; the app works on.
+      console.warn('[browser] could not serve tabs to agents', error);
+    });
+  });
+  client.onEvent((event) => {
+    if (event.event !== 'browser.request') return;
+    const { requestId, request } = event.data;
+    void answerAgent(request, windows).then((answer) =>
+      client
+        .call('browser.answer', { requestId, answer })
+        // The connection dropped: the host already told the agent.
+        .catch(() => undefined),
+    );
+  });
 }

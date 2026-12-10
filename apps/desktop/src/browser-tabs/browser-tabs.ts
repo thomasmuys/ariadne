@@ -15,7 +15,7 @@ import {
   BROWSER_STATE_CHANNEL,
   GET_BROWSER_STATE_CHANNEL,
 } from '../ipc.ts';
-import { answerAgent, type AgentWindows } from './agent-tabs.ts';
+import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { WindowTabs } from './window-tabs.ts';
 
@@ -115,38 +115,9 @@ export function setUpBrowserTabs(
     list: () =>
       [...tabs].map(([window, own]) => ({ id: window.id, tabs: own })),
     target() {
-      const open = windows
-        .contents()
-        .map((contents) => BrowserWindow.fromWebContents(contents))
-        .filter((window) => window !== null);
-      const focused = BrowserWindow.getFocusedWindow();
-      const window = open.find((w) => w === focused) ?? open[0];
+      const window = windows.focusedOrFirst();
       return window && { id: window.id, tabs: tabsOfWindow(window) };
     },
   };
   serveAgents(client, agentWindows);
-}
-
-/**
- * Serves the tabs to agents: asks the host for their requests on every
- * connect, and answers each one.
- */
-function serveAgents(client: HostClient, agentWindows: AgentWindows): void {
-  client.onState((state) => {
-    if (state.status !== 'connected') return;
-    client.call('browser.serve').catch((error: unknown) => {
-      // Agents hear the browser is not available; the app works on.
-      console.warn('[browser] could not serve tabs to agents', error);
-    });
-  });
-  client.onEvent((event) => {
-    if (event.event !== 'browser.request') return;
-    const { requestId, request } = event.data;
-    void answerAgent(request, agentWindows).then((answer) =>
-      client
-        .call('browser.answer', { requestId, answer })
-        // The connection dropped: the host already told the agent.
-        .catch(() => undefined),
-    );
-  });
 }
