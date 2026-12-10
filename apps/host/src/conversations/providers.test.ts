@@ -3,7 +3,9 @@ import type { ConversationMessage } from '@ariadne/contracts';
 import { APICallError, simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AiService } from '../ai/ai.ts';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { createOpenAI } from '@ai-sdk/openai';
+import { AiService, type ModelFactory } from '../ai/ai.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { workspaceServer } from '../mcp.ts';
@@ -74,7 +76,7 @@ afterEach(async () => {
 });
 
 /** Conversations that answer with `model` for every provider. */
-function create(model: MockLanguageModelV4): {
+function create(model: MockLanguageModelV4 | ModelFactory): {
   conversations: Conversations;
   ai: AiService;
   asked: { provider: string; model: string; access: string }[];
@@ -84,7 +86,9 @@ function create(model: MockLanguageModelV4): {
     db: database.db,
     model: (provider, name, access) => {
       asked.push({ provider, model: name, access });
-      return model;
+      return typeof model === 'function'
+        ? model(provider, name, access)
+        : model;
     },
   });
   const artifacts = new ArtifactStore(database.db);
@@ -279,6 +283,41 @@ describe('the assistant with a provider key or a local model', () => {
       'Add your OpenAI key first, in Settings under AI.',
     );
     expect(model.doStreamCalls).toEqual([]);
+  });
+
+  it("sends the tools in a form OpenAI's and Google's APIs take", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetch = (_url: unknown, init?: { body?: unknown }) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Promise.resolve(new Response('{}', { status: 400 }));
+    };
+    const { conversations, ai } = create((provider, name, key) =>
+      provider === 'google'
+        ? createGoogleGenerativeAI({ apiKey: key, fetch })(name)
+        : createOpenAI({ apiKey: key, fetch })(name),
+    );
+    ai.setKey('openai', 'sk-openai-secret');
+    ai.setKey('google', 'google-key');
+    for (const [id, choice] of [
+      [ID, OPENAI],
+      [crypto.randomUUID(), { provider: 'google', model: 'gemini-4-neon' }],
+    ] as const) {
+      const reply = replied(conversations);
+      conversations.send(id, 'Hello', { ai: choice });
+      expect((await reply).error).toMatch(/failed/);
+    }
+    const [openai, google] = bodies;
+    const openaiTools = openai!['tools'] as {
+      name: string;
+      parameters: object;
+    }[];
+    expect(openaiTools.map((t) => t.name)).toContain('create_task');
+    const googleTools = (
+      google!['tools'] as { functionDeclarations: { name: string }[] }[]
+    )[0]!.functionDeclarations;
+    expect(googleTools.map((t) => t.name)).toContain('create_task');
+    // Gemini refuses JSON Schema's meta keys.
+    expect(JSON.stringify(googleTools)).not.toContain('$schema');
   });
 
   it('caps task changes per reply, as for Claude', async () => {

@@ -163,7 +163,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   });
   /** Bumped by every load of the local server's models. */
   let localSequence = 0;
-  /** Offers the local server's models, as they are when the assistant opens. */
+  /** Offers the local server's models, as they were when the assistant last opened. */
   function loadLocalModels(): void {
     const sequence = ++localSequence;
     options.run(

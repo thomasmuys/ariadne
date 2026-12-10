@@ -260,6 +260,34 @@ describe('the Assistant view', () => {
     expect(model.value).toBe('local:gemma3');
   });
 
+  it('follows who answers when another pane asks, but not while the picker is open', async () => {
+    const { root, view, emit } = setup([
+      conversation({ ai: { provider: 'openai', model: 'gpt-6.2-sol' } }),
+    ]);
+    await view.show(ID);
+    await flush();
+    const model = root.querySelector<HTMLSelectElement>('.chat-model')!;
+    expect(model.value).toBe('openai:gpt-6.2-sol');
+    // The side panel asked a local model in the same conversation.
+    emit({
+      type: 'event',
+      event: 'conversations.changed',
+      data: {
+        conversation: conversation({
+          ai: { provider: 'google', model: 'gemini-4-neon' },
+        }),
+      },
+    });
+    expect(model.value).toBe('google:gemini-4-neon');
+    // New local models wait until the user leaves the picker.
+    model.focus();
+    view.setLocalModels(['qwen3:8b']);
+    expect(model.querySelector('[value="local:qwen3:8b"]')).toBeNull();
+    model.blur();
+    expect(model.querySelector('[value="local:qwen3:8b"]')).not.toBeNull();
+    expect(model.value).toBe('google:gemini-4-neon');
+  });
+
   it('streams a reply, then shows it with links to what it read', async () => {
     const { root, view, open, emit } = setup(
       [conversation({ status: 'answering' })],

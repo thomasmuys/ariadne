@@ -61,8 +61,29 @@ export function createComposer({
     className: 'chat-model',
   });
   let localModels: readonly string[] = [];
-  const fill = (choice: AssistantChoice | undefined) =>
-    fillAssistantChoices(modelSelect, choice, localModels);
+  /**
+   * A refill held back while the user is in the picker: rebuilding the
+   * options would close it under them. `keep` keeps what is picked then.
+   */
+  let held: { choice: AssistantChoice | undefined | 'keep' } | undefined;
+  const fill = (choice: AssistantChoice | undefined | 'keep') => {
+    if (document.activeElement === modelSelect) {
+      held = { choice };
+      return;
+    }
+    const picked =
+      choice === 'keep' ? assistantChoiceFrom(modelSelect.value) : choice;
+    fillAssistantChoices(modelSelect, picked, localModels);
+  };
+  // What the user picks meanwhile wins over a held choice.
+  modelSelect.addEventListener('change', () => {
+    if (held) held.choice = 'keep';
+  });
+  modelSelect.addEventListener('blur', () => {
+    const refill = held;
+    held = undefined;
+    if (refill) fill(refill.choice);
+  });
   fill(undefined);
   const element = el(
     'form',
@@ -130,9 +151,14 @@ export function createComposer({
     },
     useChoice: fill,
     setLocalModels(models) {
+      if (
+        models.length === localModels.length &&
+        models.every((model, i) => model === localModels[i])
+      )
+        return;
       localModels = models;
       // What is picked now stays picked.
-      fill(assistantChoiceFrom(modelSelect.value));
+      fill('keep');
     },
   };
 }

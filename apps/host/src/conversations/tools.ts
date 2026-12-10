@@ -51,6 +51,8 @@ export const TOOLS = {
     WriteKind,
     number
   >,
+  /** Most model turns in one reply, counting each round of tool use. */
+  maxTurns: 16,
   /** Kept out of the model's sight altogether: no undo for these yet. */
   hidden: ['delete_page', 'add_comment', 'reply_to_comment', 'resolve_comment'],
 };

@@ -2,14 +2,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AiChoice, ConversationRef } from '@ariadne/contracts';
-import { dynamicTool, jsonSchema, type ToolSet } from 'ai';
+import { dynamicTool, jsonSchema, type JSONSchema7, type ToolSet } from 'ai';
 import { z } from 'zod';
 import type { AiService } from '../ai/ai.ts';
-import type { Reply } from './reply.ts';
-import { offered, ToolGate, toolStep, type ToolCall } from './tools.ts';
-
-/** Longest reply kept, in characters. */
-const MAX_REPLY_CHARS = 50_000;
+import { MAX_REPLY_CHARS, type Reply } from './reply.ts';
+import { offered, ToolGate, TOOLS, toolStep, type ToolCall } from './tools.ts';
 
 /** Said before a reply from a model that refused the workspace tools. */
 export const NO_TOOLS_TEXT =
@@ -54,6 +51,7 @@ export async function providerReply(
       instructions: request.system,
       prompt: request.prompt,
       tools,
+      maxSteps: TOOLS.maxTurns,
       signal: request.abort.signal,
       onText: (text) => request.onText(text),
       onNoTools: () => {
@@ -99,7 +97,7 @@ async function workspaceTools(
     if (!offered(name)) continue;
     set[name] = dynamicTool({
       description: listed.description ?? listed.title ?? name,
-      inputSchema: jsonSchema(listed.inputSchema),
+      inputSchema: jsonSchema(withoutMeta(listed.inputSchema)),
       execute: async (input, { abortSignal }) => {
         const refusal = gate.refusal(name, input);
         if (refusal !== undefined) return `Error: ${refusal}`;
@@ -124,6 +122,16 @@ async function workspaceTools(
     });
   }
   return set;
+}
+
+/**
+ * A tool's input schema without `$schema`, which the MCP server adds and
+ * which Gemini's function declarations have no use for.
+ */
+function withoutMeta(schema: Record<string, unknown>): JSONSchema7 {
+  const rest = { ...schema };
+  delete rest['$schema'];
+  return rest;
 }
 
 /** A tool's input as MCP arguments; the server checks it against the tool's schema. */

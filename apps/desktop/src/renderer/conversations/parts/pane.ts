@@ -22,6 +22,7 @@ import {
 } from './memory-suggestions.ts';
 import { createTranscript } from './transcript.ts';
 import { createUndo } from './undo.ts';
+import { assistantValue } from '../state/assistant-choice.ts';
 
 export interface ConversationPaneOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -150,7 +151,11 @@ export function createConversationPane(
   }
 
   function select(id: string): void {
-    if (id === current.id && !current.isNew) return;
+    if (id === current.id && !current.isNew) {
+      // Another pane or window may have asked someone else in it meanwhile.
+      choice.learned(id, stored());
+      return;
+    }
     current = new OpenConversation(id, false);
     choice.show(id, stored());
     render();
@@ -169,6 +174,9 @@ export function createConversationPane(
     const change = applyEvent(event, list, current);
     if (change === 'gone') startNew();
     else if (!visible()) return;
+    if (change === 'list' || change === 'all')
+      choice.learned(current.id, stored());
+    if (change === 'gone') return;
     else if (change === 'live') transcript.renderLive(current);
     else if (change === 'list') renderList();
     else if (change === 'all') render();
@@ -208,21 +216,29 @@ export function createConversationPane(
  */
 function createChoice(composer: Composer) {
   let fallback: AssistantChoice | undefined;
-  /** The conversation whose own choice the composer shows. */
-  let shownFor: string | undefined;
+  /** The conversation whose own stored choice the composer last showed. */
+  let shown: { id: string; value: string } | undefined;
+  const remember = (id: string, ai: AssistantChoice | null | undefined) =>
+    (shown = ai ? { id, value: assistantValue(ai) } : undefined);
   const show = (id: string, stored: Conversation | undefined) => {
-    shownFor = stored?.ai ? id : undefined;
+    remember(id, stored?.ai);
     composer.useChoice(stored?.ai ?? fallback);
   };
   return {
     show,
-    /** The list now says who answers in conversation `id`, opened before it did. */
+    /**
+     * The list says who answers in conversation `id`: shows it when that
+     * changed since it was last shown (opened before the list knew, or
+     * asked from another pane or window).
+     */
     learned(id: string, stored: Conversation | undefined) {
-      if (stored?.ai && shownFor !== id) show(id, stored);
+      if (!stored?.ai) return;
+      if (shown?.id !== id || shown.value !== assistantValue(stored.ai))
+        show(id, stored);
     },
     /** The open conversation asked: the composer already shows whom. */
     asked(conversation: Conversation) {
-      if (conversation.ai) shownFor = conversation.id;
+      if (conversation.ai) remember(conversation.id, conversation.ai);
     },
     useDefault(
       ai: AssistantChoice | undefined,

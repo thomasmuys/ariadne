@@ -386,7 +386,6 @@ export class Conversations {
     };
     if (ai.provider !== 'claude')
       return providerReply({ ...common, ai: this.#deps.ai, choice: ai });
-    // Looked for at each reply, so installing Claude Code needs no restart.
     const claudePath = await this.#deps.claudePath();
     if (!claudePath) return { text: '', reads: [], error: NO_CLAUDE_TEXT };
     const result = await reply({

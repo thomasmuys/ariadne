@@ -20,10 +20,8 @@ import {
   type ToolCall,
 } from './tools.ts';
 
-/** Most model turns in one reply, counting each round of tool use. */
-const MAX_TURNS = 16;
 /** Longest reply kept, in characters. */
-const MAX_REPLY_CHARS = 50_000;
+export const MAX_REPLY_CHARS = 50_000;
 
 export interface ReplyRequest {
   query: RunQuery;
@@ -79,7 +77,7 @@ export async function reply(request: ReplyRequest): Promise<Reply> {
     strictMcpConfig: true,
     persistSession: false,
     includePartialMessages: true,
-    maxTurns: MAX_TURNS,
+    maxTurns: TOOLS.maxTurns,
     mcpServers: {
       ariadne: { type: 'sdk', name: 'ariadne', instance: request.server },
     },

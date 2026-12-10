@@ -104,6 +104,8 @@ export interface ToolReply {
   instructions: string;
   prompt: string;
   tools: ToolSet;
+  /** Most model calls, counting each round of tool use. */
+  maxSteps: number;
   signal: AbortSignal;
   onText: (text: string) => void;
   /** The model refused tools and answers again without them. */
@@ -115,9 +117,6 @@ const MAX_COMPLETION_CHARS = 50_000;
 
 /** Most model calls in one reply, counting each round of tool use. */
 const MAX_STEPS = 6;
-
-/** The same for the assistant, which looks around the whole workspace. */
-const MAX_TOOL_STEPS = 16;
 
 interface RunningChat {
   owner: unknown;
@@ -296,7 +295,15 @@ export class AiService {
    */
   async reply(
     choice: AiChoice,
-    { instructions, prompt, tools, signal, onText, onNoTools }: ToolReply,
+    {
+      instructions,
+      prompt,
+      tools,
+      maxSteps,
+      signal,
+      onText,
+      onNoTools,
+    }: ToolReply,
   ): Promise<{ text: string; error: string | undefined }> {
     const access = this.#access(choice.provider);
     if (!access) return { text: '', error: missingKey(choice.provider) };
@@ -307,7 +314,7 @@ export class AiService {
         instructions,
         input: { prompt },
         tools: withTools ? tools : undefined,
-        maxSteps: MAX_TOOL_STEPS,
+        maxSteps,
         signal,
         onText,
       });
