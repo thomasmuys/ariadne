@@ -10,6 +10,18 @@ Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your
 - **Ctrl+T** opens a tab, **Ctrl+W** closes it and **Ctrl+L** goes to the address bar. Links that open a new window open a new tab.
 - Ariadne's own keys work over a web page: Ctrl+K searches, Ctrl+J opens the assistant, Ctrl+D opens today's note and Ctrl+\\ hides the sidebar.
 
+## Right-click menu
+
+Right-click anywhere in a web page for a menu that fits what you clicked:
+
+- **A link**: **Open link in new tab**, **Open link in background tab** (it opens behind the tab you are reading) and **Copy link address**. New tabs open in the same profile.
+- **A picture**: **Open image in new tab**, **Copy image** and **Save image**, which saves it like any [download](#downloads). Pictures a page drew itself can only be copied.
+- **Selected text**: **Copy**, and **Search DuckDuckGo for …** in a new tab.
+- **A text field**: **Cut**, **Copy**, **Paste** and **Select all**. A word underlined as misspelled gets up to five suggestions at the top of the menu (click one to replace the word) and **Add to dictionary**. Ariadne checks spelling in the language of your computer.
+- **Anywhere else**: **Back**, **Forward**, **Reload** and **View page source**, which opens the page's HTML in a new tab.
+
+Every menu ends with **Inspect**, which opens the developer tools on what you clicked. The menu key on your keyboard (or **Shift+F10**) opens the same menu for the field or text that has the keyboard. Agents' tabs have the same menu, without **Save image**.
+
 ## Bookmarks and history
 
 - Click the **☆** after the address to bookmark the page; it turns into **★**. Click it again to remove the bookmark. Bookmarks are the same in every profile.

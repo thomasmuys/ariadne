@@ -1,6 +1,8 @@
 import type {
   BrowserWindow,
+  ContextMenuParams,
   Event,
+  MenuItemConstructorOptions,
   Input,
   WebContents,
   WebContentsView,
@@ -15,6 +17,7 @@ import type {
   ViewBounds,
 } from './browser-state.ts';
 import { withTimeout } from '../with-timeout.ts';
+import { menuTemplate, pageMenu, type PageMenuAction } from './context-menu.ts';
 import {
   browserShortcut,
   windowKey,
@@ -49,6 +52,16 @@ export interface WindowTabsOptions {
    * tab): the window steps through the places it showed instead.
    */
   stepWindow(step: 'back' | 'forward'): void;
+  /**
+   * Shows a right-click menu over the window: at the pointer, or at `at`
+   * (window coordinates) when the menu key opened it.
+   */
+  showMenu(
+    template: MenuItemConstructorOptions[],
+    at?: { x: number; y: number },
+  ): void;
+  /** Puts text on the clipboard. */
+  copyText(text: string): void;
   /** How far each site is zoomed, shared by every window. */
   zoom: SiteZoom;
   /**
@@ -250,6 +263,11 @@ export class WindowTabs {
     if (!this.#shown || opener !== this.#list.activeId) return;
     if (now - last < OPEN_INTERVAL_MS) return;
     this.#lastOpen.set(opener, now);
+    this.#openBeside(opener, url, background);
+  }
+
+  /** Opens `url` in a new tab after the active one, for a page's tab. */
+  #openBeside(opener: string, url: string, background: boolean): void {
     // The new page shares its opener's sign-ins, as a pop-up to sign in must,
     // and an agent's page opens agents' tabs, which can't download.
     const from = this.#list.get(opener);
@@ -269,7 +287,10 @@ export class WindowTabs {
     if (url) this.#load(id, url);
   }
 
-  /** Loads a checked web address in a tab; its page takes focus unless `focus` is false. */
+  /**
+   * Loads a checked web address in a tab, or the `view-source:` of one from
+   * its menu; its page takes focus unless `focus` is false.
+   */
   #load(id: string, url: string, { focus = true } = {}): void {
     const tab = this.#list.get(id);
     if (!tab) return;
@@ -315,10 +336,41 @@ export class WindowTabs {
         if (!this.#shown || this.#onKey(event, input)) return;
         this.#passWindowKey(event, input);
       },
+      contextMenu: (params) => this.#contextMenu(id, params),
     });
     this.#pages.set(id, page);
     this.#options.window.contentView.addChildView(view);
     return page;
+  }
+
+  /** Shows the right-click menu for a spot in the shown tab's page. */
+  #contextMenu(id: string, params: ContextMenuParams): void {
+    const tab = this.#list.get(id);
+    if (!this.#shown || !tab || id !== this.#list.activeId) return;
+    const run = (action: PageMenuAction) => this.#runMenu(id, tab.url, action);
+    const template = menuTemplate(pageMenu(params, tab), run);
+    // The menu key has no pointer: open where the page says, in its view.
+    const bounds = this.#bounds;
+    const byKey = params.menuSourceType === 'keyboard' && bounds;
+    this.#options.showMenu(
+      template,
+      byKey ? { x: bounds.x + params.x, y: bounds.y + params.y } : undefined,
+    );
+  }
+
+  /**
+   * Runs a right-click menu item, if its tab still shows the page it was
+   * opened on (`url`) in the shown browser: the spot it names is gone otherwise.
+   */
+  #runMenu(id: string, url: string, action: PageMenuAction): void {
+    const page = this.#pages.get(id);
+    if (!this.#shown || !page?.alive || this.#list.get(id)?.url !== url) return;
+    if (action.type === 'open-tab') {
+      this.#openBeside(id, action.url, action.background);
+    } else if (action.type === 'copy-text') this.#options.copyText(action.text);
+    else if (action.type === 'go') page.go(action.step);
+    else page.run(action);
+    this.#sync();
   }
 
   /** Tells `onPage` what a tab shows now. */

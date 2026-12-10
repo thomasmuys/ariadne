@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
+  Menu,
   shell,
   WebContentsView,
   type IpcMainInvokeEvent,
@@ -121,6 +123,13 @@ export function setUpBrowserTabs(
       focusAddress: () => contents.send(BROWSER_FOCUS_ADDRESS_CHANNEL),
       openFind: () => contents.send(BROWSER_FIND_CHANNEL),
       stepWindow: (step) => stepWindow(window, step),
+      showMenu: (template, at) =>
+        Menu.buildFromTemplate(template).popup({ window, ...at }),
+      copyText: (text) => {
+        clipboard.writeText(text).catch((error: unknown) => {
+          console.warn('Could not copy to the clipboard', error);
+        });
+      },
       zoom: zoomStore(),
       agentProfile: () => profiles().agentProfile(),
       onPage: (tab, navigated) => recordVisit(client, pageSeen(tab, navigated)),
