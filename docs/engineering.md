@@ -57,7 +57,7 @@ We borrow the useful core of domain-driven design and skip the ceremony.
 
 ### The renderer
 
-Views are plain TypeScript and DOM, no framework. Each view is made by a `createXView(options)` function that returns a small interface (`show`, `hide`, `dispose`…). Keep the state logic (filters, ordering, diffing, what to show) in pure functions next to the view and test those; keep the DOM layer thin. Never write another `el()`, `button()` or `option()` helper: reuse the shared one (#421 gathers today's copies into one module). Every colour and size comes from `theme.css` tokens. Styles live in one sheet per feature in `apps/desktop/src/renderer/styles/`, linked from `index.html` in cascade order (later sheets win ties); a new view adds its own sheet rather than growing another.
+Views are plain TypeScript and DOM, no framework. Each view is made by a `createXView(options)` function that returns a small interface (`show`, `hide`, `dispose`…). Keep the state logic (filters, ordering, diffing, what to show) in pure functions next to the view and test those; keep the DOM layer thin. Build elements with `el()`, `button()` and `option()` from `apps/desktop/src/renderer/dom.ts`; never write another copy of them. Every colour and size comes from `theme.css` tokens. Styles live in one sheet per feature in `apps/desktop/src/renderer/styles/`, linked from `index.html` in cascade order (later sheets win ties); a new view adds its own sheet rather than growing another.
 
 ## Writing code
 

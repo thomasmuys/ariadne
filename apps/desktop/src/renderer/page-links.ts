@@ -7,6 +7,7 @@ import {
 } from '@ariadne/editor';
 import { createLinkMenu, type LinkChoice } from './link-menu.ts';
 import { $, commandKey, type Shell } from './shell.ts';
+import { el } from './dom.ts';
 
 export interface PageLinks {
   /** The `[[` menu that links to another page. */
@@ -132,8 +133,8 @@ export function createPageLinks(shell: Shell): PageLinks {
     backlinksSection.hidden = backlinks.length === 0;
     backlinksList.replaceChildren(
       ...backlinks.map(({ id, title }) => {
-        const item = document.createElement('li');
-        const button = document.createElement('button');
+        const item = el('li');
+        const button = el('button');
         button.type = 'button';
         button.textContent =
           shell.pendingRenames.get(id) ?? (title || 'Untitled');

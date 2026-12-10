@@ -4,6 +4,7 @@ import { holdWhilePressed } from '../press-guard.ts';
 import { RunList } from './state/run-list.ts';
 import { runTime } from './run-time.ts';
 import { runBadge } from './state/run-text.ts';
+import { el } from '../dom.ts';
 
 /** Whose runs a list shows: a task's, or a project's. */
 export type RunFilter = { taskId: string } | { projectId: string };
@@ -53,8 +54,7 @@ export function createRunLinks({
   empty,
   limit,
 }: RunLinksOptions): RunLinks {
-  const element = document.createElement('ul');
-  element.className = 'run-links';
+  const element = el('ul', { className: 'run-links' });
   element.setAttribute('aria-label', label);
   let filter: RunFilter | undefined;
   let runs = new RunList();
@@ -68,9 +68,10 @@ export function createRunLinks({
   const guard = holdWhilePressed(element, render);
 
   function item(text: string): HTMLLIElement {
-    const li = document.createElement('li');
-    li.className = 'hint run-links-empty';
-    li.textContent = text;
+    const li = el('li', {
+      className: 'hint run-links-empty',
+      textContent: text,
+    });
     return li;
   }
 
@@ -91,25 +92,25 @@ export function createRunLinks({
     const cut = limit === undefined ? shown : shown.slice(0, limit);
     element.replaceChildren(
       ...cut.map((run) => {
-        const button = document.createElement('button');
+        const button = el('button');
         button.type = 'button';
         button.className = 'run-link';
         button.dataset['runId'] = run.id;
         // The home finds a focused item again by this key after a redraw.
         button.dataset['focusKey'] = `run:${run.id}`;
-        const title = document.createElement('span');
+        const title = el('span');
         title.className = 'run-link-title';
         title.textContent = run.title;
-        const status = document.createElement('span');
+        const status = el('span');
         const badge = runBadge(run);
         status.className = badge.className;
         status.textContent = badge.text;
-        const time = document.createElement('span');
+        const time = el('span');
         time.className = 'run-link-time';
         time.textContent = runTime(run.createdAt);
         button.append(title, status, time);
         button.addEventListener('click', () => openRun(run.id));
-        const li = document.createElement('li');
+        const li = el('li');
         li.append(button);
         return li;
       }),

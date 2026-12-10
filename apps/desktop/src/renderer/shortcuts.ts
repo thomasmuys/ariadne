@@ -5,6 +5,7 @@ import type {
   ShortcutTarget,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { el } from './dom.ts';
 
 export interface ShortcutsOptions {
   /** Where Favourites and Recent are drawn. */
@@ -74,8 +75,7 @@ export function createShortcuts({
   const recent = section('Recent', 'shortcuts-recent');
   root.replaceChildren(favourites.element, recent.element);
   // Outside `root`, which hides itself when both lists are empty.
-  const announcer = document.createElement('div');
-  announcer.className = 'visually-hidden';
+  const announcer = el('div', { className: 'visually-hidden' });
   announcer.setAttribute('role', 'status');
   root.after(announcer);
 
@@ -111,13 +111,10 @@ export function createShortcuts({
   }
 
   function section(name: string, id: string) {
-    const element = document.createElement('section');
-    element.className = 'shortcuts-section';
+    const element = el('section', { className: 'shortcuts-section' });
     element.setAttribute('aria-labelledby', id);
-    const heading = document.createElement('h2');
-    heading.id = id;
-    heading.textContent = name;
-    const list = document.createElement('ul');
+    const heading = el('h2', { id, textContent: name });
+    const list = el('ul');
     element.append(heading, list);
     return {
       element,
@@ -147,30 +144,27 @@ export function createShortcuts({
   function entry(item: Shortcut, starred: boolean): HTMLLIElement {
     const target = { kind: item.kind, id: item.id };
     const title = localTitle(target) ?? item.title;
-    const li = document.createElement('li');
-    li.className = 'shortcut';
+    const li = el('li', { className: 'shortcut' });
     li.dataset.kind = item.kind;
-    const button = document.createElement('button');
+    const button = el('button');
     button.type = 'button';
     button.className = 'shortcut-open';
     button.dataset.focusKey = `${item.kind}:${item.id}:open`;
     if (same(current, target)) button.setAttribute('aria-current', 'page');
     if (item.key) {
-      const key = document.createElement('span');
+      const key = el('span');
       key.className = 'task-key';
       key.textContent = item.key;
       button.append(key, ' ');
     }
-    const label = document.createElement('span');
+    const label = el('span');
     label.className = 'label';
     label.textContent = title || 'Untitled';
     button.append(label);
     button.addEventListener('click', () => open(target));
     li.append(button);
     if (starred) {
-      const unstar = document.createElement('button');
-      unstar.type = 'button';
-      unstar.className = 'icon';
+      const unstar = el('button', { type: 'button', className: 'icon' });
       unstar.dataset.focusKey = `${item.kind}:${item.id}:unstar`;
       unstar.textContent = '★';
       const name = item.key ? `${item.key} ${title}` : title || 'Untitled';
@@ -253,10 +247,11 @@ export function createShortcuts({
     isStarred,
     toggle,
     starButton(kind) {
-      const element = document.createElement('button');
-      element.type = 'button';
-      element.className = 'star';
-      element.hidden = true;
+      const element = el('button', {
+        type: 'button',
+        className: 'star',
+        hidden: true,
+      });
       let id: string | undefined;
       const sync = () => {
         const on = id !== undefined && isStarred({ kind, id });
