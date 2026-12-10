@@ -257,6 +257,12 @@ button.picker > .icon-glyph {
   background: var(--hover);
 }
 
+.menu-separator {
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--border);
+}
+
 .menu-item {
   min-height: 28px;
   padding: 5px 10px;

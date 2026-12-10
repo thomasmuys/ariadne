@@ -28,6 +28,19 @@ While it works, the run streams its messages and tool calls. When it asks permis
 
 You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt) or from a project's home.
 
+## Saved prompts
+
+For work you ask for again and again ("fix the failing tests", "write the changelog"), keep the words as a prompt:
+
+1. Type what to do, then press **Save as prompt** above the box.
+2. Give it a name, and choose under **Offer in** whether it is for this project only or for **All projects**. Press **Save**.
+
+![New run with the Prompts menu open](/shots/run-prompts.png)
+
+Next time, press **Prompts** above **What to do** and pick it: the box fills in with its text, ready to change before you start. The menu lists this project's prompts first, then those for all projects. **Prompts** works the same in a new schedule and in a run started from a task. If you picked one by mistake, **Ctrl+Z** brings back what you had typed.
+
+To rename or delete prompts, choose **Edit prompts…** at the end of the **Prompts** menu. Type a new name and press **Enter**, or press **Delete** twice. Runs and schedules that used a prompt keep their own copy of its text.
+
 ## Queue and review
 
 **Add to queue** is for work you review later. In a folder that is a Git repository, each queued run waits its turn, then works on a new `ariadne/…` branch in its own copy of the folder. By default two run at a time; change it in [Settings › AI › Agents](/settings/ai#agents).

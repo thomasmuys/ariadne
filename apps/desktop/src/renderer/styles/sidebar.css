@@ -160,14 +160,15 @@ button.nav-row[hidden] {
   display: none;
 }
 
-/* Menus from menu-button.ts: New page from, and a project tile's menu. */
-:is(#template-menu, #project-rail-menu)
+/* Menus from menu-button.ts: New page from, a project tile's menu and
+   the run forms' Prompts. */
+:is(#template-menu, #project-rail-menu, .prompt-menu)
   :is([role='menuitem'], [role='menuitemradio']):is(:hover, :focus) {
   background: var(--selected);
   outline: none;
 }
 
-:is(#template-menu, #project-rail-menu) .menu-group {
+:is(#template-menu, #project-rail-menu, .prompt-menu) .menu-group {
   margin-top: 4px;
   padding: 6px 10px 2px;
   border-top: 1px solid var(--border);

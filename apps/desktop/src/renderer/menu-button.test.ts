@@ -133,4 +133,32 @@ describe('createMenuButton', () => {
     ]);
     expect(list.querySelector('.menu-group')?.id).toBe('projects-group-1');
   });
+
+  it('ends a group at a separator, and keys skip the line', () => {
+    const other = document.createElement('button');
+    const list = document.createElement('div');
+    document.body.append(other, list);
+    const picked: string[] = [];
+    createMenuButton({
+      button: other,
+      menu: list,
+      choices: () => [
+        { label: 'Tests', group: 'This project' },
+        { label: 'Edit…', separator: true },
+      ],
+      choose: (choice) => picked.push(choice.label),
+    });
+    other.click();
+    expect([...list.children].map((child) => child.className)).toEqual([
+      '',
+      'menu-separator',
+      'menu-item',
+    ]);
+    expect(list.querySelector('[role=group]')?.textContent).toBe(
+      'This projectTests',
+    );
+    key(list.querySelector('[role=menuitem]')!, 'ArrowDown');
+    key(document.activeElement as HTMLElement, 'Enter');
+    expect(picked).toEqual(['Edit…']);
+  });
 });

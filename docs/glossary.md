@@ -201,6 +201,11 @@ code). A time missed while the host was not running starts once at its next
 start. Paused schedules start nothing.
 _Avoid_: Cron, job, routine (in the UI)
 
+**Saved prompt**: What to do in a run, kept under a name to fill in New run,
+a schedule or a task's run again (`SavedPrompt` in code). It belongs to one
+project, or to all of them.
+_Avoid_: Template, snippet (in the UI)
+
 **Harness**: The agent program a run uses (Claude Code, Codex, Gemini CLI
 or Antigravity CLI), each on the user's own installed and signed-in copy
 (`RunHarness` in code). Shown to the user as the run's **agent**.

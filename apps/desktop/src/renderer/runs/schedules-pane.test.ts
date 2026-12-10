@@ -94,6 +94,8 @@ function setup(
           });
         case 'schedules.list':
           return Promise.resolve(state.schedules);
+        case 'prompts.list':
+          return Promise.resolve([]);
         case 'schedules.create':
           return (state.gate ?? Promise.resolve()).then(() =>
             makeSchedule({ ...params, title: String(params['prompt']) }),
@@ -290,7 +292,9 @@ describe('schedules in Agent runs', () => {
     await flush();
     expect(t.calls.length).toBeGreaterThan(create);
     // Cancel, then edit another schedule while the first save is out.
-    t.q<HTMLButtonElement>('.schedule-form button.quiet').click();
+    t.q<HTMLButtonElement>(
+      '.schedule-form .new-run-actions button.quiet',
+    ).click();
     t.q<HTMLButtonElement>('[data-action="edit"]').click();
     t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Typing';
     expect(t.q<HTMLButtonElement>('.schedule-save').disabled).toBe(false);

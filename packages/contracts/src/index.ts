@@ -22,6 +22,7 @@ import { NoParams } from './no-params.ts';
 import { PageId, PageMethods } from './pages.ts';
 import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
+import { PromptEvents, PromptMethods } from './prompts.ts';
 import { RunEvents, RunMethods } from './runs.ts';
 import { SavedViewEvents, SavedViewMethods } from './saved-views.ts';
 import { ScheduleEvents, ScheduleMethods } from './schedules.ts';
@@ -55,6 +56,7 @@ export * from './models.ts';
 export * from './pages.ts';
 export * from './search.ts';
 export * from './projects.ts';
+export * from './prompts.ts';
 export * from './runs.ts';
 export * from './run-attention.ts';
 export * from './saved-views.ts';
@@ -235,6 +237,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...CommentEvents,
   ...RunEvents,
   ...ScheduleEvents,
+  ...PromptEvents,
   ...ConversationEvents,
   ...BrowserEvents,
   ...BookmarkEvents,
@@ -272,6 +275,7 @@ export const RpcMethods = {
   ...CommentMethods,
   ...RunMethods,
   ...ScheduleMethods,
+  ...PromptMethods,
   ...ConversationMethods,
   ...MemoryMethods,
   ...BrowserMethods,
