@@ -51,28 +51,44 @@ const info = (fields: Partial<ArtifactInfo> = {}): ArtifactInfo => ({
 });
 
 describe('ArtifactEmbed', () => {
-  it('runs the artifact in a frame sandboxed to scripts only', () => {
+  it('runs the artifact in a view of its own, in the offline session', () => {
     const embed = embedIn({ artifact: () => info() });
-    const frame = embed.querySelector('iframe')!;
-    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
-    expect(frame.getAttribute('src')).toBe(
+    const view = embed.querySelector('webview')!;
+    expect(view.getAttribute('partition')).toBe('artifacts');
+    expect(view.getAttribute('src')).toBe(
       `ariadne-artifact://artifact/${ID}?r=2026-12-10T09%3A00%3A00.000Z`,
     );
-    expect(frame.title).toBe('Damage calculator, artifact');
+    expect(view.getAttribute('aria-label')).toBe('Damage calculator, artifact');
     expect(embed.querySelector('.artifact-state')?.textContent).toBe('Offline');
   });
 
-  it('keeps the same frame and page through a redraw, and loads a changed artifact again', () => {
+  it('keeps the same view and page through a redraw, and loads a changed artifact again', () => {
     let current = info();
     const embed = embedIn({ artifact: () => current });
-    const frame = embed.querySelector('iframe')!;
-    const setSrc = vi.spyOn(frame, 'src', 'set');
+    const view = embed.querySelector('webview')!;
+    const set = vi.spyOn(view, 'setAttribute');
     refreshArtifactEmbeds(editor!);
-    expect(setSrc).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalledWith('src', expect.anything());
+    current = info({ updatedAt: '2026-12-10T09:00:01.000Z' });
+    refreshArtifactEmbeds(editor!);
+    expect(embed.querySelector('webview')).toBe(view);
+    expect(set).toHaveBeenCalledWith(
+      'src',
+      expect.stringContaining('09%3A00%3A01'),
+    );
+  });
+
+  it('starts a new view in the web session once the web is allowed', () => {
+    let current = info();
+    const embed = embedIn({ artifact: () => current });
+    const offline = embed.querySelector('webview')!;
     current = info({ network: true, updatedAt: '2026-12-10T09:00:01.000Z' });
     refreshArtifactEmbeds(editor!);
-    expect(embed.querySelector('iframe')).toBe(frame);
-    expect(setSrc).toHaveBeenCalledTimes(1);
+    const views = embed.querySelectorAll('webview');
+    expect(views).toHaveLength(1);
+    expect(views[0]).not.toBe(offline);
+    expect(views[0]?.getAttribute('partition')).toBe('artifacts-web');
+    expect(views[0]?.getAttribute('src')).toContain(ID);
     expect(embed.querySelector('.artifact-state')?.textContent).toBe(
       'Can reach the web',
     );
@@ -109,17 +125,17 @@ describe('ArtifactEmbed', () => {
     expect(embed.querySelector('.artifact-note')?.textContent).toBe(
       'This artifact was deleted.',
     );
-    expect(embed.querySelector('iframe')).toBeNull();
+    expect(embed.querySelector('webview')).toBeNull();
   });
 
   it('starts the artifact afresh on Reload', () => {
     const embed = embedIn({ artifact: () => info() });
-    const frame = embed.querySelector('iframe')!;
+    const frame = embed.querySelector('webview')!;
     const reload = [...embed.querySelectorAll('button')].find(
       (b) => b.textContent === 'Reload',
     )!;
     reload.click();
-    const fresh = embed.querySelectorAll('iframe');
+    const fresh = embed.querySelectorAll('webview');
     expect(fresh).toHaveLength(1);
     expect(fresh[0]).not.toBe(frame);
     expect(fresh[0]?.getAttribute('src')).toContain(ID);
@@ -135,17 +151,26 @@ describe('ArtifactEmbed', () => {
 });
 
 describe('artifact frame heights', () => {
-  it('ignores heights from windows that are not its frame', () => {
+  const report = (channel: string, args: unknown[]) =>
+    Object.assign(new Event('ipc-message'), { channel, args });
+
+  it('takes the height its view reports, within limits', () => {
     const embed = embedIn({ artifact: () => info() });
-    const frame = embed.querySelector('iframe')!;
-    const before = frame.style.height;
-    window.dispatchEvent(
-      new MessageEvent('message', {
-        data: { ariadneArtifactHeight: 500 },
-        source: window,
-      }),
-    );
-    expect(frame.style.height).toBe(before);
+    const view = embed.querySelector<HTMLElement>('webview')!;
+    view.dispatchEvent(report('artifact-height', [412.4]));
+    expect(view.style.height).toBe('412px');
+    view.dispatchEvent(report('artifact-height', [1e9]));
+    expect(view.style.height).toBe('1600px');
+  });
+
+  it('ignores other messages and heights that are not numbers', () => {
+    const embed = embedIn({ artifact: () => info() });
+    const view = embed.querySelector<HTMLElement>('webview')!;
+    const before = view.style.height;
+    view.dispatchEvent(report('other', [500]));
+    view.dispatchEvent(report('artifact-height', ['500']));
+    view.dispatchEvent(report('artifact-height', [-1]));
+    expect(view.style.height).toBe(before);
   });
 });
 

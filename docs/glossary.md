@@ -49,6 +49,11 @@ per day. A **restore** replaces the workspace with a backup and keeps the data
 it replaces in `before-restore`.
 _Avoid_: Export, snapshot (in the UI), sync
 
+**Calendar**: An outside calendar (Outlook, Google, iCloud) the workspace
+subscribes to by its ICS link. Its **events** show read-only in the task
+calendar, each calendar in its own colour, and can be hidden.
+_Avoid_: Calendar account, feed (in the UI), subscription
+
 ## Tasks
 
 **Task**: Work to do, with a key, a title, a status (To do, Doing, Done), a
@@ -94,6 +99,13 @@ _Avoid_: Property, attribute, column (a column is how the table shows one)
 status. The task lists the page under Mentioned in.
 _Avoid_: Task link, task reference
 
+**Tasks block**: A block in a page that shows a live **Task list** or **Task
+board**: the tasks that match its filter (project, status, label, epic), kept
+current as they change. Tasks can be ticked off or opened from it. The filter
+is saved with the page; agents read it as `[Task list](ariadne:tasks?…)`.
+Made with `/tasks`.
+_Avoid_: Database, query, to-do list (a to-do list is plain checkboxes)
+
 **Code link**: A commit whose message, or a pull request whose title, mentions a
 task's key (`T-42`). Read from the Git history of the linked folders of the
 task's project, and from GitHub; never stored.
@@ -128,14 +140,14 @@ branch, and ends in a review where the user accepts, sends back or discards
 its changes.
 _Avoid_: Job, session (that is the agent's own)
 
-**Harness**: The agent program a run uses (Claude Code, Codex or Gemini
-CLI), each on the user's own installed and signed-in copy
+**Harness**: The agent program a run uses (Claude Code, Codex, Gemini CLI
+or Antigravity CLI), each on the user's own installed and signed-in copy
 (`RunHarness` in code). Shown to the user as the run's **agent**.
 _Avoid_: Provider (that is an AI API in the chat and AI panel)
 
 **ACP agent**: An agent program that speaks the Agent Client Protocol over
-stdio, such as Gemini CLI (`gemini --acp`). Runs drive them all through one
-harness.
+stdio: Gemini CLI (`gemini --acp`) and Antigravity CLI (`agy acp`). Runs
+drive them all through one harness.
 _Avoid_: Agent alone (that is an outside tool using Ariadne's MCP server)
 
 **Agent**: An outside AI tool, such as Claude Code, that reads and changes the

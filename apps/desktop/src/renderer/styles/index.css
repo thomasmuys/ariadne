@@ -16,6 +16,7 @@
 @import url('task-fields.css');
 @import url('task-table.css');
 @import url('task-calendar.css');
+@import url('calendars.css');
 @import url('task-time.css');
 @import url('sprints.css');
 @import url('custom-fields.css');
@@ -28,5 +29,6 @@
 @import url('trash.css');
 @import url('browser.css');
 @import url('artifacts.css');
+@import url('tasks-block.css');
 @import url('backups.css');
 @import url('improve.css');

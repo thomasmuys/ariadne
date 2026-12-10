@@ -1,0 +1,198 @@
+import {
+  LABEL_COLORS,
+  MAX_CALENDARS,
+  type Calendar,
+  type CalendarEvent,
+  type LabelColor,
+} from '@ariadne/contracts';
+import { and, asc, eq, gt, lt } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { calendarEvents, calendars } from '../db/calendars-schema.ts';
+import type { WorkspaceDb } from '../db/index.ts';
+import { RpcError } from '../rpc.ts';
+import type { ParsedCalendar } from './ics.ts';
+
+type Row = typeof calendars.$inferSelect;
+
+/** Rows per insert: SQLite takes at most 32,766 values in one statement. */
+const INSERT_ROWS = 500;
+
+/** Colours new calendars take in turn; gray is left for the user to pick. */
+const NEW_COLORS = LABEL_COLORS.filter((color) => color !== 'gray');
+
+function calendarOf(row: Row): Calendar {
+  const site = new URL(row.url).hostname;
+  return {
+    id: row.id,
+    name: row.name ?? row.feedName ?? site,
+    site,
+    color: row.color,
+    shown: row.shown,
+    syncedAt: row.syncedAt,
+    problem: row.problem,
+  };
+}
+
+/**
+ * The calendars the workspace subscribes to and the events of their last
+ * fetch. Fetching is `CalendarSync`'s; this keeps what it got.
+ */
+export class CalendarStore {
+  readonly #db: WorkspaceDb;
+  readonly #now: () => Date;
+
+  constructor(db: WorkspaceDb, now: () => Date = () => new Date()) {
+    this.#db = db;
+    this.#now = now;
+  }
+
+  list(): Calendar[] {
+    return this.#rows().map(calendarOf);
+  }
+
+  get(id: string): Calendar {
+    return calendarOf(this.#row(id));
+  }
+
+  /** The link of each calendar, by id, for fetching. */
+  links(): { id: string; url: string }[] {
+    return this.#rows().map(({ id, url }) => ({ id, url }));
+  }
+
+  /** Adds a calendar with the next colour no other calendar has. */
+  add(url: string): Calendar {
+    const rows = this.#rows();
+    if (rows.length >= MAX_CALENDARS) {
+      throw new RpcError(
+        'bad_request',
+        `Ariadne shows at most ${MAX_CALENDARS} calendars. Remove one first.`,
+      );
+    }
+    if (rows.some((row) => row.url === url)) {
+      throw new RpcError('bad_request', 'That calendar is already added.');
+    }
+    const taken = new Set(rows.map((row) => row.color));
+    const color =
+      NEW_COLORS.find((c) => !taken.has(c)) ??
+      NEW_COLORS[rows.length % NEW_COLORS.length] ??
+      'blue';
+    const row: Row = {
+      id: randomUUID(),
+      url,
+      name: null,
+      feedName: null,
+      color,
+      shown: true,
+      createdAt: this.#now().toISOString(),
+      syncedAt: null,
+      problem: null,
+    };
+    this.#db.insert(calendars).values(row).run();
+    return calendarOf(row);
+  }
+
+  update(
+    id: string,
+    {
+      name,
+      color,
+      shown,
+    }: {
+      name?: string | undefined;
+      color?: LabelColor | undefined;
+      shown?: boolean | undefined;
+    },
+  ): Calendar {
+    this.#row(id);
+    const change = {
+      ...(name === undefined ? {} : { name }),
+      ...(color === undefined ? {} : { color }),
+      ...(shown === undefined ? {} : { shown }),
+    };
+    if (Object.keys(change).length > 0) {
+      this.#db.update(calendars).set(change).where(eq(calendars.id, id)).run();
+    }
+    return this.get(id);
+  }
+
+  remove(id: string): void {
+    this.#row(id);
+    this.#db.delete(calendars).where(eq(calendars.id, id)).run();
+  }
+
+  /**
+   * Replaces a calendar's events with those of a fetch. Does nothing when
+   * the calendar was removed while the fetch ran.
+   */
+  saveFetch(id: string, fetched: ParsedCalendar): void {
+    this.#db.transaction((tx) => {
+      const found = tx
+        .select({ id: calendars.id })
+        .from(calendars)
+        .where(eq(calendars.id, id))
+        .all();
+      if (found.length === 0) return;
+      tx.delete(calendarEvents).where(eq(calendarEvents.calendarId, id)).run();
+      const rows = fetched.events.map((event) => ({
+        ...event,
+        calendarId: id,
+      }));
+      for (let i = 0; i < rows.length; i += INSERT_ROWS) {
+        tx.insert(calendarEvents)
+          .values(rows.slice(i, i + INSERT_ROWS))
+          .run();
+      }
+      tx.update(calendars)
+        .set({
+          feedName: fetched.name,
+          syncedAt: this.#now().toISOString(),
+          problem: null,
+        })
+        .where(eq(calendars.id, id))
+        .run();
+    });
+  }
+
+  /** Notes why a fetch failed; the events of the last good one stay. */
+  saveProblem(id: string, problem: string): void {
+    this.#db
+      .update(calendars)
+      .set({ problem })
+      .where(eq(calendars.id, id))
+      .run();
+  }
+
+  /**
+   * Every calendar's events that start before `before` and end after
+   * `after`. Days and instants both compare as text, so `after` and
+   * `before` are days and the caller widens them for time zones.
+   */
+  events(after: string, before: string): CalendarEvent[] {
+    return this.#db
+      .select()
+      .from(calendarEvents)
+      .where(
+        and(lt(calendarEvents.start, before), gt(calendarEvents.end, after)),
+      )
+      .orderBy(asc(calendarEvents.start))
+      .all();
+  }
+
+  #rows(): Row[] {
+    return this.#db
+      .select()
+      .from(calendars)
+      .orderBy(asc(calendars.createdAt), asc(calendars.id))
+      .all();
+  }
+
+  #row(id: string): Row {
+    const row = this.#db
+      .select()
+      .from(calendars)
+      .where(eq(calendars.id, id))
+      .all()[0];
+    if (!row) throw new RpcError('bad_request', 'That calendar was removed.');
+    return row;
+  }
+}

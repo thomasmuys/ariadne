@@ -4,7 +4,7 @@ import {
   FILE_URL_SCHEME,
   fileIdFromUrl,
 } from '@ariadne/contracts';
-import { serveArtifacts } from './artifact-scheme.ts';
+import { setUpArtifactViews } from './artifact-views.ts';
 import type { HostClient } from './host-client.ts';
 import { APP_REFERER, isPlayerUrl, PLAYER_URLS } from './web-links.ts';
 
@@ -25,8 +25,8 @@ export function registerAppSchemes(): void {
 
 /**
  * What the windows' web session allows: video players may go fullscreen and
- * get a Referer, and stored files and artifacts come from the host. Call once the app is
- * ready.
+ * get a Referer, stored files come from the host, and artifacts run in
+ * sessions of their own. Call once the app is ready.
  */
 export function setUpSession(client: HostClient): void {
   // The only permission granted: video players may go fullscreen.
@@ -65,5 +65,5 @@ export function setUpSession(client: HostClient): void {
       return new Response(null, { status: 404 });
     }
   });
-  serveArtifacts(client);
+  setUpArtifactViews(client);
 }

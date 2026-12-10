@@ -252,6 +252,7 @@ export function createTasksView({
     confirm.element,
     sprints.element,
     fieldsDialog.element,
+    calendar.dialog,
   );
 
   // Only buttons: a menu or date field opens a native popup, and the
@@ -552,6 +553,7 @@ export function createTasksView({
       confirm.cancel();
       sprints.close();
       fieldsDialog.close();
+      calendar.close();
       if (context.openId) detail.close();
     },
     get visible() {

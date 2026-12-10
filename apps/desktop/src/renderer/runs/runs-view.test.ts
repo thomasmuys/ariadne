@@ -459,7 +459,12 @@ describe('runs view', () => {
     const model = t.q<HTMLSelectElement>('.new-run-model');
     const labels = (select: HTMLSelectElement) =>
       [...select.options].map((o) => o.textContent);
-    expect(labels(harness)).toEqual(['Claude Code', 'Codex', 'Gemini CLI']);
+    expect(labels(harness)).toEqual([
+      'Claude Code',
+      'Codex',
+      'Gemini CLI',
+      'Antigravity CLI',
+    ]);
     expect(labels(model)).toEqual(['Default', 'Opus']);
     expect(t.q('.new-run-agent-hint').textContent).toContain(
       'claude auth login',

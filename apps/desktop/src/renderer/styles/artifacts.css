@@ -43,11 +43,11 @@
 }
 
 /* Artifacts draw their own page; white is what an HTML page expects. The
-   height an artifact asks for is its content's, borders aside. */
+   height an artifact asks for is its content's, borders aside. A webview
+   lays its page out with flex, and fills the width it is given. */
 .artifact-frame {
-  display: block;
+  display: flex;
   box-sizing: content-box;
-  width: 100%;
   border: 0;
   background: #fff;
 }

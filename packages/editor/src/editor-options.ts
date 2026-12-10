@@ -3,6 +3,7 @@ import type { ArtifactInfo } from './artifact-frame.ts';
 import type { PageLinkMenu } from './page-link.ts';
 import type { SuggestMenu } from './suggest.ts';
 import type { TaskChipInfo } from './task-mention.ts';
+import type { TasksBlocks } from './tasks-block.ts';
 
 /** What `createPageEditor` takes. */
 export interface PageEditorOptions {
@@ -66,6 +67,8 @@ export interface PageEditorOptions {
   artifactsReady?: () => boolean;
   /** Lets an embedded artifact reach the web, or takes that back. */
   setArtifactNetwork?: (id: string, network: boolean) => void;
+  /** Draws live task lists in the page. Without it, `/tasks` is not offered. */
+  tasksBlocks?: TasksBlocks;
   /**
    * The editor's accessible name, such as "Game design notes, page body".
    * Read again by `refreshEditorLabel`, so it can follow a renamed page.

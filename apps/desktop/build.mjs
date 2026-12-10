@@ -59,6 +59,15 @@ const builds = [
     external: ['electron'],
   }),
   build({
+    entryPoints: ['src/artifact-preload.ts'],
+    outfile: `${out}/artifact-preload.cjs`,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node22',
+    external: ['electron'],
+  }),
+  build({
     entryPoints: ['src/renderer/renderer.ts'],
     outfile: `${out}/renderer.js`,
     bundle: true,
@@ -185,4 +194,8 @@ rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 
 for (const file of ['index.html', 'capture.html', 'capture.css', 'theme.css']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
+}
+// The window icon (see app-windows.ts); packaging reads icon/ directly.
+for (const file of ['icon.ico', 'icon.png']) {
+  copyFileSync(`icon/${file}`, `${out}/${file}`);
 }

@@ -4,8 +4,8 @@ import { FolderPath, ProjectId } from './projects.ts';
 import { TaskId } from './tasks.ts';
 
 /**
- * Agent runs: a coding agent (Claude Code, Codex, or an ACP agent such as
- * Gemini CLI) working in a project's
+ * Agent runs: a coding agent (Claude Code, Codex, or an ACP agent: Gemini
+ * CLI or Antigravity CLI) working in a project's
  * folder, started from Ariadne. The host runs the user's own installed agent
  * on its own sign-in and subscription, never an API key, keeps runs going
  * when windows close, and stores every message so a run can be read back.
@@ -15,10 +15,10 @@ export const RunId = z.uuid();
 export type RunId = z.infer<typeof RunId>;
 
 /**
- * The agent a run uses: its harness. `gemini` speaks the Agent Client
- * Protocol (ACP).
+ * The agent a run uses: its harness. `gemini` and `antigravity` speak the
+ * Agent Client Protocol (ACP).
  */
-export const RunHarness = z.enum(['claude', 'codex', 'gemini']);
+export const RunHarness = z.enum(['claude', 'codex', 'gemini', 'antigravity']);
 export type RunHarness = z.infer<typeof RunHarness>;
 
 /** What the user sees of each harness, and how they differ. */
@@ -59,6 +59,13 @@ export const RUN_HARNESSES: Record<
     speaker: 'Gemini',
     account: 'Google account',
     signIn: 'gemini',
+    repliesMidTurn: false,
+  },
+  antigravity: {
+    name: 'Antigravity CLI',
+    speaker: 'Antigravity',
+    account: 'Google account',
+    signIn: 'agy',
     repliesMidTurn: false,
   },
 };

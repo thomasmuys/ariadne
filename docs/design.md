@@ -38,7 +38,7 @@ Every colour, size and shadow comes from a token in `apps/desktop/src/renderer/t
 | Hover           | `--hover`, `--hover-strong`                                                                     | Hover backgrounds over any surface                                 |
 | Danger          | `--danger`, `--danger-bg`, `--danger-strong`                                                    | Destructive actions and errors                                     |
 | Depth           | `--shadow`, `--shadow-soft`, `--backdrop`                                                       | Only through the elevation tokens and dialogs                      |
-| Content colours | `--callout-*`, `--code-*`, `--label-*`, `--highlight*`, `--status-*`, `--priority-*`, `--epic*` | Inside documents and task fields only                              |
+| Content colours | `--callout-*`, `--code-*`, `--label-*`, `--highlight*`, `--status-*`, `--priority-*`, `--epic*` | Inside documents, task fields and calendar events only             |
 
 The light theme is warm (green-grey text on off-white). The dark theme is neutral grey with no tint, and the green appears only as the accent. Add a new colour as a role in both themes, never as a one-off.
 

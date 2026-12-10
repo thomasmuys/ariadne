@@ -5,7 +5,7 @@ import {
   type Connection,
   type HostContext,
   type HostFeature,
-} from './host-feature.ts';
+} from '../host-feature.ts';
 
 /** Ask AI about the open page, with the user's own provider keys. */
 export function aiFeature({

@@ -2,6 +2,7 @@ import {
   ARTIFACT_EMBED_NODE,
   COMMENT_MARK,
   PAGE_CONTENT_FIELD,
+  TASKS_BLOCK_NODE,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import { artifactMarkdown } from '../artifacts/markdown.ts';
@@ -12,6 +13,7 @@ import {
   type TaskOf,
   type TitleOf,
 } from './chips.ts';
+import { tasksBlockMarkdown } from './tasks-block.ts';
 
 /*
  * Pages are Tiptap documents stored by y-prosemirror: each block is an
@@ -87,6 +89,7 @@ const WRITERS: Record<string, Writer> = {
     `[Video: ${attrText(node, 'provider')} ${attrText(node, 'videoId')}]`,
   linkCard,
   [ARTIFACT_EMBED_NODE]: artifactMarkdown,
+  [TASKS_BLOCK_NODE]: tasksBlockMarkdown,
 };
 
 function block(node: Y.XmlElement, chips: Chips): string | undefined {

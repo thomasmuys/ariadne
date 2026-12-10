@@ -3,6 +3,7 @@ import { AiEvents, AiMethods } from './ai.ts';
 import { ArtifactEvents, ArtifactMethods } from './artifacts.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
+import { CalendarEvents, CalendarMethods } from './calendars.ts';
 import { CaptureMethods } from './capture.ts';
 import { ClipMethods } from './clips.ts';
 import { CommentEvents, CommentMethods } from './comments.ts';
@@ -28,6 +29,7 @@ export * from './ai.ts';
 export * from './artifacts.ts';
 export * from './backups.ts';
 export * from './browser.ts';
+export * from './calendars.ts';
 export * from './capture.ts';
 export * from './clips.ts';
 export * from './comments.ts';
@@ -47,6 +49,7 @@ export * from './saved-views.ts';
 export * from './shortcuts.ts';
 export * from './sprints.ts';
 export * from './tasks.ts';
+export * from './tasks-block.ts';
 export * from './time.ts';
 
 /** Version of the wire protocol between the host and its clients. */
@@ -220,6 +223,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...BrowserEvents,
   ...BackupEvents,
   ...ArtifactEvents,
+  ...CalendarEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -252,6 +256,7 @@ export const RpcMethods = {
   ...BackupMethods,
   ...ArtifactMethods,
   ...ImproveMethods,
+  ...CalendarMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

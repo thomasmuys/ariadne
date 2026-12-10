@@ -1,6 +1,6 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import type { WebSocket } from 'ws';
-import type { ModelFactory } from './ai.ts';
+import type { ModelFactory } from './ai/ai.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import type { McpOptions } from './mcp.ts';
 import type { RpcHandlers } from './rpc.ts';

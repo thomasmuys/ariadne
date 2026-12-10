@@ -10,7 +10,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { join } from 'node:path';
-import { frameMayNavigate } from './artifact-scheme.ts';
+import { allowArtifactViews } from './artifact-views.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';
 import { isVideoSiteUrl } from './web-links.ts';
@@ -139,6 +139,12 @@ export class AppWindows {
       width: 1100,
       height: 720,
       title: 'Ariadne',
+      // The packaged Windows app gets the same icon from its .exe; this one
+      // also covers `pnpm dev` and Linux. Windows picks a size from the .ico.
+      icon: join(
+        import.meta.dirname,
+        process.platform === 'win32' ? 'icon.ico' : 'icon.png',
+      ),
       // Painted before the stylesheet loads: no white flash in the dark theme.
       backgroundColor: windowBackground(
         'main',
@@ -149,6 +155,8 @@ export class AppWindows {
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
+        // Only for artifact views: allowArtifactViews refuses any other.
+        webviewTag: true,
       },
     });
     this.#windows.add(window);
@@ -168,18 +176,8 @@ export class AppWindows {
       return { action: 'deny' };
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
-    // An artifact's frame may only ever show artifacts.
-    window.webContents.on('will-frame-navigate', (event) => {
-      if (event.isMainFrame) return;
-      let from: string | undefined;
-      try {
-        from = event.frame?.url;
-      } catch {
-        // The frame is gone: there is nothing left in it to keep.
-        return;
-      }
-      if (!frameMayNavigate(from, event.url)) event.preventDefault();
-    });
+    // Artifacts run in views of their own, locked down as they attach.
+    allowArtifactViews(window.webContents);
     // Give the page a moment to save pending edits before it closes.
     window.on('close', (event) => {
       if (this.#closable.has(window) || window.webContents.isCrashed()) return;

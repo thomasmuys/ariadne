@@ -237,7 +237,7 @@ const sessions = createPageSessions(shell, {
       linkMenu: links.linkMenu,
       ...chips.chipOptions,
       ...chat.editorOptions,
-      taskMenu: chips.taskMenu,
+      ...chips.pageOptions,
       slashMenu,
       chooseImages,
       askEmbedUrl: () => askEmbedUrl(editor),

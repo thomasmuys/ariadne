@@ -5,6 +5,7 @@ import {
 } from '@ariadne/contracts';
 import { deleteButton } from '../armed-button.ts';
 import { el } from '../dom.ts';
+import { nameInput } from '../name-input.ts';
 import type { TasksContext } from '../tasks-context.ts';
 import { FIELD_TYPE_LABELS } from './field-filters.ts';
 
@@ -31,41 +32,6 @@ type FieldChange = (latest: CustomField) => {
   name?: string;
   choices?: { id?: string; name: string }[];
 };
-
-/**
- * A one-line name field that saves `onSave(name)` when left or on Enter,
- * if it changed. Escape puts the stored name back.
- */
-function nameInput(
-  value: string,
-  label: string,
-  onSave: (name: string) => void,
-): HTMLInputElement {
-  const input = el('input', { value, maxLength: 40 });
-  input.setAttribute('aria-label', label);
-  // Marks typing not saved yet, so a redraw waits for it.
-  input.addEventListener('input', () => {
-    input.dataset.typed = 'true';
-  });
-  const save = () => {
-    delete input.dataset.typed;
-    if (input.value.trim() !== value) onSave(input.value);
-  };
-  input.addEventListener('blur', save);
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.isComposing) {
-      event.preventDefault();
-      save();
-    }
-    if (event.key === 'Escape' && input.value !== value) {
-      event.preventDefault();
-      event.stopPropagation();
-      delete input.dataset.typed;
-      input.value = value;
-    }
-  });
-  return input;
-}
 
 /** Sends a change to field `id`; `text` says what happened. */
 type FieldUpdates = (

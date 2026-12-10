@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Ariadne's labyrinth: two open rings around the centre. The colours are
+       the light theme's accent and canvas, and the dark theme's accent. -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#285c49"/>
+  <g fill="none" stroke="#f7f7f2" stroke-width="20" stroke-linecap="round">
+    <path d="M106 205 A80 80 0 1 1 150 205"/>
+    <path d="M150 89 A44 44 0 1 1 106 89"/>
+  </g>
+  <circle cx="128" cy="128" r="15" fill="#9fc6b4"/>
+</svg>
