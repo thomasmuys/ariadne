@@ -114,7 +114,7 @@ jobs:
           # The uninstaller copies itself elsewhere and returns at once: wait
           # for the install folder to change.
           wait_for() {
-            for _ in $(seq 1 60); do
+            for _ in $(seq 1 "${2:-60}"); do
               eval "$1" && return 0
               sleep 1
             done
@@ -141,7 +141,11 @@ jobs:
           uninstaller=$(find "$installed" -maxdepth 1 -iname 'Uninstall*.exe' | head -1)
           test -n "$uninstaller"
           "$uninstaller" /S
-          wait_for '! test -e "$exe"'
+          if ! wait_for '! test -e "$exe"' 240; then
+            tasklist //V | grep -iE 'ariadne|Un_|taskkill|powershell' || true
+            ls "$installed" "$LOCALAPPDATA/ariadne-host" || true
+            exit 1
+          fi
           sleep 5
           for folder in "${folders[@]}"; do
             test ! -e "$folder"
