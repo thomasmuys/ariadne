@@ -7,8 +7,10 @@ import {
   type ConversationRef,
   type Task,
 } from '@ariadne/contracts';
+import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { z } from 'zod';
+import type { ArtifactStore } from '../artifacts/store.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { PageStore } from '../pages.ts';
 import type { TaskStore } from '../tasks/store.ts';
@@ -54,6 +56,18 @@ export const Undo = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('task-created') }),
   /** The tasks it changed, in the order to put them back. */
   z.object({ kind: z.literal('task-updated'), tasks: z.array(TaskChange) }),
+  z.object({ kind: z.literal('artifact-created') }),
+  /**
+   * Its title and HTML before, and what the update left them as (the HTML
+   * as a hash), so undo leaves alone what changed again since.
+   */
+  z.object({
+    kind: z.literal('artifact-updated'),
+    title: z.string(),
+    html: z.string(),
+    renamed: z.string(),
+    htmlHash: z.string(),
+  }),
 ]);
 export type Undo = z.infer<typeof Undo>;
 
@@ -68,7 +82,12 @@ export interface NewChange {
 interface Stores {
   pages: PageStore;
   tasks: TaskStore;
+  artifacts: ArtifactStore;
 }
+
+/** A short hash of an artifact's HTML, to tell whether it changed. */
+export const htmlHash = (html: string): string =>
+  createHash('sha256').update(html).digest('base64url');
 
 /** True for a tool whose handler did not finish before returning. */
 const pending = (result: unknown): boolean => result instanceof Promise;
@@ -79,6 +98,12 @@ const pageRef = (stores: Stores, id: string): ConversationRef => ({
   title: stores.pages.list().find((p) => p.id === id)?.title || 'Untitled',
 });
 
+const artifactRef = ({ id, title }: { id: string; title: string }) => ({
+  kind: 'artifact' as const,
+  id,
+  title,
+});
+
 const taskRef = (task: Task): ConversationRef => ({
   kind: 'task',
   id: task.id,
@@ -86,7 +111,7 @@ const taskRef = (task: Task): ConversationRef => ({
 });
 
 /**
- * Records every change a tool call makes to pages and tasks, with what
+ * Records every change a tool call makes to pages, tasks and artifacts, with what
  * takes it back. A call that changes nothing records nothing; one that
  * fails part way still records what it did change.
  */
@@ -155,6 +180,40 @@ const WATCHERS: Record<string, Watcher | undefined> = {
           undo: { kind: 'task-created' },
         }
       );
+    };
+  },
+  create_artifact: ({ artifacts }) => {
+    const before = new Set(artifacts.list().map((a) => a.id));
+    return () => {
+      const made = artifacts.list().find((a) => !before.has(a.id));
+      return (
+        made && {
+          ref: artifactRef(made),
+          summary: 'Made',
+          undo: { kind: 'artifact-created' },
+        }
+      );
+    };
+  },
+  update_artifact: ({ artifacts }, args) => {
+    const id = field(args, 'id') ?? '';
+    const before = artifacts.find(id);
+    return () => {
+      const after = artifacts.find(id);
+      if (!before || !after) return undefined;
+      if (before.title === after.title && before.html === after.html)
+        return undefined;
+      return {
+        ref: artifactRef(after),
+        summary: 'Changed',
+        undo: {
+          kind: 'artifact-updated',
+          title: before.title,
+          html: before.html,
+          renamed: after.title,
+          htmlHash: htmlHash(after.html),
+        },
+      };
     };
   },
   update_task: ({ tasks }, args) => {

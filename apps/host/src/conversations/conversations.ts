@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Conversation, ConversationMessage } from '@ariadne/contracts';
 import { tmpdir } from 'node:os';
+import type { ArtifactStore } from '../artifacts/store.ts';
 import {
   claudeEnv,
   defaultQuery,
@@ -55,6 +56,7 @@ export class Conversations {
     db: WorkspaceDb;
     pages: PageStore;
     tasks: TaskStore;
+    artifacts: ArtifactStore;
     memory: Memory;
     tools: (around: ToolHook) => McpServer;
     query: RunQuery;
@@ -70,6 +72,7 @@ export class Conversations {
     db,
     pages,
     tasks,
+    artifacts,
     memory,
     tools,
     query = defaultQuery,
@@ -84,6 +87,7 @@ export class Conversations {
     /** Names what a reply read, and records and undoes what it changed. */
     pages: PageStore;
     tasks: TaskStore;
+    artifacts: ArtifactStore;
     /** Sent with every question; saves the facts replies suggest. */
     memory: Memory;
     /** The workspace tools agents get, made fresh for each reply. */
@@ -103,6 +107,7 @@ export class Conversations {
       db,
       pages,
       tasks,
+      artifacts,
       memory,
       tools,
       query,
@@ -207,8 +212,8 @@ export class Conversations {
   } {
     const change = this.#store.change(changeId);
     if (!change.undone) {
-      const { db, pages, tasks } = this.#deps;
-      undoChange({ db, pages, tasks }, change);
+      const { db, pages, tasks, artifacts } = this.#deps;
+      undoChange({ db, pages, tasks, artifacts }, change);
       this.#store.markUndone(changeId);
     }
     const found = this.#store.message(change.messageId);
@@ -286,10 +291,12 @@ export class Conversations {
     } else if (live.abort.signal.aborted) {
       result = { text: '', reads: [], error: undefined };
     } else {
-      const { pages, tasks } = this.#deps;
+      const { pages, tasks, artifacts } = this.#deps;
       const memory = this.#deps.memory.forPrompt();
       const server = this.#deps.tools(
-        recordChanges({ pages, tasks }, (change) => changes.push(change)),
+        recordChanges({ pages, tasks, artifacts }, (change) =>
+          changes.push(change),
+        ),
       );
       addMemoryTool(server, suggested);
       result = await reply({

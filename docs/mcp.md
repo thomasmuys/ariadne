@@ -81,6 +81,10 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `open_tab`          | A web page opened in a new browser tab, once it has loaded         |
 | `read_tab`          | A tab's main text, or the text selected in it, as Markdown         |
 | `close_tab`         | A tab an agent opened, closed                                      |
+| `create_artifact`   | A small HTML page that runs live, with the line that embeds it     |
+| `update_artifact`   | An artifact's new HTML or title, in every page that embeds it      |
+| `list_artifacts`    | Artifacts with ids                                                 |
+| `read_artifact`     | An artifact's title and HTML                                       |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
 
@@ -93,5 +97,6 @@ Pages read and write GitHub-flavoured Markdown. Besides headings, lists, to-dos,
 - Tables are GitHub tables. A line break inside a cell is `<br>`, and `\|` is a pipe.
 - Callouts are GitHub alerts: `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on the first quoted line.
 - Toggles are `<details>` with a `<summary>` line, the folded blocks, then `</details>`.
+- An artifact is embedded with `[Title](ariadne:artifact/<id>)` alone in its paragraph. It runs in a sandbox: no network unless the user allows it, and no access to the workspace.
 
 `ARIADNE_MCP_PORT` changes the port. If the port is taken, Ariadne still starts, without MCP, and the status line at the bottom of the sidebar says "Agent access off: port 47701 is in use" (or the port you set). Another program on this computer could be the one holding the port, and an agent would then send it the token. If agents stop seeing your pages after a restart, check that Ariadne is the program listening on 47701.

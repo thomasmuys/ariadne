@@ -1,3 +1,4 @@
+import { ArtifactStore } from './artifacts/store.ts';
 import { CommentStore } from './comments.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
@@ -23,6 +24,8 @@ export interface Workspace {
   linkPreviewer: LinkPreviewer;
   /** What the AI keeps in mind about the user: the Memory page. */
   memory: Memory;
+  /** Small HTML pages the chat and agents make, which pages embed. */
+  artifacts: ArtifactStore;
 }
 
 export interface WorkspaceOptions {
@@ -69,5 +72,6 @@ export function openWorkspace(
     files,
     linkPreviewer: new LinkPreviewer({ db, files }),
     memory: new Memory({ db, pages, tasks }),
+    artifacts: new ArtifactStore(db),
   };
 }

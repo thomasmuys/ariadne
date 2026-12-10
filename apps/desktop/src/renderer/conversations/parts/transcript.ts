@@ -18,7 +18,7 @@ export interface Transcript {
 }
 
 const INTRO =
-  'Ask about anything in your workspace. Claude searches and reads your pages and tasks, answers with links to what it read, and can create and change pages and tasks when you ask. Every change is listed under its reply, where you can undo it. When you tell it something worth remembering, it suggests saving it to your Memory page, which every chat keeps in mind. It uses your Claude Code sign-in, so replies count against your Claude subscription, not an API key.';
+  'Ask about anything in your workspace. Claude searches and reads your pages and tasks, answers with links to what it read, and can create and change pages and tasks, or make a small interactive tool such as a calculator, when you ask. Every change is listed under its reply, where you can undo it. When you tell it something worth remembering, it suggests saving it to your Memory page, which every chat keeps in mind. It uses your Claude Code sign-in, so replies count against your Claude subscription, not an API key.';
 
 /** The messages of the open conversation, as a log. */
 export function createTranscript(

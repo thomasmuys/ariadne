@@ -14,11 +14,13 @@ export function conversationFeature({
   tracker,
   claude,
 }: HostContext): HostFeature<ConversationMethod> {
-  const { pages, tasks, semantic, comments, projects, memory } = workspace;
+  const { pages, tasks, semantic, comments, projects, memory, artifacts } =
+    workspace;
   const conversations: Conversations = new Conversations({
     db,
     pages,
     tasks,
+    artifacts,
     memory,
     tools: (around) =>
       workspaceServer({
@@ -27,6 +29,7 @@ export function conversationFeature({
         semantic,
         comments,
         projects,
+        artifacts,
         conversationTitle: (id) => conversations.title(id),
         around,
       }),

@@ -1,4 +1,5 @@
 import { aiFeature } from './ai-rpc.ts';
+import { artifactFeature } from './artifacts/rpc.ts';
 import { backupFeature } from './backups/rpc.ts';
 import { browserFeature } from './browser/rpc.ts';
 import { clipFeature } from './clips.ts';
@@ -42,5 +43,6 @@ export function startFeatures(context: HostContext) {
     memoryFeature(context),
     browserFeature(),
     backupFeature(context),
+    artifactFeature(context),
   ] as const;
 }

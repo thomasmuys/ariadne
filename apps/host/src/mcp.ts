@@ -1,14 +1,6 @@
 import { MATCH_END, MATCH_START, PageId } from '@ariadne/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { randomBytes } from 'node:crypto';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs';
 import {
   createServer,
   type IncomingMessage,
@@ -16,11 +8,12 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { dirname } from 'node:path';
 import * as Y from 'yjs';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from './origins.ts';
 import { fromMarkdown, MarkdownError } from './markdown/parse.ts';
+import { registerArtifactTools } from './artifacts/mcp.ts';
+import type { ArtifactStore } from './artifacts/store.ts';
 import type { BrowserTabs } from './browser/bridge.ts';
 import { registerBrowserTools } from './browser/mcp.ts';
 import { registerCommentTools } from './mcp-comments.ts';
@@ -53,27 +46,6 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024;
 /** Largest Markdown one call may write. */
 const MAX_MARKDOWN = 200_000;
 
-/**
- * The token agents use. Unlike the host's own token it survives restarts,
- * so an agent configured once keeps working. Stored next to the workspace,
- * readable only by the user.
- */
-export function mcpToken(file: string): string {
-  if (existsSync(file)) {
-    const token = readFileSync(file, 'utf8').trim();
-    if (/^[A-Za-z0-9_-]{32,}$/.test(token)) {
-      // An older or copied file may be readable by others.
-      chmodSync(file, 0o600);
-      return token;
-    }
-  }
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const token = randomBytes(32).toString('base64url');
-  writeFileSync(file, `${token}\n`, { mode: 0o600 });
-  chmodSync(file, 0o600);
-  return token;
-}
-
 export interface McpOptions {
   pages: PageStore;
   tasks: TaskStore;
@@ -90,6 +62,8 @@ export interface McpOptions {
   runs?: Runs;
   /** The app's web tabs; agents get browser tools when given. */
   browser?: BrowserTabs;
+  /** Artifacts; agents get tools to make and embed them when given. */
+  artifacts?: ArtifactStore;
 }
 
 export interface RunningMcp {
@@ -112,6 +86,7 @@ export async function startMcp({
   port = DEFAULT_MCP_PORT,
   runs,
   browser,
+  artifacts,
 }: McpOptions): Promise<RunningMcp> {
   let token = '';
   const server = createServer((req, res) => {
@@ -155,6 +130,7 @@ export async function startMcp({
       comments,
       projects,
       browser,
+      artifacts,
     });
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
@@ -232,6 +208,8 @@ export interface WorkspaceTools {
   conversationTitle?: ((id: string) => string | undefined) | undefined;
   /** The app's web tabs. Only agents get them: the chat has no use for them yet. */
   browser?: BrowserTabs | undefined;
+  /** Artifacts, which agents and the chat make and embed in pages. */
+  artifacts?: ArtifactStore | undefined;
 }
 
 /** The tools an agent gets. Writes go through the stores like the app's own. */
@@ -244,6 +222,7 @@ export function workspaceServer({
   around,
   conversationTitle,
   browser,
+  artifacts,
 }: WorkspaceTools): McpServer {
   const server = new McpServer({ name: 'ariadne', version: '0.1.0' });
   if (around) hookTools(server, around);
@@ -521,7 +500,7 @@ export function workspaceServer({
     {
       title: 'Append to page',
       description:
-        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details> on its own line, then <summary>Title</summary>, the folded blocks, and </details> on its own line), bold, italic and links. Link to another page with [Title](ariadne:page/<id>).',
+        'Add Markdown to the end of a page: headings, paragraphs, lists, quotes, code blocks, tables, callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING] or [!CAUTION]), toggles (<details> on its own line, then <summary>Title</summary>, the folded blocks, and </details> on its own line), bold, italic and links. Link to another page with [Title](ariadne:page/<id>). Embed an artifact with [Title](ariadne:artifact/<id>) alone in its paragraph.',
       inputSchema: {
         id: PageId,
         markdown: z.string().min(1).max(MAX_MARKDOWN),
@@ -584,6 +563,7 @@ export function workspaceServer({
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);
   if (browser) registerBrowserTools(server, browser);
+  if (artifacts) registerArtifactTools(server, artifacts);
   return server;
 }
 
