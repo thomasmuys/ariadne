@@ -598,3 +598,41 @@ describe('AiService', () => {
     ).toBe('Google does not know that model.');
   });
 });
+
+describe('complete', () => {
+  const choice = { provider: 'openai' as const, model: 'gpt-6.2-sol' };
+  const completion = {
+    instructions: 'Be brief.',
+    prompt: 'Hi',
+    maxOutputTokens: 50,
+  };
+
+  it('answers with the whole text, capped', async () => {
+    const ai = new AiService({
+      db: database.db,
+      model: replying(['Hello ', 'there', 'x'.repeat(60_000)]),
+    });
+    ai.setKey('openai', 'sk-test-1234abcd');
+    const text = await ai.complete(choice, completion);
+    expect(text.startsWith('Hello there')).toBe(true);
+    expect(text).toHaveLength(50_000);
+  });
+
+  it('asks for a key first, and never repeats the key in an error', async () => {
+    const failing: ModelFactory = () =>
+      new MockLanguageModelV4({
+        doStream: () => Promise.reject(new Error('bad key sk-test-1234abcd')),
+      });
+    const ai = new AiService({ db: database.db, model: failing });
+    await expect(ai.complete(choice, completion)).rejects.toThrow(
+      'Add your OpenAI key first, in Ask AI.',
+    );
+    ai.setKey('openai', 'sk-test-1234abcd');
+    const error = await ai
+      .complete(choice, completion)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(RpcError);
+    expect(String((error as Error).message)).toContain('OpenAI failed');
+    expect(String((error as Error).message)).not.toContain('sk-test-1234abcd');
+  });
+});

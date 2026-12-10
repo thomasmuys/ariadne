@@ -84,8 +84,9 @@ export class MailAssistant {
           'bad_request',
           'The model wrote no reply. Try again.',
         );
-      this.#store.setDraft(id, draft);
-      return this.#options.mail.reply(id);
+      // A reply sent meanwhile (another window) wins over the new draft.
+      if (!this.#store.find(id)?.repliedAt) this.#store.setDraft(id, draft);
+      return { ...this.#options.mail.reply(id), draft };
     } finally {
       this.#drafting.delete(id);
     }

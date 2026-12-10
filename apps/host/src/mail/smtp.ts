@@ -51,6 +51,8 @@ export const sendWithSmtp: SendMail = async ({
     socketTimeout: 60_000,
     logger: false,
   });
+  // Errors also reject `sendMail`; without a listener one would crash the host.
+  transport.on('error', () => undefined);
   try {
     await transport.sendMail({
       from: reply.from,
@@ -72,6 +74,8 @@ export const sendWithSmtp: SendMail = async ({
 /** An SMTP error in words the user can act on; never the password. */
 function smtpError(error: unknown, host: string): RpcError {
   const details = error as { code?: unknown; responseCode?: unknown };
+  // Only the codes: the error object can carry the connection's auth.
+  console.error('[host] mail send failed', details.code, details.responseCode);
   if (details.code === 'EAUTH')
     return new RpcError(
       'bad_request',

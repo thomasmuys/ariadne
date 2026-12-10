@@ -166,4 +166,22 @@ describe('reply box', () => {
     expect(app.field()?.value).toBe('');
     expect(app.status()).toBe('Writing a draft…');
   });
+
+  it('asks before a new draft replaces what the user wrote', async () => {
+    const app = setUp({ draft: 'My own words' });
+    app.find('Draft reply')?.click();
+    expect(app.calls.writeDraft).not.toHaveBeenCalled();
+    expect(app.status()).toMatch(/Press again/);
+    app.find('Replace draft?')?.click();
+    expect(app.calls.writeDraft).toHaveBeenCalledWith(7);
+    await flush();
+    expect(app.field()?.value).toBe('Friday at noon works.');
+  });
+
+  it('says when replies go somewhere other than the sender', () => {
+    setUp({ to: { name: 'Ann', address: 'ann@elsewhere.example' } });
+    expect(document.body.textContent).toContain(
+      'This message asks for replies to ann@elsewhere.example, not to ann@example.com.',
+    );
+  });
 });

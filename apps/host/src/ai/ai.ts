@@ -93,6 +93,9 @@ export interface Completion {
   signal?: AbortSignal | undefined;
 }
 
+/** Most text one `complete` call keeps, whatever the model sends. */
+const MAX_COMPLETION_CHARS = 50_000;
+
 /** Most model calls in one reply, counting each round of tool use. */
 const MAX_STEPS = 6;
 
@@ -249,8 +252,11 @@ export class AiService {
         onError: () => {},
       });
       for await (const part of result.stream) {
-        if (part.type === 'text-delta') text += part.text;
-        else if (part.type === 'error') error = part.error;
+        if (part.type === 'text-delta') {
+          text += part.text;
+          // A local server may ignore `maxOutputTokens`: stop reading.
+          if (text.length >= MAX_COMPLETION_CHARS) break;
+        } else if (part.type === 'error') error = part.error;
         else if (part.type === 'abort' && !signal?.aborted)
           throw new RpcError(
             'bad_request',
@@ -264,7 +270,7 @@ export class AiService {
     if (signal?.aborted) throw new RpcError('bad_request', 'Stopped.');
     if (error !== undefined)
       throw new RpcError('bad_request', describeError(error, choice, access));
-    return text;
+    return text.slice(0, MAX_COMPLETION_CHARS);
   }
 
   /** Stops a reply. Only the client that started it may. */

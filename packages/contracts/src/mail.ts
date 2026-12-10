@@ -251,7 +251,13 @@ export const MailMethods = {
    * user's press of Send calls it; nothing in the host sends by itself.
    */
   'mail.send': {
-    params: z.object({ id: MailMessageId, text: MailReplyText.min(1) }),
+    params: z.object({
+      id: MailMessageId,
+      text: MailReplyText.refine(
+        (text) => text.trim().length > 0,
+        'Write a reply first',
+      ),
+    }),
     result: MailReply,
   },
   /** Turns a message into a task with its sender and text in the description. */

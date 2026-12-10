@@ -351,6 +351,17 @@ describe('replies', () => {
     expect(mail.list().find((m) => m.id === newest.id)?.replied).toBe(false);
   });
 
+  it('sends one reply for two presses at once', async () => {
+    const [newest] = await connected();
+    if (!newest) throw new Error('no message');
+    const first = mail.send(newest.id, 'Once');
+    await expect(mail.send(newest.id, 'Twice')).rejects.toThrow(
+      /already being sent/,
+    );
+    await first;
+    expect(smtp.received).toHaveLength(1);
+  });
+
   it('asks for the SMTP server when the account has none', async () => {
     await mail.connect({
       ...login(),

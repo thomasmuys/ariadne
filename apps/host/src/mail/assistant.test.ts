@@ -194,6 +194,22 @@ describe('writeDraft', () => {
     expect(prompts[0]?.instructions).toContain('Sign off with Cheers.');
   });
 
+  it('writes one draft at a time per message', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const writer = assistant(async () => {
+      await gate;
+      return 'Yes.';
+    });
+    const lunch = byId('Lunch?');
+    const first = writer.writeDraft(lunch.id, AI);
+    await expect(writer.writeDraft(lunch.id, AI)).rejects.toThrow(
+      /already being written/,
+    );
+    release();
+    expect((await first).draft).toBe('Yes.');
+  });
+
   it('keeps the old draft when the model fails', async () => {
     const lunch = byId('Lunch?');
     store.setDraft(lunch.id, 'My own words');

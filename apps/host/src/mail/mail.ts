@@ -227,7 +227,7 @@ export class Mail {
         'bad_request',
         'Add the SMTP server first: press Connect again above the inbox.',
       );
-    if (!account.user.includes('@'))
+    if (!/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(account.user))
       throw new RpcError(
         'bad_request',
         'Replies go out from your user name, which must be a mail address.',

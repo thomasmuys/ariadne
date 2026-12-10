@@ -79,13 +79,30 @@ function open(parts: Parts, value?: string): void {
   parts.text.focus();
 }
 
-/** Has the AI write the draft; the field is read-only until it lands. */
+/** How long Draft reply waits for the press that replaces typed text. */
+const CONFIRM_MS = 3000;
+
+/**
+ * Has the AI write the draft; the field is read-only until it lands. Over
+ * text the user wrote it asks for a second press, since the draft replaces it.
+ */
 function writeButton(parts: Parts): HTMLButtonElement {
   const { text } = parts;
+  let confirmUntil = 0;
   const write = button(
     'Draft reply',
     () => {
       if (isBusy(write)) return;
+      if (text.value.trim() && Date.now() > confirmUntil) {
+        confirmUntil = Date.now() + CONFIRM_MS;
+        write.textContent = 'Replace draft?';
+        parts.say('Press again to replace your reply with a new draft.');
+        setTimeout(() => (write.textContent = 'Draft reply'), CONFIRM_MS);
+        return;
+      }
+      confirmUntil = 0;
+      write.textContent = 'Draft reply';
+      save(parts);
       busy(write, true);
       text.readOnly = true;
       text.setAttribute('aria-busy', 'true');
@@ -222,6 +239,14 @@ export function createReplyBox(
       textContent: `Reply to ${senderLine(reply.to)}`,
     }),
     text,
+    ...(reply.to.address === message.from.address
+      ? []
+      : [
+          el('p', {
+            className: 'mail-meta',
+            textContent: `This message asks for replies to ${reply.to.address}, not to ${message.from.address || 'the sender'}.`,
+          }),
+        ]),
     el('p', {
       className: 'mail-meta',
       textContent: `Subject: ${reply.subject}`,
