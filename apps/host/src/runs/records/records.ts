@@ -210,13 +210,16 @@ export class RunRecords {
 
   /** Ids of runs waiting in the queue, longest waiting first. */
   queued(): string[] {
-    return this.#db
-      .select({ id: agentRuns.id })
-      .from(agentRuns)
-      .where(eq(agentRuns.status, 'queued'))
-      .orderBy(asc(agentRuns.queuedAt), asc(agentRuns.createdAt))
-      .all()
-      .map(({ id }) => id);
+    return (
+      this.#db
+        .select({ id: agentRuns.id })
+        .from(agentRuns)
+        .where(eq(agentRuns.status, 'queued'))
+        // Then in the order they were stored: the first run of a pair first.
+        .orderBy(asc(agentRuns.queuedAt), asc(agentRuns.createdAt), sql`rowid`)
+        .all()
+        .map(({ id }) => id)
+    );
   }
 
   insert(row: typeof agentRuns.$inferInsert): void {

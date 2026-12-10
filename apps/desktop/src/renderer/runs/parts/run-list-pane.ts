@@ -2,7 +2,7 @@ import { toReview, type AgentRun } from '@ariadne/contracts';
 import { nameOf } from '../../connection-names.ts';
 import { createEmptyState } from '../../empty-state.ts';
 import { runTime } from '../run-time.ts';
-import { runBadge } from '../state/run-text.ts';
+import { agentLabel, runBadge } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
@@ -173,5 +173,5 @@ function runItem(
 /** Which agent the other run of a pair uses, so a pair reads as one. */
 function pairText(context: RunsContext, run: AgentRun): string {
   const other = run.pairedWith ? context.list.get(run.pairedWith) : undefined;
-  return other ? ` · paired with ${nameOf(other.harness)}` : '';
+  return other ? ` · paired with ${agentLabel(other)}` : '';
 }

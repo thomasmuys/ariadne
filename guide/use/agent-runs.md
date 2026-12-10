@@ -56,7 +56,7 @@ Finished runs move to **To review**. The **Changes** tab shows the agent's summa
 
 To see which agent does a task better, pick a second agent in **Also run with** (and its model, if you like) before you queue the run. **Start** goes away, since both runs go through the queue: press **Add both to queue** (or **Ctrl+Enter**). Each agent gets the same prompt and works on a branch of its own, and the list shows each run as **paired with** the other agent.
 
-Once both have stopped, open either run: it shows on the **Compare** tab, with each agent's summary, tests and diff side by side. Press **Keep this one** twice on the better one. Ariadne keeps its branch, as **Keep branch** does, and discards the other run's branch and changes. To open a pull request instead, or to send one back for changes, use its **Changes** tab as for any queued run.
+A paired run has a **Compare** tab, with each agent's summary, tests and diff side by side once both have stopped; a run opens there when both wait for your review. If one of them stopped before it made any changes (it could not start, or you took it out of the queue), keep or discard the other from its **Changes** tab. Press **Keep this one** twice on the better one. Ariadne keeps its branch, as **Keep branch** does, and discards the other run's branch and changes. To open a pull request instead, or to send one back for changes, use its **Changes** tab as for any queued run.
 
 ## Schedules
 

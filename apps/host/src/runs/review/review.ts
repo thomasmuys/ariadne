@@ -197,7 +197,13 @@ export class RunReview {
     // Only work still waiting for review: the other may already be settled,
     // or have stopped before it had a worktree.
     const left = other ? this.#records.require(other.id) : undefined;
-    if (left?.review === 'pending' && left.worktree !== null) {
+    if (
+      left?.review === 'pending' &&
+      left.worktree !== null &&
+      left.status !== 'queued' &&
+      // Being discarded or kept from its own Changes tab meanwhile.
+      !this.#settling.has(left.id)
+    ) {
       try {
         await this.discard(left.id);
       } catch (error) {

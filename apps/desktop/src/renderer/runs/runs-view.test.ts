@@ -936,4 +936,47 @@ describe('runs view', () => {
       t.calls.filter((c) => c.method === 'runs.review').map((c) => c.params),
     ).toEqual([{ id: RUN }]);
   });
+
+  it('says when the other run of a pair stopped without changes', async () => {
+    const t = setup({
+      run: makeRun({
+        status: 'done',
+        review: 'pending',
+        branch: 'ariadne/jump',
+        pairedWith: OTHER,
+      }),
+      others: [
+        makeRun({
+          id: OTHER,
+          status: 'failed',
+          review: null,
+          branch: 'ariadne/jump-2',
+          pairedWith: RUN,
+        }),
+      ],
+    });
+    await t.view.show();
+    await flush();
+    await flush();
+    t.q('.run-tab:nth-child(2)').click();
+    await flush();
+    const sides = t.root.querySelectorAll<HTMLElement>('.run-compare-side');
+    expect(sides[1]!.textContent).toContain(
+      'Stopped before it made any changes',
+    );
+    expect(t.q('.run-compare-note').textContent).toMatch(/Changes tab/);
+    expect(
+      t.calls.some(
+        (c) =>
+          c.method === 'runs.review' &&
+          (c.params as { id: string }).id === OTHER,
+      ),
+    ).toBe(false);
+    // Each Keep this one is described by its agent.
+    const keep = sides[0]!.querySelector('.run-compare-keep')!;
+    expect(
+      document.getElementById(keep.getAttribute('aria-describedby')!)
+        ?.textContent,
+    ).toBe('Claude Code');
+  });
 });

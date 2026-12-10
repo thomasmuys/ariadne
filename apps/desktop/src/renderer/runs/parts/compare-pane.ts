@@ -38,6 +38,7 @@ export function createComparePane({
   runChanged,
 }: ComparePaneOptions): ComparePane {
   const note = el('p', { className: 'hint run-compare-note' });
+  note.setAttribute('role', 'status');
   /** The run being kept, while the host works on it. */
   let keeping: string | undefined;
   /** The other run asked for, when the view did not know it. */
@@ -64,7 +65,12 @@ export function createComparePane({
     redraw();
     try {
       const kept = await context.api.call('runs.keep', { id: run.id });
+      const lost =
+        document.activeElement === document.body ||
+        element.contains(document.activeElement);
       runChanged(kept);
+      // The pressed button goes away: the keyboard lands on the kept run.
+      if (lost) sides.find((side) => side.runId === kept.id)?.focus();
       context.onNotice(
         `Kept the branch ${kept.branch ?? ''} and discarded the other run.`,
       );
@@ -90,6 +96,8 @@ export function createComparePane({
       },
       (error: unknown) => {
         if (fetching !== id || !context.visible) return;
+        // Asked again on the next redraw, such as after a reconnect.
+        fetching = undefined;
         note.textContent = `The other run could not be loaded: ${errorText(error)}`;
       },
     );
@@ -112,7 +120,9 @@ export function createComparePane({
       ? 'Both runs show here side by side once they stop working.'
       : canKeep
         ? 'Keep the better one: its branch stays, and the other run’s branch and changes are discarded.'
-        : '';
+        : toReview(run) || toReview(other)
+          ? 'Only one run has work to review: keep or discard it from its Changes tab.'
+          : '';
     note.hidden = note.textContent === '';
     const busy = keeping !== undefined || !context.connected;
     [run, other].forEach((shown, i) => {
@@ -135,6 +145,9 @@ export function createComparePane({
   };
 }
 
+/** Numbers the sides' headings, which their Keep buttons point at. */
+let sideCount = 0;
+
 /** How a side is drawn: whether both runs stopped, and can be kept. */
 interface Drawn {
   ready: boolean;
@@ -148,13 +161,19 @@ interface Drawn {
  * its changes. Made once, so a redraw never replaces the button in use.
  */
 function createSide(context: RunsContext, keep: (run: AgentRun) => void) {
-  const heading = el('h3', { className: 'run-compare-agent' });
+  const heading = el('h3', {
+    className: 'run-compare-agent',
+    id: `run-compare-agent-${++sideCount}`,
+    tabIndex: -1,
+  });
   const badge = el('span');
   const keepButton = el('button', {
     type: 'button',
     className: 'run-compare-keep primary',
     textContent: 'Keep this one',
   });
+  // Both buttons read Keep this one: each is described by its agent.
+  keepButton.setAttribute('aria-describedby', heading.id);
   const body = el('div', { className: 'run-compare-body' });
   const element = el(
     'section',
@@ -187,13 +206,16 @@ function createSide(context: RunsContext, keep: (run: AgentRun) => void) {
     if (key === loadedKey) return;
     loadedKey = key;
     const mine = ++sequence;
-    if (run.review === 'discarded') {
-      body.replaceChildren(
-        el('p', {
-          className: 'hint',
-          textContent: 'Discarded: its branch and changes are gone.',
-        }),
-      );
+    // Discarded, or stopped before it had a branch of its own (it failed
+    // to start, or left the queue): there is no diff to load.
+    const none =
+      run.review === 'discarded'
+        ? 'Discarded: its branch and changes are gone.'
+        : run.review === null
+          ? 'Stopped before it made any changes.'
+          : undefined;
+    if (none !== undefined) {
+      body.replaceChildren(el('p', { className: 'hint', textContent: none }));
       return;
     }
     body.replaceChildren(
@@ -219,6 +241,12 @@ function createSide(context: RunsContext, keep: (run: AgentRun) => void) {
 
   return {
     element,
+    get runId() {
+      return shown?.id;
+    },
+    focus() {
+      heading.focus();
+    },
     render(run: AgentRun, { ready, canKeep, busy }: Drawn) {
       shown = run;
       element.hidden = false;
