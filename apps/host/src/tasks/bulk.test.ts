@@ -264,14 +264,24 @@ describe('BulkTaskChanges', () => {
     expect(tasks.get(a).dueDate).toBe('2026-12-20');
   });
 
-  it('deletes several tasks at once; tasks inside them move to the top', () => {
+  it('moves several tasks to the trash at once, with the tasks inside them', () => {
     const parent = tasks.add('Parent').id;
     const child = tasks.add('Child', { parentId: parent }).id;
     const other = tasks.add('Other').id;
     const keep = tasks.add('Keep').id;
-    expect(bulk.delete([other, parent]).sort()).toEqual([other, parent].sort());
-    expect(tasks.list().map((t) => t.title)).toEqual(['Child', 'Keep']);
-    expect(tasks.get(child).parentId).toBeNull();
-    expect(tasks.get(keep).position).toBe(1);
+    const { deleted, trashed } = bulk.delete([other, child, parent]);
+    expect(deleted.sort()).toEqual([parent, child, other].sort());
+    // The child goes with its parent, not as an entry of its own.
+    expect(trashed.sort()).toEqual([parent, other].sort());
+    expect(tasks.list().map((t) => t.title)).toEqual(['Keep']);
+    expect(tasks.get(keep).position).toBe(0);
+    tasks.trash.untrash(trashed);
+    expect(tasks.list().map((t) => t.title)).toEqual([
+      'Parent',
+      'Child',
+      'Other',
+      'Keep',
+    ]);
+    expect(tasks.get(child).parentId).toBe(parent);
   });
 });

@@ -59,10 +59,12 @@ export function createTasksList({
       return;
     }
     context.run(
-      context.api.call('tasks.delete', { id: task.id }).then(() => {
+      context.api.call('tasks.delete', { id: task.id }).then(({ deleted }) => {
         context.changes += 1;
-        context.typing.delete(task.id);
-        forget(task.id);
+        for (const id of deleted) {
+          context.typing.delete(id);
+          forget(id);
+        }
         context.tasksChanged();
         // Keep keyboard users in place: the next row, else the one before.
         const column = shownColumns(context, laneFor(context, task))[
@@ -70,12 +72,17 @@ export function createTasksList({
         ];
         const at = column.findIndex((t) => t.id === task.id);
         const neighbour = column[at + 1] ?? column[at - 1];
-        // Its tasks move to the top, as the host does.
-        context.tasks = context.tasks
-          .filter((t) => t.id !== task.id)
-          .map((t) => (t.parentId === task.id ? { ...t, parentId: null } : t));
+        // Its subtasks went to the trash with it.
+        context.tasks = context.tasks.filter((t) => !deleted.includes(t.id));
         context.render();
-        if (neighbour) context.focusKey(`${neighbour.id}:title`);
+        context.deleted(
+          deleted.length > 1
+            ? `Moved ${task.key} and its subtasks to the trash.`
+            : `Moved ${task.key} to the trash.`,
+          [task.id],
+        );
+        // On its key, not its title, so Ctrl+Z reaches the Undo.
+        if (neighbour) context.focusKey(`${neighbour.id}:open`);
         else add.focus();
       }),
     );

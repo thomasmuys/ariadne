@@ -111,7 +111,7 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | Shift+Space    | Select or unselect the task whose key or card has focus               |
 | Ctrl+A         | Select every task shown                                               |
 | Esc            | Clear the selection                                                   |
-| Ctrl+Z         | Undo the last change to the selected tasks                            |
+| Ctrl+Z         | Undo the last change to the selected tasks, or a delete just made     |
 
 ## Browser
 

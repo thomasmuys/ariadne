@@ -45,12 +45,18 @@ describe('changing several tasks over RPC', () => {
     ).toMatchObject({ error: { code: 'invalid_params' } });
     expect(
       result(await app.call('tasks.deleteMany', { ids: ids.slice(1) })),
-    ).toEqual({ deleted: ids.slice(1) });
+    ).toEqual({ deleted: ids.slice(1), trashed: ids.slice(1) });
     expect(result(await other.call('tasks.list'))).toHaveLength(1);
-    // Creates, the change, its undo and the delete.
+    expect(result(await other.call('tasks.listTrash'))).toHaveLength(2);
+    const { restored } = result<{ restored: unknown[] }>(
+      await app.call('tasks.untrash', { ids: ids.slice(1) }),
+    );
+    expect(restored).toHaveLength(2);
+    expect(result(await other.call('tasks.list'))).toHaveLength(3);
+    // Creates, the change, its undo, the delete and the restore.
     expect(
       other.events.filter((event) => event.event === 'tasks.changed'),
-    ).toHaveLength(6);
+    ).toHaveLength(7);
     app.socket.close();
     other.socket.close();
   });

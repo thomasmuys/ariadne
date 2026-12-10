@@ -22,7 +22,7 @@ type TaskMethod = Extract<
 export interface TaskFeatureOptions {
   /** The clock reminders read; tests move it on. */
   now?: () => Date;
-  /** Whether reminders are checked on their own; tests call `check`. */
+  /** Whether reminders and the trash purge run on their own; tests call them. */
   timers?: boolean;
 }
 
@@ -72,6 +72,7 @@ export function taskFeature(
       }),
   });
   if (timers) reminders.every();
+  const stopPurging = timers ? tasks.trash.purgeHourly() : () => {};
   return {
     reminders,
     handlers: taskHandlers({
@@ -84,6 +85,7 @@ export function taskFeature(
     }),
     close: () => {
       reminders.close();
+      stopPurging();
       return Promise.resolve();
     },
   };
@@ -127,13 +129,21 @@ function taskHandlers<C>({
       bulk.undo(undo, connection);
       return {};
     },
-    'tasks.deleteMany': ({ ids }, connection) => ({
-      deleted: bulk.delete(ids, connection),
-    }),
+    'tasks.deleteMany': ({ ids }, connection) => bulk.delete(ids, connection),
     'tasks.setBlock': ({ blocks, ...link }, connection) =>
       tasks.setBlock(link, blocks, connection),
     'tasks.delete': ({ id }, connection) => ({
-      deleted: tasks.delete(id, connection),
+      deleted: tasks.trash.put([id], connection).deleted,
+    }),
+    'tasks.listTrash': () => tasks.trash.list(),
+    'tasks.untrash': ({ ids }, connection) => ({
+      restored: tasks.trash.untrash(ids, connection),
+    }),
+    'tasks.deleteForever': ({ id }, connection) => ({
+      deleted: tasks.trash.deleteForever(id, connection),
+    }),
+    'tasks.emptyTrash': ({ ids }, connection) => ({
+      deleted: tasks.trash.empty(ids, connection),
     }),
     'tasks.load': ({ id }) => ({
       state: Buffer.from(tasks.load(id)).toString('base64'),

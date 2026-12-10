@@ -11,6 +11,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
+import { purgeHourly, trashCutoff } from './trash-purge.ts';
 import { pages } from './db/schema.ts';
 import {
   live,
@@ -24,10 +25,6 @@ import {
   type PageRow,
   type Tx,
 } from './page-rows.ts';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** How often the host deletes pages that stayed in the trash too long. */
-const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
 type Select = Pick<WorkspaceDb, 'select'>;
 
@@ -219,8 +216,7 @@ export class PageTrash {
    * before `at`. Returns the ids deleted.
    */
   purgeExpired(at = new Date(), days = TRASH_DAYS): string[] {
-    const cutoff = new Date(at.getTime() - days * DAY_MS).toISOString();
-    return this.#purgeWhere(lt(pages.trashedAt, cutoff));
+    return this.#purgeWhere(lt(pages.trashedAt, trashCutoff(at, days)));
   }
 
   #purgeWhere(when: SQL | undefined, origin?: unknown): string[] {
@@ -290,16 +286,6 @@ export class PageTrash {
 
   /** Deletes expired pages now and then hourly. Returns a stop function. */
   purgeHourly(): () => void {
-    const purge = () => {
-      try {
-        this.purgeExpired();
-      } catch (error) {
-        console.error('[host] emptying old trash failed', error);
-      }
-    };
-    purge();
-    const timer = setInterval(purge, PURGE_INTERVAL_MS);
-    timer.unref();
-    return () => clearInterval(timer);
+    return purgeHourly(() => this.purgeExpired(), 'trashed pages');
   }
 }

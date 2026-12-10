@@ -194,6 +194,43 @@ describe('selecting several tasks', () => {
     expect(bar(t).hidden).toBe(true);
   });
 
+  it('moves the selected tasks to the trash, and Ctrl+Z brings them back', async () => {
+    const notify = vi.fn();
+    const changed = vi.fn();
+    const t = setup(
+      [task('A', 'todo', 0), task('B', 'todo', 1), task('C', 'todo', 2)],
+      undefined,
+      { trash: { notify, changed } },
+    );
+    await t.view.show();
+    click(t.rowOf('A'), { ctrlKey: true });
+    click(t.rowOf('C'), { ctrlKey: true });
+    const remove = [...bar(t).querySelectorAll('button')].find(
+      (b) => b.textContent === 'Delete',
+    )!;
+    remove.click();
+    remove.click();
+    await t.settle();
+    await t.settle();
+    expect(t.rows('todo')).toEqual(['B']);
+    expect(notify).toHaveBeenCalledWith(
+      'Moved 2 tasks to the trash.',
+      expect.objectContaining({ label: 'Undo' }),
+    );
+    expect(changed).toHaveBeenCalledTimes(1);
+    key(document.body, { key: 'z', ctrlKey: true });
+    await t.settle();
+    await t.settle();
+    await t.settle();
+    expect(t.calls.filter((c) => c.method === 'tasks.untrash')).toHaveLength(1);
+    expect(t.rows('todo')).toEqual(['A', 'B', 'C']);
+    expect(changed).toHaveBeenCalledTimes(2);
+    // Undone once: a second Ctrl+Z has nothing left to bring back.
+    key(document.body, { key: 'z', ctrlKey: true });
+    await t.settle();
+    expect(t.calls.filter((c) => c.method === 'tasks.untrash')).toHaveLength(1);
+  });
+
   it('drops tasks from the selection once they no longer show', async () => {
     const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
     await t.view.show();

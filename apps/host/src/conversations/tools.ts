@@ -56,7 +56,7 @@ export const TOOLS = {
   /** Most model turns in one reply, counting each round of tool use. */
   maxTurns: 16,
   /** Kept out of the model's sight altogether: no undo for these yet. */
-  hidden: ['delete_page', 'resolve_comment'],
+  hidden: ['delete_page', 'delete_task', 'resolve_comment'],
 };
 
 /** Said to the model for any tool outside the assistant's own. */
