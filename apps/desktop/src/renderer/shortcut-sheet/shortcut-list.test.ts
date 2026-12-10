@@ -29,12 +29,13 @@ describe('shortcutGroups', () => {
       ['Mod-j'],
       ['Mod-d'],
       ['Mod-\\'],
+      ['Alt-ArrowLeft', 'Alt-ArrowRight'],
       ['F1'],
       [],
       ['Escape'],
     ]);
     expect(anywhere[1]?.what).toBe('Ask AI');
-    expect(anywhere[4]?.what).toBe('Open Help');
+    expect(anywhere[5]?.what).toBe('Open Help');
     expect(anywhere.some((entry) => entry.what === 'New page')).toBe(false);
   });
 
@@ -68,6 +69,16 @@ describe('shortcutGroups', () => {
       ).find((entry) => entry.what === 'Back')?.keys;
     expect(back(false)).toEqual(['Alt-ArrowLeft']);
     expect(back(true)).toEqual(['Mod-[']);
+  });
+
+  it('lists going back and forward between views anywhere, with the same keys', () => {
+    const keys = (mac: boolean) =>
+      group(
+        shortcutGroups({ commands: [], mac, capture: undefined }),
+        'Anywhere',
+      ).find((entry) => entry.what === 'Go back, go forward')?.keys;
+    expect(keys(false)).toEqual(['Alt-ArrowLeft', 'Alt-ArrowRight']);
+    expect(keys(true)).toEqual(['Mod-[', 'Mod-]']);
   });
 
   it('names the zoom keys as single key caps', () => {

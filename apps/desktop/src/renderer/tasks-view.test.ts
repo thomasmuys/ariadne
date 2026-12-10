@@ -300,6 +300,28 @@ describe('tasks view', () => {
     });
   });
 
+  it('goes from the open task to the list when shown without one', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    const shown: (string | undefined)[] = [];
+    const t = setup([sketch], new Map(), {
+      onTaskShown: (id) => shown.push(id),
+    });
+    await t.view.show(sketch.id);
+    await t.view.show();
+    await t.settle();
+    expect(t.root.querySelector<HTMLElement>('.task-detail')!.hidden).toBe(
+      true,
+    );
+    // A slower earlier show gives way to the one after it.
+    await Promise.all([t.view.show(sketch.id), t.view.show()]);
+    await t.settle();
+    expect(t.root.querySelector<HTMLElement>('.task-detail')!.hidden).toBe(
+      true,
+    );
+    expect(t.root.querySelector<HTMLElement>('.task-list')!.hidden).toBe(false);
+    expect(shown).toEqual([sketch.id, undefined]);
+  });
+
   it('shows the star for the open task and reports which task is shown', async () => {
     const sketch = task('Sketch', 'todo', 0);
     const shown: (string | undefined)[] = [];

@@ -75,8 +75,8 @@ export interface TasksViewOptions {
 
 export interface TasksView {
   /**
-   * Loads the tasks and shows the view, with `taskId` open if given; its
-   * title takes focus with `focus` set to `title`, as for a new task.
+   * Loads the tasks and shows task `taskId` if given (its title focused for
+   * `focus: 'title'`, as for a new task), else the list.
    */
   show(taskId?: string, focus?: 'title'): Promise<void>;
   /** Hides the view and closes the open task, saving its description. */
@@ -123,6 +123,7 @@ export function createTasksView({
   let requested = 0;
   /** A redraw asked for while held; it waits so nothing moves under the user. */
   let renderLater = false;
+  let shows = 0; // Counts shows: a slower earlier one gives way.
   /**
    * A button is pressed and not released yet. A redraw then would replace
    * the element under the pointer and lose the click, for example when
@@ -534,19 +535,18 @@ export function createTasksView({
 
   return {
     async show(taskId, focus) {
+      const shown = ++shows;
       board.endStrayDrag();
       calendar.endStrayDrag();
       root.hidden = false;
       // The saved view first, so the tasks never show in another layout.
       await savedViews.load().catch(onError);
       await refresh();
+      if (shown !== shows || root.hasAttribute('hidden')) return;
       if (taskId && context.tasks.some((task) => task.id === taskId)) {
         await detail.open(taskId, focus);
-      } else if (!context.openId) {
-        add.focus();
-      } else {
-        onTaskShown?.(context.openId);
-      }
+      } else if (context.openId) detail.close();
+      else add.focus();
     },
     hide() {
       root.hidden = true;

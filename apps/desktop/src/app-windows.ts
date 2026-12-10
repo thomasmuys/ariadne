@@ -36,6 +36,7 @@ export class AppWindows {
   #firstCreated = false;
   readonly #first: FirstWindowState = { loaded: false, failed: undefined };
   #onFirstChange: () => void = () => undefined;
+  readonly #onCreate: ((window: BrowserWindow) => void)[] = [];
   readonly #onAllClosed: () => void;
   readonly #state: WindowStateKeeper;
 
@@ -56,6 +57,11 @@ export class AppWindows {
   /** Called whenever the first window loads or fails; replaces any earlier listener. */
   setFirstWindowListener(listener: () => void): void {
     this.#onFirstChange = listener;
+  }
+
+  /** Calls `listener` with every window made from now on. */
+  onCreate(listener: (window: BrowserWindow) => void): void {
+    this.#onCreate.push(listener);
   }
 
   /** Whether `frame` is the main frame of one of these windows. */
@@ -198,6 +204,7 @@ export class AppWindows {
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     openPdfLinks(window.webContents);
+    for (const listener of this.#onCreate) listener(window);
     // Artifacts and web embeds run in views of their own, locked down as
     // they attach.
     allowEmbeddedViews(window.webContents);

@@ -57,3 +57,9 @@ The sidebar next to it has:
 - at the bottom, the connection status.
 
 Press **Ctrl+\\** to hide the sidebar and keep only the rail, and **Ctrl+/** to see every keyboard shortcut.
+
+### Go back and forward
+
+The **back and forward buttons on your mouse** take you to the place you were before, and forward again, as in a web browser: a page, the task list or a task, Home, a project's home, Projects, the assistant, Agent runs, Mail, the Browser or Settings. **Alt+←** and **Alt+→** do the same (**⌘[** and **⌘]** on macOS), and so do **Go back** and **Go forward** in the Ctrl+K search. Ariadne remembers the last 100 places in each window and skips any you deleted since. From a page's **History**, back returns to the page.
+
+In the [Browser](/use/browser#tabs-and-the-address-bar), back and forward first go through the open tab's pages, and once the tab has none left that way, through the places you were before.

@@ -104,6 +104,7 @@ function setUp(agentProfile?: string) {
   let time = 0;
   const focusAddress = vi.fn();
   const openFind = vi.fn();
+  const stepWindow = vi.fn();
   const pages: [string, string, boolean][] = [];
   const zoom = new ZoomStore({ saved: undefined, save: vi.fn() });
   const tabs = new WindowTabs({
@@ -117,6 +118,7 @@ function setUp(agentProfile?: string) {
     send: (next) => (state = next),
     focusAddress,
     openFind,
+    stepWindow,
     zoom,
     onPage: (tab, navigated) => pages.push([tab.url, tab.title, navigated]),
     now: () => time,
@@ -147,6 +149,7 @@ function setUp(agentProfile?: string) {
     windowContents,
     focusAddress,
     openFind,
+    stepWindow,
     zoom,
     pages,
     state: () => state!,
@@ -408,6 +411,43 @@ describe('WindowTabs', () => {
     expect(t.views[0]!.webContents.calls).toContain('close');
     // With no tab left, Ctrl+W closes the window as usual.
     expect(t.key(t.windowContents, 'w', t.command)).toBe(false);
+  });
+
+  it('steps through the tab’s pages, then through the window’s places', () => {
+    const t = setUp();
+    const back = (target: FakeContents) =>
+      mac
+        ? t.key(target, '[', { meta: true })
+        : t.key(target, 'ArrowLeft', { alt: true });
+    const forward = (target: FakeContents) =>
+      mac
+        ? t.key(target, ']', { meta: true })
+        : t.key(target, 'ArrowRight', { alt: true });
+    // Hidden, the browser leaves the keys to the window.
+    expect(back(t.windowContents)).toBe(false);
+    expect(t.tabs.stepHistory('back')).toBe(false);
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    // No tab yet: the window steps.
+    expect(back(t.windowContents)).toBe(true);
+    expect(t.stepWindow).toHaveBeenLastCalledWith('back');
+    t.tabs.act({ type: 'open', text: 'a.example' });
+    const page = t.views[0]!.webContents;
+    page.history = { back: true, forward: false };
+    expect(back(page)).toBe(true);
+    expect(page.calls).toContain('back');
+    expect(t.stepWindow).toHaveBeenCalledTimes(1);
+    expect(forward(page)).toBe(true);
+    expect(page.calls).not.toContain('forward');
+    expect(t.stepWindow).toHaveBeenLastCalledWith('forward');
+    // A held key leaves the tab once, not once per repeat.
+    const held = mac
+      ? { meta: true, isAutoRepeat: true }
+      : { alt: true, isAutoRepeat: true };
+    expect(t.key(page, mac ? ']' : 'ArrowRight', held)).toBe(true);
+    expect(t.stepWindow).toHaveBeenCalledTimes(2);
+    // The mouse's buttons ask the tab first too.
+    expect(t.tabs.stepHistory('back')).toBe(true);
+    expect(t.tabs.stepHistory('forward')).toBe(false);
   });
 
   describe('find in page', () => {

@@ -52,7 +52,7 @@ export function shortcutGroups({
   capture,
 }: ShortcutListOptions): ShortcutGroup[] {
   return [
-    { title: 'Anywhere', entries: anywhere(commands, capture) },
+    { title: 'Anywhere', entries: anywhere(commands, capture, mac) },
     { title: 'Search and commands', entries: PALETTE },
     { title: 'Writing in a page', entries: WRITING },
     { title: 'Tables', entries: tables() },
@@ -70,6 +70,7 @@ export function shortcutGroups({
 function anywhere(
   commands: readonly Command[],
   capture: CaptureShortcutState | undefined,
+  mac: boolean,
 ): ShortcutEntry[] {
   const keyed = commands
     .flatMap(({ key, title }) => (key ? [press(title, `Mod-${key}`)] : []))
@@ -78,6 +79,10 @@ function anywhere(
     press('Search pages and tasks, and run commands', 'Mod-k'),
     ...keyed,
     press('Hide or show the sidebar', 'Mod-\\'),
+    // As `browserShortcut` reads them; the mouse's back and forward buttons too.
+    mac
+      ? press('Go back, go forward', 'Mod-[', 'Mod-]')
+      : press('Go back, go forward', 'Alt-ArrowLeft', 'Alt-ArrowRight'),
     press('Open Help', 'F1'),
     captureEntry(capture),
     press('Close a menu, panel or dialog', 'Escape'),

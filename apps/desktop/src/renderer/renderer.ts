@@ -28,6 +28,7 @@ import { createMainViews } from './main-view.ts';
 import { createHomeView, HOME_VIEW, opensHome } from './home/home-view.ts';
 import { addWindowCommands } from './window-commands.ts';
 import { createAgentRuns } from './runs/agent-runs.ts';
+import { createAppHistory } from './app-history/app-history.ts';
 import { openRemindedTasks } from './task-reminder.ts';
 import type { RunsTarget } from './runs/runs-view.ts';
 import { createImprove } from './improve/improve-dialog.ts';
@@ -258,6 +259,7 @@ const sessions = createPageSessions(shell, {
     pageStar.show(id);
     shortcuts.setCurrent({ kind: 'page', id });
     shortcuts.opened({ kind: 'page', id });
+    appHistory.track();
   },
   beforeClose: () => {
     historyView.hide();
@@ -313,15 +315,8 @@ const commentsPanel = createCommentsPanel({
 });
 
 commentsButton.addEventListener('click', () => {
-  if (
-    !commentsPanel.visible &&
-    (tasksView.visible ||
-      historyView.visible ||
-      projects.projectsVisible ||
-      views.anyVisible)
-  )
-    return;
-  commentsPanel.toggle();
+  if (commentsPanel.visible || mainArea.dataset.view === undefined)
+    commentsPanel.toggle();
 });
 
 // ── Files, slash menu and embeds ───────────────────────────────────────────
@@ -390,6 +385,7 @@ const tasksView = createTasksView({
   starButton: shortcuts.starButton('task'),
   onTasksChanged: () => shortcuts.changed(),
   onTaskShown: (id) => {
+    appHistory.taskShown(id);
     shortcuts.setCurrent(id ? { kind: 'task', id } : undefined);
     if (id) shortcuts.opened({ kind: 'task', id });
   },
@@ -417,6 +413,7 @@ function showTasks(taskId?: string, focus?: 'title'): void {
   projects.hideProjects();
   commentsPanel.hide();
   projects.hideHome();
+  appHistory.taskShown(taskId);
   mainArea.dataset.view = 'tasks';
   tasksButton.setAttribute('aria-pressed', 'true');
   if (!taskId) shortcuts.setCurrent(undefined);
@@ -493,6 +490,7 @@ const projects = createSidebarProjects(shell, {
   },
   improve,
 });
+const appHistory = createAppHistory({ shell, main: mainArea, projects });
 
 // ── Views in the page's place ──────────────────────────────────────────────
 
