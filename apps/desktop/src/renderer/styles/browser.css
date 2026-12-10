@@ -86,7 +86,22 @@ button.browser-tab-title[aria-busy='true'] {
 }
 
 .browser-tab-profile {
+  display: inline-block;
+  max-width: 8em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
   background: var(--hover-strong);
+}
+
+/* New tab and the profile menu keep their one line beside the tabs. */
+.browser-head > button,
+.browser-profile-group > button {
+  white-space: nowrap;
+}
+
+.browser-head > button {
+  flex: none;
 }
 
 /* The profile menu: open a tab in a profile, add, rename or delete one. */
@@ -170,6 +185,12 @@ button.browser-profile-open[aria-current='true'] {
 
 .browser-profile-name[hidden] {
   display: none;
+}
+
+.browser-profile-add input {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-height);
 }
 
 .browser-profile-add {
