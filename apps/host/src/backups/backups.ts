@@ -38,6 +38,8 @@ export class Backups {
   readonly #onChange: () => void;
   readonly #now: () => Date;
   #running: Promise<void> | undefined;
+  /** A scheduled check reading the folder, then any backup it starts. */
+  #checking: Promise<void> | undefined;
   #problem: string | null = null;
 
   constructor(options: BackupsOptions) {
@@ -103,7 +105,7 @@ export class Backups {
     if (folder === null) {
       throw new RpcError('bad_request', 'Choose a backup folder first.');
     }
-    if (this.#running) await this.#running;
+    await this.#idle();
     await this.#start(folder);
     if (this.#problem !== null)
       throw new RpcError('bad_request', this.#problem);
@@ -113,7 +115,16 @@ export class Backups {
   /** Backs up unless today already has a backup. Never throws. */
   async backUpIfDue(): Promise<void> {
     const folder = this.folder();
-    if (folder === null || this.#running) return;
+    if (folder === null || this.#running || this.#checking) return;
+    // Tracked from the first await, so `close` also waits for a check that
+    // has not started its backup yet.
+    this.#checking = this.#backUpIfDue(folder).finally(() => {
+      this.#checking = undefined;
+    });
+    await this.#checking;
+  }
+
+  async #backUpIfDue(folder: string): Promise<void> {
     const today = backupName(localDay(this.#now()));
     try {
       const backups = await listBackups(folder);
@@ -164,7 +175,7 @@ export class Backups {
         'Agents are working in the workspace. Restore once they finish.',
       );
     }
-    if (this.#running) await this.#running;
+    await this.#idle();
     const staged = stagedRestorePath(databasePath);
     const partial = `${staged}.partial`;
     try {
@@ -184,6 +195,12 @@ export class Backups {
 
   /** Waits for a backup in progress, so the database can close. */
   async close(): Promise<void> {
+    await this.#idle();
+  }
+
+  /** Waits until no check or backup is in progress. */
+  async #idle(): Promise<void> {
+    await this.#checking;
     await this.#running;
   }
 

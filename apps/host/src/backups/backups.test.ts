@@ -102,6 +102,21 @@ describe('Backups', () => {
     expect(changes).toBeGreaterThanOrEqual(2);
   });
 
+  it('waits on close for a backup still checking whether it is due', async () => {
+    await backups.setFolder(folder);
+    await backups.close();
+    now = new Date(2026, 11, 11, 9);
+    // Closing while the check still reads the folder must not let the backup
+    // start after the database is gone.
+    const check = backups.backUpIfDue();
+    await backups.close();
+    expect(readdirSync(folder).sort()).toEqual([
+      'ariadne-2026-12-10.sqlite',
+      'ariadne-2026-12-11.sqlite',
+    ]);
+    await check;
+  });
+
   it('backs up on demand, replacing that day’s backup', async () => {
     await backups.setFolder(folder);
     await backups.close();
