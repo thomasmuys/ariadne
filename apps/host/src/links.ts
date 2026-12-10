@@ -6,7 +6,7 @@ import {
 import { eq } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import { linkPreviews } from './db/schema.ts';
-import type { FileStore } from './files.ts';
+import type { FileStore } from './files/store.ts';
 import type { HostContext, HostFeature } from './host-feature.ts';
 import { WebFetcher, type WebFetcherOptions } from './web-fetch.ts';
 

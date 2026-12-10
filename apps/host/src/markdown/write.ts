@@ -1,6 +1,9 @@
 import {
   ARTIFACT_EMBED_NODE,
   COMMENT_MARK,
+  FILE_NODE,
+  fileIdFromUrl,
+  fileUrl,
   PAGE_CONTENT_FIELD,
   TASKS_BLOCK_NODE,
   WEB_EMBED_NODE,
@@ -91,6 +94,7 @@ const WRITERS: Record<string, Writer> = {
   videoEmbed: (node) =>
     `[Video: ${attrText(node, 'provider')} ${attrText(node, 'videoId')}]`,
   linkCard,
+  [FILE_NODE]: fileBlock,
   [ARTIFACT_EMBED_NODE]: artifactMarkdown,
   [TASKS_BLOCK_NODE]: (node, chips) => tasksBlockMarkdown(node, chips.labels),
   [WEB_EMBED_NODE]: webEmbedMarkdown,
@@ -191,6 +195,14 @@ function linkCard(node: Y.XmlElement): string {
   const url = attrText(node, 'url');
   const title = attrText(node, 'title') || url;
   return `[${escape(title)}](${url})`;
+}
+
+/** A file block as a link to its stored file, named as the page shows it. */
+function fileBlock(node: Y.XmlElement): string | undefined {
+  const id = fileIdFromUrl(attrText(node, 'src'));
+  if (!id) return undefined;
+  const name = attrText(node, 'name').replace(/\s+/g, ' ').trim() || 'File';
+  return `[${escape(name)}](${fileUrl(id)})`;
 }
 
 function childElements(node: Y.XmlElement): Y.XmlElement[] {

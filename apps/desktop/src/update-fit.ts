@@ -1,4 +1,4 @@
-import { sizeLabel } from './download-speed.ts';
+import { sizeLabel } from '@ariadne/contracts';
 
 /**
  * Whether an update fits on disk before it downloads: its size from the

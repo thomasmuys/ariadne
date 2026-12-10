@@ -1,29 +1,26 @@
 import { webUrl } from '@ariadne/contracts';
 import { parseVideoUrl } from './video.ts';
 
-/* What a paste or drop holds: images, one link or one video link. */
-
-/** The image files in a paste or drop, in order. */
-export function imageFiles(list: Iterable<File> | null | undefined): File[] {
-  return [...(list ?? [])].filter((file) => file.type.startsWith('image/'));
-}
+/* What a paste or drop holds: files, one link or one video link. */
 
 /**
- * True when a paste is just an image. Office apps put a picture of the copied
- * cells or text next to the real content: that paste must stay text.
+ * The files in a paste that is just files, in order; none for any other
+ * paste. Office apps put a picture of the copied cells or text next to the
+ * real content: that paste must stay text.
  */
-export function isImageOnlyPaste(data: DataTransfer | null): boolean {
-  if (!data || imageFiles(data.files).length === 0) return false;
-  if (data.getData('text/plain').trim()) return false;
+export function pastedFiles(data: DataTransfer | null): File[] {
+  const files = [...(data?.files ?? [])];
+  if (!data || files.length === 0) return [];
+  if (data.getData('text/plain').trim()) return [];
   const html = data.getData('text/html');
-  if (!html) return true;
+  if (!html) return files;
   // Only an <img> (as browsers add when copying an image) and no other text.
   const text = html
     .replace(/<img\b[^>]*>/gi, '')
     .replace(/<[^>]*>/g, '')
     .replace(/&nbsp;/g, ' ')
     .trim();
-  return text === '';
+  return text === '' ? files : [];
 }
 
 /** The web link in a paste that is just one link, if any. */

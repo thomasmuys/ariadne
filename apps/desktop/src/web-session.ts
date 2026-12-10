@@ -2,23 +2,27 @@ import { protocol, session } from 'electron';
 import {
   ARTIFACT_URL_SCHEME,
   FILE_URL_SCHEME,
-  fileIdFromUrl,
   MAIL_URL_SCHEME,
 } from '@ariadne/contracts';
 import { setUpEmbeddedViews } from './embedded-views.ts';
+import { serveFiles } from './files/handlers.ts';
 import type { HostClient } from './host-client.ts';
 import { serveMail } from './mail/scheme.ts';
 import { APP_REFERER, isPlayerUrl, PLAYER_URLS } from './web-links.ts';
 
 /**
- * Pages show stored images from ariadne-file:// URLs, artifacts from
+ * Pages show stored files from ariadne-file:// URLs, artifacts from
  * ariadne-artifact:// URLs and mail from ariadne-mail://, all served from
  * the host. Electron only takes
  * this before the app is ready, and only once.
  */
 export function registerAppSchemes(): void {
   protocol.registerSchemesAsPrivileged([
-    { scheme: FILE_URL_SCHEME, privileges: { standard: true, secure: true } },
+    // `stream` lets players seek in sound and video from the file store.
+    {
+      scheme: FILE_URL_SCHEME,
+      privileges: { standard: true, secure: true, stream: true },
+    },
     {
       scheme: ARTIFACT_URL_SCHEME,
       privileges: { standard: true, secure: true },
@@ -50,25 +54,7 @@ export function setUpSession(client: HostClient): void {
       callback({ requestHeaders: headers });
     },
   );
-  protocol.handle(FILE_URL_SCHEME, async (request) => {
-    const id = fileIdFromUrl(request.url);
-    if (!id || request.method !== 'GET') {
-      return new Response(null, { status: 404 });
-    }
-    try {
-      const file = await client.call('files.get', { id });
-      return new Response(Buffer.from(file.data, 'base64'), {
-        headers: {
-          'content-type': file.type,
-          // Stored files never change: the same id is always the same bytes.
-          'cache-control': 'private, max-age=31536000, immutable',
-          'x-content-type-options': 'nosniff',
-        },
-      });
-    } catch {
-      return new Response(null, { status: 404 });
-    }
-  });
+  serveFiles(client);
   setUpEmbeddedViews(client);
   serveMail(client);
 }

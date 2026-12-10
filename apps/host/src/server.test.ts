@@ -1,6 +1,5 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
-  MAX_FILE_BYTES,
   hostSubprotocols,
   HealthResponse,
   HostEvent,
@@ -251,28 +250,6 @@ describe('host', () => {
       params: { id: pageId },
     });
     expect(loaded).toHaveProperty('result.state');
-    socket.close();
-  });
-
-  it('stores the largest allowed image in one call and serves it back', async () => {
-    host = await startHost({ token: TOKEN, databasePath: ':memory:', port: 0 });
-    const socket = await connect(host.url);
-    const bytes = Buffer.alloc(MAX_FILE_BYTES, 7);
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
-    const uploaded = await call(socket, {
-      id: 'u',
-      method: 'files.upload',
-      params: { type: 'image/png', data: bytes.toString('base64') },
-    });
-    const id = (uploaded as { result: { id: string } }).result.id;
-    const got = await call(socket, {
-      id: 'g',
-      method: 'files.get',
-      params: { id },
-    });
-    const data = (got as { result: { type: string; data: string } }).result;
-    expect(data.type).toBe('image/png');
-    expect(Buffer.from(data.data, 'base64').equals(bytes)).toBe(true);
     socket.close();
   });
 

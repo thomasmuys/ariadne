@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
-import { FileStore } from './files.ts';
+import { FileStore } from './files/store.ts';
 import { LinkPreviewer, parseMeta } from './links.ts';
 import { isPublicAddress } from './web-fetch.ts';
 
@@ -140,7 +140,9 @@ describe('LinkPreviewer', () => {
     const links = previewer(true, files);
     const preview = await links.preview(`${base}/moved`);
     expect(preview).toMatchObject({ url: `${base}/page`, title: 'Weaving' });
-    expect(files.get(preview.image!).data).toEqual(new Uint8Array(PNG));
+    expect(files.read(preview.image!, 0, 100).data).toEqual(
+      new Uint8Array(PNG),
+    );
   });
 
   it('reuses a fetched preview', async () => {

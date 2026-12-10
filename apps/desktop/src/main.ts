@@ -5,6 +5,7 @@ import { setUpTheme } from './app-theme.ts';
 import { setUpUpdates } from './app-updates.ts';
 import { AppWindows } from './app-windows.ts';
 import { handleBackups } from './backups.ts';
+import { handleFiles } from './files/handlers.ts';
 import { setUpBrowserTabs } from './browser-tabs/browser-tabs.ts';
 import { CaptureWindow } from './capture-window.ts';
 import { handleDesktopActions } from './desktop-actions.ts';
@@ -42,6 +43,7 @@ function run(): void {
   setUpRunNotices({ windows, client, showing: bridge.showing });
   handleDesktopActions({ windows, client });
   handleBackups({ windows, client });
+  handleFiles({ windows, client });
   handleMail({ windows, client });
   setUpBrowserTabs(windows, client);
   const updates = setUpUpdates({ windows, client, launcher });

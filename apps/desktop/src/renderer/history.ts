@@ -1,5 +1,6 @@
 import {
   ARTIFACT_EMBED_NODE,
+  FILE_NODE,
   TASKS_BLOCK_NODE,
   WEB_EMBED_NODE,
   tasksBlockFilter,
@@ -60,6 +61,8 @@ function embedLine(block: Y.XmlElement): string | undefined {
       return `[Image${imageAlt(block)}]`;
     case 'videoEmbed':
       return '[Video]';
+    case FILE_NODE:
+      return `[File: ${attr('name') || 'File'}]`;
     case ARTIFACT_EMBED_NODE:
       return `[Artifact: ${attr('title') || 'Untitled'}]`;
     case TASKS_BLOCK_NODE:

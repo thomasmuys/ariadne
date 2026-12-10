@@ -28,6 +28,12 @@ and a **mail link** points to a mail message by its Message-ID and
 opens it in the Mail view.
 _Avoid_: Reference, wiki link
 
+**File**: Anything put in a page that is not an image: a PDF the page shows
+to read, a sound or video clip it plays, or any other file, shown as a card
+that **Open** hands to the computer's own app. Its bytes live in the host's
+file store; the page's **file block** holds its name and points to it.
+_Avoid_: Attachment, upload, asset
+
 **Version**: A saved copy of a page's content in its history, made when a
 pause, another author or a restore ends a stretch of edits. Each version
 records who made its changes: the user, the AI or an agent.

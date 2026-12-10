@@ -39,6 +39,7 @@ export * from './conversations.ts';
 export * from './custom-fields.ts';
 export * from './daily.ts';
 export * from './files.ts';
+export * from './file-types.ts';
 export * from './improve.ts';
 export * from './links.ts';
 export * from './mail.ts';

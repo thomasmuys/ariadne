@@ -141,6 +141,7 @@ describe('the slash menu', () => {
     type(editor, '/');
     expect(slashMenuOpen(editor)).toBe(false);
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('image');
+    expect(slashCommands(editor).map((c) => c.id)).not.toContain('file');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('embed');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('web');
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('artifact');
@@ -148,7 +149,8 @@ describe('the slash menu', () => {
     expect(slashCommands(editor).map((c) => c.id)).not.toContain('tasks');
     const full = setup({
       uploadImage: async () => undefined,
-      chooseImages: async () => [],
+      uploadFile: async () => undefined,
+      chooseFiles: async () => [],
       askEmbedUrl: async () => undefined,
       chooseArtifact: async () => undefined,
       tasksBlocks: {
@@ -237,7 +239,7 @@ describe('the slash menu', () => {
     let pick: (files: File[]) => void = () => {};
     const { editor, queries } = setup({
       uploadImage: vi.fn(async () => src),
-      chooseImages: () => new Promise((resolve) => (pick = resolve)),
+      chooseFiles: () => new Promise((resolve) => (pick = resolve)),
     });
     editor.commands.setContent('<p>above</p><p></p>');
     editor.commands.setTextSelection(editor.state.doc.content.size - 1);
@@ -250,11 +252,32 @@ describe('the slash menu', () => {
     expect(editor.getText()).toContain('new above');
   });
 
+  it('inserts any chosen file as a file block, asking for any type', async () => {
+    const src = fileUrl('0b7c3a2e-8f6d-4c1a-9e5b-2d4f6a8c0e1f');
+    const chooseFiles = vi.fn(async () => [
+      new File(['%PDF-'], 'report.pdf', { type: 'application/pdf' }),
+    ]);
+    const { editor, queries } = setup({
+      uploadFile: async () => ({ src, type: 'application/pdf', size: 5 }),
+      chooseFiles,
+    });
+    slash(editor, queries, 'file');
+    await vi.waitFor(() => expect(blocks(editor)).toContain('file'));
+    expect(chooseFiles).toHaveBeenCalledWith('any');
+    const block = editor.state.doc.firstChild!;
+    expect(block.attrs).toEqual({
+      src,
+      name: 'report.pdf',
+      type: 'application/pdf',
+      size: 5,
+    });
+  });
+
   it('does nothing when the image picker is cancelled', async () => {
     const uploadImage = vi.fn(async () => undefined);
     const { editor, queries } = setup({
       uploadImage,
-      chooseImages: async () => [],
+      chooseFiles: async () => [],
     });
     slash(editor, queries, 'image');
     await Promise.resolve();

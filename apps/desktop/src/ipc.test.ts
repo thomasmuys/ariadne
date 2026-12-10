@@ -7,7 +7,7 @@ describe('mayCall', () => {
   it('lets app windows call every renderer method', () => {
     for (const method of RENDERER_METHODS)
       expect(mayCall('app', method)).toBe(true);
-    expect(mayCall('app', 'files.get')).toBe(false);
+    expect(mayCall('app', 'files.read')).toBe(false);
     // Only main reads an artifact's HTML, to serve it into its sandbox.
     expect(mayCall('app', 'artifacts.get')).toBe(false);
   });

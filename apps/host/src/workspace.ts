@@ -2,7 +2,7 @@ import { ArtifactStore } from './artifacts/store.ts';
 import { CommentStore } from './comments.ts';
 import type { WorkspaceDb } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
-import { FileStore } from './files.ts';
+import { FileStore } from './files/store.ts';
 import { LinkPreviewer } from './links.ts';
 import { Memory } from './memory.ts';
 import { PageStore } from './pages.ts';

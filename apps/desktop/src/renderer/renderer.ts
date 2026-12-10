@@ -230,8 +230,7 @@ const sessions = createPageSessions(shell, {
     const editor = createPageEditor({
       element: editorElement,
       doc,
-      uploadImage,
-      onImageError: showError,
+      ...fileOptions,
       ...links.editorOptions,
       openPage: (target) => {
         shell.focusedId = target;
@@ -242,7 +241,6 @@ const sessions = createPageSessions(shell, {
       ...mail.editorOptions,
       ...chips.pageOptions,
       slashMenu,
-      chooseImages,
       askEmbedUrl: (kind) => askEmbedUrl(editor, kind),
       openThreads: (ids) => commentsPanel.showThreads(ids),
       label: () => pageBodyLabel(titleInput.value),
@@ -322,9 +320,9 @@ commentsButton.addEventListener('click', () => {
   commentsPanel.toggle();
 });
 
-// ── Images, slash menu and embeds ──────────────────────────────────────────
+// ── Files, slash menu and embeds ───────────────────────────────────────────
 
-const { uploadImage, chooseImages, slashMenu, embedPrompt, askEmbedUrl } =
+const { fileOptions, slashMenu, embedPrompt, askEmbedUrl } =
   createEditorTools(shell);
 
 // ── Links ──────────────────────────────────────────────────────────────────
@@ -380,8 +378,7 @@ const tasksView = createTasksView({
   onTasks: (list) => chips.takeTasks(list),
   mountEditor: (element, doc, label) =>
     chips.mountDescription(element, doc, label, {
-      uploadImage,
-      onImageError: showError,
+      ...fileOptions,
       previewLink: links.previewLink,
       ...chat.editorOptions,
       ...mail.editorOptions,

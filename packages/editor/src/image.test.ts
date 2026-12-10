@@ -3,7 +3,7 @@ import { fileUrl } from '@ariadne/contracts';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { describe, expect, it } from 'vitest';
-import { isImageOnlyPaste, PageImage } from './index.ts';
+import { pastedFiles, PageImage } from './index.ts';
 
 const STORED = fileUrl('0b7c3a2e-8f6d-4c1a-9e5b-2d4f6a8c0e1f');
 
@@ -62,40 +62,52 @@ describe('PageImage', () => {
 });
 
 function clipboard(parts: {
-  image?: boolean;
+  file?: string;
   text?: string;
   html?: string;
 }): DataTransfer {
   const data = new DataTransfer();
-  if (parts.image) {
-    data.items.add(
-      new File([new Uint8Array(4)], 'p.png', { type: 'image/png' }),
-    );
+  if (parts.file) {
+    data.items.add(new File([new Uint8Array(4)], parts.file, { type: '' }));
   }
   if (parts.text) data.setData('text/plain', parts.text);
   if (parts.html) data.setData('text/html', parts.html);
   return data;
 }
 
-describe('isImageOnlyPaste', () => {
-  it('takes a plain image, or an image with only an <img> tag', () => {
-    expect(isImageOnlyPaste(clipboard({ image: true }))).toBe(true);
+const names = (files: File[]) => files.map((file) => file.name);
+
+describe('pastedFiles', () => {
+  it('takes plain files, or an image with only an <img> tag', () => {
+    expect(names(pastedFiles(clipboard({ file: 'p.png' })))).toEqual(['p.png']);
+    expect(names(pastedFiles(clipboard({ file: 'talk.mp3' })))).toEqual([
+      'talk.mp3',
+    ]);
     expect(
-      isImageOnlyPaste(
-        clipboard({ image: true, html: '<meta charset="utf-8"><img src="x">' }),
+      names(
+        pastedFiles(
+          clipboard({
+            file: 'p.png',
+            html: '<meta charset="utf-8"><img src="x">',
+          }),
+        ),
       ),
-    ).toBe(true);
+    ).toEqual(['p.png']);
   });
 
   it('leaves Office-style pastes (picture plus content) to the editor', () => {
-    expect(isImageOnlyPaste(clipboard({ image: true, text: 'A1\tB1' }))).toBe(
-      false,
+    expect(pastedFiles(clipboard({ file: 'p.png', text: 'A1\tB1' }))).toEqual(
+      [],
     );
     expect(
-      isImageOnlyPaste(
-        clipboard({ image: true, html: '<table><tr><td>A1</td></tr></table>' }),
+      pastedFiles(
+        clipboard({
+          file: 'p.png',
+          html: '<table><tr><td>A1</td></tr></table>',
+        }),
       ),
-    ).toBe(false);
-    expect(isImageOnlyPaste(clipboard({ text: 'plain' }))).toBe(false);
+    ).toEqual([]);
+    expect(pastedFiles(clipboard({ text: 'plain' }))).toEqual([]);
+    expect(pastedFiles(null)).toEqual([]);
   });
 });
