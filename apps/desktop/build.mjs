@@ -59,6 +59,15 @@ const builds = [
     external: ['electron'],
   }),
   build({
+    entryPoints: ['src/artifact-preload.ts'],
+    outfile: `${out}/artifact-preload.cjs`,
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node22',
+    external: ['electron'],
+  }),
+  build({
     entryPoints: ['src/renderer/renderer.ts'],
     outfile: `${out}/renderer.js`,
     bundle: true,

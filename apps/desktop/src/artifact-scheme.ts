@@ -1,13 +1,13 @@
-import { protocol } from 'electron';
+import type { Session } from 'electron';
 import { ARTIFACT_URL_SCHEME, artifactIdFromUrl } from '@ariadne/contracts';
 import type { HostClient } from './host-client.ts';
 
 /*
- * Artifacts load from ariadne-artifact:// in a frame sandboxed to scripts
- * only. The policy below is what keeps one off the network: it may run its
- * own inline code and data: images, and nothing else, unless the user lets
- * it reach the web. Its origin is opaque, so it never shares the app's
- * storage, and the window keeps it from navigating anywhere else.
+ * Artifacts load from ariadne-artifact:// in views of their own (see
+ * artifact-views.ts). The policy below keeps one to its own code: inline
+ * scripts and styles, data: and blob: resources, nothing from the network
+ * unless the user lets it reach the web. Its `sandbox` gives it an opaque
+ * origin, so it never shares storage, and no popups, forms or dialogs.
  */
 
 /** The Content-Security-Policy an artifact is served with. */
@@ -30,113 +30,73 @@ export function artifactPolicy(network: boolean): string {
 }
 
 /**
- * Tells the page around the frame how tall the artifact is, so it shows
- * without a scrollbar of its own. The page caps what it accepts.
+ * Features an artifact's page may not use. In a view it is a top-level page,
+ * where these are on unless the response turns them off.
  */
-const HEIGHT_SCRIPT = `<script>(() => {
-  const send = () => parent.postMessage({ ariadneArtifactHeight: Math.ceil(document.documentElement.getBoundingClientRect().height) }, '*');
-  new ResizeObserver(send).observe(document.documentElement);
-  addEventListener('load', send);
-  send();
-})();</script>`;
-
-/**
- * Chromium applies no Content-Security-Policy to WebRTC, so an offline
- * artifact could still reach a STUN or TURN server. This runs before the
- * artifact's own code: it takes WebRTC away, and keeps the artifact from
- * making child frames, which would come with WebRTC of their own. A child
- * frame written in through `innerHTML` and read in the same breath still
- * gets past it (see DECISIONS.md, 2026-12-10).
- */
-const GUARD_SCRIPT = `<script>(() => {
-  const strip = (w) => {
-    for (const name of Object.getOwnPropertyNames(w)) {
-      if (!/^(webkit)?RTC/.test(name)) continue;
-      try {
-        delete w[name];
-        Object.defineProperty(w, name, { value: undefined });
-      } catch {}
-    }
-  };
-  strip(window);
-  const frames = new Set(['iframe', 'frame', 'object', 'embed', 'portal']);
-  const create = Document.prototype.createElement;
-  Document.prototype.createElement = function (name, options) {
-    if (frames.has(String(name).toLowerCase())) throw new DOMException('Artifacts cannot make frames.', 'NotSupportedError');
-    return create.call(this, name, options);
-  };
-  const createNS = Document.prototype.createElementNS;
-  Document.prototype.createElementNS = function (ns, name, options) {
-    if (frames.has(String(name).toLowerCase())) throw new DOMException('Artifacts cannot make frames.', 'NotSupportedError');
-    return createNS.call(this, ns, name, options);
-  };
-  new MutationObserver((records) => {
-    for (const record of records)
-      for (const node of record.addedNodes) {
-        if (!(node instanceof Element)) continue;
-        for (const frame of [node, ...node.querySelectorAll('iframe, frame, object, embed')])
-          if (frames.has(frame.localName)) frame.remove();
-      }
-  }).observe(document, { childList: true, subtree: true });
-})();</script>`;
-
-/** A doctype at the very start, which must stay first: no regex over the whole page. */
-function doctypeEnd(html: string): number {
-  const start = html.slice(0, 200);
-  const lead = start.length - start.trimStart().length;
-  if (
-    !start
-      .slice(lead, lead + 9)
-      .toLowerCase()
-      .startsWith('<!doctype')
-  )
-    return 0;
-  const end = start.indexOf('>', lead);
-  return end === -1 ? 0 : end + 1;
-}
-
-/**
- * The page as served: the guard script first (after a doctype, which keeps
- * the page out of quirks mode), the artifact's HTML, then the height script.
- */
-export function artifactPage(html: string): string {
-  const at = doctypeEnd(html);
-  return `${html.slice(0, at)}${GUARD_SCRIPT}${html.slice(at)}\n${HEIGHT_SCRIPT}`;
-}
-
-/**
- * Whether a frame may go from `from` to `to`. A frame that shows an
- * artifact only ever shows artifacts: a link inside it can't take it to
- * the web, which would carry off what the user typed into it.
- */
-export function frameMayNavigate(
-  from: string | undefined,
-  to: string,
-): boolean {
-  if (!from?.startsWith(`${ARTIFACT_URL_SCHEME}:`)) return true;
-  return artifactIdFromUrl(to) !== undefined;
-}
+export const ARTIFACT_PERMISSIONS = [
+  'bluetooth',
+  'camera',
+  'display-capture',
+  'fullscreen',
+  'geolocation',
+  'hid',
+  'idle-detection',
+  'local-fonts',
+  'microphone',
+  'payment',
+  'serial',
+  'usb',
+]
+  .map((feature) => `${feature}=()`)
+  .join(', ');
 
 const notFound = () => new Response(null, { status: 404 });
 
-/** Serves artifacts from the host. Call once the app is ready. */
-export function serveArtifacts(client: HostClient): void {
-  protocol.handle(ARTIFACT_URL_SCHEME, async (request) => {
+/**
+ * The policy to serve an artifact with in a session, or undefined when that
+ * session must not run it: the web session has a real network, which WebRTC
+ * would reach whatever the policy says, so it runs only artifacts the user
+ * let reach the web. The offline session runs any, offline.
+ */
+export function servedPolicy(
+  sessionHasWeb: boolean,
+  artifactHasWeb: boolean,
+): string | undefined {
+  if (sessionHasWeb && !artifactHasWeb) return undefined;
+  return artifactPolicy(sessionHasWeb);
+}
+
+/**
+ * Serves artifacts from the host in one of the artifact sessions. `ready`
+ * settles once the session is set up; nothing is served before.
+ */
+export function serveArtifacts(
+  session: Session,
+  web: boolean,
+  client: HostClient,
+  ready: Promise<unknown>,
+): void {
+  session.protocol.handle(ARTIFACT_URL_SCHEME, async (request) => {
     const id = artifactIdFromUrl(request.url);
     if (!id || request.method !== 'GET') return notFound();
     try {
+      await ready;
       const artifact = await client.call('artifacts.get', { id });
-      return new Response(artifactPage(artifact.html), {
+      const policy = servedPolicy(web, artifact.network);
+      if (!policy) return notFound();
+      return new Response(artifact.html, {
         headers: {
           'content-type': 'text/html; charset=utf-8',
-          'content-security-policy': artifactPolicy(artifact.network),
+          'content-security-policy': policy,
           'cache-control': 'no-store',
           'x-content-type-options': 'nosniff',
           'referrer-policy': 'no-referrer',
           'x-dns-prefetch-control': 'off',
+          'permissions-policy': ARTIFACT_PERMISSIONS,
         },
       });
     } catch {
+      // Gone, unreachable host, or a session without its proxy.
       return notFound();
     }
   });

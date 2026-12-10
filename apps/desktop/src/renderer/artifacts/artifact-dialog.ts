@@ -60,16 +60,19 @@ export function createArtifactDialog(
     if (!shown) return;
     const info = options.artifact(shown);
     gone.hidden = info !== undefined;
-    frame.element.hidden = network.hidden = info === undefined;
+    network.hidden = info === undefined;
     title.textContent = info?.title ?? 'Artifact';
     state.textContent = info
       ? info.network
         ? 'Can reach the web.'
         : 'Offline: it cannot reach the web or your workspace.'
       : '';
-    if (!info) return;
-    network.textContent = info.network ? 'Block web' : 'Allow web';
-    frame.show(shown, info);
+    if (info) {
+      network.textContent = info.network ? 'Block web' : 'Allow web';
+      // Showing may start a new view: hide or show whichever is current.
+      frame.show(shown, info);
+    }
+    frame.element.hidden = info === undefined;
   }
 
   function show(id: string): void {
