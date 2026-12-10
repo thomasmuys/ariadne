@@ -12,6 +12,7 @@ import { HostClient } from './host-client.ts';
 import { createHostLauncher } from './host-start.ts';
 import { handleMail } from './mail/setup.ts';
 import { setUpQuickCapture } from './quick-capture.ts';
+import { setUpRunNotices } from './run-notices/setup.ts';
 
 /**
  * Electron main process. Finds or starts the host, keeps one connection to it,
@@ -35,7 +36,8 @@ function run(): void {
     onAllClosed: () => capture.destroy(),
   });
 
-  bridgeHost({ windows, capture, client });
+  const bridge = bridgeHost({ windows, capture, client });
+  setUpRunNotices({ windows, client, showing: bridge.showing });
   handleDesktopActions({ windows, client });
   handleBackups({ windows, client });
   handleMail({ windows, client });

@@ -25,12 +25,17 @@ interface Bridge {
   client: HostClient;
 }
 
+export interface HostBridge {
+  /** The windows that show run `runId` now. */
+  readonly showing: (runId: string) => WebContents[];
+}
+
 /**
  * Connects the windows to the one host connection: their calls go out, and
  * host events and the connection's state come back to the windows they
  * concern. Windows never talk to the host directly.
  */
-export function bridgeHost(bridge: Bridge): void {
+export function bridgeHost(bridge: Bridge): HostBridge {
   const { windows, capture, client } = bridge;
   ipcMain.handle(GET_HOST_STATE_CHANNEL, (event) => {
     if (
@@ -101,6 +106,7 @@ export function bridgeHost(bridge: Bridge): void {
     }
     windows.send(HOST_STATE_CHANNEL, state);
   });
+  return { showing: (runId) => runs.watch.targets(runId) };
 }
 
 function sendTo(contents: WebContents | undefined, event: HostEvent): void {

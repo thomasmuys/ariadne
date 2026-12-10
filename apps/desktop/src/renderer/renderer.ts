@@ -6,7 +6,7 @@ import {
   dismissTaskMenu,
   fromBase64,
 } from '@ariadne/editor';
-import type { ShortcutTarget, Task } from '@ariadne/contracts';
+import type { ShortcutTarget } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
@@ -24,13 +24,8 @@ import { createCommandRegistry } from './commands/registry.ts';
 import { createMainViews } from './main-view.ts';
 import { createHomeView, HOME_VIEW, opensHome } from './home/home-view.ts';
 import { addWindowCommands } from './window-commands.ts';
-import {
-  createRunsView,
-  RUNS_VIEW,
-  type RunsTarget,
-  type RunsView,
-} from './runs/runs-view.ts';
-import { taskRunTarget } from './runs/task-prompt.ts';
+import { createAgentRuns } from './runs/agent-runs.ts';
+import type { RunsTarget } from './runs/runs-view.ts';
 import { createImprove } from './improve/improve-dialog.ts';
 import {
   $,
@@ -388,7 +383,7 @@ const tasksView = createTasksView({
     if (id) shortcuts.opened({ kind: 'task', id });
   },
   projects: () => shell.projects,
-  startRun: (task) => startRunFor(task),
+  startRun: (task) => agentRuns.startFor(task),
   openRun: (id) => showRuns({ run: id }),
 });
 tasksView.setProject(shell.selectedProject);
@@ -521,40 +516,23 @@ const home = homeSwitch.view;
 
 // ── Agent runs ─────────────────────────────────────────────────────────────
 
-/** Agent runs, on `target` when given; the page stays open behind. */
-const runsSwitch = views.add<RunsTarget, RunsView>(RUNS_VIEW, (root) =>
-  createRunsView({
-    root,
-    api,
-    projects: () => shell.projects,
-    selectedProject: () => shell.selectedProject,
-    editProjects: () => projects.showProjects(),
-    openTask: (id) => showTasks(id),
-    taskOf: (id) => shell.taskList.find((task) => task.id === id),
-    openUrl: (url) => void api.openExternal(url).catch(showError),
-    improve: () => improve.open(),
-    onNotice: showNotice,
-    onError: showError,
-  }),
-);
-const runsView = runsSwitch.view;
-runsView.setConnected(shell.connected);
-// After the sidebar's own listener has switched the project.
-$('#project-switch').addEventListener('change', () => runsView.setProject());
-const showRuns = (target?: RunsTarget) => runsSwitch.show(target);
+const agentRuns = createAgentRuns({
+  shell,
+  views,
+  editProjects: () => projects.showProjects(),
+  openTask: (id) => showTasks(id),
+  improve: () => improve.open(),
+  saveTasks: () => tasksView.saveNow(),
+  onNotice: showNotice,
+  onError: showError,
+});
+const runsView = agentRuns.view;
+const showRuns = (target?: RunsTarget) => agentRuns.show(target);
 addWindowCommands(shell, {
   toggleAssistant: () => chat.toggle(),
   showTasks,
   showRuns,
 });
-
-/** Opens the new run form for a task; its description follows. */
-function startRunFor(task: Task): void {
-  const target = taskRunTarget(task, () =>
-    tasksView.saveNow().then(() => api.call('tasks.markdown', { id: task.id })),
-  );
-  if (target) showRuns(target);
-}
 
 // ── Assistant ──────────────────────────────────────────────────────────────
 

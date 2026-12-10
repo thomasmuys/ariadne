@@ -38,6 +38,8 @@ export interface RunsViewOptions {
   openUrl?: (url: string) => void;
   /** Opens Improve Ariadne; left out, the view offers no such button. */
   improve?: () => void;
+  /** The view opened run `id`, so the user has seen it. */
+  onShow?: (id: string) => void;
   onNotice: (text: string) => void;
   onError: (error: unknown) => void;
 }
@@ -50,6 +52,8 @@ export interface RunsView {
   show(target?: RunsTarget): Promise<void>;
   hide(): void;
   readonly visible: boolean;
+  /** The run shown now, if the view shows one. */
+  readonly shownRun: string | undefined;
   /** Shows the runs of another project, or of all. */
   setProject(): void;
   /** Projects changed: redraws the new run form's choices. */
@@ -126,6 +130,18 @@ function followRunEvents(
   });
 }
 
+/** Shows `id`, or the new run form for undefined, and remembers it. */
+function chooseRun(
+  context: RunsContext,
+  runPane: RunPane,
+  id: string | undefined,
+): void {
+  runPane.saveDraft();
+  context.selected = id;
+  if (id === undefined) localStorage.removeItem(RUN_KEY);
+  else localStorage.setItem(RUN_KEY, id);
+}
+
 /**
  * Agent runs: a list of the project's runs beside the one chosen,
  * which streams its messages, tool calls and changed files as they happen.
@@ -150,14 +166,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
   });
   const { newButton, pane, heading } = layout(options, runList.element);
 
-  /** Shows `id`, or the new run form for undefined, and remembers it. */
-  function choose(id: string | undefined): void {
-    runPane.saveDraft();
-    context.selected = id;
-    if (id === undefined) localStorage.removeItem(RUN_KEY);
-    else localStorage.setItem(RUN_KEY, id);
-  }
-
+  const choose = (id: string | undefined) => chooseRun(context, runPane, id);
   function select(id: string | undefined): void {
     choose(id);
     runList.render();
@@ -177,6 +186,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     }
     runPane.open();
     pane.replaceChildren(runPane.element);
+    if (visible) options.onShow?.(selected);
   }
 
   function started(run: AgentRun, queued: boolean): void {
@@ -236,6 +246,9 @@ export function createRunsView(options: RunsViewOptions): RunsView {
     },
     get visible() {
       return context.visible;
+    },
+    get shownRun() {
+      return context.visible ? context.selected : undefined;
     },
     setProject() {
       if (!context.visible) return;

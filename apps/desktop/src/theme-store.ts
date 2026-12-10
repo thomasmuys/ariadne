@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readJsonFile, writeJsonFile } from './json-file.ts';
 import { isThemeSource, type ThemeSource } from './theme.ts';
 
 /**
@@ -14,24 +13,14 @@ export class ThemeStore {
   }
 
   get(): ThemeSource {
-    try {
-      const text = readFileSync(this.#file, 'utf8');
-      if (text.length > 1024) return 'system';
-      const data: unknown = JSON.parse(text);
-      if (typeof data !== 'object' || data === null) return 'system';
-      const { theme } = data as { theme?: unknown };
-      return isThemeSource(theme) ? theme : 'system';
-    } catch {
-      return 'system';
-    }
+    const data = readJsonFile(this.#file);
+    if (typeof data !== 'object' || data === null) return 'system';
+    const { theme } = data as { theme?: unknown };
+    return isThemeSource(theme) ? theme : 'system';
   }
 
   set(theme: ThemeSource): void {
     if (!isThemeSource(theme)) throw new Error('Not a theme');
-    mkdirSync(dirname(this.#file), { recursive: true });
-    // Write beside it and rename, so a crash never leaves half a file.
-    const temporary = `${this.#file}.tmp`;
-    writeFileSync(temporary, JSON.stringify({ theme }));
-    renameSync(temporary, this.#file);
+    writeJsonFile(this.#file, { theme });
   }
 }

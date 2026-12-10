@@ -135,7 +135,7 @@ export class AppWindows {
     for (const window of this.#windows) this.#closable.add(window);
   }
 
-  create(): void {
+  create(): BrowserWindow {
     const window = new BrowserWindow({
       width: 1100,
       height: 720,
@@ -208,6 +208,7 @@ export class AppWindows {
       });
     });
     void window.loadFile(join(import.meta.dirname, 'index.html'));
+    return window;
   }
 
   #watchFirst(contents: WebContents): void {
