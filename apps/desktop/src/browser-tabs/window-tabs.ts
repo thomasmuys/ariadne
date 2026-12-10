@@ -69,6 +69,8 @@ export class WindowTabs {
   readonly #lastOpen = new Map<string, number>();
   /** A tab whose page takes focus once it shows, after an address was sent. */
   #focusOnShow: string | undefined;
+  /** Called once each tab's current load ends, fails or the tab closes. */
+  readonly #onSettled = new Map<string, (() => void)[]>();
   readonly #mac = process.platform === 'darwin';
   readonly #onWindowKey = (event: Event, input: Input) => {
     // The window's own keys only count while it shows the browser.
@@ -121,6 +123,38 @@ export class WindowTabs {
     return { url: tab.url, title: tab.title, ...text };
   }
 
+  /**
+   * Opens a web page in a new tab for an agent, behind the one showing so
+   * the user's page stays, and waits up to `waitMs` for it to load.
+   */
+  async openForAgent(url: string, waitMs: number): Promise<BrowserTab> {
+    const checked = webUrl(url);
+    if (!checked) throw new Error('Agents may only open web pages.');
+    const tab = this.#list.open({ background: true, byAgent: true });
+    if (!tab) {
+      throw new Error(
+        `The window has ${MAX_TABS} tabs open, the most it keeps.`,
+      );
+    }
+    const settled = this.#settled(tab.id);
+    this.#load(tab.id, checked, { focus: false });
+    this.#sync();
+    await withTimeout(settled, waitMs);
+    const opened = this.#list.get(tab.id);
+    if (!opened) throw new Error('The tab was closed before its page loaded.');
+    return opened;
+  }
+
+  /** Closes a tab an agent opened; the user's own tabs are not theirs to close. */
+  closeForAgent(id: string): void {
+    const tab = this.#list.get(id);
+    if (!tab) throw new Error('No tab has that id.');
+    if (!tab.byAgent)
+      throw new Error('Agents may only close tabs they opened.');
+    this.#close(id);
+    this.#sync();
+  }
+
   /** Closes every tab's page; the window is gone or going. */
   dispose(): void {
     if (!this.#windowContents.isDestroyed()) {
@@ -130,6 +164,20 @@ export class WindowTabs {
       if (!view.webContents.isDestroyed()) view.webContents.close();
     }
     this.#views.clear();
+    for (const id of [...this.#onSettled.keys()]) this.#settle(id);
+  }
+
+  /** Resolves once the tab's current load ends, fails or the tab closes. */
+  #settled(id: string): Promise<void> {
+    return new Promise((resolve) => {
+      this.#onSettled.set(id, [...(this.#onSettled.get(id) ?? []), resolve]);
+    });
+  }
+
+  #settle(id: string): void {
+    const waiting = this.#onSettled.get(id) ?? [];
+    this.#onSettled.delete(id);
+    for (const resolve of waiting) resolve();
   }
 
   /** Opens a tab, loading `text` when given; undefined when the window is full. */
@@ -160,14 +208,14 @@ export class WindowTabs {
     if (url) this.#load(id, url);
   }
 
-  /** Loads a checked web address in a tab. */
-  #load(id: string, url: string): void {
+  /** Loads a checked web address in a tab; its page takes focus unless `focus` is false. */
+  #load(id: string, url: string, { focus = true } = {}): void {
     if (!this.#list.get(id)) return;
     const contents = this.#viewFor(id).webContents;
     this.#list.update(id, { url, error: undefined });
     // Failures arrive as did-fail-load and show in the tab.
     contents.loadURL(url).catch(() => undefined);
-    if (id === this.#list.activeId) this.#focusOnShow = id;
+    if (focus && id === this.#list.activeId) this.#focusOnShow = id;
   }
 
   #onTab(type: 'back' | 'forward' | 'reload' | 'stop', id: string): void {
@@ -182,6 +230,7 @@ export class WindowTabs {
 
   #close(id: string): void {
     if (!this.#list.close(id)) return;
+    this.#settle(id);
     const view = this.#views.get(id);
     if (!view) return;
     this.#views.delete(id);
@@ -230,9 +279,10 @@ export class WindowTabs {
     contents.on('did-start-loading', () =>
       update({ loading: true, error: undefined }),
     );
-    contents.on('did-stop-loading', () =>
-      update({ loading: false, ...history() }),
-    );
+    contents.on('did-stop-loading', () => {
+      update({ loading: false, ...history() });
+      this.#settle(id);
+    });
     contents.on('did-navigate', () => update(history()));
     contents.on('did-navigate-in-page', (_event, _url, mainFrame) => {
       if (mainFrame) update(history());
@@ -246,12 +296,14 @@ export class WindowTabs {
       (_event, code, description, _url, mainFrame) => {
         if (mainFrame && code !== ERR_ABORTED) {
           update({ loading: false, error: description });
+          this.#settle(id);
         }
       },
     );
-    contents.on('render-process-gone', (_event, details) =>
-      update({ loading: false, error: `The page stopped (${details.reason})` }),
-    );
+    contents.on('render-process-gone', (_event, details) => {
+      update({ loading: false, error: `The page stopped (${details.reason})` });
+      this.#settle(id);
+    });
     contents.on('before-input-event', (event, input) => {
       if (!this.#shown || this.#onKey(event, input)) return;
       this.#passWindowKey(event, input);

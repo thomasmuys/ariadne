@@ -308,6 +308,78 @@ describe('WindowTabs', () => {
     expect(t.windowContents.listenerCount('before-input-event')).toBe(0);
   });
 
+  describe('for agents', () => {
+    it('opens a page behind the one showing and waits for it to load', async () => {
+      const t = setUp();
+      t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+      t.tabs.act({ type: 'open', text: 'mine.example' });
+      const mine = t.state().activeId;
+      const opening = t.tabs.openForAgent('https://docs.example/', 20_000);
+      const contents = t.views[1]!.webContents;
+      contents.emit('did-start-loading');
+      contents.url = 'https://docs.example/start';
+      contents.emit('page-title-updated', {}, 'Docs');
+      contents.emit('did-stop-loading');
+
+      const tab = await opening;
+
+      expect(contents.loads).toEqual(['https://docs.example/']);
+      expect(tab).toMatchObject({
+        url: 'https://docs.example/start',
+        title: 'Docs',
+        loading: false,
+        byAgent: true,
+      });
+      expect(t.state().activeId).toBe(mine);
+      expect(t.views[1]!.visible).toBe(false);
+      expect(contents.calls).not.toContain('focus');
+    });
+
+    it('gives the tab as it is when the page takes too long', async () => {
+      vi.useFakeTimers();
+      try {
+        const t = setUp();
+        const opening = t.tabs.openForAgent('https://slow.example/', 20_000);
+        t.views[0]!.webContents.emit('did-start-loading');
+        await vi.advanceTimersByTimeAsync(20_000);
+        await expect(opening).resolves.toMatchObject({ loading: true });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('refuses addresses that are not web pages', async () => {
+      const t = setUp();
+      await expect(
+        t.tabs.openForAgent('file:///etc/passwd', 20_000),
+      ).rejects.toThrow('Agents may only open web pages.');
+      expect(t.tabs.state().tabs).toEqual([]);
+    });
+
+    it('fails when the tab closes before its page loads', async () => {
+      const t = setUp();
+      const opening = t.tabs.openForAgent('https://docs.example/', 20_000);
+      t.tabs.act({ type: 'close', id: t.state().tabs[0]!.id });
+      await expect(opening).rejects.toThrow('closed before its page loaded');
+    });
+
+    it("closes the agents' own tabs only", async () => {
+      const t = setUp();
+      t.tabs.act({ type: 'open', text: 'mine.example' });
+      const opening = t.tabs.openForAgent('https://docs.example/', 20_000);
+      t.views[1]!.webContents.emit('did-stop-loading');
+      const theirs = await opening;
+      const [mine] = t.state().tabs;
+
+      expect(() => t.tabs.closeForAgent(mine!.id)).toThrow(
+        'Agents may only close tabs they opened.',
+      );
+      t.tabs.closeForAgent(theirs.id);
+      expect(t.state().tabs.map((tab) => tab.id)).toEqual([mine!.id]);
+      expect(t.views[1]!.webContents.destroyed).toBe(true);
+    });
+  });
+
   describe('clip', () => {
     function withPage() {
       const t = setUp();

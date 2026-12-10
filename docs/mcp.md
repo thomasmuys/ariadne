@@ -49,6 +49,8 @@ Or: "What are my open tasks in Ariadne? Mark the first one done." The task moves
 
 Or, from an agent started in a game's folder that is linked to a project: "Which Ariadne project am I in? List its open tasks." It finds the project with `find_project` and lists only that game's tasks.
 
+Or: "Open the Vite docs in Ariadne's browser and summarise the getting started page." A tab marked **Agent** appears in the Browser view while the agent reads it.
+
 Or leave a note for an agent: select text on a page, choose **Comment**, and write your question. Then ask the agent: "Answer my comments in Ariadne." It reads them with `list_comments` and answers in the thread; you resolve the thread when you are happy.
 
 ## Tools
@@ -75,8 +77,14 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `resolve_comment`   | A thread resolved, or reopened                                     |
 | `list_projects`     | Projects with ids, linked folders, and page and task counts        |
 | `find_project`      | The project whose linked folder holds a path                       |
+| `list_tabs`         | The web tabs open in Ariadne's browser, with ids and addresses     |
+| `open_tab`          | A web page opened in a new browser tab, once it has loaded         |
+| `read_tab`          | A tab's main text, or the text selected in it, as Markdown         |
+| `close_tab`         | A tab an agent opened, closed                                      |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
+
+The browser tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in the same session as your own tabs, so it is signed in where you are. Agents may close only the tabs they opened.
 
 `list_pages`, `search_pages`, `search_by_meaning`, `create_page`, `list_tasks`, `search_tasks` and `create_task` take an optional `project`: its name, its id, or a full path inside one of its linked folders, such as the agent's working folder. With it, an agent sees and creates only that project's pages and tasks. Without it, they work on the whole workspace.
 

@@ -66,6 +66,8 @@ export function bridgeHost(bridge: Bridge): void {
   };
   const chats = routeChats(client);
   client.onEvent((event) => {
+    // Agents' requests for tabs are main's to answer (browser-tabs.ts).
+    if (event.event === 'browser.request') return;
     if (event.event === 'run.events') {
       for (const contents of runs.watch.targets(event.data.runId))
         sendTo(contents, event);
