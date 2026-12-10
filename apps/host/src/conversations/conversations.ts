@@ -53,6 +53,17 @@ export type ConversationChange =
 const MAX_ANSWERING = 4;
 
 const STOPPED_TEXT = 'Stopped.';
+/** What a connection's live test asks: one word back, as little use as can be. */
+export const TEST_PROMPT =
+  'This is a connection check. Reply with the single word "Ready" and nothing else. Do not use any tools.';
+/** A tool hook that refuses every call: a connection test changes nothing. */
+const refuseTools: ToolHook = () => {
+  throw new Error('Tools are off during a connection test.');
+};
+/** How a reply was ended, as it is now. */
+const endingOf = (live: Live): Live['ending'] => live.ending;
+/** Longest a live test may take; a first start of a tool can be slow. */
+const TEST_TIMEOUT_MS = 90_000;
 const SHUTDOWN_TEXT =
   'Ariadne closed while this reply was on its way. Ask again.';
 
@@ -72,6 +83,8 @@ interface Live {
 export class Conversations {
   readonly #store: ConversationStore;
   readonly #live = new Map<string, Live>();
+  /** Settings' live tests on their way. */
+  readonly #tests = new Set<Live>();
   readonly #listeners = new Set<(change: ConversationChange) => void>();
   readonly #deps: {
     db: WorkspaceDb;
@@ -206,7 +219,7 @@ export class Conversations {
     if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
     if (this.#live.has(id))
       throw new RpcError('bad_request', 'Wait for the reply, or stop it');
-    if (this.#live.size >= MAX_ANSWERING)
+    if (this.#live.size + this.#tests.size >= MAX_ANSWERING)
       throw new RpcError(
         'bad_request',
         'Other conversations are still answering. Try again in a moment.',
@@ -318,10 +331,56 @@ export class Conversations {
     return deleted;
   }
 
+  /**
+   * Asks `ai` one short question the way a reply does, with the same tools
+   * and sign-in checks, and keeps nothing: Settings' live test of a
+   * connection. Gives up after `timeoutMs`.
+   */
+  async test(ai: AssistantChoice, timeoutMs = TEST_TIMEOUT_MS): Promise<Reply> {
+    if (this.#closed) throw new RpcError('bad_request', 'Ariadne is closing');
+    if (this.#live.size + this.#tests.size >= MAX_ANSWERING)
+      throw new RpcError(
+        'bad_request',
+        'Ariadne is answering enough at once; test again in a moment',
+      );
+    const live: Live = {
+      abort: new AbortController(),
+      ending: undefined,
+      done: Promise.resolve(),
+    };
+    const timing = { late: false };
+    const timer = setTimeout(() => {
+      timing.late = true;
+      live.abort.abort();
+    }, timeoutMs);
+    const endWork = this.#deps.tracker?.begin();
+    this.#tests.add(live);
+    try {
+      const work = this.#reply({
+        live,
+        prompt: TEST_PROMPT,
+        ai,
+        progress: () => {},
+      });
+      live.done = work.then(() => {});
+      const result = await work;
+      // Read through a call: `close` sets it while the reply runs.
+      if (endingOf(live) === 'shutdown')
+        return { ...result, error: SHUTDOWN_TEXT };
+      return timing.late
+        ? { ...result, error: 'It did not answer in time.' }
+        : result;
+    } finally {
+      clearTimeout(timer);
+      this.#tests.delete(live);
+      endWork?.();
+    }
+  }
+
   /** Stops every reply for shutdown, keeping what each got so far. */
   async close(): Promise<void> {
     this.#closed = true;
-    const lives = [...this.#live.values()];
+    const lives = [...this.#live.values(), ...this.#tests];
     for (const live of lives) {
       live.ending ??= 'shutdown';
       live.abort.abort();
@@ -339,12 +398,13 @@ export class Conversations {
     const changes: NewChange[] = [];
     const suggested: string[] = [];
     const result = await this.#reply({
-      id,
       live,
       prompt,
       ai,
       changes,
       suggested,
+      progress: (update) =>
+        this.#emit({ kind: 'progress', conversationId: id, ...update }),
     });
     // Deleted while it answered: nothing to keep.
     if (!this.#store.find(id)) return;
@@ -370,28 +430,36 @@ export class Conversations {
    * they make go to `changes`, facts they suggest to `suggested`.
    */
   async #reply({
-    id,
     live,
     prompt,
     ai,
     changes,
     suggested,
+    progress,
   }: {
-    id: string;
     live: Live;
     prompt: string;
     ai: AssistantChoice;
-    changes: NewChange[];
-    suggested: string[];
+    /** Where its changes go; left out for a connection test. */
+    changes?: NewChange[];
+    /** Where facts it suggests go; left out for a connection test. */
+    suggested?: string[];
+    /** Words or a step so far, for whoever watches the reply. */
+    progress: (update: { text: string } | { step: string }) => void;
   }): Promise<Reply> {
     if (live.abort.signal.aborted)
       return { text: '', reads: [], error: undefined };
     const { pages, tasks } = this.#deps;
-    const memory = this.#deps.memory.forPrompt();
+    // A connection test keeps nothing: no memory sent, and every tool
+    // refused, since nothing would show or undo what it changed.
+    const testing = changes === undefined;
+    const memory = testing ? undefined : this.#deps.memory.forPrompt();
     const server = this.#deps.tools(
-      recordChanges(this.#deps, (change) => changes.push(change)),
+      testing
+        ? refuseTools
+        : recordChanges(this.#deps, (change) => changes.push(change)),
     );
-    addMemoryTool(server, suggested);
+    if (suggested) addMemoryTool(server, suggested);
     const common = {
       server,
       system: systemPrompt(this.#deps.now(), memory?.text),
@@ -400,10 +468,8 @@ export class Conversations {
       abort: live.abort,
       refOf: (call: ToolCall) =>
         refOf({ pages: () => pages.list(), tasks: () => tasks.list() }, call),
-      onText: (text: string) =>
-        this.#emit({ kind: 'progress', conversationId: id, text }),
-      onStep: (step: string) =>
-        this.#emit({ kind: 'progress', conversationId: id, step }),
+      onText: (text: string) => progress({ text }),
+      onStep: (step: string) => progress({ step }),
     };
     if (ai.provider === 'codex')
       return codexReply({

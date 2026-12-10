@@ -117,3 +117,20 @@ export function signInWords(
     return `Gemini CLI is set up to use an API key, not your Google account: ${SIGN_IN}`;
   return `Gemini CLI is set up to sign in with ${used.slice(0, 60)}, not your Google account: ${SIGN_IN}`;
 }
+
+/**
+ * The Google account Gemini CLI is signed in with, from the list of
+ * accounts it keeps beside its login (`google_accounts.json`, no secret);
+ * undefined when it names none.
+ */
+export async function geminiAccount(
+  home: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | undefined> {
+  const geminiHome = env['GEMINI_CLI_HOME'] || home;
+  const text = await readSmall(
+    join(geminiHome, '.gemini', 'google_accounts.json'),
+  );
+  const active = text === undefined ? undefined : objectOf(text)?.['active'];
+  return typeof active === 'string' ? active : undefined;
+}

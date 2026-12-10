@@ -5,6 +5,10 @@ import type { HostContext, HostFeature } from '../host-feature.ts';
 import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
+import { acpAccess } from '../acp/acp-access.ts';
+import { ANTIGRAVITY_CLI } from '../acp/acp-agents.ts';
+import { checkAcpSession } from '../acp/acp-session-check.ts';
+import { testConnection } from './connection-test.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
 
 type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
@@ -17,7 +21,7 @@ export function conversationFeature({
   tracker,
   claude,
   aiModel,
-}: HostContext): HostFeature<ConversationMethod> {
+}: HostContext): HostFeature<ConversationMethod | 'connections.test'> {
   const {
     pages,
     tasks,
@@ -29,6 +33,13 @@ export function conversationFeature({
     files,
   } = workspace;
   const mail = new MailStore(db);
+  /** Stops connection tests that run outside `Conversations`. */
+  const closing = new AbortController();
+  const ai = new AiService({
+    db,
+    claude: claudeAccess(claude),
+    ...(aiModel ? { model: aiModel } : {}),
+  });
   const conversations: Conversations = new Conversations({
     db,
     pages,
@@ -49,11 +60,7 @@ export function conversationFeature({
         mailSubject: (messageId) => mail.subjectOf(messageId),
         around,
       }),
-    ai: new AiService({
-      db,
-      claude: claudeAccess(claude),
-      ...(aiModel ? { model: aiModel } : {}),
-    }),
+    ai,
     tracker,
     ...claude,
   });
@@ -61,9 +68,26 @@ export function conversationFeature({
     clients.broadcast(conversationEvent(change)),
   );
   return {
-    handlers: conversationHandlers(conversations),
+    handlers: {
+      ...conversationHandlers(conversations),
+      'connections.test': ({ id }) =>
+        testConnection(
+          conversations,
+          {
+            local: ai.local,
+            antigravity: () =>
+              checkAcpSession(acpAccess(ANTIGRAVITY_CLI), {
+                signal: closing.signal,
+              }),
+          },
+          id,
+        ),
+    },
     // Replies on their way keep what they got so far.
-    close: () => conversations.close(),
+    close: () => {
+      closing.abort();
+      return conversations.close();
+    },
   };
 }
 

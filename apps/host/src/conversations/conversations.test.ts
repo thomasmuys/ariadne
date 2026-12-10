@@ -769,3 +769,79 @@ describe('Conversations', () => {
     });
   });
 });
+
+describe('test', () => {
+  it('asks the smallest question and keeps nothing', async () => {
+    const query = fakeClaude(function* () {
+      yield delta('Ready');
+      yield assistant({ type: 'text', text: 'Ready' });
+    });
+    const conversations = create(query);
+    const result = await conversations.test({
+      provider: 'claude',
+      model: 'haiku',
+    });
+    expect(result.text).toBe('Ready');
+    expect(result.error).toBeUndefined();
+    expect(query.calls).toHaveLength(1);
+    expect(query.calls[0]?.prompt).toContain('Reply with the single word');
+    expect(query.calls[0]?.options.model).toBe('haiku');
+    // No conversation, no message and no progress for anyone to see.
+    expect(conversations.list()).toEqual([]);
+    expect(changes).toEqual([]);
+  });
+
+  it('refuses every tool and sends no memory', async () => {
+    memory.add('The user is called Ada.');
+    let called: unknown;
+    const query = fakeClaude(async function* (_prompt, options) {
+      called = await callTool(options, 'create_page', { title: 'Sneaky' });
+      yield assistant({ type: 'text', text: 'Ready' });
+    });
+    const conversations = create(query);
+    const result = await conversations.test({ provider: 'claude' });
+    expect(result.text).toBe('Ready');
+    expect(called).toMatchObject({ isError: true });
+    expect(pages.list().map((page) => page.title)).not.toContain('Sneaky');
+    expect(query.calls[0]?.options.systemPrompt).not.toContain('Ada');
+  });
+
+  it('gives up after its time', async () => {
+    const conversations = create(
+      fakeClaude((_prompt, options) => ({
+        async *[Symbol.asyncIterator]() {
+          yield await aborted(options);
+        },
+      })),
+    );
+    const result = await conversations.test({ provider: 'claude' }, 20);
+    expect(result.error).toBe('It did not answer in time.');
+  });
+
+  it('says why when the tool is missing', async () => {
+    const conversations = create(
+      fakeClaude(() => []),
+      { findClaudePath: () => Promise.resolve(undefined) },
+    );
+    expect((await conversations.test({ provider: 'claude' })).error).toBe(
+      NO_CLAUDE_TEXT,
+    );
+  });
+
+  it('is stopped by shutdown', async () => {
+    const conversations = create(
+      fakeClaude((_prompt, options) => ({
+        async *[Symbol.asyncIterator]() {
+          yield await aborted(options);
+        },
+      })),
+    );
+    const testing = conversations.test({ provider: 'claude' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await conversations.close();
+    expect((await testing).error).toMatch(/Ariadne/);
+    await expect(conversations.test({ provider: 'claude' })).rejects.toThrow(
+      'Ariadne is closing',
+    );
+  });
+});

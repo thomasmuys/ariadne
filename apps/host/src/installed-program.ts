@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, realpath, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
@@ -88,4 +89,43 @@ export async function findFirst<T = string>(
   ]);
   clearTimeout(timer);
   return found;
+}
+
+/** Longest `--version` may take; a first start of a Node tool can be slow. */
+const VERSION_TIMEOUT_MS = 15_000;
+/** Most output read from `--version`. */
+const MAX_VERSION_BYTES = 16 * 1024;
+
+/**
+ * The version in what a program printed for `--version`, such as `2.1.3`
+ * from `2.1.3 (Claude Code)` or `codex-cli 0.175.0`; undefined when none.
+ */
+export function versionIn(output: string): string | undefined {
+  return /\b(\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.]{1,40})?)/.exec(
+    output.slice(0, 2_000),
+  )?.[1];
+}
+
+/**
+ * What version the program says it is, from `<command> <args> --version`;
+ * undefined when it did not say in time.
+ */
+export function programVersion(
+  command: string,
+  args: string[],
+  env: Record<string, string | undefined>,
+): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    execFile(
+      command,
+      [...args, '--version'],
+      {
+        env,
+        timeout: VERSION_TIMEOUT_MS,
+        maxBuffer: MAX_VERSION_BYTES,
+        windowsHide: true,
+      },
+      (_error, stdout) => resolve(versionIn(String(stdout))),
+    );
+  });
 }

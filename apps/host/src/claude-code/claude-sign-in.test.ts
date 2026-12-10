@@ -2,7 +2,12 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { claudeSignIn, signInFromStatus } from './claude-sign-in.ts';
+import {
+  authFromStatus,
+  claudeAuth,
+  claudeSignIn,
+  signInFromStatus,
+} from './claude-sign-in.ts';
 
 /** What Claude Code 2.1 prints, trimmed to the fields that matter. */
 const status = (fields: Record<string, unknown>) =>
@@ -48,6 +53,37 @@ describe('signInFromStatus', () => {
   });
 });
 
+describe('authFromStatus', () => {
+  it('reads the account and plan Claude Code names', () => {
+    expect(
+      authFromStatus(
+        status({
+          loggedIn: true,
+          authMethod: 'claude.ai',
+          email: 'ada@example.com',
+          orgName: "Ada's Organization",
+          subscriptionType: 'max',
+        }),
+      ),
+    ).toEqual({
+      state: 'signedIn',
+      account: "ada@example.com · Ada's Organization · Max plan",
+    });
+  });
+
+  it('leaves the account out when it names none, or a field is no text', () => {
+    expect(
+      authFromStatus(status({ loggedIn: true, email: null, orgName: 3 })),
+    ).toEqual({ state: 'signedIn', account: undefined });
+  });
+
+  it('names no account for nobody signed in', () => {
+    expect(
+      authFromStatus(status({ loggedIn: false, email: 'old@example.com' })),
+    ).toEqual({ state: 'signedOut', account: undefined });
+  });
+});
+
 describe('claudeSignIn', () => {
   it('says not installed when there is no Claude Code', async () => {
     expect(await claudeSignIn(undefined, {})).toBe('notInstalled');
@@ -90,6 +126,17 @@ echo '{"loggedIn":true,"authMethod":"claude.ai"}'`,
         `[ "$WHO" = "runs" ] && echo '{"loggedIn":true}' || echo '{"loggedIn":false}'`,
       );
       expect(await claudeSignIn(path, { WHO: 'runs' })).toBe('signedIn');
+    });
+
+    it('reads the account with the sign-in', async () => {
+      const path = standIn(
+        'account',
+        `echo '{"loggedIn":true,"authMethod":"claude.ai","email":"ada@example.com","subscriptionType":"pro"}'`,
+      );
+      expect(await claudeAuth(path, {})).toEqual({
+        state: 'signedIn',
+        account: 'ada@example.com · Pro plan',
+      });
     });
 
     it('says unknown when it prints nothing and fails', async () => {

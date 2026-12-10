@@ -4,15 +4,21 @@ Ariadne works with the AI subscriptions you already have, such as Claude, ChatGP
 
 ## Assistant and subscriptions
 
-**Connections** lists the routes Ariadne reaches models through, and what each is for:
+**Connections** lists the routes Ariadne reaches models through, what each is for, and whether it is set up:
 
-- **Claude Code** (your Claude subscription): the [assistant](/use/assistant), [Mail](/use/mail) and agent runs. It shows whether Claude Code is signed in; **Check again** asks once more after you sign in.
-- **Codex** (your ChatGPT subscription): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Choose **Sign in with ChatGPT** when you run `codex login`; Ariadne refuses a Codex set up with an API key.
-- **Gemini CLI** (your Google account): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Choose **Sign in with Google** when you first run `gemini`; Ariadne refuses a Gemini CLI set up with an API key.
+- **Claude Code** (your Claude subscription): the [assistant](/use/assistant), [Mail](/use/mail) and agent runs.
+- **Codex** (your ChatGPT subscription): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Choose **Sign in with ChatGPT** when you run `codex login`.
+- **Gemini CLI** (your Google account): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Choose **Sign in with Google** when you first run `gemini`.
 - **Antigravity CLI** (your Google account): [agent runs](/use/agent-runs).
 - **Local model server** (Ollama, LM Studio or similar): the assistant and Mail.
 
-Sign each tool in once in a terminal with the command shown, such as `claude auth login`.
+Each row checks its tool when you open the section, without using any of your plan, and shows:
+
+- **Ready**, **Needs attention**, **Not installed**, or for the local server **Not running**.
+- The tool's **Version**, where it is **Installed at**, and who it is **Signed in as** where the tool says (your email and plan for Claude Code and Codex, your Google account for Gemini CLI). Antigravity CLI keeps its sign-in in your computer's keychain, so only **Test** can check it. For the local server, its **Address** and how many models it **Has**.
+- What is wrong, in red, with a way to fix it: **Install…** opens the tool's install page, and a command such as `claude auth login` with **Copy**, to paste into a terminal. Ariadne refuses a tool set up with an API key; the row says so and how to sign in with your subscription instead.
+
+**Test** asks the tool for one word, the same way the assistant asks it, and says what it answered and how long it took, or why it failed. It uses a little of your plan (Claude Code asks its smallest model). Antigravity CLI isn't asked anything: its test starts it and checks it can open a session, which also shows whether it is signed in. **Check again**, beside **Connections**, checks every tool once more after you install or sign in to one.
 
 The same model can come through more than one connection, so every model menu lists models under the connection they run through, and shows the one you picked with it, such as **Claude Opus 5.5 · Claude Code**. Under each connection, **Name in model pickers** lets you call it what you like, such as "Work Claude". Press Enter or click away to save; the new name shows in every model menu and in agent runs. Clear the field to go back to the tool's own name.
 

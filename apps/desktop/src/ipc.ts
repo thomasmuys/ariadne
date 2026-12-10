@@ -117,6 +117,8 @@ export const RENDERER_METHODS = [
   'ai.removedKeys',
   'connections.names',
   'connections.rename',
+  'connections.status',
+  'connections.test',
   'comments.list',
   'comments.create',
   'comments.reply',

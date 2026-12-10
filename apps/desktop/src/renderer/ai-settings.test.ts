@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
-import type { ClaudeSignIn, LocalServer } from '@ariadne/contracts';
+import type {
+  ConnectionStatus,
+  ConnectionTest,
+  LocalServer,
+} from '@ariadne/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useConnectionNames } from './connection-names.ts';
 import type { Picker } from './picker/picker.ts';
@@ -8,16 +12,20 @@ import { createAiSettings, REMOVED_KEYS_TEXT } from './ai-settings.ts';
 function setUp({
   local = { url: 'http://localhost:11434/v1', models: [], error: null },
   stored = {},
-  signIn = 'signedIn',
+  statuses = READY,
+  test = { ok: true, asked: true, text: 'Ready', ms: 1234 },
   removed = false,
 }: {
   local?: LocalServer;
   stored?: Record<string, string>;
-  signIn?: ClaudeSignIn;
+  statuses?: ConnectionStatus[] | Error;
+  test?: ConnectionTest | Error;
   removed?: boolean;
 } = {}) {
   document.body.innerHTML = '<div id="ai"></div>';
   const calls: { method: string; params: unknown }[] = [];
+  const opened: string[] = [];
+  const copied: string[] = [];
   const store = new Map<string, string>(Object.entries(stored));
   const settings = createAiSettings({
     root: document.querySelector<HTMLElement>('#ai')!,
@@ -25,7 +33,14 @@ function setUp({
       call: (async (method: string, params?: unknown) => {
         calls.push({ method, params });
         await Promise.resolve();
-        if (method === 'runs.claudeSignIn') return { state: signIn };
+        if (method === 'connections.status') {
+          if (statuses instanceof Error) throw statuses;
+          return statuses;
+        }
+        if (method === 'connections.test') {
+          if (test instanceof Error) throw test;
+          return test;
+        }
         if (method === 'ai.removedKeys') return { removed };
         if (method === 'ai.localServer') return local;
         if (method === 'connections.rename') {
@@ -41,6 +56,14 @@ function setUp({
           };
         throw new Error(`unexpected ${method}`);
       }) as never,
+      openExternal: (url: string) => {
+        opened.push(url);
+        return Promise.resolve();
+      },
+      copyText: (text: string) => {
+        copied.push(text);
+        return Promise.resolve();
+      },
     },
     storage: {
       getItem: (k) => store.get(k) ?? null,
@@ -54,8 +77,29 @@ function setUp({
     select.value = provider;
     select.dispatchEvent(new Event('change'));
   };
-  return { settings, calls, store, q, flush, pick };
+  return { settings, calls, opened, copied, store, q, flush, pick };
 }
+
+/** Every connection set up and signed in. */
+const READY: ConnectionStatus[] = (
+  ['claude', 'codex', 'gemini', 'antigravity', 'local'] as const
+).map((id) => ({
+  id,
+  found: id === 'local' ? 'http://localhost:11434/v1' : `/usr/bin/${id}`,
+  version: id === 'local' ? null : '1.2.3',
+  signedIn: id === 'local' ? null : true,
+  account: id === 'local' ? '2 models' : null,
+  problem: null,
+  fixes: [],
+}));
+
+/** `READY`, with connection `id` changed. */
+const withRow = (id: string, row: Partial<ConnectionStatus>) =>
+  READY.map((status) => (status.id === id ? { ...status, ...row } : status));
+
+/** The row of connection `id`. */
+const rowOf = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-connection="${id}"]`)!;
 
 afterEach(() => useConnectionNames({}));
 
@@ -67,8 +111,15 @@ describe('AI settings', () => {
     expect(document.body.textContent).not.toMatch(/API key/i);
   });
 
-  it('lists each subscription and whether Claude Code is signed in', async () => {
-    const { settings, q } = setUp({ signIn: 'apiKey' });
+  it('lists each connection with what its check found', async () => {
+    const { settings } = setUp({
+      statuses: withRow('claude', {
+        account: 'ada@example.com · Max plan',
+      }),
+    });
+    expect(rowOf('claude').querySelector('.ai-sub-state')!.textContent).toBe(
+      'Checking…',
+    );
     await settings.refresh();
     const names = [...document.querySelectorAll('.ai-sub-name')].map(
       (n) => n.textContent,
@@ -80,11 +131,120 @@ describe('AI settings', () => {
       'Antigravity CLI',
       'Local model server',
     ]);
-    expect(q('.ai-sub-state').textContent).toBe(
-      'Set up with an API key, which Ariadne refuses',
+    const claude = rowOf('claude');
+    expect(claude.querySelector('.ai-sub-state')!.textContent).toBe('Ready');
+    expect(
+      [...claude.querySelectorAll('.ai-sub-facts li')].map(
+        (li) => li.textContent,
+      ),
+    ).toEqual([
+      'Version 1.2.3',
+      'Signed in as ada@example.com · Max plan',
+      'Installed at /usr/bin/claude',
+    ]);
+    expect(
+      rowOf('local').querySelector('.ai-sub-facts')!.textContent,
+    ).toContain('Has 2 models');
+  });
+
+  it('shows a problem with its fixes, and copies a command', async () => {
+    const { settings, opened, copied, flush } = setUp({
+      statuses: withRow('codex', {
+        signedIn: false,
+        problem: 'Codex is not signed in.',
+        fixes: [{ kind: 'command', command: 'codex login', label: 'Sign in' }],
+      }).map((row) =>
+        row.id === 'gemini'
+          ? {
+              ...row,
+              found: null,
+              version: null,
+              signedIn: null,
+              problem: 'Gemini CLI is not installed on this computer.',
+              fixes: [
+                { kind: 'install' as const, url: 'https://geminicli.com' },
+              ],
+            }
+          : row,
+      ),
+    });
+    await settings.refresh();
+    const codex = rowOf('codex');
+    expect(codex.querySelector('.ai-sub-state')!.textContent).toBe(
+      'Needs attention',
     );
-    expect(q<HTMLElement>('.ai-sub-state').dataset['state']).toBe('failed');
-    expect(q('.ai-sub:nth-child(2) code').textContent).toBe('codex login');
+    expect(
+      codex.querySelector<HTMLElement>('.ai-sub-state')!.dataset['state'],
+    ).toBe('failed');
+    expect(codex.querySelector('.ai-sub-problem')!.textContent).toBe(
+      'Codex is not signed in.',
+    );
+    expect(codex.querySelector('.ai-sub-fix')!.textContent).toContain(
+      'Sign in: codex login',
+    );
+    codex.querySelector<HTMLButtonElement>('.ai-sub-fix button')!.click();
+    await flush();
+    expect(copied).toEqual(['codex login']);
+    expect(codex.querySelector('.ai-sub-copied')!.textContent).toBe(
+      'Copied. Run it in a terminal.',
+    );
+    const gemini = rowOf('gemini');
+    expect(gemini.querySelector('.ai-sub-state')!.textContent).toBe(
+      'Not installed',
+    );
+    gemini.querySelector<HTMLButtonElement>('.ai-sub-fixes button')!.click();
+    expect(opened).toEqual(['https://geminicli.com']);
+  });
+
+  it('tests a connection and says what it answered', async () => {
+    const { settings, calls, flush } = setUp();
+    await settings.refresh();
+    const row = rowOf('codex');
+    const test = row.querySelector<HTMLButtonElement>('.ai-sub-test button')!;
+    test.click();
+    expect(row.querySelector('.ai-sub-tested')!.textContent).toBe('Asking…');
+    expect(test.getAttribute('aria-disabled')).toBe('true');
+    // A second press while it asks sends nothing more.
+    test.click();
+    await flush();
+    expect(calls.filter((c) => c.method === 'connections.test')).toEqual([
+      { method: 'connections.test', params: { id: 'codex' } },
+    ]);
+    expect(row.querySelector('.ai-sub-tested')!.textContent).toBe(
+      'Works: it answered “Ready” in 1.2 s.',
+    );
+    expect(test.getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('says why a test failed', async () => {
+    const statuses = [...READY];
+    const { settings, flush } = setUp({
+      statuses,
+      test: { ok: false, asked: true, text: 'Codex is not signed in.', ms: 50 },
+    });
+    await settings.refresh();
+    const row = rowOf('codex');
+    row.querySelector<HTMLButtonElement>('.ai-sub-test button')!.click();
+    await flush();
+    const tested = row.querySelector<HTMLElement>('.ai-sub-tested')!;
+    expect(tested.textContent).toBe('Test failed: Codex is not signed in.');
+    expect(tested.dataset['state']).toBe('failed');
+    // Its state changes on the next check: the old result goes.
+    statuses.splice(1, 1, {
+      ...READY[1]!,
+      signedIn: false,
+      problem: 'Not signed in.',
+    });
+    await settings.refresh();
+    expect(tested.textContent).toBe('');
+  });
+
+  it('says so when the host could not check', async () => {
+    const { settings } = setUp({ statuses: new Error('Not connected') });
+    await settings.refresh();
+    expect(rowOf('claude').querySelector('.ai-sub-state')!.textContent).toBe(
+      'Could not check',
+    );
   });
 
   it('says once that the old API keys were deleted', async () => {
