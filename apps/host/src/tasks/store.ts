@@ -31,6 +31,7 @@ import {
 } from './store/sprint.ts';
 import { SprintStore } from './sprints.ts';
 import { CustomFieldStore } from './custom-fields.ts';
+import { TaskTrash } from './trash.ts';
 import { writeValues } from './store/field-values.ts';
 import { replaceLinks, setBlock } from './store/blocks.ts';
 import { loadTasks } from './store/load.ts';
@@ -42,6 +43,7 @@ import {
   type PlacementFields,
 } from './store/placement.ts';
 import {
+  closeGap,
   column,
   replaceLabels,
   requireProject,
@@ -113,12 +115,15 @@ export class TaskStore {
   readonly sprints: SprintStore;
   /** The custom fields of each project; their changes are task changes. */
   readonly fields: CustomFieldStore;
+  /** Deleted tasks, until restored or deleted for good. */
+  readonly trash: TaskTrash;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
     const changed = (origin: unknown) => this.#emit({ kind: 'list', origin });
     this.sprints = new SprintStore(db, changed);
     this.fields = new CustomFieldStore(db, changed);
+    this.trash = new TaskTrash(db, changed);
   }
 
   /** Calls `listener` after every committed change. Returns an unsubscribe. */
@@ -488,19 +493,17 @@ export class TaskStore {
     return rows;
   }
 
+  /**
+   * Deletes a task for good, at once; tasks inside it move to the top. For
+   * taking back a task something just made: what the user deletes goes to
+   * the `trash`.
+   */
   delete(id: string, origin?: unknown): string {
     this.#db.transaction((tx) => {
       const task = requireTask(tx, id);
       // The description goes with it (foreign key cascade).
       tx.delete(tasks).where(eq(tasks.id, id)).run();
-      column(tx, task.status).forEach((row, position) => {
-        if (row.position !== position) {
-          tx.update(tasks)
-            .set({ position, updatedAt: now() })
-            .where(eq(tasks.id, row.id))
-            .run();
-        }
-      });
+      closeGap(tx, task.status);
     });
     this.#emit({ kind: 'list', origin });
     return id;

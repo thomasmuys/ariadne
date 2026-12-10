@@ -1,6 +1,9 @@
 import { didAction } from './tips/actions.ts';
 import { fileUrl, type FileId } from '@ariadne/contracts';
 import {
+  dismissLinkMenu,
+  dismissSlashMenu,
+  dismissTaskMenu,
   runSlashCommand,
   slashCommands,
   toBase64,
@@ -112,3 +115,23 @@ export function createEditorTools(shell: Shell) {
 }
 
 export type EditorTools = ReturnType<typeof createEditorTools>;
+
+/**
+ * Leaving the page editor (`element`) closes its menus, as Escape does; the
+ * menus themselves keep the editor focused.
+ */
+export function closeMenusOnLeave(
+  shell: Shell,
+  element: HTMLElement,
+  menus: readonly { hide(): void }[],
+): void {
+  element.addEventListener('focusout', () => {
+    const editor = shell.current?.editor;
+    if (editor) {
+      dismissLinkMenu(editor);
+      dismissTaskMenu(editor);
+      dismissSlashMenu(editor);
+    }
+    for (const menu of menus) menu.hide();
+  });
+}

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { PageRef, Task } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { NoticeAction } from './notice.ts';
 import type { Picker } from './picker/picker.ts';
 import { LAYOUT_KEY } from './tasks-context.ts';
 import { setup, task } from './tasks-test-setup.ts';
@@ -176,6 +177,28 @@ describe('tasks view', () => {
     expect(t.rows('todo')).toEqual([]);
     // Focus goes to the add field when no row is left.
     expect(document.activeElement).toBe(t.root.querySelector('.new-task'));
+    expect(t.errors).toEqual([]);
+  });
+
+  it('offers Undo after a delete, which brings the task back in place', async () => {
+    const notify = vi.fn();
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)], undefined, {
+      trash: { notify, changed: vi.fn() },
+    });
+    await t.view.show();
+    const del = t.rowOf('A').querySelector<HTMLButtonElement>('button.icon')!;
+    const key = del.getAttribute('aria-label')!.replace('Delete ', '');
+    del.click();
+    del.click();
+    await t.settle();
+    expect(t.rows('todo')).toEqual(['B']);
+    const [text, action] = notify.mock.calls[0] as [string, NoticeAction];
+    expect(text).toBe(`Moved ${key} to the trash.`);
+    expect(action.label).toBe('Undo');
+    action.run();
+    await t.settle();
+    await t.settle();
+    expect(t.rows('todo')).toEqual(['A', 'B']);
     expect(t.errors).toEqual([]);
   });
 

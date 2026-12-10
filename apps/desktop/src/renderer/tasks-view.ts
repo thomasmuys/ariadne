@@ -41,6 +41,7 @@ import { addOnEnter } from './new-task.ts';
 import { createViewHead, createViewToolbar } from './view-head.ts';
 import { el, isTextField } from './dom.ts';
 import { everyMidnight } from './midnight.ts';
+import { createDeleteUndo, type TaskTrashOptions } from './task-delete-undo.ts';
 
 export interface TasksViewOptions {
   root: HTMLElement;
@@ -59,6 +60,8 @@ export interface TasksViewOptions {
   onTaskShown?(id: string | undefined): void;
   /** Called after this view renamed or deleted a task. */
   onTasksChanged?(): void;
+  /** The notice that offers Undo after a delete, and the sidebar's Trash. */
+  trash?: TaskTrashOptions;
   /** Opens a page that mentions the open task. */
   openPage?: (id: string) => void;
   /** Opens the new run form for a task; the open task lists its runs. */
@@ -111,6 +114,7 @@ export function createTasksView({
   starButton,
   onTaskShown,
   onTasksChanged,
+  trash,
   openPage = () => {},
   startRun,
   openRun,
@@ -171,8 +175,11 @@ export function createTasksView({
       sendFields(context, task, fields, onDone),
     openTask: (id) => detail.open(id),
     tasksChanged: () => onTasksChanged?.(),
+    deleted: (text, trashed) => deleteUndo.deleted(text, trashed),
+    undoDelete: () => deleteUndo.undo(),
     focusKey,
   };
+  const deleteUndo = createDeleteUndo(context, trash);
 
   const picker = createLabelPicker({
     api,

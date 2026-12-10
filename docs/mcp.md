@@ -71,6 +71,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `read_task`          | A task with its description as Markdown                             |
 | `create_task`        | A new task, optionally with a status and Markdown description       |
 | `update_task`        | A new title, or a move to another status or position                |
+| `delete_task`        | A task and its subtasks moved to the trash, restorable for 30 days  |
 | `list_comments`      | Open comment threads on every page, or all threads on one page      |
 | `add_comment`        | A comment on one exact passage of a page                            |
 | `reply_to_comment`   | A reply in a comment thread                                         |

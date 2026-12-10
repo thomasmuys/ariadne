@@ -280,9 +280,14 @@ export const TaskMethods = {
     params: z.object({ id: TaskLabelId }),
     result: z.object({ deleted: TaskLabelId }),
   },
+  /**
+   * Moves a task and every task inside it to the trash, where
+   * `tasks.untrash` brings them back. `deleted` lists the ids that left the
+   * list, the task's own first.
+   */
   'tasks.delete': {
     params: z.object({ id: TaskId }),
-    result: z.object({ deleted: TaskId }),
+    result: z.object({ deleted: z.array(TaskId) }),
   },
   /** The description's full Yjs state. */
   'tasks.load': {
@@ -455,6 +460,22 @@ export function descendantsOf<T extends TaskNode>(
     }
   }
   return found;
+}
+
+/** Whether one of task `id`'s parents, at any depth, is in `named`. */
+export function insideAny(
+  tasks: readonly { id: string; parentId: string | null }[],
+  id: string,
+  named: ReadonlySet<string>,
+): boolean {
+  const parentOf = new Map(tasks.map((task) => [task.id, task.parentId]));
+  const seen = new Set<string>();
+  for (let at = parentOf.get(id) ?? null; at !== null && !seen.has(at);) {
+    if (named.has(at)) return true;
+    seen.add(at);
+    at = parentOf.get(at) ?? null;
+  }
+  return false;
 }
 
 /** How many of the tasks directly inside `id` are done, of how many. */

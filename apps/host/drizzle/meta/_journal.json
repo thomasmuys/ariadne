@@ -344,6 +344,13 @@
       "when": 1796936650004,
       "tag": "0048_semantic_stale",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1796938410178,
+      "tag": "0049_task_trash",
+      "breakpoints": true
     }
   ]
 }

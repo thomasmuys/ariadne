@@ -132,6 +132,10 @@ export interface TasksContext {
   openTask(id: string): Promise<void>;
   /** Called after this view renamed or deleted a task. */
   tasksChanged(): void;
+  /** Says tasks went to the trash (`text`), with an Undo for `trashed`. */
+  deleted(text: string, trashed: readonly string[]): void;
+  /** Brings back the last delete while its Undo shows; false if none. */
+  undoDelete(): boolean;
   /** Focuses the element with this `data-focus-key`. */
   focusKey(key: string): void;
 }

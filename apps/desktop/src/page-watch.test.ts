@@ -72,6 +72,9 @@ describe('PageWatch', () => {
       'tasks.changeMany',
       'tasks.undoMany',
       'tasks.deleteMany',
+      'tasks.untrash',
+      'tasks.deleteForever',
+      'tasks.emptyTrash',
     ] as const)
       expect(PageWatch.fromWindow(method, { ids: ['t1'] })).toMatchObject({
         event: 'tasks.changed',

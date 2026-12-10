@@ -1,4 +1,5 @@
 import {
+  insideAny,
   MAX_TASK_LABELS,
   TASK_STATUSES,
   type BulkTaskChange,
@@ -8,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
 import { TaskError, type TaskStore } from './store.ts';
+import type { Trashed } from './trash.ts';
 import {
   restoreTasks,
   sameValue,
@@ -57,7 +59,7 @@ export class BulkTaskChanges {
     // would leave a parent still in the old one.
     const moved =
       change.field === 'project'
-        ? targets.filter((task) => !insideAnother(before, task, ids))
+        ? targets.filter((task) => !insideAny(before, task.id, new Set(ids)))
         : targets;
     this.#tasks.hold(() =>
       this.#db.transaction(() => {
@@ -102,15 +104,13 @@ export class BulkTaskChanges {
     this.#undos.delete(undo);
   }
 
-  /** Deletes every task in `ids` for good; tasks inside them move to the top. */
-  delete(ids: readonly string[], origin?: unknown): string[] {
+  /** Moves every task in `ids`, and the tasks inside them, to the trash. */
+  delete(ids: readonly string[], origin?: unknown): Trashed {
     const targets = this.#targets(this.#tasks.list(), ids);
-    this.#tasks.hold(() =>
-      this.#db.transaction(() => {
-        for (const task of targets) this.#tasks.delete(task.id, origin);
-      }),
+    return this.#tasks.trash.put(
+      targets.map((task) => task.id),
+      origin,
     );
-    return targets.map((task) => task.id);
   }
 
   /** The tasks named, in board order; one that doesn't exist refuses them all. */
@@ -124,22 +124,6 @@ export class BulkTaskChanges {
     const rank = (task: Task) => TASK_STATUSES.indexOf(task.status);
     return found.sort((a, b) => rank(a) - rank(b) || a.position - b.position);
   }
-}
-
-/** Whether one of `task`'s parents, at any depth, is among `ids`. */
-function insideAnother(
-  all: readonly Task[],
-  task: Task,
-  ids: readonly string[],
-): boolean {
-  const byId = new Map(all.map((t) => [t.id, t]));
-  const seen = new Set<string>();
-  for (let at = task.parentId; at !== null && !seen.has(at);) {
-    if (ids.includes(at)) return true;
-    seen.add(at);
-    at = byId.get(at)?.parentId ?? null;
-  }
-  return false;
 }
 
 function applyChange(
