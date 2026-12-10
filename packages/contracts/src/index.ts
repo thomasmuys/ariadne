@@ -5,6 +5,7 @@ import { CaptureMethods } from './capture.ts';
 import { ClipMethods } from './clips.ts';
 import { CommentEvents, CommentMethods } from './comments.ts';
 import { ConversationEvents, ConversationMethods } from './conversations.ts';
+import { CustomFieldMethods } from './custom-fields.ts';
 import { DailyMethods } from './daily.ts';
 import { FileMethods } from './files.ts';
 import { LinkMethods } from './links.ts';
@@ -24,6 +25,7 @@ export * from './capture.ts';
 export * from './clips.ts';
 export * from './comments.ts';
 export * from './conversations.ts';
+export * from './custom-fields.ts';
 export * from './daily.ts';
 export * from './files.ts';
 export * from './links.ts';
@@ -223,6 +225,7 @@ export const RpcMethods = {
   ...SearchMethods,
   ...TaskMethods,
   ...SprintMethods,
+  ...CustomFieldMethods,
   ...TimeMethods,
   ...DailyMethods,
   ...ProjectMethods,

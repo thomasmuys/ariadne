@@ -21,7 +21,7 @@ import { TaskError, type TaskFilter, type TaskStore } from './store.ts';
 import {
   failure,
   fieldsText,
-  labelNames,
+  taskNames,
   line,
   lines,
   STATUS_LABEL,
@@ -30,6 +30,7 @@ import {
 } from './mcp/text.ts';
 import { DueDateArg, LabelsArg, TaskRef, Title } from './mcp/args.ts';
 import { updateTask, UpdateInput, type TaskUpdate } from './mcp/update.ts';
+import { listFields } from './mcp/fields.ts';
 
 /** Largest description one call may write. */
 const MAX_MARKDOWN = 200_000;
@@ -128,7 +129,7 @@ export function registerTaskTools(
     {
       title: 'List tasks',
       description:
-        'List tasks with their key, status, priority, due date, labels, parent, subtask progress and id, in board order. Epics are marked. By default only open tasks (to do and doing). Filter by project, priority, due date, label, or by the epic or task they sit in.',
+        'List tasks with their key, status, priority, due date, labels, custom fields, parent, subtask progress and id, in board order. Epics are marked. By default only open tasks (to do and doing). Filter by project, priority, due date, label, or by the epic or task they sit in.',
       inputSchema: ListInput,
       annotations: { readOnlyHint: true },
     },
@@ -152,7 +153,7 @@ export function registerTaskTools(
     {
       title: 'Read task',
       description:
-        'Read a task: its key, title, status, priority, due date, labels and parent, its description as Markdown, the tasks inside it, and the pages that mention it.',
+        'Read a task: its key, title, status, priority, due date, labels, custom fields and parent, its description as Markdown, the tasks inside it, and the pages that mention it.',
       inputSchema: { task: TaskRef },
       annotations: { readOnlyHint: true },
     },
@@ -175,11 +176,38 @@ export function registerTaskTools(
     {
       title: 'Update task',
       description:
-        'Rename a task, move it to another status (todo, doing, done), for example to mark it done, or set its priority, due date, labels, kind (task or epic) or parent. A moved task goes to the end of its new status unless `index` says where (0 is the top). Moving a task with open subtasks to done leaves them open unless `subtasks` is done.',
+        'Rename a task, move it to another status (todo, doing, done), for example to mark it done, or set its priority, due date, labels, custom fields, kind (task or epic) or parent. A moved task goes to the end of its new status unless `index` says where (0 is the top). Moving a task with open subtasks to done leaves them open unless `subtasks` is done.',
       inputSchema: UpdateInput,
     },
     guard((args: TaskUpdate) => updateTask(tasks, args)),
   );
+
+  server.registerTool(
+    'list_task_fields',
+    {
+      title: 'List task fields',
+      description:
+        "List the custom fields a project's tasks can fill in, such as Engine with its choices, with each field's type (text, number, choice or date). Without a project, lists every project's. Set them with update_task's `fields`.",
+      inputSchema: { project: ProjectRef.optional() },
+      annotations: { readOnlyHint: true },
+    },
+    guard(({ project }: { project?: string | undefined }) =>
+      listFields(tasks, scope(project), (id) => safeScope(scope, id)),
+    ),
+  );
+}
+
+/** The project with id `id`, or undefined when it cannot be found. */
+function safeScope(
+  scope: TaskTools['scope'],
+  id: string,
+): Project | undefined {
+  try {
+    return scope(id);
+  } catch {
+    // Named by its id instead.
+    return undefined;
+  }
 }
 
 function listTasks({ tasks, scope }: TaskTools, args: ListArgs): ToolResult {
@@ -248,7 +276,7 @@ function readTask({ tasks, pages }: TaskTools, ref: string): ToolResult {
   const task = tasks.find(ref);
   const all = tasks.list();
   const byId = new Map(all.map((t) => [t.id, t]));
-  const names = labelNames(tasks);
+  const names = taskNames(tasks);
   const children = childrenOf(all, task.id).map((t) => line(t, names, all));
   const body = tasks.readDescription(task.id, (doc) =>
     toMarkdown(doc, undefined, (id) => byId.get(id)),
@@ -300,7 +328,7 @@ function createTask(
       AGENT_ORIGIN,
     );
   }
-  const details = fieldsText(task, labelNames(tasks), tasks.list());
+  const details = fieldsText(task, taskNames(tasks), tasks.list());
   return text(
     `Created ${task.kind === 'epic' ? 'epic ' : ''}${task.key} “${task.title}”${
       project ? ` in ${projectName(project)},` : ''

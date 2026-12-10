@@ -13,6 +13,7 @@ type TaskMethod = Extract<
   | `tasks.${string}`
   | `taskLabels.${string}`
   | `sprints.${string}`
+  | `customFields.${string}`
   | `timeEntries.${string}`
 >;
 
@@ -63,8 +64,9 @@ export function taskFeature({
 }
 
 /**
- * The `tasks.*`, `taskLabels.*`, `sprints.*` and `timeEntries.*` RPC
- * methods: thin adapters over the task, sprint and time entry stores.
+ * The `tasks.*`, `taskLabels.*`, `sprints.*`, `customFields.*` and
+ * `timeEntries.*` RPC methods: thin adapters over the task, sprint, custom
+ * field and time entry stores.
  */
 function taskHandlers<C>({
   tasks,
@@ -124,6 +126,14 @@ function taskHandlers<C>({
       tasks.sprints.close(id, carryTo, connection),
     'sprints.delete': ({ id }, connection) => ({
       deleted: tasks.sprints.delete(id, connection),
+    }),
+    'customFields.list': () => tasks.fields.list(),
+    'customFields.create': (field, connection) =>
+      tasks.fields.create(field, connection),
+    'customFields.update': ({ id, ...change }, connection) =>
+      tasks.fields.update(id, change, connection),
+    'customFields.delete': ({ id }, connection) => ({
+      deleted: tasks.fields.delete(id, connection),
     }),
     'timeEntries.list': ({ taskId }) => time.list(taskId),
     'timeEntries.running': () => time.running(),
