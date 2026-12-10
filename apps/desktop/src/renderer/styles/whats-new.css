@@ -49,3 +49,20 @@
 .whats-new-upkeep {
   color: var(--text-2);
 }
+
+/* Settings › Updates: what the offered update brings. */
+#update-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+#update-changes[hidden] {
+  display: none;
+}
+
+.update-changes-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}

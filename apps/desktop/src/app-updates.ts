@@ -1,16 +1,21 @@
-import { app } from 'electron';
+import { app, net } from 'electron';
 import type { AppWindows } from './app-windows.ts';
 import type { HostClient, HostConnectionState } from './host-client.ts';
 import type { HostLauncher } from './host-launcher.ts';
 import { watchdogRuntime } from './host-start.ts';
 import {
+  cachedReleaseChangelog,
+  fetchReleaseChangelog,
+} from './release-changelog.ts';
+import {
   GET_UPDATE_STATE_CHANNEL,
+  RELEASE_CHANGELOG_CHANNEL,
   UPDATE_ACTION_CHANNEL,
   UPDATE_STATE_CHANNEL,
 } from './update-channels.ts';
 import type { TrialGuard } from './update-rollback.ts';
 import { isOlderVersion } from './update-state.ts';
-import { startUpdates, type Updates } from './updates.ts';
+import { FEED, startUpdates, type Updates } from './updates.ts';
 
 interface AppUpdatesOptions {
   windows: AppWindows;
@@ -78,6 +83,17 @@ export function setUpUpdates(options: AppUpdatesOptions): {
     if (action === 'check') await updates.controller.check();
     else if (action === 'update') await updates.controller.update();
   });
+  const releaseChangelog = cachedReleaseChangelog((version) =>
+    fetchReleaseChangelog({
+      version,
+      owner: FEED.owner,
+      repo: FEED.repo,
+      fetch: (url, init) => net.fetch(url, init),
+    }),
+  );
+  windows.handle(RELEASE_CHANGELOG_CHANNEL, (_event, version) =>
+    releaseChangelog(version),
+  );
 
   return { pauseTrial: () => updates?.trial?.pause() };
 }

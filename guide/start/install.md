@@ -15,7 +15,7 @@ You install by hand only once. After that, Ariadne updates itself.
 Ariadne checks for a newer build every 30 minutes while it runs, and when you come back to its window if the last check was more than 10 minutes ago. When one is available:
 
 1. Open **Settings › Ariadne › Updates**.
-2. Check the line under the new build: it says how large the update is and whether your drive has room for it.
+2. Check the line under the new build: it says how large the update is and whether your drive has room for it. Below it, **New since build N** lists what each build since yours changed.
 3. Choose **Update now**. Ariadne saves your work, closes, installs the new build and opens again, with its window the size and place you left it, maximized or full screen if it was.
 
 Agent runs keep working during an update: their work finishes on the old build in the background. If a new build fails to start, Ariadne goes back to the build you had within a few minutes and says so in **Updates**.

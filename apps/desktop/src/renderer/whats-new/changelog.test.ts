@@ -5,6 +5,7 @@ import {
   entryFor,
   mergeChangelogs,
   parseChangelog,
+  plainLine,
   pullsAfter,
   upkeepLine,
   whatsNewLines,
@@ -209,5 +210,16 @@ describe('builds and lines', () => {
     expect(upkeepLine({ ...entry(1, 1), changes: [] })).toBe(
       'No changes listed.',
     );
+  });
+});
+
+describe('plainLine', () => {
+  it('drops Markdown marks pull requests write', () => {
+    expect(plainLine('**History** lists pages; pick one with `/file`.')).toBe(
+      'History lists pages; pick one with /file.',
+    );
+    expect(whatsNewLines("## What's new\n- Open **Help** with `F1`")).toEqual([
+      'Open Help with F1.',
+    ]);
   });
 });

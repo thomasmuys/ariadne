@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   parseChangelog,
+  plainLine,
   upkeepLine,
 } from '../../apps/desktop/src/renderer/whats-new/changelog.ts';
 
@@ -27,7 +28,10 @@ export default {
     return builds.map((entry) => ({
       build: entry.build,
       day: DAY.format(new Date(`${entry.date}T00:00:00Z`)),
-      changes: entry.changes,
+      changes: entry.changes.map((change) => ({
+        ...change,
+        text: plainLine(change.text),
+      })),
       upkeep: upkeepLine(entry) ?? null,
     }));
   },

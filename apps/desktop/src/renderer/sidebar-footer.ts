@@ -5,6 +5,7 @@ import { button, el } from './dom.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
 import { $ } from './shell.ts';
 import { createUpdatePanel } from './update-panel.ts';
+import { createUpdateChanges } from './whats-new/update-changes.ts';
 
 export interface SidebarFooter {
   showHostState(state: HostConnectionState): void;
@@ -33,8 +34,10 @@ export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
       const whatsNew = button("See what's new", () => open('whats-new'), {
         id: 'open-whats-new',
       });
-      root.append(details, update, whatsNew);
+      const changes = el('section', { id: 'update-changes' });
+      root.append(details, update, changes, whatsNew);
       createUpdatePanel(update, api, attention);
+      return createUpdateChanges(changes, api);
     },
   };
 

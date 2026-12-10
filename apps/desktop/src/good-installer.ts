@@ -11,6 +11,7 @@ import {
   type WriteStream,
 } from 'node:fs';
 import { basename, join } from 'node:path';
+import { fetchAsset, readCapped, type Fetch } from './release-assets.ts';
 
 /**
  * The installer of the last build that started well, kept so an update that
@@ -82,8 +83,6 @@ function dropOthers(dir: string, keep: string): void {
     }
   }
 }
-
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 const MAX_LISTING_BYTES = 1024 * 1024;
 const MAX_YML_BYTES = 64 * 1024;
@@ -177,42 +176,10 @@ export async function fetchGoodInstaller(options: {
   return join(goodDir, name);
 }
 
-/**
- * GitHub answers an asset request with a redirect to signed storage: follow
- * it only to an `https:` address, asking for the file alone.
- */
-async function fetchAsset(
-  fetch: Fetch,
-  url: string,
-  headers: Record<string, string>,
-): Promise<Response> {
-  const first = await fetch(url, { headers, redirect: 'manual' });
-  const location = first.headers.get('location');
-  if (first.status < 300 || first.status >= 400 || !location) return first;
-  const target = new URL(location, url);
-  if (target.protocol !== 'https:') return new Response(null, { status: 502 });
-  return fetch(target.href, {
-    headers: { accept: 'application/octet-stream' },
-  });
-}
-
 function write(out: WriteStream, chunk: Uint8Array): Promise<void> {
   return new Promise((resolve, reject) =>
     out.write(chunk, (error) => (error ? reject(error) : resolve())),
   );
-}
-
-/** Reads a response body as text, refusing more than `max` bytes. */
-async function readCapped(response: Response, max: number): Promise<string> {
-  if (!response.body) return '';
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
-    size += chunk.byteLength;
-    if (size > max) throw new Error('Response too large');
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 /**

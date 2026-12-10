@@ -5,6 +5,7 @@ import {
   buildOf,
   buildsSince,
   parseChangelog,
+  plainLine,
   upkeepLine,
   type BuildEntry,
   type Changelog,
@@ -29,9 +30,13 @@ function dayLabel(date: string): string {
 }
 
 /** One build's heading and its list of changes. */
-function drawBuild(entry: BuildEntry, isNew: boolean): HTMLElement {
+export function drawBuild(
+  entry: BuildEntry,
+  isNew: boolean,
+  level: 'h3' | 'h4' = 'h3',
+): HTMLElement {
   const heading = el(
-    'h3',
+    level,
     { className: 'whats-new-build' },
     `Build ${entry.build}`,
     el('span', {
@@ -49,7 +54,9 @@ function drawBuild(entry: BuildEntry, isNew: boolean): HTMLElement {
   const list = el(
     'ul',
     { className: 'whats-new-changes' },
-    ...entry.changes.map((change) => el('li', { textContent: change.text })),
+    ...entry.changes.map((change) =>
+      el('li', { textContent: plainLine(change.text) }),
+    ),
     ...(upkeep
       ? [el('li', { className: 'whats-new-upkeep', textContent: upkeep })]
       : []),

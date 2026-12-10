@@ -41,9 +41,17 @@ const MAX_BODY = 64_000;
 const MAX_LINE = 200;
 const MAX_LINES = 10;
 
+/**
+ * A change's words without Markdown marks (`**History**`, `` `/file` ``):
+ * the lists show plain text, and pull requests write in Markdown.
+ */
+export function plainLine(text: string): string {
+  return text.replace(/\*\*|__|`/g, '');
+}
+
 /** A change's line as the list shows it: capped, ending in a full stop. */
 function asLine(text: string): string {
-  const line = text.trim();
+  const line = plainLine(text).trim();
   const capped =
     line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 1)}…` : line;
   return /[.!?…]$/.test(capped) ? capped : `${capped}.`;
