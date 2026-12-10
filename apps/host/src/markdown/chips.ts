@@ -83,12 +83,7 @@ export function chipMarkdown(node: Y.XmlElement, chips: Chips): string {
         key: stored('key'),
         title: stored('title'),
       };
-      const title = oneLine(task.title);
-      return linkMarkdown(
-        TASK_LINK_PREFIX,
-        id,
-        task.key ? `${task.key} ${title}` : title,
-      );
+      return taskLinkMarkdown(id, task);
     }
     default:
       return '';
@@ -105,6 +100,19 @@ function fileLinkMarkdown(path: string, title: string): string {
 /** `[Title](ariadne:page/<id>)`, on one line: a line break would end it. */
 export function pageLinkMarkdown(id: string, title: string): string {
   return linkMarkdown(PAGE_LINK_PREFIX, id, title);
+}
+
+/** `[T-12 Title](ariadne:task/<id>)`, a task chip as agents write it. */
+export function taskLinkMarkdown(
+  id: string,
+  task: { key: string; title: string },
+): string {
+  const title = oneLine(task.title);
+  return linkMarkdown(
+    TASK_LINK_PREFIX,
+    id,
+    task.key ? `${task.key} ${title}` : title,
+  );
 }
 
 const oneLine = (title: string) =>

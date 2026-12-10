@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import type { ClaudeSignIn, HostEvent, Project } from '@ariadne/contracts';
+import type {
+  ClaudeSignIn,
+  HostEvent,
+  Project,
+  SampleContent,
+} from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CaptureShortcutState } from '../../capture-shortcut.ts';
 import { CAPTURED_KEY } from '../capture.ts';
@@ -36,6 +41,7 @@ interface World {
   signIn: ClaudeSignIn;
   /** Top-level page titles. */
   pages: string[];
+  sample: SampleContent | null;
 }
 
 function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
@@ -44,6 +50,7 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
     projects: [],
     signIn: 'signedOut',
     pages: [],
+    sample: null,
     ...world,
   };
   const listeners = new Set<(event: HostEvent) => void>();
@@ -58,6 +65,12 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
           return Promise.resolve(state.projects);
         case 'runs.claudeSignIn':
           return Promise.resolve({ state: state.signIn });
+        case 'sample.get':
+          return Promise.resolve(state.sample);
+        case 'sample.add':
+          state.sample = { projectId: ID(90), startPageId: ID(91) };
+          state.projects = [...state.projects, project(90)];
+          return Promise.resolve(state.sample);
         default:
           return Promise.reject(new Error(`unexpected ${method}`));
       }
@@ -77,6 +90,7 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
   };
   const options = {
     editProjects: vi.fn(),
+    openPage: vi.fn(),
     afterHide: vi.fn(),
   };
   const guide = createSetupGuide({
@@ -130,7 +144,7 @@ describe('setupSteps', () => {
       shortcut: undefined,
     };
     const claude = (signIn: ClaudeSignIn | undefined) =>
-      setupSteps({ ...facts, signIn }).find((s) => s.id === 'claude')!;
+      setupSteps({ ...facts, signIn }, null).find((s) => s.id === 'claude')!;
     expect(claude(undefined)).toMatchObject({
       done: undefined,
       detail: 'Checking…',
@@ -145,12 +159,15 @@ describe('setupSteps', () => {
   });
 
   it('names the capture shortcut, and asks for no API key', () => {
-    const steps = setupSteps({
-      projects: undefined,
-      signIn: undefined,
-      captured: false,
-      shortcut: ON,
-    });
+    const steps = setupSteps(
+      {
+        projects: undefined,
+        signIn: undefined,
+        captured: false,
+        shortcut: ON,
+      },
+      null,
+    );
     expect(JSON.stringify(steps)).not.toMatch(/API key/);
     expect(steps.find((s) => s.id === 'capture')!.detail).toBe(
       'Press Alt+Shift+Space anywhere to jot down a note or a task.',
@@ -360,5 +377,40 @@ describe('the first-start guide', () => {
     const methods = t.api.call.mock.calls.map(([m]) => m);
     expect(methods).not.toContain('runs.claudeSignIn');
     expect(methods).not.toContain('projects.list');
+  });
+
+  it('offers sample content, adds it and opens its Start here page', async () => {
+    const t = setup();
+    t.guide.show();
+    await settle();
+    t.press('Explore with sample content');
+    await settle();
+    expect(t.api.call).toHaveBeenCalledWith(
+      'sample.add',
+      expect.objectContaining({ today: expect.any(String) as unknown }),
+    );
+    expect(t.openPage).toHaveBeenCalledWith(ID(91));
+    // The sample's project is not one the user made.
+    t.emit({ type: 'event', event: 'projects.changed', data: {} } as never);
+    await settle();
+    expect(t.rows()[0]!.done).toBe('false');
+    t.press('Open sample content');
+    expect(t.openPage).toHaveBeenCalledTimes(2);
+    expect(
+      t.guide.element.querySelector('.sample-control button.quiet')!
+        .textContent,
+    ).toBe('Remove sample content');
+  });
+
+  it('shows itself in a set-up workspace that only has the sample project', async () => {
+    const t = setup({
+      signIn: 'signedIn',
+      projects: [project(90)],
+      sample: { projectId: ID(90), startPageId: ID(91) },
+    });
+    t.guide.show();
+    await settle();
+    expect(t.guide.element.hidden).toBe(false);
+    expect(t.rows()[0]).toMatchObject({ done: 'false' });
   });
 });

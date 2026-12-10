@@ -2,6 +2,7 @@ import { CAPTURED_KEY } from '../capture.ts';
 import { button, el, keepingFocus } from '../dom.ts';
 import { icon } from '../icons.ts';
 import { holdWhilePressed } from '../press-guard.ts';
+import { createSampleControl } from '../sample/sample-control.ts';
 import { createSetupFacts, type SetupGuideApi } from './setup-facts.ts';
 import {
   CLAUDE_SETUP_URL,
@@ -18,6 +19,8 @@ export interface SetupGuideOptions {
   api: SetupGuideApi;
   /** Opens Projects, where projects are made and folders linked. */
   editProjects(): void;
+  /** Opens a page: the sample content's Start here. */
+  openPage(id: string): void;
   /** Where focus goes once the guide is hidden. */
   afterHide(): void;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
@@ -83,12 +86,18 @@ function stepRow(
  */
 export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
   const { api, storage = localStorage } = options;
+  const sample = createSampleControl({
+    api,
+    openStart: options.openPage,
+    onError: options.onError,
+  });
   const loader = createSetupFacts({
     api,
     storage,
     changed: () => render(),
     onError: options.onError,
   });
+  sample.onChange(() => render());
   const { facts } = loader;
   let visible = false;
   /** Whether this window showed a step not done; then "all set" shows too. */
@@ -109,6 +118,7 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
     { className: 'home-section setup-guide', hidden: true },
     el('div', { className: 'setup-head' }, heading, count, hideButton),
     list,
+    sample.element,
   );
   element.setAttribute('aria-labelledby', heading.id);
   const guard = holdWhilePressed(element, render);
@@ -139,6 +149,13 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
     (next ?? hideButton).focus();
   }
 
+  /** The sample's project, which is no project of the user's own. */
+  function sampleProject(): string | null | undefined {
+    return sample.content === undefined
+      ? undefined
+      : (sample.content?.projectId ?? null);
+  }
+
   function render(): void {
     if (isHidden()) {
       // Hidden here or in another window.
@@ -147,7 +164,7 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
     }
     if (!visible || guard.held()) return;
     loader.readCaptured();
-    const steps = setupSteps(facts);
+    const steps = setupSteps(facts, sampleProject());
     const { done, known } = setupProgress(steps);
     if (known && done === steps.length && !shownUndone) {
       // Set up before the guide ever showed a gap: nothing to guide.
@@ -195,6 +212,7 @@ export function createSetupGuide(options: SetupGuideOptions): SetupGuide {
       if (isHidden()) return;
       visible = true;
       drawn = '';
+      sample.refresh();
       loader.refresh();
       loader.loadShortcut();
     },

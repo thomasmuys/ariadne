@@ -21,6 +21,7 @@ import { LinkMethods } from './links.ts';
 import { MemoryMethods } from './memory.ts';
 import { NoParams } from './no-params.ts';
 import { PageId, PageMethods } from './pages.ts';
+import { SampleMethods } from './sample.ts';
 import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
 import { PromptEvents, PromptMethods } from './prompts.ts';
@@ -62,6 +63,7 @@ export * from './projects.ts';
 export * from './prompts.ts';
 export * from './runs.ts';
 export * from './run-attention.ts';
+export * from './sample.ts';
 export * from './saved-views.ts';
 export * from './schedules.ts';
 export * from './shortcuts.ts';
@@ -267,6 +269,7 @@ export const RpcMethods = {
   ...TimeMethods,
   ...DailyMethods,
   ...ProjectMethods,
+  ...SampleMethods,
   ...CaptureMethods,
   ...ShortcutMethods,
   ...FileMethods,
