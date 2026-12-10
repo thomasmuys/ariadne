@@ -1,6 +1,8 @@
 import {
+  currentSprint,
   TASK_STATUSES,
   type Project,
+  type Sprint,
   type SubtasksOnDone,
   type Task,
   type TaskKind,
@@ -35,6 +37,7 @@ export interface TaskFieldChange {
   kind?: TaskKind;
   parentId?: string | null;
   projectId?: string | null;
+  sprintId?: string | null;
 }
 
 /**
@@ -55,9 +58,11 @@ export interface TasksContext {
   /** Every task, of every project. */
   tasks: Task[];
   labels: TaskLabel[];
+  /** Every sprint, open and closed, by first day. */
+  sprints: Sprint[];
   /** Labels are known; until then a stored label filter is kept as is. */
   labelsLoaded: boolean;
-  /** Tasks are known; until then a stored epic filter is kept as is. */
+  /** Tasks and sprints are known; until then stored epic and sprint filters are kept. */
   tasksLoaded: boolean;
   /** The project shown, or undefined for all of them. */
   project: string | undefined;
@@ -120,8 +125,9 @@ export function scoped(context: TasksContext): Task[] {
 /** The tasks the filters let through, plus pinned ones, in list order. */
 export function visible(context: TasksContext): Task[] {
   const inProject = scoped(context);
+  const current = currentSprint(context.sprints)?.id;
   const shown = new Set(
-    filterTasks(inProject, context.filters, context.today()).map(
+    filterTasks(inProject, context.filters, context.today(), current).map(
       (task) => task.id,
     ),
   );

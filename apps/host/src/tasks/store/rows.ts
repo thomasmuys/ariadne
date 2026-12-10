@@ -40,6 +40,7 @@ export function toTask(row: TaskRow, labels: readonly string[] = []): Task {
     parentId: row.parentId,
     doneAt: row.doneAt,
     projectId: row.projectId,
+    sprintId: row.sprintId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

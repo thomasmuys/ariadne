@@ -176,6 +176,13 @@
       "when": 1796879360866,
       "tag": "0024_run_harness",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1796882086138,
+      "tag": "0025_sprints",
+      "breakpoints": true
     }
   ]
 }

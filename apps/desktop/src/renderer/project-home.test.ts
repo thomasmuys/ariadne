@@ -63,6 +63,7 @@ const task = (
   parentId: null,
   doneAt: status === 'done' ? NOW : null,
   projectId,
+  sprintId: null,
   createdAt: NOW,
   updatedAt: NOW,
 });

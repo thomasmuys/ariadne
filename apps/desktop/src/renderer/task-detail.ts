@@ -21,6 +21,7 @@ import { isFiltered } from './task-fields.ts';
 import { STATUS_LABELS, statusSelect } from './task-moves.ts';
 import type { TasksContext } from './tasks-context.ts';
 import { keepOnOneLine, showSaveState } from './view-head.ts';
+import { sprintSelect } from './sprints/sprint-field.ts';
 import { createTaskTime } from './time/task-time.ts';
 import { el } from './dom.ts';
 
@@ -436,6 +437,10 @@ export function createTaskDetail({
       named('Project', controls.projectSelect(task)),
       named('Type', kind),
       named('Parent', parent),
+      // An epic spans sprints; its tasks go in them instead.
+      ...(task.kind === 'epic'
+        ? []
+        : [named('Sprint', sprintSelect(context, task))]),
       named('Priority', priority),
       named('Due', due),
       labelsField,

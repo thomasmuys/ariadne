@@ -10,6 +10,7 @@ import type * as Y from 'yjs';
 import type { AriadneBridge } from '../ipc.ts';
 import { createLabelPicker } from './label-picker.ts';
 import type { StarButton } from './shortcuts.ts';
+import { createSprintsDialog } from './sprints/sprints-dialog.ts';
 import { createSubtasksConfirm } from './subtasks-confirm.ts';
 import { createTaskControls } from './task-controls.ts';
 import type { MountedEditor } from './task-descriptions.ts';
@@ -28,8 +29,10 @@ import { createTasksBoard } from './tasks-board.ts';
 import type { TaskFieldChange, TasksContext } from './tasks-context.ts';
 import { createTasksEmpty } from './tasks-empty.ts';
 import { createTasksList } from './tasks-list.ts';
+import { addOnEnter } from './new-task.ts';
 import { createViewHead, createViewToolbar } from './view-head.ts';
 import { el, isTextField } from './dom.ts';
+import { everyMidnight } from './midnight.ts';
 
 export interface TasksViewOptions {
   root: HTMLElement;
@@ -125,6 +128,7 @@ export function createTasksView({
     projects,
     tasks: [],
     labels: [],
+    sprints: [],
     labelsLoaded: false,
     tasksLoaded: false,
     project: undefined,
@@ -161,7 +165,8 @@ export function createTasksView({
   });
   const controls = createTaskControls(context, picker);
 
-  const head = createViewHead();
+  const sprints = createSprintsDialog(context);
+  const head = createViewHead(sprints.opener);
   head.title.textContent = 'Tasks';
   const layoutSwitch = createLayoutSwitch(context);
   const add = el('input', {
@@ -229,6 +234,7 @@ export function createTasksView({
     detail.element,
     picker.element,
     confirm.element,
+    sprints.element,
   );
 
   // Only buttons: a menu or date field opens a native popup, and the
@@ -271,10 +277,9 @@ export function createTasksView({
     return (
       active instanceof HTMLElement &&
       root.contains(active) &&
-      (active.classList.contains('task-due') ||
-        active.classList.contains('task-priority') ||
-        active.classList.contains('task-kind-select') ||
-        active.classList.contains('task-parent-select'))
+      active.matches(
+        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select',
+      )
     );
   }
 
@@ -286,73 +291,31 @@ export function createTasksView({
   }
 
   // Redraw after midnight, so "overdue" and "this week" move on.
-  const atMidnight = () => {
-    const now = new Date();
-    const next = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() + 1,
-      0,
-      0,
-      5,
-    );
-    setTimeout(() => {
-      if (!root.hidden) render();
-      atMidnight();
-    }, next.getTime() - now.getTime());
-  };
-  atMidnight();
-
-  add.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.isComposing) return;
-    const title = add.value.trim();
-    if (!title) return;
-    event.preventDefault();
-    add.value = '';
-    run(
-      api
-        .call('tasks.create', {
-          title,
-          ...(context.project === undefined
-            ? {}
-            : { projectId: context.project }),
-        })
-        .then(
-          (task) => {
-            context.changes += 1;
-            context.tasks = [
-              ...context.tasks.filter((t) => t.id !== task.id),
-              task,
-            ];
-            // Shown even when the filters would hide it.
-            if (isFiltered(context.filters)) context.pinned.add(task.id);
-            render();
-          },
-          (error: unknown) => {
-            // Give the text back, so nothing typed is lost.
-            if (!add.value) add.value = title;
-            throw error;
-          },
-        ),
-    );
+  everyMidnight(() => {
+    if (!root.hidden) render();
   });
+
+  addOnEnter(add, context);
 
   async function refresh(): Promise<void> {
     const ticket = ++requested;
     let listed: Task[];
     let listedLabels: typeof context.labels;
+    let listedSprints: typeof context.sprints;
     let before: number;
     do {
       before = context.changes;
-      [listed, listedLabels] = await Promise.all([
+      [listed, listedLabels, listedSprints] = await Promise.all([
         api.call('tasks.list'),
         api.call('taskLabels.list'),
+        api.call('sprints.list'),
       ]);
       // A change of ours landed while the list was on its way: it may be stale.
     } while (before !== context.changes && ticket === requested);
     if (ticket !== requested) return;
     context.tasks = listed;
     context.labels = listedLabels;
+    context.sprints = listedSprints;
     context.labelsLoaded = true;
     context.tasksLoaded = true;
     for (const id of context.typing.keys()) {
@@ -395,6 +358,7 @@ export function createTasksView({
           labels: changed.labels,
           kind: changed.kind,
           parentId: changed.parentId,
+          sprintId: changed.sprintId,
         })),
     );
   }
@@ -495,16 +459,19 @@ export function createTasksView({
       (changed) => {
         onDone?.();
         mergeFields(changed);
-        // Tasks inside it moved along, and its parent may have changed.
-        if (changed.projectId !== task.projectId) {
-          if (
-            context.project !== undefined &&
-            changed.projectId !== context.project
-          ) {
-            announcer.textContent = `${task.key} moved to another project.`;
-          }
-          run(refresh());
+        if (
+          context.project !== undefined &&
+          changed.projectId !== task.projectId &&
+          changed.projectId !== context.project
+        ) {
+          announcer.textContent = `${task.key} moved to another project.`;
         }
+        // Tasks inside it moved along, and its parent may have changed.
+        if (
+          changed.projectId !== task.projectId ||
+          changed.sprintId !== task.sprintId
+        )
+          run(refresh());
       },
       (error: unknown) => {
         onDone?.();
@@ -554,6 +521,7 @@ export function createTasksView({
     empty.render();
     detail.renderFields();
     picker.render();
+    sprints.render();
 
     if (focus) {
       const target = root.querySelector<HTMLElement>(
@@ -584,6 +552,7 @@ export function createTasksView({
       root.hidden = true;
       // A question about subtasks has nothing to come back to.
       confirm.cancel();
+      sprints.close();
       if (context.openId) detail.close();
     },
     get visible() {
