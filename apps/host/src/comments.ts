@@ -298,9 +298,7 @@ export class CommentStore {
       this.#db
         .select()
         .from(comments)
-        .where(
-          sql`${comments.pageId} IN (SELECT ${pages.id} FROM ${pages} WHERE ${pages.trashedAt} IS NULL)`,
-        )
+        .where(sql`${comments.pageId} IN (SELECT id FROM live_pages)`)
         .orderBy(INSERTED)
         .all(),
     );

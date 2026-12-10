@@ -29,8 +29,7 @@ const resolved = (table: 'favourites' | 'recent_items', order: string) => `
   SELECT s.kind AS kind, s.item_id AS id,
          COALESCE(p.title, t.title) AS title, t.number AS number
   FROM ${table} s
-  LEFT JOIN pages p
-    ON s.kind = 'page' AND p.id = s.item_id AND p.trashed_at IS NULL
+  LEFT JOIN live_pages p ON s.kind = 'page' AND p.id = s.item_id
   LEFT JOIN tasks t ON s.kind = 'task' AND t.id = s.item_id
   WHERE p.id IS NOT NULL OR t.id IS NOT NULL
   ORDER BY ${order}`;
@@ -113,8 +112,8 @@ export class ShortcutStore {
         .prepare<[], { count: number; next: number }>(
           // Stars on pages in the trash don't show, so they don't count.
           `SELECT
-             COUNT(*) FILTER (WHERE NOT (kind = 'page' AND item_id IN
-               (SELECT id FROM pages WHERE trashed_at IS NOT NULL))) AS count,
+             COUNT(*) FILTER (WHERE kind = 'task' OR item_id IN
+               (SELECT id FROM live_pages)) AS count,
              COALESCE(MAX(position) + 1, 0) AS next
            FROM favourites`,
         )
@@ -172,7 +171,7 @@ export class ShortcutStore {
     const found = this.#db.$client
       .prepare(
         kind === 'page'
-          ? 'SELECT 1 FROM pages WHERE id = ? AND trashed_at IS NULL'
+          ? 'SELECT 1 FROM live_pages WHERE id = ?'
           : 'SELECT 1 FROM tasks WHERE id = ?',
       )
       .get(id);

@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { isNull, sql } from 'drizzle-orm';
 import {
   blob,
   index,
@@ -6,6 +6,7 @@ import {
   primaryKey,
   real,
   sqliteTable,
+  sqliteView,
   text,
   uniqueIndex,
   type AnySQLiteColumn,
@@ -40,10 +41,7 @@ export const projectFolders = sqliteTable(
   (table) => [primaryKey({ columns: [table.projectId, table.path] })],
 );
 
-/**
- * The page tree. Content lives in `pageDocs`. Migration 0020 adds the view
- * `live_pages`: these rows without those in the trash, for raw SQL.
- */
+/** The page tree. Content lives in `pageDocs`. */
 export const pages = sqliteTable(
   'pages',
   {
@@ -88,6 +86,15 @@ export const pages = sqliteTable(
     index('pages_project').on(table.projectId),
     index('pages_trashed').on(table.trashedAt),
   ],
+);
+
+/**
+ * Pages in the tree, without those in the trash, for raw SQL queries. A
+ * migration that rebuilds `pages` must drop this view first and make it
+ * again after (drizzle-kit does when the definition changes).
+ */
+export const livePages = sqliteView('live_pages').as((qb) =>
+  qb.select().from(pages).where(isNull(pages.trashedAt)),
 );
 
 /** Each page's content as one merged Yjs state. */

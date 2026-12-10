@@ -1,5 +1,5 @@
 import { TRASH_DAYS } from '@ariadne/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { commentOnPassage, CommentStore } from './comments.ts';
 import { DailyNotes } from './daily.ts';
@@ -139,7 +139,7 @@ describe('Trash', () => {
     write(page.id, 'Still here');
     store.delete(page.id);
     store.delete(parent.id);
-    store.trash.empty();
+    store.trash.empty([page.id, parent.id]);
     // Emptying took both; deleting the parent alone would not have.
     expect(store.trash.list()).toEqual([]);
 
@@ -190,7 +190,7 @@ describe('Trash', () => {
     expect(store.trash.purgeExpired()).toEqual([old.id]);
     expect(store.trash.list().map((p) => p.id)).toEqual([recent.id]);
 
-    expect(store.trash.empty()).toEqual([recent.id]);
+    expect(store.trash.empty([recent.id])).toEqual([recent.id]);
     expect(store.trash.list()).toEqual([]);
     expect(store.list().map((p) => p.id)).toEqual([kept.id]);
   });
@@ -217,6 +217,32 @@ describe('Trash', () => {
     projects.delete(project.id);
     store.trash.untrash(page.id);
     expect(children(parent.id)).toEqual(['First', 'Second', 'Third']);
+  });
+
+  it('removes expired pages at start and then every hour', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-09T12:00:00.000Z') });
+    try {
+      const old = store.create(null, 'Old');
+      store.delete(old.id);
+      const trashedAt = (days: number) =>
+        new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+      const age = database.db.$client.prepare(
+        'UPDATE pages SET trashed_at = ? WHERE id = ?',
+      );
+      age.run(trashedAt(TRASH_DAYS + 1), old.id);
+      const later = store.create(null, 'Later');
+      store.delete(later.id);
+      // Expires half an hour after the host started.
+      age.run(trashedAt(TRASH_DAYS - 1 / 48), later.id);
+
+      const stop = store.trash.purgeHourly();
+      expect(store.trash.list().map((p) => p.id)).toEqual([later.id]);
+      vi.advanceTimersByTime(60 * 60 * 1000);
+      expect(store.trash.list()).toEqual([]);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('leaves trashed pages out of search, links and backlinks', () => {

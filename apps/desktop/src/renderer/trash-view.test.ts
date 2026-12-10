@@ -24,7 +24,7 @@ function setup(initial: TrashedPage[]) {
     await Promise.resolve();
     const { id } = (params ?? {}) as { id?: string };
     switch (method) {
-      case 'pages.trash':
+      case 'pages.listTrash':
         return structuredClone(trash);
       case 'pages.untrash':
         trash = trash.filter((t) => t.id !== id);

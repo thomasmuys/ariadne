@@ -154,11 +154,28 @@ function trashEntry(
   return li;
 }
 
-/** Puts focus back on the button with `key`, else the next one, else `fallback`. */
-function refocus(list: HTMLElement, key: string, fallback: HTMLElement): void {
+/** Where focus was in the list before a redraw: the button and its row. */
+function focusIn(list: HTMLElement): { key: string; row: number } | undefined {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !list.contains(active)) return;
+  const row = [...list.children].findIndex((li) => li.contains(active));
+  return { key: active.dataset.focusKey ?? '', row };
+}
+
+/**
+ * Puts focus back on the same button, else on the row that took its row's
+ * place (the next page, or the last one), else on `fallback`.
+ */
+function refocus(
+  list: HTMLElement,
+  was: { key: string; row: number },
+  fallback: HTMLElement,
+): void {
+  const rows = [...list.children];
   const again =
-    list.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`) ??
-    list.querySelector<HTMLElement>('button');
+    list.querySelector<HTMLElement>(
+      `[data-focus-key="${CSS.escape(was.key)}"]`,
+    ) ?? (rows[was.row] ?? rows.at(-1))?.querySelector<HTMLElement>('button');
   (again ?? fallback).focus();
 }
 
@@ -256,9 +273,7 @@ export function createTrashView({
     redrawLater = false;
     const visible = shown();
     count.textContent = visible.length > 0 ? ` (${visible.length})` : '';
-    const focused = list.contains(document.activeElement)
-      ? (document.activeElement as HTMLElement).dataset.focusKey
-      : undefined;
+    const focused = focusIn(list);
     list.replaceChildren(
       ...(visible.length > 0 ? visible.map(entry) : [nothing()]),
     );
@@ -266,13 +281,12 @@ export function createTrashView({
       button.disabled = !connected;
     }
     empty.disabled = !connected || visible.length === 0;
-    // The same button, else the next page's, else the section itself.
     if (focused) refocus(list, focused, summary);
   }
 
   async function refresh(): Promise<void> {
     const ticket = ++requested;
-    const result = await api.call('pages.trash');
+    const result = await api.call('pages.listTrash');
     // A newer fetch or a write started since: its answer wins.
     if (ticket !== requested) return;
     items = result;

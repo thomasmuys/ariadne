@@ -95,8 +95,8 @@ export class PageSearch {
     // Pages in the trash are not found.
     const inProject =
       projectId === undefined
-        ? 'AND page_id IN (SELECT id FROM pages WHERE trashed_at IS NULL)'
-        : 'AND page_id IN (SELECT id FROM pages WHERE trashed_at IS NULL AND project_id = ?)';
+        ? 'AND page_id IN (SELECT id FROM live_pages)'
+        : 'AND page_id IN (SELECT id FROM live_pages WHERE project_id = ?)';
     // Title matches count ten times as much as body matches.
     const rows = this.#db.$client
       .prepare(

@@ -93,3 +93,17 @@ export function renumber(
       }
     });
 }
+
+/** The page, unless it is missing or in the trash. */
+export function requireLive(
+  tx: Pick<WorkspaceDb, 'select'>,
+  id: string,
+): PageRow {
+  const row = tx
+    .select()
+    .from(pages)
+    .where(and(eq(pages.id, id), live))
+    .get();
+  if (!row) throw new PageError('Page not found');
+  return row;
+}

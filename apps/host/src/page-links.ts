@@ -135,10 +135,10 @@ export class PageLinkIndex {
   mentions(id: string): PageRef[] {
     return this.#db.$client
       .prepare(
-        `SELECT pages.id AS id, pages.title AS title
-         FROM task_mentions JOIN pages ON pages.id = task_mentions.page_id
-         WHERE task_mentions.task_id = ? AND pages.trashed_at IS NULL
-         ORDER BY pages.title COLLATE NOCASE, pages.id`,
+        `SELECT p.id AS id, p.title AS title
+         FROM task_mentions JOIN live_pages p ON p.id = task_mentions.page_id
+         WHERE task_mentions.task_id = ?
+         ORDER BY p.title COLLATE NOCASE, p.id`,
       )
       .all(id) as PageRef[];
   }
@@ -147,10 +147,10 @@ export class PageLinkIndex {
   backlinks(id: string): PageRef[] {
     return this.#db.$client
       .prepare(
-        `SELECT pages.id AS id, pages.title AS title
-         FROM page_links JOIN pages ON pages.id = page_links.source_id
-         WHERE page_links.target_id = ? AND pages.trashed_at IS NULL
-         ORDER BY pages.title COLLATE NOCASE, pages.id`,
+        `SELECT p.id AS id, p.title AS title
+         FROM page_links JOIN live_pages p ON p.id = page_links.source_id
+         WHERE page_links.target_id = ?
+         ORDER BY p.title COLLATE NOCASE, p.id`,
       )
       .all(id) as PageRef[];
   }

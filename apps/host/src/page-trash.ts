@@ -17,6 +17,7 @@ import {
   now,
   PageError,
   renumber,
+  requireLive,
   siblingsWhere,
   subtree,
   toPage,
@@ -32,8 +33,6 @@ type Select = Pick<WorkspaceDb, 'select'>;
 
 export interface PageTrashOptions {
   db: WorkspaceDb;
-  /** A live page, or a `PageError` when it is missing or in the trash. */
-  require: (id: string, tx: Select) => PageRow;
   /** Tells listeners the tree or the trash changed. */
   changed: (origin: unknown) => void;
   /** Drops what the page store keeps in memory for pages deleted for good. */
@@ -49,13 +48,11 @@ export interface PageTrashOptions {
  */
 export class PageTrash {
   #db: WorkspaceDb;
-  #require: PageTrashOptions['require'];
   #changed: PageTrashOptions['changed'];
   #forget: PageTrashOptions['forget'];
 
-  constructor({ db, require, changed, forget }: PageTrashOptions) {
+  constructor({ db, changed, forget }: PageTrashOptions) {
     this.#db = db;
-    this.#require = require;
     this.#changed = changed;
     this.#forget = forget;
   }
@@ -67,7 +64,7 @@ export class PageTrash {
    */
   put(id: string, origin?: unknown): string[] {
     const trashed = this.#db.transaction((tx) => {
-      const page = this.#require(id, tx);
+      const page = requireLive(tx, id);
       const ids = subtree(
         id,
         tx
@@ -181,16 +178,12 @@ export class PageTrash {
   }
 
   /**
-   * Deletes for good the trashed pages `ids` and the pages inside them, or
-   * everything in the trash when `ids` is left out. Ids of pages that are
-   * not in the trash (any more) are skipped.
+   * Deletes for good the trashed pages `ids` (those the user saw) and the
+   * pages inside them. Ids of pages not in the trash (any more) are skipped.
    */
-  empty(ids?: readonly string[], origin?: unknown): string[] {
-    if (ids?.length === 0) return [];
-    return this.#purgeWhere(
-      ids === undefined ? undefined : inArray(pages.id, [...ids]),
-      origin,
-    );
+  empty(ids: readonly string[], origin?: unknown): string[] {
+    if (ids.length === 0) return [];
+    return this.#purgeWhere(inArray(pages.id, [...ids]), origin);
   }
 
   /**

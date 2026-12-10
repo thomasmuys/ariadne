@@ -195,7 +195,7 @@ export const PageMethods = {
     result: z.object({ deleted: z.array(PageId) }),
   },
   /** The pages in the trash, most recently trashed first. */
-  'pages.trash': {
+  'pages.listTrash': {
     params: z
       .undefined()
       .or(z.null())

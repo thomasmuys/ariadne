@@ -62,7 +62,7 @@ export const RENDERER_METHODS = [
   'pages.rename',
   'pages.move',
   'pages.delete',
-  'pages.trash',
+  'pages.listTrash',
   'pages.untrash',
   'pages.deleteForever',
   'pages.emptyTrash',

@@ -16,6 +16,7 @@ import {
   live,
   now,
   PageError,
+  requireLive,
   siblingsWhere,
   toPage,
   type PageRow,
@@ -113,7 +114,6 @@ export class PageStore {
     });
     this.trash = new PageTrash({
       db,
-      require: (id, tx) => this.#require(id, tx),
       changed: (origin) => this.#emit({ kind: 'tree', origin }),
       forget: (ids) => ids.forEach((id) => this.#history.forget(id)),
     });
@@ -556,12 +556,6 @@ export class PageStore {
 
   /** The page, unless it is missing or in the trash. */
   #require(id: string, tx: Pick<WorkspaceDb, 'select'> = this.#db): PageRow {
-    const row = tx
-      .select()
-      .from(pages)
-      .where(and(eq(pages.id, id), live))
-      .get();
-    if (!row) throw new PageError('Page not found');
-    return row;
+    return requireLive(tx, id);
   }
 }

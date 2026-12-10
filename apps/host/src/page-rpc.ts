@@ -25,7 +25,7 @@ export function pageHandlers<C extends { watching: Set<string> }>(
     'pages.delete': ({ id }, connection) => ({
       deleted: pages.delete(id, connection),
     }),
-    'pages.trash': () => pages.trash.list(),
+    'pages.listTrash': () => pages.trash.list(),
     'pages.untrash': ({ id }, connection) => ({
       restored: pages.trash.untrash(id, connection),
     }),
