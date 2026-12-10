@@ -86,6 +86,9 @@ export function createTasksList({
     rows: VirtualList<Task>;
   }
 
+  /** How many tasks each status lists, drawn or not. */
+  const sizes = new Map<TaskStatus, number>();
+
   /** A status's heading and rows; long lists draw only the rows in view. */
   function section(status: TaskStatus): Section {
     const element = document.createElement('section');
@@ -99,8 +102,15 @@ export function createTasksList({
     const rows = createVirtualList<Task>({
       container: list,
       key: (task) => task.id,
-      render: row,
+      // Only some rows are drawn: each tells its place in the whole list.
+      render: (task, index) => {
+        const item = row(task);
+        item.setAttribute('aria-posinset', String(index + 1));
+        item.setAttribute('aria-setsize', String(sizes.get(status) ?? 0));
+        return item;
+      },
       spacer: () => document.createElement('li'),
+      // A one-line row of `.task` in tasks.css, as drawn.
       rowHeight: 38,
     });
     return { element, title, rows };
@@ -181,6 +191,7 @@ export function createTasksList({
           shown.length,
           all[status].length,
         );
+        sizes.set(status, shown.length);
         rows.setItems(shown);
       }
     },

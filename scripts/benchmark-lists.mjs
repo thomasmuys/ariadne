@@ -168,6 +168,11 @@ async function scrolls(page, name, selector) {
       ) {
         scroller = scroller.parentElement;
       }
+      // An ancestor that only scrolls sideways reports overflow-y: auto too.
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+        scroller = scroller.parentElement;
+      }
+      if (!scroller) throw new Error(`Nothing scrolls around ${selector}`);
       const times = [];
       let last = performance.now();
       scroller.scrollTop = 0;

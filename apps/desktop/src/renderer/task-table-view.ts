@@ -93,6 +93,7 @@ export function createTaskTableView(
       row.append(cell);
       return row;
     },
+    // A one-line row of `.task-table` in task-table.css, as drawn.
     rowHeight: 33,
   });
 

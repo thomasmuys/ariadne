@@ -423,6 +423,34 @@ describe('a long list of tasks', () => {
     );
   });
 
+  it('tells screen readers where each row stands in the list', async () => {
+    const t = setup(many(1000));
+    await t.view.show();
+    const first = t.root.querySelector('li.task')!;
+    expect(first.getAttribute('aria-posinset')).toBe('1');
+    expect(first.getAttribute('aria-setsize')).toBe('1000');
+  });
+
+  it('moves focus to a neighbour that was not drawn after a delete', async () => {
+    const tasks = many(1000);
+    const t = setup(tasks);
+    await t.view.show();
+    const drawn = t.rows('todo');
+    const last = tasks.find((task) => task.title === drawn.at(-1))!;
+    const next = tasks[tasks.indexOf(last) + 1]!;
+    expect(drawn).not.toContain(next.title);
+    const del = t.root.querySelector<HTMLButtonElement>(
+      `[data-focus-key="${last.id}:delete"]`,
+    )!;
+    del.focus();
+    del.click();
+    del.click();
+    await t.settle();
+    expect(document.activeElement).toBe(
+      t.root.querySelector(`[data-focus-key="${next.id}:title"]`),
+    );
+  });
+
   it('tells screen readers how long the table is', async () => {
     const stored = new Map([[LAYOUT_KEY, 'table']]);
     const t = setup(many(1000), stored);

@@ -127,6 +127,7 @@ export function createPageSidebar(
     render: renderRow,
     spacer: () => el('li'),
     keep: () => [roving, dragged],
+    // A one-line `.row` in sidebar.css, as drawn.
     rowHeight: 29,
   });
 
