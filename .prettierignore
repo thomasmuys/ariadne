@@ -3,3 +3,5 @@ docs/ideation/
 apps/desktop/out/
 apps/desktop/dist/
 eslint-suppressions.json
+guide/.vitepress/dist/
+guide/.vitepress/cache/

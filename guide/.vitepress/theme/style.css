@@ -1,0 +1,22 @@
+/* The app's accent green (apps/desktop/src/renderer/theme.css) instead of
+   VitePress's indigo, in both themes. */
+:root {
+  --vp-c-brand-1: #285c49;
+  --vp-c-brand-2: #33735c;
+  --vp-c-brand-3: #285c49;
+  --vp-c-brand-soft: rgb(40 92 73 / 14%);
+}
+
+.dark {
+  --vp-c-brand-1: #9fc6b4;
+  --vp-c-brand-2: #b6d5c7;
+  --vp-c-brand-3: #285c49;
+  --vp-c-brand-soft: rgb(159 198 180 / 16%);
+}
+
+/* Screenshots of the app get a frame, so their white edges don't melt into
+   the page. */
+.vp-doc img {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}

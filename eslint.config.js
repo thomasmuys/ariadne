@@ -16,6 +16,7 @@ export default tseslint.config(
       '**/node_modules/',
       '**/dist/',
       '**/out/',
+      '**/.vitepress/cache/',
       'docs/ideation/',
       '.dependency-cruiser.cjs',
     ],

@@ -1,0 +1,22 @@
+# General
+
+## Appearance
+
+**Theme** picks **Light**, **Dark** or **Follow system**, which follows your operating system's light or dark mode. The whole window and the quick capture box change at once.
+
+## Notifications
+
+**Notify me when an agent run needs me or finishes** turns on desktop notifications for [agent runs](/use/agent-runs#notifications) that ask for permission or end while you are in another view.
+
+## Quick capture
+
+**Open quick capture** opens the [quick capture](/use/home#quick-capture) box. The shortcut that opens it from any app is **Alt+Shift+Space** (Control+Shift+Space on macOS, with the ⌃ key, not ⌘) until you change it:
+
+- **Change**, then press the new shortcut with Ctrl, Alt or the Windows key held. Escape cancels.
+- **Turn off** removes the shortcut; **Set one** adds one again.
+
+If another app already uses the shortcut you pick, Ariadne says so and keeps the old one.
+
+## Keyboard shortcuts
+
+Shows the same sheet as **Ctrl+/**: every shortcut, by area. **Change** on the quick capture line brings you back to Quick capture. See [Keyboard shortcuts](/reference/shortcuts).

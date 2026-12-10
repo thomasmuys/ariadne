@@ -6,3 +6,5 @@ node_modules/
 *.tsbuildinfo
 apps/desktop/out/
 apps/desktop/dist/
+guide/.vitepress/dist/
+guide/.vitepress/cache/

@@ -18,7 +18,8 @@
     "budgets:update": "node scripts/file-budgets.mjs --update && eslint . --prune-suppressions",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm typecheck && pnpm lint && pnpm lint:imports && pnpm budgets && pnpm format:check && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm lint:imports && pnpm budgets && pnpm format:check && pnpm test && pnpm guide:build",
+    "guide:build": "pnpm --filter @ariadne/guide build"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",

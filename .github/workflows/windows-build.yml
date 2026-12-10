@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'docs/**'
+      - 'guide/**'
       - '**/*.md'
   workflow_dispatch:
 permissions:

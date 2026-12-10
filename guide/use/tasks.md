@@ -1,0 +1,48 @@
+# Tasks and boards
+
+Choose **Tasks** in the sidebar. Each task gets a key such as `T-12`, which you can type in search, in pages and in commit messages. With a project chosen in the sidebar, you see and add only that project's tasks.
+
+## Add and edit tasks
+
+Type a title in **Add a task** and press Enter. Click a title to rename it, and use each row's controls for status (**To do**, **Doing**, **Done**), priority (from **Low** to **Urgent**), due date and **+ Label**. A task due in the past turns red.
+
+Click a task's key to open it. There you can write a **Description**, set its fields and type, add subtasks, see where it is **Mentioned in**, and follow its agent runs and code.
+
+## Layouts
+
+The switch at the top right changes the layout. Each project remembers the one you used.
+
+- **List**: tasks grouped by status, with full titles. Tick a task to finish it.
+- **Board**: a column per status. Drag cards between and within columns, or Tab to a card and use **Alt+arrow keys**. **Group by epic** puts each epic in its own row.
+- **Table**: sortable columns. Click a header to sort, and use **Columns** to hide and reorder them. Change cells in place.
+- **Calendar**: tasks on their due dates by **Month** or **Week**, with **Previous**, **Next** and **Today**. Drag a task to another day or onto **No date**. Events from your [calendars](/use/calendars) show beside them.
+
+## Filter and save views
+
+The filter row narrows tasks by priority, due date, label, sprint and your own fields. **Clear filters** shows everything again. Filters are kept when you restart.
+
+**Save view** stores the layout, filters and columns as a tab, such as "Bugs this sprint". When you change a saved view, its tab says **Edited**: **Save changes** keeps it and **Revert** goes back.
+
+## Epics and subtasks
+
+Open a task and set **Type** to **Epic**, then type tasks under **Tasks** to make them its subtasks. The epic shows a progress bar and a count such as `2/4`. When you finish an epic that still has open tasks, Ariadne asks whether to finish them too.
+
+## Sprints
+
+**Sprints** at the top right plans sprints with **Add sprint**. Set a task's **Sprint** when it is open, and filter by **Current sprint** or **Backlog** (tasks in no sprint). **Close sprint…** moves unfinished tasks to a new sprint or the backlog.
+
+## Custom fields
+
+**Fields** at the top right adds fields of your own to the project's tasks, such as an **Engine** choice of Unity or Godot. Fields show as table columns, in the filter row and on the open task.
+
+## Time tracking
+
+In an open task, **Start timer** starts counting; the window title shows the running task. **Stop timer** records the entry, and **Add time** adds one by hand. Starting another task's timer stops the first. The task's **Total** adds it all up.
+
+## Code
+
+When a project has a linked Git folder, commits whose message mentions a task's key (`Fix the jump T-3`) show under **Code** on that task, with their short hash, author and time. With the [GitHub CLI](https://cli.github.com/) signed in (`gh auth login`), pull requests whose title has the key show there too.
+
+## Agent runs on a task
+
+Under **Agent runs** in an open task, **Start run…** starts an agent with the task's title and description as its prompt. See [Agent runs](/use/agent-runs).

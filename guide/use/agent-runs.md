@@ -1,0 +1,48 @@
+# Agent runs
+
+**Agent runs** starts coding agents in a project's linked folder, shows what they do as they work, and lets you answer and review them. Runs keep going when you close the window, and are there when you open Ariadne again.
+
+## Agents you can use
+
+Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in:
+
+| Agent           | Install                                              | Sign in once in a terminal                   |
+| --------------- | ---------------------------------------------------- | -------------------------------------------- |
+| Claude Code     | [Setup guide](https://code.claude.com/docs/en/setup) | `claude auth login`                          |
+| Codex           | `npm i -g @openai/codex`                             | `codex login`, then **Sign in with ChatGPT** |
+| Gemini CLI      | `npm i -g @google/gemini-cli`                        | `gemini`, then **Sign in with Google**       |
+| Antigravity CLI | Antigravity's installer                              | `agy`                                        |
+
+If an agent is not signed in, or is set to use an API key, the run stops at once and tells you what to do. **Model** picks one of the agent's models; without one, the run's first note names the model it used.
+
+## Start a run
+
+1. Choose **Agent runs** in the sidebar, then **New run**. A project needs a linked folder; see [Projects](/start/projects#link-folders).
+2. Type what to do, pick the agent and a permission mode:
+   - **Ask before any change**
+   - **Edit files, ask before commands**
+   - **Only read and plan**
+3. Press **Start** (or **Ctrl+Enter**) to run it now, or **Add to queue** to run it on its own branch (see below).
+
+While it works, the run streams its messages and tool calls. When it asks permission, choose **Allow** or **Deny**. Type a reply and press **Send** to continue the same session, or **Stop** to end it.
+
+You can also start a run from a task (**Start run…** under **Agent runs** in the open task, with the task as the prompt) or from a project's home.
+
+## Queue and review
+
+**Add to queue** is for work you review later. In a folder that is a Git repository, each queued run waits its turn, then works on a new `ariadne/…` branch in its own copy of the folder. By default two run at a time; change it in [Settings › AI › Agents](/settings/ai#agents).
+
+Finished runs move to **To review**. The **Changes** tab shows the agent's summary, the last test command with its output, and the diff. Then:
+
+- **Keep branch** commits the work on its branch in your repository;
+- **Open pull request** pushes the branch and opens a pull request (needs the [GitHub CLI](https://cli.github.com/) signed in with `gh auth login`);
+- type what to change and **Send** it back through the queue;
+- **Discard**, pressed twice, removes the branch.
+
+## Notifications
+
+When a run needs your answer or finishes while you are elsewhere, Ariadne shows a desktop notification and a count on **Agent runs**. Click the notification to open that run. Turn this off in [Settings › General › Notifications](/settings/general#notifications).
+
+## Improve Ariadne
+
+If you have a copy of Ariadne's source, **Improve Ariadne…** (in the Agent runs header, on the Ariadne project's home and in Settings › AI › Agents) turns an idea into a queued run on Ariadne itself. The first time, pick the folder of your copy. Ariadne then adds an **Ariadne** project with its docs as pages under **Docs**, files your idea as a task and queues the run. Review it like any queued run; **Open pull request** uses the run's summary as the description.
