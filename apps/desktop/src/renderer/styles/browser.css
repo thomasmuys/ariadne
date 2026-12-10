@@ -191,6 +191,11 @@ button.browser-tab-title[aria-busy='true'] {
   margin-top: var(--space-2);
 }
 
+.clip-actions button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .clip-status {
   display: flex;
   flex-wrap: wrap;

@@ -5,6 +5,7 @@ import { errorText } from '../error-text.ts';
 import {
   createClipDom,
   drawTargets,
+  nextTarget,
   targetKey,
   type ClipDom,
   type ClipWhat,
@@ -32,7 +33,6 @@ export interface ClipPanelOptions {
 }
 
 export interface ClipPanel {
-  readonly open: boolean;
   show(): void;
   hide(): void;
   /** Shows what the active tab can clip; call when the tabs change. */
@@ -59,12 +59,11 @@ export function createClipPanel(options: ClipPanelOptions): ClipPanel {
   /** Pages made here that the sidebar's list may not hold yet. */
   let made: Page[] = [];
   const dom = createClipDom(panel, () => hide(true));
-  const { find } = dom;
 
   function list(): void {
     const pages = options.pages();
     made = made.filter((page) => !pages.some((each) => each.id === page.id));
-    targets = clipTargets([...pages, ...made], find.value, [
+    targets = clipTargets([...pages, ...made], dom.find.value, [
       lastPage,
       options.currentPage(),
     ]);
@@ -80,8 +79,12 @@ export function createClipPanel(options: ClipPanelOptions): ClipPanel {
 
   function render(): void {
     const tab = options.activeTab();
-    const ready = !!tab?.url && !tab.error && !busy && chosen !== undefined;
-    for (const button of Object.values(dom.actions)) button.disabled = !ready;
+    const ready = !!tab?.url && !tab.error && chosen !== undefined;
+    for (const button of Object.values(dom.actions)) {
+      button.disabled = !ready;
+      // Not `disabled` while busy: that would drop focus from the button pressed.
+      button.setAttribute('aria-disabled', String(busy));
+    }
   }
 
   function say(text: string, page?: string): void {
@@ -95,55 +98,51 @@ export function createClipPanel(options: ClipPanelOptions): ClipPanel {
     const target = targets.find((each) => targetKey(each) === chosen);
     if (!tab?.url || !target || busy) return;
     const mine = ++sequence;
+    let madePage: string | undefined;
     const report = (text: string, page?: string) => {
       if (mine === sequence && open) say(text, page);
     };
     busy = true;
-    render();
     report(what === 'link' ? 'Saving…' : 'Clipping…');
+    render();
     try {
-      const done = await clipInto(api, { what, tab, target, makePage });
+      const done = await clipInto(api, {
+        what,
+        tab,
+        target,
+        project: options.project() ?? null,
+        onMade: (page) => (madePage = tookPage(page)),
+      });
       if (typeof done === 'string') report(done);
       else {
         lastPage = done.id;
         report(clippedText(what, target.title, done.truncated), done.id);
       }
     } catch (error) {
-      report(errorText(error));
+      report(failureText(error, target, madePage), madePage);
     } finally {
       busy = false;
       if (open) list();
     }
   }
 
-  async function makePage(title: string): Promise<string> {
-    const page = await api.call('pages.create', {
-      title,
-      projectId: options.project() ?? null,
-    });
+  /** Lists and chooses a page made for a clip; keeps text typed since. */
+  function tookPage(page: Page): string {
     made.push(page);
     options.onPageCreated();
-    find.value = '';
+    if (dom.find.value.trim().replace(/\s+/g, ' ') === page.title)
+      dom.find.value = '';
     chosen = page.id;
     return page.id;
   }
 
-  function move(by: number): void {
-    const at = targets.findIndex((target) => targetKey(target) === chosen);
-    const next = targets[Math.max(0, Math.min(targets.length - 1, at + by))];
-    if (next) chosen = targetKey(next);
-    list();
-  }
-
   function show(): void {
-    if (!open) {
-      open = true;
-      panel.hidden = false;
-      toggle.setAttribute('aria-expanded', 'true');
-      say('');
-    }
+    if (!open) say('');
+    open = true;
+    panel.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
     list();
-    find.focus();
+    dom.find.focus();
   }
 
   function hide(returnFocus = false): void {
@@ -158,7 +157,10 @@ export function createClipPanel(options: ClipPanelOptions): ClipPanel {
     { dom, panel, toggle },
     {
       clip: (what) => void clip(what),
-      move,
+      move: (by) => {
+        chosen = nextTarget(targets, chosen, by);
+        list();
+      },
       list,
       close: () => hide(true),
       toggle: () => (open ? hide(true) : show()),
@@ -169,9 +171,6 @@ export function createClipPanel(options: ClipPanelOptions): ClipPanel {
   );
   panel.hidden = true;
   return {
-    get open() {
-      return open;
-    },
     show,
     hide: () => hide(),
     render,
@@ -214,12 +213,24 @@ function listen(
   toggle.addEventListener('click', () => on.toggle());
 }
 
+/** Why a clip failed, saying so when its new page was made anyway. */
+function failureText(
+  error: unknown,
+  target: ClipTarget,
+  made?: string,
+): string {
+  const why = errorText(error);
+  return made ? `Made “${target.title}”, but the clip failed: ${why}` : why;
+}
+
 interface ClipRequest {
   what: ClipWhat;
   tab: BrowserTab;
   target: ClipTarget;
-  /** Makes the page a new target names; resolves to its id. */
-  makePage(title: string): Promise<string>;
+  /** The project a new page joins. */
+  project: string | null;
+  /** Called with the page made for a new target. */
+  onMade(page: Page): void;
 }
 
 /**
@@ -228,12 +239,17 @@ interface ClipRequest {
  */
 async function clipInto(
   api: ClipApi,
-  { what, tab, target, makePage }: ClipRequest,
+  { what, tab, target, project, onMade }: ClipRequest,
 ): Promise<{ id: string; truncated: boolean } | string> {
-  const pageFor = () =>
-    target.kind === 'page'
-      ? Promise.resolve(target.id)
-      : makePage(target.title);
+  const pageFor = async () => {
+    if (target.kind === 'page') return target.id;
+    const page = await api.call('pages.create', {
+      title: target.title,
+      projectId: project,
+    });
+    onMade(page);
+    return page.id;
+  };
   if (what === 'link') {
     const pageId = await pageFor();
     await api.call('clips.link', { pageId, url: tab.url, title: tab.title });
@@ -241,6 +257,7 @@ async function clipInto(
   }
   const read = await api.readClip({ id: tab.id, mode: what });
   if (!read.markdown.trim()) {
+    if (read.truncated) return 'That is too long to clip at once.';
     return what === 'selection'
       ? 'Select some text on the page first.'
       : 'This page has no article text to clip.';

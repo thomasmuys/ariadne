@@ -119,6 +119,43 @@ describe('readClip, article', () => {
     );
   });
 
+  it('numbers each nested list by its own kind', () => {
+    page(
+      `<article><ol><li>One<ul><li>Dot</li></ul></li><li>Two</li></ol></article>`,
+    );
+    expect(article()).toBe('1. One\n- Dot\n2. Two');
+  });
+
+  it('counts table cells and list items as the host does', () => {
+    const cells = Array.from({ length: 10 }, (_, i) => `<td>${i}</td>`).join(
+      '',
+    );
+    const rows = Array.from({ length: 30 }, () => `<tr>${cells}</tr>`).join('');
+    page(
+      `<article><p>Intro</p><table>${rows}</table><ul><li>a</li><li>b</li></ul></article>`,
+    );
+    const clip = readClip('article', { ...CLIP_LIMITS, blocks: 100 });
+    // Intro (1), then 9 rows of 10 cells and the table itself (91).
+    expect(
+      clip.markdown.split('\n').filter((l) => l.startsWith('| 0')),
+    ).toHaveLength(9);
+    expect(clip.markdown).not.toContain('- a');
+    expect(clip.truncated).toBe(true);
+  });
+
+  it('splits long text into paragraphs the host still formats', () => {
+    const words = Array.from({ length: 30 }, (_, i) => `w*${i}`).join(' ');
+    page(`<article><p>${words} <b>bold</b></p></article>`);
+    const parts = readClip('article', {
+      ...CLIP_LIMITS,
+      paragraph: 40,
+    }).markdown.split('\n\n');
+    expect(parts.every((part) => part.length <= 40)).toBe(true);
+    expect(parts.join(' ').replace(/ +/g, ' ')).toBe(
+      `${words.replace(/\*/g, '\\*')} **bold**`,
+    );
+  });
+
   it('stops at the limits and says so', () => {
     page(
       `<article>${Array.from({ length: 50 }, (_, i) => `<p>Paragraph ${i}</p>`).join('')}</article>`,

@@ -77,6 +77,17 @@ export function createClipDom(
 export const targetKey = (target: ClipTarget) =>
   target.kind === 'page' ? target.id : `new:${target.title}`;
 
+/** The target `by` places after (or before) `chosen`, staying in the list. */
+export function nextTarget(
+  targets: readonly ClipTarget[],
+  chosen: string | undefined,
+  by: number,
+): string | undefined {
+  const at = targets.findIndex((target) => targetKey(target) === chosen);
+  const next = targets[Math.max(0, Math.min(targets.length - 1, at + by))];
+  return next ? targetKey(next) : chosen;
+}
+
 /**
  * Lists the pages a clip can go to, `chosen` marked as the field's active
  * option. A press on one calls `choose`; the field keeps focus.

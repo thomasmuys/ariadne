@@ -15,8 +15,16 @@ import type { ClipMode } from './browser-state.ts';
 export interface ClipLimits {
   /** Longest Markdown returned. */
   chars: number;
-  /** Most blocks, list items and table rows included. */
+  /**
+   * Most blocks, counted as the host counts them: each list item, table
+   * cell and quoted block counts too. The host takes 2000 at most.
+   */
   blocks: number;
+  /**
+   * Longest paragraph, as Markdown: the host keeps longer ones as plain
+   * text, where the escapes would show. Longer text is split at a space.
+   */
+  paragraph: number;
   /** Most elements and text nodes looked at. */
   nodes: number;
   /** Deepest nesting followed; deeper content is left out. */
@@ -32,6 +40,8 @@ export interface ClipText {
 /** Collects blocks of Markdown while walking a page, within the limits. */
 interface ClipWriter {
   blocks: string[];
+  /** Blocks as the host counts them (`ClipLimits.blocks`). */
+  units: number;
   chars: number;
   nodes: number;
   limits: ClipLimits;
@@ -43,6 +53,7 @@ interface ClipWriter {
 export function readClip(mode: ClipMode, limits: ClipLimits): ClipText {
   const writer: ClipWriter = {
     blocks: [],
+    units: 0,
     chars: 0,
     nodes: 0,
     limits,
@@ -120,18 +131,19 @@ function clipSkipped(element: Element, writer: ClipWriter): boolean {
   );
 }
 
-/** Adds a block, unless that would pass a limit. */
-function clipPush(writer: ClipWriter, block: string): boolean {
+/** Adds a block that counts as `units` blocks, unless that would pass a limit. */
+function clipPush(writer: ClipWriter, block: string, units = 1): boolean {
   const { limits } = writer;
   if (!block.trim()) return true;
   if (
-    writer.blocks.length >= limits.blocks ||
+    writer.units + units > limits.blocks ||
     writer.chars + block.length + 2 > limits.chars
   ) {
     writer.truncated = true;
     return false;
   }
   writer.blocks.push(block);
+  writer.units += units;
   writer.chars += block.length + 2;
   return true;
 }
@@ -160,17 +172,53 @@ function clipBlocks(parent: Element, writer: ClipWriter, depth: number): void {
     text = '';
     return clipPush(writer, paragraph);
   };
+  const size = writer.limits.paragraph;
   for (const node of parent.childNodes) {
     if (!clipVisit(writer)) return;
-    if (!(node instanceof Element)) {
-      if (node.nodeType === Node.TEXT_NODE) text += clipText(node.textContent);
+    if (node instanceof Element && clipIsBlock(node)) {
+      if (
+        !clipSkipped(node, writer) &&
+        !(flush() && clipBlock(node, writer, depth + 1))
+      )
+        return;
       continue;
     }
-    if (clipSkipped(node, writer)) continue;
-    if (!clipIsBlock(node)) text += clipElement(node, writer, depth + 1);
-    else if (!flush() || !clipBlock(node, writer, depth + 1)) return;
+    const piece = clipPiece(node, writer, depth + 1);
+    // Split between pieces, never inside one's marks; long text at a space.
+    if (text.length + piece.length > size && !flush()) return;
+    for (const [index, chunk] of clipChunks(piece, size).entries()) {
+      if (index > 0 && !flush()) return;
+      text += chunk;
+    }
   }
   flush();
+}
+
+/** The Markdown for a text node or an element inside text. */
+function clipPiece(node: ChildNode, writer: ClipWriter, depth: number): string {
+  if (node instanceof Element) {
+    return clipSkipped(node, writer) ? '' : clipElement(node, writer, depth);
+  }
+  return node.nodeType === Node.TEXT_NODE ? clipText(node.textContent) : '';
+}
+
+/** Escaped text cut at spaces into parts of at most `size` characters. */
+function clipChunks(text: string, size: number): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > size) {
+    let at = rest.lastIndexOf(' ', size);
+    if (at <= 0) {
+      // No space: cut, but never between a backslash and what it escapes.
+      at = size;
+      let slashes = 0;
+      while (slashes < at && rest[at - 1 - slashes] === '\\') slashes++;
+      if (slashes % 2 === 1) at--;
+    }
+    parts.push(rest.slice(0, at));
+    rest = rest.slice(at);
+  }
+  return [...parts, rest];
 }
 
 function clipIsBlock(element: Element): boolean {
@@ -201,9 +249,10 @@ function clipBlock(
     const inner: ClipWriter = {
       ...writer,
       blocks: [],
+      units: 0,
       limits: {
         ...writer.limits,
-        blocks: writer.limits.blocks - writer.blocks.length,
+        blocks: writer.limits.blocks - writer.units - 1,
       },
     };
     clipBlocks(element, inner, depth);
@@ -212,7 +261,7 @@ function clipBlock(
     const quote = inner.blocks
       .map((block) => block.replace(/^/gm, '> '))
       .join('\n>\n');
-    return clipPush(writer, quote) && !writer.truncated;
+    return clipPush(writer, quote, inner.units + 1) && !writer.truncated;
   }
   clipBlocks(element, writer, depth);
   return !writer.truncated;
@@ -220,18 +269,17 @@ function clipBlock(
 
 /** A list as Markdown items; lists inside its items follow as items too. */
 function clipList(list: Element, writer: ClipWriter, depth: number): boolean {
-  const ordered = list.tagName === 'OL';
   const lines: string[] = [];
-  let number = 1;
   const addItems = (from: Element, level: number) => {
+    let number = 1;
     for (const item of from.children) {
       if (!clipVisit(writer) || level > writer.limits.depth) return;
       if (item.tagName !== 'LI' || clipSkipped(item, writer)) continue;
-      if (writer.blocks.length + lines.length >= writer.limits.blocks) {
+      if (writer.units + lines.length + 2 > writer.limits.blocks) {
         writer.truncated = true;
         return;
       }
-      const marker = ordered ? `${number++}.` : '-';
+      const marker = from.tagName === 'OL' ? `${number++}.` : '-';
       const text = clipInline(item, writer, level, 'ul, ol').replace(
         /\n/g,
         ' ',
@@ -243,27 +291,32 @@ function clipList(list: Element, writer: ClipWriter, depth: number): boolean {
     }
   };
   addItems(list, depth);
-  return clipPush(writer, lines.join('\n')) && !writer.truncated;
+  const units = lines.length + 1;
+  return clipPush(writer, lines.join('\n'), units) && !writer.truncated;
 }
 
 /** A table as a Markdown table of plain text, its first row as the header. */
 function clipTable(table: Element, writer: ClipWriter): boolean {
   const rows: string[][] = [];
+  let width = 0;
   for (const row of table.querySelectorAll('tr')) {
     if (row.closest('table') !== table) continue;
-    const room = writer.limits.blocks - writer.blocks.length;
-    if (!clipVisit(writer) || rows.length >= room) {
-      writer.truncated = true;
-      break;
-    }
+    if (!clipVisit(writer)) break;
     const cells = [...row.children]
       .filter((cell) => cell.matches('td, th'))
       .slice(0, 20)
       .map((cell) => clipText(cell.textContent).trim() || ' ');
-    if (cells.length > 0) rows.push(cells);
+    if (cells.length === 0) continue;
+    // Each cell counts, and every row has the widest row's cells.
+    const wider = Math.max(width, cells.length);
+    if (writer.units + (rows.length + 1) * wider + 1 > writer.limits.blocks) {
+      writer.truncated = true;
+      break;
+    }
+    width = wider;
+    rows.push(cells);
   }
   if (rows.length === 0) return true;
-  const width = Math.max(...rows.map((row) => row.length));
   const line = (row: string[]) =>
     `| ${[...row, ...Array<string>(width - row.length).fill(' ')].join(' | ')} |`;
   const [head, ...body] = rows;
@@ -271,6 +324,7 @@ function clipTable(table: Element, writer: ClipWriter): boolean {
   return clipPush(
     writer,
     [line(head ?? []), rule, ...body.map(line)].join('\n'),
+    rows.length * width + 1,
   );
 }
 
@@ -353,12 +407,13 @@ function clipWrap(inner: string, marker: string): string {
 function clipLink(link: Element, inner: string): string {
   const core = inner.trim();
   const href = link instanceof HTMLAnchorElement ? link.href : '';
-  if (!core || !/^https?:\/\//i.test(href) || href.length > 2000) return inner;
+  if (!core || !/^https?:\/\//i.test(href)) return inner;
   // The host reads a link's address up to a space or an unmatched bracket.
   const safe = href.replace(
     /[()\s<>]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`,
   );
+  if (safe.length > 2000) return inner;
   const lead = inner.slice(0, inner.length - inner.trimStart().length);
   const trail = inner.slice(inner.trimEnd().length);
   return `${lead}[${core.replace(/\n/g, ' ')}](${safe})${trail}`;
@@ -386,6 +441,7 @@ function clipEscapeStart(line: string): string {
 export const CLIP_LIMITS: ClipLimits = {
   chars: 190_000,
   blocks: 1500,
+  paragraph: 4000,
   nodes: 50_000,
   depth: 60,
 };
@@ -403,6 +459,8 @@ export function clipScript(mode: ClipMode): string {
     clipPush,
     clipVisit,
     clipBlocks,
+    clipPiece,
+    clipChunks,
     clipIsBlock,
     clipBlock,
     clipList,

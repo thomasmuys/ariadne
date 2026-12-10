@@ -45,10 +45,12 @@ function setUp(options: { current?: string; tab?: BrowserTab } = {}) {
   let answer: PageClip = { ...TAB, markdown: 'Some text', truncated: false };
   const reads: ClipRequest[] = [];
   let fail: Error | undefined;
+  /** Calls that succeed before `fail` applies. */
+  let failAfter = 0;
   const api = {
     call: vi.fn((method: string, params: unknown) => {
       calls.push([method, params]);
-      if (fail) return Promise.reject(fail);
+      if (fail && calls.length > failAfter) return Promise.reject(fail);
       if (method === 'pages.create') {
         return Promise.resolve(
           page(NEW_PAGE, 'Tides', '2026-12-10T00:00:00.000Z'),
@@ -96,7 +98,10 @@ function setUp(options: { current?: string; tab?: BrowserTab } = {}) {
       ),
     status: () => panel.querySelector('.clip-status span')!.textContent,
     answer: (next: Partial<PageClip>) => (answer = { ...answer, ...next }),
-    fail: (error: Error) => (fail = error),
+    fail: (error: Error, after = 0) => {
+      fail = error;
+      failAfter = after;
+    },
     setTab: (next: BrowserTab | undefined) => {
       tab = next;
       clip.render();
@@ -130,9 +135,15 @@ describe('clip panel', () => {
     ui.clip.show();
     ui.key('ArrowDown');
     expect(ui.options()).toEqual(['Reading list', 'Maps research *']);
+    ui.button('Clip selection').focus();
     ui.button('Clip selection').click();
     expect(ui.status()).toBe('Clipping…');
-    expect(ui.button('Clip article').disabled).toBe(true);
+    // Busy, but still focusable: focus stays on the button pressed.
+    expect(ui.button('Clip article').getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    expect(document.activeElement).toBe(ui.button('Clip selection'));
+    ui.button('Clip article').click();
     await flush();
     expect(ui.reads).toEqual([{ id: 'tab-1', mode: 'selection' }]);
     expect(ui.calls).toEqual([
@@ -196,6 +207,28 @@ describe('clip panel', () => {
     expect(ui.find.value).toBe('');
     // Listed before the sidebar has it, so the next clip goes there too.
     expect(ui.options()[0]).toBe('Tides *');
+  });
+
+  it('says when the new page was made but the clip failed', async () => {
+    const ui = setUp();
+    ui.clip.show();
+    ui.type('Tides');
+    ui.fail(new Error('bad_request: That is too much to clip at once.'), 1);
+    ui.button('Clip article').click();
+    await flush();
+    expect(ui.status()).toBe(
+      'Made “Tides”, but the clip failed: That is too much to clip at once.',
+    );
+    expect(ui.button('Open page').hidden).toBe(false);
+  });
+
+  it('says when the selection is too long to clip', async () => {
+    const ui = setUp();
+    ui.clip.show();
+    ui.answer({ markdown: '', truncated: true });
+    ui.button('Clip selection').click();
+    await flush();
+    expect(ui.status()).toBe('That is too long to clip at once.');
   });
 
   it('says what went wrong', async () => {
