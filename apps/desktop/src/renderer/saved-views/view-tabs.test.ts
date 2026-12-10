@@ -164,6 +164,29 @@ describe('saved views', () => {
     expect(t.stored.get(LAYOUT_KEY)).toBeUndefined();
   });
 
+  it('names an edited tab by the text it shows', async () => {
+    const t = setup([urgent(task('Crash', 'todo', 0))]);
+    t.setSavedViews([view(1, 'Urgent bugs', BUGS)]);
+    await t.view.show();
+    const saved = () => tab(t.root, 'Urgent bugs');
+    saved().click();
+    expect(saved().hasAttribute('aria-label')).toBe(false);
+    expect(saved().textContent).toBe('Urgent bugs');
+
+    setPriority(t.root, 'any');
+    // The name comes from the content: the visible name, a comma only screen
+    // readers get, then the badge, so it reads "Urgent bugs, Edited".
+    expect(saved().hasAttribute('aria-label')).toBe(false);
+    expect(saved().getAttribute('aria-selected')).toBe('true');
+    expect(
+      [...saved().childNodes].map((node) =>
+        node instanceof HTMLElement
+          ? `${node.className}:${node.textContent}`
+          : node.textContent,
+      ),
+    ).toEqual(['Urgent bugs', 'visually-hidden:,', 'saved-view-edited:Edited']);
+  });
+
   it('keeps changes to a saved view apart until they are saved or reverted', async () => {
     const t = setup([
       urgent(task('Crash', 'todo', 0)),
@@ -173,7 +196,7 @@ describe('saved views', () => {
     await t.view.show();
     tab(t.root, 'Bugs').click();
     setPriority(t.root, 'any');
-    expect(tabs(t.root)).toEqual(['All tasks', 'BugsEdited *']);
+    expect(tabs(t.root)).toEqual(['All tasks', 'Bugs,Edited *']);
     expect(t.cards('todo')).toEqual(['Crash', 'Typo']);
     expect(t.stored.get(FILTERS_KEY)).toBeUndefined();
 
@@ -360,7 +383,7 @@ describe('saved views', () => {
     await t.settle();
     // Nothing moved under the user; Revert takes the new settings.
     expect(t.root.dataset.layout).toBe('board');
-    expect(tabs(t.root)).toEqual(['All tasks', 'BugsEdited *']);
+    expect(tabs(t.root)).toEqual(['All tasks', 'Bugs,Edited *']);
     action(t.root, 'Revert').click();
     expect(t.root.dataset.layout).toBe('list');
     expect(t.rows('todo')).toEqual(['Crash', 'Typo']);

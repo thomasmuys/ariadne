@@ -198,8 +198,13 @@ function tabButton({
   item.tabIndex = selected ? 0 : -1;
   item.dataset.focusKey = `view:${id ?? 'own'}`;
   if (selected && edited) {
-    item.append(el('span', { className: 'saved-view-edited' }, 'Edited'));
-    item.setAttribute('aria-label', `${name}, edited`);
+    // No aria-label: the tab is named by what it shows, "Bugs, Edited", with
+    // a comma only screen readers get (the badge is its own flex item, so
+    // the browser puts a space before it).
+    item.append(
+      el('span', { className: 'visually-hidden' }, ','),
+      el('span', { className: 'saved-view-edited' }, 'Edited'),
+    );
   }
   return item;
 }
