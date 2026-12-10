@@ -5,9 +5,9 @@ import {
   type Page,
   type TemplateRef,
 } from '@ariadne/contracts';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, isNull } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
-import { dailyNotes, workspaceMeta } from './db/schema.ts';
+import { dailyNotes, pages, workspaceMeta } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
 import type { TaskStore } from './tasks.ts';
 import type { TemplateService } from './templates.ts';
@@ -39,11 +39,13 @@ export class DailyNotes {
     this.#templates = templates;
   }
 
-  /** Every daily note, oldest first. */
+  /** Every daily note, oldest first, without those in the trash. */
   list(): DailyNote[] {
     return this.#db
       .select({ date: dailyNotes.date, pageId: dailyNotes.pageId })
       .from(dailyNotes)
+      .innerJoin(pages, eq(pages.id, dailyNotes.pageId))
+      .where(isNull(pages.trashedAt))
       .orderBy(asc(dailyNotes.date))
       .all();
   }
@@ -85,7 +87,15 @@ export class DailyNotes {
             parentId,
             older === -1 ? siblings.length : older,
           );
-          this.#db.insert(dailyNotes).values({ date, pageId: page.id }).run();
+          // The day's earlier note may be in the trash: this one replaces it.
+          this.#db
+            .insert(dailyNotes)
+            .values({ date, pageId: page.id })
+            .onConflictDoUpdate({
+              target: dailyNotes.date,
+              set: { pageId: page.id },
+            })
+            .run();
           const placed = this.#pages.list().find((p) => p.id === page.id);
           return { page: placed ?? page, created: true };
         }),

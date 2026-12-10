@@ -28,6 +28,7 @@ import {
   projectName,
   registerProjectTools,
 } from './mcp-projects.ts';
+import { registerTrashTools } from './mcp-trash.ts';
 import { registerTaskTools } from './mcp-tasks.ts';
 import { EditError, replaceText } from './page-edit.ts';
 import type { CommentStore } from './comments.ts';
@@ -567,6 +568,7 @@ export function workspaceServer(
     }),
   );
 
+  registerTrashTools(server, pages);
   registerTaskTools(server, tasks, pages, scope);
   if (comments) registerCommentTools(server, comments, pages);
   if (projects) registerProjectTools(server, projects, pages, tasks);

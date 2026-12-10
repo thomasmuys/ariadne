@@ -9,9 +9,8 @@
   "apps/host/src/agent-runs.ts": 1479,
   "apps/host/src/markdown.ts": 984,
   "apps/host/src/mcp-tasks.ts": 648,
-  "apps/host/src/pages.ts": 603,
   "apps/host/src/semantic.ts": 661,
   "apps/host/src/server.test.ts": 1308,
-  "apps/host/src/server.ts": 653,
+  "apps/host/src/server.ts": 616,
   "apps/host/src/tasks.ts": 685
 }

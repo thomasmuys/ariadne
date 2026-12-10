@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-09: Deleted pages go to a trash for 30 days
+
+Deleting a page (from the tree, the keyboard or an agent over MCP) marks it and every page inside it with `trashed_at` instead of erasing the rows, so content, history, comments, links and stars stay and come back on restore. Lists, search, links, backlinks, search by meaning, favourites and agents treat trashed pages as missing. The page that was trashed itself loses its `parent_id` while in the trash and keeps the old one in `trashed_parent_id`, which has no foreign key: otherwise deleting the parent for good would cascade into a page the user still expects to restore. A restore goes back under that parent at its old position, or to the end of its project's top level when the parent is gone or trashed. The host deletes pages trashed more than 30 days ago at start and hourly; Delete forever and Empty trash do it sooner. Agents can trash pages but not empty the trash.
+
 ## 2026-12-09: Feature modules with enforced boundaries, and budgets that only tighten
 
 Most of the code sat in one flat folder per app, and lint was ESLint's recommended set without type information, so nothing but review kept the structure in shape; review caught the same kinds of problems over and over, and large shared files (the task view, the run view, `agent-runs.ts`, `styles.css`) made parallel threads collide. Thomas asked for a codebase that stays easy to change as agents write most of it. The stance, written up in `docs/engineering.md`:
