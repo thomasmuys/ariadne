@@ -8,7 +8,7 @@ import {
 import { deleteButton } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
-import { holdRedraws } from '../hold-redraws.ts';
+import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 import { nameInput } from '../name-input.ts';
 import { COLOR_LABELS, fillSelect } from '../task-fields.ts';
@@ -100,9 +100,13 @@ export function createCalendarsDialog(
   let opener: HTMLElement | undefined;
 
   const busy = holdRedraws(rows, () => draw());
+  /** What the rows show now: a redraw with nothing new keeps them. */
+  const drawn = drawnState();
 
   function draw(force = false): void {
     if (element.hidden || (!force && busy())) return;
+    const changed = drawn.changed(source.calendars);
+    if (!force && !changed) return;
     const focused = document.activeElement as HTMLElement | null;
     const key = rows.contains(focused) ? focused?.dataset.focusKey : undefined;
     rows.replaceChildren(...source.calendars.map((c) => calendarRow(scope, c)));
@@ -237,21 +241,37 @@ function refreshButton({ api, source, tell }: DialogScope): HTMLButtonElement {
 /** One calendar: its colour, name, site and last fetch, and Remove. */
 function calendarRow(scope: DialogScope, calendar: Calendar): HTMLLIElement {
   const { api, source, tell } = scope;
+  // A refused change leaves the stored calendar, so nothing redraws the row:
+  // put its values back here. Redrawing over the focused name would save the
+  // refused name again as the old field goes.
+  const putBack = () => {
+    if (name.dataset.typed !== 'true') name.value = calendar.name;
+    color.value = calendar.color;
+  };
   const update = (change: { name?: string; color?: LabelColor }) =>
     api.call('calendars.update', { id: calendar.id, ...change }).then(
       (updated) => {
         source.merge(updated);
         tell(`${updated.name} saved.`);
       },
-      (error: unknown) => tell(errorText(error), true),
+      (error: unknown) => {
+        tell(errorText(error), true);
+        putBack();
+      },
     );
   const name = nameInput(
     calendar.name,
     `Name of ${calendar.name}`,
     (typed) => {
       const parsed = CalendarName.safeParse(typed);
+      const stored = source.calendars.find((c) => c.id === calendar.id);
+      // Saved already: this field goes as the row is redrawn.
+      if (parsed.success && parsed.data === stored?.name) return;
       if (parsed.success) void update({ name: parsed.data });
-      else tell(parsed.error.issues[0]?.message ?? 'Give it a name.', true);
+      else {
+        tell(parsed.error.issues[0]?.message ?? 'Give it a name.', true);
+        putBack();
+      }
     },
     80,
   );
