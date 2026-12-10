@@ -83,7 +83,7 @@ export function createCommentsPanel(options: CommentsPanelOptions) {
   let redrawWaiting = false;
 
   root.replaceChildren();
-  const header = createPanelHead('Comments', 'Close comments', () => hide());
+  const header = createPanelHead(root, 'Comments', 'Close comments', hide);
   const body = document.createElement('div');
   body.className = 'comments-body';
   /** Tells screen readers about comments that arrive from elsewhere. */

@@ -67,7 +67,6 @@
   --shadow: rgb(38 52 43 / 18%);
   --shadow-soft: rgb(0 0 0 / 12%);
   --backdrop: rgb(38 52 43 / 20%);
-  --scrim: rgb(0 0 0 / 25%);
 
   /* Status */
   --danger: #a33b2b;
@@ -147,7 +146,6 @@
     --shadow: rgb(0 0 0 / 50%);
     --shadow-soft: rgb(0 0 0 / 40%);
     --backdrop: rgb(0 0 0 / 45%);
-    --scrim: rgb(0 0 0 / 55%);
 
     --danger: #f28b7b;
     --danger-bg: #3a221e;

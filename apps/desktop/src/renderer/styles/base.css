@@ -273,10 +273,13 @@ body.ai-open.comments-open {
 
 .panel-title,
 .dialog-title {
-  flex: 1;
   margin: 0;
   font-size: var(--text-md);
   font-weight: 600;
+}
+
+.panel-title {
+  flex: 1;
 }
 
 button.panel-close {
@@ -300,6 +303,11 @@ button.panel-close {
     z-index: 30;
     width: min(360px, 100vw);
     box-shadow: var(--elevation-3);
+  }
+
+  /* Both open: the comments panel lies over the AI panel, so hide that one. */
+  body.ai-open.comments-open #ai-panel {
+    display: none;
   }
 }
 

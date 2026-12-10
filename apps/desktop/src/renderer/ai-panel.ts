@@ -97,7 +97,7 @@ export function createAiPanel(options: AiPanelOptions) {
     return node;
   };
 
-  const head = createPanelHead('Ask AI', 'Close AI panel', () => hide());
+  const head = createPanelHead(root, 'Ask AI', 'Close AI panel', hide);
   const providerSelect = el('select', { id: 'ai-provider' });
   const modelSelect = el('select', { id: 'ai-model' });
   const settings = el(
