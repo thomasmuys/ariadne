@@ -1,25 +1,100 @@
-/* The sidebar: new page, navigation, favourites, recent, page tree, status, update, quick capture shortcut and theme. */
-
-/* Sidebar */
+/* The sidebar (docs/design.md, Layout): brand and New page, flat navigation
+ * rows, the project switcher with favourites, recent, the page tree and
+ * trash, and a footer with the host status and the Settings popover. */
 
 #sidebar {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 8px;
+  min-height: 0;
   border-right: 1px solid var(--border);
-  overflow: auto;
 }
 
 #sidebar header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 4px 8px;
+  padding: var(--space-3) var(--space-3) var(--space-2);
 }
 
 .brand {
   font-weight: 600;
+}
+
+/* Navigation rows: flat, a hover background, the current place selected. */
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+button.nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--control-height-sm);
+  padding: 3px var(--space-2);
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+button.nav-row:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+button.nav-row[aria-pressed='true'] {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+button.nav-row[hidden] {
+  display: none;
+}
+
+.nav-row kbd {
+  border: none;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  color: var(--text-2);
+}
+
+/* Everything the project switcher scopes, with its own scroll. */
+.sidebar-lists {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2);
+  overflow-y: auto;
+}
+
+.project-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+#project-switch {
+  flex: 1;
+  min-width: 0;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-1);
+  font: inherit;
+  font-size: var(--text-base);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
 }
 
 /* New page, with a menu of templates beside it. */
@@ -236,14 +311,23 @@ button.star[hidden] {
   display: none;
 }
 
-.hint {
-  margin: auto 4px 0;
-  color: var(--text-2);
-  font-size: var(--text-sm);
+/* Footer: the host status as a dot and a word, and Settings. */
+.sidebar-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  position: relative;
 }
 
 #host-status {
-  margin: 0 4px;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-2);
   font-size: var(--text-sm);
 }
@@ -254,7 +338,7 @@ button.star[hidden] {
   width: 8px;
   height: 8px;
   margin-right: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
 }
 
 #host-status[data-tone='ok']::before {
@@ -269,12 +353,102 @@ button.star[hidden] {
   background: var(--status-off);
 }
 
+#open-settings {
+  position: relative;
+  flex: none;
+  color: var(--text-2);
+}
+
+#open-settings[aria-expanded='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+/* Something inside needs the user: an update, a taken shortcut. */
+#open-settings[data-attention='true']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+/* The Settings popover opens upwards from the footer, over the view. */
+#settings {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: var(--space-2);
+  z-index: 30;
+  width: 300px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+#settings[hidden] {
+  display: none;
+}
+
+#settings h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+#settings section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+#settings section:last-child {
+  padding-bottom: 0;
+}
+
+#settings h3 {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+#settings p {
+  margin: 0;
+}
+
+#open-capture {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  font-size: var(--text-base);
+}
+
+.tips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
 #update {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  margin: 4px 4px 0;
+  margin: 0;
   color: var(--text-2);
   font-size: var(--text-sm);
 }
@@ -331,7 +505,7 @@ button.star[hidden] {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  margin: 4px 4px 0;
+  margin: 0;
   color: var(--text-2);
   font-size: var(--text-sm);
 }
@@ -375,23 +549,26 @@ button.star[hidden] {
   color: var(--danger);
 }
 
-/* Theme setting, under the quick capture line. */
+/* Theme setting, first in Settings. */
 #theme {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 4px 4px 0;
-  color: var(--text-2);
-  font-size: var(--text-sm);
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-base);
 }
 
 #theme select {
+  flex: 1;
+  max-width: 180px;
+  height: var(--control-height);
   font: inherit;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--field-border);
   border-radius: var(--radius);
-  padding: 2px 4px;
+  padding: 0 var(--space-1);
 }
 
 #update .update-finishing,

@@ -7,7 +7,6 @@ How Ariadne looks and feels, and the rules every view follows. Read this before 
 The tokens exist and every sheet uses them where a value matched. The layout and component rules below are the **target**: views adopt them in their own pull requests, tracked as issues labelled `design`. Until a view is moved over, it may still differ. Known gaps today:
 
 - View titles are 28 px Georgia (tasks, projects), or 16 px (runs, history). Page and task titles are 28 px, not `--text-display`.
-- The sidebar order differs from the diagram, there is no Settings button yet (theme, quick capture shortcut, tips and updates sit loose in the sidebar), and the status reads "Connected to host" plus the version.
 - Tasks use the reading width, not `--view-wide`, in the list layout.
 - The search palette, embed prompt and subtasks dialog have their own surfaces (issue #439).
 - Rows that act as links (history entries, favourites, home items, run links, a task's parent, labels and subtask links, board lanes) keep their own flat style. The label picker and the table's column menu list checkboxes and colour pickers, so their rows aren't `menu-item`s.

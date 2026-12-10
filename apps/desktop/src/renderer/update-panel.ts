@@ -15,12 +15,33 @@ type UpdateApi = Pick<
 export const NEW_TOKEN_URL =
   'https://github.com/settings/personal-access-tokens/new';
 
+/** What the Settings button says while an update needs the user, if anything. */
+export function updateAttention(state: UpdateState): string | undefined {
+  switch (state.status) {
+    case 'available':
+      return 'An update is available.';
+    case 'ready':
+      return 'An update is ready to install.';
+    case 'needs-token':
+      return 'Updates need a GitHub token.';
+    case 'error':
+      return 'Checking for updates failed.';
+    default:
+      return undefined;
+  }
+}
+
 /**
- * The sidebar's update line: which build runs, whether a newer one is out,
+ * The update line in Settings: which build runs, whether a newer one is out,
  * and the one button that downloads, installs and restarts. Stays hidden in
- * builds that cannot update (dev runs).
+ * builds that cannot update (dev runs). `onAttention` hears when an update
+ * needs the user, so the closed Settings button can show it.
  */
-export function createUpdatePanel(root: HTMLElement, api: UpdateApi): void {
+export function createUpdatePanel(
+  root: HTMLElement,
+  api: UpdateApi,
+  onAttention: (reason: string | undefined) => void = () => undefined,
+): void {
   let state: UpdateState | undefined;
   let busy = false;
   let stale = false;
@@ -214,11 +235,13 @@ export function createUpdatePanel(root: HTMLElement, api: UpdateApi): void {
     state = next;
     if (next.status !== 'needs-token') tokenError = '';
     render();
+    onAttention(updateAttention(next));
   });
   void api.getUpdateState().then((initial) => {
     // A pushed state may already be newer.
     state ??= initial;
     render();
+    onAttention(state && updateAttention(state));
   });
 }
 

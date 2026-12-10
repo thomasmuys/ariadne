@@ -84,7 +84,7 @@ export function createSidebarProjects(
     ];
     projectSwitch.replaceChildren(...options);
     projectSwitch.value = shell.selectedProject ?? '';
-    homeButton.disabled = !homeEnabled();
+    renderHomeButton();
   }
 
   /**
@@ -284,12 +284,19 @@ export function createSidebarProjects(
     );
   }
 
+  /** Home shows only for a chosen project, or while its view is open. */
+  function renderHomeButton(): void {
+    homeButton.hidden =
+      shell.selectedProject === undefined && !projectHome.visible;
+    homeButton.disabled = !homeEnabled();
+  }
+
   function hideHome(): void {
     if (!projectHome.visible) return;
     projectHome.hide();
     if (mainArea.dataset.view === 'home') delete mainArea.dataset.view;
     homeButton.setAttribute('aria-pressed', 'false');
-    homeButton.disabled = !homeEnabled();
+    renderHomeButton();
   }
 
   homeButton.addEventListener('click', () => {
@@ -311,7 +318,7 @@ export function createSidebarProjects(
     setConnected(connected) {
       projectSwitch.disabled = !connected;
       projectsButton.disabled = !connected;
-      homeButton.disabled = !homeEnabled();
+      renderHomeButton();
       pageProject.disabled = !connected || pageProjectBusy;
     },
   };

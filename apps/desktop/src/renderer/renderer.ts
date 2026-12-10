@@ -12,10 +12,8 @@ import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createAiPanel } from './ai-panel.ts';
-import { createCapturePanel, windowPlatform } from './capture-panel.ts';
 import { createCommentsPanel } from './comments-panel.ts';
 import { createDailyNotes } from './daily-notes.ts';
-import { describeHostState } from './describe-state.ts';
 import { createEditorTools } from './editor-tools.ts';
 import { createHistoryView } from './history-view.ts';
 import { createPageLinks } from './page-links.ts';
@@ -31,11 +29,10 @@ import {
 } from './palette.ts';
 import { $, commandKey, FROM_HOST, PROJECT_KEY, type Shell } from './shell.ts';
 import { createShortcuts } from './shortcuts.ts';
+import { createSidebarFooter } from './sidebar-footer.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
 import { createTaskChips } from './task-chips.ts';
 import { createTasksView } from './tasks-view.ts';
-import { createUpdatePanel } from './update-panel.ts';
-import { createThemePicker } from './theme-picker.ts';
 
 declare global {
   interface Window {
@@ -49,7 +46,6 @@ declare global {
 // them, and switches between the page, tasks, history, projects and home.
 
 const api = window.ariadne;
-const status = $('#host-status');
 const notice = $('#notice');
 const titleInput = $<HTMLInputElement>('#page-title');
 const editorElement = $('#editor');
@@ -84,9 +80,6 @@ const shell: Shell = {
   run,
   showError,
   showNotice,
-  setStatus: (text) => {
-    status.textContent = text;
-  },
   openPage: (id) => sessions.openPage(id),
   closePage: (keepEdits) => sessions.closePage(keepEdits),
   dropSession: (session) => sessions.dropSession(session),
@@ -106,10 +99,10 @@ const shell: Shell = {
 
 // ── Host connection ────────────────────────────────────────────────────────
 
+const footer = createSidebarFooter(api);
+
 function showHostState(state: HostConnectionState): void {
-  const { label, tone } = describeHostState(state);
-  status.textContent = label;
-  status.dataset.tone = tone;
+  footer.showHostState(state);
   const wasConnected = shell.connected;
   const connected = state.status === 'connected';
   shell.connected = connected;
@@ -211,14 +204,6 @@ async function catchUp(): Promise<void> {
 
 api.onHostState(showHostState);
 void api.getHostState().then(showHostState);
-createUpdatePanel($('#update'), api);
-createThemePicker($('#theme'), api);
-createCapturePanel({
-  button: $<HTMLButtonElement>('#open-capture'),
-  root: $('#capture-shortcut'),
-  api,
-  platform: windowPlatform(navigator.userAgent),
-});
 
 function showError(error: unknown): void {
   showNotice(error instanceof Error ? error.message : 'Something went wrong.');

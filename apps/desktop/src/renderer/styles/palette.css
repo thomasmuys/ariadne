@@ -1,13 +1,4 @@
-/* Search (Ctrl+K): the sidebar button and the palette. */
-
-#open-search {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 4px 8px;
-  color: var(--text-2);
-  text-align: left;
-}
+/* Search (Ctrl+K): the palette and the key hints. */
 
 kbd {
   font: inherit;

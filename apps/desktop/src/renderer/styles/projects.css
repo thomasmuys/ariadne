@@ -1,34 +1,5 @@
 /* Projects */
 
-.project-switch {
-  display: flex;
-  gap: 4px;
-  margin: 0 4px 4px;
-}
-
-#project-switch {
-  flex: 1;
-  min-width: 0;
-  padding: 4px 6px;
-  font: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius);
-}
-
-#open-home,
-#open-projects {
-  padding: 4px 8px;
-  color: var(--text-2);
-}
-
-#open-home[aria-pressed='true'],
-#open-projects[aria-pressed='true'] {
-  background: var(--selected);
-  color: var(--text);
-}
-
 #page-project-note {
   font-size: var(--text-sm);
   color: var(--text-2);
