@@ -16,9 +16,9 @@ export function isThemeSource(value: unknown): value is ThemeSource {
  */
 const BACKGROUNDS = {
   /** The main window: its sidebar shows the canvas. */
-  main: { light: '#f7f7f2', dark: '#151916' },
+  main: { light: '#f7f7f2', dark: '#18181a' },
   /** Quick capture: one surface. */
-  capture: { light: '#ffffff', dark: '#1c211d' },
+  capture: { light: '#ffffff', dark: '#1f1f22' },
 } as const;
 
 export function windowBackground(
