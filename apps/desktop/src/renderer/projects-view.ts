@@ -82,6 +82,20 @@ export function createProjectsView({
   /** A redraw waits while a field is being typed in or a button is down. */
   let renderLater = false;
   let pressing = false;
+  /** The local server's models, for the AI model field. */
+  let localModels: readonly string[] = [];
+  let localAsked = 0;
+  async function loadLocalModels(): Promise<void> {
+    const mine = ++localAsked;
+    try {
+      const { models } = await api.call('ai.localServer');
+      if (mine !== localAsked) return;
+      localModels = models;
+      render();
+    } catch {
+      // The field still offers every other provider; Ask AI says what failed.
+    }
+  }
   const busy = () => {
     const active = document.activeElement;
     return (
@@ -306,14 +320,18 @@ export function createProjectsView({
     add.textContent = 'Link folder…';
     add.dataset.focusKey = `${project.id}:folders`;
     add.addEventListener('click', () => linkFolders(project));
-    const ai = projectAiField(project, (choice) => {
-      const work = api
-        .call('projects.update', { id: project.id, ai: choice })
-        // The window's projects list redraws this view.
-        .then(onProject);
-      run(work);
-      return work;
-    });
+    const ai = projectAiField(
+      project,
+      (choice) => {
+        const work = api
+          .call('projects.update', { id: project.id, ai: choice })
+          // The window's projects list redraws this view.
+          .then(onProject);
+        run(work);
+        return work;
+      },
+      localModels,
+    );
     li.append(head, ai, folders, add);
     return li;
   }
@@ -345,11 +363,14 @@ export function createProjectsView({
     show() {
       root.hidden = false;
       render();
+      void loadLocalModels();
       if (projects().length === 0) nameInput.focus();
       else heading.focus();
     },
     hide() {
       root.hidden = true;
+      // Drop a model list still on its way.
+      localAsked++;
     },
     get visible() {
       return !root.hidden;

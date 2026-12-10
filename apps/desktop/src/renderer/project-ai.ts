@@ -62,21 +62,28 @@ export function choiceFrom(value: string): AiChoice | null {
 
 /**
  * Fills `select` with every provider's models, grouped by provider, after
- * an option for none, and selects `choice`. A model typed in elsewhere that
- * the list lacks still shows, under its own name.
+ * an option for none, and selects `choice`. `localModels` are the ones the
+ * local server listed. A model typed in elsewhere, or no longer on the local
+ * server, still shows under its own name. A provider without models is left
+ * out.
  */
 export function fillChoices(
   select: HTMLSelectElement,
   none: string,
   choice: AiChoice | null,
+  localModels: readonly string[] = [],
 ): void {
-  const groups = PROVIDERS.map((provider) => {
-    const models = provider.models.map((m) => ({ id: m.id, label: m.label }));
+  const groups = PROVIDERS.flatMap((provider) => {
+    const models =
+      provider.id === 'local'
+        ? localModels.map((id) => ({ id, label: id }))
+        : provider.models.map((m) => ({ id: m.id, label: m.label }));
     if (
       choice?.provider === provider.id &&
       !models.some((m) => m.id === choice.model)
     )
       models.push({ id: choice.model, label: choice.model });
+    if (models.length === 0) return [];
     return el(
       'optgroup',
       { label: provider.label },
@@ -101,16 +108,18 @@ export function chatModelOf(choice: AiChoice | null): string | undefined {
 export function projectAiField(
   project: Project,
   save: (ai: AiChoice | null) => Promise<unknown>,
+  /** The models the local server listed. */
+  localModels: readonly string[] = [],
 ): HTMLElement {
   const select = el('select', {
     id: `project-ai-${project.id}`,
     className: 'project-ai-model',
   });
   select.dataset.focusKey = `${project.id}:ai`;
-  fillChoices(select, 'Last one used', project.ai);
+  fillChoices(select, 'Last one used', project.ai, localModels);
   select.addEventListener('change', () => {
     void save(choiceFrom(select.value)).catch(() => {
-      fillChoices(select, 'Last one used', project.ai);
+      fillChoices(select, 'Last one used', project.ai, localModels);
     });
   });
   return el(

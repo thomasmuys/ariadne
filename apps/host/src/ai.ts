@@ -2,6 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import {
+  KeyProviderId,
   PROVIDERS,
   type ChatId,
   type ChatMessage,
@@ -11,6 +12,7 @@ import {
   type RpcMethodName,
 } from '@ariadne/contracts';
 import { APICallError, isStepCount, streamText, type LanguageModel } from 'ai';
+import { LocalModels, localChatError, refusedTools } from './ai-local.ts';
 import { pageTools } from './ai-tools.ts';
 import type { MeaningSearch } from './semantic.ts';
 import type { CommentStore } from './comments.ts';
@@ -22,21 +24,32 @@ import type { PageStore } from './pages.ts';
 import { RpcError, type RpcHandlers } from './rpc.ts';
 import type { TaskStore } from './tasks/store.ts';
 
-/** Builds the model to call. Tests pass a fake one. */
+/**
+ * Builds the model to call. `access` is the API key, or for a local server
+ * its address. Tests pass a fake one.
+ */
 export type ModelFactory = (
   provider: ProviderId,
   model: string,
-  key: string,
+  access: string,
 ) => LanguageModel;
 
-export const providerModel: ModelFactory = (provider, model, apiKey) => {
+export const providerModel: ModelFactory = (provider, model, access) => {
   switch (provider) {
     case 'anthropic':
-      return createAnthropic({ apiKey })(model);
+      return createAnthropic({ apiKey: access })(model);
     case 'openai':
-      return createOpenAI({ apiKey })(model);
+      return createOpenAI({ apiKey: access })(model);
     case 'google':
-      return createGoogleGenerativeAI({ apiKey })(model);
+      return createGoogleGenerativeAI({ apiKey: access })(model);
+    case 'local':
+      // Local servers speak Chat Completions, not the newer Responses API,
+      // and ignore the key the client insists on sending.
+      return createOpenAI({
+        baseURL: access,
+        apiKey: 'local',
+        name: 'local',
+      }).chat(model);
   }
 };
 
@@ -92,6 +105,7 @@ export class AiService {
   #semantic: MeaningSearch | undefined;
   #comments: CommentStore | undefined;
   #memory: Pick<Memory, 'prompt'> | undefined;
+  readonly local: LocalModels;
 
   constructor({
     db,
@@ -102,6 +116,7 @@ export class AiService {
     semantic,
     comments,
     memory,
+    local = new LocalModels({ db }),
   }: {
     db: WorkspaceDb;
     model?: ModelFactory;
@@ -116,7 +131,10 @@ export class AiService {
     comments?: CommentStore | undefined;
     /** The user's Memory page, sent with every question. */
     memory?: Pick<Memory, 'prompt'> | undefined;
+    /** The model server on this computer. */
+    local?: LocalModels;
   }) {
+    this.local = local;
     this.#comments = comments;
     this.#memory = memory;
     this.#db = db;
@@ -129,12 +147,12 @@ export class AiService {
 
   providers(): ProviderStatus[] {
     const rows = this.#db.select().from(providerKeys).all();
-    return PROVIDERS.map(({ id }) =>
+    return KeyProviderId.options.map((id) =>
       status(id, rows.find((row) => row.provider === id)?.key),
     );
   }
 
-  setKey(provider: ProviderId, key: string | null): ProviderStatus {
+  setKey(provider: KeyProviderId, key: string | null): ProviderStatus {
     if (key === null) {
       this.#db
         .delete(providerKeys)
@@ -170,19 +188,22 @@ export class AiService {
     if (this.#running.size >= MAX_RUNNING_CHATS) {
       throw new RpcError('bad_request', 'Too many replies at once');
     }
-    const key = this.#key(provider);
+    const key = provider === 'local' ? this.local.url() : this.#key(provider);
     if (!key) {
       throw new RpcError('bad_request', `Add a ${label(provider)} key first`);
     }
     const model = this.#model(provider, request.model, key);
     const abort = new AbortController();
     this.#running.set(chatId, { owner, abort });
-    void this.#stream(request, model, key, abort.signal, send)
+    void this.#stream({
+      request,
+      model,
+      access: key,
+      signal: abort.signal,
+      send,
+    })
       .catch((error: unknown) =>
-        console.error(
-          '[host] chat failed',
-          describeError(error, provider, key),
-        ),
+        console.error('[host] chat failed', describeError(error, request, key)),
       )
       .finally(() => this.#running.delete(chatId));
   }
@@ -202,27 +223,92 @@ export class AiService {
     }
   }
 
-  async #stream(
-    { chatId, provider, system, messages, pageId }: ChatRequest,
-    model: LanguageModel,
-    key: string,
-    signal: AbortSignal,
-    send: (event: ChatEvent) => void,
-  ): Promise<void> {
-    let error: string | undefined;
+  async #stream({
+    request,
+    model,
+    access,
+    signal,
+    send,
+  }: {
+    request: ChatRequest;
+    model: LanguageModel;
+    /** The key, or a local server's address. */
+    access: string;
+    signal: AbortSignal;
+    send: (event: ChatEvent) => void;
+  }): Promise<void> {
+    const { chatId, provider } = request;
+    const tools = this.#tools(request, send);
+    let pass = await this.#pass({ request, model, tools, signal, send });
+    if (
+      tools &&
+      provider === 'local' &&
+      !pass.wrote &&
+      refusedTools(pass.error)
+    ) {
+      // Many local models cannot use tools. The page's text is in the
+      // instructions, so they can still answer about it.
+      send({
+        type: 'event',
+        event: 'ai.note',
+        data: {
+          chatId,
+          text: 'This model cannot use tools, so it answers from the page text and cannot change the page.',
+        },
+      });
+      pass = await this.#pass({ request, model, signal, send });
+    }
+    let error =
+      pass.error === undefined
+        ? undefined
+        : describeError(pass.error, request, access);
+    // Aborted without the client asking: a timeout.
+    if (pass.stopped && !signal.aborted && error === undefined) {
+      error = `${label(provider)} stopped responding. Try again.`;
+    }
+    // Free the slot before saying so, so the client can ask again at once.
+    this.#running.delete(chatId);
+    send({
+      type: 'event',
+      event: 'ai.finished',
+      data: {
+        chatId,
+        ...(signal.aborted ? { cancelled: true } : {}),
+        ...(error !== undefined && !signal.aborted ? { error } : {}),
+      },
+    });
+  }
+
+  /** The tools for the open page, if there is one. */
+  #tools({ chatId, pageId }: ChatRequest, send: (event: ChatEvent) => void) {
+    if (!pageId || !this.#pages) return undefined;
+    return pageTools(
+      this.#pages,
+      pageId,
+      (text) =>
+        send({ type: 'event', event: 'ai.note', data: { chatId, text } }),
+      this.#tasks,
+      this.#semantic,
+      this.#comments,
+    );
+  }
+
+  /** Streams one answer to the client. Errors come back, not thrown. */
+  async #pass({
+    request: { chatId, system, messages },
+    model,
+    tools,
+    signal,
+    send,
+  }: {
+    request: ChatRequest;
+    model: LanguageModel;
+    tools?: ReturnType<typeof pageTools> | undefined;
+    signal: AbortSignal;
+    send: (event: ChatEvent) => void;
+  }): Promise<{ error: unknown; stopped: boolean; wrote: boolean }> {
+    let error: unknown;
     let stopped = false;
-    const tools =
-      pageId && this.#pages
-        ? pageTools(
-            this.#pages,
-            pageId,
-            (text) =>
-              send({ type: 'event', event: 'ai.note', data: { chatId, text } }),
-            this.#tasks,
-            this.#semantic,
-            this.#comments,
-          )
-        : undefined;
     const instructions = [system, this.#memory?.prompt()]
       .filter(Boolean)
       .join('\n\n');
@@ -251,29 +337,15 @@ export class AiService {
         } else if (part.type === 'finish-step') {
           newStep = true;
         } else if (part.type === 'error') {
-          error = describeError(part.error, provider, key);
+          error = part.error;
         } else if (part.type === 'abort') {
           stopped = true;
         }
       }
     } catch (caught) {
-      if (!signal.aborted) error = describeError(caught, provider, key);
+      if (!signal.aborted) error = caught;
     }
-    // Aborted without the client asking: a timeout.
-    if (stopped && !signal.aborted && error === undefined) {
-      error = `${label(provider)} stopped responding. Try again.`;
-    }
-    // Free the slot before saying so, so the client can ask again at once.
-    this.#running.delete(chatId);
-    send({
-      type: 'event',
-      event: 'ai.finished',
-      data: {
-        chatId,
-        ...(signal.aborted ? { cancelled: true } : {}),
-        ...(error !== undefined && !signal.aborted ? { error } : {}),
-      },
-    });
+    return { error, stopped, wrote };
   }
 
   #key(provider: ProviderId): string | undefined {
@@ -302,38 +374,50 @@ export function aiHandlers<C>(
       ai.chat(request, client, (event) => send(client, event));
       return { chatId: request.chatId };
     },
+    'ai.localServer': () => ai.local.server(),
+    'ai.setLocalServer': ({ url }) => {
+      ai.local.setUrl(url);
+      return ai.local.server();
+    },
     'ai.cancel': ({ chatId }, client) => ({
       cancelled: ai.cancel(chatId, client),
     }),
   };
 }
 
-function status(id: ProviderId, key: string | undefined): ProviderStatus {
+function status(id: KeyProviderId, key: string | undefined): ProviderStatus {
   return { id, hasKey: key !== undefined, keyHint: key ? key.slice(-4) : null };
 }
 
 function label(provider: ProviderId): string {
+  if (provider === 'local') return 'The local model server';
   return PROVIDERS.find((p) => p.id === provider)?.label ?? provider;
 }
 
 /** A short reason for the user. Never includes the key. */
 export function describeError(
   error: unknown,
-  provider: ProviderId,
+  { provider, model }: Pick<ChatRequest, 'provider' | 'model'>,
   key: string,
 ): string {
   const name = label(provider);
   const cause =
     error instanceof Error && 'lastError' in error ? error.lastError : error;
-  if (APICallError.isInstance(cause)) {
+  if (provider === 'local') {
+    const local = localChatError(cause, key, model);
+    if (local) return local;
+  } else if (APICallError.isInstance(cause)) {
     if (cause.statusCode === 401 || cause.statusCode === 403) {
       return `${name} refused the key. Check it in AI settings.`;
     }
     if (cause.statusCode === 404) return `${name} does not know that model.`;
-    if (cause.statusCode === 429)
-      return `${name} is rate limiting requests. Try again shortly.`;
   }
+  if (APICallError.isInstance(cause) && cause.statusCode === 429)
+    return `${name} is rate limiting requests. Try again shortly.`;
   const message = cause instanceof Error ? cause.message : String(cause);
-  const clean = message.split(key).join('…').slice(0, 300);
+  // A local server's address is no secret, and blanking it hides the cause.
+  const clean = (
+    provider === 'local' ? message : message.split(key).join('…')
+  ).slice(0, 300);
   return `${name} failed: ${clean || 'unknown error'}`;
 }

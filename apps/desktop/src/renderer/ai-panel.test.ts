@@ -2,6 +2,7 @@
 import type {
   AiChoice,
   HostEvent,
+  LocalServer,
   Project,
   ProviderStatus,
 } from '@ariadne/contracts';
@@ -15,11 +16,15 @@ function setup(
   statuses: ProviderStatus[],
   beforeSend?: () => Promise<unknown>,
   projects?: { list: Project[]; selected: string | undefined },
+  {
+    local = { url: 'http://localhost:11434/v1', models: [], error: null },
+    stored = {},
+  }: { local?: LocalServer; stored?: Record<string, string> } = {},
 ) {
   document.body.innerHTML = '<aside id="ai" hidden></aside>';
   const calls: Call[] = [];
   let listener: (event: HostEvent) => void = () => {};
-  const store = new Map<string, string>();
+  const store = new Map<string, string>(Object.entries(stored));
   let next = 0;
   const errors: unknown[] = [];
   const api = {
@@ -37,6 +42,13 @@ function setup(
       if (method === 'ai.chat')
         return { chatId: (params as { chatId: string }).chatId };
       if (method === 'ai.cancel') return { cancelled: true };
+      if (method === 'ai.localServer') return local;
+      if (method === 'ai.setLocalServer')
+        return {
+          url: (params as { url: string }).url,
+          models: ['qwen3:8b'],
+          error: null,
+        };
       throw new Error(`unexpected ${method}`);
     },
     onHostEvent: (l: (event: HostEvent) => void) => {
@@ -161,6 +173,101 @@ describe('AI panel', () => {
     expect(
       q<HTMLButtonElement>('.ai-compose button[type=submit]').disabled,
     ).toBe(false);
+  });
+
+  it("lists the local server's models, needs no key and keeps its address", async () => {
+    const down = 'No model server answers at http://localhost:11434/v1.';
+    const { panel, calls, flush, q } = setup(keyed, undefined, undefined, {
+      local: { url: 'http://localhost:11434/v1', models: [], error: down },
+    });
+    panel.show();
+    await flush();
+    const provider = q<HTMLSelectElement>('#ai-provider');
+    provider.value = 'local';
+    provider.dispatchEvent(new Event('change'));
+    await flush();
+    const send = q<HTMLButtonElement>('.ai-compose button[type=submit]');
+    const form = q<HTMLFormElement>('#ai-server-input').form!;
+    expect(q<HTMLFormElement>('#ai-key-input').form!.hidden).toBe(true);
+    expect(form.hidden).toBe(false);
+    expect(q('.ai-server-status').textContent).toBe(down);
+    expect(send.disabled).toBe(true);
+
+    q<HTMLInputElement>('#ai-server-input').value = 'http://127.0.0.1:1234/v1/';
+    form.requestSubmit();
+    await flush();
+    expect(calls.at(-1)).toEqual({
+      method: 'ai.setLocalServer',
+      params: { url: 'http://127.0.0.1:1234/v1' },
+    });
+    expect(form.hidden).toBe(true);
+    expect(q('.ai-compose .ai-key-button:not([hidden])').textContent).toBe(
+      'Server 127.0.0.1:1234',
+    );
+    const models = q<HTMLSelectElement>('#ai-model');
+    expect([...models.options].map((o) => o.value)).toEqual(['qwen3:8b']);
+    expect(send.disabled).toBe(false);
+
+    const input = q<HTMLTextAreaElement>('.ai-compose textarea');
+    input.value = 'Hi';
+    q<HTMLFormElement>('.ai-compose').requestSubmit();
+    await flush();
+    expect(calls.find((c) => c.method === 'ai.chat')?.params).toMatchObject({
+      provider: 'local',
+      model: 'qwen3:8b',
+    });
+  });
+
+  it('keeps the remembered local model while the list loads, and a typed address', async () => {
+    const { panel, calls, flush, q } = setup(keyed, undefined, undefined, {
+      local: {
+        url: 'http://localhost:11434/v1',
+        models: ['llama3.2', 'qwen3:8b'],
+        error: null,
+      },
+      stored: {
+        'ariadne:ai-choice': JSON.stringify({
+          provider: 'local',
+          model: 'qwen3:8b',
+        }),
+      },
+    });
+    panel.show();
+    await flush();
+    expect(q<HTMLSelectElement>('#ai-model').value).toBe('qwen3:8b');
+    expect(calls.filter((c) => c.method === 'ai.localServer')).toHaveLength(1);
+
+    // An address typed but not saved survives a background check.
+    q<HTMLButtonElement>('.ai-compose .ai-key-button:not([hidden])').click();
+    const address = q<HTMLInputElement>('#ai-server-input');
+    address.value = 'http://127.0.0.1:1234/v1';
+    address.dispatchEvent(new Event('input'));
+    address.blur();
+    panel.hide();
+    panel.show();
+    await flush();
+    expect(address.value).toBe('http://127.0.0.1:1234/v1');
+    expect(address.form!.hidden).toBe(false);
+    expect(q('.ai-server-status').textContent).toBe('Answers with 2 models.');
+  });
+
+  it('refuses an address that is not a server before asking the host', async () => {
+    const { panel, calls, flush, q } = setup(keyed);
+    panel.show();
+    await flush();
+    const provider = q<HTMLSelectElement>('#ai-provider');
+    provider.value = 'local';
+    provider.dispatchEvent(new Event('change'));
+    await flush();
+    q<HTMLInputElement>('#ai-server-input').value = 'localhost';
+    q<HTMLFormElement>('#ai-server-input').form!.requestSubmit();
+    await flush();
+    expect(calls.some((c) => c.method === 'ai.setLocalServer')).toBe(false);
+    expect(q('.ai-server-status').textContent).toMatch(/not a server address/);
+    // The server answers but has nothing to run yet.
+    expect(
+      q<HTMLButtonElement>('.ai-compose button[type=submit]').disabled,
+    ).toBe(true);
   });
 
   it('remembers the chosen model', async () => {

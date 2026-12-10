@@ -99,4 +99,20 @@ describe('projectAiField', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(select.value).toBe('openai:my-own');
   });
+
+  it("offers the local server's models, and keeps one it no longer lists", () => {
+    const field = projectAiField(
+      project({ provider: 'local', model: 'llama3.2' }),
+      () => Promise.resolve(),
+      ['qwen3:8b'],
+    );
+    const select = field.querySelector('select')!;
+    const local = [...select.querySelectorAll('optgroup')].at(-1)!;
+    expect(local.label).toBe('On this computer');
+    expect([...local.querySelectorAll('option')].map((o) => o.value)).toEqual([
+      'local:qwen3:8b',
+      'local:llama3.2',
+    ]);
+    expect(select.value).toBe('local:llama3.2');
+  });
 });
