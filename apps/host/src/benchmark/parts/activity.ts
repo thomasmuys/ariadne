@@ -134,6 +134,8 @@ function seedMail({ db, sizes, now }: ActivityInput): void {
   store.applySync({
     uidValidity: '1',
     remove: [],
+    seen: new Map(),
+    touched: new Set(),
     syncedAt: now.toISOString(),
     add: Array.from({ length: sizes.mails }, (_, at) => ({
       uid: at + 1,
