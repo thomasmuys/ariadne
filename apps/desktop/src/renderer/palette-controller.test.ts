@@ -192,3 +192,38 @@ describe('palette with search by meaning', () => {
     expect(titles()).toEqual(['bread']);
   });
 });
+
+describe('palette with commands', () => {
+  const command: PaletteHit = {
+    kind: 'command',
+    id: 'theme.dark',
+    title: 'Switch to dark theme',
+    snippet: '',
+    shortcut: 'Ctrl D',
+  };
+
+  it('shows a command with its key, and gives focus back when it runs', async () => {
+    const { palette, type, press, opened } = setup(async () => [command]);
+    const before = document.querySelector<HTMLButtonElement>('#before')!;
+    before.focus();
+    palette.show();
+    type('> dark');
+    await vi.advanceTimersByTimeAsync(100);
+    const row = document.querySelector('#list [role=option]')!;
+    expect(row.querySelector('kbd')!.textContent).toBe('Ctrl D');
+    press('Enter');
+    await vi.runAllTimersAsync();
+    expect(opened).toEqual(['theme.dark']);
+    expect(document.activeElement).toBe(before);
+  });
+
+  it('says when no command matches', async () => {
+    const { palette, type } = setup(async () => []);
+    palette.show();
+    type('>zzz');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(document.querySelector('.palette-empty')!.textContent).toBe(
+      'No commands match',
+    );
+  });
+});

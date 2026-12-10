@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { ThemeSource } from '../theme.ts';
+import { createCommandRegistry } from './commands/registry.ts';
 import { createThemePicker } from './theme-picker.ts';
 
 function setup(initial: Promise<ThemeSource>) {
@@ -17,9 +18,16 @@ function setup(initial: Promise<ThemeSource>) {
       async () => undefined,
     ),
   };
-  createThemePicker(root, api);
+  const commands = createCommandRegistry(() => {});
+  createThemePicker(root, api, commands);
   const select = root.querySelector('select')!;
-  return { root, api, select, push: (theme: ThemeSource) => push(theme) };
+  return {
+    root,
+    api,
+    select,
+    commands,
+    push: (theme: ThemeSource) => push(theme),
+  };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
@@ -89,5 +97,21 @@ describe('createThemePicker', () => {
     await tick();
     expect(api.getTheme).toHaveBeenCalledTimes(2);
     expect(select.value).toBe('system');
+  });
+
+  it('offers a command for each theme not in force, which switches to it', async () => {
+    const { api, select, commands } = setup(Promise.resolve('light'));
+    await tick();
+    expect(commands.list().map((c) => c.title)).toEqual([
+      'Switch theme to follow the system',
+      'Switch to dark theme',
+    ]);
+    expect(commands.run('theme.dark')).toBe(true);
+    expect(api.setTheme).toHaveBeenCalledWith('dark');
+    expect(select.value).toBe('dark');
+    expect(commands.list().map((c) => c.id)).toEqual([
+      'theme.system',
+      'theme.light',
+    ]);
   });
 });

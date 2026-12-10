@@ -5,8 +5,14 @@ import {
   type TaskStatus,
 } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
+import type { Command } from './commands/registry.ts';
 import {
+  commandHits,
+  commandQuery,
   matchTasks,
+  MAX_COMMAND_HITS,
+  wantsMeaning,
+  withCommandHits,
   MAX_TASK_HITS,
   pageHit,
   recentPages,
@@ -189,5 +195,62 @@ describe('withMeaningHits', () => {
     ];
     expect(withMeaningHits(many, meaning)).toHaveLength(MAX_HITS);
     expect(withMeaningHits([], meaning)).toHaveLength(1);
+  });
+});
+
+describe('commands in the palette', () => {
+  const command = (title: string, extra: Partial<Command> = {}): Command => ({
+    id: title,
+    title,
+    run: () => {},
+    ...extra,
+  });
+  const commands = [
+    command('New page'),
+    command('New task', { keywords: ['create'] }),
+    command('Open Today', { key: 'd' }),
+    command('Switch to dark theme'),
+  ];
+  const page = pageHit({ id: 'p', title: 'New task ideas', snippet: '' });
+
+  it('reads the text after a leading > as a command query', () => {
+    expect(commandQuery('> dark')).toBe(' dark');
+    expect(commandQuery('  >')).toBe('');
+    expect(commandQuery('dark')).toBeUndefined();
+    expect(wantsMeaning('> dark theme')).toBe(false);
+  });
+
+  it('lists only commands after >, title matches first, with their keys', () => {
+    expect(
+      commandHits('', commands, false).map((hit) => hit.title),
+    ).toHaveLength(4);
+    expect(commandHits('o', commands, false)).toEqual([
+      {
+        kind: 'command',
+        id: 'Open Today',
+        title: 'Open Today',
+        snippet: '',
+        shortcut: 'Ctrl D',
+      },
+    ]);
+    expect(commandHits('dark', commands, true).map((hit) => hit.title)).toEqual(
+      ['Switch to dark theme'],
+    );
+  });
+
+  it('puts title matches before search results and word matches after', () => {
+    const titles = (query: string) =>
+      withCommandHits(query, commands, [page], false).map((hit) => hit.title);
+    expect(titles('new task')).toEqual(['New task', 'New task ideas']);
+    expect(titles('new')).toEqual(['New page', 'New task', 'New task ideas']);
+    expect(titles('create')).toEqual(['New task ideas', 'New task']);
+    expect(titles('dark')).toEqual(['New task ideas', 'Switch to dark theme']);
+  });
+
+  it('lists no commands for one letter, and only a few for many matches', () => {
+    expect(withCommandHits('n', commands, [page], false)).toEqual([page]);
+    const many = Array.from({ length: 6 }, (_, i) => command(`New thing ${i}`));
+    const hits = withCommandHits('new', many, [], false);
+    expect(hits).toHaveLength(MAX_COMMAND_HITS);
   });
 });

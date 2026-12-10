@@ -1,5 +1,6 @@
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
+import type { CommandRegistry } from './commands/registry.ts';
 import { createBackupPanel } from './backup-panel.ts';
 import { createCapturePanel, windowPlatform } from './capture-panel.ts';
 import { describeHostState } from './describe-state.ts';
@@ -17,14 +18,23 @@ export interface SidebarFooter {
  * popover with the theme, quick capture, backups, tips, the full status and
  * updates.
  */
-export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
+export function createSidebarFooter(
+  api: AriadneBridge,
+  commands: CommandRegistry,
+): SidebarFooter {
   const status = $('#host-status');
   const details = $('#host-details');
   const settings = createSettingsMenu({
     button: $<HTMLButtonElement>('#open-settings'),
     panel: $('#settings'),
   });
-  createThemePicker($('#theme'), api);
+  commands.add({
+    id: 'settings.open',
+    title: 'Open Settings',
+    keywords: ['preferences', 'options', 'backups', 'updates', 'capture'],
+    run: () => settings.show(),
+  });
+  createThemePicker($('#theme'), api, commands);
   createCapturePanel({
     button: $<HTMLButtonElement>('#open-capture'),
     root: $('#capture-shortcut'),

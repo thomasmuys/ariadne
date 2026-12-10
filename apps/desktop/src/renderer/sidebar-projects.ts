@@ -7,6 +7,7 @@ import {
   type ProjectHomeRuns,
 } from './project-home.ts';
 import { createProjectsView } from './projects-view.ts';
+import type { Command } from './commands/registry.ts';
 import { $, PROJECT_KEY, type Shell } from './shell.ts';
 import type { TasksView } from './tasks-view.ts';
 import { errorText } from './error-text.ts';
@@ -41,6 +42,33 @@ export interface SidebarProjects {
 
 function projectLabel(project: Project): string {
   return project.icon ? `${project.icon} ${project.name}` : project.name;
+}
+
+/**
+ * Commands to switch to each project but `selected`, and to all of them when
+ * one is chosen. `pick` takes a project's id, or `''` for all.
+ */
+export function switchCommands(
+  projects: readonly Project[],
+  selected: string | undefined,
+  pick: (id: string) => void,
+): Command[] {
+  const all: Command = {
+    id: 'project.all',
+    title: 'Show all projects',
+    keywords: ['switch', 'every'],
+    run: () => pick(''),
+  };
+  return [
+    ...(selected === undefined ? [] : [all]),
+    ...projects
+      .filter((project) => project.id !== selected)
+      .map((project) => ({
+        id: `project.${project.id}`,
+        title: `Switch to project ${projectLabel(project)}`,
+        run: () => pick(project.id),
+      })),
+  ];
 }
 
 /**
@@ -248,6 +276,22 @@ export function createSidebarProjects(
     if (projectsView.visible) hideProjects();
     else showProjects();
   });
+  shell.commands.add({
+    id: 'projects.open',
+    title: 'Open Projects',
+    keywords: ['go', 'show', 'view', 'manage', 'folders'],
+    enabled: () => shell.connected,
+    run: showProjects,
+  });
+  shell.commands.addSource(() =>
+    shell.connected
+      ? switchCommands(shell.projects, shell.selectedProject, (id) => {
+          // Through the menu, so everything that follows it hears of it.
+          projectSwitch.value = id;
+          projectSwitch.dispatchEvent(new Event('change'));
+        })
+      : [],
+  );
 
   const projectHome = createProjectHome({
     root: $('#project-home'),

@@ -51,8 +51,11 @@ export interface TaskDetailOptions {
 export interface TaskDetail {
   readonly element: HTMLElement;
   readonly descriptions: TaskDescriptions;
-  /** Shows a task's title, status and description in place of the list. */
-  open(id: string): Promise<void>;
+  /**
+   * Shows a task's title, status and description in place of the list, with
+   * the description focused, or the title for `title` (a new task).
+   */
+  open(id: string, focus?: 'title'): Promise<void>;
   /** Back to the list. The description is saved on its way out. */
   close(): void;
   /** Draws the open task's key, title and status. */
@@ -324,7 +327,7 @@ export function createTaskDetail({
     );
   }
 
-  async function openTask(id: string): Promise<void> {
+  async function openTask(id: string, focus?: 'title'): Promise<void> {
     context.openId = id;
     showList(false);
     detail.hidden = false;
@@ -345,9 +348,9 @@ export function createTaskDetail({
       if (context.openId === id) closeTask();
       throw error;
     }
-    if (context.openId === id && descriptions.openId === id) {
-      descriptions.focus();
-    }
+    if (context.openId !== id || descriptions.openId !== id) return;
+    if (focus === 'title') detailTitle.focus();
+    else descriptions.focus();
   }
 
   function closeTask(): void {

@@ -5,7 +5,7 @@ import {
   localDay,
 } from './daily-note.ts';
 import { everyMidnight } from './midnight.ts';
-import { $, onCommandKey, type Shell } from './shell.ts';
+import { $, type Shell } from './shell.ts';
 
 export interface DailyNotes {
   /** Shows the daily bar and tasks when the open page is a daily note. */
@@ -90,7 +90,14 @@ export function createDailyNotes(shell: Shell): DailyNotes {
   }
 
   todayButton.addEventListener('click', () => run(openToday()));
-  onCommandKey('d', () => run(openToday()));
+  shell.commands.add({
+    id: 'today.open',
+    title: 'Open Today',
+    keywords: ['daily', 'note', 'journal'],
+    key: 'd',
+    enabled: () => shell.connected,
+    run: () => run(openToday()),
+  });
   // Left open overnight, the note that counts as today changes.
   window.addEventListener('focus', renderDaily);
   everyMidnight(renderDaily);

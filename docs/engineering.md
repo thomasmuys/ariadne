@@ -65,7 +65,8 @@ A feature plugs into the app from its own module and adds one line to each list;
 
 - **Host.** The feature exports a `xFeature(context: HostContext): HostFeature` that builds its services from the shared stores (`workspace.ts`), returns its RPC handlers, tells clients about its changes through `context.clients`, and says what to do when a client leaves or the host stops. It lives next to the feature's handlers: `<feature>-rpc.ts` or `<folder>/rpc.ts`, or the feature's own module when that is small. It adds one line to `startFeatures` in `features.ts`. `server.ts` only collects the handlers; the compiler still checks that every method in contracts has one.
 - **IPC.** The feature declares its channels and its part of `window.ariadne` in a `*-channels.ts` module (`xApi(ipc)`), and adds one line to `BRIDGE_PARTS` in `ipc.ts`. The main side registers its handlers in the feature's own module. A host method the renderer may call goes in `RENDERER_METHODS`.
-- **Views.** A view that takes the page's place declares its sidebar row and root as a `MainViewSpec` and registers through `createMainViews` (`main-view.ts`). One that needs only the shell is a `MainViewPlugin` in `views.ts`; its sheet goes in `styles/index.css`. `renderer.ts` and `index.html` stay the same.
+- **Views.** A view that takes the page's place declares its sidebar row and root as a `MainViewSpec` and registers through `createMainViews` (`main-view.ts`), which also gives it an Open command in the palette. One that needs only the shell is a `MainViewPlugin` in `views.ts`; its sheet goes in `styles/index.css`. `renderer.ts` and `index.html` stay the same.
+- **Commands.** Anything else the palette should run is a `Command` the feature adds to `shell.commands` from its own module (`commands/registry.ts`); a command key goes on the command, not in a `keydown` listener of its own, so the palette and the shortcut sheet show it.
 
 ## Writing code
 

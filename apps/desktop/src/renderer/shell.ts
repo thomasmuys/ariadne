@@ -3,14 +3,18 @@ import type { Editor, UpdateBatcher } from '@ariadne/editor';
 import type * as Y from 'yjs';
 import type { WindowKey } from '../browser-tabs/shortcuts.ts';
 import type { AriadneBridge } from '../ipc.ts';
+import type { CommandRegistry } from './commands/registry.ts';
 
 /** Finds an element the window's HTML is known to have. */
 export const $ = <T extends HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!;
 
+/** Whether the window runs on macOS, where Cmd takes Ctrl's place. */
+export const isMac = (): boolean => navigator.platform.startsWith('Mac');
+
 /** True when the platform's command key (Cmd on macOS, else Ctrl) is down. */
 export function commandKey(event: KeyboardEvent | MouseEvent): boolean {
-  return navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
+  return isMac() ? event.metaKey : event.ctrlKey;
 }
 
 /**
@@ -55,6 +59,8 @@ export interface Session {
  */
 export interface Shell {
   readonly api: AriadneBridge;
+  /** What the Ctrl+K palette can run; each part adds its own. */
+  readonly commands: CommandRegistry;
 
   /** Every page, with titles still being typed kept over stored ones. */
   pages: Page[];
