@@ -4,15 +4,15 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 
 ## Anywhere
 
-| Keys            | What it does                                                                                                     |
-| --------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Ctrl+K          | Search pages and tasks, and run commands                                                                         |
-| Ctrl+J          | Open or close the assistant                                                                                      |
-| Ctrl+D          | Open today's note                                                                                                |
-| Ctrl+/          | Show every shortcut                                                                                              |
-| Ctrl+\\         | Hide or show the sidebar                                                                                         |
-| Alt+Shift+Space | Quick capture from any app (Ctrl+Shift+Space on macOS; change it in [Settings](/settings/general#quick-capture)) |
-| Esc             | Close a menu, panel or dialog                                                                                    |
+| Keys            | What it does                                                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Ctrl+K          | Search pages and tasks, and run commands                                                                                    |
+| Ctrl+J          | Open or close the assistant                                                                                                 |
+| Ctrl+D          | Open today's note                                                                                                           |
+| Ctrl+/          | Show every shortcut                                                                                                         |
+| Ctrl+\\         | Hide or show the sidebar                                                                                                    |
+| Alt+Shift+Space | Quick capture from any app (Control+Shift+Space on macOS, with ⌃; change it in [Settings](/settings/general#quick-capture)) |
+| Esc             | Close a menu, panel or dialog                                                                                               |
 
 ## Search and commands
 
@@ -25,28 +25,28 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 
 ## Writing in a page
 
-| Keys                   | What it does                                 |
-| ---------------------- | -------------------------------------------- |
-| `/`                    | Add a heading, list, table and more          |
-| `[[`                   | Link a page or conversation                  |
-| `/task`                | Mention a task (or type its key and a space) |
-| Ctrl+B, Ctrl+I, Ctrl+U | Bold, italic, underline                      |
-| Ctrl+Shift+S           | Strikethrough                                |
-| Ctrl+E                 | Inline code                                  |
-| Ctrl+Alt+0             | Normal text                                  |
-| Ctrl+Alt+1 to 6        | Heading 1 to 6                               |
-| Ctrl+Shift+7, 8, 9     | Numbered, bulleted and to-do list            |
-| Ctrl+Shift+B           | Quote                                        |
-| Ctrl+Alt+C             | Code block                                   |
-| Tab, Shift+Tab         | Indent or outdent a list item                |
-| Shift+Enter            | Line break within a block                    |
-| Alt+Shift+↑ ↓          | Move the block up or down                    |
-| Ctrl+Z, Ctrl+Shift+Z   | Undo, redo                                   |
-| Ctrl+Shift+Enter       | Make a task from the selected text           |
-| Ctrl+Alt+M             | Comment on the selected text                 |
-| Ctrl+click             | Open a link                                  |
+| Keys                           | What it does                                 |
+| ------------------------------ | -------------------------------------------- |
+| `/`                            | Add a heading, list, table and more          |
+| `[[`                           | Link a page or conversation                  |
+| `/task`                        | Mention a task (or type its key and a space) |
+| Ctrl+B, Ctrl+I, Ctrl+U         | Bold, italic, underline                      |
+| Ctrl+Shift+S                   | Strikethrough                                |
+| Ctrl+E                         | Inline code                                  |
+| Ctrl+Alt+0                     | Normal text                                  |
+| Ctrl+Alt+1 to 6                | Heading 1 to 6                               |
+| Ctrl+Shift+7, 8, 9             | Numbered, bulleted and to-do list            |
+| Ctrl+Shift+B                   | Quote                                        |
+| Ctrl+Alt+C                     | Code block                                   |
+| Tab, Shift+Tab                 | Indent or outdent a list item                |
+| Shift+Enter or Ctrl+Enter      | Line break within a block                    |
+| Alt+Shift+↑ ↓                  | Move the block up or down                    |
+| Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo, redo                                   |
+| Ctrl+Shift+Enter               | Make a task from the selected text           |
+| Ctrl+Alt+M                     | Comment on the selected text                 |
+| Ctrl+click                     | Open a link                                  |
 
-In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row.
+In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row. The toolbar above a table shows the keys for its other actions.
 
 ## Page tree
 
@@ -85,6 +85,15 @@ In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row.
 | Ctrl+Enter  | Start a run, send a reply, post a comment, or start an improvement |
 | Enter       | Send to the assistant                                              |
 | Shift+Enter | New line in the assistant                                          |
+| Esc         | Cancel a comment                                                   |
+
+## Tabs and lists
+
+| Keys      | What it does                                   |
+| --------- | ---------------------------------------------- |
+| ← →       | Browser tabs and saved views: next or previous |
+| Home, End | Saved views: first or last                     |
+| ↑ ↓       | Mail: next or previous message                 |
 
 ## Quick capture box
 

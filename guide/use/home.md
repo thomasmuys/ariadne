@@ -22,7 +22,7 @@ To use your own layout, choose **New page ▾ › Daily note**, change it, press
 
 Quick capture adds a note or a task without leaving the app you are in.
 
-1. Press **Alt+Shift+Space** (Ctrl+Shift+Space on macOS) anywhere.
+1. Press **Alt+Shift+Space** (Control+Shift+Space on macOS, with the ⌃ key, not ⌘) anywhere.
 2. Type, and press **Enter**. Notes go to the end of the **Inbox** page.
 3. Press **Tab** first to switch between **Note** and **Task**. **Escape** closes the box and keeps what you typed.
 

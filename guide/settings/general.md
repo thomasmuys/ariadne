@@ -10,7 +10,7 @@
 
 ## Quick capture
 
-**Open quick capture** opens the [quick capture](/use/home#quick-capture) box. The shortcut that opens it from any app is **Alt+Shift+Space** (Ctrl+Shift+Space on macOS) until you change it:
+**Open quick capture** opens the [quick capture](/use/home#quick-capture) box. The shortcut that opens it from any app is **Alt+Shift+Space** (Control+Shift+Space on macOS, with the ⌃ key, not ⌘) until you change it:
 
 - **Change**, then press the new shortcut with Ctrl, Alt or the Windows key held. Escape cancels.
 - **Turn off** removes the shortcut; **Set one** adds one again.

@@ -17,7 +17,7 @@ Ariadne checks for a newer build every 30 minutes while it runs, and when you co
 1. Open **Settings › Ariadne › About and updates**.
 2. Choose **Update now**. Ariadne saves your work, closes, installs the new build and opens again.
 
-Agent runs keep working during an update: their work finishes on the old build in the background. If a new build fails to start, Ariadne goes back to the build you had within about half a minute and says so in **About and updates**.
+Agent runs keep working during an update: their work finishes on the old build in the background. If a new build fails to start, Ariadne goes back to the build you had within a few minutes and says so in **About and updates**.
 
 ## macOS and Linux
 
@@ -30,7 +30,7 @@ pnpm install
 pnpm --filter @ariadne/desktop package
 ```
 
-This needs Node 24 and pnpm 10, and puts an installable app for your system in `apps/desktop/dist/`. To run it without packaging, use `pnpm --filter @ariadne/desktop dev`.
+This needs Node 24 and pnpm 10, and puts the app for your system, as a folder you can run it from, in `apps/desktop/dist/`. To run it without packaging, use `pnpm --filter @ariadne/desktop dev`.
 
 ## Uninstall
 

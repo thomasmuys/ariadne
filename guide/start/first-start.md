@@ -24,11 +24,11 @@ Come back to Ariadne and choose **Check again**. Other agents (Codex, Gemini CLI
 
 ## 4. Choose an AI provider
 
-Mail, page summaries and projects use a provider of your choice: Anthropic, OpenAI or Google with an API key, or a model server on your own computer such as Ollama. Choose **Open Settings** and fill in **AI › Assistant and keys**. See [Settings › AI](/settings/ai).
+Ariadne uses the AI subscriptions you already have, such as Claude, ChatGPT or Gemini, or a model server on your own computer such as Ollama. Mail and projects use the provider you choose. Choose **Open Settings** and pick it under **AI › Assistant and keys**. See [Settings › AI](/settings/ai).
 
 ## 5. Try quick capture
 
-Press **Alt+Shift+Space** (Ctrl+Shift+Space on macOS) from any app, type a note and press Enter. It lands in your **Inbox** page. Press Tab in the box to make it a task instead. See [Quick capture](/use/home#quick-capture).
+Press **Alt+Shift+Space** (Control+Shift+Space on macOS, with the ⌃ key, not ⌘) from any app, type a note and press Enter. It lands in your **Inbox** page. Press Tab in the box to make it a task instead. See [Quick capture](/use/home#quick-capture).
 
 ## Find your way around
 

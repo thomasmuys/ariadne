@@ -10,4 +10,4 @@ Search also works **by meaning**: a page about "the director sends bigger waves 
 
 ## Commands
 
-Type `>` to list every command, such as **New task**, **Open Today**, **Switch to dark theme**, **Switch to project…** or **Backups**. Commands that have a key show it. Settings sections can be reached this way too: `> backups` opens **Settings › Data › Backups**.
+Type `>` to list every command, such as **New task**, **Open Today**, **Switch to dark theme**, **Switch to project** followed by a project's name, or **Open Settings: Backups**. Commands that have a key show it. Settings sections can be reached this way too: `> backups` opens **Settings › Data › Backups**.

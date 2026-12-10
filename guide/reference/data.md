@@ -10,7 +10,7 @@ Ariadne keeps your workspace on your own computer. Nothing is stored in the clou
 | Window layout, filters and table columns                           | the app's own folder (`%APPDATA%\Ariadne` on Windows)                  |
 | Daily backups                                                      | the folder you chose in [Settings › Data › Backups](/settings/data)    |
 
-AI provider keys are kept in your workspace on this computer and only sent to the provider they belong to. Mail passwords and Microsoft sign-ins are encrypted with your operating system's key store and only sent to your mail server.
+AI sign-ins are only sent to the service they belong to. Mail passwords and Microsoft sign-ins are encrypted with your operating system's key store and only sent to your mail server.
 
 ## The host
 

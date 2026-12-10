@@ -11,7 +11,6 @@ Pages hold your notes, documents and plans. They save as you type: the header sa
 - Drag a page in the sidebar onto another to nest it, or onto its top or bottom edge to reorder it. With a page selected in the tree, **Alt+arrow keys** do the same, **Insert** adds a subpage and **Delete** moves it to the trash.
 - **Add icon** in the header gives the page an emoji, shown in the tree, in links and in search.
 - The menu above the title moves the page into a [project](/start/projects).
-- Long page trees stay fast: the tree draws only the rows you can see.
 
 ## Write
 

@@ -1,13 +1,13 @@
 # AI
 
+Ariadne works with the AI subscriptions you already have, such as Claude, ChatGPT or Gemini, and with models on your own computer. You sign in with your subscription; you don't need an API key.
+
 ## Assistant and keys
 
-Sets the AI provider and model that [Mail](/use/mail), and [projects](/start/projects#choose-a-project-s-ai-model) without a model of their own, use. The [assistant](/use/assistant) uses your Claude Code sign-in by default, and can also pick any model you set up here.
+Sets the AI provider and model that [Mail](/use/mail), and [projects](/start/projects#choose-a-project-s-ai-model) without a model of their own, use. The [assistant](/use/assistant) uses your Claude subscription through Claude Code by default, and can also pick a model set up here.
 
-- **Provider**: **Anthropic**, **OpenAI**, **Google**, or **On this computer** for a local model server.
-- **Model**: the provider's models.
-- **API key**: paste a key and press **Save key**. Keys are kept on this computer by Ariadne and only sent to that provider. **Remove key** deletes it.
-- **Model server address** (On this computer): Ollama, LM Studio or another OpenAI-compatible server, which needs no key. Press **Save and check** to list its models. For the assistant to change pages and tasks, pick a model that supports tools, such as `qwen3:8b`.
+- **Provider** and **Model**: the subscription or local model server to use, and which of its models.
+- **On this computer**: a local model server such as Ollama or LM Studio. Fill in its **Model server address** and press **Save and check** to list its models. For the assistant to change pages and tasks, pick a model that supports tools, such as `qwen3:8b`.
 
 ## Agents
 

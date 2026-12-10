@@ -4,7 +4,7 @@
 
 ## Agents you can use
 
-Pick one under **Agent** in the new run form. Each uses its own sign-in, never an API key of yours:
+Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in:
 
 | Agent           | Install                                              | Sign in once in a terminal                   |
 | --------------- | ---------------------------------------------------- | -------------------------------------------- |

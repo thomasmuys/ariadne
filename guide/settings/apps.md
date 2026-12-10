@@ -2,7 +2,7 @@
 
 ## Browser
 
-Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row; this section opens the browser for you.
+Each [browser](/use/browser) profile keeps its own sign-ins and cookies. Add, rename or remove profiles from the profile menu at the end of the browser's tab row. **Open the browser** takes you there.
 
 ## Mail
 
@@ -10,4 +10,4 @@ Shows which account [Mail](/use/mail) reads and opens Mail, where you connect, r
 
 ## Calendars
 
-Shows your [calendar subscriptions](/use/calendars). **Add a calendar** opens the calendars dialog, where you add, rename, recolour and remove them.
+Shows your [calendar subscriptions](/use/calendars). **Add a calendar** (or **Manage calendars**, once you have one) opens the calendars dialog, where you add, rename, recolour and remove them.
