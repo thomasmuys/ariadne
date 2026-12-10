@@ -24,8 +24,11 @@ export type SpawnCodex = (
   options: { cwd: string; env: Record<string, string | undefined> },
 ) => CodexChannel;
 
-/** Longest line kept from Codex; longer ones are dropped whole. */
-const MAX_LINE_CHARS = 16 * 1024 * 1024;
+/**
+ * Longest line kept from Codex; longer ones are dropped whole. Parsing a
+ * line blocks the host, so this stays well under what memory allows.
+ */
+const MAX_LINE_CHARS = 4 * 1024 * 1024;
 /** How much of stderr is kept, from the end, for an error message. */
 const MAX_STDERR_CHARS = 2_000;
 /** How long `close` waits for Codex to exit before killing it. */
@@ -138,6 +141,11 @@ export interface AppServerHandlers {
   notification(method: string, params: unknown): void;
   /** Answers a request from Codex; a throw answers with an error. */
   request(method: string, params: unknown, id: Id): Promise<unknown>;
+  /**
+   * A handler threw while taking a message. Called instead of letting the
+   * throw escape the program's output listener, which would end the host.
+   */
+  broken?(error: unknown): void;
 }
 
 /** A JSON-RPC connection to one `codex app-server`. */
@@ -198,9 +206,18 @@ export class AppServer {
         );
       else waiting?.resolve(message.result);
     } else if (id === undefined) {
-      this.#handlers.notification(method, message.params);
+      this.#safely(() => this.#handlers.notification(method, message.params));
     } else {
-      this.#answer(id, method, message.params);
+      this.#safely(() => this.#answer(id, method, message.params));
+    }
+  }
+
+  #safely(take: () => void): void {
+    try {
+      take();
+    } catch (error) {
+      if (this.#handlers.broken) this.#handlers.broken(error);
+      else console.error('[host] Codex message failed', error);
     }
   }
 

@@ -1,4 +1,6 @@
 import {
+  MAX_MODEL_LABEL_CHARS,
+  MAX_RUN_MODELS,
   ModelId,
   type RunModel,
   type RunPermissionMode,
@@ -15,6 +17,7 @@ import {
   type CodexAccount,
 } from '../../codex/codex.ts';
 import { NO_CODEX_TEXT } from '../../codex/codex-program.ts';
+import { cap } from '../records/text.ts';
 import {
   asItem,
   CODEX_TOOLS,
@@ -121,12 +124,16 @@ export function modelsFrom(data: unknown): RunModel[] {
     if (!id.success || hidden === true) continue;
     models.push({
       id: id.data,
-      label: typeof displayName === 'string' ? displayName : id.data,
+      label:
+        typeof displayName === 'string' && displayName.trim()
+          ? cap(displayName.trim(), MAX_MODEL_LABEL_CHARS)
+          : id.data,
       isDefault: isDefault === true,
     });
   }
   return models
     .sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+    .slice(0, MAX_RUN_MODELS)
     .map(({ id, label }) => ({ id, label }));
 }
 
@@ -162,6 +169,10 @@ class CodexProcess implements HarnessProcess {
   readonly #asking = new Map<string, AbortController>();
   #accepting = true;
   #aborted = false;
+  /** Set once the run is over: Codex's late messages are ignored. */
+  #over = false;
+  /** What broke while taking a message from Codex. */
+  #broken: Error | undefined;
   #channel: CodexChannel | undefined;
   #server: AppServer | undefined;
   #threadId: string | undefined;
@@ -193,7 +204,7 @@ class CodexProcess implements HarnessProcess {
 
   end(): void {
     this.#accepting = false;
-    if (!this.#turn && this.#queue.length === 0) this.#finished();
+    if (!this.#turn && this.#queue.length === 0) this.#finish();
   }
 
   abort(): void {
@@ -201,6 +212,11 @@ class CodexProcess implements HarnessProcess {
     this.#accepting = false;
     this.#queue.length = 0;
     this.#channel?.kill();
+    this.#finish();
+  }
+
+  #finish(): void {
+    this.#over = true;
     this.#finished();
   }
 
@@ -221,6 +237,7 @@ class CodexProcess implements HarnessProcess {
         this.#finished = resolve;
       });
       const exited = channel.exited.then(({ code, stderr }) => {
+        if (this.#broken !== undefined) throw this.#broken;
         if (this.#aborted) return;
         const last = stderr.trim().split('\n').pop()?.trim();
         throw new Error(
@@ -229,15 +246,29 @@ class CodexProcess implements HarnessProcess {
       });
       await Promise.race([this.#open(channel).then(() => finished), exited]);
     } finally {
+      this.#over = true;
+      // A reply resumes the thread in a new process: let this one end first.
       channel.close();
+      await channel.exited;
     }
   }
 
   /** Signs in, starts or resumes the thread, and sends the first message. */
   async #open(channel: CodexChannel): Promise<void> {
     const server = new AppServer(channel, {
-      notification: (method, params) => this.#notified(method, params),
-      request: (method, params, id) => this.#asked(method, params, String(id)),
+      notification: (method, params) => {
+        if (!this.#over) this.#notified(method, params);
+      },
+      request: (method, params, id) =>
+        this.#over
+          ? Promise.resolve({ decision: 'cancel' })
+          : this.#asked(method, params, String(id)),
+      broken: (error) => {
+        this.#broken ??=
+          error instanceof Error ? error : new Error(String(error));
+        this.#over = true;
+        channel.kill();
+      },
     });
     this.#server = server;
     const { userAgent } = await initialize(server, this.#options.version);
@@ -300,10 +331,7 @@ class CodexProcess implements HarnessProcess {
   }
 
   #notified(method: string, params: unknown): void {
-    const data =
-      typeof params === 'object' && params !== null
-        ? (params as Record<string, unknown>)
-        : {};
+    const data = record(params);
     switch (method) {
       case 'turn/started':
         if (this.#turn) this.#turn.id ??= turnOf(data)?.id;
@@ -368,7 +396,7 @@ class CodexProcess implements HarnessProcess {
     if (this.#queue.length > 0 && !this.#aborted) this.#next();
     else {
       this.#accepting = false;
-      this.#finished();
+      this.#finish();
     }
   }
 
@@ -392,10 +420,7 @@ class CodexProcess implements HarnessProcess {
     params: unknown,
     requestId: string,
   ): Promise<unknown> {
-    const data =
-      typeof params === 'object' && params !== null
-        ? (params as Record<string, unknown>)
-        : {};
+    const data = record(params);
     const itemId = typeof data['itemId'] === 'string' ? data['itemId'] : '';
     let call = this.#calls.get(itemId);
     if (method === 'item/commandExecution/requestApproval')
@@ -422,7 +447,12 @@ class CodexProcess implements HarnessProcess {
             : {}),
         },
       };
-    else throw new Error(`Ariadne does not answer ${method}`);
+    else {
+      this.#sink.note(
+        `Codex asked for something Ariadne cannot answer yet (${method}), so it was declined.`,
+      );
+      throw new Error(`Ariadne does not answer ${method}`);
+    }
     const abort = new AbortController();
     this.#asking.set(requestId, abort);
     try {
@@ -434,6 +464,17 @@ class CodexProcess implements HarnessProcess {
   }
 }
 
+/** An object's fields, or none when it is no object. */
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/**
+ * Codex's form of the user's answer. Codex takes no reason with a denial,
+ * so a message the user gave reaches Claude Code only.
+ */
 function decision(answer: ToolAnswer): string {
   if (answer.allow) return 'accept';
   return answer.interrupt ? 'cancel' : 'decline';

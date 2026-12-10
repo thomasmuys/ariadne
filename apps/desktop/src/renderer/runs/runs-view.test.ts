@@ -491,6 +491,24 @@ describe('runs view', () => {
     expect(t.q('.runs-item-meta').textContent).toContain('Codex');
   });
 
+  it('holds a model list that arrives while the user is in the model choice', async () => {
+    const t = setup({ remembered: '' });
+    let open!: () => void;
+    t.gates['runs.models'] = new Promise((resolve) => (open = resolve));
+    await t.view.show();
+    await flush();
+    const model = t.q<HTMLSelectElement>('.new-run-model');
+    model.focus();
+    open();
+    await flush();
+    expect([...model.options].map((o) => o.textContent)).toEqual(['Default']);
+    model.blur();
+    expect([...model.options].map((o) => o.textContent)).toEqual([
+      'Default',
+      'Opus',
+    ]);
+  });
+
   it('shows the empty state until the first run, with New run', async () => {
     const t = setup({ remembered: '', listed: false });
     await t.view.show();

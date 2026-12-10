@@ -13,6 +13,8 @@ export interface TurnTools {
   notify(method: string, params: Json): void;
   /** Asks the client something (an approval) and waits for its answer. */
   ask(method: string, params: Json): Promise<unknown>;
+  /** The program dies, printing `stderr`. */
+  crash(code: number, stderr: string): void;
 }
 
 export type CodexTurn = (
@@ -121,10 +123,15 @@ class FakeProcess {
       setImmediate(() => this.#open && this.#listener(JSON.stringify(message)));
   }
 
-  finish(code: number | null): void {
+  finish(code: number | null, stderr = ''): void {
     if (!this.#open) return;
     this.#open = false;
-    this.#exit({ code, stderr: '' });
+    this.#exit({ code, stderr });
+  }
+
+  /** Ends once its input is closed, a moment later, as a real one does. */
+  close(): void {
+    setTimeout(() => this.finish(0), 5);
   }
 
   receive(line: string): void {
@@ -167,6 +174,7 @@ class FakeProcess {
           this.#waiting.set(id, resolve);
           this.out({ method, id, params: { threadId, turnId, ...params } });
         }),
+      crash: (code, stderr) => this.finish(code, stderr),
     });
     const failed = this.options.status === 'failed';
     this.out({
@@ -190,14 +198,17 @@ export function fakeCodex(turn: CodexTurn, options: FakeCodexOptions = {}) {
   const requests: { method: string; params: Json }[] = [];
   let processes = 0;
   let killed = 0;
+  let running = 0;
   const spawn: SpawnCodex = () => {
     processes += 1;
+    running += 1;
     const fake = new FakeProcess(turn, options, requests);
+    void fake.exited.then(() => (running -= 1));
     const channel: CodexChannel = {
       write: (line) => fake.receive(line),
       onLine: (listener) => fake.listen(listener),
       exited: fake.exited,
-      close: () => fake.finish(0),
+      close: () => fake.close(),
       kill: () => {
         killed += 1;
         fake.finish(null);
@@ -216,6 +227,10 @@ export function fakeCodex(turn: CodexTurn, options: FakeCodexOptions = {}) {
     },
     get killed() {
       return killed;
+    },
+    /** Processes that have not exited yet. */
+    get running() {
+      return running;
     },
   };
 }

@@ -15,6 +15,7 @@ import {
   cap,
   json,
   MAX_ERROR_CHARS,
+  MAX_TEXT_CHARS,
   MAX_TOOL_CHARS,
   thrownText,
 } from '../records/text.ts';
@@ -134,8 +135,6 @@ export class Sessions {
       },
       this.#sink(live),
     );
-    // A harness that failed at once already asked for it to end.
-    if (live.error !== undefined) live.process.abort();
     const endWork = this.#tracker?.begin();
     live.done = this.#follow(live, live.process).finally(() => endWork?.());
   }
@@ -293,27 +292,40 @@ export class Sessions {
   /** What the run's harness reports through. */
   #sink(live: Live): HarnessSink {
     const { id } = live;
+    // Once the run has ended, late messages from its agent change nothing.
+    const gone = () => this.#live.get(id) !== live;
     return {
       session: (sessionId) => {
-        if (this.#records.require(id).sessionId !== sessionId)
+        if (!gone() && this.#records.require(id).sessionId !== sessionId)
           this.#records.update(id, { sessionId });
       },
-      note: (text) => this.#records.note(id, text),
-      append: (events, files) => this.#records.append(id, events, files),
-      ask: (call) => this.#ask(live, call),
-      turnEnded: (end) => this.#onTurnEnd(live, end),
+      note: (text) => {
+        if (!gone()) this.#records.note(id, text);
+      },
+      append: (events, files) => {
+        if (!gone()) this.#records.append(id, events, files);
+      },
+      ask: (call) =>
+        gone()
+          ? Promise.resolve({ allow: false, message: 'The run ended.' })
+          : this.#ask(live, call),
+      turnEnded: (end) => {
+        if (!gone()) this.#onTurnEnd(live, end);
+      },
+      // Harnesses pass on what the agent said: keep it to a size worth storing.
       error: (text) => {
-        live.error = text;
+        live.error = cap(text, MAX_ERROR_CHARS);
       },
       fail: (text) => {
-        live.error = text;
+        live.error = cap(text, MAX_ERROR_CHARS);
         this.#fail(live);
       },
     };
   }
 
   #onTurnEnd(live: Live, end: Parameters<HarnessSink['turnEnded']>[0]): void {
-    const { isError, text, turns, costUsd } = end;
+    const { isError, turns, costUsd } = end;
+    const text = cap(end.text, MAX_TEXT_CHARS);
     live.lastResult = { isError, text };
     // A turn that ended well outweighs errors the agent recovered from.
     if (!isError && live.ending === undefined) live.error = undefined;

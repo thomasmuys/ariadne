@@ -266,7 +266,10 @@ describe('Codex runs', () => {
         { model: 'bad name!', displayName: 'Bad' },
       ],
     });
-    const models = await runs.models('codex');
+    const [models] = await Promise.all([
+      runs.models('codex'),
+      runs.models('codex'),
+    ]);
     expect(models).toEqual([
       { id: 'gpt-big', label: 'GPT Big' },
       { id: 'gpt-mini', label: 'GPT Mini' },
@@ -279,6 +282,118 @@ describe('Codex runs', () => {
       'sonnet',
       'haiku',
     ]);
+  });
+
+  it('ends a run only once Codex has exited', async () => {
+    const { codex, runs } = withCodex((_text, tools) =>
+      said(tools, 'msg-1', 'Done.'),
+    );
+    const run = await settled(runs, (await start(runs)).id);
+    expect(run.status).toBe('done');
+    expect(codex.running).toBe(0);
+  });
+
+  it('fails with what Codex printed when it dies mid-run', async () => {
+    const { runs } = withCodex((_text, tools) =>
+      tools.crash(101, 'warming up\npanicked at sandbox\n'),
+    );
+    const run = await settled(runs, (await start(runs)).id);
+    expect(run).toMatchObject({
+      status: 'failed',
+      error: 'Codex stopped: it exited with code 101: panicked at sandbox',
+    });
+  });
+
+  it('ignores errors Codex retries itself', async () => {
+    const { runs } = withCodex((_text, tools) => {
+      tools.notify('error', {
+        error: { message: 'Reconnecting... 1/5', codexErrorInfo: null },
+        willRetry: true,
+      });
+      said(tools, 'msg-1', 'Done.');
+    });
+    const run = await settled(runs, (await start(runs)).id);
+    expect(run).toMatchObject({ status: 'done', error: null });
+  });
+
+  it('drops a request Codex no longer waits on', async () => {
+    let answer: unknown;
+    const { runs } = withCodex(async (_text, tools) => {
+      const asked = tools.ask('item/commandExecution/requestApproval', {
+        itemId: 'cmd-1',
+        command: 'make',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      tools.notify('serverRequest/resolved', { requestId: 1000 });
+      answer = await asked;
+    });
+    const { id } = await start(runs);
+    await until(runs, () => runs.get(id).pending.length === 1);
+    expect((await settled(runs, id)).pending).toEqual([]);
+    expect(answer).toEqual({ decision: 'decline' });
+    expect(
+      runs.read(id).events.filter((event) => event.kind === 'permission'),
+    ).toMatchObject([{ answer: 'asked' }, { answer: 'denied' }]);
+  });
+
+  it('asks before a patch, showing the files it changes', async () => {
+    const { runs } = withCodex(async (_text, tools) => {
+      tools.notify('item/started', {
+        item: {
+          type: 'fileChange',
+          id: 'patch-1',
+          status: 'inProgress',
+          changes: [
+            {
+              path: `${folder}/../outside.ts`,
+              kind: { type: 'update', move_path: null },
+              diff: '-a\n+b',
+            },
+          ],
+        },
+      });
+      await tools.ask('item/fileChange/requestApproval', {
+        itemId: 'patch-1',
+        reason: 'Writes outside the folder',
+      });
+    });
+    const { id } = await start(runs, { permissionMode: 'ask' });
+    await until(runs, () => runs.get(id).pending.length === 1);
+    const [request] = runs.get(id).pending;
+    expect(request?.tool).toBe('ApplyPatch');
+    expect(JSON.parse(request!.input)).toMatchObject({
+      reason: 'Writes outside the folder',
+      diff: '-a\n+b',
+    });
+    expect(JSON.parse(request!.input).files).toMatch(/outside\.ts$/);
+    runs.answer(id, request!.requestId, true);
+    expect((await settled(runs, id)).status).toBe('done');
+  });
+
+  it('is interrupted by a host shutdown, and a reply resumes the thread', async () => {
+    let first = true;
+    const { codex, runs } = withCodex(async (text, tools) => {
+      if (first) {
+        first = false;
+        await new Promise<void>(() => {});
+      }
+      said(tools, `msg-${text}`, `Did ${text}`);
+    });
+    const { id } = await start(runs);
+    await turnStarted(codex);
+    await runs.close();
+    expect(runs.get(id).status).toBe('interrupted');
+    const again = create(noClaude, {
+      codex: {
+        path: () => Promise.resolve('/found/codex'),
+        spawn: codex.spawn,
+      },
+    });
+    await again.reply(id, 'Go on');
+    expect((await settled(again, id)).status).toBe('done');
+    expect(codex.sent('thread/resume')[0]?.params).toMatchObject({
+      threadId: 'thread-1',
+    });
   });
 
   it('runs the same task with Claude Code and with Codex side by side', async () => {

@@ -37,22 +37,20 @@ const CLAUDE_MODELS: RunModel[] = [
   { id: 'haiku', label: 'Haiku' },
 ];
 
+export interface ClaudeOptions {
+  query: RunQuery;
+  /** Looks for the Claude Code to start, before each start. */
+  path: () => Promise<string | undefined>;
+  env: Record<string, string | undefined>;
+}
+
 /** Claude Code through the Agent SDK, on the user's own sign-in. */
 export class ClaudeHarness implements Harness {
   readonly name = 'Claude Code';
-  readonly #query: RunQuery;
-  readonly #path: () => Promise<string | undefined>;
-  readonly #env: Record<string, string | undefined>;
+  readonly #options: ClaudeOptions;
 
-  constructor(options: {
-    query: RunQuery;
-    /** Looks for the Claude Code to start, before each start. */
-    path: () => Promise<string | undefined>;
-    env: Record<string, string | undefined>;
-  }) {
-    this.#query = options.query;
-    this.#path = options.path;
-    this.#env = options.env;
+  constructor(options: ClaudeOptions) {
+    this.#options = options;
   }
 
   models(): Promise<RunModel[]> {
@@ -60,11 +58,7 @@ export class ClaudeHarness implements Harness {
   }
 
   start(params: HarnessStart, sink: HarnessSink): HarnessProcess {
-    return new ClaudeProcess(
-      { query: this.#query, path: this.#path, env: this.#env },
-      params,
-      sink,
-    );
+    return new ClaudeProcess(this.#options, params, sink);
   }
 }
 
@@ -78,15 +72,7 @@ class ClaudeProcess implements HarnessProcess {
   /** User messages sent that no turn has answered yet. */
   readonly #unanswered = new Set<string>();
 
-  constructor(
-    harness: {
-      query: RunQuery;
-      path: () => Promise<string | undefined>;
-      env: Record<string, string | undefined>;
-    },
-    params: HarnessStart,
-    sink: HarnessSink,
-  ) {
+  constructor(harness: ClaudeOptions, params: HarnessStart, sink: HarnessSink) {
     this.#sink = sink;
     this.#cwd = params.cwd;
     this.send(params.text);
@@ -130,10 +116,7 @@ class ClaudeProcess implements HarnessProcess {
     this.#abort.abort();
   }
 
-  async #run(
-    harness: { query: RunQuery; path: () => Promise<string | undefined> },
-    options: Options,
-  ): Promise<void> {
+  async #run(harness: ClaudeOptions, options: Options): Promise<void> {
     try {
       const path = await harness.path();
       if (!path) {

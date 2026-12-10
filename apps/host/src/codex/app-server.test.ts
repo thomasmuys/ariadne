@@ -93,6 +93,22 @@ describe('AppServer', () => {
     ]);
   });
 
+  it('hands a handler’s throw to `broken` instead of the output listener', () => {
+    const io = channel();
+    const broken: unknown[] = [];
+    new AppServer(io.fake, {
+      notification: () => {
+        throw new Error('disk full');
+      },
+      request: () => Promise.resolve(null),
+      broken: (error) => broken.push(error),
+    });
+    expect(() =>
+      io.say({ method: 'item/completed', params: {} }),
+    ).not.toThrow();
+    expect(broken).toEqual([new Error('disk full')]);
+  });
+
   it('fails waiting and later requests once Codex exits', async () => {
     const io = channel();
     const server = new AppServer(io.fake, {

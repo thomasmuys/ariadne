@@ -35,6 +35,9 @@ import type { Runs } from './tracker.ts';
 
 export type { RunChange, RunQuery };
 
+/** How long an empty model list is kept before the harness is asked again. */
+const EMPTY_MODELS_MS = 60_000;
+
 export interface StartRun {
   projectId: string;
   folder?: string | undefined;
@@ -63,8 +66,8 @@ export class AgentRuns {
   readonly #queue: RunQueue;
   readonly #review: RunReview;
   readonly #harnesses: Record<RunHarness, Harness>;
-  /** Each harness's models, once it listed some. */
-  readonly #models = new Map<RunHarness, RunModel[]>();
+  /** Each harness's models: a list on its way, or kept once it came. */
+  readonly #models = new Map<RunHarness, Promise<RunModel[]>>();
   #closed = false;
 
   constructor({
@@ -179,15 +182,33 @@ export class AgentRuns {
   }
 
   /**
-   * The models a harness offers, its default first. A list is kept once
-   * one came, so the picker does not start Codex each time.
+   * The models a harness offers, its default first. Windows asking at once
+   * share one answer, and a list is kept, so the picker does not start
+   * Codex each time; an empty one only for a minute, until it is installed.
    */
-  async models(harness: RunHarness): Promise<RunModel[]> {
+  models(harness: RunHarness): Promise<RunModel[]> {
     const kept = this.#models.get(harness);
     if (kept) return kept;
-    const models = await this.#harnesses[harness].models();
-    if (models.length > 0) this.#models.set(harness, models);
-    return models;
+    const asked = this.#harnesses[harness].models().then(
+      (models) => {
+        if (models.length === 0)
+          setTimeout(
+            () => this.#forget(harness, asked),
+            EMPTY_MODELS_MS,
+          ).unref();
+        return models;
+      },
+      (error: unknown) => {
+        this.#forget(harness, asked);
+        throw error;
+      },
+    );
+    this.#models.set(harness, asked);
+    return asked;
+  }
+
+  #forget(harness: RunHarness, list: Promise<RunModel[]>): void {
+    if (this.#models.get(harness) === list) this.#models.delete(harness);
   }
 
   /** Starts an agent in one of the project's folders. */
