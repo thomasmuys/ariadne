@@ -7,9 +7,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CodeLinks, githubUrlOf, mentionsKey } from './code-links.ts';
+import { CodeLinks, githubRepositoryOf, mentionsKey } from './code-links.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
@@ -25,17 +25,22 @@ describe('mentionsKey', () => {
   });
 });
 
-describe('githubUrlOf', () => {
+describe('githubRepositoryOf', () => {
   it('reads SSH and HTTPS remotes on GitHub and nothing else', () => {
-    const web = 'https://github.com/owner/game';
-    expect(githubUrlOf('git@github.com:owner/game.git')).toBe(web);
-    expect(githubUrlOf('https://github.com/owner/game.git\n')).toBe(web);
-    expect(githubUrlOf('https://github.com/owner/game')).toBe(web);
-    expect(githubUrlOf('https://token@github.com/owner/game.git')).toBe(web);
-    expect(githubUrlOf('ssh://git@github.com/owner/game.git')).toBe(web);
-    expect(githubUrlOf('git@gitlab.com:owner/game.git')).toBeUndefined();
-    expect(githubUrlOf('https://github.com.evil.example/o/g')).toBeUndefined();
-    expect(githubUrlOf('/srv/git/game.git')).toBeUndefined();
+    const web = 'owner/game';
+    expect(githubRepositoryOf('git@github.com:owner/game.git')).toBe(web);
+    expect(githubRepositoryOf('https://github.com/owner/game.git\n')).toBe(web);
+    expect(githubRepositoryOf('https://github.com/owner/game')).toBe(web);
+    expect(githubRepositoryOf('https://token@github.com/owner/game.git')).toBe(
+      web,
+    );
+    expect(githubRepositoryOf('ssh://git@github.com/owner/game.git')).toBe(web);
+    expect(githubRepositoryOf('git@gitlab.com:owner/game.git')).toBeUndefined();
+    expect(
+      githubRepositoryOf('https://github.com.evil.example/o/g'),
+    ).toBeUndefined();
+    expect(githubRepositoryOf('/srv/git/game.git')).toBeUndefined();
+    expect(githubRepositoryOf('git@github.com:../game.git')).toBeUndefined();
   });
 });
 
@@ -43,6 +48,10 @@ describe('CodeLinks', () => {
   let scratch: string;
   let repo: string;
   let plain: string;
+  let tools: string;
+  let fork: string;
+  /** A subject tail that looks like another `git log` record. */
+  let fake: string;
   let database: OpenedDatabase;
   let tasks: TaskStore;
   let projects: ProjectStore;
@@ -51,9 +60,9 @@ describe('CodeLinks', () => {
   const sha: Record<string, string> = {};
 
   /** Runs Git in the test repository, with a fixed identity and date. */
-  function git(args: string[], date?: string): string {
+  function git(args: string[], date?: string, cwd = repo): string {
     return execFileSync('git', args, {
-      cwd: repo,
+      cwd,
       encoding: 'utf8',
       env: {
         ...process.env,
@@ -66,9 +75,9 @@ describe('CodeLinks', () => {
     }).trim();
   }
 
-  function commit(message: string, date: string): string {
-    git(['commit', '--allow-empty', '-q', '-m', message], date);
-    return git(['rev-parse', 'HEAD']);
+  function commit(message: string, date: string, cwd = repo): string {
+    git(['commit', '--allow-empty', '-q', '-m', message], date, cwd);
+    return git(['rev-parse', 'HEAD'], undefined, cwd);
   }
 
   beforeAll(() => {
@@ -88,6 +97,22 @@ describe('CodeLinks', () => {
       '2026-12-04T10:00:00Z',
     );
     git(['checkout', '-q', 'main']);
+    // A repository that is not on GitHub, and one whose `gh` search fails.
+    tools = join(scratch, 'tools');
+    fork = join(scratch, 'fork');
+    for (const dir of [tools, fork]) {
+      mkdirSync(dir);
+      git(['init', '-q', '-b', 'main'], undefined, dir);
+    }
+    git(
+      ['remote', 'add', 'origin', 'git@github.com:owner/broken.git'],
+      undefined,
+      fork,
+    );
+    sha['script'] = commit('Script for T-1', '2026-12-05T10:00:00Z', tools);
+    // Separators in a subject must not make up another commit.
+    fake = `${'f'.repeat(40)}\x1fMallory\x1f2099-01-01T00:00:00Z\x1fFake`;
+    sha['odd'] = commit(`T-1 odd \x1e${fake}`, '2026-11-30T10:00:00Z', tools);
 
     // A stand-in `gh` that answers a pull request search.
     const bin = join(scratch, 'bin');
@@ -113,7 +138,10 @@ describe('CodeLinks', () => {
         state: 'OPEN',
       },
     ]);
-    writeFileSync(gh, `#!/bin/sh\ncat <<'EOF'\n${answer}\nEOF\n`);
+    writeFileSync(
+      gh,
+      `#!/bin/sh\ncase "$*" in *owner/broken*) echo offline >&2; exit 1;; esac\ncat <<'EOF'\n${answer}\nEOF\n`,
+    );
     chmodSync(gh, 0o755);
     path = process.env['PATH'];
     process.env['PATH'] = `${bin}${delimiter}${path ?? ''}`;
@@ -133,11 +161,25 @@ describe('CodeLinks', () => {
 
   it('lists the commits on any branch that mention a task, newest first', async () => {
     // Two folders in one repository count once.
-    const game = projects.create('Game', undefined, [repo, join(repo, 'art')]);
+    const game = projects.create('Game', undefined, [
+      repo,
+      join(repo, 'art'),
+      tools,
+      fork,
+    ]);
     const t1 = tasks.create('Map', 'todo', undefined, { projectId: game.id });
     expect(t1.key).toBe('T-1');
     const found = await links.forTask(t1.id, 'commits');
     expect(found).toEqual([
+      {
+        kind: 'commit',
+        sha: sha['script'],
+        title: 'Script for T-1',
+        author: 'Thomas',
+        at: '2026-12-05T10:00:00.000Z',
+        // Not on GitHub: nothing to open.
+        url: null,
+      },
       {
         kind: 'commit',
         sha: sha['body'],
@@ -145,11 +187,14 @@ describe('CodeLinks', () => {
         author: 'Thomas',
         at: '2026-12-04T10:00:00.000Z',
         url: `https://github.com/owner/game/commit/${sha['body']}`,
-        repository: basename(repo),
       },
       expect.objectContaining({
         sha: sha['map'],
         title: 'Add the map for T-1',
+      }),
+      expect.objectContaining({
+        sha: sha['odd'],
+        title: `T-1 odd \x1e${fake}`,
       }),
     ]);
   });
@@ -158,9 +203,7 @@ describe('CodeLinks', () => {
   it.skipIf(process.platform === 'win32')(
     'lists the pull requests whose title mentions the task',
     async () => {
-      const game = projects.list().find((p) => p.name === 'Game')!;
       const t1 = tasks.list().find((t) => t.key === 'T-1')!;
-      expect(game).toBeDefined();
       expect(await links.forTask(t1.id, 'pullRequests')).toEqual([
         {
           kind: 'pullRequest',

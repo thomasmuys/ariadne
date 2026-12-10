@@ -48,7 +48,10 @@ export type LabelColor = z.infer<typeof LabelColor>;
 export const CodeLinkSource = z.enum(['commits', 'pullRequests']);
 export type CodeLinkSource = z.infer<typeof CodeLinkSource>;
 
-/** A commit or pull request whose message or title mentions a task's key. */
+/**
+ * A code link: a commit whose message, or a pull request whose title,
+ * mentions a task's key.
+ */
 export const CodeLink = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('commit'),
@@ -58,8 +61,6 @@ export const CodeLink = z.discriminatedUnion('kind', [
     at: z.iso.datetime(),
     /** The commit on GitHub, when the repository's `origin` is there. */
     url: z.url().nullable(),
-    /** The name of the repository's folder. */
-    repository: z.string(),
   }),
   z.object({
     kind: z.literal('pullRequest'),

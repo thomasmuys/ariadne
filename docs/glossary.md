@@ -35,3 +35,8 @@ _Avoid_: Item ID
 A page in the trash keeps its content, history and comments, counts as
 missing everywhere else, and can be restored or deleted for good.
 _Avoid_: Archive, recycle bin
+
+**Code link**: A commit whose message, or a pull request whose title, mentions a
+task's key (`T-42`). Read from the Git history of the linked folders of the
+task's project, and from GitHub; never stored.
+_Avoid_: Commit reference, smart commit

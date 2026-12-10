@@ -14,7 +14,6 @@ const commit: CodeLink = {
   author: 'Thomas',
   at: '2026-12-01T10:00:00.000Z',
   url: `https://github.com/owner/game/commit/${SHA}`,
-  repository: 'game',
 };
 const pullRequest: CodeLink = {
   kind: 'pullRequest',

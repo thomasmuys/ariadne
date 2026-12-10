@@ -1,7 +1,7 @@
 import type { CodeLink, CodeLinkSource } from '@ariadne/contracts';
-import { basename } from 'node:path';
 import {
   commitsMatching,
+  type FoundPullRequest,
   type LoggedCommit,
   originUrl,
   pullRequestsTitled,
@@ -19,11 +19,10 @@ const MAX_REMOTE_CHARS = 500;
 
 /**
  * A Git extended regular expression that finds `key` (`T-42`) as a whole
- * handle: not inside `ST-42` or `T-420`.
+ * handle: not inside `ST-42` or `T-420`. Git and JavaScript read it alike.
+ * The key is `T-` and digits (checked in `forTask`), so it needs no escaping.
  */
-export function keyPattern(key: string): string {
-  // Both Git and JavaScript read this the same way. The key is `T-` and
-  // digits (checked in `forTask`), so it needs no escaping.
+function keyPattern(key: string): string {
   return `(^|[^A-Za-z0-9_-])${key}($|[^0-9])`;
 }
 
@@ -33,21 +32,31 @@ export function mentionsKey(text: string, key: string): boolean {
 }
 
 /**
- * The web address of a GitHub repository from its `origin` remote (SSH or
- * HTTPS), or undefined for any other host.
+ * The GitHub repository (`owner/name`) an `origin` remote points at, over
+ * SSH or HTTPS, or undefined for any other host.
  */
-export function githubUrlOf(remote: string): string | undefined {
+export function githubRepositoryOf(remote: string): string | undefined {
   if (remote.length > MAX_REMOTE_CHARS) return undefined;
   const match =
     /^(?:git@github\.com:|ssh:\/\/git@github\.com(?::\d+)?\/|https:\/\/(?:[^@/\s]+@)?github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
       remote.trim(),
     );
-  return match ? `https://github.com/${match[1]}/${match[2]}` : undefined;
+  const [, owner, name] = match ?? [];
+  if (!owner || !name || /^\.+$/.test(owner) || /^\.+$/.test(name))
+    return undefined;
+  return `${owner}/${name}`;
 }
 
 export interface CodeLinksOptions {
   tasks: Pick<TaskStore, 'get'>;
   projects: Pick<ProjectStore, 'get' | 'list'>;
+}
+
+/** A repository a linked folder is in, and where it is on GitHub. */
+interface Repository {
+  root: string;
+  /** `owner/name`, when its `origin` is on GitHub. */
+  github: string | undefined;
 }
 
 /**
@@ -60,6 +69,11 @@ export class CodeLinks {
   #projects: CodeLinksOptions['projects'];
   /** Reads still running, so opening a task again does not repeat them. */
   #reading = new Map<string, Promise<CodeLink[]>>();
+  /**
+   * The last read queued on each repository. Reads of one repository take
+   * turns, so clicking through tasks never runs many history scans at once.
+   */
+  #turns = new Map<string, Promise<unknown>>();
 
   constructor({ tasks, projects }: CodeLinksOptions) {
     this.#tasks = tasks;
@@ -82,7 +96,10 @@ export class CodeLinks {
     return links;
   }
 
-  /** The linked folders to look in: the project's, or every project's. */
+  /**
+   * The linked folders to look in: the project's. Keys are the same in
+   * every project, so a task outside any project looks in all of them.
+   */
   #foldersOf(projectId: string | null): string[] {
     const projects = projectId
       ? [this.#projects.get(projectId)]
@@ -98,81 +115,116 @@ export class CodeLinks {
     folders: readonly string[],
     source: CodeLinkSource,
   ): Promise<CodeLink[]> {
-    const roots = await repositoriesOf(folders);
-    if (source === 'commits') return commitLinks(roots, key);
-    return pullRequestLinks(roots, key);
+    const repositories = await repositoriesOf(folders);
+    const each = <T>(read: (repository: Repository) => Promise<T[]>) =>
+      Promise.all(
+        repositories.map((repository) =>
+          this.#inTurn(repository.root, () => read(repository)),
+        ),
+      ).then((lists) => lists.flat());
+    return source === 'commits'
+      ? newestCommits(await each((r) => commitsIn(r, key)))
+      : newestPullRequests(await each((r) => pullRequestsIn(r, key)), key);
+  }
+
+  /** Runs `read` once the reads queued before it on `root` are done. */
+  #inTurn<T>(root: string, read: () => Promise<T>): Promise<T> {
+    const before = this.#turns.get(root) ?? Promise.resolve();
+    const mine = before.then(read, read);
+    const settled = mine.catch(() => undefined);
+    this.#turns.set(root, settled);
+    void settled.then(() => {
+      if (this.#turns.get(root) === settled) this.#turns.delete(root);
+    });
+    return mine;
   }
 }
 
 /** The repositories the folders are in, each once. */
-async function repositoriesOf(folders: readonly string[]): Promise<string[]> {
+async function repositoriesOf(
+  folders: readonly string[],
+): Promise<Repository[]> {
   const found = await Promise.all(
     folders.map((folder) =>
       // Without Git there is no history to read; the task shows no links.
       repositoryOf(folder).catch(() => undefined),
     ),
   );
-  return [...new Set(found.flatMap((repo) => (repo ? [repo.root] : [])))];
-}
-
-async function commitLinks(
-  roots: readonly string[],
-  key: string,
-): Promise<CodeLink[]> {
-  const perRoot = await Promise.all(
+  const roots = [
+    ...new Set(found.flatMap((repo) => (repo ? [repo.root] : []))),
+  ];
+  return Promise.all(
     roots.map(async (root) => {
-      const [commits, remote] = await Promise.all([
-        // A repository Git cannot read (broken, locked) just shows nothing.
-        commitsMatching(root, keyPattern(key), PER_REPOSITORY).catch(
-          (): LoggedCommit[] => [],
-        ),
-        originUrl(root),
-      ]);
-      const web = remote ? githubUrlOf(remote) : undefined;
-      return commits.map((commit) => ({ commit, web, root }));
+      const remote = await originUrl(root);
+      return { root, github: remote ? githubRepositoryOf(remote) : undefined };
     }),
   );
-  const seen = new Set<string>();
-  const links: CodeLink[] = [];
-  // ISO 8601 times in UTC sort as text.
-  const newestFirst = perRoot
-    .flat()
-    .sort((a, b) => b.commit.at.localeCompare(a.commit.at));
-  for (const { commit, web, root } of newestFirst) {
-    // Two linked folders in one repository, or a commit on several clones.
-    if (seen.has(commit.sha)) continue;
-    seen.add(commit.sha);
-    links.push({
-      kind: 'commit',
-      sha: commit.sha,
-      title: commit.subject,
-      author: commit.author,
-      at: commit.at,
-      url: web ? `${web}/commit/${commit.sha}` : null,
-      repository: basename(root),
-    });
-  }
-  return links.slice(0, MAX_LINKS);
 }
 
-async function pullRequestLinks(
-  roots: readonly string[],
+type CommitLink = Extract<CodeLink, { kind: 'commit' }>;
+type PullRequestLink = Extract<CodeLink, { kind: 'pullRequest' }>;
+
+async function commitsIn(
+  { root, github }: Repository,
   key: string,
-): Promise<CodeLink[]> {
-  const perRoot = await Promise.all(
-    roots.map((root) =>
-      // Without `gh`, signed out, offline or not on GitHub: no pull requests,
-      // which is the normal case for a folder that is not on GitHub.
-      pullRequestsTitled(root, key, PER_REPOSITORY).catch(() => []),
-    ),
-  );
+): Promise<CommitLink[]> {
+  // A repository Git cannot read (broken, locked, too slow) shows nothing.
+  const commits = await commitsMatching(
+    root,
+    keyPattern(key),
+    PER_REPOSITORY,
+  ).catch((): LoggedCommit[] => []);
+  return commits.map((commit) => ({
+    kind: 'commit',
+    sha: commit.sha,
+    title: commit.subject,
+    author: commit.author,
+    at: commit.at,
+    url: github ? `https://github.com/${github}/commit/${commit.sha}` : null,
+  }));
+}
+
+async function pullRequestsIn(
+  { root, github }: Repository,
+  key: string,
+): Promise<PullRequestLink[]> {
+  if (!github) return [];
+  // Without `gh`, signed out or offline: no pull requests, as without GitHub.
+  const found = await pullRequestsTitled(
+    root,
+    github,
+    key,
+    PER_REPOSITORY,
+  ).catch((): FoundPullRequest[] => []);
+  return found.map((pr) => ({ kind: 'pullRequest', ...pr }));
+}
+
+/** Items whose `id` was not seen before, in order. */
+function once<T>(items: readonly T[], id: (item: T) => string): T[] {
   const seen = new Set<string>();
-  const links: CodeLink[] = [];
-  for (const pr of perRoot.flat().sort((a, b) => b.number - a.number)) {
-    // GitHub's search also finds near misses such as `T-420`.
-    if (seen.has(pr.url) || !mentionsKey(pr.title, key)) continue;
-    seen.add(pr.url);
-    links.push({ kind: 'pullRequest', ...pr });
-  }
-  return links.slice(0, MAX_LINKS);
+  return items.filter((item) => !seen.has(id(item)) && !!seen.add(id(item)));
+}
+
+/**
+ * Commits newest first, each once (two clones of one repository hold the
+ * same commits), at most `MAX_LINKS`.
+ */
+function newestCommits(links: CommitLink[]): CommitLink[] {
+  // ISO 8601 times in UTC sort as text.
+  const sorted = [...links].sort((a, b) => b.at.localeCompare(a.at));
+  return once(sorted, (link) => link.sha).slice(0, MAX_LINKS);
+}
+
+/**
+ * Pull requests newest first, each once, at most `MAX_LINKS`. GitHub's
+ * search also finds near misses such as `T-420`, so titles are checked.
+ */
+function newestPullRequests(
+  links: PullRequestLink[],
+  key: string,
+): PullRequestLink[] {
+  const sorted = links
+    .filter((link) => mentionsKey(link.title, key))
+    .sort((a, b) => b.number - a.number);
+  return once(sorted, (link) => link.url).slice(0, MAX_LINKS);
 }

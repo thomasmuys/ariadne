@@ -90,7 +90,7 @@ export function createTaskCodeLinks({
     try {
       links = await api.call('tasks.codeLinks', { id, source });
     } catch {
-      // The host went away: keep what is shown; reopening loads again.
+      // The host went away: the list stays empty; reopening loads again.
       return;
     }
     if (mine === sequence && taskId === id) fill(source, links);

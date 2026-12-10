@@ -428,11 +428,11 @@ export interface LoggedCommit {
 
 /** Longest commit subject or pull request title kept. */
 const MAX_TITLE_CHARS = 300;
-/** A pull request search goes over the network: give up on it sooner. */
-const GH_SEARCH_TIMEOUT_MS = 20_000;
-/** Separates fields and records in `git log` output; never in a message. */
-const FIELD = '\x1f';
-const RECORD = '\x1e';
+/**
+ * A history search or a pull request search runs each time a task opens:
+ * give up on it long before a push would.
+ */
+const SEARCH_TIMEOUT_MS = 20_000;
 
 /**
  * The newest commits on any branch of the repository at `root` whose message
@@ -443,18 +443,25 @@ export async function commitsMatching(
   pattern: string,
   limit: number,
 ): Promise<LoggedCommit[]> {
-  const out = await git(
+  const out = await run(
+    'git',
+    [
+      'log',
+      '--all',
+      // NUL between commits: the only byte a commit message cannot hold.
+      '-z',
+      '--extended-regexp',
+      `--grep=${pattern}`,
+      `--max-count=${limit}`,
+      // The subject goes last, so a separator inside it stays in it.
+      '--format=%H%x1f%an%x1f%aI%x1f%s',
+    ],
     root,
-    'log',
-    '--all',
-    '--extended-regexp',
-    `--grep=${pattern}`,
-    `--max-count=${limit}`,
-    `--format=%H${FIELD}%an${FIELD}%aI${FIELD}%s${RECORD}`,
+    SEARCH_TIMEOUT_MS,
   );
   const commits: LoggedCommit[] = [];
-  for (const record of out.split(RECORD)) {
-    const [sha, author, at, subject] = record.trim().split(FIELD);
+  for (const record of out.split('\0')) {
+    const [sha, author, at, ...subject] = record.trim().split('\x1f');
     if (!sha || !/^[0-9a-f]{40,64}$/.test(sha) || at === undefined) continue;
     const date = new Date(at);
     if (Number.isNaN(date.getTime())) continue;
@@ -462,7 +469,7 @@ export async function commitsMatching(
       sha,
       author: (author ?? '').slice(0, MAX_TITLE_CHARS),
       at: date.toISOString(),
-      subject: (subject ?? '').slice(0, MAX_TITLE_CHARS),
+      subject: subject.join('\x1f').slice(0, MAX_TITLE_CHARS),
     });
   }
   return commits;
@@ -493,13 +500,14 @@ const GhPullRequests = z.array(
 );
 
 /**
- * Pull requests of the GitHub repository at `root` whose title has `words`,
- * through the GitHub CLI and the account it is signed in with. Throws
- * `GitError` when `gh` is missing, signed out or the repository is not on
- * GitHub.
+ * Pull requests of the GitHub repository `repository` (`owner/name`, the
+ * one at `root`) whose title has `words`, through the GitHub CLI and the
+ * account it is signed in with (or `GH_TOKEN`). Throws `GitError` when `gh`
+ * is missing, signed out or offline.
  */
 export async function pullRequestsTitled(
   root: string,
+  repository: string,
   words: string,
   limit: number,
 ): Promise<FoundPullRequest[]> {
@@ -508,6 +516,9 @@ export async function pullRequestsTitled(
     [
       'pr',
       'list',
+      // Named, since a clone with several GitHub remotes makes `gh` ask.
+      '--repo',
+      repository,
       '--state',
       'all',
       '--search',
@@ -518,7 +529,7 @@ export async function pullRequestsTitled(
       'number,title,url,state',
     ],
     root,
-    GH_SEARCH_TIMEOUT_MS,
+    SEARCH_TIMEOUT_MS,
   );
   let parsed: unknown;
   try {
