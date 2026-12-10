@@ -24,6 +24,7 @@ import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
 import { toMarkdown } from './markdown.ts';
 import { DEFAULT_MCP_PORT, startMcp, type RunningMcp } from './mcp.ts';
+import { pageHandlers } from './page-rpc.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
 import { Runs } from './runs.ts';
@@ -193,52 +194,11 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     // agents can reach the workspace. `startMcp` only binds a port and
     // reads a local file: keep it quick, or the app's first call waits.
     health: async () => health(startedAt, options.version, await agentAccess),
-    'pages.list': () => pageStore.list(),
-    'pages.create': ({ parentId, title, projectId }, connection) =>
-      pageStore.create(parentId, title, connection, projectId),
-    'pages.createFromTemplate': ({ template, parentId, projectId }) =>
-      templates.create(template, parentId, undefined, projectId),
-    'pages.setTemplate': ({ id, isTemplate }, connection) =>
-      pageStore.setTemplate(id, isTemplate, connection),
-    'pages.rename': ({ id, title }, connection) =>
-      pageStore.rename(id, title, connection),
-    'pages.move': ({ id, parentId, index, projectId }, connection) =>
-      pageStore.move(id, parentId, index, connection, projectId),
-    'pages.delete': ({ id }, connection) => ({
-      deleted: pageStore.delete(id, connection),
-    }),
-    'pages.load': ({ id }) => ({
-      state: Buffer.from(pageStore.load(id)).toString('base64'),
-    }),
-    'pages.update': ({ id, update }, connection) => ({
-      updatedAt: pageStore.applyUpdate(
-        id,
-        Buffer.from(update, 'base64'),
-        connection,
-      ),
-    }),
-    'pages.watch': ({ ids }, connection) => {
-      connection.watching = new Set(ids);
-      return { watching: connection.watching.size };
-    },
-    'pages.search': ({ query, limit }) => pageStore.search(query, limit),
+    ...pageHandlers(pageStore, templates),
     'search.meaning': async ({ query, limit }) =>
       semantic
         ? { hits: await semantic.search(query, limit), state: semantic.state }
         : { hits: [], state: 'off' as const },
-    'pages.links': ({ id }) => pageStore.links(id),
-    'pages.history': ({ id }) => pageStore.history(id),
-    'pages.version': ({ id, versionId }) => ({
-      state: Buffer.from(pageStore.version(id, versionId)).toString('base64'),
-    }),
-    'pages.restore': ({ id, versionId }, connection) => {
-      const { update, updatedAt } = pageStore.restore(
-        id,
-        versionId,
-        connection,
-      );
-      return { update: Buffer.from(update).toString('base64'), updatedAt };
-    },
     'daily.list': () => daily.list(),
     'daily.open': ({ date, title }) => daily.open(date, title),
     'tasks.list': () => taskStore.list(),
@@ -572,6 +532,8 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   }
   accessKnown(access);
 
+  const stopPurging = pageStore.trash.purgeHourly();
+
   const port = (wss.address() as AddressInfo).port;
   let closing: Promise<void> | undefined;
 
@@ -582,6 +544,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     runs,
     close() {
       closing ??= (async () => {
+        stopPurging();
         await mcp?.close();
         // Working runs become interrupted; a reply resumes them later.
         await agentRuns.close();

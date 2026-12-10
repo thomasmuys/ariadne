@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { isNull, sql } from 'drizzle-orm';
 import {
   blob,
   index,
@@ -6,6 +6,7 @@ import {
   primaryKey,
   real,
   sqliteTable,
+  sqliteView,
   text,
   uniqueIndex,
   type AnySQLiteColumn,
@@ -67,11 +68,33 @@ export const pages = sqliteTable(
     updatedAt: text('updated_at')
       .notNull()
       .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+    /**
+     * When the page went to the trash, or null. Every page inside a trashed
+     * page carries the same time; lists, search and links leave them out.
+     */
+    trashedAt: text('trashed_at'),
+    /**
+     * For the page that was trashed itself (not the pages inside it): the
+     * parent it had, to restore it there. Its `parentId` is null while in the
+     * trash, so the parent going away never takes it along. No foreign key:
+     * the parent may be gone by the time it is restored.
+     */
+    trashedParentId: text('trashed_parent_id'),
   },
   (table) => [
     index('pages_parent_position').on(table.parentId, table.position),
     index('pages_project').on(table.projectId),
+    index('pages_trashed').on(table.trashedAt),
   ],
+);
+
+/**
+ * Pages in the tree, without those in the trash, for raw SQL queries. A
+ * migration that rebuilds `pages` must drop this view first and make it
+ * again after (drizzle-kit does when the definition changes).
+ */
+export const livePages = sqliteView('live_pages').as((qb) =>
+  qb.select().from(pages).where(isNull(pages.trashedAt)),
 );
 
 /** Each page's content as one merged Yjs state. */

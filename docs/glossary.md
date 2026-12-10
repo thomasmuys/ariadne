@@ -30,3 +30,8 @@ _Avoid_: Item, attachment copy, editable file
 **Provider identity**: An external provider's key for its own record. It is
 provenance or lookup information, not an Ariadne item's identity.
 _Avoid_: Item ID
+
+**Trash**: Where a deleted page goes, with the pages inside it, for 30 days.
+A page in the trash keeps its content, history and comments, counts as
+missing everywhere else, and can be restored or deleted for good.
+_Avoid_: Archive, recycle bin

@@ -76,7 +76,7 @@ describe('PageStore', () => {
     expect(() => store.move(a.id, a.id, 0)).toThrow(PageError);
   });
 
-  it('deletes a page with its descendants and content', () => {
+  it('moves a deleted page with its descendants to the trash', () => {
     const a = store.create(null, 'A');
     const a1 = store.create(a.id, 'A1');
     const a1x = store.create(a1.id, 'A1x');

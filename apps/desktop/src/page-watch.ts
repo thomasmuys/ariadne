@@ -78,6 +78,9 @@ export class PageWatch<Window> {
       case 'pages.rename':
       case 'pages.move':
       case 'pages.delete':
+      case 'pages.untrash':
+      case 'pages.deleteForever':
+      case 'pages.emptyTrash':
         return { type: 'event', event: 'pages.changed', data: {} };
       case 'tasks.update': {
         const { id, update } = params as { id: string; update: string };

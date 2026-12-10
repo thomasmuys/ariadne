@@ -1,0 +1,96 @@
+/* Trash, at the bottom of the sidebar. */
+#trash {
+  margin: 0 4px;
+  font-size: 12px;
+}
+
+#trash summary {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: var(--radius);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+#trash summary:hover {
+  background: var(--hover);
+}
+
+#trash summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+#trash summary .sidebar-heading {
+  margin: 0;
+}
+
+.trash-note {
+  margin: 4px;
+  color: var(--text-2);
+}
+
+.trash-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.trash-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 4px;
+  border-radius: var(--radius);
+}
+
+.trash-item:hover {
+  background: var(--hover);
+}
+
+.trash-item .label {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.trash-meta {
+  flex: 1 1 100%;
+  color: var(--text-2);
+}
+
+.trash-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.trash-actions button,
+.trash-empty {
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.trash-actions button[data-armed='true'],
+.trash-empty[data-armed='true'] {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+}
+
+.trash-empty {
+  margin: 4px;
+}
+
+.trash-none {
+  padding: 4px;
+  color: var(--text-2);
+}

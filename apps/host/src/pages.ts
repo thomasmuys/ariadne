@@ -4,26 +4,28 @@ import {
   type PageRef,
   type PageVersion,
 } from '@ariadne/contracts';
-import { and, asc, eq, isNull, max, type SQL } from 'drizzle-orm';
+import { and, asc, eq, max } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import { pageDocs, pages, projects } from './db/schema.ts';
 import { authorOf } from './origins.ts';
 import { PageHistory } from './page-history.ts';
-import { RpcError } from './rpc.ts';
 import { linkTargets, PageLinkIndex, type IndexChange } from './page-links.ts';
+import {
+  live,
+  now,
+  PageError,
+  requireLive,
+  siblingsWhere,
+  toPage,
+  type PageRow,
+  type Tx,
+} from './page-rows.ts';
+import { PageTrash } from './page-trash.ts';
 import { PageSearch } from './search.ts';
 
-/** A request the client got wrong, such as a missing page or a cycle. */
-export class PageError extends RpcError {
-  constructor(message: string) {
-    super('bad_request', message);
-  }
-}
-
-type PageRow = typeof pages.$inferSelect;
-type Tx = Pick<WorkspaceDb, 'select' | 'insert' | 'update' | 'delete'>;
+export { PageError } from './page-rows.ts';
 
 /**
  * A change to pages, for telling clients. `origin` is whoever made it (a
@@ -38,36 +40,6 @@ export type PageChange =
   | { kind: 'mentions'; ids: string[]; origin: unknown }
   /** The page has a new saved version. */
   | { kind: 'versions'; id: string; origin?: undefined };
-
-function toPage(row: PageRow): Page {
-  return {
-    id: row.id,
-    parentId: row.parentId,
-    title: row.title,
-    position: row.position,
-    isTemplate: row.isTemplate,
-    projectId: row.projectId,
-    updatedAt: row.updatedAt,
-  };
-}
-
-const now = () => new Date().toISOString();
-/**
- * The pages a page is ordered among: the children of its parent, or at the
- * top level, the top-level pages of the same project.
- */
-const siblingsWhere = (
-  parentId: string | null,
-  projectId: string | null,
-): SQL | undefined =>
-  parentId !== null
-    ? eq(pages.parentId, parentId)
-    : and(
-        isNull(pages.parentId),
-        projectId === null
-          ? isNull(pages.projectId)
-          : eq(pages.projectId, projectId),
-      );
 
 /** The page tree and page contents, stored in the workspace database. */
 export class PageStore {
@@ -140,6 +112,19 @@ export class PageStore {
       load: (id) => this.#state(id),
       saved: (id) => this.#emit({ kind: 'versions', id }),
     });
+    this.trash = new PageTrash({
+      db,
+      changed: (origin) => this.#emit({ kind: 'tree', origin }),
+      forget: (ids) => ids.forEach((id) => this.#history.forget(id)),
+    });
+  }
+
+  /** Deleted pages, until restored or deleted for good. */
+  readonly trash: PageTrash;
+
+  /** Moves a page and every page inside it to the trash. */
+  delete(id: string, origin?: unknown): string[] {
+    return this.trash.put(id, origin);
   }
 
   /**
@@ -162,6 +147,7 @@ export class PageStore {
         this.#db
           .select({ id: pages.id, title: pages.title })
           .from(pages)
+          .where(live)
           .all()
           .map((row) => [row.id, row.title]),
       );
@@ -180,10 +166,12 @@ export class PageStore {
     return this.#links.mentions(id);
   }
 
+  /** Every page in the tree, without those in the trash. */
   list(): Page[] {
     return this.#db
       .select()
       .from(pages)
+      .where(live)
       .orderBy(asc(pages.parentId), asc(pages.position))
       .all()
       .map(toPage);
@@ -217,6 +205,8 @@ export class PageStore {
         projectId: project,
         createdAt: now(),
         updatedAt: now(),
+        trashedAt: null,
+        trashedParentId: null,
       };
       tx.insert(pages).values(row).run();
       tx.insert(pageDocs)
@@ -235,7 +225,7 @@ export class PageStore {
     const row = this.#db
       .update(pages)
       .set({ title, updatedAt: now() })
-      .where(eq(pages.id, id))
+      .where(and(eq(pages.id, id), live))
       .returning()
       .get();
     if (!row) throw new PageError('Page not found');
@@ -248,7 +238,7 @@ export class PageStore {
     const row = this.#db
       .update(pages)
       .set({ isTemplate, updatedAt: now() })
-      .where(eq(pages.id, id))
+      .where(and(eq(pages.id, id), live))
       .returning()
       .get();
     if (!row) throw new PageError('Page not found');
@@ -379,7 +369,8 @@ export class PageStore {
       .get();
     let position = (last?.value ?? -1) + 1;
     const updatedAt = now();
-    for (const row of roots) {
+    // Pages in the trash follow them, so a restore puts them there too.
+    for (const row of [...roots, ...this.trash.roots(tx, projectId)]) {
       tx.update(pages)
         .set({ position: position++, projectId: null, updatedAt })
         .where(eq(pages.id, row.id))
@@ -392,45 +383,9 @@ export class PageStore {
     this.#emit({ kind: 'tree', origin });
   }
 
-  /** Deletes a page and its descendants. Returns the ids removed. */
-  delete(id: string, origin?: unknown): string[] {
-    const deleted = this.#db.transaction((tx) => {
-      const page = this.#require(id, tx);
-      const all = tx
-        .select({ id: pages.id, parentId: pages.parentId })
-        .from(pages)
-        .all();
-      const deleted = [id];
-      for (let i = 0; i < deleted.length; i++) {
-        for (const row of all) {
-          if (row.parentId === deleted[i]) deleted.push(row.id);
-        }
-      }
-      // Foreign keys cascade to children and documents.
-      tx.delete(pages).where(eq(pages.id, id)).run();
-      // Close the gap among the remaining siblings.
-      tx.select()
-        .from(pages)
-        .where(siblingsWhere(page.parentId, page.projectId))
-        .orderBy(asc(pages.position))
-        .all()
-        .forEach((row, position) => {
-          if (row.position !== position) {
-            tx.update(pages)
-              .set({ position, updatedAt: now() })
-              .where(eq(pages.id, row.id))
-              .run();
-          }
-        });
-      return deleted;
-    });
-    for (const gone of deleted) this.#history.forget(gone);
-    this.#emit({ kind: 'tree', origin });
-    return deleted;
-  }
-
-  /** The page's merged Yjs state. */
+  /** The page's merged Yjs state. Pages in the trash count as missing. */
   load(id: string): Uint8Array {
+    this.#require(id);
     const state = this.#state(id);
     if (!state) throw new PageError('Page not found');
     return state;
@@ -445,7 +400,10 @@ export class PageStore {
     return doc && new Uint8Array(doc.state);
   }
 
-  /** Merges an update from an editor into the stored state. */
+  /**
+   * Merges an update from an editor into the stored state. A page in the
+   * trash still takes it, so a window's last edits are kept if it comes back.
+   */
   applyUpdate(id: string, update: Uint8Array, origin?: unknown): string {
     return this.#change(id, origin, (doc) => {
       try {
@@ -465,6 +423,7 @@ export class PageStore {
 
   /** One saved version's Yjs state. */
   version(id: string, versionId: number): Uint8Array {
+    this.#require(id);
     const version = this.#history.get(id, versionId);
     if (!version) throw new PageError('Version not found');
     return new Uint8Array(version.state);
@@ -595,9 +554,8 @@ export class PageStore {
     if (!row) throw new PageError('Project not found');
   }
 
+  /** The page, unless it is missing or in the trash. */
   #require(id: string, tx: Pick<WorkspaceDb, 'select'> = this.#db): PageRow {
-    const row = tx.select().from(pages).where(eq(pages.id, id)).get();
-    if (!row) throw new PageError('Page not found');
-    return row;
+    return requireLive(tx, id);
   }
 }
