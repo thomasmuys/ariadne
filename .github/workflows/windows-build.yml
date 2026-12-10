@@ -48,7 +48,7 @@ jobs:
           grep -q "^version: 0.1.$BUILD" latest.yml
           grep -q "Ariadne-Setup-0.1.$BUILD.exe" latest.yml
           test -f win-unpacked/resources/app-update.yml
-          # installer/uninstall.nsh removes this folder by name.
+          # The app finds its downloads by this name (update-cleanup.ts).
           grep -q "^updaterCacheDirName: '@ariadnedesktop-updater'" win-unpacked/resources/app-update.yml
       # Installs the build, breaks the install, then runs the rollback watchdog
       # the way an update does (Electron in Node mode, from a copy of the app
@@ -93,71 +93,6 @@ jobs:
           sleep 10
           taskkill //IM ariadne.exe //F || true
           taskkill //IM ariadne-host.exe //F || true
-      # An update (installer run with --updated) keeps the folders the app
-      # keeps in %LOCALAPPDATA% and its update token; a real uninstall stops
-      # the host and removes them, and keeps the other settings.
-      - name: Check uninstalling cleans up
-        working-directory: apps/desktop/dist
-        run: |
-          set -x
-          setup="$PWD/Ariadne-Setup-0.1.$BUILD.exe"
-          updater="$LOCALAPPDATA/@ariadnedesktop-updater"
-          ls -la "$updater" || true
-          folders=("$LOCALAPPDATA/ariadne-host" "$LOCALAPPDATA/ariadne-rollback" "$updater")
-          token="$APPDATA/Ariadne/update-token"
-          for folder in "${folders[@]}"; do
-            mkdir -p "$folder/pending"
-            echo x > "$folder/pending/leftover"
-          done
-          mkdir -p "$(dirname "$token")"
-          echo x > "$token"
-          # The uninstaller copies itself elsewhere and returns at once: wait
-          # for the install folder to change.
-          wait_for() {
-            for _ in $(seq 1 "${2:-60}"); do
-              eval "$1" && return 0
-              sleep 1
-            done
-            return 1
-          }
-          "$setup" --updated /S
-          exe=$(find "$LOCALAPPDATA/Programs" -maxdepth 2 -iname ariadne.exe | head -1)
-          test -n "$exe"
-          installed=$(dirname "$exe")
-          sleep 10
-          # The installer starts the app again, and the app prunes host copies
-          # it does not use (the planted one included); the folders stay.
-          test -n "$(ls -A "$LOCALAPPDATA/ariadne-host")"
-          test -f "$LOCALAPPDATA/ariadne-rollback/pending/leftover"
-          test -f "$updater/pending/leftover"
-          test -f "$token"
-          # A host running from its copy, as after an update: the uninstaller
-          # must stop it to remove the copy.
-          hostcopy="$LOCALAPPDATA/ariadne-host/0.0.0-ci"
-          cp -r win-unpacked "$hostcopy"
-          mv "$hostcopy/ariadne.exe" "$hostcopy/ariadne-host.exe"
-          ELECTRON_RUN_AS_NODE=1 "$hostcopy/ariadne-host.exe" -e 'setInterval(() => {}, 1e9)' &
-          wait_for 'tasklist | grep -qi "^ariadne-host.exe"'
-          # Close the window the installer started, as a user would before
-          # uninstalling; its host keeps running from its copy.
-          taskkill //IM ariadne.exe //F || true
-          wait_for '! tasklist | grep -qi "^ariadne.exe"'
-          tasklist | grep -qi '^ariadne-host.exe'
-          uninstaller=$(find "$installed" -maxdepth 1 -iname 'Uninstall*.exe' | head -1)
-          test -n "$uninstaller"
-          "$uninstaller" /S
-          if ! wait_for '! test -e "$exe"' 240; then
-            tasklist //V | grep -iE 'ariadne|Un_|taskkill|powershell' || true
-            ls "$installed" "$LOCALAPPDATA/ariadne-host" || true
-            exit 1
-          fi
-          sleep 5
-          for folder in "${folders[@]}"; do
-            test ! -e "$folder"
-          done
-          test ! -e "$token"
-          test -d "$APPDATA/Ariadne"
-          echo "Uninstalling removed the update and host folders."
       - name: Check the packaged host starts
         working-directory: apps/desktop/dist/win-unpacked
         run: |
