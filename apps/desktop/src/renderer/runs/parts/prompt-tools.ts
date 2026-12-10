@@ -22,11 +22,14 @@ export function createPromptTools(
   projectId: () => string | undefined,
 ): PromptTools {
   const { prompts } = context;
-  const menuButton = el('button', {
-    type: 'button',
-    className: 'quiet small prompt-menu-button',
-    textContent: 'Prompts ▾',
-  });
+  const chevron = el('span', { textContent: ' ▾' });
+  chevron.setAttribute('aria-hidden', 'true');
+  const menuButton = el(
+    'button',
+    { type: 'button', className: 'quiet small prompt-menu-button' },
+    'Prompts',
+    chevron,
+  );
   const menu = el('div', {
     className: 'menu prompt-menu',
     id: `prompt-menu-${++menus}`,
@@ -65,7 +68,11 @@ export function createPromptTools(
     saveButton.disabled = !context.connected;
     if (menuButton.disabled) dropdown.close();
   }
-  prompts.onChange(render);
+  prompts.onChange(() => {
+    // An open menu would still offer a prompt deleted meanwhile.
+    dropdown.close();
+    render();
+  });
   render();
 
   input.id ||= `run-prompt-${menus}`;

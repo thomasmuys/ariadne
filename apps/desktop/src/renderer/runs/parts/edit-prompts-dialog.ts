@@ -25,7 +25,7 @@ export function createEditPromptsDialog(
   const title = el('h2', {
     className: 'dialog-title',
     id: 'edit-prompts-title',
-    textContent: 'Prompts',
+    textContent: 'Edit prompts',
     tabIndex: -1,
   });
   const list = el('div', { className: 'edit-prompts-list' });
@@ -44,6 +44,8 @@ export function createEditPromptsDialog(
   );
   element.firstElementChild?.classList.add('edit-prompts');
   let opener: HTMLElement | undefined;
+  /** Bumped by each open and close, so a late answer is dropped. */
+  let opened = 0;
   /** The list changed while the user was in it: redraw on leaving. */
   let renderLater = false;
 
@@ -70,26 +72,30 @@ export function createEditPromptsDialog(
   const rowActions: RowActions = {
     rename(prompt, name, refused) {
       status.textContent = '';
+      const mine = opened;
       context.api
         .call('prompts.rename', { id: prompt.id, name })
         .catch((error: unknown) => {
+          if (mine !== opened) return;
           refused();
           status.textContent = errorText(error);
         });
     },
     remove(prompt) {
       status.textContent = '';
+      const mine = opened;
       // The row goes once the host says the list changed; focus stays near.
       title.focus();
       context.api
         .call('prompts.delete', { id: prompt.id })
         .catch((error: unknown) => {
-          status.textContent = errorText(error);
+          if (mine === opened) status.textContent = errorText(error);
         });
     },
   };
 
   function close(): void {
+    opened += 1;
     if (element.hidden) return;
     element.hidden = true;
     setOthersInert(element, false);
@@ -116,6 +122,7 @@ export function createEditPromptsDialog(
   return {
     element,
     open(from) {
+      opened += 1;
       opener = from;
       status.textContent = '';
       renderLater = false;
@@ -178,7 +185,11 @@ function promptRow(prompt: SavedPrompt, actions: RowActions): HTMLElement {
     'li',
     { className: 'edit-prompt-row' },
     input,
-    el('span', { className: 'edit-prompt-text', textContent: prompt.prompt }),
+    el('span', {
+      className: 'edit-prompt-text',
+      textContent: prompt.prompt,
+      title: prompt.prompt,
+    }),
     deleteButton(prompt.name, () => actions.remove(prompt)),
   );
 }

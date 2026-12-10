@@ -90,6 +90,7 @@ export function createNewRunForm({
     // A run in another project would not show with the task.
     if (task.value && task.value.projectId !== choice.projectId)
       task.set(undefined);
+    parts.prompts.render();
   });
   element.addEventListener('focusout', (event) => {
     if (!renderLater || element.contains(event.relatedTarget as Node | null))
@@ -256,7 +257,6 @@ function layout(
     promptInput,
     () => choice.projectId,
   );
-  choice.onChange(prompts.render);
   const element = el(
     'form',
     { className: 'new-run' },

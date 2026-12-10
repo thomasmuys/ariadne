@@ -39,7 +39,7 @@ For work you ask for again and again ("fix the failing tests", "write the change
 
 Next time, press **Prompts** above **What to do** and pick it: the box fills in with its text, ready to change before you start. The menu lists this project's prompts first, then those for all projects. **Prompts** works the same in a new schedule and in a run started from a task. If you picked one by mistake, **Ctrl+Z** brings back what you had typed.
 
-To rename or delete prompts, choose **Edit prompts…** at the end of the **Prompts** menu. Type a new name and press **Enter**, or press **Delete** twice. Runs and schedules that used a prompt keep their own copy of its text.
+To rename or delete prompts, choose **Edit prompts…** at the end of the **Prompts** menu. Type a new name and press **Enter** or click elsewhere (**Esc** puts the old name back), or press **Delete** twice. Runs and schedules that used a prompt keep their own copy of its text.
 
 ## Queue and review
 

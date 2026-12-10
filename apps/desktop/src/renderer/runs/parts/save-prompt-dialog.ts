@@ -48,7 +48,11 @@ export function createSavePromptDialog(
       nameInput.focus();
       return;
     }
-    if (saving || !context.connected) return;
+    if (saving) return;
+    if (!context.connected) {
+      problem.textContent = 'Ariadne is not connected. Try again in a moment.';
+      return;
+    }
     const mine = opened;
     saving = true;
     saveButton.disabled = true;

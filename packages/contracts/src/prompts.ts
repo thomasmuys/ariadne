@@ -20,6 +20,8 @@ export const MAX_PROMPT_NAME_CHARS = 80;
 
 export const PromptName = z
   .string()
+  // Capped before the text is cleaned, like any untrusted input.
+  .max(1000, 'Give the prompt a shorter name.')
   .transform((text) => text.replace(/\s+/g, ' ').trim())
   .pipe(
     z

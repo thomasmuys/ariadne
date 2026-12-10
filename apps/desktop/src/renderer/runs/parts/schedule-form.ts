@@ -259,7 +259,6 @@ function layout(context: RunsContext, closed: () => void) {
     promptInput,
     () => choice.projectId,
   );
-  choice.onChange(prompts.render);
   const heading = el('h2', { textContent: 'New schedule' });
   const saveButton = el('button', {
     type: 'submit',

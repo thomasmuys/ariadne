@@ -123,7 +123,7 @@ function createContext(options: RunsViewOptions): RunsContext {
       : undefined,
     schedules: false,
   };
-  // The prompts read the context live: it is the same object.
+  // Same object, not a copy: the prompts read `connected` live from it.
   return Object.assign(context, { prompts: createSavedPrompts(context) });
 }
 
