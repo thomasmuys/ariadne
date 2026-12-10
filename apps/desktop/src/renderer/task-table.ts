@@ -2,9 +2,18 @@ import {
   progressOf,
   TASK_PRIORITIES,
   TASK_STATUSES,
+  type CustomField,
   type Task,
   type TaskLabel,
 } from '@ariadne/contracts';
+import {
+  compareValues,
+  fieldIdOf,
+  fieldKey,
+  isFieldKey,
+  sortValue,
+  type FieldKey,
+} from './custom-fields/field-filters.ts';
 
 /** The columns the task table can show, in their default order. */
 export const TABLE_COLUMNS = [
@@ -19,9 +28,11 @@ export const TABLE_COLUMNS = [
   'progress',
   'created',
 ] as const;
-export type TableColumn = (typeof TABLE_COLUMNS)[number];
+type BuiltInColumn = (typeof TABLE_COLUMNS)[number];
+/** A built-in column, or a custom field's (`field:<id>`). */
+export type TableColumn = BuiltInColumn | FieldKey;
 
-export const COLUMN_LABELS: Record<TableColumn, string> = {
+export const COLUMN_LABELS: Record<BuiltInColumn, string> = {
   key: 'Key',
   title: 'Title',
   status: 'Status',
@@ -34,6 +45,15 @@ export const COLUMN_LABELS: Record<TableColumn, string> = {
   created: 'Created',
 };
 
+/** A column's heading: its name, or its custom field's. */
+export function columnLabel(
+  column: TableColumn,
+  fields: readonly CustomField[],
+): string {
+  if (!isFieldKey(column)) return COLUMN_LABELS[column];
+  return fields.find((f) => f.id === fieldIdOf(column))?.name ?? 'Field';
+}
+
 /** The key opens a task, so it always shows. */
 export const FIXED_COLUMNS: readonly TableColumn[] = ['key'];
 
@@ -43,7 +63,10 @@ export interface TableSort {
   direction: SortDirection;
 }
 
-/** The table's columns, which of them are hidden, and its sort. */
+/**
+ * The table's columns, which of them are hidden, and its sort. Custom
+ * fields' columns are kept for every project; only those shown count.
+ */
 export interface TableSettings {
   order: TableColumn[];
   hidden: TableColumn[];
@@ -59,7 +82,7 @@ export const DEFAULT_TABLE: TableSettings = {
 };
 
 const isColumn = (value: unknown): value is TableColumn =>
-  TABLE_COLUMNS.includes(value as TableColumn);
+  TABLE_COLUMNS.includes(value as BuiltInColumn) || isFieldKey(value);
 
 /**
  * Reads stored table settings, dropping anything unknown. Columns added
@@ -118,27 +141,52 @@ export function parseTableSettings(stored: string | null): TableSettings {
   return settings;
 }
 
-/** The columns shown, in order. */
-export function shownColumns(settings: TableSettings): TableColumn[] {
-  return settings.order.filter((column) => !settings.hidden.includes(column));
+/**
+ * Every column the table can show now, in order: the built-in ones and the
+ * columns of `fieldIds`, the custom fields in view. A field never placed
+ * goes at the end.
+ */
+export function tableOrder(
+  settings: TableSettings,
+  fieldIds: readonly string[] = [],
+): TableColumn[] {
+  const keys = fieldIds.map(fieldKey);
+  return [
+    ...settings.order.filter((c) => !isFieldKey(c) || keys.includes(c)),
+    ...keys.filter((key) => !settings.order.includes(key)),
+  ];
+}
+
+/** The columns shown, in order, with those of `fieldIds`. */
+export function shownColumns(
+  settings: TableSettings,
+  fieldIds: readonly string[] = [],
+): TableColumn[] {
+  return tableOrder(settings, fieldIds).filter(
+    (column) => !settings.hidden.includes(column),
+  );
 }
 
 /**
- * Moves `column` one place left (-1) or right (+1) among the columns shown,
- * past any hidden ones, so a move is always visible.
+ * Moves `column` one place left (-1) or right (+1) among the columns shown
+ * (with those of `fieldIds`), past any hidden ones, so a move is always
+ * visible. Other projects' field columns keep their places.
  */
 export function moveShownColumn(
   settings: TableSettings,
   column: TableColumn,
   delta: -1 | 1,
+  fieldIds: readonly string[] = [],
 ): TableSettings {
-  const shown = shownColumns(settings);
+  const shown = shownColumns(settings, fieldIds);
   const neighbour = shown[shown.indexOf(column) + delta];
   if (!shown.includes(column) || !neighbour) return settings;
-  const order = settings.order.filter((c) => c !== column);
+  const current = tableOrder(settings, fieldIds);
+  const order = current.filter((c) => c !== column);
   const at = order.indexOf(neighbour) + (delta > 0 ? 1 : 0);
   order.splice(at, 0, column);
-  return { ...settings, order };
+  const elsewhere = settings.order.filter((c) => !current.includes(c));
+  return { ...settings, order: [...order, ...elsewhere] };
 }
 
 /** Shows or hides a column; fixed columns always show. */
@@ -168,16 +216,24 @@ export function nextSort(
 
 const keyNumber = (task: Task) => Number(task.key.replace(/^\D+/, '')) || 0;
 
+/** What `sortTable` looks things up in. */
+export interface TableData {
+  /** Every task, for parents and progress. */
+  all: readonly Task[];
+  labels: readonly TaskLabel[];
+  fields: readonly CustomField[];
+}
+
 /**
  * The tasks in table order. Without a sort, the board's: status, then
- * position. Empty values (no title, priority, due date, labels, parent or
- * subtasks) stay last either way; ties keep board order.
+ * position. Empty values (no title, priority, due date, labels, parent,
+ * subtasks or custom field value) stay last either way; ties keep board
+ * order.
  */
 export function sortTable(
   rows: readonly Task[],
   sort: TableSort | undefined,
-  all: readonly Task[],
-  labels: readonly TaskLabel[],
+  { all, labels, fields }: TableData,
 ): Task[] {
   const status = (t: Task) => TASK_STATUSES.indexOf(t.status);
   const boardOrder = (a: Task, b: Task) =>
@@ -204,20 +260,27 @@ export function sortTable(
     return total === 0 ? undefined : done / total;
   };
   /** A value to compare by; undefined sorts last in both directions. */
-  const value: Record<TableColumn, (t: Task) => string | number | undefined> = {
-    key: keyNumber,
-    title: (t) => t.title || undefined,
-    status,
-    priority: (t) =>
-      t.priority === 'none' ? undefined : TASK_PRIORITIES.indexOf(t.priority),
-    due: (t) => t.dueDate ?? undefined,
-    labels: (t) => labelText(t) || undefined,
-    type: (t) => (t.kind === 'epic' ? 0 : 1),
-    parent: (t) => parentText(t) || undefined,
-    progress: share,
-    created: (t) => t.createdAt,
-  };
-  const get = value[sort.column];
+  const value: Record<BuiltInColumn, (t: Task) => string | number | undefined> =
+    {
+      key: keyNumber,
+      title: (t) => t.title || undefined,
+      status,
+      priority: (t) =>
+        t.priority === 'none' ? undefined : TASK_PRIORITIES.indexOf(t.priority),
+      due: (t) => t.dueDate ?? undefined,
+      labels: (t) => labelText(t) || undefined,
+      type: (t) => (t.kind === 'epic' ? 0 : 1),
+      parent: (t) => parentText(t) || undefined,
+      progress: share,
+      created: (t) => t.createdAt,
+    };
+  const { column } = sort;
+  const field = isFieldKey(column)
+    ? fields.find((f) => f.id === fieldIdOf(column))
+    : undefined;
+  const get = isFieldKey(column)
+    ? (t: Task) => field && sortValue(field, t.fieldValues[field.id])
+    : value[column];
   // Once per task: some values (progress) walk the whole tree.
   const values = new Map(rows.map((task) => [task.id, get(task)]));
   const sign = sort.direction === 'asc' ? 1 : -1;
@@ -228,10 +291,6 @@ export function sortTable(
       if (x !== y) return x === undefined ? 1 : -1;
       return boardOrder(a, b);
     }
-    const compared =
-      typeof x === 'number' && typeof y === 'number'
-        ? x - y
-        : text(String(x), String(y));
-    return compared * sign || boardOrder(a, b);
+    return compareValues(x, y) * sign || boardOrder(a, b);
   });
 }

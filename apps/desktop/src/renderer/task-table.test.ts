@@ -1,4 +1,4 @@
-import type { Task, TaskLabel } from '@ariadne/contracts';
+import type { CustomField, Task, TaskLabel } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TABLE,
@@ -29,6 +29,7 @@ function task(title: string, fields: Partial<Task> = {}): Task {
     doneAt: null,
     projectId: null,
     sprintId: null,
+    fieldValues: {},
     createdAt: `2026-12-${String(n).padStart(2, '0')}T00:00:00.000Z`,
     updatedAt: '2026-12-09T00:00:00.000Z',
     ...fields,
@@ -36,6 +37,62 @@ function task(title: string, fields: Partial<Task> = {}): Task {
 }
 
 const titles = (tasks: Task[]) => tasks.map((t) => t.title);
+const data = (all: Task[], fields: CustomField[] = []) => ({
+  all,
+  labels: [],
+  fields,
+});
+
+const ENGINE: CustomField = {
+  id: '00000000-0000-4000-b000-000000000001',
+  projectId: '00000000-0000-4000-c000-000000000001',
+  name: 'Engine',
+  type: 'choice',
+  choices: [
+    { id: '00000000-0000-4000-d000-000000000001', name: 'Unity' },
+    { id: '00000000-0000-4000-d000-000000000002', name: 'Godot' },
+  ],
+};
+const engineColumn = `field:${ENGINE.id}` as const;
+
+describe('custom field columns', () => {
+  it('shows the fields in view after the built-in columns, and moves them', () => {
+    const settings = parseTableSettings(null);
+    const shown = shownColumns(settings, [ENGINE.id]);
+    expect(shown.at(-1)).toBe(engineColumn);
+    expect(shownColumns(settings)).not.toContain(engineColumn);
+
+    const moved = moveShownColumn(settings, engineColumn, -1, [ENGINE.id]);
+    expect(shownColumns(moved, [ENGINE.id]).slice(-2)).toEqual([
+      engineColumn,
+      'progress',
+    ]);
+    // Stored, so the place survives a reload and other projects.
+    expect(parseTableSettings(JSON.stringify(moved))).toEqual(moved);
+    expect(shownColumns(moved)).not.toContain(engineColumn);
+  });
+
+  it('hides a field column and sorts by its choices in their order', () => {
+    const hidden = setHidden(parseTableSettings(null), engineColumn, true);
+    expect(shownColumns(hidden, [ENGINE.id])).not.toContain(engineColumn);
+    const [unity, godot] = ENGINE.choices.map((c) => c.id);
+    const rows = [
+      task('None'),
+      task('Godot', { fieldValues: { [ENGINE.id]: godot ?? '' } }),
+      task('Unity', { fieldValues: { [ENGINE.id]: unity ?? '' } }),
+    ];
+    const sort = (direction: 'asc' | 'desc') =>
+      titles(
+        sortTable(
+          rows,
+          { column: engineColumn, direction },
+          data(rows, [ENGINE]),
+        ),
+      );
+    expect(sort('asc')).toEqual(['Unity', 'Godot', 'None']);
+    expect(sort('desc')).toEqual(['Godot', 'Unity', 'None']);
+  });
+});
 
 describe('parseTableSettings', () => {
   it('starts with every column but Created', () => {
@@ -133,12 +190,11 @@ describe('sortTable', () => {
     const b = task('B', { status: 'todo', position: 1 });
     const c = task('C', { status: 'todo', position: 0 });
     const d = task('D', { status: 'doing', position: 0 });
-    expect(titles(sortTable([a, b, c, d], undefined, [], []))).toEqual([
-      'C',
-      'B',
-      'D',
-      'A',
-    ]);
+    expect(
+      titles(
+        sortTable([a, b, c, d], undefined, { all: [], labels: [], fields: [] }),
+      ),
+    ).toEqual(['C', 'B', 'D', 'A']);
   });
 
   it('sorts by due date with undated tasks last both ways', () => {
@@ -146,13 +202,12 @@ describe('sortTable', () => {
     const late = task('Late', { dueDate: '2026-12-20' });
     const soon = task('Soon', { dueDate: '2026-12-10' });
     const rows = [none, late, soon];
-    const up = sortTable(rows, { column: 'due', direction: 'asc' }, rows, []);
+    const up = sortTable(rows, { column: 'due', direction: 'asc' }, data(rows));
     expect(titles(up)).toEqual(['Soon', 'Late', 'None']);
     const down = sortTable(
       rows,
       { column: 'due', direction: 'desc' },
-      rows,
-      [],
+      data(rows),
     );
     expect(titles(down)).toEqual(['Late', 'Soon', 'None']);
   });
@@ -166,7 +221,7 @@ describe('sortTable', () => {
     const by = (
       column: 'key' | 'title' | 'priority',
       direction: 'asc' | 'desc',
-    ) => titles(sortTable(rows, { column, direction }, rows, []));
+    ) => titles(sortTable(rows, { column, direction }, data(rows)));
     expect(by('key', 'asc')).toEqual(['Task 2', 'task 9', 'Task 10']);
     expect(by('title', 'asc')).toEqual(['Task 2', 'task 9', 'Task 10']);
     expect(by('priority', 'desc')).toEqual(['task 9', 'Task 10', 'Task 2']);
@@ -175,7 +230,9 @@ describe('sortTable', () => {
     const untitled = task('');
     const named = [untitled, ...rows];
     expect(
-      sortTable(named, { column: 'title', direction: 'asc' }, named, []).at(-1),
+      sortTable(named, { column: 'title', direction: 'asc' }, data(named)).at(
+        -1,
+      ),
     ).toBe(untitled);
   });
 
@@ -194,7 +251,7 @@ describe('sortTable', () => {
     const other = task('Other', { parentId: epic.id, labels: ['l1', 'l2'] });
     const all = [epic, parent, child, other];
     const by = (column: Parameters<typeof sortTable>[1] & object) =>
-      titles(sortTable(all, column, all, labels));
+      titles(sortTable(all, column, { all, labels, fields: [] }));
     expect(by({ column: 'labels', direction: 'asc' })).toEqual([
       'Other',
       'Child',

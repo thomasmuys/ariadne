@@ -5,7 +5,10 @@ import {
   type FieldValues,
 } from '@ariadne/contracts';
 import { and, eq, inArray, notInArray } from 'drizzle-orm';
-import { customFields, taskFieldValues } from '../../db/schema.ts';
+import {
+  customFields,
+  taskFieldValues,
+} from '../../db/custom-fields-schema.ts';
 import { TaskError, type Tx } from './rows.ts';
 
 export type FieldRow = typeof customFields.$inferSelect;

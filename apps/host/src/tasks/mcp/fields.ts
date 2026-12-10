@@ -1,5 +1,6 @@
 import {
   MAX_FIELD_TEXT,
+  MAX_PROJECT_FIELDS,
   type CustomField,
   type CustomFieldValue,
   type Project,
@@ -16,6 +17,9 @@ export const FieldValuesArg = z
     z.string().min(1).max(40),
     z.union([z.string().max(MAX_FIELD_TEXT), z.number(), z.null()]),
   )
+  .refine((values) => Object.keys(values).length <= MAX_PROJECT_FIELDS, {
+    error: `Set at most ${MAX_PROJECT_FIELDS} fields at once.`,
+  })
   .optional()
   .describe(
     'Custom fields of the task\'s project, by name, such as {"Engine": "Godot", "Points": 3}. A choice field takes the name of one of its choices; null clears a field. list_task_fields shows the fields.',
@@ -49,13 +53,18 @@ export function fieldValuesByName(
   return values;
 }
 
-function fieldValue(field: CustomField, value: string | number): CustomFieldValue {
+function fieldValue(
+  field: CustomField,
+  value: string | number,
+): CustomFieldValue {
   if (field.type === 'number' && typeof value === 'string' && value.trim()) {
     const number = Number(value);
     if (Number.isFinite(number)) return number;
   }
   if (field.type !== 'choice' || value === '') return value;
-  const choice = field.choices.find((c) => fold(c.name) === fold(String(value)));
+  const choice = field.choices.find(
+    (c) => fold(c.name) === fold(String(value)),
+  );
   if (!choice) {
     throw new TaskError(
       `${field.name} has no choice “${value}”. Its choices: ${field.choices.map((c) => c.name).join(', ') || 'none yet'}.`,

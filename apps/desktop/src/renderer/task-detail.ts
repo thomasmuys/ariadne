@@ -409,7 +409,7 @@ export function createTaskDetail({
     detailStatus.value = task.status;
   }
 
-  /** The open task's priority, due date and labels, each with a name. */
+  /** The open task's fields, its project's custom ones last, each with a name. */
   function renderDetailFields(): void {
     const task = context.openId
       ? context.tasks.find((t) => t.id === context.openId)
@@ -444,6 +444,11 @@ export function createTaskDetail({
       named('Priority', priority),
       named('Due', due),
       labelsField,
+      ...context.fields
+        .filter((field) => field.projectId === task.projectId)
+        .map((field) =>
+          named(field.name, controls.fieldInput(task, field, 'detail')),
+        ),
     );
     renderSubtasks(task);
   }

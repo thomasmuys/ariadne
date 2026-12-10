@@ -50,7 +50,10 @@ describe('custom fields over RPC', () => {
         choices: ['One'],
       }),
     ).toMatchObject({
-      error: { code: 'bad_request', message: 'Only a choice field has choices.' },
+      error: {
+        code: 'bad_request',
+        message: 'Only a choice field has choices.',
+      },
     });
 
     expect(result(await other.call('customFields.list'))).toMatchObject([

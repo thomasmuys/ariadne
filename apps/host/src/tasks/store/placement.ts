@@ -1,4 +1,8 @@
-import { descendantsOf, placementProblem, type TaskKind } from '@ariadne/contracts';
+import {
+  descendantsOf,
+  placementProblem,
+  type TaskKind,
+} from '@ariadne/contracts';
 import { inArray } from 'drizzle-orm';
 import { tasks } from '../../db/schema.ts';
 import { dropOtherProjectValues } from './field-values.ts';
@@ -88,4 +92,3 @@ function nextParent(
   }
   return { parentId, projectId };
 }
-

@@ -28,6 +28,7 @@ function task(fields: Partial<Task> = {}): Task {
     doneAt: null,
     projectId: null,
     sprintId: null,
+    fieldValues: {},
     createdAt: `2026-12-0${n % 9}T00:00:00.000Z`,
     updatedAt: '2026-12-09T00:00:00.000Z',
     ...fields,
@@ -179,6 +180,7 @@ describe('parseFilters', () => {
       label: 'any',
       epic: 'any',
       sprint: 'any',
+      field: 'any',
       sort: 'due',
       group: 'none',
     });

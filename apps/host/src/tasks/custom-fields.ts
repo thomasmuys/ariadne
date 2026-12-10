@@ -7,7 +7,7 @@ import {
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { WorkspaceDb } from '../db/index.ts';
-import { customFields, taskFieldValues } from '../db/schema.ts';
+import { customFields, taskFieldValues } from '../db/custom-fields-schema.ts';
 import { requireField, toField } from './store/field-values.ts';
 import { foldName } from './store/labels.ts';
 import { requireProject } from './store/queries.ts';
@@ -151,7 +151,9 @@ function siblingsOf(tx: Tx, projectId: string, except: string) {
 function checkName(others: readonly { name: string }[], name: string): void {
   const clash = others.find((f) => foldName(f.name) === foldName(name));
   if (clash) {
-    throw new TaskError(`This project already has a field called ${clash.name}.`);
+    throw new TaskError(
+      `This project already has a field called ${clash.name}.`,
+    );
   }
 }
 
@@ -166,7 +168,8 @@ function newChoices(
   wanted: readonly (string | { id?: string | undefined; name: string })[],
 ): FieldChoice[] {
   if (type !== 'choice') {
-    if (wanted.length > 0) throw new TaskError('Only a choice field has choices.');
+    if (wanted.length > 0)
+      throw new TaskError('Only a choice field has choices.');
     return [];
   }
   const seen = new Set<string>();

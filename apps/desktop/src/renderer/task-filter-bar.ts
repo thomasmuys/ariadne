@@ -1,4 +1,9 @@
 import { DUE_FILTERS, PRIORITY_FILTERS } from '@ariadne/contracts';
+import {
+  fieldFilterOptions,
+  fieldKey,
+  fieldsInScope,
+} from './custom-fields/field-filters.ts';
 import { sprintFilterOptions } from './sprints/sprint-text.ts';
 import {
   DUE_FILTER_LABELS,
@@ -7,6 +12,7 @@ import {
   isFiltered,
   PRIORITY_FILTER_LABELS,
   SORT_LABELS,
+  sortLabel,
   TASK_GROUPS,
   TASK_SORTS,
   type TaskFilters,
@@ -51,9 +57,11 @@ export function createTaskFilterBar(
   epicFilter.setAttribute('aria-label', 'Filter by epic');
   const sprintFilter = el('select');
   sprintFilter.setAttribute('aria-label', 'Filter by sprint');
+  const fieldFilter = el('select');
+  fieldFilter.setAttribute('aria-label', 'Filter by custom field');
   const groupSelect = fillSelect(el('select'), TASK_GROUPS, GROUP_LABELS);
   groupSelect.setAttribute('aria-label', 'Group the board');
-  const sortSelect = fillSelect(el('select'), TASK_SORTS, SORT_LABELS);
+  const sortSelect = el('select');
   sortSelect.setAttribute('aria-label', 'Sort by');
   const clearFilters = el('button', {
     type: 'button',
@@ -68,6 +76,7 @@ export function createTaskFilterBar(
     labelFilter,
     epicFilter,
     sprintFilter,
+    fieldFilter,
     sortSelect,
     groupSelect,
     extra,
@@ -96,6 +105,9 @@ export function createTaskFilterBar(
   sprintFilter.addEventListener('change', () =>
     onFilter({ sprint: sprintFilter.value }),
   );
+  fieldFilter.addEventListener('change', () =>
+    onFilter({ field: fieldFilter.value }),
+  );
   sortSelect.addEventListener('change', () =>
     onFilter({ sort: sortSelect.value as TaskFilters['sort'] }),
   );
@@ -109,6 +121,7 @@ export function createTaskFilterBar(
       label: 'any',
       epic: 'any',
       sprint: 'any',
+      field: 'any',
     });
     priorityFilter.focus();
   });
@@ -137,7 +150,6 @@ export function createTaskFilterBar(
     }
     priorityFilter.value = context.filters.priority;
     dueFilter.value = context.filters.due;
-    sortSelect.value = context.filters.sort;
     const options: [string, string][] = [
       ['any', 'Any label'],
       ['none', 'No labels'],
@@ -175,6 +187,7 @@ export function createTaskFilterBar(
     fillOptions(epicFilter, epics);
     epicFilter.value = context.filters.epic;
     renderSprintFilter();
+    renderFieldControls();
     groupSelect.value = context.filters.group;
     groupSelect.hidden = layout !== 'board';
     // The table sorts by its headers instead.
@@ -198,6 +211,42 @@ export function createTaskFilterBar(
     }
     fillOptions(sprintFilter, options);
     sprintFilter.value = context.filters.sprint;
+  }
+
+  /**
+   * The custom field filter and the sorts by custom fields, for the fields
+   * of the project shown. A filter or sort whose field is gone goes too.
+   */
+  function renderFieldControls(): void {
+    const fields = fieldsInScope(context.fields, context.project);
+    const { field, sort } = context.filters;
+    const filters = fieldFilterOptions(fields);
+    const sorts: [string, string][] = [
+      ...TASK_SORTS.map((value): [string, string] => [
+        value,
+        SORT_LABELS[value],
+      ]),
+      ...fields.map((f): [string, string] => [fieldKey(f.id), f.name]),
+    ];
+    const lostFilter = !filters.some(([value]) => value === field);
+    const lostSort = !sorts.some(([value]) => value === sort);
+    if (context.tasksLoaded && (lostFilter || lostSort)) {
+      context.filters = {
+        ...context.filters,
+        ...(lostFilter ? { field: 'any' } : {}),
+        ...(lostSort ? { sort: 'manual' } : {}),
+      };
+      saveFilters(context);
+    } else {
+      // Until the fields load, keep a stored one so it survives.
+      if (lostFilter) filters.push([field, 'Custom field']);
+      if (lostSort) sorts.push([sort, sortLabel(sort, context.fields)]);
+    }
+    fillOptions(fieldFilter, filters);
+    fieldFilter.value = context.filters.field;
+    fieldFilter.hidden = filters.length === 1;
+    fillOptions(sortSelect, sorts);
+    sortSelect.value = context.filters.sort;
   }
 
   return { element: filterBar, render };

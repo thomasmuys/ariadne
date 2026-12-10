@@ -198,10 +198,7 @@ export function registerTaskTools(
 }
 
 /** The project with id `id`, or undefined when it cannot be found. */
-function safeScope(
-  scope: TaskTools['scope'],
-  id: string,
-): Project | undefined {
+function safeScope(scope: TaskTools['scope'], id: string): Project | undefined {
   try {
     return scope(id);
   } catch {

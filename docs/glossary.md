@@ -74,6 +74,12 @@ _Avoid_: Icebox, unplanned
 **Label**: A coloured name a task can carry. Names are unique, ignoring case.
 _Avoid_: Tag
 
+**Custom field**: A field a project's tasks can fill in, of the project's own
+choosing: text, a number, a choice (such as Engine: Unity or Godot) or a
+date. Names are unique within a project, ignoring case. A task that moves to
+another project loses its values for the old project's fields.
+_Avoid_: Property, attribute, column (a column is how the table shows one)
+
 **Task mention**: A chip in a page that shows a task's key, current title and
 status. The task lists the page under Mentioned in.
 _Avoid_: Task link, task reference

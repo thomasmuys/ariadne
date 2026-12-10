@@ -79,7 +79,10 @@ describe('custom fields for agents', () => {
     );
 
     expect(
-      await call('update_task', { task: task.key, fields: { Engine: 'Unreal' } }),
+      await call('update_task', {
+        task: task.key,
+        fields: { Engine: 'Unreal' },
+      }),
     ).toEqual({
       text: 'Engine has no choice “Unreal”. Its choices: Unity, Godot.',
       isError: true,

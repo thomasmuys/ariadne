@@ -78,7 +78,11 @@ describe('custom fields', () => {
       projectId: game,
     });
     const set = tasks.setFields(task.id, {
-      fieldValues: { [notes.id]: 'Boss fight', [points.id]: 3, [ship.id]: '2027-03-01' },
+      fieldValues: {
+        [notes.id]: 'Boss fight',
+        [points.id]: 3,
+        [ship.id]: '2027-03-01',
+      },
     });
     expect(set.fieldValues).toEqual({
       [notes.id]: 'Boss fight',

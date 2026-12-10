@@ -3,6 +3,7 @@ import {
   CustomFieldId,
   CustomFieldValue,
   FieldValues,
+  MAX_PROJECT_FIELDS,
 } from './custom-fields.ts';
 import { ProjectId } from './projects.ts';
 import { PageRef, YjsState, YjsUpdate } from './pages.ts';
@@ -216,6 +217,9 @@ export const TaskMethods = {
       sprintId: SprintId.nullable().optional(),
       fieldValues: z
         .record(CustomFieldId, CustomFieldValue.nullable())
+        .refine((values) => Object.keys(values).length <= MAX_PROJECT_FIELDS, {
+          error: `Set at most ${MAX_PROJECT_FIELDS} fields at once.`,
+        })
         .optional(),
     }),
     result: Task,

@@ -1,7 +1,8 @@
 import { currentSprint, openSprints, type Sprint } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import type { TasksContext } from '../tasks-context.ts';
-import { deleteButton, sprintRow } from './sprint-rows.ts';
+import { deleteButton } from '../armed-button.ts';
+import { sprintRow } from './sprint-rows.ts';
 
 export interface SprintLists {
   /** The open sprints (or a line saying there are none), then the closed. */
