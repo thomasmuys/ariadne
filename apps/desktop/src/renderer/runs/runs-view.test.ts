@@ -450,7 +450,12 @@ describe('runs view', () => {
     const model = t.q<HTMLSelectElement>('.new-run-model');
     const labels = (select: HTMLSelectElement) =>
       [...select.options].map((o) => o.textContent);
-    expect(labels(harness)).toEqual(['Claude Code', 'Codex']);
+    expect(labels(harness)).toEqual([
+      'Claude Code',
+      'Codex',
+      'Gemini CLI',
+      'Antigravity CLI',
+    ]);
     expect(labels(model)).toEqual(['Default', 'Opus']);
     expect(t.q('.new-run-agent-hint').textContent).toContain(
       'claude auth login',
@@ -489,6 +494,32 @@ describe('runs view', () => {
       'Message Codex: it reads this once its current turn ends (Ctrl+Enter to send)',
     );
     expect(t.q('.runs-item-meta').textContent).toContain('Codex');
+  });
+
+  it('starts Gemini CLI on the user’s Google sign-in', async () => {
+    const t = setup({ remembered: '' });
+    await t.view.show();
+    await flush();
+    const harness = t.q<HTMLSelectElement>('.new-run-harness');
+    harness.value = 'gemini';
+    harness.dispatchEvent(new Event('change'));
+    await flush();
+    expect(t.q('.new-run-agent-hint').textContent).toBe(
+      'Runs use the Gemini CLI installed on this computer and your Google AI subscription, never an API key. Sign in once with gemini in a terminal. Gemini reads a reply sent while it works once its current turn ends.',
+    );
+    t.state.run = makeRun({ id: NEW_RUN, harness: 'gemini' });
+    t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
+    t.q<HTMLFormElement>('.new-run').requestSubmit();
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
+      projectId: PROJECT,
+      prompt: 'Add a jump sound',
+      harness: 'gemini',
+      permissionMode: 'acceptEdits',
+    });
+    await flush();
+    expect(t.q('.run-folder').textContent).toBe('Gemini CLI · /work/game');
   });
 
   it('holds a model list that arrives while the user is in the model choice', async () => {

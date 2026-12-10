@@ -43,7 +43,7 @@ export function createRunListPane({
   let loadedFor: string | null | undefined;
   const guard = holdWhilePressed(area, render);
   const sentence = (where: string) =>
-    `No runs ${where}yet. Start Claude Code or Codex on a task or a prompt, and its runs show here.`;
+    `No runs ${where}yet. Start a coding agent, such as Claude Code, Codex or Gemini CLI, on a task or a prompt, and its runs show here.`;
   const empty = createEmptyState({
     text: sentence(''),
     action: { label: 'New run', run: startNew },

@@ -425,8 +425,9 @@ export const comments = sqliteTable(
 );
 
 /**
- * Agent runs (Claude Code or Codex) started from Ariadne. A run works in one of its project's
- * folders; deleting the project or task keeps the run, unlinked. `status`
+ * Agent runs (Claude Code, Codex or an ACP agent) started from Ariadne. A
+ * run works in one of its project's folders; deleting the project or task
+ * keeps the run, unlinked. `status`
  * is one of `RunStatus`; runs still `running` or `waiting` when the host
  * starts were cut off and become `interrupted`.
  */
@@ -443,7 +444,9 @@ export const agentRuns = sqliteTable(
     folder: text('folder').notNull(),
     title: text('title').notNull(),
     /** The agent it uses: one of `RunHarness`. */
-    harness: text('harness', { enum: ['claude', 'codex'] })
+    harness: text('harness', {
+      enum: ['claude', 'codex', 'gemini', 'antigravity'],
+    })
       .notNull()
       .default('claude'),
     model: text('model'),

@@ -3,7 +3,7 @@ import type { RunsContext } from './context.ts';
 import { el, option } from '../../dom.ts';
 
 export interface AgentChoice {
-  /** Which agent runs: Claude Code or Codex. */
+  /** Which agent runs: Claude Code, Codex or an ACP agent. */
   readonly harnessSelect: HTMLSelectElement;
   readonly modelSelect: HTMLSelectElement;
   /** How the chosen agent signs in, and how it differs from the others. */

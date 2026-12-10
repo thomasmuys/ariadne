@@ -1,0 +1,293 @@
+import type { AgentProgram, SpawnAgent } from '../acp/acp-program.ts';
+import type { LineChannel } from '../line-rpc.ts';
+
+/**
+ * A stand-in ACP agent in tests, such as Gemini CLI started with `--acp`:
+ * it answers the requests a run makes the way an ACP agent does, and plays
+ * a script for each prompt.
+ */
+
+type Json = Record<string, unknown>;
+
+/** What a prompt's script can do. */
+export interface PromptTools {
+  /** Sends a `session/update` about the prompt's session. */
+  update(update: Json): void;
+  /** Asks the client for permission and waits for its answer. */
+  ask(toolCall: Json, options?: Json[]): Promise<Json>;
+  /** The program dies, printing `stderr`. */
+  crash(code: number, stderr: string): void;
+  /** Resolves once the client cancels the prompt. */
+  readonly cancelled: Promise<void>;
+}
+
+/** A prompt's script; it may answer the turn's stop reason. */
+export type AcpPrompt = (
+  text: string,
+  tools: PromptTools,
+) => Promise<string | void> | string | void;
+
+export interface FakeAcpOptions {
+  protocolVersion?: number;
+  /** Whether `session/new` answers that the agent is not signed in. */
+  authRequired?: boolean;
+  /** How it can pick up a session again. */
+  resume?: 'resume' | 'load' | 'none';
+  /** The ids of the modes it offers. */
+  modes?: string[];
+  /** Never answers `initialize`, as when it waits for a sign-in. */
+  silent?: boolean;
+}
+
+/** The options Gemini CLI offers with each permission request. */
+export const PERMISSION_OPTIONS: Json[] = [
+  { optionId: 'proceed_always', name: 'Allow always', kind: 'allow_always' },
+  { optionId: 'proceed_once', name: 'Allow', kind: 'allow_once' },
+  { optionId: 'cancel', name: 'Reject', kind: 'reject_once' },
+];
+
+/** The agent says `text`, in chunks. */
+export function says(tools: PromptTools, text: string, messageId?: string) {
+  const half = Math.ceil(text.length / 2);
+  for (const part of [text.slice(0, half), text.slice(half)])
+    tools.update({
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: part },
+      ...(messageId ? { messageId } : {}),
+    });
+}
+
+/** A command started, asked about, and run or not. */
+export async function shell(
+  tools: PromptTools,
+  command: string,
+  output: string,
+): Promise<Json> {
+  const call = {
+    toolCallId: `shell-${command}`,
+    title: command,
+    kind: 'execute',
+    status: 'pending',
+    rawInput: { command },
+  };
+  tools.update({ sessionUpdate: 'tool_call', ...call });
+  const answer = await tools.ask(call);
+  const allowed = (answer['outcome'] as Json)['optionId'] === 'proceed_once';
+  tools.update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: call.toolCallId,
+    status: allowed ? 'completed' : 'failed',
+    content: [
+      {
+        type: 'content',
+        content: { type: 'text', text: allowed ? output : 'Declined.' },
+      },
+    ],
+  });
+  return answer;
+}
+
+/** One stand-in agent process. */
+class FakeProcess {
+  readonly exited: Promise<{ code: number | null; stderr: string }>;
+  #listener: (line: string) => void = () => {};
+  #exit: (value: { code: number | null; stderr: string }) => void = () => {};
+  #open = true;
+  readonly #waiting = new Map<number, (result: Json) => void>();
+  #asked = 0;
+  #cancel: () => void = () => {};
+
+  readonly prompt: AcpPrompt;
+  readonly options: FakeAcpOptions;
+  readonly requests: { method: string; params: Json }[];
+  readonly sessions: { next: number };
+
+  constructor(
+    prompt: AcpPrompt,
+    options: FakeAcpOptions,
+    requests: { method: string; params: Json }[],
+    sessions: { next: number },
+  ) {
+    this.prompt = prompt;
+    this.options = options;
+    this.requests = requests;
+    this.sessions = sessions;
+    this.exited = new Promise((resolve) => (this.#exit = resolve));
+  }
+
+  listen(listener: (line: string) => void): void {
+    this.#listener = listener;
+  }
+
+  /** Sends a message later, as a real process would. */
+  out(message: Json): void {
+    if (this.#open)
+      setImmediate(
+        () =>
+          this.#open &&
+          this.#listener(JSON.stringify({ jsonrpc: '2.0', ...message })),
+      );
+  }
+
+  finish(code: number | null, stderr = ''): void {
+    if (!this.#open) return;
+    this.#open = false;
+    this.#exit({ code, stderr });
+  }
+
+  /** Ends once its input is closed, a moment later, as a real one does. */
+  close(): void {
+    setTimeout(() => this.finish(0), 5);
+  }
+
+  receive(line: string): void {
+    if (!this.#open) return;
+    const message = JSON.parse(line) as Json;
+    const { id, method } = message as { id?: number; method?: string };
+    const params = (message['params'] ?? {}) as Json;
+    if (method === undefined) {
+      if (id !== undefined) this.#waiting.get(id)?.(message['result'] as Json);
+      return;
+    }
+    this.requests.push({ method, params });
+    if (method === 'session/cancel') {
+      this.#cancel();
+      return;
+    }
+    if (id === undefined) return;
+    if (method === 'initialize' && this.options.silent) return;
+    if (method === 'session/prompt') {
+      void this.#play(id, params);
+      return;
+    }
+    const answer = this.#answer(method, params);
+    this.out(
+      answer instanceof Error
+        ? {
+            id,
+            error: {
+              code: (answer as Error & { code: number }).code,
+              message: answer.message,
+            },
+          }
+        : { id, result: answer },
+    );
+  }
+
+  #answer(method: string, params: Json): Json | Error {
+    const { options } = this;
+    const modes = options.modes && {
+      currentModeId: 'default',
+      availableModes: options.modes.map((id) => ({ id, name: id })),
+    };
+    const refuse = (code: number, text: string) =>
+      Object.assign(new Error(text), { code });
+    switch (method) {
+      case 'initialize':
+        return {
+          protocolVersion: options.protocolVersion ?? 1,
+          agentCapabilities: {
+            loadSession: options.resume === 'load',
+            sessionCapabilities:
+              options.resume === 'resume' || options.resume === undefined
+                ? { resume: {} }
+                : {},
+          },
+          authMethods: [
+            { id: 'oauth-personal', name: 'Log in with Google' },
+            { id: 'gemini-api-key', name: 'Use Gemini API key' },
+          ],
+          agentInfo: { name: 'gemini-cli', version: '0.40.0' },
+        };
+      case 'session/new':
+        if (options.authRequired)
+          return refuse(-32000, 'Authentication required');
+        return { sessionId: `session-${++this.sessions.next}`, modes };
+      case 'session/resume':
+        return { modes };
+      case 'session/load':
+        // Replays the history before it answers.
+        this.out({
+          method: 'session/update',
+          params: {
+            sessionId: params['sessionId'],
+            update: {
+              sessionUpdate: 'agent_message_chunk',
+              content: { type: 'text', text: 'An old message' },
+            },
+          },
+        });
+        return { modes };
+      case 'session/set_mode':
+        return {};
+      default:
+        return refuse(-32601, 'Method not found');
+    }
+  }
+
+  async #play(id: number, params: Json): Promise<void> {
+    const sessionId = String(params['sessionId']);
+    const prompt = params['prompt'] as { text: string }[];
+    const cancelled = new Promise<void>((resolve) => (this.#cancel = resolve));
+    const state = { cancelled: false };
+    void cancelled.then(() => (state.cancelled = true));
+    const stopReason = await this.prompt(prompt.at(-1)?.text ?? '', {
+      update: (update) =>
+        this.out({ method: 'session/update', params: { sessionId, update } }),
+      ask: (toolCall, options = PERMISSION_OPTIONS) =>
+        new Promise((resolve) => {
+          const askId = 1000 + this.#asked++;
+          this.#waiting.set(askId, resolve);
+          this.out({
+            method: 'session/request_permission',
+            id: askId,
+            params: { sessionId, toolCall, options },
+          });
+        }),
+      crash: (code, stderr) => this.finish(code, stderr),
+      cancelled,
+    });
+    this.out({
+      id,
+      result: {
+        stopReason: state.cancelled ? 'cancelled' : (stopReason ?? 'end_turn'),
+      },
+    });
+  }
+}
+
+/** A stand-in ACP agent; `spawn` starts one process of it per call. */
+export function fakeAcp(prompt: AcpPrompt, options: FakeAcpOptions = {}) {
+  const requests: { method: string; params: Json }[] = [];
+  const sessions = { next: 0 };
+  const started: { program: AgentProgram; env: Json }[] = [];
+  let killed = 0;
+  const spawn: SpawnAgent = (program, { env }) => {
+    started.push({ program, env });
+    const fake = new FakeProcess(prompt, options, requests, sessions);
+    const channel: LineChannel = {
+      write: (line) => fake.receive(line),
+      onLine: (listener) => fake.listen(listener),
+      exited: fake.exited,
+      close: () => fake.close(),
+      kill: () => {
+        killed += 1;
+        fake.finish(null);
+      },
+    };
+    return channel;
+  };
+  return {
+    spawn,
+    find: () =>
+      Promise.resolve<AgentProgram>({ command: '/found/node', args: ['g.js'] }),
+    requests,
+    started,
+    /** The requests made with `method`, in order. */
+    sent: (method: string) =>
+      requests.filter((request) => request.method === method),
+    get killed() {
+      return killed;
+    },
+  };
+}

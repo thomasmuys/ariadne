@@ -7,15 +7,12 @@ import {
 } from '@ariadne/contracts';
 import { homedir } from 'node:os';
 import {
-  AppServer,
-  type CodexChannel,
-  type SpawnCodex,
-} from '../../codex/app-server.ts';
-import {
   codexErrorText,
   codexSignInProblem,
   type CodexAccount,
+  type SpawnCodex,
 } from '../../codex/codex.ts';
+import { LineRpc, type LineChannel } from '../../line-rpc.ts';
 import { NO_CODEX_TEXT } from '../../codex/codex-program.ts';
 import { cap } from '../records/text.ts';
 import {
@@ -85,7 +82,7 @@ export class CodexHarness implements Harness {
       cwd: homedir(),
       env: this.#options.env,
     });
-    const server = new AppServer(channel, refuseAll);
+    const server = new LineRpc(channel, refuseAll, CODEX_RPC);
     let timer: NodeJS.Timeout | undefined;
     try {
       const listed = await Promise.race([
@@ -137,6 +134,9 @@ export function modelsFrom(data: unknown): RunModel[] {
     .map(({ id, label }) => ({ id, label }));
 }
 
+/** How `codex app-server` writes: JSON-RPC without the `jsonrpc` field. */
+const CODEX_RPC = { name: 'Codex' };
+
 const refuseAll = {
   notification: () => {},
   request: (method: string) =>
@@ -144,7 +144,7 @@ const refuseAll = {
 };
 
 async function initialize(
-  server: AppServer,
+  server: LineRpc,
   version = 'dev',
 ): Promise<{ userAgent?: unknown }> {
   const answer = await server.request<{ userAgent?: unknown }>('initialize', {
@@ -173,8 +173,8 @@ class CodexProcess implements HarnessProcess {
   #over = false;
   /** What broke while taking a message from Codex. */
   #broken: Error | undefined;
-  #channel: CodexChannel | undefined;
-  #server: AppServer | undefined;
+  #channel: LineChannel | undefined;
+  #server: LineRpc | undefined;
   #threadId: string | undefined;
   /** Set while a turn works; its id once Codex has said it. */
   #turn: { id: string | undefined } | undefined;
@@ -254,22 +254,26 @@ class CodexProcess implements HarnessProcess {
   }
 
   /** Signs in, starts or resumes the thread, and sends the first message. */
-  async #open(channel: CodexChannel): Promise<void> {
-    const server = new AppServer(channel, {
-      notification: (method, params) => {
-        if (!this.#over) this.#notified(method, params);
+  async #open(channel: LineChannel): Promise<void> {
+    const server = new LineRpc(
+      channel,
+      {
+        notification: (method, params) => {
+          if (!this.#over) this.#notified(method, params);
+        },
+        request: (method, params, id) =>
+          this.#over
+            ? Promise.resolve({ decision: 'cancel' })
+            : this.#asked(method, params, String(id)),
+        broken: (error) => {
+          this.#broken ??=
+            error instanceof Error ? error : new Error(String(error));
+          this.#over = true;
+          channel.kill();
+        },
       },
-      request: (method, params, id) =>
-        this.#over
-          ? Promise.resolve({ decision: 'cancel' })
-          : this.#asked(method, params, String(id)),
-      broken: (error) => {
-        this.#broken ??=
-          error instanceof Error ? error : new Error(String(error));
-        this.#over = true;
-        channel.kill();
-      },
-    });
+      CODEX_RPC,
+    );
     this.#server = server;
     const { userAgent } = await initialize(server, this.#options.version);
     const account = await server.request<CodexAccount>('account/read', {
