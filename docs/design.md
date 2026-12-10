@@ -39,7 +39,7 @@ Every colour, size and shadow comes from a token in `apps/desktop/src/renderer/t
 | Hover           | `--hover`, `--hover-strong`                                                                     | Hover backgrounds over any surface                                 |
 | Danger          | `--danger`, `--danger-bg`, `--danger-strong`                                                    | Destructive actions and errors                                     |
 | Depth           | `--shadow`, `--shadow-soft`, `--backdrop`                                                       | Only through the elevation tokens and dialogs                      |
-| Content colours | `--callout-*`, `--code-*`, `--label-*`, `--highlight*`, `--status-*`, `--priority-*`, `--epic*` | Inside documents, task fields and calendar events only             |
+| Content colours | `--callout-*`, `--code-*`, `--label-*`, `--highlight*`, `--status-*`, `--priority-*`, `--epic*` | Inside documents, task fields, calendar events and project tiles   |
 
 The light theme is warm (green-grey text on off-white). The dark theme is neutral grey with no tint, and the green appears only as the accent. Add a new colour as a role in both themes, never as a one-off.
 
@@ -69,37 +69,34 @@ Some 13 px sizes are left over from before the scale. Move them to `--text-sm` o
 - **Spacing:** `--space-1` to `--space-7` are 4, 8, 12, 16, 24, 32 and 48 px. Use 8 between related controls, 16 between groups, 24 to 32 between sections, and 48 for a view's top padding.
 - **Radius:** `--radius-sm` (4 px) for chips inside text, key hints and small toggles. `--radius` (6 px) for buttons, fields and cards. `--radius-lg` (10 px) for menus, popovers, panels and dialogs. `--radius-full` for pills and status dots.
 - **Elevation:** `--elevation-1` for a card being dragged or lifted, `--elevation-2` for menus and popovers, `--elevation-3` for dialogs and the search palette. Anything that sits in the page's flow is flat and uses a border.
-- **Sizes:** controls are `--control-height` (30 px) high, or `--control-height-sm` (24 px) inside dense rows. The sidebar is `--sidebar-width` wide. Reading columns are `--measure` (68ch) wide, list views are `--view-wide` (960 px), and tasks are `--view-full` (1200 px).
+- **Sizes:** controls are `--control-height` (30 px) high, or `--control-height-sm` (24 px) inside dense rows. The rail is `--app-rail` wide with `--rail-tile` squares, and the sidebar is `--sidebar-width` wide. Reading columns are `--measure` (68ch) wide, list views are `--view-wide` (960 px), and tasks are `--view-full` (1200 px).
 
 ## Layout
 
 ```
-┌───────────── sidebar ────────────┐┌──────────────────── view ────────────────────┐
-│ « 🎮 Project ▾                   ││  View title                  [quiet actions] │
-│ [New page                     ▾] ││  filters / toolbar                           │
-│ Home                             ││                                              │
-│ Search                    Ctrl K ││                                              │
-│ Assistant                 Ctrl J ││                                              │
-│ Today                     Ctrl D ││  content                                     │
-│ Tasks                            ││                                              │
-│ Projects                         ││                                              │
-│ Claude Code                      ││                                              │
-│ ─────────                        ││                                              │
-│ FAVOURITES                       ││                                              │
-│ RECENT                           ││                                              │
-│ PAGES (tree)                     ││                                              │
-│ Trash                            ││                                              │
-│ ─────────                        ││                                              │
-│ ● Connected           [Settings] ││                                              │
-└──────────────────────────────────┘└──────────────────────────────────────────────┘
+┌rail┐┌──────────── sidebar ────────────┐┌──────────────────── view ────────────────────┐
+│ «  ││ 🎮 Project                      ││  View title                  [quiet actions] │
+│ ⌂  ││ [New page                     ▾]││  filters / toolbar                           │
+│ ▦  ││ Search                   Ctrl K ││                                              │
+│ ── ││ Assistant                Ctrl J ││                                              │
+│ 🎮 ││ Today                    Ctrl D ││  content                                     │
+│ ── ││ Tasks                           ││                                              │
+│ L  ││ Agent runs                      ││                                              │
+│ W  ││ ─────────                       ││                                              │
+│ ↕  ││ PROJECT HOME, FAVOURITES, RECENT││                                              │
+│ +  ││ PAGES (tree)                    ││                                              │
+│    ││ Trash                           ││                                              │
+│ ⚙  ││ ● Connected                     ││                                              │
+└────┘└─────────────────────────────────┘└──────────────────────────────────────────────┘
 ```
 
-- **Sidebar.** Navigation rows are flat. They have no border, show a hover background, and use `--selected` with 600 weight for the current place. Keyboard hints sit right-aligned in `--text-xs`. The project switcher sits at the top of the sidebar: the chosen project's icon and name (or All projects), opening a menu of projects with the current one checked and a way to create and edit them (`createMenuButton` in `menu-button.ts`). It scopes everything below it. A page's icon (an emoji) shows before its title in the tree, favourites, the palette, backlinks and link chips, as a mark screen readers skip; the page's header sets it (`page-icons/`). Settings live on their own page, opened by the **Settings** button in the footer and the palette, not in the sidebar itself; a dot on the button says a section needs the user. A row can carry a count of things waiting for the user (`.nav-badge`, an accent pill in `--text-xs`, like runs waiting for an answer); it hides at zero, and the row's `aria-description` says the count in words. The host status is a dot with a short word ("Connected", "Starting", "Offline"). Version details go in Settings.
+- **Project rail.** An `--app-rail` wide column on the window's left edge (`renderer/rail/`), in three parts: at the top **Hide sidebar**, **Home** and **All projects**, then a divider; in the middle the projects, pinned ones in their own list above a divider, then **+** (create or edit projects), a list that scrolls on its own; at the bottom **Settings**, with the host's status dot above it while the sidebar is hidden. Every item is a `--rail-tile` square with `--radius-lg`. Global items are quiet icon buttons (`.rail-button`) named by `aria-label` and a tooltip with the same words, the rail's exception to text labels. A project's tile (`.rail-tile`, `paintTile`) shows its icon or first letter in `--color-fg` on `--color-bg`, from its `data-color`: a label colour chosen in the Projects view, or one picked from its name; its tooltip and accessible name are the project's name. The chosen project, or All projects when none is, gets `aria-current`, an accent border and a bar on the rail's edge; a pressed global item uses `--selected`. The project tiles are one tab stop (Up, Down, Home and End move; Alt+Up and Alt+Down move the project; the menu key or Shift+F10 opens its menu), right-click opens a menu beside the tile (`createMenu` in `menu-button.ts`), and a drag reorders a tile within its list.
+- **Sidebar.** Navigation rows are flat. They have no border, show a hover background, and use `--selected` with 600 weight for the current place. Keyboard hints sit right-aligned in `--text-xs`. The chosen project's icon and name (or All projects) heads the sidebar, and it scopes everything below it. A page's icon (an emoji) shows before its title in the tree, favourites, the palette, backlinks and link chips, as a mark screen readers skip; the page's header sets it (`page-icons/`). Settings live on their own page, opened by the rail's **Settings** button and the palette, not in the sidebar itself; a dot on the button says a section needs the user. A row can carry a count of things waiting for the user (`.nav-badge`, an accent pill in `--text-xs`, like runs waiting for an answer); it hides at zero, and the row's `aria-description` says the count in words. The host status is a dot with a short word ("Connected", "Starting", "Offline"). Version details go in Settings.
 - **View header.** Every view starts the same way: the title on the left (`--text-xl`, 600, `--font-ui`) and the view's actions on the right as quiet buttons, on one row (`.view-head`, `.view-title`, `.view-actions`; `createViewHead` in `view-head.ts` builds it). Filters and layout switches go on the row below (`.view-toolbar`). A page's or task's title is `--text-display` in `--font-writing` and wraps instead of being cut short (`textarea.doc-title`), so it takes its own row under the header row, which holds the context on the left (`.view-meta`: back, key, project) and the actions on the right. A status like "Saved" is a dot and a word (`.save-status`), first in the actions with a fixed width, so nothing shifts.
 - **Widths.** Every view is a `.view`: the reading column (`--measure` plus padding) for pages, a task, Home, a project's home and Projects. `.view.wide` (`--view-wide`) is for runs, chat and history, whose list and pane fill the window's height in one bordered box. `.view.full` (`--view-full`) is the widest; tasks use it in every layout, so switching layouts never moves the header. Trash lives in the sidebar, not in a view.
 - **Settings** is a `.view.wide` with a header and two columns: a list of sections under section labels for their groups (General, AI, Apps, Data, Ariadne), and the chosen section beside it, with its title in `--text-lg`, one sentence on what it holds, and its fields with visible labels. The current section's row uses `--selected` and 600 weight like a nav row, and a dot plus `aria-description` marks one that needs the user. Up and Down move between rows. Below 900 px the rows wrap above the section and the group labels hide. A setting shown elsewhere, such as the runs form's queue limit, is a link to its section, not a second copy.
 - **Side panels** (the assistant, comments) open on the right with a border, a header row (title in `--text-md`, a close button named for what it closes) and their own scroll (`.side-panel`, `.panel-head`; `createPanelHead` in `view-head.ts` builds the header). Settings inside a panel, like the assistant's model, have visible labels. Content inside a panel is padded `--space-3`.
-- **Narrow windows.** Every view works at 760 px with no sideways scrollbar; only wide content that scrolls on its own (the board's columns, the task table, tables and code in a page, browser tabs) may. Below 900 px, side panels overlay the view and views keep `--space-4` side padding. The **Hide sidebar** button (« in the sidebar's header) and Ctrl+\ shrink the sidebar to a `--sidebar-rail` with only that button and the status dot; the window remembers the choice (`sidebar-toggle.ts`). Board columns keep `--board-column-min` and the board scrolls sideways when they don't fit. Rows wrap instead of truncating titles, and titles break between words.
+- **Narrow windows.** Every view works at 760 px with no sideways scrollbar; only wide content that scrolls on its own (the board's columns, the task table, tables and code in a page, browser tabs) may. Below 900 px, side panels overlay the view and views keep `--space-4` side padding. The **Hide sidebar** button (« at the top of the rail) and Ctrl+\ hide the sidebar and leave the rail, which then shows the status dot; the window remembers the choice (`sidebar-toggle.ts`). Board columns keep `--board-column-min` and the board scrolls sideways when they don't fit. Rows wrap instead of truncating titles, and titles break between words.
 
 ## Components
 

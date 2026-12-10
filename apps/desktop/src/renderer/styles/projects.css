@@ -64,17 +64,14 @@ main[data-view='projects'] > #empty {
 
 .project-head {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
 
-#projects .project-icon {
-  width: 3.5em;
-  text-align: center;
-}
-
 #projects .project-name {
-  flex: 1;
+  flex: 1 1 12em;
+  min-width: 0;
   font-weight: 600;
 }
 
@@ -83,7 +80,8 @@ main[data-view='projects'] > #empty {
   border-color: var(--danger);
 }
 
-.project-ai {
+.project-ai,
+.project-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -91,7 +89,8 @@ main[data-view='projects'] > #empty {
   margin-top: var(--space-3);
 }
 
-.project-ai label {
+.project-ai label,
+.project-row label {
   font-size: var(--text-sm);
   color: var(--text-2);
 }
@@ -100,7 +99,8 @@ main[data-view='projects'] > #empty {
   max-width: 100%;
 }
 
-.project-ai .hint {
+.project-ai .hint,
+.project-row .hint {
   font-size: var(--text-sm);
 }
 

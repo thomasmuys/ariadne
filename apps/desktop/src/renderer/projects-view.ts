@@ -5,7 +5,7 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { armOnce } from './armed-button.ts';
-import { button } from './dom.ts';
+import { button, el } from './dom.ts';
 import { createEmptyState } from './empty-state.ts';
 import { createIconPicker } from './page-icons/icon-picker.ts';
 import { createPicker, Picker } from './picker/picker.ts';
@@ -233,11 +233,8 @@ export function createProjectsView({
     },
   });
 
-  /**
-   * The project's tile as the rail shows it, which opens the icon picker,
-   * and the picker for its colour.
-   */
-  function tileFields(project: Project): HTMLElement[] {
+  /** The project's tile as the rail shows it, which opens the icon picker. */
+  function tileButton(project: Project): HTMLButtonElement {
     const tile = button('', (event) => {
       if (iconPicker.isOpen) return iconPicker.close(true);
       pickingFor = project.id;
@@ -250,6 +247,11 @@ export function createProjectsView({
     tile.setAttribute('aria-label', `Icon for ${project.name}`);
     tile.setAttribute('aria-haspopup', 'dialog');
     tile.setAttribute('aria-expanded', 'false');
+    return tile;
+  }
+
+  /** The tile's colour, with a visible label, on its own row. */
+  function colorField(project: Project): HTMLElement {
     const color = createPicker({
       className: 'field project-color',
       choices: [
@@ -261,14 +263,22 @@ export function createProjectsView({
       ],
       value: project.color ?? '',
     });
+    color.id = `project-color-${project.id}`;
     color.dataset.focusKey = `${project.id}:color`;
-    color.setAttribute('aria-label', `Colour for ${project.name}`);
-    color.title = 'Colour of its tile';
     color.addEventListener('change', () => {
       const value = LABEL_COLORS.find((c) => c === color.value) ?? null;
       if (value !== project.color) update(project, { color: value });
     });
-    return [tile, color];
+    return el(
+      'div',
+      { className: 'project-row' },
+      el('label', { htmlFor: color.id, textContent: 'Tile colour' }),
+      color,
+      el('span', {
+        className: 'hint',
+        textContent: 'Behind its icon or first letter in the project rail.',
+      }),
+    );
   }
 
   function linkFolders(project: Project): void {
@@ -346,7 +356,7 @@ export function createProjectsView({
       armedText: 'Delete? Pages and tasks stay',
       onConfirm: () => remove(project),
     });
-    head.append(...tileFields(project), nameField(project), open, del);
+    head.append(tileButton(project), nameField(project), open, del);
 
     const folders = document.createElement('ul');
     folders.className = 'project-folders';
@@ -399,7 +409,7 @@ export function createProjectsView({
       },
       localModels,
     );
-    li.append(head, ai, folders, add);
+    li.append(head, colorField(project), ai, folders, add);
     return li;
   }
 

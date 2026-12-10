@@ -26,7 +26,7 @@ Every build of Ariadne since the v2 start, newest first, each with what it chang
 
 ## Updates
 
-- **Status**: whether the app is connected to its background service (the host), the same as the dot at the bottom of the sidebar. If agent access could not start, for example because another program holds its port, it says so here.
+- **Status**: whether the app is connected to its background service (the host), the same as the dot at the bottom of the sidebar (in the rail while the sidebar is hidden). If agent access could not start, for example because another program holds its port, it says so here.
 - **Build**: the build you run, and its update:
   - **Check for updates** looks now; Ariadne also checks every 30 minutes.
   - When a newer build is available, the line under it says how large the download is, roughly how much room the installed build takes, and whether there is enough free space on your drive.

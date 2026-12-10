@@ -1,6 +1,6 @@
 # Settings
 
-Every setting lives in **Settings**: click **Settings** at the bottom of the sidebar, or press Ctrl+K and type `>` and the section's name. Settings opens as a page with its sections grouped on the left. Click **Settings** again to go back.
+Every setting lives in **Settings**: click **Settings** (the gear) at the bottom of the project rail, or press Ctrl+K and type `>` and the section's name. Settings opens as a page with its sections grouped on the left. Click **Settings** again to go back.
 
 ![Settings, on AI › Assistant and subscriptions](/shots/settings.png)
 

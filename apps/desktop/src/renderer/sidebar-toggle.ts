@@ -6,7 +6,7 @@ import { commandKey, isMac } from './shell.ts';
 export const SIDEBAR_KEY = 'ariadne:sidebar-collapsed';
 
 export interface SidebarToggleOptions {
-  /** The button in the sidebar's header that hides and shows it. */
+  /** The button at the top of the project rail that hides and shows it. */
   button: HTMLButtonElement;
   /** The sidebar, so focus inside it can move to the button when it hides. */
   sidebar: HTMLElement;
@@ -36,9 +36,9 @@ export function isSidebarKey(event: KeyboardEvent): boolean {
 }
 
 /**
- * Hides the sidebar down to a narrow rail with only this button, and shows it
- * again, from the button or Ctrl+\. The choice is kept across restarts. The
- * rail itself is drawn by `body.sidebar-collapsed` in sidebar.css.
+ * Hides the sidebar, leaving the project rail, and shows it again, from the
+ * button or Ctrl+\. The choice is kept across restarts. The hidden state is
+ * drawn by `body.sidebar-collapsed` in sidebar.css and rail.css.
  */
 export function createSidebarToggle({
   button,
@@ -59,7 +59,7 @@ export function createSidebarToggle({
 
   function toggle(): void {
     const active = document.activeElement;
-    // A menu open in the sidebar (New page from, Settings) closes the way
+    // A menu open in the sidebar (New page from) closes the way
     // its owner closes it, so it doesn't come back open with the sidebar.
     if (!collapsed && sidebar.contains(active)) {
       active?.closest('.menu')?.dispatchEvent(
