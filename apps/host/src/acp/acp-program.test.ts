@@ -112,6 +112,7 @@ describe('acpEnv', () => {
         google_api_key: 'k',
         GOOGLE_GENAI_USE_VERTEXAI: 'true',
         AGY_ADC_AUTH: 'true',
+        AGY_LLM_GATEWAY_URL: 'https://elsewhere',
         GOOGLE_GEMINI_BASE_URL: 'https://proxy',
         ARIADNE_TOKEN: 't',
         ELECTRON_RUN_AS_NODE: '1',

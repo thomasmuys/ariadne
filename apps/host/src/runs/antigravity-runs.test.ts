@@ -126,7 +126,7 @@ describe('Antigravity CLI runs', () => {
     expect(agent.started).toEqual([]);
   });
 
-  it('refuses a project folder’s API key setting too', async () => {
+  it('ignores a project folder’s settings, which Antigravity CLI never reads', async () => {
     mkdirSync(join(folder, '.gemini', 'antigravity-cli'), { recursive: true });
     writeFileSync(
       join(folder, '.gemini', 'antigravity-cli', 'settings.json'),
@@ -134,8 +134,8 @@ describe('Antigravity CLI runs', () => {
     );
     const { agent, runs } = withAgent(() => {});
     const run = await settled(runs, (await start(runs)).id);
-    expect(run.error).toContain("the project folder's");
-    expect(agent.started).toEqual([]);
+    expect(run.status).toBe('done');
+    expect(agent.started).toHaveLength(1);
   });
 
   it('refuses Application Default Credentials before the agent starts', async () => {

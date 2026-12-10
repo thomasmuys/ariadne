@@ -6,12 +6,12 @@
 
 Pick one under **Agent** in the new run form. Each uses your own subscription through its sign-in:
 
-| Agent           | Install                                              | Sign in once in a terminal                   |
-| --------------- | ---------------------------------------------------- | -------------------------------------------- |
-| Claude Code     | [Setup guide](https://code.claude.com/docs/en/setup) | `claude auth login`                          |
-| Codex           | `npm i -g @openai/codex`                             | `codex login`, then **Sign in with ChatGPT** |
-| Gemini CLI      | `npm i -g @google/gemini-cli`                        | `gemini`, then **Sign in with Google**       |
-| Antigravity CLI | Antigravity's installer                              | `agy`                                        |
+| Agent           | Install                                                                | Sign in once in a terminal                                                                     |
+| --------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Claude Code     | [Setup guide](https://code.claude.com/docs/en/setup)                   | `claude auth login`                                                                            |
+| Codex           | `npm i -g @openai/codex`                                               | `codex login`, then **Sign in with ChatGPT**                                                   |
+| Gemini CLI      | `npm i -g @google/gemini-cli`                                          | `gemini`, then **Sign in with Google**                                                         |
+| Antigravity CLI | [Antigravity's installer](https://antigravity.google/docs/cli/install) | `agy`, then sign in with your Google account (signing in to the Antigravity app does this too) |
 
 If an agent is not signed in, or is set to use an API key, the run stops at once and tells you what to do. **Model** picks one of the agent's models; without one, the run's first note names the model it used.
 

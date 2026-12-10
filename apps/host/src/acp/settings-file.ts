@@ -3,8 +3,9 @@ import { open, stat } from 'node:fs/promises';
 /**
  * Reading an ACP agent's settings files before a run starts it. These are
  * the user's files, or a project folder's, so they are read with care: only
- * small regular files, each within a few seconds, and JSON with comments as
- * the agents themselves allow.
+ * small regular files, each within a few seconds, and JSON with comments
+ * where the agent allows them (Gemini CLI does; Antigravity CLI's own
+ * settings are strict JSON).
  */
 
 /** Largest settings file read; the agents' own are a few kilobytes. */
@@ -81,12 +82,15 @@ export function readSmall(path: string): Promise<string | undefined> {
 
 /**
  * A settings file's JSON object, or undefined when it is missing, no
- * object, or cannot be read.
+ * object, or cannot be read. Comments are allowed unless `strict`.
  */
-export function objectOf(text: string): Record<string, unknown> | undefined {
+export function objectOf(
+  text: string,
+  { strict = false }: { strict?: boolean } = {},
+): Record<string, unknown> | undefined {
   let settings: unknown;
   try {
-    settings = JSON.parse(withoutComments(text));
+    settings = JSON.parse(strict ? text : withoutComments(text));
   } catch {
     return undefined;
   }

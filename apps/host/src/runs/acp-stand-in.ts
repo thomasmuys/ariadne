@@ -59,7 +59,7 @@ export const ANTIGRAVITY: Pick<FakeAcpOptions, 'identity' | 'modes'> = {
       { id: 'agent-platform', name: 'Gemini Enterprise Agent Platform' },
     ],
   },
-  modes: ['default', 'accept-edits', 'plan', 'auto'],
+  modes: ['default', 'accept-edits', 'auto', 'plan'],
 };
 
 /** The options Gemini CLI offers with each permission request. */

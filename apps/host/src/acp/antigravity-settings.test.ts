@@ -4,7 +4,7 @@ import {
   antigravitySettingsFiles,
 } from './antigravity-settings.ts';
 
-const cli = (text: string | undefined) => [{ name: 'settings.json', text }];
+const cli = (text: string | undefined) => ({ name: 'settings.json', text });
 const shared = (text: string | undefined) => ({ name: 'config.json', text });
 
 describe('antigravityProblemIn', () => {
@@ -23,7 +23,7 @@ describe('antigravityProblemIn', () => {
   it('refuses a Gemini API key or any other model provider', () => {
     expect(
       antigravityProblemIn(
-        cli('{\n // key\n "modelProvider": "gemini"\n}'),
+        cli('{"modelProvider": "gemini"}'),
         shared(undefined),
       ),
     ).toContain('a Gemini API key');
@@ -41,16 +41,18 @@ describe('antigravityProblemIn', () => {
     ).toContain('another model provider');
   });
 
-  it('checks every settings file it is given, in order', () => {
-    expect(
-      antigravityProblemIn(
-        [
-          { name: 'user', text: '{}' },
-          { name: 'project', text: '{"modelProvider": "gemini"}' },
-        ],
-        shared(undefined),
-      ),
-    ).toContain('in project)');
+  it('reads its own settings as strictly as it does: a file it cannot read sets nothing', () => {
+    // agy 1.5.28 logs "malformed settings json", starts on its defaults and
+    // signs in with Google.
+    for (const text of [
+      '{\n // key\n "modelProvider": "gemini"\n}',
+      '{"modelProvider": "gemini",}',
+      'not json',
+      '["modelProvider"]',
+    ])
+      expect(
+        antigravityProblemIn(cli(text), shared(undefined)),
+      ).toBeUndefined();
   });
 
   it('refuses Application Default Credentials (Agent Platform)', () => {
@@ -62,11 +64,7 @@ describe('antigravityProblemIn', () => {
     ).toContain('Application Default Credentials');
   });
 
-  it('refuses a settings file it cannot read rather than guess', () => {
-    for (const text of ['{"modelProvider": "gemini",}', 'not json', '[1]'])
-      expect(antigravityProblemIn(cli(text), shared(undefined))).toContain(
-        'could not read settings.json',
-      );
+  it('refuses a shared settings file it cannot read rather than guess', () => {
     expect(antigravityProblemIn(cli('{}'), shared('{'))).toContain(
       'could not read config.json',
     );
@@ -74,16 +72,13 @@ describe('antigravityProblemIn', () => {
 });
 
 describe('antigravitySettingsFiles', () => {
-  it('reads the CLI’s settings, a project’s, and those Antigravity shares', () => {
-    const files = antigravitySettingsFiles('/work/game', '/home/me');
-    expect(files.cli.map((file) => file.path)).toEqual([
-      expect.stringMatching(
-        /me[\\/]\.gemini[\\/]antigravity-cli[\\/]settings\.json$/,
-      ),
-      expect.stringMatching(
-        /game[\\/]\.gemini[\\/]antigravity-cli[\\/]settings\.json$/,
-      ),
-    ]);
-    expect(files.shared).toMatch(/\.gemini[\\/]config[\\/]config\.json$/);
+  it('reads the CLI’s settings and those Antigravity shares, in the home folder only', () => {
+    const files = antigravitySettingsFiles('/home/me');
+    expect(files.cli).toMatch(
+      /me[\\/]\.gemini[\\/]antigravity-cli[\\/]settings\.json$/,
+    );
+    expect(files.shared).toMatch(
+      /me[\\/]\.gemini[\\/]config[\\/]config\.json$/,
+    );
   });
 });
