@@ -36,8 +36,12 @@ vi.mock('electron', () => ({
   },
 }));
 
-const { lockArtifactView, setUpArtifactViews, viewMayNavigate } =
-  await import('./artifact-views.ts');
+const {
+  guardArtifactView,
+  lockArtifactView,
+  setUpArtifactViews,
+  viewMayNavigate,
+} = await import('./artifact-views.ts');
 
 const ID = '3f0c5a52-8d0e-4c41-9d55-2b1b0c7d9e10';
 const SRC = `ariadne-artifact://artifact/${ID}?r=1`;
@@ -145,16 +149,12 @@ describe('artifact views', () => {
     expect((await answer).status).toBe(404);
   });
 
-  it('limits WebRTC in every view before it loads, and keeps it on artifacts', () => {
-    sessions.clear();
-    app.removeAllListeners();
-    setUpArtifactViews({ call: vi.fn() } as unknown as HostClient);
+  it('limits WebRTC in a view before it loads, and keeps it on artifacts', () => {
     const view = Object.assign(new EventEmitter(), {
-      getType: () => 'webview',
       setWebRTCIPHandlingPolicy: vi.fn(),
       setWindowOpenHandler: vi.fn(),
     });
-    app.emit('web-contents-created', {}, view);
+    guardArtifactView(view as never);
     expect(view.setWebRTCIPHandlingPolicy).toHaveBeenCalledWith(
       'disable_non_proxied_udp',
     );
@@ -163,6 +163,9 @@ describe('artifact views', () => {
     const away = { url: 'https://example.com', preventDefault: vi.fn() };
     view.emit('will-frame-navigate', away);
     expect(away.preventDefault).toHaveBeenCalled();
+    const redirect = { url: 'https://example.com', preventDefault: vi.fn() };
+    view.emit('will-redirect', redirect);
+    expect(redirect.preventDefault).toHaveBeenCalled();
     const bluetooth = vi.fn();
     view.emit(
       'select-bluetooth-device',

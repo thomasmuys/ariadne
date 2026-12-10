@@ -36,8 +36,8 @@ const {
   lockWebEmbedView,
   setUpWebEmbedSession,
 } = await import('./web-embed-views.ts');
-const { allowEmbeddedViews, setUpArtifactViews } =
-  await import('./artifact-views.ts');
+const { allowEmbeddedViews, setUpEmbeddedViews } =
+  await import('./embedded-views.ts');
 
 const PARTITION = 'persist:web-embeds';
 const SRC = 'https://thomas.itch.io/labyrinth';
@@ -148,7 +148,7 @@ describe('web embed views', () => {
     sessions.clear();
     sessions.set(PARTITION, new FakeSession());
     app.removeAllListeners();
-    setUpArtifactViews({ call: vi.fn() } as never);
+    setUpEmbeddedViews({ call: vi.fn() } as never);
     const view = (partition: string) =>
       Object.assign(new EventEmitter(), {
         session: sessions.get(partition)!,
@@ -179,6 +179,9 @@ describe('web embed views', () => {
     };
     embed.emit('will-frame-navigate', local);
     expect(local.preventDefault).toHaveBeenCalled();
+    const redirect = { ...local, preventDefault: vi.fn() };
+    embed.emit('will-redirect', redirect);
+    expect(redirect.preventDefault).toHaveBeenCalled();
     const nested = { preventDefault: vi.fn() };
     embed.emit('will-attach-webview', nested);
     expect(nested.preventDefault).toHaveBeenCalled();

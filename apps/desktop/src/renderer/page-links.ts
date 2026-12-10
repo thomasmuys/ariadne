@@ -157,14 +157,7 @@ export function createPageLinks(
     );
   }
 
-  /** Opens `url` in a new browser tab, and shows the tabs. */
-  function openWebPage(url: string): void {
-    api
-      .browserAction({ type: 'open', text: url })
-      .then(() => shell.showView('browser'))
-      .catch(shell.showError);
-  }
-
+  const openWebPage = webPageOpener(shell);
   const pageTitle = (id: string) => shell.titles.get(id);
   return {
     editorOptions: { linkMenu, pageTitle, previewLink, openWebPage },
@@ -196,4 +189,20 @@ function linkRange(
   return selection.empty && again?.query.startsWith(query.query)
     ? again.range
     : { from: selection.from, to: selection.to };
+}
+
+/**
+ * Opens an address in a new browser tab, and shows the tabs unless the user
+ * moved on to another page meanwhile.
+ */
+function webPageOpener(shell: Shell): (url: string) => void {
+  return (url) => {
+    const from = shell.current;
+    shell.api
+      .browserAction({ type: 'open', text: url })
+      .then(() => {
+        if (shell.current === from) shell.showView('browser');
+      })
+      .catch(shell.showError);
+  };
 }

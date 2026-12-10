@@ -1,5 +1,4 @@
 import {
-  app,
   session,
   type Session,
   type WebContents,
@@ -14,11 +13,6 @@ import {
   refuseBluetooth,
   refuseDevices,
 } from './session-locks.ts';
-import {
-  guardWebEmbedView,
-  isWebEmbed,
-  lockWebEmbedView,
-} from './web-embed-views.ts';
 
 /*
  * Artifacts run in `<webview>`s, each its own page with its own session,
@@ -69,13 +63,16 @@ export function lockArtifactView(
 }
 
 /** Keeps a running artifact view to artifacts: no navigation, no windows. */
-function guardView(contents: WebContents): void {
+export function guardArtifactView(contents: WebContents): void {
   // Before its first load: WebRTC may only go through the session's proxy.
   contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  contents.on('will-frame-navigate', (event) => {
+  const stay = (event: { url: string; preventDefault(): void }) => {
     if (!viewMayNavigate(event.url)) event.preventDefault();
-  });
+  };
+  contents.on('will-frame-navigate', stay);
+  // Server redirects never reach `will-frame-navigate`.
+  contents.on('will-redirect', stay);
   contents.on('will-attach-webview', (event) => event.preventDefault());
   refuseBluetooth(contents);
 }
@@ -114,20 +111,10 @@ export function setUpArtifactViews(client: HostClient): void {
     });
     serveArtifacts(target, web, client, ready);
   }
-  // Every webview is an artifact view or a web embed: windows refuse any
-  // other (below). Anything not in the embeds' session gets the stricter lock.
-  app.on('web-contents-created', (_event, contents) => {
-    if (contents.getType() !== 'webview') return;
-    if (isWebEmbed(contents)) guardWebEmbedView(contents);
-    else guardView(contents);
-  });
 }
 
-/** Lets a window attach artifact views and web embeds, and nothing else. */
-export function allowEmbeddedViews(contents: WebContents): void {
-  const preload = join(import.meta.dirname, 'artifact-preload.cjs');
-  contents.on('will-attach-webview', (event, preferences, params) => {
-    if (lockArtifactView(preferences, params, preload)) return;
-    if (!lockWebEmbedView(preferences, params)) event.preventDefault();
-  });
-}
+/** The app's script that reports an artifact's height, for `lockArtifactView`. */
+export const ARTIFACT_PRELOAD = join(
+  import.meta.dirname,
+  'artifact-preload.cjs',
+);

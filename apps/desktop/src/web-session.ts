@@ -5,10 +5,9 @@ import {
   fileIdFromUrl,
   MAIL_URL_SCHEME,
 } from '@ariadne/contracts';
-import { setUpArtifactViews } from './artifact-views.ts';
+import { setUpEmbeddedViews } from './embedded-views.ts';
 import type { HostClient } from './host-client.ts';
 import { serveMail } from './mail/scheme.ts';
-import { setUpWebEmbedSession } from './web-embed-views.ts';
 import { APP_REFERER, isPlayerUrl, PLAYER_URLS } from './web-links.ts';
 
 /**
@@ -70,7 +69,6 @@ export function setUpSession(client: HostClient): void {
       return new Response(null, { status: 404 });
     }
   });
-  setUpArtifactViews(client);
+  setUpEmbeddedViews(client);
   serveMail(client);
-  setUpWebEmbedSession();
 }

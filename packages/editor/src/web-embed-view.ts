@@ -45,9 +45,12 @@ export function createWebEmbedView(
 
   let shown = embed;
   let frame: HTMLElement | undefined;
+  /** The page was stopped while hidden, and loads again when it shows. */
+  let asleep = false;
 
   /** A fresh view: one that went to an error page may not load again. */
   function load(): void {
+    asleep = false;
     frame?.remove();
     fallback.hide();
     const view = createFrame(shown, (reason) => {
@@ -62,18 +65,46 @@ export function createWebEmbedView(
   }
 
   function draw(): void {
-    site.textContent = webEmbedSite(shown.url);
+    const name = webEmbedSite(shown.url);
+    site.textContent = name;
     site.title = shown.url;
-    showSize(size, shown.height);
+    // With two embeds on a page, each control says which site it is for.
+    open.setAttribute('aria-label', `Open in tab, ${name}`);
+    reload.setAttribute('aria-label', `Reload, ${name}`);
+    size.setAttribute('aria-label', `Height of ${name}`);
+    // Not while the user is choosing: a change from elsewhere waits for blur.
+    if (document.activeElement !== size) showSize(size, shown.height);
     size.disabled = !options.editable();
     if (frame) frame.style.height = `${shown.height}px`;
   }
+
+  /**
+   * Stops the page while another view hides this one (it would go on playing
+   * sound and using the processor unseen), and loads it again on return. A
+   * page merely scrolled away keeps running.
+   */
+  function followVisibility(): void {
+    const hidden = dom.isConnected && dom.getClientRects().length === 0;
+    if (hidden && frame) {
+      frame.remove();
+      frame = undefined;
+      asleep = true;
+    } else if (!hidden && asleep) {
+      load();
+    }
+  }
+  const watcher =
+    typeof ResizeObserver === 'undefined'
+      ? undefined
+      : new ResizeObserver(followVisibility);
+  watcher?.observe(dom);
 
   open.addEventListener('click', () => options.openWebPage?.(shown.url));
   size.addEventListener('change', () => {
     // A page that can't change keeps the height it has.
     if (!options.setHeight(Number(size.value))) draw();
   });
+  size.addEventListener('blur', draw);
   reload.addEventListener('click', load);
   draw();
   load();
@@ -88,6 +119,7 @@ export function createWebEmbedView(
       if (moved) load();
     },
     destroy(): void {
+      watcher?.disconnect();
       frame?.remove();
       frame = undefined;
     },

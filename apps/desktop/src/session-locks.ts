@@ -26,12 +26,13 @@ export function plainUserAgent(agent: string): string {
  */
 export function lockPreferences(
   preferences: WebPreferences,
-  locked: WebPreferences,
+  locked: Pick<WebPreferences, 'partition' | 'preload' | 'spellcheck'>,
 ): void {
   for (const key of Object.keys(preferences)) {
     delete (preferences as Record<string, unknown>)[key];
   }
   Object.assign(preferences, {
+    ...locked,
     sandbox: true,
     contextIsolation: true,
     nodeIntegration: false,
@@ -39,7 +40,6 @@ export function lockPreferences(
     webviewTag: false,
     disableDialogs: true,
     navigateOnDragDrop: false,
-    ...locked,
   } satisfies WebPreferences);
 }
 

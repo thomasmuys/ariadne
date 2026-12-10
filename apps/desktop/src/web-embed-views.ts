@@ -62,9 +62,16 @@ export function guardWebEmbedView(contents: WebContents): void {
   contents.setWebRTCIPHandlingPolicy('default_public_interface_only');
   // A page may call window.open without a click: "Open in tab" is the way out.
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  contents.on('will-frame-navigate', (event) => {
+  const stay = (event: {
+    url: string;
+    isMainFrame: boolean;
+    preventDefault(): void;
+  }) => {
     if (!embedMayNavigate(event.url, event.isMainFrame)) event.preventDefault();
-  });
+  };
+  contents.on('will-frame-navigate', stay);
+  // Server redirects never reach `will-frame-navigate`.
+  contents.on('will-redirect', stay);
   contents.on('will-attach-webview', (event) => event.preventDefault());
   refuseBluetooth(contents);
 }

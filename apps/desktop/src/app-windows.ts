@@ -10,7 +10,7 @@ import {
   type WebFrameMain,
 } from 'electron';
 import { join } from 'node:path';
-import { allowEmbeddedViews } from './artifact-views.ts';
+import { allowEmbeddedViews } from './embedded-views.ts';
 import { mailNavigation } from './mail/frame.ts';
 import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './host-channels.ts';
 import { windowBackground } from './theme.ts';

@@ -147,6 +147,59 @@ describe('WebEmbed', () => {
     expect(card.hidden).toBe(true);
   });
 
+  it('stops the page while the view around it is hidden, and loads it again on return', () => {
+    const watchers: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          watchers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const { dom, view } = embedIn();
+      const first = view();
+      let rects = 0;
+      vi.spyOn(dom, 'getClientRects').mockImplementation(
+        () => ({ length: rects }) as DOMRectList,
+      );
+      watchers.forEach((watch) => watch());
+      expect(view()).toBeNull();
+      rects = 1;
+      watchers.forEach((watch) => watch());
+      expect(view()).not.toBe(first);
+      expect(view()?.getAttribute('src')).toBe(ITCH);
+      // Scrolled away but shown: it keeps running.
+      const running = view();
+      watchers.forEach((watch) => watch());
+      expect(view()).toBe(running);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('names each control after its site', () => {
+    const { size, button } = embedIn();
+    expect(button('Reload').getAttribute('aria-label')).toBe(
+      'Reload, thomas.itch.io',
+    );
+    expect(size.getAttribute('aria-label')).toBe('Height of thomas.itch.io');
+  });
+
+  it('leaves the size menu alone while the user is in it', () => {
+    const { size, editor } = embedIn();
+    size.focus();
+    editor.view.dispatch(
+      editor.state.tr.setNodeMarkup(0, undefined, { url: ITCH, height: 960 }),
+    );
+    expect(size.value).toBe('480');
+    size.blur();
+    expect(size.value).toBe('960');
+  });
+
   it('loads afresh only when the address changes', () => {
     const { view, editor } = embedIn();
     const first = view();
