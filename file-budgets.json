@@ -2,7 +2,7 @@
   "apps/desktop/src/renderer/comments-panel.ts": 634,
   "apps/desktop/src/renderer/renderer.ts": 724,
   "apps/desktop/src/renderer/runs-view.ts": 1409,
-  "apps/desktop/src/renderer/styles.css": 4073,
+  "apps/desktop/src/renderer/styles.css": 4065,
   "apps/desktop/src/renderer/tasks-view.ts": 665,
   "apps/host/src/agent-runs.test.ts": 1265,
   "apps/host/src/agent-runs.ts": 1479,
