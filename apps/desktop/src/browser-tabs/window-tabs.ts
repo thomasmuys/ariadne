@@ -17,12 +17,15 @@ import type {
   ViewBounds,
 } from './browser-state.ts';
 import { withTimeout } from '../with-timeout.ts';
+import { ClosedTabs } from './closed-tabs.ts';
 import { menuTemplate, pageMenu, type PageMenuAction } from './context-menu.ts';
 import {
   browserShortcut,
+  isTabSwitch,
   windowKey,
   type BrowserShortcut,
   type KeyInput,
+  type TabSwitch,
 } from './shortcuts.ts';
 import {
   PermissionPrompts,
@@ -30,13 +33,8 @@ import {
 } from './permission-prompts.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
 import { TabPage } from './tab-page.ts';
-import {
-  siteOf,
-  zoomPercent,
-  zoomStep,
-  type SiteZoom,
-  type ZoomChange,
-} from './zoom.ts';
+import { TabZoom } from './tab-zoom.ts';
+import type { SiteZoom } from './zoom.ts';
 
 /** How long after opening a window a page must wait to open another. */
 const OPEN_INTERVAL_MS = 1000;
@@ -101,7 +99,9 @@ export class WindowTabs {
   #focusOnShow: string | undefined;
   /** Called once each tab's current load ends, fails or the tab closes. */
   readonly #onSettled = new Map<string, (() => void)[]>();
-  readonly #stopZoomWatch: () => void;
+  readonly #zoom: TabZoom;
+  /** Tabs the user closed, to reopen with Ctrl+Shift+T. */
+  readonly #closed = new ClosedTabs();
   /** Questions pages ask the user, on their tab's bar. */
   readonly #prompts = new PermissionPrompts((id, permission) => {
     if (this.#list.update(id, { permission })) this.#sync();
@@ -117,9 +117,14 @@ export class WindowTabs {
     this.#options = options;
     this.#windowContents = options.window.webContents;
     this.#windowContents.on('before-input-event', this.#onWindowKey);
-    this.#stopZoomWatch = options.zoom.onChange((profile, site) =>
-      this.#onZoomChanged(profile, site),
-    );
+    this.#zoom = new TabZoom(options.zoom, {
+      tab: (id) => this.#list.get(id),
+      tabs: () => this.#list.state().tabs,
+      page: (id) => this.#pages.get(id),
+      shownPage: (id) => this.#pageOf(id),
+      update: (id, change) => this.#list.update(id, change),
+      sync: () => this.#sync(),
+    });
   }
 
   state(): BrowserState {
@@ -138,13 +143,14 @@ export class WindowTabs {
     else if (action.type === 'layout') {
       this.#shown = action.shown;
       this.#bounds = action.bounds;
-    } else if (action.type === 'close') this.#close(action.id);
+    } else if (action.type === 'close') this.#closeByUser(action.id);
     else if (action.type === 'select') this.#list.select(action.id);
     else if (action.type === 'find') this.#find(action);
     else if (action.type === 'stop-find') {
       this.#stopFind(action.id, action.focusPage);
-    } else if (action.type === 'zoom') this.#zoom(action.id, action.change);
-    else if (action.type === 'permission') {
+    } else if (action.type === 'zoom') {
+      this.#zoom.step(action.id, action.change);
+    } else if (action.type === 'permission') {
       const { id, prompt, answer, source } = action;
       this.#prompts.answer(id, prompt, answer, source);
     } else this.#onTab(action.type, action.id);
@@ -238,6 +244,7 @@ export class WindowTabs {
       .state()
       .tabs.filter((tab) => tab.profile === profile)
       .map((tab) => tab.id);
+    this.#closed.dropProfile(profile);
     if (ids.length === 0) return;
     for (const id of ids) this.#close(id);
     this.#sync();
@@ -251,7 +258,7 @@ export class WindowTabs {
   /** Closes every tab's page; the window is gone or going. */
   dispose(): void {
     this.#disposed = true;
-    this.#stopZoomWatch();
+    this.#zoom.stop();
     this.#prompts.dropAll();
     if (!this.#windowContents.isDestroyed()) {
       this.#windowContents.off('before-input-event', this.#onWindowKey);
@@ -332,6 +339,30 @@ export class WindowTabs {
     this.#pages.get(id)?.go(type);
   }
 
+  /** Closes a tab the user closed, keeping it to reopen. */
+  #closeByUser(id: string): void {
+    const tab = this.#list.get(id);
+    const place = this.#list.indexOf(id);
+    if (tab) this.#closed.remember(tab, place, this.#pages.get(id)?.history());
+    this.#close(id);
+  }
+
+  /** Ctrl+Shift+T: opens the tab closed last again, in its profile and place. */
+  #reopen(): void {
+    const closed = this.#closed.takeLast();
+    if (!closed) return;
+    const { profile, byAgent, place, history } = closed;
+    const tab = this.#list.open({ profile, byAgent, at: place });
+    if (!tab) {
+      this.#closed.putBack(closed);
+      return;
+    }
+    const url = history.entries[history.index]?.url ?? '';
+    this.#list.update(tab.id, { url });
+    this.#pageFor(tab).restore(history);
+    this.#focusOnShow = tab.id;
+  }
+
   #close(id: string): void {
     if (!this.#list.close(id)) return;
     this.#settle(id);
@@ -358,10 +389,10 @@ export class WindowTabs {
       newDocument: () => {
         // A question belongs to the page that asked it.
         this.#prompts.drop(id);
-        if (this.#applyZoom(id)) this.#sync();
+        if (this.#zoom.apply(id)) this.#sync();
       },
       seen: (navigated) => this.#seen(id, navigated),
-      zoom: (direction) => this.#zoom(id, direction),
+      zoom: (direction) => this.#zoom.step(id, direction),
       openWindow: (url, background) => this.#openFromPage(id, url, background),
       key: (event, input) => {
         if (!this.#shown || this.#onKey(event, input)) return;
@@ -469,13 +500,26 @@ export class WindowTabs {
       this.#open();
       this.#focusAddress();
     } else if (shortcut === 'focus-address') this.#focusAddress();
+    else if (shortcut === 'reopen-tab') this.#reopen();
     else if (!active) return;
-    else if (shortcut === 'close-tab') this.#close(active);
+    else if (shortcut === 'close-tab') this.#closeByUser(active);
+    else if (isTabSwitch(shortcut)) this.#switchTo(shortcut);
     else if (shortcut === 'find') this.#openFind(active);
-    else if (shortcut === 'zoom-in') this.#zoom(active, 'in');
-    else if (shortcut === 'zoom-out') this.#zoom(active, 'out');
-    else if (shortcut === 'zoom-reset') this.#zoom(active, 'reset');
+    else if (shortcut === 'zoom-in') this.#zoom.step(active, 'in');
+    else if (shortcut === 'zoom-out') this.#zoom.step(active, 'out');
+    else if (shortcut === 'zoom-reset') this.#zoom.step(active, 'reset');
     else this.#onTab(shortcut, active);
+  }
+
+  /**
+   * Shows the tab a key asks for and gives it the keyboard, as other
+   * browsers do: its page, or the address bar of a new tab.
+   */
+  #switchTo(key: TabSwitch): void {
+    if (!this.#list.switchTo(key)) return;
+    const id = this.#list.activeId;
+    if (id && this.#pageOf(id)) this.#focusOnShow = id;
+    else this.#focusAddress();
   }
 
   /** The page of a tab that shows one, to clip, find in or zoom. */
@@ -504,36 +548,6 @@ export class WindowTabs {
     if (focusPage && this.#shown && id === this.#list.activeId) {
       this.#pageOf(id)?.focus();
     }
-  }
-
-  /** Zooms the tab's site in its profile, in every tab and window showing it. */
-  #zoom(id: string, change: ZoomChange): void {
-    const tab = this.#list.get(id);
-    const site = tab && this.#pageOf(id) ? siteOf(tab.url) : undefined;
-    if (!tab || !site) return;
-    const { zoom } = this.#options;
-    zoom.set(tab.profile, site, zoomStep(zoom.get(tab.profile, site), change));
-  }
-
-  #onZoomChanged(profile: string, site: string): void {
-    const showing = this.#list
-      .state()
-      .tabs.filter(
-        (tab) => tab.profile === profile && siteOf(tab.url) === site,
-      );
-    const changed = showing.filter((tab) => this.#applyZoom(tab.id));
-    if (changed.length > 0) this.#sync();
-  }
-
-  /** Gives a tab's page its site's zoom; true when the bar must show another. */
-  #applyZoom(id: string): boolean {
-    const tab = this.#list.get(id);
-    const page = this.#pages.get(id);
-    if (!tab || !page?.alive) return false;
-    const site = siteOf(tab.url);
-    const factor = site ? this.#options.zoom.get(tab.profile, site) : 1;
-    page.setZoom(factor);
-    return this.#list.update(id, { zoom: zoomPercent(factor) });
   }
 
   #focusAddress(): void {

@@ -119,6 +119,11 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | --------------------- | ------------------------------------------------------------------------------------------------- |
 | Ctrl+T                | New tab                                                                                           |
 | Ctrl+W                | Close the tab                                                                                     |
+| Ctrl+Shift+T          | Reopen the tab you closed last                                                                    |
+| Ctrl+Tab              | Next tab (Ctrl+Shift+Tab: previous), with Ctrl on macOS too                                       |
+| Ctrl+1 to Ctrl+8      | Go to that tab                                                                                    |
+| Ctrl+9                | Go to the last tab                                                                                |
+| Middle click          | On a tab: close it. On a link: open it in a new tab behind this one                               |
 | Ctrl+L                | Go to the address bar                                                                             |
 | Ctrl+R or F5          | Reload                                                                                            |
 | Alt+← →               | Back, forward (⌘[ and ⌘] on macOS); past the tab's first or last page, the places you were before |

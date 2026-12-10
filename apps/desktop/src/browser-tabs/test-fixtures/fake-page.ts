@@ -16,9 +16,21 @@ export class FakeContents extends EventEmitter {
     canGoForward: () => this.history.forward,
     goBack: () => this.calls.push('back'),
     goForward: () => this.calls.push('forward'),
-    getActiveIndex: () => 0,
+    getActiveIndex: () => this.entries.index,
     getEntryAtIndex: () => ({ url: this.url, title: this.entryTitle }),
+    getAllEntries: () => this.entries.list,
+    restore: (history: { entries: unknown[]; index?: number }) => {
+      this.restored.push(history);
+      return Promise.resolve();
+    },
   };
+  /** The page's whole history, as `getAllEntries` gives it. */
+  entries: {
+    list: { url: string; title: string; pageState?: string }[];
+    index: number;
+  } = { list: [], index: 0 };
+  /** Histories `restore` was asked to load. */
+  restored: { entries: unknown[]; index?: number }[] = [];
   /** The current history entry's title: empty until the page gives one. */
   entryTitle = '';
   loadURL(url: string) {

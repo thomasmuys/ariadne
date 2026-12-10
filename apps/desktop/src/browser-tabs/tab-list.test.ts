@@ -15,6 +15,34 @@ describe('TabList', () => {
     expect(list.activeId).toBe(c.id);
   });
 
+  it('opens a tab at a given place', () => {
+    const list = new TabList();
+    const [a, b] = [list.open()!, list.open()!];
+    const first = list.open({ at: 0 })!;
+    const last = list.open({ at: 99 })!;
+    expect(ids(list)).toEqual([first.id, a.id, b.id, last.id]);
+    expect(list.indexOf(b.id)).toBe(2);
+    expect(list.indexOf('none')).toBe(-1);
+  });
+
+  it('switches tabs by key: round the row, by place and the last', () => {
+    const list = new TabList();
+    expect(list.switchTo('next-tab')).toBe(false);
+    const [a, b, c] = [list.open()!, list.open()!, list.open()!];
+    expect(list.switchTo('next-tab')).toBe(true);
+    expect(list.activeId).toBe(a.id);
+    expect(list.switchTo('previous-tab')).toBe(true);
+    expect(list.activeId).toBe(c.id);
+    list.switchTo('previous-tab');
+    expect(list.activeId).toBe(b.id);
+    list.switchTo('tab-1');
+    expect(list.activeId).toBe(a.id);
+    list.switchTo('last-tab');
+    expect(list.activeId).toBe(c.id);
+    expect(list.switchTo('tab-4')).toBe(false);
+    expect(list.activeId).toBe(c.id);
+  });
+
   it('keeps the active tab when one opens in the background', () => {
     const list = new TabList();
     const a = list.open()!;

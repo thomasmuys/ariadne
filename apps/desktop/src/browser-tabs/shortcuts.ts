@@ -9,7 +9,30 @@ export type BrowserShortcut =
   | 'find'
   | 'zoom-in'
   | 'zoom-out'
-  | 'zoom-reset';
+  | 'zoom-reset'
+  | 'reopen-tab'
+  | TabSwitch;
+
+/** Keys that show another tab. */
+export type TabSwitch =
+  | 'next-tab'
+  | 'previous-tab'
+  /** Ctrl+1 to Ctrl+8: the tab at that place in the row. */
+  | `tab-${TabNumber}`
+  /** Ctrl+9: the last tab, however many there are. */
+  | 'last-tab';
+
+export function isTabSwitch(shortcut: BrowserShortcut): shortcut is TabSwitch {
+  return (
+    shortcut === 'next-tab' ||
+    shortcut === 'previous-tab' ||
+    shortcut === 'last-tab' ||
+    shortcut.startsWith('tab-')
+  );
+}
+
+/** The tabs Ctrl with a digit shows, counted from 1. */
+export type TabNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 /** The parts of Electron's `Input` a shortcut depends on. */
 export interface KeyInput {
@@ -50,22 +73,53 @@ const COMMAND_KEYS: Record<string, BrowserShortcut> = {
 
 /**
  * The browser shortcut a key press means: Ctrl (Cmd on macOS) with T, W, L,
- * R, F, plus, minus or 0, Alt+Left and Alt+Right (Cmd+[ and Cmd+] on macOS),
- * and F5. Plus may come with Shift, which types it on many keyboards.
+ * R, F, plus, minus, 0 or 1 to 9, Ctrl+Shift+T, Alt+Left and Alt+Right
+ * (Cmd+[ and Cmd+] on macOS), and F5. Plus may come with Shift, which types
+ * it on many keyboards. Ctrl+Tab and Ctrl+Shift+Tab use Ctrl on macOS too,
+ * as other browsers there do.
  */
 export function browserShortcut(
   input: KeyInput,
   mac: boolean,
 ): BrowserShortcut | undefined {
   if (input.type !== 'keyDown') return undefined;
+  if (input.key === 'Tab') return tabStep(input);
   const command = mac ? input.meta : input.control;
   if (mac ? input.control : input.meta) return undefined;
   if (input.shift) {
-    return command && !input.alt && input.key === '+' ? 'zoom-in' : undefined;
+    return command && !input.alt
+      ? SHIFT_KEYS[input.key.toLowerCase()]
+      : undefined;
   }
-  if (command) return input.alt ? undefined : commandShortcut(input.key, mac);
+  if (command) {
+    if (input.alt) return undefined;
+    return tabNumber(input) ?? commandShortcut(input.key, mac);
+  }
   if (input.alt) return mac ? undefined : ALT_KEYS[input.key];
   return input.key === 'F5' ? 'reload' : undefined;
+}
+
+/** Ctrl+Shift (Cmd+Shift on macOS) with a key. */
+const SHIFT_KEYS: Record<string, BrowserShortcut> = {
+  '+': 'zoom-in',
+  t: 'reopen-tab',
+};
+
+/** Ctrl+Tab and Ctrl+Shift+Tab, with no other modifier. */
+function tabStep(input: KeyInput): BrowserShortcut | undefined {
+  if (!input.control || input.meta || input.alt) return undefined;
+  return input.shift ? 'previous-tab' : 'next-tab';
+}
+
+/**
+ * Ctrl with a digit from 1 to 9, read by the physical key so it works on
+ * layouts where the digits take Shift (French ones type `&` for 1).
+ */
+function tabNumber(input: KeyInput): BrowserShortcut | undefined {
+  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(input.code ?? '')?.[1];
+  const number = Number(digit ?? (/^[1-9]$/.test(input.key) ? input.key : 0));
+  if (number === 0) return undefined;
+  return number === 9 ? 'last-tab' : `tab-${number as TabNumber}`;
 }
 
 const ALT_KEYS: Record<string, BrowserShortcut> = {

@@ -1,0 +1,117 @@
+import { webUrl } from './address.ts';
+import type { BrowserTab } from './browser-state.ts';
+
+/** Most closed tabs a window keeps to reopen (Ctrl+Shift+T). */
+export const MAX_CLOSED_TABS = 20;
+/** Most history entries kept per closed tab, around the page it showed. */
+export const MAX_CLOSED_ENTRIES = 50;
+/**
+ * Largest page state kept for one entry (scroll position, form values and
+ * the page's own `history.state`, which a page can make large).
+ */
+export const MAX_PAGE_STATE_LENGTH = 256 * 1024;
+/** Longest entry title kept, as for tabs. */
+const MAX_TITLE_LENGTH = 500;
+
+/** One page in a tab's history, as Electron's `NavigationEntry` has it. */
+export interface HistoryEntry {
+  url: string;
+  title: string;
+  pageState?: string;
+}
+
+/** A tab's pages, and which of them it showed. */
+export interface TabHistory {
+  entries: HistoryEntry[];
+  index: number;
+}
+
+/** A tab the user closed, kept so it can open again where it was. */
+export interface ClosedTab {
+  profile: string;
+  byAgent: boolean;
+  /** Its place in the row when it closed, from 0. */
+  place: number;
+  /** Never empty: at least the page the tab showed. */
+  history: TabHistory;
+}
+
+/**
+ * The tabs a window's user closed, newest last, for Ctrl+Shift+T. Kept for
+ * the session only, `MAX_CLOSED_TABS` at most.
+ */
+export class ClosedTabs {
+  #tabs: ClosedTab[] = [];
+
+  get size(): number {
+    return this.#tabs.length;
+  }
+
+  /**
+   * Keeps a tab the user is closing, at `place` in the row, with what its
+   * page has of its history; a tab that showed no web page is not kept.
+   */
+  remember(tab: BrowserTab, place: number, page: TabHistory | undefined): void {
+    const { entries, index } = page ?? { entries: [], index: 0 };
+    const history = closedHistory(entries, index, tab.url);
+    if (!history) return;
+    const { profile, byAgent } = tab;
+    this.#tabs.push({ profile, byAgent, place, history });
+    if (this.#tabs.length > MAX_CLOSED_TABS) this.#tabs.shift();
+  }
+
+  /** The tab closed last, taken off the list. */
+  takeLast(): ClosedTab | undefined {
+    return this.#tabs.pop();
+  }
+
+  /** Puts back a tab `takeLast` gave that could not open. */
+  putBack(tab: ClosedTab): void {
+    this.#tabs.push(tab);
+  }
+
+  /** Forgets the tabs of a profile that is being deleted. */
+  dropProfile(profile: string): void {
+    this.#tabs = this.#tabs.filter((tab) => tab.profile !== profile);
+  }
+}
+
+/**
+ * The part of a tab's history worth reopening: its web pages only, at most
+ * `MAX_CLOSED_ENTRIES` around the one shown, with oversized page state and
+ * titles cut. Falls back to `url` alone when no entry is left (a page that
+ * stopped or never loaded); undefined when that isn't a web page either.
+ */
+export function closedHistory(
+  entries: readonly HistoryEntry[],
+  index: number,
+  url: string,
+): TabHistory | undefined {
+  const kept: HistoryEntry[] = [];
+  let shown = -1;
+  entries.forEach((entry, at) => {
+    if (!webUrl(entry.url)) return;
+    if (at <= index) shown = kept.length;
+    kept.push(trimEntry(entry));
+  });
+  if (kept.length === 0) {
+    const page = webUrl(url);
+    return page ? { entries: [{ url: page, title: '' }], index: 0 } : undefined;
+  }
+  const shownAt = Math.max(0, shown);
+  const start = Math.min(
+    Math.max(0, shownAt - Math.floor(MAX_CLOSED_ENTRIES / 2)),
+    Math.max(0, kept.length - MAX_CLOSED_ENTRIES),
+  );
+  return {
+    entries: kept.slice(start, start + MAX_CLOSED_ENTRIES),
+    index: shownAt - start,
+  };
+}
+
+function trimEntry({ url, title, pageState }: HistoryEntry): HistoryEntry {
+  const entry = { url, title: title.slice(0, MAX_TITLE_LENGTH) };
+  return pageState && pageState.length <= MAX_PAGE_STATE_LENGTH
+    ? { ...entry, pageState }
+    : entry;
+}

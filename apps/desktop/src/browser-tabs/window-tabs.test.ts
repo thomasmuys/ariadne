@@ -316,6 +316,94 @@ describe('WindowTabs', () => {
     expect(t.key(t.windowContents, 'w', t.command)).toBe(false);
   });
 
+  it('switches tabs with Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+1 to 9', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    for (const text of ['a.example', 'b.example', 'c.example']) {
+      t.tabs.act({ type: 'open', text });
+    }
+    const [a, b, c] = t.state().tabs.map((tab) => tab.id);
+    const ctrl = { control: true };
+    expect(t.key(t.views[2]!.webContents, 'Tab', ctrl)).toBe(true);
+    expect(t.state().activeId).toBe(a);
+    expect(t.views[0]!.visible).toBe(true);
+    expect(t.key(t.windowContents, 'Tab', { ...ctrl, shift: true })).toBe(true);
+    expect(t.state().activeId).toBe(c);
+    t.views[1]!.webContents.calls.length = 0;
+    t.key(t.windowContents, '2', t.command);
+    expect(t.state().activeId).toBe(b);
+    // The page shown takes the keyboard, so the next key reaches it.
+    expect(t.views[1]!.webContents.calls).toEqual(['focus']);
+    t.key(t.windowContents, '9', t.command);
+    expect(t.state().activeId).toBe(c);
+    // No fifth tab: nothing changes, and the key is still the browser's.
+    expect(t.key(t.windowContents, '5', t.command)).toBe(true);
+    expect(t.state().activeId).toBe(c);
+    t.tabs.act({ type: 'layout', shown: false });
+    expect(t.key(t.windowContents, 'Tab', ctrl)).toBe(false);
+  });
+
+  it('reopens closed tabs, last first, in their profile, place and history', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open', text: 'a.example' });
+    t.tabs.act({ type: 'open', text: 'b.example', profile: 'p-work' });
+    t.tabs.act({ type: 'open', text: 'c.example', profile: 'personal' });
+    const [a, b] = t.state().tabs.map((tab) => tab.id);
+    const page = t.views[1]!.webContents;
+    page.entries = {
+      list: [
+        { url: 'https://b.example/', title: 'B' },
+        { url: 'https://b.example/next', title: 'Next', pageState: 's' },
+      ],
+      index: 1,
+    };
+    t.tabs.act({ type: 'close', id: b! });
+    t.tabs.act({ type: 'select', id: a! });
+    t.key(t.windowContents, 'w', t.command);
+    const shiftT = { ...t.command, shift: true };
+    expect(t.key(t.windowContents, 'T', shiftT)).toBe(true);
+    // The tab closed last comes first, back in the first place.
+    expect(t.state().tabs.map((tab) => tab.url)).toEqual([
+      'https://a.example/',
+      'https://c.example/',
+    ]);
+    expect(t.views[3]!.webContents.restored).toEqual([
+      { entries: [{ url: 'https://a.example/', title: '' }], index: 0 },
+    ]);
+    t.key(t.windowContents, 'T', shiftT);
+    const tabs = t.state().tabs;
+    expect(tabs.map((tab) => [tab.url, tab.profile])).toEqual([
+      ['https://a.example/', 'personal'],
+      ['https://b.example/next', 'p-work'],
+      ['https://c.example/', 'personal'],
+    ]);
+    expect(t.state().activeId).toBe(tabs[1]!.id);
+    expect(t.views[4]!.profile).toBe('p-work');
+    expect(t.views[4]!.webContents.restored).toEqual([
+      { entries: page.entries.list, index: 1 },
+    ]);
+    expect(t.views[4]!.webContents.calls).toContain('focus');
+    // Nothing left to reopen.
+    expect(t.key(t.windowContents, 'T', shiftT)).toBe(true);
+    expect(t.state().tabs).toHaveLength(3);
+  });
+
+  it('reopens only tabs the user closed, never a deleted profile’s', async () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open' });
+    t.tabs.act({ type: 'close', id: t.state().activeId! });
+    t.tabs.act({ type: 'open', text: 'a.example', profile: 'p-work' });
+    t.tabs.act({ type: 'close', id: t.state().activeId! });
+    t.tabs.closeProfile('p-work');
+    const opening = t.tabs.openForAgent('https://agent.example/', 1000);
+    t.views[1]!.webContents.emit('did-stop-loading');
+    t.tabs.closeForAgent((await opening).id);
+    t.key(t.windowContents, 'T', { ...t.command, shift: true });
+    expect(t.state().tabs).toHaveLength(0);
+  });
+
   it('steps through the tab’s pages, then through the window’s places', () => {
     const t = setUp();
     const back = (target: FakeContents) =>

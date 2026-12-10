@@ -9,6 +9,7 @@ import { MAX_CLIP_MARKDOWN } from '@ariadne/contracts';
 import { webUrl } from './address.ts';
 import type { BrowserTab, ClipMode, PageClip } from './browser-state.ts';
 import { clipScript, parseClipText } from './clip-reader.ts';
+import type { TabHistory } from './closed-tabs.ts';
 import type { PageMenuAction } from './context-menu.ts';
 import { withTimeout } from '../with-timeout.ts';
 
@@ -101,6 +102,25 @@ export class TabPage {
   /** Loads a checked web address; failures show as the tab's error. */
   load(url: string): void {
     if (this.alive) this.contents.loadURL(url).catch(() => undefined);
+  }
+
+  /** The page's history, to reopen the tab later; empty once it closed. */
+  history(): TabHistory {
+    if (!this.alive) return { entries: [], index: 0 };
+    const history = this.contents.navigationHistory;
+    return {
+      entries: history.getAllEntries(),
+      index: history.getActiveIndex(),
+    };
+  }
+
+  /**
+   * Loads a closed tab's pages again, with Back and Forward, scroll
+   * positions and form values; failures show as the tab's error.
+   */
+  restore(history: TabHistory): void {
+    if (!this.alive) return;
+    this.contents.navigationHistory.restore(history).catch(() => undefined);
   }
 
   focus(): void {

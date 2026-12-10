@@ -60,11 +60,53 @@ describe('browserShortcut', () => {
     expect(browserShortcut(key('t', { control: true }), true)).toBeUndefined();
   });
 
+  it('reads the tab keys: reopen, next and previous, and 1 to 9', () => {
+    const ctrl = { control: true };
+    const shift = { shift: true };
+    expect(browserShortcut(key('T', { ...ctrl, ...shift }), false)).toBe(
+      'reopen-tab',
+    );
+    expect(browserShortcut(key('T', { meta: true, ...shift }), true)).toBe(
+      'reopen-tab',
+    );
+    // Ctrl+Tab takes Ctrl on macOS too, as in other browsers there.
+    for (const mac of [false, true]) {
+      expect(browserShortcut(key('Tab', ctrl), mac)).toBe('next-tab');
+      expect(browserShortcut(key('Tab', { ...ctrl, ...shift }), mac)).toBe(
+        'previous-tab',
+      );
+    }
+    expect(browserShortcut(key('Tab'), false)).toBeUndefined();
+    expect(browserShortcut(key('Tab', { meta: true }), true)).toBeUndefined();
+    expect(browserShortcut(key('Tab', { ...ctrl, alt: true }), false)).toBe(
+      undefined,
+    );
+    expect(browserShortcut(key('1', ctrl), false)).toBe('tab-1');
+    expect(browserShortcut(key('8', { meta: true }), true)).toBe('tab-8');
+    expect(browserShortcut(key('9', ctrl), false)).toBe('last-tab');
+    // By the physical key: a French keyboard types & on the 1 key.
+    expect(browserShortcut(key('&', { ...ctrl, code: 'Digit1' }), false)).toBe(
+      'tab-1',
+    );
+    expect(browserShortcut(key('3', { ...ctrl, code: 'Numpad3' }), false)).toBe(
+      'tab-3',
+    );
+    // Ctrl+0 stays the zoom's, and Alt or Shift with a digit is the page's.
+    expect(browserShortcut(key('0', ctrl), false)).toBe('zoom-reset');
+    expect(
+      browserShortcut(key('1', { ...ctrl, alt: true }), false),
+    ).toBeUndefined();
+    expect(
+      browserShortcut(key('!', { ...ctrl, ...shift, code: 'Digit1' }), false),
+    ).toBeUndefined();
+    expect(browserShortcut(key('1', { control: true }), true)).toBeUndefined();
+  });
+
   it('leaves other keys to the page', () => {
     expect(browserShortcut(key('t'), false)).toBeUndefined();
     expect(browserShortcut(key('k', { control: true }), false)).toBeUndefined();
     expect(
-      browserShortcut(key('t', { control: true, shift: true }), false),
+      browserShortcut(key('w', { control: true, shift: true }), false),
     ).toBeUndefined();
     expect(
       browserShortcut({ ...key('t', { control: true }), type: 'keyUp' }, false),
