@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { WorkspaceDb } from '../db/index.ts';
 import { workspaceMeta } from '../db/schema.ts';
-import { fromMarkdown } from '../markdown.ts';
+import { fromMarkdown } from '../markdown/parse.ts';
 import { AGENT_ORIGIN } from '../origins.ts';
 import { editPage } from '../page-edit.ts';
 import type { PageStore } from '../pages.ts';
