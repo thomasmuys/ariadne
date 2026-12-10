@@ -52,6 +52,7 @@ function restoreAt(minute: number, content: string): string | undefined {
 function copies(): Record<string, string> {
   return Object.fromEntries(
     readdirSync(folder)
+      .filter((name) => name !== 'last')
       .sort()
       .map((name) => [name, readFileSync(join(folder, name), 'utf8')]),
   );
@@ -78,6 +79,17 @@ describe('copies from before a restore', () => {
       'workspace-2026-12-10T07-11-00.sqlite',
       'workspace-2026-12-10T07-12-00.sqlite',
     ]);
+    // A later start without a restore still keeps it.
+    expect(pruneSetAside(databasePath)).toEqual([]);
+    expect(Object.keys(copies())).toContain(
+      'workspace-2026-12-10T07-05-00.sqlite',
+    );
+  });
+
+  it('starts as usual when before-restore cannot be read', async () => {
+    writeFileSync(folder, 'not a folder');
+    expect(pruneSetAside(databasePath)).toEqual([]);
+    expect(await setAsideUsage(databasePath)).toEqual({ count: 0, bytes: 0 });
   });
 
   it('deletes a copy with its WAL and leaves other files alone', () => {
@@ -91,6 +103,9 @@ describe('copies from before a restore', () => {
     expect(readdirSync(folder)).not.toContain(`${old}-wal`);
     expect(readdirSync(folder)).not.toContain(`${old}-shm`);
     expect(readdirSync(folder)).toContain('notes.txt');
+    expect(readFileSync(join(folder, 'last'), 'utf8')).toBe(
+      'workspace-2026-12-10T07-03-00.sqlite',
+    );
   });
 
   it('does nothing at a start without a restore or a folder', () => {

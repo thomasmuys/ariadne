@@ -47,7 +47,7 @@ export function lastBackupText(status: BackupStatus, now = new Date()): string {
 export function setAsideText({ setAside }: BackupStatus): string {
   if (setAside.count === 0) return '';
   const copies = setAside.count === 1 ? '1 copy' : `${setAside.count} copies`;
-  return `${copies} from before a restore, ${sizeLabel(setAside.bytes)}. Ariadne keeps the newest ${KEPT_SET_ASIDE}.`;
+  return `${copies} from before a restore, ${sizeLabel(setAside.bytes)}. Ariadne keeps the copies from the last ${KEPT_SET_ASIDE} restores.`;
 }
 
 /** What the Settings button says while backups need the user. */

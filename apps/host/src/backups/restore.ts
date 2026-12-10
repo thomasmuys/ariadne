@@ -4,8 +4,10 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -64,22 +66,50 @@ export function applyStagedRestore(
     }
   }
   renameSync(staged, databasePath);
+  try {
+    writeFileSync(join(folder, LAST_COPY_FILE), basename(kept));
+  } catch (error) {
+    console.warn('[backups] could not note the last copy', error);
+  }
   return kept;
 }
 
 /** The copies in `before-restore`, newest first: their names sort by time. */
 function setAsideCopies(folder: string): string[] {
   if (!existsSync(folder)) return [];
-  return readdirSync(folder)
-    .filter((name) => SET_ASIDE_COPY.test(name))
-    .sort()
-    .reverse();
+  try {
+    return readdirSync(folder)
+      .filter((name) => SET_ASIDE_COPY.test(name))
+      .sort()
+      .reverse();
+  } catch (error) {
+    // A start must never fail over this folder: no copies is the safe answer.
+    console.warn(`[backups] could not read ${folder}`, error);
+    return [];
+  }
+}
+
+/**
+ * Names the copy the last restore set aside. Copies sort by a name the clock
+ * gave them, so a clock that went back names the newest copy as an old one;
+ * this keeps it until a later restore.
+ */
+const LAST_COPY_FILE = 'last';
+
+function lastCopy(folder: string): string | undefined {
+  try {
+    const name = readFileSync(join(folder, LAST_COPY_FILE), 'utf8').trim();
+    return SET_ASIDE_COPY.test(name) ? name : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
  * Deletes the copies restores set aside beyond the newest `keep`, each with
- * its WAL. `justMade`, the copy the restore at this start set aside, is always
- * kept, even when a clock that went back gave it an older name. Call after
+ * its WAL. `justMade`, the copy the restore at this start set aside (or else
+ * the one the last restore noted), is always kept, even when a clock that
+ * went back gave it an older name. Call after
  * `applyStagedRestore`, before the database opens: the host holds its port,
  * so no other restore runs meanwhile. Never throws; a copy it cannot delete
  * stays until the next start. Returns the names it deleted.
@@ -91,7 +121,8 @@ export function pruneSetAside(
 ): string[] {
   const folder = setAsideFolder(databasePath);
   const kept = new Set<string>();
-  if (justMade !== undefined) kept.add(basename(justMade));
+  const last = justMade === undefined ? lastCopy(folder) : basename(justMade);
+  if (last !== undefined) kept.add(last);
   const copies = setAsideCopies(folder);
   for (const name of copies) {
     if (kept.size >= Math.max(1, keep)) break;
@@ -102,7 +133,9 @@ export function pruneSetAside(
     if (kept.has(name)) continue;
     const path = join(folder, name);
     try {
-      // The WAL goes first: a copy whose WAL stayed would lose its last writes.
+      // The WAL goes first, so a WAL never outlives its copy unseen. Should
+      // the copy itself then stay (a file lock on Windows), it lacks its last
+      // writes and goes at the next start.
       for (const suffix of WAL_SUFFIXES) rmSync(path + suffix, { force: true });
       rmSync(path);
       removed.push(name);

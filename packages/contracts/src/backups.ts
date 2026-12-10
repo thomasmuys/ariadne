@@ -40,10 +40,13 @@ export const BackupStatus = z.object({
   /** Where a restore keeps the data it replaces; null for a workspace in memory. */
   setAsideFolder: z.string().nullable(),
   /** The copies kept in `setAsideFolder` and the space they take on disk. */
-  setAside: z.object({
-    count: z.number().int().nonnegative(),
-    bytes: z.number().int().nonnegative(),
-  }),
+  setAside: z
+    .object({
+      count: z.number().int().nonnegative(),
+      bytes: z.number().int().nonnegative(),
+    })
+    // An older host still running leaves it out.
+    .default({ count: 0, bytes: 0 }),
 });
 export type BackupStatus = z.infer<typeof BackupStatus>;
 

@@ -128,11 +128,13 @@ describe('setAsideText', () => {
     expect(setAsideText(status())).toBe('');
     expect(
       setAsideText(status({ setAside: { count: 1, bytes: 5 * 1024 ** 2 } })),
-    ).toBe('1 copy from before a restore, 5.0 MB. Ariadne keeps the newest 3.');
+    ).toBe(
+      '1 copy from before a restore, 5.0 MB. Ariadne keeps the copies from the last 3 restores.',
+    );
     expect(
       setAsideText(status({ setAside: { count: 3, bytes: 2.5 * 1024 ** 3 } })),
     ).toBe(
-      '3 copies from before a restore, 2.5 GB. Ariadne keeps the newest 3.',
+      '3 copies from before a restore, 2.5 GB. Ariadne keeps the copies from the last 3 restores.',
     );
   });
 });
