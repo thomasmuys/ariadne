@@ -190,12 +190,14 @@ describe('browser view', () => {
     ui.push({ version: 2, tabs: [{ ...page, zoom: 125 }], activeId: 'tab-1' });
     expect(zoom.hidden).toBe(false);
     expect(zoom.textContent).toBe('125%');
+    zoom.focus();
     zoom.click();
     expect(ui.acts().at(-1)).toEqual({
       type: 'zoom',
       id: 'tab-1',
       change: 'reset',
     });
+    expect(document.activeElement).toBe(ui.address);
   });
 
   it('ignores a state older than the one it shows', async () => {

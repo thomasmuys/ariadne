@@ -87,6 +87,19 @@ describe('ZoomStore', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  it('zooms the pages before saving, which may fail', () => {
+    const store = new ZoomStore({
+      saved: undefined,
+      save: () => {
+        throw new Error('disk full');
+      },
+    });
+    const changed = vi.fn();
+    store.onChange(changed);
+    expect(() => store.set('default', 'a.com', 1.1)).toThrow('disk full');
+    expect(changed).toHaveBeenCalledWith('default', 'a.com');
+  });
+
   it('forgets the longest unchanged site past the limit', () => {
     const store = new ZoomStore({ saved: undefined, save: vi.fn() });
     for (let i = 0; i <= MAX_ZOOM_SITES; i++) {

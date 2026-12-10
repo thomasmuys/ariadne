@@ -350,7 +350,7 @@ export class WindowTabs {
       const { activeMatchOrdinal: active, matches } = result;
       update({ found: { text: find.text, active, matches } });
     });
-    // Ctrl with the mouse wheel or a pinch.
+    // Ctrl with the mouse wheel.
     contents.on('zoom-changed', (_event, direction) => {
       this.#zoom(id, direction);
     });

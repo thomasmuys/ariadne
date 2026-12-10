@@ -140,7 +140,10 @@ export function wireToolbar(
   );
   dom.zoom.addEventListener('click', () => {
     const id = active()?.id;
-    if (id) act({ type: 'zoom', id, change: 'reset' });
+    if (!id) return;
+    act({ type: 'zoom', id, change: 'reset' });
+    // The button hides at 100%: keep the keyboard in the bar.
+    dom.address.focus();
   });
   dom.messageAction.addEventListener('click', () => {
     if (active()) onActive('reload');

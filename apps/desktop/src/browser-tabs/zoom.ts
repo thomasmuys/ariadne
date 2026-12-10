@@ -16,6 +16,8 @@ const MIN_ZOOM = ZOOM_LEVELS[0];
 const MAX_ZOOM = ZOOM_LEVELS[ZOOM_LEVELS.length - 1] ?? 1;
 /** Sites remembered per profile; the longest unchanged are forgotten first. */
 export const MAX_ZOOM_SITES = 500;
+/** Profiles read from the file: the most there can be (`MAX_PROFILES`) and the agents' own. */
+const MAX_ZOOM_PROFILES = 13;
 /** Longest site name kept, as DNS allows. */
 const MAX_SITE_LENGTH = 253;
 /** Two factors this close are the same level. */
@@ -66,6 +68,7 @@ export function parseZoomFile(data: unknown): Map<string, Map<string, number>> {
   const saved = isRecord(data) ? data.profiles : undefined;
   if (!isRecord(saved)) return profiles;
   for (const [profile, sites] of Object.entries(saved)) {
+    if (profiles.size >= MAX_ZOOM_PROFILES) break;
     if (!isRecord(sites)) continue;
     const kept = new Map<string, number>();
     for (const [site, factor] of Object.entries(sites)) {
@@ -122,8 +125,9 @@ export class ZoomStore implements SiteZoom {
     }
     if (sites.size > 0) this.#profiles.set(profile, sites);
     else this.#profiles.delete(profile);
-    this.#write();
+    // Pages zoom first: saving can fail, and must not stop that.
     for (const listener of this.#listeners) listener(profile, site);
+    this.#write();
   }
 
   forget(profile: string): void {
