@@ -1,0 +1,130 @@
+/* Search (Ctrl+K): the sidebar button and the palette. */
+
+#open-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 4px 8px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+#palette {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: var(--backdrop);
+}
+
+#palette[hidden] {
+  display: none;
+}
+
+.palette-panel {
+  width: min(560px, 90vw);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px var(--shadow);
+  overflow: hidden;
+}
+
+#palette-input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  padding: 12px 14px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  outline: none;
+}
+
+#palette-results {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+#palette-results li[role='option'] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+#palette-results li[aria-selected='true'] {
+  background: var(--selected);
+}
+
+.hit-title {
+  font-weight: 600;
+}
+
+.hit-snippet {
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hit-snippet mark {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.palette-empty,
+.palette-note {
+  padding: 8px 10px;
+  color: var(--text-2);
+}
+
+.palette-note {
+  font-size: 12px;
+}
+
+/* A task in the Ctrl+K results shows its key before its title. */
+#palette-results li[data-kind='task'] {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+/* Found by meaning: the typed words may not be in it. */
+#palette-results li[data-related='true'] {
+  position: relative;
+  padding-right: 72px;
+}
+
+.hit-related {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.hit-key {
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

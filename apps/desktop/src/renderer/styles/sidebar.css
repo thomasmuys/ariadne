@@ -1,0 +1,416 @@
+/* The sidebar: new page, navigation, favourites, recent, page tree, status, update, quick capture shortcut and theme. */
+
+/* Sidebar */
+
+#sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 8px;
+  border-right: 1px solid var(--border);
+  overflow: auto;
+}
+
+#sidebar header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px;
+}
+
+.brand {
+  font-weight: 600;
+}
+
+/* New page, with a menu of templates beside it. */
+.new-page {
+  position: relative;
+  display: flex;
+}
+
+.new-page #new-page {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+#new-from-template {
+  padding: 4px 6px;
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  color: var(--text-2);
+}
+
+#template-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px var(--shadow);
+}
+
+#template-menu[hidden] {
+  display: none;
+}
+
+#template-menu [role='menuitem'] {
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#template-menu [role='menuitem']:hover,
+#template-menu [role='menuitem']:focus {
+  background: var(--selected);
+  outline: none;
+}
+
+#template-menu .menu-group {
+  margin-top: 4px;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.row .badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--selected);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+#page-tree,
+#page-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#page-tree ul {
+  padding-left: 16px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.row.selected {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.row .label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row .icon {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+  visibility: hidden;
+}
+
+.row:hover .icon,
+.row:focus-within .icon,
+.row .icon[data-armed='true'] {
+  visibility: visible;
+}
+
+.row[data-drop='before'] {
+  border-top-color: var(--accent);
+}
+
+.row[data-drop='after'] {
+  border-bottom-color: var(--accent);
+}
+
+.row[data-drop='inside'] {
+  border-color: var(--accent);
+}
+
+/* Favourites and Recent, above the page tree. */
+#shortcuts[hidden],
+.shortcuts-section[hidden] {
+  display: none;
+}
+
+#shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcuts-section h2,
+.sidebar-heading {
+  margin: 0 8px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.shortcuts-section ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The flex gap above already spaces it from what comes before. */
+.sidebar-heading {
+  margin-bottom: -6px;
+}
+
+.shortcut {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius);
+}
+
+.shortcut:hover {
+  background: var(--hover);
+}
+
+.shortcut-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  padding: 3px 8px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.shortcut-open[aria-current='true'] {
+  font-weight: 600;
+}
+
+.shortcut-open .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut-open .task-key {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.shortcut .icon {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  /* Faded, not hidden, so screen readers still find it. */
+  opacity: 0;
+}
+
+.shortcut:hover .icon,
+.shortcut:focus-within .icon {
+  opacity: 1;
+}
+
+/* Stars the open page or task. */
+button.star {
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 18px;
+  line-height: 1;
+}
+
+button.star[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+button.star[hidden] {
+  display: none;
+}
+
+.hint {
+  margin: auto 4px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+#host-status {
+  margin: 0 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+#host-status::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+#host-status[data-tone='ok']::before {
+  background: var(--status-ok);
+}
+
+#host-status[data-tone='pending']::before {
+  background: var(--status-pending);
+}
+
+#host-status[data-tone='off']::before {
+  background: var(--status-off);
+}
+
+#update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 4px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+#update[data-status='available'],
+#update[data-status='ready'],
+#update[data-status='needs-token'],
+#update[data-status='error'] {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+#update[data-status='idle'] button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+#update progress {
+  width: 100%;
+}
+
+#update .update-token {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#update .update-token p {
+  margin: 0;
+}
+
+#update .update-token p {
+  flex: 1 1 100%;
+}
+
+#update .update-token input {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+
+#update .update-error {
+  color: var(--danger);
+}
+
+#capture-shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 4px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+#capture-shortcut[hidden] {
+  display: none;
+}
+
+#capture-shortcut[data-status='taken'] {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+#capture-shortcut > button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+#capture-shortcut .capture-recorder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+#capture-shortcut .capture-recorder input {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+#capture-shortcut .capture-error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--danger);
+}
+
+/* Theme setting, under the quick capture line. */
+#theme {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 4px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+#theme select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2px 4px;
+}
