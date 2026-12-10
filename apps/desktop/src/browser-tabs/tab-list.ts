@@ -53,6 +53,7 @@ export class TabList {
       profile: options.profile ?? profileForNewTab(this.#activeProfile()),
       zoom: 100,
       found: undefined,
+      permission: undefined,
     };
     const at = this.#tabs.findIndex((t) => t.id === this.#activeId);
     this.#tabs.splice(at < 0 ? this.#tabs.length : at + 1, 0, tab);

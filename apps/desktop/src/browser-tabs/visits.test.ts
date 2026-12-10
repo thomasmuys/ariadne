@@ -14,6 +14,7 @@ const TAB: BrowserTab = {
   profile: 'personal',
   zoom: 100,
   found: undefined,
+  permission: undefined,
 };
 
 describe('pageSeen', () => {

@@ -24,6 +24,10 @@ import {
   type BrowserShortcut,
   type KeyInput,
 } from './shortcuts.ts';
+import {
+  PermissionPrompts,
+  type PermissionRequest,
+} from './permission-prompts.ts';
 import { MAX_TABS, TabList } from './tab-list.ts';
 import { TabPage } from './tab-page.ts';
 import {
@@ -78,7 +82,8 @@ export interface WindowTabsOptions {
 /**
  * One window's web tabs. Each tab with a page has its own `TabPage`, whose
  * view is laid over the window where the browser view's page area is.
- * Pages get no preload, no Node and the browsing session.
+ * Pages get no Node, the browsing session and only the preload that watches
+ * their notifications (`web-tab-preload.ts`).
  */
 export class WindowTabs {
   readonly #options: WindowTabsOptions;
@@ -97,6 +102,10 @@ export class WindowTabs {
   /** Called once each tab's current load ends, fails or the tab closes. */
   readonly #onSettled = new Map<string, (() => void)[]>();
   readonly #stopZoomWatch: () => void;
+  /** Questions pages ask the user, on their tab's bar. */
+  readonly #prompts = new PermissionPrompts((id, permission) => {
+    if (this.#list.update(id, { permission })) this.#sync();
+  });
   #disposed = false;
   readonly #mac = process.platform === 'darwin';
   readonly #onWindowKey = (event: Event, input: Input) => {
@@ -135,7 +144,9 @@ export class WindowTabs {
     else if (action.type === 'stop-find') {
       this.#stopFind(action.id, action.focusPage);
     } else if (action.type === 'zoom') this.#zoom(action.id, action.change);
-    else this.#onTab(action.type, action.id);
+    else if (action.type === 'permission') {
+      this.#prompts.answer(action.id, action.prompt, action.answer);
+    } else this.#onTab(action.type, action.id);
     this.#sync();
   }
 
@@ -205,6 +216,21 @@ export class WindowTabs {
     this.#sync();
   }
 
+  /**
+   * Asks the user, on tab `id`'s bar, whether its page may use what it
+   * asked for. Agents' tabs are never asked and get nothing.
+   */
+  askPermission(id: string, request: PermissionRequest): void {
+    const tab = this.#list.get(id);
+    if (!tab || tab.byAgent || this.#isDisposed()) request.done(false);
+    else this.#prompts.ask(id, request);
+  }
+
+  /** Shows tab `id`, as a click on its page's notification asks. */
+  showTab(id: string): void {
+    if (this.#list.select(id)) this.#sync();
+  }
+
   /** Closes every tab in a profile, which is being deleted. */
   closeProfile(profile: string): void {
     const ids = this.#list
@@ -225,6 +251,7 @@ export class WindowTabs {
   dispose(): void {
     this.#disposed = true;
     this.#stopZoomWatch();
+    this.#prompts.dropAll();
     if (!this.#windowContents.isDestroyed()) {
       this.#windowContents.off('before-input-event', this.#onWindowKey);
     }
@@ -307,6 +334,7 @@ export class WindowTabs {
   #close(id: string): void {
     if (!this.#list.close(id)) return;
     this.#settle(id);
+    this.#prompts.drop(id);
     const page = this.#pages.get(id);
     if (!page) return;
     this.#pages.delete(id);
@@ -327,6 +355,8 @@ export class WindowTabs {
       },
       settled: () => this.#settle(id),
       newDocument: () => {
+        // A question belongs to the page that asked it.
+        this.#prompts.drop(id);
         if (this.#applyZoom(id)) this.#sync();
       },
       seen: (navigated) => this.#seen(id, navigated),

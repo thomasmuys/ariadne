@@ -517,6 +517,71 @@ describe('WindowTabs', () => {
     expect(t.key(page, 'k', t.command)).toBe(false);
   });
 
+  it('asks on the tab’s bar, one question at a time, and drops them with the page', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'meet.example' });
+    const [mine] = t.state().tabs;
+    const asked: string[] = [];
+    const request = (name: string, answers: Record<string, boolean>) => ({
+      origin: 'https://meet.example',
+      check: () => answers[name] ?? ['camera' as const],
+      remember: (_kinds: unknown, answer: string) => {
+        answers[name] = answer === 'allow';
+      },
+      done: (granted: boolean) => asked.push(`${name}:${granted}`),
+    });
+    t.tabs.askPermission(mine!.id, request('first', {}));
+    t.tabs.askPermission(mine!.id, request('second', {}));
+    const prompt = t.state().tabs[0]!.permission!;
+    expect(prompt).toMatchObject({ kinds: ['camera'] });
+    // A click on an older bar does nothing.
+    t.tabs.act({
+      type: 'permission',
+      id: mine!.id,
+      prompt: 'old',
+      answer: 'allow',
+    });
+    expect(asked).toEqual([]);
+    t.tabs.act({
+      type: 'permission',
+      id: mine!.id,
+      prompt: prompt.id,
+      answer: 'allow',
+    });
+    expect(asked).toEqual(['first:true']);
+    expect(t.state().tabs[0]!.permission?.id).not.toBe(prompt.id);
+    // The page went on to another document: its question goes unanswered.
+    t.views[0]!.webContents.emit('did-navigate');
+    expect(asked).toEqual(['first:true', 'second:false']);
+    expect(t.state().tabs[0]!.permission).toBeUndefined();
+    // Closing the tab refuses what it waits for.
+    t.tabs.askPermission(mine!.id, request('third', {}));
+    t.tabs.act({ type: 'close', id: mine!.id });
+    expect(asked.at(-1)).toBe('third:false');
+  });
+
+  it('never asks in agents’ tabs and shows a tab whose notification was clicked', async () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'mine.example' });
+    const opening = t.tabs
+      .openForAgent('https://agent.example/', 10)
+      .catch(() => undefined);
+    const agentTab = t.state().tabs.find((tab) => tab.byAgent)!;
+    const done = vi.fn();
+    t.tabs.askPermission(agentTab.id, {
+      origin: 'https://agent.example',
+      check: () => ['camera'],
+      remember: vi.fn(),
+      done,
+    });
+    expect(done).toHaveBeenCalledWith(false);
+    expect(t.state().tabs.every((tab) => !tab.permission)).toBe(true);
+    t.tabs.showTab(agentTab.id);
+    expect(t.state().activeId).toBe(agentTab.id);
+    t.tabs.act({ type: 'close', id: agentTab.id });
+    await opening;
+  });
+
   it('closes every page with the window', () => {
     const t = setUp();
     t.tabs.act({ type: 'open', text: 'a.example' });

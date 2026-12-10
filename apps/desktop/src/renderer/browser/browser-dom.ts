@@ -25,6 +25,9 @@ export interface BrowserDom {
   back: HTMLButtonElement;
   forward: HTMLButtonElement;
   reload: HTMLButtonElement;
+  /** Opens what the active tab's site may use (camera, notifications…). */
+  site: HTMLButtonElement;
+  siteMenu: HTMLElement;
   address: HTMLInputElement;
   /** Under the address: bookmarks and visited pages that match what was typed. */
   suggestions: HTMLUListElement;
@@ -45,6 +48,8 @@ export interface BrowserDom {
   bar: HTMLFormElement;
   /** Under the address bar: the find bar, hidden until Ctrl+F. */
   find: HTMLElement;
+  /** Under the address bar: a page's question to use the camera or other things. */
+  permission: HTMLElement;
   /** Beside the page area: clipping into a page. */
   clipPanel: HTMLElement;
   /** Where main draws the active tab's page. */
@@ -116,16 +121,22 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   downloadGroup.className = 'browser-download-group';
   downloadGroup.append(downloads, downloadMenu);
   const sites = {
+    site: siteGroup('Site', 'browser-site-permissions'),
     history: siteGroup('History', 'browser-history'),
     bookmarks: siteGroup('Bookmarks', 'browser-bookmarks'),
   };
+  sites.site.menu.classList.add('browser-permissions');
   const bar = document.createElement('form');
   bar.className = 'browser-bar';
-  bar.append(back, forward, reload, addressBox, star, zoom, clip);
+  bar.append(back, forward, reload, sites.site.group, addressBox);
+  bar.append(star, zoom, clip);
   bar.append(downloadGroup, sites.history.group, sites.bookmarks.group);
   const find = document.createElement('div');
   find.className = 'browser-find';
   find.hidden = true;
+  const permission = document.createElement('div');
+  permission.className = 'browser-permission';
+  permission.hidden = true;
 
   const page = document.createElement('div');
   page.id = 'browser-page';
@@ -147,17 +158,20 @@ export function createBrowserDom(root: HTMLElement): BrowserDom {
   const body = document.createElement('div');
   body.className = 'browser-body';
   body.append(page, clipPanel);
-  root.replaceChildren(head, bar, find, body);
+  root.replaceChildren(head, bar, permission, find, body);
   const dom = { strip, newTab, back, forward, reload, address, clip, bar };
-  const tools = { zoom, find, downloads, downloadMenu, suggestions, star };
+  const tools = { zoom, find, permission, downloads, downloadMenu };
+  const marks = { suggestions, star, site: sites.site.toggle };
   const parts = { page, clipPanel, message, messageText, messageAction };
   const lists = {
     history: sites.history.toggle,
     historyMenu: sites.history.menu,
     bookmarks: sites.bookmarks.toggle,
     bookmarkMenu: sites.bookmarks.menu,
+    siteMenu: sites.site.menu,
   };
-  return { ...dom, ...parts, ...tools, ...lists, profiles, profileMenu };
+  const profile = { profiles, profileMenu };
+  return { ...dom, ...parts, ...tools, ...marks, ...lists, ...profile };
 }
 
 /** A button in the address bar and the popover it opens below it. */

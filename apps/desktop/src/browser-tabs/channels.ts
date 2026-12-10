@@ -8,6 +8,10 @@ import type {
 import type { DownloadAction, DownloadsState } from './downloads.ts';
 import type { LinkTarget } from './link-target.ts';
 import type { BrowserProfiles, ProfileAction } from './profiles.ts';
+import type {
+  SitePermissionAction,
+  SitePermissionsState,
+} from './site-permissions.ts';
 
 /** A window asks for its web tabs' `BrowserState`; main pushes changes on STATE. */
 export const GET_BROWSER_STATE_CHANNEL = 'ariadne:get-browser-state';
@@ -35,12 +39,19 @@ export const DOWNLOAD_ACTION_CHANNEL = 'ariadne:download-action';
 
 /** A window opens a web link where Settings › Browser says (`LinkTarget`). */
 export const OPEN_WEB_LINK_CHANNEL = 'ariadne:open-web-link';
-/** Main asks a window to show its browser, where it just opened a link. */
+/** Main asks a window to show its browser: it opened a link there, or a page's notification was clicked. */
 export const SHOW_BROWSER_CHANNEL = 'ariadne:show-browser';
 /** A window asks for the `LinkTarget`; main pushes changes to every window on LINK_TARGET. */
 export const GET_LINK_TARGET_CHANNEL = 'ariadne:get-link-target';
 export const LINK_TARGET_CHANNEL = 'ariadne:link-target';
 export const SET_LINK_TARGET_CHANNEL = 'ariadne:set-link-target';
+/** A window asks for every site's `SitePermissionsState`; main pushes changes to every window on PERMISSIONS. */
+export const GET_SITE_PERMISSIONS_CHANNEL = 'ariadne:get-site-permissions';
+export const SITE_PERMISSIONS_CHANNEL = 'ariadne:site-permissions';
+/** A window resets a site's answers (`SitePermissionAction`). */
+export const SITE_PERMISSION_ACTION_CHANNEL = 'ariadne:site-permission-action';
+/** A web page's own notification was clicked (sent by `web-tab-preload.ts`). */
+export const WEB_NOTIFICATION_CLICK_CHANNEL = 'ariadne:web-notification-click';
 
 /** A window's web tabs. */
 export interface BrowserApi {
@@ -77,6 +88,13 @@ export interface BrowserApi {
   getLinkTarget(): Promise<LinkTarget>;
   onLinkTarget(listener: (target: LinkTarget) => void): () => void;
   setLinkTarget(target: LinkTarget): Promise<void>;
+  /** What each site may use, the same in every window. */
+  getSitePermissions(): Promise<SitePermissionsState>;
+  onSitePermissions(
+    listener: (state: SitePermissionsState) => void,
+  ): () => void;
+  /** Forgets a site's answers, so it asks again. */
+  sitePermissionAction(action: SitePermissionAction): Promise<void>;
 }
 
 export function browserApi(ipc: RendererIpc): BrowserApi {
@@ -112,5 +130,11 @@ export function browserApi(ipc: RendererIpc): BrowserApi {
     onLinkTarget: (listener) => listen(ipc, LINK_TARGET_CHANNEL, listener),
     setLinkTarget: (target) =>
       ipc.invoke(SET_LINK_TARGET_CHANNEL, target) as Promise<void>,
+    getSitePermissions: () =>
+      ipc.invoke(GET_SITE_PERMISSIONS_CHANNEL) as Promise<SitePermissionsState>,
+    onSitePermissions: (listener) =>
+      listen(ipc, SITE_PERMISSIONS_CHANNEL, listener),
+    sitePermissionAction: (action) =>
+      ipc.invoke(SITE_PERMISSION_ACTION_CHANNEL, action) as Promise<void>,
   };
 }
