@@ -369,6 +369,8 @@ export function createProjectsView({
     },
     hide() {
       root.hidden = true;
+      // Drop a model list still on its way.
+      localAsked++;
     },
     get visible() {
       return !root.hidden;

@@ -35,14 +35,13 @@ export type ModelFactory = (
 ) => LanguageModel;
 
 export const providerModel: ModelFactory = (provider, model, access) => {
-  const apiKey = access;
   switch (provider) {
     case 'anthropic':
-      return createAnthropic({ apiKey })(model);
+      return createAnthropic({ apiKey: access })(model);
     case 'openai':
-      return createOpenAI({ apiKey })(model);
+      return createOpenAI({ apiKey: access })(model);
     case 'google':
-      return createGoogleGenerativeAI({ apiKey })(model);
+      return createGoogleGenerativeAI({ apiKey: access })(model);
     case 'local':
       // Local servers speak Chat Completions, not the newer Responses API,
       // and ignore the key the client insists on sending.

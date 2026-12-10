@@ -260,10 +260,12 @@ export function createAiPanel(options: AiPanelOptions) {
    * the list gives way to the default.
    */
   function fillModels(selected?: string, keepUnknown = false) {
-    const models =
-      provider().id === 'local'
-        ? local.models().map((id) => ({ id, label: id }))
-        : [...provider().models];
+    const isLocal = provider().id === 'local';
+    // The local list may not have loaded yet: keep the model asked for.
+    keepUnknown ||= isLocal;
+    const models = isLocal
+      ? local.models().map((id) => ({ id, label: id }))
+      : [...provider().models];
     if (keepUnknown && selected && !models.some((m) => m.id === selected))
       models.push({ id: selected, label: selected });
     modelSelect.replaceChildren(
@@ -292,7 +294,7 @@ export function createAiPanel(options: AiPanelOptions) {
    * model: there a pick lasts until the user switches projects.
    */
   function saveChoice() {
-    if (options.projectAi?.().choice) return;
+    if (options.projectAi?.().choice || !modelSelect.value) return;
     storage.setItem(
       CHOICE_KEY,
       JSON.stringify({ provider: provider().id, model: modelSelect.value }),
@@ -532,6 +534,7 @@ export function createAiPanel(options: AiPanelOptions) {
     if (root.hidden) return;
     const hadFocus = root.contains(document.activeElement);
     root.hidden = true;
+    local.cancel();
     document.body.classList.remove('ai-open');
     if (hadFocus && returnFocus?.isConnected) returnFocus.focus();
   }

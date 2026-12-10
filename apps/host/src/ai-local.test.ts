@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AiService } from './ai.ts';
@@ -12,6 +12,8 @@ import { PageStore } from './pages.ts';
 
 let database: OpenedDatabase;
 let server: LocalModelStandIn | undefined;
+/** Plain servers that are not model servers. */
+const others: Server[] = [];
 
 beforeEach(() => {
   database = openDatabase(':memory:');
@@ -20,6 +22,8 @@ afterEach(async () => {
   database.close();
   await server?.close();
   server = undefined;
+  for (const other of others.splice(0))
+    await new Promise((resolve) => other.close(resolve));
 });
 
 const CHAT = '11111111-1111-4111-8111-111111111111';
@@ -38,11 +42,7 @@ async function answering(status: number, body: string): Promise<string> {
   const probe = createServer((_req, res) => res.writeHead(status).end(body));
   await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
   const { port } = probe.address() as AddressInfo;
-  server = {
-    url: '',
-    requests: [],
-    close: () => new Promise((resolve) => probe.close(() => resolve())),
-  };
+  others.push(probe);
   return `http://127.0.0.1:${port}/v1`;
 }
 
@@ -107,7 +107,6 @@ describe('LocalModels', () => {
     expect((await local.server()).error).toMatch(
       /answered, but not like a model server \(HTTP 404\)\. Check the address; it usually ends in \/v1\.$/,
     );
-    await server?.close();
     local.setUrl(await answering(200, '<html>Router login</html>'));
     expect((await local.server()).error).toMatch(/not like a model server/);
   });
@@ -179,6 +178,15 @@ describe('Ask AI with a local model', () => {
       {
         chatId: CHAT,
         error: `The server at ${server.url} has no model named llama3.2. Pick one it lists, or add it there first (for Ollama: ollama pull llama3.2).`,
+      },
+    ]);
+    const wrong = await answering(404, '404 page not found');
+    ai.local.setUrl(wrong);
+    expect((await ask(ai, 'llama3.2')).at(-1)).toEqual([
+      'ai.finished',
+      {
+        chatId: CHAT,
+        error: `${wrong} has no chat endpoint. Check the address; it usually ends in /v1.`,
       },
     ]);
   });

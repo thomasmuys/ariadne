@@ -41,24 +41,27 @@ export async function startLocalModelStandIn({
       return;
     }
     if (req.method === 'POST' && req.url === '/v1/chat/completions') {
-      void readJson(req).then((body) => {
-        requests.push(body);
-        const model = String(body.model);
-        const refuse = (status: number, message: string) => {
-          res.writeHead(status, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ error: { message, type: 'api_error' } }));
-        };
-        if (!models.includes(model)) {
-          refuse(404, `model "${model}" not found, try pulling it first`);
-        } else if (body.tools && noTools.includes(model)) {
-          refuse(
-            400,
-            `registry.ollama.ai/library/${model} does not support tools`,
-          );
-        } else {
-          stream(res, model, `${model} says: ${lastQuestion(body)}`);
-        }
-      });
+      void readJson(req).then(
+        (body) => {
+          requests.push(body);
+          const model = String(body.model);
+          const refuse = (status: number, message: string) => {
+            res.writeHead(status, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ error: { message, type: 'api_error' } }));
+          };
+          if (!models.includes(model)) {
+            refuse(404, `model "${model}" not found, try pulling it first`);
+          } else if (body.tools && noTools.includes(model)) {
+            refuse(
+              400,
+              `registry.ollama.ai/library/${model} does not support tools`,
+            );
+          } else {
+            stream(res, model, `${model} says: ${lastQuestion(body)}`);
+          }
+        },
+        () => res.writeHead(400).end('Bad JSON'),
+      );
       return;
     }
     res.writeHead(404).end('404 page not found');

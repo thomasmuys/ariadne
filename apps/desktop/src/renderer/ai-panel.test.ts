@@ -16,16 +16,15 @@ function setup(
   statuses: ProviderStatus[],
   beforeSend?: () => Promise<unknown>,
   projects?: { list: Project[]; selected: string | undefined },
-  local: LocalServer = {
-    url: 'http://localhost:11434/v1',
-    models: [],
-    error: null,
-  },
+  {
+    local = { url: 'http://localhost:11434/v1', models: [], error: null },
+    stored = {},
+  }: { local?: LocalServer; stored?: Record<string, string> } = {},
 ) {
   document.body.innerHTML = '<aside id="ai" hidden></aside>';
   const calls: Call[] = [];
   let listener: (event: HostEvent) => void = () => {};
-  const store = new Map<string, string>();
+  const store = new Map<string, string>(Object.entries(stored));
   let next = 0;
   const errors: unknown[] = [];
   const api = {
@@ -179,9 +178,7 @@ describe('AI panel', () => {
   it("lists the local server's models, needs no key and keeps its address", async () => {
     const down = 'No model server answers at http://localhost:11434/v1.';
     const { panel, calls, flush, q } = setup(keyed, undefined, undefined, {
-      url: 'http://localhost:11434/v1',
-      models: [],
-      error: down,
+      local: { url: 'http://localhost:11434/v1', models: [], error: down },
     });
     panel.show();
     await flush();
@@ -219,6 +216,39 @@ describe('AI panel', () => {
       provider: 'local',
       model: 'qwen3:8b',
     });
+  });
+
+  it('keeps the remembered local model while the list loads, and a typed address', async () => {
+    const { panel, calls, flush, q } = setup(keyed, undefined, undefined, {
+      local: {
+        url: 'http://localhost:11434/v1',
+        models: ['llama3.2', 'qwen3:8b'],
+        error: null,
+      },
+      stored: {
+        'ariadne:ai-choice': JSON.stringify({
+          provider: 'local',
+          model: 'qwen3:8b',
+        }),
+      },
+    });
+    panel.show();
+    await flush();
+    expect(q<HTMLSelectElement>('#ai-model').value).toBe('qwen3:8b');
+    expect(calls.filter((c) => c.method === 'ai.localServer')).toHaveLength(1);
+
+    // An address typed but not saved survives a background check.
+    q<HTMLButtonElement>('.ai-compose .ai-key-button:not([hidden])').click();
+    const address = q<HTMLInputElement>('#ai-server-input');
+    address.value = 'http://127.0.0.1:1234/v1';
+    address.dispatchEvent(new Event('input'));
+    address.blur();
+    panel.hide();
+    panel.show();
+    await flush();
+    expect(address.value).toBe('http://127.0.0.1:1234/v1');
+    expect(address.form!.hidden).toBe(false);
+    expect(q('.ai-server-status').textContent).toBe('Answers with 2 models.');
   });
 
   it('refuses an address that is not a server before asking the host', async () => {

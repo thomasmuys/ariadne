@@ -178,6 +178,9 @@ export function localChatError(
 ): string | undefined {
   if (isUnreachable(error)) return notRunning(url);
   if (APICallError.isInstance(error) && error.statusCode === 404) {
+    // A wrong address answers 404 too, without naming the model.
+    if (!`${error.responseBody ?? ''}`.slice(0, 2000).includes(model))
+      return `${url} has no chat endpoint. Check the address; it usually ends in /v1.`;
     return `The server at ${url} has no model named ${model}. Pick one it lists, or add it there first (for Ollama: ollama pull ${model}).`;
   }
   return undefined;
