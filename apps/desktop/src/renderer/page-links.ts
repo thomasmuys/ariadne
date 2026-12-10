@@ -160,6 +160,9 @@ export function createPageLinks(
   }
 
   const openWebPage = webPageOpener(shell);
+  // A web link clicked in a PDF the page shows opens in a tab, like
+  // "Open in tab" on a web embed. Page links live as long as the window.
+  api.onPdfLink(openWebPage);
   const pageTitle = (id: string) => shell.pagesById.get(id)?.title;
   const pageIcon = (id: string) => shell.pagesById.get(id)?.icon ?? '';
   return {
