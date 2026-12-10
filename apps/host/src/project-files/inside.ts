@@ -57,6 +57,9 @@ export async function locateInside(
 ): Promise<Located> {
   if (!isAbsolute(path)) throw new FolderError('A path needs to be absolute.');
   const asked = resolve(path);
+  // `name:stream` names a hidden stream of a file on Windows, never a file.
+  if (process.platform === 'win32' && asked.slice(2).includes(':'))
+    throw new FolderError(`${asked} is not a file or folder name.`);
   for (const folder of folders) {
     if (!isInside(asked, folder)) continue;
     const real = await timed(realpath(asked), asked).catch(notThere(asked));
@@ -68,17 +71,22 @@ export async function locateInside(
   throw new FolderError(`${asked} is not in this project's folders.`);
 }
 
-/** Like `locateInside`, for a file rather than a folder. */
+/**
+ * Like `locateInside`, for a file rather than a folder, and whether it may
+ * run as a program: a file with an execute bit runs when opened on macOS
+ * and Linux, whatever its name.
+ */
 export async function locateFile(
   path: string,
   folders: readonly string[],
-): Promise<Located> {
+): Promise<Located & { executable: boolean }> {
   const found = await locateInside(path, folders);
   const info = await timed(stat(found.real), found.path).catch(
     notThere(found.path),
   );
   if (!info.isFile()) throw new FolderError(`${found.path} is not a file.`);
-  return found;
+  const executable = process.platform !== 'win32' && (info.mode & 0o111) !== 0;
+  return { ...found, executable };
 }
 
 function notThere(path: string): (error: unknown) => never {

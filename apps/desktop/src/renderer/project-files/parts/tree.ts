@@ -60,12 +60,48 @@ function folderNode(path: string, name: string): FolderNode {
   };
 }
 
+/** A linked folder as drawn: a root is drawn again once it goes missing or comes back. */
+const rootKey = (folder: ProjectFolder) =>
+  `${folder.missing ? 'missing' : 'here'}:${folder.path}`;
+
 /** The hints after a folder's rows: why it looks empty or short. */
 function folderHints(entries: number, truncated: boolean): HTMLLIElement[] {
   if (entries === 0) return [hintItem('Empty folder.')];
   if (!truncated) return [];
   const most = MAX_FOLDER_ENTRIES.toLocaleString();
   return [hintItem(`Only the first ${most} are shown.`)];
+}
+
+/**
+ * Makes a folder node a linked folder's root: its full path, Show in file
+ * manager, and a badge while the folder is not on this computer.
+ */
+function rootRow(
+  node: FolderNode,
+  folder: ProjectFolder,
+  { api, onError }: Pick<FileTreeOptions, 'api' | 'onError'>,
+): FolderNode {
+  node.toggle.classList.add('folder-path');
+  const show = button(
+    'Show in file manager',
+    () => void api.openFolder(folder.path).catch(onError),
+    { className: 'quiet small' },
+  );
+  show.dataset.focusKey = `open-folder:${folder.path}`;
+  show.setAttribute('aria-label', `Show ${folder.path} in the file manager`);
+  const row = node.toggle.parentElement!;
+  if (folder.missing) {
+    node.toggle.disabled = true;
+    row.append(
+      el('span', {
+        className: 'badge',
+        textContent: 'Not found',
+        title: 'This folder is not on this computer right now.',
+      }),
+    );
+  }
+  row.append(el('span', { className: 'file-actions' }, show));
+  return node;
 }
 
 /**
@@ -82,7 +118,8 @@ export function createFileTree({
   element.setAttribute('aria-label', 'Linked folders');
   let projectId = '';
   let drawn = '';
-  let roots: FolderNode[] = [];
+  /** The linked folders drawn, by `rootKey`. */
+  let roots = new Map<string, FolderNode>();
   /** Bumped on hide and on another project: older answers are dropped. */
   let generation = 0;
 
@@ -149,30 +186,8 @@ export function createFileTree({
     );
   }
 
-  function rootOf(folder: ProjectFolder): FolderNode {
-    const node = makeFolder(folder.path, folder.path);
-    node.toggle.classList.add('folder-path');
-    const show = button(
-      'Show in file manager',
-      () => void api.openFolder(folder.path).catch(onError),
-      { className: 'quiet small' },
-    );
-    show.dataset.focusKey = `open-folder:${folder.path}`;
-    show.setAttribute('aria-label', `Show ${folder.path} in the file manager`);
-    const row = node.toggle.parentElement!;
-    if (folder.missing) {
-      node.toggle.disabled = true;
-      row.append(
-        el('span', {
-          className: 'badge',
-          textContent: 'Not found',
-          title: 'This folder is not on this computer right now.',
-        }),
-      );
-    }
-    row.append(el('span', { className: 'file-actions' }, show));
-    return node;
-  }
+  const rootOf = (folder: ProjectFolder) =>
+    rootRow(makeFolder(folder.path, folder.path), folder, { api, onError });
 
   return {
     element,
@@ -181,16 +196,30 @@ export function createFileTree({
       if (key !== drawn) {
         generation++;
         drawn = key;
+        const other = project.id !== projectId;
         projectId = project.id;
-        roots = project.folders.map(rootOf);
-        element.replaceChildren(...roots.map((root) => root.item));
-        for (const [index, root] of roots.entries())
-          if (!project.folders[index]?.missing) setOpen(root, true);
+        // Folders still linked as before keep their node, open folders and focus.
+        const before = other ? new Map<string, FolderNode>() : roots;
+        roots = new Map();
+        for (const folder of project.folders) {
+          let root = before.get(rootKey(folder));
+          if (root) {
+            if (root.open) load(root);
+          } else {
+            root = rootOf(folder);
+            if (!folder.missing) setOpen(root, true);
+          }
+          roots.set(rootKey(folder), root);
+        }
+        placeItems(
+          element,
+          [...roots.values()].map((root) => root.item),
+        );
         return;
       }
       if (!reload) return;
       generation++;
-      for (const root of roots) if (root.open) load(root);
+      for (const root of roots.values()) if (root.open) load(root);
     },
     hide() {
       generation++;

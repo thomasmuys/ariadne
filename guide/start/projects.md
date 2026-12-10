@@ -30,7 +30,7 @@ With a project chosen, **Project home** in the sidebar shows its pages, open tas
 
 **Files** on the project home lists each linked folder. Click a folder to open or close it; folders inside are read only when you open them. Ariadne leaves out `.git` and any folder Git ignores (such as `build/` in a typical `.gitignore`), and never changes anything in your folders from here.
 
-- Type in **Find a file by name** to search every linked folder at once. Each match shows the folder it is in. Press Escape to go back to the folders.
+- Type in **Find a file by name** to search every linked folder at once. Each match shows the folder it is in. In a Git folder the search skips every file Git ignores, such as `.env`, even though such files still show in the tree. Press Escape to go back to the folders.
 - Click a file to open it in its usual app. A program or script (such as `.exe`, `.bat` or `.sh`) is only shown in its folder, so you decide whether to run it.
 - Point at a file (or move to it with Tab) for **Show in folder**, which shows it in your file manager, and **Link in page…**, which lists the project's pages. Pick one and Ariadne adds a chip for the file at the end of that page and opens it. Clicking the chip opens the file, as long as it is still in one of your projects' folders.
 - **Show in file manager** next to a linked folder opens the whole folder, and **Link folder…** links another.

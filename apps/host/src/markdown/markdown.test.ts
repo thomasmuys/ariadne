@@ -505,6 +505,20 @@ describe('mail links', () => {
   });
 });
 
+describe('file links', () => {
+  it('reads only absolute file: links as file chips', () => {
+    const doc = pageFrom(
+      '[a](file:///work/game/a.md) [b](file:relative.md) [c](file://server/share/c.md) [d](file:///x%00y) [e](file:///%zz)',
+    );
+    const parts = (doc.getXmlFragment('content').get(0) as Y.XmlElement)
+      .toArray()
+      .filter((part): part is Y.XmlElement => part instanceof Y.XmlElement);
+    expect(parts.map((part) => part.getAttributes())).toEqual([
+      { path: '/work/game/a.md', title: 'a' },
+    ]);
+  });
+});
+
 describe('task chips', () => {
   const id = '1c8d4b3f-9a7e-4d2b-8f6c-3e5a7b9d1f20';
 

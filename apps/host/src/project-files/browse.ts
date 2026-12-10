@@ -87,12 +87,16 @@ export class ProjectFiles {
     return files;
   }
 
-  /** Where a file some project links really is, for the app to open it. */
-  async locate(path: string): Promise<string> {
+  /**
+   * Where a file some project links really is, and whether it can run as a
+   * program, for the app to open it.
+   */
+  async locate(path: string): Promise<{ path: string; executable: boolean }> {
     const folders = this.#projects
       .list()
       .flatMap((project) => project.folders.map((folder) => folder.path));
-    return (await locateFile(path, folders)).real;
+    const { real, executable } = await locateFile(path, folders);
+    return { path: real, executable };
   }
 
   /** Adds a chip that opens the file to the end of the page. */

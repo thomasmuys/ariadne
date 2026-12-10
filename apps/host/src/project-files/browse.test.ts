@@ -1,6 +1,8 @@
 import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { execFileSync } from 'node:child_process';
 import {
+  chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -159,6 +161,17 @@ describe('ProjectFiles.search', () => {
     ]);
   });
 
+  it('never runs a program the repository names for Git to call', async () => {
+    const marker = join(scratch, 'ran');
+    const hook = join(scratch, 'monitor.sh');
+    write(hook, `#!/bin/sh\ntouch ${marker}\n`);
+    chmodSync(hook, 0o755);
+    execFileSync('git', ['config', 'core.fsmonitor', hook], { cwd: repo });
+    await files.list(projectId, repo);
+    await files.search(projectId, 'main');
+    expect(existsSync(marker)).toBe(false);
+  });
+
   it('reads a folder again once its list is stale', async () => {
     await files.search(projectId, 'notes');
     write(join(repo, 'notes-2.txt'));
@@ -171,9 +184,16 @@ describe('ProjectFiles.search', () => {
 describe('ProjectFiles.locate', () => {
   it('finds a linked file where it really is, and refuses anything else', async () => {
     symlinkSync(join(repo, 'notes.txt'), join(repo, 'link.txt'));
-    expect(await files.locate(join(repo, 'link.txt'))).toBe(
-      join(repo, 'notes.txt'),
-    );
+    expect(await files.locate(join(repo, 'link.txt'))).toEqual({
+      path: join(repo, 'notes.txt'),
+      executable: false,
+    });
+    write(join(repo, 'tools', 'build'));
+    chmodSync(join(repo, 'tools', 'build'), 0o755);
+    expect(await files.locate(join(repo, 'tools', 'build'))).toEqual({
+      path: join(repo, 'tools', 'build'),
+      executable: process.platform !== 'win32',
+    });
     await expect(files.locate(join(repo, 'src'))).rejects.toThrow('not a file');
     await expect(files.locate(join(repo, 'gone.txt'))).rejects.toThrow(
       'not on this computer',

@@ -144,9 +144,12 @@ export function chipFromLink(
   });
 }
 
-/** The absolute path in a `file:` link, if it is one. */
+/**
+ * The absolute path in a `file:///` link, if it is one. Links without the
+ * three slashes (`file:a.md`, a share's `file://server/…`) stay links.
+ */
 function filePath(href: string): string | undefined {
-  if (!href.startsWith('file:')) return undefined;
+  if (!href.startsWith('file:///')) return undefined;
   try {
     const path = fileURLToPath(href);
     return isAbsolute(path) && !path.includes('\0') ? path : undefined;

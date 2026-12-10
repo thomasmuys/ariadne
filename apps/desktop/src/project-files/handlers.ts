@@ -14,8 +14,7 @@ export function handleProjectFiles({
 }): void {
   windows.handle(OPEN_PROJECT_FILE_CHANNEL, async (_event, request) => {
     await openProjectFile(request, {
-      locate: async (path) =>
-        (await client.call('projectFiles.locate', { path })).path,
+      locate: (path) => client.call('projectFiles.locate', { path }),
       openPath: (path) => shell.openPath(path),
       showItemInFolder: (path) => shell.showItemInFolder(path),
     });

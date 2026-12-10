@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { openProjectFile, type OpenProjectFileDeps } from './open.ts';
 
-function computer(locate: OpenProjectFileDeps['locate']) {
+function computer(
+  where: (path: string) => Promise<string>,
+  executable = false,
+) {
   return {
-    locate: vi.fn(locate),
+    locate: vi.fn(async (path: string) => ({
+      path: await where(path),
+      executable,
+    })),
     openPath: vi.fn(async () => ''),
     showItemInFolder: vi.fn(),
   } satisfies OpenProjectFileDeps;
@@ -28,6 +34,20 @@ describe('openProjectFile', () => {
       ['/game/setup.EXE'],
       ['/game/run.sh'],
     ]);
+    expect(deps.openPath).not.toHaveBeenCalled();
+  });
+
+  it('only shows a file with an execute bit, whatever its name', async () => {
+    const deps = computer(async (path) => path, true);
+    await openProjectFile({ path: '/game/build', show: false }, deps);
+    expect(deps.showItemInFolder).toHaveBeenCalledWith('/game/build');
+    expect(deps.openPath).not.toHaveBeenCalled();
+  });
+
+  it('only shows a link named like a document that leads to a program', async () => {
+    const deps = computer(async () => '/game/tools/setup.exe');
+    await openProjectFile({ path: '/game/notes.md', show: false }, deps);
+    expect(deps.showItemInFolder).toHaveBeenCalledWith('/game/tools/setup.exe');
     expect(deps.openPath).not.toHaveBeenCalled();
   });
 

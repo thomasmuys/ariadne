@@ -18,9 +18,7 @@ export function projectFileFeature({
         await files.linkInPage(projectId, path, pageId);
         return { pageId };
       },
-      'projectFiles.locate': async ({ path }) => ({
-        path: await files.locate(path),
-      }),
+      'projectFiles.locate': ({ path }) => files.locate(path),
     },
   };
 }

@@ -51,7 +51,8 @@ async function walk(root: string): Promise<FolderFiles> {
  */
 export async function filesOf(real: string): Promise<FolderFiles> {
   const fromGit = await unignoredFiles(real);
-  if (!fromGit) return walk(real);
+  if (fromGit === 'outside') return walk(real);
+  if (fromGit === 'failed') return { files: [], cut: true };
   return {
     files: fromGit.slice(0, MAX_INDEXED_FILES),
     cut: fromGit.length > MAX_INDEXED_FILES,

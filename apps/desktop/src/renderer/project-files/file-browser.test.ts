@@ -193,6 +193,28 @@ describe('the Files section', () => {
     expect(document.activeElement).toBe(row);
   });
 
+  it('keeps open folders when another folder is linked', async () => {
+    const { browser, texts, press } = setup({
+      ...GAME,
+      '/work/art': [file('/work/art/ship.png')],
+    });
+    browser.show(project(['/work/game']));
+    await tick();
+    const src = press('src');
+    await tick();
+    browser.update(project(['/work/game', '/work/art']));
+    await tick();
+    expect(src.isConnected).toBe(true);
+    expect(texts('.file-name')).toEqual([
+      '/work/game',
+      'src',
+      'Main.ts',
+      'README.md',
+      '/work/art',
+      'ship.png',
+    ]);
+  });
+
   it('draws only the newest listing, and nothing after it is hidden', async () => {
     const { browser, call, texts } = setup(GAME);
     const first = later<unknown>();

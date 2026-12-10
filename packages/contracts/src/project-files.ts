@@ -84,10 +84,11 @@ export const ProjectFileMethods = {
   },
   /**
    * Where a file some project's linked folder holds really is, with links
-   * followed, so the app can open it. Refused for anything else.
+   * followed, so the app can open it, and whether it has an execute bit
+   * (it would run when opened). Refused for anything else.
    */
   'projectFiles.locate': {
     params: z.object({ path: FolderPath }),
-    result: z.object({ path: FolderPath }),
+    result: z.object({ path: FolderPath, executable: z.boolean() }),
   },
 } as const;
