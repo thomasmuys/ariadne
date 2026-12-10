@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_DISMISSALS,
   MAX_WAITING,
   PermissionPrompts,
   type PermissionRequest,
@@ -70,6 +71,26 @@ describe('PermissionPrompts', () => {
     expect(t.results).toEqual(['a:false', 'c:false']);
     expect(t.answers.size).toBe(0);
     expect(t.shown.get('tab-1')?.origin).toBe('https://b.example');
+  });
+
+  it('stops asking a site the user keeps closing, until its page changes', () => {
+    const t = setUp();
+    for (let i = 0; i < MAX_DISMISSALS; i++) {
+      t.prompts.ask(
+        'tab-1',
+        t.request(`r${i}`, 'https://a.example', ['camera']),
+      );
+      t.prompts.answer('tab-1', t.shown.get('tab-1')!.id, 'dismiss');
+    }
+    t.prompts.ask('tab-1', t.request('quiet', 'https://a.example', ['camera']));
+    expect(t.results.at(-1)).toBe('quiet:false');
+    expect(t.shown.get('tab-1')).toBeUndefined();
+    // Another site still asks, and a new page starts over.
+    t.prompts.ask('tab-1', t.request('other', 'https://b.example', ['camera']));
+    expect(t.shown.get('tab-1')?.origin).toBe('https://b.example');
+    t.prompts.drop('tab-1');
+    t.prompts.ask('tab-1', t.request('again', 'https://a.example', ['camera']));
+    expect(t.shown.get('tab-1')?.origin).toBe('https://a.example');
   });
 
   it('refuses everything a closed tab waited for, and too many at once', () => {

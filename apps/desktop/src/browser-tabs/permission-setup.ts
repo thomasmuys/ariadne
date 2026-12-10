@@ -86,6 +86,9 @@ export function setUpSitePermissions(
       // Asked for the page the tab shows: a frame inside it asks as that site.
       const origin = originOf(contents.getURL());
       if (!kinds || !found || !origin) return callback(false);
+      // A request from a page the tab already left is not the new site's.
+      if (details.isMainFrame && originOf(details.requestingUrl) !== origin)
+        return callback(false);
       const { profile } = found.tab;
       const check = () => decide(store().answers(profile, origin), kinds);
       const answer = check();

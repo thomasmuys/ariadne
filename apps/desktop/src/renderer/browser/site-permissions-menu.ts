@@ -42,8 +42,8 @@ export function createSitePermissionsMenu(options: {
 }): SitePermissionsMenu {
   const { toggle, panel, api, active, onError } = options;
   let state: SitePermissionsState | undefined;
-  /** Said instead of the empty list's words once the user reset the site. */
-  let resetNote: string | undefined;
+  /** The site the user reset here, said instead of the empty list's words. */
+  let resetSite: { origin: string; profile: string } | undefined;
   toggle.setAttribute('aria-haspopup', 'dialog');
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-controls', panel.id);
@@ -60,7 +60,7 @@ export function createSitePermissionsMenu(options: {
     const site = siteOf(active());
     if (!site || reset.getAttribute('aria-disabled') === 'true') return;
     api.sitePermissionAction({ type: 'reset', ...site }).then(() => {
-      resetNote = `${siteName(site.origin)} will ask again next time.`;
+      resetSite = site;
       if (!panel.hidden) draw();
     }, onError);
   });
@@ -72,7 +72,7 @@ export function createSitePermissionsMenu(options: {
     button: toggle,
     panel,
     onShow: () => {
-      resetNote = undefined;
+      resetSite = undefined;
       draw();
       api.getSitePermissions().then(take, onError);
     },
@@ -113,11 +113,15 @@ export function createSitePermissionsMenu(options: {
     list.replaceChildren(...rows);
     list.hidden = rows.length === 0;
     reset.setAttribute('aria-disabled', String(rows.length === 0));
+    const wasReset =
+      resetSite?.origin === site.origin && resetSite.profile === site.profile;
     status.hidden = rows.length > 0;
     status.textContent =
       rows.length > 0
         ? ''
-        : (resetNote ?? 'This site hasn’t asked to use anything yet.');
+        : wasReset
+          ? `${siteName(site.origin)} will ask again next time.`
+          : 'This site hasn’t asked to use anything yet.';
   }
 
   api.onSitePermissions(take);

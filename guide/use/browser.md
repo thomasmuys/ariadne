@@ -60,11 +60,11 @@ A site that wants to use your camera, microphone, location or clipboard, or to s
 
 - **Allow** lets it, now and next time.
 - **Block** refuses it, now and next time.
-- **×** (Not now) refuses it this once; the site can ask again later.
+- **×** (Not now) refuses it this once; the site can ask again later. After three times, the page stops asking until you reload it.
 
 Ariadne remembers your answer for each site in each profile, so a video call site you allowed in your Work profile still asks in Personal. A site may only show notifications once you allowed it; it often asks the first time it has something to tell you. Its notifications show on your desktop, and clicking one brings Ariadne forward on that site's tab.
 
-**Site**, before the address, lists what the current site may use, such as **Camera Allowed** or **Location Blocked**. **Reset permissions** forgets your answers, so the site asks again; reload the page for that to reach it. [Settings › Browser](/settings/apps#browser) lists every site you answered.
+**Site**, before the address, lists what the current site may use, such as **Camera Allowed** or **Location Blocked**. **Reset permissions** forgets your answers, so the site asks again. A camera or microphone already in use keeps going until you reload the page. [Settings › Browser](/settings/apps#browser) lists every site you answered.
 
 Agents' tabs are never asked: sites they open get no camera, microphone, notifications, location or clipboard.
 

@@ -73,9 +73,10 @@ export function createPermissionBar(options: {
       }
       if (shown?.tab === tab.id && shown.prompt.id === prompt.id) return;
       shown = { tab: tab.id, prompt };
+      // Shown before the words change, so screen readers hear the change.
+      root.hidden = false;
       const site = el('strong', { textContent: siteName(prompt.origin) });
       text.replaceChildren(site, ` wants to ${promptText(prompt.kinds)}.`);
-      root.hidden = false;
     },
   };
 }

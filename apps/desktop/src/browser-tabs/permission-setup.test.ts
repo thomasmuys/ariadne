@@ -102,6 +102,13 @@ describe('setUpSitePermissions', () => {
     const t = setUp();
     expect(t.request('fullscreen')).toHaveBeenCalledWith(true);
     expect(t.request('usb')).toHaveBeenCalledWith(false);
+    // A late request from the page the tab left is refused, not asked.
+    const late = vi.fn();
+    t.permissions.session.request(t.contents, 'notifications', late, {
+      isMainFrame: true,
+      requestingUrl: 'https://old.example/',
+    });
+    expect(late).toHaveBeenCalledWith(false);
     const callback = t.request('media', ['video', 'audio']);
     expect(callback).not.toHaveBeenCalled();
     const [asked] = t.asked;

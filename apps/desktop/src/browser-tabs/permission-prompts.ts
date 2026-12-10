@@ -7,6 +7,8 @@ import type {
 
 /** Requests one tab may have waiting; more are refused at once. */
 export const MAX_WAITING = 20;
+/** Times a page's site may be told Not now before it is refused without asking, until the page changes. */
+export const MAX_DISMISSALS = 3;
 
 /** A page's request for permissions that the site's answers don't cover yet. */
 export interface PermissionRequest {
@@ -35,6 +37,8 @@ interface Waiting {
  */
 export class PermissionPrompts {
   readonly #byTab = new Map<string, Waiting[]>();
+  /** How often the user closed each site's bar, per tab, for its page. */
+  readonly #dismissed = new Map<string, Map<string, number>>();
   /** Shows a tab's question on its bar, or none. */
   readonly #show: (tab: string, prompt: PermissionPrompt | undefined) => void;
   #nextId = 1;
@@ -48,7 +52,9 @@ export class PermissionPrompts {
   /** Asks on `tab`'s bar, after any question already there. */
   ask(tab: string, request: PermissionRequest): void {
     const waiting = this.#byTab.get(tab) ?? [];
-    if (waiting.length >= MAX_WAITING) {
+    const dismissed = this.#dismissed.get(tab)?.get(request.origin) ?? 0;
+    // A page that asks again and again after Not now is refused quietly.
+    if (waiting.length >= MAX_WAITING || dismissed >= MAX_DISMISSALS) {
       request.done(false);
       return;
     }
@@ -65,6 +71,9 @@ export class PermissionPrompts {
     const { request, prompt } = first;
     waiting.shift();
     if (answer === 'dismiss') {
+      const counts = this.#dismissed.get(tab) ?? new Map<string, number>();
+      counts.set(request.origin, (counts.get(request.origin) ?? 0) + 1);
+      this.#dismissed.set(tab, counts);
       // Closing the bar is for the site: its other questions go too.
       const same = waiting.filter((w) => w.request.origin === request.origin);
       this.#byTab.set(
@@ -74,14 +83,18 @@ export class PermissionPrompts {
       request.done(false);
       for (const other of same) other.request.done(false);
     } else {
-      request.remember(prompt.kinds, answer);
-      request.done(answer === 'allow');
+      try {
+        request.remember(prompt.kinds, answer);
+      } finally {
+        request.done(answer === 'allow');
+      }
     }
     this.#next(tab);
   }
 
   /** Refuses everything `tab` waits for: it closed or left the page that asked. */
   drop(tab: string): void {
+    this.#dismissed.delete(tab);
     const waiting = this.#byTab.get(tab);
     if (!waiting) return;
     this.#byTab.delete(tab);
