@@ -67,7 +67,7 @@ export function windowsPendingDir(
  *
  * - `installer.exe` and `current.blockmap`: every install copies its
  *   installer there, as the base for partial downloads. Ariadne downloads
- *   whole installers (private releases cannot serve partial ones) and keeps
+ *   whole installers (its releases carry no blockmaps) and keeps
  *   its own copy for rollbacks, so these only take space.
  * - `pending/temp-*`: a download cut off by quitting the app. electron-updater
  *   only overwrites it when the next download starts.
@@ -99,4 +99,14 @@ export function removeUpdaterLeftovers(updaterDir: string): void {
       // In use: next launch.
     }
   }
+}
+
+/**
+ * Builds from before the repository went public kept a GitHub token for
+ * updates in the app's data folder (`update-token`, encrypted with
+ * `safeStorage`). Releases are public now, so remove it: no secret stays on
+ * disk, and a token that expired cannot make checks fail.
+ */
+export function removeOldUpdateToken(userData: string): void {
+  rmSync(join(userData, 'update-token'), { force: true });
 }

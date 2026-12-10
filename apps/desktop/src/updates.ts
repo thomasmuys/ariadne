@@ -1,4 +1,4 @@
-import { app, net, safeStorage } from 'electron';
+import { app, net } from 'electron';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import {
 import {
   cleanUpAfterUpdate,
   updaterCacheDirName,
+  removeOldUpdateToken,
   removeUpdaterLeftovers,
   windowsPendingDir,
   windowsUpdaterDir,
@@ -23,7 +24,6 @@ import {
   writeTrial,
 } from './update-rollback.ts';
 import { isOlderVersion, UpdateController } from './update-state.ts';
-import { UpdateTokenStore } from './update-token.ts';
 
 /**
  * Where builds are published. Keep in step with `publish` in
@@ -46,8 +46,6 @@ const CLEANUP_RETRIES = 3;
 
 export interface Updates {
   controller: UpdateController;
-  /** Stores (or with null removes) the GitHub token, then checks again. */
-  setToken(token: string | null): void;
   /** This build is on trial after an update: tell it how the start goes. */
   trial?: TrialGuard;
   /** This build came back after an update to another build failed to start. */
@@ -145,10 +143,11 @@ export async function startUpdates(options: {
   };
   cleanUp(CLEANUP_RETRIES);
 
-  const tokens = new UpdateTokenStore(
-    join(userData, 'update-token'),
-    safeStorage,
-  );
+  try {
+    removeOldUpdateToken(userData);
+  } catch (error) {
+    console.warn('[updates] could not remove the old update token', error);
+  }
 
   /**
    * A build installed by hand has no download to keep: fetch its installer
@@ -162,7 +161,6 @@ export async function startUpdates(options: {
       goodDir,
       owner: FEED.owner,
       repo: FEED.repo,
-      token: tokens.get() ?? undefined,
       fetch: (url, init) => net.fetch(url, init),
     })
       .catch((error: unknown) =>
@@ -172,27 +170,22 @@ export async function startUpdates(options: {
         fetching = undefined;
       });
   };
-  const configure = () => {
-    const token = tokens.get();
-    // A token alone selects GitHub's API. `private: true` would let a
-    // GH_TOKEN in the environment (from the gh CLI) win over it.
-    autoUpdater.setFeedURL(token ? { ...FEED, token } : { ...FEED });
-  };
   // The user clicks before anything downloads or installs.
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   // CI publishes every build as a prerelease.
   autoUpdater.allowPrerelease = true;
   autoUpdater.logger = null;
-  // Private releases are served from API asset URLs, where electron-updater
-  // cannot find the blockmap, so skip asking for it.
+  // CI publishes no blockmaps, and the launch cleanup removes the installed
+  // build's copy that partial downloads start from, so skip asking for them.
   autoUpdater.disableDifferentialDownload = true;
-  configure();
+  // Public releases, read without a token. Without `private: true`, a
+  // GH_TOKEN in the environment (from the gh CLI) is not used either.
+  autoUpdater.setFeedURL({ ...FEED });
 
   const controller: UpdateController = new UpdateController({
     updater: autoUpdater,
     current: version,
-    hasToken: () => tokens.has(),
     installerReady: () => {
       // Protected in the typings, set once a download finished.
       const path = (autoUpdater as unknown as { installerPath: string | null })
@@ -271,12 +264,6 @@ export async function startUpdates(options: {
 
   return {
     controller,
-    setToken(token) {
-      tokens.set(token);
-      configure();
-      void controller.feedChanged();
-      ensureGoodInstaller();
-    },
     ...(trial ? { trial } : {}),
     ...(rolledBack ? { rolledBack } : {}),
   };
