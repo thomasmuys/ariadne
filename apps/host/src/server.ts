@@ -24,6 +24,7 @@ import { FileStore } from './files.ts';
 import { LinkPreviewer } from './links.ts';
 import { toMarkdown } from './markdown.ts';
 import { DEFAULT_MCP_PORT, startMcp, type RunningMcp } from './mcp.ts';
+import { pageHandlers } from './page-rpc.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
 import { Runs } from './runs.ts';
@@ -39,8 +40,6 @@ const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 
 /** How long shutdown waits for clients and in-flight calls before forcing. */
 const SHUTDOWN_GRACE_MS = 1000;
-/** How often the host deletes pages that stayed in the trash too long. */
-const TRASH_PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
 /** One client connection and the pages it has open. */
 interface Connection {
@@ -195,62 +194,11 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     // agents can reach the workspace. `startMcp` only binds a port and
     // reads a local file: keep it quick, or the app's first call waits.
     health: async () => health(startedAt, options.version, await agentAccess),
-    'pages.list': () => pageStore.list(),
-    'pages.create': ({ parentId, title, projectId }, connection) =>
-      pageStore.create(parentId, title, connection, projectId),
-    'pages.createFromTemplate': ({ template, parentId, projectId }) =>
-      templates.create(template, parentId, undefined, projectId),
-    'pages.setTemplate': ({ id, isTemplate }, connection) =>
-      pageStore.setTemplate(id, isTemplate, connection),
-    'pages.rename': ({ id, title }, connection) =>
-      pageStore.rename(id, title, connection),
-    'pages.move': ({ id, parentId, index, projectId }, connection) =>
-      pageStore.move(id, parentId, index, connection, projectId),
-    'pages.delete': ({ id }, connection) => ({
-      deleted: pageStore.delete(id, connection),
-    }),
-    'pages.trash': () => pageStore.trash(),
-    'pages.untrash': ({ id }, connection) => ({
-      restored: pageStore.untrash(id, connection),
-    }),
-    'pages.deleteForever': ({ id }, connection) => ({
-      deleted: pageStore.deleteForever(id, connection),
-    }),
-    'pages.emptyTrash': ({ ids }, connection) => ({
-      deleted: pageStore.emptyTrash(ids, connection),
-    }),
-    'pages.load': ({ id }) => ({
-      state: Buffer.from(pageStore.load(id)).toString('base64'),
-    }),
-    'pages.update': ({ id, update }, connection) => ({
-      updatedAt: pageStore.applyUpdate(
-        id,
-        Buffer.from(update, 'base64'),
-        connection,
-      ),
-    }),
-    'pages.watch': ({ ids }, connection) => {
-      connection.watching = new Set(ids);
-      return { watching: connection.watching.size };
-    },
-    'pages.search': ({ query, limit }) => pageStore.search(query, limit),
+    ...pageHandlers(pageStore, templates),
     'search.meaning': async ({ query, limit }) =>
       semantic
         ? { hits: await semantic.search(query, limit), state: semantic.state }
         : { hits: [], state: 'off' as const },
-    'pages.links': ({ id }) => pageStore.links(id),
-    'pages.history': ({ id }) => pageStore.history(id),
-    'pages.version': ({ id, versionId }) => ({
-      state: Buffer.from(pageStore.version(id, versionId)).toString('base64'),
-    }),
-    'pages.restore': ({ id, versionId }, connection) => {
-      const { update, updatedAt } = pageStore.restore(
-        id,
-        versionId,
-        connection,
-      );
-      return { update: Buffer.from(update).toString('base64'), updatedAt };
-    },
     'daily.list': () => daily.list(),
     'daily.open': ({ date, title }) => daily.open(date, title),
     'tasks.list': () => taskStore.list(),
@@ -584,18 +532,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   }
   accessKnown(access);
 
-  // Pages in the trash for more than TRASH_DAYS go for good: now, and hourly
-  // while the host runs.
-  const purgeTrash = () => {
-    try {
-      pageStore.purgeExpired();
-    } catch (error) {
-      console.error('[host] emptying old trash failed', error);
-    }
-  };
-  purgeTrash();
-  const purgeTimer = setInterval(purgeTrash, TRASH_PURGE_INTERVAL_MS);
-  purgeTimer.unref();
+  const stopPurging = pageStore.trash.purgeHourly();
 
   const port = (wss.address() as AddressInfo).port;
   let closing: Promise<void> | undefined;
@@ -607,7 +544,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     runs,
     close() {
       closing ??= (async () => {
-        clearInterval(purgeTimer);
+        stopPurging();
         await mcp?.close();
         // Working runs become interrupted; a reply resumes them later.
         await agentRuns.close();

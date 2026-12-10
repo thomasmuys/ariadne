@@ -72,7 +72,7 @@ describe('Trash', () => {
     expect(children(null)).toEqual(['B']);
     expect(store.list().map((p) => p.position)).toEqual([0]);
     expect(changes.map((c) => c.kind)).toEqual(['tree']);
-    expect(store.trash()).toEqual([
+    expect(store.trash.list()).toEqual([
       expect.objectContaining({ id: a.id, title: 'A', subpages: 2 }),
     ]);
     // Trashed pages count as missing for everything else.
@@ -92,7 +92,7 @@ describe('Trash', () => {
 
     store.delete(page.id);
     expect(children(parent.id)).toEqual(['First', 'Third']);
-    const restored = store.untrash(page.id);
+    const restored = store.trash.untrash(page.id);
 
     expect(restored.map((p) => p.title).sort()).toEqual(['Inside', 'Second']);
     expect(children(parent.id)).toEqual(['First', 'Second', 'Third']);
@@ -100,7 +100,7 @@ describe('Trash', () => {
     expect(store.search('kept')).toEqual([
       expect.objectContaining({ id: inside.id }),
     ]);
-    expect(store.trash()).toEqual([]);
+    expect(store.trash.list()).toEqual([]);
   });
 
   it('restores to the top level when its parent is gone', () => {
@@ -109,9 +109,9 @@ describe('Trash', () => {
     store.create(null, 'Other');
     store.delete(page.id);
     store.delete(parent.id);
-    store.deleteForever(parent.id);
+    store.trash.deleteForever(parent.id);
 
-    store.untrash(page.id);
+    store.trash.untrash(page.id);
     expect(children(null)).toEqual(['Other', 'Child']);
   });
 
@@ -121,15 +121,15 @@ describe('Trash', () => {
     store.delete(page.id);
     store.delete(parent.id);
     // Each was trashed on its own, so each is restored on its own.
-    expect(store.trash().map((p) => [p.title, p.subpages])).toEqual(
+    expect(store.trash.list().map((p) => [p.title, p.subpages])).toEqual(
       expect.arrayContaining([
         ['Parent', 0],
         ['Child', 0],
       ]),
     );
-    store.untrash(page.id);
+    store.trash.untrash(page.id);
     expect(children(null)).toEqual(['Child']);
-    store.untrash(parent.id);
+    store.trash.untrash(parent.id);
     expect(children(null)).toEqual(['Parent', 'Child']);
   });
 
@@ -139,26 +139,26 @@ describe('Trash', () => {
     write(page.id, 'Still here');
     store.delete(page.id);
     store.delete(parent.id);
-    store.emptyTrash();
+    store.trash.empty();
     // Emptying took both; deleting the parent alone would not have.
-    expect(store.trash()).toEqual([]);
+    expect(store.trash.list()).toEqual([]);
 
     const again = store.create(null, 'Parent');
     const child = store.create(again.id, 'Child');
     store.delete(child.id);
     store.delete(again.id);
-    store.deleteForever(again.id);
-    expect(store.trash().map((p) => p.id)).toEqual([child.id]);
+    store.trash.deleteForever(again.id);
+    expect(store.trash.list().map((p) => p.id)).toEqual([child.id]);
   });
 
   it('only restores or deletes pages that were trashed themselves', () => {
     const a = store.create(null, 'A');
     const inside = store.create(a.id, 'Inside');
-    expect(() => store.untrash(a.id)).toThrow(PageError);
-    expect(() => store.deleteForever(a.id)).toThrow(PageError);
+    expect(() => store.trash.untrash(a.id)).toThrow(PageError);
+    expect(() => store.trash.deleteForever(a.id)).toThrow(PageError);
     store.delete(a.id);
-    expect(() => store.untrash(inside.id)).toThrow(PageError);
-    expect(() => store.deleteForever(inside.id)).toThrow(PageError);
+    expect(() => store.trash.untrash(inside.id)).toThrow(PageError);
+    expect(() => store.trash.deleteForever(inside.id)).toThrow(PageError);
   });
 
   it('deletes for good with content and history', () => {
@@ -166,10 +166,12 @@ describe('Trash', () => {
     const inside = store.create(a.id, 'Inside');
     write(inside.id, 'Text');
     store.delete(a.id);
-    expect(store.deleteForever(a.id).sort()).toEqual([a.id, inside.id].sort());
+    expect(store.trash.deleteForever(a.id).sort()).toEqual(
+      [a.id, inside.id].sort(),
+    );
     expect(count('pages')).toBe(0);
     expect(count('page_docs')).toBe(0);
-    expect(store.trash()).toEqual([]);
+    expect(store.trash.list()).toEqual([]);
   });
 
   it('empties the trash and removes pages trashed over 30 days ago', () => {
@@ -184,12 +186,12 @@ describe('Trash', () => {
 
     const at = new Date(Date.parse('2026-01-01T00:00:00.000Z'));
     at.setUTCDate(at.getUTCDate() + TRASH_DAYS - 1);
-    expect(store.purgeExpired(at)).toEqual([]);
-    expect(store.purgeExpired()).toEqual([old.id]);
-    expect(store.trash().map((p) => p.id)).toEqual([recent.id]);
+    expect(store.trash.purgeExpired(at)).toEqual([]);
+    expect(store.trash.purgeExpired()).toEqual([old.id]);
+    expect(store.trash.list().map((p) => p.id)).toEqual([recent.id]);
 
-    expect(store.emptyTrash()).toEqual([recent.id]);
-    expect(store.trash()).toEqual([]);
+    expect(store.trash.empty()).toEqual([recent.id]);
+    expect(store.trash.list()).toEqual([]);
     expect(store.list().map((p) => p.id)).toEqual([kept.id]);
   });
 
@@ -198,9 +200,9 @@ describe('Trash', () => {
     const later = store.create(null, 'Later');
     store.delete(seen.id);
     store.delete(later.id);
-    expect(store.emptyTrash([seen.id])).toEqual([seen.id]);
-    expect(store.trash().map((p) => p.id)).toEqual([later.id]);
-    expect(store.emptyTrash([])).toEqual([]);
+    expect(store.trash.empty([seen.id])).toEqual([seen.id]);
+    expect(store.trash.list().map((p) => p.id)).toEqual([later.id]);
+    expect(store.trash.empty([])).toEqual([]);
   });
 
   it('keeps the place under its parent when the project is deleted', () => {
@@ -213,7 +215,7 @@ describe('Trash', () => {
     store.create(parent.id, 'Third');
     store.delete(page.id);
     projects.delete(project.id);
-    store.untrash(page.id);
+    store.trash.untrash(page.id);
     expect(children(parent.id)).toEqual(['First', 'Second', 'Third']);
   });
 
@@ -229,7 +231,7 @@ describe('Trash', () => {
     expect(store.search('target')).toEqual([]);
     expect(store.links(source.id)).toEqual({ links: [], backlinks: [] });
 
-    store.untrash(target.id);
+    store.trash.untrash(target.id);
     expect(store.search('findable')).toHaveLength(1);
     expect(store.links(source.id)).toEqual({
       links: [{ id: target.id, title: 'Target words' }],
@@ -250,7 +252,7 @@ describe('Trash', () => {
     expect(shortcuts.list().favourites).toEqual([]);
     expect(() => shortcuts.star({ kind: 'page', id: page.id }, true)).toThrow();
 
-    store.untrash(page.id);
+    store.trash.untrash(page.id);
     expect(comments.all()).toHaveLength(1);
     expect(shortcuts.list().favourites).toEqual([
       expect.objectContaining({ id: page.id }),
@@ -266,7 +268,7 @@ describe('Trash', () => {
     store.delete(page.id);
     projects.delete(project.id);
 
-    const [restored] = store.untrash(page.id);
+    const [restored] = store.trash.untrash(page.id);
     expect(restored).toMatchObject({ projectId: null, parentId: null });
     expect(children(null)).toEqual(['Loose', 'Design']);
   });

@@ -10,6 +10,7 @@ import {
   type TreeNode,
 } from './page-tree.ts';
 import { $, LAST_PAGE_KEY, type Shell } from './shell.ts';
+import { createTrashView } from './trash-view.ts';
 import {
   createTemplateMenu,
   templateChoices,
@@ -84,6 +85,7 @@ export function createPageSidebar(
     shell.renderDaily();
     // Deletes and renames made in this window raise no event here.
     onPagesChanged();
+    run(trash.refresh());
     // Renamed elsewhere: show the new title unless one is being typed here.
     const shown = shell.pages.find((p) => p.id === shell.current?.id);
     if (shown && titleInput.value !== shown.title) {
@@ -157,6 +159,8 @@ export function createPageSidebar(
     shell.titles = new Map(shell.pages.map((page) => [page.id, page.title]));
     if (shell.current) refreshPageLinks(shell.current.editor);
     showTemplateToggle();
+    // Project names may have loaded since.
+    trash.render();
     shell.renderPageProject();
     shell.renderHome();
   }
@@ -441,6 +445,26 @@ export function createPageSidebar(
     );
   }
 
+  const trash = createTrashView({
+    root: $<HTMLDetailsElement>('#trash'),
+    api,
+    onRestored: async (restored) => {
+      await refresh();
+      const page = restored.find((p) => p.parentId === null);
+      const elsewhere =
+        page &&
+        shell.selectedProject !== undefined &&
+        page.projectId !== shell.selectedProject;
+      shell.showNotice(
+        elsewhere
+          ? `Restored “${page.title || 'Untitled'}” to another project. Choose All projects to see it.`
+          : 'Restored from the trash.',
+      );
+    },
+    onError: shell.showError,
+    projectName: (id) => shell.projects.find((p) => p.id === id)?.name,
+  });
+
   newPageButton.addEventListener('click', () => run(createPage(null)));
   const templateMenu = createTemplateMenu({
     button: templateButton,
@@ -461,6 +485,7 @@ export function createPageSidebar(
       newPageButton.disabled = !connected;
       templateButton.disabled = !connected;
       pageTemplateToggle.disabled = !connected || templateToggleBusy;
+      trash.setConnected(connected);
       if (!connected) templateMenu.close();
     },
   };

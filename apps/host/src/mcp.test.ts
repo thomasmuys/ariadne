@@ -133,7 +133,7 @@ describe('MCP server', () => {
       isError: false,
     });
     expect(pages.list()).toEqual([]);
-    expect(pages.trash()).toEqual([
+    expect(pages.trash.list()).toEqual([
       expect.objectContaining({ id: page.id, subpages: 1 }),
     ]);
     // A page in the trash is missing for agents.

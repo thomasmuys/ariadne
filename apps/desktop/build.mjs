@@ -180,6 +180,7 @@ for (const file of [
   'capture.html',
   'capture.css',
   'theme.css',
+  'trash.css',
 ]) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }

@@ -283,16 +283,14 @@ export class SemanticIndex {
         break;
       }
     }
-    const pageTitle = sqlite.prepare(
-      'SELECT title FROM pages WHERE id = ? AND trashed_at IS NULL',
-    );
+    const page = sqlite.prepare('SELECT title FROM live_pages WHERE id = ?');
     const task = sqlite.prepare('SELECT number, title FROM tasks WHERE id = ?');
     const hits: MeaningHit[] = [];
     for (const hit of best.values()) {
       if (hits.length >= limit) break;
       const score = Math.round(hit.score * 1000) / 1000;
       if (hit.kind === 'page') {
-        const row = pageTitle.get(hit.itemId) as { title: string } | undefined;
+        const row = page.get(hit.itemId) as { title: string } | undefined;
         if (!row) continue;
         hits.push({
           kind: 'page',
@@ -463,9 +461,7 @@ export class SemanticIndex {
     );
     const current = [
       ...(
-        sqlite
-          .prepare('SELECT id, title FROM pages WHERE trashed_at IS NULL')
-          .all() as {
+        sqlite.prepare('SELECT id, title FROM live_pages').all() as {
           id: string;
           title: string;
         }[]
@@ -590,12 +586,9 @@ export class SemanticIndex {
   }
 
   #exists(kind: Kind, id: string): boolean {
+    const table = kind === 'page' ? 'live_pages' : 'tasks';
     return !!this.#db.$client
-      .prepare(
-        kind === 'page'
-          ? 'SELECT 1 FROM pages WHERE id = ? AND trashed_at IS NULL'
-          : 'SELECT 1 FROM tasks WHERE id = ?',
-      )
+      .prepare(`SELECT 1 FROM ${table} WHERE id = ?`)
       .get(id);
   }
 
@@ -624,9 +617,8 @@ export class SemanticIndex {
     const row = this.#db.$client
       .prepare(
         kind === 'page'
-          ? `SELECT p.title, d.state FROM pages p
-             LEFT JOIN page_docs d ON d.page_id = p.id
-             WHERE p.id = ? AND p.trashed_at IS NULL`
+          ? `SELECT p.title, d.state FROM live_pages p
+             LEFT JOIN page_docs d ON d.page_id = p.id WHERE p.id = ?`
           : `SELECT t.title, d.state FROM tasks t
              LEFT JOIN task_docs d ON d.task_id = t.id WHERE t.id = ?`,
       )

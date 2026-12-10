@@ -36,6 +36,157 @@ export function daysLeft(trashedAt: string, now: number): string {
   return `${left} days left`;
 }
 
+/** The line under a trashed page: its subpages, project and time left. */
+export function trashMeta(
+  item: TrashedPage,
+  now: number,
+  project: string | undefined,
+): string {
+  const parts: string[] = [];
+  if (item.subpages === 1) parts.push('With 1 subpage');
+  else if (item.subpages > 1) parts.push(`With ${item.subpages} subpages`);
+  if (project) parts.push(`From ${project}`);
+  parts.push(daysLeft(item.trashedAt, now));
+  return parts.join(' · ');
+}
+
+interface ConfirmOptions {
+  /** The button's text, and the question its first press asks. */
+  text: string;
+  ask: string;
+  /** What it acts on, for screen readers, or '' when the text says it. */
+  name: string;
+  act: () => void;
+  announce: (text: string) => void;
+  /** Runs whenever the button stops asking. */
+  settled: () => void;
+}
+
+/**
+ * A button whose first press asks on the button itself and whose second,
+ * within 3 s, acts: for steps that cannot be undone.
+ */
+function confirmButton(options: ConfirmOptions): HTMLButtonElement {
+  const { text, ask, name, act, announce, settled } = options;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = text;
+  // The visible text starts the name, so voice control finds it.
+  const label = name ? `${text}, ${name}` : '';
+  if (label) button.setAttribute('aria-label', label);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const disarm = () => {
+    clearTimeout(timer);
+    button.dataset.armed = 'false';
+    button.textContent = text;
+    if (label) button.setAttribute('aria-label', label);
+    settled();
+  };
+  button.addEventListener('click', () => {
+    if (button.dataset.armed !== 'true') {
+      button.dataset.armed = 'true';
+      button.textContent = ask;
+      if (name) button.setAttribute('aria-label', `${ask} ${name}`);
+      announce(`${ask} Press again to confirm; this cannot be undone.`);
+      timer = setTimeout(disarm, ARM_MS);
+      return;
+    }
+    disarm();
+    act();
+  });
+  button.addEventListener('blur', () => {
+    if (button.dataset.armed === 'true') disarm();
+  });
+  return button;
+}
+
+/** The section's fixed parts; the list is filled on each render. */
+function skeleton() {
+  const summary = document.createElement('summary');
+  const heading = document.createElement('span');
+  heading.className = 'sidebar-heading';
+  heading.textContent = 'Trash';
+  const count = document.createElement('span');
+  count.className = 'trash-count';
+  summary.append(heading, count);
+  const note = document.createElement('p');
+  note.className = 'trash-note';
+  note.textContent = `Deleted pages stay here for ${TRASH_DAYS} days.`;
+  const list = document.createElement('ul');
+  list.className = 'trash-list';
+  list.setAttribute('aria-label', 'Pages in the trash');
+  const announcer = document.createElement('div');
+  announcer.className = 'visually-hidden';
+  announcer.setAttribute('role', 'status');
+  return { summary, count, note, list, announcer };
+}
+
+/** One trashed page with its Restore and Delete forever buttons. */
+function trashEntry(
+  item: TrashedPage,
+  meta: string,
+  restore: () => void,
+  remove: (title: string) => HTMLButtonElement,
+): HTMLLIElement {
+  const title = item.title || 'Untitled';
+  const li = document.createElement('li');
+  li.className = 'trash-item';
+  li.dataset.id = item.id;
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = title;
+  label.title = title;
+  const line = document.createElement('span');
+  line.className = 'trash-meta';
+  line.textContent = meta;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.textContent = 'Restore';
+  back.setAttribute('aria-label', `Restore, ${title}`);
+  back.dataset.focusKey = `${item.id}:restore`;
+  back.addEventListener('click', restore);
+  const forever = remove(title);
+  forever.dataset.focusKey = `${item.id}:delete`;
+  const actions = document.createElement('span');
+  actions.className = 'trash-actions';
+  actions.append(back, forever);
+  li.append(label, line, actions);
+  return li;
+}
+
+/** Puts focus back on the button with `key`, else the next one, else `fallback`. */
+function refocus(list: HTMLElement, key: string, fallback: HTMLElement): void {
+  const again =
+    list.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`) ??
+    list.querySelector<HTMLElement>('button');
+  (again ?? fallback).focus();
+}
+
+/**
+ * Whether the pointer is pressed inside `root`; `released` runs after the
+ * click that follows letting go.
+ */
+function watchPointer(root: HTMLElement, released: () => void) {
+  const state = { down: false };
+  root.addEventListener('pointerdown', () => (state.down = true));
+  const release = () => {
+    if (!state.down) return;
+    state.down = false;
+    setTimeout(released);
+  };
+  document.addEventListener('pointerup', release);
+  document.addEventListener('pointercancel', release);
+  return state;
+}
+
+/** The line that stands in for an empty list. */
+function nothing(): HTMLLIElement {
+  const none = document.createElement('li');
+  none.className = 'trash-none';
+  none.textContent = 'Nothing in the trash.';
+  return none;
+}
+
 /**
  * The Trash section at the bottom of the sidebar: pages deleted in the last
  * 30 days, each with Restore and Delete forever, and Empty trash.
@@ -54,50 +205,51 @@ export function createTrashView({
   /** Pages being restored or deleted: hidden until the host has answered. */
   const pending = new Set<string>();
   let connected = false;
-  /** A list redraw waits while the pointer is down or a button is armed. */
-  let held = false;
+  /** A redraw waits while the pointer is down or a button asks to confirm. */
   let redrawLater = false;
 
-  const summary = document.createElement('summary');
-  const heading = document.createElement('span');
-  heading.className = 'sidebar-heading';
-  heading.textContent = 'Trash';
-  const count = document.createElement('span');
-  count.className = 'trash-count';
-  summary.append(heading, count);
-  const note = document.createElement('p');
-  note.className = 'trash-note';
-  note.textContent = `Deleted pages stay here for ${TRASH_DAYS} days.`;
-  const list = document.createElement('ul');
-  list.className = 'trash-list';
-  list.setAttribute('aria-label', 'Pages in the trash');
-  const empty = button('Empty trash', 'Empty trash', 'empty');
+  const { summary, count, note, list, announcer } = skeleton();
+  const announce = (text: string) => (announcer.textContent = text);
+  const settled = () => {
+    if (redrawLater) render();
+  };
+  const empty = confirmButton({
+    text: 'Empty trash',
+    ask: 'Empty trash?',
+    name: '',
+    act: () => void emptyTrash(),
+    announce,
+    settled,
+  });
   empty.classList.add('trash-empty');
-  const announcer = document.createElement('div');
-  announcer.className = 'visually-hidden';
-  announcer.setAttribute('role', 'status');
   root.replaceChildren(summary, note, list, empty, announcer);
 
-  root.addEventListener('pointerdown', () => (held = true));
-  document.addEventListener('pointerup', release);
-  document.addEventListener('pointercancel', release);
-  function release(): void {
-    if (!held) return;
-    held = false;
-    // After the click that follows this pointerup.
-    setTimeout(() => {
-      if (redrawLater) render();
-    });
-  }
+  const pointer = watchPointer(root, settled);
 
-  arm(empty, 'Empty trash?', '', () => void emptyTrash());
+  const shown = () => items.filter((item) => !pending.has(item.id));
 
-  function shown(): TrashedPage[] {
-    return items.filter((item) => !pending.has(item.id));
-  }
+  const entry = (item: TrashedPage) =>
+    trashEntry(
+      item,
+      trashMeta(
+        item,
+        now(),
+        item.projectId ? projectName(item.projectId) : undefined,
+      ),
+      () => void change([item.id], () => untrash(item)),
+      (title) =>
+        confirmButton({
+          text: 'Delete forever',
+          ask: 'Delete forever?',
+          name: title,
+          act: () => void change([item.id], () => deleteForever(item)),
+          announce,
+          settled,
+        }),
+    );
 
   function render(): void {
-    if (held || root.querySelector('[data-armed="true"]')) {
+    if (pointer.down || root.querySelector('[data-armed="true"]')) {
       redrawLater = true;
       return;
     }
@@ -107,116 +259,15 @@ export function createTrashView({
     const focused = list.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.focusKey
       : undefined;
-    if (visible.length === 0) {
-      const none = document.createElement('li');
-      none.className = 'trash-none';
-      none.textContent = 'Nothing in the trash.';
-      list.replaceChildren(none);
-    } else {
-      list.replaceChildren(...visible.map(entry));
+    list.replaceChildren(
+      ...(visible.length > 0 ? visible.map(entry) : [nothing()]),
+    );
+    for (const button of root.querySelectorAll('button')) {
+      button.disabled = !connected;
     }
     empty.disabled = !connected || visible.length === 0;
-    if (focused) {
-      // The same button, else the next page's, else the section itself.
-      const again =
-        list.querySelector<HTMLElement>(
-          `[data-focus-key="${CSS.escape(focused)}"]`,
-        ) ??
-        list.querySelector<HTMLElement>('button') ??
-        summary;
-      again.focus();
-    }
-  }
-
-  function entry(item: TrashedPage): HTMLLIElement {
-    const title = item.title || 'Untitled';
-    const li = document.createElement('li');
-    li.className = 'trash-item';
-    li.dataset.id = item.id;
-    const label = document.createElement('span');
-    label.className = 'label';
-    label.textContent = title;
-    label.title = title;
-    const meta = document.createElement('span');
-    meta.className = 'trash-meta';
-    const parts: string[] = [];
-    if (item.subpages > 0) {
-      parts.push(
-        item.subpages === 1
-          ? 'With 1 subpage'
-          : `With ${item.subpages} subpages`,
-      );
-    }
-    const project = item.projectId && projectName(item.projectId);
-    if (project) parts.push(`From ${project}`);
-    parts.push(daysLeft(item.trashedAt, now()));
-    meta.textContent = parts.join(' · ');
-    const restore = button(
-      'Restore',
-      `Restore, ${title}`,
-      `${item.id}:restore`,
-    );
-    restore.addEventListener('click', () => void untrash(item));
-    const remove = button(
-      'Delete forever',
-      `Delete forever, ${title}`,
-      `${item.id}:delete`,
-    );
-    arm(remove, 'Delete forever?', title, () => void deleteForever(item));
-    const actions = document.createElement('span');
-    actions.className = 'trash-actions';
-    actions.append(restore, remove);
-    li.append(label, meta, actions);
-    return li;
-  }
-
-  function button(text: string, label: string, key: string) {
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.textContent = text;
-    element.dataset.focusKey = key;
-    // The visible text starts the name, so voice control finds it.
-    if (label !== text) element.setAttribute('aria-label', label);
-    element.disabled = !connected;
-    return element;
-  }
-
-  /**
-   * The first press asks on the button itself; a second within 3 s acts.
-   * `name` is the page it acts on, for screen readers.
-   */
-  function arm(
-    element: HTMLButtonElement,
-    ask: string,
-    name: string,
-    act: () => void,
-  ) {
-    const text = element.textContent ?? '';
-    const label = element.getAttribute('aria-label');
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const disarm = () => {
-      clearTimeout(timer);
-      element.dataset.armed = 'false';
-      element.textContent = text;
-      if (label) element.setAttribute('aria-label', label);
-      else element.removeAttribute('aria-label');
-      if (redrawLater) render();
-    };
-    element.addEventListener('click', () => {
-      if (element.dataset.armed !== 'true') {
-        element.dataset.armed = 'true';
-        element.textContent = ask;
-        if (name) element.setAttribute('aria-label', `${ask} ${name}`);
-        announcer.textContent = `${ask} Press again to confirm; this cannot be undone.`;
-        timer = setTimeout(disarm, ARM_MS);
-        return;
-      }
-      disarm();
-      act();
-    });
-    element.addEventListener('blur', () => {
-      if (element.dataset.armed === 'true') disarm();
-    });
+    // The same button, else the next page's, else the section itself.
+    if (focused) refocus(list, focused, summary);
   }
 
   async function refresh(): Promise<void> {
@@ -245,18 +296,14 @@ export function createTrashView({
   }
 
   async function untrash(item: TrashedPage): Promise<void> {
-    await change([item.id], async () => {
-      const { restored } = await api.call('pages.untrash', { id: item.id });
-      announcer.textContent = `Restored ${item.title || 'Untitled'}`;
-      await onRestored(restored);
-    });
+    const { restored } = await api.call('pages.untrash', { id: item.id });
+    announce(`Restored ${item.title || 'Untitled'}`);
+    await onRestored(restored);
   }
 
   async function deleteForever(item: TrashedPage): Promise<void> {
-    await change([item.id], async () => {
-      await api.call('pages.deleteForever', { id: item.id });
-      announcer.textContent = `Deleted ${item.title || 'Untitled'} for good`;
-    });
+    await api.call('pages.deleteForever', { id: item.id });
+    announce(`Deleted ${item.title || 'Untitled'} for good`);
   }
 
   async function emptyTrash(): Promise<void> {
@@ -264,7 +311,7 @@ export function createTrashView({
     const ids = shown().map((item) => item.id);
     await change(ids, async () => {
       await api.call('pages.emptyTrash', { ids });
-      announcer.textContent = 'Emptied the trash';
+      announce('Emptied the trash');
     });
   }
 
@@ -274,10 +321,7 @@ export function createTrashView({
     render,
     setConnected(value) {
       connected = value;
-      for (const element of root.querySelectorAll('button')) {
-        element.disabled = !connected;
-      }
-      empty.disabled = !connected || shown().length === 0;
+      render();
     },
   };
 }

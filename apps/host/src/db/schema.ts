@@ -40,7 +40,10 @@ export const projectFolders = sqliteTable(
   (table) => [primaryKey({ columns: [table.projectId, table.path] })],
 );
 
-/** The page tree. Content lives in `pageDocs`. */
+/**
+ * The page tree. Content lives in `pageDocs`. Migration 0020 adds the view
+ * `live_pages`: these rows without those in the trash, for raw SQL.
+ */
 export const pages = sqliteTable(
   'pages',
   {

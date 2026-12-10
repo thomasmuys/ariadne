@@ -264,7 +264,7 @@ describe('page history', () => {
     edit(page.id, (doc) => addText(doc, 'Text', 'end'), editor);
     store.delete(page.id);
     vi.advanceTimersByTime(VERSION_PAUSE_MS);
-    store.untrash(page.id);
+    store.trash.untrash(page.id);
     expect(store.history(page.id)).toHaveLength(1);
   });
 
@@ -272,7 +272,7 @@ describe('page history', () => {
     const page = store.create(null, 'Gone');
     edit(page.id, (doc) => addText(doc, 'Text', 'end'), editor);
     store.delete(page.id);
-    store.deleteForever(page.id);
+    store.trash.deleteForever(page.id);
     vi.advanceTimersByTime(VERSION_PAUSE_MS);
     expect(
       database.db.$client
