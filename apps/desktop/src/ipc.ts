@@ -43,6 +43,7 @@ export const RENDERER_METHODS = [
   'sample.add',
   'sample.remove',
   'tasks.list',
+  'tasks.search',
   'tasks.create',
   'tasks.rename',
   'tasks.move',

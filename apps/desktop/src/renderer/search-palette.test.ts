@@ -12,7 +12,7 @@ function setUp() {
     </div></div>`;
   const answers: Record<string, unknown> = {
     'pages.search': [{ id: 'p1', title: 'New task ideas', snippet: '' }],
-    'tasks.list': [],
+    'tasks.search': [],
     'search.meaning': { state: 'ready', hits: [] },
     'browserHistory.suggest': [],
     'mail.search': [],
@@ -23,7 +23,9 @@ function setUp() {
   commands.add({ id: 'tasks.new', title: 'New task', run: newTask });
   const browserAction = vi.fn(async () => undefined);
   const showView = vi.fn();
+  const showTasks = vi.fn();
   const shell = {
+    showTasks,
     api: { call, browserAction, onHostState: () => () => undefined },
     showView,
     commands,
@@ -59,6 +61,7 @@ function setUp() {
     answers,
     browserAction,
     showView,
+    showTasks,
     openMail,
   };
 }
@@ -141,6 +144,29 @@ describe('search palette', () => {
     t.enter();
     await vi.runAllTimersAsync();
     expect(t.openMail).toHaveBeenCalledWith(7);
+  });
+
+  it('asks the host for a few tasks, lists them before pages and opens one', async () => {
+    const t = setUp();
+    const id = '00000000-0000-4000-8000-000000000003';
+    t.answers['tasks.search'] = [
+      { id, key: 'T-3', title: 'Plan new task flow', status: 'todo' },
+    ];
+    await t.type('new task');
+    expect(t.call).toHaveBeenCalledWith('tasks.search', {
+      query: 'new task',
+      limit: 5,
+    });
+    expect(t.call).not.toHaveBeenCalledWith('tasks.list');
+    expect(t.rows()).toEqual([
+      'New task',
+      'T-3Plan new task flow',
+      'New task ideas',
+    ]);
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    t.enter();
+    await vi.runAllTimersAsync();
+    expect(t.showTasks).toHaveBeenCalledWith(id);
   });
 
   it('still lists pages when mail search fails', async () => {

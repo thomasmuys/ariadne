@@ -7,7 +7,7 @@ import {
   type Page,
   type PageSearchHit,
   type SiteSuggestion,
-  type Task,
+  type TaskSearchHit,
 } from '@ariadne/contracts';
 import { shortUrl } from './browser/site-menu.ts';
 import { rankCommands, type CommandMatch } from './commands/rank.ts';
@@ -68,7 +68,7 @@ export const pageHit = (hit: PageSearchHit): PaletteHit => ({
   ...hit,
 });
 
-const taskHit = (task: Task): PaletteHit => ({
+const taskHit = (task: TaskSearchHit): PaletteHit => ({
   kind: 'task',
   id: task.id,
   title: task.title,
@@ -76,44 +76,15 @@ const taskHit = (task: Task): PaletteHit => ({
   key: task.key,
 });
 
-/** Most tasks the palette lists for words found in their titles. */
+/** Most tasks the palette lists for one search; the host finds them. */
 export const MAX_TASK_HITS = 5;
 
-/**
- * Tasks that match `query`: the task whose key it is (`T-3`, `t3`), then
- * up to `MAX_TASK_HITS` tasks with every typed word in their title, open
- * ones before done ones.
- */
-export function matchTasks(query: string, tasks: readonly Task[]): Task[] {
-  const text = query.trim().toLowerCase();
-  if (!text) return [];
-  const keyed = /^t-?(\d+)$/.exec(text);
-  const byKey = keyed
-    ? tasks.find((task) => task.key === `T-${Number(keyed[1])}`)
-    : undefined;
-  const words = text.split(/\s+/);
-  const byTitle = tasks
-    .filter((task) => task !== byKey)
-    .filter((task) => {
-      const title = task.title.toLowerCase();
-      return words.every((word) => title.includes(word));
-    })
-    .sort(
-      (a, b) =>
-        Number(a.status === 'done') - Number(b.status === 'done') ||
-        b.updatedAt.localeCompare(a.updatedAt),
-    )
-    .slice(0, MAX_TASK_HITS);
-  return byKey ? [byKey, ...byTitle] : byTitle;
-}
-
-/** Puts the tasks that match `query` before the pages the host found. */
+/** Puts the tasks the host found before the pages it found. */
 export function withTaskHits(
-  query: string,
-  tasks: readonly Task[],
+  tasks: readonly TaskSearchHit[],
   pages: readonly PaletteHit[],
 ): PaletteHit[] {
-  return [...matchTasks(query, tasks).map(taskHit), ...pages];
+  return [...tasks.map(taskHit), ...pages];
 }
 
 /** Most rows the palette shows for one search. */

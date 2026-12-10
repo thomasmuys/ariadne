@@ -148,6 +148,18 @@ export const Task = z.object({
 });
 export type Task = z.infer<typeof Task>;
 
+/** Most tasks one task search returns. */
+export const MAX_TASK_SEARCH_HITS = 50;
+
+/** A task a search found, with just what a search result shows. */
+export const TaskSearchHit = Task.pick({
+  id: true,
+  key: true,
+  title: true,
+  status: true,
+});
+export type TaskSearchHit = z.infer<typeof TaskSearchHit>;
+
 export const TaskMethods = {
   /** Every task, ordered by status then position. */
   'tasks.list': {
@@ -156,6 +168,18 @@ export const TaskMethods = {
       .or(z.null())
       .transform(() => undefined),
     result: z.array(Task),
+  },
+  /**
+   * Up to `limit` tasks matching `query`: the task whose key it is (`T-3`, `t3`), then
+   * tasks with every typed word starting a word of their title, open ones
+   * before done ones, most recently changed first.
+   */
+  'tasks.search': {
+    params: z.object({
+      query: z.string().max(500),
+      limit: z.number().int().min(1).max(MAX_TASK_SEARCH_HITS).default(5),
+    }),
+    result: z.array(TaskSearchHit),
   },
   /** Adds a task at the end of its status, inside `parentId` if given. */
   'tasks.create': {

@@ -8,6 +8,7 @@ import {
   mailHit,
   MAX_MAIL_HITS,
   MAX_SITE_HITS,
+  MAX_TASK_HITS,
   pageHit,
   recentPages,
   siteHit,
@@ -38,7 +39,7 @@ export function createSearchPalette(
       // One failing list must not hide the others.
       const [found, tasks, sites, mail] = await Promise.allSettled([
         api.call('pages.search', { query }),
-        api.call('tasks.list'),
+        api.call('tasks.search', { query, limit: MAX_TASK_HITS }),
         api.call('browserHistory.suggest', { query, limit: MAX_SITE_HITS }),
         api.call('mail.search', { query, limit: MAX_MAIL_HITS }),
       ]);
@@ -51,7 +52,6 @@ export function createSearchPalette(
       const mailHits =
         mail.status === 'fulfilled' ? mail.value.map(mailHit) : [];
       const hits = withTaskHits(
-        query,
         tasks.status === 'fulfilled' ? tasks.value : [],
         found.status === 'fulfilled' ? found.value.map(pageHit) : [],
       );

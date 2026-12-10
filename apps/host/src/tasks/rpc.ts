@@ -7,6 +7,7 @@ import type { RpcHandlers } from '../rpc.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import { BulkTaskChanges } from './bulk.ts';
 import { ReminderClock } from './reminders.ts';
+import { TaskSearch } from './search.ts';
 import type { TaskStore } from './store.ts';
 import { TimeEntryStore } from './time.ts';
 
@@ -77,6 +78,7 @@ export function taskFeature(
     reminders,
     handlers: taskHandlers({
       tasks,
+      search: new TaskSearch(db),
       bulk: new BulkTaskChanges({ db, tasks }),
       time,
       pages,
@@ -98,6 +100,7 @@ export function taskFeature(
  */
 function taskHandlers<C>({
   tasks,
+  search,
   bulk,
   time,
   pages,
@@ -105,6 +108,7 @@ function taskHandlers<C>({
   now,
 }: {
   tasks: TaskStore;
+  search: TaskSearch;
   bulk: BulkTaskChanges;
   time: TimeEntryStore;
   pages: Pick<PageStore, 'list' | 'taskMentions'>;
@@ -113,6 +117,7 @@ function taskHandlers<C>({
 }): Pick<RpcHandlers<C>, TaskMethod> {
   return {
     'tasks.list': () => tasks.list(),
+    'tasks.search': ({ query, limit }) => search.search(query, limit),
     'tasks.create': (
       { title, status, kind, parentId, projectId },
       connection,
