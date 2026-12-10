@@ -1,0 +1,45 @@
+import { BrowserWindow, dialog, shell } from 'electron';
+import { realpath, stat } from 'node:fs/promises';
+import type { AppWindows } from './app-windows.ts';
+import type { HostClient } from './host-client.ts';
+import {
+  OPEN_EXTERNAL_CHANNEL,
+  OPEN_FOLDER_CHANNEL,
+  PICK_FOLDERS_CHANNEL,
+} from './ipc.ts';
+import { openLinkedFolder } from './open-folder.ts';
+import { isWebUrl } from './web-links.ts';
+
+/** What windows may ask of the computer: open a web link, pick or open folders. */
+export function handleDesktopActions(
+  windows: AppWindows,
+  client: HostClient,
+): void {
+  windows.handle(OPEN_EXTERNAL_CHANNEL, async (_event, url) => {
+    if (typeof url !== 'string' || !isWebUrl(url)) {
+      throw new Error('Only web links can be opened');
+    }
+    await shell.openExternal(url);
+  });
+  windows.handle(PICK_FOLDERS_CHANNEL, async (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: 'Link folders to the project',
+      buttonLabel: 'Link',
+      properties: ['openDirectory', 'multiSelections', 'createDirectory'],
+    };
+    const { canceled, filePaths } = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options);
+    return canceled ? [] : filePaths;
+  });
+  windows.handle(OPEN_FOLDER_CHANNEL, async (_event, path) => {
+    await openLinkedFolder(path, {
+      listProjects: () => client.call('projects.list', undefined),
+      isDirectory: async (folder) => (await stat(folder)).isDirectory(),
+      realpath: (folder) => realpath(folder),
+      openPath: (folder) => shell.openPath(folder),
+      showItemInFolder: (folder) => shell.showItemInFolder(folder),
+    });
+  });
+}
