@@ -1,6 +1,7 @@
-import type { AssistantChoice } from '@ariadne/contracts';
+import type { AssistantChoice, RunModel } from '@ariadne/contracts';
 import { modelVia, nameOf, onConnectionNames } from '../../connection-names.ts';
 import { el } from '../../dom.ts';
+import type { PickerChoice } from '../../picker/choices.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
 import { modelChoices } from '../../project-ai.ts';
@@ -21,6 +22,8 @@ export interface Composer {
   useChoice(choice: AssistantChoice | undefined): void;
   /** The models the local server lists, offered after the providers'. */
   setLocalModels(models: readonly string[]): void;
+  /** The models Codex lists, offered after its own default. */
+  setCodexModels(models: readonly RunModel[]): void;
 }
 
 /** Claude Code's own choice of model, when the user picks none. */
@@ -59,7 +62,7 @@ export function createComposer({
   const modelSelect = createPicker({ className: 'field chat-model' });
   // The Assistant view and the side panel each have one.
   modelSelect.id = `chat-model-${++composers}`;
-  let localModels: readonly string[] = [];
+  let models: OfferedModels = { local: [], codex: [] };
   /**
    * A refill held back while the user is in the picker: rebuilding the
    * options would close it under them. `keep` keeps what is picked then.
@@ -72,7 +75,7 @@ export function createComposer({
     }
     const picked =
       choice === 'keep' ? assistantChoiceFrom(modelSelect.value) : choice;
-    fillAssistantChoices(modelSelect, picked, localModels);
+    fillAssistantChoices(modelSelect, picked, models);
   };
   // What the user picks meanwhile wins over a held choice.
   modelSelect.addEventListener('change', () => {
@@ -151,31 +154,62 @@ export function createComposer({
       draw();
     },
     useChoice: fill,
-    setLocalModels(models) {
+    setLocalModels(local) {
+      if (sameList(local, models.local, (a, b) => a === b)) return;
+      models = { ...models, local };
+      // What is picked now stays picked.
+      fill('keep');
+    },
+    setCodexModels(codex) {
       if (
-        models.length === localModels.length &&
-        models.every((model, i) => model === localModels[i])
+        sameList(
+          codex,
+          models.codex,
+          (a, b) => a.id === b.id && a.label === b.label,
+        )
       )
         return;
-      localModels = models;
-      // What is picked now stays picked.
+      models = { ...models, codex };
       fill('keep');
     },
   };
 }
 
+/** The models the tools and servers list, which the picker offers. */
+interface OfferedModels {
+  local: readonly string[];
+  codex: readonly RunModel[];
+}
+
+function sameList<T>(
+  a: readonly T[],
+  b: readonly T[],
+  same: (x: T, y: T) => boolean,
+): boolean {
+  return a.length === b.length && a.every((item, i) => same(item, b[i] as T));
+}
+
 /**
  * Fills the model picker with every connection's models, under its name:
  * Claude on the user's own sign-in first, with Claude Code's own default,
- * then the local server's models, and picks `choice`. Only the model asked
+ * then Codex on their ChatGPT sign-in, with Codex's own default, then the
+ * local server's models, and picks `choice`. Only the model asked
  * for now shows under its own name when a list lacks it.
  */
 function fillAssistantChoices(
   picker: Picker,
   choice: AssistantChoice | undefined,
-  localModels: readonly string[],
+  models: OfferedModels,
 ): void {
   const model = choice?.model;
+  const others = modelChoices(
+    choice && model && choice.provider !== 'codex'
+      ? { provider: choice.provider, model }
+      : null,
+    models.local,
+  );
+  const claude = others.filter((c) => c.value.startsWith('claude:'));
+  const local = others.filter((c) => !c.value.startsWith('claude:'));
   picker.setChoices([
     {
       value: '',
@@ -183,10 +217,32 @@ function fillAssistantChoices(
       group: nameOf('claude'),
       shown: modelVia(DEFAULT_MODEL, 'claude'),
     },
-    ...modelChoices(
-      choice && model ? { provider: choice.provider, model } : null,
-      localModels,
-    ),
+    ...claude,
+    ...codexChoices(choice, models.codex),
+    ...local,
   ]);
   picker.value = assistantValue(choice);
+}
+
+/** Codex's own default, then the models it lists, on the ChatGPT sign-in. */
+function codexChoices(
+  choice: AssistantChoice | undefined,
+  models: readonly RunModel[],
+): PickerChoice[] {
+  const listed = [...models];
+  if (
+    choice?.provider === 'codex' &&
+    choice.model &&
+    !models.some((m) => m.id === choice.model)
+  )
+    listed.push({ id: choice.model, label: choice.model });
+  return [{ id: undefined, label: DEFAULT_MODEL }, ...listed].map((m) => ({
+    value: assistantValue({
+      provider: 'codex',
+      ...(m.id ? { model: m.id } : {}),
+    }),
+    text: m.label,
+    group: nameOf('codex'),
+    shown: modelVia(m.label, 'codex'),
+  }));
 }

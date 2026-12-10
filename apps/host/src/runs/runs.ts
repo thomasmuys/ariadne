@@ -25,8 +25,7 @@ import { runTitle } from './records/text.ts';
 import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from '../claude-code/claude-program.ts';
-import { codexEnv, spawnCodex, type SpawnCodex } from '../codex/codex.ts';
-import { findCodex } from '../codex/codex-program.ts';
+import { codexAccess, type CodexAccess } from '../codex/codex.ts';
 import {
   ANTIGRAVITY_CLI,
   GEMINI_CLI,
@@ -142,7 +141,6 @@ export class AgentRuns {
     findClaudePath = findClaude,
     env = claudeEnv(process.env),
     codex = {},
-    codexPath = process.env['ARIADNE_CODEX_PATH'] || undefined,
     acp = {},
     now = () => new Date(),
     worktrees,
@@ -159,12 +157,7 @@ export class AgentRuns {
     findClaudePath?: () => Promise<string | undefined>;
     env?: Record<string, string | undefined>;
     /** How Codex starts: a stand-in program or process in tests. */
-    codex?: {
-      path?: () => Promise<string | undefined>;
-      spawn?: SpawnCodex;
-    };
-    /** Codex to start, instead of looking for one. */
-    codexPath?: string | undefined;
+    codex?: Partial<Pick<CodexAccess, 'path' | 'spawn'>>;
     /** How ACP agents start: stand-ins in tests. */
     acp?: AcpStart;
     now?: () => Date;
@@ -187,13 +180,7 @@ export class AgentRuns {
     });
     this.#harnesses = {
       claude: this.#claude,
-      codex: new CodexHarness({
-        path:
-          codex.path ??
-          (codexPath ? () => Promise.resolve(codexPath) : () => findCodex()),
-        spawn: codex.spawn ?? spawnCodex,
-        env: codexEnv(process.env),
-      }),
+      codex: new CodexHarness(codexAccess(codex)),
       gemini: acpHarness(GEMINI_CLI, 'ARIADNE_GEMINI_PATH', acp),
       antigravity: acpHarness(ANTIGRAVITY_CLI, 'ARIADNE_ANTIGRAVITY_PATH', acp),
     };

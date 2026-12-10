@@ -1,13 +1,5 @@
 import { MATCH_END, MATCH_START, PageId } from '@ariadne/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import {
-  createServer,
-  type IncomingMessage,
-  type Server,
-  type ServerResponse,
-} from 'node:http';
-import type { AddressInfo } from 'node:net';
 import * as Y from 'yjs';
 import { z } from 'zod';
 import { AGENT_ORIGIN } from './origins.ts';
@@ -37,13 +29,12 @@ import type { MeaningFilter, MeaningSearch } from './semantic.ts';
 import { meaningHitsText } from './semantic-text.ts';
 import type { Runs } from './runs/tracker.ts';
 import type { TaskStore } from './tasks/store.ts';
-import { tokensMatch } from './token.ts';
+import { startMcpHttp, type RunningMcp } from './mcp-http.ts';
+
+export type { RunningMcp } from './mcp-http.ts';
 
 /** Port the MCP server listens on by default, next to the host's own. */
 export const DEFAULT_MCP_PORT = 47701;
-
-/** Largest request body an agent may send. */
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 /** Largest Markdown one call may write. */
 const MAX_MARKDOWN = 200_000;
@@ -75,113 +66,24 @@ export interface McpOptions {
   files?: FileLookup;
 }
 
-export interface RunningMcp {
-  url: string;
-  close(): Promise<void>;
-}
-
 /**
  * Serves the workspace to agents (Claude Code, Codex, any MCP client) over
  * streamable HTTP on localhost. Every request carries the token as a bearer
  * header. Browsers are refused: they send an Origin header, agents do not.
  */
-export async function startMcp({
-  token: tokenSource,
+export function startMcp({
+  token,
   port = DEFAULT_MCP_PORT,
   runs,
   ...tools
 }: McpOptions): Promise<RunningMcp> {
-  let token = '';
-  const server = createServer((req, res) => {
-    handle(req, res).catch((error: unknown) => {
-      console.error('[mcp] request failed', error);
-      if (!res.headersSent) reply(res, 500, 'Internal error');
-      else res.end();
-    });
-  });
-
-  let allowedHosts: Set<string> = new Set();
-  const handle = async (req: IncomingMessage, res: ServerResponse) => {
-    const path = new URL(req.url ?? '/', 'http://localhost').pathname;
-    if (path !== '/mcp') return reply(res, 404, 'Not found');
-    // A web page could otherwise reach localhost, or rebind a name to it.
-    if (req.headers.origin !== undefined) return reply(res, 403, 'Forbidden');
-    if (!allowedHosts.has(req.headers.host ?? '')) {
-      return reply(res, 403, 'Forbidden');
-    }
-    const auth = req.headers.authorization ?? '';
-    const scheme = /^bearer\s+/i.exec(auth);
-    const offered = scheme ? auth.slice(scheme[0].length).trim() : '';
-    if (!token || !tokensMatch(offered, token)) {
-      res.setHeader('WWW-Authenticate', 'Bearer');
-      return reply(res, 401, 'Unauthorized');
-    }
-    // Stateless: every call stands alone, so there is nothing to stream back
-    // or close.
-    if (req.method !== 'POST') return reply(res, 405, 'Method not allowed');
+  return startMcpHttp({
+    port,
+    token,
     // An agent is at work from its first call until a while after its last.
-    const end = runs?.begin();
-    if (end) res.once('close', end);
-
-    const body = await readJson(req);
-    if (body === undefined) return reply(res, 400, 'Bad request');
-
-    const mcp = workspaceServer(tools);
-    // No session id generator: stateless mode.
-    const transport = new StreamableHTTPServerTransport({
-      enableJsonResponse: true,
-    });
-    res.on('close', () => {
-      void transport.close();
-      void mcp.close();
-    });
-    await mcp.connect(transport);
-    await transport.handleRequest(req, res, body);
-  };
-
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => {
-      server.off('error', reject);
-      resolve();
-    });
+    ...(runs ? { begin: () => runs.begin() } : {}),
+    server: () => workspaceServer(tools),
   });
-  try {
-    token = typeof tokenSource === 'function' ? tokenSource() : tokenSource;
-  } catch (error) {
-    await closeServer(server);
-    throw error;
-  }
-  const actual = (server.address() as AddressInfo).port;
-  allowedHosts = new Set([`127.0.0.1:${actual}`, `localhost:${actual}`]);
-  return {
-    url: `http://127.0.0.1:${actual}/mcp`,
-    close: () => closeServer(server),
-  };
-}
-
-function reply(res: ServerResponse, status: number, message: string): void {
-  res.writeHead(status, { 'content-type': 'text/plain' }).end(message);
-}
-
-function closeServer(server: Server): Promise<void> {
-  server.closeAllConnections();
-  return new Promise((resolve) => server.close(() => resolve()));
-}
-
-async function readJson(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req as AsyncIterable<Buffer>) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) return undefined;
-    chunks.push(chunk);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-  } catch {
-    return undefined;
-  }
 }
 
 // ── Tools ──────────────────────────────────────────────────────────────────

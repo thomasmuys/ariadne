@@ -15,6 +15,7 @@ import {
   type RunQuery,
 } from '../claude-code/claude-code.ts';
 import { findClaude, NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
+import { codexAccess, type CodexAccess } from '../codex/codex.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { Memory } from '../memory.ts';
@@ -24,6 +25,7 @@ import type { Runs } from '../runs/tracker.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { recordChanges, type NewChange } from './changes.ts';
+import { codexReply } from './codex-reply.ts';
 import { addMemoryTool } from './memory-tool.ts';
 import { promptFor, systemPrompt, type AskedPage } from './prompt.ts';
 import { providerReply } from './provider-reply.ts';
@@ -59,9 +61,10 @@ interface Live {
 
 /**
  * Chats with the AI about the whole workspace. The host keeps every
- * conversation and answers through the user's own Claude Code, so replies
- * use their Claude subscription, or through a local model from Settings >
- * AI. Either way replies get the same tools and go on when windows close.
+ * conversation and answers through the user's own Claude Code or Codex, so
+ * replies use their Claude or ChatGPT subscription, or through a local model
+ * from Settings > AI. Every way, replies get the same tools and go on when
+ * windows close.
  */
 export class Conversations {
   readonly #store: ConversationStore;
@@ -79,6 +82,7 @@ export class Conversations {
     query: RunQuery;
     claudePath: () => Promise<string | undefined>;
     env: Record<string, string | undefined>;
+    codex: CodexAccess;
     cwd: string;
     tracker: Runs | undefined;
     now: () => Date;
@@ -98,6 +102,7 @@ export class Conversations {
     claudePath = process.env['ARIADNE_CLAUDE_PATH'] || undefined,
     findClaudePath = findClaude,
     env = claudeEnv(process.env),
+    codex = codexAccess(),
     cwd = tmpdir(),
     tracker,
     now = () => new Date(),
@@ -119,6 +124,8 @@ export class Conversations {
     claudePath?: string | undefined;
     findClaudePath?: () => Promise<string | undefined>;
     env?: Record<string, string | undefined>;
+    /** The user's Codex, for replies on their ChatGPT plan. */
+    codex?: CodexAccess;
     cwd?: string;
     /** Counts replies as agent work, so an update waits for them. */
     tracker?: Runs | undefined;
@@ -140,6 +147,7 @@ export class Conversations {
         ? () => Promise.resolve(claudePath)
         : findClaudePath,
       env,
+      codex,
       cwd,
       tracker,
       now,
@@ -347,7 +355,7 @@ export class Conversations {
   }
 
   /**
-   * One reply from Claude Code or a provider, with the same tools: changes
+   * One reply from Claude Code, Codex or a provider, with the same tools: changes
    * they make go to `changes`, facts they suggest to `suggested`.
    */
   async #reply({
@@ -386,6 +394,12 @@ export class Conversations {
       onStep: (step: string) =>
         this.#emit({ kind: 'progress', conversationId: id, step }),
     };
+    if (ai.provider === 'codex')
+      return codexReply({
+        ...common,
+        codex: this.#deps.codex,
+        model: ai.model,
+      });
     if (ai.provider !== 'claude')
       return providerReply({ ...common, ai: this.#deps.ai, choice: ai });
     const claudePath = await this.#deps.claudePath();

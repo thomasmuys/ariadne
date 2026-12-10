@@ -7,8 +7,10 @@ import {
 } from '@ariadne/contracts';
 import { homedir } from 'node:os';
 import {
+  CODEX_RPC,
   codexErrorText,
   codexSignInProblem,
+  initializeCodex as initialize,
   type CodexAccount,
   type SpawnCodex,
 } from '../../codex/codex.ts';
@@ -136,26 +138,11 @@ export function modelsFrom(data: unknown): RunModel[] {
     .map(({ id, label }) => ({ id, label }));
 }
 
-/** How `codex app-server` writes: JSON-RPC without the `jsonrpc` field. */
-const CODEX_RPC = { name: 'Codex' };
-
 const refuseAll = {
   notification: () => {},
   request: (method: string) =>
     Promise.reject(new Error(`Ariadne does not answer ${method}`)),
 };
-
-async function initialize(
-  server: LineRpc,
-  version = 'dev',
-): Promise<{ userAgent?: unknown }> {
-  const answer = await server.request<{ userAgent?: unknown }>('initialize', {
-    clientInfo: { name: 'ariadne', title: 'Ariadne', version },
-    capabilities: null,
-  });
-  server.notify('initialized', {});
-  return answer;
-}
 
 /** One `codex app-server`, working on one run's thread. */
 class CodexProcess implements HarnessProcess {

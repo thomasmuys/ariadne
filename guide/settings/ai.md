@@ -7,7 +7,8 @@ Ariadne works with the AI subscriptions you already have, such as Claude, ChatGP
 **Connections** lists the routes Ariadne reaches models through, and what each is for:
 
 - **Claude Code** (your Claude subscription): the [assistant](/use/assistant), [Mail](/use/mail) and agent runs. It shows whether Claude Code is signed in; **Check again** asks once more after you sign in.
-- **Codex** (ChatGPT), **Gemini CLI** and **Antigravity CLI** (Google): [agent runs](/use/agent-runs).
+- **Codex** (your ChatGPT subscription): the [assistant](/use/assistant#models) and [agent runs](/use/agent-runs). Choose **Sign in with ChatGPT** when you run `codex login`; Ariadne refuses a Codex set up with an API key.
+- **Gemini CLI** and **Antigravity CLI** (Google): [agent runs](/use/agent-runs).
 - **Local model server** (Ollama, LM Studio or similar): the assistant and Mail.
 
 Sign each tool in once in a terminal with the command shown, such as `claude auth login`.
