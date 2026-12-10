@@ -93,6 +93,9 @@ export class PageWatch<Window> {
       case 'tasks.delete':
       case 'tasks.setFields':
       case 'tasks.setBlock':
+      case 'tasks.changeMany':
+      case 'tasks.undoMany':
+      case 'tasks.deleteMany':
       case 'taskLabels.create':
       case 'taskLabels.update':
       case 'taskLabels.delete':

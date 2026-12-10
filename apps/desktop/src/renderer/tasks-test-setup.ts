@@ -384,7 +384,6 @@ function withValues(
   return next;
 }
 
-/** The fake host's answer to a `customFields.*` call, and the fields after. */
 /** Changes, undoes and deletes several tasks, as the host does. */
 function bulkCall(
   tasks: Task[],
@@ -436,6 +435,7 @@ function bulkCall(
   };
 }
 
+/** The fake host's answer to a `customFields.*` call, and the fields after. */
 function customFieldCall(
   fields: CustomField[],
   method: string,

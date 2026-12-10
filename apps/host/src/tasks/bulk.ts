@@ -53,9 +53,15 @@ export class BulkTaskChanges {
   ): BulkResult {
     const before = this.#tasks.list();
     const targets = this.#targets(before, ids);
+    // A parent brings its subtasks into a project; a subtask moved first
+    // would leave a parent still in the old one.
+    const moved =
+      change.field === 'project'
+        ? targets.filter((task) => !insideAnother(before, task, ids))
+        : targets;
     this.#tasks.hold(() =>
       this.#db.transaction(() => {
-        for (const task of targets) {
+        for (const task of moved) {
           try {
             applyChange(this.#tasks, task, change, origin);
           } catch (error) {
@@ -118,6 +124,22 @@ export class BulkTaskChanges {
     const rank = (task: Task) => TASK_STATUSES.indexOf(task.status);
     return found.sort((a, b) => rank(a) - rank(b) || a.position - b.position);
   }
+}
+
+/** Whether one of `task`'s parents, at any depth, is among `ids`. */
+function insideAnother(
+  all: readonly Task[],
+  task: Task,
+  ids: readonly string[],
+): boolean {
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const seen = new Set<string>();
+  for (let at = task.parentId; at !== null && !seen.has(at);) {
+    if (ids.includes(at)) return true;
+    seen.add(at);
+    at = byId.get(at)?.parentId ?? null;
+  }
+  return false;
 }
 
 function applyChange(

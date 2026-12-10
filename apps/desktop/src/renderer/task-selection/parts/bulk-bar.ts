@@ -88,16 +88,21 @@ export function createBulkBar(options: BulkBarOptions): BulkBar {
       const text = `${tasksWord(state.count)} selected`;
       if (count.textContent !== text) count.textContent = text;
       const choices = bulkChoices(state);
+      // Busy controls keep the focus: `disabled` would drop it to the body.
+      // A press meanwhile does nothing (the selection's `waiting`).
+      const busy = String(state.busy);
       for (const [field, each] of Object.entries(pickers)) {
-        each.disabled = state.busy;
+        each.setAttribute('aria-disabled', busy);
         // An open menu keeps its choices until it closes.
         if (each.open) continue;
         each.setChoices(choices[field as keyof typeof choices]);
         each.value = '';
       }
       pickers.label.hidden = state.labels.length === 0;
-      dueOn.disabled = state.busy;
-      remove.disabled = state.busy;
+      dueOn.setAttribute('aria-disabled', busy);
+      remove.setAttribute('aria-disabled', busy);
+      if (!state.canUndo && document.activeElement === undo)
+        pickers.status.focus();
       undo.hidden = !state.canUndo;
     },
   };

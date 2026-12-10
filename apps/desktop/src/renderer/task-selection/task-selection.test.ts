@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Picker } from '../picker/picker.ts';
 import { LAYOUT_KEY } from '../tasks-context.ts';
 import { setup, task } from '../tasks-test-setup.ts';
@@ -39,6 +39,8 @@ const selected = (t: Harness) =>
 
 const bulkCalls = (t: Harness) =>
   t.calls.filter((c) => c.method.endsWith('Many'));
+
+afterEach(() => vi.useRealTimers());
 
 describe('selecting several tasks', () => {
   it('sets the priority of three tasks at once, and undo puts them back', async () => {
@@ -205,5 +207,88 @@ describe('selecting several tasks', () => {
     );
     await t.view.refresh();
     expect(bar(t).textContent).toContain('1 task selected');
+  });
+
+  it('undoes the last change with Ctrl+Z, but not in a text field', async () => {
+    const t = setup([task('A', 'todo', 0), task('B', 'todo', 1)]);
+    await t.view.show();
+    key(document.body, { key: 'a', ctrlKey: true });
+    pick(t, 'Set the priority', 'priority:low');
+    await t.settle();
+    const title = t.rowOf('A').querySelector('.task-title')!;
+    key(title, { key: 'z', ctrlKey: true });
+    expect(bulkCalls(t).map((c) => c.method)).toEqual(['tasks.changeMany']);
+    key(document.body, { key: 'z', ctrlKey: true });
+    await t.settle();
+    await t.settle();
+    expect(bulkCalls(t).map((c) => c.method)).toEqual([
+      'tasks.changeMany',
+      'tasks.undoMany',
+    ]);
+  });
+
+  it('sends a typed due date once it is whole, or at once on Enter', async () => {
+    const t = setup([task('A', 'todo', 0)]);
+    await t.view.show();
+    click(t.rowOf('A'), { ctrlKey: true });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const field = bar(t).querySelector<HTMLInputElement>('input[type="date"]')!;
+    // Each digit of the year is a date on the way.
+    for (const day of [
+      '0002-01-05',
+      '0020-01-05',
+      '0202-01-05',
+      '2027-01-05',
+    ]) {
+      field.value = day;
+      field.dispatchEvent(new Event('change'));
+    }
+    expect(bulkCalls(t)).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    expect(bulkCalls(t).map((c) => c.params)).toEqual([
+      {
+        ids: [t.rowOf('A').dataset.id],
+        change: { field: 'dueDate', dueDate: '2027-01-05' },
+      },
+    ]);
+    // The answer lands, and the bar takes presses again.
+    await vi.advanceTimersByTimeAsync(10);
+    field.value = '2027-02-01';
+    field.dispatchEvent(new Event('change'));
+    key(field, { key: 'Enter' });
+    expect(bulkCalls(t)).toHaveLength(2);
+  });
+
+  it('leaves a title being edited to its own Shift-click', async () => {
+    const t = setup([task('A', 'todo', 0)]);
+    await t.view.show();
+    const title = t
+      .rowOf('A')
+      .querySelector<HTMLTextAreaElement>('.task-title')!;
+    title.focus();
+    click(title, { shiftKey: true });
+    expect(selected(t)).toEqual([]);
+  });
+
+  it('puts the focus on the next task after deleting from the bar', async () => {
+    const t = setup([
+      task('A', 'todo', 0),
+      task('B', 'todo', 1),
+      task('C', 'todo', 2),
+    ]);
+    await t.view.show();
+    click(t.rowOf('A'), { ctrlKey: true });
+    click(t.rowOf('B'), { ctrlKey: true });
+    const remove = [...bar(t).querySelectorAll('button')].find(
+      (b) => b.textContent === 'Delete',
+    )!;
+    remove.focus();
+    remove.click();
+    remove.click();
+    await t.settle();
+    await t.settle();
+    expect(document.activeElement).toBe(
+      t.rowOf('C').querySelector('.task-key'),
+    );
   });
 });

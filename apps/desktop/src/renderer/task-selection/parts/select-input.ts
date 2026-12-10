@@ -1,3 +1,4 @@
+import { MAX_BULK_TASKS } from '@ariadne/contracts';
 import { isTextField } from '../../dom.ts';
 import { clicked, NOTHING, tasksWord, type Selected } from './selection.ts';
 
@@ -33,6 +34,9 @@ export function followSelectInput(options: SelectInputOptions): void {
   /** The task row an event landed on, if tasks can be selected. */
   function rowOf(target: EventTarget | null): string | undefined {
     if (!(target instanceof Element)) return undefined;
+    // In a title being edited, Shift-click extends the text selection.
+    if (isTextField(target) && target === document.activeElement)
+      return undefined;
     const row = target.closest<HTMLElement>(ROW);
     if (!row || !pane.contains(row)) return undefined;
     const id = row.dataset.id;
@@ -107,8 +111,14 @@ export function followSelectInput(options: SelectInputOptions): void {
       const order = options.order();
       if (order.length === 0) return;
       event.preventDefault();
-      options.select({ ids: new Set(order), anchor: undefined });
-      options.announce(`${tasksWord(order.length)} selected.`);
+      // The host takes at most this many in one change.
+      const taken = order.slice(0, MAX_BULK_TASKS);
+      options.select({ ids: new Set(taken), anchor: undefined });
+      options.announce(
+        taken.length < order.length
+          ? `The first ${tasksWord(taken.length)} selected: change the rest after them.`
+          : `${tasksWord(taken.length)} selected.`,
+      );
     } else if (event.key === 'Escape' && options.selected().ids.size > 0) {
       event.preventDefault();
       options.select(NOTHING);

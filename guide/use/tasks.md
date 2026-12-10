@@ -21,7 +21,7 @@ The switch at the top right changes the layout. Each project remembers the one y
 
 In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, Tab to a task's key (or a card) and press **Shift+Space**.
 
-A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (or type one in its date field), **Project**, or to add or take off a **Label**, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set. **Delete** removes the selected tasks for good once you press it again; that can't be undone. The calendar has no selection.
+A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (or type one in its date field), **Project**, or to add or take off a **Label**, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** removes the selected tasks for good once you press it again; that can't be undone. The calendar has no selection.
 
 ## Filter and save views
 

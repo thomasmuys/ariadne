@@ -59,6 +59,33 @@ function shownOrder(context: TasksContext): string[] {
     .map((task) => task.id);
 }
 
+/** The first task shown after the last of `ids`, else the one before them. */
+function nextShown(
+  order: readonly string[],
+  ids: ReadonlySet<string>,
+): string | undefined {
+  const last = order.findLastIndex((id) => ids.has(id));
+  return (
+    order.slice(last + 1).find((id) => !ids.has(id)) ??
+    order.slice(0, last).findLast((id) => !ids.has(id))
+  );
+}
+
+/**
+ * Keeps keyboard users in place once the bar went with the tasks it
+ * deleted, as deleting one row does: on `next`, else the field that adds.
+ */
+function focusAfter(
+  context: TasksContext,
+  pane: HTMLElement,
+  next: string | undefined,
+): void {
+  if (next) context.focusKey(`${next}:open`);
+  const at = document.activeElement;
+  if (!pane.contains(at) || at?.closest('.task-bulk-bar'))
+    pane.querySelector<HTMLElement>('.new-task')?.focus();
+}
+
 /** How a change's words name a label or project. */
 const names = (context: TasksContext) => ({
   label: (id: string) =>
@@ -150,15 +177,18 @@ export function createTaskSelection(
   const deleteSelected = () =>
     waiting(async () => {
       const ids = [...state.ids];
+      const next = nextShown(shownOrder(context), state.ids);
+      context.changes += 1;
       try {
         await context.api.call('tasks.deleteMany', { ids });
         context.announce(`${tasksWord(ids.length)} deleted.`);
         setState(NOTHING);
         context.tasksChanged();
       } finally {
-        context.changes += 1;
         await context.refresh();
       }
+      if (bar.element.contains(document.activeElement))
+        focusAfter(context, pane, next);
     });
 
   const undoLast = () =>
@@ -166,11 +196,11 @@ export function createTaskSelection(
       const id = undo;
       if (id === undefined) return;
       undo = undefined;
+      context.changes += 1;
       try {
         await context.api.call('tasks.undoMany', { undo: id });
         context.announce('Change undone.');
       } finally {
-        context.changes += 1;
         await context.refresh();
       }
     });

@@ -49,8 +49,8 @@ export type BulkUndoId = z.infer<typeof BulkUndoId>;
 export const TaskBulkMethods = {
   /**
    * Makes one change to every task named, all or nothing: one the change
-   * cannot apply to (an epic into a sprint's project…) refuses the whole
-   * change, naming the task. Returns every task that changed, the copies
+   * cannot apply to (a label on a task that has 20 already) refuses the
+   * whole change, naming the task. Returns every task that changed, the copies
    * finished repeating tasks left included, and what undoes it, or null
    * when nothing changed.
    */

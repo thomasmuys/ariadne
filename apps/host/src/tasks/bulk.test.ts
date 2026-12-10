@@ -205,6 +205,17 @@ describe('BulkTaskChanges', () => {
     expect(tasks.get(child).parentId).toBe(parent);
   });
 
+  it('keeps a subtask in its parent when both move, whatever their order', () => {
+    const game = projects.create('Game').id;
+    const site = projects.create('Site').id;
+    const parent = tasks.add('Parent', { projectId: game, status: 'doing' }).id;
+    // In To do, so the board's order meets it before its parent.
+    const child = tasks.add('Child', { parentId: parent }).id;
+    bulk.change([parent, child], { field: 'project', projectId: site });
+    expect(field([parent, child], 'projectId')).toEqual([site, site]);
+    expect(tasks.get(child).parentId).toBe(parent);
+  });
+
   it('leaves alone what changed again since, and undoes only once', () => {
     const a = tasks.add('A', { priority: 'low' }).id;
     const b = tasks.add('B', { priority: 'low' }).id;
