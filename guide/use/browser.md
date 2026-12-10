@@ -15,7 +15,7 @@ Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your
 Right-click anywhere in a web page for a menu that fits what you clicked:
 
 - **A link**: **Open link in new tab**, **Open link in background tab** (it opens behind the tab you are reading) and **Copy link address**. New tabs open in the same profile.
-- **A picture**: **Open image in new tab**, **Copy image** and **Save image**, which saves it like any [download](#downloads).
+- **A picture**: **Open image in new tab**, **Copy image** and **Save image**, which saves it like any [download](#downloads). Pictures a page drew itself can only be copied.
 - **Selected text**: **Copy**, and **Search DuckDuckGo for …** in a new tab.
 - **A text field**: **Cut**, **Copy**, **Paste** and **Select all**. A word underlined as misspelled gets up to five suggestions at the top of the menu (click one to replace the word) and **Add to dictionary**. Ariadne checks spelling in the language of your computer.
 - **Anywhere else**: **Back**, **Forward**, **Reload** and **View page source**, which opens the page's HTML in a new tab.

@@ -1,5 +1,6 @@
 import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron';
 import { SEARCH_URL, webUrl } from './address.ts';
+import { MAX_ADDRESS_LENGTH } from './browser-state.ts';
 
 /** Most spelling suggestions shown; Chromium sends a few more at times. */
 const MAX_SUGGESTIONS = 5;
@@ -103,7 +104,8 @@ function spellingItems(params: MenuParams): PageMenuItem[] {
 }
 
 function linkItems({ linkURL }: MenuParams): PageMenuItem[] {
-  if (!linkURL) return [];
+  // A page can link a huge `data:` address; that is not worth a copy.
+  if (!linkURL || linkURL.length > MAX_ADDRESS_LENGTH) return [];
   const url = webUrl(linkURL);
   const open: PageMenuItem[] = url
     ? [
@@ -148,7 +150,9 @@ function imageItems(params: MenuParams, tab: MenuTab): PageMenuItem[] {
 }
 
 function selectionItems({ selectionText }: MenuParams): PageMenuItem[] {
-  const query = selectionText.slice(0, MAX_SEARCH_LENGTH).trim();
+  // A cut can split a surrogate pair, and pages can hold lone ones, which
+  // `encodeURIComponent` throws on.
+  const query = selectionText.slice(0, MAX_SEARCH_LENGTH).toWellFormed().trim();
   if (!query) return [];
   return [
     {
@@ -169,9 +173,16 @@ function selectionItems({ selectionText }: MenuParams): PageMenuItem[] {
 
 /** The start of the selection on one line, cut short with an ellipsis. */
 function shownSelection(query: string): string {
-  const line = query.slice(0, MAX_SHOWN_SELECTION * 2).replace(/\s+/g, ' ');
+  const line = query
+    .slice(0, MAX_SHOWN_SELECTION * 2)
+    .replace(/\s+/g, ' ')
+    // Bidi overrides and other invisible marks would garble the label.
+    .replace(/[\p{Cc}\p{Cf}]/gu, '');
   return line.length > MAX_SHOWN_SELECTION
-    ? `${line.slice(0, MAX_SHOWN_SELECTION - 1).trimEnd()}…`
+    ? `${line
+        .slice(0, MAX_SHOWN_SELECTION - 1)
+        .toWellFormed()
+        .trimEnd()}…`
     : line;
 }
 

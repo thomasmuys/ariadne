@@ -760,6 +760,23 @@ describe('WindowTabs', () => {
       ]);
     });
 
+    it('does nothing once the browser is hidden or the page moved on', () => {
+      const { t, contents, rightClick } = shown();
+      const paste = () =>
+        rightClick({ isEditable: true })?.template.find(
+          (i) => i.label === 'Paste',
+        )?.click as () => void;
+      const hidden = paste();
+      t.tabs.act({ type: 'layout', shown: false });
+      hidden();
+      t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+      const moved = paste();
+      contents.url = 'https://example.com/other';
+      contents.emit('did-navigate');
+      moved();
+      expect(contents.menuCalls).toEqual([]);
+    });
+
     it('does nothing once its tab closed', () => {
       const { t, contents, rightClick } = shown();
       const item = rightClick({ isEditable: true })?.template.find(

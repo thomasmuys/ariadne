@@ -287,7 +287,10 @@ export class WindowTabs {
     if (url) this.#load(id, url);
   }
 
-  /** Loads a checked web address in a tab; its page takes focus unless `focus` is false. */
+  /**
+   * Loads a checked web address in a tab, or the `view-source:` of one from
+   * its menu; its page takes focus unless `focus` is false.
+   */
   #load(id: string, url: string, { focus = true } = {}): void {
     const tab = this.#list.get(id);
     if (!tab) return;
@@ -344,7 +347,7 @@ export class WindowTabs {
   #contextMenu(id: string, params: ContextMenuParams): void {
     const tab = this.#list.get(id);
     if (!this.#shown || !tab || id !== this.#list.activeId) return;
-    const run = (action: PageMenuAction) => this.#runMenu(id, action);
+    const run = (action: PageMenuAction) => this.#runMenu(id, tab.url, action);
     const template = menuTemplate(pageMenu(params, tab), run);
     // The menu key has no pointer: open where the page says, in its view.
     const bounds = this.#bounds;
@@ -355,10 +358,13 @@ export class WindowTabs {
     );
   }
 
-  /** Runs a right-click menu item, if its tab is still open. */
-  #runMenu(id: string, action: PageMenuAction): void {
+  /**
+   * Runs a right-click menu item, if its tab still shows the page it was
+   * opened on (`url`) in the shown browser: the spot it names is gone otherwise.
+   */
+  #runMenu(id: string, url: string, action: PageMenuAction): void {
     const page = this.#pages.get(id);
-    if (!page?.alive || !this.#list.get(id)) return;
+    if (!this.#shown || !page?.alive || this.#list.get(id)?.url !== url) return;
     if (action.type === 'open-tab') {
       this.#openBeside(id, action.url, action.background);
     } else if (action.type === 'copy-text') this.#options.copyText(action.text);

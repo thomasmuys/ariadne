@@ -166,6 +166,21 @@ describe('pageMenu', () => {
     });
   });
 
+  it('never fails on a split emoji or a lone surrogate, and drops hidden marks', () => {
+    for (const selectionText of [`${'a'.repeat(999)}😀`, 'x\uD800y']) {
+      expect(() => pageMenu(params({ selectionText }), TAB)).not.toThrow();
+    }
+    const menu = pageMenu(params({ selectionText: 'evil\u202Etxt.exe' }), TAB);
+    expect(labels(menu)[1]).toBe('Search DuckDuckGo for “eviltxt.exe”');
+  });
+
+  it('leaves out a link address too long to copy', () => {
+    const linkURL = `data:text/plain,${'a'.repeat(5000)}`;
+    expect(labels(pageMenu(params({ linkURL }), TAB))).not.toContain(
+      'Copy link address',
+    );
+  });
+
   it('edits a text field, as far as it can be', () => {
     const menu = pageMenu(
       params({ isEditable: true, selectionText: 'hi' }),

@@ -127,7 +127,7 @@ export function setUpBrowserTabs(
         Menu.buildFromTemplate(template).popup({ window, ...at }),
       copyText: (text) => {
         clipboard.writeText(text).catch((error: unknown) => {
-          console.warn('Could not copy the link address', error);
+          console.warn('Could not copy to the clipboard', error);
         });
       },
       zoom: zoomStore(),
