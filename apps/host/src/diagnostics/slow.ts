@@ -32,6 +32,8 @@ const WAITS_BY_DESIGN: ReadonlySet<RpcMethodName> = new Set<RpcMethodName>([
   'calendars.update',
   'clips.link',
   'clips.text',
+  'connections.install',
+  'connections.installPlan',
   'connections.status',
   'connections.test',
   'conversations.send',

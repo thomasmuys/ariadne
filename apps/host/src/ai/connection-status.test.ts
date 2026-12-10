@@ -95,7 +95,7 @@ exit 2`,
     };
   }
 
-  it('lists every connection, each not installed with its install page', async () => {
+  it('lists every connection, each not installed with Install and its install page', async () => {
     const rows = await connectionStatuses(access());
     expect(rows.map((row) => row.id)).toEqual([
       'claude',
@@ -112,9 +112,17 @@ exit 2`,
       account: null,
       problem: 'Claude Code is not installed on this computer.',
       fixes: [
+        { kind: 'run', tool: 'claude', action: 'install', version: null },
         { kind: 'install', url: 'https://code.claude.com/docs/en/setup' },
       ],
     });
+    expect(rows[2]?.fixes[0]).toEqual({
+      kind: 'run',
+      tool: 'gemini',
+      action: 'install',
+      version: null,
+    });
+    // Antigravity CLI waits for a check on the real CLI (#671).
     expect(rows[3]?.fixes).toEqual([
       { kind: 'install', url: 'https://antigravity.google/docs/cli/install' },
     ]);
@@ -143,6 +151,46 @@ exit 2`,
       problem: null,
       fixes: [],
     });
+  });
+
+  it('offers an update when a newer version is out, on the default row only', async () => {
+    const path = tool(
+      'claude-old',
+      '2.1.3 (Claude Code)',
+      '{"loggedIn":true,"authMethod":"claude.ai"}',
+    );
+    const asked: string[] = [];
+    const rows = await connectionStatuses(
+      access({
+        claude: { claudePath: () => Promise.resolve(path), env: {} },
+        latest: (tool) => {
+          asked.push(tool);
+          return Promise.resolve(tool === 'claude' ? '2.1.10' : undefined);
+        },
+      }),
+      [
+        {
+          id: 'claude-0a1b2c3d',
+          harness: 'claude',
+          name: 'Work',
+          folder: join(dir, 'work'),
+          own: true,
+        },
+      ],
+    );
+    expect(rows[0]?.fixes).toEqual([
+      { kind: 'run', tool: 'claude', action: 'update', version: '2.1.10' },
+    ]);
+    expect(rows.find((row) => row.id === 'claude-0a1b2c3d')?.fixes).toEqual([]);
+    // Antigravity CLI and the local server are never looked up.
+    expect(asked.sort()).toEqual(['claude', 'codex', 'gemini']);
+    const [same] = await connectionStatuses(
+      access({
+        claude: { claudePath: () => Promise.resolve(path), env: {} },
+        latest: () => Promise.resolve('2.1.3'),
+      }),
+    );
+    expect(same?.fixes).toEqual([]);
   });
 
   it('offers to sign Claude Code in, or to update one that cannot say', async () => {

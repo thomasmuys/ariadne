@@ -37,6 +37,12 @@ export function codexCandidates(search: ProgramSearch): string[] {
   const candidates = onPath(search, 'codex');
   candidates.push(joinPath(home, '.local', 'bin', exe));
   if (platform === 'win32') {
+    // Where OpenAI's installer script puts it.
+    const localAppData = env['LOCALAPPDATA'];
+    if (localAppData)
+      candidates.push(
+        joinPath(localAppData, 'Programs', 'OpenAI', 'Codex', 'bin', exe),
+      );
     // npm's `codex.cmd` needs a shell; start its native program instead.
     const appData = env['APPDATA'];
     if (appData)

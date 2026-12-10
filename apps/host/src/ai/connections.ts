@@ -23,6 +23,7 @@ import {
   type ConnectionAccess,
 } from './connection-status.ts';
 import { LocalModels } from './local.ts';
+import { latestVersions } from '../tool-install/latest-version.ts';
 
 /** Where the names the user gave connections are kept, as JSON. */
 const NAMES_KEY = 'connections.names';
@@ -98,7 +99,10 @@ export function connectionFeature({
   claude,
   dataFolder,
 }: HostContext): HostFeature<
-  Exclude<Extract<RpcMethodName, `connections.${string}`>, 'connections.test'>
+  Exclude<
+    Extract<RpcMethodName, `connections.${string}`>,
+    'connections.test' | 'connections.installPlan' | 'connections.install'
+  >
 > {
   const names = new ConnectionNameStore(db);
   const added = new AddedConnections({ db, dataFolder });
@@ -110,6 +114,7 @@ export function connectionFeature({
       antigravity: acpAccess(ANTIGRAVITY_CLI),
     },
     local: new LocalModels({ db }),
+    latest: latestVersions(),
   };
   const setup = (): ConnectionSetup => ({
     names: names.names(),

@@ -7,6 +7,7 @@ import { calendarFeature } from './calendars/rpc.ts';
 import { clipFeature } from './clips.ts';
 import { commentFeature } from './comment-rpc.ts';
 import { connectionFeature } from './ai/connections.ts';
+import { toolInstallFeature } from './tool-install/rpc.ts';
 import { conversationFeature } from './conversations/rpc.ts';
 import { dailyFeature } from './daily.ts';
 import { diagnosticsFeature } from './diagnostics/rpc.ts';
@@ -52,6 +53,7 @@ export function startFeatures(context: HostContext) {
     clipFeature(context),
     aiFeature(context),
     connectionFeature(context),
+    toolInstallFeature(context),
     commentFeature(context),
     // Before runs, so it stops starting runs before they close.
     scheduleFeature(context, runs.agentRuns),

@@ -240,7 +240,9 @@ Each tool has a **default connection** (whose id is the harness's, using
 the tool's own sign-in) and can have **added connections** (`AddedConnection`,
 ids like `claude-0a1b2c3d`), each with its own **sign-in folder**: the
 folder the tool keeps its login in, set per run through `CLAUDE_CONFIG_DIR`,
-`CODEX_HOME` or `GEMINI_CLI_HOME`. A run records its connection.
+`CODEX_HOME` or `GEMINI_CLI_HOME`. A run records its connection. Settings
+can **install** or **update** a connection's tool (`InstallTool`, through
+`connections.install`) with that company's own installer or npm package.
 _Avoid_: Provider in the UI, route (in code), account (that is who the tool
 is signed in as), profile (browser profiles)
 

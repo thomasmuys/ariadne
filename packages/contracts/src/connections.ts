@@ -10,6 +10,7 @@ import {
 } from './connection-ids.ts';
 import { FolderPath } from './projects.ts';
 import { RUN_HARNESSES } from './runs.ts';
+import { InstallAction, InstallTool } from './tool-install.ts';
 
 /**
  * Connections: the routes Ariadne reaches a model through. Each is one
@@ -116,6 +117,8 @@ const CheckText = z.string().max(MAX_CONNECTION_TEXT_CHARS);
  * - `install`: the tool's install page, opened in the browser.
  * - `command`: a command to run in a terminal (sign in, sign out, update),
  *   which Settings offers to copy.
+ * - `run`: installing or updating the tool, which Ariadne can do itself
+ *   (`connections.install`); `version` is the newest one, where known.
  */
 export const ConnectionFix = z.discriminatedUnion('kind', [
   z.object({
@@ -128,6 +131,12 @@ export const ConnectionFix = z.discriminatedUnion('kind', [
     command: z.string().min(1).max(17_000),
     /** What the command does, such as `Sign in`. */
     label: z.string().min(1).max(60),
+  }),
+  z.object({
+    kind: z.literal('run'),
+    tool: InstallTool,
+    action: InstallAction,
+    version: z.string().max(100).nullable(),
   }),
 ]);
 export type ConnectionFix = z.infer<typeof ConnectionFix>;

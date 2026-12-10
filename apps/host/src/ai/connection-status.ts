@@ -1,6 +1,7 @@
 import {
   CONNECTION_DEFAULT_NAMES,
   DefaultConnectionId,
+  InstallTool,
   MAX_ACCOUNT_CHARS,
   MAX_CONNECTION_TEXT_CHARS,
   MAX_VERSION_CHARS,
@@ -19,6 +20,7 @@ import { claudeAuth } from '../claude-code/claude-sign-in.ts';
 import { readCodexSignIn } from '../codex/codex-account.ts';
 import { codexSignInProblem, type CodexAccess } from '../codex/codex.ts';
 import { programVersion } from '../installed-program.ts';
+import { isNewer, type LatestVersion } from '../tool-install/latest-version.ts';
 import { inFolder, signInFolderEnv, type Env } from './sign-in-folder.ts';
 
 /**
@@ -61,6 +63,11 @@ export interface ConnectionAccess {
   codex: CodexAccess;
   acp: Record<'gemini' | 'antigravity', AcpAccess>;
   local: { server(): Promise<LocalServer> };
+  /**
+   * The newest version of each tool Ariadne can install, so a row offers
+   * to update; left out, no update is offered.
+   */
+  latest?: LatestVersion;
   /** The home folder whose tool settings are read. */
   home?: string;
   timeoutMs?: number;
@@ -106,11 +113,50 @@ export function connectionStatuses(
     targets.map((target) =>
       guarded(
         target,
-        () => check(access, target),
+        () => withUpdate(access, target),
         access.timeoutMs ?? CHECK_TIMEOUT_MS,
       ),
     ),
   );
+}
+
+/** The tool a default connection's row can install or update, if any. */
+function installable({ tool, added }: Target): InstallTool | undefined {
+  // An added connection runs the same program, whose own row offers it.
+  return added ? undefined : InstallTool.safeParse(tool).data;
+}
+
+/**
+ * `target`'s check, with Install for a tool that is missing and Update
+ * for one with a newer version out.
+ */
+async function withUpdate(
+  access: ConnectionAccess,
+  target: Target,
+): Promise<ConnectionStatus> {
+  const tool = installable(target);
+  // Looked up alongside the check, which takes longer.
+  const latest = tool ? access.latest?.(tool) : undefined;
+  const found = await check(access, target);
+  if (!tool) return found;
+  if (found.found === null)
+    return {
+      ...found,
+      fixes: [
+        { kind: 'run', tool, action: 'install', version: null },
+        ...found.fixes,
+      ],
+    };
+  const newest = await latest;
+  if (!newest || !found.version || !isNewer(newest, found.version))
+    return found;
+  return {
+    ...found,
+    fixes: [
+      ...found.fixes.slice(0, 3),
+      { kind: 'run', tool, action: 'update', version: newest },
+    ],
+  };
 }
 
 function check(
