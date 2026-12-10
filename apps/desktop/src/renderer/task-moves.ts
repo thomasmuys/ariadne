@@ -129,3 +129,25 @@ function addedTasks(tasks: readonly Task[], changed: readonly Task[]): Task[] {
   const known = new Set(tasks.map((task) => task.id));
   return changed.filter((task) => !known.has(task.id));
 }
+
+/**
+ * `task` with the fields a change of fields set on the host (`changed`):
+ * priority, due date, labels, kind, parent, sprint, custom fields,
+ * blockers, repeat and reminder, and only those. Its status may have moved
+ * since, in a call still on its way.
+ */
+export function withFields(task: Task, changed: Task): Task {
+  return {
+    ...task,
+    priority: changed.priority,
+    dueDate: changed.dueDate,
+    labels: changed.labels,
+    kind: changed.kind,
+    parentId: changed.parentId,
+    sprintId: changed.sprintId,
+    fieldValues: changed.fieldValues,
+    blockedBy: changed.blockedBy,
+    repeat: changed.repeat,
+    remindAt: changed.remindAt,
+  };
+}

@@ -95,6 +95,8 @@ export interface TasksContext {
    * view even if they no longer match, so they never vanish under the user.
    */
   readonly pinned: Set<string>;
+  /** The tasks selected for a change to all of them (`task-selection/`). */
+  selected: ReadonlySet<string>;
 
   /** Reports a failed promise through `onError`. */
   run(work: Promise<unknown>): void;

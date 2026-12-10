@@ -1,6 +1,7 @@
 // Shared by the task view's tests: a fake host and helpers to drive the view.
 import type {
   AgentRun,
+  BulkTaskChange,
   Calendar,
   CalendarEvent,
   CustomField,
@@ -61,6 +62,8 @@ export function setup(
   let fields: CustomField[] = [];
   let savedViews: SavedView[] = [];
   const calls: { method: string; params: unknown }[] = [];
+  /** The tasks before each change `tasks.undoMany` can take back. */
+  const undos = new Map<string, Task[]>();
   const listeners = new Set<(event: HostEvent) => void>();
   let calendars: Calendar[] = [];
   let calendarEvents: CalendarEvent[] = [];
@@ -236,6 +239,13 @@ export function setup(
         case 'tasks.delete':
           tasks = tasks.filter((t) => t.id !== p.id);
           return { deleted: p.id };
+        case 'tasks.changeMany':
+        case 'tasks.undoMany':
+        case 'tasks.deleteMany': {
+          const answer = bulkCall(tasks, undos, method, params);
+          tasks = answer.tasks;
+          return answer.result;
+        }
         case 'tasks.load':
           return { state: toBase64(Y.encodeStateAsUpdate(new Y.Doc())) };
         case 'tasks.update':
@@ -375,6 +385,57 @@ function withValues(
 }
 
 /** The fake host's answer to a `customFields.*` call, and the fields after. */
+/** Changes, undoes and deletes several tasks, as the host does. */
+function bulkCall(
+  tasks: Task[],
+  undos: Map<string, Task[]>,
+  method: string,
+  params: unknown,
+): { tasks: Task[]; result: unknown } {
+  const {
+    ids = [],
+    change,
+    undo,
+  } = params as {
+    ids?: string[];
+    change?: BulkTaskChange;
+    undo?: string;
+  };
+  if (method === 'tasks.undoMany') {
+    const before = undos.get(undo ?? '');
+    if (!before) throw new Error('That change can no longer be undone.');
+    return { tasks: before, result: {} };
+  }
+  if (method === 'tasks.deleteMany')
+    return {
+      tasks: tasks.filter((t) => !ids.includes(t.id)),
+      result: { deleted: ids },
+    };
+  let next = tasks;
+  for (const id of ids) {
+    if (change?.field === 'status') {
+      next = planMoveWithSubtasks(next, id, change.status, 99, 'open');
+      continue;
+    }
+    next = next.map((t) => {
+      if (t.id !== id || !change) return t;
+      if (change.field === 'priority')
+        return { ...t, priority: change.priority };
+      if (change.field === 'dueDate') return { ...t, dueDate: change.dueDate };
+      if (change.field === 'project')
+        return { ...t, projectId: change.projectId };
+      const others = t.labels.filter((l) => l !== change.labelId);
+      return { ...t, labels: change.on ? [...others, change.labelId] : others };
+    });
+  }
+  const key = `00000000-0000-4000-9000-${String(undos.size).padStart(12, '0')}`;
+  undos.set(key, tasks);
+  return {
+    tasks: next,
+    result: { changed: next.filter((t, i) => t !== tasks[i]), undo: key },
+  };
+}
+
 function customFieldCall(
   fields: CustomField[],
   method: string,

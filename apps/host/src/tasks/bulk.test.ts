@@ -232,9 +232,10 @@ describe('BulkTaskChanges', () => {
 
   it('gives no undo when nothing changed', () => {
     const a = tasks.add('A', { priority: 'high' }).id;
-    expect(
-      bulk.change([a], { field: 'priority', priority: 'high' }),
-    ).toEqual({ changed: [], undo: null });
+    expect(bulk.change([a], { field: 'priority', priority: 'high' })).toEqual({
+      changed: [],
+      undo: null,
+    });
   });
 
   it('keeps only the last twenty undos', () => {
@@ -257,9 +258,7 @@ describe('BulkTaskChanges', () => {
     const child = tasks.add('Child', { parentId: parent }).id;
     const other = tasks.add('Other').id;
     const keep = tasks.add('Keep').id;
-    expect(bulk.delete([other, parent]).sort()).toEqual(
-      [other, parent].sort(),
-    );
+    expect(bulk.delete([other, parent]).sort()).toEqual([other, parent].sort());
     expect(tasks.list().map((t) => t.title)).toEqual(['Child', 'Keep']);
     expect(tasks.get(child).parentId).toBeNull();
     expect(tasks.get(keep).position).toBe(1);

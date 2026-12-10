@@ -92,10 +92,7 @@ export class BulkTaskChanges {
       throw new TaskError(
         'That change can no longer be undone. Change the tasks back by hand.',
       );
-    restoreTasks(
-      { db: this.#db, tasks: this.#tasks },
-      { ...restore, origin },
-    );
+    restoreTasks({ db: this.#db, tasks: this.#tasks }, { ...restore, origin });
     this.#undos.delete(undo);
   }
 
@@ -132,7 +129,11 @@ function applyChange(
   switch (change.field) {
     case 'status':
       if (task.status !== change.status)
-        tasks.move(task.id, { status: change.status, subtasks: 'open' }, origin);
+        tasks.move(
+          task.id,
+          { status: change.status, subtasks: 'open' },
+          origin,
+        );
       return;
     case 'priority':
       tasks.setFields(task.id, { priority: change.priority }, origin);

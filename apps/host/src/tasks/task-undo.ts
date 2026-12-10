@@ -166,8 +166,7 @@ export function restoreTasks(
       for (const id of copies) {
         const copy = exists(id) ? tasks.get(id) : undefined;
         // Renamed, described, moved or done since: it is the user's now.
-        if (copy && copy.updatedAt === copy.createdAt)
-          tasks.delete(id, origin);
+        if (copy && copy.updatedAt === copy.createdAt) tasks.delete(id, origin);
       }
       const relinked = unlinkAdded(
         tasks,

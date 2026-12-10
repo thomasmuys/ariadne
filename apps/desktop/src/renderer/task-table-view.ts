@@ -20,6 +20,7 @@ import {
   type TableSettings,
 } from './task-table.ts';
 import { openKeyButton, visible, type TasksContext } from './tasks-context.ts';
+import { markSelected } from './task-selection/task-selection.ts';
 import { el } from './dom.ts';
 import { createVirtualList } from './virtual-list/virtual-list.ts';
 
@@ -260,6 +261,7 @@ export function createTaskTableView(
         return cell;
       }),
     );
+    markSelected(context, tr, tr.querySelector('.task-open') ?? tr);
     return tr;
   }
 
