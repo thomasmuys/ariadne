@@ -123,6 +123,12 @@ export const RENDERER_METHODS = [
   'improve.status',
   'improve.setFolder',
   'improve.start',
+  'calendars.list',
+  'calendars.add',
+  'calendars.update',
+  'calendars.remove',
+  'calendars.refresh',
+  'calendars.events',
 ] as const;
 export type RendererMethod = (typeof RENDERER_METHODS)[number];
 

@@ -1,0 +1,137 @@
+import type { Calendar, CalendarEvent, HostEvent } from '@ariadne/contracts';
+import type { AriadneBridge } from '../../ipc.ts';
+
+export type CalendarApi = Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+
+/** The calendars the user subscribes to and their events for the days shown. */
+export interface CalendarSource {
+  /** Every calendar, with changes still on their way to the host. */
+  readonly calendars: readonly Calendar[];
+  /** The events loaded for the days asked for last. */
+  readonly events: readonly CalendarEvent[];
+  /**
+   * Loads the calendars the first time, and the events of `from` to `to`
+   * unless they are loaded or loading.
+   */
+  want(from: string, to: string): void;
+  /** Shows or hides a calendar's events; the view shows it at once. */
+  setShown(id: string, shown: boolean): void;
+  /** Takes a calendar the host returned after a change. */
+  merge(calendar: Calendar): void;
+  /** Takes the list the host returned, dropping removed calendars. */
+  replace(calendars: readonly Calendar[]): void;
+}
+
+/**
+ * Loads calendars and their events, again when the host says they changed,
+ * and calls `changed` after each answer. Lists and events each have their
+ * own sequence, bumped by every write, so an older answer never lands last.
+ */
+export function createCalendarSource({
+  api,
+  onError,
+  changed,
+}: {
+  api: CalendarApi;
+  onError: (error: unknown) => void;
+  changed: () => void;
+}): CalendarSource {
+  let calendars: Calendar[] = [];
+  let events: CalendarEvent[] = [];
+  let listSeq = 0;
+  let eventsSeq = 0;
+  /** The days asked for, `from/to`; loaded or loading. */
+  let range: { from: string; to: string } | undefined;
+  /** Show or hide changes sent and not answered, by calendar. */
+  const pending = new Map<string, { shown: boolean; count: number }>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let listed = false;
+
+  function loadList(): void {
+    listed = true;
+    const seq = ++listSeq;
+    api.call('calendars.list').then((list) => {
+      if (seq !== listSeq) return;
+      calendars = list;
+      // Their events changed too, or were waiting for the list.
+      loadEvents();
+      changed();
+    }, onError);
+  }
+
+  /** Loads the events of the days asked for, when there are calendars. */
+  function loadEvents(): void {
+    if (!range || calendars.length === 0) return;
+    const seq = ++eventsSeq;
+    api.call('calendars.events', range).then((list) => {
+      if (seq !== eventsSeq) return;
+      events = list;
+      changed();
+    }, onError);
+  }
+
+  api.onHostEvent((event: HostEvent) => {
+    if (event.event !== 'calendars.changed') return;
+    // A fetch of several calendars changes them in a burst.
+    clearTimeout(timer);
+    timer = setTimeout(loadList, 100);
+  });
+
+  function merge(calendar: Calendar): void {
+    listSeq += 1;
+    calendars = calendars.some((c) => c.id === calendar.id)
+      ? calendars.map((c) => (c.id === calendar.id ? calendar : c))
+      : [...calendars, calendar];
+    changed();
+  }
+
+  return {
+    get calendars() {
+      return calendars.map((c) => {
+        const sent = pending.get(c.id);
+        return sent ? { ...c, shown: sent.shown } : c;
+      });
+    },
+    get events() {
+      return events;
+    },
+    want(from, to) {
+      if (!listed) loadList();
+      if (range?.from === from && range.to === to) return;
+      range = { from, to };
+      loadEvents();
+    },
+    setShown(id, shown) {
+      const before = pending.get(id);
+      pending.set(id, { shown, count: (before?.count ?? 0) + 1 });
+      listSeq += 1;
+      changed();
+      api
+        .call('calendars.update', { id, shown })
+        .then(
+          (calendar) => {
+            const now = pending.get(id);
+            // Only the last answer is the state the user chose.
+            if (now?.count === 1) merge(calendar);
+          },
+          (error: unknown) => {
+            onError(error);
+            loadList();
+          },
+        )
+        .finally(() => {
+          const now = pending.get(id);
+          if (!now) return;
+          if (now.count > 1) now.count -= 1;
+          else pending.delete(id);
+          changed();
+        });
+    },
+    merge,
+    replace(list) {
+      listSeq += 1;
+      calendars = [...list];
+      changed();
+    },
+  };
+}

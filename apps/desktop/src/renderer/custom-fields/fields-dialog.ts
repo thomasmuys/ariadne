@@ -6,6 +6,7 @@ import {
   type CustomFieldType,
 } from '@ariadne/contracts';
 import { button, el, option } from '../dom.ts';
+import { holdRedraws } from '../hold-redraws.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 import { fillSelect } from '../task-fields.ts';
 import type { TasksContext } from '../tasks-context.ts';
@@ -162,29 +163,6 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
     },
     close,
   };
-}
-
-/**
- * Tells when a redraw of `rows` would lose something: typing not saved yet,
- * a Remove or Delete waiting for its second press, or a button being pressed
- * (leaving a field saves it on the way to the click). Calls `redraw` once
- * the user lets go or leaves a field, to draw what waited.
- */
-function holdRedraws(rows: HTMLElement, redraw: () => void): () => boolean {
-  let pressing = false;
-  const later = () => setTimeout(redraw, 0);
-  rows.addEventListener('focusout', later);
-  rows.addEventListener('pointerdown', () => {
-    pressing = true;
-  });
-  document.addEventListener('pointerup', () => {
-    if (!pressing) return;
-    pressing = false;
-    later();
-  });
-  return () =>
-    pressing ||
-    rows.querySelector('[data-typed="true"], [data-armed="true"]') !== null;
 }
 
 /** The dialog's heading, project menu and lines of text. */

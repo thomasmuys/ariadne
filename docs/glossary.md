@@ -49,6 +49,11 @@ per day. A **restore** replaces the workspace with a backup and keeps the data
 it replaces in `before-restore`.
 _Avoid_: Export, snapshot (in the UI), sync
 
+**Calendar**: An outside calendar (Outlook, Google, iCloud) the workspace
+subscribes to by its ICS link. Its **events** show read-only in the task
+calendar, each calendar in its own colour, and can be hidden.
+_Avoid_: Calendar account, feed (in the UI), subscription
+
 ## Tasks
 
 **Task**: Work to do, with a key, a title, a status (To do, Doing, Done), a

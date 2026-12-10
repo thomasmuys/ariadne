@@ -1,0 +1,192 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_EVENTS, NotACalendar, parseCalendar } from './ics.ts';
+
+/** An Outlook feed, as Outlook writes zones: a Windows name with its rules. */
+const ROMANCE = `BEGIN:VTIMEZONE
+TZID:Romance Standard Time
+BEGIN:STANDARD
+DTSTART:16010101T030000
+TZOFFSETFROM:+0200
+TZOFFSETTO:+0100
+RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:16010101T020000
+TZOFFSETFROM:+0100
+TZOFFSETTO:+0200
+RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3
+END:DAYLIGHT
+END:VTIMEZONE`;
+
+const feed = (...parts: string[]) =>
+  ['BEGIN:VCALENDAR', 'VERSION:2.0', ...parts, 'END:VCALENDAR'].join('\r\n');
+
+const DECEMBER = {
+  from: new Date('2026-12-01T00:00:00Z'),
+  to: new Date('2027-01-01T00:00:00Z'),
+};
+
+describe('parseCalendar', () => {
+  it('expands a weekly meeting with a skipped and a moved occurrence', async () => {
+    const { name, events } = await parseCalendar(
+      feed(
+        'X-WR-CALNAME:Work',
+        ROMANCE,
+        'BEGIN:VEVENT',
+        'UID:standup',
+        'SUMMARY:Standup',
+        'LOCATION:Room 4',
+        'DTSTART;TZID=Romance Standard Time:20261207T093000',
+        'DTEND;TZID=Romance Standard Time:20261207T094500',
+        'RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=6',
+        'EXDATE;TZID=Romance Standard Time:20261209T093000',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:standup',
+        'RECURRENCE-ID;TZID=Romance Standard Time:20261214T093000',
+        'SUMMARY:Standup (moved)',
+        'DTSTART;TZID=Romance Standard Time:20261214T110000',
+        'DTEND;TZID=Romance Standard Time:20261214T111500',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(name).toBe('Work');
+    expect(events.map((e) => [e.title, e.start, e.end])).toEqual([
+      ['Standup', '2026-12-07T08:30:00.000Z', '2026-12-07T08:45:00.000Z'],
+      [
+        'Standup (moved)',
+        '2026-12-14T10:00:00.000Z',
+        '2026-12-14T10:15:00.000Z',
+      ],
+      ['Standup', '2026-12-16T08:30:00.000Z', '2026-12-16T08:45:00.000Z'],
+      ['Standup', '2026-12-21T08:30:00.000Z', '2026-12-21T08:45:00.000Z'],
+      ['Standup', '2026-12-23T08:30:00.000Z', '2026-12-23T08:45:00.000Z'],
+    ]);
+    expect(events[0]).toMatchObject({ location: 'Room 4', allDay: false });
+    expect(new Set(events.map((e) => e.id)).size).toBe(5);
+  });
+
+  it('reads a zone the feed names but does not define', async () => {
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:ny',
+        'SUMMARY:Call with New York',
+        'DTSTART;TZID=America/New_York:20261210T090000',
+        'DURATION:PT1H',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    // New York is UTC-5 in December.
+    expect(events[0]).toMatchObject({
+      start: '2026-12-10T14:00:00.000Z',
+      end: '2026-12-10T15:00:00.000Z',
+    });
+  });
+
+  it('keeps all-day events as days, ending the day after the last', async () => {
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:xmas',
+        'SUMMARY:Holidays',
+        'DTSTART;VALUE=DATE:20261224',
+        'DTEND;VALUE=DATE:20261227',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:one-day',
+        'SUMMARY:Day off',
+        'DTSTART;VALUE=DATE:20261218',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(events.map((e) => [e.title, e.allDay, e.start, e.end])).toEqual([
+      ['Holidays', true, '2026-12-24', '2026-12-27'],
+      ['Day off', true, '2026-12-18', '2026-12-19'],
+    ]);
+  });
+
+  it('leaves out cancelled events and those outside the span', async () => {
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:gone',
+        'STATUS:CANCELLED',
+        'SUMMARY:Cancelled',
+        'DTSTART:20261210T100000Z',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:old',
+        'SUMMARY:Last year',
+        'DTSTART:20251210T100000Z',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:kept',
+        'SUMMARY:Kept',
+        'DTSTART:20261210T100000Z',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(events.map((e) => e.title)).toEqual(['Kept']);
+  });
+
+  it('keeps two events that share a UID apart', async () => {
+    const event = (title: string) => [
+      'BEGIN:VEVENT',
+      'UID:same',
+      `SUMMARY:${title}`,
+      'DTSTART:20261210T100000Z',
+      'END:VEVENT',
+    ];
+    const { events } = await parseCalendar(
+      feed(...event('One'), ...event('Two')),
+      DECEMBER,
+    );
+    expect(events.map((e) => e.id)).toEqual(['same', 'same#2']);
+  });
+
+  it('stops a rule that repeats every second since 1990', async () => {
+    const started = Date.now();
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:flood',
+        'SUMMARY:Flood',
+        'DTSTART:19900101T000000Z',
+        'RRULE:FREQ=SECONDLY',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(events).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(5000);
+  }, 10_000);
+
+  it(`keeps at most ${MAX_EVENTS} occurrences`, async () => {
+    const { events } = await parseCalendar(
+      feed(
+        'BEGIN:VEVENT',
+        'UID:busy',
+        'SUMMARY:Busy',
+        'DTSTART:20261201T000000Z',
+        'RRULE:FREQ=MINUTELY',
+        'END:VEVENT',
+      ),
+      DECEMBER,
+    );
+    expect(events).toHaveLength(MAX_EVENTS);
+  });
+
+  it('refuses a page that is not a calendar', async () => {
+    await expect(
+      parseCalendar('<html>Sign in</html>', DECEMBER),
+    ).rejects.toThrow(NotACalendar);
+    await expect(
+      parseCalendar('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n', DECEMBER),
+    ).rejects.toThrow(NotACalendar);
+  });
+});

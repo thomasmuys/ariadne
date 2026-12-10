@@ -1,0 +1,50 @@
+import type { LabelColor } from '@ariadne/contracts';
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from 'drizzle-orm/sqlite-core';
+
+// Calendars live apart from schema.ts, which is at its size budget.
+// drizzle.config.ts and `openDatabase` read every schema file.
+
+/** Calendars the workspace subscribes to by their ICS link. */
+export const calendars = sqliteTable('calendars', {
+  id: text('id').primaryKey(),
+  url: text('url').notNull(),
+  /** The name the user gave it; null to use the feed's own. */
+  name: text('name'),
+  /** The name the feed gives itself (`X-WR-CALNAME`), from the last fetch. */
+  feedName: text('feed_name'),
+  color: text('color').$type<LabelColor>().notNull(),
+  shown: integer('shown', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+  syncedAt: text('synced_at'),
+  problem: text('problem'),
+});
+
+/**
+ * The occurrences of a calendar's events from its last fetch, kept for
+ * offline use. Starts and ends are days for all-day events and UTC instants
+ * otherwise, so both compare as text.
+ */
+export const calendarEvents = sqliteTable(
+  'calendar_events',
+  {
+    calendarId: text('calendar_id')
+      .notNull()
+      .references(() => calendars.id, { onDelete: 'cascade' }),
+    id: text('id').notNull(),
+    title: text('title').notNull(),
+    location: text('location').notNull(),
+    allDay: integer('all_day', { mode: 'boolean' }).notNull(),
+    start: text('start').notNull(),
+    end: text('end').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.calendarId, table.id] }),
+    index('calendar_events_start').on(table.start),
+  ],
+);

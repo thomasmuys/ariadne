@@ -1,5 +1,11 @@
 import type { Task } from '@ariadne/contracts';
 import {
+  createCalendarLayer,
+  eventItem,
+  type CalendarLayer,
+} from './calendars/calendar-layer.ts';
+import type { DayEvent } from './calendars/day-events.ts';
+import {
   byDueDate,
   CALENDAR_KEY,
   CALENDAR_MODE_LABELS,
@@ -28,6 +34,10 @@ export interface TaskCalendar {
   endStrayDrag(): void;
   /** Draws the calendar, or empties it when another layout shows. */
   render(): void;
+  /** The dialog that manages calendar subscriptions, for the view to place. */
+  readonly dialog: HTMLElement;
+  /** Closes the calendars dialog, as when the view is hidden. */
+  close(): void;
 }
 
 /** A due date sent and not answered yet, and how many are on their way. */
@@ -93,9 +103,14 @@ export function createTaskCalendar(
   const body = document.createElement('div');
   body.className = 'calendar-body';
   body.append(grid, undated);
+  const layer: CalendarLayer = createCalendarLayer({
+    api: context.api,
+    onError: context.onError,
+    changed: () => context.render(),
+  });
   const element = document.createElement('div');
   element.className = 'task-calendar';
-  element.append(head.element, hint, body);
+  element.append(head.element, layer.legend, hint, body);
 
   const drag = createTaskDrag(root, () => {
     for (const target of root.querySelectorAll('.drop-target')) {
@@ -150,6 +165,8 @@ export function createTaskCalendar(
       return drag.id;
     },
     endStrayDrag: () => drag.endStray(),
+    dialog: layer.dialog,
+    close: () => layer.close(),
     render() {
       element.hidden = context.layout !== 'calendar';
       if (element.hidden) {
@@ -163,12 +180,17 @@ export function createTaskCalendar(
         sortTasks(visible(context), context.filters.sort, context.fields),
         now.dueOf,
       );
+      const shownDays = calendarWeeks(anchor, mode).flat();
+      const events = layer.render(shownDays);
       grid.dataset.mode = mode;
       grid.replaceChildren(
         weekdayRow(),
-        ...calendarWeeks(anchor, mode)
-          .flat()
-          .map((day) => dayCell(now, day, days.get(day) ?? [])),
+        ...shownDays.map((day) =>
+          dayCell(now, day, {
+            tasks: days.get(day) ?? [],
+            events: events.get(day) ?? [],
+          }),
+        ),
       );
       undated.replaceChildren(...undatedList(now, none));
     },
@@ -318,11 +340,14 @@ function weekdayRow(): HTMLElement {
   return row;
 }
 
-/** One day: its date, its tasks, and in a month "+N more" past a few. */
+/**
+ * One day: its date, its calendars' events and its tasks, and in a month
+ * "+N more" past a few.
+ */
 function dayCell(
   scope: CalendarScope,
   day: string,
-  tasks: readonly Task[],
+  { tasks, events }: { tasks: readonly Task[]; events: readonly DayEvent[] },
 ): HTMLElement {
   const { context, mode, anchor } = scope;
   // A group, not a section: a month of regions floods landmark navigation.
@@ -344,33 +369,53 @@ function dayCell(
   heading.append(number, name);
   cell.setAttribute('aria-labelledby', heading.id);
   const list = document.createElement('ul');
-  const folded = mode === 'month' && tasks.length > DAY_LIMIT;
-  const shown = folded ? tasks.slice(0, DAY_LIMIT - 1) : tasks;
-  list.append(...shown.map((task) => taskItem(scope, task)));
+  const total = events.length + tasks.length;
+  const folded = mode === 'month' && total > DAY_LIMIT;
+  // Events come first, so a folded day keeps the meetings in sight.
+  const room = folded ? DAY_LIMIT - 1 : total;
+  const shownEvents = events.slice(0, room);
+  const shown = tasks.slice(0, room - shownEvents.length);
+  list.append(
+    ...shownEvents.map(eventItem),
+    ...shown.map((task) => taskItem(scope, task)),
+  );
   cell.append(heading, list);
-  if (folded) cell.append(moreButton(scope, day, tasks, shown.length));
+  if (folded) {
+    cell.append(
+      moreButton(scope, day, {
+        tasks,
+        shown: shown.length,
+        rest: total - room,
+      }),
+    );
+  }
   dropTarget(scope, cell, day);
   return cell;
 }
 
-/** Shows the week of a full day, with focus on the first task folded. */
+/**
+ * Shows the week of a full day, with focus on the first task folded, or on
+ * the month switch when only events were folded.
+ */
 function moreButton(
   scope: CalendarScope,
   day: string,
-  tasks: readonly Task[],
-  shown: number,
+  {
+    tasks,
+    shown,
+    rest,
+  }: { tasks: readonly Task[]; shown: number; rest: number },
 ): HTMLButtonElement {
   const more = document.createElement('button');
   more.type = 'button';
   more.className = 'quiet small calendar-more';
   more.dataset.focusKey = `calendar:more:${day}`;
-  const rest = tasks.length - shown;
   more.textContent = `+${rest} more`;
   more.setAttribute('aria-label', `${rest} more on ${dayName(day)}`);
   more.addEventListener('click', () => {
     scope.showWeek(day);
     const first = tasks[shown];
-    if (first) scope.context.focusKey(`${first.id}:open`);
+    scope.context.focusKey(first ? `${first.id}:open` : 'calendar:month');
   });
   return more;
 }
