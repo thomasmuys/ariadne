@@ -129,7 +129,11 @@ describe('AI panel', () => {
     const { panel, calls, flush, q } = setup(keyed);
     panel.show();
     await flush();
-    const provider = q<HTMLSelectElement>('header select');
+    const provider = q<HTMLSelectElement>('#ai-provider');
+    expect(provider.labels?.[0]?.textContent).toBe('Provider');
+    expect(q<HTMLSelectElement>('#ai-model').labels?.[0]?.textContent).toBe(
+      'Model',
+    );
     provider.value = 'openai';
     provider.dispatchEvent(new Event('change'));
     expect(q<HTMLFormElement>('.ai-key').hidden).toBe(false);
@@ -151,7 +155,7 @@ describe('AI panel', () => {
 
   it('remembers the chosen model', async () => {
     const { store, q } = setup(keyed);
-    const model = q<HTMLSelectElement>('header select:nth-of-type(2)');
+    const model = q<HTMLSelectElement>('#ai-model');
     model.value = 'claude-haiku-5-5';
     model.dispatchEvent(new Event('change'));
     expect(JSON.parse(store.get('ariadne:ai-choice')!)).toEqual({
