@@ -129,6 +129,19 @@ describe('Settings > Diagnostics', () => {
     );
   });
 
+  it('adds older entries once, however often Show older is pressed', async () => {
+    const { root, calls, part, buttonNamed } = mount();
+    part.show();
+    calls[0]?.answer({ entries: [entry(3)], more: true, sources: [] });
+    await flush();
+    buttonNamed('Show older').click();
+    buttonNamed('Show older').click();
+    calls[1]?.answer({ entries: [entry(2)], more: false, sources: [] });
+    calls[2]?.answer({ entries: [entry(2)], more: false, sources: [] });
+    await flush();
+    expect(root.querySelectorAll('.diagnostic')).toHaveLength(2);
+  });
+
   it('copies an entry and exports the matching ones', async () => {
     const { calls, api, part, find, buttonNamed } = mount();
     part.show();

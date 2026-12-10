@@ -1,6 +1,8 @@
 import { createCapture } from './capture.ts';
+import { reportWindowErrors } from './diagnostics/report-errors.ts';
 
 // Entry point of the quick capture window (see capture-window.ts).
+reportWindowErrors(window.ariadne);
 const capture = createCapture(
   document.getElementById('capture-root')!,
   window.ariadne,

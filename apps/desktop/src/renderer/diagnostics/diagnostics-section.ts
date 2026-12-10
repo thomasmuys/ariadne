@@ -13,7 +13,6 @@ import { labelled } from '../picker/choices.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import { entriesText, entryRow, SHOW_LABELS } from './entry-row.ts';
-import { reportWindowErrors } from './report-errors.ts';
 
 type DiagnosticsApi = Pick<
   AriadneBridge,
@@ -25,10 +24,12 @@ const PAGE = 100;
 /** How long typing pauses before the search runs. */
 const SEARCH_DELAY_MS = 250;
 const ALL_SOURCES = '';
+/** What Show starts at: warnings and errors. */
+const DEFAULT_LEVEL: DiagnosticLevel = 'warning';
 
 /** What stands in for an empty list. */
 export function emptyText(filter: DiagnosticFilter): string {
-  return filter.source || filter.search || filter.level !== 'info'
+  return filter.source || filter.search || filter.level !== DEFAULT_LEVEL
     ? 'Nothing matches these filters in the last week.'
     : 'Nothing has been logged in the last week.';
 }
@@ -53,7 +54,7 @@ function drawParts(root: HTMLElement) {
   const level = createPicker({
     className: 'field',
     choices: labelled(DIAGNOSTIC_LEVELS, SHOW_LABELS),
-    value: 'warning',
+    value: DEFAULT_LEVEL,
   });
   const source = createPicker({ className: 'field' });
   const search = el('input', {
@@ -165,7 +166,8 @@ export function createDiagnostics(
       say("Ariadne's background service is not connected.");
       return;
     }
-    const mine = next ? sequence : ++sequence;
+    // Every load, Show older too, drops answers to the loads before it.
+    const mine = ++sequence;
     const after = next ? entries.at(-1)?.id : undefined;
     void api
       .call('diagnostics.list', {
@@ -182,7 +184,7 @@ export function createDiagnostics(
           draw();
         },
         (error: unknown) => {
-          if (mine === sequence) say(errorText(error));
+          if (mine === sequence && shown) say(errorText(error));
         },
       );
   }
@@ -226,16 +228,15 @@ export function createDiagnostics(
   };
 }
 
-/** Settings > Diagnostics. Mounting it also starts reporting window errors. */
+/** Settings > Diagnostics. */
 export const diagnosticsSection: SettingsSection = {
   id: 'diagnostics',
   label: 'Diagnostics',
   group: 'Ariadne',
   description:
-    'What went wrong in Ariadne over the last week, newest first. Secrets and the text of your pages and mail are never kept.',
+    'What went wrong in Ariadne over the last week, newest first. Secrets and the text of your pages and mail are left out.',
   keywords: ['logs', 'events', 'errors', 'problems', 'troubleshooting'],
   mount(root, { api, connected }) {
-    reportWindowErrors(api);
     return createDiagnostics(root, api, connected());
   },
 };

@@ -57,6 +57,51 @@ describe('redactText', () => {
   });
 });
 
+describe('the gaps the review found', () => {
+  it('keeps no text under camelCase or snake_case content names', () => {
+    expect(
+      describeLogCall([
+        '[mail] failed',
+        { pageContent: 'Dear Bob', mail_body: 'hi', pageTitle: 'Plans' },
+      ]).details,
+    ).toEqual({
+      pageContent: '[text, 8 chars]',
+      mail_body: '[text, 2 chars]',
+      pageTitle: '[text, 5 chars]',
+    });
+  });
+
+  it('hides the secret part of a private calendar link', () => {
+    const hex = '0123456789abcdef0123456789abcdef';
+    expect(
+      redactText(
+        `https://calendar.google.com/calendar/ical/x%40gmail.com/private-${hex}/basic.ics`,
+      ),
+    ).toBe(
+      'https://calendar.google.com/calendar/ical/[e-mail]/[secret, 40 chars]/basic.ics',
+    );
+  });
+
+  it('redacts secrets written in brackets, short names and known prefixes', () => {
+    expect(redactText('password=[hunter2] key=abc12 sig: zz')).toBe(
+      'password=[secret, 9 chars] key=[secret, 5 chars] sig: [secret, 2 chars]',
+    );
+    expect(redactText('monkey=banana keyboard: us')).toBe(
+      'monkey=banana keyboard: us',
+    );
+    expect(redactText('used ghp_aaaaaaaaaaaaaaaaaaaaaaaa now')).toBe(
+      'used [secret, 28 chars] now',
+    );
+  });
+
+  it('redacts detail names that are addresses or tokens', () => {
+    expect(
+      describeLogCall(['x', { 'thomas@example.com': '1', [TOKEN]: '2' }])
+        .details,
+    ).toEqual({ '[e-mail]': '1', '[secret, 32 chars]': '[secret, 1 chars]' });
+  });
+});
+
 describe('redactDetails', () => {
   it('keeps only the kind and size of secrets and personal text', () => {
     expect(

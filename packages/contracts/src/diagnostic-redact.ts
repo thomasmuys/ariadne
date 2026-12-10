@@ -16,14 +16,22 @@ import {
 /** Names of details whose value is a secret. */
 const SECRET_NAME =
   /(?:token|secret|passw(?:or)?d|pwd|api[-_]?key|apikey|authori[sz]ation|cookie|credential|session|signature|private[-_]?key)/i;
-/** A secret's name, an equals sign or colon, and its value. */
+/** Short names that are a secret only as a whole word (`key=`, `sig=`). */
+const SHORT_SECRET_NAME = /(?:pass|key|code|sig|auth|pin)/i;
+/**
+ * A secret's name, an equals sign or colon, and its value. A value that is
+ * already a placeholder is left alone.
+ */
 const NAMED_SECRET = new RegExp(
-  `\\b([\\w-]{0,30}${SECRET_NAME.source}[\\w-]{0,30})(["']?\\s{0,3}[=:]\\s{0,3})(?!\\[)("[^"\\n]{0,500}"|'[^'\\n]{0,500}'|[^\\s,;&]{1,500})`,
+  `\\b([\\w-]{0,30}${SECRET_NAME.source}[\\w-]{0,30}|${SHORT_SECRET_NAME.source})(["']?\\s{0,3}[=:]\\s{0,3})(?!\\[(?:secret|text|link|bytes|object)[,\\]])("[^"\\n]{0,500}"|'[^'\\n]{0,500}'|[^\\s,;&]{1,500})`,
   'gi',
 );
 /** Names of details whose value is someone's text. */
 const TEXT_NAME =
-  /^(?:content|body|text|html|markdown|subject|snippet|prompt|title|query|note|description|answer|reply|selection|transcript)s?$/i;
+  /(?:content|body|text|html|markdown|subject|snippet|prompt|title|query|note|description|answer|reply|selection|transcript)s?$/i;
+/** Tokens known by their prefix: Anthropic and OpenAI, GitHub, Slack, Google, GitLab. */
+const KNOWN_TOKEN =
+  /\b(?:sk-[\w-]{16,200}|gh[pousr]_\w{20,200}|github_pat_\w{20,200}|xox[abprs]-[\w-]{10,200}|AIza[\w-]{30,200}|glpat-[\w-]{20,200})/g;
 
 /** Most of a value searched for secrets; the rest is cut first. */
 const MAX_SCANNED = 8000;
@@ -78,6 +86,7 @@ function decodeSafely(part: string): string {
 function redactWords(text: string): string {
   return text
     .replace(/[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}/g, '[e-mail]')
+    .replace(KNOWN_TOKEN, (token) => placeholder('secret', token))
     .replace(/eyJ[\w-]{4,}\.[\w-]{4,}\.[\w-]{4,}/g, (jwt) =>
       placeholder('secret', jwt),
     )
@@ -88,15 +97,21 @@ function redactWords(text: string): string {
 
 /**
  * Whether a long run of letters and digits looks like a key or a token
- * rather than a name: mixed case with digits, or long hex, in one stretch
- * of at least 16 characters (`workspace-2026-12-10T12-00-00` is a name).
+ * rather than a name: one stretch of at least 16 characters between `-`
+ * and `_` that has mixed case and digits, or is hex with digits and
+ * letters (`private-0123…cdef`), or is 24 or more lower case letters with
+ * many digits. `workspace-2026-12-10T12-00-00` is a name.
  */
 function looksRandom(run: string): boolean {
   if (UUID.test(run)) return false;
-  const longest = Math.max(...run.split(/[-_]/).map((part) => part.length));
-  if (longest < 16) return false;
-  const mixed = /[a-z]/.test(run) && /[A-Z]/.test(run) && /\d/.test(run);
-  return mixed || /^[0-9a-f]{32,}$/i.test(run);
+  return run.split(/[-_]/).some((part) => {
+    if (part.length < 16) return false;
+    const digits = part.replace(/\D/g, '').length;
+    if (digits === 0) return false;
+    if (/[a-z]/.test(part) && /[A-Z]/.test(part)) return true;
+    if (/^[0-9a-f]+$/i.test(part) && digits < part.length) return true;
+    return part.length >= 24 && digits >= 6;
+  });
 }
 
 /**
@@ -126,9 +141,20 @@ function redactValue(name: string, value: string): string {
   // Redacted once already, in the process that saw it.
   if (PLACEHOLDER.test(value)) return value;
   const last = name.split('.').pop() ?? name;
-  if (SECRET_NAME.test(last)) return placeholder('secret', value);
+  if (SECRET_NAME.test(last) || isShortSecretName(last))
+    return placeholder('secret', value);
   if (TEXT_NAME.test(last)) return placeholder('text', value);
   return redactText(value);
+}
+
+/** A detail named only `key` or `pass`; `code` is an error's code there. */
+function isShortSecretName(name: string): boolean {
+  return /^(?:pass|key|sig|auth|pin)$/i.test(name);
+}
+
+/** A detail's name, which can itself be an address or a token. */
+export function redactName(name: string): string {
+  return redactWords(name.slice(0, 200)).slice(0, 80) || 'value';
 }
 
 /** Details a client sent, each value redacted by its name. */
@@ -139,8 +165,10 @@ export function redactDetails(
   for (const [name, value] of Object.entries(details).slice(
     0,
     MAX_DIAGNOSTIC_DETAILS,
-  ))
-    kept[name.slice(0, 80)] = redactValue(name, value);
+  )) {
+    const key = redactName(name);
+    kept[key] = redactValue(key, value);
+  }
   return kept;
 }
 
@@ -202,7 +230,7 @@ class Flattener {
   #put(name: string, value: string, kept = false): void {
     if (this.#count >= MAX_DIAGNOSTIC_DETAILS || value === '') return;
     this.#count++;
-    const key = name.slice(0, 80) || 'value';
+    const key = redactName(name);
     this.details[key] = kept ? value : redactValue(key, value);
   }
 }

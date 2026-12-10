@@ -18,7 +18,9 @@ import {
   readFileSync,
   renameSync,
   statSync,
+  rmSync,
   unlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 
@@ -39,6 +41,8 @@ const MAX_ENTRIES = 10_000;
 const MAX_LINE = 64 * 1024;
 /** Most entries one source may add a minute; a loop must not fill the log. */
 const MAX_PER_MINUTE = 60;
+/** How long after a failed write the log tries the disk again. */
+const RETRY_MS = 60_000;
 
 /** An entry as a caller gives it, before redaction. */
 export interface RawDiagnostic {
@@ -68,8 +72,10 @@ export class DiagnosticsLog {
   readonly #now: () => Date;
   readonly #maxFileBytes: number;
   #fileBytes = 0;
-  /** Writing failed once (a full disk): the log goes on in memory. */
-  #writeFailed = false;
+  /** When writing last failed (a full disk, a locked file); retried later. */
+  #writeFailedAt: number | undefined;
+  /** When entries older than a week last left the files. */
+  #prunedAt: number;
   #minute = 0;
   #perSource = new Map<string, number>();
 
@@ -77,6 +83,7 @@ export class DiagnosticsLog {
     this.#now = now ?? (() => new Date());
     this.#maxFileBytes = maxFileBytes ?? MAX_FILE_BYTES;
     this.#folder = folder && join(folder, LOGS_FOLDER);
+    this.#prunedAt = this.#now().getTime();
     if (this.#folder) this.#load(this.#folder);
   }
 
@@ -163,10 +170,21 @@ export class DiagnosticsLog {
 
   #write(entry: DiagnosticEntry): void {
     const folder = this.#folder;
-    if (!folder || this.#writeFailed) return;
+    const now = this.#now().getTime();
+    if (!folder) return;
+    if (this.#writeFailedAt !== undefined) {
+      if (now - this.#writeFailedAt < RETRY_MS) return;
+      // The entries kept meanwhile go to disk with the rewrite.
+      this.#prunedAt = 0;
+    }
     const line = `${JSON.stringify(entry)}\n`;
     const bytes = Buffer.byteLength(line);
     try {
+      if (now - this.#prunedAt >= DAY_MS) {
+        this.#rewrite(folder, now);
+        this.#writeFailedAt = undefined;
+        return;
+      }
       if (this.#fileBytes + bytes > this.#maxFileBytes) {
         renameSync(join(folder, FILE), join(folder, OLDER_FILE));
         this.#fileBytes = 0;
@@ -174,18 +192,36 @@ export class DiagnosticsLog {
       appendFileSync(join(folder, FILE), line, { mode: 0o600 });
       this.#fileBytes += bytes;
     } catch {
-      // Logging must never take the host down: a full disk or a folder
-      // gone leaves the log in memory, and says so once.
-      this.#writeFailed = true;
+      // Logging must never take the host down: a full disk or a locked file
+      // leaves the log in memory for a while, and says so once.
+      const first = this.#writeFailedAt === undefined;
+      this.#writeFailedAt = now;
+      if (!first) return;
       this.#entries.push({
         id: randomUUID(),
         at: this.#now().toISOString(),
         level: 'warning',
         source: 'host',
         message:
-          'Could not write the diagnostics log to disk; new entries are kept until Ariadne stops.',
+          'Could not write the diagnostics log to disk; new entries are kept in memory until it works again.',
       });
     }
+  }
+
+  /**
+   * Once a day: drops entries older than a week from memory and writes the
+   * rest as the one file, so a host that runs for weeks keeps no more.
+   */
+  #rewrite(folder: string, now: number): void {
+    const oldest = now - KEEP_MS;
+    this.#entries = this.#entries.filter((e) => Date.parse(e.at) >= oldest);
+    const text = this.#entries.map((e) => `${JSON.stringify(e)}\n`).join('');
+    const scratch = join(folder, `${FILE}.tmp`);
+    writeFileSync(scratch, text, { mode: 0o600 });
+    renameSync(scratch, join(folder, FILE));
+    rmSync(join(folder, OLDER_FILE), { force: true });
+    this.#fileBytes = Buffer.byteLength(text);
+    this.#prunedAt = now;
   }
 
   /** Reads what the files hold, and removes files older than a week. */

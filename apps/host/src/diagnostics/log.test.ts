@@ -1,4 +1,5 @@
 import {
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -126,6 +127,31 @@ describe('DiagnosticsLog', () => {
     utimesSync(file, stale, stale);
     expect(all(new DiagnosticsLog({ folder, now }))).toEqual([]);
     expect(readdirSync(join(folder, LOGS_FOLDER))).toEqual([]);
+  });
+
+  it('drops week-old entries from disk while the host keeps running', () => {
+    const log = new DiagnosticsLog({ folder, now });
+    log.record({ level: 'info', source: 'app', message: 'old' });
+    time += KEEP_MS + 1000;
+    log.record({ level: 'info', source: 'app', message: 'new' });
+    expect(logFiles()).not.toContain('old');
+    expect(logFiles()).toContain('new');
+  });
+
+  it('keeps entries in memory while the disk fails, and writes them later', () => {
+    const log = new DiagnosticsLog({ folder, now });
+    const file = join(folder, LOGS_FOLDER, 'diagnostics.jsonl');
+    mkdirSync(file);
+    log.record({ level: 'error', source: 'app', message: 'while failing' });
+    expect(all(log).map((e) => e.message)).toEqual([
+      'Could not write the diagnostics log to disk; new entries are kept in memory until it works again.',
+      'while failing',
+    ]);
+    rmSync(file, { recursive: true });
+    time += 61_000;
+    log.record({ level: 'error', source: 'app', message: 'back' });
+    expect(logFiles()).toContain('while failing');
+    expect(logFiles()).toContain('back');
   });
 
   it('lets one source add at most 60 entries a minute', () => {

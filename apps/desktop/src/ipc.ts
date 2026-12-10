@@ -195,7 +195,12 @@ export function isRendererMethod(method: unknown): method is RendererMethod {
 }
 
 /** The only host methods the quick capture window may call. */
-export const CAPTURE_METHODS = ['tasks.create', 'inbox.add'] as const;
+export const CAPTURE_METHODS = [
+  'tasks.create',
+  'inbox.add',
+  // Its own errors, which the host redacts and rate-limits.
+  'diagnostics.record',
+] as const;
 export type CaptureMethod = (typeof CAPTURE_METHODS)[number];
 
 export function isCaptureMethod(method: unknown): method is CaptureMethod {

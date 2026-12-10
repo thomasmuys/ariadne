@@ -34,7 +34,7 @@ A log of what went wrong in Ariadne over the last week, so you can see why somet
 - **Show** picks **Errors only**, **Warnings and errors** (the default) or **Everything**. **Source** shows one source, and the search field finds words in the messages and details.
 - **Show older** lists the next hundred entries. **Refresh** looks again.
 - **Copy entry** copies one entry, **Copy shown** the entries listed, and **Export…** saves every entry that matches the filters to a text file, or a JSON file if you name it `.json`.
-- Secrets and your own words are never kept: passwords, tokens, keys, cookies and the secret parts of links are replaced by their kind and size, such as `[secret, 32 chars]`, and so are the text of your pages and mail, titles and prompts. E-mail addresses show as `[e-mail]`.
+- Secrets are never kept: passwords, tokens, keys, cookies and the secret parts of links are replaced by their kind and size, such as `[secret, 32 chars]`. So are the text of your pages and mail, titles and prompts when Ariadne logs them, and e-mail addresses show as `[e-mail]`. An error message can still name a page or quote a few words, so look over an export before you share it.
 - The log is kept in `.ariadne/logs/` for a week, at most a few megabytes, so it survives a restart or a crash.
 - Agents you connect over MCP can read the same log with the `recent_diagnostics` tool (see [Connect agents over MCP](/reference/mcp)), to see what went wrong before they fix it. They can't change it.
 

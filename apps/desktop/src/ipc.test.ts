@@ -14,11 +14,15 @@ describe('mayCall', () => {
     expect(mayCall('app', 'browserHistory.record')).toBe(false);
   });
 
-  it('lets the capture window only add notes and tasks', () => {
+  it('lets the capture window only add notes and tasks, and report errors', () => {
     const allowed = RENDERER_METHODS.filter((method) =>
       mayCall('capture', method),
     );
-    expect(allowed).toEqual(['tasks.create', 'inbox.add']);
+    expect(allowed).toEqual([
+      'tasks.create',
+      'inbox.add',
+      'diagnostics.record',
+    ]);
     expect(mayCall('capture', 'pages.delete')).toBe(false);
     expect(mayCall('capture', 'ai.localServer')).toBe(false);
   });
