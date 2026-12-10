@@ -1,0 +1,285 @@
+import {
+  MAX_RUN_EVENTS_PAGE,
+  type AgentRun,
+  type RunEvent,
+  type RunFile,
+  type RunPermissionRequest,
+} from '@ariadne/contracts';
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import type { WorkspaceDb } from '../../db/index.ts';
+import { agentRunEvents, agentRunFiles, agentRuns } from '../../db/schema.ts';
+import { RunError } from '../run-error.ts';
+
+export type RunRow = typeof agentRuns.$inferSelect;
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+/** An event as a run reports it, before it is stored. */
+export type NewEvent = DistributiveOmit<RunEvent, 'id' | 'runId' | 'at'>;
+/** A file a run changed, before it is stored. */
+export type NewFile = Omit<RunFile, 'at'>;
+
+/** Something about runs changed, for the server to tell clients. */
+export type RunChange =
+  | { kind: 'run'; run: AgentRun }
+  | { kind: 'events'; runId: string; events: RunEvent[]; files: RunFile[] };
+
+/** Most recent tool events a review looks through for the last tests. */
+const REVIEW_EVENTS = 2_000;
+
+function toEvent(row: typeof agentRunEvents.$inferSelect): RunEvent {
+  const data = JSON.parse(row.data) as NewEvent;
+  return { ...data, id: row.id, runId: row.runId, at: row.at };
+}
+
+/**
+ * The stored side of runs: their rows, events and changed files. Every write
+ * that clients should hear about goes out to listeners from here.
+ */
+export class RunRecords {
+  readonly #db: WorkspaceDb;
+  readonly #now: () => Date;
+  readonly #pendingOf: (id: string) => RunPermissionRequest[];
+  readonly #listeners = new Set<(change: RunChange) => void>();
+
+  constructor({
+    db,
+    now,
+    pendingOf,
+  }: {
+    db: WorkspaceDb;
+    now: () => Date;
+    /** Permission requests a working run is waiting on. */
+    pendingOf: (id: string) => RunPermissionRequest[];
+  }) {
+    this.#db = db;
+    this.#now = now;
+    this.#pendingOf = pendingOf;
+  }
+
+  onChange(listener: (change: RunChange) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** Runs, newest first, of one project or task when given. */
+  list(
+    filter: {
+      projectId?: string | undefined;
+      taskId?: string | undefined;
+    } = {},
+  ): AgentRun[] {
+    const conditions = [
+      filter.projectId === undefined
+        ? undefined
+        : eq(agentRuns.projectId, filter.projectId),
+      filter.taskId === undefined
+        ? undefined
+        : eq(agentRuns.taskId, filter.taskId),
+    ].filter((condition) => condition !== undefined);
+    return this.#db
+      .select()
+      .from(agentRuns)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(agentRuns.createdAt), desc(agentRuns.id))
+      .all()
+      .map((row) => this.#toRun(row));
+  }
+
+  get(id: string): AgentRun {
+    return this.#toRun(this.require(id));
+  }
+
+  /** A run's events after `after`, a page at a time, and its files. */
+  read(
+    id: string,
+    after = 0,
+  ): { run: AgentRun; events: RunEvent[]; more: boolean; files: RunFile[] } {
+    const run = this.get(id);
+    const rows = this.#db
+      .select()
+      .from(agentRunEvents)
+      .where(and(eq(agentRunEvents.runId, id), gt(agentRunEvents.id, after)))
+      .orderBy(asc(agentRunEvents.id))
+      .limit(MAX_RUN_EVENTS_PAGE + 1)
+      .all();
+    const more = rows.length > MAX_RUN_EVENTS_PAGE;
+    const files = this.#db
+      .select()
+      .from(agentRunFiles)
+      .where(eq(agentRunFiles.runId, id))
+      .orderBy(asc(agentRunFiles.path))
+      .all()
+      .map(({ path, change, at }) => ({ path, change, at }));
+    return {
+      run,
+      events: rows.slice(0, MAX_RUN_EVENTS_PAGE).map(toEvent),
+      more,
+      files,
+    };
+  }
+
+  /** The latest tool calls, their results and turn ends, oldest first. */
+  reviewEvents(id: string): RunEvent[] {
+    return (
+      this.#db
+        .select()
+        .from(agentRunEvents)
+        .where(
+          and(
+            eq(agentRunEvents.runId, id),
+            inArray(agentRunEvents.kind, ['tool', 'toolResult', 'result']),
+          ),
+        )
+        // The latest are enough for the summary and the last tests.
+        .orderBy(desc(agentRunEvents.id))
+        .limit(REVIEW_EVENTS)
+        .all()
+        .reverse()
+        .map(toEvent)
+    );
+  }
+
+  /** Runs stored as working or waiting for the user. */
+  working(): Pick<RunRow, 'id' | 'branch' | 'worktree' | 'review'>[] {
+    return this.#db
+      .select({
+        id: agentRuns.id,
+        branch: agentRuns.branch,
+        worktree: agentRuns.worktree,
+        review: agentRuns.review,
+      })
+      .from(agentRuns)
+      .where(inArray(agentRuns.status, ['running', 'waiting']))
+      .all();
+  }
+
+  /** Ids of runs waiting in the queue, longest waiting first. */
+  queued(): string[] {
+    return this.#db
+      .select({ id: agentRuns.id })
+      .from(agentRuns)
+      .where(eq(agentRuns.status, 'queued'))
+      .orderBy(asc(agentRuns.queuedAt), asc(agentRuns.createdAt))
+      .all()
+      .map(({ id }) => id);
+  }
+
+  insert(row: typeof agentRuns.$inferInsert): void {
+    this.#db.insert(agentRuns).values(row).run();
+  }
+
+  exists(id: string): boolean {
+    return (
+      this.#db
+        .select({ id: agentRuns.id })
+        .from(agentRuns)
+        .where(eq(agentRuns.id, id))
+        .get() !== undefined
+    );
+  }
+
+  require(id: string): RunRow {
+    const row = this.#db
+      .select()
+      .from(agentRuns)
+      .where(eq(agentRuns.id, id))
+      .get();
+    if (!row) throw new RunError('That run does not exist');
+    return row;
+  }
+
+  update(id: string, fields: Partial<RunRow>): void {
+    this.#db
+      .update(agentRuns)
+      .set({ updatedAt: this.#now().toISOString(), ...fields })
+      .where(eq(agentRuns.id, id))
+      .run();
+  }
+
+  /** Stores events and files, then tells listeners. */
+  append(id: string, events: NewEvent[], files: NewFile[] = []): void {
+    if (events.length === 0 && files.length === 0) return;
+    const at = this.#now().toISOString();
+    const stored = this.#db.transaction((tx) => {
+      const rows = events.map((event) =>
+        tx
+          .insert(agentRunEvents)
+          .values({
+            runId: id,
+            at,
+            kind: event.kind,
+            data: JSON.stringify(event),
+          })
+          .returning()
+          .get(),
+      );
+      for (const file of files)
+        tx.insert(agentRunFiles)
+          .values({ runId: id, ...file, at })
+          .onConflictDoUpdate({
+            target: [agentRunFiles.runId, agentRunFiles.path],
+            // A file the run wrote stays written, whatever it did next.
+            set: {
+              at,
+              change: sql`CASE WHEN ${agentRunFiles.change} = 'written' THEN 'written' ELSE excluded.change END`,
+            },
+          })
+          .run();
+      return rows;
+    });
+    const changed = files.map((file) => ({ ...file, at }));
+    this.#emit({
+      kind: 'events',
+      runId: id,
+      events: stored.map(toEvent),
+      files: changed,
+    });
+  }
+
+  /** Stores a note for the user about what happened to the run. */
+  note(id: string, text: string): void {
+    this.append(id, [{ kind: 'note', text }]);
+  }
+
+  /** Tells listeners about the run as it is now, and returns it. */
+  announce(id: string): AgentRun {
+    const run = this.get(id);
+    this.#emit({ kind: 'run', run });
+    return run;
+  }
+
+  #emit(change: RunChange): void {
+    for (const listener of this.#listeners) {
+      try {
+        listener(change);
+      } catch (error) {
+        console.error('[host] run listener failed', error);
+      }
+    }
+  }
+
+  #toRun(row: RunRow): AgentRun {
+    return {
+      id: row.id,
+      projectId: row.projectId,
+      taskId: row.taskId,
+      folder: row.folder,
+      title: row.title,
+      model: row.model,
+      permissionMode: row.permissionMode,
+      status: row.status,
+      sessionId: row.sessionId,
+      error: row.error,
+      costUsd: row.costUsd,
+      branch: row.branch,
+      review: row.review,
+      pullRequestUrl: row.pullRequestUrl,
+      pending: this.#pendingOf(row.id),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      endedAt: row.endedAt,
+    };
+  }
+}
