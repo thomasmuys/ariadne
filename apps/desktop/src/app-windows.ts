@@ -1,0 +1,236 @@
+import {
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  shell,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+  type WebContents,
+  type WebFrameMain,
+} from 'electron';
+import { join } from 'node:path';
+import { FLUSH_CHANNEL, FLUSHED_CHANNEL } from './ipc.ts';
+import { windowBackground } from './theme.ts';
+import { isVideoSiteUrl } from './web-links.ts';
+
+/** How the first window's start went; an update's trial waits on it. */
+export interface FirstWindowState {
+  loaded: boolean;
+  failed: string | undefined;
+}
+
+/**
+ * The app's main windows: creating them, telling them things, and letting
+ * them save pending edits before they close or the app quits. Only their main
+ * frames may use the app's IPC.
+ */
+export class AppWindows {
+  readonly #windows = new Set<BrowserWindow>();
+  /** Windows that have saved their pending edits, or whose user chose to discard them. */
+  readonly #closable = new WeakSet<BrowserWindow>();
+  #firstCreated = false;
+  readonly #first: FirstWindowState = { loaded: false, failed: undefined };
+  #onFirstChange: () => void = () => undefined;
+  readonly #onAllClosed: () => void;
+
+  constructor(options: { onAllClosed: () => void }) {
+    this.#onAllClosed = options.onAllClosed;
+  }
+
+  get count(): number {
+    return this.#windows.size;
+  }
+
+  get firstWindow(): Readonly<FirstWindowState> {
+    return this.#first;
+  }
+
+  /** Called whenever the first window loads or fails; replaces any earlier listener. */
+  setFirstWindowListener(listener: () => void): void {
+    this.#onFirstChange = listener;
+  }
+
+  /** Whether `frame` is the main frame of one of these windows. */
+  isOwnFrame(frame: WebFrameMain | null): boolean {
+    if (!frame) return false;
+    for (const window of this.#windows) {
+      if (!window.isDestroyed() && window.webContents.mainFrame === frame) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** An `ipcMain.handle` that only these windows may call. */
+  handle(
+    channel: string,
+    listener: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown,
+  ): void {
+    ipcMain.handle(channel, (event, ...args: unknown[]) => {
+      if (!this.isOwnFrame(event.senderFrame)) throw new Error('Not allowed');
+      return listener(event, ...args);
+    });
+  }
+
+  /** The pages of every open window, except `except`. */
+  contents(except?: WebContents): WebContents[] {
+    return [...this.#windows]
+      .filter((window) => !window.isDestroyed())
+      .map((window) => window.webContents)
+      .filter((contents) => contents !== except);
+  }
+
+  /** Sends a message to every open window. */
+  send(channel: string, payload: unknown): void {
+    for (const contents of this.contents()) contents.send(channel, payload);
+  }
+
+  /** Repaints every window's native background after a theme change. */
+  syncBackgrounds(): void {
+    const color = windowBackground('main', nativeTheme.shouldUseDarkColors);
+    for (const window of this.#windows) {
+      if (!window.isDestroyed()) window.setBackgroundColor(color);
+    }
+  }
+
+  /** Brings the first window to the front; false when there is none. */
+  focus(): boolean {
+    const [window] = this.#windows;
+    if (!window) return false;
+    if (window.isMinimized()) window.restore();
+    window.focus();
+    return true;
+  }
+
+  /**
+   * Saves every window's pending edits, asking whether to go on when some
+   * could not be saved. Resolves to true when the windows may close.
+   */
+  async saveAll(): Promise<boolean> {
+    const saved = await Promise.all(
+      [...this.#windows].map((w) => this.#flush(w)),
+    );
+    if (!saved.every(Boolean) && !(await confirmDiscard())) return false;
+    this.allowClose();
+    return true;
+  }
+
+  /** Lets every window close without saving first. */
+  allowClose(): void {
+    for (const window of this.#windows) this.#closable.add(window);
+  }
+
+  create(): void {
+    const window = new BrowserWindow({
+      width: 1100,
+      height: 720,
+      title: 'Ariadne',
+      // Painted before the stylesheet loads: no white flash in the dark theme.
+      backgroundColor: windowBackground(
+        'main',
+        nativeTheme.shouldUseDarkColors,
+      ),
+      webPreferences: {
+        preload: join(import.meta.dirname, 'preload.cjs'),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+      },
+    });
+    this.#windows.add(window);
+    if (!this.#firstCreated) {
+      this.#firstCreated = true;
+      this.#watchFirst(window.webContents);
+    }
+    window.on('closed', () => {
+      this.#windows.delete(window);
+      if (this.#windows.size === 0) this.#onAllClosed();
+    });
+    // New windows never open inside the app shell. "Watch on YouTube" and
+    // similar links from a player open in the default browser; nothing else
+    // may open there, since a player could call window.open without a click.
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      if (isVideoSiteUrl(url)) void shell.openExternal(url);
+      return { action: 'deny' };
+    });
+    window.webContents.on('will-navigate', (event) => event.preventDefault());
+    // Give the page a moment to save pending edits before it closes.
+    window.on('close', (event) => {
+      if (this.#closable.has(window) || window.webContents.isCrashed()) return;
+      event.preventDefault();
+      void this.#flush(window).then(async (saved) => {
+        if (saved || (await confirmDiscard(window))) {
+          this.#closable.add(window);
+          window.close();
+        }
+      });
+    });
+    void window.loadFile(join(import.meta.dirname, 'index.html'));
+  }
+
+  #watchFirst(contents: WebContents): void {
+    const first = this.#first;
+    const changed = () => this.#onFirstChange();
+    contents.once('did-finish-load', () => {
+      first.loaded = true;
+      changed();
+    });
+    contents.on(
+      'did-fail-load',
+      // eslint-disable-next-line max-params -- Electron's did-fail-load signature
+      (_event, _code, description, _url, mainFrame) => {
+        if (!mainFrame || first.loaded) return;
+        first.failed ??= `its window did not load (${description})`;
+        changed();
+      },
+    );
+    contents.on('render-process-gone', (_event, details) => {
+      first.failed ??= `its window stopped (${details.reason})`;
+      changed();
+    });
+  }
+
+  /**
+   * Asks a window to save pending edits. Resolves to true once it has, and to
+   * false when it reports a failure or does not answer within 3 s.
+   */
+  #flush(window: BrowserWindow): Promise<boolean> {
+    if (this.#closable.has(window) || window.isDestroyed()) {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      const done = (saved: boolean) => {
+        clearTimeout(timer);
+        ipcMain.off(FLUSHED_CHANNEL, onFlushed);
+        resolve(saved);
+      };
+      const onFlushed = (event: IpcMainEvent, saved: unknown) => {
+        if (!window.isDestroyed() && event.sender === window.webContents) {
+          done(saved === true);
+        }
+      };
+      const timer = setTimeout(() => done(false), 3000);
+      ipcMain.on(FLUSHED_CHANNEL, onFlushed);
+      window.webContents.send(FLUSH_CHANNEL);
+    });
+  }
+}
+
+/** Asks whether to close anyway when some edits could not be saved. */
+async function confirmDiscard(window?: BrowserWindow): Promise<boolean> {
+  const options = {
+    type: 'warning' as const,
+    buttons: ['Keep open', window ? 'Close anyway' : 'Quit anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    message: 'Some changes could not be saved',
+    detail:
+      "Recent edits have not reached Ariadne's background service yet. If you close now, they will be lost.",
+  };
+  const { response } =
+    window && !window.isDestroyed()
+      ? await dialog.showMessageBox(window, options)
+      : await dialog.showMessageBox(options);
+  return response === 1;
+}

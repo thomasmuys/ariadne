@@ -1,0 +1,161 @@
+import { app } from 'electron';
+import type { AppWindows } from './app-windows.ts';
+import type { HostClient, HostConnectionState } from './host-client.ts';
+import type { HostLauncher } from './host-launcher.ts';
+import { watchdogRuntime } from './host-start.ts';
+import {
+  GET_UPDATE_STATE_CHANNEL,
+  UPDATE_ACTION_CHANNEL,
+  UPDATE_STATE_CHANNEL,
+  UPDATE_TOKEN_CHANNEL,
+} from './ipc.ts';
+import type { TrialGuard } from './update-rollback.ts';
+import { isOlderVersion } from './update-state.ts';
+import { isGitHubToken } from './update-token.ts';
+import { startUpdates, type Updates } from './updates.ts';
+
+interface AppUpdatesOptions {
+  windows: AppWindows;
+  client: HostClient;
+  launcher: HostLauncher;
+}
+
+/**
+ * Updates: found and offered here, installed on the user's click. Also
+ * judges a build that an update just installed, and shows when an older host
+ * is still finishing agent work.
+ */
+export function setUpUpdates(options: AppUpdatesOptions): {
+  /** Quitting is not failing: an update's trial goes on at the next start. */
+  pauseTrial: () => void;
+} {
+  const { windows, client } = options;
+  let updates: Updates | undefined;
+  /** The host's build while it is older than the app's: it is finishing agent work. */
+  let finishingOn: string | undefined;
+  const state = () =>
+    updates && {
+      ...updates.controller.state,
+      ...(finishingOn ? { finishingOn } : {}),
+      ...(updates.rolledBack ? { rolledBack: updates.rolledBack } : {}),
+    };
+  const sendState = () => {
+    const current = state();
+    if (current) windows.send(UPDATE_STATE_CHANNEL, current);
+  };
+
+  const ready = app.whenReady().then(async () => {
+    try {
+      updates = await startUpdates({
+        prepareInstall: () => prepareInstall(options),
+        watchdog: watchdogRuntime,
+        onBadStart: (reason) => onBadStart(options, reason),
+        hostProblem: () =>
+          client.state.status === 'reconnecting'
+            ? client.state.reason
+            : undefined,
+      });
+    } catch (error) {
+      console.warn('[main] updates are not available', error);
+    }
+    if (!updates) return;
+    if (updates.trial) judgeTrial(updates.trial, windows, client);
+    finishingOn = hostBehind(client.state);
+    updates.controller.onState(sendState);
+    client.onState((connection) => {
+      const behind = hostBehind(connection);
+      if (behind === finishingOn) return;
+      finishingOn = behind;
+      sendState();
+    });
+  });
+
+  windows.handle(GET_UPDATE_STATE_CHANNEL, async () => {
+    await ready;
+    return state();
+  });
+  windows.handle(UPDATE_ACTION_CHANNEL, async (_event, action) => {
+    await ready;
+    if (!updates) return;
+    if (action === 'check') await updates.controller.check();
+    else if (action === 'update') await updates.controller.update();
+  });
+  windows.handle(UPDATE_TOKEN_CHANNEL, async (_event, token) => {
+    if (!isGitHubToken(token)) {
+      throw new Error('That does not look like a GitHub token.');
+    }
+    await ready;
+    updates?.setToken(token);
+  });
+
+  return { pauseTrial: () => updates?.trial?.pause() };
+}
+
+/**
+ * This build was just installed by an update: it is good once its window
+ * loads and a host answers. A host still on the build before is finishing
+ * agent work; the trial waits for this build's own host.
+ */
+function judgeTrial(
+  trial: TrialGuard,
+  windows: AppWindows,
+  client: HostClient,
+): void {
+  const apply = () => {
+    const first = windows.firstWindow;
+    if (first.failed) trial.fail(first.failed);
+    else if (first.loaded) trial.windowReady();
+  };
+  windows.setFirstWindowListener(apply);
+  apply();
+  const host = (state: HostConnectionState) =>
+    state.status !== 'connected'
+      ? 'none'
+      : isOlderVersion(state.health.hostVersion, app.getVersion())
+        ? 'older'
+        : 'own';
+  trial.host(host(client.state));
+  client.onState((state) => trial.host(host(state)));
+}
+
+function hostBehind(state: HostConnectionState): string | undefined {
+  return state.status === 'connected' &&
+    isOlderVersion(state.health.hostVersion, app.getVersion())
+    ? state.health.hostVersion
+    : undefined;
+}
+
+/**
+ * This build failed to start after an update, and the watchdog is putting
+ * the last good one back. Stop our host, so the build that comes back
+ * starts its own, and quit before the installer has to stop us.
+ */
+function onBadStart(
+  { windows, client, launcher }: AppUpdatesOptions,
+  reason: string,
+): void {
+  console.error(`[main] this build failed to start: ${reason}`);
+  windows.allowClose();
+  client.stop();
+  void launcher
+    .stop()
+    .catch(() => undefined)
+    .finally(() => app.exit(1));
+}
+
+/**
+ * Saves every window, then hands the host over so it finishes agent runs
+ * and stops on its own. A host that runs from the install folder is stopped
+ * instead, so the installer replaces nothing in use.
+ */
+async function prepareInstall({
+  windows,
+  client,
+  launcher,
+}: AppUpdatesOptions): Promise<boolean> {
+  if (!(await windows.saveAll())) return false;
+  client.stop();
+  const handedOver = await launcher.handOver().catch(() => false);
+  if (!handedOver) await launcher.stop().catch(() => undefined);
+  return true;
+}

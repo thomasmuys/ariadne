@@ -29,14 +29,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/main.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/page-watch.ts": {
     "complexity": {
       "count": 1
