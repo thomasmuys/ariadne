@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Picker } from './picker/picker.ts';
 import {
   localInputValue,
+  openRemindedTasks,
   quickReminders,
   reminderText,
   typedReminder,
@@ -88,6 +89,20 @@ describe('the Remind me field', () => {
     expect(t.calls.at(-1)?.params).toEqual({ id: call.id, remindAt: null });
   });
 
+  it('works a quick pick out when it is picked, not when drawn', async () => {
+    const call = task('Call the printer', 'todo', 0);
+    const t = setup([call]);
+    await t.view.show(call.id);
+    // The field was drawn at 14:20; this evening is picked at 18:30.
+    vi.setSystemTime(local(10, 18, 30));
+    pick(t.root, `${call.key} reminder`, 'evening');
+    await t.settle();
+    expect(t.calls.at(-1)?.params).toEqual({
+      id: call.id,
+      remindAt: local(10, 19, 30).toISOString(),
+    });
+  });
+
   it('saves a picked date and time on Enter, and refuses one already past', async () => {
     const call = task('Call the printer', 'todo', 0);
     const t = setup([call]);
@@ -135,5 +150,34 @@ describe('the Remind me field', () => {
     )!;
     expect(picker.value).toBe('none');
     expect(document.activeElement).toBe(picker);
+  });
+});
+
+describe('opening a reminded task', () => {
+  it('waits for the host before opening, and opens once', async () => {
+    let state: (s: { status: string }) => void = () => undefined;
+    let openTask: (id: string) => void = () => undefined;
+    const api = {
+      getHostState: () => Promise.resolve({ status: 'connecting' }),
+      onHostState: (listener: typeof state) => {
+        state = listener;
+        return () => undefined;
+      },
+      onHostEvent: () => () => undefined,
+      onOpenTask: (listener: typeof openTask) => {
+        openTask = listener;
+        return () => undefined;
+      },
+    };
+    const opened: string[] = [];
+    openRemindedTasks(api as never, (id) => opened.push(id));
+    await Promise.resolve();
+    openTask('task-1');
+    expect(opened).toEqual([]);
+    state({ status: 'connected' });
+    expect(opened).toEqual(['task-1']);
+    state({ status: 'connected' });
+    openTask('task-2');
+    expect(opened).toEqual(['task-1', 'task-2']);
   });
 });

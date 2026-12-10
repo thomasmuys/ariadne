@@ -16,6 +16,12 @@ export interface NoticeTarget {
   id: string;
 }
 
+/** Shows desktop notifications, while the user has them on in Settings. */
+export interface Notifier {
+  /** Shows `text`, replacing an earlier one with the same `key`. */
+  notify(key: string, text: NoticeText, target: NoticeTarget): void;
+}
+
 /**
  * The notifications on screen or in the system's list, one per key (a run,
  * a task's reminder). Each is held until replaced or closed here: Windows

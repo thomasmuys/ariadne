@@ -1,5 +1,5 @@
 import type { Task } from '@ariadne/contracts';
-import type { NoticeText } from '../run-notices/shown.ts';
+import type { NoticeText } from '../notices/shown.ts';
 
 /** Longest notification body; the system cuts it shorter anyway. */
 const MAX_BODY_CHARS = 200;

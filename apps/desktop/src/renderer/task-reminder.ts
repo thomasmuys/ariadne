@@ -131,6 +131,9 @@ export function createReminderField({
   const current = drafts.sent.has(task.id)
     ? (drafts.sent.get(task.id) ?? null)
     : task.remindAt;
+  // A date and time field left open on another task closes.
+  for (const id of drafts.picking)
+    if (id !== task.id) drafts.picking.delete(id);
   const at = now();
   const quick = quickReminders(at);
   const choices: PickerChoice[] = [
@@ -185,7 +188,10 @@ export function createReminderField({
       return;
     }
     if (value === 'none') return send(null);
-    const time = quick.find((q) => q.pick === value)?.at;
+    // Worked out again: the field may have been drawn a while ago, and
+    // "this evening" may have gone by since.
+    const fresh = quickReminders(now());
+    const time = (fresh.find((q) => q.pick === value) ?? fresh[0])?.at;
     if (time) send(time.toISOString());
   });
   return field;
@@ -213,7 +219,7 @@ function timeInput(
   // Without a reminder it starts at the next whole hour after the next one.
   const shown = current
     ? new Date(current)
-    : new Date((Math.floor(now().getTime() / 3_600_000) + 2) * 3_600_000);
+    : dayAt(now(), 0, now().getHours() + 2);
   const input = el('input', {
     type: 'datetime-local',
     // Its class holds the view's redraws while someone types in it.

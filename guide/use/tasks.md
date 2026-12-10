@@ -47,7 +47,7 @@ A small repeat icon marks a repeating task in the list, on the board and beside 
 
 To hear about a task at a set time, open it and pick a time under **Remind me**: **In 1 hour**, **This evening** at 18:00 (offered until 17:00), **Tomorrow** at 9:00 or **Next Monday** at 9:00. For any other time, pick **Pick a date and time…**, choose the day and time, and press Enter. **Remind me** then shows when the reminder is set; pick **No reminder** to remove it.
 
-At that time Ariadne shows a desktop notification with the task's key and title. Click it to open the task. A reminder that comes due while Ariadne is closed shows once when you open it again. A reminder fires once and then clears, a task already done gets none, and the next copy of a repeating task starts without one. Reminders follow the same switch as agent run notifications, in [Settings › General › Notifications](/settings/general#notifications).
+At that time Ariadne shows a desktop notification with the task's key and title. Click it to open the task. A reminder that comes due while Ariadne is closed shows once when you open it again. A reminder fires once and then clears, a task already done gets none, and the next copy of a repeating task starts without one. Reminders follow the same switch as agent run notifications, in [Settings › General › Notifications](/settings/general#notifications): with it off, or on a system that can't show notifications, a reminder still clears at its time without one.
 
 ## Sprints
 

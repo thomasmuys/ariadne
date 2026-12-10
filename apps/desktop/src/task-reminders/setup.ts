@@ -1,5 +1,5 @@
 import type { HostClient } from '../host-client.ts';
-import type { Notifier } from '../run-notices/setup.ts';
+import type { Notifier } from '../notices/shown.ts';
 import { OPEN_TASK_CHANNEL } from './channels.ts';
 import { reminderNotice } from './notice.ts';
 

@@ -18,7 +18,7 @@ import {
 } from './channels.ts';
 import { RunNotices } from './notices.ts';
 import { parseRunSeen, SeenQuestions } from './seen.ts';
-import { ShownNotices, type NoticeText, type NoticeTarget } from './shown.ts';
+import { ShownNotices, type Notifier } from '../notices/shown.ts';
 import { RunNoticeStore } from './store.ts';
 
 export interface RunNoticesSetup {
@@ -26,12 +26,6 @@ export interface RunNoticesSetup {
   client: HostClient;
   /** The windows that show run `runId` in Agent runs now. */
   showing: (runId: string) => WebContents[];
-}
-
-/** Shows desktop notifications, while the user has them on in Settings. */
-export interface Notifier {
-  /** Shows `text`, replacing an earlier one with the same `key`. */
-  notify(key: string, text: NoticeText, target: NoticeTarget): void;
 }
 
 /**
