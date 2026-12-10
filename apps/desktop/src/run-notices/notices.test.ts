@@ -112,6 +112,25 @@ describe('RunNotices', () => {
     ).toBeDefined();
   });
 
+  it('tells about a second request, not again once the first is answered', () => {
+    const notices = seeded(makeRun(1));
+    const waiting = { status: 'waiting' as const };
+    notices.next(makeRun(2, { ...waiting, pending: [ask(FIRST_ASK)] }));
+    expect(
+      notices.next(
+        makeRun(3, {
+          ...waiting,
+          pending: [ask(FIRST_ASK), ask(SECOND_ASK, 'Write')],
+        }),
+      )?.body,
+    ).toBe('Fix the login form: wants to use Write');
+    expect(
+      notices.next(
+        makeRun(4, { ...waiting, pending: [ask(SECOND_ASK, 'Write')] }),
+      ),
+    ).toBeUndefined();
+  });
+
   it('stays quiet about runs that already were so when the app connected', () => {
     const notices = seeded(
       makeRun(1, { status: 'waiting', pending: [ask(FIRST_ASK)] }),

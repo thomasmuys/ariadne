@@ -5,7 +5,13 @@ import { WaitingRuns } from './state/waiting-runs.ts';
 
 export type WaitingBadgeApi = Pick<
   AriadneBridge,
-  'call' | 'onHostEvent' | 'onHostState' | 'getHostState'
+  | 'call'
+  | 'onHostEvent'
+  | 'onHostState'
+  | 'getHostState'
+  | 'sendRunSeen'
+  | 'onRunSeen'
+  | 'getSeenQuestions'
 >;
 
 export interface WaitingBadgeOptions {
@@ -23,7 +29,7 @@ export interface WaitingBadge {
 
 /**
  * A count on the Agent runs row of runs waiting for the user's answer, gone
- * once they are answered or the user has looked at them.
+ * once they are answered or the user has looked at them in any window.
  */
 export function createWaitingBadge({
   row,
@@ -35,9 +41,16 @@ export function createWaitingBadge({
   badge.setAttribute('aria-hidden', 'true');
   row.append(badge);
 
+  /** Marks run `id` seen here and tells the other windows. */
+  function see(id: string): void {
+    const questions = runs.seen(id);
+    if (questions.length > 0) api.sendRunSeen({ runId: id, questions });
+  }
+
   function render(): void {
     const shown = shownRun();
-    if (shown) runs.seen(shown);
+    // A run shown in a window in the background is not seen yet.
+    if (shown && document.hasFocus()) see(shown);
     const count = runs.count();
     badge.hidden = count === 0;
     badge.textContent = String(count);
@@ -69,10 +82,23 @@ export function createWaitingBadge({
     if (event.event !== 'runs.changed') return;
     if (runs.put(event.data.run)) render();
   });
+  api.onRunSeen(({ questions }) => {
+    runs.addSeen(questions);
+    render();
+  });
+  api.getSeenQuestions().then(
+    (questions) => {
+      runs.addSeen(questions);
+      render();
+    },
+    // Main always answers; if not, this window counts on its own.
+    () => undefined,
+  );
+  window.addEventListener('focus', render);
 
   return {
     seen(id) {
-      runs.seen(id);
+      see(id);
       render();
     },
   };

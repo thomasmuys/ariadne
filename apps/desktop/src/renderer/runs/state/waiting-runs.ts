@@ -1,4 +1,5 @@
 import type { AgentRun } from '@ariadne/contracts';
+import { SeenQuestions } from '../../../run-notices/seen.ts';
 import { RunList } from './run-list.ts';
 
 /**
@@ -7,32 +8,40 @@ import { RunList } from './run-list.ts';
  */
 export class WaitingRuns {
   readonly #runs = new RunList();
-  /** Questions the user has seen: permission request ids. */
-  readonly #seen = new Set<string>();
+  /** Questions the user has seen, in any window: see `questions`. */
+  readonly #seen = new SeenQuestions();
 
   /** Takes a run if it is newer than the copy held. True when it changed. */
   put(run: AgentRun): boolean {
     return this.#runs.put(run);
   }
 
-  /** The user looked at run `id`: what it asks now no longer counts. */
-  seen(id: string): void {
+  /**
+   * The user looked at run `id`: what it asks now no longer counts. Returns
+   * the questions that were new to this list, for the other windows.
+   */
+  seen(id: string): string[] {
     const run = this.#runs.get(id);
-    if (run?.status === 'waiting')
-      for (const key of questions(run)) this.#seen.add(key);
+    if (run?.status !== 'waiting') return [];
+    const fresh = questions(run).filter((key) => !this.#seen.has(key));
+    this.#seen.add(fresh);
+    return fresh;
+  }
+
+  /** Questions seen elsewhere, such as in another window. */
+  addSeen(keys: readonly string[]): void {
+    this.#seen.add(keys);
   }
 
   /** How many runs wait on a question the user has not seen. */
   count(): number {
-    const asked = this.#runs
+    return this.#runs
       .shown(undefined)
-      .filter((run) => run.status === 'waiting');
-    // Answered questions never come back: forget them.
-    const open = new Set(asked.flatMap(questions));
-    for (const key of this.#seen) if (!open.has(key)) this.#seen.delete(key);
-    return asked.filter((run) =>
-      questions(run).some((key) => !this.#seen.has(key)),
-    ).length;
+      .filter(
+        (run) =>
+          run.status === 'waiting' &&
+          questions(run).some((key) => !this.#seen.has(key)),
+      ).length;
   }
 }
 

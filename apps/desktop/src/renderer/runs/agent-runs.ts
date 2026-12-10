@@ -1,4 +1,5 @@
 import type { Task } from '@ariadne/contracts';
+import { followHost } from '../follow-host.ts';
 import type { MainViews } from '../main-view.ts';
 import { $, type Shell } from '../shell.ts';
 import {
@@ -64,7 +65,19 @@ export function createAgentRuns(options: AgentRunsOptions): AgentRuns {
     api,
     shownRun: () => view.shownRun,
   });
-  api.onOpenRun((id) => show({ run: id }));
+  // A window opened for a notification hears of the run before the host.
+  let pending: string | undefined;
+  api.onOpenRun((id) => {
+    if (shell.connected) show({ run: id });
+    else pending = id;
+  });
+  followHost(api, {
+    load: () => {
+      const id = pending;
+      pending = undefined;
+      if (id) show({ run: id });
+    },
+  });
 
   return {
     view,

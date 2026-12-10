@@ -55,8 +55,16 @@ describe('WaitingRuns', () => {
     const runs = new WaitingRuns();
     runs.put(makeRun(A, 1, [ASK_1]));
     runs.put(makeRun(B, 1, [ASK_2]));
-    runs.seen(A);
+    expect(runs.seen(A)).toEqual([ASK_1]);
+    expect(runs.seen(A)).toEqual([]);
     expect(runs.count()).toBe(1);
+  });
+
+  it('takes questions seen in another window', () => {
+    const runs = new WaitingRuns();
+    runs.addSeen([ASK_1]);
+    runs.put(makeRun(A, 1, [ASK_1]));
+    expect(runs.count()).toBe(0);
   });
 
   it('counts a seen run again when it asks something new', () => {

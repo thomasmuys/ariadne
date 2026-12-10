@@ -54,11 +54,21 @@ function makeRun(id: string, second: number, ask?: string): AgentRun {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-function setup(listed: AgentRun[], shown?: string) {
+function setup(listed: AgentRun[], shown?: string, seenBefore: string[] = []) {
   document.body.innerHTML = '<button id="open-runs">Agent runs</button>';
   const row = document.querySelector<HTMLElement>('#open-runs')!;
   let hostEvent: (event: HostEvent) => void = () => undefined;
+  let seenElsewhere: (seen: {
+    runId: string;
+    questions: string[];
+  }) => void = () => undefined;
   const api = {
+    sendRunSeen: vi.fn(),
+    onRunSeen: (listener: typeof seenElsewhere) => {
+      seenElsewhere = listener;
+      return () => undefined;
+    },
+    getSeenQuestions: () => Promise.resolve(seenBefore),
     call: vi.fn(() => Promise.resolve(listed)),
     getHostState: () => Promise.resolve(CONNECTED),
     onHostState: () => () => undefined,
@@ -79,7 +89,16 @@ function setup(listed: AgentRun[], shown?: string) {
     const element = row.querySelector<HTMLElement>('.nav-badge')!;
     return element.hidden ? 0 : Number(element.textContent);
   };
-  return { row, badge, changed, count, state, api };
+  return {
+    row,
+    badge,
+    changed,
+    count,
+    state,
+    api,
+    seenElsewhere: (runId: string, questions: string[]) =>
+      seenElsewhere({ runId, questions }),
+  };
 }
 
 describe('waiting badge', () => {
@@ -106,10 +125,37 @@ describe('waiting badge', () => {
     expect(row.hasAttribute('aria-description')).toBe(false);
   });
 
-  it('drops a run the user has opened', async () => {
-    const { badge, count } = setup([makeRun(A, 1, ASK_1)]);
+  it('drops a run the user has opened, and tells the other windows', async () => {
+    const { badge, count, api } = setup([makeRun(A, 1, ASK_1)]);
     await settle();
     badge.seen(A);
+    expect(count()).toBe(0);
+    expect(api.sendRunSeen).toHaveBeenCalledWith({
+      runId: A,
+      questions: [ASK_1],
+    });
+  });
+
+  it('drops a run opened in another window, before or after it opened', async () => {
+    const { count, seenElsewhere } = setup(
+      [makeRun(A, 1, ASK_1), makeRun(B, 1, ASK_2)],
+      undefined,
+      [ASK_1],
+    );
+    await settle();
+    expect(count()).toBe(1);
+    seenElsewhere(B, [ASK_2]);
+    expect(count()).toBe(0);
+  });
+
+  it('still counts a run shown in a window in the background', async () => {
+    const { changed, count } = setup([], A);
+    await settle();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    changed(makeRun(A, 2, ASK_1));
+    expect(count()).toBe(1);
+    vi.restoreAllMocks();
+    window.dispatchEvent(new Event('focus'));
     expect(count()).toBe(0);
   });
 

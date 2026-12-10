@@ -52,11 +52,12 @@ export class RunNotices {
 
 /**
  * What the run asks of the user now, as a key that changes each time it asks
- * anew: another permission request, or another turn that ended.
+ * anew: a newer permission request (not an older one left after an answer),
+ * or another turn that ended.
  */
 function noticeKey(run: AgentRun): string | undefined {
   if (run.status === 'waiting')
-    return `waiting:${run.pending[0]?.requestId ?? ''}`;
+    return `waiting:${run.pending.at(-1)?.requestId ?? ''}`;
   if (run.status === 'done' || run.status === 'failed')
     return `${run.status}:${run.endedAt ?? run.updatedAt}`;
   return undefined;
@@ -65,7 +66,7 @@ function noticeKey(run: AgentRun): string | undefined {
 function describe(run: AgentRun): RunNotice {
   const { id: runId, title } = run;
   if (run.status === 'waiting') {
-    const tool = run.pending[0]?.tool;
+    const tool = run.pending.at(-1)?.tool;
     return {
       runId,
       title: 'An agent run needs you',
