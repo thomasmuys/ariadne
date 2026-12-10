@@ -60,7 +60,7 @@ function undoOne(stores: UndoStores, id: string, undo: Undo): void {
       if (tasks.list().some((t) => t.id === id)) tasks.delete(id, AGENT_ORIGIN);
       return;
     case 'task-updated':
-      restoreTasks(stores, undo.tasks);
+      restoreTasks(stores, undo.tasks, undo.copies ?? []);
       return;
     case 'artifact-created':
     case 'artifact-updated':
@@ -134,6 +134,7 @@ function restoredFields(
   return {
     ...(still('priority') ? { priority: before.priority } : {}),
     ...(still('dueDate') ? { dueDate: before.dueDate } : {}),
+    ...(still('repeat') ? { repeat: before.repeat } : {}),
     ...(still('labels') ? { labels: before.labels } : {}),
     ...(still('kind') ? { kind: before.kind } : {}),
     ...(still('parentId') ? { parentId: before.parentId } : {}),
@@ -167,13 +168,22 @@ function unlinkAdded(tasks: TaskStore, changes: TaskChange[]): Set<string> {
 
 /**
  * Puts back each field the update changed that still holds what the update
- * set, all or nothing, in the order the changes give.
+ * set, all or nothing, in the order the changes give. The copies finished
+ * repeating tasks left go first, unless they were done since.
  */
-function restoreTasks({ db, tasks }: UndoStores, changes: TaskChange[]): void {
+function restoreTasks(
+  { db, tasks }: UndoStores,
+  changes: TaskChange[],
+  copies: readonly string[],
+): void {
   const ids = new Set(tasks.list().map((t) => t.id));
   const exists = (id: string) => ids.has(id);
   tasks.hold(() =>
     db.transaction(() => {
+      for (const id of copies) {
+        if (exists(id) && tasks.get(id).status !== 'done')
+          tasks.delete(id, AGENT_ORIGIN);
+      }
       const relinked = unlinkAdded(tasks, changes);
       for (const { id, before, after } of changes) {
         const now = tasks.get(id);

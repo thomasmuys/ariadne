@@ -9,6 +9,7 @@ import { ProjectId } from './projects.ts';
 import { PageRef, YjsState, YjsUpdate } from './pages.ts';
 import { SprintId } from './sprints.ts';
 import { MAX_BLOCKERS } from './task-blocks.ts';
+import { TaskRepeat } from './task-repeat.ts';
 
 export const TaskId = z.uuid();
 export type TaskId = z.infer<typeof TaskId>;
@@ -148,6 +149,8 @@ export const Task = z.object({
   fieldValues: FieldValues,
   /** Its blockers' ids, in key order. It is blocked while one is not done. */
   blockedBy: z.array(TaskId).max(MAX_BLOCKERS),
+  /** How it repeats once done, or null when it doesn't. */
+  repeat: TaskRepeat.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -182,8 +185,10 @@ export const TaskMethods = {
   },
   /**
    * Moves a task to `status` at `index`. Moving it to Done with `subtasks:
-   * 'done'` also moves every open task inside it to the end of Done. Returns
-   * every task that changed.
+   * 'done'` also moves every open task inside it to the end of Done. A task
+   * that repeats and moves to Done leaves its next copy at the end of To do,
+   * and passes its repeat on to it. Returns every task that changed, and
+   * the copies made.
    */
   'tasks.move': {
     params: z.object({
@@ -206,7 +211,7 @@ export const TaskMethods = {
    * follow it into a sprint, and an epic leaves its sprint. `fieldValues`
    * sets the custom fields named (null clears one); each must be a field of
    * the task's project. A task that changes project loses the values of its
-   * old project's fields.
+   * old project's fields. `repeat` sets how it repeats (null stops it).
    */
   'tasks.setFields': {
     params: z.object({
@@ -224,6 +229,7 @@ export const TaskMethods = {
           error: `Set at most ${MAX_PROJECT_FIELDS} fields at once.`,
         })
         .optional(),
+      repeat: TaskRepeat.nullable().optional(),
     }),
     result: Task,
   },

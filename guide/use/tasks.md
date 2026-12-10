@@ -35,6 +35,14 @@ While any task it waits for isn't done, the task shows a red **Blocked** mark in
 
 Agents can read and set these links too.
 
+## Repeating tasks
+
+For chores like a weekly playtest, open the task and pick how it comes back under **Repeat**: **Daily**, **Every weekday** (Monday to Friday), **Weekly**, **Monthly** or **Every few days**. For **Weekly**, click the days it falls on, such as **Mon** and **Thu**; for **Every few days**, type how many days. **Count from** says where the next date is counted from: the task's **Due date**, or the **Day it’s done**. Pick **Doesn’t repeat** to stop.
+
+When you mark a repeating task done, anywhere tasks show, its next copy appears at the end of **To do** with the next due date. The copy keeps the title, description, labels, priority, project and custom fields, and carries the repeat on, so the finished one no longer repeats. Counted from the due date, a task you finish late moves on to the first date after today, so the copy isn't overdue already. A monthly task due on the 31st falls on the last day of shorter months.
+
+A small repeat icon marks a repeating task in the list, on the board and beside its key in the table. Point at it to see how it repeats. Agents and the assistant can set and stop a repeat too, and undoing the assistant's change also removes a copy it made.
+
 ## Sprints
 
 **Sprints** at the top right plans sprints with **Add sprint**. Set a task's **Sprint** when it is open, and filter by **Current sprint** or **Backlog** (tasks in no sprint). **Close sprint…** moves unfinished tasks to a new sprint or the backlog.

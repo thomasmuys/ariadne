@@ -4,6 +4,7 @@ import {
   TaskId,
   TaskKind,
   TaskPriority,
+  TaskRepeat,
   TaskStatus,
   type ConversationRef,
   type Task,
@@ -30,6 +31,7 @@ const TaskFields = z.object({
   parentId: TaskId.nullable(),
   projectId: z.string().nullable(),
   blockedBy: z.array(TaskId),
+  repeat: TaskRepeat.nullable(),
 });
 type TaskFields = z.infer<typeof TaskFields>;
 const TRACKED = TaskFields.keyof().options;
@@ -57,8 +59,15 @@ export const Undo = z.discriminatedUnion('kind', [
     renamed: z.string(),
   }),
   z.object({ kind: z.literal('task-created') }),
-  /** The tasks it changed, in the order to put them back. */
-  z.object({ kind: z.literal('task-updated'), tasks: z.array(TaskChange) }),
+  /**
+   * The tasks it changed, in the order to put them back, and the copies
+   * that finishing repeating tasks made.
+   */
+  z.object({
+    kind: z.literal('task-updated'),
+    tasks: z.array(TaskChange),
+    copies: z.array(TaskId).optional(),
+  }),
   z.object({ kind: z.literal('artifact-created') }),
   /**
    * Its title and HTML before, and what the update left them as (the HTML
@@ -268,8 +277,11 @@ const WATCHERS: Record<string, Watcher | undefined> = {
     const target = findTask(tasks, field(args, 'task'));
     return () => {
       if (!target) return undefined;
-      const changed = taskChanges(before, tasks.list(), target.id);
+      const after = tasks.list();
+      const changed = taskChanges(before, after, target.id);
       if (changed.length === 0) return undefined;
+      const had = new Set(before.map((t) => t.id));
+      const copies = after.filter((t) => !had.has(t.id)).map((t) => t.id);
       const own = changed.find((t) => t.id === target.id);
       return {
         ref: taskRef(tasks.get(target.id)),
@@ -278,7 +290,11 @@ const WATCHERS: Record<string, Watcher | undefined> = {
           : changed.some((t) => 'status' in t.before)
             ? 'Finished tasks inside'
             : 'Changed the tasks blocked by',
-        undo: { kind: 'task-updated', tasks: changed },
+        undo: {
+          kind: 'task-updated',
+          tasks: changed,
+          ...(copies.length > 0 ? { copies } : {}),
+        },
       };
     };
   },
@@ -409,9 +425,11 @@ function setField(
   (into as Record<string, unknown>)[key] = from[key];
 }
 
-/** Equal field values; labels compare as lists. */
+/** Equal field values; labels and repeats compare by what they hold. */
 export const sameValue = (a: unknown, b: unknown): boolean =>
-  Array.isArray(a) && Array.isArray(b) ? a.join() === b.join() : a === b;
+  typeof a === 'object' && typeof b === 'object' && a !== null && b !== null
+    ? JSON.stringify(a) === JSON.stringify(b)
+    : a === b;
 
 const FIELD_WORDS: [keyof TaskFields, string][] = [
   ['title', 'title'],
@@ -421,6 +439,7 @@ const FIELD_WORDS: [keyof TaskFields, string][] = [
   ['kind', 'kind'],
   ['parentId', 'parent'],
   ['blockedBy', 'blockers'],
+  ['repeat', 'repeat'],
 ];
 
 /** The changed fields in words, such as `status and priority`. */

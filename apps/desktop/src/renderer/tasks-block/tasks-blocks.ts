@@ -8,7 +8,11 @@ import type {
 import type { TasksBlocks } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
 import { createSubtasksConfirm } from '../subtasks-confirm.ts';
-import { openInside, planMoveWithSubtasks } from '../task-moves.ts';
+import {
+  openInside,
+  planMoveWithSubtasks,
+  withChanged,
+} from '../task-moves.ts';
 import {
   createBlockView,
   type BlockData,
@@ -114,8 +118,8 @@ export function createTasksBlocks(
       .then(
         (changed) => {
           settle();
-          const byId = new Map(changed.map((t) => [t.id, t]));
-          options.takeTasks(options.tasks().map((t) => byId.get(t.id) ?? t));
+          // With the next copy of a task that repeats, if it made one.
+          options.takeTasks(withChanged(options.tasks(), changed));
         },
         (error: unknown) => {
           settle();

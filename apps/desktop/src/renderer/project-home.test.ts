@@ -69,6 +69,7 @@ const task = (
   sprintId: null,
   fieldValues: {},
   blockedBy: [],
+  repeat: null,
   createdAt: NOW,
   updatedAt: NOW,
 });

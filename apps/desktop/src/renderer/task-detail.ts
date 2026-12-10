@@ -10,6 +10,7 @@ import type * as Y from 'yjs';
 import type { LabelPicker } from './label-picker.ts';
 import { createRunLinks } from './runs/run-links.ts';
 import { createTaskBlocks } from './task-blocks.ts';
+import { createRepeatField } from './task-repeat.ts';
 import { createTaskCodeLinks } from './task-code-links.ts';
 import type { StarButton } from './shortcuts.ts';
 import {
@@ -453,6 +454,11 @@ export function createTaskDetail({
         : [named('Sprint', sprintPicker(context, task))]),
       named('Priority', priority),
       named('Due', due),
+      createRepeatField({
+        task,
+        today: context.today,
+        save: (repeat) => context.setFields(task, { repeat }),
+      }),
       labelsField,
       ...context.fields
         .filter((field) => field.projectId === task.projectId)

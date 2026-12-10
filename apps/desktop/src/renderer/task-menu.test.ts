@@ -27,6 +27,7 @@ function task(
     sprintId: null,
     fieldValues: {},
     blockedBy: [],
+    repeat: null,
     createdAt: updatedAt,
     updatedAt,
   };

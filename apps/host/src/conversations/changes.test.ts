@@ -295,6 +295,43 @@ describe('recordChanges and undoChange', () => {
     expect(tasks.get(b.id).blockedBy).toEqual([]);
   });
 
+  it('takes back a repeating task the chat finished, and its copy', async () => {
+    const playtest = tasks.add('Playtest', {
+      dueDate: '2026-12-10',
+      repeat: { rule: 'weekly', days: ['thu'], from: 'due' },
+    });
+    await call('update_task', { task: playtest.key, status: 'done' });
+    expect(tasks.list()).toHaveLength(2);
+    expect(recorded.at(-1)?.summary).toBe('Changed status and repeat of');
+    undoLast();
+    expect(tasks.list()).toEqual([
+      expect.objectContaining({
+        id: playtest.id,
+        status: 'todo',
+        repeat: { rule: 'weekly', days: ['thu'], from: 'due' },
+      }),
+    ]);
+  });
+
+  it('sets and stops a repeat for the chat', async () => {
+    const chore = tasks.add('Water plants');
+    const set = await call('update_task', {
+      task: chore.key,
+      repeat: { rule: 'everyDays', days: 3, from: 'done' },
+    });
+    expect(JSON.stringify(set.content)).toContain(
+      'repeats: every 3 days from when done',
+    );
+    await call('update_task', { task: chore.key, repeat: null });
+    expect(tasks.get(chore.id).repeat).toBeNull();
+    undoLast();
+    expect(tasks.get(chore.id).repeat).toEqual({
+      rule: 'everyDays',
+      days: 3,
+      from: 'done',
+    });
+  });
+
   it('leaves what the user changed again since', async () => {
     const task = tasks.add('Book flights');
     await call('update_task', {

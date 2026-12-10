@@ -58,6 +58,7 @@ export * from './shortcuts.ts';
 export * from './sprints.ts';
 export * from './tasks.ts';
 export * from './task-blocks.ts';
+export * from './task-repeat.ts';
 export * from './tasks-block.ts';
 export * from './web-embed.ts';
 export * from './time.ts';

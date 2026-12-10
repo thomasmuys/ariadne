@@ -87,3 +87,27 @@ export function dropIndex(middles: readonly number[], y: number): number {
   while (index < middles.length && (middles[index] ?? 0) < y) index += 1;
   return index;
 }
+
+/**
+ * `tasks` with each task in `changed` put in its place, and the ones the
+ * host made along (the next copy of a repeating task) added at the end.
+ */
+export function withChanged(
+  tasks: readonly Task[],
+  changed: readonly Task[],
+): Task[] {
+  const byId = new Map(changed.map((task) => [task.id, task]));
+  return [
+    ...tasks.map((task) => byId.get(task.id) ?? task),
+    ...addedTasks(tasks, changed),
+  ];
+}
+
+/** The tasks in `changed` that `tasks` does not hold yet. */
+export function addedTasks(
+  tasks: readonly Task[],
+  changed: readonly Task[],
+): Task[] {
+  const known = new Set(tasks.map((task) => task.id));
+  return changed.filter((task) => !known.has(task.id));
+}
