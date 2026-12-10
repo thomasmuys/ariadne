@@ -174,14 +174,6 @@
       "count": 1
     }
   },
-  "apps/host/src/ai.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "apps/host/src/comments.ts": {
     "max-params": {
       "count": 2

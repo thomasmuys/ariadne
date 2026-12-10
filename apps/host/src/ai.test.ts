@@ -590,11 +590,11 @@ describe('AiService', () => {
         requestBodyValues: {},
         statusCode,
       });
-    expect(describeError(failure(401), 'anthropic', 'k')).toBe(
-      'Anthropic refused the key. Check it in AI settings.',
-    );
-    expect(describeError(failure(404), 'google', 'k')).toBe(
-      'Google does not know that model.',
-    );
+    expect(
+      describeError(failure(401), { provider: 'anthropic', model: 'm' }, 'k'),
+    ).toBe('Anthropic refused the key. Check it in AI settings.');
+    expect(
+      describeError(failure(404), { provider: 'google', model: 'm' }, 'k'),
+    ).toBe('Google does not know that model.');
   });
 });

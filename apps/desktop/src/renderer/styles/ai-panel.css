@@ -44,6 +44,18 @@
   display: none;
 }
 
+/* What the local model server answered. */
+.ai-server-status {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-2);
+  overflow-wrap: break-word;
+}
+
+.ai-server-status.error {
+  color: var(--danger);
+}
+
 .ai-key input,
 .ai-compose textarea {
   font: inherit;
