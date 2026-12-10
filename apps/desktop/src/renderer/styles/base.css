@@ -75,6 +75,11 @@ button.danger:hover:not(:disabled) {
   background: var(--danger-bg);
 }
 
+button.small {
+  padding: 2px 8px;
+  font-size: var(--text-sm);
+}
+
 /* Menus and popovers: one surface, radius and shadow. */
 .menu {
   padding: var(--space-1);
@@ -82,6 +87,10 @@ button.danger:hover:not(:disabled) {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--elevation-2);
+}
+
+.menu-item:hover {
+  background: var(--hover);
 }
 
 .menu-item {

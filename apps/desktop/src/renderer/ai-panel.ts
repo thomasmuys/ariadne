@@ -241,6 +241,7 @@ export function createAiPanel(options: AiPanelOptions) {
   function renderSend() {
     const status = statuses.find((s) => s.id === provider().id);
     sendButton.textContent = streaming ? 'Stop' : 'Send';
+    sendButton.classList.toggle('primary', !streaming);
     sendButton.disabled = !streaming && status?.hasKey !== true;
     providerSelect.disabled = modelSelect.disabled = !!streaming;
     empty.hidden = history.length > 0 || !!streaming;

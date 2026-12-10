@@ -70,7 +70,7 @@ function confirmButton(options: ConfirmOptions): HTMLButtonElement {
   const { text, ask, name, act, announce, settled } = options;
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'danger';
+  button.className = 'danger small';
   button.textContent = text;
   // The visible text starts the name, so voice control finds it.
   const label = name ? `${text}, ${name}` : '';

@@ -10,6 +10,7 @@ The tokens exist and every sheet uses them where a value matched. The layout and
 - The sidebar order differs from the diagram, there is no Settings button yet (theme, quick capture shortcut, tips and updates sit loose in the sidebar), and the status reads "Connected to host" plus the version.
 - Tasks use the reading width, not `--view-wide`, in the list layout.
 - The search palette, embed prompt and subtasks dialog have their own surfaces (issue #439).
+- Rows that act as links (history entries, favourites, home items, run links, a task's parent, labels and subtask links, board lanes) keep their own flat style. The label picker and the table's column menu list checkboxes and colour pickers, so their rows aren't `menu-item`s.
 - No narrow-window breakpoints exist yet.
 
 Don't restyle another view as a side effect: move a view to the target only in a pull request meant for it, and update this list when you do.
@@ -117,8 +118,7 @@ Some 13 px sizes are left over from before the scale. Move them to `--text-sm` o
 
 ## Using this in a pull request
 
-- Buttons: the plain `button` is secondary. Add `primary`, `quiet`, `danger` or `icon` as a class. Menus: add `menu` to the container and `menu-item` to each item. Fields get their border from the base rule (`--field-border`).
-
+- Buttons: the plain `button` is secondary. Add `primary`, `quiet`, `danger` or `icon` as a class, and `small` for the compact size in headers and rows. Menus: add `menu` to the container and `menu-item` to each item. Fields get their border from the base rule (`--field-border`).
 - Use tokens. A raw `px` font size, radius or shadow needs a reason in the PR.
 - Reuse the patterns above. If a view needs something new, add it here in the same PR.
 - Check light and dark, at 1280 and 760 px wide, with the quality-review tour, and attach before and after screenshots for visible changes.

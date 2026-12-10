@@ -282,12 +282,6 @@ button.runs-item[aria-current='true'] {
   border-top: 1px solid var(--border);
 }
 
-button.run-allow {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
 .run-files h3 {
   margin: 12px 0 4px;
   font-size: 13px;
@@ -540,16 +534,6 @@ button.run-pr-link {
   align-items: center;
   gap: 8px;
   margin: 0 0 12px;
-}
-
-button.run-keep {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
-button.run-discard {
-  color: var(--danger);
 }
 
 .run-review h3 {

@@ -41,9 +41,7 @@ main {
 }
 
 #page-template {
-  padding: 2px 8px;
   color: var(--text-2);
-  font-size: var(--text-sm);
   white-space: nowrap;
 }
 

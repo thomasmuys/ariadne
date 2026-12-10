@@ -255,9 +255,6 @@ button.task-labels:focus-visible {
   font-size: var(--text-sm);
 }
 
-.label-picker .icon {
-}
-
 .label-picker .label-create {
   width: 100%;
   margin-top: 8px;
