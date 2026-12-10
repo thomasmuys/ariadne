@@ -67,6 +67,9 @@ describe('tips as the user works', () => {
     expect(card.showing).toBe(false);
     vi.advanceTimersByTime(100);
     expect(card.showing).toBe(true);
+    // The words go in once the card shows, so screen readers hear them.
+    expect(text()).toBe('');
+    vi.advanceTimersByTime(100);
     expect(text()).toBe('Press Ctrl+K to search.');
     card.element
       .querySelector<HTMLButtonElement>('.tip-actions button:last-child')!
@@ -87,6 +90,32 @@ describe('tips as the user works', () => {
     vi.advanceTimersByTime(3000);
     expect(card.element.hidden).toBe(true);
     expect(store.read().learned).toEqual(['search-key']);
+  });
+
+  it('waits for a quiet moment, and closes on Escape', () => {
+    didAction('page-opened-from-tree');
+    vi.advanceTimersByTime(90);
+    didAction('page-opened-from-tree');
+    vi.advanceTimersByTime(90);
+    expect(card.showing).toBe(false);
+    vi.advanceTimersByTime(10);
+    expect(card.showing).toBe(true);
+    card.element
+      .querySelector('button')!
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+    expect(card.showing).toBe(false);
+  });
+
+  it('thanks the user when they follow the tip in another window', () => {
+    didAction('page-opened-from-tree');
+    didAction('page-opened-from-tree');
+    vi.advanceTimersByTime(100);
+    store.update((state) => ({ ...state, learned: ['search-key'] }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ariadne:tips' }));
+    vi.advanceTimersByTime(100);
+    expect(text()).toContain("won't show again");
   });
 
   it('opens Help where the tip says more', () => {

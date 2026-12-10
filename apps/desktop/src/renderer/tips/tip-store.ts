@@ -1,6 +1,7 @@
 import { readState, type TipState } from './coach.ts';
 
-const KEY = 'ariadne:tips';
+/** The storage key; other windows' changes arrive as `storage` events for it. */
+export const TIPS_KEY = 'ariadne:tips';
 
 /** The coach's state in the window's storage, read fresh on every change. */
 export interface TipStore {
@@ -18,7 +19,7 @@ export function createTipStore(
 ): TipStore {
   const read = (): TipState => {
     try {
-      return readState(JSON.parse(storage.getItem(KEY) ?? 'null'));
+      return readState(JSON.parse(storage.getItem(TIPS_KEY) ?? 'null'));
     } catch {
       // A damaged entry only loses what tips knew; they start over.
       return readState(null);
@@ -29,7 +30,7 @@ export function createTipStore(
     update(change) {
       const next = change(read());
       try {
-        storage.setItem(KEY, JSON.stringify(next));
+        storage.setItem(TIPS_KEY, JSON.stringify(next));
       } catch {
         // Full storage: tips work for this session and forget at restart.
       }

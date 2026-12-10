@@ -2,7 +2,7 @@ import { onAction } from './actions.ts';
 import { markShown, recordAction, tipToShow } from './coach.ts';
 import { tipText, type Tip } from './registry.ts';
 import type { TipCard } from './tip-card.ts';
-import type { TipStore } from './tip-store.ts';
+import { TIPS_KEY, type TipStore } from './tip-store.ts';
 
 export interface TipCoachOptions {
   store: TipStore;
@@ -62,8 +62,19 @@ export function startTipCoach(options: TipCoachOptions): () => void {
     timer = setTimeout(offer, delayMs);
     options.onChange();
   });
+  // Another window changed what tips know: the user may have followed the
+  // tip on this card there.
+  const fromOtherWindow = (event: StorageEvent) => {
+    if (event.key !== TIPS_KEY) return;
+    if (shown && card.showing && store.read().learned.includes(shown.id)) {
+      card.learned();
+    }
+    options.onChange();
+  };
+  window.addEventListener('storage', fromOtherWindow);
   return () => {
     stop();
+    window.removeEventListener('storage', fromOtherWindow);
     clearTimeout(timer);
   };
 }

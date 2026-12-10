@@ -6,7 +6,8 @@
   position: fixed;
   right: var(--space-4);
   bottom: var(--space-4);
-  z-index: 20;
+  /* Under menus and popovers (20), which may open over it. */
+  z-index: 15;
   width: min(340px, calc(100vw - 2 * var(--space-4)));
   padding: var(--space-3);
   border: 1px solid var(--border);

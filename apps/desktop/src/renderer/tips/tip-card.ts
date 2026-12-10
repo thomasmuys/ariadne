@@ -18,6 +18,8 @@ export interface TipCard {
 
 /** How long the card thanks the user before it goes. */
 const THANKS_MS = 2500;
+/** How long after the card shows its words go in. */
+const ANNOUNCE_MS = 50;
 
 /**
  * A small card at the bottom right that says one tip, with Learn more and
@@ -41,6 +43,11 @@ export function createTipCard(): TipCard {
     actions,
   );
   element.setAttribute('aria-label', 'Tip');
+  element.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    hide();
+  });
 
   let current: TipCardContent | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -69,9 +76,12 @@ export function createTipCard(): TipCard {
     show(content) {
       clearTimeout(timer);
       current = content;
-      text.textContent = content.text;
+      text.textContent = '';
       actions.hidden = false;
       element.hidden = false;
+      // Screen readers announce a status that changes while it shows, not
+      // words it already held when it appeared.
+      timer = setTimeout(() => (text.textContent = content.text), ANNOUNCE_MS);
     },
     learned() {
       if (!current) return;

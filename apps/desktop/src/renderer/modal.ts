@@ -26,6 +26,18 @@ export function dialogOpen(own?: HTMLElement): boolean {
   ].some((backdrop) => backdrop !== own);
 }
 
+/** Menus, popovers and dialogs, open or not. */
+const OVERLAYS = '[role="dialog"], .menu, [aria-modal="true"]';
+
+/** Whether a menu, popover or dialog shows anywhere in the window. */
+export function overlayOpen(): boolean {
+  for (const element of document.querySelectorAll<HTMLElement>(OVERLAYS)) {
+    if (element.closest('[hidden]')) continue;
+    if (element.checkVisibility()) return true;
+  }
+  return false;
+}
+
 /**
  * A modal dialog (`.dialog`, named by the heading `labelledBy`) holding
  * `children`, on its backdrop. Returns the backdrop, hidden.

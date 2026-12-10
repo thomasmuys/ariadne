@@ -1,15 +1,14 @@
+import { overlayOpen } from '../modal.ts';
 import type {
   BrowserAction,
   ViewBounds,
 } from '../../browser-tabs/browser-state.ts';
 
-/** Menus and dialogs that the page, drawn over the window, would hide. */
-const OVERLAYS = '[role="dialog"], .menu, [aria-modal="true"]';
 /**
  * The notice bar, which floats over the bottom of the view while the sidebar
- * is hidden: the page stops above it instead of hiding it.
+ * is hidden, and a tip card: the page stops above them instead of hiding them.
  */
-const FLOATING = '#notice';
+const FLOATING = '#notice, .tip-card';
 /** Space left between the page and a notice over it: `--space-3`, as the notice sits from the window's edge. */
 const FLOATING_GAP = 12;
 
@@ -29,14 +28,6 @@ export function watchPagePlacement(options: {
   // Menus and dialogs open by losing `hidden` or by being added. Watched only
   // while the view shows, so typing in a page costs nothing.
   const overlays = new MutationObserver(update);
-
-  function covered(): boolean {
-    for (const element of document.querySelectorAll<HTMLElement>(OVERLAYS)) {
-      if (element.closest('[hidden]')) continue;
-      if (element.checkVisibility()) return true;
-    }
-    return false;
-  }
 
   /** The page area's bounds, short of any notice floating over its bottom. */
   function clearOfFloating(area: HTMLElement): ViewBounds {
@@ -69,7 +60,7 @@ export function watchPagePlacement(options: {
       } else overlays.disconnect();
     }
     let action: BrowserAction = { type: 'layout', shown: visible() };
-    if (action.shown && !covered()) {
+    if (action.shown && !overlayOpen()) {
       action = { ...action, bounds: clearOfFloating(page) };
     }
     const key = JSON.stringify(action);

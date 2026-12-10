@@ -1,8 +1,8 @@
 import { button, el } from '../dom.ts';
 import { openHelp } from '../help/help-section.ts';
-import { dialogOpen } from '../modal.ts';
+import { overlayOpen } from '../modal.ts';
 import { labelled } from '../picker/choices.ts';
-import { createPicker } from '../picker/picker.ts';
+import { createPicker, type Picker } from '../picker/picker.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import { isMac } from '../shell.ts';
 import {
@@ -63,7 +63,7 @@ export const tipsSection: SettingsSection = {
     });
     again.id = 'tips-again';
     root.append(
-      frequency,
+      frequency.element,
       el('h3', { className: 'settings-subhead', textContent: 'All tips' }),
       list,
       again,
@@ -85,11 +85,15 @@ export const tipsSection: SettingsSection = {
       key: keyName,
       learnMore,
       blocked: () =>
-        dialogOpen() ||
+        overlayOpen() ||
         // Web tabs draw over the window, so a tip there would be hidden.
         document.querySelector('main')?.dataset.view === 'browser',
       onChange: () => {
         if (visible) draw();
+        // Another window may have changed it; not under a user choosing.
+        if (document.activeElement !== frequency.picker) {
+          frequency.picker.value = store.read().frequency;
+        }
       },
     });
     return {
@@ -105,7 +109,10 @@ export const tipsSection: SettingsSection = {
 };
 
 /** The Show tips picker, saved as soon as it changes. */
-function frequencyField(store: TipStore): HTMLElement {
+function frequencyField(store: TipStore): {
+  element: HTMLElement;
+  picker: Picker;
+} {
   const picker = createPicker({
     className: 'field',
     choices: labelled(TIP_FREQUENCIES, FREQUENCY_LABELS),
@@ -118,7 +125,10 @@ function frequencyField(store: TipStore): HTMLElement {
   });
   const label = el('label', { textContent: 'Show tips' });
   label.htmlFor = picker.id;
-  return el('div', { className: 'tips-frequency' }, label, picker);
+  return {
+    element: el('div', { className: 'tips-frequency' }, label, picker),
+    picker,
+  };
 }
 
 function tipRow(tip: Tip, status: TipStatus): HTMLElement {
