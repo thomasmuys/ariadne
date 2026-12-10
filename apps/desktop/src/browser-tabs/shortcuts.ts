@@ -54,6 +54,21 @@ const ALT_KEYS: Record<string, BrowserShortcut> = {
   ArrowRight: 'forward',
 };
 
+/** The shortcuts the browser bar's buttons name in their tooltips. */
+export type ToolbarShortcut = 'back' | 'forward' | 'reload' | 'new-tab';
+
+const LABELS: Record<ToolbarShortcut, [other: string, mac: string]> = {
+  back: ['Alt+Left', '⌘['],
+  forward: ['Alt+Right', '⌘]'],
+  reload: ['Ctrl+R', '⌘R'],
+  'new-tab': ['Ctrl+T', '⌘T'],
+};
+
+/** How a tooltip names `shortcut`: a key press `browserShortcut` reads as it. */
+export function shortcutLabel(shortcut: ToolbarShortcut, mac: boolean): string {
+  return LABELS[shortcut][mac ? 1 : 0];
+}
+
 /** Ctrl or Cmd with `key`; back and forward use brackets on macOS only. */
 function commandShortcut(
   key: string,

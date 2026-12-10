@@ -68,6 +68,34 @@ button.icon:hover:not(:disabled) {
   background: var(--hover-strong);
 }
 
+/* A button that shows only an icon (icons.ts): square, the control's height. */
+button.icon.square {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+}
+
+button.icon.square:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* Line art in the button's text colour. Clicks go to the button, so a
+   glyph swapped mid-press (Reload to Stop) never loses the click. */
+.icon-glyph {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 button.danger {
   color: var(--danger);
 }

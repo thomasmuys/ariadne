@@ -94,7 +94,8 @@ button.browser-tab-title[aria-busy='true'] {
   background: var(--hover-strong);
 }
 
-/* New tab and the profile menu keep their one line beside the tabs. */
+/* New tab and the profile menu keep their one line beside the tabs. New tab
+   is a + icon, so it never reads as another tab. */
 .browser-head > button,
 .browser-profile-group > button {
   white-space: nowrap;
@@ -213,7 +214,6 @@ button.browser-profile-open[aria-current='true'] {
 .browser-address {
   flex: 1;
   min-width: 0;
-  height: var(--control-height);
   margin-left: var(--space-1);
 }
 
