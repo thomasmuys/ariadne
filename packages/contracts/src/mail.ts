@@ -3,10 +3,11 @@ import { AiChoice } from './models.ts';
 import { NoParams } from './no-params.ts';
 
 /**
- * Mail: one IMAP account whose inbox the host keeps a list of. The app
- * password never touches the workspace: the desktop app keeps it in the
- * OS keychain and hands it to the host, which holds it in memory only.
- * Everything a message carries is untrusted.
+ * Mail: one IMAP account whose inbox the host keeps a list of. Its secret
+ * (an app password, or a Microsoft sign-in) never touches the workspace:
+ * the desktop app keeps it in the OS keychain and hands the host what it
+ * needs, which the host holds in memory only. Everything a message
+ * carries is untrusted.
  */
 
 /** Longest subject, sender name or address the host keeps, in characters. */
@@ -27,6 +28,14 @@ const Port = z.number().int().min(1).max(65_535);
 export const SmtpServer = z.object({ host: ServerName, port: Port });
 export type SmtpServer = z.infer<typeof SmtpServer>;
 
+/**
+ * How the account signs in: with an app password, or with a Microsoft
+ * account (Outlook.com, Microsoft 365) through OAuth, whose servers no
+ * longer take app passwords.
+ */
+export const MailSignIn = z.enum(['password', 'microsoft']);
+export type MailSignIn = z.infer<typeof MailSignIn>;
+
 /** The IMAP server and user name, without the password. */
 export const MailAccount = z.object({
   host: ServerName,
@@ -34,13 +43,20 @@ export const MailAccount = z.object({
   user: z.string().trim().min(1).max(320),
   /** Null for an account connected before replies could be sent. */
   smtp: SmtpServer.nullable(),
+  signIn: MailSignIn.default('password'),
 });
 export type MailAccount = z.infer<typeof MailAccount>;
 
-/** What the app sends to connect: the account and its app password. */
+/**
+ * What signs in to the servers: the app password, or for a Microsoft
+ * account a short-lived access token. Microsoft's tokens run to a few KB.
+ */
+export const MailSecret = z.string().min(1).max(16_000);
+
+/** What the app sends to connect: the account and its secret. */
 export const MailLogin = z.object({
   account: MailAccount,
-  password: z.string().min(1).max(1_000),
+  secret: MailSecret,
 });
 export type MailLogin = z.infer<typeof MailLogin>;
 
@@ -267,12 +283,16 @@ export const MailMethods = {
   },
   /**
    * Signs in to a new account and keeps it if that works. Only the app's
-   * main process calls this, with the password from the user.
+   * main process calls this, with the user's password or Microsoft token.
    */
   'mail.connect': { params: MailLogin, result: MailStatus },
-  /** Hands the host the stored password after it starts (main process only). */
+  /**
+   * Hands the host the account's secret after it starts, and a Microsoft
+   * account's fresh access token before the last one runs out (main
+   * process only).
+   */
   'mail.unlock': {
-    params: z.object({ password: MailLogin.shape.password }),
+    params: z.object({ secret: MailSecret }),
     result: MailStatus,
   },
   /** Forgets the account and its messages (main process only). */

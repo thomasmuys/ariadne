@@ -29,6 +29,7 @@ export interface ImapStandIn {
 
 export interface ImapStandInOptions {
   user: string;
+  /** The password LOGIN takes, and the access token XOAUTH2 takes. */
   password: string;
   messages?: StandInMessage[];
   port?: number;
@@ -49,6 +50,20 @@ const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 function imapDate(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${pad(date.getUTCDate())}-${MONTHS[date.getUTCMonth()] ?? 'Jan'}-${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} +0000`;
+}
+
+/**
+ * The user and access token in a base64 XOAUTH2 answer
+ * (`user=…^Aauth=Bearer …^A^A`), or empty strings for anything else.
+ */
+export function xoauth2Login(base64: string): { user: string; token: string } {
+  const [user = '', auth = ''] = Buffer.from(base64, 'base64')
+    .toString('utf8')
+    .split('\x01');
+  return {
+    user: user.startsWith('user=') ? user.slice(5) : '',
+    token: auth.startsWith('auth=Bearer ') ? auth.slice(12) : '',
+  };
 }
 
 function crlf(text: string): Buffer {
@@ -191,10 +206,25 @@ interface Command {
   session: { signedIn: boolean; end(): void };
 }
 
-const CAPABILITIES = 'IMAP4rev1 LITERAL+';
+const CAPABILITIES = 'IMAP4rev1 LITERAL+ SASL-IR AUTH=XOAUTH2';
 
 /** Commands that work before signing in. */
-const OPEN_COMMANDS = new Set(['CAPABILITY', 'NOOP', 'LOGOUT', 'LOGIN']);
+const OPEN_COMMANDS = new Set([
+  'CAPABILITY',
+  'NOOP',
+  'LOGOUT',
+  'LOGIN',
+  'AUTHENTICATE',
+]);
+
+function signedIn({ tag, send, session }: Command, ok: boolean): void {
+  session.signedIn = ok;
+  send(
+    ok
+      ? `${tag} OK [CAPABILITY ${CAPABILITIES}] Signed in\r\n`
+      : `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`,
+  );
+}
 
 const COMMANDS: Record<string, (command: Command) => void> = {
   CAPABILITY: ({ tag, send }) =>
@@ -205,12 +235,18 @@ const COMMANDS: Record<string, (command: Command) => void> = {
     send(`* BYE\r\n${tag} OK done\r\n`);
     session.end();
   },
-  LOGIN: ({ tag, args, mailbox, send, session }) => {
-    session.signedIn = mailbox.check(args[0] ?? '', args[1] ?? '');
-    send(
-      session.signedIn
-        ? `${tag} OK [CAPABILITY ${CAPABILITIES}] Signed in\r\n`
-        : `${tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n`,
+  LOGIN: (command) =>
+    signedIn(
+      command,
+      command.mailbox.check(command.args[0] ?? '', command.args[1] ?? ''),
+    ),
+  // Only XOAUTH2 with its answer on the command line (SASL-IR).
+  AUTHENTICATE: (command) => {
+    const [kind = '', answer = ''] = command.args;
+    const { user, token } = xoauth2Login(answer);
+    signedIn(
+      command,
+      kind.toUpperCase() === 'XOAUTH2' && command.mailbox.check(user, token),
     );
   },
   // `LIST "" ""` asks for the delimiter; anything else finds the inbox.

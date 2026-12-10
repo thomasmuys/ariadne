@@ -14,6 +14,9 @@ export interface MailActions extends ReaderActions {
   triage(): Promise<string>;
   disconnect(): void;
   connect(login: MailLogin): Promise<void>;
+  /** Signs in with Microsoft in the browser; resolves once connected. */
+  signInWithMicrosoft(): Promise<void>;
+  cancelMicrosoft(): Promise<void>;
   /** Shows the connect form again over a failing account, or hides it. */
   reconnect(shown: boolean): void;
   open(id: number): void;
@@ -91,7 +94,7 @@ export function createMailLayout(
   actions: MailActions,
 ): MailLayout {
   const { head, word, accountButtons } = headParts(actions);
-  const form = createConnectForm({ connect: actions.connect });
+  const form = createConnectForm(actions);
   const cancel = button('Cancel', () => actions.reconnect(false));
   const problemText = el('span');
   const problem = el(

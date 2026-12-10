@@ -1,4 +1,4 @@
-import type { MailAddress, SmtpServer } from '@ariadne/contracts';
+import type { MailAddress, MailSignIn, SmtpServer } from '@ariadne/contracts';
 import { createTransport } from 'nodemailer';
 import { RpcError } from '../rpc.ts';
 import { isLoopback } from './imap.ts';
@@ -18,7 +18,9 @@ export interface OutgoingReply {
 export type SendMail = (options: {
   server: SmtpServer;
   user: string;
-  password: string;
+  /** The app password, or a Microsoft account's access token. */
+  secret: string;
+  signIn: MailSignIn;
   reply: OutgoingReply;
 }) => Promise<void>;
 
@@ -38,14 +40,19 @@ export function smtpTransport({ host, port }: SmtpServer) {
 export const sendWithSmtp: SendMail = async ({
   server,
   user,
-  password,
+  secret,
+  signIn,
   reply,
 }) => {
   const transport = createTransport({
     host: server.host,
     port: server.port,
     ...smtpTransport(server),
-    auth: { user, pass: password },
+    // A Microsoft account signs in with its access token (XOAUTH2).
+    auth:
+      signIn === 'microsoft'
+        ? { type: 'OAuth2', user, accessToken: secret }
+        : { user, pass: secret },
     connectionTimeout: 20_000,
     greetingTimeout: 15_000,
     socketTimeout: 60_000,
@@ -65,21 +72,23 @@ export const sendWithSmtp: SendMail = async ({
       envelope: { from: reply.from, to: [reply.to.address] },
     });
   } catch (error) {
-    throw smtpError(error, server.host);
+    throw smtpError(error, server.host, signIn);
   } finally {
     transport.close();
   }
 };
 
-/** An SMTP error in words the user can act on; never the password. */
-function smtpError(error: unknown, host: string): RpcError {
+/** An SMTP error in words the user can act on; never the secret. */
+function smtpError(error: unknown, host: string, signIn: MailSignIn): RpcError {
   const details = error as { code?: unknown; responseCode?: unknown };
   // Only the codes: the error object can carry the connection's auth.
   console.error('[host] mail send failed', details.code, details.responseCode);
   if (details.code === 'EAUTH')
     return new RpcError(
       'bad_request',
-      `${host} refused the user name or app password for sending.`,
+      signIn === 'microsoft'
+        ? `${host} refused the Microsoft sign-in for sending. A work account may need its admin to allow SMTP sending.`
+        : `${host} refused the user name or app password for sending.`,
     );
   if (details.code === 'EENVELOPE')
     return new RpcError(

@@ -1,10 +1,11 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
+import { xoauth2Login } from './imap-stand-in.ts';
 
 /**
  * A stand-in SMTP server for tests and end-to-end runs: one user, plain
  * text on loopback. It speaks just enough SMTP for nodemailer to sign in
- * with AUTH PLAIN or LOGIN and hand over messages, which it keeps instead
+ * with AUTH PLAIN, LOGIN or XOAUTH2 and hand over messages, which it keeps instead
  * of delivering. Never point it at anything but this computer.
  */
 
@@ -24,6 +25,7 @@ export interface SmtpStandIn {
 
 export interface SmtpStandInOptions {
   user: string;
+  /** The password PLAIN and LOGIN take, and the access token XOAUTH2 takes. */
   password: string;
   port?: number;
 }
@@ -106,6 +108,9 @@ function serve(
     else if (kind.toUpperCase() === 'PLAIN') {
       waiting = 'plain';
       say('334 ');
+    } else if (kind.toUpperCase() === 'XOAUTH2' && initial) {
+      const login = xoauth2Login(initial);
+      auth(login.user, login.token);
     } else if (kind.toUpperCase() === 'LOGIN') {
       waiting = 'login-user';
       say(`334 ${Buffer.from('Username:').toString('base64')}`);
@@ -115,7 +120,7 @@ function serve(
   const verbs: Record<string, (line: string) => void> = {
     EHLO: () => {
       say('250-stand-in');
-      say('250-AUTH PLAIN LOGIN');
+      say('250-AUTH PLAIN LOGIN XOAUTH2');
       say('250 8BITMIME');
     },
     AUTH: authCommand,

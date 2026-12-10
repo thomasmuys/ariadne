@@ -1,12 +1,15 @@
 import { MailLogin, type MailAccount } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
+import { createMicrosoftSignIn } from './microsoft-sign-in.ts';
 
 export interface ConnectForm {
   readonly element: HTMLFormElement;
   /** Fills the form with a known account, keeping what the user is typing. */
   show(account: MailAccount | null, problem?: string): void;
   focus(): void;
+  /** Stops a Microsoft sign-in that waits for the browser. */
+  cancel(): void;
 }
 
 const DEFAULT_PORT = 993;
@@ -50,16 +53,8 @@ function loginProblem(field: PropertyKey | undefined): string {
   return 'Give the app password.';
 }
 
-/**
- * The form that connects a mail account: the IMAP server, the user name and
- * an app password. The password goes to the app, which keeps it in the OS
- * keychain; the field is cleared as soon as it is sent.
- */
-export function createConnectForm({
-  connect,
-}: {
-  connect(login: MailLogin): Promise<void>;
-}): ConnectForm {
+/** The IMAP form's fields; the SMTP server follows the IMAP one until typed. */
+function serverFields() {
   const host = field('mail-host', 'IMAP server', {
     placeholder: 'imap.gmail.com',
     inputMode: 'url',
@@ -92,6 +87,30 @@ export function createConnectForm({
   const password = field('mail-password', 'App password', {
     type: 'password',
   });
+  return { host, port, smtpHost, smtpPort, user, password };
+}
+
+/**
+ * The form that connects a mail account: Sign in with Microsoft, or the
+ * IMAP server, the user name and an app password. The password goes to
+ * the app, which keeps it in the OS keychain; the field is cleared as soon
+ * as it is sent.
+ */
+export function createConnectForm({
+  connect,
+  signInWithMicrosoft,
+  cancelMicrosoft,
+}: {
+  connect(login: MailLogin): Promise<void>;
+  signInWithMicrosoft(): Promise<void>;
+  cancelMicrosoft(): Promise<void>;
+}): ConnectForm {
+  const microsoft = createMicrosoftSignIn({
+    signIn: signInWithMicrosoft,
+    cancel: cancelMicrosoft,
+  });
+  let shown: MailAccount | null = null;
+  const { host, port, smtpHost, smtpPort, user, password } = serverFields();
   const submit = el('button', {
     type: 'submit',
     className: 'primary',
@@ -108,10 +127,15 @@ export function createConnectForm({
       className: 'mail-connect-title',
       textContent: 'Connect your mail',
     }),
+    microsoft.element,
+    el('h3', {
+      className: 'mail-connect-subtitle',
+      textContent: 'Other mail',
+    }),
     el('p', {
       className: 'hint',
       textContent:
-        'Ariadne reads your inbox over IMAP and sends the replies you write over SMTP, with the same user name and password. Gmail, iCloud and Fastmail need an app password, made in your account’s security settings. Outlook.com can’t connect this way yet.',
+        'Ariadne reads your inbox over IMAP and sends the replies you write over SMTP, with the same user name and password. Gmail, iCloud and Fastmail need an app password, made in your account’s security settings.',
     }),
     el('div', { className: 'mail-server' }, host.row, port.row),
     el('div', { className: 'mail-server' }, smtpHost.row, smtpPort.row),
@@ -136,8 +160,9 @@ export function createConnectForm({
           host: smtpHost.input.value.trim(),
           port: Number(smtpPort.input.value) || DEFAULT_SMTP_PORT,
         },
+        signIn: 'password',
       },
-      password: password.input.value,
+      secret: password.input.value,
     });
     if (!parsed.success) {
       status.textContent = loginProblem(parsed.error.issues[0]?.path[1]);
@@ -166,17 +191,22 @@ export function createConnectForm({
   return {
     element,
     show(account, problem) {
-      if (account && !element.contains(document.activeElement)) {
-        host.input.value = account.host;
-        port.input.value = String(account.port);
-        user.input.value = account.user;
-        smtpHost.input.value = account.smtp?.host ?? smtpFor(account.host);
-        smtpPort.input.value = String(account.smtp?.port ?? DEFAULT_SMTP_PORT);
+      shown = account;
+      // A Microsoft account's servers are not the user's to type.
+      const typed = account?.signIn === 'password' ? account : null;
+      if (typed && !element.contains(document.activeElement)) {
+        host.input.value = typed.host;
+        port.input.value = String(typed.port);
+        user.input.value = typed.user;
+        smtpHost.input.value = typed.smtp?.host ?? smtpFor(typed.host);
+        smtpPort.input.value = String(typed.smtp?.port ?? DEFAULT_SMTP_PORT);
       }
       if (problem !== undefined) status.textContent = problem;
     },
     focus() {
-      (host.input.value ? password.input : host.input).focus();
+      if (shown?.signIn === 'microsoft') microsoft.button.focus();
+      else (host.input.value ? password.input : host.input).focus();
     },
+    cancel: () => microsoft.cancel(),
   };
 }

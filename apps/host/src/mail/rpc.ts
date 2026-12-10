@@ -51,7 +51,7 @@ export function mailFeature({
       'mail.send': ({ id, text }) => mail.send(id, text),
       'mail.makeTask': ({ id }) => mail.makeTask(id),
       'mail.connect': (login) => mail.connect(login),
-      'mail.unlock': ({ password }) => mail.unlock(password),
+      'mail.unlock': ({ secret }) => mail.unlock(secret),
       'mail.disconnect': () => mail.disconnect(),
     },
     close: () => {

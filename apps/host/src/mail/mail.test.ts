@@ -1,4 +1,8 @@
-import { PAGE_CONTENT_FIELD, type MailStatus } from '@ariadne/contracts';
+import {
+  PAGE_CONTENT_FIELD,
+  type MailSignIn,
+  type MailStatus,
+} from '@ariadne/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
 import { TaskStore } from '../tasks/store.ts';
@@ -45,14 +49,15 @@ function makeMail(): Mail {
   });
 }
 
-const login = (password = PASSWORD) => ({
+const login = (secret = PASSWORD, signIn: MailSignIn = 'password') => ({
   account: {
     host: '127.0.0.1',
     port: server.port,
     user: USER,
     smtp: { host: '127.0.0.1', port: smtp.port },
+    signIn,
   },
-  password,
+  secret,
 });
 
 beforeEach(async () => {
@@ -380,6 +385,47 @@ describe('replies', () => {
     const opened = await mail.open(unread.id);
     expect(opened.body.text).toContain('Hello there');
     expect(mail.list().find((m) => m.id === unread.id)?.seen).toBe(false);
+  });
+});
+
+// The stand-ins take PASSWORD as the access token XOAUTH2 carries.
+describe('Mail with a Microsoft account', () => {
+  it('signs in and sends with the access token', async () => {
+    const status = await mail.connect(login(PASSWORD, 'microsoft'));
+    expect(status).toMatchObject({
+      account: { signIn: 'microsoft' },
+      state: 'ready',
+    });
+    const [newest] = mail.list();
+    if (!newest) throw new Error('no message');
+    await mail.send(newest.id, 'Sent with a token');
+    expect(smtp.received).toHaveLength(1);
+  });
+
+  it('takes a fresh token without signing in again', async () => {
+    await mail.connect(login(PASSWORD, 'microsoft'));
+    const logins = server.logins;
+    const changes = statuses.length;
+    expect(mail.unlock('a fresh token').state).toBe('ready');
+    expect(statuses).toHaveLength(changes);
+    await mail.sync();
+    expect(server.logins).toBe(logins);
+    expect(mail.status().state).toBe('ready');
+  });
+
+  it('checks again with a fresh token after one was refused', async () => {
+    await mail.connect(login(PASSWORD, 'microsoft'));
+    await mail.close();
+    mail = makeMail();
+    mail.unlock('an expired token');
+    await mail.sync();
+    expect(mail.status()).toMatchObject({
+      state: 'error',
+      error: expect.stringMatching(/Sign in with Microsoft again/) as unknown,
+    });
+    mail.unlock(PASSWORD);
+    await mail.sync();
+    expect(mail.status().state).toBe('ready');
   });
 });
 
