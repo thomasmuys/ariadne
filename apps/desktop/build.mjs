@@ -174,13 +174,7 @@ if (packaging) {
 await Promise.all(builds);
 rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 
-for (const file of [
-  'index.html',
-  'styles.css',
-  'capture.html',
-  'capture.css',
-  'theme.css',
-  'trash.css',
-]) {
+for (const file of ['index.html', 'capture.html', 'capture.css', 'theme.css']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }
+cpSync('src/renderer/styles', `${out}/styles`, { recursive: true });

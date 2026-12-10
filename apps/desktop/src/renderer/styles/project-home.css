@@ -1,0 +1,128 @@
+/* A project's home replaces the page view; the page stays open behind it. */
+main[data-view='home'] > #page,
+main[data-view='home'] > #empty {
+  display: none;
+}
+
+#project-home {
+  max-width: calc(68ch + 64px);
+  margin: 0 auto;
+  padding: 48px 32px;
+}
+
+#project-home[hidden] {
+  display: none;
+}
+
+.home-head {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+#project-home h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font:
+    600 28px Georgia,
+    serif;
+}
+
+#project-home h1:focus {
+  outline: none;
+}
+
+.home-section {
+  margin-top: 28px;
+}
+
+.home-section h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.home-count {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-section .hint {
+  margin: 0 0 8px;
+}
+
+.home-pages,
+.home-tasks,
+.home-folders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-pages .home-pages {
+  padding-left: 20px;
+}
+
+.home-folders li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.home-folders .badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 11px;
+}
+
+button.home-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 4px 8px;
+  text-align: left;
+  background: none;
+  border-color: transparent;
+}
+
+button.home-item:hover {
+  background: var(--selected);
+}
+
+.home-task-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.home-tasks .badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--canvas);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.home-tasks .status-doing {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.home-due {
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.home-section .link-folder {
+  margin-top: 8px;
+}
