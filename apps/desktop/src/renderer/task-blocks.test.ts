@@ -118,12 +118,12 @@ describe('blocking links in the task view', () => {
     const call = t.api.call;
     const held: (() => void)[] = [];
     // The first answer lands last.
-    t.api.call = (async (method: string, params?: unknown) => {
+    t.api.call = async (method: string, params?: unknown) => {
       const answer = await call(method, params);
       if (method !== 'tasks.setBlock') return answer;
       await new Promise<void>((resolve) => held.push(resolve));
       return answer;
-    }) as typeof call;
+    };
     pick(t.root, `Add a task that blocks ${saves.key}`, inventory.id);
     pick(t.root, `Add a task that blocks ${saves.key}`, music.id);
     await t.settle();

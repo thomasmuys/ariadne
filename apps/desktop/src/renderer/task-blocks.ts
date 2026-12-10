@@ -83,6 +83,22 @@ export interface TaskBlocks {
   render(task: Task): void;
 }
 
+/** One side's heading, list and add menu. */
+function sideParts(side: Side) {
+  const group = el('div', { className: 'task-blocks-side' });
+  group.dataset.side = side;
+  const name = el('h3', {
+    id: `task-blocks-${side}`,
+    textContent: SIDE_NAMES[side],
+  });
+  const list = el('ul');
+  list.setAttribute('aria-labelledby', name.id);
+  const add = createPicker({ className: 'field small task-blocks-add' });
+  add.dataset.focusKey = `detail:${side}:add`;
+  group.append(name, list, add);
+  return { side, list, add, group };
+}
+
 /**
  * The open task's blocking links: the tasks that block it and those it
  * blocks, each with a button to open it and one to take the link off, and a
@@ -94,20 +110,7 @@ export function createTaskBlocks(context: TasksContext): TaskBlocks {
     id: 'task-blocks-label',
     textContent: 'Blocking',
   });
-  const sides = (['blockedBy', 'blocks'] as const).map((side) => {
-    const group = el('div', { className: 'task-blocks-side' });
-    group.dataset.side = side;
-    const name = el('h3', {
-      id: `task-blocks-${side}`,
-      textContent: SIDE_NAMES[side],
-    });
-    const list = el('ul');
-    list.setAttribute('aria-labelledby', name.id);
-    const add = createPicker({ className: 'field small task-blocks-add' });
-    add.dataset.focusKey = `detail:${side}:add`;
-    group.append(name, list, add);
-    return { side, list, add, group };
-  });
+  const sides = (['blockedBy', 'blocks'] as const).map(sideParts);
   element.append(heading, ...sides.map((s) => s.group));
   element.setAttribute('aria-labelledby', heading.id);
   /** The last link change sent for each blocked task, to skip older answers. */

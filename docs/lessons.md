@@ -45,6 +45,9 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - `live_pages` lists the columns of `pages` by name, so adding a column to `pages` makes drizzle-kit drop and create the view again in the same migration; that is expected, and the migration still only adds the column. Two threads that both add a migration take the same number: on rebase, take `main`'s journal and snapshot, delete your SQL file and run `pnpm db:generate` again. (PR for #546 build)
 - Changing a secret column in place under `secure_delete` zeroes only the cells that change itself frees: the live file keeps older values in the unused space of the table's pages, and a copy (`.backup()`) carries them along. Dropping the table and zeroing the free pages is not enough either: pages that held a value may belong to another table by now. Write the scrubbed copy with `VACUUM INTO`, and test with another table filling the freed pages before grepping the file's bytes. (PR for #581 review)
 
+- Wiping free pages after migrating does not remove data a migration dropped: a later migration in the same run can take those pages over, and a reused page keeps old bytes in its unused space. Turn `secure_delete` on before migrating whenever sensitive data is about to be dropped. Only the next migration (0039) showed it. (PR for #505 build)
+- Links with a direction and a no-loop rule (a task blocking another) must take off every link being removed, on both sides, before checking and adding any new one: otherwise turning a link round in one call is refused as a loop. Undo of such a change has the same trap, so it first takes off the links the change added on every task, then puts the old ones back. (PR for #505 review)
+
 ## Desktop app and views
 
 - Electron fires `before-quit` before windows get `close`: save renderer state from `before-quit` first, then stop the host connection. Found by quitting right after typing in an end-to-end run. (PR #307 build)

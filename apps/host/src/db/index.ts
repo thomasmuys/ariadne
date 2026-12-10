@@ -51,8 +51,17 @@ export function openDatabase(
     sqlite.pragma('busy_timeout = 5000');
     const db = drizzle(sqlite, { schema });
     const hadKeys = hasKeyTable(sqlite);
-    migrate(db, { migrationsFolder });
-    // Migration 0038 dropped the old API keys: leave no copy in free pages.
+    const secureDelete = sqlite.pragma('secure_delete', { simple: true });
+    // Migration 0038 drops the old API keys. Zero their pages as it frees
+    // them: a later migration can take those pages over before the wipe
+    // below, and a reused page keeps old bytes in its unused space.
+    if (hadKeys) sqlite.pragma('secure_delete = ON');
+    try {
+      migrate(db, { migrationsFolder });
+    } finally {
+      sqlite.pragma(`secure_delete = ${Number(secureDelete)}`);
+    }
+    // Leave no copy in free pages either.
     if (hadKeys && !hasKeyTable(sqlite)) wipeFreePages(sqlite);
     return {
       db,
