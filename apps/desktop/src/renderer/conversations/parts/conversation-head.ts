@@ -97,7 +97,8 @@ export function createConversationHead({
     render(conversation) {
       // Another conversation: what was being typed belongs to the last one.
       if (conversation?.id !== shown?.id) {
-        finishRename(true);
+        // Saved for one that still exists; one deleted elsewhere is gone.
+        finishRename(conversation !== undefined);
         disarm();
       }
       shown = conversation;

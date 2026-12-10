@@ -1,4 +1,5 @@
 import { el } from '../../dom.ts';
+import { holdWhilePressed } from '../../press-guard.ts';
 
 export interface Composer {
   readonly element: HTMLElement;
@@ -34,6 +35,16 @@ export function createComposer({
   const element = el('form', { className: 'chat-ask' }, input, button);
   let answering = false;
   let sending = false;
+  let shown = { answering: false, connected: false };
+  // A press that began on Stop must not end on Send when the reply ends.
+  const guard = holdWhilePressed(element, () => draw());
+
+  function draw(): void {
+    if (guard.held()) return;
+    answering = shown.answering;
+    button.textContent = answering ? 'Stop' : 'Send';
+    button.disabled = sending || !shown.connected;
+  }
 
   async function submit(): Promise<void> {
     if (answering) {
@@ -67,9 +78,8 @@ export function createComposer({
     element,
     input,
     render(state) {
-      answering = state.answering;
-      button.textContent = answering ? 'Stop' : 'Send';
-      button.disabled = sending || !state.connected;
+      shown = state;
+      draw();
     },
   };
 }

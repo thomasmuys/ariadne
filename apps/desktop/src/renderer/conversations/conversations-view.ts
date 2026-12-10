@@ -65,8 +65,11 @@ export function createConversationsView({
 
   const stored = () => list.get(current.id);
 
-  function render(): void {
+  const renderList = () =>
     listPane.render(list.shown(), current.isNew ? undefined : current.id);
+
+  function render(): void {
+    renderList();
     const answering = stored()?.status === 'answering';
     head.render(stored());
     transcript.render(current, answering);
@@ -76,17 +79,11 @@ export function createConversationsView({
   function startNew(): void {
     messagesSequence += 1;
     current = new OpenConversation(crypto.randomUUID(), true);
-    render();
+    if (visible) render();
   }
 
   async function loadList(): Promise<void> {
-    for (;;) {
-      const askedAt = list.version;
-      const fetched = await api.call('conversations.list');
-      if (!visible) return;
-      if (list.take(fetched, askedAt)) break;
-      // Changes came in meanwhile: that answer may be older than they are.
-    }
+    if (!(await fetchList(api, list, () => visible))) return;
     if (!current.isNew && !stored()) startNew();
     render();
   }
@@ -135,8 +132,10 @@ export function createConversationsView({
   api.onHostEvent((event) => {
     const redraw = applyEvent(event, list, current);
     if (redraw === 'gone') startNew();
-    else if (redraw === 'live' && visible) transcript.renderLive(current);
-    else if (redraw === 'all' && visible) render();
+    else if (!visible) return;
+    else if (redraw === 'live') transcript.renderLive(current);
+    else if (redraw === 'list') renderList();
+    else if (redraw === 'all') render();
   });
 
   return {
@@ -148,24 +147,45 @@ export function createConversationsView({
       visible = true;
       root.hidden = false;
       if (id) openOne(id);
-      else render();
+      render();
       if (!wasVisible) heading.focus();
       await Promise.all([loadList(), id ? undefined : loadMessages()]);
       if (!wasVisible && current.isNew) composer.input.focus();
     },
     hide() {
-      if (!visible) return;
+      // Answers on their way belong to a view nobody looks at now.
+      if (visible) messagesSequence += 1;
       visible = false;
       root.hidden = true;
-      // Answers on their way belong to a view nobody looks at now.
-      messagesSequence += 1;
     },
     setConnected(value) {
       connected = value;
       if (visible) render();
     },
     async catchUp() {
-      if (visible) await Promise.all([loadList(), loadMessages()]);
+      if (!visible) return;
+      // Text streamed before the connection dropped is gone; show it whole
+      // once the stored reply comes.
+      current.live = undefined;
+      await Promise.all([loadList(), loadMessages()]);
     },
   };
+}
+
+/**
+ * Fetches the conversations into `list`. A list asked for before a pushed
+ * change may be older than it, so it is asked for again. False once the
+ * view was left.
+ */
+async function fetchList(
+  api: Pick<AriadneBridge, 'call'>,
+  list: ConversationList,
+  visible: () => boolean,
+): Promise<boolean> {
+  for (;;) {
+    const askedAt = list.version;
+    const fetched = await api.call('conversations.list');
+    if (!visible()) return false;
+    if (list.take(fetched, askedAt)) return true;
+  }
 }

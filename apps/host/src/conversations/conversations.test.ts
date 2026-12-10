@@ -5,7 +5,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import type { ConversationMessage } from '@ariadne/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeEnv, type RunQuery } from '../claude-code/claude-code.ts';
 import { NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
 import { openDatabase, type OpenedDatabase } from '../db/index.ts';
@@ -13,6 +13,7 @@ import { PageStore } from '../pages.ts';
 import { Runs } from '../runs/tracker.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
+import { conversationEvent } from './rpc.ts';
 
 const ID = '7f0c4a52-3b1e-4a8e-9d55-2f3c9a1b6e01';
 const OTHER = '1b2c3d4e-5f60-4718-9a2b-3c4d5e6f7a8b';
@@ -105,6 +106,14 @@ const messageStart = {
   type: 'stream_event',
   event: { type: 'message_start' },
 } as unknown as SDKMessage;
+
+/** Waits until the reply is stopped, as Claude Code does mid-answer. */
+const aborted = (options: Options) =>
+  new Promise<never>((_resolve, reject) =>
+    options.abortController!.signal.addEventListener('abort', () =>
+      reject(new Error('aborted')),
+    ),
+  );
 
 let database: OpenedDatabase;
 let pages: PageStore;
@@ -405,5 +414,75 @@ describe('Conversations', () => {
     conversations.send(ID, 'Question');
     expect(conversations.rename(ID, 'Inventory').title).toBe('Inventory');
     expect(() => conversations.rename(OTHER, 'x')).toThrow(/gone/);
+  });
+
+  it('keeps what a reply got when Ariadne closes, and takes no more questions', async () => {
+    const conversations = create(
+      fakeClaude(async function* (_prompt, options) {
+        yield assistant({ type: 'text', text: 'Half' });
+        await aborted(options);
+      }),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Long one');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await conversations.close();
+    expect(await reply).toMatchObject({
+      text: 'Half',
+      error: expect.stringMatching(/Ariadne closed/),
+    });
+    expect(() => conversations.send(OTHER, 'More')).toThrow(/closing/);
+  });
+
+  it('answers at most four conversations at once', () => {
+    const conversations = create(
+      fakeClaude(async function* (_prompt, options) {
+        yield await aborted(options);
+      }),
+    );
+    const ids = [1, 2, 3, 4].map(
+      (n) => `00000000-0000-4000-8000-00000000000${n}`,
+    );
+    for (const id of ids) conversations.send(id, 'Question');
+    expect(() => conversations.send(ID, 'Fifth')).toThrow(
+      /Other conversations/,
+    );
+  });
+
+  it('says so in the conversation when a reply fails outright', async () => {
+    service = new Conversations({
+      db: database.db,
+      pages: () => pages.list(),
+      tasks: () => tasks.list(),
+      tools: () => {
+        throw new Error('no tools');
+      },
+      query: fakeClaude(() => []),
+      findClaudePath: () => Promise.resolve('/found/claude'),
+    });
+    const reply = replied(service);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    service.send(ID, 'Hello');
+    expect((await reply).error).toMatch(/went wrong/);
+    error.mockRestore();
+  });
+
+  it('tells clients about each change', () => {
+    expect(conversationEvent({ kind: 'deleted', id: ID })).toEqual({
+      type: 'event',
+      event: 'conversations.deleted',
+      data: { id: ID },
+    });
+    expect(
+      conversationEvent({
+        kind: 'progress',
+        conversationId: ID,
+        step: 'Reading a page',
+      }),
+    ).toEqual({
+      type: 'event',
+      event: 'conversation.progress',
+      data: { conversationId: ID, step: 'Reading a page' },
+    });
   });
 });

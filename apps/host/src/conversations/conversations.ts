@@ -156,9 +156,10 @@ export class Conversations {
     const conversation = this.#announce(id);
     const endWork = this.#deps.tracker?.begin();
     live.done = this.#answer(row, live, promptFor(history, text))
-      .catch((error: unknown) =>
-        console.error('[host] could not store a reply', error),
-      )
+      .catch((error: unknown) => {
+        console.error('[host] a reply failed', error);
+        this.#storeFailure(id);
+      })
       .finally(() => {
         endWork?.();
         this.#live.delete(id);
@@ -252,6 +253,23 @@ export class Conversations {
       error: error ?? null,
     });
     this.#emit({ kind: 'message', conversationId: id, message });
+  }
+
+  /** Says so in the conversation when a reply failed before it could. */
+  #storeFailure(id: string): void {
+    try {
+      if (!this.#store.find(id)) return;
+      const message = this.#store.append(id, {
+        role: 'assistant',
+        text: '',
+        reads: [],
+        created: [],
+        error: 'Something went wrong while answering. Ask again.',
+      });
+      this.#emit({ kind: 'message', conversationId: id, message });
+    } catch (error) {
+      console.error('[host] could not store a failed reply', error);
+    }
   }
 
   #conversation(row: ConversationRow): Conversation {

@@ -117,11 +117,14 @@ class ReplyState {
     const name = tool.startsWith('mcp__ariadne__')
       ? tool.slice('mcp__ariadne__'.length)
       : undefined;
+    // Older Claude Code sends no source; with strictMcpConfig and no
+    // settings, Ariadne's own server is the only one there is.
     const ours = mcpServer === undefined || mcpServer.source === 'sdk';
     if (name !== undefined && ours) {
       if (TOOLS.read.includes(name))
         return Promise.resolve({ behavior: 'allow' });
       const kind = TOOLS.create[name];
+      // Counted when allowed, so a create that then fails still counts.
       if (kind && this.#creates[kind] < TOOLS.maxCreates[kind]) {
         this.#creates[kind] += 1;
         return Promise.resolve({ behavior: 'allow' });

@@ -52,6 +52,9 @@ export class ConversationList {
   }
 }
 
+/** Most of a reply on its way that is shown. */
+export const MAX_LIVE_CHARS = 50_000;
+
 /** What a reply on its way has shown so far. */
 export interface LiveReply {
   text: string;
@@ -96,28 +99,31 @@ export class OpenConversation {
     step?: string | undefined;
   }): void {
     const live = (this.live ??= { text: '', step: undefined });
-    if (text) live.text += text;
+    // The host keeps no more than this of a reply either.
+    if (text) live.text = (live.text + text).slice(0, MAX_LIVE_CHARS);
     if (step) live.step = step;
   }
 }
 
 /**
  * Takes a host event into the view's state. Says what to draw again: the
- * whole view, only the reply on its way, or a new conversation because the
- * open one was deleted; undefined for events about other things.
+ * whole view, only the list, only the reply on its way, or a new
+ * conversation because the open one was deleted; undefined for events about
+ * other things.
  */
 export function applyEvent(
   event: HostEvent,
   list: ConversationList,
   open: OpenConversation,
-): 'all' | 'live' | 'gone' | undefined {
+): 'all' | 'list' | 'live' | 'gone' | undefined {
   switch (event.event) {
     case 'conversations.changed':
       list.put(event.data.conversation);
-      return 'all';
+      // The open conversation's messages stay as they are for any other.
+      return event.data.conversation.id === open.id ? 'all' : 'list';
     case 'conversations.deleted':
       list.remove(event.data.id);
-      return event.data.id === open.id ? 'gone' : 'all';
+      return event.data.id === open.id ? 'gone' : 'list';
     case 'conversation.message':
       if (event.data.conversationId !== open.id) return undefined;
       open.add(event.data.message);

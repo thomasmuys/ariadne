@@ -127,6 +127,7 @@ describe('the Chat view', () => {
     progress({ step: 'Reading a page' });
     progress({ text: 'You chose ' });
     progress({ text: 'a **grid**.' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(texts(root, '.chat-live .chat-step')).toEqual(['Reading a page']);
     expect(texts(root, '.chat-live strong')).toEqual(['grid']);
 
@@ -198,5 +199,41 @@ describe('the Chat view', () => {
     await flush();
     expect(root.hidden).toBe(true);
     expect(root.querySelectorAll('.chat-question')).toHaveLength(0);
+  });
+
+  it('renames the open conversation', async () => {
+    const { root, view, call } = setup([conversation()], [message(1)]);
+    await view.show(ID);
+    await flush();
+    [...root.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Rename')!
+      .click();
+    const field = root.querySelector<HTMLInputElement>('.chat-title-field')!;
+    field.value = 'Grid decision';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(call).toHaveBeenCalledWith('conversations.rename', {
+      id: ID,
+      title: 'Grid decision',
+    });
+  });
+
+  it('leaves the open conversation alone when another one changes', async () => {
+    const { root, view, emit } = setup([conversation()], [message(1)]);
+    await view.show(ID);
+    await flush();
+    const question = root.querySelector('.chat-question');
+    emit({
+      type: 'event',
+      event: 'conversations.changed',
+      data: {
+        conversation: conversation({
+          id: '00000000-0000-4000-8000-0000000000a9',
+          title: 'Other',
+          updatedAt: '2026-12-09T10:00:00.000Z',
+        }),
+      },
+    });
+    expect(texts(root, '.chat-item-title')).toEqual(['Other', 'Inventory']);
+    expect(root.querySelector('.chat-question')).toBe(question);
   });
 });

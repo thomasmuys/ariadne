@@ -24,6 +24,8 @@ export function createTranscript(open: OpenLink): Transcript {
   element.setAttribute('role', 'log');
   element.setAttribute('aria-label', 'Messages');
   let liveItem: HTMLLIElement | undefined;
+  /** Set while a redraw of the reply on its way waits for the next frame. */
+  let liveFrame: number | undefined;
 
   function refs(label: string, items: ConversationRef[]): HTMLElement[] {
     if (items.length === 0) return [];
@@ -76,6 +78,8 @@ export function createTranscript(open: OpenLink): Transcript {
   return {
     element,
     render(conversation, answering) {
+      if (liveFrame !== undefined) cancelAnimationFrame(liveFrame);
+      liveFrame = undefined;
       const follow = atEnd();
       liveItem = undefined;
       if (!conversation || conversation.messages().length === 0) {
@@ -97,10 +101,15 @@ export function createTranscript(open: OpenLink): Transcript {
       if (follow) element.scrollTop = element.scrollHeight;
     },
     renderLive(conversation) {
-      if (!liveItem) return;
-      const follow = atEnd();
-      liveItem.replaceChildren(...liveContent(conversation.live));
-      if (follow) element.scrollTop = element.scrollHeight;
+      // Text comes in many small pieces: draw at most once a frame.
+      if (!liveItem || liveFrame !== undefined) return;
+      liveFrame = requestAnimationFrame(() => {
+        liveFrame = undefined;
+        if (!liveItem) return;
+        const follow = atEnd();
+        liveItem.replaceChildren(...liveContent(conversation.live));
+        if (follow) element.scrollTop = element.scrollHeight;
+      });
     },
   };
 }

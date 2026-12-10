@@ -660,7 +660,7 @@ const chatView = createConversationsView({
   api,
   open: (target) => {
     if (target.kind === 'task') return showTasks(target.id);
-    if (target.kind === 'web') return void api.openExternal(target.url);
+    if (target.kind === 'web') return run(api.openExternal(target.url));
     shell.focusedId = target.id;
     showPages();
     run(sessions.openPage(target.id));
