@@ -367,9 +367,10 @@ export class SemanticIndex {
         } else if (this.#reconcile) {
           this.#schedule(0);
         } else if (this.#dirty.size > 0) {
-          const due = Math.min(
-            ...[...this.#dirty.values()].map((item) => item.due),
-          );
+          let due = Infinity;
+          for (const item of this.#dirty.values()) {
+            due = Math.min(due, item.due);
+          }
           this.#schedule(Math.max(0, due - Date.now()));
         }
       });
@@ -391,7 +392,14 @@ export class SemanticIndex {
     while (!this.#isClosed()) {
       // Items still being edited wait; the next pass takes them.
       const now = Date.now();
-      const next = [...this.#dirty].find(([, item]) => item.due <= now);
+      let next: [string, Dirty] | undefined;
+      // Walks the map without copying it: a pass may hold every item.
+      for (const entry of this.#dirty) {
+        if (entry[1].due <= now) {
+          next = entry;
+          break;
+        }
+      }
       if (!next) break;
       const [key, item] = next;
       this.#dirty.delete(key);

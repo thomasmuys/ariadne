@@ -310,6 +310,7 @@ describe('SemanticIndex', () => {
     setText(pages, kept.id, 'Milk');
     const edited = pages.create(null, 'Notes');
     const renamed = tasks.create('Gather receipts');
+    const described = tasks.create('Errands');
     const removed = pages.create(null, 'Old');
     start();
     await index.idle();
@@ -317,6 +318,11 @@ describe('SemanticIndex', () => {
 
     setText(pages, edited.id, 'Enemy waves');
     tasks.rename(renamed.id, 'File taxes');
+    tasks.writeDescription(described.id, (doc) => {
+      const paragraph = new Y.XmlElement('paragraph');
+      paragraph.insert(0, [new Y.XmlText('Monsters')]);
+      doc.getXmlFragment('content').push([paragraph]);
+    });
     pages.delete(removed.id);
     const added = pages.create(null, 'Plans');
     reads.mockClear();
@@ -325,7 +331,9 @@ describe('SemanticIndex', () => {
     await index.idle();
 
     const read = reads.mock.calls.map(([, , id]) => id);
-    expect(read.sort()).toEqual([edited.id, renamed.id, added.id].sort());
+    expect(read.sort()).toEqual(
+      [edited.id, renamed.id, described.id, added.id].sort(),
+    );
     expect(embedder.calls.flat()).not.toContain('Shopping\nMilk');
     expect((await index.search('enemy'))[0]?.id).toBe(edited.id);
     expect((await index.search('milk'))[0]?.id).toBe(kept.id);
@@ -408,13 +416,14 @@ describe('SemanticIndex', () => {
     await index.idle();
     await index.close();
     opened.db.$client.prepare('UPDATE semantic_items SET stale = 1').run();
+    reads.mockClear();
 
     start();
     let ticks = 0;
     const timer = setInterval(() => ticks++, 0);
     await index.idle();
     clearInterval(timer);
-    expect(reads).toHaveBeenCalledTimes(600);
+    expect(reads).toHaveBeenCalledTimes(300);
     // Timers ran during the pass, not only once at its end.
     expect(ticks).toBeGreaterThan(10);
   });
