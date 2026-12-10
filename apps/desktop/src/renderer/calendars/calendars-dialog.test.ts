@@ -12,14 +12,15 @@ const work: Calendar = {
   id: '00000000-0000-4000-b000-000000000001',
   name: 'Work',
   site: 'outlook.office365.com',
+  hasLink: true,
   color: 'blue',
   shown: true,
   syncedAt: '2026-12-10T08:00:00.000Z',
   problem: null,
 };
 
-function setUp(call: CalendarApi['call']) {
-  let calendars: Calendar[] = [work];
+function setUp(call: CalendarApi['call'], first: Calendar = work) {
+  let calendars: Calendar[] = [first];
   const source = {
     get calendars() {
       return calendars;
@@ -137,5 +138,32 @@ describe('calendars dialog', () => {
     await tick();
     await tick();
     expect(color.value).toBe('blue');
+  });
+
+  it('asks for the link of a calendar restored without one, and saves it', async () => {
+    const restored = { ...work, site: '', hasLink: false };
+    const call = vi.fn(async () => ({ ...work, name: 'Work' }));
+    const t = setUp(call as unknown as CalendarApi['call'], restored);
+    const sync = t.dialog.element.querySelector('.calendar-sync')!;
+    expect(sync.textContent).toBe(
+      'Backups leave calendar links out. Paste this one again to fetch new events.',
+    );
+    const link = t.dialog.element.querySelector<HTMLInputElement>(
+      '.calendar-row .calendar-new-link',
+    )!;
+    expect(link.labels?.[0]?.textContent).toContain('Link of Work');
+    link.value = 'webcal://outlook.office365.com/owa/calendar/1/2/calendar.ics';
+    link.form!.requestSubmit();
+    await tick();
+    await tick();
+    expect(call).toHaveBeenCalledWith('calendars.update', {
+      id: work.id,
+      url: 'https://outlook.office365.com/owa/calendar/1/2/calendar.ics',
+    });
+    expect(t.source.calendars[0]?.hasLink).toBe(true);
+    t.dialog.render();
+    expect(
+      t.dialog.element.querySelector('.calendar-row .calendar-new-link'),
+    ).toBeNull();
   });
 });

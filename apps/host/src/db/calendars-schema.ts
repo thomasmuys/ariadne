@@ -10,6 +10,12 @@ import {
 // Calendars live apart from schema.ts, which is at its size budget.
 // drizzle.config.ts and `openDatabase` read every schema file.
 
+/**
+ * A calendar's `url` when it has no link: backups leave links out, so a
+ * calendar restored on another computer waits for the user to paste it.
+ */
+export const NO_CALENDAR_LINK = '';
+
 /** Calendars the workspace subscribes to by their ICS link. */
 export const calendars = sqliteTable('calendars', {
   id: text('id').primaryKey(),

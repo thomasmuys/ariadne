@@ -40,10 +40,12 @@ export function calendarFeature(
         await sync.sync(id);
         return store.get(id);
       },
-      'calendars.update': ({ id, ...change }) => {
+      'calendars.update': async ({ id, ...change }) => {
         const calendar = store.update(id, change);
         changed();
-        return calendar;
+        if (change.url === undefined) return calendar;
+        await sync.syncNewLink(id);
+        return store.get(id);
       },
       'calendars.remove': ({ id }) => {
         store.remove(id);

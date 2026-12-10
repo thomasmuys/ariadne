@@ -230,6 +230,7 @@ export function setup(
             id: `00000000-0000-4000-b000-${String(calendars.length + 1).padStart(12, '0')}`,
             name: 'Work',
             site: new URL((params as { url: string }).url).hostname,
+            hasLink: true,
             color: 'red',
             shown: true,
             syncedAt: '2026-12-10T09:00:00.000Z',

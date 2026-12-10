@@ -14,6 +14,7 @@ const work: Calendar = {
   id: '00000000-0000-4000-b000-000000000001',
   name: 'Work',
   site: 'outlook.office365.com',
+  hasLink: true,
   color: 'blue',
   shown: true,
   syncedAt: '2026-12-10T08:00:00.000Z',

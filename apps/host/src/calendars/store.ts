@@ -7,7 +7,11 @@ import {
 } from '@ariadne/contracts';
 import { and, asc, eq, gt, lt } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { calendarEvents, calendars } from '../db/calendars-schema.ts';
+import {
+  calendarEvents,
+  calendars,
+  NO_CALENDAR_LINK,
+} from '../db/calendars-schema.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { RpcError } from '../rpc.ts';
 import type { ParsedCalendar } from './ics.ts';
@@ -21,11 +25,13 @@ const INSERT_ROWS = 500;
 const NEW_COLORS = LABEL_COLORS.filter((color) => color !== 'gray');
 
 function calendarOf(row: Row): Calendar {
-  const site = new URL(row.url).hostname;
+  const hasLink = row.url !== NO_CALENDAR_LINK;
+  const site = hasLink ? new URL(row.url).hostname : '';
   return {
     id: row.id,
-    name: row.name ?? row.feedName ?? site,
+    name: row.name ?? row.feedName ?? (site || 'Calendar'),
     site,
+    hasLink,
     color: row.color,
     shown: row.shown,
     syncedAt: row.syncedAt,
@@ -54,9 +60,11 @@ export class CalendarStore {
     return calendarOf(this.#row(id));
   }
 
-  /** The link of each calendar, by id, for fetching. */
+  /** The link of each calendar that has one, by id, for fetching. */
   links(): { id: string; url: string }[] {
-    return this.#rows().map(({ id, url }) => ({ id, url }));
+    return this.#rows()
+      .filter(({ url }) => url !== NO_CALENDAR_LINK)
+      .map(({ id, url }) => ({ id, url }));
   }
 
   /** Adds a calendar with the next colour no other calendar has. */
@@ -68,9 +76,7 @@ export class CalendarStore {
         `Ariadne shows at most ${MAX_CALENDARS} calendars. Remove one first.`,
       );
     }
-    if (rows.some((row) => row.url === url)) {
-      throw new RpcError('bad_request', 'That calendar is already added.');
-    }
+    refuseTaken(rows, url);
     const taken = new Set(rows.map((row) => row.color));
     const color =
       NEW_COLORS.find((c) => !taken.has(c)) ??
@@ -94,17 +100,28 @@ export class CalendarStore {
   update(
     id: string,
     {
+      url,
       name,
       color,
       shown,
     }: {
+      url?: string | undefined;
       name?: string | undefined;
       color?: LabelColor | undefined;
       shown?: boolean | undefined;
     },
   ): Calendar {
-    this.#row(id);
+    const row = this.#row(id);
+    const newLink = url !== undefined && url !== row.url;
+    if (newLink) {
+      refuseTaken(
+        this.#rows().filter((other) => other.id !== id),
+        url,
+      );
+    }
     const change = {
+      // A new link starts over: the old link's problem no longer applies.
+      ...(newLink ? { url, problem: null } : {}),
       ...(name === undefined ? {} : { name }),
       ...(color === undefined ? {} : { color }),
       ...(shown === undefined ? {} : { shown }),
@@ -194,5 +211,11 @@ export class CalendarStore {
       .all()[0];
     if (!row) throw new RpcError('bad_request', 'That calendar was removed.');
     return row;
+  }
+}
+
+function refuseTaken(rows: Row[], url: string): void {
+  if (rows.some((row) => row.url === url)) {
+    throw new RpcError('bad_request', 'That calendar is already added.');
   }
 }

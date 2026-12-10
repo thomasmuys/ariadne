@@ -52,6 +52,15 @@ export class CalendarSync {
     return work;
   }
 
+  /**
+   * Fetches one calendar whose link just changed: after any fetch of its
+   * old link, whose answer no longer counts.
+   */
+  async syncNewLink(id: string): Promise<void> {
+    await this.#running.get(id);
+    await this.sync(id);
+  }
+
   /** Fetches every calendar; resolves when all are done. */
   async syncAll(): Promise<Calendar[]> {
     await Promise.all(this.#store.links().map(({ id }) => this.sync(id)));
@@ -83,10 +92,12 @@ export class CalendarSync {
   }
 
   async #fetch(id: string): Promise<void> {
-    const link = this.#store.links().find((l) => l.id === id);
-    if (!link) return;
+    const linkOf = () => this.#store.links().find((l) => l.id === id)?.url;
+    const url = linkOf();
+    if (url === undefined) return;
+    let save: () => void;
     try {
-      const answer = await this.#web.get(link.url, {
+      const answer = await this.#web.get(url, {
         accept: 'text/calendar, */*;q=0.5',
         // Servers label feeds all sorts of ways; the reader judges the body.
         wanted: /(?:)/,
@@ -94,7 +105,8 @@ export class CalendarSync {
         timeoutMs: TIMEOUT_MS,
       });
       if (!answer.ok) {
-        this.#store.saveProblem(id, refusalText(answer));
+        const problem = refusalText(answer);
+        save = () => this.#store.saveProblem(id, problem);
       } else {
         const now = this.#now().getTime();
         const parsed = await parseCalendar(
@@ -104,11 +116,15 @@ export class CalendarSync {
             to: new Date(now + KEEP_AFTER_MS),
           },
         );
-        this.#store.saveFetch(id, parsed);
+        save = () => this.#store.saveFetch(id, parsed);
       }
     } catch (error) {
-      this.#store.saveProblem(id, failureText(error));
+      const problem = failureText(error);
+      save = () => this.#store.saveProblem(id, problem);
     }
+    // The user gave it another link meanwhile: this answer no longer counts.
+    if (linkOf() !== url) return;
+    save();
     this.#onChange();
   }
 }
