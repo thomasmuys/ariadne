@@ -1,0 +1,236 @@
+/* Calendar subscriptions: their events on the task calendar, the row that
+   shows or hides each calendar, and the dialog that manages them. */
+
+/* Each calendar takes a label colour; its events and toggle read these. */
+[data-color] {
+  --calendar-fg: var(--label-fg);
+  --calendar-bg: var(--label-bg);
+}
+
+[data-color='red'] {
+  --calendar-fg: var(--label-red-fg);
+  --calendar-bg: var(--label-red-bg);
+}
+
+[data-color='orange'] {
+  --calendar-fg: var(--label-orange-fg);
+  --calendar-bg: var(--label-orange-bg);
+}
+
+[data-color='yellow'] {
+  --calendar-fg: var(--label-yellow-fg);
+  --calendar-bg: var(--label-yellow-bg);
+}
+
+[data-color='green'] {
+  --calendar-fg: var(--label-green-fg);
+  --calendar-bg: var(--label-green-bg);
+}
+
+[data-color='teal'] {
+  --calendar-fg: var(--label-teal-fg);
+  --calendar-bg: var(--label-teal-bg);
+}
+
+[data-color='blue'] {
+  --calendar-fg: var(--label-blue-fg);
+  --calendar-bg: var(--label-blue-bg);
+}
+
+[data-color='purple'] {
+  --calendar-fg: var(--label-purple-fg);
+  --calendar-bg: var(--label-purple-bg);
+}
+
+[data-color='pink'] {
+  --calendar-fg: var(--label-pink-fg);
+  --calendar-bg: var(--label-pink-bg);
+}
+
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.calendar-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.calendar-toggles[hidden] {
+  display: none;
+}
+
+.calendar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--calendar-bg);
+  color: var(--calendar-fg);
+  font-size: var(--text-sm);
+  line-height: var(--control-height-sm);
+  cursor: pointer;
+}
+
+.calendar-toggle input {
+  margin: 0;
+  accent-color: var(--calendar-fg);
+}
+
+.calendar-toggle-problem {
+  font-size: var(--text-xs);
+}
+
+.calendar-toggle-problem::before {
+  content: '· ';
+}
+
+/* An event: read-only, so flat and without the task's border. */
+.calendar-event {
+  display: -webkit-box;
+  padding: 1px var(--space-2);
+  overflow: hidden;
+  border-left: 3px solid var(--calendar-fg);
+  border-radius: var(--radius-sm);
+  background: var(--calendar-bg);
+  color: var(--calendar-fg);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.calendar-grid[data-mode='week'] .calendar-event {
+  display: block;
+}
+
+.calendar-event-time {
+  margin-right: var(--space-1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A narrow month has room for the title only; the tooltip has the time. */
+@media (width < 900px) {
+  .calendar-grid[data-mode='month'] .calendar-event-time {
+    display: none;
+  }
+}
+
+.calendar-event[data-all-day] .calendar-event-time {
+  display: none;
+}
+
+/* The dialog. */
+.calendars-dialog {
+  width: min(600px, 100%);
+  max-height: calc(100vh - 2 * var(--space-5));
+  overflow-y: auto;
+}
+
+.calendars-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.calendars-main [hidden] {
+  display: none;
+}
+
+.calendars-intro {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.calendar-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.calendar-new label {
+  display: flex;
+  flex: 1 1 16em;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.calendar-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.calendar-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.calendar-row .calendar-name {
+  flex: 1 1 12em;
+  font-weight: 600;
+}
+
+.calendar-row .calendar-color {
+  border-left: 6px solid var(--calendar-fg);
+}
+
+.calendar-row button[data-armed='true'] {
+  color: var(--danger);
+}
+
+.calendar-sync {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: break-word;
+}
+
+.calendar-sync[data-problem] {
+  color: var(--danger);
+}
+
+.calendars-problem {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.calendars-problem:empty {
+  display: none;
+}
+
+/* Fields per docs/design.md (Field, Select): the control height, a border
+   and the theme's surface. */
+.calendars-dialog input,
+.calendars-dialog select {
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  font-size: var(--text-base);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+}

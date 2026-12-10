@@ -1,6 +1,8 @@
 // Shared by the task view's tests: a fake host and helpers to drive the view.
 import type {
   AgentRun,
+  Calendar,
+  CalendarEvent,
   CustomField,
   HostEvent,
   PageRef,
@@ -57,6 +59,8 @@ export function setup(
   let savedViews: SavedView[] = [];
   const calls: { method: string; params: unknown }[] = [];
   const listeners = new Set<(event: HostEvent) => void>();
+  let calendars: Calendar[] = [];
+  let calendarEvents: CalendarEvent[] = [];
   const mounted: string[] = [];
   /** The names the description editors were given, in order. */
   const editorLabels: string[] = [];
@@ -217,6 +221,31 @@ export function setup(
           return mentioned.get(p.id) ?? [];
         case 'runs.list':
           return runs.get((params as { taskId: string }).taskId) ?? [];
+        case 'calendars.list':
+          return calendars;
+        case 'calendars.events':
+          return calendarEvents;
+        case 'calendars.add': {
+          const added: Calendar = {
+            id: `00000000-0000-4000-b000-${String(calendars.length + 1).padStart(12, '0')}`,
+            name: 'Work',
+            site: new URL((params as { url: string }).url).hostname,
+            color: 'red',
+            shown: true,
+            syncedAt: '2026-12-10T09:00:00.000Z',
+            problem: null,
+          };
+          calendars = [...calendars, added];
+          return added;
+        }
+        case 'calendars.remove':
+          calendars = calendars.filter((c) => c.id !== p.id);
+          return null;
+        case 'calendars.update':
+          calendars = calendars.map((c) =>
+            c.id === p.id ? { ...c, ...(params as Partial<Calendar>) } : c,
+          );
+          return calendars.find((c) => c.id === p.id);
       }
       throw new Error(`unexpected ${method}`);
     },
@@ -296,6 +325,10 @@ export function setup(
     setSprints: (list: Sprint[]) => (sprints = list),
     setFields: (list: CustomField[]) => (fields = list),
     setSavedViews: (list: SavedView[]) => (savedViews = list),
+    setCalendars: (list: Calendar[], events: CalendarEvent[]) => {
+      calendars = list;
+      calendarEvents = events;
+    },
     savedViews: () => savedViews,
     mentioned,
     runs,

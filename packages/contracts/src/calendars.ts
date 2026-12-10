@@ -1,0 +1,123 @@
+import { z } from 'zod';
+import { NoParams } from './no-params.ts';
+import { LabelColor } from './tasks.ts';
+
+export const CalendarId = z.uuid();
+export type CalendarId = z.infer<typeof CalendarId>;
+
+/** The most calendars the workspace subscribes to. */
+export const MAX_CALENDARS = 20;
+
+/** The most days one `calendars.events` call covers: a month view and more. */
+export const MAX_EVENT_DAYS = 100;
+
+/**
+ * A calendar's subscription link (its ICS address). Google, Outlook and
+ * iCloud hand out `webcal://` links too; those are fetched over https.
+ */
+export const CalendarUrl = z
+  .string()
+  .trim()
+  .max(4000)
+  .transform((text) => text.replace(/^webcals?:\/\//i, 'https://'))
+  .pipe(
+    z.url({
+      protocol: /^https?$/,
+      error: 'Paste a calendar link that starts with https:// or webcal://.',
+    }),
+  );
+
+/** A calendar's name: one line, no surrounding spaces. */
+export const CalendarName = z
+  .string()
+  .max(400)
+  .transform((name) => name.replace(/\s+/g, ' ').trim())
+  .pipe(z.string().min(1, 'Give the calendar a name.').max(80));
+
+/** A calendar the workspace subscribes to, as the calendar view lists it. */
+export const Calendar = z.object({
+  id: CalendarId,
+  name: z.string(),
+  /** The site the link points at, such as `outlook.office365.com`. */
+  site: z.string(),
+  color: LabelColor,
+  /** False when the user hid its events in the calendar view. */
+  shown: z.boolean(),
+  /** When its events were last fetched; null before the first time. */
+  syncedAt: z.iso.datetime().nullable(),
+  /** Why the last fetch failed, in words for the user; null when it worked. */
+  problem: z.string().nullable(),
+});
+export type Calendar = z.infer<typeof Calendar>;
+
+/**
+ * One occurrence of an event from a calendar. An all-day event has days
+ * (`2026-12-24`, its end the day after the last); any other has instants.
+ */
+export const CalendarEvent = z.object({
+  /** Unique within its calendar, also for each occurrence of a series. */
+  id: z.string(),
+  calendarId: CalendarId,
+  title: z.string(),
+  location: z.string(),
+  allDay: z.boolean(),
+  start: z.union([z.iso.date(), z.iso.datetime()]),
+  end: z.union([z.iso.date(), z.iso.datetime()]),
+});
+export type CalendarEvent = z.infer<typeof CalendarEvent>;
+
+export const CalendarMethods = {
+  /** Every calendar, in the order they were added. */
+  'calendars.list': { params: NoParams, result: z.array(Calendar) },
+  /**
+   * Subscribes to a calendar by its link and fetches its events. Resolves
+   * once the first fetch is done; `problem` says when it failed.
+   */
+  'calendars.add': {
+    params: z.object({ url: CalendarUrl }),
+    result: Calendar,
+  },
+  /** Renames a calendar, changes its colour, or shows or hides its events. */
+  'calendars.update': {
+    params: z.object({
+      id: CalendarId,
+      name: CalendarName.optional(),
+      color: LabelColor.optional(),
+      shown: z.boolean().optional(),
+    }),
+    result: Calendar,
+  },
+  /** Unsubscribes from a calendar and forgets its events. */
+  'calendars.remove': {
+    params: z.object({ id: CalendarId }),
+    result: z.null(),
+  },
+  /** Fetches every calendar's events now. Resolves once all are done. */
+  'calendars.refresh': { params: NoParams, result: z.array(Calendar) },
+  /**
+   * The events of every calendar, shown or not, that may fall on the days
+   * `from` to `to` in the client's time zone: a day more on each side, so
+   * the client places them by its own clock.
+   */
+  'calendars.events': {
+    params: z
+      .object({ from: z.iso.date(), to: z.iso.date() })
+      .refine(
+        ({ from, to }) =>
+          from <= to &&
+          Date.parse(to) - Date.parse(from) <= MAX_EVENT_DAYS * 86_400_000,
+        `Ask for at most ${MAX_EVENT_DAYS} days, from before to.`,
+      ),
+    result: z.array(CalendarEvent),
+  },
+} as const;
+
+/** Events the host pushes about calendars. */
+export const CalendarEvents = [
+  /** Calendars were added, changed or removed, or their events fetched. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('calendars.changed'),
+    data: z.object({}),
+  }),
+] as const;
