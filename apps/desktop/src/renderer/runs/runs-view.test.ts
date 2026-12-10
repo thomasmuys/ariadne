@@ -16,6 +16,7 @@ const RUN = '00000000-0000-4000-8000-0000000000a1';
 const NEW_RUN = '00000000-0000-4000-8000-0000000000a2';
 const REQUEST = '00000000-0000-4000-8000-0000000000b1';
 const TASK = '00000000-0000-4000-8000-0000000000c1';
+const OTHER = '00000000-0000-4000-8000-0000000000a3';
 
 const project: Project = {
   id: PROJECT,
@@ -62,6 +63,7 @@ function makeRun(fields: Partial<AgentRun> = {}): AgentRun {
     branch: null,
     review: null,
     pullRequestUrl: null,
+    pairedWith: null,
     createdAt: '2026-12-09T09:00:00.000Z',
     updatedAt: at(),
     endedAt: null,
@@ -82,6 +84,8 @@ function setup({
   remembered = RUN,
   listed = true,
   improve = undefined as (() => void) | undefined,
+  /** More runs the host lists, such as the other run of a pair. */
+  others = [] as AgentRun[],
 } = {}) {
   document.body.innerHTML = '<section id="runs" hidden></section>';
   localStorage.clear();
@@ -102,7 +106,7 @@ function setup({
       await gates[method];
       switch (method) {
         case 'runs.list':
-          return listed ? [run] : [];
+          return listed ? [run, ...others] : [];
         case 'runs.get': {
           const after = (p['after'] as number) ?? 0;
           return {
@@ -131,6 +135,7 @@ function setup({
             ...(p['queue']
               ? { status: 'queued' as const, branch: 'ariadne/new' }
               : {}),
+            ...(p['alsoRun'] ? { pairedWith: OTHER } : {}),
           });
         case 'runs.queueLimit':
           return { limit: 2 };
@@ -146,7 +151,12 @@ function setup({
         case 'runs.setQueueLimit':
           return { limit: p['limit'] };
         case 'runs.review':
-          return REVIEW;
+          return p['id'] === RUN
+            ? REVIEW
+            : { ...REVIEW, summary: `Work of ${String(p['id'])}` };
+        case 'runs.keep':
+          state.run = makeRun({ ...state.run, review: 'accepted' });
+          return state.run;
         case 'runs.accept':
           state.run = makeRun({ ...state.run, review: 'accepted' });
           return state.run;
@@ -752,7 +762,8 @@ describe('runs view', () => {
     );
 
     // The conversation is a click away.
-    t.q('.run-tab:nth-child(2)').click();
+    expect(t.q('.run-tab:nth-child(2)').hidden).toBe(true);
+    t.q('.run-tab:nth-child(3)').click();
     expect(t.q('.run-review').hidden).toBe(true);
     expect(t.q('.run-timeline').textContent).toContain('player code');
     t.q('.run-tab:nth-child(1)').click();
@@ -802,5 +813,127 @@ describe('runs view', () => {
     expect(t.q('.run-stop').textContent).toBe('Remove from queue');
     expect(t.q('.run-tabs').hidden).toBe(true);
     expect(t.calls.some((c) => c.method === 'runs.review')).toBe(false);
+  });
+
+  it('queues a prompt for two agents from Also run with', async () => {
+    const t = setup({ remembered: '' });
+    await t.view.show();
+    await flush();
+    expect(t.q('.new-run-start').hidden).toBe(false);
+    const also = t.q<Picker>('.new-run-also');
+    also.value = 'codex';
+    also.dispatchEvent(new Event('change'));
+    await flush();
+    // Two agents only go through the queue.
+    expect(t.q('.new-run-start').hidden).toBe(true);
+    expect(t.q('.new-run-queue').textContent).toBe('Add both to queue');
+    const model = t
+      .q<Picker>('.new-run-also')
+      .closest('.new-run-agent')!
+      .querySelector<Picker>('.new-run-model')!;
+    expect(model.closest('label')!.hidden).toBe(false);
+    model.value = 'gpt-big';
+    model.dispatchEvent(new Event('change'));
+    t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
+    // Ctrl+Enter queues both too.
+    t.q('.new-run-prompt').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }),
+    );
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
+      projectId: PROJECT,
+      prompt: 'Add a jump sound',
+      harness: 'claude',
+      permissionMode: 'acceptEdits',
+      queue: true,
+      alsoRun: { harness: 'codex', model: 'gpt-big' },
+    });
+
+    also.value = '';
+    also.dispatchEvent(new Event('change'));
+    expect(t.q('.new-run-start').hidden).toBe(false);
+    expect(model.closest('label')!.hidden).toBe(true);
+    expect(t.errors).toEqual([]);
+  });
+
+  it('compares the two runs of a pair and keeps one', async () => {
+    const pair = {
+      status: 'done' as const,
+      review: 'pending' as const,
+      endedAt: '2026-12-09T10:00:00.000Z',
+    };
+    const other = makeRun({
+      ...pair,
+      id: OTHER,
+      harness: 'codex',
+      branch: 'ariadne/jump-2',
+      pairedWith: RUN,
+    });
+    const t = setup({
+      run: makeRun({ ...pair, branch: 'ariadne/jump', pairedWith: OTHER }),
+      others: [other],
+    });
+    await t.view.show();
+    await flush();
+    await flush();
+    expect(t.q('.runs-groups').textContent).toContain('paired with Codex');
+    // Both stopped, so it opens on Compare.
+    expect(t.q('.run-tab:nth-child(2)').getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    const sides = t.root.querySelectorAll<HTMLElement>('.run-compare-side');
+    expect([...sides].map((side) => side.getAttribute('aria-label'))).toEqual([
+      'Claude Code',
+      'Codex',
+    ]);
+    expect(sides[0]!.textContent).toContain('Added a jump sound.');
+    expect(sides[1]!.textContent).toContain(`Work of ${OTHER}`);
+    expect(t.q('.run-review-actions').hidden).toBe(true);
+
+    // Keeping takes a second click.
+    const keep =
+      sides[1]!.querySelector<HTMLButtonElement>('.run-compare-keep')!;
+    keep.click();
+    expect(t.calls.some((c) => c.method === 'runs.keep')).toBe(false);
+    keep.click();
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.keep')?.params).toEqual({
+      id: OTHER,
+    });
+    expect(t.errors).toEqual([]);
+  });
+
+  it('waits on Compare until both runs of a pair stop', async () => {
+    const t = setup({
+      run: makeRun({
+        status: 'done',
+        review: 'pending',
+        branch: 'ariadne/jump',
+        pairedWith: OTHER,
+      }),
+      others: [
+        makeRun({
+          id: OTHER,
+          status: 'running',
+          branch: 'ariadne/jump-2',
+          pairedWith: RUN,
+        }),
+      ],
+    });
+    await t.view.show();
+    await flush();
+    await flush();
+    // Its own changes first; Compare is a click away.
+    expect(t.q('.run-tab:nth-child(1)').getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    t.q('.run-tab:nth-child(2)').click();
+    expect(t.q('.run-compare-note').textContent).toMatch(/once they stop/);
+    expect(t.root.querySelector('.run-compare-keep:not([hidden])')).toBeNull();
+    expect(
+      t.calls.filter((c) => c.method === 'runs.review').map((c) => c.params),
+    ).toEqual([{ id: RUN }]);
   });
 });

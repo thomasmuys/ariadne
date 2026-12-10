@@ -138,6 +138,7 @@ export const RENDERER_METHODS = [
   'runs.review',
   'runs.accept',
   'runs.discard',
+  'runs.keep',
   'runs.queueLimit',
   'runs.setQueueLimit',
   'schedules.list',

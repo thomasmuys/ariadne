@@ -330,6 +330,7 @@ export class RunRecords {
       branch: row.branch,
       review: row.review,
       pullRequestUrl: row.pullRequestUrl,
+      pairedWith: row.pairedWith,
       pending: this.#pendingOf(row.id),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,

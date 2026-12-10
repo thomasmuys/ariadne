@@ -1,0 +1,1 @@
+ALTER TABLE `agent_runs` ADD `paired_with` text;

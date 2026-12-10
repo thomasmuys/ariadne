@@ -275,6 +275,7 @@ describe('Claude Code runs on the project home', () => {
     branch: null,
     review: null,
     pullRequestUrl: null,
+    pairedWith: null,
     createdAt: new Date(Date.UTC(2026, 11, 9, 10, i)).toISOString(),
     updatedAt: new Date(Date.UTC(2026, 11, 9, 10, i)).toISOString(),
     endedAt: null,

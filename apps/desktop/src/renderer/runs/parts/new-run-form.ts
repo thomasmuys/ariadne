@@ -2,6 +2,7 @@ import {
   RUN_HARNESSES,
   RunPermissionMode,
   type AgentRun,
+  type RpcInput,
 } from '@ariadne/contracts';
 import { PERMISSION_MODE_LABEL } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
@@ -9,6 +10,7 @@ import { el } from '../../dom.ts';
 import { labelled } from '../../picker/choices.ts';
 import { createPicker } from '../../picker/picker.ts';
 import { createAgentChoice } from './agent-choice.ts';
+import { createAlsoChoice } from './also-choice.ts';
 import { createFormTask, type TaskLink } from './form-task.ts';
 import { createProjectChoice, field } from './project-choice.ts';
 import { createPromptTools } from './prompt-tools.ts';
@@ -62,8 +64,8 @@ export function createNewRunForm({
   started,
 }: NewRunFormOptions): NewRunForm {
   const parts = layout(context, { editProjects, openQueueSettings });
-  const { element, choice, promptInput, modeSelect } = parts;
-  const { startButton, queueButton, task, agent } = parts;
+  const { element, choice, promptInput } = parts;
+  const { startButton, queueButton, task, agent, also } = parts;
   /** Bumped whenever the form is filled in or cleared. */
   let sequence = 0;
   /** Projects changed while the user was in the form: redraw on leaving. */
@@ -83,8 +85,10 @@ export function createNewRunForm({
   function renderButtons(): void {
     startButton.disabled = !context.connected || !choice.any;
     queueButton.disabled = startButton.disabled;
+    showPairButtons(parts);
     parts.prompts.render();
   }
+  also.onChange(renderButtons);
 
   choice.onChange(() => {
     // A run in another project would not show with the task.
@@ -99,10 +103,12 @@ export function createNewRunForm({
     if (context.selected === undefined) render();
   });
 
-  async function start(queue: boolean): Promise<void> {
+  async function start(asked: boolean): Promise<void> {
     const prompt = promptInput.value.trim();
-    const { projectId, folder } = choice;
+    const { projectId } = choice;
     const forTask = task.value;
+    // Ctrl+Enter with a second agent queues both: they never start at once.
+    const queue = asked || also.agent !== undefined;
     if (!prompt || !projectId || starting || !context.connected) return;
     // A description arriving now must not refill the form being sent.
     sequence += 1;
@@ -110,16 +116,10 @@ export function createNewRunForm({
     startButton.disabled = true;
     queueButton.disabled = true;
     try {
-      const run = await context.api.call('runs.start', {
-        projectId,
-        prompt,
-        harness: agent.harness,
-        ...(agent.model === undefined ? {} : { model: agent.model }),
-        permissionMode: RunPermissionMode.parse(modeSelect.value),
-        ...(folder === undefined ? {} : { folder }),
-        ...(forTask ? { taskId: forTask.id } : {}),
-        ...(queue ? { queue: true } : {}),
-      });
+      const run = await context.api.call(
+        'runs.start',
+        startParams(parts, { projectId, prompt, queue }),
+      );
       // Clear only what was sent; the user may have changed it meanwhile.
       if (promptInput.value.trim() === prompt) {
         promptInput.value = '';
@@ -178,14 +178,52 @@ export function createNewRunForm({
     },
     load() {
       agent.load();
+      also.load();
     },
     setConnected() {
       renderButtons();
     },
     cancel() {
       agent.cancel();
+      also.cancel();
     },
   };
+}
+
+/** What `runs.start` gets from the form. */
+function startParams(
+  { choice, task, agent, also, modeSelect }: ReturnType<typeof layout>,
+  {
+    projectId,
+    prompt,
+    queue,
+  }: { projectId: string; prompt: string; queue: boolean },
+): RpcInput<'runs.start'> {
+  const { folder } = choice;
+  const second = also.agent;
+  return {
+    projectId,
+    prompt,
+    harness: agent.harness,
+    ...(agent.model === undefined ? {} : { model: agent.model }),
+    permissionMode: RunPermissionMode.parse(modeSelect.value),
+    ...(folder === undefined ? {} : { folder }),
+    ...(task.value ? { taskId: task.value.id } : {}),
+    ...(queue ? { queue: true } : {}),
+    ...(second ? { alsoRun: second } : {}),
+  };
+}
+
+/** Two agents only go through the queue, each on a branch of its own. */
+function showPairButtons({
+  also,
+  startButton,
+  queueButton,
+}: Pick<ReturnType<typeof layout>, 'also' | 'startButton' | 'queueButton'>) {
+  const paired = also.agent !== undefined;
+  startButton.hidden = paired;
+  queueButton.textContent = paired ? 'Add both to queue' : 'Add to queue';
+  queueButton.classList.toggle('primary', paired);
 }
 
 /** Starts on Start or Ctrl+Enter in the prompt; queues on Add to queue. */
@@ -221,6 +259,7 @@ function layout(
     value: 'acceptEdits',
   });
   const agent = createAgentChoice(context);
+  const also = createAlsoChoice(context);
   const promptInput = el('textarea', {
     className: 'field new-run-prompt',
     rows: 6,
@@ -271,6 +310,7 @@ function layout(
       field('Agent', agent.harnessSelect),
       field('Model', agent.modelSelect),
     ),
+    also.element,
     field('Permissions', modeSelect),
     prompts.field,
     el('div', { className: 'new-run-actions' }, queueButton, startButton),
@@ -296,6 +336,7 @@ function layout(
     noFolders,
     task,
     agent,
+    also,
     prompts,
   };
 }

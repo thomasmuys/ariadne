@@ -202,6 +202,11 @@ export const AgentRun = z.object({
   review: RunReview.nullable(),
   /** The pull request opened when the run was accepted, if one was. */
   pullRequestUrl: z.string().nullable(),
+  /**
+   * The other run of a pair: the same prompt queued for a second agent, to
+   * compare their work and keep the better one. Null for a run on its own.
+   */
+  pairedWith: RunId.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   /** When it last stopped working, if it has. */
@@ -364,6 +369,14 @@ export const RunMethods = {
        * branch in its own worktree. The folder must be in a Git repository.
        */
       queue: z.boolean().default(false),
+      /**
+       * Queues the same prompt for a second agent too, on a branch of its
+       * own, as a pair to compare. Only with `queue`. Answers with the
+       * first run; the second arrives as `runs.changed`.
+       */
+      alsoRun: z
+        .object({ harness: RunHarness, model: ModelId.optional() })
+        .optional(),
     }),
     result: AgentRun,
   },
@@ -411,6 +424,14 @@ export const RunMethods = {
    */
   'runs.accept': {
     params: z.object({ id: RunId, pullRequest: z.boolean().default(false) }),
+    result: AgentRun,
+  },
+  /**
+   * Keeps one run of a pair: accepts its work, keeping its branch, and
+   * discards the other's branch and changes. Both must have stopped working.
+   */
+  'runs.keep': {
+    params: z.object({ id: RunId }),
     result: AgentRun,
   },
   /** Throws a queued run's work away: its worktree and its branch. */

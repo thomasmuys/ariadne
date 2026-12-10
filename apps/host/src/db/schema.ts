@@ -510,6 +510,8 @@ export const agentRuns = sqliteTable(
     baseBranch: text('base_branch'),
     review: text('review', { enum: ['pending', 'accepted', 'discarded'] }),
     pullRequestUrl: text('pull_request_url'),
+    /** The other run of a pair started together, to compare and keep one. */
+    pairedWith: text('paired_with'),
     /** What to send the agent when the run's turn in the queue comes. */
     queuedPrompt: text('queued_prompt'),
     /** When it last joined the queue; the queue goes oldest first. */

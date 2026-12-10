@@ -1,10 +1,11 @@
 import { isRunLive, toReview, type AgentRun } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
+import { createComparePane } from './compare-pane.ts';
 import { createReviewActions } from './review-actions.ts';
 import { createReviewChanges } from './review-changes.ts';
 
-type Side = 'changes' | 'conversation';
+type Side = 'changes' | 'compare' | 'conversation';
 
 export interface ReviewPane {
   /** Switches between the run's changes and its conversation. */
@@ -38,11 +39,13 @@ export function createReviewPane({
   runChanged,
 }: ReviewPaneOptions): ReviewPane {
   const changesTab = tabButton('Changes');
+  const compareTab = tabButton('Compare');
   const conversationTab = tabButton('Conversation');
   const tabs = el(
     'div',
     { className: 'run-tabs' },
     changesTab,
+    compareTab,
     conversationTab,
   );
   tabs.setAttribute('role', 'group');
@@ -51,12 +54,14 @@ export function createReviewPane({
   state.setAttribute('role', 'status');
   const actions = createReviewActions({ context, runChanged });
   const changes = createReviewChanges(context);
+  const compare = createComparePane({ context, runChanged });
   const element = el(
     'section',
     { className: 'run-review run-scroll' },
     state,
     actions.element,
     changes.element,
+    compare.element,
   );
   element.setAttribute('aria-label', 'Changes');
   /** The side shown; undefined until the user picks one. */
@@ -72,29 +77,32 @@ export function createReviewPane({
     if (run) render(run);
   }
   changesTab.addEventListener('click', () => showTab('changes'));
+  compareTab.addEventListener('click', () => showTab('compare'));
   conversationTab.addEventListener('click', () => showTab('conversation'));
 
   function render(run: AgentRun): void {
     const hasChanges = run.branch !== null && run.review !== null;
+    const paired = hasChanges && run.pairedWith !== null;
     tabs.hidden = !hasChanges;
-    // A run that waits for review, or was accepted, opens on its changes;
-    // never switch the side under the user once they picked one.
-    const side: Side = hasChanges
-      ? (tab ??
-        (toReview(run) || run.review === 'accepted'
-          ? 'changes'
-          : 'conversation'))
-      : 'conversation';
+    compareTab.hidden = !paired;
+    const side = sideFor(run, tab === 'compare' && !paired ? undefined : tab);
+    // Once on the changes, stay there when the other run of a pair stops;
+    // but not before the view knows that run, so a pair still opens on Compare.
+    const known = !run.pairedWith || context.list.get(run.pairedWith);
+    if (tab === undefined && side !== 'conversation' && known) tab = side;
     changesTab.setAttribute('aria-pressed', String(side === 'changes'));
+    compareTab.setAttribute('aria-pressed', String(side === 'compare'));
     conversationTab.setAttribute(
       'aria-pressed',
       String(side === 'conversation'),
     );
-    element.hidden = side !== 'changes';
-    conversation.hidden = side === 'changes';
+    element.hidden = side === 'conversation';
+    conversation.hidden = side !== 'conversation';
+    changes.element.hidden = side !== 'changes';
+    compare.element.hidden = side !== 'compare';
     if (!hasChanges) return;
 
-    actions.element.hidden = !toReview(run);
+    actions.element.hidden = !toReview(run) || side !== 'changes';
     actions.render();
     // Only when it changed: the pull request link may have the keyboard.
     const key = `${run.id}|${run.review}|${run.status}|${run.pullRequestUrl}`;
@@ -103,6 +111,22 @@ export function createReviewPane({
       state.replaceChildren(...reviewState(run, openUrl));
     }
     if (side === 'changes') changes.load(run);
+    if (side === 'compare') compare.render(run);
+  }
+
+  /**
+   * The side shown: the one the user picked, else a run that waits for
+   * review opens on its changes, or on Compare once both runs of its pair
+   * stopped; never switch the side under the user once they picked one.
+   */
+  function sideFor(run: AgentRun, picked: Side | undefined): Side {
+    if (run.branch === null || run.review === null) return 'conversation';
+    if (picked) return picked;
+    const other = run.pairedWith ? context.list.get(run.pairedWith) : null;
+    if (toReview(run) && other && toReview(other)) return 'compare';
+    return toReview(run) || run.review === 'accepted'
+      ? 'changes'
+      : 'conversation';
   }
 
   return {
@@ -111,15 +135,20 @@ export function createReviewPane({
     render,
     reset() {
       changes.clear();
+      compare.clear();
       stateKey = '';
       actions.disarm();
       tab = undefined;
     },
     cancel() {
       changes.cancel();
+      compare.cancel();
       actions.disarm();
     },
-    setConnected: actions.render,
+    setConnected() {
+      actions.render();
+      compare.setConnected();
+    },
   };
 }
 

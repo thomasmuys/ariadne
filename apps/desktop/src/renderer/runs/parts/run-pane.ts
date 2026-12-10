@@ -19,6 +19,8 @@ export interface RunPane {
   open(): void;
   /** Redraws the run shown. */
   render(run: AgentRun): void;
+  /** Redraws the run shown from the list, if the view knows it. */
+  renderShown(): void;
   /** Events and files the host pushed for the run shown. */
   pushed(events: readonly RunEvent[], files: readonly RunFile[]): void;
   /** Loads events after the last one shown, a page at a time. */
@@ -58,22 +60,10 @@ export function createRunPane({
 }: RunPaneOptions): RunPane {
   const { list } = context;
   const header = createRunHeader({ context, openTask, taskOf, runChanged });
-  const runError = el('p', { className: 'run-error' });
-  runError.setAttribute('role', 'status');
-  const timeline = createTimeline(speakerFor(context));
   const reply = createReplyForm({ context, runChanged });
-  const requests = createPermissionRequests({
+  const { runError, timeline, requests, files, scroller } = conversation(
     context,
-    fallbackFocus: () => reply.input,
-  });
-  const files = createChangedFiles();
-  const scroller = el(
-    'div',
-    { className: 'run-scroll' },
-    runError,
-    timeline.element,
-    requests.element,
-    files.element,
+    reply,
   );
   const review = createReviewPane({
     context,
@@ -132,9 +122,16 @@ export function createRunPane({
     review.render(run);
   }
 
+  /** A run changed: the one shown, or the other run of its pair. */
   function runChanged(run: AgentRun): void {
     if (list.put(run)) listChanged();
-    if (context.selected === run.id) render(list.get(run.id) ?? run);
+    renderShown();
+  }
+
+  /** Redraws the run shown, as when the other run of its pair changed. */
+  function renderShown(): void {
+    const shown = context.selected ? list.get(context.selected) : undefined;
+    if (shown) render(shown);
   }
 
   return {
@@ -159,6 +156,7 @@ export function createRunPane({
       });
     },
     render,
+    renderShown,
     pushed(incoming, touched) {
       stream.pushed(incoming);
       if (takeFiles(touched)) scrollToEnd();
@@ -178,6 +176,30 @@ export function createRunPane({
       review.setConnected();
     },
   };
+}
+
+/** The run's conversation: its error, timeline, requests and files. */
+function conversation(
+  context: RunsContext,
+  reply: { readonly input: HTMLElement },
+) {
+  const runError = el('p', { className: 'run-error' });
+  runError.setAttribute('role', 'status');
+  const timeline = createTimeline(speakerFor(context));
+  const requests = createPermissionRequests({
+    context,
+    fallbackFocus: () => reply.input,
+  });
+  const files = createChangedFiles();
+  const scroller = el(
+    'div',
+    { className: 'run-scroll' },
+    runError,
+    timeline.element,
+    requests.element,
+    files.element,
+  );
+  return { runError, timeline, requests, files, scroller };
 }
 
 /** Who speaks in the shown run: Claude or Codex. */
