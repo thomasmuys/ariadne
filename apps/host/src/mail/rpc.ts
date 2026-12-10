@@ -54,6 +54,7 @@ export function mailFeature({
       'mail.unlock': ({ secret }) => mail.unlock(secret),
       'mail.disconnect': () => mail.disconnect(),
     },
+    agentTools: { mailSubject: (messageId) => mail.subjectOf(messageId) },
     close: () => {
       assistant.close();
       return mail.close();

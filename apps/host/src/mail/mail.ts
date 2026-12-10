@@ -108,6 +108,11 @@ export class Mail {
     return this.#store.list();
   }
 
+  /** The subject of the message with this Message-ID, if the inbox keeps it. */
+  subjectOf(messageId: string): string | undefined {
+    return this.#store.subjectOf(messageId);
+  }
+
   /** Signs in with a new account; keeps it only when that works. */
   connect(login: MailLogin): Promise<MailStatus> {
     const generation = this.#generation;
@@ -409,7 +414,11 @@ export class Mail {
       .sort((a, b) => b - a)
       .slice(0, MAX_MAIL_MESSAGES);
     const kept = new Set(keep);
-    const missing = keep.filter((uid) => !known.has(uid));
+    // Messages kept from before links get their Message-ID read once.
+    const unread = new Set(
+      known.size > 0 ? this.#store.uidsWithoutMessageId() : [],
+    );
+    const missing = keep.filter((uid) => !known.has(uid) || unread.has(uid));
     const add: NewMessage[] = [];
     for (let at = 0; at < missing.length; at += HEADER_BATCH) {
       const batch = await session.headers(missing.slice(at, at + HEADER_BATCH));
@@ -429,6 +438,7 @@ export class Mail {
           subject: headers.subject,
           date: date.toISOString(),
           seen: fetched.seen,
+          messageId: headers.messageId ?? null,
         });
       }
     }
@@ -459,6 +469,17 @@ export class Mail {
 }
 
 function summaryOf(row: StoredMessage): MailSummary {
-  const { id, from, subject, date, seen, triage, summary, replied } = row;
-  return { id, from, subject, date, seen, triage, summary, replied };
+  const { id, from, subject, date, seen, triage, summary, replied, messageId } =
+    row;
+  return {
+    id,
+    from,
+    subject,
+    date,
+    seen,
+    triage,
+    summary,
+    replied,
+    messageId,
+  };
 }

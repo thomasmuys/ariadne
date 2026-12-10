@@ -114,7 +114,7 @@ export function linkChipNode(spec: LinkChipSpec) {
 
     addNodeView() {
       const openable = (id: unknown): id is string =>
-        spec.valid(id) && this.options.titleOf(id) !== undefined;
+        canOpen(spec, this.options, id);
       return ({ node: initial }) => {
         let node = initial;
         const dom = document.createElement('a');
@@ -162,7 +162,7 @@ export function linkChipNode(spec: LinkChipSpec) {
             return false;
           }
           const id: unknown = selection.node.attrs[spec.idAttribute];
-          if (spec.valid(id) && this.options.titleOf(id) !== undefined) {
+          if (canOpen(spec, this.options, id)) {
             this.options.open(id);
           }
           return true;
@@ -170,6 +170,20 @@ export function linkChipNode(spec: LinkChipSpec) {
       };
     },
   });
+}
+
+/**
+ * Whether a chip opens its item: one that exists, or any while titles still
+ * load, so the app shows the item or why it cannot yet instead of nothing.
+ */
+function canOpen(
+  spec: LinkChipSpec,
+  options: LinkChipOptions,
+  id: unknown,
+): id is string {
+  return (
+    spec.valid(id) && (options.titleOf(id) !== undefined || !options.ready())
+  );
 }
 
 /** Draws a chip for item `id`: its current title, or the stored one once gone. */

@@ -464,6 +464,34 @@ describe('conversation links', () => {
   });
 });
 
+describe('mail links', () => {
+  it('reads [Subject](ariadne:mail/<Message-ID>) as a mail link and writes it back', () => {
+    const doc = pageFrom(
+      'About [Re: \\[draft\\] (v2)](ariadne:mail/a%28b%29%40x.example) and [x](ariadne:mail/a%20b).',
+    );
+    const parts = (
+      doc.getXmlFragment('content').get(0) as Y.XmlElement
+    ).toArray();
+    const link = parts[1] as Y.XmlElement;
+    expect(link.nodeName).toBe('mailLink');
+    expect(link.getAttributes()).toEqual({
+      messageId: '<a(b)@x.example>',
+      title: 'Re: [draft] (v2)',
+    });
+    expect((parts[2] as Y.XmlText).toString()).toBe(' and x.');
+    expect(toMarkdown(doc)).toBe(
+      'About [Re: \\[draft\\] (v2)](ariadne:mail/a%28b%29%40x.example) and x.',
+    );
+    // With the subject of the message kept now, on one line.
+    expect(
+      toMarkdown(doc, {
+        mailOf: (id) =>
+          id === '<a(b)@x.example>' ? 'New\nsubject' : undefined,
+      }),
+    ).toBe('About [New subject](ariadne:mail/a%28b%29%40x.example) and x.');
+  });
+});
+
 describe('task chips', () => {
   const id = '1c8d4b3f-9a7e-4d2b-8f6c-3e5a7b9d1f20';
 

@@ -2,6 +2,7 @@ import {
   MAIL_URL_SCHEME,
   MAX_MAIL_FIELD_CHARS,
   mailLinkUrl,
+  MessageIdHeader,
   type MailAddress,
 } from '@ariadne/contracts';
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
@@ -44,6 +45,8 @@ export interface MailHeaders {
   subject: string;
   /** From the Date header, or undefined when it is missing or unreadable. */
   date: Date | undefined;
+  /** The Message-ID header, or undefined when it is missing or malformed. */
+  messageId: string | undefined;
 }
 
 function firstAddress(from: AddressObject | undefined): MailAddress {
@@ -83,6 +86,7 @@ export async function parseHeaders(raw: Buffer): Promise<MailHeaders> {
     from: firstAddress(parsed.from),
     subject: oneLine(parsed.subject),
     date: headerDate(parsed),
+    messageId: messageIdOf(parsed.messageId),
   };
 }
 
@@ -106,7 +110,12 @@ export interface MailBody {
 }
 
 /** A Message-ID as it goes in a header: one `<…>` without spaces. */
-const MESSAGE_ID = /^<[^<>\s]{1,250}>$/;
+const isMessageId = (id: string) => MessageIdHeader.safeParse(id).success;
+
+/** The message's Message-ID, if it has a well-formed one. */
+function messageIdOf(id: string | undefined): string | undefined {
+  return id !== undefined && isMessageId(id) ? id : undefined;
+}
 /** Most References a reply carries on. */
 const MAX_REFERENCES = 20;
 
@@ -117,14 +126,11 @@ function thread(parsed: ParsedMail): MailThread {
       : parsed.references
         ? [parsed.references]
         : []
-  ).filter((id) => MESSAGE_ID.test(id));
+  ).filter(isMessageId);
   const replyTo = parsed.replyTo ? firstAddress(parsed.replyTo) : undefined;
   return {
     replyTo: replyTo?.address ? replyTo : undefined,
-    messageId:
-      parsed.messageId && MESSAGE_ID.test(parsed.messageId)
-        ? parsed.messageId
-        : undefined,
+    messageId: messageIdOf(parsed.messageId),
     references: references.slice(-MAX_REFERENCES),
   };
 }

@@ -47,6 +47,9 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024;
 /** Largest Markdown one call may write. */
 const MAX_MARKDOWN = 200_000;
 
+/** An item's current title by its id, or undefined once it is gone. */
+type TitleLookup = (id: string) => string | undefined;
+
 export interface McpOptions {
   pages: PageStore;
   tasks: TaskStore;
@@ -65,6 +68,8 @@ export interface McpOptions {
   browser?: BrowserTabs;
   /** Artifacts; agents get tools to make and embed them when given. */
   artifacts?: ArtifactStore;
+  /** A mail message's subject by its Message-ID, for links to it in pages. */
+  mailSubject?: TitleLookup;
 }
 
 export interface RunningMcp {
@@ -88,6 +93,7 @@ export async function startMcp({
   runs,
   browser,
   artifacts,
+  mailSubject,
 }: McpOptions): Promise<RunningMcp> {
   let token = '';
   const server = createServer((req, res) => {
@@ -132,6 +138,7 @@ export async function startMcp({
       projects,
       browser,
       artifacts,
+      mailSubject,
     });
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
@@ -206,7 +213,9 @@ export interface WorkspaceTools {
   /** Sees every call, such as to record what it changed. */
   around?: ToolHook | undefined;
   /** A conversation's current title, for links to it in pages. */
-  conversationTitle?: ((id: string) => string | undefined) | undefined;
+  conversationTitle?: TitleLookup | undefined;
+  /** A mail message's subject by its Message-ID, for links to it in pages. */
+  mailSubject?: TitleLookup | undefined;
   /** The app's web tabs. Only agents get them: the chat has no use for them yet. */
   browser?: BrowserTabs | undefined;
   /** Artifacts, which agents and the chat make and embed in pages. */
@@ -222,6 +231,7 @@ export function workspaceServer({
   projects,
   around,
   conversationTitle,
+  mailSubject,
   browser,
   artifacts,
 }: WorkspaceTools): McpServer {
@@ -396,7 +406,7 @@ export function workspaceServer({
     {
       title: 'Read page',
       description:
-        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, callouts are GitHub alerts (> [!WARNING]) and toggles are <details> with a <summary>. A live task list reads as [Task list](ariadne:tasks?<filter>), with its label by name (label=Bug).',
+        'Read a page as Markdown, with its title as a heading. Links to other pages read as [Title](ariadne:page/<id>), links to chat conversations as [Title](ariadne:conversation/<id>), links to mail messages as [Subject](ariadne:mail/<Message-ID>) and task chips as [T-12 Title](ariadne:task/<id>). Tables are GitHub tables, callouts are GitHub alerts (> [!WARNING]) and toggles are <details> with a <summary>. A live task list reads as [Task list](ariadne:tasks?<filter>), with its label by name (label=Bug).',
       inputSchema: { id: PageId },
       annotations: { readOnlyHint: true },
     },
@@ -405,6 +415,7 @@ export function workspaceServer({
         pages,
         tasks,
         conversationTitle,
+        mailSubject,
       });
       const title = pages.list().find((page) => page.id === id)?.title;
       const open =

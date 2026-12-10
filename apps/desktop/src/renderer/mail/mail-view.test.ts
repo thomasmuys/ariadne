@@ -27,6 +27,7 @@ const summary = (id: number, subject: string, seen = false): MailSummary => ({
   triage: null,
   summary: null,
   replied: false,
+  messageId: `<m${id}@example.com>`,
 });
 
 const message = (
@@ -269,6 +270,18 @@ describe('Mail view', () => {
       '<b>not html</b>',
     );
     expect(app.root.querySelector('.mail-pane b')).toBeNull();
+  });
+
+  it('opens the message it is shown with, as a link from a page does', async () => {
+    const app = setUp(READY, [summary(2, 'New'), summary(1, 'Old')]);
+    void app.view.show(1);
+    await flush();
+    app.gets.get(1)?.(message(1));
+    await flush();
+    expect(app.root.querySelector('.mail-subject')?.textContent).toBe(
+      'Subject 1',
+    );
+    expect(rows(app.root)[1]?.getAttribute('aria-current')).toBe('true');
   });
 
   it('shows HTML in a sandboxed frame and loads pictures only when asked', async () => {

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { mailFromUrl, mailLinkTarget, mailLinkUrl, mailUrl } from './mail.ts';
+import {
+  mailFromUrl,
+  mailLinkTarget,
+  mailLinkUrl,
+  mailUrl,
+  messageIdFromLink,
+  messageLinkHref,
+} from './mail.ts';
 
 describe('mail URLs', () => {
   it('reads back a message address with and without images', () => {
@@ -51,5 +58,32 @@ describe('mailLinkTarget', () => {
     expect(
       mailLinkTarget(mailLinkUrl(`https://example.com/${'a'.repeat(3_000)}`)),
     ).toBeUndefined();
+  });
+});
+
+describe('links from pages to messages', () => {
+  it('reads back a Message-ID, with characters that would end a Markdown link', () => {
+    for (const id of [
+      '<abc.123@mail.example.com>',
+      "<a(b)c[d]e!*'%20@x>",
+      '<héllo+tag@example.com>',
+    ]) {
+      const href = messageLinkHref(id);
+      expect(href).toMatch(/^ariadne:mail\/[^\s()[\]]+$/);
+      expect(messageIdFromLink(href)).toBe(id);
+    }
+    expect(messageLinkHref('<a(b)@x>')).toBe('ariadne:mail/a%28b%29%40x');
+  });
+
+  it('refuses links that are not a Message-ID', () => {
+    for (const href of [
+      'ariadne:mail/',
+      'ariadne:mail/%E0%A4%A',
+      'ariadne:mail/a%3Eb',
+      'ariadne:mail/a%20b',
+      `ariadne:mail/${'a'.repeat(251)}`,
+      'ariadne:page/abc',
+    ])
+      expect(messageIdFromLink(href)).toBeUndefined();
   });
 });

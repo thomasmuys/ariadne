@@ -1,0 +1,72 @@
+import { refreshMailLinks, type Editor } from '@ariadne/editor';
+import type { MainViews, MainViewSpec } from '../main-view.ts';
+import { lastAiChoice, projectAi } from '../project-ai.ts';
+import type { Shell } from '../shell.ts';
+import { createMailLinks, type MailLinks } from './mail-links.ts';
+import { createMailView } from './mail-view.ts';
+
+const MAIL_VIEW: MainViewSpec = {
+  name: 'mail',
+  label: 'Mail',
+  title: 'Read your mail',
+  region: 'Mail',
+  className: 'view wide',
+  needsHost: true,
+};
+
+export interface MailSwitchOptions {
+  views: MainViews;
+  shell: Pick<
+    Shell,
+    'api' | 'projects' | 'selectedProject' | 'showTasks' | 'showError' | 'run'
+  >;
+  /** The editors whose mail chips follow the inbox. */
+  editors(): (Editor | undefined)[];
+}
+
+/**
+ * Mail in the main window: the Mail view and its sidebar row, and the
+ * links to messages that pages hold, which open the view on that message.
+ */
+export function createMailSwitch({
+  views,
+  shell,
+  editors,
+}: MailSwitchOptions): {
+  links: MailLinks;
+  /** What page editors need for mail chips. */
+  editorOptions: MailLinks['chipOptions'];
+  /** Loads the inbox for chips again on each new connection. */
+  setConnected(connected: boolean): void;
+} {
+  const mailSwitch = views.add(MAIL_VIEW, (root) =>
+    createMailView({
+      root,
+      api: shell.api,
+      openTask: (taskId) => shell.showTasks(taskId),
+      aiChoice: () =>
+        projectAi(shell.projects, shell.selectedProject).choice ??
+        lastAiChoice(localStorage),
+      onError: (error) => shell.showError(error),
+    }),
+  );
+  const links = createMailLinks({
+    api: shell.api,
+    open: (id) => mailSwitch.show(id),
+    redraw: () => {
+      for (const editor of editors()) {
+        if (editor) refreshMailLinks(editor);
+      }
+    },
+    onError: (error) => shell.showError(error),
+  });
+  let connected = false;
+  return {
+    links,
+    editorOptions: links.chipOptions,
+    setConnected(value) {
+      if (value && !connected) shell.run(links.load());
+      connected = value;
+    },
+  };
+}

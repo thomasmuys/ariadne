@@ -1,5 +1,4 @@
 import { browserView } from './browser/browser-view.ts';
-import { mailView } from './mail/mail-view.ts';
 import type { MainViewPlugin } from './main-view.ts';
 
 /**
@@ -7,4 +6,4 @@ import type { MainViewPlugin } from './main-view.ts';
  * sidebar rows follow the built-in ones in this order. A new view adds one
  * line here and its stylesheet to `styles/index.css`.
  */
-export const VIEW_PLUGINS: readonly MainViewPlugin[] = [mailView, browserView];
+export const VIEW_PLUGINS: readonly MainViewPlugin[] = [browserView];

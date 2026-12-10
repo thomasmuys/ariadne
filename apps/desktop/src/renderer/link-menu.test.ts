@@ -3,6 +3,7 @@ import type { Conversation, Page } from '@ariadne/contracts';
 import type { LinkQuery } from '@ariadne/editor';
 import { describe, expect, it, vi } from 'vitest';
 import { createLinkMenu, linkChoices, matchItems } from './link-menu.ts';
+import type { LinkableMessage } from './mail/mail-links.ts';
 
 let n = 0;
 function page(title: string, updatedAt = '2026-01-01T00:00:00.000Z'): Page {
@@ -50,14 +51,16 @@ describe('linkChoices', () => {
   const pages = [page('Combat')];
 
   it('offers a new page for a title that does not exist yet', () => {
-    expect(linkChoices(pages, 'Comb ')).toEqual([
+    expect(linkChoices('Comb ', { pages })).toEqual([
       { kind: 'page', page: pages[0] },
       { kind: 'create', title: 'Comb' },
     ]);
-    expect(linkChoices(pages, 'combat')).toEqual([
+    expect(linkChoices('combat', { pages })).toEqual([
       { kind: 'page', page: pages[0] },
     ]);
-    expect(linkChoices(pages, '')).toEqual([{ kind: 'page', page: pages[0] }]);
+    expect(linkChoices('', { pages })).toEqual([
+      { kind: 'page', page: pages[0] },
+    ]);
   });
 });
 
@@ -75,11 +78,89 @@ describe('linkChoices with conversations', () => {
     const pages = [page('Combat', '2026-01-01T00:00:00.000Z')];
     const chat = conversation('Combat ideas', '2026-01-05T00:00:00.000Z');
     const other = conversation('Boss combat', '2026-01-06T00:00:00.000Z');
-    expect(linkChoices(pages, 'comb', undefined, [other, chat])).toEqual([
+    expect(
+      linkChoices('comb', { pages, conversations: [other, chat] }),
+    ).toEqual([
       { kind: 'conversation', conversation: chat },
       { kind: 'page', page: pages[0] },
       { kind: 'conversation', conversation: other },
       { kind: 'create', title: 'comb' },
+    ]);
+  });
+});
+
+const mailMessage = (
+  id: number,
+  subject: string,
+  from: { name: string; address: string },
+  date: string,
+): LinkableMessage => ({
+  id,
+  from,
+  subject,
+  date,
+  seen: true,
+  triage: null,
+  summary: null,
+  replied: false,
+  messageId: `<m${id}@example.com>`,
+});
+
+const lunch = mailMessage(
+  1,
+  'Lunch on Friday?',
+  { name: 'Ann Lee', address: 'ann@example.com' },
+  '2026-12-10T09:00:00.000Z',
+);
+
+describe('linkChoices with mail', () => {
+  const invoice = mailMessage(
+    2,
+    '',
+    { name: '', address: 'billing@shop.example' },
+    '2026-12-11T09:00:00.000Z',
+  );
+  const pages = [page('Annual plan', '2026-01-01T00:00:00.000Z')];
+
+  it('finds messages by subject, then by sender, after pages that match', () => {
+    expect(linkChoices('lunch', { pages, mail: [lunch, invoice] })).toEqual([
+      { kind: 'mail', message: lunch },
+      { kind: 'create', title: 'lunch' },
+    ]);
+    expect(linkChoices('ann', { pages, mail: [lunch, invoice] })).toEqual([
+      { kind: 'page', page: pages[0] },
+      { kind: 'mail', message: lunch },
+      { kind: 'create', title: 'ann' },
+    ]);
+    expect(linkChoices('billing', { pages, mail: [lunch, invoice] })).toEqual([
+      { kind: 'mail', message: invoice },
+      { kind: 'create', title: 'billing' },
+    ]);
+  });
+
+  it('lists at most three messages, after the pages that match', () => {
+    const many = Array.from({ length: 10 }, (_, i) =>
+      mailMessage(
+        10 + i,
+        `Plan ${i}`,
+        { name: 'Bo', address: 'bo@example.com' },
+        `2026-12-${10 + i}T09:00:00.000Z`,
+      ),
+    );
+    const plans = [page('Plan A', '2026-01-01T00:00:00.000Z')];
+    const choices = linkChoices('plan', { pages: plans, mail: many });
+    expect(choices.map((c) => c.kind)).toEqual([
+      'page',
+      'mail',
+      'mail',
+      'mail',
+      'create',
+    ]);
+  });
+
+  it('lists no mail until something is typed', () => {
+    expect(linkChoices(' ', { pages, mail: [lunch, invoice] })).toEqual([
+      { kind: 'page', page: pages[0] },
     ]);
   });
 });
@@ -103,6 +184,7 @@ describe('createLinkMenu', () => {
       root,
       pages: () => pages,
       conversations: () => [],
+      mail: () => [lunch],
       currentId: () => undefined,
       choose,
     });
@@ -136,6 +218,18 @@ describe('createLinkMenu', () => {
     expect(choose).toHaveBeenCalledWith(
       { kind: 'create', title: 'Gam' },
       query('Gam'),
+    );
+  });
+
+  it('shows a message with its sender and links it', () => {
+    const { root, choose, menu } = setup();
+    menu.onQuery(query('lunch'));
+    const first = root.querySelector('li')!;
+    expect(first.textContent).toBe('Lunch on Friday? Mail from Ann Lee');
+    first.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(choose).toHaveBeenCalledWith(
+      { kind: 'mail', message: lunch },
+      query('lunch'),
     );
   });
 

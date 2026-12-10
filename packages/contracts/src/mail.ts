@@ -86,6 +86,42 @@ export type MailStatus = z.infer<typeof MailStatus>;
 export const MailMessageId = z.number().int().positive();
 export type MailMessageId = z.infer<typeof MailMessageId>;
 
+/**
+ * A message's Message-ID header, angle brackets included. Pages link to a
+ * message by it, since the inbox's own ids change when it resyncs. The
+ * sender writes it, so it is untrusted and kept short.
+ */
+export const MessageIdHeader = z.string().regex(/^<[^<>\s]{1,250}>$/);
+
+/** How a page links to a message: `[Subject](ariadne:mail/<Message-ID>)`. */
+export const MESSAGE_LINK_PREFIX = 'ariadne:mail/';
+
+/**
+ * The link to a message, its Message-ID without the brackets and encoded,
+ * parentheses too, so the address cannot end a Markdown link early.
+ */
+export function messageLinkHref(messageId: string): string {
+  const encoded = encodeURIComponent(messageId.slice(1, -1)).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${MESSAGE_LINK_PREFIX}${encoded}`;
+}
+
+/** The Message-ID in a link made by `messageLinkHref`, or undefined. */
+export function messageIdFromLink(href: string): string | undefined {
+  if (!href.startsWith(MESSAGE_LINK_PREFIX) || href.length > 2_000)
+    return undefined;
+  let bare: string;
+  try {
+    bare = decodeURIComponent(href.slice(MESSAGE_LINK_PREFIX.length));
+  } catch {
+    return undefined;
+  }
+  const id = `<${bare}>`;
+  return MessageIdHeader.safeParse(id).success ? id : undefined;
+}
+
 export const MailAddress = z.object({
   name: z.string(),
   address: z.string(),
@@ -113,6 +149,8 @@ export const MailSummary = z.object({
   summary: z.string().nullable(),
   /** A reply was sent from Ariadne. */
   replied: z.boolean(),
+  /** The Message-ID header pages link by; null when the message has none. */
+  messageId: MessageIdHeader.nullable(),
 });
 export type MailSummary = z.infer<typeof MailSummary>;
 

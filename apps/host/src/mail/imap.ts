@@ -31,7 +31,7 @@ export interface MailSession {
 export type OpenMailSession = (login: MailLogin) => Promise<MailSession>;
 
 /** Headers the inbox list reads. */
-const LIST_HEADERS = ['from', 'subject', 'date'];
+const LIST_HEADERS = ['from', 'subject', 'date', 'message-id'];
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1']);
 

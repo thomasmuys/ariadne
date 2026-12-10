@@ -6,8 +6,7 @@ import type {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { errorText } from '../error-text.ts';
-import type { MainAreaView, MainViewPlugin } from '../main-view.ts';
-import { lastAiChoice, projectAi } from '../project-ai.ts';
+import type { MainAreaView } from '../main-view.ts';
 import {
   createMailLayout,
   type MailActions,
@@ -137,9 +136,10 @@ function accountActions(
  * The Mail view: one account's inbox beside the open message, or the form
  * that connects an account. The list follows the host's `mail.changed`
  * events; each kind of request has its own sequence, so an older answer
- * never lands over a newer one.
+ * never lands over a newer one. Shown with a message's id, it opens that
+ * message.
  */
-export function createMailView(options: MailViewOptions): MainAreaView<never> {
+export function createMailView(options: MailViewOptions): MainAreaView<number> {
   const { root, api, onError } = options;
   const state = hiddenState();
   const seq = { status: 0, list: 0, message: 0 };
@@ -239,11 +239,12 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
     get visible() {
       return state.visible;
     },
-    show() {
+    show(id) {
       state.visible = true;
       root.hidden = false;
       render();
       layout.title.focus();
+      if (id !== undefined) open(id);
       void Promise.all([loadStatus(), loadList()])
         .then(() => {
           const now = state.status?.state;
@@ -268,24 +269,3 @@ export function createMailView(options: MailViewOptions): MainAreaView<never> {
     },
   };
 }
-
-export const mailView: MainViewPlugin = {
-  spec: {
-    name: 'mail',
-    label: 'Mail',
-    title: 'Read your mail',
-    region: 'Mail',
-    className: 'view wide',
-    needsHost: true,
-  },
-  mount: (root, shell) =>
-    createMailView({
-      root,
-      api: shell.api,
-      openTask: (taskId) => shell.showTasks(taskId),
-      aiChoice: () =>
-        projectAi(shell.projects, shell.selectedProject).choice ??
-        lastAiChoice(localStorage),
-      onError: (error) => shell.showError(error),
-    }),
-};

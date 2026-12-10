@@ -1,6 +1,7 @@
 import type { HostEvent, RpcMethodName } from '@ariadne/contracts';
 import { AiService } from '../ai/ai.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
@@ -18,6 +19,7 @@ export function conversationFeature({
 }: HostContext): HostFeature<ConversationMethod> {
   const { pages, tasks, semantic, comments, projects, memory, artifacts } =
     workspace;
+  const mail = new MailStore(db);
   const conversations: Conversations = new Conversations({
     db,
     pages,
@@ -34,6 +36,7 @@ export function conversationFeature({
         projects,
         artifacts,
         conversationTitle: (id) => conversations.title(id),
+        mailSubject: (messageId) => mail.subjectOf(messageId),
         around,
       }),
     ai: new AiService({ db, ...(aiModel ? { model: aiModel } : {}) }),

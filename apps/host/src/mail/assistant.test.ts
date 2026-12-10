@@ -46,6 +46,7 @@ function message(uid: number, subject: string, seen: boolean) {
     subject,
     date: `2026-12-10T0${uid}:00:00.000Z`,
     seen,
+    messageId: `<m${uid}@example.com>`,
   };
 }
 
