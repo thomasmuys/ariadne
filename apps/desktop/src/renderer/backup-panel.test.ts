@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { BackupStatus, HostEvent } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Picker } from './picker/picker.ts';
 import type { HostConnectionState } from '../host-client.ts';
 import {
   backupAttention,
@@ -135,8 +136,8 @@ describe('backup panel', () => {
     });
     expect(panel.root.textContent).toContain(FOLDER);
     expect(panel.root.textContent).toContain('Last backup: ');
-    const select = panel.root.querySelector('select')!;
-    expect(select.options).toHaveLength(2);
+    const select = panel.root.querySelector<Picker>('.picker')!;
+    expect(select.choices).toHaveLength(2);
     expect(select.value).toBe('ariadne-2026-12-10.sqlite');
   });
 
@@ -178,12 +179,12 @@ describe('backup panel', () => {
   it('leaves the backup list alone while it has focus', async () => {
     const panel = setup(status());
     await settle();
-    const select = panel.root.querySelector('select')!;
+    const select = panel.root.querySelector<Picker>('.picker')!;
     select.focus();
     panel.setStatus(status({ running: true }));
     panel.fire({ type: 'event', event: 'backups.changed', data: {} });
     await settle();
-    expect(panel.root.querySelector('select')).toBe(select);
+    expect(panel.root.querySelector<Picker>('.picker')).toBe(select);
     select.blur();
     await settle();
     expect(panel.root.textContent).toContain('Backing up…');
@@ -251,7 +252,7 @@ describe('backup panel', () => {
   it('restores the chosen backup after a confirmation', async () => {
     const panel = setup(status());
     await settle();
-    const select = panel.root.querySelector('select')!;
+    const select = panel.root.querySelector<Picker>('.picker')!;
     select.value = 'ariadne-2026-12-09.sqlite';
     select.dispatchEvent(new Event('change'));
     panel.buttonNamed('Restore…')?.click();

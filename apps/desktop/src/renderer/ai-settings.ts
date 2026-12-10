@@ -1,7 +1,8 @@
 import { PROVIDERS, type ProviderStatus } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createLocalServerForm } from './ai-local-server.ts';
-import { el, option } from './dom.ts';
+import { el } from './dom.ts';
+import { createPicker, type Picker } from './picker/picker.ts';
 import { errorText } from './error-text.ts';
 import { AI_CHOICE_KEY, lastAiChoice } from './project-ai.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
@@ -64,7 +65,7 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
     // The local list may not have loaded yet: keep the model asked for.
     if (isLocal && selected && !models.some((m) => m.id === selected))
       models.push({ id: selected, label: selected });
-    modelSelect.replaceChildren(...models.map((m) => option(m.label, m.id)));
+    modelSelect.setChoices(models.map((m) => ({ value: m.id, text: m.label })));
     modelSelect.value = models.some((m) => m.id === selected)
       ? selected!
       : (models[0]?.id ?? '');
@@ -161,13 +162,14 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
 
 /** The section's fields and buttons, before they do anything. */
 function settingsParts() {
-  const providerSelect = el(
-    'select',
-    { id: 'ai-provider', className: 'field' },
-    ...PROVIDERS.map((p) => option(p.label, p.id)),
-  );
-  const modelSelect = el('select', { id: 'ai-model', className: 'field' });
-  const field = (label: string, select: HTMLSelectElement) =>
+  const providerSelect = createPicker({
+    className: 'field',
+    choices: PROVIDERS.map((p) => ({ value: p.id, text: p.label })),
+  });
+  providerSelect.id = 'ai-provider';
+  const modelSelect = createPicker({ className: 'field' });
+  modelSelect.id = 'ai-model';
+  const field = (label: string, select: Picker) =>
     el(
       'div',
       { className: 'ai-field' },

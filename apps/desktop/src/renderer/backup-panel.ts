@@ -4,11 +4,12 @@ import {
   KEPT_BACKUPS,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
-import { button, el, option } from './dom.ts';
+import { button, el } from './dom.ts';
 import { errorText } from './error-text.ts';
 import { followHost, type FollowHostApi } from './follow-host.ts';
 import { versionTime } from './history.ts';
 import { modalDialog, setOthersInert } from './modal.ts';
+import { createPicker, Picker } from './picker/picker.ts';
 import { holdWhilePressed } from './press-guard.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
 
@@ -132,7 +133,7 @@ export function createBackupPanel({
     if (guard.held()) return;
     // Replacing the list would close its menu under the user: wait for them.
     const active = document.activeElement;
-    if (active instanceof HTMLSelectElement && root.contains(active)) {
+    if (active instanceof Picker && root.contains(active)) {
       stale = true;
       return;
     }
@@ -246,11 +247,13 @@ function restoreRow({
 }): HTMLElement[] {
   const first = backups[0];
   if (!first) return [];
-  const select = el(
-    'select',
-    {},
-    ...backups.map((backup) => option(versionTime(backup.at), backup.name)),
-  );
+  const select = createPicker({
+    className: 'field',
+    choices: backups.map((backup) => ({
+      value: backup.name,
+      text: versionTime(backup.at),
+    })),
+  });
   select.value = backups.some((b) => b.name === chosen)
     ? (chosen ?? '')
     : first.name;

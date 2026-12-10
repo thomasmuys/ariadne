@@ -1,7 +1,9 @@
 import type { AriadneBridge } from '../ipc.ts';
 import { THEME_SOURCES, type ThemeSource } from '../theme.ts';
 import type { Command, CommandRegistry } from './commands/registry.ts';
-import { el, option } from './dom.ts';
+import { el } from './dom.ts';
+import { labelled } from './picker/choices.ts';
+import { createPicker } from './picker/picker.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
 
 type ThemeApi = Pick<AriadneBridge, 'getTheme' | 'onTheme' | 'setTheme'>;
@@ -30,13 +32,13 @@ export function createThemePicker(
   commands: CommandRegistry,
 ): void {
   const label = el('label', { textContent: 'Theme' });
-  const select = el('select', { className: 'field' });
+  const select = createPicker({
+    className: 'field',
+    choices: labelled(THEME_SOURCES, LABELS),
+    value: 'system',
+  });
   select.id = 'theme-select';
   label.htmlFor = select.id;
-  for (const source of THEME_SOURCES) {
-    select.append(option(LABELS[source], source));
-  }
-  select.value = 'system';
   root.replaceChildren(label, select);
 
   /** Answers to older requests must not undo a newer choice. */

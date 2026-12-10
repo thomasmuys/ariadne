@@ -7,6 +7,7 @@ import type {
   RunFile,
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Picker } from '../picker/picker.ts';
 import { createRunsView, RUN_KEY } from './runs-view.ts';
 
 const PROJECT = '00000000-0000-4000-8000-000000000001';
@@ -440,7 +441,7 @@ describe('runs view', () => {
     const t = setup({ remembered: '' });
     await t.view.show();
     await flush();
-    expect(t.q('.new-run-project').querySelectorAll('option')).toHaveLength(1);
+    expect(t.q<Picker>('.new-run-project').choices).toHaveLength(1);
     // One folder: no folder to pick.
     expect(t.q('.new-run-field:has(.new-run-folder)').hidden).toBe(true);
     t.q<HTMLTextAreaElement>('.new-run-prompt').value = 'Add a jump sound';
@@ -461,10 +462,9 @@ describe('runs view', () => {
     const t = setup({ remembered: '' });
     await t.view.show();
     await flush();
-    const harness = t.q<HTMLSelectElement>('.new-run-harness');
-    const model = t.q<HTMLSelectElement>('.new-run-model');
-    const labels = (select: HTMLSelectElement) =>
-      [...select.options].map((o) => o.textContent);
+    const harness = t.q<Picker>('.new-run-harness');
+    const model = t.q<Picker>('.new-run-model');
+    const labels = (select: Picker) => [...select.choices].map((o) => o.text);
     expect(labels(harness)).toEqual([
       'Claude Code',
       'Codex',
@@ -515,7 +515,7 @@ describe('runs view', () => {
     const t = setup({ remembered: '' });
     await t.view.show();
     await flush();
-    const harness = t.q<HTMLSelectElement>('.new-run-harness');
+    const harness = t.q<Picker>('.new-run-harness');
     harness.value = 'gemini';
     harness.dispatchEvent(new Event('change'));
     await flush();
@@ -543,16 +543,13 @@ describe('runs view', () => {
     t.gates['runs.models'] = new Promise((resolve) => (open = resolve));
     await t.view.show();
     await flush();
-    const model = t.q<HTMLSelectElement>('.new-run-model');
+    const model = t.q<Picker>('.new-run-model');
     model.focus();
     open();
     await flush();
-    expect([...model.options].map((o) => o.textContent)).toEqual(['Default']);
+    expect([...model.choices].map((o) => o.text)).toEqual(['Default']);
     model.blur();
-    expect([...model.options].map((o) => o.textContent)).toEqual([
-      'Default',
-      'Opus',
-    ]);
+    expect([...model.choices].map((o) => o.text)).toEqual(['Default', 'Opus']);
   });
 
   it('shows the empty state until the first run, with New run', async () => {
@@ -618,7 +615,7 @@ describe('runs view', () => {
     expect(prompt.value).toBe(
       'Work on task T-7: Jump higher\n\nTwice as high.',
     );
-    t.q<HTMLSelectElement>('.new-run-mode').value = 'plan';
+    t.q<Picker>('.new-run-mode').value = 'plan';
     t.q<HTMLFormElement>('.new-run').requestSubmit();
     await flush();
     await flush();
@@ -660,7 +657,7 @@ describe('runs view', () => {
     await flush();
     expect(prompt.value).toBe('Only check the physics');
     // Another project's run would not show with the task: it is unlinked.
-    const select = t.q<HTMLSelectElement>('.new-run-project');
+    const select = t.q<Picker>('.new-run-project');
     select.dispatchEvent(new Event('change'));
     expect(t.q('.new-run-task').hidden).toBe(false);
     // Unlinked from the task, the run starts without it.

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import type { Picker } from './picker/picker.ts';
 import type { ThemeSource } from '../theme.ts';
 import { createCommandRegistry } from './commands/registry.ts';
 import { createThemePicker } from './theme-picker.ts';
@@ -20,7 +21,7 @@ function setup(initial: Promise<ThemeSource>) {
   };
   const commands = createCommandRegistry(() => {});
   createThemePicker(root, api, commands);
-  const select = root.querySelector('select')!;
+  const select = root.querySelector<Picker>('.picker')!;
   return {
     root,
     api,
@@ -32,7 +33,7 @@ function setup(initial: Promise<ThemeSource>) {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 
-function choose(select: HTMLSelectElement, value: ThemeSource) {
+function choose(select: Picker, value: ThemeSource) {
   select.value = value;
   select.dispatchEvent(new Event('change'));
 }
@@ -41,7 +42,7 @@ describe('createThemePicker', () => {
   it('offers the three themes under a label and shows the current one', async () => {
     const { root, select } = setup(Promise.resolve('dark'));
     expect(root.querySelector('label')!.htmlFor).toBe(select.id);
-    expect([...select.options].map((o) => o.textContent)).toEqual([
+    expect([...select.choices].map((o) => o.text)).toEqual([
       'Follow system',
       'Light',
       'Dark',

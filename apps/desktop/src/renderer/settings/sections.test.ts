@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import type { Picker } from '../picker/picker.ts';
 import { agentsSection } from '../runs/queue-limit.ts';
 import { calendarsSection } from '../calendars/calendars-section.ts';
 import { mailSection } from '../mail/mail-section.ts';
@@ -53,7 +54,7 @@ describe('Agents', () => {
       Promise.resolve(method === 'runs.queueLimit' ? { limit: 2 } : {}),
     );
     const t = mount(agentsSection, call, online);
-    const select = t.root.querySelector<HTMLSelectElement>('#queue-limit')!;
+    const select = t.root.querySelector<Picker>('#queue-limit')!;
     t.part.show?.();
     expect(call).not.toHaveBeenCalled();
     expect(select.disabled).toBe(true);
