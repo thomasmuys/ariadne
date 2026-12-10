@@ -13,7 +13,7 @@ import { CodeLinks, githubRepositoryOf, mentionsKey } from './code-links.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 
 describe('mentionsKey', () => {
   it('finds a key only as a whole handle', () => {

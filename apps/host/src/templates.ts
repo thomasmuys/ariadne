@@ -12,7 +12,7 @@ import type { WorkspaceDb } from './db/index.ts';
 import { fromMarkdown } from './markdown.ts';
 import { TASK_MENTION_NODE } from './page-links.ts';
 import { PageError, type PageStore } from './pages.ts';
-import type { TaskStore } from './tasks.ts';
+import type { TaskStore } from './tasks/store.ts';
 
 /** Most tasks one new page may copy from its template. */
 export const MAX_TEMPLATE_TASKS = 50;

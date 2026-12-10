@@ -4,7 +4,7 @@ import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import type { PageStore } from './pages.ts';
 import { ProjectError, type ProjectStore } from './projects.ts';
-import type { TaskStore } from './tasks.ts';
+import type { TaskStore } from './tasks/store.ts';
 
 const text = (value: string) => ({
   content: [{ type: 'text' as const, text: value }],

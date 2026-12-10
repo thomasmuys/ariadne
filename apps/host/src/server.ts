@@ -30,8 +30,8 @@ import { Runs } from './runs/tracker.ts';
 import { handleRpcMessage, type RpcHandlers } from './rpc.ts';
 import { SemanticIndex } from './semantic.ts';
 import { ShortcutStore } from './shortcuts.ts';
-import { storedMarkdown } from './stored-markdown.ts';
-import { TaskStore } from './tasks.ts';
+import { taskHandlers } from './tasks/rpc.ts';
+import { TaskStore } from './tasks/store.ts';
 import { TemplateService } from './templates.ts';
 import { tokensMatch } from './token.ts';
 
@@ -196,49 +196,13 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     // reads a local file: keep it quick, or the app's first call waits.
     health: async () => health(startedAt, options.version, await agentAccess),
     ...pageHandlers(pageStore, templates),
+    ...taskHandlers({ tasks: taskStore, pages: pageStore, codeLinks }),
     'search.meaning': async ({ query, limit }) =>
       semantic
         ? { hits: await semantic.search(query, limit), state: semantic.state }
         : { hits: [], state: 'off' as const },
     'daily.list': () => daily.list(),
     'daily.open': ({ date, title }) => daily.open(date, title),
-    'tasks.list': () => taskStore.list(),
-    'tasks.create': (
-      { title, status, kind, parentId, projectId },
-      connection,
-    ) =>
-      taskStore.create(title, status, connection, {
-        kind,
-        parentId,
-        projectId,
-      }),
-    'tasks.rename': ({ id, title }, connection) =>
-      taskStore.rename(id, title, connection),
-    'tasks.move': ({ id, status, index, subtasks }, connection) =>
-      taskStore.move(id, status, index, connection, subtasks),
-    'tasks.setFields': ({ id, ...fields }, connection) =>
-      taskStore.setFields(id, fields, connection),
-    'taskLabels.list': () => taskStore.labels(),
-    'taskLabels.create': ({ name, color }, connection) =>
-      taskStore.createLabel(name, color, connection),
-    'taskLabels.update': ({ id, ...fields }, connection) =>
-      taskStore.updateLabel(id, fields, connection),
-    'taskLabels.delete': ({ id }, connection) => ({
-      deleted: taskStore.deleteLabel(id, connection),
-    }),
-    'tasks.delete': ({ id }, connection) => ({
-      deleted: taskStore.delete(id, connection),
-    }),
-    'tasks.load': ({ id }) => ({
-      state: Buffer.from(taskStore.load(id)).toString('base64'),
-    }),
-    'tasks.update': ({ id, update }, connection) => ({
-      updatedAt: taskStore.applyUpdate(
-        id,
-        Buffer.from(update, 'base64'),
-        connection,
-      ),
-    }),
     'projects.list': () => projectStore.list(),
     'projects.create': ({ name, icon, folders }, connection) =>
       projectStore.create(name, icon, folders, connection),
@@ -257,14 +221,6 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       shortcutStore.star({ kind, id }, starred, connection),
     'shortcuts.opened': ({ kind, id }, connection) =>
       shortcutStore.opened({ kind, id }, connection),
-    'tasks.mentions': ({ id }) => pageStore.taskMentions(id),
-    'tasks.markdown': ({ id }) => ({
-      markdown: storedMarkdown(taskStore.load(id), {
-        pages: pageStore,
-        tasks: taskStore,
-      }),
-    }),
-    'tasks.codeLinks': ({ id, source }) => codeLinks.forTask(id, source),
     'files.upload': ({ type, data }) => ({
       id: fileStore.put(type, Buffer.from(data, 'base64')),
     }),

@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown, toMarkdown } from './markdown.ts';
 import { PageError, PageStore, type PageChange } from './pages.ts';
-import { TaskStore, type TaskChange } from './tasks.ts';
+import { TaskStore, type TaskChange } from './tasks/store.ts';
 import { TASK_MENTION_NODE } from './page-links.ts';
 import { MAX_TEMPLATE_TASKS, TemplateService } from './templates.ts';
 

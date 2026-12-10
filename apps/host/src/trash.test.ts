@@ -8,7 +8,7 @@ import { addText } from './page-edit.ts';
 import { PageError, PageStore, type PageChange } from './pages.ts';
 import { ProjectStore } from './projects.ts';
 import { ShortcutStore } from './shortcuts.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 import { TemplateService } from './templates.ts';
 
 let database: OpenedDatabase;

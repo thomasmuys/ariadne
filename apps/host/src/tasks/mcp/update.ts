@@ -1,0 +1,149 @@
+import {
+  SubtasksOnDone,
+  TaskKind,
+  TaskPriority,
+  TaskStatus,
+  type Task,
+} from '@ariadne/contracts';
+import { z } from 'zod';
+import { AGENT_ORIGIN } from '../../origins.ts';
+import type { TaskStore } from '../store.ts';
+import { DueDateArg, LabelsArg, TaskRef, Title } from './args.ts';
+import {
+  failure,
+  fieldsText,
+  labelNames,
+  STATUS_LABEL,
+  text,
+  type ToolResult,
+} from './text.ts';
+
+/** What `update_task` takes. */
+export const UpdateInput = {
+  task: TaskRef,
+  title: Title.optional(),
+  status: TaskStatus.optional(),
+  index: z.number().int().nonnegative().optional(),
+  subtasks: SubtasksOnDone.optional().describe(
+    'When moving to done: done also finishes every open task inside it; open (the default) leaves them',
+  ),
+  kind: TaskKind.optional(),
+  parent: TaskRef.nullable()
+    .optional()
+    .describe('The epic or task it goes inside, or null to take it out'),
+  priority: TaskPriority.optional(),
+  due_date: DueDateArg,
+  labels: LabelsArg,
+};
+
+/** What `update_task` was asked to change. */
+export type TaskUpdate = z.infer<z.ZodObject<typeof UpdateInput>>;
+
+/**
+ * Applies an agent's update as separate store changes (fields, title, place),
+ * each told to the app, and says what changed.
+ */
+export function updateTask(tasks: TaskStore, args: TaskUpdate): ToolResult {
+  const { task: ref, ...changes } = args;
+  if (Object.values(changes).every((value) => value === undefined)) {
+    return failure(
+      'Give a new title, status, index, priority, due date, labels, kind or parent.',
+    );
+  }
+  const task = tasks.find(ref);
+  const done = [
+    ...setFields(tasks, task, args),
+    ...rename(tasks, task, args.title),
+    ...move(tasks, task, args),
+  ];
+  if (done.length === 0) return text(`${task.key} is unchanged.`);
+  return text(`${task.key} ${done.join(' and ')}.`);
+}
+
+function setFields(tasks: TaskStore, task: Task, args: TaskUpdate): string[] {
+  const { parent } = args;
+  const parentId =
+    parent === undefined || parent === null ? parent : tasks.find(parent).id;
+  const fields = {
+    priority: args.priority,
+    dueDate: args.due_date,
+    labels: args.labels && tasks.labelIds(args.labels, AGENT_ORIGIN),
+    kind: args.kind,
+    parentId,
+  };
+  if (Object.values(fields).every((value) => value === undefined)) return [];
+  const before = fieldsText(task, labelNames(tasks));
+  const updated = tasks.setFields(task.id, fields, AGENT_ORIGIN);
+  const after = fieldsText(updated, labelNames(tasks));
+  const done: string[] = [];
+  if (after !== before) {
+    done.push(
+      after ? `now has ${after}` : 'has no priority, due date or labels',
+    );
+  }
+  if (updated.kind !== task.kind) {
+    done.push(`is now ${updated.kind === 'epic' ? 'an epic' : 'a task'}`);
+  }
+  if (updated.parentId !== task.parentId) {
+    const all = tasks.list();
+    const key = (id: string | null) =>
+      all.find((t) => t.id === id)?.key ?? 'its parent';
+    done.push(
+      updated.parentId
+        ? `is now inside ${key(updated.parentId)}`
+        : `was taken out of ${key(task.parentId)}`,
+    );
+  }
+  return done;
+}
+
+function rename(
+  tasks: TaskStore,
+  task: Task,
+  title: string | undefined,
+): string[] {
+  if (title === undefined || title === task.title) return [];
+  tasks.rename(task.id, title, AGENT_ORIGIN);
+  return [`renamed to “${title}”`];
+}
+
+function move(
+  tasks: TaskStore,
+  task: Task,
+  { status, index, subtasks }: TaskUpdate,
+): string[] {
+  const target = status ?? task.status;
+  // Open tasks inside one that is about to be finished.
+  const open =
+    target === 'done' && (task.status !== 'done' || subtasks === 'done')
+      ? tasks.openInside(task.id)
+      : [];
+  const finishing = subtasks === 'done' && open.length > 0;
+  const stays = target === task.status && index === undefined;
+  if (stays && !finishing) return [];
+  const moved = tasks.move(
+    task.id,
+    { status: target, index, subtasks },
+    AGENT_ORIGIN,
+  );
+  if (moved.length === 0) return [];
+  const keys = open.map((t) => t.key).join(', ');
+  const done: string[] = [];
+  if (stays) {
+    // Already done: only what was open inside it moved.
+    done.push(`finished ${keys} inside it`);
+  } else {
+    const position =
+      index === undefined
+        ? ''
+        : `, position ${tasks.get(task.id).position + 1}`;
+    const along = finishing ? ` with ${keys}` : '';
+    done.push(`moved to ${STATUS_LABEL[target]}${position}${along}`);
+  }
+  if (subtasks !== 'done' && open.length > 0) {
+    done.push(
+      `still has open tasks inside: ${keys} (pass subtasks: done to finish them too)`,
+    );
+  }
+  return done;
+}

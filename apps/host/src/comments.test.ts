@@ -25,7 +25,7 @@ import { startMcp, type RunningMcp } from './mcp.ts';
 import { AGENT_ORIGIN, AI_ORIGIN } from './origins.ts';
 import { EditError } from './page-edit.ts';
 import { PageStore } from './pages.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 
 const schema = getSchema([StarterKit, CommentMark]);
 

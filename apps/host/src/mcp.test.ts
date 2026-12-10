@@ -20,7 +20,7 @@ import { mcpToken, startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { Runs } from './runs/tracker.ts';
 import { pageText } from './search.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 
 const TOKEN = 'a'.repeat(43);
 let database: OpenedDatabase;

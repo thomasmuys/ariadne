@@ -22,7 +22,7 @@ import { addText, EditError, replaceText } from './page-edit.ts';
 import type { PageStore } from './pages.ts';
 import { pageText } from './search.ts';
 import type { MeaningSearch } from './semantic.ts';
-import { TaskError, type TaskStore } from './tasks.ts';
+import { TaskError, type TaskStore } from './tasks/store.ts';
 
 export { AI_ORIGIN };
 
@@ -134,22 +134,14 @@ export function pageTools(
         }
         let task;
         try {
-          task = tasks.hold(() => {
-            // Labels first: one that cannot be made leaves no task behind.
-            const labelIds = labels?.map(
-              (name) => tasks.createLabel(name, undefined, AI_ORIGIN).id,
-            );
-            // In the project of the page the chat is about.
-            const projectId =
-              pages.list().find((p) => p.id === pageId)?.projectId ?? null;
-            const task = tasks.create(title, 'todo', AI_ORIGIN, { projectId });
-            if (!priority && !dueDate && !labelIds?.length) return task;
-            return tasks.setFields(
-              task.id,
-              { priority, dueDate, labels: labelIds },
-              AI_ORIGIN,
-            );
-          });
+          // In the project of the page the chat is about.
+          const projectId =
+            pages.list().find((p) => p.id === pageId)?.projectId ?? null;
+          task = tasks.add(
+            title,
+            { projectId, priority, dueDate, labels },
+            AI_ORIGIN,
+          );
         } catch (error) {
           if (error instanceof TaskError) {
             return { ok: false as const, error: error.message };
@@ -159,19 +151,11 @@ export function pageTools(
         edits += 1;
         created += 1;
         if (description?.trim()) {
-          const doc = new Y.Doc();
-          try {
-            Y.applyUpdate(doc, tasks.load(task.id));
-            const before = Y.encodeStateVector(doc);
-            addText(doc, description, 'end');
-            tasks.applyUpdate(
-              task.id,
-              Y.encodeStateAsUpdate(doc, before),
-              AI_ORIGIN,
-            );
-          } finally {
-            doc.destroy();
-          }
+          tasks.writeDescription(
+            task.id,
+            (doc) => addText(doc, description, 'end'),
+            AI_ORIGIN,
+          );
         }
         const extras = [
           task.priority !== 'none' ? `${task.priority} priority` : '',

@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import { toMarkdown } from './markdown.ts';
 import type { PageStore } from './pages.ts';
-import type { TaskStore } from './tasks.ts';
+import type { TaskStore } from './tasks/store.ts';
 
 /**
  * A stored document (a page or a task description, as its Yjs state) as

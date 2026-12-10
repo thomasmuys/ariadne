@@ -5,7 +5,7 @@ import { DailyNotes } from './daily.ts';
 import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { fromMarkdown, toMarkdown } from './markdown.ts';
 import { PageStore, type PageChange } from './pages.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 import { TemplateService } from './templates.ts';
 
 let database: OpenedDatabase;

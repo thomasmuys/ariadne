@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { openDatabase, type OpenedDatabase } from './db/index.ts';
-import { MAX_LABELS, TaskError, TaskStore, type TaskChange } from './tasks.ts';
+import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import {
+  MAX_LABELS,
+  TaskError,
+  TaskStore,
+  type TaskChange,
+  type TaskFilter,
+} from './store.ts';
 
 let database: OpenedDatabase;
 let store: TaskStore;
@@ -37,16 +43,16 @@ describe('TaskStore', () => {
     store.create('C');
     store.create('X', 'done');
 
-    store.move(a.id, 'todo', 2);
+    store.move(a.id, { status: 'todo', index: 2 });
     expect(board().todo).toEqual(['B', 'C', 'A']);
 
-    const changed = store.move(a.id, 'done', 0);
+    const changed = store.move(a.id, { status: 'done', index: 0 });
     expect(board()).toEqual({ todo: ['B', 'C'], doing: [], done: ['A', 'X'] });
     expect(changed.map((task) => task.title).sort()).toEqual(['A', 'X']);
     expect(store.list().map((task) => task.position)).toEqual([0, 1, 0, 1]);
 
     // An index past the end means the end.
-    store.move(a.id, 'doing', 99);
+    store.move(a.id, { status: 'doing', index: 99 });
     expect(board().doing).toEqual(['A']);
   });
 
@@ -66,7 +72,9 @@ describe('TaskStore', () => {
     expect(store.rename(a.id, 'Better').title).toBe('Better');
     const missing = '00000000-0000-4000-8000-000000000000';
     expect(() => store.rename(missing, 'x')).toThrow(TaskError);
-    expect(() => store.move(missing, 'done', 0)).toThrow(TaskError);
+    expect(() => store.move(missing, { status: 'done', index: 0 })).toThrow(
+      TaskError,
+    );
     expect(() => store.delete(missing)).toThrow(TaskError);
     expect(() => store.load(missing)).toThrow(TaskError);
   });
@@ -91,7 +99,7 @@ describe('TaskStore', () => {
     const task = store.create('A', 'todo', 'me');
     store.rename(task.id, 'B', 'me');
     store.applyUpdate(task.id, Y.encodeStateAsUpdate(new Y.Doc()), 'agent');
-    store.move(task.id, 'todo', 0, 'me');
+    store.move(task.id, { status: 'todo', index: 0 }, 'me');
     store.delete(task.id);
     expect(changes.map((change) => [change.kind, change.origin])).toEqual([
       ['list', 'me'],
@@ -132,7 +140,7 @@ describe('TaskStore', () => {
     store.setFields(a.id, { priority: 'high', labels: [zeta.id, alpha.id] });
     expect(changes).toHaveLength(2);
 
-    const [moved] = store.move(a.id, 'doing', 0);
+    const [moved] = store.move(a.id, { status: 'doing', index: 0 });
     expect(moved).toMatchObject({
       priority: 'high',
       labels: [alpha.id, zeta.id],
@@ -265,11 +273,15 @@ describe('TaskStore', () => {
     store.create('Other');
     store.create('Done before', 'done');
 
-    store.move(a.id, 'done', 0);
+    store.move(a.id, { status: 'done', index: 0 });
     expect(store.get(a1.id).status).toBe('todo');
-    store.move(a.id, 'todo', 0);
+    store.move(a.id, { status: 'todo', index: 0 });
 
-    const changed = store.move(epic.id, 'done', 0, undefined, 'done');
+    const changed = store.move(epic.id, {
+      status: 'done',
+      index: 0,
+      subtasks: 'done',
+    });
     expect(board()).toEqual({
       todo: ['Other'],
       doing: [],
@@ -302,18 +314,115 @@ describe('TaskStore', () => {
       expect(b.doneAt).toBe('2026-12-09T08:00:00.000Z');
 
       vi.setSystemTime(new Date('2026-12-09T09:00:00.000Z'));
-      store.move(a.id, 'done', 0);
+      store.move(a.id, { status: 'done', index: 0 });
       expect(store.get(a.id).doneAt).toBe('2026-12-09T09:00:00.000Z');
       // Moving within Done, or shifting under another task, keeps the time.
       vi.setSystemTime(new Date('2026-12-09T10:00:00.000Z'));
-      store.move(a.id, 'done', 1);
+      store.move(a.id, { status: 'done', index: 1 });
       expect(store.get(a.id).doneAt).toBe('2026-12-09T09:00:00.000Z');
       expect(store.get(b.id).doneAt).toBe('2026-12-09T08:00:00.000Z');
 
-      store.move(a.id, 'doing', 0);
+      store.move(a.id, { status: 'doing', index: 0 });
       expect(store.get(a.id).doneAt).toBeNull();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('finds tasks by key in any form or by id, and says which is missing', () => {
+    store.create('A');
+    const b = store.create('B');
+    expect(store.find('t-02').id).toBe(b.id);
+    expect(store.find(` ${b.id} `).key).toBe('T-2');
+    expect(() => store.find('T-9')).toThrow('No task T-9');
+    expect(() => store.find('nope')).toThrow('No task nope');
+  });
+
+  it('searches keys, titles and descriptions, a key matching only itself', () => {
+    const one = store.create('Spawn waves');
+    store.writeDescription(one.id, (doc) =>
+      doc.getXmlFragment('content').insert(0, [new Y.XmlText('enemy timing')]),
+    );
+    for (let i = 2; i <= 10; i += 1) store.create(`Task ${i}`);
+    const titles = (query: string, limit = 10) =>
+      store.search(query, { limit }).map((task) => task.title);
+    expect(titles('waves ENEMY')).toEqual(['Spawn waves']);
+    expect(titles('T-1')).toEqual(['Spawn waves']);
+    expect(titles('task', 2)).toEqual(['Task 2', 'Task 3']);
+    expect(titles('enemy missing')).toEqual([]);
+    expect(
+      store.readDescription(one.id, (doc) =>
+        doc.getXmlFragment('content').toString(),
+      ),
+    ).toBe('enemy timing');
+  });
+
+  it('lists tasks by status, priority, label and what they sit inside', () => {
+    const epic = store.create('Epic', 'todo', undefined, { kind: 'epic' });
+    const inside = store.create('Inside', 'doing', undefined, {
+      parentId: epic.id,
+    });
+    store.create('Done', 'done');
+    const urgent = store.add('Urgent', { priority: 'high', labels: ['Bug'] });
+    const today = '2026-12-10';
+    const titles = (filter: Partial<TaskFilter>) =>
+      store.list({ today, ...filter }).map((task) => task.title);
+    expect(titles({ status: 'open' })).toEqual(['Epic', 'Urgent', 'Inside']);
+    expect(titles({ status: 'done' })).toEqual(['Done']);
+    expect(titles({ priority: 'high' })).toEqual(['Urgent']);
+    expect(titles({ labelId: urgent.labels[0] })).toEqual(['Urgent']);
+    expect(titles({ insideId: epic.id })).toEqual(['Inside']);
+    expect(titles({ status: 'all' })).toHaveLength(4);
+    store.setFields(inside.id, { dueDate: '2026-12-09' });
+    expect(titles({ due: 'overdue' })).toEqual(['Inside']);
+    expect(titles({ due: 'none', status: 'open' })).toEqual(['Epic', 'Urgent']);
+    expect(
+      titles({ projectId: '00000000-0000-4000-8000-000000000000' }),
+    ).toEqual([]);
+    expect(store.openInside(epic.id).map((task) => task.id)).toEqual([
+      inside.id,
+    ]);
+  });
+
+  it('adds a task with fields and named labels, telling listeners once', () => {
+    const existing = store.createLabel('Bug');
+    const changes: TaskChange[] = [];
+    store.onChange((change) => changes.push(change));
+    const task = store.add(
+      'Fix it',
+      {
+        status: 'doing',
+        priority: 'low',
+        dueDate: '2026-12-11',
+        labels: ['bug', 'UI'],
+      },
+      'agent',
+    );
+    expect(task).toMatchObject({
+      status: 'doing',
+      priority: 'low',
+      dueDate: '2026-12-11',
+    });
+    expect(task.labels).toHaveLength(2);
+    expect(task.labels).toContain(existing.id);
+    expect(changes).toEqual([{ kind: 'list', origin: 'agent' }]);
+  });
+
+  it('keeps a moved task in place, or sends it to the end, without an index', () => {
+    const a = store.create('A');
+    store.create('B');
+    store.create('C', 'doing');
+    expect(store.move(a.id, { status: 'todo' })).toEqual([]);
+    store.move(a.id, { status: 'doing' });
+    expect(board()).toEqual({ todo: ['B'], doing: ['C', 'A'], done: [] });
+  });
+
+  it('takes a task out of its parent when it becomes an epic', () => {
+    const epic = store.create('Epic', 'todo', undefined, { kind: 'epic' });
+    const task = store.create('Task', 'todo', undefined, { parentId: epic.id });
+    expect(store.setFields(task.id, { kind: 'epic' })).toMatchObject({
+      kind: 'epic',
+      parentId: null,
+    });
   });
 });

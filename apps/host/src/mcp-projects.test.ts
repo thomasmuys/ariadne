@@ -9,7 +9,7 @@ import { startMcp, type RunningMcp } from './mcp.ts';
 import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
 import type { MeaningFilter, MeaningSearch } from './semantic.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 
 const TOKEN = 'a'.repeat(43);
 let database: OpenedDatabase;
