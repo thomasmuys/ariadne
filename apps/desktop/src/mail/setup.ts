@@ -40,7 +40,8 @@ export function handleMail({
         openBrowser: (url) => shell.openExternal(url),
       }),
   });
-  credentials.follow();
+  const stopFollowing = credentials.follow();
+  app.once('will-quit', stopFollowing);
   windows.handle(CONNECT_MAIL_CHANNEL, (_event, login) =>
     credentials.connect(login),
   );

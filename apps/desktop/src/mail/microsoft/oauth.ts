@@ -9,13 +9,16 @@ import { z } from 'zod';
  */
 export const MICROSOFT_CLIENT_ID = '';
 
+/** A mail server's host and port; contracts' `SmtpServer` fits IMAP too. */
+export type MailServer = SmtpServer;
+
 /** Where a Microsoft account signs in, and where its mail lives. */
 export interface MicrosoftConfig {
   clientId: string;
   /** The OAuth 2.0 endpoints' base: `…/authorize` and `…/token`. */
   authority: string;
-  imap: SmtpServer;
-  smtp: SmtpServer;
+  imap: MailServer;
+  smtp: MailServer;
 }
 
 /** Microsoft's own endpoints and servers, for work and personal accounts. */
@@ -119,6 +122,21 @@ export function idTokenUser(idToken: string | undefined): string | undefined {
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+/** Largest token answer read; Microsoft's run to a few KB. */
+const MAX_ANSWER_BYTES = 64_000;
+
+/** The body as JSON, or undefined when it is too large or not JSON. */
+async function jsonOf(response: Response): Promise<unknown> {
+  const text = await response.text().catch(() => '');
+  if (text.length > MAX_ANSWER_BYTES) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Not JSON: the caller says Microsoft's answer could not be read.
+    return undefined;
+  }
+}
+
 /**
  * Asks the token endpoint for tokens: with the code from a sign-in, or
  * with a refresh token. Errors carry Microsoft's error code, never a token.
@@ -127,8 +145,15 @@ export async function requestTokens(
   {
     config,
     fetch,
+    signal,
     now = Date.now,
-  }: { config: MicrosoftConfig; fetch: Fetch; now?: () => number },
+  }: {
+    config: MicrosoftConfig;
+    fetch: Fetch;
+    /** Stops the request, as when the user cancels the sign-in. */
+    signal?: AbortSignal;
+    now?: () => number;
+  },
   grant:
     | { code: string; verifier: string; redirectUri: string }
     | { refreshToken: string },
@@ -151,12 +176,15 @@ export async function requestTokens(
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(30_000),
+        ...(signal ? [signal] : []),
+      ]),
     });
   } catch {
     throw new Error('Ariadne could not reach Microsoft. Check the connection.');
   }
-  const answer: unknown = await response.json().catch(() => undefined);
+  const answer = await jsonOf(response);
   if (!response.ok) {
     const code = TokenError.safeParse(answer).data?.error ?? response.status;
     if (code === 'invalid_grant')

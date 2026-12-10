@@ -195,7 +195,7 @@ describe('Mail view', () => {
     );
   });
 
-  it('stops a Microsoft sign-in when the view closes', async () => {
+  it('stops a Microsoft sign-in quietly when the view closes', async () => {
     const app = setUp(NONE);
     void app.view.show();
     await flush();
@@ -207,8 +207,31 @@ describe('Mail view', () => {
     await flush();
     void app.view.show();
     await flush();
-    expect(app.root.textContent).toContain(
-      'The Microsoft sign-in was cancelled.',
+    expect(
+      app.root.querySelector('.mail-microsoft .mail-form-status')?.textContent,
+    ).toBe('');
+  });
+
+  it('asks a Microsoft account to sign in again from its own button', async () => {
+    const outlook = {
+      host: 'outlook.office365.com',
+      port: 993,
+      user: 'me@outlook.com',
+      smtp: { host: 'smtp.office365.com', port: 587 },
+      signIn: 'microsoft' as const,
+    };
+    const app = setUp({ account: outlook, state: 'locked', syncedAt: null });
+    void app.view.show();
+    await flush();
+    expect(app.root.querySelector('.mail-problem')?.textContent).toContain(
+      'sign in with Microsoft again',
+    );
+    [...app.root.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Connect again')
+      ?.click();
+    expect(document.activeElement?.textContent).toBe('Sign in with Microsoft');
+    expect(app.root.querySelector<HTMLInputElement>('#mail-host')?.value).toBe(
+      '',
     );
   });
 

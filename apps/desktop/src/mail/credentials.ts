@@ -39,7 +39,8 @@ export class MailCredentials {
   #generation = 0;
   /** When the host's access token runs out; undefined for a password. */
   #expiresAt: number | undefined;
-  #refreshing: Promise<void> | undefined;
+  /** The refresh under way, for the generation that started it. */
+  #refreshing: { generation: number; done: Promise<void> } | undefined;
   #signIn: AbortController | undefined;
 
   constructor({
@@ -171,6 +172,7 @@ export class MailCredentials {
       const { account } = await this.#host.call('mail.status');
       if (!account || generation !== this.#generation) return;
       if (account.signIn === 'microsoft') {
+        if (!this.#microsoft) return;
         // Counts as run out, so the timer retries a refresh that fails.
         this.#expiresAt = 0;
         await this.#refresh();
@@ -184,10 +186,18 @@ export class MailCredentials {
 
   /** Gets a fresh access token, keeps the new refresh token, tells the host. */
   #refresh(): Promise<void> {
-    this.#refreshing ??= this.#refreshNow().finally(() => {
-      this.#refreshing = undefined;
-    });
-    return this.#refreshing;
+    const generation = this.#generation;
+    // One from an older account would drop its answer: start a new one.
+    if (this.#refreshing?.generation === generation)
+      return this.#refreshing.done;
+    const refreshing = {
+      generation,
+      done: this.#refreshNow().finally(() => {
+        if (this.#refreshing === refreshing) this.#refreshing = undefined;
+      }),
+    };
+    this.#refreshing = refreshing;
+    return refreshing.done;
   }
 
   async #refreshNow(): Promise<void> {

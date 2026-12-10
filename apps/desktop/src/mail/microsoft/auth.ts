@@ -1,3 +1,4 @@
+import { SmtpServer } from '@ariadne/contracts';
 import { z } from 'zod';
 import {
   MICROSOFT,
@@ -21,20 +22,17 @@ export interface MicrosoftAuth {
   refresh(refreshToken: string): Promise<MicrosoftTokens>;
 }
 
-const Server = z.object({
-  host: z.string().min(1),
-  port: z.number().int().min(1).max(65_535),
-});
+const LOOPBACK = /^(127\.0\.0\.1|localhost)$/;
+
+/** A stand-in's server: on this computer only. */
+const LocalServer = SmtpServer.refine(({ host }) => LOOPBACK.test(host));
 
 /** `ARIADNE_MICROSOFT_STAND_IN`: a stand-in sign-in and mail servers. */
 const StandIn = z.object({
   clientId: z.string().min(1),
-  authority: z.url({
-    protocol: /^http$/,
-    hostname: /^(127\.0\.0\.1|localhost)$/,
-  }),
-  imap: Server,
-  smtp: Server,
+  authority: z.url({ protocol: /^http$/, hostname: LOOPBACK }),
+  imap: LocalServer,
+  smtp: LocalServer,
 });
 
 /**
@@ -95,7 +93,7 @@ export function microsoftAuth({
         );
         const { code } = await redirect.answer;
         const tokens = await requestTokens(
-          { config, fetch },
+          { config, fetch, signal: stop.signal },
           { code, verifier, redirectUri: redirect.uri },
         );
         if (!tokens.user)

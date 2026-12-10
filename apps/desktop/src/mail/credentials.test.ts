@@ -189,6 +189,40 @@ describe('MailCredentials with an app password', () => {
 });
 
 describe('MailCredentials with a Microsoft account', () => {
+  it('hands a new account its token even while an older refresh still runs', async () => {
+    const fake = fakes();
+    let first = fake.credentials.signInWithMicrosoft();
+    fake.microsoft.finish();
+    await first;
+    fake.credentials.follow();
+    let release = (): void => undefined;
+    fake.microsoft.auth.refresh.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () =>
+            resolve({
+              accessToken: 'stale',
+              refreshToken: 'stale-refresh',
+              expiresAt: 0,
+              user: undefined,
+            });
+        }),
+    );
+    fake.connected();
+    await settle();
+    first = fake.credentials.signInWithMicrosoft();
+    fake.microsoft.finish();
+    await first;
+    fake.connected();
+    await settle();
+    release();
+    await settle();
+    expect(fake.call).toHaveBeenLastCalledWith('mail.unlock', {
+      secret: 'access-3',
+    });
+    expect(fake.stored()).toBe('refresh-3');
+  });
+
   it('signs in, connects the host with the access token and keeps the refresh token', async () => {
     const fake = fakes();
     const signingIn = fake.credentials.signInWithMicrosoft();

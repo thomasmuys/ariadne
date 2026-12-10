@@ -192,7 +192,14 @@ describe('microsoftConfig', () => {
     expect(
       microsoftConfig({ ARIADNE_MICROSOFT_STAND_IN: remote }, ''),
     ).toBeUndefined();
-    expect(warn).toHaveBeenCalledOnce();
+    const remoteMail = JSON.stringify({
+      ...standInConfig,
+      imap: { host: 'imap.evil.example', port: 993 },
+    });
+    expect(
+      microsoftConfig({ ARIADNE_MICROSOFT_STAND_IN: remoteMail }, ''),
+    ).toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
   });
 });

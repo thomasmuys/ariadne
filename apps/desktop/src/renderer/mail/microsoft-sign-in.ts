@@ -4,7 +4,7 @@ import { errorText } from '../error-text.ts';
 export interface MicrosoftSignIn {
   readonly element: HTMLElement;
   readonly button: HTMLButtonElement;
-  /** Stops a sign-in that waits for the browser; nothing if none does. */
+  /** Stops a sign-in that waits for the browser, quietly, as the view closes. */
   cancel(): void;
 }
 
@@ -23,6 +23,8 @@ export function createMicrosoftSignIn({
   cancel(): Promise<void>;
 }): MicrosoftSignIn {
   let waiting = false;
+  /** The view closed: the sign-in stops without telling the user it failed. */
+  let closed = false;
   const status = el('p', { className: 'mail-form-status' });
   status.setAttribute('role', 'status');
   const stop = button(
@@ -35,6 +37,7 @@ export function createMicrosoftSignIn({
   const start = button('Sign in with Microsoft', () => {
     if (waiting) return;
     waiting = true;
+    closed = false;
     start.setAttribute('aria-disabled', 'true');
     stop.hidden = false;
     status.textContent = 'Finish signing in in your browser…';
@@ -43,7 +46,7 @@ export function createMicrosoftSignIn({
         status.textContent = '';
       })
       .catch((error: unknown) => {
-        status.textContent = errorText(error);
+        status.textContent = closed ? '' : errorText(error);
       })
       .finally(() => {
         waiting = false;
@@ -66,7 +69,9 @@ export function createMicrosoftSignIn({
     element,
     button: start,
     cancel() {
-      if (waiting) void cancel();
+      if (!waiting) return;
+      closed = true;
+      void cancel();
     },
   };
 }
