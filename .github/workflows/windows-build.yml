@@ -48,6 +48,8 @@ jobs:
           grep -q "^version: 0.1.$BUILD" latest.yml
           grep -q "Ariadne-Setup-0.1.$BUILD.exe" latest.yml
           test -f win-unpacked/resources/app-update.yml
+          # installer/uninstall.nsh removes this folder by name.
+          grep -q "^updaterCacheDirName: '@ariadnedesktop-updater'" win-unpacked/resources/app-update.yml
       # Installs the build, breaks the install, then runs the rollback watchdog
       # the way an update does (Electron in Node mode, from a copy of the app
       # with a renamed executable) on a trial whose new build reported a
@@ -91,6 +93,46 @@ jobs:
           sleep 10
           taskkill //IM ariadne.exe //F || true
           taskkill //IM ariadne-host.exe //F || true
+      # An update (installer run with --updated) keeps the folders the app
+      # keeps in %LOCALAPPDATA%; a real uninstall removes them.
+      - name: Check uninstalling cleans up
+        working-directory: apps/desktop/dist
+        run: |
+          set -x
+          setup="$PWD/Ariadne-Setup-0.1.$BUILD.exe"
+          updater="$LOCALAPPDATA/@ariadnedesktop-updater"
+          ls -la "$updater" || true
+          folders=("$LOCALAPPDATA/ariadne-host" "$LOCALAPPDATA/ariadne-rollback" "$updater")
+          for folder in "${folders[@]}"; do
+            mkdir -p "$folder/pending"
+            echo x > "$folder/pending/leftover"
+          done
+          # The uninstaller copies itself elsewhere and returns at once: wait
+          # for the install folder to change.
+          wait_for() {
+            for _ in $(seq 1 60); do
+              eval "$1" && return 0
+              sleep 1
+            done
+            return 1
+          }
+          "$setup" --updated /S
+          exe=$(find "$LOCALAPPDATA/Programs" -maxdepth 2 -iname ariadne.exe | head -1)
+          test -n "$exe"
+          installed=$(dirname "$exe")
+          sleep 10
+          for folder in "${folders[@]}"; do
+            test -f "$folder/pending/leftover"
+          done
+          uninstaller=$(find "$installed" -maxdepth 1 -iname 'Uninstall*.exe' | head -1)
+          test -n "$uninstaller"
+          "$uninstaller" /S
+          wait_for '! test -e "$exe"'
+          sleep 5
+          for folder in "${folders[@]}"; do
+            test ! -e "$folder"
+          done
+          echo "Uninstalling removed the update and host folders."
       - name: Check the packaged host starts
         working-directory: apps/desktop/dist/win-unpacked
         run: |
