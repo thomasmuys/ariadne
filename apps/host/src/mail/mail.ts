@@ -4,6 +4,7 @@ import {
   PAGE_CONTENT_FIELD,
   type MailLogin,
   type MailMessage,
+  type MailReply,
   type MailStatus,
   type MailSummary,
 } from '@ariadne/contracts';
@@ -12,8 +13,10 @@ import { paragraph } from '../page-edit.ts';
 import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { MailRefused, type MailSession, type OpenMailSession } from './imap.ts';
-import { parseBody, parseHeaders } from './parse.ts';
-import { MailStore, type NewMessage } from './store.ts';
+import { replySubject, replyText } from './assist.ts';
+import { parseBody, parseHeaders, type MailThread } from './parse.ts';
+import type { SendMail } from './smtp.ts';
+import { MailStore, type NewMessage, type StoredMessage } from './store.ts';
 
 /** How often the inbox is checked while the account is unlocked. */
 export const SYNC_EVERY_MS = 5 * 60_000;
@@ -29,10 +32,21 @@ const KEPT_BODIES = 20;
 const TASK_TEXT_CHARS = 4_000;
 const TASK_TEXT_PARAGRAPHS = 40;
 
+/** A fetched message without what changes after (seen, triage, reply). */
+type FetchedBody = Omit<MailMessage, keyof MailSummary | 'reply'>;
+
+/** A message's body as kept after a fetch, with what a reply needs. */
+export interface OpenedMessage {
+  row: StoredMessage;
+  body: FetchedBody;
+  thread: MailThread;
+}
+
 export interface MailOptions {
   db: WorkspaceDb;
   tasks: TaskStore;
   open: OpenMailSession;
+  send: SendMail;
   /** Hears every change to the status or the inbox. */
   changed: (status: MailStatus) => void;
   syncEveryMs?: number;
@@ -47,6 +61,7 @@ export class Mail {
   readonly #store: MailStore;
   readonly #tasks: TaskStore;
   readonly #open: OpenMailSession;
+  readonly #send: SendMail;
   readonly #changed: (status: MailStatus) => void;
   readonly #syncEveryMs: number;
   #password: string | undefined;
@@ -59,12 +74,15 @@ export class Mail {
   /** Bumped when the account changes, so older work drops its answer. */
   #generation = 0;
   #closed = false;
-  readonly #bodies = new Map<number, MailMessage>();
+  readonly #bodies = new Map<number, Omit<OpenedMessage, 'row'>>();
+  /** Messages whose reply is going out, so a second press sends nothing. */
+  readonly #sending = new Set<number>();
 
   constructor(options: MailOptions) {
     this.#store = new MailStore(options.db);
     this.#tasks = options.tasks;
     this.#open = options.open;
+    this.#send = options.send;
     this.#changed = options.changed;
     this.#syncEveryMs = options.syncEveryMs ?? SYNC_EVERY_MS;
   }
@@ -72,8 +90,8 @@ export class Mail {
   status(): MailStatus {
     const stored = this.#store.account();
     if (!stored) return { account: null, state: 'none', syncedAt: null };
-    const { host, port, user, syncedAt } = stored;
-    const account = { host, port, user };
+    const { host, port, user, smtp, syncedAt } = stored;
+    const account = { host, port, user, smtp };
     if (this.#password === undefined)
       return { account, state: 'locked', syncedAt };
     return {
@@ -141,25 +159,112 @@ export class Mail {
 
   /** Fetches a message's body (or takes the one kept) and marks it seen. */
   async get(id: number): Promise<MailMessage> {
+    const { row, body } = await this.open(id);
+    if (!row.seen) {
+      this.#store.markSeen(id);
+      this.#changed(this.status());
+    }
+    return { ...summaryOf(row), ...body, seen: true, reply: this.reply(id) };
+  }
+
+  /**
+   * A message's body, fetched or kept, without marking it seen: triage
+   * reads unread mail and leaves it unread.
+   */
+  async open(id: number): Promise<OpenedMessage> {
+    const row = this.#found(id);
+    const kept = this.#bodies.get(id);
+    const opened = kept ?? (await this.#serial(() => this.#fetch(row)));
+    this.#bodies.delete(id);
+    this.#bodies.set(id, opened);
+    while (this.#bodies.size > KEPT_BODIES) {
+      const oldest = this.#bodies.keys().next();
+      if (!oldest.done) this.#bodies.delete(oldest.value);
+    }
+    return { row: this.#found(id), ...opened };
+  }
+
+  /** The reply to a message as it stands: who it goes to and its draft. */
+  reply(id: number): MailReply {
+    const row = this.#found(id);
+    const thread = this.#bodies.get(id)?.thread;
+    return {
+      to: thread?.replyTo ?? row.from,
+      subject: replySubject(row.subject),
+      draft: row.draft,
+      sentAt: row.repliedAt,
+    };
+  }
+
+  /** Keeps the user's draft, or drops it for null. */
+  saveDraft(id: number, draft: string | null): MailReply {
+    this.#found(id);
+    this.#store.setDraft(id, draft?.trim() ? draft : null);
+    return this.reply(id);
+  }
+
+  /**
+   * Sends `text` as the reply, through the account's SMTP server, to the
+   * address the message's headers name. Only the user's press calls this.
+   */
+  async send(id: number, text: string): Promise<MailReply> {
+    if (this.#sending.has(id))
+      throw new RpcError('bad_request', 'That reply is already being sent.');
+    this.#sending.add(id);
+    try {
+      return await this.#sendNow(id, text);
+    } finally {
+      this.#sending.delete(id);
+    }
+  }
+
+  async #sendNow(id: number, text: string): Promise<MailReply> {
+    const account = this.#store.account();
+    if (!account || this.#password === undefined)
+      throw new RpcError('bad_request', 'No mail account is connected.');
+    if (!account.smtp)
+      throw new RpcError(
+        'bad_request',
+        'Add the SMTP server first: press Connect again above the inbox.',
+      );
+    if (!/^[^\s,;<>@]+@[^\s,;<>@]+$/.test(account.user))
+      throw new RpcError(
+        'bad_request',
+        'Replies go out from your user name, which must be a mail address.',
+      );
+    // Keep what the user wrote even if sending fails.
+    this.#store.setDraft(id, text);
+    const { row, body, thread } = await this.open(id);
+    const reply = this.reply(id);
+    await this.#send({
+      server: account.smtp,
+      user: account.user,
+      password: this.#password,
+      reply: {
+        from: account.user,
+        to: reply.to,
+        subject: reply.subject,
+        text: replyText(text, { ...row, text: body.text }),
+        inReplyTo: thread.messageId,
+        references: [
+          ...thread.references,
+          ...(thread.messageId ? [thread.messageId] : []),
+        ],
+      },
+    });
+    this.#store.markReplied(id, new Date().toISOString());
+    this.#changed(this.status());
+    return this.reply(id);
+  }
+
+  #found(id: number): StoredMessage {
     const row = this.#store.find(id);
     if (!row)
       throw new RpcError(
         'bad_request',
         'That message is no longer in the inbox.',
       );
-    const kept = this.#bodies.get(id);
-    const message = kept ?? (await this.#serial(() => this.#fetch(row)));
-    this.#bodies.delete(id);
-    this.#bodies.set(id, message);
-    while (this.#bodies.size > KEPT_BODIES) {
-      const oldest = this.#bodies.keys().next();
-      if (!oldest.done) this.#bodies.delete(oldest.value);
-    }
-    if (!row.seen) {
-      this.#store.markSeen(id);
-      this.#changed(this.status());
-    }
-    return { ...message, seen: true };
+    return row;
   }
 
   /** Turns a message into a task: its subject, sender and the start of its text. */
@@ -241,10 +346,10 @@ export class Mail {
     const account = this.#store.account();
     if (!account || this.#password === undefined)
       throw new RpcError('bad_request', 'No mail account is connected.');
-    const { host, port, user } = account;
+    const { host, port, user, smtp } = account;
     const generation = this.#generation;
     const session = await this.#open({
-      account: { host, port, user },
+      account: { host, port, user, smtp },
       password: this.#password,
     });
     if (generation !== this.#generation) {
@@ -322,7 +427,7 @@ export class Mail {
     });
   }
 
-  async #fetch(row: MailSummary & { uid: number }): Promise<MailMessage> {
+  async #fetch(row: StoredMessage): Promise<Omit<OpenedMessage, 'row'>> {
     const session = await this.#sessionNow();
     // One byte more than the cap tells a message that fits from one cut short.
     const source = await session.source(row.uid, MAX_MAIL_SOURCE_BYTES + 1);
@@ -332,8 +437,14 @@ export class Mail {
         'That message is no longer in the inbox.',
       );
     const truncated = source.length > MAX_MAIL_SOURCE_BYTES;
-    const body = await parseBody(source.subarray(0, MAX_MAIL_SOURCE_BYTES));
-    const { id, from, subject, date, seen } = row;
-    return { id, from, subject, date, seen, ...body, truncated };
+    const { thread, ...body } = await parseBody(
+      source.subarray(0, MAX_MAIL_SOURCE_BYTES),
+    );
+    return { body: { ...body, truncated }, thread };
   }
+}
+
+function summaryOf(row: StoredMessage): MailSummary {
+  const { id, from, subject, date, seen, triage, summary, replied } = row;
+  return { id, from, subject, date, seen, triage, summary, replied };
 }

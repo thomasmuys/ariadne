@@ -1,12 +1,20 @@
-import type { MailStatus, MailSummary } from '@ariadne/contracts';
+import type {
+  MailReply,
+  MailStatus,
+  MailSummary,
+  MailTriageResult,
+} from '@ariadne/contracts';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { startHost, type RunningHost } from '../server.ts';
 import { connectClient, result } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
+import { answeringModel } from '../test-fixtures/model.ts';
 import { startImapStandIn, type ImapStandIn } from './imap-stand-in.ts';
+import { startSmtpStandIn, type SmtpStandIn } from './smtp-stand-in.ts';
 
 let host: RunningHost;
 let server: ImapStandIn;
+let smtp: SmtpStandIn;
 const token = createHostToken();
 
 beforeEach(async () => {
@@ -19,12 +27,24 @@ beforeEach(async () => {
       },
     ],
   });
-  host = await startHost({ databasePath: ':memory:', token, port: 0 });
+  smtp = await startSmtpStandIn({ user: 'me@example.com', password: 'secret' });
+  host = await startHost({
+    databasePath: ':memory:',
+    token,
+    port: 0,
+    // Triage gets the label prompt; anything else is a draft.
+    aiModel: answeringModel((request) =>
+      request.includes('NEEDS_REPLY')
+        ? 'NEEDS_REPLY\nAnn asks about lunch at noon.'
+        : 'Noon is good for me.',
+    ),
+  });
 });
 
 afterEach(async () => {
   await host.close();
   await server.close();
+  await smtp.close();
 });
 
 it('connects an account, lists its inbox and tells every client', async () => {
@@ -32,7 +52,12 @@ it('connects an account, lists its inbox and tells every client', async () => {
   const other = await connectClient(host.url, token);
   const status = result<MailStatus>(
     await client.call('mail.connect', {
-      account: { host: '127.0.0.1', port: server.port, user: 'me@example.com' },
+      account: {
+        host: '127.0.0.1',
+        port: server.port,
+        user: 'me@example.com',
+        smtp: { host: '127.0.0.1', port: smtp.port },
+      },
       password: 'secret',
     }),
   );
@@ -52,4 +77,45 @@ it('connects an account, lists its inbox and tells every client', async () => {
   expect(result<MailStatus>(await client.call('mail.disconnect')).state).toBe(
     'none',
   );
+});
+
+it('triages the inbox, drafts a reply and sends it only when asked', async () => {
+  const client = await connectClient(host.url, token);
+  await client.call('ai.setKey', {
+    provider: 'anthropic',
+    key: 'sk-test-1234',
+  });
+  await client.call('mail.connect', {
+    account: {
+      host: '127.0.0.1',
+      port: server.port,
+      user: 'me@example.com',
+      smtp: { host: '127.0.0.1', port: smtp.port },
+    },
+    password: 'secret',
+  });
+  const ai = { provider: 'anthropic', model: 'claude-haiku-5-5' };
+  expect(
+    result<MailTriageResult>(await client.call('mail.triage', { ai })),
+  ).toEqual({ triaged: 1, skipped: 0 });
+  const [lunch] = result<MailSummary[]>(await client.call('mail.list'));
+  expect(lunch).toMatchObject({
+    triage: 'needs_reply',
+    summary: 'Ann asks about lunch at noon.',
+    seen: false,
+  });
+  const draft = result<MailReply>(
+    await client.call('mail.writeDraft', { id: lunch?.id, ai }),
+  );
+  expect(draft).toMatchObject({
+    to: { address: 'ann@example.com' },
+    subject: 'Re: Lunch?',
+    draft: 'Noon is good for me.',
+  });
+  expect(smtp.received).toEqual([]);
+  const sent = result<MailReply>(
+    await client.call('mail.send', { id: lunch?.id, text: 'Noon it is.' }),
+  );
+  expect(sent.sentAt).not.toBeNull();
+  expect(smtp.received.map((mail) => mail.to)).toEqual([['ann@example.com']]);
 });

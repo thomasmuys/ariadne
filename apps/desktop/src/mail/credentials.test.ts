@@ -8,7 +8,12 @@ import {
 } from './credentials.ts';
 
 const READY: MailStatus = {
-  account: { host: 'imap.example.com', port: 993, user: 'me@example.com' },
+  account: {
+    host: 'imap.example.com',
+    port: 993,
+    user: 'me@example.com',
+    smtp: { host: 'smtp.example.com', port: 465 },
+  },
   state: 'ready',
   syncedAt: null,
 };

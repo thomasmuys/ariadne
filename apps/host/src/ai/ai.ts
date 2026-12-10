@@ -4,6 +4,7 @@ import { createOpenAI } from '@ai-sdk/openai';
 import {
   KeyProviderId,
   PROVIDERS,
+  type AiChoice,
   type ChatId,
   type ChatMessage,
   type HostEvent,
@@ -83,6 +84,17 @@ type ChatEvent = Extract<
   HostEvent,
   { event: 'ai.delta' | 'ai.note' | 'ai.finished' }
 >;
+
+/** A single answer the host asks for itself, without tools. */
+export interface Completion {
+  instructions: string;
+  prompt: string;
+  maxOutputTokens: number;
+  signal?: AbortSignal | undefined;
+}
+
+/** Most text one `complete` call keeps, whatever the model sends. */
+const MAX_COMPLETION_CHARS = 50_000;
 
 /** Most model calls in one reply, counting each round of tool use. */
 const MAX_STEPS = 6;
@@ -207,6 +219,58 @@ export class AiService {
         console.error('[host] chat failed', describeError(error, request, key)),
       )
       .finally(() => this.#running.delete(chatId));
+  }
+
+  /**
+   * One answer, without tools, for work the host does itself (mail triage
+   * and reply drafts). Throws an `RpcError` in words for the user, which
+   * never holds the key.
+   */
+  async complete(
+    choice: AiChoice,
+    { instructions, prompt, maxOutputTokens, signal }: Completion,
+  ): Promise<string> {
+    const access = this.#access(choice.provider);
+    if (!access)
+      throw new RpcError(
+        'bad_request',
+        `Add your ${label(choice.provider)} key first, in Ask AI.`,
+      );
+    const model = this.#model(choice.provider, choice.model, access);
+    let text = '';
+    let error: unknown;
+    try {
+      const result = streamText({
+        model,
+        instructions,
+        prompt,
+        maxOutputTokens,
+        ...(signal ? { abortSignal: signal } : {}),
+        maxRetries: 1,
+        timeout: this.#timeouts,
+        // See `#pass`: the default logs the key and the prompt.
+        onError: () => {},
+      });
+      for await (const part of result.stream) {
+        if (part.type === 'text-delta') {
+          text += part.text;
+          // A local server may ignore `maxOutputTokens`: stop reading.
+          if (text.length >= MAX_COMPLETION_CHARS) break;
+        } else if (part.type === 'error') error = part.error;
+        else if (part.type === 'abort' && !signal?.aborted)
+          throw new RpcError(
+            'bad_request',
+            `${label(choice.provider)} stopped responding. Try again.`,
+          );
+      }
+    } catch (caught) {
+      if (caught instanceof RpcError) throw caught;
+      error = caught;
+    }
+    if (signal?.aborted) throw new RpcError('bad_request', 'Stopped.');
+    if (error !== undefined)
+      throw new RpcError('bad_request', describeError(error, choice, access));
+    return text.slice(0, MAX_COMPLETION_CHARS);
   }
 
   /** Stops a reply. Only the client that started it may. */

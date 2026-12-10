@@ -10,6 +10,13 @@ export interface ConnectForm {
 }
 
 const DEFAULT_PORT = 993;
+const DEFAULT_SMTP_PORT = 465;
+
+/** The SMTP server most providers pair with an IMAP server: imap.x → smtp.x. */
+export function smtpFor(imapHost: string): string {
+  const host = imapHost.trim();
+  return /^imap\./i.test(host) ? `smtp.${host.slice(5)}` : host;
+}
 
 function field(
   id: string,
@@ -38,6 +45,8 @@ function loginProblem(field: PropertyKey | undefined): string {
     return 'Give a port from 1 to 65535; most servers use 993.';
   if (field === 'user')
     return 'Give your user name, usually your mail address.';
+  if (field === 'smtp')
+    return 'Give the SMTP server replies go out through, like smtp.gmail.com, and its port (465 or 587).';
   return 'Give the app password.';
 }
 
@@ -60,6 +69,22 @@ export function createConnectForm({
     min: '1',
     max: '65535',
     value: String(DEFAULT_PORT),
+  });
+  const smtpHost = field('mail-smtp-host', 'SMTP server', {
+    placeholder: 'smtp.gmail.com',
+    inputMode: 'url',
+  });
+  const smtpPort = field('mail-smtp-port', 'Port', {
+    type: 'number',
+    min: '1',
+    max: '65535',
+    value: String(DEFAULT_SMTP_PORT),
+  });
+  // Follows the IMAP server until the user types one of their own.
+  let smtpTyped = false;
+  smtpHost.input.addEventListener('input', () => (smtpTyped = true));
+  host.input.addEventListener('input', () => {
+    if (!smtpTyped) smtpHost.input.value = smtpFor(host.input.value);
   });
   const user = field('mail-user', 'User name', {
     placeholder: 'you@example.com',
@@ -86,9 +111,10 @@ export function createConnectForm({
     el('p', {
       className: 'hint',
       textContent:
-        'Ariadne reads your inbox over IMAP. Gmail, iCloud and Fastmail need an app password, made in your account’s security settings. Outlook.com can’t connect this way yet.',
+        'Ariadne reads your inbox over IMAP and sends the replies you write over SMTP, with the same user name and password. Gmail, iCloud and Fastmail need an app password, made in your account’s security settings. Outlook.com can’t connect this way yet.',
     }),
     el('div', { className: 'mail-server' }, host.row, port.row),
+    el('div', { className: 'mail-server' }, smtpHost.row, smtpPort.row),
     user.row,
     password.row,
     el('div', { className: 'mail-form-actions' }, submit),
@@ -106,6 +132,10 @@ export function createConnectForm({
         host: host.input.value.trim(),
         port: Number(port.input.value) || DEFAULT_PORT,
         user: user.input.value.trim(),
+        smtp: {
+          host: smtpHost.input.value.trim(),
+          port: Number(smtpPort.input.value) || DEFAULT_SMTP_PORT,
+        },
       },
       password: password.input.value,
     });
@@ -140,6 +170,8 @@ export function createConnectForm({
         host.input.value = account.host;
         port.input.value = String(account.port);
         user.input.value = account.user;
+        smtpHost.input.value = account.smtp?.host ?? smtpFor(account.host);
+        smtpPort.input.value = String(account.smtp?.port ?? DEFAULT_SMTP_PORT);
       }
       if (problem !== undefined) status.textContent = problem;
     },

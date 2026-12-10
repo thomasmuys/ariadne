@@ -1,5 +1,9 @@
-import type { MailAccount, MailSummary } from '@ariadne/contracts';
-import { desc, eq, inArray } from 'drizzle-orm';
+import {
+  MailTriage,
+  type MailAccount,
+  type MailSummary,
+} from '@ariadne/contracts';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { WorkspaceDb } from '../db/index.ts';
 import { mailAccounts, mailMessages } from '../db/mail-schema.ts';
 
@@ -12,7 +16,19 @@ export interface StoredAccount extends MailAccount {
 }
 
 /** A message's list row before it is stored. */
-export type NewMessage = Omit<MailSummary, 'id'> & { uid: number };
+export type NewMessage = Pick<
+  MailSummary,
+  'from' | 'subject' | 'date' | 'seen'
+> & {
+  uid: number;
+};
+
+/** A stored message: its list row, server UID, draft and when it was answered. */
+export type StoredMessage = MailSummary & {
+  uid: number;
+  draft: string | null;
+  repliedAt: string | null;
+};
 
 /** The connected account and its inbox list, in the workspace database. */
 export class MailStore {
@@ -29,12 +45,16 @@ export class MailStore {
       .where(eq(mailAccounts.id, ACCOUNT_ID))
       .get();
     if (!row) return undefined;
-    const { host, port, user, uidValidity, syncedAt } = row;
-    return { host, port, user, uidValidity, syncedAt };
+    const { host, port, user, uidValidity, syncedAt, smtpHost, smtpPort } = row;
+    const smtp =
+      smtpHost !== null && smtpPort !== null
+        ? { host: smtpHost, port: smtpPort }
+        : null;
+    return { host, port, user, smtp, uidValidity, syncedAt };
   }
 
   /** Keeps `account` in place of any other, and drops the old messages. */
-  replaceAccount(account: MailAccount): void {
+  replaceAccount({ smtp, ...account }: MailAccount): void {
     this.#db.transaction((tx) => {
       tx.delete(mailMessages).run();
       tx.delete(mailAccounts).run();
@@ -42,6 +62,8 @@ export class MailStore {
         .values({
           id: ACCOUNT_ID,
           ...account,
+          smtpHost: smtp?.host ?? null,
+          smtpPort: smtp?.port ?? null,
           uidValidity: null,
           syncedAt: null,
         })
@@ -67,13 +89,57 @@ export class MailStore {
       .map(toSummary);
   }
 
-  find(id: number): (MailSummary & { uid: number }) | undefined {
+  find(id: number): StoredMessage | undefined {
     const row = this.#db
       .select()
       .from(mailMessages)
       .where(eq(mailMessages.id, id))
       .get();
-    return row && { ...toSummary(row), uid: row.uid };
+    return (
+      row && {
+        ...toSummary(row),
+        uid: row.uid,
+        draft: row.draft,
+        repliedAt: row.repliedAt,
+      }
+    );
+  }
+
+  /** Unread messages triage has not labelled yet, newest first. */
+  untriaged(limit: number): number[] {
+    return this.#db
+      .select({ id: mailMessages.id })
+      .from(mailMessages)
+      .where(and(eq(mailMessages.seen, false), isNull(mailMessages.triage)))
+      .orderBy(desc(mailMessages.date), desc(mailMessages.uid))
+      .limit(limit)
+      .all()
+      .map((row) => row.id);
+  }
+
+  setTriage(id: number, triage: MailTriage, summary: string): void {
+    this.#db
+      .update(mailMessages)
+      .set({ triage, summary })
+      .where(eq(mailMessages.id, id))
+      .run();
+  }
+
+  setDraft(id: number, draft: string | null): void {
+    this.#db
+      .update(mailMessages)
+      .set({ draft })
+      .where(eq(mailMessages.id, id))
+      .run();
+  }
+
+  /** The reply went out: the draft goes and the message counts as answered. */
+  markReplied(id: number, at: string): void {
+    this.#db
+      .update(mailMessages)
+      .set({ draft: null, repliedAt: at })
+      .where(eq(mailMessages.id, id))
+      .run();
   }
 
   uids(): number[] {
@@ -144,5 +210,8 @@ function toSummary(row: typeof mailMessages.$inferSelect): MailSummary {
     subject: row.subject,
     date: row.date,
     seen: row.seen,
+    triage: MailTriage.safeParse(row.triage).data ?? null,
+    summary: row.summary,
+    replied: row.repliedAt !== null,
   };
 }

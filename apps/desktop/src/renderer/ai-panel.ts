@@ -2,13 +2,17 @@ import {
   PROVIDERS,
   type ChatMessage,
   type HostEvent,
-  type ProviderId,
   type ProviderStatus,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createLocalServerForm } from './ai-local-server.ts';
 import { errorText } from './error-text.ts';
-import { followProjectAi, type ProjectAi } from './project-ai.ts';
+import {
+  AI_CHOICE_KEY,
+  followProjectAi,
+  lastAiChoice,
+  type ProjectAi,
+} from './project-ai.ts';
 import { createPanelHead } from './view-head.ts';
 import { el } from './dom.ts';
 
@@ -68,8 +72,6 @@ export interface AiPanelOptions {
   newId?: () => string;
   onError: (error: unknown) => void;
 }
-
-const CHOICE_KEY = 'ariadne:ai-choice';
 
 interface Streaming {
   chatId: string;
@@ -213,7 +215,7 @@ export function createAiPanel(options: AiPanelOptions) {
   const follow = followProjectAi(
     options.projectAi ?? (() => ({ key: '', choice: null })),
     (choice) => {
-      const next = choice ?? readChoice();
+      const next = choice ?? lastAiChoice(storage);
       providerSelect.value = next.provider;
       fillModels(next.model, choice !== null);
       renderKey();
@@ -235,23 +237,6 @@ export function createAiPanel(options: AiPanelOptions) {
     if (!streaming && !inSettings) follow();
   }
   followProject();
-
-  function readChoice(): { provider: ProviderId; model: string } {
-    try {
-      const raw = JSON.parse(storage.getItem(CHOICE_KEY) ?? '{}') as {
-        provider?: unknown;
-        model?: unknown;
-      };
-      const provider = PROVIDERS.find((p) => p.id === raw.provider);
-      if (provider && typeof raw.model === 'string') {
-        return { provider: provider.id, model: raw.model };
-      }
-    } catch {
-      // Fall through to the default.
-    }
-    const first = PROVIDERS[0]!;
-    return { provider: first.id, model: first.models[0]!.id };
-  }
 
   function provider() {
     return (
@@ -301,7 +286,7 @@ export function createAiPanel(options: AiPanelOptions) {
   function saveChoice() {
     if (options.projectAi?.().choice || !modelSelect.value) return;
     storage.setItem(
-      CHOICE_KEY,
+      AI_CHOICE_KEY,
       JSON.stringify({ provider: provider().id, model: modelSelect.value }),
     );
   }

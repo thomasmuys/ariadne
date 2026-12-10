@@ -1,7 +1,13 @@
 import { mailUrl, type MailMessage } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
+import {
+  createReplyBox,
+  type ReplyActions,
+  type ReplyBox,
+} from './reply-box.ts';
+import { senderLine } from './sender.ts';
 
-export interface ReaderActions {
+export interface ReaderActions extends ReplyActions {
   makeTask(message: MailMessage): Promise<{ taskId: string; key: string }>;
   openTask(taskId: string): void;
   onError(error: unknown): void;
@@ -17,6 +23,8 @@ export interface Reader {
       | { kind: 'error'; text: string }
       | { kind: 'message'; message: MailMessage },
   ): void;
+  /** Saves the reply being typed, before the view hides. */
+  flush(): void;
 }
 
 function fullDate(iso: string): string {
@@ -30,12 +38,6 @@ function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-/** The sender as one line: name and address, or the address alone. */
-export function senderLine({ name, address }: MailMessage['from']): string {
-  if (name && address) return `${name} <${address}>`;
-  return name || address || 'Unknown sender';
 }
 
 /** What the reader shows of the open message, and how to show it again. */
@@ -146,13 +148,18 @@ function notes(shown: Shown): HTMLElement[] {
   return found;
 }
 
-function messageHead(shown: Shown, actions: ReaderActions): HTMLElement {
+function messageHead(
+  shown: Shown,
+  actions: ReaderActions,
+  reply: ReplyBox,
+): HTMLElement {
   const { message } = shown;
   const made = el('p', { className: 'mail-made', hidden: true });
   made.setAttribute('role', 'status');
   const tools = el(
     'div',
     { className: 'mail-tools' },
+    ...reply.starters,
     taskButton(message, actions, made),
     ...(message.html === null ? [] : formatButtons(shown)),
   );
@@ -171,6 +178,7 @@ function messageHead(shown: Shown, actions: ReaderActions): HTMLElement {
     tools,
     made,
     ...notes(shown),
+    reply.element,
   );
 }
 
@@ -191,6 +199,7 @@ export function createReader(actions: ReaderActions): Reader {
   element.setAttribute('aria-label', 'Message');
   const body = el('div', { className: 'mail-body' });
   let shown: Shown | undefined;
+  let reply: ReplyBox | undefined;
 
   function drawBody(): void {
     if (!shown) return;
@@ -209,7 +218,11 @@ export function createReader(actions: ReaderActions): Reader {
 
   return {
     element,
+    flush: () => reply?.flush(),
     show(view) {
+      // Keeps what was typed into the reply of the message going away.
+      reply?.dispose();
+      reply = undefined;
       if (view.kind !== 'message') {
         shown = undefined;
         element.replaceChildren(
@@ -228,7 +241,8 @@ export function createReader(actions: ReaderActions): Reader {
         element,
         drawBody,
       };
-      element.replaceChildren(messageHead(shown, actions), body);
+      reply = createReplyBox(view.message, actions);
+      element.replaceChildren(messageHead(shown, actions, reply), body);
       drawBody();
     },
   };

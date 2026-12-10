@@ -215,10 +215,20 @@ one runs at a time; starting another stops it.
 _Avoid_: Stopwatch, clock
 
 **Mail account**: The one IMAP account the Mail view reads, connected with its
-server, user name and an app password. The password stays in the computer's
-keychain, not in the workspace.
+server, its SMTP server for replies, a user name and an app password. The
+password stays in the computer's keychain, not in the workspace.
 _Avoid_: Mailbox, email integration
 
 **Message**: One mail in the account's inbox. Opening it in Ariadne marks it
 read in Ariadne; **Make task** turns it into a task with its sender and text.
 _Avoid_: Email (for one message), mail item
+
+**Triage**: Labelling unread messages with the AI as **Needs reply**, **FYI**
+or **Newsletter**, each with a one-line summary. Triage never marks a message
+read.
+_Avoid_: Sort, classify
+
+**Reply draft**: The reply to a message being written, by the user or the AI
+(**Draft reply**), kept until it is sent or discarded. Only the user's press of
+Send sends it, to the address the message names.
+_Avoid_: Response, answer

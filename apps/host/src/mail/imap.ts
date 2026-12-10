@@ -35,14 +35,22 @@ const LIST_HEADERS = ['from', 'subject', 'date'];
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1']);
 
+/** A server on this computer, where a plain connection is fine. */
+export function isLoopback(host: string): boolean {
+  return LOOPBACK.has(host.toLowerCase());
+}
+
 /**
  * Port 993 speaks TLS from the start. Any other port must upgrade with
  * STARTTLS before the password is sent, except on this computer (a local
  * bridge or a test server).
  */
-export function transport({ host, port }: MailLogin['account']) {
+export function transport({
+  host,
+  port,
+}: Pick<MailLogin['account'], 'host' | 'port'>) {
   if (port === 993) return { secure: true };
-  return LOOPBACK.has(host.toLowerCase())
+  return isLoopback(host)
     ? { secure: false }
     : { secure: false, doSTARTTLS: true };
 }
