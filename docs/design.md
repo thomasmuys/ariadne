@@ -6,8 +6,7 @@ How Ariadne looks and feels, and the rules every view follows. Read this before 
 
 The tokens exist and every sheet uses them where a value matched. The layout and component rules below are the **target**: views adopt them in their own pull requests, tracked as issues labelled `design`. Until a view is moved over, it may still differ. Known gaps today:
 
-- View titles are 28 px Georgia (tasks, projects), or 16 px (runs, history). Page and task titles are 28 px, not `--text-display`.
-- Tasks use the reading width, not `--view-wide`, in the list layout.
+- Task titles in the list and table rows are one-line fields and are cut short when long; the board wraps them.
 - The search palette, embed prompt and subtasks dialog have their own surfaces (issue #439).
 - Rows that act as links (history entries, favourites, home items, run links, a task's parent, labels and subtask links, board lanes) keep their own flat style. The label picker and the table's column menu list checkboxes and colour pickers, so their rows aren't `menu-item`s.
 - No narrow-window breakpoints exist yet.
@@ -46,22 +45,22 @@ The light theme is warm (green-grey text on off-white). The dark theme is neutra
 
 ### Type
 
-| Token            | Size  | Use                                                 |
-| ---------------- | ----- | --------------------------------------------------- |
-| `--text-xs`      | 11 px | Section labels (upper case), badges, key hints      |
-| `--text-sm`      | 12 px | Metadata, hints, dense table cells                  |
-| `--text-base`    | 14 px | Default interface text, buttons, fields, menus      |
-| `--text-md`      | 16 px | Panel and dialog titles                             |
-| `--text-lg`      | 20 px | Headings inside a view                              |
-| `--text-xl`      | 24 px | View titles (Tasks, Projects, Runs, History, Trash) |
-| `--text-display` | 32 px | A page's or task's title                            |
-| `--writing-size` | 18 px | Page body text, at line height 1.7                  |
+| Token            | Size  | Use                                            |
+| ---------------- | ----- | ---------------------------------------------- |
+| `--text-xs`      | 11 px | Section labels (upper case), badges, key hints |
+| `--text-sm`      | 12 px | Metadata, hints, dense table cells             |
+| `--text-base`    | 14 px | Default interface text, buttons, fields, menus |
+| `--text-md`      | 16 px | Panel and dialog titles                        |
+| `--text-lg`      | 20 px | Headings inside a view                         |
+| `--text-xl`      | 24 px | View titles (Tasks, Projects, Runs, History)   |
+| `--text-display` | 32 px | A page's or task's title                       |
+| `--writing-size` | 18 px | Page body text, at line height 1.7             |
 
 - `--font-ui` (Segoe UI, then the system sans) is for everything in the interface, including view titles.
 - `--font-writing` (Georgia) is for document content only: a page's title and body, and a task's description.
 - `--font-mono` is for code, keys like `T-12` and run output.
 - Weights: 400 for text, 600 for titles, section labels and the selected nav row. Don't use other weights.
-- A page's title is always larger than any heading inside the page.
+- A page's title is always larger than any heading inside the page: headings in a page are `--text-xl`, `--text-lg` and `--writing-size`.
 
 Some 13 px sizes are left over from before the scale. Move them to `--text-sm` or `--text-base` when you touch them.
 
@@ -70,7 +69,7 @@ Some 13 px sizes are left over from before the scale. Move them to `--text-sm` o
 - **Spacing:** `--space-1` to `--space-7` are 4, 8, 12, 16, 24, 32 and 48 px. Use 8 between related controls, 16 between groups, 24 to 32 between sections, and 48 for a view's top padding.
 - **Radius:** `--radius-sm` (4 px) for chips inside text, key hints and small toggles. `--radius` (6 px) for buttons, fields and cards. `--radius-lg` (10 px) for menus, popovers, panels and dialogs. `--radius-full` for pills and status dots.
 - **Elevation:** `--elevation-1` for a card being dragged or lifted, `--elevation-2` for menus and popovers, `--elevation-3` for dialogs and the search palette. Anything that sits in the page's flow is flat and uses a border.
-- **Sizes:** controls are `--control-height` (30 px) high, or `--control-height-sm` (24 px) inside dense rows. The sidebar is `--sidebar-width` wide. Reading columns are `--measure` (68ch) wide, and list views are `--view-wide` (960 px).
+- **Sizes:** controls are `--control-height` (30 px) high, or `--control-height-sm` (24 px) inside dense rows. The sidebar is `--sidebar-width` wide. Reading columns are `--measure` (68ch) wide, list views are `--view-wide` (960 px), and tasks are `--view-full` (1200 px).
 
 ## Layout
 
@@ -95,8 +94,8 @@ Some 13 px sizes are left over from before the scale. Move them to `--text-sm` o
 ```
 
 - **Sidebar.** Navigation rows are flat. They have no border, show a hover background, and use `--selected` with 600 weight for the current place. Keyboard hints sit right-aligned in `--text-xs`. The project switcher scopes the lists below it. Settings (theme, the quick capture shortcut, tips, version and updates) live behind one **Settings** button in the footer, not in the sidebar itself. The host status is a dot with a short word ("Connected", "Starting", "Offline"). Version details go in Settings.
-- **View header.** Every view starts the same way: the title on the left (`--text-xl`, 600, `--font-ui`, or `--text-display` in `--font-writing` for pages and tasks) and the view's actions on the right as quiet buttons, on one row. Filters and layout switches go on the row below. A status like "Saved" sits with the actions and keeps a fixed width, so nothing shifts.
-- **Widths.** Pages, a task, a project's home and Projects use the reading column (`--measure` plus padding). List views (tasks, runs, history, trash) use `--view-wide`. Board and table may use the full width. A view with several layouts keeps the same header position across them.
+- **View header.** Every view starts the same way: the title on the left (`--text-xl`, 600, `--font-ui`) and the view's actions on the right as quiet buttons, on one row (`.view-head`, `.view-title`, `.view-actions`; `createViewHead` in `view-head.ts` builds it). Filters and layout switches go on the row below (`.view-toolbar`). A page's or task's title is `--text-display` in `--font-writing` and wraps instead of being cut short (`textarea.doc-title`), so it takes its own row under the header row, which holds the context on the left (`.view-meta`: back, key, project) and the actions on the right. A status like "Saved" is a dot and a word (`.save-status`), first in the actions with a fixed width, so nothing shifts.
+- **Widths.** Every view is a `.view`: the reading column (`--measure` plus padding) for pages, a task, a project's home and Projects. `.view.wide` (`--view-wide`) is for runs and history, whose list and pane fill the window's height in one bordered box. `.view.full` (`--view-full`) is the widest; tasks use it in every layout, so switching layouts never moves the header. Trash lives in the sidebar, not in a view.
 - **Side panels** (AI, comments) open on the right with a border, a header row (title in `--text-md`, a close button) and their own scroll.
 - **Narrow windows.** Below 900 px, side panels overlay the view. Below 700 px, the sidebar collapses behind **Open navigation**. Rows wrap instead of truncating titles.
 

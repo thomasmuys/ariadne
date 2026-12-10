@@ -6,19 +6,8 @@ main[data-view='tasks'] > #empty {
   display: none;
 }
 
-#tasks {
-  max-width: calc(68ch + 64px);
-  margin: 0 auto;
-  padding: 48px 32px;
-}
-
 #tasks[hidden] {
   display: none;
-}
-
-#tasks h1 {
-  margin: 0 0 16px;
-  font: 600 28px var(--font-writing);
 }
 
 #tasks .new-task {
@@ -124,43 +113,13 @@ button.task-open:focus-visible {
   display: none;
 }
 
-.task-detail-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .task-back {
   color: var(--text-2);
-}
-
-.task-detail-title {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  font: 600 28px var(--font-writing);
-  color: var(--text);
-  background: transparent;
-}
-
-.task-detail-title:focus-visible {
-  outline: 2px solid var(--accent);
 }
 
 .task-detail select {
   font: inherit;
   color: var(--text-2);
-}
-
-.task-detail .save-state {
-  color: var(--text-2);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-
-.task-detail .save-state[data-state='failed'] {
-  color: var(--danger);
 }
 
 .task-detail h2 {
@@ -177,27 +136,10 @@ button.task-open:focus-visible {
   margin-top: 8px;
 }
 
-/* The list gives titles room next to the row's controls; the board and
-   table are wider still. The open task keeps the narrow width. */
-#tasks[data-layout='list']:has(.task-list:not([hidden])) {
-  max-width: 960px;
-}
-
-#tasks[data-layout='board']:has(.task-list:not([hidden])),
-#tasks[data-layout='table']:has(.task-list:not([hidden])) {
-  max-width: 1200px;
-}
-
-.task-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-#tasks .task-top h1 {
-  margin: 0;
+/* Every layout gets the same wide frame, so switching never moves the
+   header. The open task keeps the reading width. */
+#tasks:has(.task-list:not([hidden])) {
+  max-width: calc(var(--view-full) + 2 * var(--space-6));
 }
 
 .task-layouts {

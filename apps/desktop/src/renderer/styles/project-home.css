@@ -4,31 +4,8 @@ main[data-view='home'] > #empty {
   display: none;
 }
 
-#project-home {
-  max-width: calc(68ch + 64px);
-  margin: 0 auto;
-  padding: 48px 32px;
-}
-
 #project-home[hidden] {
   display: none;
-}
-
-.home-head {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-#project-home h1 {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font: 600 28px var(--font-writing);
-}
-
-#project-home h1:focus {
-  outline: none;
 }
 
 .home-section {

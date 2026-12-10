@@ -15,8 +15,7 @@ import {
   type Session,
   type Shell,
 } from './shell.ts';
-
-type SaveState = 'saved' | 'pending' | 'saving' | 'failed';
+import { keepOnOneLine, showSaveState, type SaveState } from './view-head.ts';
 
 export interface PageSessionsOptions {
   /** Makes the editor for an opened page's document. */
@@ -66,7 +65,7 @@ export function createPageSessions(
 ): PageSessions {
   const { api } = shell;
   const pageView = $('#page');
-  const titleInput = $<HTMLInputElement>('#page-title');
+  const titleInput = $<HTMLTextAreaElement>('#page-title');
   const editorElement = $('#editor');
   const saveState = $('#save-state');
   let renameTimer: ReturnType<typeof setTimeout> | undefined;
@@ -267,6 +266,7 @@ export function createPageSessions(
     return ok && unsaved.size === 0;
   }
 
+  keepOnOneLine(titleInput);
   titleInput.addEventListener('input', () => {
     const { current } = shell;
     if (!current) return;
@@ -289,13 +289,7 @@ export function createPageSessions(
   });
 
   function showSave(state: SaveState): void {
-    saveState.dataset.state = state;
-    saveState.textContent = {
-      saved: 'Saved',
-      pending: 'Editing…',
-      saving: 'Saving…',
-      failed: 'Not saved yet, will retry',
-    }[state];
+    showSaveState(saveState, state);
   }
 
   function applyUpdate(data: {

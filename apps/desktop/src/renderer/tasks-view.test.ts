@@ -165,7 +165,7 @@ describe('tasks view', () => {
     expect(detail.hidden).toBe(false);
     expect(t.root.querySelector<HTMLElement>('.task-list')!.hidden).toBe(true);
     expect(
-      detail.querySelector<HTMLInputElement>('.task-detail-title')!.value,
+      detail.querySelector<HTMLTextAreaElement>('.task-detail-title')!.value,
     ).toBe('Sketch');
     expect(detail.querySelector('select')!.value).toBe('todo');
     expect(t.mounted).toEqual(['task-description']);
@@ -184,7 +184,8 @@ describe('tasks view', () => {
     const sketch = task('Sketch', 'todo', 0);
     const t = setup([sketch]);
     await t.view.show(sketch.id);
-    const title = t.root.querySelector<HTMLInputElement>('.task-detail-title')!;
+    const title =
+      t.root.querySelector<HTMLTextAreaElement>('.task-detail-title')!;
     expect(title.value).toBe('Sketch');
     title.focus();
     title.value = 'Sketch level 1';
@@ -208,9 +209,9 @@ describe('tasks view', () => {
       onTaskShown: (id) => shown.push(id),
     });
     await t.view.show(sketch.id);
-    expect(t.root.querySelector('.task-detail-head')?.contains(element)).toBe(
-      true,
-    );
+    expect(
+      t.root.querySelector('.task-detail .view-head')?.contains(element),
+    ).toBe(true);
     t.view.hide();
     await t.settle();
     expect(shown).toEqual([sketch.id, undefined]);
@@ -224,7 +225,8 @@ describe('tasks view', () => {
       onTasksChanged: () => (changed += 1),
     });
     await t.view.show(sketch.id);
-    const title = t.root.querySelector<HTMLInputElement>('.task-detail-title')!;
+    const title =
+      t.root.querySelector<HTMLTextAreaElement>('.task-detail-title')!;
     title.focus();
     title.value = 'Sketch 2';
     title.dispatchEvent(new Event('input'));
@@ -277,7 +279,8 @@ describe('tasks view', () => {
     const sketch = task('Sketch', 'todo', 0);
     const t = setup([sketch]);
     await t.view.show(sketch.id);
-    const title = t.root.querySelector<HTMLInputElement>('.task-detail-title')!;
+    const title =
+      t.root.querySelector<HTMLTextAreaElement>('.task-detail-title')!;
     title.focus();
     title.value = 'Sketch it';
     title.dispatchEvent(new Event('input'));

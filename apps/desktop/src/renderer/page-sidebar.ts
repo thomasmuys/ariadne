@@ -59,7 +59,7 @@ export function createPageSidebar(
   const templateButton = $<HTMLButtonElement>('#new-from-template');
   const pageTemplateToggle = $<HTMLButtonElement>('#page-template');
   const empty = $('#empty');
-  const titleInput = $<HTMLInputElement>('#page-title');
+  const titleInput = $<HTMLTextAreaElement>('#page-title');
 
   /** Counts daily note lists asked for and applied, newest wins. */
   let dailyRequests = 0;
