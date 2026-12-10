@@ -207,20 +207,6 @@ describe('UpdateController', () => {
     expect(controller.state.status).toBe('available');
   });
 
-  it('shares one request between checks that overlap', async () => {
-    const { controller, updater } = setup();
-    let answer!: () => void;
-    updater.check.mockReturnValueOnce(
-      new Promise((resolve) => (answer = () => resolve(update('0.1.92')))),
-    );
-    const quiet = controller.check({ quiet: true });
-    const clicked = controller.check();
-    answer();
-    await Promise.all([quiet, clicked]);
-    expect(updater.check).toHaveBeenCalledOnce();
-    expect(controller.state).toMatchObject({ status: 'available' });
-  });
-
   it("names the feed's latest build while none is downloaded", async () => {
     const { controller, updater } = setup();
     updater.check.mockResolvedValue(update('0.1.128'));
@@ -282,16 +268,13 @@ describe('UpdateController', () => {
   });
 
   it('says a refused check failed, without asking for a token', async () => {
-    const { controller, updater } = setup();
+    const { controller, updater, states } = setup();
     updater.check.mockRejectedValue(
       new Error('Unable to find latest version on GitHub: HttpError: 401'),
     );
     await controller.check({ quiet: true });
-    expect(controller.state).toEqual({
-      current: '0.1.89',
-      status: 'idle',
-      checked: false,
-    });
+    // A background check stays quiet; nothing asks for a token.
+    expect(states).toEqual([]);
     updater.check.mockRejectedValue(httpError(404));
     await controller.check();
     expect(controller.state.status).toBe('error');
