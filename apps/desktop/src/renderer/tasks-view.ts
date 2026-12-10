@@ -33,6 +33,7 @@ import { createTaskTableView } from './task-table-view.ts';
 import { createTasksBoard } from './tasks-board.ts';
 import type { TaskFieldChange, TasksContext } from './tasks-context.ts';
 import { createTasksList } from './tasks-list.ts';
+import { createViewHead, createViewToolbar } from './view-head.ts';
 
 export interface TasksViewOptions {
   root: HTMLElement;
@@ -171,12 +172,9 @@ export function createTasksView({
   });
   const controls = createTaskControls(context, picker);
 
-  const heading = document.createElement('h1');
-  heading.textContent = 'Tasks';
+  const head = createViewHead();
+  head.title.textContent = 'Tasks';
   const layoutSwitch = createLayoutSwitch(context);
-  const top = document.createElement('div');
-  top.className = 'task-top';
-  top.append(heading, layoutSwitch.element);
   const add = document.createElement('input');
   add.className = 'new-task';
   add.placeholder = 'Add a task and press Enter';
@@ -191,6 +189,7 @@ export function createTasksView({
 
   const table = createTaskTableView(context, controls);
   const filterBar = createTaskFilterBar(context, table.columnsMenu);
+  const toolbar = createViewToolbar(layoutSwitch.element, filterBar.element);
   const list = createTasksList({
     context,
     controls,
@@ -205,9 +204,9 @@ export function createTasksView({
   const listPane = document.createElement('div');
   listPane.className = 'task-list';
   listPane.append(
-    top,
+    head.element,
+    toolbar,
     add,
-    filterBar.element,
     list.element,
     board.hint,
     board.element,

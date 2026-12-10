@@ -2,6 +2,7 @@ import type { Page, Project, Task } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { buildTree, type TreeNode } from './page-tree.ts';
 import { createRunLinks, type RunLinks } from './runs/run-links.ts';
+import { createViewHead } from './view-head.ts';
 
 /** Claude Code runs on the home: the latest few, and ways to start more. */
 export interface ProjectHomeRuns {
@@ -277,16 +278,13 @@ export function createProjectHome({
     return s;
   }
 
-  const heading = document.createElement('h1');
-  heading.tabIndex = -1;
   const edit = button('Edit project', 'edit', editProjects);
-  edit.className = 'home-edit';
-  const head = document.createElement('header');
-  head.className = 'home-head';
-  head.append(heading, edit);
+  edit.className = 'quiet small';
+  const head = createViewHead(edit);
+  const heading = head.title;
   const body = document.createElement('div');
   body.className = 'home-body';
-  root.replaceChildren(head, body);
+  root.replaceChildren(head.element, body);
 
   function render(): void {
     if (root.hidden) return;

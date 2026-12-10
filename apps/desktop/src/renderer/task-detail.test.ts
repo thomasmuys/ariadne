@@ -47,7 +47,7 @@ describe('epics and subtasks', () => {
     parent.click();
     await t.settle();
     expect(
-      t.root.querySelector<HTMLInputElement>('.task-detail-title')!.value,
+      t.root.querySelector<HTMLTextAreaElement>('.task-detail-title')!.value,
     ).toBe('Combat');
 
     t.view.hide();

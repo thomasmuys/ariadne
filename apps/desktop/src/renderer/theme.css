@@ -43,6 +43,7 @@
   --sidebar-width: 240px;
   --measure: 68ch;
   --view-wide: 960px;
+  --view-full: 1200px;
 }
 
 :root {

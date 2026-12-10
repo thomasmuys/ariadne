@@ -165,7 +165,7 @@ describe('tasks view', () => {
     expect(detail.hidden).toBe(false);
     expect(t.root.querySelector<HTMLElement>('.task-list')!.hidden).toBe(true);
     expect(
-      detail.querySelector<HTMLInputElement>('.task-detail-title')!.value,
+      detail.querySelector<HTMLTextAreaElement>('.task-detail-title')!.value,
     ).toBe('Sketch');
     expect(detail.querySelector('select')!.value).toBe('todo');
     expect(t.mounted).toEqual(['task-description']);
@@ -184,7 +184,8 @@ describe('tasks view', () => {
     const sketch = task('Sketch', 'todo', 0);
     const t = setup([sketch]);
     await t.view.show(sketch.id);
-    const title = t.root.querySelector<HTMLInputElement>('.task-detail-title')!;
+    const title =
+      t.root.querySelector<HTMLTextAreaElement>('.task-detail-title')!;
     expect(title.value).toBe('Sketch');
     title.focus();
     title.value = 'Sketch level 1';
@@ -198,6 +199,30 @@ describe('tasks view', () => {
     expect(t.rows('todo')).toEqual(['Sketch level 1']);
   });
 
+  it('keeps a wrapping task title on one line', async () => {
+    const sketch = task('Sketch', 'todo', 0);
+    const t = setup([sketch]);
+    await t.view.show(sketch.id);
+    const title =
+      t.root.querySelector<HTMLTextAreaElement>('.task-detail-title')!;
+    title.focus();
+    // A paste with line breaks, then Enter to move on to the description.
+    title.value = 'Sketch\nlevel 1';
+    title.dispatchEvent(new Event('input'));
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      cancelable: true,
+    });
+    title.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    title.blur();
+    await t.settle();
+    expect(t.calls.at(-1)).toEqual({
+      method: 'tasks.rename',
+      params: { id: sketch.id, title: 'Sketch level 1' },
+    });
+  });
+
   it('shows the star for the open task and reports which task is shown', async () => {
     const sketch = task('Sketch', 'todo', 0);
     const shown: (string | undefined)[] = [];
@@ -208,9 +233,9 @@ describe('tasks view', () => {
       onTaskShown: (id) => shown.push(id),
     });
     await t.view.show(sketch.id);
-    expect(t.root.querySelector('.task-detail-head')?.contains(element)).toBe(
-      true,
-    );
+    expect(
+      t.root.querySelector('.task-detail .view-head')?.contains(element),
+    ).toBe(true);
     t.view.hide();
     await t.settle();
     expect(shown).toEqual([sketch.id, undefined]);
@@ -224,7 +249,8 @@ describe('tasks view', () => {
       onTasksChanged: () => (changed += 1),
     });
     await t.view.show(sketch.id);
-    const title = t.root.querySelector<HTMLInputElement>('.task-detail-title')!;
+    const title =
+      t.root.querySelector<HTMLTextAreaElement>('.task-detail-title')!;
     title.focus();
     title.value = 'Sketch 2';
     title.dispatchEvent(new Event('input'));
@@ -277,7 +303,8 @@ describe('tasks view', () => {
     const sketch = task('Sketch', 'todo', 0);
     const t = setup([sketch]);
     await t.view.show(sketch.id);
-    const title = t.root.querySelector<HTMLInputElement>('.task-detail-title')!;
+    const title =
+      t.root.querySelector<HTMLTextAreaElement>('.task-detail-title')!;
     title.focus();
     title.value = 'Sketch it';
     title.dispatchEvent(new Event('input'));

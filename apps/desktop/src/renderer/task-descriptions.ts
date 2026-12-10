@@ -7,6 +7,7 @@ import {
 } from '@ariadne/editor';
 import * as Y from 'yjs';
 import type { AriadneBridge } from '../ipc.ts';
+import type { SaveState } from './view-head.ts';
 
 /** Origin for updates that come from the host, so they are not sent back. */
 const FROM_HOST = Symbol('host');
@@ -18,8 +19,6 @@ export interface MountedEditor {
   /** Applies a change the AI made, as an undo step of its own. */
   applyAiUpdate(update: Uint8Array): void;
 }
-
-export type SaveState = 'saved' | 'pending' | 'saving' | 'failed';
 
 export interface TaskDescriptionsOptions {
   api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;

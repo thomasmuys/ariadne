@@ -167,41 +167,48 @@
     </aside>
     <main>
       <p id="empty" hidden>No pages yet. Choose “New page” to start.</p>
-      <article id="page" hidden>
-        <div class="page-head">
-          <input
-            id="page-title"
-            placeholder="Untitled"
-            aria-label="Page title"
-          />
-          <select
-            id="page-project"
-            aria-label="Page project"
-            title="Move this page and its subpages to a project"
-          ></select>
-          <span id="page-project-note" hidden></span>
-          <button
-            id="page-template"
-            class="quiet small"
-            type="button"
-            aria-pressed="false"
-            title="Offer this page under New page"
-          >
-            Template
-          </button>
-          <span id="save-state" data-state="saved">Saved</span>
-          <button
-            id="open-comments"
-            class="quiet small"
-            type="button"
-            aria-pressed="false"
-          >
-            Comments
-          </button>
-          <button id="open-history" class="quiet small" type="button">
-            History
-          </button>
-        </div>
+      <article id="page" class="view" hidden>
+        <header class="view-head page-head">
+          <div class="view-meta">
+            <select
+              id="page-project"
+              aria-label="Page project"
+              title="Move this page and its subpages to a project"
+            ></select>
+            <span id="page-project-note" hidden></span>
+          </div>
+          <div class="view-actions">
+            <span id="save-state" class="save-status" data-state="saved"
+              >Saved</span
+            >
+            <button
+              id="page-template"
+              class="quiet small"
+              type="button"
+              aria-pressed="false"
+              title="Offer this page under New page"
+            >
+              Template
+            </button>
+            <button
+              id="open-comments"
+              class="quiet small"
+              type="button"
+              aria-pressed="false"
+            >
+              Comments
+            </button>
+            <button id="open-history" class="quiet small" type="button">
+              History
+            </button>
+          </div>
+        </header>
+        <textarea
+          id="page-title"
+          class="doc-title"
+          placeholder="Untitled"
+          aria-label="Page title"
+        ></textarea>
         <section id="daily" aria-label="Daily note" hidden></section>
         <div id="editor"></div>
         <section id="backlinks" aria-labelledby="backlinks-heading" hidden>
@@ -209,11 +216,26 @@
           <ul></ul>
         </section>
       </article>
-      <section id="tasks" aria-label="Tasks" hidden></section>
-      <section id="history" hidden></section>
-      <section id="projects" aria-label="Projects" hidden></section>
-      <section id="project-home" aria-label="Project home" hidden></section>
-      <section id="runs" aria-label="Claude Code runs" hidden></section>
+      <section id="tasks" class="view full" aria-label="Tasks" hidden></section>
+      <section id="history" class="view wide" hidden></section>
+      <section
+        id="projects"
+        class="view"
+        aria-label="Projects"
+        hidden
+      ></section>
+      <section
+        id="project-home"
+        class="view"
+        aria-label="Project home"
+        hidden
+      ></section>
+      <section
+        id="runs"
+        class="view wide"
+        aria-label="Claude Code runs"
+        hidden
+      ></section>
     </main>
     <aside id="ai-panel" aria-label="AI assistant" hidden></aside>
     <aside id="comments-panel" aria-label="Comments" hidden></aside>
