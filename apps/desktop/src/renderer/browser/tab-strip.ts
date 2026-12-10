@@ -13,6 +13,9 @@ export interface TabStripOptions {
 interface TabItem {
   item: HTMLElement;
   tab: HTMLButtonElement;
+  /** In the tab while an agent's: says so, so the user can find and watch it. */
+  agent: HTMLElement;
+  label: HTMLElement;
   close: HTMLButtonElement;
 }
 
@@ -36,6 +39,12 @@ export function createTabStrip(options: TabStripOptions): {
     tab.className = 'browser-tab-title';
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-controls', options.panelId);
+    const agent = document.createElement('span');
+    agent.className = 'browser-tab-agent';
+    agent.textContent = 'Agent';
+    const label = document.createElement('span');
+    label.className = 'browser-tab-label';
+    tab.append(label);
     tab.addEventListener('click', () => options.select(id));
     tab.addEventListener('keydown', (event) => moveFocus(event, id));
     // A middle click closes, as in other browsers.
@@ -49,7 +58,7 @@ export function createTabStrip(options: TabStripOptions): {
     close.textContent = '×';
     close.addEventListener('click', () => options.close(id));
     item.append(tab, close);
-    return { item, tab, close };
+    return { item, tab, agent, label, close };
   }
 
   function moveFocus(event: KeyboardEvent, id: string): void {
@@ -79,8 +88,17 @@ export function createTabStrip(options: TabStripOptions): {
       }
       const label = tabLabel(tab);
       const active = tab.id === state.activeId;
-      if (entry.tab.textContent !== label) entry.tab.textContent = label;
-      entry.tab.title = tab.url ? `${label}\n${tab.url}` : label;
+      if (entry.label.textContent !== label) entry.label.textContent = label;
+      if (tab.byAgent !== entry.agent.isConnected) {
+        if (tab.byAgent) entry.tab.prepend(entry.agent);
+        else entry.agent.remove();
+      }
+      entry.tab.title = [
+        tab.byAgent ? `Opened by an agent: ${label}` : label,
+        tab.url,
+      ]
+        .filter(Boolean)
+        .join('\n');
       entry.tab.setAttribute('aria-selected', String(active));
       entry.tab.tabIndex = active ? 0 : -1;
       entry.tab.setAttribute('aria-busy', String(tab.loading));

@@ -35,7 +35,7 @@ function run(): void {
 
   bridgeHost({ windows, capture, client });
   handleDesktopActions({ windows, client });
-  setUpBrowserTabs(windows);
+  setUpBrowserTabs(windows, client);
   const updates = setUpUpdates({ windows, client, launcher });
   const quickCapture = setUpQuickCapture({ windows, capture });
   setUpTheme({ windows, capture });

@@ -14,6 +14,8 @@ import { isAutomated } from './origins.ts';
 import { runHandlers } from './runs/rpc.ts';
 import { AgentRuns, type RunQuery } from './runs/runs.ts';
 import { AiService, type ModelFactory } from './ai.ts';
+import { BrowserBridge } from './browser/bridge.ts';
+import { browserHandlers } from './browser/rpc.ts';
 import { CodeLinks } from './code-links.ts';
 import { CommentStore } from './comments.ts';
 import { Conversations } from './conversations/conversations.ts';
@@ -220,10 +222,9 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     tracker: runs,
     ...claudeStandIn,
   });
-  const send = (connection: Connection, event: HostEvent) => {
-    if (connection.socket.readyState === connection.socket.OPEN)
-      connection.socket.send(JSON.stringify(event));
-  };
+  const browser = new BrowserBridge<Connection>((connection, event) =>
+    broadcast([connection], event),
+  );
   const handlers: RpcHandlers<Connection> = {
     // Waits for the MCP start, so the first reply already says whether
     // agents can reach the workspace. `startMcp` only binds a port and
@@ -268,7 +269,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     'ai.providers': () => ai.providers(),
     'ai.setKey': ({ provider, key }) => ai.setKey(provider, key),
     'ai.chat': (request, connection) => {
-      ai.chat(request, connection, (event) => send(connection, event));
+      ai.chat(request, connection, (event) => broadcast([connection], event));
       return { chatId: request.chatId };
     },
     'ai.cancel': ({ chatId }, connection) => ({
@@ -290,6 +291,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
       return { watching: connection.watchingRuns.size };
     },
     ...conversationHandlers(conversations),
+    ...browserHandlers(browser),
     'files.get': ({ id }) => {
       const file = fileStore.get(id);
       return {
@@ -442,6 +444,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
     socket.on('close', () => {
       connections.delete(connection);
       ai.cancelAll(connection);
+      browser.drop(connection);
     });
     socket.on('error', (error) =>
       console.warn('[host] connection error', error.message),
@@ -469,7 +472,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
   let access: AgentAccess | undefined;
   if (options.mcp) {
     try {
-      mcp = await startMcp({ ...workspace, runs, ...options.mcp });
+      mcp = await startMcp({ ...workspace, runs, browser, ...options.mcp });
       access = { status: 'on', url: mcp.url };
     } catch (error) {
       // Agents lose access, but the app itself keeps working. The app says

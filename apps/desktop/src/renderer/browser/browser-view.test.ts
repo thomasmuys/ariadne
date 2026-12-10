@@ -15,6 +15,7 @@ const tab = (id: string, change: Partial<BrowserTab> = {}): BrowserTab => ({
   canGoBack: false,
   canGoForward: false,
   error: undefined,
+  byAgent: false,
   ...change,
 });
 
@@ -177,6 +178,31 @@ describe('browser view', () => {
       { type: 'select', id: 'tab-2' },
       { type: 'close', id: 'tab-2' },
     ]);
+  });
+
+  it('marks the tabs an agent opened', async () => {
+    const ui = setUp({
+      version: 1,
+      tabs: [tab('tab-1', { title: 'Mine' })],
+      activeId: 'tab-1',
+    });
+    ui.view.show();
+    await flush();
+    ui.push({
+      version: 2,
+      tabs: [
+        tab('tab-1', { title: 'Mine' }),
+        tab('tab-2', {
+          title: 'Docs',
+          url: 'https://docs.example/',
+          byAgent: true,
+        }),
+      ],
+      activeId: 'tab-1',
+    });
+    expect(ui.tabs()).toEqual(['Mine', 'AgentDocs']);
+    const docs = ui.root.querySelectorAll<HTMLElement>('[role="tab"]')[1]!;
+    expect(docs.title).toBe('Opened by an agent: Docs\nhttps://docs.example/');
   });
 
   it('places the page while shown and hides it under a menu or when left', async () => {

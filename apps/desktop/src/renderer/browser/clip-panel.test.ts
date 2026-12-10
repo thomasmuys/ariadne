@@ -30,6 +30,7 @@ const TAB: BrowserTab = {
   canGoBack: false,
   canGoForward: false,
   error: undefined,
+  byAgent: false,
 };
 
 function setUp(options: { current?: string; tab?: BrowserTab } = {}) {

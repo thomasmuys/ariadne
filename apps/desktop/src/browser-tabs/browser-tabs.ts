@@ -7,6 +7,7 @@ import {
   type Session,
 } from 'electron';
 import type { AppWindows } from '../app-windows.ts';
+import type { HostClient } from '../host-client.ts';
 import {
   BROWSER_ACTION_CHANNEL,
   BROWSER_CLIP_CHANNEL,
@@ -14,6 +15,7 @@ import {
   BROWSER_STATE_CHANNEL,
   GET_BROWSER_STATE_CHANNEL,
 } from '../ipc.ts';
+import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
 import { WindowTabs } from './window-tabs.ts';
 
@@ -52,16 +54,24 @@ function browserSession(): Session {
 
 /**
  * Web tabs in the app's windows: each window gets its own tabs the first
- * time it asks, and they close with it. The browsing session is made on
- * first use, once the app is ready.
+ * time it or an agent asks, and they close with it. The browsing session is
+ * made on first use, once the app is ready. Agents reach the tabs through
+ * the host, which this app serves them for.
  */
-export function setUpBrowserTabs(windows: AppWindows): void {
+export function setUpBrowserTabs(
+  windows: AppWindows,
+  client: HostClient,
+): void {
   let browsing: Session | undefined;
   const tabs = new Map<BrowserWindow, WindowTabs>();
 
   function tabsOf(event: IpcMainInvokeEvent): WindowTabs {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window) throw new Error('Not allowed');
+    return tabsOfWindow(window);
+  }
+
+  function tabsOfWindow(window: BrowserWindow): WindowTabs {
     const existing = tabs.get(window);
     if (existing) return existing;
     const viewSession = (browsing ??= browserSession());
@@ -100,4 +110,14 @@ export function setUpBrowserTabs(windows: AppWindows): void {
     if (!request) throw new Error('Not a clip request');
     return tabsOf(event).clip(request.id, request.mode);
   });
+
+  const agentWindows: AgentWindows = {
+    list: () =>
+      [...tabs].map(([window, own]) => ({ id: window.id, tabs: own })),
+    target() {
+      const window = windows.focusedOrFirst();
+      return window && { id: window.id, tabs: tabsOfWindow(window) };
+    },
+  };
+  serveAgents(client, agentWindows);
 }

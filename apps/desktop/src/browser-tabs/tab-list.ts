@@ -31,7 +31,7 @@ export class TabList {
    * one showing.
    */
   open(
-    options: { url?: string; background?: boolean } = {},
+    options: { url?: string; background?: boolean; byAgent?: boolean } = {},
   ): BrowserTab | undefined {
     if (this.#tabs.length >= MAX_TABS) return undefined;
     const tab: BrowserTab = {
@@ -42,6 +42,7 @@ export class TabList {
       canGoBack: false,
       canGoForward: false,
       error: undefined,
+      byAgent: options.byAgent ?? false,
     };
     const at = this.#tabs.findIndex((t) => t.id === this.#activeId);
     this.#tabs.splice(at < 0 ? this.#tabs.length : at + 1, 0, tab);
