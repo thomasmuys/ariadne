@@ -1,0 +1,260 @@
+import { TABLE_ACTIONS } from '@ariadne/editor';
+import type { CaptureShortcutState } from '../../capture-shortcut.ts';
+import type { Command } from '../commands/registry.ts';
+
+/** One line of the sheet: what to press, and what it does. */
+export interface ShortcutEntry {
+  /**
+   * The keys, as ProseMirror names them (`Mod-Alt-ArrowUp`, where Mod is Ctrl
+   * or Cmd on macOS); more than one means any of them. With `typed`, text to
+   * type instead (`[[`).
+   */
+  keys: readonly string[];
+  typed?: boolean;
+  what: string;
+  /** Set for a shortcut the user can change, and where. */
+  change?: 'capture';
+}
+
+export interface ShortcutGroup {
+  title: string;
+  entries: readonly ShortcutEntry[];
+}
+
+export interface ShortcutListOptions {
+  /** The window's commands; those with a key are listed under Anywhere. */
+  commands: readonly Command[];
+  mac: boolean;
+  /** The quick capture hotkey, once main has said which it is. */
+  capture: CaptureShortcutState | undefined;
+}
+
+const press = (what: string, ...keys: string[]): ShortcutEntry => ({
+  keys,
+  what,
+});
+
+const type = (what: string, ...keys: string[]): ShortcutEntry => ({
+  keys,
+  typed: true,
+  what,
+});
+
+/**
+ * Every shortcut the main window has, by area. Command keys come from the
+ * registry, so a command that gets a key shows here without a change; the
+ * rest are listened for where they work (the editor, lists, the browser) and
+ * written out here.
+ */
+export function shortcutGroups({
+  commands,
+  mac,
+  capture,
+}: ShortcutListOptions): ShortcutGroup[] {
+  return [
+    { title: 'Anywhere', entries: anywhere(commands, capture) },
+    { title: 'Search and commands', entries: PALETTE },
+    { title: 'Writing in a page', entries: WRITING },
+    { title: 'Tables', entries: tables() },
+    { title: 'Page tree', entries: PAGE_TREE },
+    { title: 'Tasks', entries: TASKS },
+    { title: 'Browser', entries: browser(mac) },
+    { title: 'Comments', entries: COMMENTS },
+    { title: 'Quick capture box', entries: CAPTURE_BOX },
+    { title: 'Agents and chat', entries: AGENTS },
+    { title: 'Tabs and lists', entries: TABS_AND_LISTS },
+  ];
+}
+
+function anywhere(
+  commands: readonly Command[],
+  capture: CaptureShortcutState | undefined,
+): ShortcutEntry[] {
+  const keyed = commands
+    .flatMap(({ key, title }) => (key ? [press(title, `Mod-${key}`)] : []))
+    .sort((a, b) => a.what.localeCompare(b.what));
+  return [
+    press('Search pages and tasks, and run commands', 'Mod-k'),
+    ...keyed,
+    press('Hide or show the sidebar', 'Mod-\\'),
+    captureEntry(capture),
+    press('Close a menu, panel or dialog', 'Escape'),
+  ];
+}
+
+/** The quick capture hotkey's line, which the user can change. */
+export function captureEntry(
+  capture: CaptureShortcutState | undefined,
+): ShortcutEntry {
+  const what = 'Quick capture: add a note or task from any app';
+  // An Electron accelerator such as `Alt+Shift+Space`; `keyCaps` names its
+  // keys for the platform.
+  const keys =
+    capture?.status === 'on' && capture.accelerator
+      ? [capture.accelerator.replaceAll('+', '-')]
+      : [];
+  const entry = { keys, change: 'capture' as const };
+  switch (capture?.status) {
+    case 'taken':
+      return { ...entry, what: `${what} (another app holds ${capture.label})` };
+    case 'off':
+      return { ...entry, what: `${what} (no shortcut set)` };
+    default:
+      return { ...entry, what };
+  }
+}
+
+const PALETTE: readonly ShortcutEntry[] = [
+  type('Show only commands', '>'),
+  type('Find a task by its key', 'T-12'),
+  press('Move through the results', 'ArrowUp', 'ArrowDown'),
+  press('Open or run the highlighted one', 'Enter'),
+];
+
+const WRITING: readonly ShortcutEntry[] = [
+  type('Add a heading, list, table and more', '/'),
+  type('Link a page or conversation', '[['),
+  type('Mention a task (or type its key and a space)', '/task'),
+  press('Bold', 'Mod-b'),
+  press('Italic', 'Mod-i'),
+  press('Underline', 'Mod-u'),
+  press('Strikethrough', 'Mod-Shift-s'),
+  press('Inline code', 'Mod-e'),
+  press('Normal text', 'Mod-Alt-0'),
+  press('Heading 1 to 6', 'Mod-Alt-1…6'),
+  press('Numbered list', 'Mod-Shift-7'),
+  press('Bulleted list', 'Mod-Shift-8'),
+  press('To-do list', 'Mod-Shift-9'),
+  press('Quote', 'Mod-Shift-b'),
+  press('Indent or outdent a list item', 'Tab', 'Shift-Tab'),
+  press('Code block', 'Mod-Alt-c'),
+  press('Line break within a block', 'Shift-Enter', 'Mod-Enter'),
+  press(
+    'Move the block up or down',
+    'Alt-Shift-ArrowUp',
+    'Alt-Shift-ArrowDown',
+  ),
+  press('Undo', 'Mod-z'),
+  press('Redo', 'Mod-Shift-z', 'Mod-y'),
+  press('Make a task from the selected text', 'Mod-Shift-Enter'),
+  press('Comment on the selected text', 'Mod-Alt-m'),
+  press('Open a link', 'Mod-Click'),
+  press('Open the selected page or task chip', 'Enter'),
+];
+
+function tables(): ShortcutEntry[] {
+  const keyed = TABLE_ACTIONS.flatMap(({ key, label }) =>
+    key ? [press(label, key)] : [],
+  );
+  return [press('Next or previous cell', 'Tab', 'Shift-Tab'), ...keyed];
+}
+
+const PAGE_TREE: readonly ShortcutEntry[] = [
+  press('Move between pages', 'ArrowUp', 'ArrowDown', 'Home', 'End'),
+  press('Open the page', 'Enter'),
+  press('Add a subpage', 'Insert', '+'),
+  press('Move to the trash', 'Delete'),
+  press('Move the page up or down', 'Alt-ArrowUp', 'Alt-ArrowDown'),
+  press(
+    'Nest it in the page above, or take it out',
+    'Alt-ArrowRight',
+    'Alt-ArrowLeft',
+  ),
+];
+
+const TASKS: readonly ShortcutEntry[] = [
+  press(
+    'Board: move between cards',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+  ),
+  press(
+    'Board: move the card',
+    'Alt-ArrowUp',
+    'Alt-ArrowDown',
+    'Alt-ArrowLeft',
+    'Alt-ArrowRight',
+  ),
+  press(
+    'Table: move the column (on its header)',
+    'Alt-ArrowLeft',
+    'Alt-ArrowRight',
+  ),
+  press('Calendar: move the task a day', 'Alt-ArrowLeft', 'Alt-ArrowRight'),
+  press('Calendar: move the task a week', 'Alt-ArrowUp', 'Alt-ArrowDown'),
+];
+
+/** As `browserShortcut` reads them: back and forward differ on macOS. */
+function browser(mac: boolean): ShortcutEntry[] {
+  return [
+    press('New tab', 'Mod-t'),
+    press('Close the tab', 'Mod-w'),
+    press('Go to the address bar', 'Mod-l'),
+    press('Reload', 'Mod-r', 'F5'),
+    mac ? press('Back', 'Mod-[') : press('Back', 'Alt-ArrowLeft'),
+    mac ? press('Forward', 'Mod-]') : press('Forward', 'Alt-ArrowRight'),
+  ];
+}
+
+const COMMENTS: readonly ShortcutEntry[] = [
+  press('Post a comment or reply', 'Mod-Enter'),
+  press('Cancel it', 'Escape'),
+];
+
+const CAPTURE_BOX: readonly ShortcutEntry[] = [
+  press('Save', 'Enter'),
+  press('Switch between note and task', 'Tab'),
+  press('Close', 'Escape'),
+];
+
+const TABS_AND_LISTS: readonly ShortcutEntry[] = [
+  press(
+    'Browser tabs and saved views: next or previous',
+    'ArrowLeft',
+    'ArrowRight',
+  ),
+  press('Saved views: first or last', 'Home', 'End'),
+  press('Mail: next or previous message', 'ArrowUp', 'ArrowDown'),
+];
+
+const AGENTS: readonly ShortcutEntry[] = [
+  press('Start a run, send a reply, or start an improvement', 'Mod-Enter'),
+  press('Send in chat and Ask AI', 'Enter'),
+  press('New line in chat and Ask AI', 'Shift-Enter'),
+];
+
+const MAC_NAMES: Record<string, string> = {
+  Mod: '⌘',
+  Alt: '⌥',
+  Shift: '⇧',
+  Control: '⌃',
+  Command: '⌘',
+  Super: '⌘',
+};
+
+const NAMES: Record<string, string> = {
+  Mod: 'Ctrl',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  Escape: 'Esc',
+  Click: 'click',
+  // Electron's accelerator names, from the quick capture hotkey.
+  Control: 'Ctrl',
+  Command: 'Win',
+  Super: 'Win',
+};
+
+/**
+ * The keys of one combination as they read on this platform, each its own
+ * key cap: `Mod-Alt-ArrowUp` is Ctrl, Alt, ↑ (⌘, ⌥, ↑ on macOS).
+ */
+export function keyCaps(keys: string, mac: boolean): string[] {
+  return keys.split('-').map((part) => {
+    const name = (mac ? MAC_NAMES[part] : undefined) ?? NAMES[part] ?? part;
+    return name.length === 1 ? name.toUpperCase() : name;
+  });
+}

@@ -50,6 +50,8 @@ describe('createCommandRegistry', () => {
     const newTask = command('New task', { enabled: () => connected });
     registry.add(newTask);
     expect(registry.list()).toEqual([]);
+    // The shortcut sheet still shows it.
+    expect(registry.all()).toEqual([newTask]);
     expect(registry.run('new.task')).toBe(false);
     expect(newTask.run).not.toHaveBeenCalled();
     connected = true;

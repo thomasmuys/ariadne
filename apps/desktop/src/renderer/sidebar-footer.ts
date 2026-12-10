@@ -1,11 +1,12 @@
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
-import type { CommandRegistry } from './commands/registry.ts';
+import { keyLabel, type CommandRegistry } from './commands/registry.ts';
 import { createBackupPanel } from './backup-panel.ts';
 import { createCapturePanel, windowPlatform } from './capture-panel.ts';
 import { describeHostState } from './describe-state.ts';
-import { $ } from './shell.ts';
-import { createSettingsMenu } from './settings-menu.ts';
+import { createSettingsMenu, type SettingsMenu } from './settings-menu.ts';
+import { $, isMac } from './shell.ts';
+import { createShortcutSheet } from './shortcut-sheet/shortcut-sheet.ts';
 import { createThemePicker } from './theme-picker.ts';
 import { createUpdatePanel } from './update-panel.ts';
 
@@ -32,9 +33,10 @@ export function createSidebarFooter(
     id: 'settings.open',
     title: 'Open Settings',
     keywords: ['preferences', 'options', 'backups', 'updates', 'capture'],
-    run: () => settings.show(),
+    run: () => showSettings(settings),
   });
   createThemePicker($('#theme'), api, commands);
+  addShortcutSheet(api, commands, settings);
   createCapturePanel({
     button: $<HTMLButtonElement>('#open-capture'),
     root: $('#capture-shortcut'),
@@ -61,4 +63,45 @@ export function createSidebarFooter(
       details.textContent = label;
     },
   };
+}
+
+/**
+ * The keyboard shortcut sheet, opened by Ctrl+/ and from Settings. Its quick
+ * capture line leads back to Settings, where that hotkey is changed.
+ */
+function addShortcutSheet(
+  api: AriadneBridge,
+  commands: CommandRegistry,
+  settings: SettingsMenu,
+): void {
+  const mac = isMac();
+  const sheet = createShortcutSheet({
+    commands,
+    api,
+    mac,
+    changeCapture() {
+      showSettings(settings);
+      const change = document.querySelector<HTMLElement>(
+        '#capture-shortcut:not([hidden]) button',
+      );
+      (change ?? $('#open-capture')).focus();
+    },
+  });
+  document.body.append(sheet.element);
+  const open = $<HTMLButtonElement>('#open-shortcuts');
+  const kbd = open.querySelector('kbd');
+  if (kbd) kbd.textContent = keyLabel('/', mac);
+  open.addEventListener('click', () => {
+    settings.hide(false);
+    // The Settings popover is closed; the keyboard goes back to its button.
+    sheet.show($('#open-settings'));
+  });
+}
+
+/** Opens Settings, first bringing back a hidden sidebar, where it lives. */
+function showSettings(settings: SettingsMenu): void {
+  if (document.body.classList.contains('sidebar-collapsed')) {
+    $('#toggle-sidebar').click();
+  }
+  settings.show();
 }

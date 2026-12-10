@@ -480,7 +480,8 @@ button.star[hidden] {
   margin: 0;
 }
 
-#open-capture {
+#open-capture,
+#open-shortcuts {
   display: flex;
   align-items: center;
   justify-content: space-between;
