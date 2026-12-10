@@ -47,7 +47,8 @@
   overflow-y: auto;
 }
 
-/* Over the page, under the button (its top is set from the button). */
+/* Over the page, under the button (its top is set from the button): a
+   popover on the shared `.menu` box. */
 .page-outline[data-mode='over'] {
   position: absolute;
   right: var(--space-4);
@@ -55,11 +56,6 @@
   width: min(280px, calc(100% - 2 * var(--space-4)));
   max-height: 60vh;
   overflow-y: auto;
-  padding: var(--space-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--elevation-2);
 }
 
 .page-outline-list {

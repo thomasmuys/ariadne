@@ -92,7 +92,7 @@ const FENCE = '```';
 export function exitOnFence(editor: Editor): boolean {
   const { $from, empty } = editor.state.selection;
   const block = $from.parent;
-  if (!empty || !block.type.spec.code) return false;
+  if (!empty || !block.type.spec.code || !editor.isEditable) return false;
   if ($from.parentOffset !== block.content.size) return false;
   const text = block.textContent;
   const lineStart = text.lastIndexOf('\n') + 1;

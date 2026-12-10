@@ -181,12 +181,36 @@ describe('the page outline', () => {
     expect(document.activeElement).toBe(button);
   });
 
-  it('empties when the page closes', () => {
+  it('hides when the page closes, keeping the keys on the button', () => {
     const { editor, button, root } = setup();
     button.click();
+    items(root)[1]!.focus();
     editor.destroy();
-    expect(items(root)).toHaveLength(0);
     expect(root.hidden).toBe(true);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('moves the keys to the button when the window narrows under them', () => {
+    const setupResult = setup();
+    const { button, root } = setupResult;
+    button.click();
+    items(root)[2]!.focus();
+    setWidth(setupResult, false);
+    expect(root.hidden).toBe(true);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('opens over the page on the shared menu box', () => {
+    const setupResult = setup();
+    const { button, root } = setupResult;
+    expect(root.classList.contains('menu')).toBe(false);
+    setWidth(setupResult, false);
+    button.click();
+    expect(root.classList.contains('menu')).toBe(true);
+    button.click();
+    setWidth(setupResult, true);
+    button.click();
+    expect(root.classList.contains('menu')).toBe(false);
   });
 });
 

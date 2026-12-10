@@ -82,6 +82,18 @@ function sectionOnScreen(
   return currentSection(tops, SECTION_LINE);
 }
 
+/**
+ * Whether a side panel (assistant, comments) lies over the page: below
+ * 900 px they overlay the view (base.css).
+ */
+function panelOverPage(): boolean {
+  const { classList } = document.body;
+  return (
+    window.matchMedia('(width < 900px)').matches &&
+    (classList.contains('ai-open') || classList.contains('comments-open'))
+  );
+}
+
 /** Scrolls smoothly unless the user asked for less motion. */
 function scrollBehavior(): ScrollBehavior {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -138,8 +150,14 @@ export function createPageOutline({
 
   function apply(): void {
     const visible = shown() && editor !== undefined;
+    // Focus in a list about to hide goes to the button, not the body.
+    if (!visible && root.contains(document.activeElement)) button.focus();
+    const wasHidden = root.hidden;
     root.hidden = !visible;
+    if (visible && wasHidden) render();
     root.dataset.mode = wide ? 'beside' : 'over';
+    // Over the page, it is a popover with the shared menu box.
+    root.classList.toggle('menu', visible && !wide);
     // Beside the page, the page moves over (page-outline.css).
     if (visible && wide) page.dataset.outline = 'beside';
     else delete page.dataset.outline;
@@ -153,11 +171,18 @@ export function createPageOutline({
     markCurrent();
   }
 
+  /** Lists the headings again; a hidden outline waits until it shows. */
   function render(): void {
+    if (root.hidden) return;
     headings = editor ? outlineHeadings(editor.state.doc) : [];
     list.render(headings);
-    if (picked !== undefined && picked >= headings.length) picked = undefined;
     markCurrent();
+  }
+
+  /** After an edit, an index picked before may name another heading. */
+  function edited(): void {
+    picked = undefined;
+    render();
   }
 
   function closePeek(focusButton: boolean): void {
@@ -184,7 +209,8 @@ export function createPageOutline({
     const room =
       parseFloat(getComputedStyle(page).getPropertyValue('--outline-room')) ||
       OUTLINE_ROOM;
-    const next = scroller.clientWidth - room >= MIN_PAGE_WIDTH;
+    const next =
+      scroller.clientWidth - room >= MIN_PAGE_WIDTH && !panelOverPage();
     if (next === wide) return;
     wide = next;
     peeking = false;
@@ -224,21 +250,25 @@ export function createPageOutline({
     const observer = new ResizeObserver(measure);
     observer.observe(scroller);
   }
-  const renderSoon = perFrame(render);
+  const renderSoon = perFrame(edited);
+  // A side panel opening over the page leaves no room beside it.
+  new MutationObserver(measure).observe(document.body, {
+    attributeFilter: ['class'],
+  });
 
   return {
     watch(next) {
       editor = next;
       picked = undefined;
-      render();
       apply();
+      render();
       next.on('update', renderSoon);
       next.on('destroy', () => {
         if (editor !== next) return;
         editor = undefined;
         peeking = false;
-        render();
         apply();
+        render();
       });
     },
     measure,

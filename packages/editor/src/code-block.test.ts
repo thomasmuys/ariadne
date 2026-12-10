@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
+import { exitOnFence } from './code-block.ts';
 import { createPageEditor, type Editor } from './index.ts';
 
 const editors: Editor[] = [];
@@ -95,6 +96,37 @@ describe('a closing ``` in a code block', () => {
     editor.commands.setTextSelection(4);
     pressEnter(editor);
     expect(editor.state.doc.firstChild?.textContent).toBe('```\n\nmore');
+  });
+
+  it('ends a block inside a quote, staying in the quote', () => {
+    const editor = setup();
+    editor.commands.setContent({
+      type: 'doc',
+      content: [
+        {
+          type: 'blockquote',
+          content: [
+            { type: 'codeBlock', content: [{ type: 'text', text: 'a\n```' }] },
+          ],
+        },
+      ],
+    });
+    editor.commands.setTextSelection(7);
+    pressEnter(editor);
+    const quote = editor.getJSON().content![0]!;
+    expect(quote.content!.map((block) => block.type)).toEqual([
+      'codeBlock',
+      'paragraph',
+    ]);
+    expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
+  });
+
+  it('changes nothing in a page that cannot change', () => {
+    const editor = setup();
+    codeBlock(editor, 'x\n```');
+    editor.setEditable(false);
+    expect(exitOnFence(editor)).toBe(false);
+    expect(editor.state.doc.firstChild?.textContent).toBe('x\n```');
   });
 
   it('comes back with one undo', () => {

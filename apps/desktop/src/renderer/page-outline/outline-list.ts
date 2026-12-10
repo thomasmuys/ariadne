@@ -67,7 +67,8 @@ export function createOutlineList(pick: (index: number) => void): OutlineList {
         const item = row.firstElementChild as HTMLButtonElement;
         item.className = `page-outline-item level-${heading.level}`;
         item.classList.toggle('untitled', !heading.text);
-        item.textContent = heading.text || 'Untitled heading';
+        const text = heading.text || 'Untitled heading';
+        if (item.textContent !== text) item.textContent = text;
         item.dataset.index = String(index);
       }
       for (const row of rows.slice(headings.length)) row.remove();
