@@ -5,7 +5,9 @@ import {
   closedHistory,
   MAX_CLOSED_ENTRIES,
   MAX_CLOSED_TABS,
+  MAX_ENTRY_URL_LENGTH,
   MAX_PAGE_STATE_LENGTH,
+  MAX_TAB_STATE_LENGTH,
 } from './closed-tabs.ts';
 
 const tab = (url: string, profile = 'personal'): BrowserTab => ({
@@ -37,7 +39,7 @@ describe('ClosedTabs', () => {
     }
     expect(closed.size).toBe(MAX_CLOSED_TABS);
     const last = closed.takeLast()!;
-    expect(last).toMatchObject({ place: MAX_CLOSED_TABS + 4, byAgent: false });
+    expect(last.place).toBe(MAX_CLOSED_TABS + 4);
     expect(last.history.entries[0]?.url).toBe('https://example.com/24');
     closed.putBack(last);
     expect(closed.takeLast()).toEqual(last);
@@ -99,5 +101,36 @@ describe('closedHistory', () => {
     const end = closedHistory(entries, 199, '')!;
     expect(end.entries.at(-1)?.url).toBe('https://example.com/199');
     expect(end.entries[end.index]?.url).toBe('https://example.com/199');
+  });
+
+  it('keeps page state within a budget per tab, nearest the shown entry first', () => {
+    const big = 'x'.repeat(MAX_PAGE_STATE_LENGTH);
+    const entries = Array.from({ length: 10 }, (_, at) => ({
+      url: `https://example.com/${at}`,
+      title: '',
+      pageState: big,
+    }));
+    const kept = closedHistory(entries, 5, '')!;
+    const withState = kept.entries.flatMap((entry, at) =>
+      entry.pageState ? [at] : [],
+    );
+    expect(withState).toHaveLength(MAX_TAB_STATE_LENGTH / big.length);
+    expect(withState).toContain(5);
+    expect(withState).toContain(4);
+    expect(withState).toContain(6);
+    expect(withState).not.toContain(0);
+  });
+
+  it('leaves out addresses too long to keep', () => {
+    const long = `https://example.com/?q=${'a'.repeat(MAX_ENTRY_URL_LENGTH)}`;
+    const entries = [
+      { url: 'https://a.example/', title: 'A' },
+      { url: long, title: 'Long' },
+    ];
+    expect(closedHistory(entries, 1, long)).toEqual({
+      entries: [entries[0]],
+      index: 0,
+    });
+    expect(closedHistory([], 0, long)).toBeUndefined();
   });
 });

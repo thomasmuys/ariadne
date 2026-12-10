@@ -27,7 +27,7 @@ export function isTabSwitch(shortcut: BrowserShortcut): shortcut is TabSwitch {
     shortcut === 'next-tab' ||
     shortcut === 'previous-tab' ||
     shortcut === 'last-tab' ||
-    shortcut.startsWith('tab-')
+    /^tab-[1-8]$/.test(shortcut)
   );
 }
 
@@ -113,11 +113,13 @@ function tabStep(input: KeyInput): BrowserShortcut | undefined {
 
 /**
  * Ctrl with a digit from 1 to 9, read by the physical key so it works on
- * layouts where the digits take Shift (French ones type `&` for 1).
+ * layouts where the digits take Shift (French ones type `&` for 1). The
+ * keypad counts only while it types digits: with Num Lock off its 1 is End.
  */
 function tabNumber(input: KeyInput): BrowserShortcut | undefined {
-  const digit = /^(?:Digit|Numpad)([1-9])$/.exec(input.code ?? '')?.[1];
-  const number = Number(digit ?? (/^[1-9]$/.test(input.key) ? input.key : 0));
+  const typed = /^[1-9]$/.test(input.key) ? input.key : undefined;
+  const row = /^Digit([1-9])$/.exec(input.code ?? '')?.[1];
+  const number = Number(row ?? typed ?? 0);
   if (number === 0) return undefined;
   return number === 9 ? 'last-tab' : `tab-${number as TabNumber}`;
 }

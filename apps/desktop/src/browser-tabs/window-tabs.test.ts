@@ -404,6 +404,27 @@ describe('WindowTabs', () => {
     expect(t.state().tabs).toHaveLength(0);
   });
 
+  it("reopens an agent's tab the user closed as the user's, once per press", async () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open', text: 'a.example' });
+    t.tabs.act({ type: 'close', id: t.state().activeId! });
+    const opening = t.tabs.openForAgent('https://agent.example/', 1000);
+    t.views[1]!.webContents.emit('did-stop-loading');
+    t.tabs.act({ type: 'close', id: (await opening).id });
+    const shiftT = { ...t.command, shift: true };
+    // A held key repeats: only the first press reopens.
+    t.key(t.windowContents, 'T', shiftT);
+    t.key(t.windowContents, 'T', { ...shiftT, isAutoRepeat: true });
+    expect(t.state().tabs).toMatchObject([
+      {
+        url: 'https://agent.example/',
+        profile: AGENT_PROFILE_ID,
+        byAgent: false,
+      },
+    ]);
+  });
+
   it('steps through the tab’s pages, then through the window’s places', () => {
     const t = setUp();
     const back = (target: FakeContents) =>

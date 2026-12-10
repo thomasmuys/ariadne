@@ -10,6 +10,13 @@ export const MAX_CLOSED_ENTRIES = 50;
  * the page's own `history.state`, which a page can make large).
  */
 export const MAX_PAGE_STATE_LENGTH = 256 * 1024;
+/**
+ * Most page state kept for one closed tab in all: the shown entry's first,
+ * then its nearest neighbours', so 20 closed tabs stay small.
+ */
+export const MAX_TAB_STATE_LENGTH = 1024 * 1024;
+/** Longest address kept; a longer entry is left out (Chromium takes 2 MB). */
+export const MAX_ENTRY_URL_LENGTH = 8 * 1024;
 /** Longest entry title kept, as for tabs. */
 const MAX_TITLE_LENGTH = 500;
 
@@ -29,7 +36,6 @@ export interface TabHistory {
 /** A tab the user closed, kept so it can open again where it was. */
 export interface ClosedTab {
   profile: string;
-  byAgent: boolean;
   /** Its place in the row when it closed, from 0. */
   place: number;
   /** Never empty: at least the page the tab showed. */
@@ -55,8 +61,7 @@ export class ClosedTabs {
     const { entries, index } = page ?? { entries: [], index: 0 };
     const history = closedHistory(entries, index, tab.url);
     if (!history) return;
-    const { profile, byAgent } = tab;
-    this.#tabs.push({ profile, byAgent, place, history });
+    this.#tabs.push({ profile: tab.profile, place, history });
     if (this.#tabs.length > MAX_CLOSED_TABS) this.#tabs.shift();
   }
 
@@ -78,8 +83,8 @@ export class ClosedTabs {
 
 /**
  * The part of a tab's history worth reopening: its web pages only, at most
- * `MAX_CLOSED_ENTRIES` around the one shown, with oversized page state and
- * titles cut. Falls back to `url` alone when no entry is left (a page that
+ * `MAX_CLOSED_ENTRIES` around the one shown, with page state kept within
+ * `MAX_TAB_STATE_LENGTH`, nearest the shown entry first, and titles cut. Falls back to `url` alone when no entry is left (a page that
  * stopped or never loaded); undefined when that isn't a web page either.
  */
 export function closedHistory(
@@ -90,12 +95,12 @@ export function closedHistory(
   const kept: HistoryEntry[] = [];
   let shown = -1;
   entries.forEach((entry, at) => {
-    if (!webUrl(entry.url)) return;
+    if (entry.url.length > MAX_ENTRY_URL_LENGTH || !webUrl(entry.url)) return;
     if (at <= index) shown = kept.length;
     kept.push(trimEntry(entry));
   });
   if (kept.length === 0) {
-    const page = webUrl(url);
+    const page = url.length <= MAX_ENTRY_URL_LENGTH ? webUrl(url) : undefined;
     return page ? { entries: [{ url: page, title: '' }], index: 0 } : undefined;
   }
   const shownAt = Math.max(0, shown);
@@ -103,8 +108,9 @@ export function closedHistory(
     Math.max(0, shownAt - Math.floor(MAX_CLOSED_ENTRIES / 2)),
     Math.max(0, kept.length - MAX_CLOSED_ENTRIES),
   );
+  const window = kept.slice(start, start + MAX_CLOSED_ENTRIES);
   return {
-    entries: kept.slice(start, start + MAX_CLOSED_ENTRIES),
+    entries: withinBudget(window, shownAt - start),
     index: shownAt - start,
   };
 }
@@ -114,4 +120,23 @@ function trimEntry({ url, title, pageState }: HistoryEntry): HistoryEntry {
   return pageState && pageState.length <= MAX_PAGE_STATE_LENGTH
     ? { ...entry, pageState }
     : entry;
+}
+
+/**
+ * Drops page state past `MAX_TAB_STATE_LENGTH`, keeping the shown entry's
+ * and then the nearest ones' first.
+ */
+function withinBudget(entries: HistoryEntry[], shown: number): HistoryEntry[] {
+  const byDistance = entries
+    .map((entry, at) => ({ at, length: entry.pageState?.length ?? 0 }))
+    .sort((a, b) => Math.abs(a.at - shown) - Math.abs(b.at - shown));
+  let left = MAX_TAB_STATE_LENGTH;
+  const dropped = new Set<number>();
+  for (const { at, length } of byDistance) {
+    if (length <= left) left -= length;
+    else dropped.add(at);
+  }
+  return entries.map((entry, at) =>
+    dropped.has(at) ? { url: entry.url, title: entry.title } : entry,
+  );
 }

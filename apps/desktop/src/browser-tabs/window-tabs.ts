@@ -348,11 +348,14 @@ export class WindowTabs {
   }
 
   /** Ctrl+Shift+T: opens the tab closed last again, in its profile and place. */
-  #reopen(): void {
+  #reopen(repeat: boolean): void {
+    // Held down, it would reopen every closed tab at once.
+    if (repeat) return;
     const closed = this.#closed.takeLast();
     if (!closed) return;
-    const { profile, byAgent, place, history } = closed;
-    const tab = this.#list.open({ profile, byAgent, at: place });
+    const { profile, place, history } = closed;
+    // The user opens it again, so it is theirs now, even if an agent's before.
+    const tab = this.#list.open({ profile, at: place });
     if (!tab) {
       this.#closed.putBack(closed);
       return;
@@ -500,7 +503,7 @@ export class WindowTabs {
       this.#open();
       this.#focusAddress();
     } else if (shortcut === 'focus-address') this.#focusAddress();
-    else if (shortcut === 'reopen-tab') this.#reopen();
+    else if (shortcut === 'reopen-tab') this.#reopen(repeat);
     else if (!active) return;
     else if (shortcut === 'close-tab') this.#closeByUser(active);
     else if (isTabSwitch(shortcut)) this.#switchTo(shortcut);

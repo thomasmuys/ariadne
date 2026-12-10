@@ -91,6 +91,10 @@ describe('browserShortcut', () => {
     expect(browserShortcut(key('3', { ...ctrl, code: 'Numpad3' }), false)).toBe(
       'tab-3',
     );
+    // With Num Lock off, the keypad's 1 is End: the page's.
+    expect(
+      browserShortcut(key('End', { ...ctrl, code: 'Numpad1' }), false),
+    ).toBeUndefined();
     // Ctrl+0 stays the zoom's, and Alt or Shift with a digit is the page's.
     expect(browserShortcut(key('0', ctrl), false)).toBe('zoom-reset');
     expect(
