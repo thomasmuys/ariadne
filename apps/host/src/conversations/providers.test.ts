@@ -289,13 +289,17 @@ describe('the assistant with a provider key or a local model', () => {
     });
     const message = await reply;
     // Five comments at most; the sixth is refused.
-    expect(message.changes.map((c) => [c.kind, c.summary, c.ref])).toEqual(
-      Array.from({ length: 5 }, () => [
-        'comment-added',
-        'Commented on',
-        { kind: 'page', id: page.id, title: 'Pitch' },
-      ]),
-    );
+    expect(message.changes.map((c) => c.summary)).toEqual([
+      'Commented on “the best” in',
+      'Commented on “Numbers later” in',
+      'Commented on “We are” in',
+      'Commented on “We are” in',
+      'Commented on “We are” in',
+    ]);
+    expect(message.changes[0]).toMatchObject({
+      kind: 'comment-added',
+      ref: { kind: 'page', id: page.id, title: 'Pitch' },
+    });
     expect(comments.list(page.id)).toHaveLength(5);
     const undone = conversations.undo(message.changes[0]!.id);
     expect(undone.message.changes[0]!.undone).toBe(true);

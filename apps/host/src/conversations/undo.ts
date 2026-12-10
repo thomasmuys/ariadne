@@ -74,8 +74,9 @@ function undoOne(stores: UndoStores, id: string, undo: Undo): void {
 }
 
 /**
- * Deletes a thread the chat started, or a reply it wrote. A thread the user
- * has since answered stays: undo would take their words too.
+ * Deletes a thread the chat started, or a reply it wrote. Not once anyone
+ * has written after it: undo would take their words too, or leave them
+ * answering nothing. The chat's own later replies can be undone first.
  */
 function undoComment(
   { pages, comments }: UndoStores,
@@ -84,20 +85,21 @@ function undoComment(
   // Already deleted is as good as undone.
   const thread = comments.find(undo.threadId);
   if (!thread) return;
+  const own = undo.kind === 'comment-added' ? undo.threadId : undo.commentId;
+  const at = thread.comments.findIndex((c) => c.id === own);
+  if (at === -1) return;
+  if (at < thread.comments.length - 1)
+    throw new RpcError(
+      'bad_request',
+      'someone wrote in that thread since. Resolve it on the page instead',
+    );
   if (undo.kind === 'comment-added') {
-    if (thread.comments.some((c) => c.author === 'user'))
-      throw new RpcError(
-        'bad_request',
-        'you replied in that thread since. Resolve it on the page instead',
-      );
     removeThread(pages, comments, thread, AGENT_ORIGIN);
     return;
   }
-  const last = thread.comments.at(-1);
-  if (!thread.comments.some((c) => c.id === undo.commentId)) return;
   comments.delete(undo.commentId, AGENT_ORIGIN);
-  // The reply reopened it, and nobody wrote in it since: close it again.
-  if (undo.reopened && !thread.resolvedAt && last?.id === undo.commentId)
+  // The reply reopened it: close it again.
+  if (undo.reopened && !thread.resolvedAt)
     comments.resolve(undo.threadId, true, AGENT_ORIGIN);
 }
 

@@ -96,7 +96,11 @@ export class ToolGate {
   }
 }
 
-/** The page a page edit or a new comment is on, which the model named. */
+/**
+ * The page a page edit or a new comment is on, which the model named. A
+ * reply to a thread leaves the page's text as it is, so it may answer one
+ * on the Memory page.
+ */
 const pageOf = (kind: WriteKind, input: unknown): string | undefined => {
   if (kind === 'page') return field(input, 'id');
   if (kind === 'comment') return field(input, 'page_id');

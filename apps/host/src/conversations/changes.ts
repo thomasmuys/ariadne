@@ -237,7 +237,7 @@ const WATCHERS: Record<string, Watcher | undefined> = {
       if (added === undefined) return undefined;
       return {
         ref: pageRef(stores, pageId),
-        summary: 'Commented on',
+        summary: `Commented on “${excerpt(field(args, 'quote'))}” in`,
         undo: { kind: 'comment-added', threadId: added },
       };
     };
@@ -252,7 +252,7 @@ const WATCHERS: Record<string, Watcher | undefined> = {
       if (!before || !after || !reply) return undefined;
       return {
         ref: pageRef(stores, after.pageId),
-        summary: 'Replied to a comment on',
+        summary: `Replied “${excerpt(reply.body)}” to a comment in`,
         undo: {
           kind: 'comment-replied',
           threadId,
@@ -279,6 +279,12 @@ const WATCHERS: Record<string, Watcher | undefined> = {
       };
     };
   },
+};
+
+/** A model-written value cut short, so rows of one reply tell apart. */
+const excerpt = (value = ''): string => {
+  const line = value.replace(/\s+/g, ' ').trim();
+  return line.length > 40 ? `${line.slice(0, 39)}…` : line;
 };
 
 const threadIds = (comments: CommentStore, pageId: string): string[] =>

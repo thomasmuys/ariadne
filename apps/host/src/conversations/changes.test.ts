@@ -9,6 +9,7 @@ import { ProjectStore } from '../projects.ts';
 import { TaskStore } from '../tasks/store.ts';
 import { ArtifactStore } from '../artifacts/store.ts';
 import { commentPassages, CommentStore } from '../comments.ts';
+import { AI_ORIGIN } from '../origins.ts';
 import {
   recordChanges,
   recordedTools,
@@ -319,7 +320,7 @@ describe('recordChanges and undoChange', () => {
     const [thread] = comments.list(page.id);
     expect(recorded.at(-1)).toEqual({
       ref: { kind: 'page', id: page.id, title: 'Essay' },
-      summary: 'Commented on',
+      summary: 'Commented on “weak start” in',
       undo: { kind: 'comment-added', threadId: thread!.id },
     });
     expect(passages(page.id)).toEqual(new Map([[thread!.id, 'weak start']]));
@@ -331,7 +332,7 @@ describe('recordChanges and undoChange', () => {
     undoLast();
   });
 
-  it('keeps a comment thread the user answered since', async () => {
+  it('keeps a comment thread someone answered since', async () => {
     const page = pages.create(null, 'Essay');
     await call('append_to_page', { id: page.id, markdown: 'A weak start.' });
     await call('add_comment', {
@@ -340,9 +341,9 @@ describe('recordChanges and undoChange', () => {
       body: 'Open with the question instead.',
     });
     const [thread] = comments.list(page.id);
-    comments.reply(thread!.id, 'Good point.');
+    comments.reply(thread!.id, 'Good point.', AI_ORIGIN);
     expect(undoLast).toThrow(
-      'Could not undo that: you replied in that thread since. Resolve it on the page instead.',
+      'Could not undo that: someone wrote in that thread since. Resolve it on the page instead.',
     );
     expect(comments.list(page.id)[0]!.comments).toHaveLength(2);
   });
@@ -361,7 +362,7 @@ describe('recordChanges and undoChange', () => {
     const reply = comments.thread(thread!.id).comments[1]!;
     expect(recorded.at(-1)).toEqual({
       ref: { kind: 'page', id: page.id, title: 'Essay' },
-      summary: 'Replied to a comment on',
+      summary: 'Replied “Done.” to a comment in',
       undo: {
         kind: 'comment-replied',
         threadId: thread!.id,
@@ -376,7 +377,7 @@ describe('recordChanges and undoChange', () => {
     expect(after.resolvedAt).not.toBeNull();
   });
 
-  it('leaves a thread open when someone wrote in it after the chat', async () => {
+  it("keeps a reply someone answered, and undoes the chat's own in turn", async () => {
     const page = pages.create(null, 'Essay');
     await call('append_to_page', { id: page.id, markdown: 'A weak start.' });
     await call('add_comment', {
@@ -384,17 +385,23 @@ describe('recordChanges and undoChange', () => {
       quote: 'weak start',
       body: 'Is this clear?',
     });
+    const added = recorded.at(-1)!;
     const [thread] = comments.list(page.id);
-    comments.resolve(thread!.id, true);
     await call('reply_to_comment', { thread_id: thread!.id, body: 'Done.' });
-    comments.reply(thread!.id, 'Not quite.');
-    undoLast();
-    const after = comments.thread(thread!.id);
-    expect(after.comments.map((c) => c.body)).toEqual([
-      'Is this clear?',
-      'Not quite.',
-    ]);
-    expect(after.resolvedAt).toBeNull();
+    const replied = recorded.at(-1)!;
+    const undo = (change: NewChange) =>
+      undoChange(
+        { db: database.db, pages, tasks, artifacts, comments },
+        { targetId: change.ref.id, undo: change.undo },
+      );
+    // The thread has the chat's reply after it: that goes first.
+    expect(() => undo(added)).toThrow(/someone wrote in that thread since/);
+    const user = comments.reply(thread!.id, 'Not quite.').comments.at(-1)!;
+    expect(() => undo(replied)).toThrow(/someone wrote in that thread since/);
+    comments.delete(user.id);
+    undo(replied);
+    undo(added);
+    expect(comments.list(page.id)).toEqual([]);
   });
 
   it('records no comment that fails', async () => {
