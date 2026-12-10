@@ -1,0 +1,50 @@
+import type {
+  BrowserState,
+  BrowserTab,
+} from '../../browser-tabs/browser-state.ts';
+
+/** What a tab is called: its page's title, else its host, else "New tab". */
+export function tabLabel(tab: BrowserTab): string {
+  const title = tab.title.trim();
+  if (title) return title;
+  if (!tab.url) return 'New tab';
+  try {
+    return new URL(tab.url).host || tab.url;
+  } catch {
+    return tab.url;
+  }
+}
+
+/** The newer of two states; main numbers them as it sends them. */
+export function newerState(
+  current: BrowserState | undefined,
+  next: BrowserState,
+): BrowserState {
+  return current && current.version >= next.version ? current : next;
+}
+
+/** What the page area says when no page shows there, or undefined when one does. */
+export function pageMessage(
+  tab: BrowserTab | undefined,
+): { text: string; action: 'new-tab' | 'reload' | undefined } | undefined {
+  if (!tab) {
+    return { text: 'No tabs are open.', action: 'new-tab' };
+  }
+  if (tab.error) {
+    return { text: `This page didn't load: ${tab.error}.`, action: 'reload' };
+  }
+  if (!tab.url) {
+    return {
+      text: 'Type a web address or search words above.',
+      action: undefined,
+    };
+  }
+  return undefined;
+}
+
+/** The active tab of a state. */
+export function activeTab(
+  state: BrowserState | undefined,
+): BrowserTab | undefined {
+  return state?.tabs.find((tab) => tab.id === state.activeId);
+}

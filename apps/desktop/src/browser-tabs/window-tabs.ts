@@ -1,0 +1,267 @@
+import type {
+  BrowserWindow,
+  Event,
+  Input,
+  WebContents,
+  WebContentsView,
+} from 'electron';
+import { addressUrl, webUrl } from './address.ts';
+import type {
+  BrowserAction,
+  BrowserState,
+  BrowserTab,
+  ViewBounds,
+} from './browser-state.ts';
+import { browserShortcut, type BrowserShortcut } from './shortcuts.ts';
+import { MAX_TABS, TabList } from './tab-list.ts';
+
+/** Chromium's code for a load that was cut short by another one. */
+const ERR_ABORTED = -3;
+/** Longest page title kept; pages choose their own. */
+const MAX_TITLE_LENGTH = 500;
+/** How long after opening a window a page must wait to open another. */
+const OPEN_INTERVAL_MS = 1000;
+
+export interface WindowTabsOptions {
+  window: BrowserWindow;
+  /** Makes a hidden view for one tab's page, in the browsing session. */
+  createView(): WebContentsView;
+  /** Sends the tabs to the window after every change. */
+  send(state: BrowserState): void;
+  /** Asks the window to put the cursor in its address bar. */
+  focusAddress(): void;
+  /** Used to space out pop-ups; tests pass a fixed clock. */
+  now?(): number;
+}
+
+/**
+ * One window's web tabs. Each tab with a page has its own `WebContentsView`
+ * laid over the window where the browser view's page area is. Pages get no
+ * preload, no Node and the browsing session, and may only load http(s).
+ */
+export class WindowTabs {
+  readonly #options: WindowTabsOptions;
+  /** Kept: a closed window's `webContents` getter throws. */
+  readonly #windowContents: WebContents;
+  readonly #list = new TabList();
+  readonly #views = new Map<string, WebContentsView>();
+  #shown = false;
+  #bounds: ViewBounds | undefined;
+  /** When each tab's page last opened a window, against pop-up floods. */
+  readonly #lastOpen = new Map<string, number>();
+  /** A tab whose page takes focus once it shows, after an address was sent. */
+  #focusOnShow: string | undefined;
+  readonly #mac = process.platform === 'darwin';
+  readonly #onWindowKey = (event: Event, input: Input) => {
+    // The window's own keys only count while it shows the browser.
+    if (this.#shown) this.#onKey(event, input);
+  };
+
+  constructor(options: WindowTabsOptions) {
+    this.#options = options;
+    this.#windowContents = options.window.webContents;
+    this.#windowContents.on('before-input-event', this.#onWindowKey);
+  }
+
+  state(): BrowserState {
+    return this.#list.state();
+  }
+
+  act(action: BrowserAction): void {
+    if (action.type === 'open') {
+      if (!this.#open(action.text)) {
+        throw new Error(
+          `Close a tab first: a window keeps ${MAX_TABS} at most.`,
+        );
+      }
+    } else if (action.type === 'navigate')
+      this.#navigate(action.id, action.text);
+    else if (action.type === 'layout') {
+      this.#shown = action.shown;
+      this.#bounds = action.bounds;
+    } else if (action.type === 'close') this.#close(action.id);
+    else if (action.type === 'select') this.#list.select(action.id);
+    else this.#onTab(action.type, action.id);
+    this.#sync();
+  }
+
+  /** Closes every tab's page; the window is gone or going. */
+  dispose(): void {
+    if (!this.#windowContents.isDestroyed()) {
+      this.#windowContents.off('before-input-event', this.#onWindowKey);
+    }
+    for (const view of this.#views.values()) {
+      if (!view.webContents.isDestroyed()) view.webContents.close();
+    }
+    this.#views.clear();
+  }
+
+  /** Opens a tab, loading `text` when given; undefined when the window is full. */
+  #open(text?: string): BrowserTab | undefined {
+    const tab = this.#list.open();
+    if (tab && text) this.#navigate(tab.id, text);
+    return tab;
+  }
+
+  /**
+   * A page asked for a new window: open it as a tab, at most one a second
+   * per page and only from the page that shows, so no page fills the window.
+   */
+  #openFromPage(opener: string, url: string, background: boolean): void {
+    const now = (this.#options.now ?? Date.now)();
+    const last = this.#lastOpen.get(opener) ?? -Infinity;
+    if (!this.#shown || opener !== this.#list.activeId) return;
+    if (now - last < OPEN_INTERVAL_MS) return;
+    this.#lastOpen.set(opener, now);
+    const tab = this.#list.open({ background });
+    if (!tab) return;
+    this.#load(tab.id, url);
+    this.#sync();
+  }
+
+  #navigate(id: string, text: string): void {
+    const url = addressUrl(text);
+    if (url) this.#load(id, url);
+  }
+
+  /** Loads a checked web address in a tab. */
+  #load(id: string, url: string): void {
+    if (!this.#list.get(id)) return;
+    const contents = this.#viewFor(id).webContents;
+    this.#list.update(id, { url, error: undefined });
+    // Failures arrive as did-fail-load and show in the tab.
+    contents.loadURL(url).catch(() => undefined);
+    if (id === this.#list.activeId) this.#focusOnShow = id;
+  }
+
+  #onTab(type: 'back' | 'forward' | 'reload' | 'stop', id: string): void {
+    const contents = this.#views.get(id)?.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    const history = contents.navigationHistory;
+    if (type === 'back' && history.canGoBack()) history.goBack();
+    else if (type === 'forward' && history.canGoForward()) history.goForward();
+    else if (type === 'reload') contents.reload();
+    else if (type === 'stop') contents.stop();
+  }
+
+  #close(id: string): void {
+    if (!this.#list.close(id)) return;
+    const view = this.#views.get(id);
+    if (!view) return;
+    this.#views.delete(id);
+    this.#lastOpen.delete(id);
+    this.#options.window.contentView.removeChildView(view);
+    if (!view.webContents.isDestroyed()) view.webContents.close();
+  }
+
+  #viewFor(id: string): WebContentsView {
+    const existing = this.#views.get(id);
+    if (existing) return existing;
+    const view = this.#options.createView();
+    view.setVisible(false);
+    this.#views.set(id, view);
+    this.#options.window.contentView.addChildView(view);
+    this.#watch(id, view.webContents);
+    return view;
+  }
+
+  #watch(id: string, contents: WebContents): void {
+    const update = (change: Partial<BrowserTab>) => {
+      if (this.#list.update(id, change)) this.#sync();
+    };
+    const history = () => {
+      const url = contents.getURL();
+      return {
+        // Empty after a first load that failed: keep the address typed.
+        ...(url ? { url } : {}),
+        canGoBack: contents.navigationHistory.canGoBack(),
+        canGoForward: contents.navigationHistory.canGoForward(),
+      };
+    };
+    // A page opens new windows as tabs here; nothing opens outside the app.
+    contents.setWindowOpenHandler(({ url, disposition }) => {
+      const checked = webUrl(url);
+      if (checked) {
+        this.#openFromPage(id, checked, disposition === 'background-tab');
+      }
+      return { action: 'deny' };
+    });
+    const webOnly = (event: { url: string; preventDefault(): void }) => {
+      if (!webUrl(event.url)) event.preventDefault();
+    };
+    contents.on('will-navigate', webOnly);
+    contents.on('will-redirect', webOnly);
+    contents.on('did-start-loading', () =>
+      update({ loading: true, error: undefined }),
+    );
+    contents.on('did-stop-loading', () =>
+      update({ loading: false, ...history() }),
+    );
+    contents.on('did-navigate', () => update(history()));
+    contents.on('did-navigate-in-page', (_event, _url, mainFrame) => {
+      if (mainFrame) update(history());
+    });
+    contents.on('page-title-updated', (_event, title) =>
+      update({ title: title.slice(0, MAX_TITLE_LENGTH) }),
+    );
+    contents.on(
+      'did-fail-load',
+      // eslint-disable-next-line max-params -- Electron's did-fail-load signature
+      (_event, code, description, _url, mainFrame) => {
+        if (mainFrame && code !== ERR_ABORTED) {
+          update({ loading: false, error: description });
+        }
+      },
+    );
+    contents.on('render-process-gone', (_event, details) =>
+      update({ loading: false, error: `The page stopped (${details.reason})` }),
+    );
+    contents.on('before-input-event', (event, input) => {
+      if (this.#shown) this.#onKey(event, input);
+    });
+  }
+
+  #onKey(event: Event, input: Input): void {
+    const shortcut = browserShortcut(input, this.#mac);
+    if (!shortcut) return;
+    const active = this.#list.activeId;
+    // Ctrl+W with no tab keeps its usual meaning: close the window.
+    if (shortcut === 'close-tab' && !active) return;
+    event.preventDefault();
+    this.#run(shortcut, active);
+    this.#sync();
+  }
+
+  #run(shortcut: BrowserShortcut, active: string | undefined): void {
+    if (shortcut === 'new-tab') {
+      this.#open();
+      this.#focusAddress();
+    } else if (shortcut === 'focus-address') this.#focusAddress();
+    else if (!active) return;
+    else if (shortcut === 'close-tab') this.#close(active);
+    else this.#onTab(shortcut, active);
+  }
+
+  #focusAddress(): void {
+    if (this.#windowContents.isDestroyed()) return;
+    this.#windowContents.focus();
+    this.#options.focusAddress();
+  }
+
+  /** Sends the tabs to the window and shows the active tab's page, if any. */
+  #sync(): void {
+    const { window } = this.#options;
+    if (window.isDestroyed()) return;
+    const bounds = this.#shown ? this.#bounds : undefined;
+    for (const [id, view] of this.#views) {
+      const tab = this.#list.get(id);
+      const visible =
+        !!bounds && id === this.#list.activeId && !!tab?.url && !tab.error;
+      if (visible) view.setBounds(bounds);
+      view.setVisible(visible);
+      if (visible && this.#focusOnShow === id) view.webContents.focus();
+    }
+    this.#focusOnShow = undefined;
+    this.#options.send(this.#list.state());
+  }
+}

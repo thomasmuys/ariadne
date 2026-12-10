@@ -1,0 +1,98 @@
+import type { BrowserState } from '../../browser-tabs/browser-state.ts';
+import { tabLabel } from './tab-display.ts';
+
+export interface TabStripOptions {
+  /** The `role="tablist"` element. */
+  root: HTMLElement;
+  /** The id of the page area the tabs control. */
+  panelId: string;
+  select(id: string): void;
+  close(id: string): void;
+}
+
+interface TabItem {
+  item: HTMLElement;
+  tab: HTMLButtonElement;
+  close: HTMLButtonElement;
+}
+
+/**
+ * The row of tabs. Items are kept per tab and changed in place, so a title
+ * that changes while a page loads never replaces the button being pressed.
+ * Left and Right move between tabs.
+ */
+export function createTabStrip(options: TabStripOptions): {
+  render(state: BrowserState): void;
+} {
+  const { root } = options;
+  const items = new Map<string, TabItem>();
+  let order: string[] = [];
+
+  function makeItem(id: string): TabItem {
+    const item = document.createElement('div');
+    item.className = 'browser-tab';
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'browser-tab-title';
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', options.panelId);
+    tab.addEventListener('click', () => options.select(id));
+    tab.addEventListener('keydown', (event) => moveFocus(event, id));
+    // A middle click closes, as in other browsers.
+    tab.addEventListener('auxclick', (event) => {
+      if (event.button === 1) options.close(id);
+    });
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'icon small';
+    close.tabIndex = -1;
+    close.textContent = '×';
+    close.addEventListener('click', () => options.close(id));
+    item.append(tab, close);
+    return { item, tab, close };
+  }
+
+  function moveFocus(event: KeyboardEvent, id: string): void {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const at = order.indexOf(id);
+    const next = order[(at + step + order.length) % order.length];
+    if (next === undefined) return;
+    items.get(next)?.tab.focus();
+    options.select(next);
+  }
+
+  function render(state: BrowserState): void {
+    const ids = state.tabs.map((tab) => tab.id);
+    for (const [id, { item }] of items) {
+      if (!ids.includes(id)) {
+        item.remove();
+        items.delete(id);
+      }
+    }
+    for (const tab of state.tabs) {
+      let entry = items.get(tab.id);
+      if (!entry) {
+        entry = makeItem(tab.id);
+        items.set(tab.id, entry);
+      }
+      const label = tabLabel(tab);
+      const active = tab.id === state.activeId;
+      if (entry.tab.textContent !== label) entry.tab.textContent = label;
+      entry.tab.title = tab.url ? `${label}\n${tab.url}` : label;
+      entry.tab.setAttribute('aria-selected', String(active));
+      entry.tab.tabIndex = active ? 0 : -1;
+      entry.tab.setAttribute('aria-busy', String(tab.loading));
+      entry.close.setAttribute('aria-label', `Close tab, ${label}`);
+      entry.close.title = `Close tab, ${label}`;
+    }
+    // Moving a node ends a press on it: only reorder when the order changed.
+    if (ids.join() !== order.join()) {
+      root.append(...ids.map((id) => items.get(id)!.item));
+      order = ids;
+    }
+  }
+
+  return { render };
+}

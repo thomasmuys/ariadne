@@ -6,6 +6,10 @@ import type {
   SetCaptureShortcutResult,
 } from './capture-shortcut.ts';
 import type { ThemeSource } from './theme.ts';
+import type {
+  BrowserAction,
+  BrowserState,
+} from './browser-tabs/browser-state.ts';
 
 /** Channel on which the main process sends `HostConnectionState` to windows. */
 export const HOST_STATE_CHANNEL = 'ariadne:host-state';
@@ -52,6 +56,14 @@ export const GET_UPDATE_STATE_CHANNEL = 'ariadne:get-update-state';
 export const UPDATE_ACTION_CHANNEL = 'ariadne:update-action';
 /** A window stores the GitHub token for updates. */
 export const UPDATE_TOKEN_CHANNEL = 'ariadne:update-token';
+
+/** A window asks for its web tabs' `BrowserState`; main pushes changes on STATE. */
+export const GET_BROWSER_STATE_CHANNEL = 'ariadne:get-browser-state';
+export const BROWSER_STATE_CHANNEL = 'ariadne:browser-state';
+/** A window sends a `BrowserAction` to its tabs. */
+export const BROWSER_ACTION_CHANNEL = 'ariadne:browser-action';
+/** Main asks a window to put the cursor in its address bar (Ctrl+L, Ctrl+T). */
+export const BROWSER_FOCUS_ADDRESS_CHANNEL = 'ariadne:browser-focus-address';
 
 /** Host methods a window may call. Everything else stays in the main process. */
 export const RENDERER_METHODS = [
@@ -210,4 +222,11 @@ export interface AriadneBridge {
   updateNow(): Promise<void>;
   /** Stores the GitHub token updates need; rejects one that is not valid. */
   setUpdateToken(token: string): Promise<void>;
+  /** This window's web tabs. */
+  getBrowserState(): Promise<BrowserState>;
+  onBrowserState(listener: (state: BrowserState) => void): () => void;
+  /** Opens, closes, steers or places this window's web tabs. */
+  browserAction(action: BrowserAction): Promise<void>;
+  /** Called when a key pressed in a web page asks for the address bar. */
+  onBrowserFocusAddress(listener: () => void): () => void;
 }
