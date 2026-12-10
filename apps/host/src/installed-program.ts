@@ -3,8 +3,8 @@ import { access, realpath, stat } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 
 /**
- * Finding a program the user installed (Claude Code, Codex), the way a
- * terminal would. Apps opened from a desktop get a short PATH (macOS gives
+ * Finding a program the user installed (Claude Code, Codex, Gemini CLI), the
+ * way a terminal would. Apps opened from a desktop get a short PATH (macOS gives
  * them `/usr/bin:/bin`), so callers add the usual install folders too.
  */
 
@@ -68,11 +68,11 @@ export async function runnableFile(path: string): Promise<string | undefined> {
  * The first candidate `resolve` turns into a program to start, else
  * `fallback()`. Gives up on the candidates after a few seconds.
  */
-export async function findFirst(
+export async function findFirst<T = string>(
   candidates: string[],
-  resolve: (candidate: string) => Promise<string | undefined>,
-  fallback: () => string | undefined = () => undefined,
-): Promise<string | undefined> {
+  resolve: (candidate: string) => Promise<T | undefined>,
+  fallback: () => T | undefined = () => undefined,
+): Promise<T | undefined> {
   let timer: NodeJS.Timeout | undefined;
   const found = await Promise.race([
     (async () => {
@@ -82,7 +82,7 @@ export async function findFirst(
       }
       return fallback();
     })(),
-    new Promise<string | undefined>((done) => {
+    new Promise<T | undefined>((done) => {
       timer = setTimeout(() => done(fallback()), SEARCH_TIMEOUT_MS);
     }),
   ]);
