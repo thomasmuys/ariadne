@@ -45,6 +45,8 @@ export interface SidebarProjects {
   /** Shows the chosen project's home. */
   showHome(): void;
   hideHome(): void;
+  /** Calls `listener` each time another project is chosen. */
+  onSwitch(listener: () => void): void;
   readonly projectsVisible: boolean;
   /** Enables the project controls while the host is connected. */
   setConnected(connected: boolean): void;
@@ -149,6 +151,9 @@ export function createSidebarProjects(
     renderHomeButton();
   }
 
+  /** Told each time another project is chosen (`onSwitch`). */
+  const switchListeners: (() => void)[] = [];
+
   /**
    * Shows only project `id`'s pages and tasks, or everything when undefined.
    * The open page stays open if it is in the project; otherwise the
@@ -162,6 +167,7 @@ export function createSidebarProjects(
     tasksView.setProject(id);
     projectChanged();
     switched();
+    for (const listener of switchListeners) listener();
     // The home follows the project chosen; with none there is no home.
     if (id === undefined) hideHome();
     shell.renderTree();
@@ -424,6 +430,7 @@ export function createSidebarProjects(
     openHome,
     showHome,
     hideHome,
+    onSwitch: (listener) => void switchListeners.push(listener),
     get projectsVisible() {
       return projectsView.visible;
     },

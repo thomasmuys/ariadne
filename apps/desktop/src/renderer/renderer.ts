@@ -314,7 +314,6 @@ const commentsPanel = createCommentsPanel({
   onError: showError,
 });
 
-// Every view shown in the page's place names itself in `data-view`.
 commentsButton.addEventListener('click', () => {
   if (commentsPanel.visible || mainArea.dataset.view === undefined)
     commentsPanel.toggle();
@@ -482,10 +481,7 @@ const projects = createSidebarProjects(shell, {
   tasksView,
   movePage: (id, target) => sidebar.movePage(id, target),
   hideComments: () => commentsPanel.hide(),
-  projectChanged: () => {
-    chat.projectChanged();
-    appHistory.track();
-  },
+  projectChanged: () => chat.projectChanged(),
   switched: () => runsView.setProject(),
   runs: {
     start: (projectId) => showRuns({ start: { projectId, prompt: '' } }),

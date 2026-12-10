@@ -14,6 +14,7 @@ export const settle = () => new Promise((resolve) => setTimeout(resolve));
 export function setUp() {
   const main = document.createElement('main');
   document.body.replaceChildren(main);
+  let switched = () => {};
   let fromMain: (step: HistoryStep) => void = () => {};
   const history: { taskShown?: (id: string | undefined) => void } = {};
   const shell = {
@@ -58,6 +59,7 @@ export function setUp() {
       main.dataset.view = 'project-home';
     }),
     showHome: vi.fn(() => (main.dataset.view = 'project-home')),
+    onSwitch: (listener: () => void) => (switched = listener),
   };
   const app = createAppHistory({
     shell: shell as unknown as Shell,
@@ -71,5 +73,10 @@ export function setUp() {
   };
   const where = () =>
     main.dataset.view ?? (shell.current ? `page ${shell.current.id}` : '');
-  return { main, shell, projects, app, go, where };
+  /** Chooses project `id` from the rail: its home follows. */
+  const switchProject = (id: string) => {
+    shell.selectedProject = id;
+    switched();
+  };
+  return { main, shell, projects, app, go, where, switchProject };
 }

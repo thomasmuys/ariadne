@@ -79,8 +79,7 @@ describe('createAppHistory', () => {
     t.projects.openHome('p1');
     await settle();
     // Switching from the rail keeps the home, for the new project.
-    t.shell.selectedProject = 'p2';
-    t.app.track();
+    t.switchProject('p2');
     await settle();
     await t.go('back');
     expect(t.projects.openHome).toHaveBeenLastCalledWith('p1');

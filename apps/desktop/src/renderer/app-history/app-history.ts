@@ -17,14 +17,12 @@ export interface AppHistoryOptions {
     openHome(id: string): void;
     /** Shows the chosen project's home. */
     showHome(): void;
+    onSwitch(listener: () => void): void;
   };
 }
 
 export interface AppHistory {
-  /**
-   * The open page or the chosen project may have changed: notes where the
-   * main area is once the change settles.
-   */
+  /** The open page may have changed: notes it once the change settles. */
   track(): void;
   /** The task view shows task `id` now, or the list when undefined. */
   taskShown(id: string | undefined): void;
@@ -122,6 +120,8 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
     if (place) open(place);
   }
 
+  // A project's home shows the new project's once another is chosen.
+  projects.onSwitch(track);
   new MutationObserver(track).observe(main, {
     attributes: true,
     attributeFilter: ['data-view'],
@@ -129,20 +129,10 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
 
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || dialogOpen()) return;
-    const shortcut = browserShortcut(
-      {
-        type: 'keyDown',
-        key: event.key,
-        control: event.ctrlKey,
-        meta: event.metaKey,
-        alt: event.altKey,
-        shift: event.shiftKey,
-      },
-      isMac(),
-    );
-    if (shortcut !== 'back' && shortcut !== 'forward') return;
+    const step = keyStep(event);
+    if (!step) return;
     event.preventDefault();
-    if (!event.repeat) go(shortcut);
+    if (!event.repeat) go(step);
   });
 
   // Windows and Linux send the mouse's buttons through main instead, for
@@ -184,6 +174,22 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
       track();
     },
   };
+}
+
+/** The step a key press means, as the Browser reads its back and forward keys. */
+function keyStep(event: KeyboardEvent): HistoryStep | undefined {
+  const shortcut = browserShortcut(
+    {
+      type: 'keyDown',
+      key: event.key,
+      control: event.ctrlKey,
+      meta: event.metaKey,
+      alt: event.altKey,
+      shift: event.shiftKey,
+    },
+    isMac(),
+  );
+  return shortcut === 'back' || shortcut === 'forward' ? shortcut : undefined;
 }
 
 /** The mouse's back (4th) and forward (5th) buttons, as `MouseEvent.button`. */
