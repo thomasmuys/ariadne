@@ -238,6 +238,33 @@ async function moveOne(
   };
 }
 
+/**
+ * Moves `uid` marked read there. A message read on the server already
+ * keeps its flag whatever happens; one Ariadne flags goes back to unread
+ * if the move fails, since it stays in the inbox.
+ */
+async function moveAsRead(
+  client: ImapFlow,
+  uid: number,
+  to: string,
+): Promise<Pick<MovedMessage, 'uid' | 'uidValidity'>> {
+  const found = await client.fetchOne(
+    String(uid),
+    { uid: true, flags: true },
+    { uid: true },
+  );
+  if (found && found.flags?.has('\\Seen')) return moveOne(client, uid, to);
+  await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
+  try {
+    return await moveOne(client, uid, to);
+  } catch (error) {
+    await client
+      .messageFlagsRemove(String(uid), ['\\Seen'], { uid: true })
+      .catch(() => undefined);
+    throw error;
+  }
+}
+
 /** The newest message in the open folder with this Message-ID. */
 async function findByMessageId(
   client: ImapFlow,
@@ -309,25 +336,9 @@ function imapSession(
             'bad_request',
             'The inbox changed on the server. Press Check now, then try again.',
           );
-        if (!seen) return moveOne(client, uid, folder);
-        // Read on the server already: nothing to add, nor to take back.
-        const flags = await client.fetchOne(
-          String(uid),
-          { uid: true, flags: true },
-          { uid: true },
-        );
-        if (flags && flags.flags?.has('\\Seen'))
-          return moveOne(client, uid, folder);
-        await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
-        try {
-          return await moveOne(client, uid, folder);
-        } catch (error) {
-          // It stays in the inbox, so it stays as unread as it was there.
-          await client
-            .messageFlagsRemove(String(uid), ['\\Seen'], { uid: true })
-            .catch(() => undefined);
-          throw error;
-        }
+        return seen
+          ? moveAsRead(client, uid, folder)
+          : moveOne(client, uid, folder);
       }),
     moveBack: (moved) => guard(() => moveBack(client, moved)),
     markUnseen: (uid) =>
