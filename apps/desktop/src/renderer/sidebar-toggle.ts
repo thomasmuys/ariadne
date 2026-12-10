@@ -1,4 +1,5 @@
-import { commandKey } from './shell.ts';
+import { keyLabel } from './commands/registry.ts';
+import { commandKey, isMac } from './shell.ts';
 
 /** Where the window remembers that the user hid the sidebar. */
 export const SIDEBAR_KEY = 'ariadne:sidebar-collapsed';
@@ -43,7 +44,7 @@ export function createSidebarToggle({
   sidebar,
   storage = localStorage,
 }: SidebarToggleOptions): SidebarToggle {
-  const keys = navigator.platform.startsWith('Mac') ? '⌘\\' : 'Ctrl \\';
+  const keys = keyLabel('\\', isMac());
   let collapsed = false;
 
   function apply(next: boolean): void {

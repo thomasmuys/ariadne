@@ -24,6 +24,7 @@ import { createPageSidebar } from './page-sidebar.ts';
 import { createNotice } from './notice.ts';
 import { createCommandRegistry } from './commands/registry.ts';
 import { createMainViews } from './main-view.ts';
+import { addWindowCommands } from './window-commands.ts';
 import {
   createRunsView,
   RUNS_VIEW,
@@ -332,14 +333,6 @@ commentsButton.addEventListener('click', () => {
     return;
   commentsPanel.toggle();
 });
-shell.commands.add({
-  id: 'ai.toggle',
-  title: 'Ask AI',
-  keywords: ['assistant', 'question', 'panel'],
-  key: 'j',
-  enabled: () => shell.connected,
-  run: () => aiPanel.toggle(),
-});
 
 // ── Images, slash menu and embeds ──────────────────────────────────────────
 
@@ -488,28 +481,6 @@ tasksButton.addEventListener('click', () => {
   if (tasksView.visible) showPages();
   else showTasks();
 });
-shell.commands.add(
-  {
-    id: 'tasks.open',
-    title: 'Open Tasks',
-    keywords: ['go', 'show', 'view'],
-    enabled: () => shell.connected,
-    run: () => showTasks(),
-  },
-  {
-    id: 'tasks.new',
-    title: 'New task',
-    keywords: ['create', 'add', 'todo'],
-    enabled: () => shell.connected,
-    // An untitled task in the chosen project, opened to type its title.
-    run: () =>
-      run(
-        api
-          .call('tasks.create', { projectId: shell.selectedProject ?? null })
-          .then((task) => showTasks(task.id, 'title')),
-      ),
-  },
-);
 
 // ── History ────────────────────────────────────────────────────────────────
 
@@ -581,13 +552,10 @@ runsView.setConnected(shell.connected);
 // After the sidebar's own listener has switched the project.
 $('#project-switch').addEventListener('change', () => runsView.setProject());
 const showRuns = (target?: RunsTarget) => runsSwitch.show(target);
-shell.commands.add({
-  id: 'runs.start',
-  title: 'Start an agent run',
-  keywords: ['new', 'claude', 'codex', 'gemini'],
-  enabled: () => shell.connected,
-  run: () =>
-    showRuns({ start: { projectId: shell.selectedProject ?? '', prompt: '' } }),
+addWindowCommands(shell, {
+  toggleAi: () => aiPanel.toggle(),
+  showTasks,
+  showRuns,
 });
 
 /** Opens the new run form for a task; its description follows. */

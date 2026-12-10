@@ -9,9 +9,12 @@ import type { CommandRegistry } from './commands/registry.ts';
 export const $ = <T extends HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!;
 
+/** Whether the window runs on macOS, where Cmd takes Ctrl's place. */
+export const isMac = (): boolean => navigator.platform.startsWith('Mac');
+
 /** True when the platform's command key (Cmd on macOS, else Ctrl) is down. */
 export function commandKey(event: KeyboardEvent | MouseEvent): boolean {
-  return navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey;
+  return isMac() ? event.metaKey : event.ctrlKey;
 }
 
 /**

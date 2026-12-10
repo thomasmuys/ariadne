@@ -11,7 +11,7 @@ import {
   type TaskChipInfo,
   type TasksBlocks,
 } from '@ariadne/editor';
-import { $, commandKey, type Shell } from './shell.ts';
+import { $, commandKey, isMac, type Shell } from './shell.ts';
 import { createTaskMenu, type TaskChoice } from './task-menu.ts';
 import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
 
@@ -303,7 +303,7 @@ export function createTaskChips(
         !event.getModifierState('AltGraph') &&
         (event.key.toLowerCase() === 'm' ||
           // Option changes the key on a Mac.
-          (navigator.platform.startsWith('Mac') && event.code === 'KeyM')) &&
+          (isMac() && event.code === 'KeyM')) &&
         current &&
         shell.connected
       ) {

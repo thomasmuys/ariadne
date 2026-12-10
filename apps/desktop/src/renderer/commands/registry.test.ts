@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createCommandRegistry,
   keyLabel,
-  matchCommand,
   type Command,
   type CommandKey,
 } from './registry.ts';
@@ -81,30 +80,10 @@ describe('createCommandRegistry', () => {
   });
 });
 
-describe('matchCommand', () => {
-  const newTask = command('New task', { keywords: ['create', 'todo'] });
-
-  it('matches by the start of the title first', () => {
-    expect(matchCommand('new t', newTask)).toBe('title');
-    expect(matchCommand('  NEW   task ', newTask)).toBe('title');
-    expect(matchCommand('', newTask)).toBe('title');
-  });
-
-  it('matches when every typed word starts a word of the title or keywords', () => {
-    expect(matchCommand('task', newTask)).toBe('words');
-    expect(matchCommand('create ta', newTask)).toBe('words');
-    expect(matchCommand('dark', command('Switch to dark theme'))).toBe('words');
-  });
-
-  it('does not match letters inside words, or other words', () => {
-    expect(matchCommand('ask', newTask)).toBeUndefined();
-    expect(matchCommand('new page', newTask)).toBeUndefined();
-  });
-});
-
 describe('keyLabel', () => {
   it('reads as the platform writes command keys', () => {
     expect(keyLabel('d', false)).toBe('Ctrl D');
     expect(keyLabel('d', true)).toBe('⌘D');
+    expect(keyLabel('\\', false)).toBe('Ctrl \\');
   });
 });

@@ -8,7 +8,7 @@ import {
   withCommandHits,
   withTaskHits,
 } from './palette.ts';
-import { $, onCommandKey, type Shell } from './shell.ts';
+import { $, isMac, onCommandKey, type Shell } from './shell.ts';
 
 /**
  * The search palette (Ctrl K): pages by words and meaning, tasks, and the
@@ -20,7 +20,7 @@ export function createSearchPalette(
   searchButton: HTMLButtonElement,
 ): ReturnType<typeof createPalette> {
   const { api, commands } = shell;
-  const mac = navigator.platform.startsWith('Mac');
+  const mac = isMac();
   const palette = createPalette({
     root: $('#palette'),
     input: $<HTMLInputElement>('#palette-input'),

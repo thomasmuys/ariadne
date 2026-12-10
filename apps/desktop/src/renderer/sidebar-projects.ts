@@ -45,6 +45,33 @@ function projectLabel(project: Project): string {
 }
 
 /**
+ * Commands to switch to each project but `selected`, and to all of them when
+ * one is chosen. `pick` takes a project's id, or `''` for all.
+ */
+export function switchCommands(
+  projects: readonly Project[],
+  selected: string | undefined,
+  pick: (id: string) => void,
+): Command[] {
+  const all: Command = {
+    id: 'project.all',
+    title: 'Show all projects',
+    keywords: ['switch', 'every'],
+    run: () => pick(''),
+  };
+  return [
+    ...(selected === undefined ? [] : [all]),
+    ...projects
+      .filter((project) => project.id !== selected)
+      .map((project) => ({
+        id: `project.${project.id}`,
+        title: `Switch to project ${projectLabel(project)}`,
+        run: () => pick(project.id),
+      })),
+  ];
+}
+
+/**
  * Projects in the main window: the sidebar's project menu, the project an
  * open page is in, the Projects view and the chosen project's home.
  */
@@ -256,33 +283,15 @@ export function createSidebarProjects(
     enabled: () => shell.connected,
     run: showProjects,
   });
-  shell.commands.addSource(() => (shell.connected ? switchCommands() : []));
-
-  /** Switch to each other project, and back to all of them. */
-  function switchCommands(): Command[] {
-    const { selectedProject } = shell;
-    // Through the menu, so everything that follows it hears of the switch.
-    const pick = (id: string) => {
-      projectSwitch.value = id;
-      projectSwitch.dispatchEvent(new Event('change'));
-    };
-    const all: Command = {
-      id: 'project.all',
-      title: 'Show all projects',
-      keywords: ['switch', 'every'],
-      run: () => pick(''),
-    };
-    return [
-      ...(selectedProject === undefined ? [] : [all]),
-      ...shell.projects
-        .filter((project) => project.id !== selectedProject)
-        .map((project) => ({
-          id: `project.${project.id}`,
-          title: `Switch to project ${projectLabel(project)}`,
-          run: () => pick(project.id),
-        })),
-    ];
-  }
+  shell.commands.addSource(() =>
+    shell.connected
+      ? switchCommands(shell.projects, shell.selectedProject, (id) => {
+          // Through the menu, so everything that follows it hears of it.
+          projectSwitch.value = id;
+          projectSwitch.dispatchEvent(new Event('change'));
+        })
+      : [],
+  );
 
   const projectHome = createProjectHome({
     root: $('#project-home'),

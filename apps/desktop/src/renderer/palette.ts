@@ -7,12 +7,8 @@ import {
   type PageSearchHit,
   type Task,
 } from '@ariadne/contracts';
-import {
-  keyLabel,
-  matchCommand,
-  type Command,
-  type CommandMatch,
-} from './commands/registry.ts';
+import { rankCommands, type CommandMatch } from './commands/rank.ts';
+import { keyLabel, type Command } from './commands/registry.ts';
 
 /** One row in the palette: a page, a task with its key, or a command. */
 export interface PaletteHit {
@@ -130,27 +126,6 @@ const commandHit = (command: Command, mac: boolean): PaletteHit => ({
   snippet: '',
   ...(command.key ? { shortcut: keyLabel(command.key, mac) } : {}),
 });
-
-/**
- * Commands that match `text`: those whose title starts with it first, each
- * group in the order of their titles.
- */
-function rankCommands(
-  text: string,
-  commands: readonly Command[],
-): { command: Command; match: CommandMatch }[] {
-  return commands
-    .map((command) => ({ command, match: matchCommand(text, command) }))
-    .filter(
-      (found): found is { command: Command; match: CommandMatch } =>
-        found.match !== undefined,
-    )
-    .sort(
-      (a, b) =>
-        Number(a.match === 'words') - Number(b.match === 'words') ||
-        a.command.title.localeCompare(b.command.title),
-    );
-}
 
 /** Every command that matches `text`, for a query after `>`. */
 export function commandHits(
@@ -280,6 +255,9 @@ export function createPalette(options: PaletteOptions): {
         item.setAttribute('aria-selected', String(index === active));
         item.dataset.kind = hit.kind;
         if (hit.related) item.dataset.related = 'true';
+        // Read out too: a command and a page can have the same words.
+        if (hit.kind === 'command')
+          item.setAttribute('aria-description', 'Command');
         if (hit.key) {
           const key = document.createElement('span');
           key.className = 'hit-key';
