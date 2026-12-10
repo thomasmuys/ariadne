@@ -74,6 +74,37 @@ describe('createAppHistory', () => {
     expect(t.where()).toBe('project-home');
   });
 
+  it('notes a project switch on its home, and shows a home already chosen', async () => {
+    const t = setUp();
+    t.projects.openHome('p1');
+    await settle();
+    // Switching from the rail keeps the home, for the new project.
+    t.shell.selectedProject = 'p2';
+    t.app.track();
+    await settle();
+    await t.go('back');
+    expect(t.projects.openHome).toHaveBeenLastCalledWith('p1');
+    await t.go('forward');
+    expect(t.projects.openHome).toHaveBeenLastCalledWith('p2');
+    t.shell.showView('chat');
+    await settle();
+    await t.go('back');
+    expect(t.projects.showHome).toHaveBeenCalledTimes(1);
+    expect(t.projects.openHome).toHaveBeenCalledTimes(3);
+  });
+
+  it('notes the list for a task that is gone', async () => {
+    const t = setUp();
+    t.shell.showView('chat');
+    await settle();
+    t.shell.showTasks('deleted');
+    await settle();
+    t.shell.showView('runs');
+    await settle();
+    await t.go('back');
+    expect(t.shell.showTasks).toHaveBeenLastCalledWith(undefined);
+  });
+
   it('leaves a page’s versions for that page on Back', async () => {
     const t = setUp();
     t.shell.showView('chat');

@@ -15,11 +15,16 @@ export interface AppHistoryOptions {
     showProjects(): void;
     /** Chooses project `id` and shows its home. */
     openHome(id: string): void;
+    /** Shows the chosen project's home. */
+    showHome(): void;
   };
 }
 
 export interface AppHistory {
-  /** The open page may have changed: notes it once the change settles. */
+  /**
+   * The open page or the chosen project may have changed: notes where the
+   * main area is once the change settles.
+   */
   track(): void;
   /** The task view shows task `id` now, or the list when undefined. */
   taskShown(id: string | undefined): void;
@@ -94,9 +99,10 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
     if (place.kind === 'page') shell.leaveForPage(place.id);
     else if (place.kind === 'tasks') shell.showTasks(place.task);
     else if (place.name === 'projects') projects.showProjects();
-    else if (place.name === 'project-home' && place.project) {
-      projects.openHome(place.project);
-    } else shell.showView(place.name);
+    else if (place.name !== 'project-home' || !place.project) {
+      shell.showView(place.name);
+    } else if (place.project === shell.selectedProject) projects.showHome();
+    else projects.openHome(place.project);
   }
 
   function go(step: HistoryStep): void {
@@ -108,8 +114,12 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
       open(current);
       return;
     }
-    const place = history.step(step, usable);
-    if (place && !samePlace(place, where())) open(place);
+    // Past any place that shows already, so every press shows something.
+    let place = history.step(step, usable);
+    while (place && samePlace(place, where())) {
+      place = history.step(step, usable);
+    }
+    if (place) open(place);
   }
 
   new MutationObserver(track).observe(main, {
@@ -169,7 +179,8 @@ export function createAppHistory(options: AppHistoryOptions): AppHistory {
   return {
     track,
     taskShown(id) {
-      shownTask = id;
+      // A task that is gone shows the list instead.
+      shownTask = id && usable({ kind: 'tasks', task: id }) ? id : undefined;
       track();
     },
   };

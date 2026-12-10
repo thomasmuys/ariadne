@@ -312,6 +312,12 @@ describe('tasks view', () => {
     expect(t.root.querySelector<HTMLElement>('.task-detail')!.hidden).toBe(
       true,
     );
+    // A slower earlier show gives way to the one after it.
+    await Promise.all([t.view.show(sketch.id), t.view.show()]);
+    await t.settle();
+    expect(t.root.querySelector<HTMLElement>('.task-detail')!.hidden).toBe(
+      true,
+    );
     expect(t.root.querySelector<HTMLElement>('.task-list')!.hidden).toBe(false);
     expect(shown).toEqual([sketch.id, undefined]);
   });

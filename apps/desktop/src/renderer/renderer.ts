@@ -482,7 +482,10 @@ const projects = createSidebarProjects(shell, {
   tasksView,
   movePage: (id, target) => sidebar.movePage(id, target),
   hideComments: () => commentsPanel.hide(),
-  projectChanged: () => chat.projectChanged(),
+  projectChanged: () => {
+    chat.projectChanged();
+    appHistory.track();
+  },
   switched: () => runsView.setProject(),
   runs: {
     start: (projectId) => showRuns({ start: { projectId, prompt: '' } }),

@@ -459,7 +459,7 @@ export class WindowTabs {
     // Ctrl+W with no tab keeps its usual meaning: close the window.
     if (shortcut === 'close-tab' && !active) return false;
     event.preventDefault();
-    this.#run(shortcut, active);
+    this.#run(shortcut, active, input.isAutoRepeat);
     this.#sync();
     return true;
   }
@@ -480,9 +480,16 @@ export class WindowTabs {
     return true;
   }
 
-  #run(shortcut: BrowserShortcut, active: string | undefined): void {
+  #run(
+    shortcut: BrowserShortcut,
+    active: string | undefined,
+    repeat: boolean,
+  ): void {
     if (shortcut === 'back' || shortcut === 'forward') {
-      if (!this.stepHistory(shortcut)) this.#options.stepWindow(shortcut);
+      // A held key steps the tab, but leaves it only once.
+      if (!this.stepHistory(shortcut) && !repeat) {
+        this.#options.stepWindow(shortcut);
+      }
     } else if (shortcut === 'new-tab') {
       this.#open();
       this.#focusAddress();

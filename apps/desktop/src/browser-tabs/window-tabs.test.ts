@@ -439,6 +439,12 @@ describe('WindowTabs', () => {
     expect(forward(page)).toBe(true);
     expect(page.calls).not.toContain('forward');
     expect(t.stepWindow).toHaveBeenLastCalledWith('forward');
+    // A held key leaves the tab once, not once per repeat.
+    const held = mac
+      ? { meta: true, isAutoRepeat: true }
+      : { alt: true, isAutoRepeat: true };
+    expect(t.key(page, mac ? ']' : 'ArrowRight', held)).toBe(true);
+    expect(t.stepWindow).toHaveBeenCalledTimes(2);
     // The mouse's buttons ask the tab first too.
     expect(t.tabs.stepHistory('back')).toBe(true);
     expect(t.tabs.stepHistory('forward')).toBe(false);

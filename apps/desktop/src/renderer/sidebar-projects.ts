@@ -42,6 +42,8 @@ export interface SidebarProjects {
   hideProjects(): void;
   /** Chooses project `id` and shows its home. */
   openHome(id: string): void;
+  /** Shows the chosen project's home. */
+  showHome(): void;
   hideHome(): void;
   readonly projectsVisible: boolean;
   /** Enables the project controls while the host is connected. */
@@ -420,6 +422,7 @@ export function createSidebarProjects(
     showProjects,
     hideProjects,
     openHome,
+    showHome,
     hideHome,
     get projectsVisible() {
       return projectsView.visible;

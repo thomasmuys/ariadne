@@ -32,7 +32,7 @@ export function setUp() {
     ]),
     taskList: [{ id: 't1' }],
     tasksReady: true,
-    projects: [{ id: 'p1' }],
+    projects: [{ id: 'p1' }, { id: 'p2' }],
     selectedProject: undefined as string | undefined,
     leaveForPage: vi.fn((id: string) => {
       delete main.dataset.view;
@@ -57,6 +57,7 @@ export function setUp() {
       shell.selectedProject = id;
       main.dataset.view = 'project-home';
     }),
+    showHome: vi.fn(() => (main.dataset.view = 'project-home')),
   };
   const app = createAppHistory({
     shell: shell as unknown as Shell,

@@ -6,7 +6,7 @@ Choose **Browser** in the sidebar to browse the web in tabs inside Ariadne. Your
 
 - Type an address, or search words for a DuckDuckGo search, in the address bar and press Enter.
 - **←**, **→** and **↻** go back, forward and reload; **+** opens a new tab. Hover a button to see its shortcut.
-- Your mouse's back and forward buttons, and **Alt+←** and **Alt+→**, go back and forward through the tab's pages. At its first page, back takes you to the place you were before the Browser, as it does [anywhere in Ariadne](/start/first-start#go-back-and-forward).
+- Your mouse's back and forward buttons, and **Alt+←** and **Alt+→**, go back and forward through the tab's pages. At its first page, back takes you to the place you were before the Browser, as it does [anywhere in Ariadne](/start/first-start#go-back-and-forward). On a Mac, the mouse buttons work only outside the web page itself (on the tab bar or the address bar); ⌘[ and ⌘] work everywhere.
 - **Ctrl+T** opens a tab, **Ctrl+W** closes it and **Ctrl+L** goes to the address bar. Links that open a new window open a new tab.
 - Ariadne's own keys work over a web page: Ctrl+K searches, Ctrl+J opens the assistant, Ctrl+D opens today's note and Ctrl+\\ hides the sidebar.
 
