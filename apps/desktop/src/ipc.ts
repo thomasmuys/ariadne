@@ -4,6 +4,7 @@ import { browserApi } from './browser-tabs/channels.ts';
 import { captureApi } from './capture-channels.ts';
 import { desktopApi } from './desktop-channels.ts';
 import { filesApi } from './files/channels.ts';
+import { helpApi } from './help/guide-channels.ts';
 import { hostApi } from './host-channels.ts';
 import { mailApi } from './mail/channels.ts';
 import { runNoticesApi } from './run-notices/channels.ts';
@@ -200,6 +201,7 @@ const BRIDGE_PARTS = [
   filesApi,
   mailApi,
   runNoticesApi,
+  helpApi,
 ] as const;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

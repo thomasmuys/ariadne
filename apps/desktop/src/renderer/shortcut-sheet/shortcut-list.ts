@@ -77,6 +77,7 @@ function anywhere(
     press('Search pages and tasks, and run commands', 'Mod-k'),
     ...keyed,
     press('Hide or show the sidebar', 'Mod-\\'),
+    press('Open Help', 'F1'),
     captureEntry(capture),
     press('Close a menu, panel or dialog', 'Escape'),
   ];

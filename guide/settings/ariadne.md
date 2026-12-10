@@ -1,5 +1,16 @@
 # Ariadne
 
+## Help
+
+This guide, built into the app. It matches the version you run and works offline.
+
+![Settings > Help, with the guide's contents](/shots/help.png)
+
+- Open it with **F1**, from **Settings > Help**, or with Ctrl+K: type **help** and a topic, such as **Help: Tasks and boards**.
+- **Search help** finds pages and sections by their words. Press Enter to open the first one.
+- Links to other pages stay in Help; **‹ Back** returns to the page before, or to the contents. Links to websites open in your browser.
+- A page about a view or setting has a button at the top that opens it, such as **Open Settings: Backups**.
+
 ## What's new
 
 Every build of Ariadne since the v2 start, newest first, each with what it changed. Changes that only affect how Ariadne is built are counted on one line per build. After an update, the **Settings** button shows a dot and the builds that are new since the one you had carry a **New** label; opening the section clears the dot. The same list is in this guide under [What's new](/reference/whats-new).

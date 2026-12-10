@@ -11,6 +11,7 @@ Press **Ctrl+/** in Ariadne for the full list, which always matches your build. 
 | Ctrl+D          | Open today's note                                                                                                           |
 | Ctrl+/          | Show every shortcut                                                                                                         |
 | Ctrl+\\         | Hide or show the sidebar                                                                                                    |
+| F1              | Open [Help](/settings/ariadne#help), the guide inside the app                                                               |
 | Alt+Shift+Space | Quick capture from any app (Control+Shift+Space on macOS, with ⌃; change it in [Settings](/settings/general#quick-capture)) |
 | Esc             | Close a menu, panel or dialog                                                                                               |
 

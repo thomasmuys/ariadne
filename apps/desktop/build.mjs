@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { buildGuide } from './src/help/build-guide.ts';
 
 const out = 'out';
 
@@ -195,6 +196,12 @@ rmSync(`${out}/host-stubs`, { recursive: true, force: true });
 for (const file of ['index.html', 'capture.html', 'capture.css', 'theme.css']) {
   copyFileSync(`src/renderer/${file}`, `${out}/${file}`);
 }
+// The user guide, for Help: the same pages GitHub Pages publishes, as the
+// allow-listed tree main serves to windows (src/help/).
+writeFileSync(
+  `${out}/guide.json`,
+  JSON.stringify(await buildGuide(join(import.meta.dirname, '../../guide'))),
+);
 // The window icon (see app-windows.ts); packaging reads icon/ directly.
 for (const file of ['icon.ico', 'icon.png']) {
   copyFileSync(`icon/${file}`, `${out}/${file}`);

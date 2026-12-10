@@ -3,6 +3,7 @@ import { backupsSection } from '../backup-panel.ts';
 import { browserSection } from '../browser/browser-section.ts';
 import { calendarsSection } from '../calendars/calendars-section.ts';
 import { captureSection } from '../capture-panel.ts';
+import { helpSection } from '../help/help-section.ts';
 import { mailSection } from '../mail/mail-section.ts';
 import { notificationsSection } from '../runs/notice-setting.ts';
 import { agentsSection } from '../runs/queue-limit.ts';
@@ -28,5 +29,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   mailSection,
   calendarsSection,
   backupsSection,
+  helpSection,
   whatsNewSection,
 ];
