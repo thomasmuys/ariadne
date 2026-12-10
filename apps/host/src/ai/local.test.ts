@@ -8,7 +8,6 @@ import {
   startLocalModelStandIn,
   type LocalModelStandIn,
 } from './local-model-stand-in.ts';
-import { PageStore } from '../pages.ts';
 
 let database: OpenedDatabase;
 let server: LocalModelStandIn | undefined;
@@ -25,8 +24,6 @@ afterEach(async () => {
   for (const other of others.splice(0))
     await new Promise((resolve) => other.close(resolve));
 });
-
-const CHAT = '11111111-1111-4111-8111-111111111111';
 
 /** An address nothing listens on: a port that was just freed. */
 async function freeAddress(): Promise<string> {
@@ -46,25 +43,14 @@ async function answering(status: number, body: string): Promise<string> {
   return `http://127.0.0.1:${port}/v1`;
 }
 
-function ask(ai: AiService, model: string, pageId?: string) {
-  const events: { event: string; data: Record<string, unknown> }[] = [];
-  let finished: () => void = () => {};
-  const done = new Promise<void>((resolve) => (finished = resolve));
-  ai.chat(
-    {
-      chatId: CHAT,
-      provider: 'local',
-      model,
-      messages: [{ role: 'user', content: 'Hi there' }],
-      ...(pageId ? { pageId } : {}),
-    },
-    'owner',
-    (event) => {
-      events.push(event);
-      if (event.event === 'ai.finished') finished();
-    },
-  );
-  return done.then(() => events.map((e) => [e.event, e.data]));
+/** What a local model answers, or the error it gives, in words. */
+function ask(ai: AiService, model: string): Promise<string> {
+  return ai
+    .complete(
+      { provider: 'local', model },
+      { instructions: '', prompt: 'Hi there', maxOutputTokens: 100 },
+    )
+    .catch((error: unknown) => `Error: ${(error as Error).message}`);
 }
 
 describe('LocalModels', () => {
@@ -120,74 +106,34 @@ describe('LocalModels', () => {
   });
 });
 
-describe('Ask AI with a local model', () => {
+describe('Asking a local model', () => {
   it('answers through the local server without a key', async () => {
     server = await startLocalModelStandIn({ models: ['llama3.2:3b'] });
     const ai = new AiService({ db: database.db });
     ai.local.setUrl(server.url);
-    expect(await ask(ai, 'llama3.2:3b')).toEqual([
-      ['ai.delta', { chatId: CHAT, text: 'llama3.2:3b s' }],
-      ['ai.delta', { chatId: CHAT, text: 'ays: Hi there' }],
-      ['ai.finished', { chatId: CHAT }],
-    ]);
+    expect(await ask(ai, 'llama3.2:3b')).toBe('llama3.2:3b says: Hi there');
     expect(server.requests[0]).toMatchObject({
       model: 'llama3.2:3b',
       stream: true,
     });
   });
 
-  it('answers from the page text when the model cannot use tools', async () => {
-    server = await startLocalModelStandIn({
-      models: ['gemma3'],
-      noTools: ['gemma3'],
-    });
-    const pages = new PageStore(database.db);
-    const page = pages.create(null, 'Plan');
-    const ai = new AiService({ db: database.db, pages });
-    ai.local.setUrl(server.url);
-    const events = await ask(ai, 'gemma3', page.id);
-    expect(events[0]).toEqual([
-      'ai.note',
-      {
-        chatId: CHAT,
-        text: 'This model cannot use tools, so it answers from the page text and cannot change the page.',
-      },
-    ]);
-    expect(events.at(-1)).toEqual(['ai.finished', { chatId: CHAT }]);
-    expect(server.requests.map((body) => 'tools' in body)).toEqual([
-      true,
-      false,
-    ]);
-  });
-
   it('says when the server is not running or lacks the model', async () => {
     const ai = new AiService({ db: database.db });
     const url = await freeAddress();
     ai.local.setUrl(url);
-    expect((await ask(ai, 'llama3.2')).at(-1)).toEqual([
-      'ai.finished',
-      {
-        chatId: CHAT,
-        error: `No model server answers at ${url}. Start Ollama or LM Studio, or check the address in AI settings.`,
-      },
-    ]);
+    expect(await ask(ai, 'llama3.2')).toBe(
+      `Error: No model server answers at ${url}. Start Ollama or LM Studio, or check the address in AI settings.`,
+    );
     server = await startLocalModelStandIn({ models: ['qwen3:8b'] });
     ai.local.setUrl(server.url);
-    expect((await ask(ai, 'llama3.2')).at(-1)).toEqual([
-      'ai.finished',
-      {
-        chatId: CHAT,
-        error: `The server at ${server.url} has no model named llama3.2. Pick one it lists, or add it there first (for Ollama: ollama pull llama3.2).`,
-      },
-    ]);
+    expect(await ask(ai, 'llama3.2')).toBe(
+      `Error: The server at ${server.url} has no model named llama3.2. Pick one it lists, or add it there first (for Ollama: ollama pull llama3.2).`,
+    );
     const wrong = await answering(404, '404 page not found');
     ai.local.setUrl(wrong);
-    expect((await ask(ai, 'llama3.2')).at(-1)).toEqual([
-      'ai.finished',
-      {
-        chatId: CHAT,
-        error: `${wrong} has no chat endpoint. Check the address; it usually ends in /v1.`,
-      },
-    ]);
+    expect(await ask(ai, 'llama3.2')).toBe(
+      `Error: ${wrong} has no chat endpoint. Check the address; it usually ends in /v1.`,
+    );
   });
 });

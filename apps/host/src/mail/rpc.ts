@@ -1,5 +1,6 @@
 import type { RpcMethodName } from '@ariadne/contracts';
 import { AiService } from '../ai/ai.ts';
+import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { MailAssistant } from './assistant.ts';
 import { openImapSession } from './imap.ts';
@@ -17,6 +18,7 @@ export function mailFeature({
   workspace,
   clients,
   aiModel,
+  claude,
 }: HostContext): HostFeature<MailMethod> {
   const changed = () =>
     clients.broadcast({
@@ -34,7 +36,11 @@ export function mailFeature({
   const assistant = new MailAssistant({
     db,
     mail,
-    ai: new AiService({ db, ...(aiModel ? { model: aiModel } : {}) }),
+    ai: new AiService({
+      db,
+      claude: claudeAccess(claude),
+      ...(aiModel ? { model: aiModel } : {}),
+    }),
     semantic: workspace.semantic,
     memory: workspace.memory,
     changed,

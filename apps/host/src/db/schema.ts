@@ -131,16 +131,6 @@ export const linkPreviews = sqliteTable('link_previews', {
 });
 
 /**
- * AI provider API keys. Stored as plain text in the workspace database, which
- * only the user can read; they are never sent to clients (see DECISIONS.md).
- */
-export const providerKeys = sqliteTable('provider_keys', {
-  provider: text('provider').primaryKey(),
-  key: text('key').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
-
-/**
  * Time boxes tasks are pulled into. A sprint without `closedAt` is open.
  * Days are `YYYY-MM-DD`.
  */

@@ -7,7 +7,7 @@ import { MailAssistant } from './assistant.ts';
 import type { Mail, OpenedMessage } from './mail.ts';
 import { MailStore } from './store.ts';
 
-const AI: AiChoice = { provider: 'anthropic', model: 'claude-haiku-5-5' };
+const AI: AiChoice = { provider: 'claude', model: 'claude-haiku-5-5' };
 
 let database: OpenedDatabase;
 let store: MailStore;

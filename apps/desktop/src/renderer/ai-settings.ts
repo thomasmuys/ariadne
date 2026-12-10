@@ -1,9 +1,9 @@
-import { PROVIDERS, type ProviderStatus } from '@ariadne/contracts';
+import { PROVIDERS } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { createAiSubscriptions } from './ai-subscriptions.ts';
 import { createLocalServerForm } from './ai-local-server.ts';
 import { el } from './dom.ts';
 import { createPicker, type Picker } from './picker/picker.ts';
-import { errorText } from './error-text.ts';
 import { AI_CHOICE_KEY, lastAiChoice } from './project-ai.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
 
@@ -11,44 +11,52 @@ export interface AiSettingsOptions {
   root: HTMLElement;
   api: Pick<AriadneBridge, 'call'>;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
-  onError(error: unknown): void;
 }
 
 export interface AiSettings {
-  /** Asks the host which providers have a key, and the local server's models. */
+  /** Asks the host about the sign-ins and the local server's models. */
   refresh(): Promise<void>;
 }
 
+/** Said once, after an update removed the API keys an older version kept. */
+export const REMOVED_KEYS_TEXT =
+  'Ariadne no longer uses API keys and has deleted the ones it had saved. It uses your subscriptions below instead.';
+
 /**
- * Settings' AI section: the provider and model that Mail and projects
- * without their own model use, each provider's API key, and the address of
- * a model server on this computer. The assistant itself answers through
- * the Claude Code sign-in.
+ * Settings' AI section: the subscriptions Ariadne answers through (each
+ * company's own signed-in tool, never an API key), the model that Mail and
+ * projects without their own model use, and the address of a model server
+ * on this computer.
  */
 export function createAiSettings(options: AiSettingsOptions): AiSettings {
-  const { root, api, onError } = options;
+  const { root, api } = options;
   const storage = options.storage ?? localStorage;
-  const parts = settingsParts();
-  const { providerSelect, modelSelect, keyForm, keyInput, keyButton } = parts;
+  const { providerSelect, modelSelect, fields } = settingsParts();
+  const subscriptions = createAiSubscriptions(api);
   const local = createLocalServerForm({ api, onChange: localChanged });
+  const notice = el('p', {
+    className: 'ai-notice',
+    role: 'status',
+    hidden: true,
+  });
   root.replaceChildren(
-    parts.fields,
-    el('div', { className: 'ai-row' }, keyButton, local.button),
-    keyForm,
+    notice,
+    subscriptions.element,
+    el('h3', { className: 'ai-subs-title', textContent: 'Default model' }),
+    fields,
+    el('div', { className: 'ai-row' }, local.button),
     local.form,
     el('p', {
       className: 'hint',
       textContent:
-        'Mail, and projects without a model of their own, use this. The assistant uses your Claude Code sign-in.',
+        'Mail, and projects without a model of their own, use this. Claude models run on your Claude subscription through Claude Code.',
     }),
   );
 
-  let statuses: ProviderStatus[] = [];
-  /** Bumped by every read of the key statuses and every key saved. */
-  let statusSequence = 0;
   const start = lastAiChoice(storage);
   providerSelect.value = start.provider;
   fillModels(start.model);
+  local.show(provider().id === 'local');
 
   function provider() {
     return (
@@ -86,81 +94,38 @@ export function createAiSettings(options: AiSettingsOptions): AiSettings {
     );
   }
 
-  /** Shows the key form when the provider has no key yet. */
-  function renderKey(forceForm = false) {
-    const isLocal = provider().id === 'local';
-    local.show(isLocal);
-    const status = statuses.find((s) => s.id === provider().id);
-    const hasKey = status?.hasKey === true;
-    // A local server needs no key: its own form stands in for this one.
-    keyForm.hidden = isLocal || (hasKey && !forceForm);
-    parts.keyLabel.textContent = `${provider().label} API key`;
-    keyInput.placeholder = hasKey ? `Ends in ${status.keyHint ?? ''}` : '';
-    parts.keyRemove.hidden = !hasKey;
-    parts.keyCancel.hidden = !hasKey;
-    keyButton.textContent = `Key ••••${status?.keyHint ?? ''}`;
-    keyButton.hidden = !hasKey || isLocal;
-  }
-
-  async function setKey(key: string | null) {
-    const id = provider().id;
-    if (id === 'local') return;
-    try {
-      const status = await api.call('ai.setKey', { provider: id, key });
-      // A read asked before this save is older than it.
-      statusSequence += 1;
-      statuses = [...statuses.filter((s) => s.id !== status.id), status];
-      keyInput.value = '';
-      renderKey();
-    } catch (error) {
-      onError(new Error(`That key was not saved: ${errorText(error)}`));
-    }
-  }
-
   providerSelect.addEventListener('change', () => {
     fillModels();
     saveChoice();
-    renderKey();
-    if (provider().id === 'local') void local.refresh();
+    const isLocal = provider().id === 'local';
+    local.show(isLocal);
+    if (isLocal) void local.refresh();
   });
   modelSelect.addEventListener('change', saveChoice);
-  keyButton.addEventListener('click', () => {
-    renderKey(true);
-    keyInput.focus();
-  });
-  parts.keyCancel.addEventListener('click', () => {
-    keyInput.value = '';
-    renderKey();
-    keyButton.focus();
-  });
-  keyForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const key = keyInput.value.trim();
-    if (key) void setKey(key);
-  });
-  parts.keyRemove.addEventListener('click', () => void setKey(null));
 
-  renderKey();
   return {
     async refresh() {
-      const sequence = ++statusSequence;
-      try {
-        const answer = await api.call('ai.providers');
-        if (sequence !== statusSequence) return;
-        statuses = answer;
-      } catch {
-        // The host is away: About says so, and the next opening asks again.
-        return;
-      }
-      // A key form the user opened or is typing in stays on screen.
-      if (!keyForm.contains(document.activeElement) && !keyInput.value)
-        renderKey();
-      if (provider().id === 'local') await local.refresh();
+      api.call('ai.removedKeys').then(
+        ({ removed }) => {
+          // Said once: the host forgets it after this answer.
+          if (removed) {
+            notice.textContent = REMOVED_KEYS_TEXT;
+            notice.hidden = false;
+          }
+        },
+        () => {
+          // The host is away: About says so.
+        },
+      );
+      await Promise.all([
+        subscriptions.refresh(),
+        provider().id === 'local' ? local.refresh() : undefined,
+      ]);
     },
   };
 }
 
-/** The section's fields and buttons, before they do anything. */
+/** The section's fields, before they do anything. */
 function settingsParts() {
   const providerSelect = createPicker({
     className: 'field',
@@ -176,78 +141,40 @@ function settingsParts() {
       el('label', { htmlFor: select.id, textContent: label }),
       select,
     );
-  const keyLabel = el('label', { htmlFor: 'ai-key-input' });
-  const keyInput = el('input', {
-    id: 'ai-key-input',
-    className: 'field',
-    type: 'password',
-    autocomplete: 'off',
-    spellcheck: false,
-  });
-  const keyRemove = el('button', {
-    type: 'button',
-    textContent: 'Remove key',
-    hidden: true,
-  });
-  const keyCancel = el('button', {
-    type: 'button',
-    textContent: 'Cancel',
-    hidden: true,
-  });
-  const keyForm = el(
-    'form',
-    { className: 'ai-key', hidden: true },
-    keyLabel,
-    keyInput,
-    el(
-      'div',
-      { className: 'ai-row' },
-      el('button', {
-        type: 'submit',
-        className: 'primary',
-        textContent: 'Save key',
-      }),
-      keyRemove,
-      keyCancel,
-    ),
-    el('p', {
-      className: 'hint',
-      textContent:
-        'Kept on this computer by Ariadne and only sent to that provider.',
-    }),
-  );
   return {
     providerSelect,
     modelSelect,
     fields: el(
       'div',
       { className: 'ai-settings' },
-      field('Provider', providerSelect),
+      field('Runs on', providerSelect),
       field('Model', modelSelect),
     ),
-    keyLabel,
-    keyInput,
-    keyRemove,
-    keyCancel,
-    keyForm,
-    keyButton: el('button', {
-      type: 'button',
-      className: 'quiet small ai-key-button',
-    }),
   };
 }
 
-/** Settings > Assistant and keys. */
+/** Settings > Assistant and subscriptions. */
 export const assistantSection: SettingsSection = {
   id: 'assistant',
-  label: 'Assistant and keys',
+  label: 'Assistant and subscriptions',
   group: 'AI',
-  keywords: ['ai', 'api key', 'model', 'provider', 'ollama', 'local'],
-  mount(root, { api, onError }) {
+  keywords: [
+    'ai',
+    'subscription',
+    'sign in',
+    'claude',
+    'codex',
+    'gemini',
+    'api key',
+    'model',
+    'ollama',
+    'local',
+  ],
+  mount(root, { api }) {
     const holder = el('div', { id: 'ai-settings' });
     root.append(holder);
-    const ai = createAiSettings({ root: holder, api, onError });
-    // Keys are kept by the host, so it says which providers have one.
+    const ai = createAiSettings({ root: holder, api });
+    // Sign-ins can change in a terminal at any time: ask on every showing.
     return { show: () => void ai.refresh() };
   },
 };

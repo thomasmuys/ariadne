@@ -4,7 +4,7 @@ import { choiceValue } from '../../project-ai.ts';
 /**
  * Who answers, as one value of the assistant's model select: empty for
  * Claude Code's default, `claude:<model>` for a Claude model on the user's
- * sign-in, and `<provider>:<model>` for a provider from Settings > Assistant and keys.
+ * sign-in, and `local:<model>` for a model on the local server.
  */
 export function assistantValue(choice: AssistantChoice | undefined): string {
   if (!choice) return '';

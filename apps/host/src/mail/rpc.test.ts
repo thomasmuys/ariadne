@@ -81,10 +81,6 @@ it('connects an account, lists its inbox and tells every client', async () => {
 
 it('triages the inbox, drafts a reply and sends it only when asked', async () => {
   const client = await connectClient(host.url, token);
-  await client.call('ai.setKey', {
-    provider: 'anthropic',
-    key: 'sk-test-1234',
-  });
   await client.call('mail.connect', {
     account: {
       host: '127.0.0.1',
@@ -94,7 +90,7 @@ it('triages the inbox, drafts a reply and sends it only when asked', async () =>
     },
     secret: 'secret',
   });
-  const ai = { provider: 'anthropic', model: 'claude-haiku-5-5' };
+  const ai = { provider: 'local', model: 'qwen3:8b' };
   expect(
     result<MailTriageResult>(await client.call('mail.triage', { ai })),
   ).toEqual({ triaged: 1, skipped: 0 });

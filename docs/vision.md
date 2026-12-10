@@ -1,25 +1,26 @@
 # Vision
 
-Ariadne is the one app Thomas uses for nearly everything: building games and other products, keeping a knowledge base, and later browsing, mail and calendar. AI from any provider is built into every part of it.
+Ariadne is the one app Thomas uses for nearly everything: building games and other products, keeping a knowledge base, and later browsing, mail and calendar. AI from any provider is built into every part of it, running on the user's own subscriptions.
 
 ## Capabilities
 
-| Area                    | What it means                                                                                       |
-| ----------------------- | --------------------------------------------------------------------------------------------------- |
-| Projects                | Games, software and products, each with docs, tasks, agent runs and linked folders anywhere on disk |
-| Knowledge base and docs | Notion and Confluence-style pages: rich editor, images, video, link cards and live web pages        |
-| Tasks                   | Jira and ClickUp-style issues, boards, lists and calendars, linked to pages and agent runs          |
-| AI everywhere           | Anthropic, OpenAI, Google and local models, chosen per task, with full access to the workspace      |
-| Agents                  | Claude Code, Codex, Gemini and other harnesses running on projects, as T3 Code does                 |
-| Self-improving          | Ariadne's own repo is a project; agents improve it and updates install without stopping their work  |
-| Multi-device            | Phone and other machines reach the same workspace, with offline sync later                          |
-| Browser                 | Real tabs and profiles that people and agents both use; possibly the primary browser                |
-| Mail and calendar       | Accounts in one place, with AI triage and drafting                                                  |
-| Performance             | No slowdowns, even with large game projects                                                         |
+| Area                    | What it means                                                                                        |
+| ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| Projects                | Games, software and products, each with docs, tasks, agent runs and linked folders anywhere on disk  |
+| Knowledge base and docs | Notion and Confluence-style pages: rich editor, images, video, link cards and live web pages         |
+| Tasks                   | Jira and ClickUp-style issues, boards, lists and calendars, linked to pages and agent runs           |
+| AI everywhere           | Claude, ChatGPT, Gemini and local models on the user's own subscriptions, with full workspace access |
+| Agents                  | Claude Code, Codex, Gemini and other harnesses running on projects, as T3 Code does                  |
+| Self-improving          | Ariadne's own repo is a project; agents improve it and updates install without stopping their work   |
+| Multi-device            | Phone and other machines reach the same workspace, with offline sync later                           |
+| Browser                 | Real tabs and profiles that people and agents both use; possibly the primary browser                 |
+| Mail and calendar       | Accounts in one place, with AI triage and drafting                                                   |
+| Performance             | No slowdowns, even with large game projects                                                          |
 
 ## Principles
 
 - **One object model.** Pages, tasks, agent runs and chats are items in one store, linkable everywhere. Boards, lists and docs are views over those items.
+- **Subscriptions, never API keys.** Ariadne reaches each AI company through its own signed-in tool on this computer (Claude Code, Codex, Gemini CLI, Antigravity CLI), on the plan the user already pays for, or through a model server on the computer. It never asks for, stores or uses an API key, and refuses to go on when a tool would use one.
 - **AI is a user of the same model.** Agents create tasks, write pages and link their runs through the same API and MCP tools a person uses.
 - **Local-first.** Data lives on Thomas's machines. Cloud services are optional integrations.
 - **Fast by design.** Heavy work happens in the host, never in the UI.

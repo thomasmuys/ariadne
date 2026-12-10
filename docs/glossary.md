@@ -58,9 +58,8 @@ the guide stays gone once hidden.
 _Avoid_: Onboarding, wizard, tour
 
 **Backup**: A copy of the whole workspace in the folder the user chose, one
-per day, without the AI provider keys. A **restore** replaces the workspace
-with a backup, keeps the AI keys the workspace has now, and keeps the data it
-replaces in `before-restore`.
+per day. A **restore** replaces the workspace with a backup and keeps the data
+it replaces in `before-restore`.
 _Avoid_: Export, snapshot (in the UI), sync
 
 **Calendar**: An outside calendar (Outlook, Google, iCloud) the workspace
@@ -181,8 +180,7 @@ workspace through Ariadne's MCP server.
 _Avoid_: Bot, assistant (that is the AI inside Ariadne)
 
 **Assistant**: The AI the user talks to in conversations, through their
-Claude Code sign-in, a provider key from Settings or a local model, each
-with the same workspace tools. It shows full screen in the **Assistant view** (`chat`
+Claude Code sign-in or a local model, each with the same workspace tools. It shows full screen in the **Assistant view** (`chat`
 in code) or in the **assistant panel**, the side panel beside a page, which
 sends the open page along with a question. The sidebar row and Ctrl+J open
 the panel beside a page and the view anywhere else.

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AiEvents, AiMethods } from './ai.ts';
+import { AiMethods } from './ai.ts';
 import { ArtifactEvents, ArtifactMethods } from './artifacts.ts';
 import { MailEvents, MailMethods } from './mail.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
@@ -215,7 +215,6 @@ export const HostEvent = z.discriminatedUnion('event', [
     event: z.literal('page.versions'),
     data: z.object({ id: PageId }),
   }),
-  ...AiEvents,
   ...TaskEvents,
   ...TimeEvents,
   ...SavedViewEvents,

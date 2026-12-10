@@ -71,8 +71,6 @@ export interface HomeOptions {
   openToday(): void;
   /** Opens Projects, for the first-start guide. */
   editProjects(): void;
-  /** Opens Settings, for the first-start guide. */
-  openAiSettings(): void;
   /** Where the time of the last visit is kept. */
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   now?: () => Date;
@@ -103,7 +101,6 @@ function createHomeTop(
   const guide = createSetupGuide({
     api,
     editProjects: () => options.editProjects(),
-    openAiSettings: () => options.openAiSettings(),
     afterHide: () => head.title.focus(),
     storage,
     onError: options.onError,

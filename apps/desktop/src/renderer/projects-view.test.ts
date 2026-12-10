@@ -195,7 +195,7 @@ describe('projects view', () => {
       t.root.querySelector<HTMLSelectElement>('.project-ai-model')!;
     expect([...select.options].map((o) => o.value)).toContain('local:qwen3:8b');
     select.focus();
-    select.value = 'google:gemini-4-neon';
+    select.value = 'claude:claude-haiku-5-5';
     select.dispatchEvent(new Event('change'));
     await t.settle();
     expect(t.calls).toEqual([
@@ -203,7 +203,7 @@ describe('projects view', () => {
         method: 'projects.update',
         params: {
           id: game.id,
-          ai: { provider: 'google', model: 'gemini-4-neon' },
+          ai: { provider: 'claude', model: 'claude-haiku-5-5' },
         },
       },
     ]);
@@ -212,7 +212,7 @@ describe('projects view', () => {
     await t.settle();
     expect(
       t.root.querySelector<HTMLSelectElement>('.project-ai-model')!.value,
-    ).toBe('google:gemini-4-neon');
+    ).toBe('claude:claude-haiku-5-5');
   });
 
   it('asks twice before deleting', async () => {

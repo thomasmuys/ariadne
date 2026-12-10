@@ -3,11 +3,7 @@ import type { ClaudeSignIn, HostEvent, Project } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CaptureShortcutState } from '../../capture-shortcut.ts';
 import { CAPTURED_KEY } from '../capture.ts';
-import {
-  createSetupGuide,
-  SETUP_HIDDEN_KEY,
-  SETUP_POLL_MS,
-} from './setup-guide.ts';
+import { createSetupGuide, SETUP_HIDDEN_KEY } from './setup-guide.ts';
 import { setupSteps } from './setup-steps.ts';
 
 const ID = (n: number) =>
@@ -36,8 +32,6 @@ const ON: CaptureShortcutState = {
 interface World {
   projects: Project[];
   signIn: ClaudeSignIn;
-  hasKey: boolean;
-  localModels: string[];
   /** Top-level page titles. */
   pages: string[];
 }
@@ -47,8 +41,6 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
   const state: World = {
     projects: [],
     signIn: 'signedOut',
-    hasKey: false,
-    localModels: [],
     pages: [],
     ...world,
   };
@@ -64,16 +56,6 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
           return Promise.resolve(state.projects);
         case 'runs.claudeSignIn':
           return Promise.resolve({ state: state.signIn });
-        case 'ai.providers':
-          return Promise.resolve([
-            { id: 'anthropic', hasKey: state.hasKey, keyHint: null },
-          ]);
-        case 'ai.localServer':
-          return Promise.resolve({
-            url: 'http://localhost:11434',
-            models: state.localModels,
-            error: null,
-          });
         default:
           return Promise.reject(new Error(`unexpected ${method}`));
       }
@@ -93,7 +75,6 @@ function setup(world: Partial<World> = {}, stored = new Map<string, string>()) {
   };
   const options = {
     editProjects: vi.fn(),
-    openAiSettings: vi.fn(),
     afterHide: vi.fn(),
   };
   const guide = createSetupGuide({
@@ -143,7 +124,6 @@ describe('setupSteps', () => {
   it('words each Claude Code answer, with the command to run', () => {
     const facts = {
       projects: [],
-      provider: false,
       captured: false,
       shortcut: undefined,
     };
@@ -162,17 +142,14 @@ describe('setupSteps', () => {
     expect(claude('unknown').action?.label).toBe('Check again');
   });
 
-  it('names the providers that take a key, and the capture shortcut', () => {
+  it('names the capture shortcut, and asks for no API key', () => {
     const steps = setupSteps({
       projects: undefined,
       signIn: undefined,
-      provider: false,
       captured: false,
       shortcut: ON,
     });
-    expect(steps.find((s) => s.id === 'provider')!.detail).toBe(
-      'Add an API key for Anthropic, OpenAI or Google, or a local model server, in Settings. Mail and projects use it.',
-    );
+    expect(JSON.stringify(steps)).not.toMatch(/API key/);
     expect(steps.find((s) => s.id === 'capture')!.detail).toBe(
       'Press Alt+Shift+Space anywhere to jot down a note or a task.',
     );
@@ -194,18 +171,13 @@ describe('the first-start guide', () => {
         action: 'Check again',
       },
       {
-        title: 'Choose an AI provider',
-        done: 'false',
-        action: 'Open Settings',
-      },
-      {
         title: 'Try quick capture',
         done: 'false',
         action: 'Open quick capture',
       },
     ]);
     expect(t.guide.element.querySelector('.setup-count')!.textContent).toBe(
-      '0 of 5 done',
+      '0 of 4 done',
     );
     // Screen readers hear each step's state as words.
     expect(
@@ -220,8 +192,6 @@ describe('the first-start guide', () => {
     await settle();
     t.press('Open Projects');
     expect(t.editProjects).toHaveBeenCalled();
-    t.press('Open Settings');
-    expect(t.openAiSettings).toHaveBeenCalled();
     t.press('Open quick capture');
     expect(t.api.openCapture).toHaveBeenCalled();
     t.press('How to install');
@@ -269,7 +239,7 @@ describe('the first-start guide', () => {
       t.api.call.mock.calls.filter(([m]) => m === 'runs.claudeSignIn'),
     ).toHaveLength(2);
     // Its button went with it: focus moves on to the next step's.
-    expect(document.activeElement?.textContent).toBe('Open Settings');
+    expect(document.activeElement?.textContent).toBe('Open quick capture');
   });
 
   it('looks again when the window gets focus back, as after a terminal', async () => {
@@ -281,27 +251,6 @@ describe('the first-start guide', () => {
     await vi.waitFor(() => expect(t.rows()[2]!.done).toBe('true'));
   });
 
-  it('counts a local model server as a provider', async () => {
-    const t = setup({ localModels: ['llama4'] });
-    t.guide.show();
-    await vi.waitFor(() => expect(t.rows()[3]!.done).toBe('true'));
-  });
-
-  it('notices a key added in Settings beside it', async () => {
-    vi.useFakeTimers();
-    const t = setup();
-    t.guide.show();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(t.rows()[3]!.done).toBe('false');
-    t.state.hasKey = true;
-    await vi.advanceTimersByTimeAsync(SETUP_POLL_MS);
-    expect(t.rows()[3]!.done).toBe('true');
-    // Done, so it stops asking.
-    const asked = t.api.call.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(SETUP_POLL_MS * 3);
-    expect(t.api.call.mock.calls.length).toBe(asked);
-  });
-
   it('ticks quick capture once something was captured', async () => {
     const stored = new Map<string, string>();
     const t = setup({}, stored);
@@ -310,7 +259,7 @@ describe('the first-start guide', () => {
     stored.set(CAPTURED_KEY, '2026-12-10T09:00:00.000Z');
     // The quick capture window writes the shared storage.
     window.dispatchEvent(new StorageEvent('storage', { key: CAPTURED_KEY }));
-    expect(t.rows()[4]!.done).toBe('true');
+    expect(t.rows()[3]!.done).toBe('true');
   });
 
   it('can be hidden, and stays hidden', async () => {
@@ -333,7 +282,7 @@ describe('the first-start guide', () => {
   it('never shows in a workspace already set up', async () => {
     const stored = new Map([[CAPTURED_KEY, '2026-12-01T00:00:00.000Z']]);
     const t = setup(
-      { projects: [project(1, ['/work'])], signIn: 'signedIn', hasKey: true },
+      { projects: [project(1, ['/work'])], signIn: 'signedIn' },
       stored,
     );
     t.guide.show();
@@ -346,13 +295,13 @@ describe('the first-start guide', () => {
   it('says all set once the last step is done, until hidden', async () => {
     const stored = new Map<string, string>();
     const t = setup(
-      { projects: [project(1, ['/work'])], signIn: 'signedIn', hasKey: true },
+      { projects: [project(1, ['/work'])], signIn: 'signedIn' },
       stored,
     );
     t.guide.show();
     await settle();
     expect(t.guide.element.querySelector('.setup-count')!.textContent).toBe(
-      '4 of 5 done',
+      '3 of 4 done',
     );
     stored.set(CAPTURED_KEY, '2026-12-10T09:00:00.000Z');
     t.guide.render();
@@ -383,7 +332,7 @@ describe('the first-start guide', () => {
     const t = setup({ pages: ['Inbox'] }, stored);
     t.guide.show();
     await settle();
-    expect(t.rows()[4]!.done).toBe('true');
+    expect(t.rows()[3]!.done).toBe('true');
     expect(stored.has(CAPTURED_KEY)).toBe(true);
   });
 
@@ -409,28 +358,5 @@ describe('the first-start guide', () => {
     const methods = t.api.call.mock.calls.map(([m]) => m);
     expect(methods).not.toContain('runs.claudeSignIn');
     expect(methods).not.toContain('projects.list');
-    expect(methods).toContain('ai.providers');
-  });
-
-  it('keeps a key the poll found when an older look lands after it', async () => {
-    vi.useFakeTimers();
-    const t = setup();
-    t.guide.show();
-    await vi.advanceTimersByTimeAsync(0);
-    // A look started before the key was added, still on its way.
-    let answerOld: (value: unknown) => void = () => undefined;
-    const real = t.api.call.getMockImplementation()!;
-    t.api.call.mockImplementation(((method: string) => {
-      if (method !== 'ai.providers') return real(method);
-      t.api.call.mockImplementation(real);
-      return new Promise<unknown>((resolve) => (answerOld = resolve));
-    }) as typeof real);
-    window.dispatchEvent(new Event('focus'));
-    t.state.hasKey = true;
-    await vi.advanceTimersByTimeAsync(SETUP_POLL_MS);
-    expect(t.rows()[3]!.done).toBe('true');
-    answerOld([{ id: 'anthropic', hasKey: false, keyHint: null }]);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(t.rows()[3]!.done).toBe('true');
   });
 });

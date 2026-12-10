@@ -14,7 +14,7 @@ function setUp() {
     rowClick?: (() => void) | undefined;
   } = {
     project: 'site',
-    choice: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+    choice: { provider: 'claude', model: 'claude-sonnet-5-5' },
     page: undefined,
   };
   const panelRoot = document.createElement('aside');
@@ -90,16 +90,16 @@ describe('the assistant switch', () => {
     ]);
 
     state.project = 'game';
-    state.choice = { provider: 'google', model: 'gemini-4-neon' };
+    state.choice = { provider: 'local', model: 'gemma3:4b' };
     chat.projectChanged();
-    expect(model!.value).toBe('google:gemini-4-neon');
+    expect(model!.value).toBe('local:gemma3:4b');
 
     // A pick stays until the project or its model changes.
     model!.value = 'claude:claude-haiku-5-5';
     chat.projectChanged();
     expect(model!.value).toBe('claude:claude-haiku-5-5');
     state.project = 'site';
-    state.choice = { provider: 'anthropic', model: 'claude-opus-5-5' };
+    state.choice = { provider: 'claude', model: 'claude-opus-5-5' };
     chat.projectChanged();
     expect(models().map((m) => m.value)).toEqual([
       'claude:claude-opus-5-5',

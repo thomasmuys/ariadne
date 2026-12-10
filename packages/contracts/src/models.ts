@@ -1,16 +1,14 @@
 import { z } from 'zod';
 
 /**
- * AI providers the host can call. `local` is a model server on the user's
- * own computer (Ollama, LM Studio): it needs an address, not a key, and its
- * models come from the server itself.
+ * Who answers when the app asks an AI: `claude` is the user's Claude
+ * subscription through their own signed-in Claude Code, and `local` a model
+ * server on the user's own computer (Ollama, LM Studio), whose models come
+ * from the server itself. Ariadne never takes an API key: each subscription
+ * is reached through its company's own signed-in tool.
  */
-export const ProviderId = z.enum(['anthropic', 'openai', 'google', 'local']);
+export const ProviderId = z.enum(['claude', 'local']);
 export type ProviderId = z.infer<typeof ProviderId>;
-
-/** The providers that take an API key. */
-export const KeyProviderId = ProviderId.exclude(['local']);
-export type KeyProviderId = z.infer<typeof KeyProviderId>;
 
 /** A model name as the provider's API knows it. */
 export const ModelId = z
@@ -25,8 +23,8 @@ export const ModelId = z
 
 /**
  * The models offered in the picker, best first. The first is each
- * provider's default. Other model names can still be typed in. A local
- * server lists its own models, so `local` has none here.
+ * provider's default. A local server lists its own models, so `local` has
+ * none here.
  */
 export const PROVIDERS: readonly {
   id: ProviderId;
@@ -34,30 +32,12 @@ export const PROVIDERS: readonly {
   models: readonly { id: string; label: string }[];
 }[] = [
   {
-    id: 'anthropic',
-    label: 'Anthropic',
+    id: 'claude',
+    label: 'Claude subscription',
     models: [
       { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
       { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
       { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
-    ],
-  },
-  {
-    id: 'openai',
-    label: 'OpenAI',
-    models: [
-      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
-      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
-    ],
-  },
-  {
-    id: 'google',
-    label: 'Google',
-    models: [
-      { id: 'gemini-4-argon', label: 'Gemini 4 Argon' },
-      { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon' },
-      { id: 'gemini-4-neon', label: 'Gemini 4 Neon' },
-      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
     ],
   },
   { id: 'local', label: 'On this computer', models: [] },

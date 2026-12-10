@@ -1,4 +1,4 @@
-import { PROVIDERS, type ClaudeSignIn, type Project } from '@ariadne/contracts';
+import type { ClaudeSignIn, Project } from '@ariadne/contracts';
 import type { CaptureShortcutState } from '../../capture-shortcut.ts';
 
 /**
@@ -10,8 +10,6 @@ import type { CaptureShortcutState } from '../../capture-shortcut.ts';
 export interface SetupFacts {
   projects: readonly Project[] | undefined;
   signIn: ClaudeSignIn | undefined;
-  /** Whether a provider has a key or the local server lists a model. */
-  provider: boolean | undefined;
   /** Whether anything was ever saved through quick capture. */
   captured: boolean;
   /** The quick capture hotkey, to name it in the step. */
@@ -19,10 +17,10 @@ export interface SetupFacts {
 }
 
 export type SetupAction =
-  'projects' | 'checkSignIn' | 'installClaude' | 'provider' | 'capture';
+  'projects' | 'checkSignIn' | 'installClaude' | 'capture';
 
 export interface SetupStep {
-  id: 'project' | 'folder' | 'claude' | 'provider' | 'capture';
+  id: 'project' | 'folder' | 'claude' | 'capture';
   title: string;
   /** Undefined while the guide is still asking. */
   done: boolean | undefined;
@@ -84,13 +82,6 @@ function claudeStep(signIn: ClaudeSignIn | undefined): SetupStep {
   return step;
 }
 
-/** The providers that take a key, as words: `Anthropic, OpenAI or Google`. */
-function keyProviders(): string {
-  const labels = PROVIDERS.filter((p) => p.id !== 'local').map((p) => p.label);
-  const last = labels.pop();
-  return labels.length ? `${labels.join(', ')} or ${last}` : (last ?? '');
-}
-
 function captureDetail(shortcut: CaptureShortcutState | undefined): string {
   if (shortcut?.status === 'on')
     return `Press ${shortcut.label} anywhere to jot down a note or a task.`;
@@ -102,15 +93,6 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
   return [
     ...projectSteps(facts.projects),
     claudeStep(facts.signIn),
-    {
-      id: 'provider',
-      title: 'Choose an AI provider',
-      done: facts.provider,
-      detail: `Add an API key for ${keyProviders()}, or a local model server, in Settings. Mail and projects use it.`,
-      ...(facts.provider
-        ? {}
-        : { action: { label: 'Open Settings', does: 'provider' } }),
-    },
     {
       id: 'capture',
       title: 'Try quick capture',
