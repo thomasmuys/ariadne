@@ -3,6 +3,8 @@ import { el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 
 export interface LinkFormOptions {
+  /** The form's class, for its place in the dialog. */
+  className: string;
   /** The field's label, such as "Calendar link". */
   label: string;
   /** The button's text, and what it says while the link is fetched. */
@@ -21,6 +23,7 @@ export interface LinkFormOptions {
  * calendar, or to give one restored from a backup its link again.
  */
 export function linkForm({
+  className,
   label,
   action,
   busy,
@@ -42,12 +45,18 @@ export function linkForm({
   let sending = false;
   const form = el(
     'form',
-    { className: 'calendar-new' },
+    { className },
     el('label', {}, el('span', { textContent: label }), link),
     submit,
   );
   // The browser's own check would refuse webcal:// links.
   form.noValidate = true;
+  // A pasted link, or one being sent, holds redraws that would drop it.
+  const holdWhileTyped = () => {
+    if (sending || link.value.trim() !== '') link.dataset.typed = 'true';
+    else delete link.dataset.typed;
+  };
+  link.addEventListener('input', holdWhileTyped);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (sending) return;
@@ -59,6 +68,7 @@ export function linkForm({
       return;
     }
     sending = true;
+    holdWhileTyped();
     // Stays enabled, so the focus stays on it while the calendar loads.
     submit.setAttribute('aria-disabled', 'true');
     submit.textContent = busy;
@@ -68,12 +78,15 @@ export function linkForm({
         (calendar) => {
           // Keep a link typed meanwhile.
           if (link.value.trim() === typed) link.value = '';
+          sending = false;
+          holdWhileTyped();
           sent(calendar);
         },
         (error: unknown) => tell(errorText(error), true),
       )
       .finally(() => {
         sending = false;
+        holdWhileTyped();
         submit.removeAttribute('aria-disabled');
         submit.textContent = action;
       });

@@ -6,8 +6,7 @@ import {
   type BetterSQLite3Database,
 } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { hasKeyTable } from './forget-keys.ts';
-import { wipeFreePages } from './wipe-free-pages.ts';
+import { hasKeyTable, wipeFreePages } from './forget-keys.ts';
 import * as calendarTables from './calendars-schema.ts';
 import * as customFieldTables from './custom-fields-schema.ts';
 import * as mailTables from './mail-schema.ts';

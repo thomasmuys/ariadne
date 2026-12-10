@@ -136,6 +136,23 @@ describe('calendar links in backups', () => {
     expect(links()).toEqual({ Work: OUTLOOK, Family: GOOGLE });
   });
 
+  it('leaves out old links in pages other tables took over', async () => {
+    const work = add(`${OUTLOOK}?v=${'K209'.repeat(2500)}`, 'Work');
+    calendars.update(work, { url: OUTLOOK });
+    // Another table reuses the pages the long link freed.
+    const sqlite = database.db.$client;
+    sqlite.exec('CREATE TABLE filler (v TEXT)');
+    const insert = sqlite.prepare('INSERT INTO filler VALUES (?)');
+    for (let i = 0; i < 6; i += 1) insert.run('f'.repeat(2500));
+    sqlite.pragma('wal_checkpoint(TRUNCATE)');
+
+    await backUp();
+
+    const bytes = readFileSync(join(folder, BACKUP)).toString('latin1');
+    expect(bytes.includes('K209K209')).toBe(false);
+    expect(bytes.includes('9a8b7c6d')).toBe(false);
+  });
+
   it('keeps every calendar working through a restore on the same computer', async () => {
     const work = add(`${OUTLOOK}?THEN`, 'Work');
     calendars.saveFetch(work, {

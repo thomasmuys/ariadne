@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { forgetSetAsideKeys } from '../backups/restore.ts';
-import { wipeFreePages } from './wipe-free-pages.ts';
+import { wipeFreePages } from './forget-keys.ts';
 import { MIGRATIONS_FOLDER, openDatabase } from './index.ts';
 
 let dir: string;

@@ -152,6 +152,16 @@ describe('calendars dialog', () => {
       '.calendar-row .calendar-new-link',
     )!;
     expect(link.labels?.[0]?.textContent).toContain('Link of Work');
+    // A refresh while the link is pasted keeps it.
+    link.value = 'webcal://half';
+    link.dispatchEvent(new Event('input', { bubbles: true }));
+    t.source.merge({ ...restored, color: 'green' });
+    t.dialog.render();
+    expect(
+      t.dialog.element.querySelector<HTMLInputElement>(
+        '.calendar-relink .calendar-new-link',
+      ),
+    ).toBe(link);
     link.value = 'webcal://outlook.office365.com/owa/calendar/1/2/calendar.ics';
     link.form!.requestSubmit();
     await tick();

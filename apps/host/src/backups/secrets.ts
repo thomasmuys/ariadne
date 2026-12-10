@@ -1,7 +1,6 @@
 import Database from 'better-sqlite3';
 import { existsSync } from 'node:fs';
 import { NO_CALENDAR_LINK } from '../db/calendars-schema.ts';
-import { wipeFreePages } from '../db/wipe-free-pages.ts';
 
 /**
  * Secrets stay with the workspace on this computer and never go into a
@@ -16,46 +15,20 @@ import { wipeFreePages } from '../db/wipe-free-pages.ts';
  */
 
 /**
- * Takes the calendar links out of a snapshot that is about to be copied into
- * the backup folder. The live workspace may have left older links in the
- * unused space of the table's pages, so the table is made again rather than
- * updated: under `secure_delete` its old pages are zeroed as they are freed,
- * and every page that was already free is zeroed too.
+ * Writes a copy of `snapshotPath` without calendar links to `cleanPath`, for
+ * the backup folder. The snapshot holds the live file's pages as they are,
+ * and those keep older links in unused space, in free pages and in pages
+ * other tables took over since. `VACUUM INTO` writes only what the tables
+ * hold now, so none of that reaches the copy. Runs on the host's thread:
+ * about a second for each few hundred MB, once a day.
  */
-export function removeSecrets(snapshotPath: string): void {
+export function removeSecrets(snapshotPath: string, cleanPath: string): void {
   const sqlite = new Database(snapshotPath, { fileMustExist: true });
   try {
-    // The snapshot keeps the workspace's WAL mode; a rollback journal leaves
-    // no copy of the old pages behind once the change commits.
-    sqlite.pragma('journal_mode = DELETE');
-    sqlite.pragma('secure_delete = ON');
-    // Dropping the table must not take its events along.
-    sqlite.pragma('foreign_keys = OFF');
-    // The rows wait in memory, never in a temporary file.
-    sqlite.pragma('temp_store = MEMORY');
-    if (hasLinks(sqlite, 'main')) {
-      const schema = sqlite
-        .prepare<[], string>(
-          "SELECT sql FROM sqlite_master WHERE tbl_name = 'calendars' AND sql IS NOT NULL ORDER BY type = 'table' DESC",
-        )
-        .pluck()
-        .all();
-      sqlite.transaction(() => {
-        sqlite.exec(
-          'CREATE TEMP TABLE ariadne_calendars AS SELECT * FROM calendars',
-        );
-        sqlite
-          .prepare('UPDATE temp.ariadne_calendars SET url = ?')
-          .run(NO_CALENDAR_LINK);
-        sqlite.exec('DROP TABLE main.calendars');
-        for (const statement of schema) sqlite.exec(statement);
-        sqlite.exec(
-          'INSERT INTO main.calendars SELECT * FROM temp.ariadne_calendars',
-        );
-        sqlite.exec('DROP TABLE temp.ariadne_calendars');
-      })();
+    if (hasLinks(sqlite)) {
+      sqlite.prepare('UPDATE calendars SET url = ?').run(NO_CALENDAR_LINK);
     }
-    wipeFreePages(sqlite);
+    sqlite.prepare('VACUUM INTO ?').run(cleanPath);
   } finally {
     sqlite.close();
   }
@@ -65,41 +38,53 @@ export function removeSecrets(snapshotPath: string): void {
  * Gives a staged restore the calendar links of the workspace it is about to
  * replace, so every calendar the workspace has now keeps working. A calendar
  * only the backup has keeps the backup's own link, which is none unless an
- * older Ariadne made it, and the user pastes it again. Runs before the swap, so a crash
- * right after it cannot lose them. Never throws: should copying fail, the
- * restored calendars wait for their links.
+ * older Ariadne made it, and the user pastes it again. Runs before the swap,
+ * so a crash right after it cannot lose them, and reads the workspace
+ * without changing it. Never throws: should copying fail, the restored
+ * calendars wait for their links.
  */
 export function keepSecrets(stagedPath: string, workspacePath: string): void {
   if (!existsSync(workspacePath)) return;
-  let staged: Database.Database | undefined;
   try {
-    staged = new Database(stagedPath, { fileMustExist: true });
-    staged.prepare('ATTACH DATABASE ? AS workspace').run(workspacePath);
+    const links = linksIn(workspacePath);
+    if (links.length === 0) return;
+    const staged = new Database(stagedPath, { fileMustExist: true });
     try {
-      if (hasLinks(staged, 'main') && hasLinks(staged, 'workspace')) {
-        staged.exec(
-          `UPDATE main.calendars SET url = (
-             SELECT w.url FROM workspace.calendars w WHERE w.id = main.calendars.id
-           ) WHERE id IN (SELECT id FROM workspace.calendars)`,
-        );
-      }
+      if (!hasLinks(staged)) return;
+      const update = staged.prepare(
+        'UPDATE calendars SET url = :url WHERE id = :id',
+      );
+      staged.transaction(() => {
+        for (const link of links) update.run(link);
+      })();
     } finally {
-      staged.exec('DETACH DATABASE workspace');
+      staged.close();
     }
   } catch (error) {
     console.warn('[backups] could not keep the calendar links', error);
-  } finally {
-    staged?.close();
   }
 }
 
-/** Whether `schema` has calendars with links (a backup may predate them). */
-function hasLinks(sqlite: Database.Database, schema: string): boolean {
+/** Each calendar's link in a workspace, read without changing the file. */
+function linksIn(path: string): { id: string; url: string }[] {
+  const sqlite = new Database(path, { readonly: true, fileMustExist: true });
+  try {
+    if (!hasLinks(sqlite)) return [];
+    return sqlite
+      .prepare<[string], { id: string; url: string }>(
+        'SELECT id, url FROM calendars WHERE url <> ?',
+      )
+      .all(NO_CALENDAR_LINK);
+  } finally {
+    sqlite.close();
+  }
+}
+
+/** Whether the file has calendars with links (a backup may predate them). */
+function hasLinks(sqlite: Database.Database): boolean {
   return sqlite
-    .prepare<[string, string], string>(
-      'SELECT name FROM pragma_table_info(?, ?)',
-    )
+    .prepare<[string], string>('SELECT name FROM pragma_table_info(?)')
     .pluck()
-    .all('calendars', schema)
+    .all('calendars')
     .includes('url');
 }

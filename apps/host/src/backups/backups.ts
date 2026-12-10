@@ -259,12 +259,13 @@ export class Backups {
       await this.#db.$client.backup(snapshot).catch((error: unknown) => {
         throw new SnapshotError(error);
       });
+      const clean = join(scratch, `clean-${name}`);
       try {
-        removeSecrets(snapshot);
+        removeSecrets(snapshot, clean);
       } catch (error) {
         throw new SnapshotError(error);
       }
-      await copyFile(snapshot, partial);
+      await copyFile(clean, partial);
       await rename(partial, join(folder, name));
       await prune(folder);
       this.#problem = null;

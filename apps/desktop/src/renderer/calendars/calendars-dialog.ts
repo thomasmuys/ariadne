@@ -163,6 +163,7 @@ export function createCalendarsDialog(
 /** The form that subscribes to a calendar by its link. */
 function addForm({ api, source, tell }: DialogScope): HTMLFormElement {
   return linkForm({
+    className: 'calendar-new',
     label: 'Calendar link',
     action: 'Add',
     busy: 'Adding…',
@@ -185,6 +186,7 @@ function relinkForm(
   calendar: Calendar,
 ): HTMLFormElement {
   const { form, link } = linkForm({
+    className: 'calendar-new calendar-relink',
     label: `Link of ${calendar.name}`,
     action: 'Save',
     busy: 'Saving…',
@@ -296,7 +298,7 @@ function calendarRow(scope: DialogScope, calendar: Calendar): HTMLLIElement {
       .filter(Boolean)
       .join(' · '),
   });
-  if (calendar.problem) sync.dataset.problem = '';
+  if (calendar.problem || !calendar.hasLink) sync.dataset.problem = '';
   const row = el(
     'li',
     { className: 'calendar-row' },
