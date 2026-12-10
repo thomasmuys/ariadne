@@ -5,6 +5,7 @@ import {
   buildOf,
   buildsSince,
   parseChangelog,
+  plainLine,
   upkeepLine,
   type BuildEntry,
   type Changelog,
@@ -53,7 +54,9 @@ export function drawBuild(
   const list = el(
     'ul',
     { className: 'whats-new-changes' },
-    ...entry.changes.map((change) => el('li', { textContent: change.text })),
+    ...entry.changes.map((change) =>
+      el('li', { textContent: plainLine(change.text) }),
+    ),
     ...(upkeep
       ? [el('li', { className: 'whats-new-upkeep', textContent: upkeep })]
       : []),
