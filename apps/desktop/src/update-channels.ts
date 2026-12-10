@@ -6,8 +6,6 @@ export const UPDATE_STATE_CHANNEL = 'ariadne:update-state';
 export const GET_UPDATE_STATE_CHANNEL = 'ariadne:get-update-state';
 /** A window asks to check for updates (`'check'`) or to update now (`'update'`). */
 export const UPDATE_ACTION_CHANNEL = 'ariadne:update-action';
-/** A window stores the GitHub token for updates. */
-export const UPDATE_TOKEN_CHANNEL = 'ariadne:update-token';
 
 export interface UpdateApi {
   /** The update flow's state, or undefined where this build cannot update. */
@@ -17,8 +15,6 @@ export interface UpdateApi {
   checkForUpdates(): Promise<void>;
   /** Downloads and installs the available build, then restarts. */
   updateNow(): Promise<void>;
-  /** Stores the GitHub token updates need; rejects one that is not valid. */
-  setUpdateToken(token: string): Promise<void>;
 }
 
 export function updateApi(ipc: RendererIpc): UpdateApi {
@@ -30,7 +26,5 @@ export function updateApi(ipc: RendererIpc): UpdateApi {
       ipc.invoke(UPDATE_ACTION_CHANNEL, 'check') as Promise<void>,
     updateNow: () =>
       ipc.invoke(UPDATE_ACTION_CHANNEL, 'update') as Promise<void>,
-    setUpdateToken: (token) =>
-      ipc.invoke(UPDATE_TOKEN_CHANNEL, token) as Promise<void>,
   };
 }

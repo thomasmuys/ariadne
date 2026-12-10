@@ -1,9 +1,4 @@
 {
-  "apps/desktop/src/good-installer.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/page-watch.ts": {
     "complexity": {
       "count": 1

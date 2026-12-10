@@ -2,7 +2,6 @@ import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildLabel,
-  isAccessError,
   isNewerVersion,
   isOlderVersion,
   UpdateController,
@@ -31,9 +30,8 @@ class FakeUpdater extends EventEmitter {
 
 function setup({
   prepared = true,
-  token = false,
   installer = true,
-}: { prepared?: boolean; token?: boolean; installer?: boolean } = {}) {
+}: { prepared?: boolean; installer?: boolean } = {}) {
   const updater = new FakeUpdater();
   const prepareInstall = vi.fn(async () => prepared);
   const restart = vi.fn();
@@ -44,7 +42,6 @@ function setup({
   const controller = new UpdateController({
     updater,
     current: '0.1.89',
-    hasToken: () => token,
     installerReady: () => installer,
     prepareInstall,
     restart,
@@ -210,19 +207,18 @@ describe('UpdateController', () => {
     expect(controller.state.status).toBe('available');
   });
 
-  it('drops an answer from before the token changed', async () => {
-    const { controller, updater } = setup({ token: true });
-    let answer!: (error: Error) => void;
+  it('shares one request between checks that overlap', async () => {
+    const { controller, updater } = setup();
+    let answer!: () => void;
     updater.check.mockReturnValueOnce(
-      new Promise((_resolve, reject) => (answer = reject)),
+      new Promise((resolve) => (answer = () => resolve(update('0.1.92')))),
     );
-    const old = controller.check({ quiet: true });
-    const fresh = controller.feedChanged();
-    answer(httpError(404));
-    await Promise.all([old, fresh]);
-    expect(controller.state.status).toBe('available');
-    // The updater would hand the old request to the new check: ask again.
-    expect(updater.check).toHaveBeenCalledTimes(2);
+    const quiet = controller.check({ quiet: true });
+    const clicked = controller.check();
+    answer();
+    await Promise.all([quiet, clicked]);
+    expect(updater.check).toHaveBeenCalledOnce();
+    expect(controller.state).toMatchObject({ status: 'available' });
   });
 
   it("names the feed's latest build while none is downloaded", async () => {
@@ -268,7 +264,7 @@ describe('UpdateController', () => {
     expect(restart).toHaveBeenCalledOnce();
   });
 
-  it('treats a release gone before the download as an error, not a token', async () => {
+  it('treats a release gone before the download as an error', async () => {
     const { controller, updater } = setup();
     updater.download.mockRejectedValue(httpError(404));
     await controller.check();
@@ -285,24 +281,20 @@ describe('UpdateController', () => {
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
   });
 
-  it('asks for a token when the private feed is not found', async () => {
+  it('says a refused check failed, without asking for a token', async () => {
     const { controller, updater } = setup();
-    updater.check.mockRejectedValue(httpError(404));
-    await controller.check({ quiet: true });
-    expect(controller.state).toEqual({
-      current: '0.1.89',
-      status: 'needs-token',
-      refused: false,
-    });
-  });
-
-  it('says a stored token was refused', async () => {
-    const { controller, updater } = setup({ token: true });
     updater.check.mockRejectedValue(
       new Error('Unable to find latest version on GitHub: HttpError: 401'),
     );
+    await controller.check({ quiet: true });
+    expect(controller.state).toEqual({
+      current: '0.1.89',
+      status: 'idle',
+      checked: false,
+    });
+    updater.check.mockRejectedValue(httpError(404));
     await controller.check();
-    expect(controller.state).toMatchObject({ refused: true });
+    expect(controller.state.status).toBe('error');
   });
 
   it('keeps quiet about a failed background check', async () => {
@@ -427,7 +419,6 @@ describe('UpdateController', () => {
     const controller = new UpdateController({
       updater,
       current: '0.1.89',
-      hasToken: () => false,
       installerReady: () => true,
       prepareInstall: async () => true,
       restart: () => undefined,
@@ -465,25 +456,6 @@ describe('UpdateController', () => {
   it('survives an error event with no other listener', () => {
     const { updater } = setup();
     expect(() => updater.emit('error', new Error('boom'))).not.toThrow();
-  });
-});
-
-describe('isAccessError', () => {
-  it('treats missing update files as something else', () => {
-    const error = Object.assign(new Error('Cannot find latest.yml: 404'), {
-      code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND',
-    });
-    expect(isAccessError(error, { during: 'check' })).toBe(false);
-    expect(isAccessError(httpError(403), { during: 'check' })).toBe(true);
-    expect(
-      isAccessError(new Error('HttpError: 403 API rate limit exceeded'), {
-        during: 'check',
-      }),
-    ).toBe(false);
-    expect(isAccessError(httpError(404), { during: 'download' })).toBe(false);
-    expect(isAccessError(new Error('ECONNRESET'), { during: 'check' })).toBe(
-      false,
-    );
   });
 });
 
