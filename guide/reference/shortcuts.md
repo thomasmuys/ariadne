@@ -74,6 +74,19 @@ Every menu that picks one value, such as a task's status, a label's colour or a 
 
 In a table, Tab and Shift+Tab move between cells, and Ctrl+Alt+↓ adds a row. The toolbar above a table shows the keys for its other actions.
 
+## Find in a page
+
+These work in a page and in a task's description. See [Find and replace](/use/pages#find-and-replace).
+
+| Keys               | What it does                             |
+| ------------------ | ---------------------------------------- |
+| Ctrl+F             | Find in the page or task description     |
+| Ctrl+H             | Find and replace (⌘⌥F on macOS)          |
+| Enter, Shift+Enter | Find: next or previous match             |
+| Enter              | In **Replace with**: replace this match  |
+| Ctrl+Alt+Enter     | In **Replace with**: replace every match |
+| Esc                | Close the find bar                       |
+
 ## Page tree
 
 | Keys         | What it does                              |

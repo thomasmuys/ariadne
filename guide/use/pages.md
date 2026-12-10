@@ -37,6 +37,18 @@ Point at a button to see its key, such as **Ctrl+B** for bold or **Ctrl+Shift+K*
 
 See [Keyboard shortcuts](/reference/shortcuts#writing-in-a-page) for every formatting key.
 
+## Find and replace
+
+Press **Ctrl+F** in a page or a task's description to find text in it. A find bar opens above the text, every match is highlighted and the bar shows which one you are on, such as **2 of 14**. Capital letters don't matter. If you selected some text first, that is what it looks for.
+
+![The find bar above a page, with every match highlighted](/shots/page-find.png)
+
+- **Enter** or the down arrow goes to the next match, **Shift+Enter** or the up arrow to the one before.
+- **Ctrl+H** (⌘⌥F on macOS) or **Replace** on the bar adds a **Replace with** field. **Replace** (or Enter in that field) changes the current match and moves to the next; **Replace all** changes every match at once. **Ctrl+Z** takes back a whole **Replace all** in one step.
+- **Esc** closes the bar and selects the match you were on, so you can keep typing there.
+
+The highlights only show while the bar is open; they are never saved in the page.
+
 ## Link pages, tasks and conversations
 
 - Type `[[` and part of a title to link a page or an assistant conversation. The chip follows renames.

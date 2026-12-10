@@ -40,6 +40,7 @@ import { linkOnlyPaste, pastedFiles, videoOnlyPaste } from './paste.ts';
 import { createPlacer } from './placing.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
 import { WebEmbed } from './web-embed.ts';
+import { FindReplace } from './find.ts';
 import type { PageEditorOptions } from './editor-options.ts';
 
 export type {
@@ -328,6 +329,7 @@ export function createPageEditor({
       }),
       TasksBlock.configure({ blocks: tasksBlocks }),
       WebEmbed.configure({ openWebPage, createPicker }),
+      FindReplace,
     ],
     editorProps: {
       // A function, so `refreshEditorLabel` can rename the text box.
@@ -497,6 +499,7 @@ export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
 export { default as Highlight } from '@tiptap/extension-highlight';
 /** The selection toolbar's marks, links and Turn into. */
 export * from './formatting.ts';
+export * from './find.ts';
 export {
   beginComment,
   cancelComment,
