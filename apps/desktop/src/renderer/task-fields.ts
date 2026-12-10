@@ -23,7 +23,7 @@ import {
   matchesFieldFilter,
   type FieldKey,
 } from './custom-fields/field-filters.ts';
-import { el, option } from './dom.ts';
+import { el } from './dom.ts';
 
 export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   none: 'No priority',
@@ -306,18 +306,6 @@ export function isOverdue(task: Task, today: string): boolean {
   return (
     task.dueDate !== null && task.dueDate < today && task.status !== 'done'
   );
-}
-
-/** Options for a `<select>`, from values and their labels. */
-export function fillSelect<T extends string>(
-  select: HTMLSelectElement,
-  values: readonly T[],
-  labels: Record<T, string>,
-): HTMLSelectElement {
-  select.replaceChildren(
-    ...values.map((value) => option(labels[value], value)),
-  );
-  return select;
 }
 
 /** A label as a small coloured chip with its name. */

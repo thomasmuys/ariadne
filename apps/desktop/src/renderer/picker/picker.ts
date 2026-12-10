@@ -26,7 +26,8 @@ export interface PickerOptions {
  * value and opens a menu of the choices, in place of a native `<select>`.
  * It reads like one to the code around it: `value` gets and sets the choice
  * (a value that isn't one picks nothing, as `''`), `disabled` works, and
- * picking another choice fires `change`. Screen readers meet a select-only
+ * picking another choice fires `change`. Its menu closing fires `close`, so a
+ * view that held a redraw while it was open can draw then. Screen readers meet a select-only
  * combobox: the focus stays on the button and the menu is a listbox it
  * points into, so a redraw that keeps the button keeps the focus.
  */
@@ -134,6 +135,7 @@ export class Picker extends HTMLButtonElement {
     document.removeEventListener('pointerdown', this.#pressOutside, true);
     document.removeEventListener('scroll', this.#scrolled, true);
     window.removeEventListener('resize', this.#resized);
+    this.dispatchEvent(new Event('close'));
   }
 
   // Turned off while open (an answer starts), the menu closes, as a

@@ -7,7 +7,7 @@ How Ariadne looks and feels, and the rules every view follows. Read this before 
 The tokens exist and every sheet uses them where a value matched. The layout and component rules below are the **target**: views adopt them in their own pull requests, tracked as issues labelled `design`. Until a view is moved over, it may still differ. Known gaps today:
 
 - The search palette, embed prompt and subtasks dialog have their own surfaces (issue #439).
-- Native selects remain in the sidebar's page project menu, the Projects view's AI model, the label, calendar, custom field and sprint dialogs, the improve dialog and a page's tasks block. Until they move (do it when you touch them), they take the `field` class for the field's box.
+- Native selects remain only in the sidebar's page project menu, which the project rail (#605) rewrites, and in the editor's own blocks (a code block's language, a web embed's height), which the editor package draws without the app's picker (#645). Until they move, they take the `field` class for the field's box.
 - Rows that act as links (history entries, favourites, home items, run links, a task's parent, labels and subtask links, board lanes) keep their own flat style. The label picker and the table's column menu list checkboxes and colour pickers, so their rows aren't `menu-item`s.
 - Runs and chat keep their two panes side by side at 760 px, so each pane is narrow there.
 

@@ -176,10 +176,9 @@
   display: none;
 }
 
-/* Fields per docs/design.md (Field, Select): the control height, a border
+/* Fields per docs/design.md (Field): the control height, a border
    and the theme's surface. */
-.calendars-dialog input,
-.calendars-dialog select {
+.calendars-dialog input {
   height: var(--control-height);
   padding: 0 var(--space-2);
   font-size: var(--text-base);

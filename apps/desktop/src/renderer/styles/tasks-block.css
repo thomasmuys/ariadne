@@ -27,9 +27,6 @@
 .tasks-block-filter {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 100%;
-  height: var(--control-height-sm);
-  font-size: var(--text-sm);
 }
 
 .tasks-block-body {

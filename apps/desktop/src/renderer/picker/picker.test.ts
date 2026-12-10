@@ -157,6 +157,21 @@ describe('picker', () => {
     expect(escapes).toEqual(['Escape']);
   });
 
+  it('fires close whenever its menu closes, picked or not', () => {
+    const { picker } = setup();
+    const closes: string[] = [];
+    picker.addEventListener('close', () => closes.push(picker.value));
+    picker.close();
+    expect(closes).toEqual([]);
+    press(picker, 'ArrowDown');
+    press(picker, 'Escape');
+    press(picker, 'ArrowDown');
+    press(picker, 'ArrowDown');
+    press(picker, 'Enter');
+    expect(closes).toEqual(['a', 'a']);
+    expect(picker.value).toBe('b');
+  });
+
   it('picks the active choice on Tab', () => {
     const { picker, changes } = setup();
     press(picker, 'ArrowDown');

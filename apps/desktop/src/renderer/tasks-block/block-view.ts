@@ -6,7 +6,8 @@ import {
   type TaskStatus,
   type TasksBlockFilter,
 } from '@ariadne/contracts';
-import { el, option } from '../dom.ts';
+import { el } from '../dom.ts';
+import { createPicker, type Picker } from '../picker/picker.ts';
 import { STATUS_LABELS } from '../task-moves.ts';
 import { blockTasks, boardColumns, listRows } from './block-tasks.ts';
 
@@ -66,12 +67,12 @@ export function createBlockView(options: BlockViewOptions): BlockView {
   let pressed = false;
   let drawLater = false;
 
-  const selects = filterSelects(
+  const pickers = filterPickers(
     options,
     () => filter,
     () => draw(),
   );
-  const head = el('div', { className: 'tasks-block-head' }, ...selects.all);
+  const head = el('div', { className: 'tasks-block-head' }, ...pickers.all);
   const body = el('div', { className: 'tasks-block-body' });
   const region = el('div', { className: 'tasks-block-region' }, head, body);
   region.setAttribute('role', 'group');
@@ -83,7 +84,7 @@ export function createBlockView(options: BlockViewOptions): BlockView {
     pressed = false;
     if (drawLater) draw();
   };
-  // Only rows move under a click; a select's popup may swallow the pointerup.
+  // Only rows move under a click; a filter's menu may swallow the pointerup.
   body.addEventListener('pointerdown', () => (pressed = true));
   document.addEventListener('pointerup', release);
   document.addEventListener('pointercancel', release);
@@ -138,7 +139,7 @@ export function createBlockView(options: BlockViewOptions): BlockView {
       return;
     }
     drawLater = false;
-    selects.fill();
+    pickers.fill();
     const active = document.activeElement;
     const focus =
       active instanceof HTMLElement && body.contains(active)
@@ -217,40 +218,42 @@ const note = (text: string) =>
   el('p', { className: 'tasks-block-note', textContent: text });
 
 /**
- * The block's filters as selects. Their choices are filled again on each
- * draw, except in the one that has focus, so an open menu stays as it is.
+ * The block's filters as pickers. Their choices are filled again on each
+ * draw, except in the one whose menu is open, so the keys stay where they are.
  */
-function filterSelects(
+function filterPickers(
   { setFilter, data }: BlockViewOptions,
   current: () => TasksBlockFilter,
   redraw: () => void,
 ) {
-  const select = (name: string, key: keyof TasksBlockFilter) => {
-    const element = el('select', { className: 'tasks-block-filter' });
+  const picker = (name: string, key: keyof TasksBlockFilter) => {
+    const element = createPicker({
+      className: 'field small tasks-block-filter',
+    });
     element.setAttribute('aria-label', name);
     element.addEventListener('change', () => {
       setFilter(tasksBlockFilter({ ...current(), [key]: element.value }));
       // A page that can't be edited keeps its filter: show that one again.
       redraw();
     });
-    // Choices skipped while it had focus are filled in once it lets go.
-    element.addEventListener('blur', redraw);
+    // Choices skipped while its menu was open are filled in once it closes.
+    element.addEventListener('close', redraw);
     return element;
   };
-  const project = select('Project', 'project');
-  const status = select('Status', 'status');
-  const label = select('Label', 'label');
-  const epic = select('Epic', 'epic');
-  const layout = select('Layout', 'layout');
+  const project = picker('Project', 'project');
+  const status = picker('Status', 'status');
+  const label = picker('Label', 'label');
+  const epic = picker('Epic', 'epic');
+  const layout = picker('Layout', 'layout');
 
   /** Sets `element`'s choices and value, naming a chosen one that is gone. */
   const fillOne = (
-    element: HTMLSelectElement,
+    element: Picker,
     choices: [string, string][],
     value: string,
     loaded: boolean,
   ) => {
-    if (document.activeElement === element) {
+    if (element.open) {
       // Its open menu stays; only the value follows an undo or another window.
       if (choices.some(([id]) => id === value)) element.value = value;
       return;
@@ -258,7 +261,7 @@ function filterSelects(
     if (!choices.some(([id]) => id === value)) {
       choices.push([value, loaded ? 'Deleted' : 'Loading…']);
     }
-    element.replaceChildren(...choices.map(([id, text]) => option(text, id)));
+    element.setChoices(choices.map(([id, text]) => ({ value: id, text })));
     element.value = value;
   };
 

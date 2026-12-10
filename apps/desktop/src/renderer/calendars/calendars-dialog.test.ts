@@ -3,6 +3,7 @@ import type { Calendar } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarApi, CalendarSource } from './calendar-source.ts';
 import { createCalendarsDialog } from './calendars-dialog.ts';
+import type { Picker } from '../picker/picker.ts';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -134,8 +135,7 @@ describe('calendars dialog', () => {
     expect(t.name().value).toBe('Work');
     expect(call).not.toHaveBeenCalled();
 
-    const color =
-      t.dialog.element.querySelector<HTMLSelectElement>('.calendar-color')!;
+    const color = t.dialog.element.querySelector<Picker>('.calendar-color')!;
     color.value = 'green';
     color.dispatchEvent(new Event('change', { bubbles: true }));
     await tick();

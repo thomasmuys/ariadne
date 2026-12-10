@@ -13,10 +13,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return element;
 }
 
-export function option(text: string, value: string): HTMLOptionElement {
-  return el('option', { textContent: text, value });
-}
-
 /** A plain button (not a form's submit button) that calls `onClick`. */
 export function button(
   text: string,

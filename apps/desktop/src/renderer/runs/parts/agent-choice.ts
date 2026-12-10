@@ -1,6 +1,6 @@
 import { RUN_HARNESSES, RunHarness, type RunModel } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
-import { nameOf, onConnectionNames } from '../../connection-names.ts';
+import { agentChoices, onConnectionNames } from '../../connection-names.ts';
 import { el } from '../../dom.ts';
 import { createPicker, type Picker } from '../../picker/picker.ts';
 
@@ -27,13 +27,7 @@ export interface AgentChoice {
 export function createAgentChoice(context: RunsContext): AgentChoice {
   const harnessSelect = createPicker({ className: 'field new-run-harness' });
   // Each agent by its connection's name; what is picked stays.
-  const nameAgents = () =>
-    harnessSelect.setChoices(
-      RunHarness.options.map((harness) => ({
-        value: harness,
-        text: nameOf(harness),
-      })),
-    );
+  const nameAgents = () => harnessSelect.setChoices(agentChoices());
   nameAgents();
   onConnectionNames(nameAgents);
   const modelSelect = createPicker({ className: 'field new-run-model' });
