@@ -23,7 +23,7 @@ const FOCUSABLE =
 /**
  * The sidebar footer's Settings popover. It closes on Escape, on the button,
  * on a click elsewhere in the window and when focus moves on to something
- * outside it, but not when the window loses focus (opening GitHub for a token)
+ * outside it, but not when the window loses focus (switching to another app)
  * or when a part inside redraws the control that had focus.
  */
 export function createSettingsMenu({

@@ -1,21 +1,11 @@
 import type { AriadneBridge } from '../ipc.ts';
 import { buildLabel, type UpdateState } from '../update-state.ts';
 import { button, el } from './dom.ts';
-import { errorText } from './error-text.ts';
 
 type UpdateApi = Pick<
   AriadneBridge,
-  | 'getUpdateState'
-  | 'onUpdateState'
-  | 'checkForUpdates'
-  | 'updateNow'
-  | 'setUpdateToken'
-  | 'openExternal'
+  'getUpdateState' | 'onUpdateState' | 'checkForUpdates' | 'updateNow'
 >;
-
-/** GitHub's page for a new fine-grained token. */
-export const NEW_TOKEN_URL =
-  'https://github.com/settings/personal-access-tokens/new';
 
 /** What the Settings button says while an update needs the user, if anything. */
 export function updateAttention(state: UpdateState): string | undefined {
@@ -24,8 +14,6 @@ export function updateAttention(state: UpdateState): string | undefined {
       return 'An update is available.';
     case 'ready':
       return 'An update is ready to install.';
-    case 'needs-token':
-      return 'Updates need a GitHub token.';
     case 'error':
       return 'Checking for updates failed.';
     default:
@@ -49,9 +37,6 @@ export function createUpdatePanel(
   let stale = false;
   /** A pointer button went down on the line and is not up yet. */
   let pressing = false;
-  root.addEventListener('focusout', () => {
-    if (stale) setTimeout(render);
-  });
   // A background check can change the line at any moment: never swap the
   // button the user is pressing, or the click is lost. Redraw after it.
   root.addEventListener('pointerdown', () => {
@@ -70,16 +55,13 @@ export function createUpdatePanel(
     busy = true;
     render();
     void action()
-      .catch((error: unknown) => {
-        tokenError = errorText(error);
-      })
+      // The line itself says what went wrong.
+      .catch(() => undefined)
       .finally(() => {
         busy = false;
         render();
       });
   };
-
-  let tokenError = '';
 
   /** A button for an update action; none works while one is running. */
   const actionButton = (label: string, onClick: () => void) =>
@@ -87,53 +69,9 @@ export function createUpdatePanel(
 
   const text = (content: string) => el('span', { textContent: content });
 
-  function tokenForm(refused: boolean): HTMLFormElement {
-    const form = el('form', { className: 'update-token' });
-    const intro = el('p');
-    intro.textContent = refused
-      ? 'GitHub refused the update token. Paste a new one.'
-      : 'To get updates, Ariadne needs a GitHub token that can read the ariadne repository (Contents: read-only).';
-    const input = el('input', {
-      type: 'password',
-      autocomplete: 'off',
-      placeholder: 'github_pat_…',
-    });
-    input.setAttribute('aria-label', 'GitHub token for updates');
-    const save = el('button', {
-      type: 'submit',
-      textContent: 'Save',
-      disabled: busy,
-    });
-    const create = actionButton('Create one on GitHub', () => {
-      void api.openExternal(NEW_TOKEN_URL);
-    });
-    form.append(intro, input, save, create);
-    if (tokenError) {
-      const error = el('p');
-      error.className = 'update-error';
-      error.setAttribute('role', 'alert');
-      error.textContent = tokenError;
-      form.append(error);
-    }
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      const token = input.value.trim();
-      if (!token) return;
-      tokenError = '';
-      run(() => api.setUpdateToken(token));
-    });
-    return form;
-  }
-
   function render(): void {
-    // Never redraw under the user's typing or press; redraw once they leave
-    // the field or let go.
-    if (
-      !busy &&
-      (pressing ||
-        (document.activeElement instanceof HTMLInputElement &&
-          root.contains(document.activeElement)))
-    ) {
+    // Never redraw under the user's press; redraw once they let go.
+    if (!busy && pressing) {
       stale = true;
       return;
     }
@@ -161,9 +99,6 @@ export function createUpdatePanel(
         break;
       case 'checking':
         root.append(text('Checking for updates…'));
-        break;
-      case 'needs-token':
-        root.append(tokenForm(state.refused));
         break;
       case 'available':
         root.append(
@@ -218,7 +153,6 @@ export function createUpdatePanel(
 
   api.onUpdateState((next) => {
     state = next;
-    if (next.status !== 'needs-token') tokenError = '';
     render();
     onAttention(updateAttention(next));
   });

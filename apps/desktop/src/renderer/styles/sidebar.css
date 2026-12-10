@@ -530,29 +530,6 @@ button.star[hidden] {
   width: 100%;
 }
 
-#update .update-token {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-#update .update-token p {
-  margin: 0;
-}
-
-#update .update-token p {
-  flex: 1 1 100%;
-}
-
-#update .update-token input {
-  flex: 1 1 100px;
-  min-width: 0;
-}
-
-#update .update-error {
-  color: var(--danger);
-}
-
 #capture-shortcut {
   display: flex;
   flex-wrap: wrap;

@@ -7,11 +7,9 @@ import {
   GET_UPDATE_STATE_CHANNEL,
   UPDATE_ACTION_CHANNEL,
   UPDATE_STATE_CHANNEL,
-  UPDATE_TOKEN_CHANNEL,
 } from './update-channels.ts';
 import type { TrialGuard } from './update-rollback.ts';
 import { isOlderVersion } from './update-state.ts';
-import { isGitHubToken } from './update-token.ts';
 import { startUpdates, type Updates } from './updates.ts';
 
 interface AppUpdatesOptions {
@@ -79,13 +77,6 @@ export function setUpUpdates(options: AppUpdatesOptions): {
     if (!updates) return;
     if (action === 'check') await updates.controller.check();
     else if (action === 'update') await updates.controller.update();
-  });
-  windows.handle(UPDATE_TOKEN_CHANNEL, async (_event, token) => {
-    if (!isGitHubToken(token)) {
-      throw new Error('That does not look like a GitHub token.');
-    }
-    await ready;
-    updates?.setToken(token);
   });
 
   return { pauseTrial: () => updates?.trial?.pause() };

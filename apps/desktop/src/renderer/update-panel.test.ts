@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { UpdateState } from '../update-state.ts';
-import { createUpdatePanel, NEW_TOKEN_URL } from './update-panel.ts';
+import { createUpdatePanel } from './update-panel.ts';
 
 function setup(initial: UpdateState | undefined) {
   document.body.innerHTML = '<div id="update" hidden></div>';
@@ -15,10 +15,6 @@ function setup(initial: UpdateState | undefined) {
     }),
     checkForUpdates: vi.fn(async () => undefined),
     updateNow: vi.fn(async () => undefined),
-    setUpdateToken: vi.fn<(token: string) => Promise<void>>(
-      async () => undefined,
-    ),
-    openExternal: vi.fn<(url: string) => Promise<void>>(async () => undefined),
   };
   const onAttention = vi.fn<(reason: string | undefined) => void>();
   createUpdatePanel(root, api, onAttention);
@@ -95,38 +91,20 @@ describe('update panel', () => {
     );
   });
 
-  it('takes a token and shows why one was refused', async () => {
-    const { root, api, push } = setup(undefined);
-    push({ current: '0.1.89', status: 'needs-token', refused: false });
-    buttonNamed(root, 'Create one on GitHub').click();
-    expect(api.openExternal).toHaveBeenCalledWith(NEW_TOKEN_URL);
-    api.setUpdateToken.mockRejectedValueOnce(
-      new Error(
-        "Error invoking remote method 'ariadne:update-token': Error: That does not look like a GitHub token.",
-      ),
+  it('never asks for a token when a check fails', async () => {
+    const { root, onAttention, push } = setup(undefined);
+    push({
+      current: '0.1.89',
+      status: 'error',
+      message:
+        'Could not check for updates. Check your connection and try again.',
+    });
+    expect(root.querySelector('input, form')).toBeNull();
+    expect(root.textContent).not.toMatch(/token/i);
+    expect(buttonNamed(root, 'Try again')).toBeDefined();
+    expect(onAttention).toHaveBeenLastCalledWith(
+      'Checking for updates failed.',
     );
-    const input = root.querySelector('input')!;
-    input.value = ' nope ';
-    root.querySelector('form')!.requestSubmit();
-    expect(api.setUpdateToken).toHaveBeenCalledWith('nope');
-    await tick();
-    await tick();
-    expect(root.querySelector('[role=alert]')!.textContent).toBe(
-      'That does not look like a GitHub token.',
-    );
-  });
-
-  it('does not redraw while the token is being typed', async () => {
-    const { root, push } = setup(undefined);
-    push({ current: '0.1.89', status: 'needs-token', refused: false });
-    const input = root.querySelector('input')!;
-    input.focus();
-    input.value = 'github_pat_half';
-    push({ current: '0.1.89', status: 'needs-token', refused: false });
-    expect(root.querySelector('input')).toBe(input);
-    input.blur();
-    await tick();
-    expect(root.querySelector('input')).not.toBe(input);
   });
 
   it('does not swap the button the user is pressing', async () => {
