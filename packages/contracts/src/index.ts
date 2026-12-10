@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AiEvents, AiMethods } from './ai.ts';
 import { ArtifactEvents, ArtifactMethods } from './artifacts.ts';
+import { MailEvents, MailMethods } from './mail.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { CalendarEvents, CalendarMethods } from './calendars.ts';
@@ -39,6 +40,7 @@ export * from './daily.ts';
 export * from './files.ts';
 export * from './improve.ts';
 export * from './links.ts';
+export * from './mail.ts';
 export * from './memory.ts';
 export * from './models.ts';
 export * from './pages.ts';
@@ -224,6 +226,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...BackupEvents,
   ...ArtifactEvents,
   ...CalendarEvents,
+  ...MailEvents,
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
@@ -257,6 +260,7 @@ export const RpcMethods = {
   ...ArtifactMethods,
   ...ImproveMethods,
   ...CalendarMethods,
+  ...MailMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;
 export type RpcParams<M extends RpcMethodName> = z.output<

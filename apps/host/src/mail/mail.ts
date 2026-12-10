@@ -1,0 +1,323 @@
+import {
+  MAX_MAIL_MESSAGES,
+  MAX_MAIL_SOURCE_BYTES,
+  PAGE_CONTENT_FIELD,
+  type MailLogin,
+  type MailMessage,
+  type MailStatus,
+  type MailSummary,
+} from '@ariadne/contracts';
+import type { WorkspaceDb } from '../db/index.ts';
+import { paragraph } from '../page-edit.ts';
+import { RpcError } from '../rpc.ts';
+import type { TaskStore } from '../tasks/store.ts';
+import type { MailSession, OpenMailSession } from './imap.ts';
+import { parseBody, parseHeaders } from './parse.ts';
+import { MailStore, type NewMessage } from './store.ts';
+
+/** How often the inbox is checked while the account is unlocked. */
+export const SYNC_EVERY_MS = 5 * 60_000;
+/** How long an unused connection stays open, so opening a few messages is quick. */
+const IDLE_CLOSE_MS = 60_000;
+/** Headers fetched per IMAP command. */
+const HEADER_BATCH = 100;
+/** Largest header block read for the list; three fields never need more. */
+const MAX_HEADER_BYTES = 64_000;
+/** Opened messages kept in memory, so the reader and its frame fetch once. */
+const KEPT_BODIES = 20;
+/** Most of a message's text a task made from it holds. */
+const TASK_TEXT_CHARS = 4_000;
+const TASK_TEXT_PARAGRAPHS = 40;
+
+export interface MailOptions {
+  db: WorkspaceDb;
+  tasks: TaskStore;
+  open: OpenMailSession;
+  /** Hears every change to the status or the inbox. */
+  changed: (status: MailStatus) => void;
+  syncEveryMs?: number;
+}
+
+/**
+ * The connected mail account. The host keeps its server and the inbox's
+ * headers in the workspace, and the app password in memory only: the app
+ * hands it over at every start (`unlock`). One IMAP command runs at a time.
+ */
+export class Mail {
+  readonly #store: MailStore;
+  readonly #tasks: TaskStore;
+  readonly #open: OpenMailSession;
+  readonly #changed: (status: MailStatus) => void;
+  readonly #syncEveryMs: number;
+  #password: string | undefined;
+  #state: 'syncing' | 'ready' | 'error' = 'syncing';
+  #error: string | undefined;
+  #session: MailSession | undefined;
+  #idle: NodeJS.Timeout | undefined;
+  #timer: NodeJS.Timeout | undefined;
+  #queue: Promise<unknown> = Promise.resolve();
+  /** Bumped when the account changes, so older work drops its answer. */
+  #generation = 0;
+  readonly #bodies = new Map<number, MailMessage>();
+
+  constructor(options: MailOptions) {
+    this.#store = new MailStore(options.db);
+    this.#tasks = options.tasks;
+    this.#open = options.open;
+    this.#changed = options.changed;
+    this.#syncEveryMs = options.syncEveryMs ?? SYNC_EVERY_MS;
+  }
+
+  status(): MailStatus {
+    const stored = this.#store.account();
+    if (!stored) return { account: null, state: 'none', syncedAt: null };
+    const { host, port, user, syncedAt } = stored;
+    const account = { host, port, user };
+    if (this.#password === undefined)
+      return { account, state: 'locked', syncedAt };
+    return {
+      account,
+      state: this.#state,
+      ...(this.#error ? { error: this.#error } : {}),
+      syncedAt,
+    };
+  }
+
+  list(): MailSummary[] {
+    return this.#store.list();
+  }
+
+  /** Signs in with a new account; keeps it only when that works. */
+  connect(login: MailLogin): Promise<MailStatus> {
+    return this.#serial(async () => {
+      const session = await this.#open(login);
+      this.#forget();
+      this.#store.replaceAccount(login.account);
+      this.#password = login.password;
+      this.#session = session;
+      await this.#syncNow();
+      this.#follow();
+      return this.status();
+    });
+  }
+
+  /** Takes the stored password from the app and checks for new mail. */
+  unlock(password: string): MailStatus {
+    if (!this.#store.account())
+      throw new RpcError('bad_request', 'No mail account is connected.');
+    if (this.#password === password) return this.status();
+    this.#forget();
+    this.#password = password;
+    this.#follow();
+    void this.sync();
+    return this.status();
+  }
+
+  /** Forgets the account, its messages and its password. */
+  disconnect(): MailStatus {
+    this.#forget();
+    this.#password = undefined;
+    this.#store.clear();
+    const status = this.status();
+    this.#changed(status);
+    return status;
+  }
+
+  /** Checks the inbox now. Problems end up in the status, not thrown. */
+  sync(): Promise<MailStatus> {
+    return this.#serial(async () => {
+      if (this.#password === undefined) return this.status();
+      await this.#syncNow();
+      return this.status();
+    });
+  }
+
+  /** Fetches a message's body (or takes the one kept) and marks it seen. */
+  async get(id: number): Promise<MailMessage> {
+    const row = this.#store.find(id);
+    if (!row)
+      throw new RpcError(
+        'bad_request',
+        'That message is no longer in the inbox.',
+      );
+    const kept = this.#bodies.get(id);
+    const message = kept ?? (await this.#serial(() => this.#fetch(row)));
+    this.#bodies.delete(id);
+    this.#bodies.set(id, message);
+    while (this.#bodies.size > KEPT_BODIES) {
+      const oldest = this.#bodies.keys().next();
+      if (!oldest.done) this.#bodies.delete(oldest.value);
+    }
+    if (!row.seen) {
+      this.#store.markSeen(id);
+      this.#changed(this.status());
+    }
+    return { ...message, seen: true };
+  }
+
+  /** Turns a message into a task: its subject, sender and the start of its text. */
+  async makeTask(id: number): Promise<{ taskId: string; key: string }> {
+    const message = await this.get(id);
+    const title = message.subject.slice(0, 500) || '(no subject)';
+    const task = this.#tasks.add(title);
+    const from = message.from.name
+      ? `${message.from.name} <${message.from.address}>`
+      : message.from.address;
+    const lines = message.text
+      .slice(0, TASK_TEXT_CHARS)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, TASK_TEXT_PARAGRAPHS);
+    const blocks = [
+      paragraph(`Mail from ${from}, ${message.date.slice(0, 10)}`),
+      ...lines.map(paragraph),
+    ];
+    this.#tasks.writeDescription(task.id, (doc) =>
+      doc.getXmlFragment(PAGE_CONTENT_FIELD).insert(0, blocks),
+    );
+    return { taskId: task.id, key: task.key };
+  }
+
+  /** Stops checking and closes the connection before the host stops. */
+  async close(): Promise<void> {
+    this.#forget();
+    await this.#queue;
+  }
+
+  /** Drops the connection, the timers and kept bodies of the old account. */
+  #forget(): void {
+    this.#generation += 1;
+    clearInterval(this.#timer);
+    this.#timer = undefined;
+    this.#bodies.clear();
+    this.#state = 'syncing';
+    this.#error = undefined;
+    this.#dropSession();
+  }
+
+  #follow(): void {
+    clearInterval(this.#timer);
+    this.#timer = setInterval(() => void this.sync(), this.#syncEveryMs);
+    this.#timer.unref();
+  }
+
+  #dropSession(): void {
+    clearTimeout(this.#idle);
+    const session = this.#session;
+    this.#session = undefined;
+    // Logging out is a courtesy to the server; a failure changes nothing.
+    if (session) void session.close().catch(() => undefined);
+  }
+
+  /** Runs IMAP work one at a time, and closes the connection once idle. */
+  #serial<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(() => {
+      clearTimeout(this.#idle);
+      return work();
+    });
+    this.#queue = run
+      .catch(() => undefined)
+      .then(() => {
+        clearTimeout(this.#idle);
+        this.#idle = setTimeout(() => this.#dropSession(), IDLE_CLOSE_MS);
+        this.#idle.unref();
+      });
+    return run;
+  }
+
+  async #sessionNow(): Promise<MailSession> {
+    if (this.#session?.usable) return this.#session;
+    this.#dropSession();
+    const account = this.#store.account();
+    if (!account || this.#password === undefined)
+      throw new RpcError('bad_request', 'No mail account is connected.');
+    const { host, port, user } = account;
+    const generation = this.#generation;
+    const session = await this.#open({
+      account: { host, port, user },
+      password: this.#password,
+    });
+    if (generation !== this.#generation) {
+      void session.close().catch(() => undefined);
+      throw new RpcError('bad_request', 'The mail account changed.');
+    }
+    this.#session = session;
+    return session;
+  }
+
+  async #syncNow(): Promise<void> {
+    const generation = this.#generation;
+    this.#state = 'syncing';
+    this.#changed(this.status());
+    try {
+      await this.#syncInbox(await this.#sessionNow(), generation);
+      if (generation !== this.#generation) return;
+      this.#state = 'ready';
+      this.#error = undefined;
+    } catch (error) {
+      if (generation !== this.#generation) return;
+      this.#dropSession();
+      this.#state = 'error';
+      this.#error =
+        error instanceof RpcError
+          ? error.message
+          : 'Ariadne could not check the mail.';
+    }
+    this.#changed(this.status());
+  }
+
+  async #syncInbox(session: MailSession, generation: number): Promise<void> {
+    const inbox = await session.inbox();
+    const stored = this.#store.account();
+    const known = new Set(
+      stored?.uidValidity === inbox.uidValidity ? this.#store.uids() : [],
+    );
+    const keep = inbox.uids
+      .filter((uid) => Number.isSafeInteger(uid) && uid > 0)
+      .sort((a, b) => b - a)
+      .slice(0, MAX_MAIL_MESSAGES);
+    const kept = new Set(keep);
+    const missing = keep.filter((uid) => !known.has(uid));
+    const add: NewMessage[] = [];
+    for (let at = 0; at < missing.length; at += HEADER_BATCH) {
+      const batch = await session.headers(missing.slice(at, at + HEADER_BATCH));
+      for (const fetched of batch) {
+        if (!kept.has(fetched.uid)) continue;
+        const headers = await parseHeaders(
+          fetched.headers.subarray(0, MAX_HEADER_BYTES),
+        );
+        const date = headers.date ?? fetched.internalDate ?? new Date();
+        add.push({
+          uid: fetched.uid,
+          from: headers.from,
+          subject: headers.subject,
+          date: date.toISOString(),
+          seen: fetched.seen,
+        });
+      }
+    }
+    if (generation !== this.#generation) return;
+    this.#store.applySync({
+      uidValidity: inbox.uidValidity,
+      remove: [...known].filter((uid) => !kept.has(uid)),
+      add,
+      syncedAt: new Date().toISOString(),
+    });
+  }
+
+  async #fetch(row: MailSummary & { uid: number }): Promise<MailMessage> {
+    const session = await this.#sessionNow();
+    // One byte more than the cap tells a message that fits from one cut short.
+    const source = await session.source(row.uid, MAX_MAIL_SOURCE_BYTES + 1);
+    if (!source)
+      throw new RpcError(
+        'bad_request',
+        'That message is no longer in the inbox.',
+      );
+    const truncated = source.length > MAX_MAIL_SOURCE_BYTES;
+    const body = await parseBody(source.subarray(0, MAX_MAIL_SOURCE_BYTES));
+    const { id, from, subject, date, seen } = row;
+    return { id, from, subject, date, seen, ...body, truncated };
+  }
+}

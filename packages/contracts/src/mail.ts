@@ -1,0 +1,182 @@
+import { z } from 'zod';
+import { NoParams } from './no-params.ts';
+
+/**
+ * Mail: one IMAP account whose inbox the host keeps a list of. The app
+ * password never touches the workspace: the desktop app keeps it in the
+ * OS keychain and hands it to the host, which holds it in memory only.
+ * Everything a message carries is untrusted.
+ */
+
+/** Longest subject, sender name or address the host keeps, in characters. */
+export const MAX_MAIL_FIELD_CHARS = 500;
+
+/** Most messages the host keeps a list of: the newest in the inbox. */
+export const MAX_MAIL_MESSAGES = 500;
+
+/** The IMAP server and user name, without the password. */
+export const MailAccount = z.object({
+  host: z
+    .string()
+    .trim()
+    .min(1)
+    .max(253)
+    .regex(/^[A-Za-z0-9.-]+$/, 'Give the server name, like imap.gmail.com'),
+  port: z.number().int().min(1).max(65_535),
+  user: z.string().trim().min(1).max(320),
+});
+export type MailAccount = z.infer<typeof MailAccount>;
+
+/** What the app sends to connect: the account and its app password. */
+export const MailLogin = z.object({
+  account: MailAccount,
+  password: z.string().min(1).max(1_000),
+});
+export type MailLogin = z.infer<typeof MailLogin>;
+
+/**
+ * Where the mail account stands: `none` before one is connected, `locked`
+ * while the host waits for the app to hand it the password, `syncing`,
+ * `ready`, or `error` with words the user can act on.
+ */
+export const MailState = z.enum([
+  'none',
+  'locked',
+  'syncing',
+  'ready',
+  'error',
+]);
+export type MailState = z.infer<typeof MailState>;
+
+export const MailStatus = z.object({
+  account: MailAccount.nullable(),
+  state: MailState,
+  error: z.string().optional(),
+  /** When the inbox last synced. */
+  syncedAt: z.iso.datetime().nullable(),
+});
+export type MailStatus = z.infer<typeof MailStatus>;
+
+export const MailMessageId = z.number().int().positive();
+export type MailMessageId = z.infer<typeof MailMessageId>;
+
+export const MailAddress = z.object({
+  name: z.string(),
+  address: z.string(),
+});
+export type MailAddress = z.infer<typeof MailAddress>;
+
+/** A message as the inbox lists it. */
+export const MailSummary = z.object({
+  id: MailMessageId,
+  from: MailAddress,
+  subject: z.string(),
+  date: z.iso.datetime(),
+  /** Opened in Ariadne or marked seen on the server. */
+  seen: z.boolean(),
+});
+export type MailSummary = z.infer<typeof MailSummary>;
+
+/** Largest message body the host fetches, in bytes. */
+export const MAX_MAIL_SOURCE_BYTES = 5_000_000;
+
+/** A message opened: its text, and its HTML made safe to show in a sandbox. */
+export const MailMessage = MailSummary.extend({
+  to: z.string(),
+  /** The plain text, from the message's text part or its HTML. */
+  text: z.string(),
+  /** Sanitised HTML with remote images taken out; null for text-only mail. */
+  html: z.string().nullable(),
+  /** The HTML loads images from the web, so the reader can offer them. */
+  remoteImages: z.boolean(),
+  /** The message was too large to fetch in full. */
+  truncated: z.boolean(),
+  attachments: z.array(z.object({ name: z.string(), size: z.number() })),
+});
+export type MailMessage = z.infer<typeof MailMessage>;
+
+/** URL scheme the desktop app shows a message's HTML from, in a sandbox. */
+export const MAIL_URL_SCHEME = 'ariadne-mail';
+
+/** The address a frame shows a message's HTML from. */
+export function mailUrl(id: MailMessageId, images: boolean): string {
+  return `${MAIL_URL_SCHEME}://message/${id}${images ? '?images=1' : ''}`;
+}
+
+/** The message and image choice in a URL made by `mailUrl`. */
+export function mailFromUrl(
+  url: string,
+): { id: MailMessageId; images: boolean } | undefined {
+  const prefix = `${MAIL_URL_SCHEME}://message/`;
+  if (!url.startsWith(prefix)) return undefined;
+  const [path = '', query] = url.slice(prefix.length).split('?', 2);
+  if (!/^\d{1,15}$/.test(path)) return undefined;
+  const id = MailMessageId.safeParse(Number(path));
+  if (!id.success) return undefined;
+  return { id: id.data, images: query === 'images=1' };
+}
+
+const LINK_PREFIX = `${MAIL_URL_SCHEME}://link/?to=`;
+
+/**
+ * A link inside a message, sent through the scheme so the app sees the
+ * click and opens `target` outside the message.
+ */
+export function mailLinkUrl(target: string): string {
+  return `${LINK_PREFIX}${encodeURIComponent(target)}`;
+}
+
+/** The web or mailto address in a URL made by `mailLinkUrl`, or undefined. */
+export function mailLinkTarget(url: string): string | undefined {
+  if (!url.startsWith(LINK_PREFIX)) return undefined;
+  let target: string;
+  try {
+    target = decodeURIComponent(url.slice(LINK_PREFIX.length));
+  } catch {
+    return undefined;
+  }
+  return /^(https?:\/\/|mailto:)/i.test(target) ? target : undefined;
+}
+
+export const MailMethods = {
+  'mail.status': { params: NoParams, result: MailStatus },
+  /** The inbox, newest first. */
+  'mail.list': {
+    params: NoParams,
+    result: z.array(MailSummary),
+  },
+  /** Fetches a message's body from the server and marks it seen in Ariadne. */
+  'mail.get': {
+    params: z.object({ id: MailMessageId }),
+    result: MailMessage,
+  },
+  /** Checks the server for new mail now. */
+  'mail.sync': { params: NoParams, result: MailStatus },
+  /** Turns a message into a task with its sender and text in the description. */
+  'mail.makeTask': {
+    params: z.object({ id: MailMessageId }),
+    result: z.object({ taskId: z.uuid(), key: z.string() }),
+  },
+  /**
+   * Signs in to a new account and keeps it if that works. Only the app's
+   * main process calls this, with the password from the user.
+   */
+  'mail.connect': { params: MailLogin, result: MailStatus },
+  /** Hands the host the stored password after it starts (main process only). */
+  'mail.unlock': {
+    params: z.object({ password: MailLogin.shape.password }),
+    result: MailStatus,
+  },
+  /** Forgets the account and its messages (main process only). */
+  'mail.disconnect': { params: NoParams, result: MailStatus },
+} as const;
+
+/** Sent to every client. */
+export const MailEvents = [
+  /** The account's state or its inbox changed. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('mail.changed'),
+    data: z.object({ status: MailStatus }),
+  }),
+] as const;

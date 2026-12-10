@@ -12,6 +12,7 @@ import type { HostContext } from './host-feature.ts';
 import { improveFeature } from './improve/rpc.ts';
 import { inboxFeature } from './inbox.ts';
 import { linkFeature } from './links.ts';
+import { mailFeature } from './mail/rpc.ts';
 import { memoryFeature } from './memory.ts';
 import { pageFeature } from './page-rpc.ts';
 import { projectFeature } from './project-rpc.ts';
@@ -49,5 +50,6 @@ export function startFeatures(context: HostContext) {
     backupFeature(context),
     artifactFeature(context),
     calendarFeature(context),
+    mailFeature(context),
   ] as const;
 }

@@ -7,6 +7,7 @@ export default defineConfig({
     './src/db/custom-fields-schema.ts',
     './src/db/saved-views-schema.ts',
     './src/db/calendars-schema.ts',
+    './src/db/mail-schema.ts',
   ],
   out: './drizzle',
 });
