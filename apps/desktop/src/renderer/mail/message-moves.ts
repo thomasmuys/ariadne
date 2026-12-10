@@ -5,6 +5,7 @@ import { errorText } from '../error-text.ts';
 import { didAction } from '../tips/actions.ts';
 import type { MailLayout } from './layout.ts';
 import { subjectLine } from './sender.ts';
+import type { ReadMarks } from './read-marks.ts';
 
 /** What the user can do to a message from the list or the reader. */
 export type MailAct = MailMoveTo | 'unread';
@@ -156,13 +157,14 @@ export interface MessageActsOptions {
     visible: boolean;
     messages: MailSummary[];
     openId: number | undefined;
-    seenHere: Set<number>;
-    unreadHere: Set<number>;
+    marks: ReadMarks;
     leaving: Set<number>;
   };
   open(id: number): void;
   render(): void;
   loadList(): Promise<void>;
+  /** The newest list request's sequence. */
+  listSeq(): number;
   layout(): MailLayout;
   onError(error: unknown): void;
 }
@@ -178,20 +180,23 @@ export function createMessageActs(
   options: MessageActsOptions,
 ): (act: MailAct, id: number) => void {
   const { api, state, render, onError } = options;
-  const { seenHere, unreadHere, leaving } = state;
+  const { marks, leaving } = state;
   const reload = () => void options.loadList().catch(onError);
 
   function markUnread(id: number): void {
-    seenHere.delete(id);
-    unreadHere.add(id);
+    const mark = marks.set(id, false);
     state.messages = state.messages.map((m) =>
       m.id === id ? { ...m, seen: false } : m,
     );
     render();
-    api.call('mail.markUnread', { id }).catch((error: unknown) => {
-      onError(error);
-      reload();
-    });
+    api.call('mail.markUnread', { id }).then(
+      () => marks.confirm(mark, options.listSeq()),
+      (error: unknown) => {
+        marks.drop(id, mark);
+        onError(error);
+        reload();
+      },
+    );
   }
 
   /** Takes a moved message back, and opens it again. */

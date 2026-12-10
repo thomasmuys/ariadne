@@ -190,17 +190,24 @@ export class MailStore {
   /**
    * Writes what a sync found in one transaction: a new UIDVALIDITY voids
    * every stored UID, messages no longer kept go, new ones come in. A
-   * message already kept only takes its Message-ID from `add`.
+   * message already kept only takes its Message-ID from `add`, and its
+   * read state from `seen` (see `mergeSeen`).
    */
   applySync({
     uidValidity,
     remove,
     add,
+    seen,
+    touched,
     syncedAt,
   }: {
     uidValidity: string;
     remove: number[];
     add: NewMessage[];
+    /** Kept messages' \\Seen flag on the server, by UID. */
+    seen: ReadonlyMap<number, boolean>;
+    /** UIDs opened in Ariadne during the check: their read state stays. */
+    touched: ReadonlySet<number>;
     syncedAt: string;
   }): void {
     this.#db.transaction((tx) => {
@@ -224,6 +231,7 @@ export class MailStore {
             subject: message.subject,
             date: message.date,
             seen: message.seen,
+            serverSeen: message.seen,
             messageId: message.messageId ?? '',
           })
           .onConflictDoUpdate({
@@ -232,6 +240,8 @@ export class MailStore {
           })
           .run();
       }
+      if (account.uidValidity === uidValidity && seen.size > 0)
+        updateSeen(tx, seen, touched);
       tx.update(mailAccounts).set({ uidValidity, syncedAt }).run();
     });
   }
@@ -244,10 +254,11 @@ export class MailStore {
       .run();
   }
 
+  /** Unread here and, as the caller just made it, on the server. */
   markUnseen(id: number): void {
     this.#db
       .update(mailMessages)
-      .set({ seen: false })
+      .set({ seen: false, serverSeen: false })
       .where(eq(mailMessages.id, id))
       .run();
   }
@@ -275,6 +286,59 @@ export class MailStore {
       .insert(mailMessages)
       .values({ ...row, uid })
       .onConflictDoNothing()
+      .run();
+  }
+}
+
+/** What a check writes for one kept message: its read state here and there. */
+export interface SeenState {
+  seen: boolean;
+  serverSeen: boolean | null;
+}
+
+/**
+ * A kept message's read state after a check that found `server` on the
+ * server. Only a change there since the last check counts, so reading in
+ * Ariadne (which leaves the server's flag alone) or marking unread here
+ * lasts until the message is read or marked unread elsewhere. Rows from
+ * before the flag was tracked only ever turn read. A message the user
+ * opened during the check stays as they left it.
+ */
+export function mergeSeen(
+  row: SeenState,
+  server: boolean,
+  touched: boolean,
+): SeenState {
+  if (row.serverSeen === server) return row;
+  if (touched) return { seen: row.seen, serverSeen: server };
+  const seen = row.serverSeen === null ? row.seen || server : server;
+  return { seen, serverSeen: server };
+}
+
+type Tx = Pick<WorkspaceDb, 'select' | 'update'>;
+
+/** Writes the server's read flags into the kept rows that need a change. */
+function updateSeen(
+  tx: Tx,
+  seen: ReadonlyMap<number, boolean>,
+  touched: ReadonlySet<number>,
+): void {
+  const rows = tx
+    .select({
+      uid: mailMessages.uid,
+      seen: mailMessages.seen,
+      serverSeen: mailMessages.serverSeen,
+    })
+    .from(mailMessages)
+    .all();
+  for (const row of rows) {
+    const server = seen.get(row.uid);
+    if (server === undefined) continue;
+    const next = mergeSeen(row, server, touched.has(row.uid));
+    if (next === row) continue;
+    tx.update(mailMessages)
+      .set(next)
+      .where(eq(mailMessages.uid, row.uid))
       .run();
   }
 }

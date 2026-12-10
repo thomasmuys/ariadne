@@ -1,5 +1,4 @@
 import {
-  MAX_MAIL_MESSAGES,
   MAX_MAIL_SOURCE_BYTES,
   PAGE_CONTENT_FIELD,
   isMailAddress,
@@ -17,10 +16,11 @@ import { RpcError } from '../rpc.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { MailRefused, type MailSession, type OpenMailSession } from './imap.ts';
 import { replySubject, replyText } from './assist.ts';
-import { parseBody, parseHeaders, type MailThread } from './parse.ts';
+import { parseBody, type MailThread } from './parse.ts';
 import { searchMail } from './search.ts';
 import type { SendMail } from './smtp.ts';
-import { MailStore, type NewMessage, type StoredMessage } from './store.ts';
+import { MailStore, type StoredMessage } from './store.ts';
+import { syncInbox } from './sync.ts';
 
 /** Each address once, as first spelled: case doesn't make another one. */
 function onceEach(addresses: readonly string[]): string[] {
@@ -37,10 +37,6 @@ function onceEach(addresses: readonly string[]): string[] {
 export const SYNC_EVERY_MS = 5 * 60_000;
 /** How long an unused connection stays open, so opening a few messages is quick. */
 const IDLE_CLOSE_MS = 60_000;
-/** Headers fetched per IMAP command. */
-const HEADER_BATCH = 100;
-/** Largest header block read for the list; three fields never need more. */
-const MAX_HEADER_BYTES = 64_000;
 /** Opened messages kept in memory, so the reader and its frame fetch once. */
 const KEPT_BODIES = 20;
 /** Most of a message's text a task made from it holds. */
@@ -96,6 +92,11 @@ export class Mail {
   readonly #sending = new Set<number>();
   /** A new mail is going out, so a second press sends nothing. */
   #sendingNew = false;
+  /**
+   * UIDs opened while a check runs; undefined between checks. Marking
+   * unread waits for the check, so only opening needs this.
+   */
+  #touched: Set<number> | undefined;
 
   constructor(options: MailOptions) {
     this.#store = new MailStore(options.db);
@@ -208,6 +209,8 @@ export class Mail {
   /** Fetches a message's body (or takes the one kept) and marks it seen. */
   async get(id: number): Promise<MailMessage> {
     const { row, body } = await this.open(id);
+    // Opened while a check runs: the check must not mark it unread.
+    this.#touched?.add(row.uid);
     if (!row.seen) {
       this.#store.markSeen(id);
       this.#changed(this.status());
@@ -475,8 +478,15 @@ export class Mail {
     const generation = this.#generation;
     this.#state = 'syncing';
     this.#changed(this.status());
+    // Messages opened during the check keep the read state they got here.
+    this.#touched = new Set();
     try {
-      await this.#syncInbox(await this.#sessionNow(), generation);
+      await syncInbox({
+        session: await this.#sessionNow(),
+        store: this.#store,
+        current: () => generation === this.#generation,
+        touched: this.#touched,
+      });
       if (generation !== this.#generation) return;
       this.#state = 'ready';
       this.#error = undefined;
@@ -492,56 +502,10 @@ export class Mail {
         error instanceof RpcError
           ? error.message
           : 'Ariadne could not check the mail.';
+    } finally {
+      this.#touched = undefined;
     }
     this.#changed(this.status());
-  }
-
-  async #syncInbox(session: MailSession, generation: number): Promise<void> {
-    const inbox = await session.inbox();
-    const stored = this.#store.account();
-    const known = new Set(
-      stored?.uidValidity === inbox.uidValidity ? this.#store.uids() : [],
-    );
-    const keep = inbox.uids
-      .filter((uid) => Number.isSafeInteger(uid) && uid > 0)
-      .sort((a, b) => b - a)
-      .slice(0, MAX_MAIL_MESSAGES);
-    const kept = new Set(keep);
-    // Messages kept from before links get their Message-ID read once.
-    const unread = new Set(
-      known.size > 0 ? this.#store.uidsWithoutMessageId() : [],
-    );
-    const missing = keep.filter((uid) => !known.has(uid) || unread.has(uid));
-    const add: NewMessage[] = [];
-    for (let at = 0; at < missing.length; at += HEADER_BATCH) {
-      const batch = await session.headers(missing.slice(at, at + HEADER_BATCH));
-      for (const fetched of batch) {
-        if (!kept.has(fetched.uid)) continue;
-        const headers = await parseHeaders(
-          fetched.headers.subarray(0, MAX_HEADER_BYTES),
-        );
-        // The sender writes the Date header: one from the future would stay
-        // on top for good, so it never goes past when the server got it.
-        const received = fetched.internalDate ?? new Date();
-        const date =
-          headers.date && headers.date < received ? headers.date : received;
-        add.push({
-          uid: fetched.uid,
-          from: headers.from,
-          subject: headers.subject,
-          date: date.toISOString(),
-          seen: fetched.seen,
-          messageId: headers.messageId ?? null,
-        });
-      }
-    }
-    if (generation !== this.#generation) return;
-    this.#store.applySync({
-      uidValidity: inbox.uidValidity,
-      remove: [...known].filter((uid) => !kept.has(uid)),
-      add,
-      syncedAt: new Date().toISOString(),
-    });
   }
 
   async #fetch(row: StoredMessage): Promise<Omit<OpenedMessage, 'row'>> {

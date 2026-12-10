@@ -1,0 +1,1 @@
+ALTER TABLE `mail_messages` ADD `server_seen` integer;

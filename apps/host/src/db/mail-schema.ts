@@ -33,7 +33,14 @@ export const mailMessages = sqliteTable(
     fromAddress: text('from_address').notNull(),
     subject: text('subject').notNull(),
     date: text('date').notNull(),
+    /** Read in Ariadne, or read on the server as of the last check. */
     seen: integer('seen', { mode: 'boolean' }).notNull(),
+    /**
+     * The server's \Seen flag at the last check, so a check takes only what
+     * changed there and keeps what the user did in Ariadne. Null for
+     * messages kept from before it was tracked.
+     */
+    serverSeen: integer('server_seen', { mode: 'boolean' }),
     /** `MailTriage`, or null until triage looked at it. */
     triage: text('triage'),
     /** Triage's one-line summary, written by the model. */
