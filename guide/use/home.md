@@ -5,18 +5,28 @@
 Ariadne opens on **Home**. It shows today's date and:
 
 - a capture box: type and press Enter to add a **Task**, or switch to **Note** to add the text to the end of your Inbox page;
+- **Agenda**: today's events from your [calendars](/use/calendars), in time order. The event under way is marked **Now**; when none is, the next one is marked **Next**. Without a calendar, **Add a calendar** opens Settings where you add one;
 - **Overdue** and **Due today**: tasks with those due dates, which open when clicked;
+- **Mail**, once a [mail account](/use/mail) is connected: how many messages are unread and the newest three. Click one to read it in Mail, or press **Open Mail**;
 - **Agent runs**: runs that wait for your answer or review, and runs that ended since you last left Home;
 - **Recent**: pages, tasks and conversations you opened lately;
 - **Today's note**, which opens [today's daily note](#today-s-daily-note).
+
+![Home with today's agenda and unread mail](/shots/home-agenda.png)
 
 On a new workspace Home also shows the **Get started** checklist; see [First start](/start/first-start).
 
 ## Today's daily note
 
-Press **Ctrl+D**, or choose **Today** in the sidebar, to open today's note. It lives under **Daily notes** in your pages, and the cursor waits in the first bullet under **Plan**. Above the note, **Due today**, **Overdue** and **Done today** list your tasks. Pressing Ctrl+D again later brings back the same note.
+Press **Ctrl+D**, or choose **Today** in the sidebar, to open today's note. It lives under **Daily notes** in your pages, and the cursor waits in the first bullet under **Plan**. Above the note, the **Agenda** lists today's events (when you have a calendar), and **Due today**, **Overdue** and **Done today** list your tasks. Pressing Ctrl+D again later brings back the same note.
 
 To use your own layout, choose **New page ▾ › Daily note**, change it, press **Template** and keep the title "Daily note". From the next day on, new notes use it.
+
+## Meeting notes
+
+Press **Meeting note** next to an event in the Agenda, on Home or on today's note. Ariadne makes a page named after the event and its day, under **Meetings** in your pages, with the event's date, time and attendees filled in, and opens it. Pressing **Meeting note** again on the same event opens the same page. If you delete the page, the next press makes a new one.
+
+To use your own layout, choose **New page ▾ › Meeting notes**, change it, press **Template** and keep the title "Meeting notes". Lines that start with **Date:** and **Attendees:** get the event's details; if your template has none, they go at the top.
 
 ## Quick capture
 
