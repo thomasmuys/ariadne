@@ -13,7 +13,9 @@ const ON: CaptureShortcutState = {
   status: 'on',
 };
 
-function setUp(capture: CaptureShortcutState = ON) {
+function setUp(
+  capture: CaptureShortcutState | Promise<CaptureShortcutState> = ON,
+) {
   document.body.innerHTML = '<button id="before">Tasks</button>';
   const keys = new Map<CommandKey, () => void>();
   const commands = createCommandRegistry((key, run) => keys.set(key, run));
@@ -124,5 +126,49 @@ describe('shortcut sheet', () => {
     document.body.append(other);
     press('/');
     expect(sheet.open).toBe(false);
+  });
+
+  it('keeps a pushed hotkey over an older answer that lands after it', async () => {
+    let answer: (state: CaptureShortcutState) => void = () => undefined;
+    const { press, tell } = setUp(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    press('/');
+    tell({ accelerator: null, label: '', status: 'off' });
+    answer(ON);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(
+      keysFor(
+        'Quick capture: add a note or task from any app (no shortcut set)',
+      ),
+    ).toBe('Change');
+  });
+
+  it('keeps the Change button when the hotkey answer changes nothing', async () => {
+    const { press } = setUp();
+    press('/');
+    const what = 'Quick capture: add a note or task from any app';
+    await vi.waitFor(() => expect(keysFor(what)).toContain('Space'));
+    const change = document.querySelector('[data-change] button');
+    press('/');
+    press('/');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.querySelector('[data-change] button')).not.toBe(change);
+    // A redraw on open is fine; within one opening the button stays.
+    const kept = document.querySelector('[data-change] button');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.querySelector('[data-change] button')).toBe(kept);
+  });
+
+  it('leaves focus to the window when where it was has gone', () => {
+    const { before, press } = setUp();
+    press('/');
+    before.hidden = true;
+    escape();
+    expect(document.activeElement).not.toBe(before);
   });
 });

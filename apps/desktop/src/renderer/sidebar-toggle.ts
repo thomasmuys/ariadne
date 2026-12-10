@@ -1,4 +1,5 @@
 import { keyLabel } from './commands/registry.ts';
+import { dialogOpen } from './modal.ts';
 import { commandKey, isMac } from './shell.ts';
 
 /** Where the window remembers that the user hid the sidebar. */
@@ -80,7 +81,9 @@ export function createSidebarToggle({
   }
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || !isSidebarKey(event)) return;
+    if (event.defaultPrevented || !isSidebarKey(event) || dialogOpen()) {
+      return;
+    }
     event.preventDefault();
     // Holding the keys down would flicker the sidebar open and shut.
     if (event.repeat) return;

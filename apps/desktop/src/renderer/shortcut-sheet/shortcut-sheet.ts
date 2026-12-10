@@ -2,8 +2,9 @@ import type { CaptureShortcutState } from '../../capture-shortcut.ts';
 import type { AriadneBridge } from '../../ipc.ts';
 import type { CommandRegistry } from '../commands/registry.ts';
 import { button, el } from '../dom.ts';
-import { modalDialog, setOthersInert } from '../modal.ts';
+import { dialogOpen, modalDialog, setOthersInert } from '../modal.ts';
 import {
+  captureEntry,
   keyCaps,
   shortcutGroups,
   type ShortcutEntry,
@@ -29,13 +30,6 @@ export interface ShortcutSheet {
 }
 
 const TITLE_ID = 'shortcut-sheet-title';
-
-/** Whether a modal dialog other than `own` is open. */
-function otherDialogOpen(own: HTMLElement): boolean {
-  return [
-    ...document.querySelectorAll<HTMLElement>('.dialog-backdrop:not([hidden])'),
-  ].some((backdrop) => backdrop !== own);
-}
 
 /**
  * The keyboard shortcut sheet: every shortcut by area, from Ctrl+/ (Cmd+/)
@@ -65,8 +59,10 @@ export function createShortcutSheet({
       button('Done', () => hide()),
     ),
   );
-  element.firstElementChild?.classList.add('shortcut-sheet');
+  element.querySelector('.dialog')?.classList.add('shortcut-sheet');
   let capture: CaptureShortcutState | undefined;
+  /** Counts the states main pushed, so an older answer never wins. */
+  let pushes = 0;
   let opener: HTMLElement | undefined;
 
   function draw(): void {
@@ -88,9 +84,12 @@ export function createShortcutSheet({
     element.hidden = false;
     setOthersInert(element, true);
     title.focus();
+    const asked = pushes;
     api
       .getCaptureShortcut()
-      .then(setCapture)
+      .then((state) => {
+        if (pushes === asked) setCapture(state);
+      })
       .catch(() => {
         // Without main's answer the line says nothing about the hotkey.
       });
@@ -100,23 +99,33 @@ export function createShortcutSheet({
     if (element.hidden) return;
     element.hidden = true;
     setOthersInert(element, false);
-    if (returnFocus && opener?.isConnected) opener.focus();
+    // A palette field that hid itself when the sheet took focus can't have
+    // it back; the window keeps it then.
+    if (returnFocus && opener && shown(opener)) {
+      opener.focus();
+    }
     opener = undefined;
   }
 
+  /**
+   * Keeps the hotkey and redraws its keys and words only, when they changed,
+   * so the Change button under the pointer or focus stays.
+   */
   function setCapture(state: CaptureShortcutState): void {
+    if (JSON.stringify(state) === JSON.stringify(capture)) return;
     capture = state;
-    if (element.hidden) return;
-    // Only the capture line changes; keep the focus where it was.
-    const focusedChange =
-      document.activeElement instanceof HTMLButtonElement &&
-      groups.contains(document.activeElement);
-    draw();
-    if (focusedChange) {
-      groups.querySelector<HTMLButtonElement>('dd button')?.focus();
-    }
+    const row = groups.querySelector('[data-change="capture"]');
+    if (!row) return;
+    const entry = captureEntry(capture);
+    row.querySelector('dt')!.textContent = entry.what;
+    row
+      .querySelector('.capture-keys')!
+      .replaceChildren(...combinations(entry, mac));
   }
-  api.onCaptureShortcut(setCapture);
+  api.onCaptureShortcut((state) => {
+    pushes += 1;
+    setCapture(state);
+  });
 
   element.addEventListener('click', (event) => {
     if (event.target === element) hide();
@@ -134,7 +143,7 @@ export function createShortcutSheet({
     keywords: ['keys', 'hotkeys', 'help', 'cheat sheet'],
     key: '/',
     // Over another dialog, closing this one would wake the window behind both.
-    enabled: () => !otherDialogOpen(element),
+    enabled: () => !dialogOpen(element),
     run: () => {
       if (element.hidden) show();
       else hide();
@@ -160,14 +169,16 @@ interface DrawOptions {
 /** One area's shortcuts: its heading and a row per shortcut. */
 function section(group: ShortcutGroup, options: DrawOptions): HTMLElement {
   const id = `shortcuts-${group.title.toLowerCase().replaceAll(/\W+/g, '-')}`;
-  const rows = group.entries.map((entry) =>
-    el(
+  const rows = group.entries.map((entry) => {
+    const row = el(
       'div',
       { className: 'shortcut-row' },
       el('dt', { textContent: entry.what }),
       el('dd', {}, ...keysOf(entry, options)),
-    ),
-  );
+    );
+    if (entry.change) row.dataset.change = entry.change;
+    return row;
+  });
   const box = el(
     'section',
     { className: 'shortcut-group' },
@@ -183,16 +194,22 @@ function keysOf(
   entry: ShortcutEntry,
   { mac, change: onChange }: DrawOptions,
 ): (Node | string)[] {
-  const shown = entry.keys.flatMap((keys, at) => [
-    ...(at > 0 ? [' or '] : []),
-    combination(keys, entry.typed ?? false, mac),
-  ]);
-  if (entry.change !== 'capture') return shown;
+  if (entry.change !== 'capture') return combinations(entry, mac);
   const change = button('Change', onChange);
   change.className = 'quiet small';
   change.setAttribute('aria-label', 'Change the quick capture shortcut');
   // Off or taken, the line says so in words, and only Change shows here.
-  return [...shown, change];
+  const keys = el('span', { className: 'capture-keys' });
+  keys.append(...combinations(entry, mac));
+  return [keys, change];
+}
+
+/** Each combination of `entry`, with "or" between them. */
+function combinations(entry: ShortcutEntry, mac: boolean): (Node | string)[] {
+  return entry.keys.flatMap((keys, at) => [
+    ...(at > 0 ? [' or '] : []),
+    combination(keys, entry.typed ?? false, mac),
+  ]);
 }
 
 /** One combination as key caps, or text to type in one cap. */
@@ -205,4 +222,13 @@ function combination(keys: string, typed: boolean, mac: boolean): HTMLElement {
   );
   if (typed) box.dataset.typed = 'true';
   return box;
+}
+
+/** Whether `element` is on screen to take focus back. */
+function shown(element: HTMLElement): boolean {
+  return (
+    element.isConnected &&
+    !element.closest('[hidden]') &&
+    element.checkVisibility()
+  );
 }

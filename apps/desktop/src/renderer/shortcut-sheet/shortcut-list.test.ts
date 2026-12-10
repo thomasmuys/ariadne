@@ -88,10 +88,9 @@ describe('keyCaps', () => {
     expect(keyCaps('Mod-/', true)).toEqual(['⌘', '/']);
     expect(keyCaps('Mod-Click', false)).toEqual(['Ctrl', 'click']);
     expect(keyCaps('Escape', false)).toEqual(['Esc']);
-    expect(keyCaps('Control-Shift-Space', true)).toEqual([
-      'Ctrl',
-      '⇧',
-      'Space',
-    ]);
+    // Quick capture's Electron accelerators.
+    expect(keyCaps('Control-Shift-Space', true)).toEqual(['⌃', '⇧', 'Space']);
+    expect(keyCaps('Command-Shift-K', true)).toEqual(['⌘', '⇧', 'K']);
+    expect(keyCaps('Super-Alt-N', false)).toEqual(['Win', 'Alt', 'N']);
   });
 });

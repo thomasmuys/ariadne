@@ -4,6 +4,7 @@ import type * as Y from 'yjs';
 import { shiftAllowed, type WindowKey } from '../browser-tabs/shortcuts.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import type { CommandRegistry } from './commands/registry.ts';
+import { dialogOpen } from './modal.ts';
 
 /** Finds an element the window's HTML is known to have. */
 export const $ = <T extends HTMLElement>(selector: string) =>
@@ -21,13 +22,17 @@ export function commandKey(event: KeyboardEvent | MouseEvent): boolean {
  * Runs `run` on the command key plus `key` (a lower-case letter, or slash),
  * without Alt, and without Shift unless the key may take it (`shiftAllowed`).
  * The key must be one of `WINDOW_KEYS`, so web pages in the browser pass it
- * on too.
+ * on too. A key the editor already used is left alone: on a German layout
+ * Ctrl+/ is Ctrl+Shift+7, the numbered list. A held key runs once, and
+ * nothing runs behind a modal dialog but the shortcut sheet's own key, which
+ * checks for other dialogs itself.
  */
 export function onCommandKey(
   key: Exclude<WindowKey, '\\'>,
   run: () => void,
 ): void {
   document.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || (key !== '/' && dialogOpen())) return;
     if (
       commandKey(event) &&
       !event.altKey &&
@@ -35,7 +40,7 @@ export function onCommandKey(
       event.key.toLowerCase() === key
     ) {
       event.preventDefault();
-      run();
+      if (!event.repeat) run();
     }
   });
 }

@@ -11,7 +11,7 @@ export interface Command {
   title: string;
   /** Other words that find it, such as `create` for New task. */
   keywords?: readonly string[];
-  /** Ctrl (Cmd on macOS) plus this key runs it too. */
+  /** Ctrl (Cmd on macOS) plus this key runs it too; only from `add`. */
   key?: CommandKey;
   /** Whether it can run now (most need the host); left out, always. */
   enabled?(): boolean;

@@ -123,6 +123,18 @@ describe('sidebar toggle', () => {
   });
 });
 
+describe('sidebar toggle behind a dialog', () => {
+  it('leaves the sidebar alone while a modal dialog is open', () => {
+    const { toggle } = setup();
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div class="dialog-backdrop"></div>',
+    );
+    press({ key: '\\', code: 'Backslash', ctrlKey: true });
+    expect(toggle.collapsed).toBe(false);
+  });
+});
+
 describe('isSidebarKey', () => {
   const key = (init: KeyboardEventInit) => new KeyboardEvent('keydown', init);
   it('takes Ctrl with the backslash key, and nothing else', () => {

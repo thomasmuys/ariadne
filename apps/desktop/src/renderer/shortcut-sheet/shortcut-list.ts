@@ -59,7 +59,10 @@ export function shortcutGroups({
     { title: 'Page tree', entries: PAGE_TREE },
     { title: 'Tasks', entries: TASKS },
     { title: 'Browser', entries: browser(mac) },
+    { title: 'Comments', entries: COMMENTS },
+    { title: 'Quick capture box', entries: CAPTURE_BOX },
     { title: 'Agents and chat', entries: AGENTS },
+    { title: 'Tabs and lists', entries: TABS_AND_LISTS },
   ];
 }
 
@@ -74,26 +77,30 @@ function anywhere(
     press('Search pages and tasks, and run commands', 'Mod-k'),
     ...keyed,
     press('Hide or show the sidebar', 'Mod-\\'),
-    {
-      // An accelerator such as `Alt+Shift+Space`, named for this platform.
-      keys:
-        capture?.status === 'on' ? [capture.label.replaceAll('+', '-')] : [],
-      what: captureWhat(capture),
-      change: 'capture',
-    },
+    captureEntry(capture),
     press('Close a menu, panel or dialog', 'Escape'),
   ];
 }
 
-function captureWhat(capture: CaptureShortcutState | undefined): string {
+/** The quick capture hotkey's line, which the user can change. */
+export function captureEntry(
+  capture: CaptureShortcutState | undefined,
+): ShortcutEntry {
   const what = 'Quick capture: add a note or task from any app';
+  // An Electron accelerator such as `Alt+Shift+Space`; `keyCaps` names its
+  // keys for the platform.
+  const keys =
+    capture?.status === 'on' && capture.accelerator
+      ? [capture.accelerator.replaceAll('+', '-')]
+      : [];
+  const entry = { keys, change: 'capture' as const };
   switch (capture?.status) {
     case 'taken':
-      return `${what} (another app holds ${capture.label})`;
+      return { ...entry, what: `${what} (another app holds ${capture.label})` };
     case 'off':
-      return `${what} (no shortcut set)`;
+      return { ...entry, what: `${what} (no shortcut set)` };
     default:
-      return what;
+      return { ...entry, what };
   }
 }
 
@@ -113,13 +120,15 @@ const WRITING: readonly ShortcutEntry[] = [
   press('Underline', 'Mod-u'),
   press('Strikethrough', 'Mod-Shift-s'),
   press('Inline code', 'Mod-e'),
+  press('Normal text', 'Mod-Alt-0'),
   press('Heading 1 to 6', 'Mod-Alt-1…6'),
   press('Numbered list', 'Mod-Shift-7'),
   press('Bulleted list', 'Mod-Shift-8'),
   press('To-do list', 'Mod-Shift-9'),
   press('Quote', 'Mod-Shift-b'),
+  press('Indent or outdent a list item', 'Tab', 'Shift-Tab'),
   press('Code block', 'Mod-Alt-c'),
-  press('Line break within a block', 'Shift-Enter'),
+  press('Line break within a block', 'Shift-Enter', 'Mod-Enter'),
   press(
     'Move the block up or down',
     'Alt-Shift-ArrowUp',
@@ -189,8 +198,29 @@ function browser(mac: boolean): ShortcutEntry[] {
   ];
 }
 
+const COMMENTS: readonly ShortcutEntry[] = [
+  press('Post a comment or reply', 'Mod-Enter'),
+  press('Cancel it', 'Escape'),
+];
+
+const CAPTURE_BOX: readonly ShortcutEntry[] = [
+  press('Save', 'Enter'),
+  press('Switch between note and task', 'Tab'),
+  press('Close', 'Escape'),
+];
+
+const TABS_AND_LISTS: readonly ShortcutEntry[] = [
+  press(
+    'Browser tabs and saved views: next or previous',
+    'ArrowLeft',
+    'ArrowRight',
+  ),
+  press('Saved views: first or last', 'Home', 'End'),
+  press('Mail: next or previous message', 'ArrowUp', 'ArrowDown'),
+];
+
 const AGENTS: readonly ShortcutEntry[] = [
-  press('Start a run, or send a reply to one', 'Mod-Enter'),
+  press('Start a run, send a reply, or start an improvement', 'Mod-Enter'),
   press('Send in chat and Ask AI', 'Enter'),
   press('New line in chat and Ask AI', 'Shift-Enter'),
 ];
@@ -199,6 +229,9 @@ const MAC_NAMES: Record<string, string> = {
   Mod: '⌘',
   Alt: '⌥',
   Shift: '⇧',
+  Control: '⌃',
+  Command: '⌘',
+  Super: '⌘',
 };
 
 const NAMES: Record<string, string> = {
@@ -211,8 +244,8 @@ const NAMES: Record<string, string> = {
   Click: 'click',
   // Electron's accelerator names, from the quick capture hotkey.
   Control: 'Ctrl',
-  Command: '⌘',
-  Option: '⌥',
+  Command: 'Win',
+  Super: 'Win',
 };
 
 /**

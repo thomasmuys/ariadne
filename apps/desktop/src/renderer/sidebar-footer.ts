@@ -33,7 +33,7 @@ export function createSidebarFooter(
     id: 'settings.open',
     title: 'Open Settings',
     keywords: ['preferences', 'options', 'backups', 'updates', 'capture'],
-    run: () => settings.show(),
+    run: () => showSettings(settings),
   });
   createThemePicker($('#theme'), api, commands);
   addShortcutSheet(api, commands, settings);
@@ -80,7 +80,7 @@ function addShortcutSheet(
     api,
     mac,
     changeCapture() {
-      settings.show();
+      showSettings(settings);
       const change = document.querySelector<HTMLElement>(
         '#capture-shortcut:not([hidden]) button',
       );
@@ -96,4 +96,12 @@ function addShortcutSheet(
     // The Settings popover is closed; the keyboard goes back to its button.
     sheet.show($('#open-settings'));
   });
+}
+
+/** Opens Settings, first bringing back a hidden sidebar, where it lives. */
+function showSettings(settings: SettingsMenu): void {
+  if (document.body.classList.contains('sidebar-collapsed')) {
+    $('#toggle-sidebar').click();
+  }
+  settings.show();
 }

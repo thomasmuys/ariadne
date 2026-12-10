@@ -19,6 +19,13 @@ export function setOthersInert(dialog: HTMLElement, inert: boolean): void {
   }
 }
 
+/** Whether a modal dialog other than `own` is open. */
+export function dialogOpen(own?: HTMLElement): boolean {
+  return [
+    ...document.querySelectorAll<HTMLElement>('.dialog-backdrop:not([hidden])'),
+  ].some((backdrop) => backdrop !== own);
+}
+
 /**
  * A modal dialog (`.dialog`, named by the heading `labelledBy`) holding
  * `children`, on its backdrop. Returns the backdrop, hidden.
