@@ -1,8 +1,4 @@
-import type {
-  Options,
-  SDKMessage,
-  SDKUserMessage,
-} from '@anthropic-ai/claude-agent-sdk';
+import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { AgentRun, RunEvent } from '@ariadne/contracts';
 import { execFileSync } from 'node:child_process';
 import {
@@ -62,7 +58,7 @@ function fakeClaude(
         session_id: sessionId,
       } as unknown as SDKMessage;
       let total = 0;
-      for await (const message of prompt as AsyncIterable<SDKUserMessage>) {
+      for await (const message of prompt) {
         const text = message.message.content as string;
         for await (const out of turn(text, options)) {
           if (signal.aborted) throw new Error('aborted');

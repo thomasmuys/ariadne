@@ -83,7 +83,7 @@ function decodeEntities(text: string): string {
   return text.replace(
     /&(#x[0-9a-f]+|#\d+|[a-z]+);/gi,
     (match, code: string) => {
-      if (code[0] === '#') {
+      if (code.startsWith('#')) {
         const value =
           code[1] === 'x' || code[1] === 'X'
             ? parseInt(code.slice(2), 16)
@@ -343,7 +343,7 @@ function guardedLookup(
           callback(null, addresses[0]!.address, addresses[0]!.family);
         }
       },
-      (error: NodeJS.ErrnoException) => callback(error, '', 0),
+      (error: unknown) => callback(error as NodeJS.ErrnoException, '', 0),
     );
   };
 }

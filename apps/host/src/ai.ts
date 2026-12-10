@@ -291,9 +291,7 @@ export function describeError(
 ): string {
   const name = label(provider);
   const cause =
-    error instanceof Error && 'lastError' in error
-      ? (error.lastError as unknown)
-      : error;
+    error instanceof Error && 'lastError' in error ? error.lastError : error;
   if (APICallError.isInstance(cause)) {
     if (cause.statusCode === 401 || cause.statusCode === 403) {
       return `${name} refused the key. Check it in AI settings.`;

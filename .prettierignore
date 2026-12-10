@@ -2,3 +2,4 @@ pnpm-lock.yaml
 docs/ideation/
 apps/desktop/out/
 apps/desktop/dist/
+eslint-suppressions.json

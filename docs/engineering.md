@@ -1,0 +1,125 @@
+# Engineering guide
+
+How Ariadne's code is shaped, and how we keep it that way. The aim is a codebase where a change lands in one place, a bug has one obvious home, and a newcomer (person or agent) finds both quickly.
+
+`pnpm check` enforces everything it can (see [Checks](#checks)). The rest is judgement: the independent review holds every pull request to this guide, and the daily quality review and retrospective look at code health as a whole.
+
+## Architecture
+
+### Processes
+
+A background **host** owns all data, AI calls and agent runs; every screen is a **client** that talks to it over one typed RPC API (see `AGENTS.md`). The desktop app has two more processes of its own: the Electron **main** process (windows, updates, the computer) and the **renderer** (the UI, sandboxed, no Node). Code never crosses a process line by import; it crosses it as a message defined in `packages/contracts`.
+
+| Package              | May import                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `packages/contracts` | `zod` only. Every process shares it, so it stays pure.                             |
+| `packages/editor`    | contracts                                                                          |
+| `apps/host`          | contracts (tests may also use the editor)                                          |
+| `apps/desktop` main  | contracts; never the renderer or the host's code                                   |
+| desktop renderer     | contracts, editor, types from main, and the pure modules main shares (`theme.ts`…) |
+
+### Feature modules
+
+Code is grouped by what the app does (pages, tasks, projects, runs, comments, search, AI, updates, capture), not by kind of file. A feature that has grown past two or three files gets its own folder:
+
+```
+apps/host/src/tasks/
+  store.ts          ← root files are the module's interface
+  rpc.ts
+  mcp.ts
+  placement/        ← subfolders are private to tasks/
+    order.ts
+    order.test.ts
+```
+
+- **Root files of a feature folder are its interface; anything in a subfolder is private.** Other code imports only the root files. A module can expose several small entry files instead of one `index.ts` that re-exports everything; avoid such barrels.
+- Feature folders live directly under a module root: `apps/host/src/`, `apps/desktop/src/`, `apps/desktop/src/renderer/`, and each package's `src/`.
+- No import cycles.
+- Most of the code is still flat (one folder per app). Features move into folders one at a time, through backlog issues, when no other thread is working on them. New features of more than two files start in their own folder.
+
+### Deep modules
+
+A module (a function, a file, a folder) is **deep** when a lot of behaviour sits behind a small interface, and shallow when its interface is nearly as complicated as what it does. Prefer deep ones.
+
+- **Deletion test.** Imagine deleting the module. If its complexity reappears in every caller, it earns its keep; if it only moves, it was a pass-through.
+- **The interface is the test surface.** Test a module the way its callers use it. If a test has to reach past the interface, the module probably has the wrong shape.
+- **One adapter is a hypothetical seam; two make a real one.** Add an interface for swapping implementations only when there are two (production and a test stand-in count). The `Embedder` and `ModelFactory` seams are good examples.
+- **Accept dependencies, don't create them.** Pass clocks, stores, fetchers and models in; tests hand in fakes.
+
+### Domain rules live in one place
+
+We borrow the useful core of domain-driven design and skip the ceremony.
+
+- **One language.** Names in code match the words in [glossary.md](glossary.md) and in the UI: a task is a `Task`, an epic is a task with `kind: 'epic'`, a run is an agent run. When a new concept appears, name it once and add it to the glossary.
+- **Rules sit with the data they protect.** A store (`TaskStore`, `PageStore`, …) owns its tables and every rule about them. A rule several processes must agree on goes in contracts as a pure function, like `placementProblem`, so the host, the app and agents refuse the same things.
+- **Adapters stay thin.** RPC handlers, MCP tools and views validate input, call the store or the host, and shape the answer. They hold no business rules. If two adapters need the same logic, it belongs in the store.
+- **Types for concepts.** Give a recurring concept its own type (a branded id, a union of states) instead of a bare string or a cluster of fields that always travel together.
+
+### The renderer
+
+Views are plain TypeScript and DOM, no framework. Each view is made by a `createXView(options)` function that returns a small interface (`show`, `hide`, `dispose`…). Keep the state logic (filters, ordering, diffing, what to show) in pure functions next to the view and test those; keep the DOM layer thin. Never write another `el()`, `button()` or `option()` helper: reuse the shared one (#421 gathers today's copies into one module). Every colour and size comes from `theme.css` tokens.
+
+## Writing code
+
+- **Names say what a thing is or does**, in the glossary's words. If no honest name comes, the design is murky: fix that first.
+- **Small units.** A function does one thing at one level of detail. Pass one options object rather than more than four parameters.
+- **Comments say why**, not what: the constraint, the bug it avoids, the decision behind it (link the PR or lesson).
+- **Errors.** Validate untrusted input at the boundary with Zod and trust it inside. Throw `RpcError` (or a subclass) with words a user can act on; log the details. Never swallow an error silently: an empty `catch` needs a comment saying why that is safe.
+- **No `any`, few casts.** A cast is a claim the compiler cannot check; prefer a type guard or a Zod parse. `!` is fine only where the line above proves it.
+- **No speculative generality.** No options, hooks or layers for needs that don't exist yet. No dead code, no commented-out code.
+- **Duplication.** The second copy is a warning, the third is a bug: extract the shared shape and use it from all three.
+- **Leave it better.** When a change touches an over-budget file or function, leave it smaller than you found it, for example by moving the part you changed into its own module.
+
+## Tests
+
+- Tests sit next to the code as `*.test.ts` and describe behaviour through the module's interface, not its internals. A good test survives a refactor that keeps behaviour.
+- Expected values come from an independent source (a literal, a worked example, the issue), never recomputed the way the code does it.
+- Use stand-ins at real seams (an in-memory database, a fake model, a fake Claude Code) rather than mocking your own internals. No test touches the network or a real outside address.
+- When a module is deepened, replace the old tests of its parts with tests at the new interface; don't keep both.
+- A bug fix starts with a test that fails without the fix.
+- Tests should be quiet: a passing run prints no stack traces or warnings.
+
+## Checks
+
+`pnpm check` runs, in order:
+
+| Step                | What it enforces                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm typecheck`    | Strict TypeScript, including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.                                                                           |
+| `pnpm lint`         | ESLint with type-aware rules: unawaited promises, unsafe `any`, impossible conditions, non-exhaustive switches, `innerHTML`, `==`; function size and complexity.    |
+| `pnpm lint:imports` | dependency-cruiser (`.dependency-cruiser.cjs`): the package table above, feature-module interfaces, no cycles, no Node in the renderer, no undeclared dependencies. |
+| `pnpm budgets`      | File sizes (`scripts/file-budgets.mjs`).                                                                                                                            |
+| `pnpm format:check` | Prettier.                                                                                                                                                           |
+| `pnpm test`         | Vitest.                                                                                                                                                             |
+
+### Budgets
+
+| Budget                | Limit                                     |
+| --------------------- | ----------------------------------------- |
+| Lines per source file | 600 (tests 1,200, CSS 800)                |
+| Lines per function    | 120, not counting blank and comment lines |
+| Complexity            | 15 per function                           |
+| Nesting depth         | 4                                         |
+| Parameters            | 4; pass an options object instead         |
+
+Code that already broke a budget or a newer lint rule when it was added is listed, so `pnpm check` passes today, but those lists only ever shrink:
+
+- `file-budgets.json` holds each over-budget file's size. It may shrink, never grow.
+- `eslint-suppressions.json` counts the old lint problems per file and rule. A new problem in the same file and rule fails.
+
+Any edit that makes a listed file smaller, or fixes a listed problem, needs `pnpm budgets:update` (about 30 seconds), which lowers both lists; `pnpm check` fails until you run it, so the gain is locked in. `pnpm budgets` also compares both lists with the branch's base on `main` and fails on any new entry or higher number, so they cannot be used to get a check to pass. After a rebase that conflicts in either list, take `main`'s version and run `pnpm budgets:update` again. If a change cannot fit a budget, split the code; if a rule is wrong for a case, change the rule in a pull request that says why. An `eslint-disable` comment must name its rule and give a reason after `--` (lint checks both).
+
+## Review
+
+Every pull request gets an independent review from a fresh Claude that sees only the diff, the issue and the repository's docs. It reports on two separate axes and never merges them:
+
+- **Spec**: does the change do what the issue asked, all of it and nothing more? Is there a test for each behaviour?
+- **Standards**: does it follow this guide, `AGENTS.md`'s rules and `docs/lessons.md`? It also looks for these smells and names them as judgement calls: unclear names, duplicated code (including copies of existing helpers), feature envy, data clumps, primitive obsession, repeated switches on the same type, shotgun surgery (one change spread over many files), divergent change (one file changed for unrelated reasons), speculative generality, message chains, middle men.
+
+The author fixes what is right, says why for what is left, and records both in the PR's `## Review` section.
+
+## Keeping it healthy
+
+- **Mechanical before judgement.** When review finds the same kind of problem twice, prefer a check over a rule: an ESLint rule, a dependency-cruiser rule or a test. Only what no tool can judge goes into this guide.
+- **Refactors are backlog work.** A cleanup too big for the PR at hand becomes an issue labelled `feature` and `tech debt`, with a size and an `Areas:` line, ranked by how much it unblocks. Splitting a file that many threads touch goes near the top, since shared large files hold the factory back.
+- **Watch the numbers.** The retrospective tracks the suppression count, the files over budget and the largest files from day to day; they should only go down.

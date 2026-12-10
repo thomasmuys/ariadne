@@ -90,7 +90,7 @@ describe('epics and subtasks', () => {
     // Finishing one from the list moves the bar.
     const box = [
       ...section.querySelectorAll<HTMLInputElement>('li input'),
-    ].find((input) => input.closest('li')!.textContent!.includes('Knockback'))!;
+    ].find((input) => input.closest('li')!.textContent.includes('Knockback'))!;
     box.checked = true;
     box.dispatchEvent(new Event('change'));
     await t.settle();
@@ -188,7 +188,7 @@ describe('epics and subtasks', () => {
     const options = [...parent.options].map((o) => o.textContent);
     // The epic and tasks at the top, but never a subtask.
     expect(options).toContain(`Epic ${epic.key} Combat`);
-    expect(options.some((o) => o!.includes('Draw boxes'))).toBe(false);
+    expect(options.some((o) => o.includes('Draw boxes'))).toBe(false);
     parent.value = epic.id;
     parent.dispatchEvent(new Event('change'));
     await t.settle();
