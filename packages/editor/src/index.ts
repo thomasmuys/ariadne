@@ -1,4 +1,4 @@
-import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
+import { PAGE_CONTENT_FIELD, TASKS_BLOCK_NODE } from '@ariadne/contracts';
 import { Editor, type Range } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
@@ -28,6 +28,7 @@ import {
   type SlashCommand,
 } from './slash-menu.ts';
 import { TaskMention, TaskMentionSuggest } from './task-mention.ts';
+import { TasksBlock } from './tasks-block.ts';
 import { PageTable, TableTools } from './table.ts';
 import { Toggle } from './toggle.ts';
 import { parseVideoUrl, VideoEmbed } from './video.ts';
@@ -73,6 +74,7 @@ interface SlashActions {
   commands: SlashCommand[];
   image?: (at: number) => Promise<void>;
   embed?: (at: number) => Promise<void>;
+  tasks?: (range: Range) => boolean;
 }
 
 /** The slash menu's app-backed commands, for each page editor. */
@@ -104,6 +106,8 @@ export function runSlashCommand(
       void action(range.from);
       return true;
     }
+    case 'tasks':
+      return actions?.tasks?.(range) ?? false;
     case 'task':
       // The task menu takes over from here.
       return editor
@@ -182,6 +186,7 @@ export function createPageEditor({
   artifact = () => undefined,
   artifactsReady = () => true,
   setArtifactNetwork,
+  tasksBlocks,
   label,
 }: PageEditorOptions): Editor {
   const fragment = doc.getXmlFragment(PAGE_FRAGMENT);
@@ -344,6 +349,7 @@ export function createPageEditor({
         ready: artifactsReady,
         setNetwork: setArtifactNetwork,
       }),
+      TasksBlock.configure({ blocks: tasksBlocks }),
     ],
     editorProps: {
       // A function, so `refreshEditorLabel` can rename the text box.
@@ -405,8 +411,18 @@ export function createPageEditor({
       ({ id }) =>
         (id !== 'image' || (!!uploadImage && !!chooseImages)) &&
         (id !== 'embed' || !!askEmbedUrl) &&
-        (id !== 'task' || !!taskMenu),
+        (id !== 'task' || !!taskMenu) &&
+        (id !== 'tasks' || !!tasksBlocks),
     ),
+    tasks: (range) => {
+      if (!tasksBlocks) return false;
+      editor.chain().focus().deleteRange(range).run();
+      const node = editor.schema.nodes[TASKS_BLOCK_NODE]!.create(
+        tasksBlocks.defaults(),
+      );
+      insertBlockAt(range.from, node);
+      return true;
+    },
     image: async (at) => {
       const spot = remember(at);
       const files = imageFiles(await chooseImages?.());
@@ -553,6 +569,11 @@ export {
 } from './task-mention.ts';
 export { embedSrc, parseVideoUrl, VideoEmbed, watchUrl } from './video.ts';
 export { ArtifactEmbed, refreshArtifactEmbeds } from './artifact.ts';
+export {
+  TasksBlock,
+  type TasksBlocks,
+  type TasksBlockView,
+} from './tasks-block.ts';
 export {
   createArtifactFrame,
   frameHeight,

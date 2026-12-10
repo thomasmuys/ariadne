@@ -24,7 +24,8 @@ export type SlashCommandId =
   | 'toggle'
   | 'image'
   | 'embed'
-  | 'task';
+  | 'task'
+  | 'tasks';
 
 export interface SlashCommand {
   id: SlashCommandId;
@@ -132,6 +133,12 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     title: 'Task',
     hint: 'Mention or create a task',
     keywords: ['mention', 'todo'],
+  },
+  {
+    id: 'tasks',
+    title: 'Task list',
+    hint: 'Live list or board of tasks',
+    keywords: ['tasks', 'board', 'database', 'view', 'query'],
   },
 ];
 

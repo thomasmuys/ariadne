@@ -1,5 +1,8 @@
 import {
   ARTIFACT_EMBED_NODE,
+  TASKS_BLOCK_NODE,
+  tasksBlockFilter,
+  tasksBlockHref,
   PAGE_CONTENT_FIELD,
   type PageVersion,
   type PageVersionAuthor,
@@ -98,6 +101,12 @@ export function blockLines(
         case ARTIFACT_EMBED_NODE:
           lines.push(
             `[Artifact: ${String(child.getAttribute('title') ?? '') || 'Untitled'}]`,
+          );
+          continue;
+        case TASKS_BLOCK_NODE:
+          // The filter is what changes; its link names it in full.
+          lines.push(
+            `[${tasksBlockHref(tasksBlockFilter(child.getAttributes()))}]`,
           );
           continue;
         case 'linkCard':
