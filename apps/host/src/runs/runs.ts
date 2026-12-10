@@ -21,11 +21,11 @@ import { runTitle } from './records/text.ts';
 import { RunReview } from './review/review.ts';
 import { RunError } from './run-error.ts';
 import { findClaude } from './session/claude-program.ts';
-import { checkFolder, folderFor } from './session/folders.ts';
+import { checkFolder, folderFor } from './folders/folders.ts';
 import { Sessions } from './session/session.ts';
 import type { Runs } from './tracker.ts';
 
-export type { RunQuery };
+export type { RunChange, RunQuery };
 
 export interface StartRun {
   projectId: string;
@@ -100,6 +100,7 @@ export class AgentRuns {
         : findClaudePath,
       env,
       now,
+      closed: () => this.#closed,
       onEnd: () => this.#queue.pump(),
     });
     this.#queue = new RunQueue({

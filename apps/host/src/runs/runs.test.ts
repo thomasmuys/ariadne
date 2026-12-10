@@ -8,7 +8,7 @@ import { claudeEnv } from './session/claude-code.ts';
 import { runTitle } from './records/text.ts';
 import { RunError } from './run-error.ts';
 import { NO_CLAUDE_TEXT } from './session/claude-program.ts';
-import type { RunChange } from './records/records.ts';
+import type { RunChange } from './runs.ts';
 import {
   assistant,
   create,

@@ -10,9 +10,9 @@ import { RpcError } from '../../rpc.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
 import { cap, MAX_ERROR_CHARS, thrownText } from '../records/text.ts';
 import { RunError } from '../run-error.ts';
-import { checkFolder } from '../session/folders.ts';
+import { checkFolder } from '../folders/folders.ts';
 import type { Sessions } from '../session/session.ts';
-import { gitWork, repositoryFor } from './git-work.ts';
+import { gitWork, repositoryFor } from '../git/git-work.ts';
 
 /** How many queued runs work at once when the user has not said. */
 export const DEFAULT_QUEUE_LIMIT = 2;
@@ -95,7 +95,8 @@ export class RunQueue {
 
   /** Starts queued runs, oldest first, while there is room. */
   pump(): void {
-    if (this.#closed() || this.#worktrees === undefined) return;
+    const worktrees = this.#worktrees;
+    if (this.#closed() || worktrees === undefined) return;
     const free = this.limit() - this.#busy();
     if (free <= 0) return;
     const next = this.#records
@@ -104,7 +105,7 @@ export class RunQueue {
       .slice(0, free);
     for (const id of next) {
       this.#starting.add(id);
-      void this.#begin(id).finally(() => {
+      void this.#begin(id, worktrees).finally(() => {
         this.#starting.delete(id);
         this.pump();
       });
@@ -159,12 +160,12 @@ export class RunQueue {
   }
 
   /** A queued run's turn: makes its worktree if needed and starts it. */
-  async #begin(id: string): Promise<void> {
+  async #begin(id: string, worktrees: string): Promise<void> {
     try {
       const row = this.#records.require(id);
       if (row.status !== 'queued') return;
       await checkFolder(this.#projects, row);
-      await this.#prepareWorktree(row);
+      await this.#prepareWorktree(row, worktrees);
       this.#launch(id);
     } catch (error) {
       this.#failStart(id, error);
@@ -172,7 +173,7 @@ export class RunQueue {
   }
 
   /** Makes the run's worktree on its first turn; checks it is still there later. */
-  async #prepareWorktree(row: RunRow): Promise<void> {
+  async #prepareWorktree(row: RunRow, worktrees: string): Promise<void> {
     if (row.worktree !== null) {
       if (!(await folderExists(row.workdir ?? row.worktree)))
         throw new RunError(`The run’s worktree ${row.worktree} is not there`);
@@ -181,8 +182,6 @@ export class RunQueue {
     const repository = await repositoryFor(row.folder);
     if (!repository)
       throw new RunError('The folder is no longer in a Git repository');
-    // Only a host with a worktrees folder queues runs.
-    const worktrees = this.#worktrees!;
     const dir = join(worktrees, row.id);
     await mkdir(worktrees, { recursive: true });
     await gitWork(() =>

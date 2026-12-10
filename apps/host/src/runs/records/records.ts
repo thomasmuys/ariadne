@@ -193,7 +193,7 @@ export class RunRecords {
   update(id: string, fields: Partial<RunRow>): void {
     this.#db
       .update(agentRuns)
-      .set({ ...fields, updatedAt: this.#now().toISOString() })
+      .set({ updatedAt: this.#now().toISOString(), ...fields })
       .where(eq(agentRuns.id, id))
       .run();
   }

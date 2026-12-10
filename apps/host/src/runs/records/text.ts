@@ -19,7 +19,11 @@ export function json(value: unknown, max: number): string {
 /** The message of something thrown, which need not be an `Error`. */
 export function thrownText(thrown: unknown): string {
   if (thrown instanceof Error) return thrown.message;
-  return typeof thrown === 'string' ? thrown : json(thrown, MAX_ERROR_CHARS);
+  // An object's own `toString` says nothing (`[object Object]`); show its JSON.
+  if (typeof thrown === 'object' && thrown !== null)
+    return json(thrown, MAX_ERROR_CHARS);
+  if (typeof thrown === 'function') return 'a function';
+  return String(thrown);
 }
 
 /** The first line of a prompt, as a run's title. */

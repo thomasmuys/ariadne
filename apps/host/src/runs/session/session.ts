@@ -93,7 +93,7 @@ export class Sessions {
   readonly #now: () => Date;
   readonly #onEnd: () => void;
   readonly #live = new Map<string, Live>();
-  #closed = false;
+  readonly #closed: () => boolean;
 
   constructor(options: {
     records: RunRecords;
@@ -102,6 +102,8 @@ export class Sessions {
     claudePath: () => Promise<string | undefined>;
     env: Record<string, string | undefined>;
     now: () => Date;
+    /** True once the host is shutting down. */
+    closed: () => boolean;
     /** Called after a run's Claude Code exits and its end is recorded. */
     onEnd: () => void;
   }) {
@@ -112,6 +114,7 @@ export class Sessions {
     this.#env = options.env;
     this.#now = options.now;
     this.#onEnd = options.onEnd;
+    this.#closed = options.closed;
   }
 
   /** Whether the run's Claude Code is working now. */
@@ -216,11 +219,11 @@ export class Sessions {
   }
 
   /**
-   * Ends every working run for shutdown: each becomes `interrupted`, and a
-   * reply later resumes it. Waits a little for Claude Code to exit.
+   * Ends every working run for shutdown (call once `closed` is true): each
+   * becomes `interrupted`, and a reply later resumes it. Waits a little for
+   * Claude Code to exit.
    */
   async close(): Promise<void> {
-    this.#closed = true;
     const lives = [...this.#live.values()];
     for (const live of lives)
       if (live.ending === undefined) this.#end(live, 'shutdown');
@@ -236,11 +239,12 @@ export class Sessions {
   interruptStale(): void {
     const stale = this.#records
       .working()
-      .filter(({ id }) => !this.#live.has(id) || this.#closed);
+      .filter(({ id }) => !this.#live.has(id) || this.#closed());
     for (const { id, worktree, review } of stale) {
       const now = this.#now().toISOString();
       this.#records.update(id, {
         status: 'interrupted',
+        updatedAt: now,
         endedAt: now,
         // A queued run's work so far can be kept or thrown away; a reply
         // resumes it instead.

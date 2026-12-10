@@ -13,7 +13,7 @@ import {
   removeWorktree,
   repositoryOf,
 } from '../../git.ts';
-import { gitWork, repositoryFor } from '../queue/git-work.ts';
+import { gitWork, repositoryFor } from '../git/git-work.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
 import { RunError } from '../run-error.ts';
 

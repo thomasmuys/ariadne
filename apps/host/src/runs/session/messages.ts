@@ -4,10 +4,8 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import type { NewEvent, NewFile } from '../records/records.ts';
 import { cap, json } from '../records/text.ts';
 
-/**
- * What a run keeps of the messages Claude Code sends: they become events
- * and changed files, cut to sizes worth storing.
- */
+// What a run keeps of the messages Claude Code sends: they become events
+// and changed files, cut to sizes worth storing.
 
 /** Longest text kept from one message Claude wrote. */
 const MAX_TEXT_CHARS = 50_000;
