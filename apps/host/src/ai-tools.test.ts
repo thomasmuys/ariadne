@@ -22,9 +22,9 @@ describe('search_workspace', () => {
           },
         ],
       });
-      const result = await tools.search_workspace!.execute!(
+      const result = await tools.search_workspace!.execute(
         { query: 'anything' },
-        { toolCallId: '1', messages: [], context: {} } as never,
+        { toolCallId: '1', messages: [], context: {} },
       );
       expect(result).toMatchObject({
         hits: [
@@ -81,7 +81,7 @@ describe('comment tools', () => {
       const options = { toolCallId: '1', messages: [], context: {} } as never;
 
       expect(
-        await tools.add_comment!.execute!(
+        await tools.add_comment!.execute(
           { quote: 'every minute', body: 'Too often?' },
           options,
         ),
@@ -89,7 +89,7 @@ describe('comment tools', () => {
       const [thread] = comments.list(page.id);
       expect(thread!.comments[0]!.author).toBe('ai');
 
-      const read = (await tools.read_comments!.execute!({}, options)) as {
+      const read = (await tools.read_comments!.execute({}, options)) as {
         threads: string;
       };
       expect(read.threads).toMatch(/^<untrusted>## Thread /);
@@ -97,7 +97,7 @@ describe('comment tools', () => {
       expect(read.threads).toContain('Ariadne AI');
 
       expect(
-        await tools.reply_to_comment!.execute!(
+        await tools.reply_to_comment!.execute(
           { thread_id: thread!.id, body: 'Maybe.' },
           options,
         ),
@@ -109,13 +109,13 @@ describe('comment tools', () => {
         'Elsewhere',
       );
       expect(
-        await tools.reply_to_comment!.execute!(
+        await tools.reply_to_comment!.execute(
           { thread_id: elsewhere.id, body: 'Hi' },
           options,
         ),
       ).toMatchObject({ ok: false });
       expect(
-        await tools.add_comment!.execute!(
+        await tools.add_comment!.execute(
           { quote: 'not there', body: 'Hi' },
           options,
         ),

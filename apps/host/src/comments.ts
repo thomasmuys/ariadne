@@ -312,7 +312,7 @@ function threads(rows: Row[]): CommentThread[] {
   for (const row of rows) {
     byId.get(row.threadId)?.comments.push({
       id: row.id,
-      author: row.author as CommentAuthor,
+      author: row.author,
       body: row.body,
       createdAt: row.createdAt,
     });

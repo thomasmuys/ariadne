@@ -98,7 +98,7 @@ export const TABLE_ACTIONS: readonly TableAction[] = [
 const toolsKey = new PluginKey('tableTools');
 
 function isMac(): boolean {
-  return typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
+  return typeof navigator !== 'undefined' && navigator.platform.includes('Mac');
 }
 
 /** A key as people read it: `Ctrl+Alt+↓`. */

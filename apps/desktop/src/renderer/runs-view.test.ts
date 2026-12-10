@@ -76,7 +76,7 @@ function setup({
   run = makeRun(),
   events = [] as RunEvent[],
   files = [] as RunFile[],
-  remembered = RUN as string | undefined,
+  remembered = RUN,
 } = {}) {
   document.body.innerHTML = '<section id="runs" hidden></section>';
   localStorage.clear();

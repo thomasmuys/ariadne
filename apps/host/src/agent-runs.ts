@@ -1340,7 +1340,7 @@ export class AgentRuns {
       parent_tool_use_id: null,
       uuid,
       origin: { kind: 'human' },
-    } as SDKUserMessage;
+    };
   }
 
   #exists(id: string): boolean {
@@ -1390,7 +1390,7 @@ export class AgentRuns {
             data: JSON.stringify(event),
           })
           .returning()
-          .get()!,
+          .get(),
       );
       for (const file of files)
         tx.insert(agentRunFiles)
@@ -1466,7 +1466,7 @@ type NewEvent = DistributiveOmit<RunEvent, 'id' | 'runId' | 'at'>;
 
 function toEvent(row: typeof agentRunEvents.$inferSelect): RunEvent {
   const data = JSON.parse(row.data) as NewEvent;
-  return { ...data, id: row.id, runId: row.runId, at: row.at } as RunEvent;
+  return { ...data, id: row.id, runId: row.runId, at: row.at };
 }
 
 /** The Agent SDK, loaded on first use so a host that never runs one skips it. */

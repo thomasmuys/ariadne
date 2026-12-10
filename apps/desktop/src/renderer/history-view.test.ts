@@ -5,7 +5,7 @@ import {
   type PageVersion,
 } from '@ariadne/contracts';
 import { toBase64 } from '@ariadne/editor';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { createHistoryView } from './history-view.ts';
 
@@ -130,6 +130,16 @@ function setup({ saved = true } = {}) {
 }
 
 describe('history view', () => {
+  // Versions are labelled Today or Yesterday, so keep the clock away from
+  // midnight: a version made a minute ago must still be today.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('lists versions newest first and previews the newest', async () => {
     const t = setup();
     await t.view.show();

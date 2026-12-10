@@ -188,7 +188,7 @@ describe('callouts', () => {
     editor.commands.splitBlock();
     expect(slash(editor, queries, 'callout')).toBe(true);
     type(editor, 'Mind the gap');
-    const json = editor.getJSON().content!;
+    const json = editor.getJSON().content;
     expect(json[1]).toMatchObject({
       type: 'callout',
       attrs: { kind: 'note' },
@@ -200,7 +200,7 @@ describe('callouts', () => {
     click(icon);
     click(icon);
     click(icon);
-    expect(editor.getJSON().content![1]!.attrs!.kind).toBe('warning');
+    expect(editor.getJSON().content[1]!.attrs!.kind).toBe('warning');
     expect(icon.textContent).toBe('⚠️');
     // The cursor stays where the user was typing.
     expect(editor.state.selection.$from.parent.textContent).toBe(
@@ -227,7 +227,7 @@ describe('toggles', () => {
     expect(details.classList.contains('is-open')).toBe(true);
     const content = details.querySelector('[data-type="detailsContent"]')!;
     expect(content.hasAttribute('hidden')).toBe(false);
-    expect(editor.getJSON().content![0]).toMatchObject({
+    expect(editor.getJSON().content[0]).toMatchObject({
       type: 'details',
       content: [
         { type: 'detailsSummary', content: [{ text: 'Balance numbers' }] },
@@ -253,7 +253,7 @@ describe('code blocks', () => {
     expect(picker.value).toBe('');
     picker.value = 'typescript';
     picker.dispatchEvent(new Event('change'));
-    expect(editor.getJSON().content![0]).toMatchObject({
+    expect(editor.getJSON().content[0]).toMatchObject({
       type: 'codeBlock',
       attrs: { language: 'typescript' },
     });
@@ -262,7 +262,7 @@ describe('code blocks', () => {
     );
     picker.value = '';
     picker.dispatchEvent(new Event('change'));
-    expect(editor.getJSON().content![0]!.attrs!.language).toBeNull();
+    expect(editor.getJSON().content[0]!.attrs!.language).toBeNull();
   });
 
   it('show a language the picker does not list', () => {
