@@ -1,0 +1,261 @@
+import { EventEmitter } from 'node:events';
+import type { BrowserWindow, WebContentsView } from 'electron';
+import { describe, expect, it, vi } from 'vitest';
+import type { BrowserState } from './browser-state.ts';
+import { WindowTabs } from './window-tabs.ts';
+
+const mac = process.platform === 'darwin';
+const BOUNDS = { x: 240, y: 80, width: 800, height: 600 };
+
+/** Stands in for a tab's `webContents`: records calls, emits events. */
+class FakeContents extends EventEmitter {
+  url = '';
+  destroyed = false;
+  loads: string[] = [];
+  calls: string[] = [];
+  openHandler:
+    | ((details: { url: string; disposition: string }) => { action: string })
+    | undefined;
+  history = { back: false, forward: false };
+  readonly navigationHistory = {
+    canGoBack: () => this.history.back,
+    canGoForward: () => this.history.forward,
+    goBack: () => this.calls.push('back'),
+    goForward: () => this.calls.push('forward'),
+  };
+  loadURL(url: string) {
+    this.loads.push(url);
+    return Promise.resolve();
+  }
+  getURL = () => this.url;
+  focus = () => this.calls.push('focus');
+  reload = () => this.calls.push('reload');
+  stop = () => this.calls.push('stop');
+  close = () => {
+    this.destroyed = true;
+    this.calls.push('close');
+  };
+  isDestroyed = () => this.destroyed;
+  setWindowOpenHandler(handler: FakeContents['openHandler']) {
+    this.openHandler = handler;
+  }
+}
+
+class FakeView {
+  readonly webContents = new FakeContents();
+  visible = true;
+  bounds: unknown;
+  setVisible(visible: boolean) {
+    this.visible = visible;
+  }
+  setBounds(bounds: unknown) {
+    this.bounds = bounds;
+  }
+}
+
+function setUp() {
+  const views: FakeView[] = [];
+  const windowContents = new FakeContents();
+  const children = new Set<FakeView>();
+  const window = {
+    webContents: windowContents,
+    isDestroyed: () => false,
+    contentView: {
+      addChildView: (view: FakeView) => children.add(view),
+      removeChildView: (view: FakeView) => children.delete(view),
+    },
+  };
+  let state: BrowserState | undefined;
+  let time = 0;
+  const focusAddress = vi.fn();
+  const tabs = new WindowTabs({
+    // The fakes stand in for the few parts of Electron's types used here.
+    window: window as unknown as BrowserWindow,
+    createView: () => {
+      const view = new FakeView();
+      views.push(view);
+      return view as unknown as WebContentsView;
+    },
+    send: (next) => (state = next),
+    focusAddress,
+    now: () => time,
+  });
+  const key = (target: FakeContents, k: string, mods: object = {}) => {
+    const event = {
+      prevented: false,
+      preventDefault() {
+        this.prevented = true;
+      },
+    };
+    target.emit('before-input-event', event, {
+      type: 'keyDown',
+      key: k,
+      control: false,
+      meta: false,
+      alt: false,
+      shift: false,
+      ...mods,
+    });
+    return event.prevented;
+  };
+  return {
+    tabs,
+    views,
+    children,
+    windowContents,
+    focusAddress,
+    state: () => state!,
+    tick: (ms: number) => (time += ms),
+    key,
+    command: mac ? { meta: true } : { control: true },
+  };
+}
+
+describe('WindowTabs', () => {
+  it('loads a typed address in a hidden view, shown once placed', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    expect(t.views[0]!.webContents.calls).not.toContain('focus');
+    expect(t.views).toHaveLength(1);
+    const [view] = t.views;
+    expect(view!.webContents.loads).toEqual(['https://example.com/']);
+    expect(view!.visible).toBe(false);
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    expect(view!.visible).toBe(true);
+    expect(view!.bounds).toEqual(BOUNDS);
+  });
+
+  it('puts focus in the page an address was typed for', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    expect(t.views[0]!.webContents.calls).toContain('focus');
+  });
+
+  it('opens a new tab without a page until an address is typed', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open' });
+    expect(t.views).toHaveLength(0);
+    expect(t.state().tabs[0]?.url).toBe('');
+  });
+
+  it('hides the page while covered or when it did not load', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    const view = t.views[0]!;
+    t.tabs.act({ type: 'layout', shown: true });
+    expect(view.visible).toBe(false);
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    view.webContents.emit(
+      'did-fail-load',
+      {},
+      -105,
+      'ERR_NAME_NOT_RESOLVED',
+      '',
+      true,
+    );
+    expect(view.visible).toBe(false);
+    expect(t.state().tabs[0]?.error).toBe('ERR_NAME_NOT_RESOLVED');
+    view.webContents.emit('did-start-loading');
+    expect(view.visible).toBe(true);
+  });
+
+  it('ignores a load cut short by another', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    t.views[0]!.webContents.emit(
+      'did-fail-load',
+      {},
+      -3,
+      'ERR_ABORTED',
+      '',
+      true,
+    );
+    expect(t.state().tabs[0]?.error).toBeUndefined();
+  });
+
+  it('follows the page: address, title and history', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    const contents = t.views[0]!.webContents;
+    contents.url = 'https://example.com/next';
+    contents.history.back = true;
+    contents.emit('did-navigate');
+    contents.emit('page-title-updated', {}, 'x'.repeat(2000));
+    const [tab] = t.state().tabs;
+    expect(tab?.url).toBe('https://example.com/next');
+    expect(tab?.canGoBack).toBe(true);
+    expect(tab?.title).toHaveLength(500);
+    t.tabs.act({ type: 'back', id: tab!.id });
+    t.tabs.act({ type: 'forward', id: tab!.id });
+    expect(
+      contents.calls.filter((c) => c === 'back' || c === 'forward'),
+    ).toEqual(['back']);
+  });
+
+  it('only lets pages go to web addresses', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    const contents = t.views[0]!.webContents;
+    const go = (url: string) => {
+      let prevented = false;
+      contents.emit('will-navigate', {
+        url,
+        preventDefault: () => (prevented = true),
+      });
+      return prevented;
+    };
+    expect(go('file:///etc/passwd')).toBe(true);
+    expect(go('ariadne-file://x')).toBe(true);
+    expect(go('https://example.org/')).toBe(false);
+  });
+
+  it('opens a page’s new windows as tabs, one a second, only from the page shown', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    t.tabs.act({ type: 'open', text: 'example.com' });
+    const opener = t.views[0]!.webContents;
+    const long = `https://example.com/?q=${'a'.repeat(3000)}`;
+    const open = (url: string) =>
+      opener.openHandler!({ url, disposition: 'foreground-tab' });
+    expect(open(long)).toEqual({ action: 'deny' });
+    expect(t.views[1]!.webContents.loads).toEqual([long]);
+    open('https://example.com/again');
+    expect(t.views).toHaveLength(2);
+    t.tick(1000);
+    open('file:///etc/passwd');
+    expect(t.views).toHaveLength(2);
+    // The new tab shows now, so its opener may not open more.
+    open('https://example.com/later');
+    expect(t.views).toHaveLength(2);
+  });
+
+  it('reads shortcuts in pages and, while the browser shows, in the window', () => {
+    const t = setUp();
+    expect(t.key(t.windowContents, 't', t.command)).toBe(false);
+    t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+    expect(t.key(t.windowContents, 't', t.command)).toBe(true);
+    expect(t.state().tabs).toHaveLength(1);
+    expect(t.focusAddress).toHaveBeenCalled();
+    t.tabs.act({
+      type: 'navigate',
+      id: t.state().activeId!,
+      text: 'example.com',
+    });
+    expect(t.key(t.views[0]!.webContents, 'w', t.command)).toBe(true);
+    expect(t.state().tabs).toHaveLength(0);
+    expect(t.views[0]!.webContents.calls).toContain('close');
+    // With no tab left, Ctrl+W closes the window as usual.
+    expect(t.key(t.windowContents, 'w', t.command)).toBe(false);
+  });
+
+  it('closes every page with the window', () => {
+    const t = setUp();
+    t.tabs.act({ type: 'open', text: 'a.example' });
+    t.tabs.act({ type: 'open', text: 'b.example' });
+    t.tabs.dispose();
+    expect(t.views.every((view) => view.webContents.destroyed)).toBe(true);
+    expect(t.windowContents.listenerCount('before-input-event')).toBe(0);
+  });
+});

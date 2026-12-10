@@ -45,3 +45,8 @@ _Avoid_: Commit reference, smart commit
 Chat view. Its replies link the pages and tasks they read and list what they
 created.
 _Avoid_: Chat (for the saved item), thread, session
+
+**Browser tab**: A web page open inside Ariadne, in the Browser view. Tabs
+belong to a window, browse in their own session apart from the app, and close
+with the window.
+_Avoid_: Web view, webview, embed

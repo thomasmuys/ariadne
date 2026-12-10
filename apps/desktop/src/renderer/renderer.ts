@@ -20,6 +20,8 @@ import { createHistoryView } from './history-view.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar } from './page-sidebar.ts';
+import { createBrowserView } from './browser/browser-view.ts';
+import { createMainView } from './main-view.ts';
 import { createRunsView, type RunsTarget } from './runs/runs-view.ts';
 import { taskPrompt } from './runs/task-prompt.ts';
 import { $, commandKey, FROM_HOST, PROJECT_KEY, type Shell } from './shell.ts';
@@ -462,6 +464,7 @@ tasksView.setProject(shell.selectedProject);
  * given; the page stays open behind it.
  */
 function showTasks(taskId?: string): void {
+  hideBrowser();
   historyView.hide();
   hideRuns();
   hideChat();
@@ -479,6 +482,7 @@ function showTasks(taskId?: string): void {
  * left out, the page that stayed open behind the tasks shows again.
  */
 function showPages(next?: string): void {
+  hideBrowser();
   historyView.hide();
   projects.hideProjects();
   projects.hideHome();
@@ -600,18 +604,19 @@ runsView.setConnected(shell.connected);
 // After the sidebar's own listener has switched the project.
 $('#project-switch').addEventListener('change', () => runsView.setProject());
 
-/**
- * Shows Claude Code runs in place of the page, on `target` when given; the
- * page stays open behind.
- */
-function showRuns(target?: RunsTarget): void {
-  if (!shell.connected) return;
-  showPages();
-  commentsPanel.hide();
-  mainArea.dataset.view = 'runs';
-  runsButton.setAttribute('aria-pressed', 'true');
-  run(runsView.show(target));
-}
+/** Claude Code runs, on `target` when given; the page stays open behind. */
+const runsSwitch = createMainView({
+  name: 'runs',
+  main: mainArea,
+  button: runsButton,
+  view: runsView,
+  showPages: () => showPages(),
+  beforeShow: () => commentsPanel.hide(),
+  connected: () => shell.connected,
+  run,
+});
+const showRuns = (target?: RunsTarget) => runsSwitch.show(target);
+const hideRuns = () => runsSwitch.hide();
 
 /**
  * Opens the new run form for a task, its prompt the task's title at once
@@ -640,19 +645,6 @@ function startRunFor(task: Task): void {
   });
 }
 
-function hideRuns(): void {
-  if (!runsView.visible) return;
-  runsView.hide();
-  if (mainArea.dataset.view === 'runs') delete mainArea.dataset.view;
-  runsButton.setAttribute('aria-pressed', 'false');
-  runsButton.disabled = !shell.connected;
-}
-
-runsButton.addEventListener('click', () => {
-  if (runsView.visible) showPages();
-  else showRuns();
-});
-
 // ── Chat ───────────────────────────────────────────────────────────────────
 
 const chatView = createConversationsView({
@@ -668,24 +660,29 @@ const chatView = createConversationsView({
   onError: showError,
 });
 
-/** Shows saved conversations in place of the page, which stays open behind. */
-function showChat(): void {
-  if (!shell.connected) return;
-  showPages();
-  commentsPanel.hide();
-  mainArea.dataset.view = 'chat';
-  chatButton.setAttribute('aria-pressed', 'true');
-  run(chatView.show());
-}
+/** Saved conversations; the page stays open behind. */
+const chatSwitch = createMainView({
+  name: 'chat',
+  main: mainArea,
+  button: chatButton,
+  view: chatView,
+  showPages: () => showPages(),
+  beforeShow: () => commentsPanel.hide(),
+  connected: () => shell.connected,
+  run,
+});
+const hideChat = () => chatSwitch.hide();
 
-function hideChat(): void {
-  if (!chatView.visible) return;
-  chatView.hide();
-  if (mainArea.dataset.view === 'chat') delete mainArea.dataset.view;
-  chatButton.setAttribute('aria-pressed', 'false');
-  chatButton.disabled = !shell.connected;
-}
+// ── Browser ────────────────────────────────────────────────────────────────
 
-chatButton.addEventListener('click', () =>
-  chatView.visible ? showPages() : showChat(),
-);
+/** Web tabs; the page stays open behind. */
+const browserSwitch = createMainView({
+  name: 'browser',
+  main: mainArea,
+  button: $<HTMLButtonElement>('#open-browser'),
+  view: createBrowserView({ root: $('#browser'), api, onError: showError }),
+  showPages: () => showPages(),
+  beforeShow: () => commentsPanel.hide(),
+  run,
+});
+const hideBrowser = () => browserSwitch.hide();
