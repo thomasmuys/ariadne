@@ -65,6 +65,31 @@ function sameFilter(a: RunFilter | undefined, b: RunFilter | undefined) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** One run in the list: its title, badge and start time, opening the run. */
+function runLink(run: AgentRun, openRun: (id: string) => void): HTMLLIElement {
+  const button = el('button');
+  button.type = 'button';
+  button.className = 'run-link';
+  button.dataset['runId'] = run.id;
+  // The home finds a focused item again by this key after a redraw.
+  button.dataset['focusKey'] = `run:${run.id}`;
+  const title = el('span');
+  title.className = 'run-link-title';
+  title.textContent = run.title;
+  const status = el('span');
+  const badge = runBadge(run);
+  status.className = badge.className;
+  status.textContent = badge.text;
+  const time = el('span');
+  time.className = 'run-link-time';
+  time.textContent = runTime(run.createdAt);
+  button.append(title, status, time);
+  button.addEventListener('click', () => openRun(run.id));
+  const li = el('li');
+  li.append(button);
+  return li;
+}
+
 /**
  * A short list of runs, each opening in the runs view: a task's runs in its
  * detail, a project's latest on its home. A fetched list and pushed changes
@@ -87,6 +112,8 @@ export function createRunLinks({
   let sequence = 0;
   /** The fetch on its way for the shown filter, so redraws don't repeat it. */
   let pending: Promise<void> | undefined;
+  /** Changes pushed while that fetch is on its way, to keep on top of its answer. */
+  let pushed: RunList | undefined;
 
   const guard = holdWhilePressed(element, render);
 
@@ -116,31 +143,7 @@ export function createRunLinks({
       runs.shown(undefined).filter((run) => matches(filter!, run)),
     );
     const cut = limit === undefined ? shown : shown.slice(0, limit);
-    element.replaceChildren(
-      ...cut.map((run) => {
-        const button = el('button');
-        button.type = 'button';
-        button.className = 'run-link';
-        button.dataset['runId'] = run.id;
-        // The home finds a focused item again by this key after a redraw.
-        button.dataset['focusKey'] = `run:${run.id}`;
-        const title = el('span');
-        title.className = 'run-link-title';
-        title.textContent = run.title;
-        const status = el('span');
-        const badge = runBadge(run);
-        status.className = badge.className;
-        status.textContent = badge.text;
-        const time = el('span');
-        time.className = 'run-link-time';
-        time.textContent = runTime(run.createdAt);
-        button.append(title, status, time);
-        button.addEventListener('click', () => openRun(run.id));
-        const li = el('li');
-        li.append(button);
-        return li;
-      }),
-    );
+    element.replaceChildren(...cut.map((run) => runLink(run, openRun)));
     if (cut.length === 0) element.append(item(empty));
     if (focused)
       element
@@ -153,11 +156,18 @@ export function createRunLinks({
     if (!wanted) return Promise.resolve();
     if (pending) return pending;
     const mine = ++sequence;
+    const pushedDuring = new RunList();
+    pushed = pushedDuring;
     const fetching: Promise<void> = (async () => {
       try {
         const list = await fetchRuns(api, wanted);
         if (mine !== sequence || !sameFilter(wanted, filter)) return;
-        for (const run of list) runs.put(run);
+        // The answer replaces what is held: a run that left the host's
+        // answer while the app was away (answered, reviewed) must go too.
+        const next = new RunList();
+        for (const run of list) next.put(run);
+        for (const run of pushedDuring.shown(undefined)) next.put(run);
+        runs = next;
         loaded = true;
         render();
       } catch (error) {
@@ -170,6 +180,7 @@ export function createRunLinks({
       }
     })().finally(() => {
       if (pending === fetching) pending = undefined;
+      if (pushed === pushedDuring) pushed = undefined;
     });
     pending = fetching;
     return fetching;
@@ -179,6 +190,14 @@ export function createRunLinks({
     if (event.event !== 'runs.changed' || !filter) return;
     const { run } = event.data;
     if (!matches(filter, run)) return;
+    pushed?.put(run);
+    // Only runs that need a look, or did: the others would pile up unseen.
+    if (
+      'attentionSince' in filter &&
+      !runs.get(run.id) &&
+      attentionRuns([run], filter.attentionSince).length === 0
+    )
+      return;
     // Before the first list, the list itself brings it.
     if (runs.put(run) && loaded) render();
   });
@@ -196,6 +215,7 @@ export function createRunLinks({
       filter = next;
       sequence += 1;
       pending = undefined;
+      pushed = undefined;
       runs = new RunList();
       loaded = false;
       render();

@@ -22,6 +22,7 @@ export function needsUser(run: AgentRun): boolean {
 /**
  * The runs that need a look: those that wait on the user, oldest ask first,
  * then those that stopped working after `since` (an ISO time), latest first.
+ * Ties go by id, as the host's query orders them.
  */
 export function attentionRuns(
   runs: readonly AgentRun[],
@@ -29,7 +30,10 @@ export function attentionRuns(
 ): AgentRun[] {
   const waiting = runs
     .filter(needsUser)
-    .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+    .sort(
+      (a, b) =>
+        a.updatedAt.localeCompare(b.updatedAt) || a.id.localeCompare(b.id),
+    );
   const ended = runs
     .filter(
       (run) =>
@@ -38,6 +42,9 @@ export function attentionRuns(
         run.endedAt !== null &&
         run.endedAt > since,
     )
-    .sort((a, b) => b.endedAt!.localeCompare(a.endedAt!));
+    .sort(
+      (a, b) =>
+        b.endedAt!.localeCompare(a.endedAt!) || b.id.localeCompare(a.id),
+    );
   return [...waiting, ...ended];
 }

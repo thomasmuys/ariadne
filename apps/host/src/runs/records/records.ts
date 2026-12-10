@@ -103,7 +103,8 @@ export class RunRecords {
   /**
    * The runs that need a look, in `attentionRuns`' order and capped: the
    * database picks them, so a workspace with thousands of runs reads only
-   * these. The conditions spell out `needsUser` from contracts.
+   * these. The conditions spell out `needsUser` from contracts. Runs past
+   * the cap show on the next load, once others left the list.
    */
   attention(since: string): AgentRun[] {
     // Stored times are `toISOString`; `…:00Z` would sort after `…:00.5Z`.
