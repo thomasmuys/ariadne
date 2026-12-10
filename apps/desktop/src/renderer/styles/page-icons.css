@@ -27,6 +27,11 @@
   padding: var(--space-2);
 }
 
+/* The class sets `display`, which would beat `hidden` (lessons, #488). */
+.icon-picker[hidden] {
+  display: none;
+}
+
 .icon-grid {
   display: grid;
   grid-template-columns: repeat(8, var(--control-height));

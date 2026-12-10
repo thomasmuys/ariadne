@@ -54,27 +54,10 @@ export function createMenuButton<C extends MenuChoice>({
     let group: HTMLElement | undefined;
     listed.forEach((choice, index) => {
       if (choice.group) {
-        group = document.createElement('div');
-        group.setAttribute('role', 'group');
-        const heading = document.createElement('div');
-        heading.className = 'menu-group';
-        heading.id = `${menu.id || 'menu'}-group-${index}`;
-        heading.textContent = choice.group;
-        group.setAttribute('aria-labelledby', heading.id);
-        group.append(heading);
+        group = groupElement(`${menu.id || 'menu'}-group-${index}`, choice);
         children.push(group);
       }
-      const item = document.createElement('div');
-      item.className = 'menu-item';
-      if (choice.checked === undefined) {
-        item.setAttribute('role', 'menuitem');
-      } else {
-        item.setAttribute('role', 'menuitemradio');
-        item.setAttribute('aria-checked', String(choice.checked));
-      }
-      item.tabIndex = -1;
-      item.textContent = choice.label;
-      item.dataset.index = String(index);
+      const item = itemElement(choice);
       item.addEventListener('click', () => pick(index));
       items.push(item);
       if (group) group.append(item);
@@ -151,4 +134,32 @@ export function createMenuButton<C extends MenuChoice>({
     },
     close: () => close(false),
   };
+}
+
+/** A group of items, named by the heading it starts with. */
+function groupElement(id: string, choice: MenuChoice): HTMLElement {
+  const group = document.createElement('div');
+  group.setAttribute('role', 'group');
+  const heading = document.createElement('div');
+  heading.className = 'menu-group';
+  heading.id = id;
+  heading.textContent = choice.group ?? '';
+  group.setAttribute('aria-labelledby', heading.id);
+  group.append(heading);
+  return group;
+}
+
+/** One item, a radio item when the menu marks the chosen one. */
+function itemElement(choice: MenuChoice): HTMLElement {
+  const item = document.createElement('div');
+  item.className = 'menu-item';
+  if (choice.checked === undefined) {
+    item.setAttribute('role', 'menuitem');
+  } else {
+    item.setAttribute('role', 'menuitemradio');
+    item.setAttribute('aria-checked', String(choice.checked));
+  }
+  item.tabIndex = -1;
+  item.textContent = choice.label;
+  return item;
 }

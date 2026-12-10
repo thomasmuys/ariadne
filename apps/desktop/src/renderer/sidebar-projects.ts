@@ -192,8 +192,7 @@ export function createSidebarProjects(
   const projectMenu = createMenuButton({
     button: projectSwitch,
     menu: $('#project-menu'),
-    choices: () =>
-      switchChoices(shell.projects, shell.selectedProject),
+    choices: () => switchChoices(shell.projects, shell.selectedProject),
     choose: ({ id }) => {
       if (id === EDIT_PROJECTS) showProjects();
       else run(selectProject(id || undefined));
