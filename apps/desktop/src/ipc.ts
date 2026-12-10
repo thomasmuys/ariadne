@@ -81,6 +81,8 @@ export const RENDERER_METHODS = [
   'clips.text',
   'ai.providers',
   'ai.setKey',
+  'ai.localServer',
+  'ai.setLocalServer',
   'ai.chat',
   'ai.cancel',
   'comments.list',

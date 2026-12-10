@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { ModelId, ProviderId } from './models.ts';
+import {
+  KeyProviderId,
+  LocalServerUrl,
+  ModelId,
+  ProviderId,
+} from './models.ts';
 import { PageId } from './pages.ts';
 import { NoParams } from './no-params.ts';
 
@@ -17,7 +22,7 @@ export const ChatMessage = z.object({
 export type ChatMessage = z.infer<typeof ChatMessage>;
 
 export const ProviderStatus = z.object({
-  id: ProviderId,
+  id: KeyProviderId,
   /** Whether the host holds a key for it. The key itself never leaves the host. */
   hasKey: z.boolean(),
   /** The key's last four characters, to tell keys apart. */
@@ -31,6 +36,19 @@ export const ProviderKey = z
   .trim()
   .regex(/^[\x21-\x7e]{8,512}$/, 'Not an API key');
 
+/** Most models listed from one local server. */
+export const MAX_LOCAL_MODELS = 500;
+
+/** The local model server: its address and what it answered when asked. */
+export const LocalServer = z.object({
+  url: z.string(),
+  /** The server's models, in its order; empty when it did not answer. */
+  models: z.array(ModelId).max(MAX_LOCAL_MODELS),
+  /** Why the server could not be asked, in words for the user. */
+  error: z.string().nullable(),
+});
+export type LocalServer = z.infer<typeof LocalServer>;
+
 export const AiMethods = {
   /** Which providers have a key. */
   'ai.providers': {
@@ -39,8 +57,18 @@ export const AiMethods = {
   },
   /** Stores a provider's key, or removes it when `key` is null. */
   'ai.setKey': {
-    params: z.object({ provider: ProviderId, key: ProviderKey.nullable() }),
+    params: z.object({ provider: KeyProviderId, key: ProviderKey.nullable() }),
     result: ProviderStatus,
+  },
+  /** The local model server's address, and the models it has right now. */
+  'ai.localServer': {
+    params: NoParams,
+    result: LocalServer,
+  },
+  /** Stores the local model server's address, then asks it for its models. */
+  'ai.setLocalServer': {
+    params: z.object({ url: LocalServerUrl }),
+    result: LocalServer,
   },
   /**
    * Starts a chat reply. Answers at once; the text then arrives as

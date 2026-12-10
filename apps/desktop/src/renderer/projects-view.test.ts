@@ -28,6 +28,12 @@ function setup(initial: Project[] = [], picked: string[] = []) {
   const api = {
     pickFolders: async () => picked,
     call: async (method: string, params?: unknown) => {
+      if (method === 'ai.localServer')
+        return {
+          url: 'http://localhost:11434/v1',
+          models: ['qwen3:8b'],
+          error: null,
+        };
       calls.push({ method, params });
       const p = params as {
         id: string;
@@ -180,9 +186,14 @@ describe('projects view', () => {
     const game = project('Game');
     const t = setup([game]);
     t.view.show();
+    expect(
+      t.root.querySelector<HTMLSelectElement>('.project-ai-model')!.value,
+    ).toBe('');
+    await t.settle();
+    // The local server's models are offered too.
     const select =
       t.root.querySelector<HTMLSelectElement>('.project-ai-model')!;
-    expect(select.value).toBe('');
+    expect([...select.options].map((o) => o.value)).toContain('local:qwen3:8b');
     select.focus();
     select.value = 'google:gemini-4-neon';
     select.dispatchEvent(new Event('change'));
