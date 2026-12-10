@@ -11,6 +11,7 @@ import {
 } from './parts/schedules-pane.ts';
 import { onConnectionNames } from '../connection-names.ts';
 import { RunList } from './state/run-list.ts';
+import { createSavedPrompts } from './parts/saved-prompts.ts';
 import { createViewHead } from '../view-head.ts';
 
 export type { NewRunDraft } from './parts/new-run-form.ts';
@@ -74,6 +75,7 @@ export interface RunsView {
 function layout(
   { root, improve }: Pick<RunsViewOptions, 'root' | 'improve'>,
   side: HTMLElement,
+  dialogs: readonly HTMLElement[],
 ) {
   const newButton = el('button', {
     type: 'button',
@@ -99,6 +101,7 @@ function layout(
   root.replaceChildren(
     head.element,
     el('div', { className: 'runs-columns' }, side, pane),
+    ...dialogs,
   );
   return { newButton, schedulesButton, pane, heading };
 }
@@ -106,7 +109,7 @@ function layout(
 function createContext(options: RunsViewOptions): RunsContext {
   // A stored id that is no longer valid would make main drop the watch list.
   const stored = localStorage.getItem(RUN_KEY);
-  return {
+  const context = {
     api: options.api,
     list: new RunList(),
     projects: options.projects,
@@ -120,6 +123,8 @@ function createContext(options: RunsViewOptions): RunsContext {
       : undefined,
     schedules: false,
   };
+  // Same object, not a copy: the prompts read `connected` live from it.
+  return Object.assign(context, { prompts: createSavedPrompts(context) });
 }
 
 /** Keeps the list and the run shown current as the host reports changes. */
@@ -141,6 +146,10 @@ function followRunEvents(
     if (!context.visible) return;
     if (event.event === 'schedules.changed') {
       if (context.schedules) schedulesPane.load();
+      return;
+    }
+    if (event.event === 'prompts.changed') {
+      context.prompts.load();
       return;
     }
     if (event.event === 'runs.changed') {
@@ -240,6 +249,20 @@ function showSelected(
   if (visible) onShow?.(selected);
 }
 
+/** The view is left: cancels what its parts have on their way. */
+function leave(
+  context: RunsContext,
+  { runList, runPane, form, schedulesPane }: ReturnType<typeof createPanes>,
+): void {
+  runList.cancel();
+  runPane.cancel();
+  form.cancel();
+  schedulesPane.cancel();
+  context.prompts.cancel();
+  runPane.saveDraft();
+  context.api.watchRuns([]);
+}
+
 /**
  * Agent runs: a list of the project's runs beside the one chosen,
  * which streams its messages, tool calls and changed files as they happen.
@@ -247,13 +270,14 @@ function showSelected(
  * and starts new runs in a project's folder.
  */
 export function createRunsView(options: RunsViewOptions): RunsView {
-  const { root, api } = options;
+  const { root } = options;
   const context = createContext(options);
   const panes = createPanes(options, context, { select, startNew, started });
   const { runList, runPane, form, schedulesPane } = panes;
   const { newButton, schedulesButton, pane, heading } = layout(
     options,
     runList.element,
+    context.prompts.elements,
   );
 
   const choose = (id: string | undefined) => chooseRun(context, runPane, id);
@@ -317,6 +341,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
         context.visible = true;
         root.hidden = false;
         runPane.follow();
+        if (context.connected) context.prompts.load();
       }
       openSelected();
       if (target && 'start' in target) form.focus();
@@ -327,12 +352,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       if (!context.visible) return;
       context.visible = false;
       root.hidden = true;
-      runList.cancel();
-      runPane.cancel();
-      form.cancel();
-      schedulesPane.cancel();
-      runPane.saveDraft();
-      api.watchRuns([]);
+      leave(context, panes);
     },
     get visible() {
       return context.visible;
@@ -367,6 +387,7 @@ export function createRunsView(options: RunsViewOptions): RunsView {
       newButton.disabled = !next;
       schedulesPane.setConnected();
       if (next && context.visible && context.schedules) schedulesPane.load();
+      if (next && context.visible) context.prompts.load();
     },
     async catchUp() {
       if (!context.visible) return;

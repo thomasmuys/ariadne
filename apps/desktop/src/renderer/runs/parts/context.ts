@@ -1,6 +1,7 @@
 import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import type { RunList } from '../state/run-list.ts';
+import type { SavedPrompts } from './saved-prompts.ts';
 
 export type RunsApi = Pick<AriadneBridge, 'call' | 'onHostEvent' | 'watchRuns'>;
 
@@ -12,6 +13,8 @@ export interface RunsContext {
   readonly api: RunsApi;
   /** The runs the view knows, by id. */
   readonly list: RunList;
+  /** Saved prompts, which the run and schedule forms offer. */
+  readonly prompts: SavedPrompts;
   readonly projects: () => readonly Project[];
   /** The project the sidebar shows, or undefined for all of them. */
   readonly selectedProject: () => string | undefined;

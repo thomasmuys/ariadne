@@ -344,6 +344,113 @@ button.new-run-link {
   font-weight: 600;
 }
 
+/* What to do, with Prompts and Save as prompt on its label's line. */
+.prompt-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.prompt-field-head > label {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.prompt-tools {
+  position: relative;
+  display: flex;
+  gap: 4px;
+}
+
+.prompt-tools button {
+  white-space: nowrap;
+}
+
+/* Under the tools, by their right edge, which is the form's while they
+   share the label's line. */
+.prompt-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: max(100%, 200px);
+  max-width: min(360px, 80vw);
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.prompt-menu[hidden] {
+  display: none;
+}
+
+/* Save as prompt and Edit prompts. */
+.save-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.save-prompt .new-run-field {
+  margin-bottom: 0;
+}
+
+.save-prompt-problem:empty,
+.edit-prompts-problem:empty {
+  display: none;
+}
+
+.save-prompt-problem,
+.edit-prompts-problem {
+  color: var(--danger);
+}
+
+.edit-prompts {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2 * var(--space-4));
+}
+
+.edit-prompts-list {
+  overflow-y: auto;
+}
+
+.edit-prompts-group h3 {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.edit-prompts-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-prompt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+.edit-prompt-name {
+  flex: 1 1 18ch;
+  min-width: 0;
+}
+
+.edit-prompt-text {
+  flex: 1 1 20ch;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* Agent and model side by side; they wrap in a narrow window. */
 .new-run-agent {
   display: flex;

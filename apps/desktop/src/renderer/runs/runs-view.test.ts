@@ -134,6 +134,8 @@ function setup({
           });
         case 'runs.queueLimit':
           return { limit: 2 };
+        case 'prompts.list':
+          return [];
         case 'runs.models':
           return {
             models:
