@@ -61,10 +61,13 @@ function preview(file: ArchivedFile): HTMLElement {
       alt: '',
     });
   }
-  return el('span', {
+  const badge = el('span', {
     className: 'file-archive-preview file-archive-badge',
     textContent: archivedName(file).split('.').pop()?.toUpperCase() ?? '',
   });
+  // The row's name already says what it is.
+  badge.setAttribute('aria-hidden', 'true');
+  return badge;
 }
 
 /** What the file is, over its size and when it was added. */

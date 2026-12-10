@@ -124,8 +124,9 @@ export function slashCommands(editor: Editor): SlashCommand[] {
 
 /**
  * Runs the slash menu command the user chose, in place of the typed
- * `/query` at `range`. Image, embed, artifact and archived file ask the app first and insert where
- * the command was typed, even if the page changed meanwhile.
+ * `/query` at `range`. Image, embed, artifact and archived file ask the app
+ * first and insert where the command was typed, even if the page changed
+ * meanwhile.
  */
 export function runSlashCommand(
   editor: Editor,

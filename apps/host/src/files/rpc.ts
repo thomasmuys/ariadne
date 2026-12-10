@@ -16,6 +16,7 @@ export function fileFeature(
 ): HostFeature<Extract<RpcMethodName, `files.${string}`>> {
   const archive = new FileArchive({
     db,
+    files: workspace.files,
     backingUp: () => backups.working(),
     forgetStalePreviews: () => workspace.linkPreviewer.forgetStale(),
   });
@@ -64,9 +65,7 @@ export function fileFeature(
         };
       },
       'files.archive': () => archive.list(),
-      'files.deleteForever': ({ ids }) => ({
-        deleted: archive.deleteForever(ids),
-      }),
+      'files.deleteForever': ({ ids }) => archive.deleteForever(ids),
     },
     disconnect: (connection) => uploads.get(connection)?.clear(),
   };

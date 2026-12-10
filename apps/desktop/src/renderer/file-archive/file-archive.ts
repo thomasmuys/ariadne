@@ -3,6 +3,7 @@ import type { ArchivedFileChoice } from '@ariadne/editor';
 import type { AriadneBridge } from '../../ipc.ts';
 import { deleteButton } from '../armed-button.ts';
 import { button, el, keepingFocus } from '../dom.ts';
+import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { createEmptyState } from '../empty-state.ts';
 import { errorText } from '../error-text.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
@@ -44,18 +45,27 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
   /** Bumped on every open, close and load, so late answers are dropped. */
   let session = 0;
   let loads = 0;
+  /** What the rows show; a redraw waits while a Delete forever is armed. */
+  const drawn = drawnState();
+  const busy = holdRedraws(rows, () => draw());
 
   const shown = () => (files ?? []).filter((file) => !deleting.has(file.id));
 
-  function draw(): void {
+  function draw(force = false): void {
+    if (!force && busy()) return;
     const list = shown();
-    keepingFocus(rows, () =>
-      rows.replaceChildren(
-        ...list.map((file) =>
-          picking ? pickRow(file, choose) : browseRow(file, rowActions),
+    // New rows take the focus from the old, and leaving a row asks for a
+    // redraw: draw the rows only when they changed, or the two never stop.
+    const ids = list.map((file) => file.id);
+    if (force || drawn.changed([Boolean(picking), ids])) {
+      keepingFocus(rows, () =>
+        rows.replaceChildren(
+          ...list.map((file) =>
+            picking ? pickRow(file, choose) : browseRow(file, rowActions),
+          ),
         ),
-      ),
-    );
+      );
+    }
     empty.say(files === undefined ? LOADING : NOTHING);
     empty.show(list.length === 0);
     deleteAll.hidden = picking !== undefined || list.length < 2;
@@ -78,22 +88,16 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
     draw();
   }
 
-  async function remove(ids: string[], what: string): Promise<void> {
+  async function remove(ids: string[], what: string, more = ''): Promise<void> {
     const opened = session;
     for (const id of ids) deleting.add(id);
     // A list on its way predates the delete.
     loads += 1;
     draw();
     try {
-      const { deleted } = await options.api.call('files.deleteForever', {
-        ids,
-      });
-      if (opened !== session) return;
-      tell(
-        deleted.length === ids.length
-          ? `Deleted ${what} for good.`
-          : 'Some files are in use again, so they were kept.',
-      );
+      const result = await options.api.call('files.deleteForever', { ids });
+      if (opened === session)
+        tell(`${deletedText(result, ids.length, what)} ${more}`.trim());
     } catch (error) {
       if (opened === session) tell(errorText(error), true);
     } finally {
@@ -117,10 +121,11 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
 
   function deleteEverything(): void {
     // One call takes so many; the rest stay for the next press.
-    const ids = shown()
-      .map((file) => file.id)
-      .slice(0, MAX_DELETE_FILES);
-    if (ids.length > 0) void remove(ids, `${ids.length} files`);
+    const all = shown().map((file) => file.id);
+    const ids = all.slice(0, MAX_DELETE_FILES);
+    const left = all.length - ids.length;
+    const more = left > 0 ? `${left} more are left: press again.` : '';
+    if (ids.length > 0) void remove(ids, `${ids.length} files`, more);
   }
 
   function show(picks: boolean): void {
@@ -133,7 +138,7 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
     tell('');
     element.hidden = false;
     setOthersInert(element, true);
-    draw();
+    draw(true);
     title.focus();
     void load();
   }
@@ -164,6 +169,24 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
       return chosen;
     },
   };
+}
+
+/** What a Delete forever did, in words. */
+function deletedText(
+  result: { deleted: string[]; compacted: boolean },
+  asked: number,
+  what: string,
+): string {
+  const parts = [
+    result.deleted.length === asked
+      ? `Deleted ${what} for good.`
+      : 'Deleted the rest for good; files in use again were kept.',
+  ];
+  if (!result.compacted)
+    parts.push(
+      'The workspace could not be made smaller, as the disk may be full.',
+    );
+  return parts.join(' ');
 }
 
 const LOADING = 'Loading the archive…';

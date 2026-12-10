@@ -119,8 +119,10 @@ export const FileMethods = {
   },
   /**
    * The File archive: stored files nothing refers to any more (no page,
-   * trashed page, page version, task, conversation or undo record), newest
-   * first.
+   * trashed page, page version, task, conversation, undo record, artifact
+   * or link preview), newest first. Files whose bytes were stored again in
+   * the last few minutes are left out, since a page may be about to use
+   * them.
    */
   'files.archive': {
     params: z
@@ -130,11 +132,13 @@ export const FileMethods = {
     result: z.array(ArchivedFile),
   },
   /**
-   * Deletes archived files for good, bytes and all. Files that are in use
-   * again are kept, and left out of `deleted`.
+   * Deletes archived files for good, bytes and all, then compacts the
+   * workspace (`compacted` is false when it could not, as on a full disk).
+   * Files in use again, or just stored, are kept and left out of `deleted`.
+   * Refused while a backup is taken or a restore prepared.
    */
   'files.deleteForever': {
     params: z.object({ ids: z.array(FileId).min(1).max(MAX_DELETE_FILES) }),
-    result: z.object({ deleted: z.array(FileId) }),
+    result: z.object({ deleted: z.array(FileId), compacted: z.boolean() }),
   },
 } as const;

@@ -38,6 +38,8 @@ let folder: string;
 let database: OpenedDatabase;
 let workspace: Workspace;
 let backingUp: boolean;
+/** Files the store says were just stored. */
+let fresh: Set<string>;
 let archive: FileArchive;
 
 function open(): void {
@@ -45,6 +47,7 @@ function open(): void {
   workspace = openWorkspace(database.db, {});
   archive = new FileArchive({
     db: database.db,
+    files: { storedWithin: (id) => fresh.has(id) },
     backingUp: () => backingUp,
     forgetStalePreviews: () => workspace.linkPreviewer.forgetStale(),
   });
@@ -53,6 +56,7 @@ function open(): void {
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'ariadne-archive-'));
   backingUp = false;
+  fresh = new Set();
   open();
 });
 afterEach(() => {
@@ -108,13 +112,27 @@ describe('File archive', () => {
     expect(archived()).toEqual([shared]);
   });
 
-  it('keeps a file a saved page version still shows', () => {
+  it('lists a file taken out of its only page, unless a version shows it', () => {
     const old = store('old');
+    const kept = store('kept');
     const page = pageWith(old);
-    workspace.pages.flushHistory();
-    expect(workspace.pages.history(page)).toHaveLength(1);
     clear(page);
+    expect(archived()).toEqual([kept, old]);
+
+    // A version saved while the page still showed it keeps it in use.
+    const other = pageWith(kept);
+    workspace.pages.flushHistory();
+    expect(workspace.pages.history(other)).toHaveLength(1);
+    clear(other);
+    expect(archived()).toEqual([old]);
+  });
+
+  it('leaves out a file just stored, which a page may be about to use', () => {
+    const pasted = store('pasted');
+    fresh.add(pasted);
     expect(archived()).toEqual([]);
+    expect(archive.deleteForever([pasted]).deleted).toEqual([]);
+    expect(workspace.files.info(pasted)).toBeDefined();
   });
 
   it('keeps a file in a page in the trash, until the trash is emptied', () => {
@@ -199,7 +217,10 @@ describe('Delete forever', () => {
     const path = join(folder, 'workspace.sqlite');
     const before = statSync(path).size;
 
-    expect(archive.deleteForever([big])).toEqual([big]);
+    expect(archive.deleteForever([big])).toEqual({
+      deleted: [big],
+      compacted: true,
+    });
     expect(workspace.files.info(big)).toBeUndefined();
     expect(archived()).toEqual([]);
     expect(statSync(path).size).toBeLessThan(before - 4 * 1024 * 1024);
@@ -222,7 +243,7 @@ describe('Delete forever', () => {
     const gone = store('gone');
     expect(archived()).toEqual([gone, back]);
     pageWith(back);
-    expect(archive.deleteForever([back, gone])).toEqual([gone]);
+    expect(archive.deleteForever([back, gone]).deleted).toEqual([gone]);
     expect(workspace.files.info(back)).toBeDefined();
   });
 
@@ -232,13 +253,14 @@ describe('Delete forever', () => {
     expect(() => archive.deleteForever([waiting])).toThrow(/backup is running/);
     expect(workspace.files.info(waiting)).toBeDefined();
     backingUp = false;
-    expect(archive.deleteForever([waiting])).toEqual([waiting]);
+    expect(archive.deleteForever([waiting]).deleted).toEqual([waiting]);
   });
 
   it('skips ids it does not know', () => {
     const real = store('real');
     expect(
-      archive.deleteForever(['00000000-0000-4000-8000-000000000000', real]),
+      archive.deleteForever(['00000000-0000-4000-8000-000000000000', real])
+        .deleted,
     ).toEqual([real]);
   });
 });

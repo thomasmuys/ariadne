@@ -26,7 +26,7 @@ function setUp(start: ArchivedFile[] = [PNG, PDF]) {
     if (method === 'files.archive') return files;
     const { ids } = params as { ids: string[] };
     files = files.filter((file) => !ids.includes(file.id));
-    return { deleted: ids };
+    return { deleted: ids, compacted: true };
   });
   const openFile = vi.fn();
   const archive = createFileArchive({
