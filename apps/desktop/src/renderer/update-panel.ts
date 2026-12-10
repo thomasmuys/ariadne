@@ -88,7 +88,7 @@ export function createUpdatePanel(
   };
 
   /** A button for an update action; none works while one is running. */
-  const action = (label: string, onClick: () => void) =>
+  const actionButton = (label: string, onClick: () => void) =>
     button(label, onClick, { disabled: busy });
 
   const text = (content: string) => el('span', { textContent: content });
@@ -110,7 +110,7 @@ export function createUpdatePanel(
       textContent: 'Save',
       disabled: busy,
     });
-    const create = action('Create one on GitHub', () => {
+    const create = actionButton('Create one on GitHub', () => {
       void api.openExternal(NEW_TOKEN_URL);
     });
     form.append(intro, input, save, create);
@@ -162,7 +162,7 @@ export function createUpdatePanel(
           text(
             state.checked ? `Up to date (${current}).` : `Ariadne ${current}.`,
           ),
-          action('Check for updates', () => run(api.checkForUpdates)),
+          actionButton('Check for updates', () => run(api.checkForUpdates)),
         );
         break;
       case 'checking':
@@ -174,7 +174,7 @@ export function createUpdatePanel(
       case 'available':
         root.append(
           text(`${capitalize(buildLabel(state.version))} is available.`),
-          action('Update now', () => run(api.updateNow)),
+          actionButton('Update now', () => run(api.updateNow)),
         );
         break;
       case 'downloading': {
@@ -196,13 +196,13 @@ export function createUpdatePanel(
       case 'ready':
         root.append(
           text(`${capitalize(buildLabel(state.version))} is ready.`),
-          action('Restart to update', () => run(api.updateNow)),
+          actionButton('Restart to update', () => run(api.updateNow)),
         );
         break;
       case 'error':
         root.append(
           text(state.message),
-          action('Try again', () => run(api.checkForUpdates)),
+          actionButton('Try again', () => run(api.checkForUpdates)),
         );
         break;
     }
