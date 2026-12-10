@@ -37,6 +37,7 @@ What we learned from reviews, CI failures and reverts. Read this before starting
 - Raw SQL that must skip trashed pages reads the `live_pages` view, declared with `sqliteView` in the schema so drizzle-kit tracks it. A migration that rebuilds `pages` must drop that view first and create it again after, or SQLite refuses the rename. (PR for #385 review)
 - Host tests can stand in for `gh` (or `git`) with a script first on `PATH`, set before the first call in that test file: `git.ts` looks each program up once per process and keeps the answer. Run Git in a test repository with a fixed identity and `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE`, so CI machines without a Git identity get the same history. (PR for #338 build)
 - TypeScript keeps a check's answer across `await` and callbacks, so `if (this.#closed)` after an `await` looks always false and `no-unnecessary-condition` flags it. Read state that can change meanwhile through a call (`#isClosed()`, `hasExited(child)`), or return it from the callback, instead of suppressing the rule. Drizzle types `.returning().get()` as always finding a row: use `.all()` and take the first, so the missing case stays typed. (#425)
+- Host tests that talk RPC over a real socket use `connectClient` and `result` from `apps/host/src/test-client.ts`; don't write another client. A "current" item worked out from dates alone (the sprint running today) goes empty between two of them, so a board filtered by it shows nothing after an early close: prefer the first open one. (PR for #350 build)
 
 ## Desktop app and views
 

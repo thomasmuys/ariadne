@@ -27,6 +27,7 @@ function task(fields: Partial<Task> = {}): Task {
     parentId: null,
     doneAt: null,
     projectId: null,
+    sprintId: null,
     createdAt: `2026-12-0${n % 9}T00:00:00.000Z`,
     updatedAt: '2026-12-09T00:00:00.000Z',
     ...fields,
@@ -35,6 +36,33 @@ function task(fields: Partial<Task> = {}): Task {
 
 const TODAY = '2026-12-09';
 const titles = (list: Task[]) => list.map((t) => t.title);
+
+describe('filtering by sprint', () => {
+  const now = '00000000-0000-4000-a000-000000000001';
+  const next = '00000000-0000-4000-a000-000000000002';
+  const tasks = [
+    task({ title: 'in this sprint', sprintId: now }),
+    task({ title: 'in the next', sprintId: next }),
+    task({ title: 'in the backlog' }),
+  ];
+  const shown = (sprint: string, current?: string) =>
+    titles(filterTasks(tasks, { ...NO_FILTERS, sprint }, TODAY, current));
+
+  it('shows only the current sprint', () => {
+    expect(shown('current', now)).toEqual(['in this sprint']);
+    expect(isFiltered({ ...NO_FILTERS, sprint: 'current' })).toBe(true);
+  });
+
+  it('shows nothing for the current sprint when none runs', () => {
+    expect(shown('current')).toEqual([]);
+  });
+
+  it('shows the backlog, or one sprint', () => {
+    expect(shown('none', now)).toEqual(['in the backlog']);
+    expect(shown(next, now)).toEqual(['in the next']);
+    expect(shown('any', now)).toHaveLength(3);
+  });
+});
 
 describe('filterTasks', () => {
   const tasks = [
@@ -150,12 +178,15 @@ describe('parseFilters', () => {
       due: 'any',
       label: 'any',
       epic: 'any',
+      sprint: 'any',
       sort: 'due',
       group: 'none',
     });
     expect(
-      parseFilters(JSON.stringify({ epic: 'e1', group: 'epic' })),
-    ).toMatchObject({ epic: 'e1', group: 'epic' });
+      parseFilters(
+        JSON.stringify({ epic: 'e1', group: 'epic', sprint: 'current' }),
+      ),
+    ).toMatchObject({ epic: 'e1', group: 'epic', sprint: 'current' });
   });
 });
 

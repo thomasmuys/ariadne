@@ -4,6 +4,7 @@ import {
   firstEmptyLine,
   localDay,
 } from './daily-note.ts';
+import { everyMidnight } from './midnight.ts';
 import { $, onCommandKey, type Shell } from './shell.ts';
 
 export interface DailyNotes {
@@ -92,17 +93,7 @@ export function createDailyNotes(shell: Shell): DailyNotes {
   onCommandKey('d', () => run(openToday()));
   // Left open overnight, the note that counts as today changes.
   window.addEventListener('focus', renderDaily);
-  (function atMidnight() {
-    const now = new Date();
-    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    setTimeout(
-      () => {
-        renderDaily();
-        atMidnight();
-      },
-      next.getTime() - now.getTime() + 1000,
-    );
-  })();
+  everyMidnight(renderDaily);
 
   return { render: renderDaily, hide: () => dailyPanel.hide() };
 }

@@ -23,6 +23,7 @@ const task = (n: number, fields: Partial<Task> = {}): Task => ({
   parentId: null,
   doneAt: null,
   projectId: null,
+  sprintId: null,
   createdAt: '2026-12-01T00:00:00.000Z',
   updatedAt: '2026-12-01T00:00:00.000Z',
   ...fields,

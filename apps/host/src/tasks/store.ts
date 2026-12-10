@@ -23,6 +23,12 @@ import {
 import { filterTasks, type TaskFilter } from './store/filter.ts';
 import { moveTask, type TaskMove } from './store/move.ts';
 import {
+  inheritedSprint,
+  leaveClosedSprints,
+  sprintChange,
+} from './store/sprint.ts';
+import { SprintStore } from './sprints.ts';
+import {
   column,
   labelsOf,
   nodes,
@@ -61,6 +67,8 @@ export interface TaskFields {
   parentId?: string | null | undefined;
   /** The project; null takes it out of any. */
   projectId?: string | null | undefined;
+  /** The sprint, which must be open; null puts it back in the backlog. */
+  sprintId?: string | null | undefined;
 }
 
 /** Where a new task goes in the epic, task, subtask chain. */
@@ -84,9 +92,14 @@ export interface NewTask extends TaskPlacement {
 export class TaskStore {
   #db: WorkspaceDb;
   #listeners = new Set<(change: TaskChange) => void>();
+  /** The sprints tasks are pulled into; their changes are task changes. */
+  readonly sprints: SprintStore;
 
   constructor(db: WorkspaceDb) {
     this.#db = db;
+    this.sprints = new SprintStore(db, (origin) =>
+      this.#emit({ kind: 'list', origin }),
+    );
   }
 
   /** Calls `listener` after every committed change. Returns an unsubscribe. */
@@ -213,13 +226,22 @@ export class TaskStore {
   /**
    * Sets a task's fields. `labels` replaces the whole set; every id must be a
    * label that exists. A parent brings its own project, and a task's subtasks
-   * follow it into another project.
+   * follow it into another project and, while open, into another sprint.
    */
   setFields(id: string, fields: TaskFields, origin?: unknown): Task {
     const task = this.#db.transaction((tx) => {
       const before = requireTask(tx, id);
+      const placement = this.#placementChange(tx, before, fields);
       const set: Partial<TaskRow> = {
-        ...this.#placementChange(tx, before, fields),
+        ...placement,
+        ...sprintChange(tx, before, {
+          kind: fields.kind ?? before.kind,
+          // A new parent brings its sprint, unless one is asked for.
+          sprintId:
+            fields.sprintId !== undefined
+              ? fields.sprintId
+              : inheritedSprint(tx, placement.parentId),
+        }),
       };
       if (fields.priority !== undefined && fields.priority !== before.priority)
         set.priority = fields.priority;
@@ -376,6 +398,7 @@ export class TaskStore {
         parentId,
         doneAt: status === 'done' ? now() : null,
         projectId: project,
+        sprintId: inheritedSprint(tx, parentId) ?? null,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -433,7 +456,7 @@ export class TaskStore {
    */
   move(id: string, to: TaskMove, origin?: unknown): Task[] {
     const changed = this.#db.transaction((tx) => {
-      const rows = moveTask(tx, id, to);
+      const rows = leaveClosedSprints(tx, moveTask(tx, id, to));
       const labels = labelsOf(
         tx,
         rows.map((row) => row.id),

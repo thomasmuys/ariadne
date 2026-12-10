@@ -1,0 +1,37 @@
+import { el } from './dom.ts';
+
+/**
+ * Puts everything in the window but `dialog` out of reach while it is open
+ * (`inert`), or gives it back: the dialog's siblings, and theirs at every
+ * level up to the body, so the sidebar is out of reach too.
+ */
+export function setOthersInert(dialog: HTMLElement, inert: boolean): void {
+  for (
+    let node: HTMLElement | null = dialog;
+    node && node !== document.body;
+    node = node.parentElement
+  ) {
+    for (const sibling of node.parentElement?.children ?? []) {
+      if (sibling !== node && sibling instanceof HTMLElement) {
+        sibling.inert = inert;
+      }
+    }
+  }
+}
+
+/**
+ * A modal dialog (`.dialog`, named by the heading `labelledBy`) holding
+ * `children`, on its backdrop. Returns the backdrop, hidden.
+ */
+export function modalDialog(
+  labelledBy: string,
+  ...children: HTMLElement[]
+): HTMLElement {
+  const box = el('div', { className: 'dialog' }, ...children);
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-labelledby', labelledBy);
+  const backdrop = el('div', { className: 'dialog-backdrop' }, box);
+  backdrop.hidden = true;
+  return backdrop;
+}

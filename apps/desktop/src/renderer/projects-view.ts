@@ -1,5 +1,6 @@
 import type { Project } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
+import { armOnce } from './armed-button.ts';
 import { createEmptyState } from './empty-state.ts';
 import { createViewHead } from './view-head.ts';
 
@@ -24,9 +25,6 @@ export interface ProjectsView {
   /** Redraws with the current projects, once nothing is being typed. */
   render(): void;
 }
-
-/** How long a delete button stays armed for its second press. */
-const ARM_MS = 3000;
 
 /**
  * Where projects are made and kept: a name, an icon and the folders on disk
@@ -226,17 +224,7 @@ export function createProjectsView({
     );
   }
 
-  function remove(button: HTMLButtonElement, project: Project): void {
-    if (button.dataset.armed !== 'true') {
-      button.dataset.armed = 'true';
-      button.textContent = 'Delete? Pages and tasks stay';
-      setTimeout(() => {
-        if (!button.isConnected) return;
-        button.dataset.armed = 'false';
-        button.textContent = 'Delete project';
-      }, ARM_MS);
-      return;
-    }
+  function remove(project: Project): void {
     run(
       api.call('projects.delete', { id: project.id }).then(() => {
         onDeleted(project.id);
@@ -265,7 +253,10 @@ export function createProjectsView({
     del.className = 'project-delete';
     del.textContent = 'Delete project';
     del.dataset.focusKey = `${project.id}:delete`;
-    del.addEventListener('click', () => remove(del, project));
+    armOnce(del, {
+      armedText: 'Delete? Pages and tasks stay',
+      onConfirm: () => remove(project),
+    });
     head.append(
       field(project, 'icon', `Icon for ${project.name}`),
       field(project, 'name', 'Project name'),

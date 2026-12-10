@@ -62,6 +62,15 @@ _Avoid_: Parent task, initiative
 `parentId` set).
 _Avoid_: Child task, checklist item
 
+**Sprint**: A time box with a first and a last day that tasks are pulled
+into. It stays open until it is closed; closing it moves its unfinished tasks
+to another open sprint or back to the backlog. The current sprint is the open
+one that starts first. Epics are never in a sprint.
+_Avoid_: Iteration, cycle
+
+**Backlog**: The tasks in no sprint.
+_Avoid_: Icebox, unplanned
+
 **Label**: A coloured name a task can carry. Names are unique, ignoring case.
 _Avoid_: Tag
 

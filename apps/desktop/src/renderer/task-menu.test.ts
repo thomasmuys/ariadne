@@ -24,6 +24,7 @@ function task(
     parentId: null,
     doneAt: null,
     projectId: null,
+    sprintId: null,
     createdAt: updatedAt,
     updatedAt,
   };
