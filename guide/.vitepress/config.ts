@@ -19,6 +19,7 @@ export default defineConfig({
       { text: 'Guide', link: '/start/install' },
       { text: 'Settings', link: '/settings/' },
       { text: 'Shortcuts', link: '/reference/shortcuts' },
+      { text: "What's new", link: '/reference/whats-new' },
       {
         text: 'Releases',
         link: 'https://github.com/thomasmuys/ariadne/releases',
@@ -65,6 +66,7 @@ export default defineConfig({
           { text: 'Keyboard shortcuts', link: '/reference/shortcuts' },
           { text: 'Connect agents over MCP', link: '/reference/mcp' },
           { text: 'Where your data lives', link: '/reference/data' },
+          { text: "What's new", link: '/reference/whats-new' },
         ],
       },
     ],

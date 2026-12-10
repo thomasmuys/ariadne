@@ -24,6 +24,10 @@ jobs:
     name: Build installer
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # The changelog reads the "What's new" section of merged pull requests.
+      pull-requests: read
     defaults:
       run:
         shell: bash
@@ -31,12 +35,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Full history: the changelog lists the pull requests merged on main
+          # since the last build.
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Adds this build's entry to the changelog the app shows in Settings >
+      # What's new. The publish job attaches it to the release, where the
+      # next build and the guide read it.
+      - name: Write the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/changelog.mjs "$GITHUB_REPOSITORY" --build "$BUILD" --sha "$GITHUB_SHA"
       - name: Package the installer
         working-directory: apps/desktop
         run: |
@@ -48,6 +62,8 @@ jobs:
         run: |
           grep -q "^version: 0.1.$BUILD" latest.yml
           grep -q "Ariadne-Setup-0.1.$BUILD.exe" latest.yml
+          cp ../src/renderer/whats-new/changelog.json changelog.json
+          grep -q "\"build\": $BUILD," changelog.json
           test -f win-unpacked/resources/app-update.yml
           # The app finds its downloads by this name (update-cleanup.ts), and
           # the uninstaller removes the folder by it (installer/uninstall.nsh).
@@ -204,6 +220,7 @@ jobs:
           path: |
             apps/desktop/dist/Ariadne-Setup-0.1.${{ github.run_number }}.exe
             apps/desktop/dist/latest.yml
+            apps/desktop/dist/changelog.json
           if-no-files-found: error
           retention-days: 7
 
@@ -231,7 +248,7 @@ jobs:
         run: node .github/scripts/release-notes.mjs "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$BUILD" > notes.md
       - name: Publish prerelease
         run: |
-          files=("installer/Ariadne-Setup-0.1.$BUILD.exe" installer/latest.yml)
+          files=("installer/Ariadne-Setup-0.1.$BUILD.exe" installer/latest.yml installer/changelog.json)
           # A re-run of the same workflow run reuses its build number. Replace
           # its files in place: re-creating the release would make it the
           # newest one, and installed apps take the newest release as the

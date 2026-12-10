@@ -1,14 +1,14 @@
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { describeHostState } from './describe-state.ts';
-import { el } from './dom.ts';
+import { button, el } from './dom.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
 import { $ } from './shell.ts';
 import { createUpdatePanel } from './update-panel.ts';
 
 export interface SidebarFooter {
   showHostState(state: HostConnectionState): void;
-  /** Settings > About: the full host status, the build and its updates, tips. */
+  /** Settings > Updates: the full host status, the build and its updates, tips. */
   readonly aboutSection: SettingsSection;
 }
 
@@ -20,7 +20,7 @@ const TIPS = [
 
 /**
  * The sidebar's footer: the host status as a dot and a word, and the button
- * that opens Settings. The status in full shows in Settings > About.
+ * that opens Settings. The status in full shows in Settings > Updates.
  */
 export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
   const status = $('#host-status');
@@ -31,19 +31,23 @@ export function createSidebarFooter(api: AriadneBridge): SidebarFooter {
 
   const aboutSection: SettingsSection = {
     id: 'about',
-    label: 'About and updates',
+    label: 'Updates',
     group: 'Ariadne',
-    keywords: ['version', 'update', 'tips', 'status'],
-    mount(root, { attention }) {
+    keywords: ['about', 'version', 'update', 'tips', 'status'],
+    mount(root, { attention, open }) {
       const update = el('div', { id: 'update', hidden: true });
       const tips = el(
         'ul',
         { className: 'tips' },
         ...TIPS.map((tip) => el('li', { textContent: tip })),
       );
+      const whatsNew = button("See what's new", () => open('whats-new'), {
+        id: 'open-whats-new',
+      });
       root.append(
         details,
         update,
+        whatsNew,
         el('h3', { className: 'settings-subhead', textContent: 'Tips' }),
         tips,
       );

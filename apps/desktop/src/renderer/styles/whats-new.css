@@ -1,0 +1,51 @@
+/* Settings > What's new: the changelog, newest build first. */
+.whats-new-summary {
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.whats-new-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.whats-new-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.whats-new-build {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.whats-new-date {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.whats-new-build .nav-badge {
+  align-self: center;
+  padding: 0 var(--space-2);
+}
+
+.whats-new-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.whats-new-upkeep {
+  color: var(--text-2);
+}
