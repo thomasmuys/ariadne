@@ -12,6 +12,7 @@ import { ProjectEvents, ProjectMethods } from './projects.ts';
 import { RunEvents, RunMethods } from './runs.ts';
 import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
+import { TimeEvents, TimeMethods } from './time.ts';
 
 export * from './ai.ts';
 export * from './capture.ts';
@@ -26,6 +27,7 @@ export * from './projects.ts';
 export * from './runs.ts';
 export * from './shortcuts.ts';
 export * from './tasks.ts';
+export * from './time.ts';
 
 /** Version of the wire protocol between the host and its clients. */
 export const PROTOCOL_VERSION = 1;
@@ -188,6 +190,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   }),
   ...AiEvents,
   ...TaskEvents,
+  ...TimeEvents,
   ...ProjectEvents,
   ...ShortcutEvents,
   ...CommentEvents,
@@ -210,6 +213,7 @@ export const RpcMethods = {
   ...PageMethods,
   ...SearchMethods,
   ...TaskMethods,
+  ...TimeMethods,
   ...DailyMethods,
   ...ProjectMethods,
   ...CaptureMethods,

@@ -21,6 +21,7 @@ import { isFiltered } from './task-fields.ts';
 import { STATUS_LABELS, statusSelect } from './task-moves.ts';
 import type { TasksContext } from './tasks-context.ts';
 import { keepOnOneLine, showSaveState } from './view-head.ts';
+import { createTaskTime } from './time/task-time.ts';
 
 export interface TaskDetailOptions {
   context: TasksContext;
@@ -58,8 +59,8 @@ export interface TaskDetail {
   renderFields(): void;
   /** Fetches and shows the pages that mention the open task. */
   loadMentions(): Promise<void>;
-  /** Fetches the open task's runs again, after a reconnect. */
-  loadRuns(): Promise<void>;
+  /** Fetches the open task's runs and time again, after a reconnect. */
+  catchUp(): Promise<void>;
 }
 
 /** True when a new task could go inside `task`. */
@@ -72,6 +73,49 @@ function canHoldTasks(tasks: readonly Task[], task: Task): boolean {
       { kind: 'task', parentId: task.id },
     ) === undefined
   );
+}
+
+/** A row for a task inside the open one: done box, key, title and status. */
+function subtaskRow(
+  child: Task,
+  {
+    context,
+    controls,
+    open: openChild,
+  }: { context: TasksContext; controls: TaskControls; open: () => void },
+): HTMLLIElement {
+  const item = document.createElement('li');
+  item.dataset.status = child.status;
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.checked = child.status === 'done';
+  box.dataset.focusKey = `sub:${child.id}:done`;
+  box.setAttribute(
+    'aria-label',
+    child.status === 'done' ? `Reopen ${child.key}` : `Finish ${child.key}`,
+  );
+  box.addEventListener('change', () =>
+    context.move(child.id, box.checked ? 'done' : 'todo'),
+  );
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'task-subtask-open';
+  open.dataset.focusKey = `sub:${child.id}:open`;
+  const key = document.createElement('span');
+  key.className = 'task-key';
+  key.textContent = child.key;
+  const title = document.createElement('span');
+  title.textContent = child.title || 'Untitled';
+  open.append(key, title);
+  open.addEventListener('click', openChild);
+  item.append(box, open, ...controls.treeBadges(child, false));
+  if (child.status !== 'done') {
+    const status = document.createElement('span');
+    status.className = 'task-subtask-status';
+    status.textContent = STATUS_LABELS[child.status];
+    item.append(status);
+  }
+  return item;
 }
 
 /**
@@ -187,6 +231,11 @@ export function createTaskDetail({
   });
   // Commits and pull requests that mention the open task's key.
   const codeLinks = createTaskCodeLinks({ api, onError });
+  const time = createTaskTime({
+    api,
+    onError,
+    announce: (text) => context.announce(text),
+  });
   detail.append(
     head,
     detailTitle,
@@ -194,6 +243,7 @@ export function createTaskDetail({
     subtasks,
     descriptionLabel,
     editorHost,
+    time.element,
     runs,
     mentions,
     codeLinks.element,
@@ -290,6 +340,7 @@ export function createTaskDetail({
     showMentions([]);
     run(loadMentions());
     run(codeLinks.show(id));
+    run(time.show(id, context.tasks.find((t) => t.id === id)?.key));
     if (startRun) run(runLinks.show({ taskId: id }).catch(() => {}));
     try {
       await descriptions.open(id);
@@ -314,6 +365,7 @@ export function createTaskDetail({
     mentionsSequence += 1;
     showMentions([]);
     run(codeLinks.show(undefined));
+    run(time.show(undefined));
     run(runLinks.show(undefined));
     detail.hidden = true;
     showList(true);
@@ -453,42 +505,13 @@ export function createTaskDetail({
         : `New subtask of ${task.key}`,
     );
     subtasksList.replaceChildren(
-      ...children.map((child) => {
-        const item = document.createElement('li');
-        item.dataset.status = child.status;
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.checked = child.status === 'done';
-        box.dataset.focusKey = `sub:${child.id}:done`;
-        box.setAttribute(
-          'aria-label',
-          child.status === 'done'
-            ? `Reopen ${child.key}`
-            : `Finish ${child.key}`,
-        );
-        box.addEventListener('change', () =>
-          context.move(child.id, box.checked ? 'done' : 'todo'),
-        );
-        const open = document.createElement('button');
-        open.type = 'button';
-        open.className = 'task-subtask-open';
-        open.dataset.focusKey = `sub:${child.id}:open`;
-        const key = document.createElement('span');
-        key.className = 'task-key';
-        key.textContent = child.key;
-        const title = document.createElement('span');
-        title.textContent = child.title || 'Untitled';
-        open.append(key, title);
-        open.addEventListener('click', () => run(openTask(child.id)));
-        item.append(box, open, ...controls.treeBadges(child, false));
-        if (child.status !== 'done') {
-          const status = document.createElement('span');
-          status.className = 'task-subtask-status';
-          status.textContent = STATUS_LABELS[child.status];
-          item.append(status);
-        }
-        return item;
-      }),
+      ...children.map((child) =>
+        subtaskRow(child, {
+          context,
+          controls,
+          open: () => run(openTask(child.id)),
+        }),
+      ),
     );
   }
 
@@ -500,7 +523,8 @@ export function createTaskDetail({
     renderHead: renderDetail,
     renderFields: renderDetailFields,
     loadMentions,
-    loadRuns: async () => {
+    catchUp: async () => {
+      await time.refresh();
       if (context.openId && startRun) await runLinks.refresh();
     },
   };

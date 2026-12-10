@@ -1,0 +1,101 @@
+/* An open task's time: the total, the timer, its entries and the entry form. */
+.task-time {
+  margin-top: var(--space-5);
+}
+
+.task-time[hidden],
+.task-time-empty[hidden],
+.task-time-form[hidden] {
+  display: none;
+}
+
+.task-time-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.task-detail .task-time-head h2 {
+  margin: 0;
+}
+
+/* Fixed digits, so a ticking total never shifts the buttons beside it. */
+.task-time-total,
+.task-time-length {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.task-time-head .task-time-total {
+  margin-right: auto;
+}
+
+.task-time .task-time-empty {
+  margin: var(--space-2) 0 0;
+}
+
+.task-time-entries {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-time-entries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.task-time-range {
+  flex: 1 1 14em;
+}
+
+.task-time-entries li[data-running] .task-time-length {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.task-time-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.task-time-form-title {
+  flex-basis: 100%;
+  margin: 0;
+  font-weight: 600;
+}
+
+.task-time-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.task-time-form input {
+  height: var(--control-height);
+}
+
+.task-time-problem {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.task-time-problem:empty {
+  display: none;
+}

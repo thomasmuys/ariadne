@@ -40,6 +40,15 @@ import {
 } from './ipc.ts';
 
 /**
+ * Every view follows host events: one IPC listener hands each event to all
+ * of them, so the channel never passes Node's limit of ten listeners.
+ */
+const hostEventListeners = new Set<(event: HostEvent) => void>();
+ipcRenderer.on(HOST_EVENT_CHANNEL, (_event: unknown, event: HostEvent) => {
+  for (const listener of hostEventListeners) listener(event);
+});
+
+/**
  * The renderer's only way out: follow the host connection, call the page
  * methods through the main process, and save before the window closes.
  */
@@ -63,9 +72,8 @@ const bridge: AriadneBridge = {
   watchPages: (ids) => ipcRenderer.send(WATCH_PAGES_CHANNEL, [...ids]),
   watchRuns: (ids) => ipcRenderer.send(WATCH_RUNS_CHANNEL, [...ids]),
   onHostEvent(listener) {
-    const handler = (_event: unknown, event: HostEvent) => listener(event);
-    ipcRenderer.on(HOST_EVENT_CHANNEL, handler);
-    return () => ipcRenderer.off(HOST_EVENT_CHANNEL, handler);
+    hostEventListeners.add(listener);
+    return () => hostEventListeners.delete(listener);
   },
   closeCapture: () => ipcRenderer.send(CLOSE_CAPTURE_CHANNEL),
   openCapture: () => ipcRenderer.send(OPEN_CAPTURE_CHANNEL),

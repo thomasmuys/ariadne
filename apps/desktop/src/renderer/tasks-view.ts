@@ -597,7 +597,7 @@ export function createTasksView({
     catchUp: async () => {
       await Promise.all([
         detail.descriptions.catchUp(),
-        detail.loadRuns().catch(() => {}),
+        detail.catchUp().catch(() => {}),
       ]);
     },
     setProject(id) {

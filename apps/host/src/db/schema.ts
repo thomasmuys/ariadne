@@ -225,6 +225,28 @@ export const taskLabelLinks = sqliteTable(
 );
 
 /**
+ * Time spent on tasks. An entry without an end is the running timer; the
+ * unique index lets only one run at a time.
+ */
+export const timeEntries = sqliteTable(
+  'time_entries',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    startedAt: text('started_at').notNull(),
+    endedAt: text('ended_at'),
+  },
+  (table) => [
+    index('time_entries_task').on(table.taskId, table.startedAt),
+    uniqueIndex('time_entries_running')
+      .on(sql`(1)`)
+      .where(isNull(table.endedAt)),
+  ],
+);
+
+/**
  * Which pages each page links to, read from its page-link chips. Kept by the
  * host whenever a page is saved, so backlinks are one query. The target may
  * be a deleted page: queries join `pages` to leave those out.
