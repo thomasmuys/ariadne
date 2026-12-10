@@ -194,10 +194,13 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   const home = otherHome ?? homedir();
-  const env = acpEnv({
-    ...process.env,
-    ...(otherHome ? homeEnv(otherHome) : {}),
-  });
+  const env = acpEnv(
+    {
+      ...process.env,
+      ...(otherHome ? homeEnv(otherHome) : {}),
+    },
+    agent,
+  );
   const cwd = mkdtempSync(join(tmpdir(), 'ariadne-acp-check-'));
   try {
     const report = await checkAcpAgent({

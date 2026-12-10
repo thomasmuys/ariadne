@@ -46,15 +46,15 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
     throw new RunEnds(
       `${agent.name} speaks a version of the Agent Client Protocol Ariadne does not know (${String(init['protocolVersion']).slice(0, 20)}). Update it, or Ariadne, then reply to try again.`,
     );
-  const { id, modes, config } = await newOrResumed(
+  const { id, modes } = await newOrResumed(
     start,
     record(init['agentCapabilities']),
   );
   const agentPlans = await setMode(start, id, modes);
-  const held = await holdConfig(rpc, id, config, agent.config);
+  const held = await holdConfig(rpc, id, agent.config);
   if (held !== undefined)
     throw new RunEnds(
-      `${agent.name} did not switch to asking before it acts: ${held}. Change that setting, then reply to try again.`,
+      `${agent.name} must ask before it acts, but ${held}. Update it or change that setting, then reply to try again.`,
     );
   const info = record(init['agentInfo']);
   const version =
@@ -65,22 +65,14 @@ export async function openSession(start: SessionStart): Promise<OpenedSession> {
   return { id, agentPlans };
 }
 
-/** A session the agent opened: its id, modes and settings. */
-interface Opened {
-  id: string;
-  modes: Record<string, unknown>;
-  /** Its settings (ACP config options), as the agent listed them. */
-  config: unknown;
-}
-
 /**
  * Starts the run's session, or resumes the one a reply continues. Answers
- * its id, modes and settings.
+ * its id and modes.
  */
 async function newOrResumed(
   start: SessionStart,
   capabilities: Record<string, unknown>,
-): Promise<Opened> {
+): Promise<{ id: string; modes: Record<string, unknown> }> {
   const { rpc, agent, sink, params } = start;
   const base = { cwd: params.cwd, mcpServers: [] };
   try {
@@ -88,11 +80,7 @@ async function newOrResumed(
       const resumed = await resume(start, capabilities, params.resume, base);
       if (resumed) {
         sink.session(params.resume);
-        return {
-          id: params.resume,
-          modes: record(resumed['modes']),
-          config: resumed['configOptions'],
-        };
+        return { id: params.resume, modes: record(resumed['modes']) };
       }
       sink.note(
         `${agent.name} could not resume its session, so this reply starts a new one.`,
@@ -103,11 +91,7 @@ async function newOrResumed(
     if (typeof id !== 'string' || !id || id.length > MAX_SESSION_ID_CHARS)
       throw new Error('it started no session');
     sink.session(id);
-    return {
-      id,
-      modes: record(created['modes']),
-      config: created['configOptions'],
-    };
+    return { id, modes: record(created['modes']) };
   } catch (error) {
     if (error instanceof LineRpcError && error.code === AUTH_REQUIRED)
       throw new RunEnds(`${agent.name} is not signed in: ${agent.signIn}`);

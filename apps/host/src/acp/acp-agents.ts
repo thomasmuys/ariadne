@@ -54,6 +54,11 @@ export interface AcpAgent {
    * (Copilot CLI's `allow_all`). A session that keeps another value ends.
    */
   config?: Record<string, string>;
+  /**
+   * Variables only this agent never gets, on top of those no ACP agent
+   * gets, and prefixes of more: ones that would sign it in some other way.
+   */
+  blockedEnv?: { names: string[]; prefixes: string[] };
   /** How the assistant starts it for one reply. */
   reply: AcpReplyProfile;
 }
@@ -215,7 +220,8 @@ export const ANTIGRAVITY_CLI: AcpAgent = {
 };
 
 /** Copilot CLI's mode ids, which are ACP's own links for each mode. */
-const COPILOT_MODE = 'https://agentclientprotocol.com/protocol/session-modes#';
+export const COPILOT_MODE =
+  'https://agentclientprotocol.com/protocol/session-modes#';
 
 export const COPILOT_CLI: AcpAgent = {
   name: 'Copilot CLI',
@@ -268,6 +274,21 @@ export const COPILOT_CLI: AcpAgent = {
   // Manual: it asks before tools, paths and URLs, rather than letting a
   // model judge (`auto`) or approving everything (`on`).
   config: { allow_all: 'off' },
+  // A GitHub token wins over its own login; a file of models the user
+  // brings, its own provider (`COPILOT_PROVIDER_*`) and offline mode use
+  // the user's own keys; and allow-all approves every tool. Only Copilot
+  // CLI loses them: Gemini CLI's shell commands may still need `gh`.
+  blockedEnv: {
+    names: [
+      'COPILOT_GITHUB_TOKEN',
+      'GH_TOKEN',
+      'GITHUB_TOKEN',
+      'COPILOT_PROVIDERS_CONFIG',
+      'COPILOT_OFFLINE',
+      'COPILOT_ALLOW_ALL',
+    ],
+    prefixes: ['COPILOT_PROVIDER_'],
+  },
   reply: {
     // Its built-in MCP servers (GitHub's) and the user's instructions stay
     // out, and the model is offered the reply's tools alone, which Copilot
@@ -287,8 +308,8 @@ export const COPILOT_CLI: AcpAgent = {
 
 /**
  * Environment variables ACP agents never get from Ariadne. Each would make
- * them use an API key, a token or a cloud project's billing instead of the
- * user's own sign-in. The rest are Ariadne's own and mean nothing to them.
+ * them use an API key or a cloud project's billing instead of the user's
+ * own sign-in. The rest are Ariadne's own and mean nothing to them.
  */
 const BLOCKED_ENV = [
   'GEMINI_API_KEY',
@@ -300,34 +321,34 @@ const BLOCKED_ENV = [
   // Antigravity CLI: Application Default Credentials, and another endpoint.
   'AGY_ADC_AUTH',
   'GOOGLE_GEMINI_BASE_URL',
-  // Copilot CLI: a GitHub token that wins over its own login, a file of
-  // models the user brings, no GitHub at all, and approving every tool.
-  'COPILOT_GITHUB_TOKEN',
-  'GH_TOKEN',
-  'GITHUB_TOKEN',
-  'COPILOT_PROVIDERS_CONFIG',
-  'COPILOT_OFFLINE',
-  'COPILOT_ALLOW_ALL',
   'ELECTRON_RUN_AS_NODE',
 ];
 
 /**
- * Prefixes of variables ACP agents never get: Ariadne's own, and the
- * settings that send model calls to another endpoint with the user's own
- * key: Antigravity CLI's gateway (`AGY_LLM_GATEWAY_*`) and Copilot CLI's
- * own provider (`COPILOT_PROVIDER_*`).
+ * Prefixes of variables ACP agents never get: Ariadne's own, and Antigravity
+ * CLI's gateway settings (`AGY_LLM_GATEWAY_*`), which send its model calls to
+ * another endpoint.
  */
-const BLOCKED_PREFIXES = ['ARIADNE_', 'AGY_LLM_GATEWAY_', 'COPILOT_PROVIDER_'];
+const BLOCKED_PREFIXES = ['ARIADNE_', 'AGY_LLM_GATEWAY_'];
 
-/** The environment an ACP agent starts with: the host's own, without API keys. */
+/**
+ * The environment an ACP agent starts with: the host's own, without API
+ * keys, and without `agent`'s own blocked variables when it is given.
+ */
 export function acpEnv(
   source: NodeJS.ProcessEnv,
+  agent?: Pick<AcpAgent, 'blockedEnv'>,
 ): Record<string, string | undefined> {
+  const names = [...BLOCKED_ENV, ...(agent?.blockedEnv?.names ?? [])];
+  const prefixes = [
+    ...BLOCKED_PREFIXES,
+    ...(agent?.blockedEnv?.prefixes ?? []),
+  ];
   const env: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(source)) {
     const upper = key.toUpperCase();
-    if (BLOCKED_ENV.includes(upper)) continue;
-    if (BLOCKED_PREFIXES.some((prefix) => upper.startsWith(prefix))) continue;
+    if (names.includes(upper)) continue;
+    if (prefixes.some((prefix) => upper.startsWith(prefix))) continue;
     env[key] = value;
   }
   return env;

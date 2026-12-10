@@ -92,7 +92,8 @@ describe('Copilot CLI runs', () => {
       // Its agent mode asks, and the session starts in it with manual
       // approval: nothing to change.
       expect(agent.sent('session/set_mode')).toEqual([]);
-      expect(agent.sent('session/set_config_option')).toEqual([]);
+      // Allow-all is set off even when it already is.
+      expect(agent.sent('session/set_config_option')).toHaveLength(1);
     } finally {
       for (const name of Object.keys(TOKENS)) delete process.env[name];
     }
@@ -145,6 +146,27 @@ describe('Copilot CLI runs', () => {
     );
   });
 
+  it('turns allow-all off again in a session it loads for a reply', async () => {
+    const { agent, runs } = withAgent((_text, tools) => says(tools, 'Ok'), {
+      config: { allow_all: 'on' },
+    });
+    const { id } = await start(runs);
+    await settled(runs, id);
+    await runs.reply(id, 'the rest');
+    expect((await settled(runs, id)).status).toBe('done');
+    expect(agent.sent('session/load')).toHaveLength(1);
+    const set = agent.sent('session/set_config_option');
+    expect(set).toHaveLength(2);
+    expect(set[1]?.params).toMatchObject({
+      configId: 'allow_all',
+      value: 'off',
+    });
+    const methods = agent.requests.map(({ method }) => method);
+    expect(methods.lastIndexOf('session/set_config_option')).toBeLessThan(
+      methods.lastIndexOf('session/prompt'),
+    );
+  });
+
   it('ends the run when allow-all cannot be turned off', async () => {
     const { agent, runs } = withAgent(() => {}, {
       config: { allow_all: 'on' },
@@ -152,7 +174,18 @@ describe('Copilot CLI runs', () => {
     });
     const run = await settled(runs, (await start(runs)).id);
     expect(run.status).toBe('failed');
-    expect(run.error).toContain('Copilot CLI did not switch to asking');
+    expect(run.error).toContain('Copilot CLI must ask before it acts, but');
+    expect(run.error).toContain('allow_all setting did not change');
+    expect(agent.sent('session/prompt')).toEqual([]);
+  });
+
+  it('ends the run when allow-all stays on after it answers', async () => {
+    const { agent, runs } = withAgent(() => {}, {
+      config: { allow_all: 'on' },
+      stuckConfig: ['allow_all'],
+    });
+    const run = await settled(runs, (await start(runs)).id);
+    expect(run.status).toBe('failed');
     expect(run.error).toContain('allow_all setting stayed on');
     expect(agent.sent('session/prompt')).toEqual([]);
   });

@@ -17,8 +17,7 @@ const MAX_TITLE_CHARS = 200;
  * Everything the agent sends is untrusted, so nothing is matched loosely.
  * A call of another kind than MCP's is never Ariadne's, unless `onlyOurs`:
  * the agent was offered Ariadne's tools alone (Copilot CLI gives MCP
- * calls a kind it guesses from the tool's name, such as `edit`, and its
- * permission requests name the tool without its server).
+ * calls a kind it guesses from the tool's name, such as `edit`).
  */
 export function ariadneTool(
   toolCall: Record<string, unknown>,
@@ -41,7 +40,7 @@ export function ariadneTool(
   if (typeof id === 'string')
     for (const tool of names)
       if (id.startsWith(`mcp_${server}_${tool}__`)) return tool;
-  return toolByTitle(toolCall['title'], server, names, onlyOurs);
+  return toolByTitle(toolCall['title'], server, names);
 }
 
 /** The tool a call's title names exactly, or undefined. */
@@ -49,15 +48,12 @@ function toolByTitle(
   title: unknown,
   server: string,
   names: ReadonlySet<string>,
-  onlyOurs: boolean,
 ): string | undefined {
   if (typeof title !== 'string' || title.length > MAX_TITLE_CHARS)
     return undefined;
   const named = title.trim();
   for (const tool of names)
     if (titlesFor(server, tool).includes(named)) return tool;
-  // Copilot CLI's permission requests name the tool alone.
-  if (onlyOurs && names.has(named)) return named;
   return undefined;
 }
 

@@ -1,4 +1,4 @@
-import type { LineRpc } from '../line-rpc.ts';
+import { LineRpcError, type LineRpc } from '../line-rpc.ts';
 
 // What runs and the assistant say to an ACP agent the same way.
 
@@ -63,37 +63,43 @@ export function modeName(id: string): string {
   return id.slice(id.lastIndexOf('#') + 1).slice(0, 40);
 }
 
+/** JSON-RPC's error for a method the agent does not have. */
+const METHOD_NOT_FOUND = -32601;
+
+/** A setting's value in a list of ACP config options, if listed. */
+function valueIn(options: unknown, configId: string): unknown {
+  const listed = Array.isArray(options) ? options.map(record) : [];
+  return listed.find((option) => option['id'] === configId)?.['currentValue'];
+}
+
 /**
- * Holds the session settings `wanted` names (ACP config options) at their
- * values. `options` is what the agent said the session's settings are,
- * when opening it; a setting it does not list is set anyway, since a
- * resumed session may list none. Answers why one could not be set, in
- * words, or undefined.
+ * Sets the session settings `wanted` names (ACP config options) to their
+ * values, every time: a mode switched before may have changed them. A
+ * setting the agent's answer still lists with another value counts as not
+ * set. Answers why one could not be set, in words, or undefined.
  */
 export async function holdConfig(
   rpc: LineRpc,
   sessionId: string,
-  options: unknown,
   wanted: Record<string, string> | undefined,
 ): Promise<string | undefined> {
-  const listed = Array.isArray(options) ? options.map(record) : [];
   for (const [configId, value] of Object.entries(wanted ?? {})) {
-    const current = listed.find((candidate) => candidate['id'] === configId)?.[
-      'currentValue'
-    ];
-    if (current === value) continue;
+    let answer: unknown;
     try {
-      await rpc.request('session/set_config_option', {
+      answer = await rpc.request('session/set_config_option', {
         sessionId,
         configId,
         value,
       });
     } catch (error) {
+      if (error instanceof LineRpcError && error.code === METHOD_NOT_FOUND)
+        return `it cannot change its ${configId} setting`;
       const why = error instanceof Error ? error.message : String(error);
-      const was =
-        typeof current === 'string' ? current.slice(0, 40) : 'unknown';
-      return `its ${configId} setting stayed ${was} (${why.slice(0, 200)})`;
+      return `its ${configId} setting did not change (${why.slice(0, 200)})`;
     }
+    const now = valueIn(record(answer)['configOptions'], configId);
+    if (now !== undefined && now !== value)
+      return `its ${configId} setting stayed ${typeof now === 'string' ? now.slice(0, 40) : 'unknown'}`;
   }
   return undefined;
 }

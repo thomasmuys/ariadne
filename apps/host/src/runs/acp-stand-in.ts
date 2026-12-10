@@ -1,3 +1,4 @@
+import { COPILOT_MODE } from '../acp/acp-agents.ts';
 import type { AgentProgram, SpawnAgent } from '../acp/acp-program.ts';
 import type { LineChannel } from '../line-rpc.ts';
 
@@ -50,12 +51,11 @@ export interface FakeAcpOptions {
   identity?: { agentInfo: Json; authMethods: Json[] };
   /** Its session settings (ACP config options) and their values, by id. */
   config?: Record<string, string>;
-  /** Settings it refuses to change. */
+  /** Settings it refuses to change, with an error. */
   refusedConfig?: string[];
+  /** Settings it says it changed, but keeps as they were. */
+  stuckConfig?: string[];
 }
-
-/** Copilot CLI's modes: ACP's own links for each. */
-const COPILOT_MODE = 'https://agentclientprotocol.com/protocol/session-modes#';
 
 /** What Copilot CLI's `copilot --acp --stdio` says it is, its modes and settings. */
 export const COPILOT: Pick<
@@ -157,6 +157,11 @@ function initialized(options: FakeAcpOptions): Json {
 }
 
 /** One stand-in agent process. */
+/** An error answer with a JSON-RPC code. */
+function refuse(code: number, text: string): Error {
+  return Object.assign(new Error(text), { code });
+}
+
 class FakeProcess {
   readonly exited: Promise<{ code: number | null; stderr: string }>;
   #listener: (line: string) => void = () => {};
@@ -165,6 +170,8 @@ class FakeProcess {
   readonly #waiting = new Map<number, (message: Json) => void>();
   #asked = 0;
   #cancel: () => void = () => {};
+  /** The session's settings, as changed. */
+  readonly #config: Record<string, string>;
 
   readonly prompt: AcpPrompt;
   readonly options: FakeAcpOptions;
@@ -181,6 +188,7 @@ class FakeProcess {
     this.options = options;
     this.requests = requests;
     this.sessions = sessions;
+    this.#config = { ...options.config };
     this.exited = new Promise((resolve) => (this.#exit = resolve));
   }
 
@@ -249,15 +257,7 @@ class FakeProcess {
       currentModeId: options.currentMode ?? 'default',
       availableModes: options.modes.map((id) => ({ id, name: id })),
     };
-    const configOptions =
-      options.config &&
-      Object.entries(options.config).map(([id, currentValue]) => ({
-        type: 'select',
-        id,
-        currentValue,
-      }));
-    const refuse = (code: number, text: string) =>
-      Object.assign(new Error(text), { code });
+    const configOptions = () => this.#configOptions();
     switch (method) {
       case 'initialize':
         return initialized(options);
@@ -267,10 +267,10 @@ class FakeProcess {
         return {
           sessionId: `session-${++this.sessions.next}`,
           modes,
-          configOptions,
+          configOptions: configOptions(),
         };
       case 'session/resume':
-        return { modes, configOptions };
+        return { modes, configOptions: configOptions() };
       case 'session/load':
         // Replays the history before it answers.
         this.out({
@@ -283,11 +283,9 @@ class FakeProcess {
             },
           },
         });
-        return { modes, configOptions };
+        return { modes, configOptions: configOptions() };
       case 'session/set_config_option':
-        return options.refusedConfig?.includes(String(params['configId']))
-          ? refuse(-32603, 'Permission mode change was blocked by policy.')
-          : { configOptions };
+        return this.#setConfig(params);
       case 'session/set_mode':
         return options.refusedModes?.includes(String(params['modeId']))
           ? refuse(-32603, 'Internal error')
@@ -295,6 +293,28 @@ class FakeProcess {
       default:
         return refuse(-32601, 'Method not found');
     }
+  }
+
+  /** Its session settings as ACP lists them, or undefined with none. */
+  #configOptions(): Json[] | undefined {
+    return Object.keys(this.#config).length === 0
+      ? undefined
+      : Object.entries(this.#config).map(([id, currentValue]) => ({
+          type: 'select',
+          id,
+          currentValue,
+        }));
+  }
+
+  #setConfig(params: Json): Json | Error {
+    const { options } = this;
+    const id = String(params['configId']);
+    if (options.refusedConfig?.includes(id))
+      return refuse(-32603, 'Permission mode change was blocked by policy.');
+    if (!(id in this.#config)) return refuse(-32601, 'Method not found');
+    if (!options.stuckConfig?.includes(id))
+      this.#config[id] = String(params['value']);
+    return { configOptions: this.#configOptions() };
   }
 
   #request(method: string, params: Json): Promise<Json> {

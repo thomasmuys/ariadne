@@ -56,4 +56,11 @@ describe('copilotSignInProblem', () => {
       join(other, 'providers.json'),
     );
   });
+
+  it('stops a run when providers.json is there but cannot be read', async () => {
+    mkdirSync(join(home, '.copilot', 'providers.json'), { recursive: true });
+    expect(await copilotSignInProblem({ home })).toContain(
+      'could not read ~/.copilot/providers.json',
+    );
+  });
 });

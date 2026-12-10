@@ -1,3 +1,4 @@
+import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readSmall, withoutComments } from './settings-file.ts';
 
@@ -67,9 +68,20 @@ export async function copilotSignInProblem(where: {
   env?: NodeJS.ProcessEnv | undefined;
 }): Promise<string | undefined> {
   const folder = copilotHome(where.home, where.env);
-  const text = await readSmall(join(folder, 'providers.json'));
-  const name = where.env?.['COPILOT_HOME']
-    ? join(folder, 'providers.json')
-    : '~/.copilot/providers.json';
-  return copilotProblemIn(text, name);
+  const path = join(folder, 'providers.json');
+  const name = where.env?.['COPILOT_HOME'] ? path : '~/.copilot/providers.json';
+  if (!(await present(path))) return undefined;
+  // A file that is there but cannot be read (too large, not a file, no
+  // access, too slow) stops the run, as an unreadable one does.
+  return copilotProblemIn((await readSmall(path)) ?? '{', name);
+}
+
+/** Whether anything is at `path`; only a missing one answers false. */
+async function present(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ENOENT';
+  }
 }
