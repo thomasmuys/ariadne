@@ -361,7 +361,7 @@ export function createTaskControls(
     title.setAttribute('aria-label', `${task.key} title`);
     title.addEventListener('input', () => typing.set(task.id, title.value));
     // Commit on blur, not change: a row redrawn while typing gets a new
-    // input whose value was set in code, so change would never fire.
+    // field whose value was set in code, so change would never fire.
     title.addEventListener('blur', () => {
       if (!title.isConnected) return;
       typing.set(task.id, title.value);

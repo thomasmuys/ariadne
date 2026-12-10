@@ -6,7 +6,6 @@ How Ariadne looks and feels, and the rules every view follows. Read this before 
 
 The tokens exist and every sheet uses them where a value matched. The layout and component rules below are the **target**: views adopt them in their own pull requests, tracked as issues labelled `design`. Until a view is moved over, it may still differ. Known gaps today:
 
-- Task titles in the list and table rows are one-line fields and are cut short when long; the board wraps them.
 - The search palette, embed prompt and subtasks dialog have their own surfaces (issue #439).
 - Rows that act as links (history entries, favourites, home items, run links, a task's parent, labels and subtask links, board lanes) keep their own flat style. The label picker and the table's column menu list checkboxes and colour pickers, so their rows aren't `menu-item`s.
 - Runs and chat keep their two panes side by side at 760 px, so each pane is narrow there.
