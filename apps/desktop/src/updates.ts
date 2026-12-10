@@ -1,7 +1,7 @@
 import { app, net } from 'electron';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   fetchGoodInstaller,
   findGoodInstaller,
@@ -23,6 +23,9 @@ import {
   TrialGuard,
   writeTrial,
 } from './update-rollback.ts';
+import { windowsRuntimeRoot } from './host-runtime.ts';
+import { measureUpdate } from './update-fit.ts';
+import { folderSize, freeSpace } from './update-space.ts';
 import { isOlderVersion, UpdateController } from './update-state.ts';
 
 /**
@@ -183,9 +186,34 @@ export async function startUpdates(options: {
   // GH_TOKEN in the environment (from the gh CLI) is not used either.
   autoUpdater.setFeedURL({ ...FEED });
 
+  // The next build takes about as much room as this one: measure it once.
+  const installDir = dirname(process.execPath);
+  let installedBytes: Promise<number | undefined> | undefined;
   const controller: UpdateController = new UpdateController({
     updater: autoUpdater,
     current: version,
+    fit: (info, downloaded) =>
+      measureUpdate({
+        info,
+        downloaded,
+        // Where electron-updater downloads to, or the folder it goes in.
+        downloadDir: pendingDir ?? localData,
+        installDir,
+        runtimeDir: windowsRuntimeRoot(
+          process.env,
+          app.getPath('home'),
+          'ariadne',
+        ),
+        installedBytes: () => {
+          // A folder that could not be read is tried again next time.
+          installedBytes ??= folderSize(installDir).then((bytes) => {
+            if (bytes === undefined) installedBytes = undefined;
+            return bytes;
+          });
+          return installedBytes;
+        },
+        freeSpace,
+      }),
     installerReady: () => {
       // Protected in the typings, set once a download finished.
       const path = (autoUpdater as unknown as { installerPath: string | null })
