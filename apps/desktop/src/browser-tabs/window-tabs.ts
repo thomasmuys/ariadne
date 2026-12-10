@@ -176,7 +176,7 @@ export class WindowTabs {
   /** The tab whose page `contents` is, if it is one of this window's. */
   tabOf(contents: WebContents): BrowserTab | undefined {
     for (const [id, page] of this.#pages) {
-      if (page.contents === contents) return this.#list.get(id);
+      if (page.shows(contents)) return this.#list.get(id);
     }
     return undefined;
   }
@@ -187,8 +187,7 @@ export class WindowTabs {
    * or becomes a new tab again if the user typed the address in it.
    */
   closeIfBlank(id: string): void {
-    const page = this.#pages.get(id);
-    if (!page?.alive || page.contents.getURL()) return;
+    if (!this.#pages.get(id)?.blank) return;
     if (this.#fromPage.has(id)) this.#close(id);
     else this.#list.update(id, { url: '', loading: false });
     this.#sync();
@@ -419,10 +418,9 @@ export class WindowTabs {
 
   #stopFind(id: string, focusPage: boolean): void {
     this.#list.update(id, { found: undefined });
-    const page = this.#pages.get(id);
-    page?.stopFind();
+    this.#pages.get(id)?.stopFind();
     if (focusPage && this.#shown && id === this.#list.activeId) {
-      this.#pageOf(id)?.contents.focus();
+      this.#pageOf(id)?.focus();
     }
   }
 

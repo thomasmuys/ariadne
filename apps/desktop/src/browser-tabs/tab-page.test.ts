@@ -20,7 +20,7 @@ function setUp() {
     key,
   };
   const page = new TabPage(asView(view), events);
-  return { page, contents, key, said };
+  return { page, view, contents, key, said };
 }
 
 const found = (
@@ -180,6 +180,29 @@ describe('TabPage', () => {
     expect(page.canGo('forward')).toBe(false);
     page.go('reload');
     expect(contents.calls).toEqual(['forward', 'reload', 'stop', 'close']);
+  });
+
+  it('does nothing to a closed page, and refuses to clip it', async () => {
+    const { page, view, contents } = setUp();
+    expect(page.shows(asView(view).webContents)).toBe(true);
+    const other = asView(new FakeView('personal')).webContents;
+    expect(page.shows(other)).toBe(false);
+    expect(page.blank).toBe(true);
+    contents.url = 'https://example.com/';
+    expect(page.blank).toBe(false);
+    page.close();
+    page.load('https://example.org/');
+    page.focus();
+    page.find('a', { forward: true, again: false });
+    page.setZoom(2);
+    expect(contents.loads).toEqual([]);
+    expect(contents.finds).toEqual([]);
+    expect(contents.zoomFactor).toBe(1);
+    expect(contents.calls).toEqual(['close']);
+    expect(page.blank).toBe(false);
+    await expect(page.clip('article')).rejects.toThrow(
+      'This tab shows no page to clip.',
+    );
   });
 
   describe('find', () => {

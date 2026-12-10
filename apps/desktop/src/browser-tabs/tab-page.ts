@@ -48,7 +48,7 @@ export class TabPage {
   readonly view: WebContentsView;
   readonly #events: TabPageEvents;
   /** The latest find, so results of older ones are dropped. */
-  #find: { request: number; text: string } | undefined;
+  #latestFind: { request: number; text: string } | undefined;
 
   constructor(view: WebContentsView, events: TabPageEvents) {
     this.view = view;
@@ -65,9 +65,23 @@ export class TabPage {
     return !this.contents.isDestroyed();
   }
 
+  /** True while the page is open but has never shown an address. */
+  get blank(): boolean {
+    return this.alive && !this.contents.getURL();
+  }
+
+  /** True when `contents` is this page's. */
+  shows(contents: WebContents): boolean {
+    return this.contents === contents;
+  }
+
   /** Loads a checked web address; failures show as the tab's error. */
   load(url: string): void {
-    this.contents.loadURL(url).catch(() => undefined);
+    if (this.alive) this.contents.loadURL(url).catch(() => undefined);
+  }
+
+  focus(): void {
+    if (this.alive) this.contents.focus();
   }
 
   go(step: 'back' | 'forward' | 'reload' | 'stop'): void {
@@ -87,27 +101,32 @@ export class TabPage {
   }
 
   /** Starts a find, or steps to the next match of the one going on (`again`). */
-  find(text: string, { forward, again }: { forward: boolean; again: boolean }) {
+  find(
+    text: string,
+    { forward, again }: { forward: boolean; again: boolean },
+  ): void {
+    if (!this.alive) return;
     // Electron's `findNext` means "start a new find", despite its name.
     const request = this.contents.findInPage(text, {
       forward,
       findNext: !again,
     });
-    this.#find = { request, text };
+    this.#latestFind = { request, text };
   }
 
   /** Ends the find, keeping the match it stopped on selected. */
   stopFind(): void {
-    this.#find = undefined;
+    this.#latestFind = undefined;
     if (this.alive) this.contents.stopFindInPage('keepSelection');
   }
 
   setZoom(factor: number): void {
-    this.contents.setZoomFactor(factor);
+    if (this.alive) this.contents.setZoomFactor(factor);
   }
 
   /** Reads the text selected in the page, or its article, for a clip. */
   async clip(mode: ClipMode): Promise<Omit<PageClip, 'url' | 'title'>> {
+    if (!this.alive) throw new Error('This tab shows no page to clip.');
     const read = this.contents.executeJavaScriptInIsolatedWorld(CLIP_WORLD, [
       { code: clipScript(mode) },
     ]) as Promise<unknown>;
@@ -171,7 +190,7 @@ export class TabPage {
     });
     contents.on('did-navigate', () => {
       // A new document ends any find and takes its site's zoom.
-      this.#find = undefined;
+      this.#latestFind = undefined;
       // A new entry's title comes later (the one kept is the page before's);
       // a reload or Back keeps its entry's, and Chromium sends no new one.
       const entries = contents.navigationHistory;
@@ -210,7 +229,7 @@ export class TabPage {
 
   #watchFinds(): void {
     this.contents.on('found-in-page', (_event, result) => {
-      const find = this.#find;
+      const find = this.#latestFind;
       if (find?.request !== result.requestId) return;
       const { activeMatchOrdinal: active, matches } = result;
       this.#events.update({ found: { text: find.text, active, matches } });
