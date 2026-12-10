@@ -88,8 +88,8 @@ export function createPageSessions(
     const opened = openingView('a page', 'page');
     try {
       await openPageNow(id);
-      opened.done();
     } finally {
+      opened.done();
       shell.opening -= 1;
     }
   }

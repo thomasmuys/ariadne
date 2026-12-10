@@ -466,7 +466,8 @@ export function createMailView(options: MailViewOptions): MailView {
       render();
       layout.title.focus();
       if (id !== undefined) open(id);
-      void Promise.all([loadStatus(), loadList()])
+      const loaded = Promise.all([loadStatus(), loadList()]);
+      void loaded
         .then(() => {
           const now = state.status?.state;
           if (now === 'ready' || now === 'error') return sync();
@@ -474,6 +475,8 @@ export function createMailView(options: MailViewOptions): MailView {
           return undefined;
         })
         .catch(onError);
+      // Diagnostics times the view until the stored mail shows, not the sync.
+      return loaded.then(() => undefined).catch(() => undefined);
     },
     hide() {
       layout.reader.flush();

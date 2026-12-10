@@ -82,7 +82,8 @@ export interface HomeOptions {
 }
 
 export interface HomeView extends MainAreaView<never> {
-  show(): void;
+  /** Settles once Home's runs are listed. */
+  show(): Promise<void>;
   /** Draws the tasks again, for example after they loaded. */
   render(): void;
   /** Takes the latest Recent list. */
@@ -252,7 +253,8 @@ export function createHomeView(options: HomeOptions): HomeView {
       mail.show();
       head.title.focus();
       runsSeen = false;
-      void runLinks
+      // Returned, so Diagnostics times Home until its runs are listed.
+      return runLinks
         .show({ attentionSince: since })
         .then(() => {
           if (visible) runsSeen = true;

@@ -84,6 +84,30 @@ describe('timeHandlers', () => {
     ]);
   });
 
+  it('logs a slow call that throws at once, and passes the error on', () => {
+    const log = new DiagnosticsLog();
+    const time = clock();
+    const handlers = timeHandlers(
+      {
+        'pages.move': () => {
+          time.pass(220);
+          throw new Error('refused');
+        },
+      } as unknown as RpcHandlers,
+      log,
+      time.now,
+    );
+    expect(() =>
+      (handlers['pages.move'] as (p: unknown, c: unknown) => unknown)(
+        {},
+        undefined,
+      ),
+    ).toThrow('refused');
+    expect(slowEntries(log).map((e) => e.message)).toEqual([
+      'pages.move took 220 ms',
+    ]);
+  });
+
   it('leaves out calls that wait on the network, a model or the user', () => {
     const log = new DiagnosticsLog();
     const time = clock();

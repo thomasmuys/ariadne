@@ -72,11 +72,6 @@
   color: var(--danger);
 }
 
-.diagnostic-summary[data-kind='slow'] .diagnostic-level {
-  background: var(--highlight);
-  color: var(--priority-medium);
-}
-
 .diagnostic-source {
   color: var(--text-2);
   font-family: var(--font-mono);

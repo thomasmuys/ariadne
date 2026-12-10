@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { createCommandRegistry } from './commands/registry.ts';
+import { watchSlowWindow } from './diagnostics/slow-window.ts';
 import { createMainViews, type MainViewSpec } from './main-view.ts';
 
 const RUNS: MainViewSpec = {
@@ -268,5 +269,33 @@ describe('createMainViews', () => {
     const t = setUp();
     await t.views.catchUp();
     expect(t.view.catchUp).toHaveBeenCalled();
+  });
+
+  it('logs a view that took over 300 ms to show its content as slow', async () => {
+    let time = 0;
+    const call = vi.fn(() => Promise.resolve({}));
+    const watch = watchSlowWindow({ call } as never, {
+      now: () => time,
+      afterPaint: (then) => then(),
+    });
+    const t = setUp();
+    let loaded!: () => void;
+    t.view.show.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (loaded = resolve)),
+    );
+    t.runs.show();
+    time = 450;
+    loaded();
+    await Promise.resolve();
+    await Promise.resolve();
+    watch.stop();
+    expect(call).toHaveBeenCalledWith(
+      'diagnostics.record',
+      expect.objectContaining({
+        kind: 'slow',
+        message: 'Opening Claude Code took 450 ms',
+        details: { view: 'runs', ms: '450' },
+      }),
+    );
   });
 });

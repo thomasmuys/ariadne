@@ -84,7 +84,7 @@ describe('long frames', () => {
           duration: 150,
           invokerType: 'event-listener',
           sourceFunctionName: 'redraw',
-          sourceURL: 'file:///C:/Users/someone/Ariadne/renderer.js',
+          sourceURL: 'file:///C:/Users/someone/Ariadne/renderer.js?v=2#x',
         },
       ],
     });
@@ -108,7 +108,10 @@ describe('long frames', () => {
 
   it('logs scrolling frames over 100 ms in a page, and ignores frames with no input', async () => {
     watch.frame({ startTime: 1000, duration: 400 });
+    // A scroll the app made itself is not the user scrolling.
     document.dispatchEvent(new Event('scroll'));
+    watch.frame({ startTime: 1050, duration: 300 });
+    window.dispatchEvent(new WheelEvent('wheel'));
     watch.frame({ startTime: 1100, duration: 90 });
     watch.frame({ startTime: 1150, duration: 130 });
     time += 5000;
@@ -121,6 +124,30 @@ describe('long frames', () => {
     expect(call).toHaveBeenCalledTimes(1);
   });
 
+  it('counts a frame reported after later keys, and leaves shortcuts out', async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    time = 1150;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b' }));
+    // Chromium reports the frame from 1010 to 1100 only now.
+    watch.frame({ startTime: 1010, duration: 90 });
+    time = 5000;
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'j', ctrlKey: true }),
+    );
+    watch.frame({ startTime: 5010, duration: 400 });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(recorded().map(([message]) => message)).toEqual([
+      '1 long frame while typing in a page, longest 90 ms',
+    ]);
+  });
+
+  it('logs the frames being added up when the window goes', () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    watch.frame({ startTime: 1000, duration: 70 });
+    window.dispatchEvent(new Event('pagehide'));
+    expect(recorded()).toHaveLength(1);
+  });
+
   it('names the slowest script without its folder', () => {
     expect(slowestScript({ startTime: 0, duration: 60 })).toBeUndefined();
     expect(
@@ -129,7 +156,11 @@ describe('long frames', () => {
         duration: 60,
         scripts: [
           { duration: 10, sourceFunctionName: 'quick' },
-          { duration: 50, invokerType: 'user-callback' },
+          {
+            duration: 50,
+            invokerType: 'user-callback',
+            sourceURL: 'data:text/javascript,secret',
+          },
         ],
       }),
     ).toBe('user-callback, 50 ms');

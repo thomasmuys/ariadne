@@ -188,7 +188,7 @@ describe('Home', () => {
     t.api.call.mockImplementationOnce(
       () => new Promise<AgentRun[]>((resolve) => (answer = resolve)),
     );
-    t.home.show();
+    void t.home.show();
     t.home.hide();
     answer([]);
     await flush();
@@ -197,12 +197,12 @@ describe('Home', () => {
 
   it('follows no runs while hidden, and lists them again on the next visit', async () => {
     const t = setup({ runs: [run('Asks', { status: 'waiting' })] });
-    t.home.show();
+    void t.home.show();
     await flush();
     t.home.hide();
     t.changed(run('Ended while away', { status: 'running' }));
     expect(t.texts('.run-link-title')).toEqual([]);
-    t.home.show();
+    void t.home.show();
     await flush();
     expect(
       t.api.call.mock.calls.filter(([m]) => m === 'runs.attention'),
@@ -240,7 +240,7 @@ describe('Home', () => {
         'mail.list': [],
       },
     });
-    t.home.show();
+    void t.home.show();
     await flush();
     await flush();
     expect(
@@ -268,7 +268,7 @@ describe('Home', () => {
         'mail.list': [],
       },
     });
-    t.home.show();
+    void t.home.show();
     await flush();
     t.section('Agenda')!
       .querySelector<HTMLButtonElement>('.empty-state button')!
@@ -289,7 +289,7 @@ describe('Home', () => {
         task('No date'),
       ],
     });
-    t.home.show();
+    void t.home.show();
     expect(t.root.hidden).toBe(false);
     expect(
       [...t.section('Due today')!.querySelectorAll('.home-task-title')].map(
@@ -308,7 +308,7 @@ describe('Home', () => {
   it('says when nothing is due, and waits for tasks before saying so', () => {
     const t = setup();
     t.state.ready = false;
-    t.home.show();
+    void t.home.show();
     expect(t.section('Due today')!.textContent).toContain('Loading…');
     t.state.ready = true;
     t.home.render();
@@ -333,7 +333,7 @@ describe('Home', () => {
         run('Still working', { status: 'running' }),
       ],
     });
-    t.home.show();
+    void t.home.show();
     await flush();
     expect(t.api.call).toHaveBeenCalledWith('runs.attention', {
       since: '2026-12-09T20:00:00.000Z',
@@ -352,7 +352,7 @@ describe('Home', () => {
     const dayBefore = new Date(2026, 11, 9, 9, 0).toISOString();
     for (const left of [undefined, 'yesterday']) {
       const t = setup({ left });
-      t.home.show();
+      void t.home.show();
       await flush();
       expect(t.api.call).toHaveBeenCalledWith('runs.attention', {
         since: dayBefore,
@@ -371,14 +371,14 @@ describe('Home', () => {
         }),
       ],
     });
-    t.home.show();
+    void t.home.show();
     await flush();
     t.setClock(new Date(2026, 11, 10, 10, 0));
     t.home.hide();
     expect(t.stored.get(HOME_LEFT_KEY)).toBe(
       new Date(2026, 11, 10, 10, 0).toISOString(),
     );
-    t.home.show();
+    void t.home.show();
     await flush();
     expect(t.texts('.run-link-title')).toEqual(['Asks']);
     // A run that ends while Home shows joins the list.
@@ -394,7 +394,7 @@ describe('Home', () => {
 
   it('lists recent pages and conversations, not tasks', () => {
     const t = setup();
-    t.home.show();
+    void t.home.show();
     // Not "nothing here" before Recent has arrived.
     expect(t.section('Recent')!.textContent).toContain('Loading…');
     t.home.setRecent([]);
@@ -417,7 +417,7 @@ describe('Home', () => {
 
   it('keeps focus on the row it was on when the lists redraw', () => {
     const t = setup({ tasks: [task('Ship', { dueDate: '2026-12-10' })] });
-    t.home.show();
+    void t.home.show();
     const row = t
       .section('Due today')!
       .querySelector<HTMLElement>('.home-item')!;
@@ -435,7 +435,7 @@ describe('Home', () => {
 
   it('adds a task from the capture box and loads the tasks again', async () => {
     const t = setup();
-    t.home.show();
+    void t.home.show();
     const input = t.root.querySelector<HTMLInputElement>('.home-capture-text')!;
     input.value = 'Call the printer';
     t.root
@@ -453,7 +453,7 @@ describe('Home', () => {
 
   it('adds a note to Inbox when Note is chosen, and keeps the text when saving fails', async () => {
     const t = setup();
-    t.home.show();
+    void t.home.show();
     t.root.querySelector<HTMLElement>('[data-kind="note"]')!.click();
     expect(
       t.root.querySelector('[data-kind="note"]')!.getAttribute('aria-pressed'),
@@ -485,7 +485,7 @@ describe('Home', () => {
 
   it("opens today's note", () => {
     const t = setup();
-    t.home.show();
+    void t.home.show();
     [...t.root.querySelectorAll('button')]
       .find((b) => b.textContent === "Today's note")!
       .click();
@@ -494,7 +494,7 @@ describe('Home', () => {
 
   it('guides a fresh workspace, and ticks capture off from the box', async () => {
     const t = setup({ setupHidden: false });
-    t.home.show();
+    void t.home.show();
     const guide = t.root.querySelector<HTMLElement>('.setup-guide')!;
     await vi.waitFor(() => expect(guide.hidden).toBe(false));
     // Above the capture box, under the date.

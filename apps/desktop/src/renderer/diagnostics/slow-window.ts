@@ -49,6 +49,14 @@ export function currentView(doc: Document = document): string {
   return doc.querySelector('main')?.dataset.view ?? 'page';
 }
 
+/** A script's file name, without its folder, query or hash. */
+function scriptFile(url: string | undefined): string {
+  if (!url || !URL.canParse(url)) return '';
+  const parsed = new URL(url);
+  if (!['file:', 'http:', 'https:'].includes(parsed.protocol)) return '';
+  return parsed.pathname.split('/').at(-1) ?? '';
+}
+
 /**
  * Which script took longest in a frame, as the log keeps it: the function
  * and the file's name, never the folder it lives in.
@@ -58,7 +66,7 @@ export function slowestScript(frame: LongFrame): string | undefined {
     (a, b) => b.duration - a.duration,
   )[0];
   if (!script) return undefined;
-  const file = script.sourceURL?.split(/[\\/]/).at(-1) ?? '';
+  const file = scriptFile(script.sourceURL);
   const name = script.sourceFunctionName || script.invokerType || 'script';
   return `${name}${file ? ` in ${file}` : ''}, ${ms(script.duration)} ms`;
 }
@@ -105,6 +113,62 @@ export interface SlowWatch {
 const paint = (then: () => void) =>
   requestAnimationFrame(() => setTimeout(then, 0));
 
+/** Inputs kept per activity: Chromium reports a frame after later keys ran. */
+const INPUTS_KEPT = 32;
+/** Keys that scroll rather than type. */
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown']);
+
+/**
+ * Follows when the user typed or scrolled. Shortcuts (Ctrl, Alt or Cmd held)
+ * are not typing: the view they open is timed on its own. Scrolling is the
+ * wheel, a touch or Page Up and Down, never a scroll the app made itself.
+ */
+function trackInput(target: Window, now: () => number) {
+  const inputs: Record<Activity, number[]> = { typing: [], scrolling: [] };
+  const add = (activity: Activity) => {
+    const times = inputs[activity];
+    times.push(now());
+    if (times.length > INPUTS_KEPT) times.shift();
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (SCROLL_KEYS.has(event.key)) add('scrolling');
+    else if (!event.ctrlKey && !event.metaKey && !event.altKey) add('typing');
+  };
+  const onScroll = () => add('scrolling');
+  const listen = { capture: true, passive: true };
+  target.addEventListener('keydown', onKey, listen);
+  target.addEventListener('wheel', onScroll, listen);
+  target.addEventListener('touchmove', onScroll, listen);
+  return {
+    /** Whether the user did `activity` up to a second before or during it. */
+    during(activity: Activity, frame: LongFrame): boolean {
+      const end = frame.startTime + frame.duration;
+      return inputs[activity].some(
+        (at) => at <= end && frame.startTime - at <= ACTIVITY_MS,
+      );
+    },
+    stop() {
+      target.removeEventListener('keydown', onKey, listen);
+      target.removeEventListener('wheel', onScroll, listen);
+      target.removeEventListener('touchmove', onScroll, listen);
+    },
+  };
+}
+
+/** Hands `frame` every long frame Chromium reports; returns what stops it. */
+function observeLongFrames(frame: (entry: LongFrame) => void): () => void {
+  const types =
+    typeof PerformanceObserver === 'undefined'
+      ? []
+      : PerformanceObserver.supportedEntryTypes;
+  if (!types.includes('long-animation-frame')) return () => undefined;
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) frame(entry);
+  });
+  observer.observe({ type: 'long-animation-frame', buffered: false });
+  return () => observer.disconnect();
+}
+
 /**
  * Logs what was slow in this window as `slow` entries in Diagnostics: a view
  * that took over `SLOW_VIEW_MS` to open, and long frames while the user
@@ -120,10 +184,7 @@ export function createSlowWatch(
   }: SlowWatchOptions = {},
 ): SlowWatch {
   let latest = 0;
-  const lastInput: Record<Activity, number> = {
-    typing: -Infinity,
-    scrolling: -Infinity,
-  };
+  const input = trackInput(target, now);
   let batch: Batch | undefined;
   let batchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -147,23 +208,32 @@ export function createSlowWatch(
 
   /** What the user was doing during `frame`, when it ran over its budget. */
   function activityOf(frame: LongFrame): Activity | undefined {
-    const end = frame.startTime + frame.duration;
-    const during = (activity: Activity) =>
-      end >= lastInput[activity] &&
-      frame.startTime - lastInput[activity] <= ACTIVITY_MS;
-    if (during('typing') && frame.duration > LONG_TYPING_FRAME_MS)
+    if (input.during('typing', frame) && frame.duration > LONG_TYPING_FRAME_MS)
       return 'typing';
-    if (during('scrolling') && frame.duration > LONG_SCROLLING_FRAME_MS)
+    if (
+      input.during('scrolling', frame) &&
+      frame.duration > LONG_SCROLLING_FRAME_MS
+    )
       return 'scrolling';
     return undefined;
   }
 
-  const onKey = () => (lastInput.typing = now());
-  const onScroll = () => (lastInput.scrolling = now());
-  const listen = { capture: true, passive: true };
-  target.addEventListener('keydown', onKey, listen);
-  target.addEventListener('wheel', onScroll, listen);
-  target.addEventListener('scroll', onScroll, listen);
+  function frame(entry: LongFrame): void {
+    const activity = activityOf(entry);
+    if (!activity) return;
+    const view = currentView(target.document);
+    if (batch && (batch.activity !== activity || batch.view !== view)) flush();
+    if (!batch) {
+      batch = { activity, view, count: 0, longest: entry };
+      batchTimer = setTimeout(flush, BATCH_MS);
+    }
+    batch.count++;
+    if (entry.duration > batch.longest.duration) batch.longest = entry;
+  }
+
+  const stopObserving = observeLongFrames(frame);
+  // Frames still being added up are logged before the window goes.
+  target.addEventListener('pagehide', flush);
 
   return {
     opening(label, view) {
@@ -185,24 +255,12 @@ export function createSlowWatch(
         },
       };
     },
-    frame(frame) {
-      const activity = activityOf(frame);
-      if (!activity) return;
-      const view = currentView(target.document);
-      if (batch && (batch.activity !== activity || batch.view !== view))
-        flush();
-      if (!batch) {
-        batch = { activity, view, count: 0, longest: frame };
-        batchTimer = setTimeout(flush, BATCH_MS);
-      }
-      batch.count++;
-      if (frame.duration > batch.longest.duration) batch.longest = frame;
-    },
+    frame,
     stop() {
       flush();
-      target.removeEventListener('keydown', onKey, listen);
-      target.removeEventListener('wheel', onScroll, listen);
-      target.removeEventListener('scroll', onScroll, listen);
+      stopObserving();
+      input.stop();
+      target.removeEventListener('pagehide', flush);
     },
   };
 }
@@ -212,7 +270,7 @@ let watch: SlowWatch | undefined;
 
 /**
  * Starts timing a view as it opens, in the main window (nothing elsewhere,
- * such as in tests). See `SlowWatch.opening`.
+ * such as in tests that start no watch). See `SlowWatch.opening`.
  */
 export function openingView(
   label: string,
@@ -224,15 +282,13 @@ export function openingView(
 /**
  * Starts logging what is slow in the main window: views that open slowly
  * through `openingView`, and long frames Chromium reports while the user
- * types or scrolls.
+ * types or scrolls. Starting again stops the watch before.
  */
-export function watchSlowWindow(api: SlowApi): SlowWatch {
+export function watchSlowWindow(
+  api: SlowApi,
+  options: SlowWatchOptions = {},
+): SlowWatch {
   watch?.stop();
-  const started = createSlowWatch(api);
-  watch = started;
-  if (PerformanceObserver.supportedEntryTypes.includes('long-animation-frame'))
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) started.frame(entry);
-    }).observe({ type: 'long-animation-frame', buffered: false });
-  return started;
+  watch = createSlowWatch(api, options);
+  return watch;
 }

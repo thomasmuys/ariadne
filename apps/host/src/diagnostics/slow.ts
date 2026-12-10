@@ -35,14 +35,20 @@ const WAITS_BY_DESIGN: ReadonlySet<RpcMethodName> = new Set<RpcMethodName>([
   'connections.status',
   'connections.test',
   'conversations.send',
+  'conversations.stop',
+  // Reading the log must not add to it.
+  'diagnostics.list',
+  'diagnostics.record',
   'files.upload',
   'files.append',
   'files.finish',
   'improve.start',
   'links.preview',
   'mail.connect',
+  'mail.disconnect',
   'mail.get',
   'mail.makeTask',
+  'mail.markUnread',
   'mail.move',
   'mail.send',
   'mail.sendNew',
@@ -59,6 +65,7 @@ const WAITS_BY_DESIGN: ReadonlySet<RpcMethodName> = new Set<RpcMethodName>([
   'runs.models',
   'runs.review',
   'runs.start',
+  'runs.stop',
   'search.meaning',
   'tasks.codeLinks',
 ]);
@@ -101,7 +108,13 @@ export function timeHandlers<Context>(
                 details: { method, ms: ms(took) },
               });
           };
-          const result = handler(params, context);
+          let result: unknown;
+          try {
+            result = handler(params, context);
+          } catch (error) {
+            done();
+            throw error;
+          }
           if (result instanceof Promise) return result.finally(done);
           done();
           return result;
