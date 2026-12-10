@@ -188,11 +188,15 @@ button.task-open:focus-visible {
   display: none;
 }
 
+/* Columns keep a readable card width; when the window is too narrow for all
+   three, the board scrolls sideways on its own and the view does not. */
 .task-board {
+  --board-column-min: 200px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(var(--board-column-min), 1fr));
   gap: 16px;
   margin-top: 24px;
+  overflow-x: auto;
 }
 
 .task-column {
@@ -240,7 +244,12 @@ button.task-card-open {
   padding: 8px 10px;
   text-align: left;
   cursor: inherit;
-  overflow-wrap: anywhere;
+  /* Break between words; only a word too long for the card breaks inside. */
+  overflow-wrap: break-word;
+}
+
+.task-card-title {
+  min-width: 0;
 }
 
 button.task-card-open:hover {
