@@ -106,14 +106,27 @@ export function whatsNewLines(body: string): string[] | undefined {
   );
   if (start < 0) return undefined;
   const out: string[] = [];
+  let fenced = false;
   for (const raw of lines.slice(start + 1)) {
-    if (/^#{1,2}\s/.test(raw)) break;
-    const line = raw
-      .trim()
-      .replace(/^[-*]\s+/, '')
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) continue;
+    if (/^#{1,6}\s/.test(trimmed)) break;
+    const line = trimmed
+      .replace(/^(?:[-*+]|\d{1,3}[.)])\s+/, '')
+      .replace(/^\[[ xX]\]\s+/, '')
       .trim();
     if (!line || line.startsWith('<!--')) continue;
-    if (/^(nothing|none)\b/i.test(line)) return [];
+    // "Nothing a user sees." as the first line: the section lists nothing.
+    if (
+      out.length === 0 &&
+      /^(nothing|none)( a user (sees|notices))?\.?$/i.test(line)
+    ) {
+      return [];
+    }
     out.push(asLine(line));
     if (out.length >= MAX_LINES) break;
   }
@@ -165,7 +178,8 @@ export function pullOfSubject(subject: string): number | undefined {
 /**
  * The pull requests on `main` after `through`, from first-parent commit
  * subjects oldest first. Commits without a pull request number are skipped.
- * All of them when `through` is not found (a fresh history).
+ * All of them when `through` is 0 (no build yet); an error when `through` is
+ * not on `main`, which would otherwise list the whole history again.
  */
 export function pullsAfter(
   subjects: readonly string[],
@@ -177,8 +191,12 @@ export function pullsAfter(
       ? []
       : [{ number, title: subject.replace(/\s*\(#\d+\)\s*$/, '') }];
   });
+  if (through === 0) return pulls;
   const at = pulls.findIndex((pull) => pull.number === through);
-  return at < 0 ? pulls : pulls.slice(at + 1);
+  if (at < 0) {
+    throw new Error(`Pull request #${through} is not on main's history.`);
+  }
+  return pulls.slice(at + 1);
 }
 
 /** The builds after `seen` up to `current`, newest first. */

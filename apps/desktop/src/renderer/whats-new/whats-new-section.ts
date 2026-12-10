@@ -42,7 +42,7 @@ function drawBuild(entry: BuildEntry, isNew: boolean): HTMLElement {
   if (isNew) {
     heading.append(
       ' ',
-      el('span', { className: 'whats-new-badge', textContent: 'New' }),
+      el('span', { className: 'nav-badge', textContent: 'New' }),
     );
   }
   const upkeep = upkeepLine(entry);
@@ -93,8 +93,10 @@ export function createWhatsNew(
   api: WhatsNewApi,
   attention: (reason: string | undefined) => void,
   changelog: Changelog = parseChangelog(data),
-): { show(): void } {
+): { show(): void; hide(): void } {
   let current: number | undefined;
+  /** The section shows now: what is new is seen as soon as it is known. */
+  let shown = false;
   const summary = el('p', { className: 'whats-new-summary', hidden: true });
   const list = el('div', { className: 'whats-new-list' });
   root.append(summary, list);
@@ -123,18 +125,27 @@ export function createWhatsNew(
       const fresh = newSince(changelog, seen, current);
       if (fresh.summary === undefined) return;
       draw(fresh.builds, fresh.summary);
-      attention(`Ariadne updated to build ${current}. See what's new.`);
+      if (shown) markSeen();
+      else attention(`Ariadne updated to build ${current}. See what's new.`);
     },
     // Without the build number nothing is marked new; the list still shows.
     () => undefined,
   );
 
+  /** Seen: the mark goes, and the New labels stay until the next start. */
+  function markSeen(): void {
+    if (current === undefined) return;
+    localStorage.setItem(SEEN_KEY, String(current));
+    attention(undefined);
+  }
+
   return {
     show() {
-      if (current === undefined) return;
-      // Seen: the mark goes, and the New chips stay until the next start.
-      localStorage.setItem(SEEN_KEY, String(current));
-      attention(undefined);
+      shown = true;
+      markSeen();
+    },
+    hide() {
+      shown = false;
     },
   };
 }

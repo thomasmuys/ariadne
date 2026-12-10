@@ -27,7 +27,7 @@ function setup(current: string | undefined) {
 }
 
 const badges = (root: HTMLElement) =>
-  [...root.querySelectorAll('.whats-new-badge')].map(
+  [...root.querySelectorAll('.nav-badge')].map(
     (badge) => badge.closest('h3')?.firstChild?.textContent,
   );
 
@@ -70,6 +70,19 @@ describe("What's new", () => {
     expect(attention).toHaveBeenLastCalledWith(undefined);
     expect(localStorage.getItem(SEEN_KEY)).toBe('8');
     // The chips stay while the section shows.
+    expect(badges(root)).toEqual(['Build 8', 'Build 7']);
+  });
+
+  it('marks nothing when the section already shows as the answer comes', async () => {
+    localStorage.setItem(SEEN_KEY, '6');
+    const { root, attention, part } = setup('0.1.8');
+    part.show();
+    await tick();
+    expect(attention).toHaveBeenLastCalledWith(undefined);
+    expect(attention).not.toHaveBeenCalledWith(
+      expect.stringContaining('updated'),
+    );
+    expect(localStorage.getItem(SEEN_KEY)).toBe('8');
     expect(badges(root)).toEqual(['Build 8', 'Build 7']);
   });
 

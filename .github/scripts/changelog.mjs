@@ -35,13 +35,19 @@ if (!repo || (build !== undefined && (!Number.isInteger(build) || !sha))) {
 const run = (cmd, args) =>
   execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64e6 });
 
-/** Tries `work` a few times: one failed call must not lose a build its notes. */
+/** Tries `work` a few times, a few seconds apart, before giving up. */
 function retry(work) {
   for (let attempt = 1; ; attempt++) {
     try {
       return work();
     } catch (error) {
       if (attempt >= 3) throw error;
+      Atomics.wait(
+        new Int32Array(new SharedArrayBuffer(4)),
+        0,
+        0,
+        5000 * attempt,
+      );
     }
   }
 }
@@ -53,11 +59,17 @@ try {
   const releases = JSON.parse(
     retry(() => run('gh', ['api', `repos/${repo}/releases?per_page=30`])),
   );
-  const latest = releases.find(
-    (release) =>
-      release.tag_name.startsWith('build-') &&
-      release.assets.some((asset) => asset.name === 'changelog.json'),
+  const builds = releases.filter((release) =>
+    release.tag_name.startsWith('build-'),
   );
+  const latest = builds.find((release) =>
+    release.assets.some((asset) => asset.name === 'changelog.json'),
+  );
+  if (builds[0] && builds[0] !== latest) {
+    console.warn(
+      `::warning::${builds[0].tag_name} has no changelog.json: builds since ${latest?.tag_name ?? 'the file in the repository'} go into one entry.`,
+    );
+  }
   if (latest) {
     const dir = mkdtempSync(join(tmpdir(), 'changelog-'));
     try {
@@ -86,8 +98,19 @@ try {
     }
   }
 } catch (error) {
-  // The checked-in history still ships; the next build fills the gap.
+  // A build that went on without it would fold every build since the file
+  // in the repository into its own entry, and pass that on to the next
+  // release: fail instead. The guide can show the file as it is.
+  if (build !== undefined) throw error;
   console.warn('Could not read the published changelog:', error.message);
+}
+
+// A re-run of an older build after newer ones were published lists only
+// builds up to its own.
+if (build !== undefined) {
+  changelog = {
+    builds: changelog.builds.filter((entry) => entry.build <= build),
+  };
 }
 
 // 2. This build.

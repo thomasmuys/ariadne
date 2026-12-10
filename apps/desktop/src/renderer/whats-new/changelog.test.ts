@@ -72,14 +72,12 @@ describe('whatsNewLines', () => {
       '- Pages open faster.',
       '* Tasks keep their order.',
       '<!-- one line per change -->',
-      '### Not a section end',
       '## Try it',
       '1. Open a page.',
     ].join('\r\n');
     expect(whatsNewLines(body)).toEqual([
       'Pages open faster.',
       'Tasks keep their order.',
-      '### Not a section end.',
     ]);
   });
 
@@ -87,6 +85,28 @@ describe('whatsNewLines', () => {
     expect(whatsNewLines('## Try it\n1. Open it.')).toBeUndefined();
     expect(whatsNewLines('## What’s new\nNothing a user sees.')).toEqual([]);
     expect(whatsNewLines("## what's new\n- None\n")).toEqual([]);
+  });
+
+  it('keeps real lines that start with Nothing', () => {
+    expect(
+      whatsNewLines(
+        "## What's new\n- Better sync.\n- Nothing is lost when the app crashes.",
+      ),
+    ).toEqual(['Better sync.', 'Nothing is lost when the app crashes.']);
+  });
+
+  it('leaves out code, list numbers and check boxes, and stops at any heading', () => {
+    const body = [
+      "## What's new",
+      '1. Faster pages.',
+      '- [x] Kept order.',
+      '```',
+      'const x = 1;',
+      '```',
+      '### Details',
+      '- Not this.',
+    ].join('\n');
+    expect(whatsNewLines(body)).toEqual(['Faster pages.', 'Kept order.']);
   });
 
   it('caps what it takes from an untrusted body', () => {
@@ -159,8 +179,9 @@ describe('pullsAfter', () => {
     expect(pullsAfter(subjects, 308)).toEqual([]);
   });
 
-  it('lists every one when the given one is not on main', () => {
-    expect(pullsAfter(subjects, 1)).toHaveLength(3);
+  it('lists every one before the first build, and refuses a lost one', () => {
+    expect(pullsAfter(subjects, 0)).toHaveLength(3);
+    expect(() => pullsAfter(subjects, 1)).toThrow('#1 is not on main');
   });
 });
 
