@@ -113,7 +113,7 @@ describe('a closing ``` in a code block', () => {
     });
     editor.commands.setTextSelection(7);
     pressEnter(editor);
-    const quote = editor.getJSON().content![0]!;
+    const quote = editor.getJSON().content[0]!;
     expect(quote.content!.map((block) => block.type)).toEqual([
       'codeBlock',
       'paragraph',

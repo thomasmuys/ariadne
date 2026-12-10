@@ -232,29 +232,15 @@ export function createPageOutline({
 
   button.addEventListener('click', toggle);
   followPeek({ root, button, peeking: () => peeking, close: closePeek });
-  const markSoon = perFrame(markCurrent);
-  scroller.addEventListener(
-    'scroll',
-    () => {
-      if (!root.hidden) markSoon();
+  followScroll({
+    scroller,
+    mark: () => {
+      if (!root.hidden) markCurrent();
     },
-    { passive: true },
-  );
-  // A wheel, key or press is the user scrolling on: the pick no longer holds.
-  for (const type of ['wheel', 'keydown', 'pointerdown'] as const) {
-    scroller.addEventListener(type, () => (picked = undefined), {
-      passive: true,
-    });
-  }
-  if (typeof ResizeObserver === 'function') {
-    const observer = new ResizeObserver(measure);
-    observer.observe(scroller);
-  }
-  const renderSoon = perFrame(edited);
-  // A side panel opening over the page leaves no room beside it.
-  new MutationObserver(measure).observe(document.body, {
-    attributeFilter: ['class'],
+    dropPick: () => (picked = undefined),
   });
+  followRoom(scroller, measure);
+  const renderSoon = perFrame(edited);
 
   return {
     watch(next) {
@@ -307,5 +293,37 @@ function followPeek({
     if (peeking() && !root.contains(target) && !button.contains(target)) {
       close(false);
     }
+  });
+}
+
+/**
+ * Marks the current section as `scroller` scrolls, once a frame. A wheel,
+ * key or press is the user scrolling on, so a picked heading no longer holds.
+ */
+function followScroll({
+  scroller,
+  mark,
+  dropPick,
+}: {
+  scroller: HTMLElement;
+  mark: () => void;
+  dropPick: () => void;
+}): void {
+  scroller.addEventListener('scroll', perFrame(mark), { passive: true });
+  for (const type of ['wheel', 'keydown', 'pointerdown'] as const) {
+    scroller.addEventListener(type, dropPick, { passive: true });
+  }
+}
+
+/**
+ * Calls `measure` when `scroller` changes size, and when a side panel opens
+ * or closes, since one over the page leaves no room beside it.
+ */
+function followRoom(scroller: HTMLElement, measure: () => void): void {
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(measure).observe(scroller);
+  }
+  new MutationObserver(measure).observe(document.body, {
+    attributeFilter: ['class'],
   });
 }
