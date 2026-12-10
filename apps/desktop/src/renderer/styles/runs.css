@@ -577,3 +577,71 @@ button.run-pr-link {
 .new-run-queue-hint {
   margin-top: 8px;
 }
+
+/* Schedules: runs the host starts on its own, in the pane beside the list. */
+.schedules-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.schedules {
+  max-width: 68ch;
+  padding: 24px;
+}
+
+.schedules-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.schedules-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.schedules > .hint {
+  margin: 8px 0 12px;
+}
+
+.schedule-list {
+  padding: 0;
+}
+
+.schedule-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.schedule-problem {
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.schedule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.schedule-queue {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+button.runs-schedules[aria-pressed='true'] {
+  background: var(--selected);
+}

@@ -21,6 +21,7 @@ import { SearchMethods } from './search.ts';
 import { ProjectEvents, ProjectMethods } from './projects.ts';
 import { RunEvents, RunMethods } from './runs.ts';
 import { SavedViewEvents, SavedViewMethods } from './saved-views.ts';
+import { ScheduleEvents, ScheduleMethods } from './schedules.ts';
 import { ShortcutEvents, ShortcutMethods } from './shortcuts.ts';
 import { SprintMethods } from './sprints.ts';
 import { TaskEvents, TaskMethods } from './tasks.ts';
@@ -49,6 +50,7 @@ export * from './projects.ts';
 export * from './runs.ts';
 export * from './run-attention.ts';
 export * from './saved-views.ts';
+export * from './schedules.ts';
 export * from './shortcuts.ts';
 export * from './sprints.ts';
 export * from './tasks.ts';
@@ -223,6 +225,7 @@ export const HostEvent = z.discriminatedUnion('event', [
   ...ShortcutEvents,
   ...CommentEvents,
   ...RunEvents,
+  ...ScheduleEvents,
   ...ConversationEvents,
   ...BrowserEvents,
   ...BackupEvents,
@@ -255,6 +258,7 @@ export const RpcMethods = {
   ...AiMethods,
   ...CommentMethods,
   ...RunMethods,
+  ...ScheduleMethods,
   ...ConversationMethods,
   ...MemoryMethods,
   ...BrowserMethods,

@@ -39,6 +39,19 @@ Finished runs move to **To review**. The **Changes** tab shows the agent's summa
 - type what to change and **Send** it back through the queue;
 - **Discard**, pressed twice, removes the branch.
 
+## Schedules
+
+A schedule starts a run on its own, for routines like "every weekday at 08:00, triage new issues". Choose **Schedules** in the Agent runs header, then **New schedule**, and fill in what a new run takes (project, agent, model, permissions, what to do) plus when:
+
+- **Repeat**: **Every day**, **Weekdays** (Monday to Friday) or **Every week** on a **Day** you pick;
+- **Time**: on this computer's clock.
+
+Tick **Add each run to the queue** to have each run work on its own branch for review, as [Add to queue](#queue-and-review) does; otherwise it starts at once, like **Start**.
+
+At its time, Ariadne starts the run. It shows in the list and notifies you like any other run, and **Last run** on the schedule opens it. Ariadne has to be running for a schedule to start. If the computer was asleep at that time, the run starts when it wakes; if it was off or Ariadne was closed, it starts once when Ariadne next starts, however many times were missed. Times follow the computer's clock as it was when you saved the schedule: after moving to another time zone, open the schedule and save it again.
+
+Each schedule shows when it runs next. **Pause** stops it until you press **Resume**, which skips the times passed while it was paused. **Edit** changes it, and **Delete**, pressed twice, removes it; runs it already started stay. If a run could not start (say the folder is gone), the schedule says why and tries again at its next time.
+
 ## Notifications
 
 When a run needs your answer or finishes while you are elsewhere, Ariadne shows a desktop notification and a count on **Agent runs**. Click the notification to open that run. Turn this off in [Settings › General › Notifications](/settings/general#notifications).

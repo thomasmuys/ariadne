@@ -170,6 +170,12 @@ branch, and ends in a review where the user accepts, sends back or discards
 its changes.
 _Avoid_: Job, session (that is the agent's own)
 
+**Schedule**: A run the host starts on its own at a set time: every day,
+weekdays or once a week, on the computer's own clock (`RunSchedule` in
+code). A time missed while the host was not running starts once at its next
+start. Paused schedules start nothing.
+_Avoid_: Cron, job, routine (in the UI)
+
 **Harness**: The agent program a run uses (Claude Code, Codex, Gemini CLI
 or Antigravity CLI), each on the user's own installed and signed-in copy
 (`RunHarness` in code). Shown to the user as the run's **agent**.

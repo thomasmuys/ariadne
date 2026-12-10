@@ -13,9 +13,13 @@ export interface ProjectChoice {
   readonly any: boolean;
   /** Redraws the choices, keeping the user's. */
   render(): void;
-  /** Starts from `projectId` when it can run, whatever was picked before. */
-  pick(projectId: string): void;
-  /** Runs when the user picks another project. */
+  /**
+   * Starts from `projectId` when it can run, whatever was picked before.
+   * With `folder` (null for the project's only one), also picks that folder
+   * and says whether both could be picked as asked.
+   */
+  pick(projectId: string, folder?: string | null): boolean;
+  /** Runs when the user picks another project or folder. */
   onChange(listener: () => void): void;
 }
 
@@ -73,16 +77,21 @@ export function createProjectChoice(context: RunsContext): ProjectChoice {
       return runnable().length > 0;
     },
     render,
-    pick(projectId) {
+    pick(projectId, folder) {
       projectSelect.value = '';
       render();
-      if (runnable().some((p) => p.id === projectId)) {
-        projectSelect.value = projectId;
-        renderFolders();
-      }
+      const project = runnable().find((p) => p.id === projectId);
+      if (!project) return false;
+      projectSelect.value = projectId;
+      renderFolders();
+      if (folder === undefined) return true;
+      if (folder === null) return project.folders.length === 1;
+      folderSelect.value = folder;
+      return folderSelect.value === folder;
     },
     onChange(listener) {
       projectSelect.addEventListener('change', listener);
+      folderSelect.addEventListener('change', listener);
     },
   };
 }

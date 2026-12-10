@@ -12,6 +12,8 @@ export interface AgentChoice {
   readonly harness: RunHarness;
   /** The model picked; undefined for the agent's own default. */
   readonly model: string | undefined;
+  /** Chooses an agent and model, as a schedule being edited has them. */
+  set(harness: RunHarness, model: string | null): void;
   /** Called with the chosen agent's name whenever it changes. */
   onChange(listener: (name: string) => void): void;
   /** Loads the chosen agent's models. */
@@ -37,6 +39,8 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
   let sequence = 0;
   /** A list that came while the user was in the model choice. */
   let later: RunModel[] | undefined;
+  /** A model set in code, kept as a choice even if the agent lists no such model. */
+  let wanted: string | undefined;
   const listeners: ((name: string) => void)[] = [];
 
   const harness = () => RunHarness.parse(harnessSelect.value);
@@ -48,12 +52,18 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
       return;
     }
     later = undefined;
-    const picked = modelSelect.value;
-    modelSelect.setChoices([
-      { value: '', text: 'Default' },
-      ...models.map((model) => ({ value: model.id, text: model.label })),
-    ]);
-    if (models.some((model) => model.id === picked)) modelSelect.value = picked;
+    const picked = modelSelect.value || wanted;
+    const listed = models.map((model) => ({
+      value: model.id,
+      text: model.label,
+    }));
+    // A saved model the agent no longer lists stays, rather than quietly
+    // becoming the default when the schedule is saved again.
+    if (wanted && !models.some((model) => model.id === wanted))
+      listed.push({ value: wanted, text: wanted });
+    modelSelect.setChoices([{ value: '', text: 'Default' }, ...listed]);
+    if (listed.some((choice) => choice.value === picked))
+      modelSelect.value = picked ?? '';
   }
 
   function showHint(): void {
@@ -85,12 +95,21 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
     );
   }
 
-  harnessSelect.addEventListener('change', () => {
-    modelSelect.value = '';
+  function changed(): void {
     showHint();
     load();
     const { name } = RUN_HARNESSES[harness()];
     for (const listener of listeners) listener(name);
+  }
+
+  harnessSelect.addEventListener('change', () => {
+    wanted = undefined;
+    modelSelect.value = '';
+    changed();
+  });
+  // The user's own pick, Default too, wins over the saved model.
+  modelSelect.addEventListener('change', () => {
+    wanted = undefined;
   });
   modelSelect.addEventListener('blur', () => {
     if (later) showModels(later);
@@ -107,6 +126,12 @@ export function createAgentChoice(context: RunsContext): AgentChoice {
     },
     get model() {
       return modelSelect.value || undefined;
+    },
+    set(chosen, model) {
+      harnessSelect.value = chosen;
+      wanted = model ?? undefined;
+      modelSelect.value = '';
+      changed();
     },
     onChange(listener) {
       listeners.push(listener);
