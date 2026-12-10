@@ -29,7 +29,7 @@ function dayLabel(date: string): string {
 }
 
 /** One build's heading and its list of changes. */
-function drawBuild(entry: BuildEntry, isNew: boolean): HTMLElement {
+export function drawBuild(entry: BuildEntry, isNew: boolean): HTMLElement {
   const heading = el(
     'h3',
     { className: 'whats-new-build' },

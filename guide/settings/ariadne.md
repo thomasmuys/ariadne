@@ -33,6 +33,7 @@ Every build of Ariadne since the v2 start, newest first, each with what it chang
   - **Update now** checks the free space once more, then downloads and installs the newer build and restarts. While a download runs, its progress shows here.
   - If the drive is too full, nothing downloads. The line says how much space the update needs and how much is free, for example "needs 460 MB, 180 MB free on C:". Free up some space, then choose **Check again**.
   - **Restart to update** installs a build that is already downloaded.
+- **New since build N**: while an update is available, downloading or ready, every build between the one you run and the one on offer, newest first, with what each changed. Ariadne reads this from the new build's release. Offline, it says it can't load the changes and tries again at the next check; the update itself works either way.
 - **See what's new** opens [What's new](#what-s-new).
 
 See [Install and update](/start/install#updates).

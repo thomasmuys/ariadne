@@ -32,7 +32,7 @@ import { isOlderVersion, UpdateController } from './update-state.ts';
  * Where builds are published. Keep in step with `publish` in
  * electron-builder.yml, which CI uses to write `latest.yml`.
  */
-const FEED = {
+export const FEED = {
   provider: 'github',
   owner: 'thomasmuys',
   repo: 'ariadne',

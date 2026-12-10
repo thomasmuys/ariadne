@@ -83,7 +83,7 @@ function dropOthers(dir: string, keep: string): void {
   }
 }
 
-type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 const MAX_LISTING_BYTES = 1024 * 1024;
 const MAX_YML_BYTES = 64 * 1024;
@@ -181,7 +181,7 @@ export async function fetchGoodInstaller(options: {
  * GitHub answers an asset request with a redirect to signed storage: follow
  * it only to an `https:` address, asking for the file alone.
  */
-async function fetchAsset(
+export async function fetchAsset(
   fetch: Fetch,
   url: string,
   headers: Record<string, string>,
@@ -203,7 +203,10 @@ function write(out: WriteStream, chunk: Uint8Array): Promise<void> {
 }
 
 /** Reads a response body as text, refusing more than `max` bytes. */
-async function readCapped(response: Response, max: number): Promise<string> {
+export async function readCapped(
+  response: Response,
+  max: number,
+): Promise<string> {
   if (!response.body) return '';
   const chunks: Uint8Array[] = [];
   let size = 0;
