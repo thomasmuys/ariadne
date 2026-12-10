@@ -9,6 +9,7 @@ import { projectFilesApi } from './project-files/channels.ts';
 import { hostApi } from './host-channels.ts';
 import { mailApi } from './mail/channels.ts';
 import { runNoticesApi } from './run-notices/channels.ts';
+import { taskRemindersApi } from './task-reminders/channels.ts';
 import { themeApi } from './theme-channels.ts';
 import { updateApi } from './update-channels.ts';
 
@@ -217,6 +218,7 @@ const BRIDGE_PARTS = [
   projectFilesApi,
   mailApi,
   runNoticesApi,
+  taskRemindersApi,
   helpApi,
 ] as const;
 

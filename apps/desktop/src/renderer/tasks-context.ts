@@ -40,6 +40,8 @@ export interface TaskFieldChange {
   fieldValues?: Record<string, CustomFieldValue | null>;
   /** How it repeats once done; null stops it. */
   repeat?: TaskRepeat | null;
+  /** When to remind the user, an ISO time; null clears it. */
+  remindAt?: string | null;
 }
 
 /**

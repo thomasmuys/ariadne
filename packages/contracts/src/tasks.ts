@@ -6,6 +6,7 @@ import {
   MAX_PROJECT_FIELDS,
 } from './custom-fields.ts';
 import { LabelColor } from './colors.ts';
+import { NoParams } from './no-params.ts';
 import { ProjectId } from './projects.ts';
 import { PageRef, YjsState, YjsUpdate } from './pages.ts';
 import { SprintId } from './sprints.ts';
@@ -35,6 +36,9 @@ export type TaskPriority = z.infer<typeof TaskPriority>;
 
 /** A due date as a calendar day (`2026-12-31`), without a time or zone. */
 export const TaskDueDate = z.iso.date();
+
+/** A reminder's moment, in UTC (`2026-12-10T08:00:00.000Z`). */
+export const TaskRemindAt = z.iso.datetime();
 
 export const TaskLabelId = z.uuid();
 export type TaskLabelId = z.infer<typeof TaskLabelId>;
@@ -137,6 +141,8 @@ export const Task = z.object({
   blockedBy: z.array(TaskId).max(MAX_BLOCKERS),
   /** How it repeats once done, or null when it doesn't. */
   repeat: TaskRepeat.nullable(),
+  /** When to remind the user about it, or null. Cleared once it fires. */
+  remindAt: TaskRemindAt.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -198,6 +204,7 @@ export const TaskMethods = {
    * sets the custom fields named (null clears one); each must be a field of
    * the task's project. A task that changes project loses the values of its
    * old project's fields. `repeat` sets how it repeats (null stops it).
+   * `remindAt` sets when to remind the user (null clears it).
    */
   'tasks.setFields': {
     params: z.object({
@@ -216,8 +223,19 @@ export const TaskMethods = {
         })
         .optional(),
       repeat: TaskRepeat.nullable().optional(),
+      remindAt: TaskRemindAt.nullable().optional(),
     }),
     result: Task,
+  },
+  /**
+   * Takes every reminder that is due: clears it and returns the tasks that
+   * are not done, for the desktop app to notify about. A reminder fires
+   * once, so a second call returns nothing for it. Reminders due while no
+   * app was there to take them wait for the next call.
+   */
+  'tasks.takeReminders': {
+    params: NoParams,
+    result: z.array(Task),
   },
   /**
    * Makes `blockerId` block `blockedId`, or stops it with `blocks: false`.
@@ -307,6 +325,12 @@ export const TaskEvents = [
   z.object({
     type: z.literal('event'),
     event: z.literal('tasks.changed'),
+    data: z.object({}),
+  }),
+  /** A reminder is due: the desktop app takes it with `tasks.takeReminders`. */
+  z.object({
+    type: z.literal('event'),
+    event: z.literal('tasks.remindersDue'),
     data: z.object({}),
   }),
   /** A Yjs update to a task's description, made by someone else. */

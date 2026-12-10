@@ -16,12 +16,10 @@ import {
   RUN_SEEN_CHANNEL,
   SET_RUN_NOTICES_CHANNEL,
 } from './channels.ts';
-import { RunNotices, type RunNotice } from './notices.ts';
+import { RunNotices } from './notices.ts';
 import { parseRunSeen, SeenQuestions } from './seen.ts';
+import { ShownNotices, type NoticeText, type NoticeTarget } from './shown.ts';
 import { RunNoticeStore } from './store.ts';
-
-/** Notifications kept clickable; older ones are closed. */
-const MAX_SHOWN = 20;
 
 export interface RunNoticesSetup {
   windows: AppWindows;
@@ -30,17 +28,25 @@ export interface RunNoticesSetup {
   showing: (runId: string) => WebContents[];
 }
 
+/** Shows desktop notifications, while the user has them on in Settings. */
+export interface Notifier {
+  /** Shows `text`, replacing an earlier one with the same `key`. */
+  notify(key: string, text: NoticeText, target: NoticeTarget): void;
+}
+
 /**
  * Desktop notifications when an agent run waits for an answer, finishes or
  * fails, unless the focused window already shows that run. A click brings a
- * window forward on that run. The user can turn them off in Settings. Main
- * also shares which waiting runs the user has seen, for every window's badge.
+ * window forward on that run. The user can turn them off in Settings, which
+ * other features' notifications (task reminders) follow too, through the
+ * `Notifier` this returns. Main also shares which waiting runs the user has
+ * seen, for every window's badge.
  */
 export function setUpRunNotices({
   windows,
   client,
   showing,
-}: RunNoticesSetup): void {
+}: RunNoticesSetup): Notifier {
   // Windows shows nothing for an app without one; the installer sets the same.
   if (process.platform === 'win32')
     app.setAppUserModelId('dev.ariadne.desktop');
@@ -65,7 +71,10 @@ export function setUpRunNotices({
     if (!notice || !enabled || !Notification.isSupported()) return;
     const focused = BrowserWindow.getFocusedWindow()?.webContents;
     if (focused && showing(notice.runId).includes(focused)) return;
-    shown.show(notice);
+    shown.show(notice.runId, notice, {
+      channel: OPEN_RUN_CHANNEL,
+      id: notice.runId,
+    });
   });
 
   windows.handle(GET_RUN_NOTICES_CHANNEL, () => enabled);
@@ -93,56 +102,10 @@ export function setUpRunNotices({
     shown.close(run.runId);
     windows.send(RUN_SEEN_CHANNEL, run);
   });
-}
 
-/**
- * The notifications on screen or in the system's list, one per run. Each is
- * held until replaced or closed here: Windows emits `close` when a toast
- * moves to the Action Center, and a click there must still reach it.
- */
-class ShownNotices {
-  readonly #byRun = new Map<string, Notification>();
-  readonly #windows: AppWindows;
-
-  constructor(windows: AppWindows) {
-    this.#windows = windows;
-  }
-
-  show({ runId, title, body }: RunNotice): void {
-    this.close(runId);
-    const notification = new Notification({ title, body });
-    this.#byRun.set(runId, notification);
-    notification.on('click', () => openRun(this.#windows, runId));
-    for (const id of this.#byRun.keys()) {
-      if (this.#byRun.size <= MAX_SHOWN) break;
-      this.close(id);
-    }
-    notification.show();
-  }
-
-  close(runId: string): void {
-    this.#byRun.get(runId)?.close();
-    this.#byRun.delete(runId);
-  }
-
-  closeAll(): void {
-    for (const runId of [...this.#byRun.keys()]) this.close(runId);
-  }
-}
-
-/** Brings a window forward and has it show the run; opens one if none is. */
-function openRun(windows: AppWindows, runId: string): void {
-  const open = windows.focusedOrFirst();
-  if (!open) {
-    const created = windows.create();
-    created.webContents.once('did-finish-load', () => {
-      if (!created.isDestroyed())
-        created.webContents.send(OPEN_RUN_CHANNEL, runId);
-    });
-    return;
-  }
-  if (open.isMinimized()) open.restore();
-  open.show();
-  open.focus();
-  open.webContents.send(OPEN_RUN_CHANNEL, runId);
+  return {
+    notify(key, text, target) {
+      if (enabled && Notification.isSupported()) shown.show(key, text, target);
+    },
+  };
 }

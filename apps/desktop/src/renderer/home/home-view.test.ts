@@ -35,6 +35,7 @@ function task(title: string, fields: Partial<Task> = {}): Task {
     fieldValues: {},
     blockedBy: [],
     repeat: null,
+    remindAt: null,
     createdAt: NOW.toISOString(),
     updatedAt: NOW.toISOString(),
     ...fields,

@@ -27,6 +27,7 @@ import { createMainViews } from './main-view.ts';
 import { createHomeView, HOME_VIEW, opensHome } from './home/home-view.ts';
 import { addWindowCommands } from './window-commands.ts';
 import { createAgentRuns } from './runs/agent-runs.ts';
+import { openRemindedTasks } from './task-reminder.ts';
 import type { RunsTarget } from './runs/runs-view.ts';
 import { createImprove } from './improve/improve-dialog.ts';
 import {
@@ -558,6 +559,7 @@ addWindowCommands(shell, {
   showTasks,
   showRuns,
 });
+openRemindedTasks(api, (id) => showTasks(id));
 
 // ── Assistant ──────────────────────────────────────────────────────────────
 
