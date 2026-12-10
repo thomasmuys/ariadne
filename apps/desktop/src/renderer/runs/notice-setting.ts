@@ -24,7 +24,7 @@ export function createNoticeSetting(
     'label',
     { className: 'setting-check' },
     box,
-    'Notify me when an agent run needs me or finishes',
+    'Notify me when an agent run needs me or finishes, and for task reminders',
   );
   root.replaceChildren(label);
 
@@ -59,7 +59,7 @@ export const notificationsSection: SettingsSection = {
   id: 'notifications',
   label: 'Notifications',
   group: 'General',
-  keywords: ['notify', 'alerts', 'runs'],
+  keywords: ['notify', 'alerts', 'runs', 'reminders'],
   mount(root, { api }) {
     const holder = el('div', { id: 'notifications' });
     root.append(holder);

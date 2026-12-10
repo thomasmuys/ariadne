@@ -17,6 +17,7 @@ import { handleMail } from './mail/setup.ts';
 import { handleProjectFiles } from './project-files/handlers.ts';
 import { setUpQuickCapture } from './quick-capture.ts';
 import { setUpRunNotices } from './run-notices/setup.ts';
+import { setUpTaskReminders } from './task-reminders/setup.ts';
 
 /**
  * Electron main process. Finds or starts the host, keeps one connection to it,
@@ -42,7 +43,12 @@ function run(): void {
   });
 
   const bridge = bridgeHost({ windows, capture, client });
-  setUpRunNotices({ windows, client, showing: bridge.showing });
+  const notifier = setUpRunNotices({
+    windows,
+    client,
+    showing: bridge.showing,
+  });
+  setUpTaskReminders({ client, notifier });
   handleDesktopActions({ windows, client });
   handleBackups({ windows, client });
   handleFiles({ windows, client });

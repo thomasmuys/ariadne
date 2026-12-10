@@ -296,7 +296,7 @@ export function createTasksView({
       active instanceof HTMLElement &&
       root.contains(active) &&
       active.matches(
-        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value, .task-repeat-gap-input, [aria-expanded="true"]',
+        '.task-due, .task-priority, .task-kind-select, .task-parent-select, .task-sprint-select, .task-field-value, .task-repeat-gap-input, .task-reminder-at, [aria-expanded="true"]',
       )
     );
   }
@@ -390,6 +390,7 @@ export function createTasksView({
           fieldValues: changed.fieldValues,
           blockedBy: changed.blockedBy,
           repeat: changed.repeat,
+          remindAt: changed.remindAt,
         })),
     );
   }

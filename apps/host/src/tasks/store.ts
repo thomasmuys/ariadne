@@ -35,6 +35,7 @@ import { writeValues } from './store/field-values.ts';
 import { replaceLinks, setBlock } from './store/blocks.ts';
 import { loadTasks } from './store/load.ts';
 import { openRepeating, repeatFinished } from './store/repeat.ts';
+import { hasDueReminders, takeDueReminders } from './store/reminders.ts';
 import {
   checkPlacement,
   placementChange,
@@ -82,6 +83,8 @@ export interface TaskFields extends PlacementFields {
   blocks?: readonly string[] | undefined;
   /** How it repeats once done; null stops it. */
   repeat?: TaskRepeat | null | undefined;
+  /** When to remind the user, an ISO time; null clears it. */
+  remindAt?: string | null | undefined;
 }
 
 /** Where a new task goes in the epic, task, subtask chain. */
@@ -390,6 +393,7 @@ export class TaskStore {
         projectId: project,
         sprintId: inheritedSprint(tx, parentId) ?? null,
         repeat: null,
+        remindAt: null,
         createdAt: now(),
         updatedAt: now(),
       };
@@ -464,6 +468,24 @@ export class TaskStore {
     // Dropping a task back where it was changes nothing to tell anyone.
     if (changed.length > 0) this.#emit({ kind: 'list', origin });
     return changed;
+  }
+
+  /** Whether a reminder is due at `at`. */
+  hasDueReminders(at: Date): boolean {
+    return hasDueReminders(this.#db, at.toISOString());
+  }
+
+  /**
+   * Clears every reminder due at `at`, once, and returns the tasks they were
+   * on that are not done.
+   */
+  takeReminders(at: Date): Task[] {
+    const { taken, rows } = this.#db.transaction((tx) => {
+      const due = takeDueReminders(tx, at.toISOString());
+      return { taken: due.taken, rows: loadTasks(tx, due.open) };
+    });
+    if (taken > 0) this.#emit({ kind: 'list', origin: undefined });
+    return rows;
   }
 
   delete(id: string, origin?: unknown): string {

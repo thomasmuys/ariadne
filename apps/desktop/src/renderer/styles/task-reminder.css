@@ -1,0 +1,14 @@
+/* A task's Remind me field (task-reminder.ts). */
+
+.task-reminder-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.task-reminder-field [hidden] {
+  display: none;
+}

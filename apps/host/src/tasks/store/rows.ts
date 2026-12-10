@@ -31,14 +31,18 @@ export const boardOrder = (
   b: { status: TaskStatus; position: number },
 ) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.position - b.position;
 
-/** The priority, due date and repeat in `fields` that differ from `before`. */
+type PlainField = 'priority' | 'dueDate' | 'repeat' | 'remindAt';
+
+/**
+ * The priority, due date, repeat and reminder in `fields` that differ from
+ * `before`. A reminder is stored as `toISOString` writes it, so reminders
+ * compare as text.
+ */
 export function plainChanges(
   before: TaskRow,
-  fields: {
-    [K in 'priority' | 'dueDate' | 'repeat']?: TaskRow[K] | undefined;
-  },
-): Partial<Pick<TaskRow, 'priority' | 'dueDate' | 'repeat'>> {
-  const set: Partial<Pick<TaskRow, 'priority' | 'dueDate' | 'repeat'>> = {};
+  fields: { [K in PlainField]?: TaskRow[K] | undefined },
+): Partial<Pick<TaskRow, PlainField>> {
+  const set: Partial<Pick<TaskRow, PlainField>> = {};
   if (fields.priority !== undefined && fields.priority !== before.priority)
     set.priority = fields.priority;
   if (fields.dueDate !== undefined && fields.dueDate !== before.dueDate)
@@ -48,6 +52,10 @@ export function plainChanges(
     JSON.stringify(fields.repeat) !== JSON.stringify(before.repeat)
   )
     set.repeat = fields.repeat;
+  if (fields.remindAt !== undefined) {
+    const remindAt = fields.remindAt && new Date(fields.remindAt).toISOString();
+    if (remindAt !== before.remindAt) set.remindAt = remindAt;
+  }
   return set;
 }
 
@@ -79,6 +87,7 @@ export function toTask(
     fieldValues: { ...fieldValues },
     blockedBy: [...blockedBy],
     repeat: row.repeat,
+    remindAt: row.remindAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

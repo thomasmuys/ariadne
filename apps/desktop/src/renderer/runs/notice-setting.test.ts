@@ -26,7 +26,7 @@ describe('notification setting', () => {
     await settle();
     expect(box.checked).toBe(false);
     expect(box.closest('label')?.textContent).toBe(
-      'Notify me when an agent run needs me or finishes',
+      'Notify me when an agent run needs me or finishes, and for task reminders',
     );
   });
 

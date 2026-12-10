@@ -101,6 +101,11 @@ blocks). A task is **blocked** while one of its blockers is not done. A task
 cannot block itself, nor a task that blocks it.
 _Avoid_: Dependency, prerequisite
 
+**Reminder**: A time to be told about a task (`remindAt` on the task). The
+host says when one is due, the desktop app takes it and shows a desktop
+notification that opens the task. It fires once and then clears.
+_Avoid_: Alarm, alert, notification (that is how it shows)
+
 **Repeat**: How a task comes back once done (`repeat` on the task: daily,
 every weekday, weekly on some days, monthly, or every few days, counted from
 its due date or from the day it is done). Moving a repeating task to Done

@@ -28,6 +28,7 @@ function task(
     fieldValues: {},
     blockedBy: [],
     repeat: null,
+    remindAt: null,
     createdAt: updatedAt,
     updatedAt,
   };

@@ -10,6 +10,7 @@ import type * as Y from 'yjs';
 import type { LabelPicker } from './label-picker.ts';
 import { createRunLinks } from './runs/run-links.ts';
 import { createTaskBlocks } from './task-blocks.ts';
+import { createReminderField, reminderDrafts } from './task-reminder.ts';
 import { createRepeatField, type PendingRepeats } from './task-repeat.ts';
 import { createTaskCodeLinks } from './task-code-links.ts';
 import type { StarButton } from './shortcuts.ts';
@@ -196,6 +197,7 @@ export function createTaskDetail({
   // The tasks that block the open one, and those it blocks.
   const blocks = createTaskBlocks(context);
   const pendingRepeats: PendingRepeats = new Map();
+  const reminders = reminderDrafts();
   const descriptionLabel = el('h2', { textContent: 'Description' });
   const editorHost = el('div', { className: 'task-description' });
   // The pages that mention the open task with a chip.
@@ -460,6 +462,12 @@ export function createTaskDetail({
         today: context.today,
         pending: pendingRepeats,
         save: (repeat, done) => context.setFields(task, { repeat }, done),
+      }),
+      createReminderField({
+        task,
+        now: () => new Date(),
+        drafts: reminders,
+        save: (remindAt, done) => context.setFields(task, { remindAt }, done),
       }),
       labelsField,
       ...context.fields

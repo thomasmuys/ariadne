@@ -5,6 +5,7 @@ import { isAutomated } from '../origins.ts';
 import type { PageStore } from '../pages.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
+import { ReminderClock } from './reminders.ts';
 import type { TaskStore } from './store.ts';
 import { TimeEntryStore } from './time.ts';
 
@@ -17,16 +18,22 @@ type TaskMethod = Extract<
   | `timeEntries.${string}`
 >;
 
+export interface TaskFeatureOptions {
+  /** The clock reminders read; tests move it on. */
+  now?: () => Date;
+  /** Whether reminders are checked on their own; tests call `check`. */
+  timers?: boolean;
+}
+
 /**
  * Tasks, their labels, sprints and time entries. Every client keeps the task list
  * current; there are few enough tasks and description edits that no watch
  * list is needed yet.
  */
-export function taskFeature({
-  db,
-  workspace,
-  clients,
-}: HostContext): HostFeature<TaskMethod> {
+export function taskFeature(
+  { db, workspace, clients }: Pick<HostContext, 'db' | 'workspace' | 'clients'>,
+  { now = () => new Date(), timers = true }: TaskFeatureOptions = {},
+): HostFeature<TaskMethod> & { reminders: ReminderClock } {
   const { tasks, pages, projects } = workspace;
   const time = new TimeEntryStore(db);
   time.follow(tasks);
@@ -53,13 +60,30 @@ export function taskFeature({
       data: { taskIds },
     }),
   );
+  const reminders = new ReminderClock({
+    tasks,
+    now,
+    due: () =>
+      clients.broadcast({
+        type: 'event',
+        event: 'tasks.remindersDue',
+        data: {},
+      }),
+  });
+  if (timers) reminders.every();
   return {
+    reminders,
     handlers: taskHandlers({
       tasks,
       time,
       pages,
       codeLinks: new CodeLinks({ tasks, projects }),
+      now,
     }),
+    close: () => {
+      reminders.close();
+      return Promise.resolve();
+    },
   };
 }
 
@@ -73,11 +97,13 @@ function taskHandlers<C>({
   time,
   pages,
   codeLinks,
+  now,
 }: {
   tasks: TaskStore;
   time: TimeEntryStore;
   pages: Pick<PageStore, 'list' | 'taskMentions'>;
   codeLinks: Pick<CodeLinks, 'forTask'>;
+  now: () => Date;
 }): Pick<RpcHandlers<C>, TaskMethod> {
   return {
     'tasks.list': () => tasks.list(),
@@ -111,6 +137,7 @@ function taskHandlers<C>({
       markdown: storedMarkdown(tasks.load(id), { pages, tasks }),
     }),
     'tasks.codeLinks': ({ id, source }) => codeLinks.forTask(id, source),
+    'tasks.takeReminders': () => tasks.takeReminders(now()),
     'taskLabels.list': () => tasks.labels(),
     'taskLabels.create': ({ name, color }, connection) =>
       tasks.createLabel(name, color, connection),

@@ -186,6 +186,8 @@ export const tasks = sqliteTable(
      * null. The copy made when it is done takes it over.
      */
     repeat: text('repeat', { mode: 'json' }).$type<TaskRepeat>(),
+    /** When to remind the user, as an ISO time in UTC; null once it fired. */
+    remindAt: text('remind_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -194,6 +196,7 @@ export const tasks = sqliteTable(
     index('tasks_parent').on(table.parentId),
     index('tasks_project').on(table.projectId),
     index('tasks_sprint').on(table.sprintId),
+    index('tasks_remind_at').on(table.remindAt),
   ],
 );
 

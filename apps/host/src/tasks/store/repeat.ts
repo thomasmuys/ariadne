@@ -67,6 +67,8 @@ function copyOf(tx: Tx, row: TaskRow, today: string): TaskRow | undefined {
     doneAt: null,
     sprintId: copySprint(tx, row),
     repeat,
+    // A reminder was about this one; the copy is due another day.
+    remindAt: null,
     createdAt: at,
     updatedAt: at,
   };

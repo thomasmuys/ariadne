@@ -25,6 +25,7 @@ const task = (n: number, fields: Partial<Task> = {}): Task => ({
   fieldValues: {},
   blockedBy: [],
   repeat: null,
+  remindAt: null,
   createdAt: '2026-12-01T00:00:00.000Z',
   updatedAt: '2026-12-01T00:00:00.000Z',
   ...fields,
