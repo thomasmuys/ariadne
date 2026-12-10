@@ -10,7 +10,7 @@ import * as Y from 'yjs';
 import type { WorkspaceDb } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import type { PageStore } from './pages.ts';
-import type { TaskStore } from './tasks.ts';
+import type { TaskStore } from './tasks/store.ts';
 import { pageText } from './search.ts';
 
 type Kind = 'page' | 'task';

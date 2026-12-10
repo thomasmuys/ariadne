@@ -4,7 +4,7 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import type { Embedder } from './embeddings.ts';
 import { PageStore } from './pages.ts';
 import { chunkText, meaningHitsText, SemanticIndex } from './semantic.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 
 /**
  * Stands in for the model: words about the same topic land on the same axis,

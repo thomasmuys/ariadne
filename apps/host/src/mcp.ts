@@ -29,7 +29,7 @@ import {
   registerProjectTools,
 } from './mcp-projects.ts';
 import { registerTrashTools } from './mcp-trash.ts';
-import { registerTaskTools } from './mcp-tasks.ts';
+import { registerTaskTools } from './tasks/mcp.ts';
 import { storedMarkdown } from './stored-markdown.ts';
 import { EditError, replaceText } from './page-edit.ts';
 import type { CommentStore } from './comments.ts';
@@ -41,7 +41,7 @@ import {
   type MeaningSearch,
 } from './semantic.ts';
 import type { Runs } from './runs/tracker.ts';
-import type { TaskStore } from './tasks.ts';
+import type { TaskStore } from './tasks/store.ts';
 import { tokensMatch } from './token.ts';
 
 /** Port the MCP server listens on by default, next to the host's own. */

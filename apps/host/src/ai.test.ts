@@ -8,7 +8,7 @@ import { PageStore } from './pages.ts';
 import { ProjectStore } from './projects.ts';
 import { RpcError } from './rpc.ts';
 import { pageText } from './search.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 import { AI_ORIGIN } from './ai-tools.ts';
 import * as Y from 'yjs';
 

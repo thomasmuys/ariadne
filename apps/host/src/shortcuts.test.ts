@@ -7,7 +7,7 @@ import { openDatabase, type OpenedDatabase } from './db/index.ts';
 import { PageStore } from './pages.ts';
 import { RpcError } from './rpc.ts';
 import { ShortcutStore, type ShortcutChange } from './shortcuts.ts';
-import { TaskStore } from './tasks.ts';
+import { TaskStore } from './tasks/store.ts';
 
 let database: OpenedDatabase;
 let pages: PageStore;

@@ -1,0 +1,315 @@
+import {
+  childrenOf,
+  DUE_FILTERS,
+  localDay,
+  PAGE_CONTENT_FIELD,
+  PRIORITY_FILTERS,
+  TaskKind,
+  TaskPriority,
+  TaskStatus,
+  type Project,
+} from '@ariadne/contracts';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import {
+  fromMarkdown,
+  MarkdownError,
+  pageLinkMarkdown,
+  toMarkdown,
+} from '../markdown.ts';
+import { ProjectRef, projectName } from '../mcp-projects.ts';
+import { AGENT_ORIGIN } from '../origins.ts';
+import type { PageStore } from '../pages.ts';
+import { ProjectError } from '../projects.ts';
+import { TaskError, type TaskFilter, type TaskStore } from './store.ts';
+import {
+  failure,
+  fieldsText,
+  labelNames,
+  line,
+  lines,
+  STATUS_LABEL,
+  text,
+  type ToolResult,
+} from './mcp/text.ts';
+import { DueDateArg, LabelsArg, TaskRef, Title } from './mcp/args.ts';
+import { updateTask, UpdateInput, type TaskUpdate } from './mcp/update.ts';
+
+/** Largest description one call may write. */
+const MAX_MARKDOWN = 200_000;
+
+const ListInput = {
+  status: z
+    .enum(['open', 'all', ...TaskStatus.options])
+    .optional()
+    .describe('open (the default), all, todo, doing or done'),
+  priority: z
+    .enum(PRIORITY_FILTERS)
+    .optional()
+    .describe(
+      'Only tasks of this priority or higher; none lists those without one',
+    ),
+  due: z
+    .enum(DUE_FILTERS)
+    .optional()
+    .describe(
+      'overdue (past due, not done), today, week (due this Monday to Sunday), later (after this week) or none (no due date)',
+    ),
+  label: z.string().max(40).optional().describe('Only tasks with this label'),
+  inside: TaskRef.optional().describe(
+    'Only tasks inside this epic or task (key or id), at any depth',
+  ),
+  project: ProjectRef.optional(),
+};
+
+const CreateInput = {
+  title: Title,
+  status: TaskStatus.optional(),
+  kind: TaskKind.optional().describe('task (the default) or epic'),
+  parent: TaskRef.optional().describe(
+    'The epic or task it goes inside (key or id)',
+  ),
+  description: z.string().max(MAX_MARKDOWN).optional(),
+  priority: TaskPriority.optional(),
+  due_date: DueDateArg,
+  labels: LabelsArg,
+  project: ProjectRef.optional(),
+};
+
+const SearchInput = {
+  query: z.string().min(1).max(200),
+  limit: z.number().int().min(1).max(50).optional(),
+  project: ProjectRef.optional(),
+};
+
+type ListArgs = z.infer<z.ZodObject<typeof ListInput>>;
+type SearchArgs = z.infer<z.ZodObject<typeof SearchInput>>;
+type CreateArgs = z.infer<z.ZodObject<typeof CreateInput>>;
+
+/** What the task tools work with. */
+interface TaskTools {
+  tasks: TaskStore;
+  pages: Pick<PageStore, 'taskMentions'>;
+  /** The project an agent named; undefined means the whole workspace. */
+  scope: (ref: string | undefined) => Project | undefined;
+}
+
+/** Turns errors an agent can fix into tool failures it can read. */
+const guard =
+  <A>(run: (args: A) => ToolResult) =>
+  (args: A) => {
+    try {
+      return run(args);
+    } catch (error) {
+      if (
+        error instanceof TaskError ||
+        error instanceof MarkdownError ||
+        error instanceof ProjectError
+      ) {
+        return failure(error.message);
+      }
+      throw error;
+    }
+  };
+
+/**
+ * Task tools for agents. Every write goes through TaskStore with the agent
+ * origin, so open apps update at once and know an agent made the change.
+ */
+export function registerTaskTools(
+  server: McpServer,
+  tasks: TaskStore,
+  pages: Pick<PageStore, 'taskMentions'>,
+  scope: TaskTools['scope'] = (ref) => {
+    if (ref === undefined) return undefined;
+    throw new ProjectError('Projects are not available here.');
+  },
+): void {
+  const tools: TaskTools = { tasks, pages, scope };
+
+  server.registerTool(
+    'list_tasks',
+    {
+      title: 'List tasks',
+      description:
+        'List tasks with their key, status, priority, due date, labels, parent, subtask progress and id, in board order. Epics are marked. By default only open tasks (to do and doing). Filter by project, priority, due date, label, or by the epic or task they sit in.',
+      inputSchema: ListInput,
+      annotations: { readOnlyHint: true },
+    },
+    guard((args: ListArgs) => listTasks(tools, args)),
+  );
+
+  server.registerTool(
+    'search_tasks',
+    {
+      title: 'Search tasks',
+      description:
+        'Find tasks by key (T-12) or by words in their title or description. Every word must match. Give a project to search only its tasks.',
+      inputSchema: SearchInput,
+      annotations: { readOnlyHint: true },
+    },
+    guard((args: SearchArgs) => searchTasks(tools, args)),
+  );
+
+  server.registerTool(
+    'read_task',
+    {
+      title: 'Read task',
+      description:
+        'Read a task: its key, title, status, priority, due date, labels and parent, its description as Markdown, the tasks inside it, and the pages that mention it.',
+      inputSchema: { task: TaskRef },
+      annotations: { readOnlyHint: true },
+    },
+    guard(({ task }: { task: string }) => readTask(tools, task)),
+  );
+
+  server.registerTool(
+    'create_task',
+    {
+      title: 'Create task',
+      description:
+        "Create a task at the end of a status (to do by default), optionally with a Markdown description, a priority, a due date and labels. Make it an epic to group other tasks, or put it inside an epic or task with `parent`; the chain goes at most epic, task, subtask. Give a project to put it in that project; a task inside another joins the parent's project. Returns its key.",
+      inputSchema: CreateInput,
+    },
+    guard((args: CreateArgs) => createTask(tools, args)),
+  );
+
+  server.registerTool(
+    'update_task',
+    {
+      title: 'Update task',
+      description:
+        'Rename a task, move it to another status (todo, doing, done), for example to mark it done, or set its priority, due date, labels, kind (task or epic) or parent. A moved task goes to the end of its new status unless `index` says where (0 is the top). Moving a task with open subtasks to done leaves them open unless `subtasks` is done.',
+      inputSchema: UpdateInput,
+    },
+    guard((args: TaskUpdate) => updateTask(tasks, args)),
+  );
+}
+
+function listTasks({ tasks, scope }: TaskTools, args: ListArgs): ToolResult {
+  const project = scope(args.project);
+  const filter = listFilter(tasks, args, project);
+  if (typeof filter === 'string') return text(filter);
+  const shown = tasks.list(filter);
+  const where = project ? ` in ${projectName(project)}` : '';
+  if (shown.length === 0) {
+    const { priority, due, labelId, insideId } = filter;
+    if (priority !== 'any' || due !== 'any' || labelId || insideId)
+      return text(`No tasks${where} match those filters.`);
+    return text(
+      filter.status === 'all'
+        ? `There are no tasks${where} yet.`
+        : `No ${filter.status} tasks${where}.`,
+    );
+  }
+  // Due dates mean little to an agent that does not know the day.
+  const dated = filter.due !== 'any' || shown.some((task) => task.dueDate);
+  const heading = [
+    dated ? `Today is ${filter.today}.` : '',
+    project ? `Tasks in ${projectName(project)}:` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const list = lines(tasks, shown);
+  return text(heading ? `${heading}\n${list}` : list);
+}
+
+/** The store filter for `list_tasks`, or why there can be no tasks. */
+function listFilter(
+  tasks: TaskStore,
+  { status = 'open', priority = 'any', due = 'any', label, inside }: ListArgs,
+  project: Project | undefined,
+): Required<TaskFilter> | string {
+  const insideId = inside === undefined ? undefined : tasks.find(inside).id;
+  const labelId = label === undefined ? undefined : tasks.findLabel(label)?.id;
+  if (label !== undefined && !labelId)
+    return `There is no label called “${label}”.`;
+  return {
+    status,
+    priority,
+    due,
+    labelId,
+    insideId,
+    projectId: project?.id,
+    today: localDay(),
+  };
+}
+
+function searchTasks(
+  { tasks, scope }: TaskTools,
+  { query, limit = 10, project: ref }: SearchArgs,
+): ToolResult {
+  const project = scope(ref);
+  const hits = tasks.search(query, { limit, projectId: project?.id });
+  if (hits.length === 0) {
+    const where = project ? ` in ${projectName(project)}` : '';
+    return text(`No tasks${where} match “${query}”.`);
+  }
+  return text(lines(tasks, hits));
+}
+
+function readTask({ tasks, pages }: TaskTools, ref: string): ToolResult {
+  const task = tasks.find(ref);
+  const all = tasks.list();
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const names = labelNames(tasks);
+  const children = childrenOf(all, task.id).map((t) => line(t, names, all));
+  const body = tasks.readDescription(task.id, (doc) =>
+    toMarkdown(doc, undefined, (id) => byId.get(id)),
+  );
+  const mentions = pages
+    .taskMentions(task.id)
+    .map((page) => `- ${pageLinkMarkdown(page.id, page.title)}`);
+  const fields = fieldsText(task, names, all);
+  return text(
+    `# ${task.key} ${task.title || 'Untitled'}\n\n${
+      task.kind === 'epic' ? 'Epic, status' : 'Status'
+    }: ${STATUS_LABEL[task.status]}${
+      fields ? `, ${fields}` : ''
+    } (id: ${task.id})${body ? `\n\n${body}` : ''}${
+      children.length > 0
+        ? `\n\n${task.kind === 'epic' ? 'Tasks' : 'Subtasks'}:\n${children.join('\n')}`
+        : ''
+    }${mentions.length > 0 ? `\n\nMentioned in:\n${mentions.join('\n')}` : ''}`,
+  );
+}
+
+function createTask(
+  { tasks, scope }: TaskTools,
+  { title, description, parent, project: ref, due_date, ...fields }: CreateArgs,
+): ToolResult {
+  // Convert first, so bad Markdown leaves no task behind.
+  const blocks = description ? fromMarkdown(description) : [];
+  const project = scope(ref);
+  const parentTask = parent ? tasks.find(parent) : undefined;
+  if (project && parentTask && parentTask.projectId !== project.id) {
+    return failure(
+      `${parentTask.key} is not in ${projectName(project)}. Leave out the project, or pick a parent inside it.`,
+    );
+  }
+  const task = tasks.add(
+    title,
+    {
+      ...fields,
+      dueDate: due_date,
+      parentId: parentTask?.id ?? null,
+      projectId: project?.id ?? null,
+    },
+    AGENT_ORIGIN,
+  );
+  if (blocks.length > 0) {
+    tasks.writeDescription(
+      task.id,
+      (doc) => doc.getXmlFragment(PAGE_CONTENT_FIELD).insert(0, blocks),
+      AGENT_ORIGIN,
+    );
+  }
+  const details = fieldsText(task, labelNames(tasks), tasks.list());
+  return text(
+    `Created ${task.kind === 'epic' ? 'epic ' : ''}${task.key} “${task.title}”${
+      project ? ` in ${projectName(project)},` : ''
+    } in ${STATUS_LABEL[task.status]}${
+      details ? `, ${details}` : ''
+    } (id: ${task.id}).`,
+  );
+}

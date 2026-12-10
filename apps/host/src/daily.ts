@@ -9,7 +9,7 @@ import { asc, eq, isNull } from 'drizzle-orm';
 import type { WorkspaceDb } from './db/index.ts';
 import { dailyNotes, pages, workspaceMeta } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
-import type { TaskStore } from './tasks.ts';
+import type { TaskStore } from './tasks/store.ts';
 import type { TemplateService } from './templates.ts';
 
 /** Where the page that holds the daily notes is remembered. */

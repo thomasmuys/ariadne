@@ -7,7 +7,7 @@ import type { WorkspaceDb } from './db/index.ts';
 import { projectFolders, projects } from './db/schema.ts';
 import type { PageStore } from './pages.ts';
 import { RpcError } from './rpc.ts';
-import type { TaskStore } from './tasks.ts';
+import type { TaskStore } from './tasks/store.ts';
 
 /** A request the client got wrong, such as a missing project. */
 export class ProjectError extends RpcError {
