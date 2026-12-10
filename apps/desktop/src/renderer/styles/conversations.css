@@ -1,0 +1,235 @@
+/* The Chat view: saved conversations with the AI about the whole workspace. */
+
+/* Chat replaces the page view; the page stays open behind it. */
+main[data-view='chat'] > #page,
+main[data-view='chat'] > #empty {
+  display: none;
+}
+
+/* A wide view whose list and conversation fill the window's height. */
+#chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding-bottom: var(--space-5);
+}
+
+#chat[hidden] {
+  display: none;
+}
+
+.chat-columns {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.chat-side {
+  min-height: 0;
+  overflow: auto;
+  border-right: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.chat-list {
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+}
+
+button.chat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  margin-bottom: 2px;
+  padding: 6px 10px;
+  text-align: left;
+  background: none;
+  border-color: transparent;
+}
+
+button.chat-item:hover {
+  background: var(--hover);
+}
+
+button.chat-item[aria-current='true'] {
+  background: var(--selected);
+  font-weight: 600;
+}
+
+.chat-item-title {
+  overflow-wrap: anywhere;
+}
+
+.chat-item-meta {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+.chat-list-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-2);
+}
+
+.chat-list-empty[hidden] {
+  display: none;
+}
+
+.chat-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.chat-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.chat-title {
+  flex: 1 1 24ch;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.chat-title-field {
+  flex: 1 1 24ch;
+}
+
+.chat-pane-head [hidden] {
+  display: none;
+}
+
+.chat-transcript {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-4) var(--space-5);
+}
+
+.chat-messages {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-intro {
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.chat-message {
+  margin: 0 0 var(--space-4);
+  line-height: 1.6;
+}
+
+.chat-question .chat-text {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--selected);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-answer .chat-text {
+  overflow-wrap: anywhere;
+}
+
+.chat-answer .chat-text > :first-child {
+  margin-top: 0;
+}
+
+.chat-answer h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.chat-answer p,
+.chat-answer ul,
+.chat-answer ol {
+  margin: 0 0 var(--space-2);
+}
+
+.chat-answer code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.chat-answer pre {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--canvas);
+  white-space: pre-wrap;
+}
+
+.chat-message a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.chat-refs {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.chat-refs-label {
+  font-weight: 600;
+}
+
+.chat-step {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.chat-error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+  overflow-wrap: anywhere;
+}
+
+.chat-ask {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.chat-input {
+  flex: 1;
+  min-height: 60px;
+  padding: var(--space-2);
+  resize: vertical;
+  font: inherit;
+}
+
+@media (max-width: 900px) {
+  .chat-columns {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+}

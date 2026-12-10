@@ -1,0 +1,488 @@
+import type {
+  CanUseTool,
+  Options,
+  SDKMessage,
+} from '@anthropic-ai/claude-agent-sdk';
+import type { ConversationMessage } from '@ariadne/contracts';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { claudeEnv, type RunQuery } from '../claude-code/claude-code.ts';
+import { NO_CLAUDE_TEXT } from '../claude-code/claude-program.ts';
+import { openDatabase, type OpenedDatabase } from '../db/index.ts';
+import { PageStore } from '../pages.ts';
+import { Runs } from '../runs/tracker.ts';
+import { TaskStore } from '../tasks/store.ts';
+import { Conversations, type ConversationChange } from './conversations.ts';
+import { conversationEvent } from './rpc.ts';
+
+const ID = '7f0c4a52-3b1e-4a8e-9d55-2f3c9a1b6e01';
+const OTHER = '1b2c3d4e-5f60-4718-9a2b-3c4d5e6f7a8b';
+
+type Turn = (
+  prompt: string,
+  options: Options,
+) => AsyncIterable<SDKMessage> | Iterable<SDKMessage>;
+
+/**
+ * A stand-in for the Agent SDK's `query`: says it started, plays `turn` for
+ * the one question it is sent, and ends with a result. Throws once aborted.
+ */
+function fakeClaude(
+  turn: Turn,
+  { apiKeySource = 'none' } = {},
+): RunQuery & { calls: { prompt: string; options: Options }[] } {
+  const calls: { prompt: string; options: Options }[] = [];
+  const query: RunQuery = ({ prompt, options }) => {
+    async function* run(): AsyncGenerator<SDKMessage> {
+      const signal = options.abortController!.signal;
+      yield {
+        type: 'system',
+        subtype: 'init',
+        apiKeySource,
+        claude_code_version: '9.9.9',
+      } as unknown as SDKMessage;
+      for await (const message of prompt) {
+        const text = message.message.content as string;
+        calls.push({ prompt: text, options });
+        for await (const out of turn(text, options)) {
+          if (signal.aborted) throw new Error('aborted');
+          yield out;
+        }
+        yield {
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          result: 'done',
+        } as unknown as SDKMessage;
+      }
+    }
+    return run();
+  };
+  return Object.assign(query, { calls });
+}
+
+const assistant = (...content: unknown[]) =>
+  ({
+    type: 'assistant',
+    message: { content },
+    parent_tool_use_id: null,
+  }) as unknown as SDKMessage;
+
+const toolUse = (id: string, name: string, input: unknown) => ({
+  type: 'tool_use',
+  id,
+  name: `mcp__ariadne__${name}`,
+  input,
+});
+
+const toolResult = (id: string, text: string, isError = false) =>
+  ({
+    type: 'user',
+    message: {
+      role: 'user',
+      content: [
+        {
+          type: 'tool_result',
+          tool_use_id: id,
+          content: text,
+          is_error: isError,
+        },
+      ],
+    },
+    parent_tool_use_id: null,
+  }) as unknown as SDKMessage;
+
+const delta = (text: string) =>
+  ({
+    type: 'stream_event',
+    event: {
+      type: 'content_block_delta',
+      index: 0,
+      delta: { type: 'text_delta', text },
+    },
+  }) as unknown as SDKMessage;
+
+const messageStart = {
+  type: 'stream_event',
+  event: { type: 'message_start' },
+} as unknown as SDKMessage;
+
+/** Waits until the reply is stopped, as Claude Code does mid-answer. */
+const aborted = (options: Options) =>
+  new Promise<never>((_resolve, reject) =>
+    options.abortController!.signal.addEventListener('abort', () =>
+      reject(new Error('aborted')),
+    ),
+  );
+
+let database: OpenedDatabase;
+let pages: PageStore;
+let tasks: TaskStore;
+let service: Conversations | undefined;
+let changes: ConversationChange[];
+
+beforeEach(() => {
+  database = openDatabase(':memory:');
+  pages = new PageStore(database.db);
+  tasks = new TaskStore(database.db);
+  changes = [];
+});
+
+afterEach(async () => {
+  await service?.close();
+  service = undefined;
+  database.close();
+});
+
+function create(
+  query: RunQuery,
+  extra: { findClaudePath?: () => Promise<string | undefined> } = {},
+): Conversations {
+  service = new Conversations({
+    db: database.db,
+    pages: () => pages.list(),
+    tasks: () => tasks.list(),
+    tools: () => new McpServer({ name: 'ariadne', version: '0' }),
+    query,
+    findClaudePath: () => Promise.resolve('/found/claude'),
+    env: claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-secret' }),
+    tracker: new Runs({ quietMs: 0 }),
+    now: () => new Date('2026-12-10T09:00:00.000Z'),
+    ...extra,
+  });
+  service.onChange((change) => changes.push(change));
+  return service;
+}
+
+/** Resolves with the stored reply once one arrives. */
+function replied(conversations: Conversations): Promise<ConversationMessage> {
+  return new Promise((resolve) => {
+    const stop = conversations.onChange((change) => {
+      if (change.kind === 'message' && change.message.role === 'assistant') {
+        stop();
+        resolve(change.message);
+      }
+    });
+  });
+}
+
+/** Resolves once the conversation stops answering. */
+function idle(conversations: Conversations, id = ID): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = conversations.onChange((change) => {
+      if (
+        change.kind === 'conversation' &&
+        change.conversation.id === id &&
+        change.conversation.status === 'idle'
+      ) {
+        stop();
+        resolve();
+      }
+    });
+  });
+}
+
+describe('Conversations', () => {
+  it('answers with links to the pages it read, and keeps the conversation', async () => {
+    const page = pages.create(null, 'Inventory system');
+    const conversations = create(
+      fakeClaude(() => [
+        assistant(toolUse('t1', 'search_by_meaning', { query: 'inventory' })),
+        toolResult('t1', `- Inventory system (id: ${page.id})`),
+        assistant(toolUse('t2', 'read_page', { id: page.id })),
+        toolResult('t2', '# Inventory system\n\nWe chose a grid.'),
+        messageStart,
+        delta('You chose '),
+        delta('a grid.'),
+        assistant({
+          type: 'text',
+          text: `You chose a grid ([Inventory system](ariadne:page/${page.id})).`,
+        }),
+      ]),
+    );
+    const reply = replied(conversations);
+    const sent = conversations.send(
+      ID,
+      'What did I decide about the inventory system?\nBe brief.',
+    );
+    expect(sent).toMatchObject({
+      id: ID,
+      title: 'What did I decide about the inventory system?',
+      status: 'answering',
+    });
+
+    expect(await reply).toMatchObject({
+      role: 'assistant',
+      text: `You chose a grid ([Inventory system](ariadne:page/${page.id})).`,
+      reads: [{ kind: 'page', id: page.id, title: 'Inventory system' }],
+      created: [],
+      error: null,
+    });
+    await idle(conversations);
+    const { conversation, messages } = conversations.get(ID);
+    expect(conversation.status).toBe('idle');
+    expect(messages.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(conversations.list().map((c) => c.id)).toEqual([ID]);
+    const progress = changes.flatMap((c) =>
+      c.kind === 'progress' ? [c.text ?? c.step] : [],
+    );
+    expect(progress).toEqual([
+      'Searching for “inventory”',
+      'Reading a page',
+      'You chose ',
+      'a grid.',
+    ]);
+  });
+
+  it('starts Claude Code with only the workspace tools and no API key', async () => {
+    const query = fakeClaude(() => [assistant({ type: 'text', text: 'Hi' })]);
+    const conversations = create(query);
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello');
+    await reply;
+    const { options } = query.calls[0]!;
+    expect(options).toMatchObject({
+      tools: [],
+      settingSources: [],
+      strictMcpConfig: true,
+      persistSession: false,
+      pathToClaudeCodeExecutable: '/found/claude',
+    });
+    expect(Object.keys(options.mcpServers!)).toEqual(['ariadne']);
+    expect(options.env).not.toHaveProperty('ANTHROPIC_API_KEY');
+    expect(options.allowedTools).toBeUndefined();
+    expect(options.disallowedTools).toContain('mcp__ariadne__delete_page');
+  });
+
+  it('creates a few pages and tasks per reply, and nothing else', async () => {
+    let canUseTool: CanUseTool | undefined;
+    const conversations = create(
+      fakeClaude((_prompt, options) => {
+        canUseTool = options.canUseTool;
+        return [assistant({ type: 'text', text: 'Ok' })];
+      }),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Plan the week');
+    await reply;
+    const ask = (tool: string) =>
+      canUseTool!(tool, {}, {
+        signal: new AbortController().signal,
+        toolUseID: 'x',
+        mcpServer: { name: 'ariadne', source: 'sdk' },
+      } as never).then((answer) => answer?.behavior);
+
+    expect(await ask('mcp__ariadne__read_page')).toBe('allow');
+    expect(await ask('mcp__ariadne__update_task')).toBe('deny');
+    expect(await ask('Bash')).toBe('deny');
+    const tasksAllowed = [];
+    for (let i = 0; i < 6; i++)
+      tasksAllowed.push(await ask('mcp__ariadne__create_task'));
+    expect(tasksAllowed).toEqual([
+      'allow',
+      'allow',
+      'allow',
+      'allow',
+      'allow',
+      'deny',
+    ]);
+    expect(await ask('mcp__ariadne__create_page')).toBe('allow');
+  });
+
+  it('lists what a reply created', async () => {
+    const conversations = create(
+      fakeClaude(() => {
+        const page = pages.create(null, 'Week plan');
+        return [
+          assistant(toolUse('t1', 'create_page', { title: 'Week plan' })),
+          toolResult('t1', `Created “Week plan” (id: ${page.id}).`),
+          assistant(toolUse('t2', 'create_task', { title: 'Broken' })),
+          toolResult('t2', 'Not allowed', true),
+          assistant({ type: 'text', text: 'Made it.' }),
+        ];
+      }),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Make a page for the week');
+    const message = await reply;
+    expect(message.created).toEqual([
+      { kind: 'page', id: pages.list()[0]!.id, title: 'Week plan' },
+    ]);
+    expect(message.reads).toEqual([]);
+  });
+
+  it('sends the conversation so far with a follow-up', async () => {
+    const query = fakeClaude((prompt) => [
+      assistant({ type: 'text', text: `Answer ${prompt.length}` }),
+    ]);
+    const conversations = create(query);
+    let reply = replied(conversations);
+    conversations.send(ID, 'First question');
+    await reply;
+    await idle(conversations);
+    reply = replied(conversations);
+    conversations.send(ID, 'And then?');
+    await reply;
+    expect(query.calls[0]!.prompt).toBe('First question');
+    expect(query.calls[1]!.prompt).toContain('User: First question');
+    expect(query.calls[1]!.prompt).toContain('Assistant: Answer 14');
+    expect(query.calls[1]!.prompt).toMatch(/And then\?$/);
+  });
+
+  it('answers one question at a time per conversation', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const conversations = create(
+      fakeClaude(async function* () {
+        await held;
+        yield assistant({ type: 'text', text: 'Done' });
+      }),
+    );
+    conversations.send(ID, 'One');
+    expect(() => conversations.send(ID, 'Two')).toThrow(/Wait for the reply/);
+    expect(conversations.send(OTHER, 'Elsewhere').status).toBe('answering');
+    release();
+  });
+
+  it('says how to install Claude Code when none is found', async () => {
+    const conversations = create(
+      fakeClaude(() => []),
+      { findClaudePath: () => Promise.resolve(undefined) },
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello');
+    expect((await reply).error).toBe(NO_CLAUDE_TEXT);
+  });
+
+  it('stops before answering when Claude Code would use an API key', async () => {
+    const query = fakeClaude(
+      () => [assistant({ type: 'text', text: 'Billed' })],
+      { apiKeySource: 'ANTHROPIC_API_KEY' },
+    );
+    const conversations = create(query);
+    const reply = replied(conversations);
+    conversations.send(ID, 'Hello');
+    const message = await reply;
+    expect(message.error).toMatch(/API key/);
+    expect(message.text).toBe('');
+    expect(query.calls).toEqual([]);
+  });
+
+  it('keeps what a stopped reply got so far', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const conversations = create(
+      fakeClaude(async function* () {
+        yield assistant({ type: 'text', text: 'Partly' });
+        await held;
+        yield assistant({ type: 'text', text: 'never' });
+      }),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Long one');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const stopped = conversations.stop(ID);
+    release();
+    expect((await stopped).status).toBe('idle');
+    expect(await reply).toMatchObject({ text: 'Partly', error: 'Stopped.' });
+  });
+
+  it('keeps nothing of a reply to a deleted conversation', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const conversations = create(
+      fakeClaude(async function* () {
+        await held;
+        yield assistant({ type: 'text', text: 'Late' });
+      }),
+    );
+    conversations.send(ID, 'Question');
+    expect(conversations.delete(ID)).toBe(true);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(conversations.list()).toEqual([]);
+    expect(changes.at(-1)).toEqual({ kind: 'deleted', id: ID });
+    expect(
+      changes.some(
+        (c) => c.kind === 'message' && c.message.role === 'assistant',
+      ),
+    ).toBe(false);
+  });
+
+  it('renames a conversation', () => {
+    const conversations = create(fakeClaude(() => []));
+    conversations.send(ID, 'Question');
+    expect(conversations.rename(ID, 'Inventory').title).toBe('Inventory');
+    expect(() => conversations.rename(OTHER, 'x')).toThrow(/gone/);
+  });
+
+  it('keeps what a reply got when Ariadne closes, and takes no more questions', async () => {
+    const conversations = create(
+      fakeClaude(async function* (_prompt, options) {
+        yield assistant({ type: 'text', text: 'Half' });
+        await aborted(options);
+      }),
+    );
+    const reply = replied(conversations);
+    conversations.send(ID, 'Long one');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await conversations.close();
+    expect(await reply).toMatchObject({
+      text: 'Half',
+      error: expect.stringMatching(/Ariadne closed/),
+    });
+    expect(() => conversations.send(OTHER, 'More')).toThrow(/closing/);
+  });
+
+  it('answers at most four conversations at once', () => {
+    const conversations = create(
+      fakeClaude(async function* (_prompt, options) {
+        yield await aborted(options);
+      }),
+    );
+    const ids = [1, 2, 3, 4].map(
+      (n) => `00000000-0000-4000-8000-00000000000${n}`,
+    );
+    for (const id of ids) conversations.send(id, 'Question');
+    expect(() => conversations.send(ID, 'Fifth')).toThrow(
+      /Other conversations/,
+    );
+  });
+
+  it('says so in the conversation when a reply fails outright', async () => {
+    service = new Conversations({
+      db: database.db,
+      pages: () => pages.list(),
+      tasks: () => tasks.list(),
+      tools: () => {
+        throw new Error('no tools');
+      },
+      query: fakeClaude(() => []),
+      findClaudePath: () => Promise.resolve('/found/claude'),
+    });
+    const reply = replied(service);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    service.send(ID, 'Hello');
+    expect((await reply).error).toMatch(/went wrong/);
+    error.mockRestore();
+  });
+
+  it('tells clients about each change', () => {
+    expect(conversationEvent({ kind: 'deleted', id: ID })).toEqual({
+      type: 'event',
+      event: 'conversations.deleted',
+      data: { id: ID },
+    });
+    expect(
+      conversationEvent({
+        kind: 'progress',
+        conversationId: ID,
+        step: 'Reading a page',
+      }),
+    ).toEqual({
+      type: 'event',
+      event: 'conversation.progress',
+      data: { conversationId: ID, step: 'Reading a page' },
+    });
+  });
+});

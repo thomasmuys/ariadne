@@ -13,21 +13,17 @@ import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
 import { createAiPanel } from './ai-panel.ts';
 import { createCommentsPanel } from './comments-panel.ts';
+import { createConversationsView } from './conversations/conversations-view.ts';
 import { createDailyNotes } from './daily-notes.ts';
 import { createEditorTools } from './editor-tools.ts';
 import { createHistoryView } from './history-view.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
-import { createPageSidebar, withLocalTitle } from './page-sidebar.ts';
+import { createPageSidebar } from './page-sidebar.ts';
 import { createRunsView, type RunsTarget } from './runs/runs-view.ts';
 import { taskPrompt } from './runs/task-prompt.ts';
-import {
-  createPalette,
-  pageHit,
-  recentPages,
-  withTaskHits,
-} from './palette.ts';
 import { $, commandKey, FROM_HOST, PROJECT_KEY, type Shell } from './shell.ts';
+import { createSearchPalette } from './search-palette.ts';
 import { createShortcuts } from './shortcuts.ts';
 import { createSidebarFooter } from './sidebar-footer.ts';
 import { createSidebarProjects } from './sidebar-projects.ts';
@@ -53,6 +49,7 @@ const searchButton = $<HTMLButtonElement>('#open-search');
 const aiButton = $<HTMLButtonElement>('#open-ai');
 const tasksButton = $<HTMLButtonElement>('#open-tasks');
 const runsButton = $<HTMLButtonElement>('#open-runs');
+const chatButton = $<HTMLButtonElement>('#open-chat');
 const todayButton = $<HTMLButtonElement>('#open-today');
 const mainArea = $('main');
 const historyButton = $<HTMLButtonElement>('#open-history');
@@ -112,6 +109,8 @@ function showHostState(state: HostConnectionState): void {
   tasksButton.disabled = !connected;
   runsButton.disabled = !connected && !runsView.visible;
   runsView.setConnected(connected);
+  chatButton.disabled = !connected && !chatView.visible;
+  chatView.setConnected(connected);
   todayButton.disabled = !connected;
   historyButton.disabled = !connected;
   projects.setConnected(connected);
@@ -136,6 +135,7 @@ function showHostState(state: HostConnectionState): void {
               catchUp(),
               tasksView.catchUp(),
               runsView.catchUp(),
+              chatView.catchUp(),
               projects.catchUpHome(),
             ])
           : undefined,
@@ -292,65 +292,7 @@ api.onFlushRequest(saveAll);
 
 // ── Search ─────────────────────────────────────────────────────────────────
 
-const palette: ReturnType<typeof createPalette> = createPalette({
-  root: $('#palette'),
-  input: $<HTMLInputElement>('#palette-input'),
-  list: $<HTMLUListElement>('#palette-results'),
-  search: async (query) => {
-    // One failing list must not hide the other.
-    const [found, tasks] = await Promise.allSettled([
-      api.call('pages.search', { query }),
-      api.call('tasks.list'),
-    ]);
-    if (found.status === 'rejected' && tasks.status === 'rejected') {
-      throw found.reason;
-    }
-    for (const failed of [found, tasks]) {
-      if (failed.status === 'rejected') showError(failed.reason);
-    }
-    return withTaskHits(
-      query,
-      tasks.status === 'fulfilled' ? tasks.value : [],
-      found.status === 'fulfilled' ? found.value.map(pageHit) : [],
-    );
-  },
-  related: (query) => api.call('search.meaning', { query }),
-  recent: () => recentPages(shell.pages.map((p) => withLocalTitle(shell, p))),
-  open: (hit) => {
-    if (hit.kind === 'task') {
-      showTasks(hit.id);
-      return;
-    }
-    shell.focusedId = hit.id;
-    showPages(hit.id);
-    run(
-      sessions
-        .openPage(hit.id)
-        .then(() => shell.current?.editor.commands.focus('end')),
-    );
-  },
-  onError: showError,
-});
-
-function openSearch(): void {
-  if (!shell.connected) return;
-  // Send typed text first, so search sees the latest words.
-  void saveAll();
-  palette.show();
-}
-
-searchButton.addEventListener('click', openSearch);
-document.addEventListener('keydown', (event) => {
-  if (
-    commandKey(event) &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key.toLowerCase() === 'k'
-  ) {
-    event.preventDefault();
-    openSearch();
-  }
-});
+const palette = createSearchPalette(shell, searchButton);
 
 // ── AI ─────────────────────────────────────────────────────────────────────
 
@@ -398,7 +340,8 @@ commentsButton.addEventListener('click', () => {
     (tasksView.visible ||
       historyView.visible ||
       projects.projectsVisible ||
-      runsView.visible)
+      runsView.visible ||
+      chatView.visible)
   )
     return;
   commentsPanel.toggle();
@@ -521,6 +464,7 @@ tasksView.setProject(shell.selectedProject);
 function showTasks(taskId?: string): void {
   historyView.hide();
   hideRuns();
+  hideChat();
   projects.hideProjects();
   commentsPanel.hide();
   projects.hideHome();
@@ -539,6 +483,7 @@ function showPages(next?: string): void {
   projects.hideProjects();
   projects.hideHome();
   hideRuns();
+  hideChat();
   if (!tasksView.visible) return;
   // Changes made in the task view don't come back as events: chips and the
   // daily note's lists need them.
@@ -707,3 +652,40 @@ runsButton.addEventListener('click', () => {
   if (runsView.visible) showPages();
   else showRuns();
 });
+
+// ── Chat ───────────────────────────────────────────────────────────────────
+
+const chatView = createConversationsView({
+  root: $('#chat'),
+  api,
+  open: (target) => {
+    if (target.kind === 'task') return showTasks(target.id);
+    if (target.kind === 'web') return run(api.openExternal(target.url));
+    shell.focusedId = target.id;
+    showPages();
+    run(sessions.openPage(target.id));
+  },
+  onError: showError,
+});
+
+/** Shows saved conversations in place of the page, which stays open behind. */
+function showChat(): void {
+  if (!shell.connected) return;
+  showPages();
+  commentsPanel.hide();
+  mainArea.dataset.view = 'chat';
+  chatButton.setAttribute('aria-pressed', 'true');
+  run(chatView.show());
+}
+
+function hideChat(): void {
+  if (!chatView.visible) return;
+  chatView.hide();
+  if (mainArea.dataset.view === 'chat') delete mainArea.dataset.view;
+  chatButton.setAttribute('aria-pressed', 'false');
+  chatButton.disabled = !shell.connected;
+}
+
+chatButton.addEventListener('click', () =>
+  chatView.visible ? showPages() : showChat(),
+);

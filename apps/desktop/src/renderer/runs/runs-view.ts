@@ -1,6 +1,6 @@
 import { RunId, type AgentRun, type Project } from '@ariadne/contracts';
 import type { RunsApi, RunsContext } from './parts/context.ts';
-import { el } from './parts/dom.ts';
+import { el } from '../dom.ts';
 import { createNewRunForm, type NewRunDraft } from './parts/new-run-form.ts';
 import { createRunListPane, type RunListPane } from './parts/run-list-pane.ts';
 import { createRunPane, type RunPane } from './parts/run-pane.ts';

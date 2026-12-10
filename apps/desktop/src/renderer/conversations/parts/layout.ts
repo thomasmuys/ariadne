@@ -1,0 +1,68 @@
+import { el } from '../../dom.ts';
+import { createViewHead } from '../../view-head.ts';
+import { createComposer, type Composer } from './composer.ts';
+import {
+  createConversationHead,
+  type ConversationHead,
+} from './conversation-head.ts';
+import { createListPane, type ListPane } from './list-pane.ts';
+import type { OpenLink } from './rich-text.ts';
+import { createTranscript, type Transcript } from './transcript.ts';
+
+export interface ChatLayout {
+  heading: HTMLElement;
+  listPane: ListPane;
+  head: ConversationHead;
+  transcript: Transcript;
+  composer: Composer;
+}
+
+/** What the user can do in the Chat view, for its parts to call. */
+export interface ChatActions {
+  open: OpenLink;
+  select(id: string): void;
+  startNew(): void;
+  send(text: string): Promise<boolean>;
+  stop(): void;
+  rename(id: string, title: string): void;
+  remove(id: string): void;
+}
+
+/**
+ * Builds the Chat view in `root`: a header with New conversation, the list
+ * of conversations beside the open one, and the box to ask in.
+ */
+export function createChatLayout(
+  root: HTMLElement,
+  actions: ChatActions,
+): ChatLayout {
+  const newButton = el('button', {
+    type: 'button',
+    className: 'quiet small',
+    textContent: 'New conversation',
+  });
+  const viewHead = createViewHead(newButton);
+  const heading = viewHead.title;
+  heading.textContent = 'Chat';
+  const head = createConversationHead(actions);
+  const transcript = createTranscript(actions.open);
+  const composer = createComposer(actions);
+  const pane = el(
+    'section',
+    { className: 'chat-pane' },
+    head.element,
+    transcript.element,
+    composer.element,
+  );
+  pane.setAttribute('aria-label', 'Conversation');
+  const listPane = createListPane({ area: root, select: actions.select });
+  root.replaceChildren(
+    viewHead.element,
+    el('div', { className: 'chat-columns' }, listPane.element, pane),
+  );
+  newButton.addEventListener('click', () => {
+    actions.startNew();
+    composer.input.focus();
+  });
+  return { heading, listPane, head, transcript, composer };
+}

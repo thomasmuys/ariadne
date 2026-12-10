@@ -40,3 +40,8 @@ _Avoid_: Archive, recycle bin
 task's key (`T-42`). Read from the Git history of the linked folders of the
 task's project, and from GitHub; never stored.
 _Avoid_: Commit reference, smart commit
+
+**Conversation**: A saved chat with the AI about the whole workspace, in the
+Chat view. Its replies link the pages and tasks they read and list what they
+created.
+_Avoid_: Chat (for the saved item), thread, session

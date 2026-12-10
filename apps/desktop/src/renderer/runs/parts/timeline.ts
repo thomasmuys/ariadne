@@ -1,6 +1,6 @@
 import type { RunEvent, RunFile } from '@ariadne/contracts';
 import { prettyInput, toolSummary } from '../state/run-text.ts';
-import { el } from './dom.ts';
+import { el } from '../../dom.ts';
 
 export interface Timeline {
   readonly element: HTMLOListElement;

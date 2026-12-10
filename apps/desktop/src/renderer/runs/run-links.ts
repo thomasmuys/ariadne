@@ -1,6 +1,6 @@
 import type { AgentRun } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
-import { holdWhilePressed } from './parts/press-guard.ts';
+import { holdWhilePressed } from '../press-guard.ts';
 import { RunList } from './state/run-list.ts';
 import { runTime } from './run-time.ts';
 import { runBadge } from './state/run-text.ts';

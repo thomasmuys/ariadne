@@ -2,8 +2,8 @@ import type { AgentRun } from '@ariadne/contracts';
 import { runTime } from '../run-time.ts';
 import { runBadge, toReview } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
-import { el } from './dom.ts';
-import { holdWhilePressed } from './press-guard.ts';
+import { el } from '../../dom.ts';
+import { holdWhilePressed } from '../../press-guard.ts';
 
 export interface RunListPane {
   readonly element: HTMLElement;

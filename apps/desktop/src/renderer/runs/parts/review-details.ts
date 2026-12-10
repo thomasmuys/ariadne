@@ -1,6 +1,6 @@
 import type { RunReviewDetails } from '@ariadne/contracts';
 import { splitDiff, type DiffPart } from '../state/diff.ts';
-import { el } from './dom.ts';
+import { el } from '../../dom.ts';
 
 /** Most lines of one file's diff drawn; the rest is summed up. */
 const MAX_DIFF_LINES = 3_000;
