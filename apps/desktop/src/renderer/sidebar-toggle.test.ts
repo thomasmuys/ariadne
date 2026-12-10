@@ -23,7 +23,8 @@ function setup(initial: Record<string, string> = {}) {
   document.body.className = '';
   document.body.innerHTML = `
     <aside id="sidebar"><header><button id="toggle-sidebar"></button></header>
-      <button id="row">Tasks</button></aside>
+      <button id="row">Tasks</button>
+      <div class="menu"><button id="in-menu">Blank page</button></div></aside>
     <main><button id="outside">Save</button></main>`;
   const button = document.querySelector<HTMLButtonElement>('#toggle-sidebar')!;
   const sidebar = document.querySelector<HTMLElement>('#sidebar')!;
@@ -53,7 +54,6 @@ describe('sidebar toggle', () => {
     expect(document.body.classList.contains('sidebar-collapsed')).toBe(false);
     expect(button.getAttribute('aria-label')).toBe('Hide sidebar');
     expect(button.title).toBe('Hide sidebar (Ctrl \\)');
-    expect(button.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('hides and shows the sidebar from its button and remembers the choice', () => {
@@ -61,7 +61,6 @@ describe('sidebar toggle', () => {
     button.click();
     expect(document.body.classList.contains('sidebar-collapsed')).toBe(true);
     expect(button.getAttribute('aria-label')).toBe('Show sidebar');
-    expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(storage.items.get(SIDEBAR_KEY)).toBe('true');
     button.click();
     expect(document.body.classList.contains('sidebar-collapsed')).toBe(false);
@@ -84,6 +83,25 @@ describe('sidebar toggle', () => {
     expect(document.activeElement).toBe(button);
     press({ key: '\\', code: 'Backslash', ctrlKey: true });
     expect(toggle.collapsed).toBe(false);
+  });
+
+  it('closes a menu open in the sidebar through its own Escape', () => {
+    const { toggle } = setup();
+    const menu = document.querySelector<HTMLElement>('.menu')!;
+    const seen: string[] = [];
+    menu.addEventListener('keydown', (e) => seen.push(e.key));
+    document.querySelector<HTMLButtonElement>('#in-menu')!.focus();
+    toggle.toggle();
+    expect(seen).toEqual(['Escape']);
+    toggle.toggle();
+    expect(seen).toEqual(['Escape']);
+  });
+
+  it('ignores a held-down key after the first press', () => {
+    const { toggle } = setup();
+    press({ key: '\\', code: 'Backslash', ctrlKey: true });
+    press({ key: '\\', code: 'Backslash', ctrlKey: true, repeat: true });
+    expect(toggle.collapsed).toBe(true);
   });
 
   it('leaves focus outside the sidebar where it is', () => {

@@ -52,18 +52,28 @@ export function createSidebarToggle({
     const label = collapsed ? 'Show sidebar' : 'Hide sidebar';
     button.setAttribute('aria-label', label);
     button.title = `${label} (${keys})`;
-    button.setAttribute('aria-expanded', String(!collapsed));
     button.textContent = collapsed ? '»' : '«';
   }
 
   function toggle(): void {
+    const active = document.activeElement;
+    // A menu open in the sidebar (New page from, Settings) closes the way
+    // its owner closes it, so it doesn't come back open with the sidebar.
+    if (!collapsed && sidebar.contains(active)) {
+      active?.closest('.menu')?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
     apply(!collapsed);
     if (collapsed) storage.setItem(SIDEBAR_KEY, 'true');
     else storage.removeItem(SIDEBAR_KEY);
     // Whatever had focus in the sidebar is hidden now; keep the keyboard
     // where the user can bring it back.
-    const active = document.activeElement;
-    if (collapsed && active !== button && sidebar.contains(active)) {
+    if (collapsed && sidebar.contains(document.activeElement)) {
       button.focus();
     }
   }
@@ -71,6 +81,8 @@ export function createSidebarToggle({
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || !isSidebarKey(event)) return;
     event.preventDefault();
+    // Holding the keys down would flicker the sidebar open and shut.
+    if (event.repeat) return;
     toggle();
   };
   apply(storage.getItem(SIDEBAR_KEY) === 'true');

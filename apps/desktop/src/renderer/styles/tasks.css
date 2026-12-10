@@ -191,7 +191,6 @@ button.task-open:focus-visible {
 /* Columns keep a readable card width; when the window is too narrow for all
    three, the board scrolls sideways on its own and the view does not. */
 .task-board {
-  --board-column-min: 200px;
   display: grid;
   grid-template-columns: repeat(3, minmax(var(--board-column-min), 1fr));
   gap: 16px;

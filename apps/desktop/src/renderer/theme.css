@@ -43,6 +43,8 @@
   --sidebar-width: 240px;
   /* The hidden sidebar: a rail with the button that shows it again. */
   --sidebar-rail: 46px;
+  /* The narrowest a board column gets before the board scrolls sideways. */
+  --board-column-min: 200px;
   --measure: 68ch;
   --view-wide: 960px;
   --view-full: 1200px;
