@@ -46,10 +46,7 @@
       "indexes": {
         "agent_run_events_run": {
           "name": "agent_run_events_run",
-          "columns": [
-            "run_id",
-            "id"
-          ],
+          "columns": ["run_id", "id"],
           "isUnique": false
         }
       },
@@ -58,12 +55,8 @@
           "name": "agent_run_events_run_id_agent_runs_id_fk",
           "tableFrom": "agent_run_events",
           "tableTo": "agent_runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["run_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -110,22 +103,15 @@
           "name": "agent_run_files_run_id_agent_runs_id_fk",
           "tableFrom": "agent_run_files",
           "tableTo": "agent_runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["run_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "agent_run_files_run_id_path_pk": {
-          "columns": [
-            "run_id",
-            "path"
-          ],
+          "columns": ["run_id", "path"],
           "name": "agent_run_files_run_id_path_pk"
         }
       },
@@ -343,23 +329,17 @@
       "indexes": {
         "agent_runs_project": {
           "name": "agent_runs_project",
-          "columns": [
-            "project_id"
-          ],
+          "columns": ["project_id"],
           "isUnique": false
         },
         "agent_runs_task": {
           "name": "agent_runs_task",
-          "columns": [
-            "task_id"
-          ],
+          "columns": ["task_id"],
           "isUnique": false
         },
         "agent_runs_created": {
           "name": "agent_runs_created",
-          "columns": [
-            "created_at"
-          ],
+          "columns": ["created_at"],
           "isUnique": false
         }
       },
@@ -368,12 +348,8 @@
           "name": "agent_runs_project_id_projects_id_fk",
           "tableFrom": "agent_runs",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -381,12 +357,8 @@
           "name": "agent_runs_task_id_tasks_id_fk",
           "tableFrom": "agent_runs",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -458,16 +430,12 @@
       "indexes": {
         "comments_page": {
           "name": "comments_page",
-          "columns": [
-            "page_id"
-          ],
+          "columns": ["page_id"],
           "isUnique": false
         },
         "comments_thread": {
           "name": "comments_thread",
-          "columns": [
-            "thread_id"
-          ],
+          "columns": ["thread_id"],
           "isUnique": false
         }
       },
@@ -476,12 +444,8 @@
           "name": "comments_page_id_pages_id_fk",
           "tableFrom": "comments",
           "tableTo": "pages",
-          "columnsFrom": [
-            "page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -511,9 +475,7 @@
       "indexes": {
         "daily_notes_page_id_unique": {
           "name": "daily_notes_page_id_unique",
-          "columns": [
-            "page_id"
-          ],
+          "columns": ["page_id"],
           "isUnique": true
         }
       },
@@ -522,12 +484,8 @@
           "name": "daily_notes_page_id_pages_id_fk",
           "tableFrom": "daily_notes",
           "tableTo": "pages",
-          "columnsFrom": [
-            "page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -565,10 +523,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "favourites_kind_item_id_pk": {
-          "columns": [
-            "kind",
-            "item_id"
-          ],
+          "columns": ["kind", "item_id"],
           "name": "favourites_kind_item_id_pk"
         }
       },
@@ -625,9 +580,7 @@
       "indexes": {
         "files_sha256_unique": {
           "name": "files_sha256_unique",
-          "columns": [
-            "sha256"
-          ],
+          "columns": ["sha256"],
           "isUnique": true
         }
       },
@@ -691,12 +644,8 @@
           "name": "page_docs_page_id_pages_id_fk",
           "tableFrom": "page_docs",
           "tableTo": "pages",
-          "columnsFrom": [
-            "page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -726,9 +675,7 @@
       "indexes": {
         "page_links_target": {
           "name": "page_links_target",
-          "columns": [
-            "target_id"
-          ],
+          "columns": ["target_id"],
           "isUnique": false
         }
       },
@@ -737,22 +684,15 @@
           "name": "page_links_source_id_pages_id_fk",
           "tableFrom": "page_links",
           "tableTo": "pages",
-          "columnsFrom": [
-            "source_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "page_links_source_id_target_id_pk": {
-          "columns": [
-            "source_id",
-            "target_id"
-          ],
+          "columns": ["source_id", "target_id"],
           "name": "page_links_source_id_target_id_pk"
         }
       },
@@ -815,10 +755,7 @@
       "indexes": {
         "page_versions_page": {
           "name": "page_versions_page",
-          "columns": [
-            "page_id",
-            "id"
-          ],
+          "columns": ["page_id", "id"],
           "isUnique": false
         }
       },
@@ -827,12 +764,8 @@
           "name": "page_versions_page_id_pages_id_fk",
           "tableFrom": "page_versions",
           "tableTo": "pages",
-          "columnsFrom": [
-            "page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -930,24 +863,17 @@
       "indexes": {
         "pages_parent_position": {
           "name": "pages_parent_position",
-          "columns": [
-            "parent_id",
-            "position"
-          ],
+          "columns": ["parent_id", "position"],
           "isUnique": false
         },
         "pages_project": {
           "name": "pages_project",
-          "columns": [
-            "project_id"
-          ],
+          "columns": ["project_id"],
           "isUnique": false
         },
         "pages_trashed": {
           "name": "pages_trashed",
-          "columns": [
-            "trashed_at"
-          ],
+          "columns": ["trashed_at"],
           "isUnique": false
         }
       },
@@ -956,12 +882,8 @@
           "name": "pages_parent_id_pages_id_fk",
           "tableFrom": "pages",
           "tableTo": "pages",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -969,12 +891,8 @@
           "name": "pages_project_id_projects_id_fk",
           "tableFrom": "pages",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1038,22 +956,15 @@
           "name": "project_folders_project_id_projects_id_fk",
           "tableFrom": "project_folders",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "project_folders_project_id_path_pk": {
-          "columns": [
-            "project_id",
-            "path"
-          ],
+          "columns": ["project_id", "path"],
           "name": "project_folders_project_id_path_pk"
         }
       },
@@ -1178,10 +1089,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "recent_items_kind_item_id_pk": {
-          "columns": [
-            "kind",
-            "item_id"
-          ],
+          "columns": ["kind", "item_id"],
           "name": "recent_items_kind_item_id_pk"
         }
       },
@@ -1223,10 +1131,7 @@
       "indexes": {
         "semantic_chunks_item": {
           "name": "semantic_chunks_item",
-          "columns": [
-            "kind",
-            "item_id"
-          ],
+          "columns": ["kind", "item_id"],
           "isUnique": false
         }
       },
@@ -1279,10 +1184,7 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "semantic_items_kind_item_id_pk": {
-          "columns": [
-            "kind",
-            "item_id"
-          ],
+          "columns": ["kind", "item_id"],
           "name": "semantic_items_kind_item_id_pk"
         }
       },
@@ -1362,9 +1264,7 @@
       "indexes": {
         "task_blocks_blocker": {
           "name": "task_blocks_blocker",
-          "columns": [
-            "blocker_id"
-          ],
+          "columns": ["blocker_id"],
           "isUnique": false
         }
       },
@@ -1373,12 +1273,8 @@
           "name": "task_blocks_blocked_id_tasks_id_fk",
           "tableFrom": "task_blocks",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "blocked_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["blocked_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1386,22 +1282,15 @@
           "name": "task_blocks_blocker_id_tasks_id_fk",
           "tableFrom": "task_blocks",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "blocker_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["blocker_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "task_blocks_blocked_id_blocker_id_pk": {
-          "columns": [
-            "blocked_id",
-            "blocker_id"
-          ],
+          "columns": ["blocked_id", "blocker_id"],
           "name": "task_blocks_blocked_id_blocker_id_pk"
         }
       },
@@ -1432,12 +1321,8 @@
           "name": "task_docs_task_id_tasks_id_fk",
           "tableFrom": "task_docs",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1467,9 +1352,7 @@
       "indexes": {
         "task_label_links_label": {
           "name": "task_label_links_label",
-          "columns": [
-            "label_id"
-          ],
+          "columns": ["label_id"],
           "isUnique": false
         }
       },
@@ -1478,12 +1361,8 @@
           "name": "task_label_links_task_id_tasks_id_fk",
           "tableFrom": "task_label_links",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1491,22 +1370,15 @@
           "name": "task_label_links_label_id_task_labels_id_fk",
           "tableFrom": "task_label_links",
           "tableTo": "task_labels",
-          "columnsFrom": [
-            "label_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["label_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "task_label_links_task_id_label_id_pk": {
-          "columns": [
-            "task_id",
-            "label_id"
-          ],
+          "columns": ["task_id", "label_id"],
           "name": "task_label_links_task_id_label_id_pk"
         }
       },
@@ -1548,9 +1420,7 @@
       "indexes": {
         "task_labels_name": {
           "name": "task_labels_name",
-          "columns": [
-            "lower(\"name\")"
-          ],
+          "columns": ["lower(\"name\")"],
           "isUnique": true
         }
       },
@@ -1580,9 +1450,7 @@
       "indexes": {
         "task_mentions_task": {
           "name": "task_mentions_task",
-          "columns": [
-            "task_id"
-          ],
+          "columns": ["task_id"],
           "isUnique": false
         }
       },
@@ -1591,22 +1459,15 @@
           "name": "task_mentions_page_id_pages_id_fk",
           "tableFrom": "task_mentions",
           "tableTo": "pages",
-          "columnsFrom": [
-            "page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "task_mentions_page_id_task_id_pk": {
-          "columns": [
-            "page_id",
-            "task_id"
-          ],
+          "columns": ["page_id", "task_id"],
           "name": "task_mentions_page_id_task_id_pk"
         }
       },
@@ -1735,45 +1596,32 @@
       "indexes": {
         "tasks_number_unique": {
           "name": "tasks_number_unique",
-          "columns": [
-            "number"
-          ],
+          "columns": ["number"],
           "isUnique": true
         },
         "tasks_status_position": {
           "name": "tasks_status_position",
-          "columns": [
-            "status",
-            "position"
-          ],
+          "columns": ["status", "position"],
           "isUnique": false
         },
         "tasks_parent": {
           "name": "tasks_parent",
-          "columns": [
-            "parent_id"
-          ],
+          "columns": ["parent_id"],
           "isUnique": false
         },
         "tasks_project": {
           "name": "tasks_project",
-          "columns": [
-            "project_id"
-          ],
+          "columns": ["project_id"],
           "isUnique": false
         },
         "tasks_sprint": {
           "name": "tasks_sprint",
-          "columns": [
-            "sprint_id"
-          ],
+          "columns": ["sprint_id"],
           "isUnique": false
         },
         "tasks_remind_at": {
           "name": "tasks_remind_at",
-          "columns": [
-            "remind_at"
-          ],
+          "columns": ["remind_at"],
           "isUnique": false
         }
       },
@@ -1782,12 +1630,8 @@
           "name": "tasks_parent_id_tasks_id_fk",
           "tableFrom": "tasks",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1795,12 +1639,8 @@
           "name": "tasks_project_id_projects_id_fk",
           "tableFrom": "tasks",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1808,12 +1648,8 @@
           "name": "tasks_sprint_id_sprints_id_fk",
           "tableFrom": "tasks",
           "tableTo": "sprints",
-          "columnsFrom": [
-            "sprint_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["sprint_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1857,17 +1693,12 @@
       "indexes": {
         "time_entries_task": {
           "name": "time_entries_task",
-          "columns": [
-            "task_id",
-            "started_at"
-          ],
+          "columns": ["task_id", "started_at"],
           "isUnique": false
         },
         "time_entries_running": {
           "name": "time_entries_running",
-          "columns": [
-            "(1)"
-          ],
+          "columns": ["(1)"],
           "isUnique": true,
           "where": "\"time_entries\".\"ended_at\" is null"
         }
@@ -1877,12 +1708,8 @@
           "name": "time_entries_task_id_tasks_id_fk",
           "tableFrom": "time_entries",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1965,9 +1792,7 @@
       "indexes": {
         "artifacts_updated": {
           "name": "artifacts_updated",
-          "columns": [
-            "updated_at"
-          ],
+          "columns": ["updated_at"],
           "isUnique": false
         }
       },
@@ -2041,10 +1866,7 @@
       "indexes": {
         "conversation_messages_conversation": {
           "name": "conversation_messages_conversation",
-          "columns": [
-            "conversation_id",
-            "id"
-          ],
+          "columns": ["conversation_id", "id"],
           "isUnique": false
         }
       },
@@ -2053,12 +1875,8 @@
           "name": "conversation_messages_conversation_id_conversations_id_fk",
           "tableFrom": "conversation_messages",
           "tableTo": "conversations",
-          "columnsFrom": [
-            "conversation_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["conversation_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2109,9 +1927,7 @@
       "indexes": {
         "conversations_updated": {
           "name": "conversations_updated",
-          "columns": [
-            "updated_at"
-          ],
+          "columns": ["updated_at"],
           "isUnique": false
         }
       },
@@ -2177,10 +1993,7 @@
       "indexes": {
         "reply_changes_message": {
           "name": "reply_changes_message",
-          "columns": [
-            "message_id",
-            "id"
-          ],
+          "columns": ["message_id", "id"],
           "isUnique": false
         }
       },
@@ -2189,12 +2002,8 @@
           "name": "reply_changes_message_id_conversation_messages_id_fk",
           "tableFrom": "reply_changes",
           "tableTo": "conversation_messages",
-          "columnsFrom": [
-            "message_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["message_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2259,9 +2068,7 @@
       "indexes": {
         "custom_fields_project": {
           "name": "custom_fields_project",
-          "columns": [
-            "project_id"
-          ],
+          "columns": ["project_id"],
           "isUnique": false
         }
       },
@@ -2270,12 +2077,8 @@
           "name": "custom_fields_project_id_projects_id_fk",
           "tableFrom": "custom_fields",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2312,9 +2115,7 @@
       "indexes": {
         "task_field_values_field": {
           "name": "task_field_values_field",
-          "columns": [
-            "field_id"
-          ],
+          "columns": ["field_id"],
           "isUnique": false
         }
       },
@@ -2323,12 +2124,8 @@
           "name": "task_field_values_task_id_tasks_id_fk",
           "tableFrom": "task_field_values",
           "tableTo": "tasks",
-          "columnsFrom": [
-            "task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["task_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2336,22 +2133,15 @@
           "name": "task_field_values_field_id_custom_fields_id_fk",
           "tableFrom": "task_field_values",
           "tableTo": "custom_fields",
-          "columnsFrom": [
-            "field_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["field_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "task_field_values_task_id_field_id_pk": {
-          "columns": [
-            "task_id",
-            "field_id"
-          ],
+          "columns": ["task_id", "field_id"],
           "name": "task_field_values_task_id_field_id_pk"
         }
       },
@@ -2407,9 +2197,7 @@
       "indexes": {
         "saved_views_project": {
           "name": "saved_views_project",
-          "columns": [
-            "project_id"
-          ],
+          "columns": ["project_id"],
           "isUnique": false
         }
       },
@@ -2418,12 +2206,8 @@
           "name": "saved_views_project_id_projects_id_fk",
           "tableFrom": "saved_views",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2463,12 +2247,8 @@
           "name": "calendar_event_notes_calendar_id_calendars_id_fk",
           "tableFrom": "calendar_event_notes",
           "tableTo": "calendars",
-          "columnsFrom": [
-            "calendar_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["calendar_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2476,22 +2256,15 @@
           "name": "calendar_event_notes_page_id_pages_id_fk",
           "tableFrom": "calendar_event_notes",
           "tableTo": "pages",
-          "columnsFrom": [
-            "page_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["page_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "calendar_event_notes_calendar_id_event_id_pk": {
-          "columns": [
-            "calendar_id",
-            "event_id"
-          ],
+          "columns": ["calendar_id", "event_id"],
           "name": "calendar_event_notes_calendar_id_event_id_pk"
         }
       },
@@ -2562,9 +2335,7 @@
       "indexes": {
         "calendar_events_start": {
           "name": "calendar_events_start",
-          "columns": [
-            "start"
-          ],
+          "columns": ["start"],
           "isUnique": false
         }
       },
@@ -2573,22 +2344,15 @@
           "name": "calendar_events_calendar_id_calendars_id_fk",
           "tableFrom": "calendar_events",
           "tableTo": "calendars",
-          "columnsFrom": [
-            "calendar_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["calendar_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
         "calendar_events_calendar_id_id_pk": {
-          "columns": [
-            "calendar_id",
-            "id"
-          ],
+          "columns": ["calendar_id", "id"],
           "name": "calendar_events_calendar_id_id_pk"
         }
       },
@@ -2841,23 +2605,17 @@
       "indexes": {
         "mail_messages_uid_unique": {
           "name": "mail_messages_uid_unique",
-          "columns": [
-            "uid"
-          ],
+          "columns": ["uid"],
           "isUnique": true
         },
         "mail_messages_date": {
           "name": "mail_messages_date",
-          "columns": [
-            "date"
-          ],
+          "columns": ["date"],
           "isUnique": false
         },
         "mail_messages_message_id": {
           "name": "mail_messages_message_id",
-          "columns": [
-            "message_id"
-          ],
+          "columns": ["message_id"],
           "isUnique": false
         }
       },
@@ -3000,9 +2758,7 @@
       "indexes": {
         "run_schedules_next": {
           "name": "run_schedules_next",
-          "columns": [
-            "next_run_at"
-          ],
+          "columns": ["next_run_at"],
           "isUnique": false
         }
       },
@@ -3011,12 +2767,8 @@
           "name": "run_schedules_project_id_projects_id_fk",
           "tableFrom": "run_schedules",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3024,12 +2776,8 @@
           "name": "run_schedules_last_run_id_agent_runs_id_fk",
           "tableFrom": "run_schedules",
           "tableTo": "agent_runs",
-          "columnsFrom": [
-            "last_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["last_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -3087,9 +2835,7 @@
       "indexes": {
         "saved_prompts_project": {
           "name": "saved_prompts_project",
-          "columns": [
-            "project_id"
-          ],
+          "columns": ["project_id"],
           "isUnique": false
         }
       },
@@ -3098,12 +2844,8 @@
           "name": "saved_prompts_project_id_projects_id_fk",
           "tableFrom": "saved_prompts",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3154,9 +2896,7 @@
       "indexes": {
         "bookmarks_url": {
           "name": "bookmarks_url",
-          "columns": [
-            "url"
-          ],
+          "columns": ["url"],
           "isUnique": true
         }
       },
@@ -3215,25 +2955,17 @@
       "indexes": {
         "browser_visits_page": {
           "name": "browser_visits_page",
-          "columns": [
-            "profile",
-            "url"
-          ],
+          "columns": ["profile", "url"],
           "isUnique": false
         },
         "browser_visits_time": {
           "name": "browser_visits_time",
-          "columns": [
-            "profile",
-            "visited_at"
-          ],
+          "columns": ["profile", "visited_at"],
           "isUnique": false
         },
         "browser_visits_age": {
           "name": "browser_visits_age",
-          "columns": [
-            "visited_at"
-          ],
+          "columns": ["visited_at"],
           "isUnique": false
         }
       },
@@ -3437,9 +3169,7 @@
       "indexes": {
         "task_trash_trashed_at": {
           "name": "task_trash_trashed_at",
-          "columns": [
-            "trashed_at"
-          ],
+          "columns": ["trashed_at"],
           "isUnique": false
         }
       },
@@ -3448,12 +3178,8 @@
           "name": "task_trash_project_id_projects_id_fk",
           "tableFrom": "task_trash",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
