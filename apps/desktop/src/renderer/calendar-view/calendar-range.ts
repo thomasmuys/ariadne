@@ -70,6 +70,16 @@ export function inRange(
   return day.slice(0, 7) === anchor.slice(0, 7);
 }
 
+/** A field that takes typed keys: not a checkbox or a radio button. */
+function typesText(target: HTMLElement | null): boolean {
+  if (target?.isContentEditable) return true;
+  if (!isTextField(target)) return false;
+  return !(
+    target instanceof HTMLInputElement &&
+    (target.type === 'checkbox' || target.type === 'radio')
+  );
+}
+
 /** What a key does in the Calendar view. */
 export type CalendarKeyAct = 'today' | 'previous' | 'next' | CalendarRange;
 
@@ -94,15 +104,18 @@ export function calendarKeyAct(
     event.ctrlKey ||
     event.altKey ||
     event.metaKey ||
+    event.shiftKey ||
     event.defaultPrevented
   ) {
     return undefined;
   }
   const target = event.target as HTMLElement | null;
-  if (isTextField(target) || target?.isContentEditable) return undefined;
-  // A picker or a menu uses the arrows itself.
+  if (typesText(target)) return undefined;
+  // A picker or a menu uses the arrows itself; a dialog's keys are its own.
   if (
-    target?.closest('[role="menu"], [role="listbox"], [aria-expanded="true"]')
+    target?.closest(
+      '[role="menu"], [role="listbox"], [role="dialog"], dialog, [aria-expanded="true"]',
+    )
   ) {
     return undefined;
   }

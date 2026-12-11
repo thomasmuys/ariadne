@@ -66,7 +66,7 @@ export function createTaskDues(options: TaskDuesOptions): TaskDues {
   }
 
   function dueOf(task: Task): string | null {
-    // `has`, not `??`: a date on its way may be cleared to null.
+    // An object around the date, not `??`: a date on its way may be null.
     const sent = pending.get(task.id);
     return sent ? sent.due : task.dueDate;
   }

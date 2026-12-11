@@ -9,6 +9,10 @@ export const CALENDAR_MODE_LABELS: Record<CalendarMode, string> = {
 };
 export const CALENDAR_KEY = 'ariadne.tasks.calendar';
 
+/** What a task on a calendar says about moving it, to screen readers too. */
+export const TASK_MOVE_HINT =
+  'Drag a task to another day, or press Alt and an arrow key on it to move it by a day or a week.';
+
 /** Rows a day of a month has; past that, the last one says "+N more". */
 export const DAY_LIMIT = 3;
 

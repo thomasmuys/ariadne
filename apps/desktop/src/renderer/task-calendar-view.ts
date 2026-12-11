@@ -4,9 +4,9 @@ import {
   eventItem,
   type CalendarLayer,
 } from './calendars/calendar-layer.ts';
-import { el } from './dom.ts';
 import { createCalendarHead } from './calendars/calendar-head.ts';
 import type { DayEvent } from './calendars/day-events.ts';
+import { el } from './dom.ts';
 import {
   byDueDate,
   CALENDAR_KEY,
@@ -20,11 +20,12 @@ import {
   nudgedDate,
   parseCalendarMode,
   shiftAnchor,
+  TASK_MOVE_HINT,
   weekdayNames,
   type CalendarMode,
 } from './task-calendar.ts';
 import type { TaskControls } from './task-controls.ts';
-import { createTaskDrag, type TaskDrag } from './task-drag.ts';
+import { acceptTaskDrops, createTaskDrag, type TaskDrag } from './task-drag.ts';
 import { isOverdue, sortTasks } from './task-fields.ts';
 import { visible, type TasksContext } from './tasks-context.ts';
 import {
@@ -100,8 +101,7 @@ export function createTaskCalendar(
   const hint = el('p', {
     id: HINT_ID,
     className: 'task-board-hint',
-    textContent:
-      'Drag a task to another day, or press Alt and an arrow key on it to move it by a day or a week.',
+    textContent: TASK_MOVE_HINT,
   });
   const grid = el('div', { className: 'calendar-grid' });
   const undated = el('section', { className: 'calendar-undated' });
@@ -257,22 +257,8 @@ function dropTarget(
   target: HTMLElement,
   due: string | null,
 ): void {
-  target.addEventListener('dragover', (event) => {
-    if (!drag.id) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-    target.classList.add('drop-target');
-  });
-  target.addEventListener('dragleave', (event) => {
-    // Crossing into a task inside the day keeps the mark.
-    const to = event.relatedTarget as Node | null;
-    if (!to || !target.contains(to)) target.classList.remove('drop-target');
-  });
-  target.addEventListener('drop', (event) => {
-    if (!drag.id) return;
-    event.preventDefault();
-    const task = context.tasks.find((t) => t.id === drag.id);
-    drag.end();
+  acceptTaskDrops(drag, target, (id) => {
+    const task = context.tasks.find((t) => t.id === id);
     if (task) setDue(task, due);
   });
 }

@@ -1,7 +1,7 @@
 import type { Task } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { nudgedDate } from '../task-calendar.ts';
-import type { TaskDrag } from '../task-drag.ts';
+import { acceptTaskDrops, type TaskDrag } from '../task-drag.ts';
 import { isOverdue } from '../task-fields.ts';
 import type { TaskDues } from './task-dues.ts';
 
@@ -11,6 +11,8 @@ export interface ItemScope {
   readonly dues: TaskDues;
   /** Today, `YYYY-MM-DD`. */
   readonly today: string;
+  /** Shows `day` from the next draw on, when a key moves a task there. */
+  follow(day: string): void;
   /** Every task, to find the one dropped. */
   tasks(): readonly Task[];
   openTask(id: string): void;
@@ -59,6 +61,7 @@ export function taskItem(scope: ItemScope, task: Task): HTMLLIElement {
     const to = due === null ? undefined : nudgedDate(due, event.key);
     if (!to) return;
     event.preventDefault();
+    scope.follow(to);
     scope.dues.move(task, to);
   });
   const item = el('li', { className: 'calendar-view-task' }, open);
@@ -67,44 +70,13 @@ export function taskItem(scope: ItemScope, task: Task): HTMLLIElement {
   return item;
 }
 
-/**
- * Makes `target` take a dragged task and move it to the day `dayAt` finds
- * for the drop.
- */
-function takeDrops(
-  scope: Pick<ItemScope, 'drag' | 'dues' | 'tasks'>,
-  target: HTMLElement,
-  dayAt: (event: DragEvent) => string | undefined,
-): void {
-  target.addEventListener('dragover', (event) => {
-    if (!scope.drag.id) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-    target.classList.add('drop-target');
-  });
-  target.addEventListener('dragleave', (event) => {
-    // Crossing into an event or a task inside the day keeps the mark.
-    const to = event.relatedTarget as Node | null;
-    if (!to || !target.contains(to)) target.classList.remove('drop-target');
-  });
-  target.addEventListener('drop', (event) => {
-    const id = scope.drag.id;
-    if (!id) return;
-    event.preventDefault();
-    const task = scope.tasks().find((candidate) => candidate.id === id);
-    const day = dayAt(event);
-    scope.drag.end();
-    if (task && day) scope.dues.move(task, day);
-  });
-}
-
 /** Makes `target` take a dragged task and move it to `day`. */
 export function dropTarget(
   scope: Pick<ItemScope, 'drag' | 'dues' | 'tasks'>,
   target: HTMLElement,
   day: string,
 ): void {
-  takeDrops(scope, target, () => day);
+  acceptTaskDrops(scope.drag, target, (id) => moveDropped(scope, id, day));
 }
 
 /**
@@ -116,14 +88,33 @@ export function dropOnColumns(
   row: HTMLElement,
   days: readonly string[],
 ): void {
-  takeDrops(scope, row, (event) => {
-    const cell = (event.target as HTMLElement | null)?.closest<HTMLElement>(
-      '[data-day]',
-    );
-    if (cell?.dataset.day) return cell.dataset.day;
-    const { left, width } = row.getBoundingClientRect();
-    if (width <= 0) return undefined;
-    const index = Math.floor(((event.clientX - left) / width) * days.length);
-    return days[Math.min(days.length - 1, Math.max(0, index))];
-  });
+  acceptTaskDrops(scope.drag, row, (id, event) =>
+    moveDropped(scope, id, dayAt(row, days, event)),
+  );
+}
+
+/** The day of `days` under a drop on `row`. */
+function dayAt(
+  row: HTMLElement,
+  days: readonly string[],
+  event: DragEvent,
+): string | undefined {
+  const cell = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+    '[data-day]',
+  );
+  if (cell?.dataset.day) return cell.dataset.day;
+  const { left, width } = row.getBoundingClientRect();
+  if (width <= 0) return undefined;
+  const index = Math.floor(((event.clientX - left) / width) * days.length);
+  return days[Math.min(days.length - 1, Math.max(0, index))];
+}
+
+/** Moves the dropped task `id` to `day`. */
+function moveDropped(
+  scope: Pick<ItemScope, 'dues' | 'tasks'>,
+  id: string,
+  day: string | undefined,
+): void {
+  const task = scope.tasks().find((candidate) => candidate.id === id);
+  if (task && day) scope.dues.move(task, day);
 }

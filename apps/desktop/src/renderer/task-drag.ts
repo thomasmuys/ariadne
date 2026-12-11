@@ -58,3 +58,32 @@ export function createTaskDrag(
     endStray,
   };
 }
+
+/**
+ * Makes `target` take a task dragged with `drag`: it marks itself while a
+ * task is over it, and `dropped` gets the task's id and the drop.
+ */
+export function acceptTaskDrops(
+  drag: TaskDrag,
+  target: HTMLElement,
+  dropped: (id: string, event: DragEvent) => void,
+): void {
+  target.addEventListener('dragover', (event) => {
+    if (!drag.id) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    target.classList.add('drop-target');
+  });
+  target.addEventListener('dragleave', (event) => {
+    // Crossing into a task inside the target keeps the mark.
+    const to = event.relatedTarget as Node | null;
+    if (!to || !target.contains(to)) target.classList.remove('drop-target');
+  });
+  target.addEventListener('drop', (event) => {
+    const id = drag.id;
+    if (!id) return;
+    event.preventDefault();
+    drag.end();
+    dropped(id, event);
+  });
+}

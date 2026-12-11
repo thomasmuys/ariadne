@@ -64,6 +64,7 @@ function setup({
   stored = new Map<string, string>(),
   failCalendars = 0,
   refuseMoves = false,
+  clock = { now: NOW },
 } = {}) {
   const errors: unknown[] = [];
   const notices: { text: string; action?: NoticeAction }[] = [];
@@ -107,7 +108,7 @@ function setup({
       getItem: (key) => stored.get(key) ?? null,
       setItem: (key, value) => void stored.set(key, value),
     },
-    now: () => NOW,
+    now: () => clock.now,
   });
   made.push(view);
   const texts = (selector: string, within: ParentNode = root) =>
@@ -133,6 +134,7 @@ function setup({
     column,
     press,
     tasks: () => list,
+    setTasks: (next: Task[]) => (list = next),
     title: () => root.querySelector('.calendar-title')?.textContent,
   };
 }
@@ -289,7 +291,7 @@ describe('the Calendar view', () => {
     t.view.show();
     await flush();
     const open = t.root.querySelector<HTMLElement>('.calendar-view-task-open')!;
-    t.press('ArrowDown', { altKey: true }, open);
+    t.press('ArrowRight', { altKey: true }, open);
     await flush();
     expect(t.errors).toHaveLength(1);
     expect(t.loadTasks).toHaveBeenCalled();
@@ -355,5 +357,89 @@ describe('the Calendar view', () => {
     retry.click();
     await flush();
     expect(retry.closest('.empty-state')?.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('turns with a task moved by key past the days shown, keeping focus on it', async () => {
+    const send = due('Send invoice', TODAY);
+    const t = setup({ tasks: [send] });
+    t.view.show();
+    await flush();
+    const week = t.title();
+    const open = t.root.querySelector<HTMLElement>('.calendar-view-task-open')!;
+    open.focus();
+    t.press('ArrowDown', { altKey: true }, open);
+    expect(t.title()).not.toBe(week);
+    expect(document.activeElement?.textContent).toContain('Send invoice');
+    await flush();
+    expect(t.tasks()[0]?.dueDate).toBe('2026-12-17');
+  });
+
+  it('opens scrolled to now, and again after a month', async () => {
+    const height = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'scrollHeight',
+    );
+    // 100 px an hour.
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => 2400,
+    });
+    try {
+      const t = setup();
+      t.view.show();
+      await flush();
+      const grid = () => t.root.querySelector<HTMLElement>('.time-scroll')!;
+      // 10:30 with an hour above it.
+      expect(grid().scrollTop).toBe(950);
+      grid().scrollTop = 300;
+      t.view.render();
+      expect(grid().scrollTop).toBe(300);
+      const week = grid();
+      t.press('m');
+      week.scrollTop = 0;
+      t.press('w');
+      expect(grid().scrollTop).toBe(950);
+      // Another week opens on the morning: 8:00.
+      t.press('ArrowRight');
+      expect(grid().scrollTop).toBe(700);
+    } finally {
+      if (height) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', height);
+      } else {
+        delete (HTMLElement.prototype as { scrollHeight?: number })
+          .scrollHeight;
+      }
+    }
+  });
+
+  it('moves the line at now, and on to the next day at midnight', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const clock = { now: NOW };
+      const t = setup({ clock });
+      t.view.show();
+      await flush();
+      const line = () => t.root.querySelector<HTMLElement>('.time-now')!;
+      const at1030 = line().style.top;
+      clock.now = new Date(2026, 11, 10, 11, 0);
+      vi.advanceTimersByTime(30_000);
+      expect(line().style.top).not.toBe(at1030);
+      expect(line().closest('.time-day')).toBe(t.column(TODAY));
+      clock.now = new Date(2026, 11, 11, 0, 1);
+      vi.advanceTimersByTime(30_000);
+      expect(line().closest('.time-day')).toBe(t.column('2026-12-11'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws tasks another window or an agent changed', async () => {
+    const t = setup();
+    t.view.show();
+    await flush();
+    expect(t.texts('.calendar-view-task-title')).toEqual([]);
+    t.setTasks([due('From an agent', TODAY)]);
+    t.view.render();
+    expect(t.texts('.calendar-view-task-title')).toEqual(['From an agent']);
   });
 });

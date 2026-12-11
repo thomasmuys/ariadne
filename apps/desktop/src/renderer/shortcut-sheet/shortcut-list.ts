@@ -262,7 +262,7 @@ const TABS_AND_LISTS: readonly ShortcutEntry[] = [
   press('Saved views: first or last', 'Home', 'End'),
 ];
 
-/** Listened for in the Mail view (`MAIL_KEYS` in mail/message-moves.ts). */
+/** Listened for in the Calendar view (`CALENDAR_KEYS` in calendar-view/calendar-range.ts). */
 const CALENDAR: readonly ShortcutEntry[] = [
   press('Previous or next day, week or month', 'ArrowLeft', 'ArrowRight'),
   press('Today', 't'),
@@ -271,6 +271,7 @@ const CALENDAR: readonly ShortcutEntry[] = [
   press('On a task: move it a week', 'Alt-ArrowUp', 'Alt-ArrowDown'),
 ];
 
+/** Listened for in the Mail view (`MAIL_KEYS` in mail/message-moves.ts). */
 const MAIL: readonly ShortcutEntry[] = [
   press('Next or previous message', 'ArrowUp', 'ArrowDown'),
   press('Archive the message', 'e'),

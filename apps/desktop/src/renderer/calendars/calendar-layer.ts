@@ -24,8 +24,6 @@ export interface CalendarLayer {
   /** The last load failed; `retry` tries again. */
   readonly failed: boolean;
   retry(): void;
-  /** Opens the dialog that adds calendars, with focus back on `opener` after. */
-  manage(opener: HTMLElement): void;
 }
 
 /**
@@ -114,7 +112,6 @@ export function createCalendarLayer({
       return source.failed;
     },
     retry: () => source.retry(),
-    manage: (opener) => dialog.open(opener),
   };
 }
 

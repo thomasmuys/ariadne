@@ -46,6 +46,8 @@ export interface TimeView {
    * already did for `key` (the range shown): a redraw keeps the scroll.
    */
   scrollOnce(key: string, minutes: number): void;
+  /** The grid was out of the page and lost its scroll: the next `scrollOnce` scrolls. */
+  forgetScroll(): void;
 }
 
 type RowItem =
@@ -106,6 +108,9 @@ export function createTimeView(): TimeView {
     },
     setNow(minutes) {
       nowLine.style.top = hours(minutes);
+    },
+    forgetScroll() {
+      scrolledFor = '';
     },
     scrollOnce(key, minutes) {
       if (scrolledFor === key) return;

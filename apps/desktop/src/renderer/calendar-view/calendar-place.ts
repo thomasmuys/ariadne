@@ -2,6 +2,7 @@ import { didAction } from '../tips/actions.ts';
 import {
   calendarKeyAct,
   CALENDAR_RANGE_KEY,
+  inRange,
   parseCalendarRange,
   shiftRange,
   type CalendarKeyAct,
@@ -19,6 +20,11 @@ export interface CalendarPlace {
   setRange(range: CalendarRange, day?: string): void;
   /** Shows the range around `day`. */
   go(day: string): void;
+  /**
+   * Holds `day` from the next draw on when it is not shown, without drawing:
+   * a task moved by key past the days shown stays in view with its focus.
+   */
+  follow(day: string): void;
 }
 
 /**
@@ -67,6 +73,9 @@ export function createCalendarPlace({
     },
     go,
     setRange,
+    follow(day) {
+      if (!inRange(day, anchor, range)) anchor = day;
+    },
     act(what) {
       if (what === 'today') go(today());
       else if (what === 'previous') go(shiftRange(anchor, range, -1));

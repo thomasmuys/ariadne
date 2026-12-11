@@ -11,12 +11,14 @@ import { createEmptyState } from '../empty-state.ts';
 import type { MainAreaView } from '../main-view.ts';
 import type { ShowNotice } from '../notice.ts';
 import { holdWhilePressed } from '../press-guard.ts';
+import { TASK_MOVE_HINT } from '../task-calendar.ts';
 import { createTaskDrag } from '../task-drag.ts';
 import { didAction } from '../tips/actions.ts';
 import { createViewHead } from '../view-head.ts';
 import { MOVE_HINT_ID } from './calendar-items.ts';
 import {
   createCalendarPlace,
+  type CalendarPlace,
   listenForCalendarKeys,
 } from './calendar-place.ts';
 import {
@@ -30,7 +32,7 @@ import {
 import { createMonthView } from './month-view.ts';
 import { localGridClock } from './time-grid.ts';
 import { createTaskDues } from './task-dues.ts';
-import { createTimeView, type DaysShown } from './time-view.ts';
+import { createTimeView, type DaysShown, type TimeView } from './time-view.ts';
 
 /** How often the line at now moves. */
 const TICK_MS = 30_000;
@@ -75,6 +77,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
   const now = options.now ?? (() => new Date());
   const clock = localGridClock;
   const today = () => localDay(now());
+  const nowMinutes = () => clock.minutesOf(now().toISOString());
   const place = createCalendarPlace({
     storage: options.storage ?? localStorage,
     today,
@@ -138,6 +141,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
         drag,
         dues,
         today: drawnToday,
+        follow: (day) => place.follow(day),
         tasks: options.tasks,
         openTask: options.openTask,
       },
@@ -151,19 +155,12 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
       // Moved out and back, the grid would lose its scroll.
       if (frame.body.firstElementChild !== drawn.element) {
         frame.body.replaceChildren(drawn.element);
+        timeView.forgetScroll();
       }
       if (range === 'month') monthView.draw(shown, anchor);
       else timeView.draw(shown);
     });
-    if (range !== 'month') {
-      const minutes = clock.minutesOf(now().toISOString());
-      timeView.setNow(minutes);
-      // Once per range shown: at now, or in the morning.
-      timeView.scrollOnce(
-        `${range}/${anchor}`,
-        inRange(drawnToday, anchor, range) ? minutes : DAY_START_MINUTES,
-      );
-    }
+    if (range !== 'month') placeNow(timeView, place, nowMinutes(), drawnToday);
   }
 
   listenForCalendarKeys(root, place);
@@ -171,8 +168,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
   /** Moves the line at now, and the whole view on to a new day at midnight. */
   function tick(): void {
     if (today() !== drawnToday) render();
-    else if (place.range !== 'month')
-      timeView.setNow(clock.minutesOf(now().toISOString()));
+    else if (place.range !== 'month') timeView.setNow(nowMinutes());
   }
 
   return {
@@ -182,6 +178,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
     show() {
       visible = true;
       root.hidden = false;
+      timeView.forgetScroll();
       render();
       frame.title.focus();
       clearInterval(timer);
@@ -198,6 +195,23 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
     showRange: (value) => place.setRange(value),
     showToday: () => place.act('today'),
   };
+}
+
+/**
+ * Puts the line at `minutes` past midnight, and scrolls a range shown for
+ * the first time to now, or to the morning when today is not in it.
+ */
+function placeNow(
+  timeView: TimeView,
+  { range, anchor }: Pick<CalendarPlace, 'range' | 'anchor'>,
+  minutes: number,
+  today: string,
+): void {
+  timeView.setNow(minutes);
+  timeView.scrollOnce(
+    `${range}/${anchor}`,
+    inRange(today, anchor, range) ? minutes : DAY_START_MINUTES,
+  );
 }
 
 /** The parts around the days: the view's header, states and announcements. */
@@ -229,8 +243,7 @@ function createFrame(
   const hint = el('p', {
     id: MOVE_HINT_ID,
     className: 'visually-hidden',
-    textContent:
-      'Drag a task to another day, or press Alt and an arrow key on it to move it by a day or a week.',
+    textContent: TASK_MOVE_HINT,
   });
   const announcer = el('p', { className: 'visually-hidden' });
   announcer.setAttribute('role', 'status');

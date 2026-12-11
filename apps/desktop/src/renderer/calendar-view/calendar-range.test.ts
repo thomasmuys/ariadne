@@ -80,8 +80,30 @@ describe('calendarKeyAct', () => {
     expect(press({ key: 'x' })).toBeUndefined();
   });
 
-  it('leaves keys held with Ctrl or Alt, and keys typed in fields', () => {
+  it('takes keys on a checkbox, such as a calendar shown', () => {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    expect(press({ key: 't' }, box)).toBe('today');
+  });
+
+  it('leaves keys in a dialog to the dialog', () => {
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    const done = document.createElement('button');
+    dialog.append(done);
+    document.body.append(dialog);
+    let act: ReturnType<typeof calendarKeyAct> = 'today';
+    done.addEventListener('keydown', (event) => (act = calendarKeyAct(event)));
+    done.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'w', bubbles: true }),
+    );
+    dialog.remove();
+    expect(act).toBeUndefined();
+  });
+
+  it('leaves keys held with Ctrl, Alt or Shift, and keys typed in fields', () => {
     expect(press({ key: 't', ctrlKey: true })).toBeUndefined();
+    expect(press({ key: 'ArrowLeft', shiftKey: true })).toBeUndefined();
     expect(press({ key: 'ArrowLeft', altKey: true })).toBeUndefined();
     expect(
       press({ key: 't' }, document.createElement('input')),

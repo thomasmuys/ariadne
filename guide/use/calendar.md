@@ -23,7 +23,7 @@ Press **Previous** and **Next** to turn the calendar by a day, a week or a month
 | T       | Today                               |
 | D, W, M | Day, week or month                  |
 
-From anywhere, press **Ctrl+K** and type **calendar** to show today or a day, week or month.
+From anywhere, press **Ctrl+K** and type **calendar**: **Show today in the calendar**, **Show the calendar by day**, **by week** or **by month**.
 
 ## Tasks on the calendar
 
