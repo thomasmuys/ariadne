@@ -45,6 +45,7 @@ export function task(
     blockedBy: [],
     repeat: null,
     remindAt: null,
+    today: null,
     createdAt: '2026-12-09T00:00:00.000Z',
     updatedAt: '2026-12-09T00:00:00.000Z',
   };
@@ -449,6 +450,11 @@ function bulkCall(
       if (change.field === 'dueDate') return { ...t, dueDate: change.dueDate };
       if (change.field === 'project')
         return { ...t, projectId: change.projectId };
+      if (change.field === 'today')
+        return {
+          ...t,
+          today: change.on ? { day: change.day, position: 0 } : null,
+        };
       const others = t.labels.filter((l) => l !== change.labelId);
       return { ...t, labels: change.on ? [...others, change.labelId] : others };
     });

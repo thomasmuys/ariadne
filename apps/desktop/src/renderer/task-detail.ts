@@ -31,6 +31,7 @@ import { el } from './dom.ts';
 import { latestAnswer } from './latest-answer.ts';
 import type { ShowNotice } from './notice.ts';
 import { isCommentKey } from './comment-key.ts';
+import { createTodayButton } from './today/today-toggle.ts';
 
 export interface TaskDetailOptions {
   context: TasksContext;
@@ -118,11 +119,8 @@ function subtaskRow(
   const open = el('button', { type: 'button' });
   open.className = 'task-subtask-open';
   open.dataset.focusKey = `sub:${child.id}:open`;
-  const key = el('span');
-  key.className = 'task-key';
-  key.textContent = child.key;
-  const title = el('span');
-  title.textContent = child.title || 'Untitled';
+  const key = el('span', { className: 'task-key', textContent: child.key });
+  const title = el('span', { textContent: child.title || 'Untitled' });
   open.append(key, title);
   open.addEventListener('click', openChild);
   item.append(box, open, ...controls.treeBadges(child, false));
@@ -181,7 +179,8 @@ export function createTaskDetail({
   actions.className = 'view-actions';
   actions.append(saveState);
   if (starButton) actions.append(starButton.element);
-  actions.append(detailStatus);
+  const todayButton = createTodayButton(context);
+  actions.append(todayButton.element, detailStatus);
   const head = el('header');
   head.className = 'view-head';
   head.append(meta, actions);
@@ -455,6 +454,7 @@ export function createTaskDetail({
       detailTitle.value = typing.get(task.id) ?? task.title;
     }
     detailStatus.value = task.status;
+    todayButton.draw(task);
   }
 
   /** The open task's fields, its project's custom ones last, each with a name. */

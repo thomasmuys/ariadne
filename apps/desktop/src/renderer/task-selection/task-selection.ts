@@ -25,6 +25,8 @@ export interface TaskSelection {
   render(): void;
   /** Selects nothing. */
   clear(): void;
+  /** Makes `change` to every selected task, which Undo takes back. */
+  change(change: BulkTaskChange): void;
 }
 
 /**
@@ -227,6 +229,7 @@ export function createTaskSelection(
 
   return {
     bar: bar.element,
+    change: (change) => context.run(apply(change)),
     render() {
       const next = kept(state, shownOrder(context));
       if (next !== state) setState(next);

@@ -1,4 +1,3 @@
-import type { Task } from '@ariadne/contracts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import type { Shell } from '../shell.ts';
 import { CALENDAR_RANGE_LABELS, CALENDAR_RANGES } from './calendar-range.ts';
@@ -34,11 +33,10 @@ export interface CalendarSwitchOptions {
     | 'selectedProject'
     | 'showTasks'
     | 'loadTasks'
+    | 'takeTasks'
     | 'showNotice'
     | 'showError'
   >;
-  /** Takes a task the host saved into the window's task list. */
-  takeTask(task: Task): void;
 }
 
 /**
@@ -48,7 +46,6 @@ export interface CalendarSwitchOptions {
 export function createCalendarSwitch({
   views,
   shell,
-  takeTask,
 }: CalendarSwitchOptions): CalendarView {
   const calendar = views.add(CALENDAR_VIEW, (root) =>
     createCalendarView({
@@ -57,7 +54,7 @@ export function createCalendarSwitch({
       tasks: () => shell.taskList,
       project: () => shell.selectedProject,
       openTask: (id) => shell.showTasks(id),
-      takeTask,
+      takeTask: (task) => shell.takeTasks([task]),
       loadTasks: () => shell.loadTasks(),
       showNotice: shell.showNotice,
       onError: (error) => shell.showError(error),

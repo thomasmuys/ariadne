@@ -36,6 +36,7 @@ function task(title: string, fields: Partial<Task> = {}): Task {
     blockedBy: [],
     repeat: null,
     remindAt: null,
+    today: null,
     createdAt: NOW.toISOString(),
     updatedAt: NOW.toISOString(),
     ...fields,
@@ -131,6 +132,7 @@ function setup({
     showRuns: vi.fn(),
     openToday: vi.fn(),
     loadTasks: vi.fn(() => Promise.resolve()),
+    takeTasks: vi.fn(),
     editProjects: vi.fn(),
     openMail: vi.fn(),
     addCalendar: vi.fn(),
@@ -216,7 +218,7 @@ describe('Home', () => {
     expect(t.texts('.run-link-title')).toEqual(['Asks']);
   });
 
-  it('puts the agenda first and unread mail after the tasks', async () => {
+  it('puts the agenda first, then Today, and unread mail after the tasks', async () => {
     const t = setup({
       answers: {
         'calendars.list': [
@@ -253,7 +255,7 @@ describe('Home', () => {
       [...t.root.querySelectorAll<HTMLElement>('.home-body section')]
         .filter((s) => !s.hidden)
         .map((s) => s.querySelector('h2')?.textContent),
-    ).toEqual(['Agenda', 'Due today', 'Mail', 'Agent runs', 'Recent']);
+    ).toEqual(['Agenda', 'Today', 'Due today', 'Mail', 'Agent runs', 'Recent']);
     t.home.hide();
   });
 

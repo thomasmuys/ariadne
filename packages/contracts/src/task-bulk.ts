@@ -39,6 +39,11 @@ export const BulkTaskChange = z.discriminatedUnion('field', [
     labelId: TaskLabelId,
     on: z.boolean(),
   }),
+  /**
+   * Adds each to the end of Today for `day` (`on`), or takes it out. One
+   * chosen on an earlier day is kept for `day`.
+   */
+  z.object({ field: z.literal('today'), on: z.boolean(), day: TaskDueDate }),
 ]);
 export type BulkTaskChange = z.infer<typeof BulkTaskChange>;
 

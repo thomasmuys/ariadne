@@ -142,6 +142,14 @@ export const TIPS: readonly Tip[] = [
     where: ['page'],
   },
   {
+    id: 'today-task-key',
+    when: { action: 'today-button-used', count: 2 },
+    learnedBy: 'today-key-used',
+    text: 'Press {key:t} on a task to add it to Today, or to take it out.',
+    guide: { page: 'use/home', anchor: 'today' },
+    where: ['tasks'],
+  },
+  {
     id: 'shortcut-sheet',
     when: { action: 'key:search', count: 5 },
     learnedBy: 'key:shortcuts.show',

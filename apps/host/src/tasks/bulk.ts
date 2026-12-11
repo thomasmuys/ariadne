@@ -150,6 +150,12 @@ function applyChange(
     case 'project':
       tasks.setFields(task.id, { projectId: change.projectId }, origin);
       return;
+    case 'today':
+      // One chosen for that day already keeps its place.
+      if (!change.on) tasks.today.leave([task.id], origin);
+      else if (!task.today || task.today.day < change.day)
+        tasks.today.plan([task.id], change, origin);
+      return;
     case 'label': {
       // Read again: a parent's change may have reached it.
       const labels = tasks.get(task.id).labels;

@@ -8,6 +8,8 @@ Type a title in **Add a task** and press Enter. Words in it can set the task's d
 
 Click a task's key to open it. There you can write a **Description**, set its fields and type, add subtasks, mark which tasks block it, see where it is **Mentioned in**, and follow its agent runs and code. Ctrl+click a web link in the description to open it in a [browser](/use/browser) tab.
 
+To plan a task for today, press **Ctrl+T** on it, press **Today** at the top of the open task, or drag it onto **Today** in the sidebar. See [Today](/use/home#today).
+
 ## Dates, projects and priority as you type
 
 In **Add a task**, the capture box on Home and quick capture (as a **Task**), a few words set the new task's fields. Each shows as a chip under the box, and the words leave the title. Typing `Call Jonas tomorrow #Cave Game !high` adds **Call Jonas**, due tomorrow, in Cave Game, with High priority.
@@ -44,7 +46,7 @@ The switch at the top right changes the layout. Each project remembers the one y
 
 In the list, the table or the board, hold Ctrl (⌘ on macOS) and click tasks to select them, or click one and Shift-click another to select every task between them. **Ctrl+A** selects every task shown, and **Esc** clears the selection. With the keyboard, Tab to a task's key (or a card) and press **Shift+Space**.
 
-A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (or type one in its date field), **Project**, or to add or take off a **Label**, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** moves the selected tasks to the [Trash](#delete-and-restore-tasks) once you press it again, with an **Undo** right after. The calendar has no selection.
+A bar at the bottom shows how many tasks are selected. Use it to set their **Status**, **Priority**, **Due date** (or type one in its date field), **Project**, to add or take off a **Label**, or to add them to [Today](/use/home#today) or remove them, all at once. **Undo** (or **Ctrl+Z**) puts back what the last change set, as long as the tasks stay selected; a field you changed again since stays as you left it. **Delete** moves the selected tasks to the [Trash](#delete-and-restore-tasks) once you press it again, with an **Undo** right after. The calendar has no selection.
 
 ## Filter and save views
 

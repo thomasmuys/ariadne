@@ -73,6 +73,9 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `create_task`          | A new task, optionally with a status and Markdown description                      |
 | `update_task`          | A new title, or a move to another status or position                               |
 | `delete_task`          | A task and its subtasks moved to the trash, restorable for 30 days                 |
+| `list_today`           | Today's planned tasks in order, then the unfinished ones from earlier days         |
+| `plan_today`           | Tasks put in Today, at the end or at a position                                    |
+| `remove_from_today`    | Tasks taken out of Today                                                           |
 | `list_comments`        | Open comment threads on every page, or all threads on one page                     |
 | `add_comment`          | A comment on one exact passage of a page                                           |
 | `reply_to_comment`     | A reply in a comment thread                                                        |

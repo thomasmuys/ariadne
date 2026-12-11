@@ -133,6 +133,8 @@ export interface Shell {
 
   // Tasks, daily notes and projects.
   loadTasks(): Promise<void>;
+  /** Takes tasks this window changed: the host tells only other windows. */
+  takeTasks(changed: readonly Task[]): void;
   renderDaily(): void;
   renderPageProject(): void;
   /** Draws the project home, Home and the Calendar again where they show: tasks or the project changed. */

@@ -1,5 +1,6 @@
 import { TASK_STATUSES, type Task, type TaskStatus } from '@ariadne/contracts';
 import type { TaskControls } from './task-controls.ts';
+import { carryTask } from './today/today-row.ts';
 import { groupByStatus } from './task-moves.ts';
 import { markSelected } from './task-selection/task-selection.ts';
 import {
@@ -145,6 +146,9 @@ export function createTasksList({
     );
 
     const key = openKeyButton(context, task);
+    // The key drags the task, to Today in the sidebar; the title stays selectable.
+    key.draggable = true;
+    key.addEventListener('dragstart', (event) => carryTask(event, task));
     const title = controls.titleInput(task);
     const status = controls.rowStatus(task);
 
