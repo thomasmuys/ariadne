@@ -226,7 +226,7 @@ describe('TaskSearch', () => {
     expect(inGame('T-2')).toEqual([]);
   });
 
-  it('finds a task among 10,000 within 100 ms', async () => {
+  it('finds a task among 10,000 within 300 ms', async () => {
     const sqlite = database.db.$client;
     const insert = sqlite.prepare(
       `INSERT INTO tasks (id, number, title, status, position, created_at, updated_at)
@@ -272,7 +272,12 @@ describe('TaskSearch', () => {
         }),
       ),
     );
-    expect(slowest).toBeLessThan(100);
+    // About 15 ms on a quiet machine. CI's runner, busy with lint and
+    // typecheck beside the tests, took 140 to 170 ms for the inside-word and
+    // typo queries (#1028), failing unrelated PRs; a lost index or a loop over
+    // every term per term still takes far longer. The absolute budget lives
+    // in the speed check (`pnpm check:slow`).
+    expect(slowest).toBeLessThan(300);
   });
 });
 
