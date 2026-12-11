@@ -8,7 +8,7 @@ import { currentView } from './current-view.ts';
 import { didAction } from './tips/actions.ts';
 import { MAX_FILE_HITS, queueFileSearch, wantsFiles } from './palette-files.ts';
 import { hostSpan, searchHost } from './palette-sources.ts';
-import { recentHits, suggestedHits } from './palette-start.ts';
+import { recentHits, startOrder, suggestedHits } from './palette-start.ts';
 import { withLocalTitle } from './page-sidebar.ts';
 import {
   commandHits,
@@ -212,7 +212,7 @@ function startHits(
     shell.commands.list(),
     mac,
   );
-  return [...recent, ...suggested];
+  return startOrder(recent, suggested);
 }
 
 /** Opens a bookmark or visited page in a new tab, in the profile it was visited in. */

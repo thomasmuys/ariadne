@@ -556,7 +556,7 @@ addWindowCommands(shell, {
   showTasks,
   showRuns,
   openTask: () => tasksView.openId,
-  today: tasksView.today,
+  tasks: tasksView,
 });
 openRemindedTasks(api, (id) => showTasks(id));
 

@@ -14,6 +14,11 @@ export interface Command {
   keywords?: readonly string[];
   /** Ctrl (Cmd on macOS) plus this key runs it too; only from `add`. */
   key?: CommandKey;
+  /**
+   * A single key that does the same in the view the command belongs to,
+   * such as `s` on a task; the palette shows it, the view listens for it.
+   */
+  letter?: string;
   /** Whether it can run now (most need the host); left out, always. */
   enabled?(): boolean;
   run(): void;

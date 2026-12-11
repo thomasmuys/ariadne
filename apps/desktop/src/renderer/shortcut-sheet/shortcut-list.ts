@@ -183,6 +183,16 @@ const PAGE_TREE: readonly ShortcutEntry[] = [
 ];
 
 const TASKS: readonly ShortcutEntry[] = [
+  press('Next or previous task (list, board, table)', 'j', 'k'),
+  press('Next or previous task, on a task’s key', 'ArrowDown', 'ArrowUp'),
+  press('Open the task, its title ready to edit', 'Enter'),
+  press('Back to the list from an open task’s title', 'Escape'),
+  press('Set the status of the task, or of the selected tasks', 's'),
+  press('Set the priority', 'p'),
+  press('Set the due date (type a day like fri or 14 dec)', 'd'),
+  press('Add or take off a label', 'l'),
+  press('Move to a project', 'm'),
+  press('List what you can do with the task', 'Mod-k'),
   press(
     'Board: move between cards',
     'ArrowUp',
@@ -204,7 +214,7 @@ const TASKS: readonly ShortcutEntry[] = [
   ),
   press('Calendar: move the task a day', 'Alt-ArrowLeft', 'Alt-ArrowRight'),
   press('Calendar: move the task a week', 'Alt-ArrowUp', 'Alt-ArrowDown'),
-  press('Select or unselect a task', 'Mod-Click', 'Shift-Space'),
+  press('Select or unselect a task', 'Mod-Click', 'Shift-Space', 'x'),
   press('Select every task from the last one clicked', 'Shift-Click'),
   press('Select every task shown', 'Mod-a'),
   press('Clear the selection', 'Escape'),
