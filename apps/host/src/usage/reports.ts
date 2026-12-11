@@ -114,8 +114,8 @@ export function codexUsage(
  * session's cost in dollars from its last `usage_update`, if it sent one.
  * An agent that says neither still leaves a turn, marked as not reported.
  * Its `inputTokens` hold cached input too, which is taken out here: the
- * protocol's usage RFDs say so, and Gemini CLI 0.73 and Copilot CLI
- * 1.0.125 both count it that way (#1024).
+ * protocol says so (its end-turn token usage RFD), and Gemini CLI 0.73
+ * and Copilot CLI 1.0.125 both count it that way (#1024).
  */
 export function acpUsage(
   answer: unknown,
