@@ -174,16 +174,18 @@ export function catchUpInBackground(
       timer = setTimeout(resolve, ms);
       timer.unref();
     });
+  // Read through a call: `stop` changes it while this awaits.
+  const isStopped = () => stopped;
   const running = (async () => {
     await wait(afterMs);
-    while (!stopped) {
+    while (!isStopped()) {
       try {
-        await search.catchUp(() => stopped);
+        await search.catchUp(isStopped);
       } catch (error) {
         // The next round tries again; searches still read their own.
         console.error('[tasks] reading descriptions for search failed', error);
       }
-      if (!stopped) await wait(everyMs);
+      if (!isStopped()) await wait(everyMs);
     }
   })();
   return () => {

@@ -1,4 +1,4 @@
-import { progressOf, type Task } from '@ariadne/contracts';
+import type { Task } from '@ariadne/contracts';
 import { blockedMark } from './task-blocks.ts';
 import { repeatMark } from './task-repeat.ts';
 import { progressMark, type TaskControls } from './task-controls.ts';
@@ -99,6 +99,33 @@ export function createTaskTableView(
     // A one-line row of `.task-table` in task-table.css, as drawn.
     rowHeight: 33,
   });
+
+  /** Done and all tasks inside each task, counted once per task list. */
+  let tally:
+    | {
+        of: readonly Task[];
+        counts: Map<string, { done: number; total: number }>;
+      }
+    | undefined;
+
+  /**
+   * A task's progress, as `progressOf` in contracts, without reading every
+   * task for each row drawn (#706).
+   */
+  function progressOf(id: string): { done: number; total: number } {
+    if (tally?.of !== context.tasks) {
+      const counts = new Map<string, { done: number; total: number }>();
+      for (const task of context.tasks) {
+        if (!task.parentId) continue;
+        const count = counts.get(task.parentId) ?? { done: 0, total: 0 };
+        count.total += 1;
+        if (task.status === 'done') count.done += 1;
+        counts.set(task.parentId, count);
+      }
+      tally = { of: context.tasks, counts };
+    }
+    return tally.counts.get(id) ?? { done: 0, total: 0 };
+  }
 
   /** The custom fields in view, whose columns the table can show. */
   const fieldIds = () =>
@@ -234,7 +261,7 @@ export function createTaskTableView(
       type: () => treeField().kind,
       parent: () => treeField().parent,
       progress: () => {
-        const { done, total } = progressOf(context.tasks, task.id);
+        const { done, total } = progressOf(task.id);
         return total > 0 ? progressMark(done, total, task.kind) : undefined;
       },
       created: () => {
