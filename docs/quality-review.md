@@ -6,7 +6,7 @@ The scheduled task "Ariadne quality review" runs this in the review thread every
 
 ## 1. Prepare
 
-1. `git fetch origin` and work from a clean checkout of `origin/main`. Read `AGENTS.md`, `docs/lessons.md`, `docs/vision.md`, `docs/roadmap.md` and `docs/design/VISUAL-BASELINE.md`.
+1. `git fetch origin` and work from a clean checkout of `origin/main`. Read `AGENTS.md` (its **Definition of finished** above all), `docs/lessons.md`, `docs/vision.md`, `docs/roadmap.md`, `docs/maturity.md` and `docs/design/VISUAL-BASELINE.md`.
 2. Read the last review's notes in `/mnt/project-files/quality-review/<date>/notes.md`: findings deferred there are candidates for today.
 3. List open issues (all labels) and the issues closed since the last run, so nothing is filed twice and fixed work is checked.
 
@@ -18,7 +18,8 @@ The scheduled task "Ariadne quality review" runs this in the review thread every
 4. Look at every screenshot as a demanding designer would: hierarchy, alignment, spacing against the 4/8/12/16/24/32 scale, truncation, empty states, consistent controls, and whether a first-time user would understand the screen.
 5. Follow the `## Try it` steps of the pull requests merged since the last run in the real app (a Playwright `_electron` script). A step that does not work as written is a bug.
 6. **Guide drift.** Read the [user guide](https://thomasmuys.github.io/ariadne/) pages for the views and Settings sections the tour visited and the pull requests merged since the last run changed (`guide/`). Anything the guide says that the app no longer does or names differently, a view, setting or shortcut with no page or line in the guide, and a screenshot in `guide/public/shots/` that no longer matches the app is drift. File the drift as one `quality` issue per run (it does not count toward the 5), and note in it which merged pull request should have updated the guide.
-7. **Polish pass** (Thomas, 2026-12-10). Walk one daily flow end to end as a first-time user, from a fresh workspace and in both themes. Rotate the flow each run: capture to page to task, the assistant on a page, starting and approving an agent run, the browser and clipping, mail and calendar, settings and first start. Note every rough edge: a control that doesn't match `docs/design.md`, a raw system control, a step that needs a guess, an unclear label, a missing empty state or confirmation, jumpy layout, slow feedback. File the best of them as `design` or `quality` issues, merging small ones into one issue per view.
+7. **Area score** (Thomas, 2026-12-11). Take the area in [maturity.md](maturity.md) scored longest ago (the depth epic's **Score** line has the date). Search the web for its reference tool's current features, then use the area in the app as that tool's user would for a week's work. Check it against the Definition of finished. Update the depth epic, re-reading its body first: the score with today's date and why, **Has today**, and the gap list. File the top gaps as parts (they do not count toward the 5), and put any product-direction question under **Open questions** for Thomas's next card.
+8. **Polish pass** (Thomas, 2026-12-10). Walk one daily flow end to end as a first-time user, from a fresh workspace and in both themes. Rotate the flow each run: capture to page to task, the assistant on a page, starting and approving an agent run, the browser and clipping, mail and calendar, settings and first start. Note every rough edge: a control that doesn't match `docs/design.md`, a raw system control, a step that needs a guess, an unclear label, a missing empty state or confirmation, jumpy layout, slow feedback. File the best of them as `design` or `quality` issues, merging small ones into one issue per view.
 
 ## 3. Look at the code
 
@@ -32,6 +33,7 @@ The scheduled task "Ariadne quality review" runs this in the review thread every
 
 - File at most 5 issues per run, usually 2 to 4, plus up to 2 from the polish pass. If 8 or more open `review` issues have not started yet, file only bugs. Merge related findings into one issue; keep the rest in the notes for a later run.
 - Skip anything already covered by an open issue or an epic's plan (search titles and bodies), and anything Thomas closed as not planned.
+- Every finding belongs to a feature area. A missing capability, edge case or polish item in an area goes into its depth epic: filed as a part when it is worth building now, otherwise as a line in the epic's gap list. Bugs are filed as usual and also get the `Part of` line.
 - A finding that belongs to the goal of an approved epic (one without `investigating` or `proposed`) gets a `Part of #E.` first line and a line in that epic's **Parts** (re-read the body first). For an epic still being planned, mention it in the epic's thread instead, so the plan can take it in. Rank such a part by the review rule if it is a `bug`, otherwise by the epic's place ([roadmap.md](roadmap.md)).
 - Each issue has: a goal-style title in plain words; what is wrong and how it was found (view, window size, steps); a `**Done when:**` line with checks a builder can verify; a `Follows #N.` line if it needs other work first; an `Areas:` line naming the views and modules it changes (see `AGENTS.md`). End with the usual Generated by Claude Code footer.
 - Labels: `feature` (marks it as backlog work the factory builds), one `size: S|M|L`, `review`, and what kind it is: `bug`, `quality`, `design`, `accessibility`, `performance` or `tech debt`. A feature idea gets no kind label.
@@ -39,7 +41,7 @@ The scheduled task "Ariadne quality review" runs this in the review thread every
 
 ## 5. Report
 
-1. Write `/mnt/project-files/quality-review/<date>/notes.md`: what was checked, the issues filed with one line each, and the findings deferred and why. Copy the screenshots and `report.txt` next to it.
+1. Write `/mnt/project-files/quality-review/<date>/notes.md`: what was checked, the area rescored and its score, the issues filed with one line each, and the findings deferred and why (and which epic's gap list holds them). Copy the screenshots and `report.txt` next to it.
 2. Run the view refresh in `/mnt/project-files/factory-view/REFRESH.md`.
 3. Post one short message to Thomas: the issues filed with links and where they landed in the queue, or one line saying nothing new was worth filing.
 4. If the review taught something about the process, add it to `docs/lessons.md` in a small pull request.
