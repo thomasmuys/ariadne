@@ -255,3 +255,20 @@ export async function startTime(window) {
   );
   return handle.jsonValue();
 }
+
+/**
+ * How the window's start queue let its held calls go (`renderer/start-queue.ts`):
+ * `opened` once the page tree was drawn, `timed out` when its wait ran out.
+ */
+export async function startOpened(window) {
+  const handle = await window.waitForFunction(
+    () =>
+      (performance.getEntriesByName('ariadne:start-timed-out').length > 0 &&
+        'timed out') ||
+      (performance.getEntriesByName('ariadne:start-opened').length > 0 &&
+        'opened'),
+    undefined,
+    { timeout: 30_000, polling: 100 },
+  );
+  return handle.jsonValue();
+}

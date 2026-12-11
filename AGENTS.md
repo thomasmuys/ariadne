@@ -25,7 +25,7 @@ Node 24 and pnpm 10.
 - `pnpm budgets:update` locks in a file or lint budget you improved (it only ever lowers the numbers)
 - `pnpm test` runs the Vitest suites
 - `pnpm --filter @ariadne/desktop dev` builds and opens the desktop app, which starts a host if none is running
-- `node scripts/benchmark/run.mjs` (under `xvfb-run`, after a desktop build) times the app in a large workspace against the speed budgets; see Speed in [docs/engineering.md](docs/engineering.md#speed)
+- `node scripts/benchmark/run.mjs` (under `xvfb-run`; it builds the app with its bundled host first) times the app in a large workspace against the speed budgets; see Speed in [docs/engineering.md](docs/engineering.md#speed)
 - `pnpm --filter @ariadne/desktop package` builds an installable app for the current OS into `apps/desktop/dist/`
 - `pnpm --filter @ariadne/guide dev` serves the user guide locally; `pnpm guide:build` builds it (part of `pnpm check`)
 

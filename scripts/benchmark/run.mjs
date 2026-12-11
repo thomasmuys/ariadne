@@ -3,9 +3,9 @@
 // search palette, typing, scrolling and changes from an agent, one line
 // per budget. The host reads the text of the linked folders meanwhile,
 // from 10 s after it starts; search inside them is timed once that first
-// read is done. Build the app first and run it under a display:
+// read is done. It builds the app with its bundled host first, as the
+// installed app runs it; run it under a display:
 //
-//   pnpm --filter @ariadne/desktop build
 //   xvfb-run -a -s "-screen 0 1400x900x24" node scripts/benchmark/run.mjs \
 //     [--report <file.json>] [--compare <earlier.json or folder of them>]
 //
@@ -21,6 +21,7 @@ import {
   SEEDED,
 } from '../../apps/host/src/benchmark/sizes.ts';
 import {
+  build,
   commit,
   connectAgent,
   hostInfo,
@@ -41,7 +42,7 @@ import {
   reportFile,
 } from './report.mjs';
 import { viewsTour } from './tour.mjs';
-import { startTime } from './window.mjs';
+import { startOpened, startTime } from './window.mjs';
 
 const { values: options } = parseArgs({
   options: {
@@ -67,6 +68,8 @@ let seeded;
 let seedSeconds;
 let app;
 try {
+  console.log('Building the app…');
+  build();
   console.log('Seeding the workspace…');
   const seededAt = Date.now();
   seeded = {
@@ -101,6 +104,7 @@ async function measure(seeded) {
     [await startTime(window)],
     BUDGETS.coldStart,
   );
+  await checkStartOpened(window, 'start.cold.held');
   const host = hostInfo(dataDir);
   const agent = await connectAgent(host);
   const firstRead = watchFirstRead(agent, seeded, startedAt);
@@ -136,8 +140,21 @@ async function measure(seeded) {
     [await startTime(window)],
     BUDGETS.warmStart,
   );
+  await checkStartOpened(window, 'start.warm.held');
   await quit(app);
   app = undefined;
+}
+
+/**
+ * Fails when the window let its held calls go because its start ran out of
+ * time instead of drawing the page tree (`renderer/start-queue.ts`): a call
+ * the tree needs is held back.
+ */
+async function checkStartOpened(window, id) {
+  const how = await startOpened(window);
+  if (how !== 'opened') {
+    report.fail(id, 'calls held for the start', `the start ${how}`);
+  }
 }
 
 /** The host still running on the data folder, if any. */

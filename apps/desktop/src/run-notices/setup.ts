@@ -21,6 +21,14 @@ import { parseRunSeen, SeenQuestions } from './seen.ts';
 import { ShownNotices, type Notifier } from '../notices/shown.ts';
 import { RunNoticeStore } from './store.ts';
 
+/**
+ * How long after the app's first connection main waits before listing
+ * every run: the window's own start goes first (#869). Until then a run
+ * that changes is still learned, only never announced. A reconnect lists
+ * them at once.
+ */
+const SEED_DELAY_MS = 3000;
+
 export interface RunNoticesSetup {
   windows: AppWindows;
   client: HostClient;
@@ -51,12 +59,21 @@ export function setUpRunNotices({
   const notices = new RunNotices();
   const shown = new ShownNotices(windows);
 
+  let seedTimer: ReturnType<typeof setTimeout> | undefined;
+  let everConnected = false;
   client.onState((state) => {
+    clearTimeout(seedTimer);
     if (state.status !== 'connected') return;
-    client.call('runs.list', {}).then(
-      (runs) => notices.seed(runs),
-      (error: unknown) => console.warn('[run-notices] runs.list failed', error),
-    );
+    const seed = () => {
+      client.call('runs.list', {}).then(
+        (runs) => notices.seed(runs),
+        (error: unknown) =>
+          console.warn('[run-notices] runs.list failed', error),
+      );
+    };
+    if (everConnected) seed();
+    else seedTimer = setTimeout(seed, SEED_DELAY_MS);
+    everConnected = true;
   });
 
   client.onEvent((event) => {

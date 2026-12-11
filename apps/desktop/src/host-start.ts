@@ -1,4 +1,5 @@
 import { app } from 'electron';
+import { readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { HostLauncher, type HostRuntime } from './host-launcher.ts';
@@ -36,9 +37,19 @@ export async function watchdogRuntime(): Promise<WatchdogRuntime | undefined> {
 }
 
 /**
+ * Whether to run the bundled host (`build.mjs --package`) in a build that is
+ * not packaged, as the full-app benchmark does so its start times are the
+ * installed app's (#869). Read once: hosts and their children never see it.
+ */
+const BUNDLED_HOST = process.env.ARIADNE_BUNDLED_HOST === '1';
+delete process.env.ARIADNE_BUNDLED_HOST;
+
+/**
  * How to run the host. It always runs as its own process, on the Node 24 that
  * ships inside Electron (`ELECTRON_RUN_AS_NODE`), unless `ARIADNE_NODE` names
- * another Node. Packaged builds use the bundled host next to the app.
+ * another Node. Packaged builds use the bundled host next to the app. Node
+ * keeps the host's compiled code in the app's folder, so every start after
+ * the first skips compiling it (#869).
  */
 function hostRuntime(): {
   hostEntry: string;
@@ -46,15 +57,13 @@ function hostRuntime(): {
   env: Record<string, string>;
 } {
   const packagedHost = join(import.meta.dirname, 'host');
-  const hostEntry = app.isPackaged
+  const bundled = app.isPackaged || BUNDLED_HOST;
+  const hostEntry = bundled
     ? join(packagedHost, 'main.mjs')
     : requireFromHere.resolve('@ariadne/host/main');
-  const env: Record<string, string> = app.isPackaged
-    ? {
-        ARIADNE_MIGRATIONS_DIR: join(packagedHost, 'drizzle'),
-        ARIADNE_HOST_VERSION: app.getVersion(),
-      }
-    : {};
+  const env: Record<string, string> = { NODE_COMPILE_CACHE: codeCache() };
+  if (bundled) env.ARIADNE_MIGRATIONS_DIR = join(packagedHost, 'drizzle');
+  if (app.isPackaged) env.ARIADNE_HOST_VERSION = app.getVersion();
   const node = process.env.ARIADNE_NODE;
   if (node) return { hostEntry, nodePath: node, env };
   return {
@@ -62,6 +71,27 @@ function hostRuntime(): {
     nodePath: process.execPath,
     env: { ...env, ELECTRON_RUN_AS_NODE: '1' },
   };
+}
+
+/**
+ * Where Node keeps the host's compiled code: one folder per app version,
+ * so an update's first start leaves the older ones to be removed.
+ */
+function codeCache(): string {
+  const root = join(app.getPath('userData'), 'host-code-cache');
+  const version = app.getVersion();
+  void readdir(root)
+    .then((names) =>
+      Promise.all(
+        names
+          .filter((name) => name !== version)
+          .map((name) =>
+            rm(join(root, name), { recursive: true, force: true }),
+          ),
+      ),
+    )
+    .catch(() => undefined);
+  return join(root, version);
 }
 
 /**

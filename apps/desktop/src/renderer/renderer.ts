@@ -46,6 +46,7 @@ import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks-view.ts';
 import { VIEW_PLUGINS } from './views.ts';
 import { latestAnswer } from './latest-answer.ts';
+import { createStartQueue } from './start-queue.ts';
 
 declare global {
   interface Window {
@@ -55,7 +56,7 @@ declare global {
 
 // The main window: makes its parts (each in its own module), shares `shell`, switches views.
 
-const api = window.ariadne;
+const { api, ...start } = createStartQueue(window.ariadne);
 watchWindow(api);
 const { showNotice, showError, run } = createNotice($('#notice'));
 const titleInput = $<HTMLTextAreaElement>('#page-title');
@@ -269,7 +270,7 @@ const sessions = createPageSessions(shell, {
 });
 
 const sidebar = createPageSidebar(shell, {
-  onPagesChanged: () => shortcuts.changed(),
+  onPagesChanged: start.openOn(() => shortcuts.changed()),
   onTasksRestored: () => tasksView.refresh(),
 });
 
@@ -504,7 +505,7 @@ const homeSwitch = views.add(
   (root) =>
     createHomeView({
       root,
-      api,
+      api: { ...api, call: start.later },
       tasks: () => shell.taskList,
       projects: () => shell.projects,
       tasksReady: () => shell.tasksReady,
