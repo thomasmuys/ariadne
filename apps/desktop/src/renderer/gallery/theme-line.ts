@@ -20,7 +20,7 @@ const THEME_WORDS: Record<ThemeSource, string> = {
 };
 
 /** What the line says: the theme, accent and contrast in force. */
-export function themeWords(theme: ThemeSource, appearance: Appearance): string {
+function themeWords(theme: ThemeSource, appearance: Appearance): string {
   return `${THEME_WORDS[theme]} · ${ACCENT_LABELS[appearance.accent]} accent · ${CONTRAST_LABELS[appearance.contrast]} contrast`;
 }
 
