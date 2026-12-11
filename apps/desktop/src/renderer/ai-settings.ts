@@ -185,6 +185,38 @@ export const assistantSection: SettingsSection = {
     'copilot',
     'github',
   ],
+  settings: [
+    {
+      label: 'Connections',
+      help: 'Sign in to Claude Code, Codex, Gemini CLI, Antigravity CLI, Copilot CLI or a local model server.',
+      keywords: ['subscription', 'sign in', 'login', 'account', 'install'],
+      anchor: 'ai-connections',
+    },
+    {
+      label: 'Add connection',
+      help: 'Another sign-in of the same tool, such as a work account.',
+      keywords: ['account', 'second', 'work'],
+      anchor: 'ai-add-connection',
+    },
+    {
+      label: 'Name in model pickers',
+      help: 'Rename a connection as model pickers show it.',
+      keywords: ['rename'],
+      anchor: 'connection-name-claude',
+    },
+    {
+      label: 'Default model',
+      help: 'Which tool and model the assistant runs on.',
+      keywords: ['provider', 'runs on'],
+      anchor: 'ai-provider',
+    },
+    {
+      label: 'Model server',
+      help: 'The address of a local model server, such as Ollama or LM Studio.',
+      keywords: ['ollama', 'lm studio', 'local', 'address'],
+      anchor: 'ai-server-button',
+    },
+  ],
   mount(root, { api }) {
     const holder = el('div', { id: 'ai-settings' });
     root.append(holder);

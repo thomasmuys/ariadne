@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { createCommandRegistry } from '../commands/registry.ts';
 import type { Picker } from '../picker/picker.ts';
 import { agentsSection } from '../runs/queue-limit.ts';
 import { calendarsSection } from '../calendars/calendars-section.ts';
@@ -45,6 +46,42 @@ describe('the Settings sections', () => {
     for (const section of SETTINGS_SECTIONS)
       expect(SETTINGS_GROUPS).toContain(section.group);
   });
+});
+
+/**
+ * A host bridge that never answers: every call waits, every subscription
+ * does nothing, so a section draws only what it draws at start.
+ */
+const silentApi = new Proxy(
+  {},
+  {
+    get: (_target, name) =>
+      String(name).startsWith('on')
+        ? () => () => {}
+        : () => new Promise(() => {}),
+  },
+);
+
+describe('the settings Settings search finds', () => {
+  it.each(SETTINGS_SECTIONS.filter((s) => s.settings?.length))(
+    '$label: each opens on an element the section draws',
+    (section) => {
+      const root = document.createElement('div');
+      document.body.replaceChildren(root);
+      section.mount(root, {
+        api: silentApi as never,
+        commands: createCommandRegistry(() => {}),
+        onError: vi.fn(),
+        connected: () => true,
+        attention: vi.fn(),
+        title: document.createElement('h2'),
+        open: vi.fn(),
+        openView: vi.fn(),
+      });
+      for (const { anchor } of section.settings ?? [])
+        expect(root.querySelector(`#${anchor}`), anchor).not.toBeNull();
+    },
+  );
 });
 
 describe('Agents', () => {

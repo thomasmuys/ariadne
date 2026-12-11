@@ -83,6 +83,7 @@ export function mountBookmarkImportSetting(
   root.append(
     el('h3', {
       className: 'settings-subhead',
+      id: 'browser-bookmark-import',
       textContent: 'Import bookmarks',
     }),
     el('p', {

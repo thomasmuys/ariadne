@@ -109,6 +109,14 @@ export const appearanceSection: SettingsSection = {
   label: 'Appearance',
   group: 'General',
   keywords: ['theme', 'dark', 'light'],
+  settings: [
+    {
+      label: 'Theme',
+      help: 'Follow system, Light or Dark.',
+      keywords: ['colour', 'color', 'mode', 'dark mode'],
+      anchor: 'theme-select',
+    },
+  ],
   mount(root, { api, commands }) {
     const theme = document.createElement('div');
     theme.id = 'theme';

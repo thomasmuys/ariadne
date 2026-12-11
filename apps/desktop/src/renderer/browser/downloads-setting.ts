@@ -28,7 +28,9 @@ export function mountDownloadsSetting(
       message.hidden = false;
     });
   };
-  const change = button('Change folder…', () => send('choose-folder'));
+  const change = button('Change folder…', () => send('choose-folder'), {
+    id: 'browser-downloads-folder',
+  });
   const reset = button('Use the Downloads folder', () =>
     send('default-folder'),
   );

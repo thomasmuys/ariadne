@@ -43,6 +43,7 @@ export function mountSitePermissionsSetting(
   let profiles: BrowserProfiles | undefined;
   const heading = el('h3', {
     className: 'settings-subhead',
+    id: 'browser-site-permissions',
     textContent: 'Site permissions',
     tabIndex: -1,
   });

@@ -62,6 +62,7 @@ export function shortcutGroups({
     { title: 'Tasks', entries: TASKS },
     { title: 'Calendar', entries: CALENDAR },
     { title: 'Mail', entries: MAIL },
+    { title: 'Settings', entries: SETTINGS },
     { title: 'Browser', entries: browser(mac) },
     { title: 'Comments', entries: COMMENTS },
     { title: 'Quick capture box', entries: CAPTURE_BOX },
@@ -287,6 +288,13 @@ const MAIL: readonly ShortcutEntry[] = [
   press('Archive the conversation', 'e'),
   press('Delete the conversation (moves it to Trash)', 'Delete'),
   press('Mark the conversation unread', 'u'),
+];
+
+const SETTINGS: readonly ShortcutEntry[] = [
+  press('Search Settings', 'Mod-f'),
+  press('Move through the settings found', 'ArrowDown', 'ArrowUp'),
+  press('Open the first setting found', 'Enter'),
+  press('Clear the search', 'Escape'),
 ];
 
 const AGENTS: readonly ShortcutEntry[] = [

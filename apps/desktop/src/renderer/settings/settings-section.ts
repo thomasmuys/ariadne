@@ -43,6 +43,22 @@ export interface SettingsPart {
   setConnected?(connected: boolean): void;
 }
 
+/** One setting in a section, as the search at the top of Settings finds it. */
+export interface SettingEntry {
+  /** Its label, as the section shows it. */
+  label: string;
+  /** One short sentence on what it does. */
+  help?: string;
+  /** More words it is found by. */
+  keywords?: readonly string[];
+  /**
+   * The id of the element search opens on: its control, or the heading or
+   * holder of a group of controls. A setting whose element is missing or
+   * hidden (not on this computer) is left out of the results.
+   */
+  anchor: string;
+}
+
 /**
  * One section of Settings, declared by the feature it belongs to and listed
  * once in `sections.ts`. Every setting the app has lives in a section.
@@ -55,8 +71,10 @@ export interface SettingsSection {
   group: SettingsGroup;
   /** One sentence under the title on what the section holds. */
   description?: string;
-  /** More words the palette finds the section by. */
+  /** More words the palette and the Settings search find the section by. */
   keywords?: readonly string[];
+  /** The settings in it that the Settings search finds on their own. */
+  settings?: readonly SettingEntry[];
   /** Draws the section into its pane, once, when the window starts. */
   mount(root: HTMLElement, context: SettingsContext): SettingsPart | void;
 }

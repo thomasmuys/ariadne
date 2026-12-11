@@ -199,3 +199,172 @@ describe('settings view', () => {
     expect(show).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('settings search', () => {
+  function searchable() {
+    const appearance: SettingsSection = {
+      ...section('appearance', 'General'),
+      settings: [
+        {
+          label: 'Theme',
+          help: 'Light or Dark.',
+          anchor: 'appearance-control',
+        },
+      ],
+    };
+    const hide = vi.fn();
+    const browser: SettingsSection = {
+      ...section('browser', 'Apps', { hide }),
+      settings: [
+        { label: 'Downloads folder', anchor: 'browser-control' },
+        { label: 'Default browser', anchor: 'browser-hidden' },
+      ],
+      mount: (root) => {
+        const hidden = Object.assign(document.createElement('div'), {
+          id: 'browser-hidden',
+          hidden: true,
+        });
+        root.append(
+          Object.assign(document.createElement('button'), {
+            id: 'browser-control',
+          }),
+          hidden,
+        );
+        return { hide };
+      },
+    };
+    const t = setUp([appearance, browser]);
+    const field = t.root.querySelector<HTMLInputElement>('.settings-search')!;
+    const type = (text: string) => {
+      field.value = text;
+      field.dispatchEvent(new Event('input'));
+    };
+    const hits = () =>
+      [...t.root.querySelectorAll('.settings-hit-title')].map(
+        (e) => e.textContent,
+      );
+    const body = t.root.querySelector<HTMLElement>('.settings-body')!;
+    const key = (target: Element, init: KeyboardEventInit) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        }),
+      );
+    return { ...t, field, type, hits, body, key, hide };
+  }
+
+  it('shows the matching settings in place of the sections, words marked', () => {
+    const t = searchable();
+    t.view.show('browser');
+    t.type('theme');
+    expect(t.body.hidden).toBe(true);
+    expect(t.hits()).toEqual(['Theme']);
+    expect(t.root.querySelector('.settings-hit mark')?.textContent).toBe(
+      'Theme',
+    );
+    expect(t.root.querySelector('[role="status"]')?.textContent).toBe(
+      '1 setting matches.',
+    );
+    // The section on screen was left, so it closed what it opened.
+    expect(t.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves out a setting that is hidden on this computer', () => {
+    const t = searchable();
+    t.view.show();
+    t.type('default');
+    expect(t.hits()).toEqual([]);
+    t.type('downloads');
+    expect(t.hits()).toEqual(['Downloads folder']);
+  });
+
+  it('opens a setting on Enter, with the keyboard on its control', () => {
+    const t = searchable();
+    t.view.show();
+    t.type('downloads');
+    t.key(t.field, { key: 'Enter' });
+    expect(t.field.value).toBe('');
+    expect(t.body.hidden).toBe(false);
+    expect(t.view.current).toBe('browser');
+    expect(document.activeElement?.id).toBe('browser-control');
+    expect((document.activeElement as HTMLElement).dataset.found).toBe('true');
+  });
+
+  it('moves through the results with the arrows, and back to the box', () => {
+    const t = searchable();
+    t.view.show();
+    t.type('brow');
+    expect(t.hits()).toEqual(['Browser', 'Downloads folder']);
+    t.key(t.field, { key: 'ArrowDown' });
+    expect(document.activeElement?.textContent).toContain('Browser');
+    t.key(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement?.textContent).toContain('Downloads folder');
+    t.key(document.activeElement!, { key: 'ArrowUp' });
+    t.key(document.activeElement!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(t.field);
+    t.root.querySelectorAll<HTMLButtonElement>('.settings-hit')[0]!.click();
+    expect(t.view.current).toBe('browser');
+    expect(document.activeElement?.id).toBe('settings-browser-title');
+  });
+
+  it('clears on Escape and shows the section again', () => {
+    const t = searchable();
+    t.view.show('browser');
+    t.type('theme');
+    t.key(t.field, { key: 'Escape' });
+    expect(t.field.value).toBe('');
+    expect(t.body.hidden).toBe(false);
+    expect(t.pane('browser').hidden).toBe(false);
+    expect(
+      t.root.querySelector('.settings-results')?.hasAttribute('hidden'),
+    ).toBe(true);
+  });
+
+  it('says when nothing matches and offers the Ctrl+K commands that do', () => {
+    const t = searchable();
+    const run = vi.fn();
+    t.commands.add({ id: 'tasks.new', title: 'New task', run });
+    t.view.show();
+    t.type('new task');
+    expect(t.hits()).toEqual([]);
+    expect(t.root.querySelector('.empty-state-text')?.textContent).toBe(
+      'No settings match “new task”.',
+    );
+    const offered = t.root.querySelector<HTMLButtonElement>(
+      '.settings-hit-commands button',
+    )!;
+    expect(offered.textContent).toBe('New task');
+    offered.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    t.type('zzz');
+    expect(t.root.querySelector('.settings-hits-note')?.textContent).toBe(
+      'Press Ctrl+K to search pages, tasks, mail and every command.',
+    );
+  });
+
+  it('takes the keyboard to the box on Ctrl+F while Settings shows', () => {
+    const t = searchable();
+    t.key(document.body, { key: 'f', ctrlKey: true });
+    expect(document.activeElement).not.toBe(t.field);
+    t.view.show();
+    t.field.value = 'theme';
+    t.key(document.body, { key: 'f', ctrlKey: true });
+    expect(document.activeElement).toBe(t.field);
+  });
+
+  it('keeps a search when opened again, but not when a section is asked for', () => {
+    const t = searchable();
+    t.view.show();
+    t.type('theme');
+    t.view.hide();
+    t.view.show();
+    expect(t.field.value).toBe('theme');
+    expect(document.activeElement).toBe(t.field);
+    t.view.show('browser');
+    expect(t.field.value).toBe('');
+    expect(t.body.hidden).toBe(false);
+    expect(t.pane('browser').hidden).toBe(false);
+  });
+});

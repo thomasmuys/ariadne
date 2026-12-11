@@ -117,7 +117,11 @@ function skeleton() {
       newFolders,
       'Search inside new linked folders',
     ),
-    el('h3', { className: 'settings-subhead', textContent: 'Linked folders' }),
+    el('h3', {
+      className: 'settings-subhead',
+      id: 'linked-folders',
+      textContent: 'Linked folders',
+    }),
     empty,
     list,
   );
@@ -354,6 +358,20 @@ export const folderSearchSection: SettingsSection = {
     'leave out',
     'ignore',
     'generated',
+  ],
+  settings: [
+    {
+      label: 'Search inside new linked folders',
+      help: 'Read the text of files in folders projects link.',
+      keywords: ['index', 'files', 'code'],
+      anchor: 'folder-search-new',
+    },
+    {
+      label: 'Linked folders',
+      help: 'Turn reading on or off for each linked folder.',
+      keywords: ['index', 'exclude'],
+      anchor: 'linked-folders',
+    },
   ],
   mount(root, context) {
     const part = createFolderSearch(context);

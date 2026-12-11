@@ -1,5 +1,8 @@
 import { button, el } from '../dom.ts';
 import type { MainAreaView, MainViews, MainViewSpec } from '../main-view.ts';
+import { dialogOpen } from '../modal.ts';
+import { findKeyAction } from '../page-find/find-keys.ts';
+import { isMac } from '../shell.ts';
 import { createViewHead } from '../view-head.ts';
 import {
   groupSections,
@@ -7,6 +10,7 @@ import {
   type SettingsPart,
   type SettingsSection,
 } from './settings-section.ts';
+import { createSettingsSearch, type SettingHit } from './settings-search.ts';
 
 export const SETTINGS_VIEW: MainViewSpec = {
   name: 'settings',
@@ -52,15 +56,25 @@ interface Pane {
  */
 export function createSettingsView(options: SettingsViewOptions): SettingsView {
   const { root, sections, context } = options;
-  const head = createViewHead();
+  const search = createSettingsSearch({
+    sections,
+    commands: context.commands,
+    mac: isMac(),
+    available: (hit) => isAvailable(drawn, hit),
+    onSearching(searching) {
+      body.hidden = searching;
+      if (searching) leave();
+      else if (visible) select(current, 'none');
+    },
+    open: openHit,
+  });
+  const head = createViewHead(search.field);
   head.title.textContent = 'Settings';
   const nav = el('nav', { className: 'settings-nav' });
   nav.setAttribute('aria-label', 'Settings sections');
   const panes = el('div', { className: 'settings-panes' });
-  root.append(
-    head.element,
-    el('div', { className: 'settings-body' }, nav, panes),
-  );
+  const body = el('div', { className: 'settings-body' }, nav, panes);
+  root.append(head.element, search.results, body);
 
   const reasons = new Map<string, string>();
   const drawn: Pane[] = [];
@@ -120,14 +134,10 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
     else if (focus === 'title') chosen.title.focus();
   }
 
-  /** Takes the keyboard to the part of the shown section named `anchor`. */
-  function reveal(anchor: string): void {
-    const target = shown?.pane.querySelector<HTMLElement>(
-      `#${CSS.escape(anchor)}`,
-    );
-    if (!target) return;
-    target.scrollIntoView({ block: 'center' });
-    target.focus();
+  /** Shows the section of a search hit, on its setting when it has one. */
+  function openHit(hit: SettingHit): void {
+    select(hit.section.id, 'title');
+    if (hit.setting && shown) reveal(shown.pane, hit.setting.anchor, true);
   }
 
   /** The shown section closes what it opened (AGENTS.md: cancel what is closed). */
@@ -141,6 +151,8 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
     const next = nextRow(drawn, event);
     if (next) select(next.section.id, 'row');
   });
+  // Ctrl+F (Cmd+F) searches Settings, unless a dialog is over it.
+  onFindKey(() => visible && root.isConnected, search.focus);
   addSectionCommands(context, sections);
 
   return {
@@ -155,8 +167,14 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
       root.hidden = false;
       const [id, anchor] = target?.split('#') ?? [];
       const known = drawn.some((entry) => entry.section.id === id);
+      // A search in force stays, unless a section was asked for.
+      if (known) search.clear();
+      else if (search.searching) {
+        search.focus();
+        return;
+      }
       select(known && id ? id : current, known ? 'title' : 'row');
-      if (known && anchor) reveal(anchor);
+      if (known && anchor && shown) reveal(shown.pane, anchor);
     },
     hide() {
       if (!visible) return;
@@ -166,7 +184,7 @@ export function createSettingsView(options: SettingsViewOptions): SettingsView {
     },
     setConnected(connected) {
       for (const { part } of drawn) part.setConnected?.(connected);
-      if (visible && connected) select(current, 'none');
+      if (visible && connected && !search.searching) select(current, 'none');
     },
   };
 }
@@ -201,6 +219,73 @@ function paneParts(section: SettingsSection, onSelect: () => void) {
   pane.append(body);
   return { row, pane, title, body };
 }
+
+/** Whether a search hit is there to open: a hidden setting is not. */
+function isAvailable(drawn: readonly Pane[], hit: SettingHit): boolean {
+  if (!hit.setting) return true;
+  const pane = drawn.find((entry) => entry.section === hit.section)?.pane;
+  return !!pane && !!findAnchor(pane, hit.setting.anchor);
+}
+
+/** The element named `anchor` in `pane`, unless hidden inside it. */
+function findAnchor(
+  pane: HTMLElement,
+  anchor: string,
+): HTMLElement | undefined {
+  const target = pane.querySelector<HTMLElement>(`#${CSS.escape(anchor)}`);
+  // Hidden inside the pane means not on this computer; the pane itself
+  // is hidden whenever another section shows.
+  for (let at = target; at && at !== pane; at = at.parentElement) {
+    if (at.hidden) return undefined;
+  }
+  return target ?? undefined;
+}
+
+/**
+ * Takes the keyboard to the part of `pane` named `anchor`: the element
+ * itself, or the first control in it. `found` marks it a moment, for a
+ * setting opened from search.
+ */
+function reveal(pane: HTMLElement, anchor: string, found = false): void {
+  const target = findAnchor(pane, anchor);
+  if (!target) return;
+  target.scrollIntoView({ block: 'center' });
+  focusIn(target);
+  if (!found) return;
+  target.dataset.found = 'true';
+  target.addEventListener('animationend', () => delete target.dataset.found, {
+    once: true,
+  });
+}
+
+/** Runs `run` on Ctrl+F (Cmd+F) while `active`, unless a dialog is open. */
+function onFindKey(active: () => boolean, run: () => void): void {
+  document.addEventListener('keydown', (event) => {
+    if (!active() || event.defaultPrevented || dialogOpen()) return;
+    if (findKeyAction(event, isMac()) !== 'find') return;
+    event.preventDefault();
+    run();
+  });
+}
+
+/** Focuses `target` if it takes focus, else the first control in it. */
+function focusIn(target: HTMLElement): void {
+  const control = target.matches(FOCUSABLE)
+    ? target
+    : target.querySelector<HTMLElement>(FOCUSABLE);
+  if (control) {
+    control.focus();
+    return;
+  }
+  // A control that can't take focus now (offline) leaves it on the title.
+  if (target.matches('button, input, select, textarea')) return;
+  // A heading or holder with no control: focus it without a tab stop.
+  target.tabIndex = -1;
+  target.focus();
+}
+
+const FOCUSABLE =
+  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 /** The row Up or Down moves to from the focused one, wrapping around. */
 function nextRow(

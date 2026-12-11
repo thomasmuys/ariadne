@@ -87,11 +87,33 @@ export const agentsSection: SettingsSection = {
   description:
     'A queued run waits its turn, then works on a new Git branch in its own copy of the folder.',
   keywords: ['queue', 'runs', 'claude code', 'parallel', 'cloud'],
+  settings: [
+    {
+      label: 'Queued runs at a time',
+      help: 'How many queued agent runs work at once.',
+      keywords: ['parallel', 'limit', 'concurrent'],
+      anchor: 'queue-limit',
+    },
+    {
+      label: 'Improve Ariadne',
+      help: 'Runs an agent on your copy of Ariadne’s source.',
+      keywords: ['source', 'contribute'],
+      anchor: 'settings-improve',
+    },
+    {
+      label: 'Cloud runs',
+      help: 'Which projects may send runs to claude.ai or Codex Cloud.',
+      keywords: ['claude.ai', 'codex cloud', 'remote'],
+      anchor: 'cloud-runs',
+    },
+  ],
   mount(root, context) {
     const limit = createQueueLimit(context);
     const cloud = createCloudRunsSetting(context);
-    const improve = button('Improve Ariadne…', () =>
-      context.commands.run('improve.open'),
+    const improve = button(
+      'Improve Ariadne…',
+      () => context.commands.run('improve.open'),
+      { id: 'settings-improve' },
     );
     root.append(
       el(
