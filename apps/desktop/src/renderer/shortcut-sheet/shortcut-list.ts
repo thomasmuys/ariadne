@@ -225,6 +225,7 @@ function browser(mac: boolean): ShortcutEntry[] {
     press('Find: close', 'Escape'),
     press('Zoom in, zoom out', 'Mod-Plus', 'Mod-Minus'),
     press('Back to 100%', 'Mod-0'),
+    press('Print the page', 'Mod-p'),
   ];
 }
 

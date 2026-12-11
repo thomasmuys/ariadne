@@ -64,6 +64,12 @@ function setUp(change: Partial<DownloadServiceOptions> = {}) {
   const prepareFolder = vi.fn();
   const openPath = vi.fn(() => Promise.resolve(''));
   const showItemInFolder = vi.fn();
+  const written = new Map<string, Uint8Array>();
+  const writeFile = vi.fn((path: string, data: Uint8Array) => {
+    files.add(path);
+    written.set(path, data);
+    return Promise.resolve();
+  });
   const options: DownloadServiceOptions = {
     folder: () => ({ folder: FOLDER, defaultFolder: true }),
     chooseFolder: () => Promise.resolve(true),
@@ -72,6 +78,7 @@ function setUp(change: Partial<DownloadServiceOptions> = {}) {
     exists: (path) => files.has(path),
     openPath,
     showItemInFolder,
+    writeFile,
     broadcast: (state) => sent.push(state),
     newId: () => `d-${(next += 1)}`,
     ...change,
@@ -79,7 +86,8 @@ function setUp(change: Partial<DownloadServiceOptions> = {}) {
   const service = new DownloadService(options);
   return {
     service,
-    mocks: { prepareFolder, openPath, showItemInFolder },
+    mocks: { prepareFolder, openPath, showItemInFolder, writeFile },
+    written,
     files,
     sent,
     last: () => sent.at(-1)!,
@@ -313,5 +321,135 @@ describe('DownloadService', () => {
     const t = setUp({ chooseFolder: () => Promise.resolve(false) });
     await t.service.act({ type: 'choose-folder' });
     expect(t.sent).toEqual([]);
+  });
+
+  describe('save', () => {
+    /** A file being made, finished by hand. */
+    function making() {
+      let finish!: (data: Uint8Array) => void;
+      let fail!: (error: Error) => void;
+      const made = new Promise<Uint8Array>((resolve, reject) => {
+        finish = resolve;
+        fail = reject;
+      });
+      return { make: () => made, finish, fail };
+    }
+
+    it('lists a file while it is made, then writes it under a free name', async () => {
+      const t = setUp();
+      t.files.add(join(FOLDER, 'Page.pdf'));
+      const file = making();
+      const saving = t.service.save('Page.pdf', file.make);
+      expect(t.last().downloads[0]).toMatchObject({
+        name: 'Page (1).pdf',
+        status: 'progressing',
+        canOpen: true,
+      });
+      file.finish(new Uint8Array([1, 2, 3]));
+      await saving;
+      const path = join(FOLDER, 'Page (1).pdf');
+      expect(t.written.get(path)).toEqual(new Uint8Array([1, 2, 3]));
+      expect(t.last().downloads[0]).toMatchObject({
+        status: 'done',
+        received: 3,
+        total: 3,
+      });
+      await t.service.act({ type: 'open', id: t.last().downloads[0]!.id });
+      expect(t.mocks.openPath).toHaveBeenCalledWith(path);
+    });
+
+    it('keeps a name taken while another file is made', async () => {
+      const t = setUp();
+      const first = making();
+      const second = making();
+      const saving = [
+        t.service.save('a.pdf', first.make),
+        t.service.save('a.pdf', second.make),
+      ];
+      expect(t.last().downloads.map((d) => d.name)).toEqual([
+        'a (1).pdf',
+        'a.pdf',
+      ]);
+      first.finish(new Uint8Array(1));
+      second.finish(new Uint8Array(2));
+      await Promise.all(saving);
+      expect([...t.written.keys()]).toEqual([
+        join(FOLDER, 'a.pdf'),
+        join(FOLDER, 'a (1).pdf'),
+      ]);
+    });
+
+    it('writes nothing once cancelled or removed', async () => {
+      const t = setUp();
+      const cancelled = making();
+      const removed = making();
+      const saving = [
+        t.service.save('a.pdf', cancelled.make),
+        t.service.save('b.pdf', removed.make),
+      ];
+      const [b, a] = t.last().downloads;
+      await t.service.act({ type: 'cancel', id: a!.id });
+      await t.service.act({ type: 'remove', id: b!.id });
+      cancelled.finish(new Uint8Array(1));
+      removed.finish(new Uint8Array(1));
+      await Promise.all(saving);
+      expect(t.mocks.writeFile).not.toHaveBeenCalled();
+      expect(t.last().downloads).toEqual([
+        expect.objectContaining({ name: 'a.pdf', status: 'cancelled' }),
+      ]);
+    });
+
+    it('lets a file being written finish: Cancel comes too late', async () => {
+      let written!: () => void;
+      const t = setUp({
+        writeFile: () => new Promise<void>((resolve) => (written = resolve)),
+      });
+      const saving = t.service.save('a.pdf', () =>
+        Promise.resolve(new Uint8Array(2)),
+      );
+      await vi.waitFor(() => expect(written).toBeTypeOf('function'));
+      await t.service.act({ type: 'cancel', id: t.last().downloads[0]!.id });
+      expect(t.last().downloads[0]).toMatchObject({ status: 'progressing' });
+      written();
+      await saving;
+      expect(t.last().downloads[0]).toMatchObject({ status: 'done' });
+    });
+
+    it('says when the file could not be made or written', async () => {
+      const t = setUp({
+        writeFile: () => Promise.reject(new Error('disk full')),
+      });
+      const unmade = making();
+      const saving = [
+        t.service.save('a.pdf', unmade.make),
+        t.service.save('b.pdf', () => Promise.resolve(new Uint8Array(1))),
+      ];
+      unmade.fail(new Error('The page took too long.'));
+      await Promise.all(saving);
+      expect(t.last().downloads).toEqual([
+        expect.objectContaining({
+          name: 'b.pdf',
+          status: 'failed',
+          error: 'Could not save b.pdf.',
+        }),
+        expect.objectContaining({
+          name: 'a.pdf',
+          status: 'failed',
+          error: 'Could not save a.pdf. The page took too long.',
+        }),
+      ]);
+    });
+
+    it('fails at once when the folder cannot be made', async () => {
+      const t = setUp({
+        prepareFolder: () => {
+          throw new Error('denied');
+        },
+      });
+      const make = vi.fn(() => Promise.resolve(new Uint8Array(1)));
+      await t.service.save('a.pdf', make);
+      expect(make).not.toHaveBeenCalled();
+      expect(t.last().downloads[0]).toMatchObject({ status: 'failed' });
+    });
   });
 });

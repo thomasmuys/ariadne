@@ -92,6 +92,25 @@ export class FakeContents extends EventEmitter {
   };
   inspectElement = (x: number, y: number) =>
     this.menuCalls.push(`inspect:${x},${y}`);
+  /** The page's own title. */
+  title = '';
+  getTitle = () => this.title;
+  /** How the next print dialog ends, as Chromium reports it. */
+  printResult: [printed: boolean, reason: string] = [true, ''];
+  print = (
+    options: { printBackground?: boolean },
+    done: (printed: boolean, reason: string) => void,
+  ) => {
+    this.menuCalls.push(`print:${String(options.printBackground)}`);
+    done(...this.printResult);
+  };
+  /** What `printToPDF` answers; it records its options. */
+  pdf: Promise<Uint8Array> = Promise.resolve(new Uint8Array([37, 80, 68, 70]));
+  pdfOptions: object[] = [];
+  printToPDF = (options: object) => {
+    this.pdfOptions.push(options);
+    return this.pdf;
+  };
   zoomFactor = 1;
   setZoomFactor(factor: number) {
     this.zoomFactor = factor;

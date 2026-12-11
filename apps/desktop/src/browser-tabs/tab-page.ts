@@ -9,6 +9,7 @@ import { MAX_CLIP_MARKDOWN } from '@ariadne/contracts';
 import { webUrl } from './address.ts';
 import type { BrowserTab, ClipMode, PageClip } from './browser-state.ts';
 import { clipScript, parseClipText } from './clip-reader.ts';
+import { printPage } from './tab-print.ts';
 import type { TabHistory } from './closed-tabs.ts';
 import type { PageMenuAction } from './context-menu.ts';
 import { withTimeout } from '../with-timeout.ts';
@@ -59,6 +60,8 @@ export type PageAction = Extract<
       | 'edit'
       | 'replace-misspelling'
       | 'add-to-dictionary'
+      | 'go'
+      | 'print'
       | 'inspect';
   }
 >;
@@ -185,7 +188,10 @@ export class TabPage {
   run(action: PageAction): void {
     if (!this.alive) return;
     const { contents } = this;
-    if (action.type === 'copy-image') contents.copyImageAt(action.x, action.y);
+    if (action.type === 'go') this.go(action.step);
+    else if (action.type === 'copy-image') {
+      contents.copyImageAt(action.x, action.y);
+    }
     // A download like any other: profiles' sessions save it to the folder.
     else if (action.type === 'save-image') contents.downloadURL(action.url);
     else if (action.type === 'edit') contents[action.command]();
@@ -193,7 +199,8 @@ export class TabPage {
       contents.replaceMisspelling(action.word);
     } else if (action.type === 'add-to-dictionary') {
       contents.session.addWordToSpellCheckerDictionary(action.word);
-    } else {
+    } else if (action.type === 'print') printPage(contents);
+    else {
       // Docked DevTools don't show beside a view laid over a window.
       if (!contents.isDevToolsOpened())
         contents.openDevTools({ mode: 'detach' });

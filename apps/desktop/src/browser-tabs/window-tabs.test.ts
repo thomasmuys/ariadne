@@ -41,6 +41,7 @@ function setUp(
     at: { x: number; y: number } | undefined;
   }[] = [];
   const copied: string[] = [];
+  const savePdf = vi.fn();
   const tabs = new WindowTabs({
     // The fakes stand in for the few parts of Electron's types used here.
     window: window as unknown as BrowserWindow,
@@ -55,6 +56,7 @@ function setUp(
     stepWindow,
     showMenu: (template, at) => menus.push({ template, at }),
     copyText: (text) => copied.push(text),
+    savePdf,
     zoom,
     onPage: (tab, navigated) => pages.push([tab.url, tab.title, navigated]),
     now: () => time,
@@ -91,6 +93,7 @@ function setUp(
     pages,
     menus,
     copied,
+    savePdf,
     state: () => state!,
     tick: (ms: number) => (time += ms),
     key,
@@ -612,6 +615,26 @@ describe('WindowTabs', () => {
       expect(t.openFind).toHaveBeenCalledTimes(2);
     });
 
+    it('prints the shown page with Ctrl+P, in the page or the window', () => {
+      const t = setUp();
+      t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
+      t.tabs.act({ type: 'open' });
+      // A tab without a page has nothing to print.
+      expect(t.key(t.windowContents, 'p', t.command)).toBe(true);
+      t.tabs.act({ type: 'navigate', id: t.state().activeId!, text: 'a.com' });
+      const page = t.views[0]!.webContents;
+      expect(page.menuCalls).toEqual([]);
+      expect(t.key(page, 'p', t.command)).toBe(true);
+      expect(t.key(t.windowContents, 'p', t.command)).toBe(true);
+      expect(page.menuCalls).toEqual(['print:true', 'print:true']);
+      // Held down, it prints once.
+      t.key(page, 'p', { ...t.command, isAutoRepeat: true });
+      expect(page.menuCalls).toHaveLength(2);
+      t.tabs.act({ type: 'layout', shown: false });
+      expect(t.key(t.windowContents, 'p', t.command)).toBe(false);
+      expect(page.menuCalls).toHaveLength(2);
+    });
+
     it('finds in the page and shows the matches in its tab', () => {
       const t = setUp();
       t.tabs.act({ type: 'layout', shown: true, bounds: BOUNDS });
@@ -1059,6 +1082,14 @@ describe('WindowTabs', () => {
         'inspect:30,40',
         'inspect:30,40',
       ]);
+    });
+
+    it('prints the page and saves it as a PDF', () => {
+      const { t, contents, click } = shown();
+      click('Print…');
+      expect(contents.menuCalls).toEqual(['print:true']);
+      click('Save as PDF');
+      expect(t.savePdf).toHaveBeenCalledWith(contents);
     });
 
     it('does nothing once the browser is hidden or the page moved on', () => {

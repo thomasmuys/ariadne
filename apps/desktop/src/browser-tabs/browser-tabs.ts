@@ -28,8 +28,9 @@ import {
   GET_BROWSER_STATE_CHANNEL,
   GET_DOWNLOADS_CHANNEL,
 } from './channels.ts';
-import { DownloadFolderStore } from './download-folder.ts';
+import { DownloadFolderStore, writeNewFile } from './download-folder.ts';
 import { DownloadService } from './download-service.ts';
+import { pdfSaver } from './tab-print.ts';
 import { parseDownloadAction } from './downloads.ts';
 import { serveAgents, type AgentWindows } from './agent-tabs.ts';
 import { parseBrowserAction, parseClipRequest } from './browser-state.ts';
@@ -148,6 +149,11 @@ export function setUpBrowserTabs(
           console.warn('Could not copy to the clipboard', error);
         });
       },
+      savePdf: pdfSaver({
+        isUsersTab: (page) => findTab(page)?.tab.byAgent === false,
+        save: (...file) => downloads().save(...file),
+        country: () => app.getLocaleCountryCode(),
+      }),
       zoom: zoomStore(),
       agentProfile: () => profiles().agentProfile(),
       pins: pinStore((profile) => profiles().check(profile)),
@@ -294,6 +300,7 @@ function setUpDownloads(windows: AppWindows): () => DownloadService {
       exists: (path) => existsSync(path),
       openPath: (path) => shell.openPath(path),
       showItemInFolder: (path) => shell.showItemInFolder(path),
+      writeFile: writeNewFile,
       broadcast: (state) => windows.send(DOWNLOADS_CHANNEL, state),
       newId: () => `d-${randomBytes(6).toString('hex')}`,
     });

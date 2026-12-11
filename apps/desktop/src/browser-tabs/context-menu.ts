@@ -39,6 +39,10 @@ export type PageMenuAction =
   | { type: 'replace-misspelling'; word: string }
   | { type: 'add-to-dictionary'; word: string }
   | { type: 'go'; step: 'back' | 'forward' | 'reload' }
+  /** The system's print dialog. */
+  | { type: 'print' }
+  /** A PDF of the page in the downloads folder. */
+  | { type: 'save-pdf' }
   | { type: 'inspect'; x: number; y: number };
 
 export interface PageMenuItem {
@@ -56,7 +60,7 @@ export type PageMenuEntry = PageMenuItem | 'separator';
 export interface MenuTab {
   canGoBack: boolean;
   canGoForward: boolean;
-  /** Agents' tabs may not download, so they get no Save image. */
+  /** Agents' tabs may not download, so they get no Save image or Save as PDF. */
   byAgent: boolean;
 }
 
@@ -220,6 +224,14 @@ function pageItems(params: MenuParams, tab: MenuTab): PageMenuItem[] {
     },
     { label: 'Reload', action: { type: 'go', step: 'reload' } },
   ];
+  if (!tab.byAgent) {
+    items.push({ label: 'Save as PDF', action: { type: 'save-pdf' } });
+  }
+  items.push({
+    label: 'Print…',
+    action: { type: 'print' },
+    accelerator: 'CmdOrCtrl+P',
+  });
   const page = webUrl(params.pageURL);
   if (page) {
     items.push({

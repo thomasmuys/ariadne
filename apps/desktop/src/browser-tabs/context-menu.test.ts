@@ -52,12 +52,14 @@ function action(entries: PageMenuEntry[], label: string) {
 }
 
 describe('pageMenu', () => {
-  it('gives the page Back, Forward, Reload, its source and Inspect', () => {
+  it('gives the page Back, Forward, Reload, printing, its source and Inspect', () => {
     const menu = pageMenu(params(), TAB);
     expect(labels(menu)).toEqual([
       'Back',
       '(Forward)',
       'Reload',
+      'Save as PDF',
+      'Print…',
       'View page source',
       '—',
       'Inspect',
@@ -68,6 +70,15 @@ describe('pageMenu', () => {
       background: false,
     });
     expect(action(menu, 'Inspect')).toEqual({ type: 'inspect', ...SPOT });
+  });
+
+  it('prints the page and saves it as a PDF, but not in an agent’s tab', () => {
+    const menu = pageMenu(params(), TAB);
+    expect(action(menu, 'Print…')).toEqual({ type: 'print' });
+    expect(action(menu, 'Save as PDF')).toEqual({ type: 'save-pdf' });
+    const agents = pageMenu(params(), { ...TAB, byAgent: true });
+    expect(labels(agents)).toContain('Print…');
+    expect(labels(agents)).not.toContain('Save as PDF');
   });
 
   it('leaves out the source of a page that is not on the web', () => {

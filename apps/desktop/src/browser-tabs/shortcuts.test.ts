@@ -54,6 +54,18 @@ describe('browserShortcut', () => {
     expect(browserShortcut(key('+', { shift: true }), false)).toBeUndefined();
   });
 
+  it('reads Ctrl+P (Cmd+P on macOS) as print, without Shift or Alt', () => {
+    expect(browserShortcut(key('p', { control: true }), false)).toBe('print');
+    expect(browserShortcut(key('P', { meta: true }), true)).toBe('print');
+    expect(browserShortcut(key('p', { meta: true }), false)).toBeUndefined();
+    expect(
+      browserShortcut(key('P', { control: true, shift: true }), false),
+    ).toBeUndefined();
+    expect(
+      browserShortcut(key('p', { control: true, alt: true }), false),
+    ).toBeUndefined();
+  });
+
   it('reads Cmd shortcuts on macOS', () => {
     expect(browserShortcut(key('t', { meta: true }), true)).toBe('new-tab');
     expect(browserShortcut(key('[', { meta: true }), true)).toBe('back');

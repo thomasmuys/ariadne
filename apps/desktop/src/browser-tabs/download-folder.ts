@@ -1,3 +1,4 @@
+import { open, rm } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { readJsonFile, writeJsonFile } from '../json-file.ts';
 import type { DownloadFolder } from './download-service.ts';
@@ -47,5 +48,24 @@ export class DownloadFolderStore {
     }
     writeJsonFile(this.#file, { folder: folder ?? null });
     this.#chosen = folder;
+  }
+}
+
+/**
+ * Writes `data` to a new file at `path`, failing if one is there already.
+ * A write that fails part way (a full disk) removes what it wrote.
+ */
+export async function writeNewFile(
+  path: string,
+  data: Uint8Array,
+): Promise<void> {
+  const file = await open(path, 'wx');
+  try {
+    await file.writeFile(data);
+    await file.close();
+  } catch (error) {
+    await file.close().catch(() => undefined);
+    await rm(path, { force: true });
+    throw error;
   }
 }

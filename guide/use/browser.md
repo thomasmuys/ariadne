@@ -33,9 +33,9 @@ Right-click anywhere in a web page for a menu that fits what you clicked:
 - **A picture**: **Open image in new tab**, **Copy image** and **Save image**, which saves it like any [download](#downloads). Pictures a page drew itself can only be copied.
 - **Selected text**: **Copy**, and **Search DuckDuckGo for …** in a new tab.
 - **A text field**: **Cut**, **Copy**, **Paste** and **Select all**. A word underlined as misspelled gets up to five suggestions at the top of the menu (click one to replace the word) and **Add to dictionary**. Ariadne checks spelling in the language of your computer.
-- **Anywhere else**: **Back**, **Forward**, **Reload** and **View page source**, which opens the page's HTML in a new tab.
+- **Anywhere else**: **Back**, **Forward**, **Reload**, **Save as PDF** and **Print…** (see [Print and save as PDF](#print-and-save-as-pdf)), and **View page source**, which opens the page's HTML in a new tab.
 
-Every menu ends with **Inspect**, which opens the developer tools on what you clicked. The menu key on your keyboard (or **Shift+F10**) opens the same menu for the field or text that has the keyboard. Agents' tabs have the same menu, without **Save image**.
+Every menu ends with **Inspect**, which opens the developer tools on what you clicked. The menu key on your keyboard (or **Shift+F10**) opens the same menu for the field or text that has the keyboard. Agents' tabs have the same menu, without **Save image** and **Save as PDF**.
 
 ## Bookmarks and history
 
@@ -52,6 +52,11 @@ Every menu ends with **Inspect**, which opens the developer tools on what you cl
 - **Ctrl+F** opens a find bar under the address bar. Type a word to see how many times it appears, press **Enter** for the next match and **Shift+Enter** for the previous one, and **Esc** to close the bar.
 - **Ctrl+plus** and **Ctrl+minus** zoom the page in and out (Ctrl with the mouse wheel works too), and **Ctrl+0** puts it back to 100%. While a page isn't at 100%, the address bar shows its zoom, such as **125%**; click it to go back to 100%.
 - Ariadne remembers the zoom for each site in each profile, so a site you zoomed opens at the same size next time.
+
+## Print and save as PDF
+
+- **Ctrl+P** (⌘P on a Mac), or **Print…** in the [right-click menu](#right-click-menu), opens your computer's print dialog for the page. Pick a printer there, or **Microsoft Print to PDF** on Windows.
+- **Save as PDF** in the right-click menu saves the page as a PDF straight to your [downloads](#downloads) folder, named after the page's title, on A4 paper (Letter where that is the usual paper, such as the US and Canada). It shows in **Downloads** like any other file, so **Open** and **Show in folder** work on it.
 
 ## Profiles
 

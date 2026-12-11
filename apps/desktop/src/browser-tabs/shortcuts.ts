@@ -10,6 +10,8 @@ export type BrowserShortcut =
   | 'forward'
   | 'reload'
   | 'find'
+  /** Ctrl+P: the system's print dialog for the shown page. */
+  | 'print'
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-reset'
@@ -93,6 +95,7 @@ const COMMAND_KEYS: Record<string, BrowserShortcut> = {
   '[': 'back',
   ']': 'forward',
   f: 'find',
+  p: 'print',
   '=': 'zoom-in',
   '+': 'zoom-in',
   '-': 'zoom-out',
@@ -101,7 +104,7 @@ const COMMAND_KEYS: Record<string, BrowserShortcut> = {
 
 /**
  * The browser shortcut a key press means: Ctrl (Cmd on macOS) with T, W, L,
- * R, F, plus, minus, 0 or 1 to 9, Ctrl+Shift with T, Page Up or Page Down, Alt+Left and Alt+Right
+ * R, F, P, plus, minus, 0 or 1 to 9, Ctrl+Shift with T, Page Up or Page Down, Alt+Left and Alt+Right
  * (Cmd+[ and Cmd+] on macOS), and F5. Plus may come with Shift, which types
  * it on many keyboards. Ctrl+Tab and Ctrl+Shift+Tab use Ctrl on macOS too,
  * as other browsers there do.
