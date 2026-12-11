@@ -74,8 +74,8 @@ export class IndexedFolder {
   /** A whole check a watch asked for, waiting for `freshMs` to pass. */
   #checkLater: NodeJS.Timeout | undefined;
   #closed = false;
-  /** When the last check started; 0 before the first. */
-  checkedAt = 0;
+  /** When the last check ended; 0 before the first. */
+  #checkedUntil = 0;
 
   constructor(options: IndexedFolderOptions) {
     this.folder = options.folder;
@@ -117,10 +117,13 @@ export class IndexedFolder {
   /**
    * Whether a search should check the folder again: after `freshMs` when
    * changes are not watched, or the last check failed or never finished;
-   * otherwise only after `WATCHED_FRESH_MS`.
+   * otherwise only after `WATCHED_FRESH_MS`. Counted from the end of the
+   * last check, so a first read of several minutes is not followed at once
+   * by a whole check of every file; never while a check waits or runs.
    */
   isStale(freshMs: number): boolean {
-    const age = this.#options.now() - this.checkedAt;
+    if (this.#checking) return false;
+    const age = this.#options.now() - this.#checkedUntil;
     if (age >= Math.max(freshMs, WATCHED_FRESH_MS)) return true;
     const trusted =
       this.watching &&
@@ -219,11 +222,14 @@ export class IndexedFolder {
     return timed(lstat(path), path).catch(() => undefined);
   }
 
-  /** A whole check, once `freshMs` passed since the last one started. */
+  /**
+   * A whole check, once `freshMs` passed since the last one ended: a file
+   * made during a long first read must not start another at once.
+   */
   #checkSoon(): void {
     if (this.#isClosed() || this.#checkLater) return;
     const { freshMs, now, requestCheck } = this.#options;
-    const wait = Math.max(0, this.checkedAt + freshMs - now());
+    const wait = Math.max(0, this.#checkedUntil + freshMs - now());
     this.#checkLater = setTimeout(() => {
       this.#checkLater = undefined;
       if (!this.#isClosed()) requestCheck();
@@ -231,7 +237,6 @@ export class IndexedFolder {
   }
 
   async #run(): Promise<void> {
-    this.checkedAt = this.#options.now();
     try {
       await this.#refresh();
       this.#failed = undefined;
@@ -242,6 +247,7 @@ export class IndexedFolder {
           : 'The folder could not be read.';
       if (isDamaged(error)) this.#forget();
     }
+    this.#checkedUntil = this.#options.now();
   }
 
   /** Closes and deletes a damaged index file, so the next check makes it again. */
@@ -290,16 +296,30 @@ export class IndexedFolder {
     index.remove([...known.keys()].filter((path) => !kept.has(path)));
     this.#progress = { read: 0, total: listed.files.length };
     let read = 0;
-    for (const within of listed.files) {
-      if (this.#isClosed()) return;
-      this.#progress.read++;
-      // Rules changed during a long read: what they leave out waits for the next check.
-      if (this.#leftOut.leavesOut(within)) continue;
-      if (await this.#update(realFolder, within, known.get(within))) {
-        await yieldTurn();
-        if (++read % PAUSE_EVERY === 0) await sleep(this.#options.pauseMs);
+    // Files read between two rests are written in one transaction: a
+    // commit per file costs the index far more work and disk writes.
+    index.begin();
+    try {
+      for (const within of listed.files) {
+        // Closing keeps what was read: the next start carries on from there.
+        if (this.#isClosed()) break;
+        this.#progress.read++;
+        // Rules changed during a long read: what they leave out waits for the next check.
+        if (this.#leftOut.leavesOut(within)) continue;
+        if (await this.#update(realFolder, within, known.get(within))) {
+          await yieldTurn();
+          if (++read % PAUSE_EVERY === 0) {
+            index.commit();
+            await sleep(this.#options.pauseMs);
+            index.begin();
+          }
+        }
       }
+    } catch (error) {
+      index.rollback();
+      throw error;
     }
+    index.commit();
     if (this.#isClosed()) return;
     index.markComplete();
     await this.#unlisted.settle(

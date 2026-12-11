@@ -23,11 +23,13 @@ export function projectFileFeature({
   db,
   workspace: { projects, pages },
   dataFolder,
+  folderReadDelayMs,
 }: HostContext): HostFeature<ProjectFileMethod> & {
   agentTools: Required<Pick<AgentTools, 'projectFiles'>>;
 } {
   const index = new FolderIndex({
     folder: dataFolder && join(dataFolder, 'folder-index'),
+    delayMs: folderReadDelayMs,
   });
   // Folders switched off are not tracked, so their index files go.
   const retrack = () => {

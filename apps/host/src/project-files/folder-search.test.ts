@@ -79,6 +79,7 @@ beforeEach(async () => {
     databasePath: join(dir, 'data', 'workspace.sqlite'),
     token,
     port: 0,
+    folderReadDelayMs: 0,
   });
   client = await connectClient(host.url, token);
 });

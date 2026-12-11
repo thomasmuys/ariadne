@@ -22,6 +22,8 @@ export interface WorkerSettings {
   watch: boolean;
   /** How long changes must stop before they are read. */
   quietMs: number;
+  /** How long the first reads wait, so they stay out of the app's start. */
+  holdMs: number;
 }
 
 /** Messages to the worker. */

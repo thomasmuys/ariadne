@@ -75,6 +75,8 @@ export interface HostOptions {
   semanticDelayMs?: number;
   /** How long after the host starts search by meaning begins its first pass. For tests. */
   semanticStartMs?: number;
+  /** How long after the host starts the first read of linked folders begins. For tests. */
+  folderReadDelayMs?: number;
   /** Tracks agent work in progress. Defaults to a new tracker. */
   runs?: Runs;
   /** The build this host runs, as `health` reports it. */
@@ -194,6 +196,7 @@ export async function startHost(options: HostOptions): Promise<RunningHost> {
         : dirname(options.databasePath),
     restart: options.onRestart ?? (() => undefined),
     diagnostics,
+    folderReadDelayMs: options.folderReadDelayMs,
   });
   phases.phase('features');
   // A call over its budget is logged as slow, for Settings > Diagnostics.

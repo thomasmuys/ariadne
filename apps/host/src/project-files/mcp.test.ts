@@ -55,6 +55,7 @@ beforeEach(async () => {
     freshMs: 0,
     pauseMs: 0,
     watch: false,
+    delayMs: 0,
   });
   index.track([game, tools]);
   files = new ProjectFiles({

@@ -55,6 +55,8 @@ export interface HostContext {
   restart: () => void;
   /** What went wrong, for the Diagnostics section and agents. */
   diagnostics: DiagnosticsLog;
+  /** How long after the host starts linked folders are first read; the default when left out. */
+  folderReadDelayMs?: number | undefined;
 }
 
 /**

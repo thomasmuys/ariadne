@@ -1,6 +1,7 @@
 // The benchmark's look at search inside files (epic #698). The host starts
-// reading the text of the linked folders as the app opens, so the tours
-// measure every other budget while that first read runs in the background.
+// reading the text of the linked folders 10 s after it starts, once the app
+// is open, so the tours measure every other budget while that first read
+// runs in the background.
 // After them it reports how long the read of the largest folder took, times
 // searches inside its files against their budget and reports the index's
 // size on disk.

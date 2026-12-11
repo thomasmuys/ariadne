@@ -140,14 +140,50 @@ export function hostInfo(dataDir) {
   return JSON.parse(fs.readFileSync(path.join(dataDir, 'host.json'), 'utf8'));
 }
 
-/** The host's resident memory in MB, or undefined where /proc is missing. */
+/**
+ * The host's resident memory in MB, with its folder index's worker process,
+ * or undefined where /proc is missing.
+ */
 export function hostMemoryMb(pid) {
+  const kb = (each) => {
+    try {
+      const status = fs.readFileSync(`/proc/${each}/status`, 'utf8');
+      return Number(/VmRSS:\s+(\d+)/.exec(status)?.[1]);
+    } catch {
+      return undefined;
+    }
+  };
+  const own = kb(pid);
+  if (own === undefined || !Number.isFinite(own)) return undefined;
+  // A child that ended meanwhile counts for nothing.
+  const worker = childrenOf(pid).filter((each) =>
+    listed(() => [fs.readFileSync(`/proc/${each}/cmdline`, 'utf8')])
+      .join('')
+      .includes('folder-index'),
+  );
+  const children = worker.reduce((sum, each) => sum + (kb(each) || 0), 0);
+  return (own + children) / 1024;
+}
+
+/** The processes `pid` started, from any of its threads. */
+function childrenOf(pid) {
+  return listed(() => fs.readdirSync(`/proc/${pid}/task`)).flatMap((task) =>
+    listed(() =>
+      fs
+        .readFileSync(`/proc/${pid}/task/${task}/children`, 'utf8')
+        .split(' ')
+        .filter(Boolean)
+        .map(Number),
+    ),
+  );
+}
+
+/** What `list` returns, or nothing when the process or thread is gone. */
+function listed(list) {
   try {
-    const status = fs.readFileSync(`/proc/${pid}/status`, 'utf8');
-    const kb = Number(/VmRSS:\s+(\d+)/.exec(status)?.[1]);
-    return Number.isFinite(kb) ? kb / 1024 : undefined;
+    return list();
   } catch {
-    return undefined;
+    return [];
   }
 }
 
