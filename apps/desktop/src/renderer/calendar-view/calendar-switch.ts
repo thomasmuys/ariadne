@@ -1,25 +1,10 @@
-import { z } from 'zod';
 import { addJoinCommand } from '../calendars/join-next.ts';
+import { openedEvent } from '../calendars/opened-event.ts';
 import { openWhenConnected } from '../follow-host.ts';
 import type { MainViews, MainViewSpec } from '../main-view.ts';
 import type { Shell } from '../shell.ts';
 import { CALENDAR_RANGE_LABELS, CALENDAR_RANGES } from './calendar-range.ts';
 import { createCalendarView, type CalendarView } from './calendar-view.ts';
-
-/** The meeting main asks to show, after a click on its notification. */
-const OpenedEvent = z.object({
-  calendarId: z.string().max(100),
-  id: z.string().max(2000),
-  start: z.iso.datetime(),
-});
-
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
 
 const CALENDAR_VIEW: MainViewSpec = {
   name: 'calendar',
@@ -107,8 +92,9 @@ export function createCalendarSwitch({
     shell.api,
     (listener) => shell.api.onOpenEvent(listener),
     (asked) => {
-      const ref = OpenedEvent.safeParse(safeJson(asked));
-      if (ref.success) open((view) => view.openEvent(ref.data));
+      const ref = openedEvent(asked);
+      if (ref) open((view) => view.openEvent(ref));
+      else shell.showNotice('That meeting is no longer in your calendars.');
     },
   );
   addJoinCommand({

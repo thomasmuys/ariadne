@@ -228,6 +228,19 @@ describe('meeting notifications', () => {
       'me@gmail.com',
       'https://example.com/google.ics',
     );
+    // A colleague's calendar, named after them, says nothing of the user's.
+    await subscribe(
+      [
+        {
+          ...review,
+          uid: 'd',
+          title: 'Bob is off',
+          lines: [declined('bob@example.com')],
+        },
+      ],
+      'bob@example.com',
+      'https://example.com/bob.ics',
+    );
     clock = new Date('2026-12-11T13:56:00.000Z');
     expect(await take()).toEqual(['Declined by Bob']);
     // Declined ones count as handed out, so the host stops telling.

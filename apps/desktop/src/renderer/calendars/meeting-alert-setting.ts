@@ -1,6 +1,7 @@
 import { MEETING_ALERT_MINUTES, MeetingAlertSetting } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { el } from '../dom.ts';
+import { holdWhileFocused } from '../hold-while-focused.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 
@@ -40,6 +41,8 @@ export interface MeetingAlertSettingPart {
   readonly picker: Picker;
   /** Loads the lead time; the picker stays off until it arrives. */
   load(): void;
+  /** Settings closed: drops answers on their way. */
+  hide(): void;
   setConnected(connected: boolean): void;
 }
 
@@ -65,14 +68,11 @@ export function createMeetingAlertSetting(
   );
   /** Every load or change asks anew; the latest answer wins. */
   const answers = latestAnswer();
-  /** A value from elsewhere that arrived while the picker had focus. */
-  let held: MeetingAlertSetting | undefined;
-
-  const show = (minutes: MeetingAlertSetting) => {
-    if (document.hasFocus() && document.activeElement === picker)
-      held = minutes;
-    else picker.value = valueOf(minutes);
-  };
+  /** A value from elsewhere waits while the user is choosing. */
+  const hold = holdWhileFocused<MeetingAlertSetting>(picker, (minutes) => {
+    picker.value = valueOf(minutes);
+  });
+  const show = (minutes: MeetingAlertSetting) => hold.show(minutes);
 
   function load(): void {
     const asked = answers.ask();
@@ -92,15 +92,10 @@ export function createMeetingAlertSetting(
     );
   }
 
-  picker.addEventListener('blur', () => {
-    if (held !== undefined) picker.value = valueOf(held);
-    held = undefined;
-  });
-
   picker.addEventListener('change', () => {
     const minutes = settingOf(picker.value);
     if (minutes === undefined) return;
-    held = undefined;
+    hold.drop();
     const asked = answers.ask();
     context.api
       .call('calendars.setAlertSetting', { minutes })
@@ -121,6 +116,7 @@ export function createMeetingAlertSetting(
     element,
     picker,
     load,
+    hide: () => answers.drop(),
     setConnected(connected) {
       if (connected) {
         load();

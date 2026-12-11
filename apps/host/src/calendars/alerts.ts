@@ -30,6 +30,17 @@ const KEEP_MS = 2 * 86_400_000;
 const ADDRESS = /^[^\s@]+@[^\s@]+$/;
 
 /**
+ * `name` as an address, lower case, or undefined when it is none. Google
+ * names a person's own calendar after its owner, so a decline by that
+ * address on that calendar is the owner's; a colleague's calendar names
+ * the colleague, whose declines say nothing about the user's meetings.
+ */
+function addressOf(name: string | null): string | undefined {
+  const text = (name ?? '').trim().toLowerCase();
+  return ADDRESS.test(text) ? text : undefined;
+}
+
+/**
  * Meeting notifications: the lead time the user picked, and which timed
  * meetings are due a notification now. Each event occurrence is handed out
  * once per start (`calendar_alerts`), so a restart never repeats one and a
@@ -101,9 +112,13 @@ export class MeetingAlerts {
           ),
         )
         .run();
-      const own = this.#ownAddresses();
+      const own = this.#mailAddresses();
+      const declined = ({ declinedBy, feedName }: (typeof due)[number]) =>
+        declinedBy.some(
+          (address) => own.has(address) || address === addressOf(feedName),
+        );
       return due
-        .filter(({ declinedBy }) => !declinedBy.some((a) => own.has(a)))
+        .filter((event) => !declined(event))
         .flatMap(
           ({ calendarId, id }) => this.#store.event(calendarId, id) ?? [],
         );
@@ -126,6 +141,7 @@ export class MeetingAlerts {
         id: calendarEvents.id,
         start: calendarEvents.start,
         declinedBy: calendarEvents.declinedBy,
+        feedName: calendars.feedName,
       })
       .from(calendarEvents)
       .innerJoin(calendars, eq(calendars.id, calendarEvents.calendarId))
@@ -144,20 +160,15 @@ export class MeetingAlerts {
       .all();
   }
 
-  /**
-   * The user's own addresses, to tell their declines from others': the
-   * mail account's, and each calendar named after an address (Google names
-   * a person's main calendar after its owner).
-   */
-  #ownAddresses(): Set<string> {
-    const names = [
-      ...this.#db.select({ name: mailAccounts.user }).from(mailAccounts).all(),
-      ...this.#db.select({ name: calendars.feedName }).from(calendars).all(),
-    ];
+  /** The mail account's address, the user's own on every calendar. */
+  #mailAddresses(): Set<string> {
     return new Set(
-      names
-        .map(({ name }) => (name ?? '').trim().toLowerCase())
-        .filter((name) => ADDRESS.test(name)),
+      this.#db
+        .select({ user: mailAccounts.user })
+        .from(mailAccounts)
+        .all()
+        .map(({ user }) => addressOf(user))
+        .filter((address) => address !== undefined),
     );
   }
 }

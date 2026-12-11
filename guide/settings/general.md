@@ -20,7 +20,7 @@ Menus, the search box, dialogs and the assistant's panel fade in with a short, q
 
 **Notify me when an agent run needs me or finishes, for task reminders and before meetings** turns on desktop notifications for [agent runs](/use/agent-runs#notifications) that ask for permission or end while you are in another view, for [task reminders](/use/tasks#reminders) when they come due, and [before meetings](/use/calendars#before-a-meeting). Turned off, reminders and meetings still pass their time, without a notification.
 
-**Notify before meetings** picks how long before each meeting in your calendars its notification comes: **1**, **5** (the start), **10** or **15 minutes before**, or **Off**. Every window follows the choice at once.
+**Notify before meetings** picks how long before each meeting in your calendars its notification comes: **1**, **5** (the default), **10** or **15 minutes before**, or **Off**. Every window follows the choice at once.
 
 ![Settings › Notifications with Notify before meetings](/shots/settings-notifications.png)
 

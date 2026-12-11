@@ -2,6 +2,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import { THEME_SOURCES, type ThemeSource } from '../theme.ts';
 import type { Command, CommandRegistry } from './commands/registry.ts';
 import { el } from './dom.ts';
+import { holdWhileFocused } from './hold-while-focused.ts';
 import { labelled } from './picker/choices.ts';
 import { createPicker } from './picker/picker.ts';
 import type { SettingsSection } from './settings/settings-section.ts';
@@ -47,26 +48,17 @@ export function createThemePicker(
   /** Answers to older requests must not undo a newer choice. */
   const answers = latestAnswer();
 
-  /** A choice from elsewhere that arrived while the menu had focus. */
-  let held: ThemeSource | undefined;
-
-  const show = (theme: ThemeSource) => {
-    // Don't change the menu under a user who is choosing in it. A window in
-    // the background keeps its focused element, so check the window too.
-    if (document.hasFocus() && document.activeElement === select) held = theme;
-    else select.value = theme;
-  };
-
-  select.addEventListener('blur', () => {
-    if (held !== undefined) select.value = held;
-    held = undefined;
+  /** Don't change the menu under a user who is choosing in it. */
+  const hold = holdWhileFocused<ThemeSource>(select, (theme) => {
+    select.value = theme;
   });
+  const show = (theme: ThemeSource) => hold.show(theme);
 
   select.addEventListener('change', () => choose(select.value as ThemeSource));
 
   function choose(theme: ThemeSource): void {
     select.value = theme;
-    held = undefined;
+    hold.drop();
     const sent = answers.ask();
     api.setTheme(theme).catch(() => {
       if (sent.stale()) return;
@@ -81,14 +73,14 @@ export function createThemePicker(
   }
 
   commands.addSource(() =>
-    THEME_SOURCES.filter((source) => source !== (held ?? select.value)).map(
-      (source): Command => ({
-        id: `theme.${source}`,
-        title: COMMANDS[source],
-        keywords: ['appearance', 'colour', 'color', 'mode', LABELS[source]],
-        run: () => choose(source),
-      }),
-    ),
+    THEME_SOURCES.filter(
+      (source) => source !== (hold.held() ?? select.value),
+    ).map((source): Command => ({
+      id: `theme.${source}`,
+      title: COMMANDS[source],
+      keywords: ['appearance', 'colour', 'color', 'mode', LABELS[source]],
+      run: () => choose(source),
+    })),
   );
 
   api.onTheme((theme) => {

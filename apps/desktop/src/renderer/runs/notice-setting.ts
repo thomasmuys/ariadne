@@ -70,8 +70,9 @@ export const notificationsSection: SettingsSection = {
   keywords: ['notify', 'alerts', 'runs', 'reminders', 'meetings'],
   settings: [
     {
-      label: 'Notify me when an agent run needs me or finishes',
-      help: 'Also for task reminders and meetings, while Ariadne is in the background.',
+      label:
+        'Notify me when an agent run needs me or finishes, for task reminders and before meetings',
+      help: 'Every desktop notification Ariadne shows, while it is in the background.',
       keywords: ['notifications', 'alerts', 'reminders', 'do not disturb'],
       anchor: 'run-notices',
     },
@@ -97,6 +98,7 @@ export const notificationsSection: SettingsSection = {
     createNoticeSetting(holder, context.api);
     return {
       show: () => meetings.load(),
+      hide: () => meetings.hide(),
       setConnected: (connected) => meetings.setConnected(connected),
     };
   },
