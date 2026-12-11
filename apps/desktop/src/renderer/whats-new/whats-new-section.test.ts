@@ -166,4 +166,29 @@ describe("What's new", () => {
     await tick();
     expect(again.root.querySelectorAll('.whats-new-entry')).toHaveLength(1);
   });
+
+  it('jumps to a build, or its day in By day, from the timeline', async () => {
+    const { root } = setup(undefined);
+    await tick();
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(
+        (this as HTMLElement).dataset.build ??
+          (this as HTMLElement).dataset.day ??
+          '',
+      );
+    };
+    const row = (name: string) =>
+      [
+        ...root.querySelectorAll<HTMLButtonElement>('.timeline-rail button'),
+      ].find((b) => b.getAttribute('aria-label')?.startsWith(name))!;
+    row('Build 7').dispatchEvent(new MouseEvent('click', { detail: 0 }));
+    expect(scrolled).toEqual(['7']);
+    expect(document.activeElement?.textContent).toContain('Build 7');
+    [...root.querySelectorAll('button')]
+      .find((b) => b.textContent === 'By day')!
+      .click();
+    row('Build 7').click();
+    expect(scrolled).toEqual(['7', '2026-12-10']);
+  });
 });

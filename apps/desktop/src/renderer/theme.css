@@ -84,6 +84,13 @@
   --priority-high: #a3470f;
   --epic: #55307f;
   --epic-bg: #ece4f7;
+  /* What's new: the kinds of change */
+  --kind-new: #4b44b0;
+  --kind-new-bg: #ebeafb;
+  --kind-improved: #1b5ea8;
+  --kind-improved-bg: #e2edfa;
+  --kind-fixed: #1d7041;
+  --kind-fixed-bg: #e0f2e7;
 
   /* Comments: the highlighted passage */
   --highlight: #fbefc4;
@@ -167,6 +174,12 @@
     --priority-high: #f2a46e;
     --epic: #cbaaf0;
     --epic-bg: #33284a;
+    --kind-new: #a9acf6;
+    --kind-new-bg: #2c2c4d;
+    --kind-improved: #7fbdfc;
+    --kind-improved-bg: #1d3247;
+    --kind-fixed: #73d39e;
+    --kind-fixed-bg: #1d3a2b;
 
     --highlight: #38300f;
     --highlight-strong: #4a3e0e;

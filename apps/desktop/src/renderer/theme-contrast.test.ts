@@ -68,6 +68,11 @@ describe.each([
       expect(ratio('field-border', bg)).toBeGreaterThanOrEqual(3);
     }
     expect(ratio('epic', 'epic-bg')).toBeGreaterThanOrEqual(4.5);
+    for (const kind of ['new', 'improved', 'fixed']) {
+      expect(ratio(`kind-${kind}`, `kind-${kind}-bg`)).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
     expect(ratio('text', 'text-highlight')).toBeGreaterThanOrEqual(7);
     expect(ratio('text', 'find-match')).toBeGreaterThanOrEqual(7);
     expect(ratio('text', 'find-match-active')).toBeGreaterThanOrEqual(7);
