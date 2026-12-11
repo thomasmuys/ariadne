@@ -80,10 +80,13 @@ const migrationsDir = process.env.ARIADNE_MIGRATIONS_DIR;
 const version = process.env.ARIADNE_HOST_VERSION || undefined;
 const tokenSetting = process.env[HOST_TOKEN_ENV];
 // Keep launch-only settings out of every process the host starts later:
-// ELECTRON_RUN_AS_NODE would make any Electron app it starts run as plain Node.
+// ELECTRON_RUN_AS_NODE would make any Electron app it starts run as plain Node,
+// and NODE_COMPILE_CACHE (read once, at start) would have agents' Node tools
+// write into the host's code cache.
 delete process.env.ARIADNE_MIGRATIONS_DIR;
 delete process.env.ARIADNE_HOST_VERSION;
 delete process.env.ELECTRON_RUN_AS_NODE;
+delete process.env.NODE_COMPILE_CACHE;
 // Keep the secret out of every process the host starts later.
 delete process.env[HOST_TOKEN_ENV];
 const parsedToken = HostToken.safeParse(tokenSetting);

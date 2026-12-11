@@ -46,6 +46,7 @@ import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks-view.ts';
 import { VIEW_PLUGINS } from './views.ts';
 import { latestAnswer } from './latest-answer.ts';
+import { createStartQueue } from './start-queue.ts';
 
 declare global {
   interface Window {
@@ -55,7 +56,9 @@ declare global {
 
 // The main window: makes its parts (each in its own module), shares `shell`, switches views.
 
-const api = window.ariadne;
+// Calls that can wait go out once the sidebar and Home are usable (#869).
+const start = createStartQueue(window.ariadne.call);
+const api = { ...window.ariadne, call: start.call };
 watchWindow(api);
 const { showNotice, showError, run } = createNotice($('#notice'));
 const titleInput = $<HTMLTextAreaElement>('#page-title');
@@ -139,6 +142,7 @@ function showHostState(state: HostConnectionState): void {
       // Which pages show depends on the projects there are.
       .then(() => projects.loadProjects().catch(showError))
       .then(() => Promise.all([sidebar.refresh(), shortcuts.refresh()]));
+    void pagesShown.then(start.started, start.started);
     // Then the tasks: a big task list would hold the page tree back (#706).
     // Chips and Home say they are loading until it lands; the pages
     // failing (said below) must not keep it from loading.
@@ -504,7 +508,7 @@ const homeSwitch = views.add(
   (root) =>
     createHomeView({
       root,
-      api,
+      api: { ...api, call: start.later },
       tasks: () => shell.taskList,
       projects: () => shell.projects,
       tasksReady: () => shell.tasksReady,

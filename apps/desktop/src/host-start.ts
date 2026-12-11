@@ -38,7 +38,9 @@ export async function watchdogRuntime(): Promise<WatchdogRuntime | undefined> {
 /**
  * How to run the host. It always runs as its own process, on the Node 24 that
  * ships inside Electron (`ELECTRON_RUN_AS_NODE`), unless `ARIADNE_NODE` names
- * another Node. Packaged builds use the bundled host next to the app.
+ * another Node. Packaged builds use the bundled host next to the app. Node
+ * keeps the host's compiled code in the app's folder, so every start after
+ * the first skips compiling it (#869).
  */
 function hostRuntime(): {
   hostEntry: string;
@@ -49,12 +51,16 @@ function hostRuntime(): {
   const hostEntry = app.isPackaged
     ? join(packagedHost, 'main.mjs')
     : requireFromHere.resolve('@ariadne/host/main');
+  const compileCache = {
+    NODE_COMPILE_CACHE: join(app.getPath('userData'), 'host-code-cache'),
+  };
   const env: Record<string, string> = app.isPackaged
     ? {
+        ...compileCache,
         ARIADNE_MIGRATIONS_DIR: join(packagedHost, 'drizzle'),
         ARIADNE_HOST_VERSION: app.getVersion(),
       }
-    : {};
+    : compileCache;
   const node = process.env.ARIADNE_NODE;
   if (node) return { hostEntry, nodePath: node, env };
   return {

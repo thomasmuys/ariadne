@@ -129,6 +129,7 @@ Ariadne must stay fast in a big project (epic #651). `node scripts/benchmark/run
 - The daily quality review runs it on `main` and keeps the reports (see [quality-review.md](quality-review.md)).
 - A change to a hot path (lists, search, change events, start, the run view) runs it before its pull request and puts the lines it changed in the PR.
 - When real projects get close to the sizes, raise them in `sizes.ts`.
+- A window's start sends only the host calls that draw the sidebar and Home (`START_METHODS` in `renderer/start-queue.ts`); every other call a view makes then waits until those are answered, and Home's sections fill in after. The host answers one call after another, so a view that lists mail or runs at start holds the page tree back. Main's own loads at connect wait a few seconds for the same reason (run notices). To see what a start waits on, launch with `--trace-startup` and `--trace-startup-format=json`, or log each call's method and time in `createStartQueue`.
 
 ## Review
 
