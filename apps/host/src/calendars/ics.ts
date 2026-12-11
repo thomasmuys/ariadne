@@ -18,6 +18,8 @@ interface ParsedEvent {
   organizer: string;
   /** Its Teams, Meet, Zoom or Webex link, or null. */
   callUrl: string | null;
+  /** The addresses of attendees who declined, lower case. */
+  declinedBy: string[];
 }
 
 export interface ParsedCalendar {
@@ -229,6 +231,7 @@ class Expander {
       title: textOf(item.summary, MAX_TITLE),
       location: textOf(item.location, MAX_LOCATION),
       attendees: attendeesOf(item.component),
+      declinedBy: declinedBy(item.component),
       allDay,
       start,
       end,
@@ -279,6 +282,27 @@ function textOf(value: unknown, max: number): string {
   return typeof value === 'string'
     ? value.replace(/\s+/g, ' ').trim().slice(0, max)
     : '';
+}
+
+/** Each attendee's address without `mailto:`, lower case. */
+function addressOf(attendee: ICAL.Property): string {
+  return textOf(attendee.getFirstValue(), MAX_ATTENDEE)
+    .replace(/^mailto:/i, '')
+    .toLowerCase();
+}
+
+/** The addresses of the attendees who declined (`PARTSTAT=DECLINED`). */
+function declinedBy(component: ICAL.Component): string[] {
+  const declined = new Set<string>();
+  for (const attendee of component.getAllProperties('attendee')) {
+    if (declined.size >= MAX_ATTENDEES) break;
+    const status = attendee.getParameter('partstat');
+    if (typeof status !== 'string' || status.toUpperCase() !== 'DECLINED')
+      continue;
+    const address = addressOf(attendee);
+    if (address) declined.add(address);
+  }
+  return [...declined];
 }
 
 /**

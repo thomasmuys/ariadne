@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { app, shell } from 'electron';
 import { join } from 'node:path';
 import { registerAppSchemes, setUpSession } from './web-session.ts';
 import { setUpTheme } from './app-theme.ts';
@@ -23,6 +23,7 @@ import { setUpQuickCapture } from './quick-capture.ts';
 import { setUpRunNotices } from './run-notices/setup.ts';
 import { setUpTaskReminders } from './task-reminders/setup.ts';
 import { setUpSentLaterNotices } from './mail/sent-later.ts';
+import { setUpMeetingAlerts } from './meeting-alerts/setup.ts';
 
 /**
  * Electron main process. Finds or starts the host, keeps one connection to it,
@@ -59,6 +60,16 @@ function run(): void {
   });
   setUpTaskReminders({ client, notifier });
   setUpSentLaterNotices({ client, notifier });
+  setUpMeetingAlerts({
+    client,
+    notifier,
+    openCall: (url) =>
+      void shell
+        .openExternal(url)
+        .catch((error: unknown) =>
+          console.warn('[meeting alerts] could not open the call', error),
+        ),
+  });
   handleDesktopActions({ windows, client });
   handleBackups({ windows, client });
   handleFiles({ windows, client });

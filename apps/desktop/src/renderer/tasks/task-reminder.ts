@@ -1,7 +1,7 @@
 import type { Task } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { el } from '../dom.ts';
-import { followHost, type FollowHostApi } from '../follow-host.ts';
+import { openWhenConnected, type FollowHostApi } from '../follow-host.ts';
 import type { PickerChoice } from '../picker/choices.ts';
 import { createPicker } from '../picker/picker.ts';
 import { createReminderAt } from '../reminder-at/reminder-at.ts';
@@ -189,16 +189,5 @@ export function openRemindedTasks(
   api: FollowHostApi & Pick<AriadneBridge, 'onOpenTask'>,
   open: (taskId: string) => void,
 ): void {
-  let pending: string | undefined;
-  const host = followHost(api, {
-    load: () => {
-      const id = pending;
-      pending = undefined;
-      if (id) open(id);
-    },
-  });
-  api.onOpenTask((id) => {
-    if (host.connected()) open(id);
-    else pending = id;
-  });
+  openWhenConnected(api, (listener) => api.onOpenTask(listener), open);
 }

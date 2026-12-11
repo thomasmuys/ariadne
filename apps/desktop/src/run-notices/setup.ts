@@ -115,8 +115,9 @@ export function setUpRunNotices({
   });
 
   return {
-    notify(key, text, target) {
-      if (enabled && Notification.isSupported()) shown.show(key, text, target);
+    notify(key, text, target, action) {
+      if (enabled && Notification.isSupported())
+        shown.show(key, text, target, action);
     },
   };
 }

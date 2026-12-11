@@ -23,6 +23,17 @@ The Agenda shows **Join** next to the meeting under way, or the next one, when i
 
 The [assistant](/use/assistant) and agents see each meeting's call link in Upcoming too.
 
+## Before a meeting
+
+Five minutes before each meeting, Ariadne shows a desktop notification with its title, when it starts, its time and its call, such as _Starts in 5 minutes · 14:00–15:00 · Zoom call_. When the meeting has a call link, **Join** on the notification opens the call (on Windows and macOS; Linux shows no buttons). A click on the notification opens the meeting's details in the Calendar view, with **Join** first, so Enter joins.
+
+- Each meeting notifies once, also after you restart Ariadne, and again if it moves to another time.
+- All-day events, meetings on calendars you hid, and meetings you declined don't notify. Ariadne knows you declined when the calendar lists you as declining, by your mail account's address or, on Google, the address the calendar is named after.
+- If Ariadne was closed or your computer asleep at the time, the notification comes when it is back, as long as the meeting began less than 10 minutes ago.
+- Ariadne notifies only while it is open.
+
+Pick how long before (**1**, **5**, **10** or **15 minutes**, or **Off**) under **Notify before meetings** in [Settings › Notifications](/settings/general#notifications). Turning all notifications off there turns these off too, and your system's Do Not Disturb or Focus hides them like any other.
+
 ## Add a calendar
 
 1. Copy your calendar's ICS link:

@@ -166,6 +166,7 @@ function seedCalendar({ db, sizes, now }: ActivityInput): void {
         title: `${wordAt(at)} review`,
         location: '',
         attendees: [`Person ${at % 9}`],
+        declinedBy: [],
         description: `Agenda for the ${wordAt(at)} review.`,
         organizer: `Person ${at % 7}`,
         callUrl:

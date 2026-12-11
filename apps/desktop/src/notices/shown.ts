@@ -16,10 +16,24 @@ export interface NoticeTarget {
   id: string;
 }
 
+/**
+ * A button on a notification, such as Join. macOS and Windows show it;
+ * Linux shows none, so a click on the notification must also lead there.
+ */
+export interface NoticeAction {
+  text: string;
+  run(): void;
+}
+
 /** Shows desktop notifications, while the user has them on in Settings. */
 export interface Notifier {
   /** Shows `text`, replacing an earlier one with the same `key`. */
-  notify(key: string, text: NoticeText, target: NoticeTarget): void;
+  notify(
+    key: string,
+    text: NoticeText,
+    target: NoticeTarget,
+    action?: NoticeAction,
+  ): void;
 }
 
 /**
@@ -36,11 +50,21 @@ export class ShownNotices {
     this.#windows = windows;
   }
 
-  show(key: string, { title, body }: NoticeText, target: NoticeTarget): void {
+  show(
+    key: string,
+    { title, body }: NoticeText,
+    target: NoticeTarget,
+    action?: NoticeAction,
+  ): void {
     this.close(key);
-    const notification = new Notification({ title, body });
+    const notification = new Notification({
+      title,
+      body,
+      ...(action ? { actions: [{ type: 'button', text: action.text }] } : {}),
+    });
     this.#byKey.set(key, notification);
     notification.on('click', () => bringForward(this.#windows, target));
+    if (action) notification.on('action', () => action.run());
     for (const old of this.#byKey.keys()) {
       if (this.#byKey.size <= MAX_SHOWN) break;
       this.close(old);

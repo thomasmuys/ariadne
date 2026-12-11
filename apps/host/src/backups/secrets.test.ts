@@ -163,6 +163,7 @@ describe('calendar links in backups', () => {
           title: 'Design review',
           location: '',
           attendees: [],
+          declinedBy: [],
           description: '',
           organizer: '',
           callUrl: null,

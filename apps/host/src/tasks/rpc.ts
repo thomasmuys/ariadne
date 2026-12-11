@@ -6,7 +6,7 @@ import type { PageStore } from '../pages.ts';
 import type { RpcHandlers } from '../rpc.ts';
 import { storedMarkdown } from '../stored-markdown.ts';
 import { BulkTaskChanges } from './bulk.ts';
-import { ReminderClock } from './reminders.ts';
+import { DueClock } from '../due-clock.ts';
 import { catchUpInBackground } from './search.ts';
 import type { TaskStore } from './store.ts';
 import { TimeEntryStore } from './time.ts';
@@ -35,7 +35,7 @@ export interface TaskFeatureOptions {
 export function taskFeature(
   { db, workspace, clients }: Pick<HostContext, 'db' | 'workspace' | 'clients'>,
   { now = () => new Date(), timers = true }: TaskFeatureOptions = {},
-): HostFeature<TaskMethod> & { reminders: ReminderClock } {
+): HostFeature<TaskMethod> & { reminders: DueClock } {
   const { tasks, pages, projects } = workspace;
   const time = new TimeEntryStore(db);
   time.follow(tasks);
@@ -69,9 +69,9 @@ export function taskFeature(
       data: { taskIds },
     }),
   );
-  const reminders = new ReminderClock({
-    tasks,
-    now,
+  const reminders = new DueClock({
+    name: 'reminders',
+    isDue: () => tasks.hasDueReminders(now()),
     due: () =>
       clients.broadcast({
         type: 'event',

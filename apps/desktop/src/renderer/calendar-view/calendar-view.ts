@@ -5,6 +5,7 @@ import {
   createCalendarLayer,
   type CalendarLayer,
 } from '../calendars/calendar-layer.ts';
+import type { EventRef } from '../calendars/event-details.ts';
 import { localDay } from '../daily-note.ts';
 import { el, keepingFocus } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
@@ -69,6 +70,11 @@ export interface CalendarView extends MainAreaView<never> {
   showRange(range: CalendarRange): void;
   /** Shows the day, week or month holding today. */
   showToday(): void;
+  /**
+   * Shows the range holding a meeting and opens its details once its events are
+   * loaded, saying so when the calendar no longer has it.
+   */
+  openEvent(ref: EventRef & { start: string }): void;
 }
 
 /**
@@ -112,6 +118,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
     openPage: (id) => options.openPage(id),
   });
   const frame = createFrame(root, head.element, layer);
+  const opener = createEventOpener(layer, frame.title, options.showNotice);
   const timeView = createTimeView();
   const monthView = createMonthView();
 
@@ -167,6 +174,7 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
       else timeView.draw(shown);
     });
     if (range !== 'month') placeNow(timeView, place, nowMinutes(), drawnToday);
+    opener.drawn();
   }
 
   listenForCalendarKeys(root, place);
@@ -201,6 +209,37 @@ export function createCalendarView(options: CalendarViewOptions): CalendarView {
     dataChanged: render,
     showRange: (value) => place.setRange(value),
     showToday: () => place.act('today'),
+    openEvent: (event) => opener.open(event, (day) => place.go(day)),
+  };
+}
+
+/**
+ * Opens a meeting's details once the events of the days drawn are in (a
+ * click on its notification), saying so when the calendar no longer has it.
+ */
+function createEventOpener(
+  layer: CalendarLayer,
+  title: HTMLElement,
+  showNotice: ShowNotice,
+): {
+  /** Asks for a meeting, then shows its day with `go`, which draws. */
+  open(event: EventRef & { start: string }, go: (day: string) => void): void;
+  /** The view drew: opens the meeting asked for once its events are in. */
+  drawn(): void;
+} {
+  let asked: EventRef | undefined;
+  return {
+    open({ start, ...ref }, go) {
+      asked = ref;
+      go(localDay(new Date(start)));
+    },
+    drawn() {
+      if (!asked || !layer.ready) return;
+      const ref = asked;
+      asked = undefined;
+      if (!layer.open(ref, title))
+        showNotice('That meeting is no longer in your calendars.');
+    },
   };
 }
 

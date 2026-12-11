@@ -26,6 +26,11 @@ export interface CalendarLayer {
   /** Opens an event's details when one of its buttons in `area` is pressed. */
   follow(area: HTMLElement): void;
   /**
+   * Opens the details of a loaded event, giving `opener` focus back when
+   * they close; false when no loaded event is `ref`.
+   */
+  open(ref: EventRef, opener: HTMLElement): boolean;
+  /**
    * Draws the legend for the days shown and returns each day's events,
    * loading them when those days are new.
    */
@@ -116,6 +121,11 @@ export function createCalendarLayer({
     legend,
     dialogs: [dialog.element, details.element],
     follow: (area) => details.follow(area),
+    open(ref, opener) {
+      if (!findEvent(source, ref)) return false;
+      details.open(ref, opener);
+      return true;
+    },
     render(days) {
       drawToggles();
       dialog.render();

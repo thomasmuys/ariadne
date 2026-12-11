@@ -235,6 +235,41 @@ describe('the Calendar view', () => {
     expect(dialog.hidden).toBe(false);
   });
 
+  it("opens a notified meeting's details on its week, and says when it is gone", async () => {
+    const review = event('Review', at(17, 9), at(17, 10), {
+      callUrl: 'https://zoom.us/j/1',
+    });
+    const t = setup({ events: [review] });
+    t.view.show();
+    await flush();
+    t.view.openEvent({
+      calendarId: work.id,
+      id: 'Review',
+      start: review.start,
+    });
+    await flush();
+    expect(t.call).toHaveBeenCalledWith('calendars.events', {
+      from: '2026-12-14',
+      to: '2026-12-20',
+    });
+    const dialog = t.root.querySelector<HTMLElement>(
+      '.event-details-backdrop',
+    )!;
+    expect(dialog.hidden).toBe(false);
+    expect(dialog.querySelector('.dialog-title')?.textContent).toBe('Review');
+    // Join comes first, so Enter joins.
+    expect(document.activeElement?.textContent).toBe('Join');
+    dialog.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    t.view.openEvent({ calendarId: work.id, id: 'Gone', start: at(18, 9) });
+    await flush();
+    expect(dialog.hidden).toBe(true);
+    expect(t.notices.map((n) => n.text)).toEqual([
+      'That meeting is no longer in your calendars.',
+    ]);
+  });
+
   it('turns with the arrows, goes back with T, and switches range with D, W and M', async () => {
     const t = setup();
     t.view.show();
