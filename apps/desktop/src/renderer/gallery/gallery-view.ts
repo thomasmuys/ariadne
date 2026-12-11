@@ -7,6 +7,7 @@
 import { button, el } from '../dom.ts';
 import type { MainAreaView, MainViewPlugin } from '../main-view.ts';
 import { createViewHead } from '../view-head.ts';
+import { CHART_SECTIONS } from './charts.ts';
 import { CONTROL_SECTIONS } from './controls.ts';
 import { MARK_SECTIONS, TOKEN_SECTIONS } from './marks.ts';
 import type { GallerySection } from './specimen.ts';
@@ -22,6 +23,7 @@ function gallerySections(): GallerySection[] {
     ...TOKEN_SECTIONS,
     ...CONTROL_SECTIONS,
     ...MARK_SECTIONS,
+    ...CHART_SECTIONS,
     ...SURFACE_SECTIONS,
   ];
 }

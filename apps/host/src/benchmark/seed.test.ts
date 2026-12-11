@@ -35,6 +35,7 @@ const SMALL: WorkspaceSizes = {
   folderFiles: [230, 40],
   calendarEvents: 20,
   mails: 25,
+  usageEntries: 120,
 };
 
 const NOW = new Date('2026-12-10T12:00:00Z');
@@ -166,6 +167,15 @@ describe('seedWorkspace', () => {
       '2027-01-01T00:00:00Z',
     );
     expect(events).toHaveLength(SMALL.calendarEvents);
+    const usage = db.$client
+      .prepare(
+        'SELECT count(*) AS entries, (SELECT sum(turns) FROM usage_slices) AS turns FROM usage_entries',
+      )
+      .get();
+    expect(usage).toEqual({
+      entries: SMALL.usageEntries,
+      turns: SMALL.usageEntries,
+    });
     close();
   });
 

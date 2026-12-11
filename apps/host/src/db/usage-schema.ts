@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
@@ -11,6 +12,16 @@ import { agentRuns, projects } from './schema.ts';
 
 // Usage lives apart from schema.ts, which is near its size budget.
 // drizzle.config.ts and `openDatabase` read every schema file.
+
+/** The tools that spend tokens (`UsageTool`). */
+const TOOLS = [
+  'claude',
+  'codex',
+  'gemini',
+  'antigravity',
+  'copilot',
+  'local',
+] as const;
 
 /**
  * Tokens spent, one row per reported turn and model (`usage/store.ts`): by which tool
@@ -26,9 +37,7 @@ export const usageEntries = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     at: text('at').notNull(),
-    tool: text('tool', {
-      enum: ['claude', 'codex', 'gemini', 'antigravity', 'copilot', 'local'],
-    }).notNull(),
+    tool: text('tool', { enum: TOOLS }).notNull(),
     /** As the tool names it; null when it did not say. */
     model: text('model'),
     /** Where the work was done: `ariadne` for runs and answers here. */
@@ -86,3 +95,52 @@ export const usagePrices = sqliteTable('usage_prices', {
   /** Why that try failed; null when it worked. */
   error: text('error'),
 });
+
+/**
+ * `usage_entries` summed per quarter of an hour, tool and model, so the
+ * Usage view sums a few thousand rows over 90 days instead of every entry
+ * (`usage/summary.ts`). Triggers on `usage_entries` keep it in step
+ * (`usage_slices_add`, migration 0087): entries are only ever added,
+ * never changed or replaced, and `at` is always as `toISOString` writes
+ * it (UTC, with milliseconds), which the trigger cuts into quarters.
+ * A quarter of an hour, since every time zone's midnight falls on one.
+ */
+export const usageSlices = sqliteTable(
+  'usage_slices',
+  {
+    /** The quarter's start, as `toISOString` writes it. */
+    start: text('start').notNull(),
+    tool: text('tool', { enum: TOOLS }).notNull(),
+    /** As the tool names it; '' when it did not say. */
+    model: text('model').notNull(),
+    input: integer('input').notNull().default(0),
+    cacheRead: integer('cache_read').notNull().default(0),
+    cacheWrite: integer('cache_write').notNull().default(0),
+    output: integer('output').notNull().default(0),
+    reasoning: integer('reasoning').notNull().default(0),
+    /** What the tools said their turns cost, where they said. */
+    costUsd: real('cost_usd'),
+    /** Turns that said what they cost. */
+    withCost: integer('with_cost').notNull().default(0),
+    turns: integer('turns').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.start, table.tool, table.model] })],
+);
+
+/**
+ * Which sessions spent tokens in each quarter of an hour, so the Usage
+ * view counts sessions without reading every entry. A session is a run, a
+ * conversation, or else the tool's own session. Kept by the
+ * `usage_slices_add` trigger too (migration 0087).
+ */
+export const usageSessionSlices = sqliteTable(
+  'usage_session_slices',
+  {
+    start: text('start').notNull(),
+    tool: text('tool', { enum: TOOLS }).notNull(),
+    session: text('session').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.start, table.tool, table.session] }),
+  ],
+);

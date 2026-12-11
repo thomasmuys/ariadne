@@ -208,6 +208,8 @@ export const ICON_PATHS = {
     'M4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1Z',
     'M14 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0Z',
   ],
+  /** Usage: tokens and what they would have cost. Lucide: chart-column. */
+  usage: ['M3 3v16a2 2 0 0 0 2 2h16', 'M18 17V9', 'M13 17V5', 'M8 17v-3'],
   /** A task to do. Lucide: circle. */
   statusTodo: ['M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'],
   /** A task in progress. Lucide: contrast. */

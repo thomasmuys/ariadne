@@ -279,6 +279,7 @@ export const RENDERER_METHODS = [
   // A window reports its own errors; the host redacts them.
   'diagnostics.record',
   'usage.totals',
+  'usage.summary',
   'usage.prices',
   'usage.refreshPrices',
 ] as const;

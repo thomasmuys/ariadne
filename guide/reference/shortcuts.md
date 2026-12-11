@@ -284,6 +284,14 @@ On a [row page's properties](/use/pages#properties):
 | Alt+← → | On a task: move it a day  |
 | Alt+↑ ↓ | On a task: move it a week |
 
+## Usage
+
+| Keys     | What it does                                |
+| -------- | ------------------------------------------- |
+| ← →      | On the chart: read the previous or next bar |
+| Home End | On the chart: the first or the last bar     |
+| Esc      | On the chart: let go of the bar             |
+
 ## Mail
 
 | Keys   | What it does                                |
