@@ -163,7 +163,7 @@ export const RunQueueLimit = z.number().int().min(1).max(MAX_RUN_QUEUE_LIMIT);
 
 /**
  * Where a run's agent works: on this computer, or in a cloud session that
- * keeps going with the computer off (Claude Code only, for a folder whose
+ * keeps going with the computer off (Claude Code or Codex, for a folder whose
  * repository is on GitHub).
  */
 export const RunWhere = z.enum(['computer', 'cloud']);
@@ -234,7 +234,7 @@ export const AgentRun = z.object({
   model: ModelId.nullable(),
   permissionMode: RunPermissionMode,
   where: RunWhere,
-  /** A cloud run's session on claude.ai, once it has one. */
+  /** Where a cloud run is seen: its session on claude.ai, or Codex Cloud. */
   cloudUrl: z.string().nullable(),
   status: RunStatus,
   /** The agent's session (Codex's thread), set once it has started. Replies resume it. */
@@ -440,7 +440,7 @@ export const RunMethods = {
        */
       queue: z.boolean().default(false),
       /**
-       * Where it works. `cloud` takes Claude Code, starts at once (not with
+       * Where it works. `cloud` takes Claude Code or Codex, starts at once (not with
        * `queue` or `alsoRun`), and needs the project's leave to send its
        * work to the cloud (`Project.cloudRuns`).
        */

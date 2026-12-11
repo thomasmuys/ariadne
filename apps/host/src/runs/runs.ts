@@ -33,6 +33,7 @@ import { acpAccess, type AcpStart } from '../acp/acp-access.ts';
 import { AcpHarness } from './harness/acp.ts';
 import { ClaudeHarness } from './harness/claude.ts';
 import { CloudHarness } from './harness/cloud.ts';
+import { CodexCloudHarness } from './harness/codex-cloud.ts';
 import type { OpenTerminal } from './harness/terminal.ts';
 import type { RunStatus as AuthStatusRun } from '../claude-code/claude-sign-in.ts';
 import { CloudReturns } from './cloud/returns.ts';
@@ -100,7 +101,7 @@ export class AgentRuns {
   readonly #review: RunReview;
   readonly #harnesses: Record<RunHarness, Harness>;
   readonly #claude: ClaudeHarness;
-  readonly #cloud: CloudHarness;
+  readonly #cloud: { claude: CloudHarness; codex: CodexCloudHarness };
   readonly #returns: CloudReturns;
   readonly #connections: ConnectionFinder;
   readonly #identities: IdentityStore;
@@ -175,15 +176,19 @@ export class AgentRuns {
       path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
       env,
     });
-    this.#cloud = new CloudHarness({
-      path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
-      env,
-      terminal: cloud.terminal,
-      authStatus: cloud.authStatus,
-    });
+    const codexStart = codexAccess(codex);
+    this.#cloud = {
+      claude: new CloudHarness({
+        path: claudePath ? () => Promise.resolve(claudePath) : findClaudePath,
+        env,
+        terminal: cloud.terminal,
+        authStatus: cloud.authStatus,
+      }),
+      codex: new CodexCloudHarness(codexStart),
+    };
     this.#harnesses = {
       claude: this.#claude,
-      codex: new CodexHarness(codexAccess(codex)),
+      codex: new CodexHarness(codexStart),
       gemini: new AcpHarness(acpAccess(GEMINI_CLI, acp)),
       antigravity: new AcpHarness(acpAccess(ANTIGRAVITY_CLI, acp)),
       copilot: new AcpHarness(acpAccess(COPILOT_CLI, acp)),
@@ -193,7 +198,10 @@ export class AgentRuns {
       records: this.#records,
       tracker,
       harnessOf: (row) =>
-        row.where === 'cloud' ? this.#cloud : this.#harnesses[row.harness],
+        row.where === 'cloud' &&
+        (row.harness === 'claude' || row.harness === 'codex')
+          ? this.#cloud[row.harness]
+          : this.#harnesses[row.harness],
       now,
       closed: () => this.#closed,
       onEnd: () => this.#queue.pump(),
@@ -488,7 +496,7 @@ export class AgentRuns {
       folder,
       title,
       harness: params.harness ?? 'claude',
-      // A cloud session picks its own model on claude.ai.
+      // A cloud session picks its own model, on claude.ai or Codex Cloud.
       model: params.where === 'cloud' ? null : (params.model ?? null),
       where: params.where ?? 'computer',
       permissionMode: params.permissionMode,

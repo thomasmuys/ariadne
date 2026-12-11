@@ -209,7 +209,7 @@ function startParams(
     return {
       projectId,
       prompt,
-      harness: 'claude',
+      harness: agent.harness,
       where,
       ...(folder === undefined ? {} : { folder }),
       ...(task.value ? { taskId: task.value.id } : {}),
@@ -243,8 +243,8 @@ function showPairButtons({
 }
 
 /**
- * A cloud run starts at once on Claude Code, which picks its model and
- * permissions on claude.ai: those fields, the second agent and the queue
+ * A cloud run starts at once, and its cloud (claude.ai, Codex Cloud) picks
+ * its model and permissions: those fields, the second agent and the queue
  * step aside.
  */
 function showCloudFields({

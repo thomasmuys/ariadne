@@ -1,9 +1,10 @@
 import type { AgentRun } from '@ariadne/contracts';
 import { button, el } from '../../dom.ts';
+import { cloudAgent } from '../state/cloud-text.ts';
 import type { RunsContext } from './context.ts';
 
 export interface ContinueHere {
-  /** Shows or hides the command, beside Open in Claude. */
+  /** Shows or hides the command, beside Open in Claude or Open Codex. */
   readonly toggle: HTMLButtonElement;
   /** The command to go on with the session in a terminal, with Copy. */
   readonly panel: HTMLElement;
@@ -11,18 +12,20 @@ export interface ContinueHere {
 }
 
 /** The command that moves a cloud session to a terminal in the run's folder. */
-export function teleportCommand(run: Pick<AgentRun, 'sessionId'>): string {
-  return `claude --teleport ${run.sessionId ?? ''}`;
+export function teleportCommand(
+  run: Pick<AgentRun, 'sessionId' | 'harness'>,
+): string {
+  return cloudAgent(run).continueCommand(run.sessionId ?? '');
 }
 
 /** Ids for each panel, which its toggle names. */
 let made = 0;
 
 /**
- * Continue here: the `claude --teleport` command that brings a cloud run's
- * session to a terminal on this computer, to copy. Teleporting is
- * interactive (it switches the folder's branch), so Ariadne shows the
- * command rather than running it.
+ * Continue here: the command (`claude --teleport`, `codex resume --cloud`)
+ * that brings a cloud run's session to a terminal on this computer, to
+ * copy. It is interactive (it can switch the folder's branch), so Ariadne
+ * shows the command rather than running it.
  */
 export function createContinueHere(context: RunsContext): ContinueHere {
   const id = `run-teleport-${++made}`;

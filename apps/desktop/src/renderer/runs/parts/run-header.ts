@@ -11,6 +11,7 @@ import type { RunsContext } from './context.ts';
 import { connectionSettings, statusOf } from '../../connection-checks.ts';
 import { button, el } from '../../dom.ts';
 import { createContinueHere } from './continue-here.ts';
+import { cloudAgent } from '../state/cloud-text.ts';
 import { hasIdentities } from '../../identities/identity-setup.ts';
 
 export interface RunHeader {
@@ -63,7 +64,7 @@ export function createRunHeader({
     className: 'small',
   });
   signIn.hidden = true;
-  // A cloud run's session on claude.ai, to watch or steer from any device.
+  // A cloud run's session on claude.ai or Codex, to watch or steer from any device.
   let cloudUrl = '';
   const openCloud = button('Open in Claude', () => openUrl?.(cloudUrl), {
     className: 'small run-open-cloud',
@@ -135,6 +136,7 @@ export function createRunHeader({
       folder.textContent = whereLine(run);
       cloudUrl = run.cloudUrl ?? '';
       openCloud.hidden = cloudUrl === '' || !openUrl;
+      openCloud.textContent = cloudAgent(run).open;
       continueHere.render(run);
       const who = identityLine(run, statusOf(run.connection)?.account);
       identity.hidden = !who || !hasIdentities();

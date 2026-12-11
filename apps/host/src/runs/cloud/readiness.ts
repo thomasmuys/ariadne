@@ -110,6 +110,12 @@ export const MAX_CLOUD_PROMPT_CHARS = 20_000;
 export const CLOUD_NOT_ALLOWED =
   'This project does not send runs to the cloud. Allow it when you start a cloud run, or in Settings › Agents.';
 
+/** The agents that can work in the cloud: in a claude.ai session, or on Codex Cloud. */
+export const CLOUD_HARNESSES: ReadonlySet<string> = new Set([
+  'claude',
+  'codex',
+]);
+
 /** The commit and branch a cloud run starts from. */
 export interface CloudBase {
   head: string;
@@ -117,7 +123,7 @@ export interface CloudBase {
 }
 
 /**
- * Refuses a cloud run that can't start: another agent than Claude Code, the
+ * Refuses a cloud run that can't start: an agent with no cloud, the
  * queue, a project that has not allowed cloud runs, a prompt too long or a
  * folder whose repository is not on GitHub. Says where the folder stands,
  * which the run's work is compared with once it comes back.
@@ -132,8 +138,10 @@ export async function checkCloudStart(
   project: Pick<Project, 'cloudRuns'>,
   folder: string,
 ): Promise<CloudBase> {
-  if ((params.harness ?? 'claude') !== 'claude')
-    throw new RunError('Only Claude Code runs can work in the cloud for now.');
+  if (!CLOUD_HARNESSES.has(params.harness ?? 'claude'))
+    throw new RunError(
+      'Only Claude Code and Codex runs can work in the cloud.',
+    );
   if (params.queue || params.alsoRun)
     throw new RunError(
       'A cloud run starts at once: it does not go through the queue.',

@@ -51,7 +51,7 @@ export function createCloudRunsSetting(
     el('p', {
       className: 'settings-intro',
       textContent:
-        'Ticked projects may send Claude Code runs to a session on claude.ai, which keeps going with this computer off. A cloud run’s prompt, the project’s GitHub repository and the run’s conversation go to Anthropic and are kept there; pages, tasks and mail stay here.',
+        'Ticked projects may send Claude Code runs to a session on claude.ai and Codex runs to a Codex Cloud thread, which keep going with this computer off. A cloud run’s prompt, the project’s GitHub repository and the run’s conversation go to Anthropic (Claude Code) or OpenAI (Codex) and are kept there; pages, tasks and mail stay here.',
     }),
     empty,
     list,

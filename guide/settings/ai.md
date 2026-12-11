@@ -108,4 +108,4 @@ Under **Browser**, **Agents browse in** picks the [browser profile](/use/browser
 
 **Improve Ariadne…** opens [Improve Ariadne](/use/agent-runs#improve-ariadne).
 
-**Cloud runs** lists your projects. A ticked project may send Claude Code runs to a [cloud session](/use/agent-runs#run-in-the-cloud): their prompt, the project's GitHub repository and the run's conversation go to Anthropic and are kept there. A project asks the first time you start a cloud run; untick it to stop, or tick it to skip that question.
+**Cloud runs** lists your projects. A ticked project may send Claude Code and Codex runs to the [cloud](/use/agent-runs#run-in-the-cloud): their prompt, the project's GitHub repository and the run's conversation go to Anthropic (Claude Code) or OpenAI (Codex) and are kept there. A project asks the first time you start a cloud run; untick it to stop, or tick it to skip that question.

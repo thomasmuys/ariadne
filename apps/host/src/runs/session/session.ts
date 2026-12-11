@@ -8,6 +8,7 @@ import type {
   HarnessSink,
   ToolAnswer,
 } from '../harness/harness.ts';
+import { askedBranch } from '../cloud/cloud-branch.ts';
 import type { RunRecords, RunRow } from '../records/records.ts';
 import {
   cap,
@@ -192,6 +193,7 @@ export class Sessions {
                 permissionMode: row.permissionMode,
                 text,
                 resume: sessionId,
+                cloudBranch: askedBranch(row),
                 env,
                 ...(mcp ? { mcp: { url: mcp.url, token: mcp.token } } : {}),
               },

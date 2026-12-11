@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Picker } from '../picker/picker.ts';
 import type { RunsContext } from './parts/context.ts';
 import { createNewRunForm } from './parts/new-run-form.ts';
+import { teleportCommand } from './parts/continue-here.ts';
 import { cloudHint } from './state/cloud-text.ts';
 
 const PROJECT = '00000000-0000-4000-8000-000000000001';
@@ -121,6 +122,43 @@ describe('Where on the new run form', () => {
     expect(t.started).toHaveBeenCalledTimes(2);
   });
 
+  it('sends a Codex run to Codex Cloud, naming OpenAI, and no other agent', async () => {
+    const t = setup(READY);
+    await flush();
+    const agent = t.q<Picker>('.new-run-harness');
+    agent.value = 'codex';
+    agent.dispatchEvent(new Event('change'));
+    await flush();
+    const where = t.q<Picker>('.new-run-where');
+    where.value = 'cloud';
+    where.dispatchEvent(new Event('change'));
+    expect(t.q('.new-run-where-hint').textContent).toContain(
+      'Works in a Codex Cloud thread from GitHub’s copy of ada/game',
+    );
+
+    (t.form.element as HTMLFormElement).requestSubmit();
+    await flush();
+    const dialog = t.q('.dialog-backdrop');
+    expect(dialog.textContent).toContain('works in a Codex Cloud thread');
+    expect(dialog.textContent).toContain('these go to OpenAI');
+    [...dialog.querySelectorAll('button')]
+      .find((b) => b.textContent === 'Send to the cloud')!
+      .click();
+    await flush();
+    await flush();
+    expect(t.calls.find((c) => c.method === 'runs.start')?.params).toEqual({
+      projectId: PROJECT,
+      prompt: 'Make the jump higher',
+      harness: 'codex',
+      where: 'cloud',
+    });
+
+    agent.value = 'gemini';
+    agent.dispatchEvent(new Event('change'));
+    await flush();
+    expect(where.closest('label')!.hidden).toBe(true);
+  });
+
   it('starts one cloud run when Start is pressed twice quickly', async () => {
     const t = setup(READY, { cloudRuns: true });
     await flush();
@@ -205,5 +243,16 @@ describe('cloudHint', () => {
     });
     expect(cloudHint({ ...READY, branch: null }, 'cloud').push).toBe(false);
     expect(cloudHint(undefined, 'cloud').text).toBe('');
+  });
+});
+
+describe('teleportCommand', () => {
+  it('goes on with each agent’s cloud session its own way', () => {
+    expect(
+      teleportCommand({ harness: 'claude', sessionId: 'session_01A' }),
+    ).toBe('claude --teleport session_01A');
+    expect(teleportCommand({ harness: 'codex', sessionId: 'thread-1' })).toBe(
+      'codex resume --cloud thread-1',
+    );
   });
 });
