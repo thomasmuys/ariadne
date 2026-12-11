@@ -261,6 +261,7 @@ describe('parseCalendar', () => {
       DECEMBER,
     );
     expect(events).toEqual([]);
+    // eslint-disable-next-line no-restricted-syntax -- one parse takes most of a second, too long to repeat; the budget is ten times that
     expect(Date.now() - started).toBeLessThan(5000);
   }, 10_000);
 
@@ -349,6 +350,7 @@ describe('parseCalendar', () => {
     const { events } = await parseCalendar(feed(...plain), DECEMBER);
     expect(events).toHaveLength(20_000);
     expect(new Set(events.map((e) => e.id)).size).toBe(20_000);
+    // eslint-disable-next-line no-restricted-syntax -- one parse takes most of a second, too long to repeat; the budget is ten times that
     expect(Date.now() - started).toBeLessThan(5000);
   }, 10_000);
 

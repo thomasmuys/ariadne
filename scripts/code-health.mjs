@@ -83,7 +83,7 @@ const files = execFileSync('git', ['ls-files', 'apps', 'packages', 'scripts'], {
   .split('\n')
   .filter((file) => /\.(ts|mjs)$/.test(file) && existsSync(file));
 const isTest = (file) =>
-  /\.test\.ts$|test-setup\.ts$|\/test-fixtures\//.test(file);
+  /\.test\.ts$|test-setup\.ts$|(^|\/)test-fixtures\//.test(file);
 
 const report = {
   date: new Date().toISOString().slice(0, 10),

@@ -16,8 +16,13 @@ const TESTS = ['**/*.test.ts', '**/*test-setup.ts', '**/test-fixtures/**'];
  * `test-fixtures/timing.ts` takes the median of several warm calls.
  */
 const ONE_TIMED_CALL = {
-  selector:
-    "CallExpression[callee.name='expect'] > BinaryExpression[operator='-'] > CallExpression.left[callee.object.name='performance'][callee.property.name='now']",
+  selector: [
+    // A budget: `expect(…).toBeLessThan(…)`, `expect.soft` too.
+    'CallExpression[callee.property.name=/^toBeLessThan/] > MemberExpression.callee',
+    "CallExpression.object:matches([callee.name='expect'], [callee.object.name='expect'])",
+    "BinaryExpression[operator='-']",
+    "CallExpression.left[callee.property.name='now'][callee.object.name=/^(performance|Date)$/]",
+  ].join(' '),
   message:
     'Time code with typicalMs (test-fixtures/timing.ts): one timed call fails on a busy machine.',
 };

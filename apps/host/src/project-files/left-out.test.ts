@@ -79,10 +79,11 @@ describe('LeftOutRule', () => {
 
   it('matches the longest rule it takes against a deep path in a moment', () => {
     const rule = LeftOutRule.parse('**/a/**/b');
-    const leftOut = new LeftOutFolders({ leftOut: [rule], searched: [] });
+    const path = `${'a/'.repeat(120)}c.txt`;
+    // A new set each time: it remembers the paths it matched.
     expect(
       typicalMs(() => {
-        leftOut.leavesOut(`${'a/'.repeat(120)}c.txt`);
+        new LeftOutFolders({ leftOut: [rule], searched: [] }).leavesOut(path);
       }),
     ).toBeLessThan(1000);
   });
