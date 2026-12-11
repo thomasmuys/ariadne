@@ -114,8 +114,8 @@ describe('table', () => {
         .querySelector('.task-table th[data-column="title"]')!
         .getAttribute('aria-sort'),
     ).toBe('none');
-    // The board's own sort menu does not apply here.
-    expect(t.root.querySelector<Picker>('[aria-label="Sort by"]')!.hidden).toBe(
+    // The list's and board's Display menu does not apply here.
+    expect(t.root.querySelector<HTMLElement>('.task-display')!.hidden).toBe(
       true,
     );
   });

@@ -54,14 +54,17 @@ describe('the Filter button', () => {
     expect(toggle.textContent).toBe('Filter');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(panel(t.root).hidden).toBe(true);
-    // The filter menus sit only in the popover; the order stays in the toolbar.
+    // The filter menus sit only in the popover, the order in Display's.
     const outside = [
       ...t.root.querySelectorAll<Picker>('.task-filters .picker'),
     ].filter((picker) => !panel(t.root).contains(picker));
     expect(outside.map((p) => p.getAttribute('aria-label'))).toEqual([
-      'Sort by',
-      'Group the board',
+      'Grouping',
+      'Ordering',
     ]);
+    expect(
+      outside.every((p) => p.closest('#task-display-panel') !== null),
+    ).toBe(true);
 
     toggle.focus();
     toggle.click();
@@ -130,7 +133,7 @@ describe('the Filter button', () => {
     pick(t.root, 'Filter by priority', 'urgent');
     const before = chip(t.root, 'Priority: Urgent');
     before.focus();
-    pick(t.root, 'Sort by', 'priority');
+    pick(t.root, 'Ordering', 'priority');
     expect(chip(t.root, 'Priority: Urgent')).toBe(before);
     expect(document.activeElement).toBe(before);
   });

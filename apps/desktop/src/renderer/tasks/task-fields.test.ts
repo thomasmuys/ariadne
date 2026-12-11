@@ -188,6 +188,8 @@ describe('parseFilters', () => {
       field: 'any',
       sort: 'due',
       group: 'none',
+      listGroup: 'status',
+      emptyGroups: true,
     });
     expect(
       parseFilters(

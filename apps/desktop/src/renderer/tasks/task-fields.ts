@@ -50,12 +50,16 @@ export const DUE_FILTER_LABELS: Record<DueFilter, string> = {
   none: 'No due date',
 };
 
-/** How tasks are ordered within a status. `manual` is the dragged order. */
+/**
+ * How tasks are ordered within a group. `manual` is the dragged order;
+ * `newest` (Created) and `updated` put the latest first.
+ */
 export const TASK_SORTS = [
   'manual',
   'priority',
   'due',
   'newest',
+  'updated',
   'title',
 ] as const;
 type BuiltInSort = (typeof TASK_SORTS)[number];
@@ -69,7 +73,8 @@ export const SORT_LABELS: Record<BuiltInSort, string> = {
   manual: 'Manual order',
   priority: 'Priority',
   due: 'Due date',
-  newest: 'Newest first',
+  newest: 'Created',
+  updated: 'Updated',
   title: 'Title',
 };
 
@@ -111,14 +116,51 @@ export interface TaskFilters {
   sort: TaskSort;
   /** The board in one row per epic, or not. */
   group: TaskGroup;
+  /** What the list groups its tasks by (`task-groups.ts`). */
+  listGroup: ListGrouping;
+  /** Whether the list shows groups with no tasks in them. */
+  emptyGroups: boolean;
 }
 
-export const TASK_GROUPS = ['none', 'epic'] as const;
-export type TaskGroup = (typeof TASK_GROUPS)[number];
-export const GROUP_LABELS: Record<TaskGroup, string> = {
+const TASK_GROUPS = ['none', 'epic'] as const;
+type TaskGroup = (typeof TASK_GROUPS)[number];
+
+/**
+ * What the list can group by: a field of every task, a custom choice
+ * field (`field:<id>`), or nothing (one plain list).
+ */
+export const LIST_GROUPINGS = [
+  'status',
+  'priority',
+  'project',
+  'label',
+  'epic',
+  'sprint',
+  'due',
+  'none',
+] as const;
+type BuiltInGrouping = (typeof LIST_GROUPINGS)[number];
+export type ListGrouping = BuiltInGrouping | FieldKey;
+export const GROUPING_LABELS: Record<BuiltInGrouping, string> = {
+  status: 'Status',
+  priority: 'Priority',
+  project: 'Project',
+  label: 'Label',
+  epic: 'Epic',
+  sprint: 'Sprint',
+  due: 'Due date',
   none: 'No grouping',
-  epic: 'Group by epic',
 };
+
+/** What `grouping` groups by, as the Display menu names it. */
+export function groupingLabel(
+  grouping: ListGrouping,
+  fields: readonly CustomField[],
+): string {
+  return isFieldKey(grouping)
+    ? fieldName(grouping, fields)
+    : GROUPING_LABELS[grouping];
+}
 
 export const NO_FILTERS: TaskFilters = {
   priority: 'any',
@@ -129,6 +171,8 @@ export const NO_FILTERS: TaskFilters = {
   field: 'any',
   sort: 'manual',
   group: 'none',
+  listGroup: 'status',
+  emptyGroups: true,
 };
 
 export const FILTERS_KEY = 'ariadne.tasks.filters';
@@ -177,6 +221,10 @@ export function filtersFrom(parsed: unknown): TaskFilters {
       ? raw.sort
       : pick(TASK_SORTS, raw.sort, 'manual'),
     group: pick(TASK_GROUPS, raw.group, 'none'),
+    listGroup: isFieldKey(raw.listGroup)
+      ? raw.listGroup
+      : pick(LIST_GROUPINGS, raw.listGroup, 'status'),
+    emptyGroups: raw.emptyGroups !== false,
   };
 }
 
@@ -268,6 +316,8 @@ export function sortTasks(
       byPosition(a, b),
     newest: (a, b) =>
       b.createdAt.localeCompare(a.createdAt) || byPosition(a, b),
+    updated: (a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt) || byPosition(a, b),
     title: (a, b) => byTitle.compare(a.title, b.title) || byPosition(a, b),
   };
   return [...tasks].sort(compare[sort]);

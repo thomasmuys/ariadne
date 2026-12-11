@@ -3,6 +3,7 @@ import type { Asked } from '../latest-answer.ts';
 import { isFiltered } from '../tasks/task-fields.ts';
 import { didAction } from '../tips/actions.ts';
 import { sortTable } from '../tasks/task-table.ts';
+import { listOrder } from '../tasks/task-groups.ts';
 import {
   grouped,
   shownColumns,
@@ -56,6 +57,7 @@ export function markSelected(
 /** The tasks the layout shows, in the order it shows them; none on the calendar. */
 export function shownOrder(context: TasksContext): string[] {
   if (context.layout === 'calendar') return [];
+  if (context.layout === 'list') return listOrder(context);
   if (context.layout === 'table') {
     return sortTable(visible(context), context.table.sort, {
       all: context.tasks,

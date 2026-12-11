@@ -1,26 +1,20 @@
-import { TASK_STATUSES, type Task, type TaskStatus } from '@ariadne/contracts';
+import type { BulkTaskChange, Task, TaskStatus } from '@ariadne/contracts';
+import type { NewTaskTarget } from '../../new-task.ts';
 import type { TaskControls } from '../task-controls.ts';
-import {
-  statusHead,
-  statusMark,
-  type StatusHead,
-} from '../../task-marks/task-marks.ts';
-import { carryTask } from '../../today/today-row.ts';
-import { groupByStatus } from '../task-moves.ts';
+import { statusMark } from '../../task-marks/task-marks.ts';
 import { markSelected } from '../../task-selection/task-selection.ts';
-import {
-  laneFor,
-  openKeyButton,
-  scoped,
-  shownColumns,
-  statusCount,
-  type TasksContext,
-} from '../tasks-context.ts';
+import { foldedGroups, setFolded } from '../folded-groups.ts';
+import { isFiltered } from '../task-fields.ts';
+import { listGroups, shownGroups, type ListGroup } from '../task-groups.ts';
+import { openKeyButton, scoped, type TasksContext } from '../tasks-context.ts';
 import {
   createVirtualList,
   markPosition,
   type VirtualList,
 } from '../../virtual-list/virtual-list.ts';
+import { createListDrops } from './list-drops.ts';
+import { createListGroupHead, type ListGroupHead } from './list-group-head.ts';
+import { createRowDelete } from './row-delete.ts';
 
 export interface TasksListOptions {
   context: TasksContext;
@@ -29,127 +23,143 @@ export interface TasksListOptions {
   forget(id: string): void;
   /** The field that adds tasks; focus goes there when no row is left. */
   add: HTMLElement;
-  /** Starts adding a task with `status`, from a group's +. */
-  addIn(status: TaskStatus): void;
+  /** Starts adding a task in a group, from its +. */
+  addIn(target: TaskStatus | NewTaskTarget): void;
+  /** Changes tasks as the selection's bar does, so Ctrl+Z takes it back. */
+  change(change: BulkTaskChange, ids: readonly string[]): void;
+  /** Draws what waited for a drag to end. */
+  drawWaiting(): void;
 }
 
 export interface TasksList {
   readonly element: HTMLElement;
-  /** Draws a section per status, or nothing when another layout shows. */
+  /** Draws a section per group, or nothing when another layout shows. */
   render(): void;
   /** Draws a task's row and scrolls to it; false if the list doesn't show it. */
   reveal(id: string): boolean;
+  /** The task being dragged, if any; redraws wait while one is. */
+  readonly dragging: string | undefined;
+  /** Ends a drag whose end the row never heard. */
+  endStrayDrag(): void;
+  /** Folds or unfolds every group shown. */
+  foldAll(folded: boolean): void;
+}
+
+/** One group: its head, and its rows, of which long lists draw those in view. */
+interface Section {
+  element: HTMLElement;
+  head: ListGroupHead;
+  list: HTMLUListElement;
+  rows: VirtualList<Task>;
+  /** The group as last drawn. */
+  group: ListGroup;
+  /** How many tasks it lists, drawn or not. */
+  size: number;
 }
 
 /**
- * The tasks as a list: one section per status, headed by its icon, name,
- * count and a + that adds a task there, and per task its status circle
- * (a press picks a status, Space finishes or reopens it), its title (edited
- * in place), its fields and a delete button that asks twice.
+ * The tasks as a list (#820): one section per group of the grouping chosen
+ * under Display (status by default), each headed by its name, count and a +
+ * that adds a task there, and folding on a click of its head. Per task its
+ * status circle (a press picks a status, Space finishes or reopens it), its
+ * title (edited in place), its fields and a delete button that asks twice.
+ * Dragging a task's key to another group sets the field grouped by.
  */
-export function createTasksList({
-  context,
-  controls,
-  forget,
-  add,
-  addIn,
-}: TasksListOptions): TasksList {
-  const sections = document.createElement('div');
-  sections.className = 'task-sections';
+export function createTasksList(options: TasksListOptions): TasksList {
+  const { context, controls, addIn } = options;
+  const element = document.createElement('div');
+  element.className = 'task-sections';
+  /** Sections by grouping and group key. */
+  const sections = new Map<string, Section>();
+  let made = 0;
 
-  function remove(button: HTMLButtonElement, task: Task): void {
-    if (button.dataset.armed !== 'true') {
-      button.dataset.armed = 'true';
-      button.textContent = 'Delete?';
-      button.setAttribute('aria-label', `Press again to delete ${task.key}`);
-      setTimeout(() => {
-        button.dataset.armed = 'false';
-        button.textContent = '×';
-        button.setAttribute('aria-label', `Delete ${task.key}`);
-      }, 3000);
-      return;
-    }
-    context.run(
-      context.api.call('tasks.delete', { id: task.id }).then(({ deleted }) => {
-        context.changes.drop();
-        for (const id of deleted) {
-          context.typing.delete(id);
-          forget(id);
-        }
-        context.tasksChanged();
-        // Keep keyboard users in place: the next row, else the one before.
-        const column = shownColumns(context, laneFor(context, task))[
-          task.status
-        ];
-        const at = column.findIndex((t) => t.id === task.id);
-        const neighbour = column[at + 1] ?? column[at - 1];
-        // Its subtasks went to the trash with it.
-        context.tasks = context.tasks.filter((t) => !deleted.includes(t.id));
-        context.render();
-        context.deleted(
-          deleted.length > 1
-            ? `Moved ${task.key} and its subtasks to the trash.`
-            : `Moved ${task.key} to the trash.`,
-          [task.id],
-        );
-        // On its key, not its title, so Ctrl+Z reaches the Undo.
-        if (neighbour) context.focusKey(`${neighbour.id}:open`);
-        else add.focus();
-      }),
-    );
-  }
+  const remove = createRowDelete(options);
+  const drops = createListDrops({
+    context,
+    root: element,
+    change: options.change,
+    drawWaiting: options.drawWaiting,
+  });
 
-  interface Section {
-    element: HTMLElement;
-    head: StatusHead;
-    rows: VirtualList<Task>;
-  }
-
-  /** How many tasks each status lists, drawn or not. */
-  const sizes = new Map<TaskStatus, number>();
-
-  /** A status's heading and rows; long lists draw only the rows in view. */
-  function section(status: TaskStatus): Section {
-    const element = document.createElement('section');
-    element.className = 'task-status';
-    element.dataset.status = status;
-    const title = document.createElement('h2');
-    title.id = `tasks-${status}`;
-    const head = statusHead(status, title, addIn);
+  function sectionFor(group: ListGroup): Section {
+    const grouping = context.filters.listGroup;
+    const id = `${grouping}|${group.key}`;
+    const known = sections.get(id);
+    if (known) return known;
+    const section = document.createElement('section');
+    section.className = 'task-status';
+    section.dataset.group = group.key;
+    if (group.status) section.dataset.status = group.status;
+    made += 1;
+    // A status keeps the id its + has always been found by.
+    const titleId = group.status ? `tasks-${group.status}` : `tasks-g${made}`;
     const list = document.createElement('ul');
-    list.setAttribute('aria-labelledby', title.id);
-    element.append(head.element, list);
-    const rows = createVirtualList<Task>({
-      container: list,
-      key: (task) => task.id,
-      // Only some rows are drawn: each tells its place in the whole list.
-      render: (task, index) => {
-        return markPosition(row(task), index, sizes.get(status) ?? 0);
-      },
-      spacer: () => document.createElement('li'),
-      // A one-line row of `.task` in tasks.css, as drawn: 40 px with its hairline.
-      rowHeight: 40,
+    list.id = `${titleId}-rows`;
+    const head = createListGroupHead({
+      id: titleId,
+      listId: list.id,
+      fold: () => toggleFold(shown.group),
+      add: () => addIn(targetOf(shown.group)),
     });
-    return { element, head, rows };
+    list.setAttribute('aria-labelledby', titleId);
+    section.append(head.element, list);
+    const shown: Section = {
+      element: section,
+      head,
+      list,
+      group,
+      size: 0,
+      rows: createVirtualList<Task>({
+        container: list,
+        key: (task) => task.id,
+        // Only some rows are drawn: each tells its place in the whole list.
+        render: (task, index) =>
+          markPosition(row(task, shown), index, shown.size),
+        spacer: () => document.createElement('li'),
+        // The dragged row stays drawn while the list scrolls under it.
+        keep: () => [drops.dragging],
+        // A one-line row of `.task` in tasks.css, as drawn: 40 px with its hairline.
+        rowHeight: 40,
+      }),
+    };
+    drops.accept(shown);
+    sections.set(id, shown);
+    return shown;
   }
 
-  const bySection = new Map(
-    TASK_STATUSES.map((status) => [status, section(status)]),
-  );
-  sections.append(...[...bySection.values()].map((s) => s.element));
+  /** Where a group's + puts a new task. */
+  function targetOf(group: ListGroup): NewTaskTarget {
+    const probe = group.moveIn;
+    return {
+      name: group.name,
+      ...(group.status ? { status: group.status } : {}),
+      place: (task) => {
+        const move = probe(task);
+        if (move && 'fields' in move) context.setFields(task, move.fields);
+      },
+    };
+  }
 
-  function row(task: Task): HTMLLIElement {
+  function toggleFold(group: ListGroup): void {
+    const folded = foldedGroups(context).has(group.key);
+    setFolded(context, [group.key], !folded);
+    context.announce(`${group.name} ${folded ? 'shown' : 'folded'}.`);
+    render();
+  }
+
+  function row(task: Task, section: Section): HTMLLIElement {
     const item = document.createElement('li');
     item.className = 'task';
     item.dataset.id = task.id;
+    item.dataset.status = task.status;
 
     const status = statusMark(task, (to) => context.move(task.id, to));
     status.dataset.focusKey = `${task.id}:status`;
 
     const key = openKeyButton(context, task);
-    // The key drags the task, to Today in the sidebar; the title stays selectable.
-    key.draggable = true;
-    key.addEventListener('dragstart', (event) => carryTask(event, task));
+    // The key drags the task, to another group or to Today in the sidebar;
+    // the title stays selectable.
+    drops.draggable(key, task, section);
     const title = controls.titleInput(task);
 
     const del = document.createElement('button');
@@ -184,28 +194,91 @@ export function createTasksList({
     return item;
   }
 
+  /** Each group's count, or how many show of how many when filtered. */
+  function counts(groups: readonly ListGroup[]): Map<string, string> {
+    const filtered = isFiltered(context.filters);
+    const totals = filtered
+      ? new Map(
+          listGroups(context, scoped(context)).map((g) => [
+            g.key,
+            g.tasks.length,
+          ]),
+        )
+      : undefined;
+    return new Map(
+      groups.map((g) => {
+        const total = totals?.get(g.key) ?? g.tasks.length;
+        return [
+          g.key,
+          filtered && total > 0
+            ? `${g.tasks.length} of ${total}`
+            : String(total),
+        ];
+      }),
+    );
+  }
+
+  /** Puts the sections of `wanted` in place, in order, and drops the rest. */
+  function arrange(wanted: readonly Section[]): void {
+    for (const [id, section] of sections) {
+      if (wanted.includes(section)) continue;
+      section.rows.dispose();
+      section.element.remove();
+      sections.delete(id);
+    }
+    // Only sections out of place move, so a focused row keeps the keyboard.
+    wanted.forEach((section, at) => {
+      if (element.children[at] !== section.element) {
+        element.insertBefore(section.element, element.children[at] ?? null);
+      }
+    });
+  }
+
+  function render(): void {
+    element.hidden = context.layout !== 'list';
+    if (context.layout !== 'list') {
+      for (const { rows } of sections.values()) rows.setItems([]);
+      return;
+    }
+    const groups = shownGroups(context);
+    const folded = foldedGroups(context);
+    const texts = counts(groups);
+    const plain = context.filters.listGroup === 'none';
+    element.dataset.grouping = context.filters.listGroup;
+    const wanted = groups.map((group) => sectionFor(group));
+    arrange(wanted);
+    groups.forEach((group, at) => {
+      const section = wanted[at];
+      if (!section) return;
+      const isFolded = !plain && folded.has(group.key);
+      section.group = group;
+      section.head.element.hidden = plain;
+      section.head.draw(group, texts.get(group.key) ?? '', isFolded);
+      section.element.dataset.folded = String(isFolded);
+      section.list.hidden = isFolded;
+      section.size = group.tasks.length;
+      section.rows.setItems(isFolded ? [] : group.tasks);
+    });
+  }
+
   return {
-    element: sections,
-    render() {
-      sections.hidden = context.layout !== 'list';
-      if (context.layout !== 'list') {
-        for (const { rows } of bySection.values()) rows.setItems([]);
-        return;
-      }
-      const all = groupByStatus(scoped(context));
-      const columns = shownColumns(context);
-      for (const [status, { head, rows }] of bySection) {
-        const shown = columns[status];
-        head.setCount(statusCount(context, shown.length, all[status].length));
-        sizes.set(status, shown.length);
-        rows.setItems(shown);
-      }
-    },
+    element,
+    render,
     reveal(id) {
-      if (sections.hidden) return false;
-      return [...bySection.values()].some(
-        ({ rows }) => rows.reveal(id) !== undefined,
+      if (element.hidden) return false;
+      return [...sections.values()].some(
+        ({ rows, list }) => !list.hidden && rows.reveal(id) !== undefined,
       );
+    },
+    get dragging() {
+      return drops.dragging;
+    },
+    endStrayDrag: () => drops.endStray(),
+    foldAll(fold) {
+      const keys = shownGroups(context).map((group) => group.key);
+      setFolded(context, keys, fold);
+      context.announce(fold ? 'Every group folded.' : 'Every group shown.');
+      render();
     },
   };
 }

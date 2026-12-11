@@ -362,7 +362,10 @@ describe('priority, due date and labels', () => {
       params: { status: 'todo', index: 2 },
     });
 
-    change(t.root.querySelector<Picker>('[aria-label="Sort by"]')!, 'priority');
+    change(
+      t.root.querySelector<Picker>('[aria-label="Ordering"]')!,
+      'priority',
+    );
     open('A').focus();
     open('A').dispatchEvent(
       new KeyboardEvent('keydown', {
