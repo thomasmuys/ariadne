@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import type { CustomField } from '@ariadne/contracts';
+import { localDay, type CustomField } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { shortDay } from '../date-picker/short-day.ts';
 import { createPicker } from '../picker/picker.ts';
 import { task } from '../tasks-test-setup.ts';
 import { fieldCell, fieldText } from './field-cell.ts';
@@ -39,12 +40,7 @@ describe('fieldText', () => {
     expect(fieldText(field('text'), 'Notes')).toBe('Notes');
     expect(fieldText(field('text'), undefined)).toBe('');
     expect(fieldText(field('date'), '2026-12-09')).toBe(
-      new Date(Date.UTC(2026, 11, 9)).toLocaleDateString(undefined, {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        timeZone: 'UTC',
-      }),
+      shortDay('2026-12-09', localDay(new Date())),
     );
   });
 });

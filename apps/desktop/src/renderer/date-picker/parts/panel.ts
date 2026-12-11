@@ -51,7 +51,7 @@ function previewText(typed: Typed, text: string, clearable: boolean): string {
       return clearable ? 'No date' : 'This needs a date.';
     case 'unknown': {
       const shown = text.length > 40 ? `${text.slice(0, 40)}…` : text;
-      return `No date reads “${shown.trim()}”. Try fri, in 3 days or 14 dec.`;
+      return `No day matches “${shown.trim()}”. Try fri, in 3 days or 14 dec.`;
     }
   }
 }

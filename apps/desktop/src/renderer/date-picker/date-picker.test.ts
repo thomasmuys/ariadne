@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { createDatePicker, DatePicker, shortDay } from './date-picker.ts';
+import { createDatePicker, DatePicker } from './date-picker.ts';
+import { shortDay } from './short-day.ts';
 import {
   addMonthsKeepingDate,
   isDay,
@@ -190,6 +191,54 @@ describe('date picker', () => {
     picker.remove();
     expect(panel()).toBeNull();
     expect(closed).toBe(1);
+  });
+});
+
+describe('date picker in other places', () => {
+  it('stands for several days: every pick fires, No date too', () => {
+    const picker = createDatePicker({ today: () => TODAY, mixed: true });
+    document.body.append(picker);
+    const changes: string[] = [];
+    picker.addEventListener('change', () => changes.push(picker.value));
+    picker.click();
+    (
+      panel()!.querySelector(
+        'button.date-picker-choice:last-child',
+      ) as HTMLElement
+    ).click();
+    picker.click();
+    type('none');
+    press(input(), 'Enter');
+    expect(changes).toEqual(['', '']);
+  });
+
+  it('stays shut while busy (aria-disabled)', () => {
+    const { picker } = setup();
+    picker.setAttribute('aria-disabled', 'true');
+    picker.click();
+    press(picker, 'f');
+    expect(panel()).toBeNull();
+  });
+
+  it('gives the focus back when a scroll closes it', () => {
+    const { picker } = setup();
+    picker.click();
+    expect(document.activeElement).toBe(input());
+    document.dispatchEvent(new Event('scroll'));
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(picker);
+  });
+
+  it('keeps a draggable card from dragging while open', () => {
+    const card = document.createElement('li');
+    card.setAttribute('draggable', 'true');
+    document.body.append(card);
+    const picker = createDatePicker({ today: () => TODAY });
+    card.append(picker);
+    picker.click();
+    expect(card.getAttribute('draggable')).toBe('false');
+    press(input(), 'Escape');
+    expect(card.getAttribute('draggable')).toBe('true');
   });
 });
 

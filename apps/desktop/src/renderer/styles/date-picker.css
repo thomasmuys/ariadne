@@ -110,6 +110,20 @@ button.date-picker-choice[data-current='true'] {
   table-layout: fixed;
 }
 
+/* Inside a table's cell (the task table), the table's own cell rules
+   would reach the grid's: put them back. */
+.date-picker-panel .date-picker-grid :is(th, td) {
+  padding: 0;
+  border: 0;
+  text-align: center;
+  white-space: normal;
+  vertical-align: middle;
+}
+
+.date-picker-panel .date-picker-grid tr:is(:hover, :focus-within) {
+  background: transparent;
+}
+
 .date-picker-grid th {
   padding-bottom: var(--space-1);
   color: var(--text-2);

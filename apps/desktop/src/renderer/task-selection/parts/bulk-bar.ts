@@ -131,6 +131,7 @@ function dueField(options: BulkBarOptions): DatePicker {
     label: 'Set the due date of the selected tasks',
     placeholder: 'Due date',
     today: options.today,
+    mixed: true,
   });
   field.addEventListener('change', () => {
     const day = field.value;

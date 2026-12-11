@@ -4,6 +4,7 @@ import { icon } from '../icons.ts';
 import { placeMenu } from '../picker/place.ts';
 import { isDay } from './parts/days.ts';
 import { createDatePanel } from './parts/panel.ts';
+import { shortDay } from './short-day.ts';
 
 const TAG = 'ariadne-date-picker';
 
@@ -22,17 +23,11 @@ export interface DatePickerOptions {
   readonly today?: () => string;
   /** How the button shows a day; the locale's short date by default. */
   readonly format?: (day: string, today: string) => string;
-}
-
-/** A day in the system's locale: "14 Dec", with the year when not this one's. */
-export function shortDay(day: string, today: string): string {
-  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }),
-    timeZone: 'UTC',
-  });
+  /**
+   * The field stands for several items with different days (the bulk
+   * bar): it shows no day, and every pick fires `change`, No date too.
+   */
+  readonly mixed?: boolean;
 }
 
 /**
@@ -50,6 +45,9 @@ export class DatePicker extends HTMLButtonElement {
   #value = '';
   #placeholder = '';
   #clearable = true;
+  #mixed = false;
+  /** A draggable card or row it sits in, kept from dragging while open. */
+  #dragging: HTMLElement | undefined;
   #today: () => string = () => localDay(new Date());
   #format: (day: string, today: string) => string = shortDay;
   #panel: HTMLElement | undefined;
@@ -94,6 +92,7 @@ export class DatePicker extends HTMLButtonElement {
     if (options.label) picker.setAttribute('aria-label', options.label);
     picker.#placeholder = options.placeholder ?? 'No date';
     picker.#clearable = options.clearable ?? true;
+    picker.#mixed = options.mixed ?? false;
     if (options.today) picker.#today = options.today;
     if (options.format) picker.#format = options.format;
     picker.append(picker.#text, icon('calendar'));
@@ -131,7 +130,13 @@ export class DatePicker extends HTMLButtonElement {
     const panel = this.#panel;
     if (!panel) return;
     this.#panel = undefined;
+    // Closed by a scroll or a redraw with the focus inside: back to the
+    // field, never the page.
+    const hadFocus = panel.contains(document.activeElement);
     panel.remove();
+    if (hadFocus && this.isConnected) this.focus();
+    this.#dragging?.setAttribute('draggable', 'true');
+    this.#dragging = undefined;
     this.setAttribute('aria-expanded', 'false');
     this.removeAttribute('aria-controls');
     document.removeEventListener('pointerdown', this.#pressOutside, true);
@@ -163,8 +168,13 @@ export class DatePicker extends HTMLButtonElement {
     return this.getAttribute('aria-label') ?? 'Choose a date';
   }
 
+  /** Turned off for good (`disabled`) or for now (`aria-disabled`, busy). */
+  get #off(): boolean {
+    return this.disabled || this.getAttribute('aria-disabled') === 'true';
+  }
+
   #show(typed?: string): void {
-    if (this.disabled || this.open) return;
+    if (this.#off || this.open) return;
     const panel = createDatePanel({
       label: this.#name(),
       value: this.#value,
@@ -185,6 +195,13 @@ export class DatePicker extends HTMLButtonElement {
     // but outside any label around it, whose clicks would reach the button.
     (this.closest('label') ?? this).after(element);
     element.showPopover();
+    // A draggable card around it would start a drag instead of selecting
+    // the words typed (task-calendar-view.ts drags a button for this).
+    const card = this.closest<HTMLElement>('[draggable="true"]');
+    if (card) {
+      card.setAttribute('draggable', 'false');
+      this.#dragging = card;
+    }
     this.setAttribute('aria-expanded', 'true');
     this.setAttribute('aria-controls', element.id);
     this.#place(element);
@@ -209,14 +226,15 @@ export class DatePicker extends HTMLButtonElement {
   #pick(day: string): void {
     this.close();
     this.focus();
-    if (day === this.#value || (!day && !this.#clearable)) return;
+    if (!day && !this.#clearable) return;
+    if (day === this.#value && !this.#mixed) return;
     this.#value = day;
     this.#draw();
     this.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   #key(event: KeyboardEvent): void {
-    if (this.disabled || this.open) return;
+    if (this.#off || this.open) return;
     const printable =
       event.key.length === 1 &&
       event.key !== ' ' &&
@@ -232,7 +250,8 @@ export class DatePicker extends HTMLButtonElement {
     } else if (
       (event.key === 'Delete' || event.key === 'Backspace') &&
       this.#clearable &&
-      this.#value
+      this.#value &&
+      !this.#mixed
     ) {
       event.preventDefault();
       event.stopPropagation();

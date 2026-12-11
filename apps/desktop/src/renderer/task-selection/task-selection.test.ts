@@ -283,6 +283,15 @@ describe('selecting several tasks', () => {
     ]);
     // The bar's field names no day: the tasks may have different ones.
     expect(field.textContent).toBe('Due date');
+    // So No date still clears them.
+    await t.settle();
+    field.click();
+    bar(t)
+      .querySelector<HTMLButtonElement>('.date-picker-choice:last-child')!
+      .click();
+    expect(bulkCalls(t).at(-1)?.params).toMatchObject({
+      change: { field: 'dueDate', dueDate: null },
+    });
   });
 
   it('leaves a title being edited to its own Shift-click', async () => {

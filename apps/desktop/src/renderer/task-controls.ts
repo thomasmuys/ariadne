@@ -80,6 +80,46 @@ export function createTaskControls(
   /** Due dates picked but not stored yet, by task id (`''` for none). */
   const duePending = new Map<string, string>();
 
+  /** A task's due date; its name and look follow the day shown. */
+  function dueControl(task: Task, prefix: string): DatePicker {
+    const today = context.today;
+    const due = createDatePicker({
+      className: 'task-due',
+      value: duePending.get(task.id) ?? task.dueDate ?? '',
+      // The open task labels the field "Due"; a row or card has no label.
+      placeholder: prefix === 'detail' ? 'No date' : 'Due date',
+      today,
+      format: dueText,
+    });
+    due.dataset.focusKey = `${prefix}:due`;
+    const describe = () => {
+      const day = due.value;
+      const when = day ? dueText(day, today()) : undefined;
+      const overdue = isOverdue({ ...task, dueDate: day || null }, today());
+      due.setAttribute(
+        'aria-label',
+        `${task.key} due date${when ? `, ${when}` : ''}${overdue ? ', overdue' : ''}`,
+      );
+      due.title = day ? `Due ${dayName(day)}` : '';
+      due.dataset.overdue = String(overdue);
+    };
+    describe();
+    due.addEventListener('change', () => {
+      const picked = due.value;
+      describe();
+      context.announce(
+        picked
+          ? `${task.key} due ${dayName(picked)}.`
+          : `${task.key} has no due date.`,
+      );
+      duePending.set(task.id, picked);
+      context.setFields(task, { dueDate: picked || null }, () => {
+        if (duePending.get(task.id) === picked) duePending.delete(task.id);
+      });
+    });
+    return due;
+  }
+
   function fieldControls(task: Task, prefix: string) {
     const today = context.today;
     const priority = createPicker({
@@ -101,31 +141,7 @@ export function createTaskControls(
       context.setFields(task, { priority: priority.value as TaskPriority });
     });
 
-    const due = createDatePicker({
-      className: 'task-due',
-      value: duePending.get(task.id) ?? task.dueDate ?? '',
-      // The open task labels the field "Due"; a row or card has no label.
-      placeholder: prefix === 'detail' ? 'No date' : 'Due date',
-      today,
-      format: dueText,
-    });
-    due.dataset.focusKey = `${prefix}:due`;
-    const when = task.dueDate ? dueText(task.dueDate, today()) : undefined;
-    due.setAttribute(
-      'aria-label',
-      `${task.key} due date${when ? `, ${when}` : ''}${
-        isOverdue(task, today()) ? ', overdue' : ''
-      }`,
-    );
-    if (task.dueDate) due.title = `Due ${dayName(task.dueDate)}`;
-    if (isOverdue(task, today())) due.dataset.overdue = 'true';
-    due.addEventListener('change', () => {
-      const picked = due.value;
-      duePending.set(task.id, picked);
-      context.setFields(task, { dueDate: picked || null }, () => {
-        if (duePending.get(task.id) === picked) duePending.delete(task.id);
-      });
-    });
+    const due = dueControl(task, prefix);
 
     const byId = new Map(context.labels.map((label) => [label.id, label]));
     const own = task.labels
