@@ -241,7 +241,10 @@ jobs:
             apps/desktop/dist/latest.yml
             apps/desktop/dist/changelog.json
           if-no-files-found: error
-          retention-days: 7
+          # The publish job downloads it within minutes, and a branch build is
+          # tried the same day. Each merge stores one, so a week of them
+          # piled up to tens of gigabytes.
+          retention-days: 2
 
   publish:
     name: Publish prerelease
