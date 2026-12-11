@@ -1,6 +1,9 @@
 // Host speed checks in a large workspace (epic #651, issue #701). They time
 // the calls behind the app's speed budgets and count what each one sends, so
 // a change that sends a whole list again fails here, not only a slow one.
+// The host starts reading the text of the 150,000-file folder as it
+// starts, so every check below runs while that first read goes on in the
+// background, as in the app's first minutes after a large folder is linked.
 // The full-app benchmark (`scripts/benchmark/`) times the app itself. Only
 // what the host sends is checked: a window that loads a whole list again
 // after a small change event is for that benchmark to find.
@@ -14,6 +17,7 @@ import {
   type HostToken,
   type Page,
   type RpcResponse,
+  type RpcResult,
   type Task,
 } from '@ariadne/contracts';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -26,13 +30,15 @@ import { startHost, type RunningHost } from '../server.ts';
 import { connectClient } from '../test-client.ts';
 import { createHostToken } from '../token.ts';
 import { openWorkspace } from '../workspace.ts';
+import { codeNameAt } from './parts/folders.ts';
 import { seedWorkspace, type SeededWorkspace } from './seed.ts';
 import { CHECKED_WORKSPACE as SIZES, SEEDED } from './sizes.ts';
 
 /**
  * Most milliseconds a call may take, the median of a few. Loose: several
  * times what each takes today on a 4-core container (lists 10 to 50 ms,
- * searches and run events under 10 ms, a broad file search 150 ms), so a
+ * searches and run events under 10 ms, a broad file search 150 ms, a
+ * search inside files about 30 ms while the big folder is read), so a
  * call that starts doing far more work fails, not a busy machine.
  */
 const LIMIT_MS = {
@@ -42,6 +48,7 @@ const LIMIT_MS = {
   meaning: 500,
   runEvents: 150,
   findFile: 1_000,
+  searchText: 300,
   change: 150,
 };
 
@@ -50,8 +57,11 @@ const CHANGE_BYTES = 4_096;
 
 const TIMES = 5;
 
-/** Most bytes one task or page takes in a list. */
+/** Most bytes one task or page takes in a list, or one line found in a file. */
 const ROW_BYTES = 1_024;
+
+/** Files read before search inside files is timed, so it has text to find. */
+const READ_FIRST = 1_000;
 
 /**
  * Where the linked folder is made: the full-app benchmark's folder, kept
@@ -153,6 +163,26 @@ async function timed<T>(
     // The answer to the last call: the newest message the app got.
     bytes: app.received.at(-1) ?? 0,
   };
+}
+
+type TextSearch = RpcResult<'projectFiles.searchText'>;
+
+/**
+ * Waits until the first read of the big folder has read `files` of its
+ * files: a search before then has little to find.
+ */
+async function readAtLeast(projectId: string, files: number): Promise<void> {
+  // Shorter than three letters: only the folders' states, no search.
+  const params = { projectId, query: 'x' };
+  for (;;) {
+    const [folder] = answer<TextSearch>(
+      await app.call('projectFiles.searchText', params),
+    ).folders;
+    if (folder?.state === 'ready') return;
+    if (folder?.state === 'failed') throw new Error(folder.message);
+    if (folder && folder.read >= files) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }
 
 /**
@@ -321,6 +351,34 @@ describe('host speed in a large workspace', () => {
     expect(broad.result.files).toHaveLength(MAX_FILE_RESULTS);
     expect(broad.result.truncated).toBe(true);
     expect(broad.ms).toBeLessThan(LIMIT_MS.findFile);
+  });
+
+  it('searches inside files while the big folder is first read', async () => {
+    const projectId = seeded.filesProjectId;
+    await readAtLeast(projectId, READ_FIRST);
+    const word = await timed<TextSearch>('projectFiles.searchText', {
+      projectId,
+      query: 'lantern',
+    });
+    const [folder] = word.result.folders;
+    expect(['reading', 'ready']).toContain(folder?.state);
+    expect(word.result.hits.length).toBeGreaterThan(0);
+    expect(word.result.hits.length).toBeLessThanOrEqual(MAX_FILE_RESULTS);
+    expect(word.bytes).toBeLessThan(MAX_FILE_RESULTS * ROW_BYTES);
+    expect(word.ms).toBeLessThan(LIMIT_MS.searchText);
+    // The code name only one file holds, from a file already read.
+    const at = Number(
+      /-(\d+)\.\w+$/.exec(word.result.hits[0]?.path ?? '')?.[1],
+    );
+    const name = codeNameAt(at);
+    const exact = await timed<TextSearch>('projectFiles.searchText', {
+      projectId,
+      query: name,
+    });
+    expect(exact.result.hits.map((hit) => hit.text)).toEqual([
+      expect.stringContaining(name),
+    ]);
+    expect(exact.ms).toBeLessThan(LIMIT_MS.searchText);
   });
 
   it('tells other windows of a task change in a small event', async () => {

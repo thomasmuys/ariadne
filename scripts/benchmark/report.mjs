@@ -13,6 +13,7 @@ export const BUDGETS = {
   searchWords: 100,
   searchMeaning: 500,
   findFile: 200,
+  searchText: 300,
   typing: { p95: 16, max: 50 },
   scrolling: { p95: 34, max: 100 },
   agentChange: 200,

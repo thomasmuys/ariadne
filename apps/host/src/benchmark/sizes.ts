@@ -32,7 +32,10 @@ export interface WorkspaceSizes {
   longRunEvents: number;
   conversations: number;
   conversationMessages: number;
-  /** Files in each linked folder; Ariadne lists them, never reads them. */
+  /**
+   * Files in each linked folder; Ariadne lists them and reads the text
+   * of the code files (`parts/folders.ts`) for search inside files.
+   */
   folderFiles: readonly number[];
   /** Calendar events over the month around today. */
   calendarEvents: number;
