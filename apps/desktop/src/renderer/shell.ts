@@ -132,6 +132,6 @@ export interface Shell {
   loadTasks(): Promise<void>;
   renderDaily(): void;
   renderPageProject(): void;
-  /** Draws the project home and Home again where they show. */
+  /** Draws the project home, Home and the Calendar again where they show: tasks or the project changed. */
   renderHome(): void;
 }

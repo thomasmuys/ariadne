@@ -66,6 +66,13 @@ export const TIPS: readonly Tip[] = [
     guide: { page: 'use/pages', anchor: 'create-and-organise-pages' },
   },
   {
+    id: 'calendar-keys',
+    when: { action: 'calendar-button-used', count: 4 },
+    learnedBy: 'calendar-key-used',
+    text: 'In the calendar, press ← and → to turn it, T for today, and D, W or M for a day, a week or a month.',
+    guide: { page: 'use/calendar', anchor: 'move-around' },
+  },
+  {
     id: 'mail-keys',
     when: { action: 'mail-button-used', count: 3 },
     learnedBy: 'mail-key-used',

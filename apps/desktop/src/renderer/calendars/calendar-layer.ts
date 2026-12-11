@@ -1,3 +1,4 @@
+import type { Calendar } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { createCalendarSource, type CalendarApi } from './calendar-source.ts';
 import { createCalendarsDialog, syncText } from './calendars-dialog.ts';
@@ -16,6 +17,15 @@ export interface CalendarLayer {
   render(days: readonly string[]): Map<string, DayEvent[]>;
   /** The calendar is hidden: closes the dialog and stops following changes. */
   close(): void;
+  /** Every calendar, so a view can say when there is none. */
+  readonly calendars: readonly Calendar[];
+  /** The calendars and the events of the days asked for last arrived. */
+  readonly ready: boolean;
+  /** The last load failed; `retry` tries again. */
+  readonly failed: boolean;
+  retry(): void;
+  /** Opens the dialog that adds calendars, with focus back on `opener` after. */
+  manage(opener: HTMLElement): void;
 }
 
 /**
@@ -94,6 +104,17 @@ export function createCalendarLayer({
       dialog.close();
       source.pause();
     },
+    get calendars() {
+      return source.calendars;
+    },
+    get ready() {
+      return source.ready;
+    },
+    get failed() {
+      return source.failed;
+    },
+    retry: () => source.retry(),
+    manage: (opener) => dialog.open(opener),
   };
 }
 

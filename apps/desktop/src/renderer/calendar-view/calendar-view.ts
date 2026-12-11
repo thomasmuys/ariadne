@@ -1,0 +1,306 @@
+import type { Task } from '@ariadne/contracts';
+import type { AriadneBridge } from '../../ipc.ts';
+import { createCalendarHead } from '../calendars/calendar-head.ts';
+import {
+  createCalendarLayer,
+  type CalendarLayer,
+} from '../calendars/calendar-layer.ts';
+import { localDay } from '../daily-note.ts';
+import { el, keepingFocus } from '../dom.ts';
+import { createEmptyState } from '../empty-state.ts';
+import type { MainAreaView } from '../main-view.ts';
+import type { ShowNotice } from '../notice.ts';
+import { holdWhilePressed } from '../press-guard.ts';
+import { createTaskDrag } from '../task-drag.ts';
+import { didAction } from '../tips/actions.ts';
+import { createViewHead } from '../view-head.ts';
+import { MOVE_HINT_ID } from './calendar-items.ts';
+import {
+  createCalendarPlace,
+  listenForCalendarKeys,
+} from './calendar-place.ts';
+import {
+  CALENDAR_RANGE_LABELS,
+  CALENDAR_RANGES,
+  inRange,
+  rangeDays,
+  rangeTitle,
+  type CalendarRange,
+} from './calendar-range.ts';
+import { createMonthView } from './month-view.ts';
+import { localGridClock } from './time-grid.ts';
+import { createTaskDues } from './task-dues.ts';
+import { createTimeView, type DaysShown } from './time-view.ts';
+
+/** How often the line at now moves. */
+const TICK_MS = 30_000;
+/** Where a day opens when now is not on it: the start of a working day. */
+const DAY_START_MINUTES = 8 * 60;
+
+export interface CalendarViewOptions {
+  root: HTMLElement;
+  api: Pick<AriadneBridge, 'call' | 'onHostEvent'>;
+  /** Every task, as the window last loaded them. */
+  tasks(): readonly Task[];
+  /** The project the sidebar shows, whose tasks the calendar shows. */
+  project(): string | undefined;
+  openTask(id: string): void;
+  /** Takes a task the host saved into the window's task list. */
+  takeTask(task: Task): void;
+  loadTasks(): Promise<void>;
+  showNotice: ShowNotice;
+  onError(error: unknown): void;
+  storage?: Pick<Storage, 'getItem' | 'setItem'>;
+  now?: () => Date;
+}
+
+export interface CalendarView extends MainAreaView<never> {
+  show(): void;
+  /** Draws the view again, after tasks or projects changed. */
+  render(): void;
+  /** Shows the day, week or month holding the day shown now. */
+  showRange(range: CalendarRange): void;
+  /** Shows the day, week or month holding today. */
+  showToday(): void;
+}
+
+/**
+ * The Calendar view: the user's calendars and the tasks due, by day, week
+ * or month. Days and weeks lay timed events out on a time grid, with
+ * all-day events and tasks on top, a line at now and today marked; tasks
+ * move to another day by dragging them or with Alt and an arrow key.
+ */
+export function createCalendarView(options: CalendarViewOptions): CalendarView {
+  const { root, api } = options;
+  const now = options.now ?? (() => new Date());
+  const clock = localGridClock;
+  const today = () => localDay(now());
+  const place = createCalendarPlace({
+    storage: options.storage ?? localStorage,
+    today,
+    moved: () => {
+      render();
+      frame.announce(rangeTitle(place.anchor, place.range));
+    },
+  });
+  let visible = false;
+  /** The day the view was drawn for, to see midnight pass. */
+  let drawnToday = '';
+  let timer: ReturnType<typeof setInterval> | undefined;
+
+  const head = createCalendarHead({
+    ranges: CALENDAR_RANGES,
+    labels: CALENDAR_RANGE_LABELS,
+    go: (delta) => {
+      didAction('calendar-button-used');
+      place.act(delta === 0 ? 'today' : delta < 0 ? 'previous' : 'next');
+    },
+    setRange: (value) => place.setRange(value),
+  });
+  const layer = createCalendarLayer({
+    api,
+    onError: options.onError,
+    changed: render,
+  });
+  const frame = createFrame(root, head.element, layer);
+  const timeView = createTimeView();
+  const monthView = createMonthView();
+
+  const drag = createTaskDrag(root, () => {
+    for (const target of root.querySelectorAll('.drop-target')) {
+      target.classList.remove('drop-target');
+    }
+    render();
+  });
+  const guard = holdWhilePressed(root, render);
+  const dues = createTaskDues({
+    api,
+    takeTask: options.takeTask,
+    loadTasks: options.loadTasks,
+    showNotice: options.showNotice,
+    onError: options.onError,
+    changed: render,
+  });
+
+  function render(): void {
+    if (!visible || drag.id || guard.held()) return;
+    const { range, anchor } = place;
+    drawnToday = today();
+    const days = rangeDays(anchor, range);
+    const shown: DaysShown = {
+      days,
+      events: layer.render(days),
+      tasks: tasksByDay(options.tasks(), days, {
+        project: options.project(),
+        dueOf: dues.dueOf,
+      }),
+      scope: {
+        drag,
+        dues,
+        today: drawnToday,
+        tasks: options.tasks,
+        openTask: options.openTask,
+      },
+      clock,
+      openDay: (day) => place.setRange('day', day),
+    };
+    head.render(rangeTitle(anchor, range), range);
+    frame.showState(layer);
+    drawKeepingFocus(root, range, () => {
+      const drawn = range === 'month' ? monthView : timeView;
+      // Moved out and back, the grid would lose its scroll.
+      if (frame.body.firstElementChild !== drawn.element) {
+        frame.body.replaceChildren(drawn.element);
+      }
+      if (range === 'month') monthView.draw(shown, anchor);
+      else timeView.draw(shown);
+    });
+    if (range !== 'month') {
+      const minutes = clock.minutesOf(now().toISOString());
+      timeView.setNow(minutes);
+      // Once per range shown: at now, or in the morning.
+      timeView.scrollOnce(
+        `${range}/${anchor}`,
+        inRange(drawnToday, anchor, range) ? minutes : DAY_START_MINUTES,
+      );
+    }
+  }
+
+  listenForCalendarKeys(root, place);
+
+  /** Moves the line at now, and the whole view on to a new day at midnight. */
+  function tick(): void {
+    if (today() !== drawnToday) render();
+    else if (place.range !== 'month')
+      timeView.setNow(clock.minutesOf(now().toISOString()));
+  }
+
+  return {
+    get visible() {
+      return visible;
+    },
+    show() {
+      visible = true;
+      root.hidden = false;
+      render();
+      frame.title.focus();
+      clearInterval(timer);
+      timer = setInterval(tick, TICK_MS);
+    },
+    hide() {
+      visible = false;
+      root.hidden = true;
+      clearInterval(timer);
+      drag.endStray();
+      layer.close();
+    },
+    render,
+    showRange: (value) => place.setRange(value),
+    showToday: () => place.act('today'),
+  };
+}
+
+/** The parts around the days: the view's header, states and announcements. */
+function createFrame(
+  root: HTMLElement,
+  head: HTMLElement,
+  layer: CalendarLayer,
+): {
+  title: HTMLElement;
+  body: HTMLElement;
+  /** Says there are no calendars, or that they could not be loaded. */
+  showState(layer: CalendarLayer): void;
+  /** Tells screen readers what the view shows now. */
+  announce(text: string): void;
+} {
+  const view = createViewHead();
+  view.title.textContent = 'Calendar';
+  const noCalendars = createEmptyState({
+    text: 'Add a calendar to see your meetings here beside your tasks.',
+    compact: true,
+    hidden: true,
+  });
+  const failed = createEmptyState({
+    text: 'Your calendars could not be loaded.',
+    action: { label: 'Try again', run: () => layer.retry() },
+    compact: true,
+    hidden: true,
+  });
+  const hint = el('p', {
+    id: MOVE_HINT_ID,
+    className: 'visually-hidden',
+    textContent:
+      'Drag a task to another day, or press Alt and an arrow key on it to move it by a day or a week.',
+  });
+  const announcer = el('p', { className: 'visually-hidden' });
+  announcer.setAttribute('role', 'status');
+  const body = el('div', { className: 'calendar-view-body' });
+  root.append(
+    view.element,
+    head,
+    layer.legend,
+    noCalendars.element,
+    failed.element,
+    hint,
+    announcer,
+    body,
+    layer.dialog,
+  );
+  return {
+    title: view.title,
+    body,
+    showState({ ready, failed: down, calendars }) {
+      noCalendars.show(ready && calendars.length === 0);
+      failed.show(down);
+      body.setAttribute('aria-busy', String(!ready && !down));
+    },
+    announce(text) {
+      announcer.textContent = text;
+    },
+  };
+}
+
+/** The tasks due on `days`, open ones first, in the project shown if any. */
+function tasksByDay(
+  tasks: readonly Task[],
+  days: readonly string[],
+  {
+    project,
+    dueOf,
+  }: { project: string | undefined; dueOf(task: Task): string | null },
+): Map<string, Task[]> {
+  const shownDays = new Set(days);
+  const open: [string, Task][] = [];
+  const done: [string, Task][] = [];
+  for (const task of tasks) {
+    if (project !== undefined && task.projectId !== project) continue;
+    const due = dueOf(task);
+    if (due === null || !shownDays.has(due)) continue;
+    (task.status === 'done' ? done : open).push([due, task]);
+  }
+  const byDay = new Map<string, Task[]>();
+  for (const [due, task] of [...open, ...done]) {
+    const list = byDay.get(due);
+    if (list) list.push(task);
+    else byDay.set(due, [task]);
+  }
+  return byDay;
+}
+
+/**
+ * Redraws, keeping focus where it was; when that element went (a day that
+ * is no longer shown), on the button of the range shown instead.
+ */
+function drawKeepingFocus(
+  root: HTMLElement,
+  range: CalendarRange,
+  draw: () => void,
+): void {
+  const hadFocus = root.contains(document.activeElement);
+  keepingFocus(root, draw);
+  if (hadFocus && !root.contains(document.activeElement)) {
+    root
+      .querySelector<HTMLElement>(`[data-focus-key="calendar:${range}"]`)
+      ?.focus();
+  }
+}

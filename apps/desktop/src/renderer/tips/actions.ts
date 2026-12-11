@@ -27,6 +27,10 @@ export type TipAction =
   | 'format-bar-used'
   /** Selected text formatted by its key (Ctrl+B, Ctrl+Shift+K…). */
   | 'format-key-used'
+  /** The Calendar view turned with its Previous, Today or Next button. */
+  | 'calendar-button-used'
+  /** The same with T or an arrow key, or a range picked with D, W or M. */
+  | 'calendar-key-used'
   /** A command run by its key: `key:today.open`; `key:search` for Ctrl+K. */
   | `key:${string}`
   /** A sidebar row clicked: `row:chat`, `row:today`. */

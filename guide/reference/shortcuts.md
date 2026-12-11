@@ -158,6 +158,16 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 | ← →       | Browser tabs and saved views: next or previous |
 | Home, End | Saved views: first or last                     |
 
+## Calendar
+
+| Keys    | What it does                        |
+| ------- | ----------------------------------- |
+| ← →     | Previous or next day, week or month |
+| T       | Today                               |
+| D, W, M | Show a day, a week or a month       |
+| Alt+← → | On a task: move it a day            |
+| Alt+↑ ↓ | On a task: move it a week           |
+
 ## Mail
 
 | Keys   | What it does                           |

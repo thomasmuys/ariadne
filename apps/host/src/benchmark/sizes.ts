@@ -64,7 +64,7 @@ export const LARGE_WORKSPACE: WorkspaceSizes = {
   conversations: 500,
   conversationMessages: 10,
   folderFiles: [150_000, 20_000],
-  calendarEvents: 300,
+  calendarEvents: 5_000,
   mails: 5_000,
 };
 
