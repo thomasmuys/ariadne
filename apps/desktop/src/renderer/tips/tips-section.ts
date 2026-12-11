@@ -1,3 +1,4 @@
+import { currentView } from '../diagnostics/slow-window.ts';
 import { button, el } from '../dom.ts';
 import { openHelp } from '../help/help-section.ts';
 import { overlayOpen } from '../modal.ts';
@@ -50,7 +51,7 @@ export const tipsSection: SettingsSection = {
   mount(root) {
     const store = createTipStore();
     const card = createTipCard();
-    document.body.append(card.element);
+    placeCard(card.element);
     const list = el('ul', { className: 'tips-list' });
     const frequency = frequencyField(store);
     const again = button('Show tips again', () => {
@@ -84,10 +85,12 @@ export const tipsSection: SettingsSection = {
       card,
       key: keyName,
       learnMore,
-      blocked: () =>
-        overlayOpen() ||
-        // Web tabs draw over the window, so a tip there would be hidden.
-        document.querySelector('main')?.dataset.view === 'browser',
+      blocked: overlayOpen,
+      view: () => currentView(),
+      placed: () =>
+        card.element.isConnected &&
+        !document.body.classList.contains('sidebar-collapsed'),
+      onPlaceChange: watchPlace,
       onChange: () => {
         if (visible) draw();
         // Another window may have changed it; not under a user choosing.
@@ -107,6 +110,29 @@ export const tipsSection: SettingsSection = {
     };
   },
 };
+
+/**
+ * The card sits at the foot of the sidebar, above notices and the host's
+ * status, so it never covers a view's controls, the message box or a
+ * scrollbar, at any width (docs/design.md, Tip).
+ */
+function placeCard(card: HTMLElement): void {
+  const notice = document.getElementById('notice');
+  if (notice?.parentElement) notice.before(card);
+  else document.getElementById('sidebar')?.append(card);
+}
+
+/**
+ * Calls `listener` when the view in the page's place changes or the
+ * sidebar is hidden or shown.
+ */
+function watchPlace(listener: () => void): () => void {
+  const observer = new MutationObserver(listener);
+  const main = document.querySelector('main');
+  if (main) observer.observe(main, { attributeFilter: ['data-view'] });
+  observer.observe(document.body, { attributeFilter: ['class'] });
+  return () => observer.disconnect();
+}
 
 /** The Show tips picker, saved as soon as it changes. */
 function frequencyField(store: TipStore): {

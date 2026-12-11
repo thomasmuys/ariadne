@@ -5,7 +5,7 @@ export interface TipCardContent {
   learnMore(): void;
 }
 
-/** The quiet hint in the window's corner, never a dialog. */
+/** The quiet hint at the foot of the sidebar, never a dialog. */
 export interface TipCard {
   readonly element: HTMLElement;
   /** Whether a tip shows now. */
@@ -22,7 +22,7 @@ const THANKS_MS = 2500;
 const ANNOUNCE_MS = 50;
 
 /**
- * A small card at the bottom right that says one tip, with Learn more and
+ * A small card at the foot of the sidebar that says one tip, with Learn more and
  * Got it. It takes no focus and blocks nothing: screen readers hear its
  * words once, as a status, and its buttons are in the tab order.
  */

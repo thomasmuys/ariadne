@@ -13,6 +13,15 @@ const TIPS: Tip[] = [
     learnedBy: 'key:search',
     text: 'Press {key:k} to search.',
     guide: { page: 'use/search', anchor: 'keys' },
+    where: 'anywhere',
+  },
+  {
+    id: 'slash-menu',
+    when: { action: 'page-created', count: 1 },
+    learnedBy: 'slash-menu-used',
+    text: 'Type / in a page.',
+    guide: { page: 'use/pages' },
+    where: ['page'],
   },
 ];
 
@@ -28,6 +37,14 @@ describe('tips as the user works', () => {
   let stop = () => {};
   let now = 0;
   const blocked = { value: false };
+  const place = { view: 'page', placed: true };
+  let placeChanged = () => {};
+  /** Moves the user to `view` (or hides the sidebar) as the window would. */
+  const go = (view: string, placed = true) => {
+    place.view = view;
+    place.placed = placed;
+    placeChanged();
+  };
   const learnMore = vi.fn();
   const onChange = vi.fn();
   let card = createTipCard();
@@ -37,6 +54,8 @@ describe('tips as the user works', () => {
     vi.useFakeTimers();
     now = 0;
     blocked.value = false;
+    place.view = 'page';
+    place.placed = true;
     card = createTipCard();
     store = createTipStore(storage());
     document.body.replaceChildren(card.element);
@@ -47,6 +66,12 @@ describe('tips as the user works', () => {
       key: (letter) => `Ctrl+${letter.toUpperCase()}`,
       learnMore,
       blocked: () => blocked.value,
+      view: () => place.view,
+      placed: () => place.placed,
+      onPlaceChange: (listener) => {
+        placeChanged = listener;
+        return () => (placeChanged = () => {});
+      },
       onChange,
       now: () => now,
       delayMs: 100,
@@ -151,5 +176,55 @@ describe('tips as the user works', () => {
     didAction('page-opened-from-tree');
     vi.advanceTimersByTime(100);
     expect(card.showing).toBe(false);
+  });
+
+  it('shows a tip only in the view it is about, and waits for it', () => {
+    go('tasks');
+    didAction('page-created');
+    vi.advanceTimersByTime(100);
+    expect(card.showing).toBe(false);
+    go('page');
+    vi.advanceTimersByTime(200);
+    expect(text()).toBe('Type / in a page.');
+  });
+
+  it('puts a tip away unread when the user leaves its view', () => {
+    didAction('page-created');
+    vi.advanceTimersByTime(200);
+    expect(card.showing).toBe(true);
+    go('tasks');
+    expect(card.showing).toBe(false);
+    expect(card.element.hidden).toBe(true);
+    // Not counted as seen: it comes back on the next page, the same day.
+    expect(store.read().seen).toEqual([]);
+    expect(store.read().lastShown).toBeUndefined();
+    go('page');
+    vi.advanceTimersByTime(100);
+    expect(card.showing).toBe(true);
+    // Got it counts it as seen, and a view change then keeps it away.
+    card.element
+      .querySelector<HTMLButtonElement>('.tip-actions button:last-child')!
+      .click();
+    go('tasks');
+    go('page');
+    vi.advanceTimersByTime(100);
+    expect(card.showing).toBe(false);
+    expect(store.read().seen).toEqual(['slash-menu']);
+  });
+
+  it('keeps a tip that works anywhere, but puts any away with the sidebar', () => {
+    didAction('page-opened-from-tree');
+    didAction('page-opened-from-tree');
+    vi.advanceTimersByTime(100);
+    go('tasks');
+    expect(card.showing).toBe(true);
+    go('tasks', false);
+    expect(card.showing).toBe(false);
+    didAction('page-opened-from-tree');
+    vi.advanceTimersByTime(100);
+    expect(card.showing).toBe(false);
+    go('tasks', true);
+    vi.advanceTimersByTime(100);
+    expect(card.showing).toBe(true);
   });
 });
