@@ -235,7 +235,7 @@ describe('usage of agent runs', () => {
             ? {
                 usage: (prompts: number) => ({
                   totalTokens: 175 * prompts,
-                  inputTokens: 100 * prompts,
+                  inputTokens: 150 * prompts,
                   outputTokens: 25 * prompts,
                   cachedReadTokens: 50 * prompts,
                 }),

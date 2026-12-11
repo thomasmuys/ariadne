@@ -343,3 +343,222 @@ describe('the usage slices migrations (0086, 0087)', () => {
     }
   });
 });
+
+describe('the ACP cached input migration (0098)', () => {
+  it('takes cached input out of the input Gemini, Copilot and Antigravity runs kept, and sums them again', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ariadne-usage-acp-cache-'));
+    // [at, tool, source, model, connection, session, request, input,
+    //  cache read, cache write, cost, reported], and the input after 0098.
+    type Row = [
+      string,
+      string,
+      string,
+      string | null,
+      string | null,
+      string,
+      string,
+      number,
+      number,
+      number,
+      number | null,
+      number,
+    ];
+    const rows: [Row, number][] = [
+      // The figures from #1024: Gemini CLI and Copilot CLI over ACP.
+      [
+        [
+          '2026-12-11T08:01:00.000Z',
+          'gemini',
+          'ariadne',
+          'gemini-2.5-pro',
+          'gemini',
+          's1',
+          'g1',
+          4321,
+          4000,
+          0,
+          0.01,
+          1,
+        ],
+        321,
+      ],
+      [
+        [
+          '2026-12-11T08:14:00.000Z',
+          'gemini',
+          'ariadne',
+          'gemini-2.5-pro',
+          'gemini',
+          's1',
+          'g2',
+          4321,
+          4000,
+          0,
+          null,
+          1,
+        ],
+        321,
+      ],
+      // Another model in the same quarter and session.
+      [
+        [
+          '2026-12-11T08:05:00.000Z',
+          'gemini',
+          'ariadne',
+          'gemini-3-pro',
+          'gemini',
+          's1',
+          'g4',
+          700,
+          600,
+          50,
+          0.02,
+          1,
+        ],
+        50,
+      ],
+      [
+        [
+          '2026-12-11T08:20:00.000Z',
+          'gemini',
+          'ariadne',
+          null,
+          null,
+          's2',
+          'g3',
+          900,
+          100,
+          0,
+          null,
+          1,
+        ],
+        800,
+      ],
+      [
+        [
+          '2026-12-11T08:01:00.000Z',
+          'copilot',
+          'ariadne',
+          'gpt-5.4',
+          'copilot',
+          's3',
+          'c1',
+          1234,
+          1000,
+          0,
+          null,
+          1,
+        ],
+        234,
+      ],
+      [
+        [
+          '2026-12-11T08:01:00.000Z',
+          'antigravity',
+          'ariadne',
+          null,
+          null,
+          's4',
+          'a1',
+          50,
+          40,
+          20,
+          null,
+          1,
+        ],
+        0,
+      ],
+      [
+        [
+          '2026-12-11T08:02:00.000Z',
+          'antigravity',
+          'ariadne',
+          null,
+          null,
+          's4',
+          'a2',
+          0,
+          0,
+          0,
+          null,
+          0,
+        ],
+        0,
+      ],
+      // Logs read from outside and other tools already count input apart.
+      [
+        [
+          '2026-12-11T08:01:00.000Z',
+          'gemini',
+          'outside',
+          'gemini-2.5-pro',
+          null,
+          's5',
+          'o1',
+          321,
+          4000,
+          0,
+          null,
+          1,
+        ],
+        321,
+      ],
+      [
+        [
+          '2026-12-11T08:01:00.000Z',
+          'codex',
+          'ariadne',
+          'gpt-5.4',
+          'codex',
+          's6',
+          'x1',
+          300,
+          1000,
+          0,
+          0.02,
+          1,
+        ],
+        300,
+      ],
+    ];
+    const insert = `INSERT INTO usage_entries (at, tool, source, model, connection, session_id, request_id, input, cache_read, cache_write, cost_usd, reported)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    const tables = (db: OpenedDatabase) =>
+      ['usage_entries', 'usage_slices', 'usage_session_slices'].map((table) =>
+        db.db.$client
+          .prepare(`SELECT * FROM ${table} ORDER BY 1, 2, 3, 4, 5, 6, 7, 8`)
+          .all(),
+      );
+    try {
+      const file = join(dir, 'workspace.db');
+      const old = openDatabase(file, {
+        migrationsFolder: migrationsBefore(dir, '0098_usage_acp_cached_input'),
+      });
+      const before = old.db.$client.prepare(insert);
+      for (const [row] of rows) before.run(...row);
+      old.close();
+      // What the triggers keep for the same turns counted the new way.
+      const fresh = openDatabase(join(dir, 'fresh.db'));
+      const after = fresh.db.$client.prepare(insert);
+      for (const [row, input] of rows) after.run(...row.with(7, input));
+
+      const opened = openDatabase(file);
+      try {
+        const [entries, slices, sessions] = tables(opened);
+        expect(
+          (entries as { request_id: string; input: number }[]).map((entry) => [
+            entry.request_id,
+            entry.input,
+          ]),
+        ).toEqual(rows.map(([row, input]) => [row[6], input]));
+        expect([slices, sessions]).toEqual(tables(fresh).slice(1));
+        expect(slices).toHaveLength(7);
+      } finally {
+        opened.close();
+        fresh.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
