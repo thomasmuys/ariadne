@@ -34,6 +34,8 @@ import {
   type ProjectTextSearch,
 } from './project-files/mcp.ts';
 import { registerTaskTools } from './tasks/mcp.ts';
+import type { MailAgent } from './mail/agent.ts';
+import { registerMailTools } from './mail/mcp.ts';
 import { storedMarkdown } from './stored-markdown.ts';
 import { labelNames } from './tasks/label-names.ts';
 import { EditError, editPage, replaceText } from './page-edit.ts';
@@ -80,6 +82,8 @@ export interface McpOptions {
   artifacts?: ArtifactStore;
   /** A mail message's subject by its Message-ID, for links to it in pages. */
   mailSubject?: TitleLookup;
+  /** The mail inbox; agents get tools to read it and write drafts when given. */
+  mail?: MailAgent;
   /** Stored files, so agents can place one in a page by its link. */
   files?: FileLookup;
   /** The diagnostics log; agents get a tool to read it when given. */
@@ -136,6 +140,8 @@ export interface WorkspaceTools {
   conversationTitle?: TitleLookup | undefined;
   /** A mail message's subject by its Message-ID, for links to it in pages. */
   mailSubject?: TitleLookup | undefined;
+  /** The mail inbox, for agents and the chat. Nothing it offers sends. */
+  mail?: MailAgent | undefined;
   /** The app's web tabs. Only agents get them: the chat has no use for them yet. */
   browser?: BrowserTabs | undefined;
   /** The profile the caller's tabs open in, from its run's identity. */
@@ -162,6 +168,7 @@ export function workspaceServer({
   around,
   conversationTitle,
   mailSubject,
+  mail,
   browser,
   browserProfile,
   artifacts,
@@ -541,6 +548,7 @@ export function workspaceServer({
   if (browser) registerBrowserTools(server, browser, browserProfile);
   if (artifacts) registerArtifactTools(server, artifacts);
   if (diagnostics) registerDiagnosticsTools(server, diagnostics);
+  if (mail) registerMailTools(server, mail, actor);
   return server;
 }
 

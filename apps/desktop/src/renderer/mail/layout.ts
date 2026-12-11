@@ -1,4 +1,4 @@
-import type { MailLogin } from '@ariadne/contracts';
+import type { MailDraft, MailLogin } from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { createEmptyState, type EmptyState } from '../empty-state.ts';
@@ -9,6 +9,7 @@ import {
   type ComposeBox,
 } from './compose-box.ts';
 import { createConnectForm, type ConnectForm } from './connect-form.ts';
+import { createDraftList, type DraftList } from './draft-list.ts';
 import { createInboxList, type InboxList } from './inbox-list.ts';
 import { createUndoBar, type UndoBar } from './message-moves.ts';
 import { createReader, type Reader, type ReaderActions } from './reader.ts';
@@ -18,6 +19,8 @@ export interface MailActions extends ReaderActions, ComposeActions {
   check(): void;
   /** Starts a new mail in place of the open message. */
   compose(): void;
+  /** Shows a kept draft in the new mail box. */
+  openDraft(draft: MailDraft): void;
   /** Labels unread mail with AI; resolves with what to tell the user. */
   triage(): Promise<string>;
   disconnect(): void;
@@ -45,6 +48,7 @@ export interface MailLayout {
   problemText: HTMLElement;
   columns: HTMLElement;
   list: InboxList;
+  drafts: DraftList;
   empty: EmptyState;
   reader: Reader;
   compose: ComposeBox;
@@ -145,6 +149,12 @@ export function createMailLayout(
     hidden: true,
   });
   const undo = createUndoBar(() => list.focusCurrent());
+  const drafts = createDraftList({
+    area: root,
+    open: actions.openDraft,
+    away: () => list.focusCurrent(),
+  });
+  list.element.prepend(drafts.element);
   list.element.append(empty.element, undo.element);
   const reader = createReader(actions);
   reader.show({ kind: 'none' });
@@ -182,6 +192,7 @@ export function createMailLayout(
     problemText,
     columns,
     list,
+    drafts,
     empty,
     reader,
     compose,

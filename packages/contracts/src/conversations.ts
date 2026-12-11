@@ -110,10 +110,14 @@ export const ConversationTitle = z
   .transform((title) => title.trim())
   .pipe(z.string().min(1));
 
-/** A page, task or artifact a reply read or created, as it was titled then. */
+/**
+ * A page, task, artifact or mail a reply read or changed, as it was titled
+ * then. A mail conversation goes by its id in the inbox list, a new mail
+ * draft by its uuid.
+ */
 export const ConversationRef = z.object({
-  kind: z.enum(['page', 'task', 'artifact']),
-  id: z.uuid(),
+  kind: z.enum(['page', 'task', 'artifact', 'mail', 'mail-draft']),
+  id: z.union([z.uuid(), z.string().regex(/^[1-9]\d{0,15}$/)]),
   /** A task's title starts with its key, such as `T-12`. */
   title: z.string().max(600),
 });
@@ -141,6 +145,14 @@ export const ReplyChangeKind = z.enum([
   'comment-replied',
   /** Undo deletes the comment from the task's activity. */
   'task-comment-added',
+  /** Undo moves the archived or deleted conversation back to the inbox. */
+  'mail-moved',
+  /** Undo marks the mail read again. */
+  'mail-unread',
+  /** Undo puts the reply draft back as it was. */
+  'mail-reply-drafted',
+  /** Undo throws the new mail draft away. */
+  'mail-draft-created',
 ]);
 export type ReplyChangeKind = z.infer<typeof ReplyChangeKind>;
 

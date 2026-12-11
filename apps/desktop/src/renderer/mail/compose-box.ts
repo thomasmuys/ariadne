@@ -2,12 +2,14 @@ import {
   MAX_MAIL_FIELD_CHARS,
   MAX_MAIL_REPLY_CHARS,
   type MailAddress,
+  type MailDraft,
   type MailNew,
 } from '@ariadne/contracts';
 import { armOnce } from '../armed-button.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { isBusy, setBusy } from './busy.ts';
+import { createDraftKeeper, type DraftKeeper } from './draft-keeper.ts';
 import {
   createRecipientFields,
   markInvalid,
@@ -18,6 +20,13 @@ import {
 /** What the compose box asks of the Mail view. */
 export interface ComposeActions {
   sendNew(draft: MailNew): Promise<{ sentAt: string }>;
+  /** Keeps what is typed as a draft: a new one without `id`. */
+  saveNewDraft(
+    draft: Pick<MailDraft, 'to' | 'cc' | 'bcc' | 'subject' | 'text'> & {
+      id?: string | undefined;
+    },
+  ): Promise<MailDraft>;
+  deleteDraft(id: string): Promise<null>;
   /** The addresses To, Cc and Bcc can suggest, newest first. */
   addresses(): readonly MailAddress[];
   /** The box is done: the mail went to `sentTo`, or was discarded. */
@@ -28,6 +37,12 @@ export interface ComposeBox {
   readonly element: HTMLElement;
   /** Puts the keyboard in the first field still empty, else in the text. */
   focus(): void;
+  /** Shows a kept draft in the fields, after keeping what they held. */
+  load(draft: MailDraft): void;
+  /** The kept draft the fields hold, if any. */
+  draftId(): string | undefined;
+  /** Keeps what is typed now, as when the view hides. */
+  flush(): void;
 }
 
 /** The fields of a new mail. */
@@ -38,6 +53,8 @@ interface Fields {
   /** A mail is on its way: the fields are read-only until it lands. */
   sending: boolean;
   say(words: string): void;
+  /** Keeps what is typed as a draft in the workspace. */
+  keeper: DraftKeeper;
 }
 
 /** Makes the fields read-only while a mail goes out, so nothing typed is lost. */
@@ -77,6 +94,16 @@ function clear(fields: Fields): void {
   fields.subject.value = '';
   fields.text.value = '';
   fields.say('');
+  fields.keeper.forget();
+}
+
+/** What the fields hold, as a draft keeps it. */
+function typed(fields: Pick<Fields, 'recipients' | 'subject' | 'text'>) {
+  return {
+    ...fields.recipients.texts(),
+    subject: fields.subject.value,
+    text: fields.text.value,
+  };
 }
 
 /** Sends on a second press, with what the fields hold then. */
@@ -97,12 +124,18 @@ function sendButton(
         checked.field.focus();
         return;
       }
-      const { draft } = checked;
       setBusy(send, true);
       lock(fields, true);
       fields.say('Sending…');
-      actions
-        .sendNew(draft)
+      // A draft on its way is kept first, so the one sent goes with it.
+      let draft = checked.draft;
+      fields.keeper
+        .settle()
+        .then(() => {
+          const draftId = fields.keeper.id();
+          draft = draftId === undefined ? draft : { ...draft, draftId };
+          return actions.sendNew(draft);
+        })
         .then(() => {
           lock(fields, false);
           clear(fields);
@@ -134,6 +167,7 @@ function discardButton(
         fields.say('Wait until the mail is sent.');
         return;
       }
+      fields.keeper.discard();
       clear(fields);
       actions.composed();
     },
@@ -184,6 +218,12 @@ export function createComposeBox(actions: ComposeActions): ComposeBox {
     }),
     sending: false,
     say: (words) => (status.textContent = words),
+    keeper: createDraftKeeper({
+      save: (draft) => actions.saveNewDraft(draft),
+      remove: (id) => actions.deleteDraft(id),
+      typed: () => typed(fields),
+      onError: (error) => fields.say(`Not kept: ${errorText(error)}`),
+    }),
   };
   const element = el(
     'section',
@@ -206,13 +246,41 @@ export function createComposeBox(actions: ComposeActions): ComposeBox {
     ...Object.values(recipients.inputs),
     fields.subject,
     fields.text,
-  ])
+  ]) {
     field.setAttribute('aria-describedby', status.id);
+    // Kept a moment after typing stops, and at once on leaving a field.
+    field.addEventListener('input', () => {
+      if (!fields.sending) fields.keeper.typed();
+    });
+    field.addEventListener('blur', () => {
+      if (!fields.sending) fields.keeper.flush();
+    });
+  }
   return {
     element,
     focus() {
       const empty = [to, fields.subject].find((field) => !field.value.trim());
       (empty ?? fields.text).focus();
+    },
+    load(draft) {
+      if (fields.sending) {
+        fields.say('Wait until the mail is sent.');
+        return;
+      }
+      fields.keeper.flush();
+      recipients.set(draft);
+      fields.subject.value = draft.subject;
+      fields.text.value = draft.text;
+      fields.say(
+        draft.writtenBy
+          ? `Written by ${draft.writtenBy}. Read it through before you send it.`
+          : '',
+      );
+      fields.keeper.follow(draft.id, typed(fields));
+    },
+    draftId: () => fields.keeper.id(),
+    flush: () => {
+      if (!fields.sending) fields.keeper.flush();
     },
   };
 }

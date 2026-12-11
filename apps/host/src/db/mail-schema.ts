@@ -96,3 +96,24 @@ export const mailMessages = sqliteTable(
     index('mail_messages_message_id').on(table.messageId),
   ],
 );
+
+/**
+ * New mail not yet sent: what the user typed in the Mail view, or what an
+ * agent or the assistant wrote for them. To, Cc and Bcc as typed, cut by
+ * commas. Only the user's press of Send sends one, and that deletes it.
+ */
+export const mailDrafts = sqliteTable(
+  'mail_drafts',
+  {
+    id: text('id').primaryKey(),
+    to: text('to').notNull(),
+    cc: text('cc').notNull(),
+    bcc: text('bcc').notNull(),
+    subject: text('subject').notNull(),
+    text: text('text').notNull(),
+    /** An agent's name, `Assistant`, or null for the user. */
+    writtenBy: text('written_by'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [index('mail_drafts_updated').on(table.updatedAt)],
+);

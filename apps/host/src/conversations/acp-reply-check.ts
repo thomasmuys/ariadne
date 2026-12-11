@@ -119,7 +119,7 @@ export async function checkAcpReply(
     );
     const message = await replied;
     const after = tasks.list().map((task) => task.title);
-    for (const change of message.changes) conversations.undo(change.id);
+    for (const change of message.changes) await conversations.undo(change.id);
     return {
       agent: name,
       reply: {

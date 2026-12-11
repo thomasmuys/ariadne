@@ -1,0 +1,101 @@
+import type { ConversationRef } from '@ariadne/contracts';
+import type { MailAgent } from '../mail/agent.ts';
+import type { NewChange } from './changes.ts';
+
+/**
+ * Looks before a mail tool's call; the function it returns is called once
+ * the call answers, with whether it worked, and says what changed.
+ */
+export type MailWatcher = (
+  stores: { mail?: MailAgent | undefined },
+  args: unknown,
+) => (worked: boolean) => NewChange | undefined;
+
+const idOf = (args: unknown): number | undefined => {
+  if (typeof args !== 'object' || args === null) return undefined;
+  const id = (args as Record<string, unknown>)['id'];
+  return typeof id === 'number' ? id : undefined;
+};
+
+const subjectOf = (subject: string) => subject || '(no subject)';
+
+/** The conversation as the chat's change row names it. */
+function conversationRef(
+  mail: MailAgent,
+  id: number,
+): ConversationRef | undefined {
+  const found = mail.conversationOf(id);
+  return (
+    found && {
+      kind: 'mail',
+      id: String(found.id),
+      title: subjectOf(found.subject),
+    }
+  );
+}
+
+const moved =
+  (summary: string): MailWatcher =>
+  ({ mail }, args) => {
+    const id = idOf(args);
+    const ref = mail && id !== undefined && conversationRef(mail, id);
+    return (worked) =>
+      worked && ref
+        ? { ref, summary, undo: { kind: 'mail-moved', id } }
+        : undefined;
+  };
+
+/** What the chat's mail tools change, with what takes it back. */
+export const MAIL_WATCHERS: Record<string, MailWatcher | undefined> = {
+  archive_mail: moved('Archived'),
+  delete_mail: moved('Moved to the trash'),
+  mark_mail_unread: ({ mail }, args) => {
+    const id = idOf(args);
+    if (!mail || id === undefined) return () => undefined;
+    const ref = conversationRef(mail, id);
+    const ids = mail.readInbox(id);
+    return (worked) =>
+      worked && ref && ids.length > 0
+        ? { ref, summary: 'Marked unread', undo: { kind: 'mail-unread', ids } }
+        : undefined;
+  },
+  draft_mail_reply: ({ mail }, args) => {
+    const id = idOf(args);
+    if (!mail || id === undefined) return () => undefined;
+    const ref = conversationRef(mail, id);
+    const before = mail.replyDraft(id);
+    return (worked) =>
+      worked && ref && before
+        ? {
+            ref,
+            summary: 'Wrote a reply draft to',
+            undo: {
+              kind: 'mail-reply-drafted',
+              id: before.id,
+              draft: before.draft,
+              head: before.head,
+            },
+          }
+        : undefined;
+  },
+  draft_new_mail: ({ mail }) => {
+    if (!mail) return () => undefined;
+    const before = new Set(mail.drafts().map((draft) => draft.id));
+    return (worked) => {
+      const made = worked
+        ? mail.drafts().find((draft) => !before.has(draft.id))
+        : undefined;
+      return (
+        made && {
+          ref: {
+            kind: 'mail-draft',
+            id: made.id,
+            title: subjectOf(made.subject),
+          },
+          summary: 'Drafted a new mail',
+          undo: { kind: 'mail-draft-created', updatedAt: made.updatedAt },
+        }
+      );
+    };
+  },
+};

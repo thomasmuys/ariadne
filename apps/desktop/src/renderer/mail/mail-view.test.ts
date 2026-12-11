@@ -3,6 +3,7 @@ import type {
   HostEvent,
   MailConversation,
   MailConversationSummary,
+  MailDraft,
   MailMessage,
   MailStatus,
 } from '@ariadne/contracts';
@@ -95,7 +96,13 @@ const PAGE = {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
-function setUp(initial: MailStatus, list: MailConversationSummary[] = []) {
+const DRAFT_ID = '0c0d5a4e-8f53-4f5e-9a0e-5b8f3d2c1a00';
+
+function setUp(
+  initial: MailStatus,
+  list: MailConversationSummary[] = [],
+  drafts: MailDraft[] = [],
+) {
   const root = document.createElement('section');
   document.body.replaceChildren(root);
   let status = initial;
@@ -124,6 +131,17 @@ function setUp(initial: MailStatus, list: MailConversationSummary[] = []) {
         return Promise.resolve({ triaged: 2, skipped: 1 });
       case 'mail.sendNew':
         return sendNew();
+      case 'mail.drafts':
+        return Promise.resolve(drafts);
+      case 'mail.saveNewDraft':
+        return Promise.resolve({
+          writtenBy: null,
+          updatedAt: '2026-12-10T10:00:00.000Z',
+          ...params,
+          id: (params as { id?: string }).id ?? DRAFT_ID,
+        });
+      case 'mail.deleteDraft':
+        return Promise.resolve(null);
       case 'pages.create':
         return Promise.resolve(PAGE);
       case 'mail.attachToPage':
@@ -566,12 +584,15 @@ describe('New mail', () => {
     expect(cc.value).toBe('bo@example.com, ');
     press(app.root, 'Send');
     press(app.root, 'Send now?');
+    await flush();
+    // Kept as a draft first, which goes once sent.
     expect(app.call).toHaveBeenCalledWith('mail.sendNew', {
       to: ['ann@example.com'],
       cc: ['bo@example.com'],
       bcc: [],
       subject: 'Friday',
       text: 'Lunch on Friday?',
+      draftId: DRAFT_ID,
     });
     await flush();
     expect(compose?.hidden).toBe(true);
@@ -597,12 +618,14 @@ describe('New mail', () => {
     to.value = 'Ann Lee <ann@example.com>; bo@example.com';
     press(app.root, 'Send');
     press(app.root, 'Send now?');
+    await flush();
     expect(app.call).toHaveBeenCalledWith('mail.sendNew', {
       to: ['ann@example.com', 'bo@example.com'],
       cc: [],
       bcc: [],
       subject: '',
       text: 'Hello',
+      draftId: DRAFT_ID,
     });
     await flush();
     expect(app.root.textContent).toContain('The server said no.');
@@ -749,5 +772,119 @@ describe('New mail', () => {
         'Made “Invoices”, but the file could not be added: File is empty',
       );
     });
+  });
+});
+
+describe('Drafts', () => {
+  beforeEach(() => document.body.replaceChildren());
+
+  const AGENT_DRAFT: MailDraft = {
+    id: DRAFT_ID,
+    to: 'ann@example.com',
+    cc: '',
+    bcc: '',
+    subject: 'Plans for Friday',
+    text: 'Shall we meet at noon?',
+    writtenBy: 'Claude Code',
+    updatedAt: '2026-12-10T10:00:00.000Z',
+  };
+  const draftRows = (root: HTMLElement) => [
+    ...root.querySelectorAll<HTMLButtonElement>('.mail-draft-item'),
+  ];
+  const press = (root: HTMLElement, name: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent === name)
+      ?.click();
+  const field = (root: HTMLElement, id: string) =>
+    root.querySelector(`#${id}`) as HTMLInputElement;
+
+  it('lists drafts above the inbox with who wrote them, and sends one only on Send', async () => {
+    const app = setUp(READY, [summary(1, 'Lunch?')], [AGENT_DRAFT]);
+    void app.view.show();
+    await flush();
+    const [row] = draftRows(app.root);
+    expect(row?.getAttribute('aria-label')).toMatch(
+      /^Draft, Plans for Friday, To ann@example.com, Written by Claude Code/,
+    );
+    expect(row?.textContent).toContain('By Claude Code');
+
+    row?.click();
+    expect(field(app.root, 'mail-compose-to').value).toBe('ann@example.com');
+    expect(field(app.root, 'mail-compose-text').value).toBe(
+      'Shall we meet at noon?',
+    );
+    expect(app.root.textContent).toContain(
+      'Written by Claude Code. Read it through before you send it.',
+    );
+    expect(app.call).not.toHaveBeenCalledWith(
+      'mail.sendNew',
+      expect.anything(),
+    );
+    await flush();
+    expect(draftRows(app.root)[0]?.getAttribute('aria-current')).toBe('true');
+
+    press(app.root, 'Send');
+    press(app.root, 'Send now?');
+    await flush();
+    expect(app.call).toHaveBeenCalledWith('mail.sendNew', {
+      to: ['ann@example.com'],
+      cc: [],
+      bcc: [],
+      subject: 'Plans for Friday',
+      text: 'Shall we meet at noon?',
+      draftId: DRAFT_ID,
+    });
+    // Unchanged, so not kept again before it went.
+    expect(app.call).not.toHaveBeenCalledWith(
+      'mail.saveNewDraft',
+      expect.anything(),
+    );
+  });
+
+  it('keeps a new mail as a draft on leaving a field, and Discard throws it away', async () => {
+    const app = setUp(READY, [summary(1, 'Lunch?')]);
+    void app.view.show();
+    await flush();
+    press(app.root, 'New mail');
+    const text = field(app.root, 'mail-compose-text');
+    text.value = 'Half written';
+    text.dispatchEvent(new Event('blur'));
+    await flush();
+    expect(app.call).toHaveBeenCalledWith('mail.saveNewDraft', {
+      to: '',
+      cc: '',
+      bcc: '',
+      subject: '',
+      text: 'Half written',
+    });
+    text.value = 'Half written, and more';
+    text.dispatchEvent(new Event('blur'));
+    await flush();
+    expect(app.call).toHaveBeenLastCalledWith('mail.saveNewDraft', {
+      id: DRAFT_ID,
+      to: '',
+      cc: '',
+      bcc: '',
+      subject: '',
+      text: 'Half written, and more',
+    });
+
+    press(app.root, 'Discard');
+    press(app.root, 'Discard?');
+    await flush();
+    expect(app.call).toHaveBeenCalledWith('mail.deleteDraft', { id: DRAFT_ID });
+  });
+
+  it('opens a draft an assistant link names, or says it is gone', async () => {
+    const app = setUp(READY, [summary(1, 'Lunch?')], [AGENT_DRAFT]);
+    void app.view.show();
+    app.view.openDraft(DRAFT_ID);
+    await flush();
+    expect(field(app.root, 'mail-compose-subject').value).toBe(
+      'Plans for Friday',
+    );
+    app.view.openDraft('7b3f7d0e-0000-4000-8000-000000000000');
+    await flush();
+    expect(app.root.textContent).toContain('That draft was sent or discarded.');
   });
 });

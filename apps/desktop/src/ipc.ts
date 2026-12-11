@@ -248,6 +248,9 @@ export const RENDERER_METHODS = [
   // the user presses them twice.
   'mail.send',
   'mail.sendNew',
+  'mail.drafts',
+  'mail.saveNewDraft',
+  'mail.deleteDraft',
   'diagnostics.list',
   // A window reports its own errors; the host redacts them.
   'diagnostics.record',

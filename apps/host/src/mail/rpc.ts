@@ -3,8 +3,10 @@ import { AiService } from '../ai/ai.ts';
 import { connectionEnv } from '../ai/sign-in-folder.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
+import { MailAgent } from './agent.ts';
 import { MailAssistant } from './assistant.ts';
 import { MailAttachments } from './attachments.ts';
+import { MailDrafts } from './drafts.ts';
 import { openImapSession } from './imap.ts';
 import { Mail } from './mail.ts';
 import { MailMoves } from './moves.ts';
@@ -23,7 +25,7 @@ export function mailFeature({
   clients,
   aiModel,
   claude,
-}: HostContext): HostFeature<MailMethod> {
+}: HostContext): HostFeature<MailMethod> & { agentTools: { mail: MailAgent } } {
   const { connections, identities } = workspace;
   const changed = () =>
     clients.broadcast({
@@ -44,11 +46,13 @@ export function mailFeature({
     files: workspace.files,
     pages: workspace.pages,
   });
+  const drafts = new MailDrafts({ db, changed });
   const outbox = new MailOutbox({
     db,
     mail,
     send: sendWithSmtp,
     files: (id) => attachments.all(id),
+    drafts,
   });
   const assistant = new MailAssistant({
     db,
@@ -85,6 +89,12 @@ export function mailFeature({
       },
       'mail.send': (asked) => outbox.send(asked),
       'mail.sendNew': (draft) => outbox.sendNew(draft),
+      'mail.drafts': () => drafts.list(),
+      'mail.saveNewDraft': ({ id, ...fields }) => drafts.save(fields, { id }),
+      'mail.deleteDraft': ({ id }) => {
+        drafts.delete(id);
+        return null;
+      },
       'mail.makeTask': ({ id }) => mail.makeTask(id),
       'mail.move': ({ id, to }) => moves.move(id, to),
       'mail.undoMove': ({ id }) => moves.undo(id),
@@ -107,7 +117,10 @@ export function mailFeature({
         return mail.disconnect();
       },
     },
-    agentTools: { mailSubject: (messageId) => mail.subjectOf(messageId) },
+    agentTools: {
+      mailSubject: (messageId) => mail.subjectOf(messageId),
+      mail: new MailAgent({ db, mail, moves, outbox, drafts }),
+    },
     close: () => {
       assistant.close();
       attachments.close();

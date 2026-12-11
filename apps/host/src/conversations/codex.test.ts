@@ -216,7 +216,7 @@ describe('the assistant through Codex', () => {
     });
     expect(conversations.get(ID).conversation.ai).toEqual(CODEX);
 
-    conversations.undo(message.changes[0]!.id);
+    await conversations.undo(message.changes[0]!.id);
     expect(tasks.list()).toEqual([]);
 
     // The endpoint dies with the reply.

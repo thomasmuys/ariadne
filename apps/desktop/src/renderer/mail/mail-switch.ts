@@ -15,6 +15,15 @@ const MAIL_VIEW: MainViewSpec = {
   needsHost: true,
 };
 
+/** A link to mail from the assistant: a conversation, or a new mail draft. */
+export interface MailTarget {
+  kind: 'mail' | 'mail-draft';
+  id: string;
+}
+
+export const isMailTarget = (target: { kind: string }): target is MailTarget =>
+  target.kind === 'mail' || target.kind === 'mail-draft';
+
 export interface MailSwitchOptions {
   views: MainViews;
   shell: Pick<
@@ -52,6 +61,8 @@ export function createMailSwitch({
   setConnected(connected: boolean): void;
   /** Shows Mail, on a message when given one. */
   open(id?: number): void;
+  /** Shows Mail on a conversation or a new mail draft an assistant link names. */
+  openTarget(target: MailTarget): void;
 } {
   const mailSwitch = views.add(MAIL_VIEW, (root) =>
     createMailView({
@@ -131,6 +142,11 @@ export function createMailSwitch({
     links,
     editorOptions: links.chipOptions,
     open: (id) => mailSwitch.show(id),
+    openTarget({ kind, id }) {
+      if (kind === 'mail') return mailSwitch.show(Number(id));
+      mailSwitch.show();
+      view.openDraft(id);
+    },
     setConnected(value) {
       if (value && !connected) shell.run(links.load());
       connected = value;

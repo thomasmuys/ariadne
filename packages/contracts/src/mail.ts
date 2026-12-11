@@ -333,6 +333,8 @@ const SomeText = MailReplyText.refine(
 export const MailNew = MailRecipients.extend({
   subject: z.string().max(MAX_MAIL_FIELD_CHARS),
   text: SomeText,
+  /** The kept draft it was written in, which goes once the mail is sent. */
+  draftId: z.uuid().optional(),
 }).superRefine(checkRecipients);
 export type MailNew = z.infer<typeof MailNew>;
 

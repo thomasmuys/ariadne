@@ -5,6 +5,7 @@ import { MailAttachments } from './attachments.ts';
 import { openImapSession } from './imap.ts';
 import { startImapStandIn, type ImapStandIn } from './imap-stand-in.ts';
 import { Mail } from './mail.ts';
+import { MailDrafts } from './drafts.ts';
 import { MailOutbox } from './outbox.ts';
 import { sendWithSmtp } from './smtp.ts';
 import { startSmtpStandIn, type SmtpStandIn } from './smtp-stand-in.ts';
@@ -312,6 +313,37 @@ describe('new mail', () => {
     expect(smtp.received).toHaveLength(1);
     await outbox.sendNew(draft);
     expect(smtp.received).toHaveLength(2);
+  });
+
+  it('drops the draft it was written in once sent, and keeps it when sending fails', async () => {
+    const drafts = new MailDrafts({
+      db: database.db,
+      changed: () => undefined,
+    });
+    const kept = new MailOutbox({
+      db: database.db,
+      mail,
+      send: sendWithSmtp,
+      files: () => Promise.resolve([]),
+      drafts,
+    });
+    const draft = drafts.save(
+      { to: 'ann@example.com', cc: '', bcc: '', subject: 'Hi', text: 'Hello' },
+      { writtenBy: 'Claude Code' },
+    );
+    const asked = {
+      to: ['ann@example.com'],
+      ...nobody,
+      subject: 'Hi',
+      text: 'Hello',
+      draftId: draft.id,
+    };
+    await expect(kept.sendNew(asked)).rejects.toThrow(/No mail account/);
+    expect(drafts.list()).toHaveLength(1);
+    await mail.connect(login());
+    await kept.sendNew(asked);
+    expect(smtp.received).toHaveLength(1);
+    expect(drafts.list()).toEqual([]);
   });
 
   it('sends nothing without an account', async () => {

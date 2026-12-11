@@ -552,7 +552,7 @@ describe('Conversations', () => {
     // The user writes on after the chat's change; undo keeps that.
     typeInto(page.id, 'My own note');
     const changeId = message.changes[0]!.id;
-    const undone = conversations.undo(changeId);
+    const undone = await conversations.undo(changeId);
     expect(pageText(page.id)).not.toContain('Risks');
     expect(pageText(page.id)).not.toContain('The art is late');
     expect(pageText(page.id)).toContain('My own note');
@@ -567,9 +567,9 @@ describe('Conversations', () => {
 
     // A second undo changes nothing more.
     typeInto(page.id, 'Risks are fine');
-    conversations.undo(changeId);
+    await conversations.undo(changeId);
     expect(pageText(page.id)).toContain('Risks are fine');
-    expect(() => conversations.undo(9999)).toThrow(/gone/);
+    await expect(conversations.undo(9999)).rejects.toThrow(/gone/);
   });
 
   it('sends the conversation so far with a follow-up', async () => {

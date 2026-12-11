@@ -1,5 +1,7 @@
 import {
   CommentId,
+  MailMessageId,
+  MailReplyHead,
   PAGE_CONTENT_FIELD,
   TaskCommentId,
   TaskId,
@@ -11,10 +13,12 @@ import * as Y from 'yjs';
 import { z } from 'zod';
 import type { ArtifactStore } from '../artifacts/store.ts';
 import type { CommentStore } from '../comments.ts';
+import type { MailAgent } from '../mail/agent.ts';
 import type { ToolHook } from '../mcp-hook.ts';
 import type { PageStore } from '../pages.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { TaskDiff, taskDiffs, type TrackedFields } from '../tasks/task-undo.ts';
+import { MAIL_WATCHERS } from './mail-changes.ts';
 import { field } from './tools.ts';
 
 /** What takes a change back, stored as JSON with the change, by its kind. */
@@ -63,6 +67,22 @@ export const Undo = z.discriminatedUnion('kind', [
     commentId: CommentId,
     reopened: z.boolean(),
   }),
+  /** A conversation archived or deleted; undo moves it back to the inbox. */
+  z.object({ kind: z.literal('mail-moved'), id: MailMessageId }),
+  /** Messages marked unread that were read; undo marks them read again. */
+  z.object({ kind: z.literal('mail-unread'), ids: z.array(MailMessageId) }),
+  /** The reply draft before the chat wrote one, which undo puts back. */
+  z.object({
+    kind: z.literal('mail-reply-drafted'),
+    id: MailMessageId,
+    draft: z.string().nullable(),
+    head: MailReplyHead.nullable(),
+  }),
+  /** A new mail drafted; undo throws it away unless the user changed it since. */
+  z.object({
+    kind: z.literal('mail-draft-created'),
+    updatedAt: z.string(),
+  }),
 ]);
 export type Undo = z.infer<typeof Undo>;
 
@@ -79,6 +99,7 @@ interface Stores {
   tasks: TaskStore;
   artifacts: ArtifactStore;
   comments: CommentStore;
+  mail?: MailAgent | undefined;
 }
 
 /** A short hash of an artifact's HTML, to tell whether it changed. */
@@ -116,6 +137,8 @@ export function recordChanges(
   record: (change: NewChange) => void,
 ): ToolHook {
   return (name, args, run) => {
+    const later = MAIL_WATCHERS[name];
+    if (later) return watchMail(later(stores, args), run, record);
     const watch = WATCHERS[name];
     if (!watch) return run();
     const finish = watch(stores, args);
@@ -128,8 +151,35 @@ export function recordChanges(
   };
 }
 
+/**
+ * Mail's tools wait on the mail server, so they record once the call
+ * answers, from what they looked at before and whether it worked.
+ */
+function watchMail<R>(
+  finish: (worked: boolean) => NewChange | undefined,
+  run: () => R,
+  record: (change: NewChange) => void,
+): R {
+  const result = run();
+  if (!(result instanceof Promise)) throw new Error('Mail tools answer later');
+  return result.then((answer: unknown) => {
+    const change = finish(!isErrorAnswer(answer));
+    if (change) record(change);
+    return answer;
+  }) as R;
+}
+
+/** An MCP tool answer that says it failed. */
+const isErrorAnswer = (answer: unknown): boolean =>
+  typeof answer === 'object' &&
+  answer !== null &&
+  (answer as { isError?: unknown }).isError === true;
+
 /** The write tools whose changes are recorded. */
-export const recordedTools = (): string[] => Object.keys(WATCHERS);
+export const recordedTools = (): string[] => [
+  ...Object.keys(WATCHERS),
+  ...Object.keys(MAIL_WATCHERS),
+];
 
 /** Looks before a call; the function it returns looks after and says what changed. */
 type Watcher = (stores: Stores, args: unknown) => () => NewChange | undefined;

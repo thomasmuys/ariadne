@@ -146,6 +146,26 @@ main[data-view='mail'] > #empty {
   background: var(--canvas);
 }
 
+/* New mail kept as drafts, above the inbox, under a section label. */
+.mail-drafts {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.mail-drafts[hidden] {
+  display: none;
+}
+
+.mail-drafts-heading {
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
 /* After a move: what happened and Undo, kept in view at the list's foot. */
 .mail-undo-area {
   position: sticky;
