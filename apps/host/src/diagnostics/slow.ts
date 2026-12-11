@@ -62,6 +62,7 @@ const WAITS_BY_DESIGN: ReadonlySet<RpcMethodName> = new Set<RpcMethodName>([
   'mail.unlock',
   'mail.writeDraft',
   'projectFiles.locate',
+  'projectFiles.searchText',
   'projects.addFolder',
   'runs.accept',
   'runs.keep',

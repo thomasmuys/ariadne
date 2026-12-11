@@ -201,6 +201,16 @@ _Avoid_: Demo data, example workspace, seed
 its code lives. Ariadne remembers the path and never copies the folder.
 _Avoid_: Repository, mount
 
+**Folder index**: What the host keeps to search inside a linked folder's
+files: which files hold which three-letter pieces, read again when a file
+changes. Not a copy of the files.
+_Avoid_: Code index, file cache
+
+**Generated folder**: A folder a project's tools fill (Unity's `Library`,
+Rust's `target`, `node_modules`), found by the marker file next to it and left
+out of name search and the folder index.
+_Avoid_: Build folder, junk folder
+
 **Ariadne project**: The built-in project linked to the user's clone of
 Ariadne's own source, with its docs as pages under Docs. **Improve Ariadne**
 files an idea as a task there and queues a run on it, whose review opens the

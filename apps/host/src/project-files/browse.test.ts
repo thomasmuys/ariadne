@@ -43,7 +43,12 @@ beforeEach(() => {
   pages = new PageStore(database.db);
   projects = new ProjectStore(database.db, pages, new TaskStore(database.db));
   clock = 0;
-  files = new ProjectFiles({ projects, pages, now: () => clock });
+  files = new ProjectFiles({
+    projects,
+    pages,
+    index: { search: () => Promise.reject(new Error('Not searched here')) },
+    now: () => clock,
+  });
   scratch = realpathSync(mkdtempSync(join(tmpdir(), 'ariadne-files-')));
   repo = join(scratch, 'game');
   write(join(repo, 'README.md'));

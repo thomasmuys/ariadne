@@ -6,6 +6,10 @@ import {
   type FoundFile,
 } from '@ariadne/contracts';
 import * as Y from 'yjs';
+import type {
+  FolderIndex,
+  TextSearchResult,
+} from '../folder-index/folder-index.ts';
 import { editPage } from '../page-edit.ts';
 import type { PageStore } from '../pages.ts';
 import type { ProjectStore } from '../projects.ts';
@@ -19,6 +23,8 @@ export const FILES_FRESH_MS = 30_000;
 export interface ProjectFilesOptions {
   projects: Pick<ProjectStore, 'get' | 'list'>;
   pages: PageStore;
+  /** The text inside the linked folders. */
+  index: Pick<FolderIndex, 'search'>;
   now?: () => number;
 }
 
@@ -30,6 +36,7 @@ export interface ProjectFilesOptions {
 export class ProjectFiles {
   readonly #projects: ProjectFilesOptions['projects'];
   readonly #pages: PageStore;
+  readonly #index: ProjectFilesOptions['index'];
   readonly #now: () => number;
   /** Each linked folder's files (by its real path), and when they were read. */
   readonly #files = new Map<
@@ -40,6 +47,7 @@ export class ProjectFiles {
   constructor(options: ProjectFilesOptions) {
     this.#projects = options.projects;
     this.#pages = options.pages;
+    this.#index = options.index;
     this.#now = options.now ?? Date.now;
   }
 
@@ -74,6 +82,11 @@ export class ProjectFiles {
     );
     const { files, more } = matchFiles(listed, query);
     return { files, truncated: more || listed.some((each) => each.cut) };
+  }
+
+  /** Lines inside the files of the project's linked folders that hold `query`. */
+  searchText(projectId: string, query: string): Promise<TextSearchResult> {
+    return this.#index.search(this.#foldersOf(projectId), query);
   }
 
   /** A folder's files, read again once they are `FILES_FRESH_MS` old. */

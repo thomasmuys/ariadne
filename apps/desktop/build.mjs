@@ -117,6 +117,10 @@ if (packaging) {
   const hostRoot = join(dirname(hostMain), '..');
   const hostRequire = createRequire(hostMain);
   // transformers.js loads sharp for images only; the host never uses images.
+  // Bundled ES modules still `require` CommonJS packages.
+  const requireBanner = {
+    js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
+  };
   const noSharp = `${out}/host-stubs/sharp.mjs`;
   mkdirSync(dirname(noSharp), { recursive: true });
   // It refuses to load without one, so the stub is a function that fails.
@@ -142,9 +146,18 @@ if (packaging) {
         'utf-8-validate',
       ],
       alias: { sharp: `./${noSharp}` },
-      banner: {
-        js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
-      },
+      banner: requireBanner,
+    }),
+    // The folder index's worker thread, which the host starts from next to main.mjs.
+    build({
+      entryPoints: [join(hostRoot, 'src/folder-index/worker/entry.ts')],
+      outfile: `${out}/host/folder-index-worker.mjs`,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node24',
+      external: ['better-sqlite3'],
+      banner: requireBanner,
     }),
   );
   cpSync(join(hostRoot, 'drizzle'), `${out}/host/drizzle`, { recursive: true });

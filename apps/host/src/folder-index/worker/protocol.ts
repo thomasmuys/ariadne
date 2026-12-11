@@ -1,0 +1,30 @@
+import type { RpcResult } from '@ariadne/contracts';
+
+/** What a search inside files answers. */
+export type TextSearchResult = RpcResult<'projectFiles.searchText'>;
+
+/** What the worker is started with. */
+export interface WorkerSettings {
+  /** The folder for index files; none keeps every index in memory. */
+  folder: string | undefined;
+  /** How long a folder's last check serves searches before another runs. */
+  freshMs: number;
+  /** The rest after every `PAUSE_EVERY` files read, so the disk stays free. */
+  pauseMs: number;
+}
+
+/** Messages to the worker. */
+export type ToWorker =
+  /** Every linked folder: new ones are read, the others' indexes deleted. */
+  | { type: 'folders'; folders: string[] }
+  | { type: 'search'; id: number; folders: string[]; query: string }
+  /** Answers once no folder is being read. */
+  | { type: 'settled'; id: number }
+  /** Stops reading and closes every index, then answers. */
+  | { type: 'close'; id: number };
+
+/** Messages from the worker, each answering one with the same `id`. */
+export type FromWorker =
+  | { type: 'found'; id: number; result: TextSearchResult }
+  | { type: 'done'; id: number }
+  | { type: 'failed'; id: number; message: string };
