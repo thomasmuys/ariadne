@@ -243,7 +243,8 @@ jobs:
           if-no-files-found: error
           # The publish job downloads it within minutes, and a branch build is
           # tried the same day. Each merge stores one, so a week of them
-          # piled up to tens of gigabytes.
+          # piled up to about 56 GB. Re-run a failed publish within 2 days:
+          # after that its download finds nothing.
           retention-days: 2
 
   publish:
