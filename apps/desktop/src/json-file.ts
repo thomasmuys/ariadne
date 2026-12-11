@@ -25,8 +25,13 @@ export function readJsonFile(
 
 /** Writes `data` beside `file` and renames it, so a crash never leaves half a file. */
 export function writeJsonFile(file: string, data: unknown): void {
+  writeTextFile(file, JSON.stringify(data));
+}
+
+/** Writes `text` beside `file` and renames it, so a crash never leaves half a file. */
+export function writeTextFile(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
   const temporary = `${file}.tmp`;
-  writeFileSync(temporary, JSON.stringify(data));
+  writeFileSync(temporary, text);
   renameSync(temporary, file);
 }

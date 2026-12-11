@@ -6,6 +6,7 @@ import {
   suggestPlugin,
   type SuggestMenu,
 } from './suggest.ts';
+import type { PageEditorOptions } from './editor-options.ts';
 
 /** A block the slash menu can make. */
 export type SlashCommandId =
@@ -22,6 +23,8 @@ export type SlashCommandId =
   | 'table'
   | 'callout'
   | 'toggle'
+  | 'columns2'
+  | 'columns3'
   | 'image'
   | 'file'
   | 'embed'
@@ -119,6 +122,18 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     title: 'Toggle',
     hint: 'Section that folds away',
     keywords: ['fold', 'collapse', 'details', 'expand', 'accordion'],
+  },
+  {
+    id: 'columns2',
+    title: '2 columns',
+    hint: 'Blocks side by side',
+    keywords: ['columns', 'side', 'layout', 'split'],
+  },
+  {
+    id: 'columns3',
+    title: '3 columns',
+    hint: 'Three blocks side by side',
+    keywords: ['columns', 'side', 'layout', 'split'],
   },
   {
     id: 'image',
@@ -240,6 +255,24 @@ export const SlashMenu = Extension.create<{ menu: SuggestMenu | undefined }>({
   },
 });
 
+/** The slash menu's commands that the app can carry out with `options`. */
+export function offeredCommands(options: {
+  [K in keyof PageEditorOptions]?: PageEditorOptions[K] | undefined;
+}): SlashCommand[] {
+  const picks = !!options.chooseFiles;
+  const needs: Partial<Record<SlashCommand['id'], boolean>> = {
+    image: !!options.uploadImage && picks,
+    file: !!options.uploadFile && picks,
+    embed: !!options.askEmbedUrl,
+    web: !!options.askEmbedUrl,
+    artifact: !!options.chooseArtifact,
+    archived: !!options.chooseArchivedFile,
+    task: !!options.taskMenu,
+    tasks: !!options.tasksBlocks,
+  };
+  return SLASH_COMMANDS.filter(({ id }) => needs[id] ?? true);
+}
+
 /** Closes the slash menu, as Escape does, until `/` is typed again. */
 export function dismissSlashMenu(editor: Editor): void {
   dismissSuggest(editor, menuKey);
@@ -303,6 +336,8 @@ export function applyBlockCommand(
     table: () => tryChain().insertTable(TABLE).run(),
     callout: () => tryChain().setCallout().run(),
     toggle: () => tryChain().setDetails().run(),
+    columns2: () => tryChain().setColumns(2).run(),
+    columns3: () => tryChain().setColumns(3).run(),
   };
   if (fits[id] && !fits[id]()) return false;
   const chain = editor.chain().focus().deleteRange(range);
@@ -339,6 +374,9 @@ export function applyBlockCommand(
       return chain.insertTable(TABLE).run();
     case 'callout':
       return chain.setCallout().run();
+    case 'columns2':
+    case 'columns3':
+      return chain.setColumns(id === 'columns2' ? 2 : 3).run();
     case 'toggle': {
       if (!chain.setDetails().run()) return false;
       // A new toggle opens, so what goes in it can be typed straight away.

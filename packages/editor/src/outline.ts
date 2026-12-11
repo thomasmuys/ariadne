@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
+import { COLUMN_LIST_NODE } from './column-moves.ts';
 
 /** The most headings an outline lists; a page past this lists its first ones. */
 export const MAX_OUTLINE_HEADINGS = 500;
@@ -18,12 +19,20 @@ export interface OutlineHeading {
 }
 
 /**
- * The headings at the top of the page, in order. Headings inside a toggle
- * or callout are left out: a folded toggle hides them.
+ * The headings at the top of the page and in its columns (column by
+ * column), in order. Headings inside a toggle or callout are left out: a
+ * folded toggle hides them.
  */
 export function outlineHeadings(doc: PMNode): OutlineHeading[] {
   const found: OutlineHeading[] = [];
-  doc.forEach((node, pos) => {
+  const visit = (node: PMNode, pos: number) => {
+    if (node.type.name === COLUMN_LIST_NODE) {
+      node.forEach((column, columnOffset) => {
+        const columnStart = pos + 1 + columnOffset + 1;
+        column.forEach((child, offset) => visit(child, columnStart + offset));
+      });
+      return;
+    }
     if (node.type.name !== 'heading' || found.length >= MAX_OUTLINE_HEADINGS)
       return;
     const level = Number(node.attrs.level);
@@ -32,7 +41,8 @@ export function outlineHeadings(doc: PMNode): OutlineHeading[] {
       text: node.textContent.slice(0, MAX_HEADING_TEXT).trim(),
       pos,
     });
-  });
+  };
+  doc.forEach(visit);
   return found;
 }
 

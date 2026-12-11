@@ -19,6 +19,7 @@ import { AI_EDIT_ORIGIN } from './ai-edits.ts';
 import { ArtifactEmbed } from './artifact.ts';
 import { BlockHandle } from './block-handle.ts';
 import { Callout } from './callout.ts';
+import { Columns } from './columns.ts';
 import { CommentMark } from './comment.ts';
 import { CodeBlock } from './code-block.ts';
 import { PageImage } from './image.ts';
@@ -27,7 +28,7 @@ import { itemLinks } from './item-links.ts';
 import { PageLinkSuggest } from './page-link.ts';
 import {
   applyBlockCommand,
-  SLASH_COMMANDS,
+  offeredCommands,
   SlashMenu,
   type SlashCommand,
 } from './slash-menu.ts';
@@ -91,24 +92,6 @@ interface SlashActions {
   artifact?: (at: number) => Promise<void>;
   archived?: (at: number) => Promise<void>;
   tasks?: (range: Range) => boolean;
-}
-
-/** The slash menu's commands that the app can carry out with `options`. */
-function offeredCommands(options: {
-  [K in keyof PageEditorOptions]?: PageEditorOptions[K] | undefined;
-}): SlashCommand[] {
-  const picks = !!options.chooseFiles;
-  const needs: Partial<Record<SlashCommand['id'], boolean>> = {
-    image: !!options.uploadImage && picks,
-    file: !!options.uploadFile && picks,
-    embed: !!options.askEmbedUrl,
-    web: !!options.askEmbedUrl,
-    artifact: !!options.chooseArtifact,
-    archived: !!options.chooseArchivedFile,
-    task: !!options.taskMenu,
-    tasks: !!options.tasksBlocks,
-  };
-  return SLASH_COMMANDS.filter(({ id }) => needs[id] ?? true);
 }
 
 /** The slash menu's app-backed commands, for each page editor. */
@@ -288,7 +271,9 @@ export function createPageEditor({
       // Yjs keeps its own history, so the starter kit's undo stack is off.
       // Links open on Ctrl+click later; a plain click edits, as in any editor.
       // The code block comes with highlighting from `CodeBlock` below.
+      // The page document is `PageDocument`, which also takes columns.
       StarterKit.configure({
+        document: false,
         undoRedo: false,
         codeBlock: false,
         link: { openOnClick: false },
@@ -296,6 +281,7 @@ export function createPageEditor({
       Highlight,
       CodeBlock.configure({ createPicker }),
       Callout,
+      ...Columns,
       ...Toggle,
       ...PageTable,
       TableTools,
@@ -470,6 +456,7 @@ export function createPageEditor({
 
 export { AI_EDIT_ORIGIN, applyAiUpdate } from './ai-edits.ts';
 export {
+  blockAt,
   blockAtY,
   BlockHandle,
   dragRange,
@@ -497,6 +484,8 @@ export {
   type CalloutKind,
 } from './callout.ts';
 export { CODE_LANGUAGES, CodeBlock } from './code-block.ts';
+export { Column, ColumnList, Columns, PageDocument } from './columns.ts';
+export { COLUMN_LIST_NODE, COLUMN_NODE, MAX_COLUMNS } from './column-moves.ts';
 /** The highlight mark, which host tests need in the page's schema. */
 export { default as Highlight } from '@tiptap/extension-highlight';
 /** The selection toolbar's marks, links and Turn into. */

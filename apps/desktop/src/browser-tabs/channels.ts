@@ -8,6 +8,7 @@ import type {
 import type { AdBlockAction, AdBlockState } from './ad-block.ts';
 import type { DownloadAction, DownloadsState } from './downloads.ts';
 import type { LinkTarget } from './link-target.ts';
+import type { OnStart } from './on-start.ts';
 import type { BrowserProfiles, ProfileAction } from './profiles.ts';
 import type {
   SitePermissionAction,
@@ -46,6 +47,10 @@ export const SHOW_BROWSER_CHANNEL = 'ariadne:show-browser';
 export const GET_LINK_TARGET_CHANNEL = 'ariadne:get-link-target';
 export const LINK_TARGET_CHANNEL = 'ariadne:link-target';
 export const SET_LINK_TARGET_CHANNEL = 'ariadne:set-link-target';
+/** A window asks what the browser shows at start (`OnStart`); main pushes changes to every window on ON_START. */
+export const GET_ON_START_CHANNEL = 'ariadne:get-browser-on-start';
+export const ON_START_CHANNEL = 'ariadne:browser-on-start';
+export const SET_ON_START_CHANNEL = 'ariadne:set-browser-on-start';
 /** A window asks for every site's `SitePermissionsState`; main pushes changes to every window on PERMISSIONS. */
 export const GET_SITE_PERMISSIONS_CHANNEL = 'ariadne:get-site-permissions';
 export const SITE_PERMISSIONS_CHANNEL = 'ariadne:site-permissions';
@@ -94,6 +99,10 @@ export interface BrowserApi {
   getLinkTarget(): Promise<LinkTarget>;
   onLinkTarget(listener: (target: LinkTarget) => void): () => void;
   setLinkTarget(target: LinkTarget): Promise<void>;
+  /** What the browser shows at start, the same in every window. */
+  getOnStart(): Promise<OnStart>;
+  onOnStart(listener: (choice: OnStart) => void): () => void;
+  setOnStart(choice: OnStart): Promise<void>;
   /** What each site may use, the same in every window. */
   getSitePermissions(): Promise<SitePermissionsState>;
   onSitePermissions(
@@ -140,6 +149,10 @@ export function browserApi(ipc: RendererIpc): BrowserApi {
     onLinkTarget: (listener) => listen(ipc, LINK_TARGET_CHANNEL, listener),
     setLinkTarget: (target) =>
       ipc.invoke(SET_LINK_TARGET_CHANNEL, target) as Promise<void>,
+    getOnStart: () => ipc.invoke(GET_ON_START_CHANNEL) as Promise<OnStart>,
+    onOnStart: (listener) => listen(ipc, ON_START_CHANNEL, listener),
+    setOnStart: (choice) =>
+      ipc.invoke(SET_ON_START_CHANNEL, choice) as Promise<void>,
     getSitePermissions: () =>
       ipc.invoke(GET_SITE_PERMISSIONS_CHANNEL) as Promise<SitePermissionsState>,
     onSitePermissions: (listener) =>

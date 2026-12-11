@@ -2,7 +2,7 @@ import type { BrowserWindow, MenuItemConstructorOptions } from 'electron';
 import { vi } from 'vitest';
 import type { BrowserState } from '../browser-state.ts';
 import { AGENT_PROFILE_ID } from '../profiles.ts';
-import type { PinStore } from '../tab-pins.ts';
+import type { SessionStore } from '../tab-session.ts';
 import { WindowTabs } from '../window-tabs.ts';
 import { ZoomStore } from '../zoom.ts';
 import { asView, FakeContents, FakeView } from './fake-page.ts';
@@ -14,7 +14,7 @@ export const BOUNDS = { x: 240, y: 80, width: 800, height: 600 };
 /** One window's tabs over fake views, with what they told the window. */
 export function setUp(
   agentProfile: () => string = () => AGENT_PROFILE_ID,
-  pins?: PinStore,
+  session?: SessionStore,
 ) {
   const views: FakeView[] = [];
   const windowContents = new FakeContents();
@@ -59,7 +59,7 @@ export function setUp(
     onPage: (tab, navigated) => pages.push([tab.url, tab.title, navigated]),
     now: () => time,
     agentProfile,
-    ...(pins ? { pins } : {}),
+    ...(session ? { session } : {}),
   });
   const key = (target: FakeContents, k: string, mods: object = {}) => {
     const event = {

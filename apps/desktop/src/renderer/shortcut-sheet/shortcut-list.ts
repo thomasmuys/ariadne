@@ -148,6 +148,11 @@ const WRITING: readonly ShortcutEntry[] = [
     'Alt-Shift-ArrowUp',
     'Alt-Shift-ArrowDown',
   ),
+  press(
+    'Move the block to the next column, or beside the block above',
+    'Alt-Shift-ArrowLeft',
+    'Alt-Shift-ArrowRight',
+  ),
   press('Undo', 'Mod-z'),
   press('Redo', 'Mod-Shift-z', 'Mod-y'),
   press('Ask AI to rewrite the selected text', 'Mod-Shift-j'),

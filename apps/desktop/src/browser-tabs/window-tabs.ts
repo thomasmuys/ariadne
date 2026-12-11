@@ -16,7 +16,7 @@ import type {
   ViewBounds,
 } from './browser-state.ts';
 import { withTimeout } from '../with-timeout.ts';
-import { ClosedTabs } from './closed-tabs.ts';
+import type { TabHistory } from './closed-tabs.ts';
 import { browserShortcut, passWindowKey, type TabSwitch } from './shortcuts.ts';
 import {
   PermissionPrompts,
@@ -28,7 +28,8 @@ import { PageOpens } from './page-opens.ts';
 import { runShortcut, type ShortcutTabs } from './tab-keys.ts';
 import { TabPage, type TabPageEvents } from './tab-page.ts';
 import { TabMenus } from './tab-menus.ts';
-import { TabPins, type PinStore } from './tab-pins.ts';
+import { TabReturns } from './tab-returns.ts';
+import { sessionOf, TabSession, type SessionStore } from './tab-session.ts';
 import { ASLEEP, TabSleep } from './tab-sleep.ts';
 import { TabZoom } from './tab-zoom.ts';
 import type { SiteZoom } from './zoom.ts';
@@ -77,8 +78,8 @@ export interface WindowTabsOptions {
    * run's identity) while it exists, else Settings › Browser's.
    */
   agentProfile(asked?: string): string;
-  /** Where pinned tabs are kept, to open again in the next window. */
-  pins?: PinStore;
+  /** Where the tabs are kept, to open again in the next window. */
+  session?: SessionStore;
   /** Used to space out pop-ups and time unused tabs; tests pass a fixed clock. */
   now?(): number;
 }
@@ -102,9 +103,9 @@ export class WindowTabs {
   #focusOnShow: string | undefined;
   readonly #loads = new LoadWaiters();
   readonly #zoom: TabZoom;
-  /** Tabs the user closed, to reopen with Ctrl+Shift+T. */
-  readonly #closed = new ClosedTabs();
-  readonly #pins: TabPins;
+  /** Tabs closed by the user or kept from the last start, to open again. */
+  readonly #returns: TabReturns;
+  readonly #session: TabSession;
   readonly #menus: TabMenus;
   /** Frees the pages of tabs left unused. */
   readonly #sleep: TabSleep;
@@ -122,10 +123,10 @@ export class WindowTabs {
       this.#focusAddress();
     },
     focusAddress: () => this.#focusAddress(),
-    reopen: () => this.#reopen(),
+    reopen: () => this.#returns.reopen(),
     // A pinned tab stays open; its menu still closes it.
     close: (id) => {
-      if (!this.#list.get(id)?.pinned) this.#closeByUser(id);
+      if (!this.#list.get(id)?.pinned) this.#returns.closeByUser(id);
     },
     move: (id, by) => this.#list.step(id, by),
     switchTo: (key) => this.#switchTo(key),
@@ -161,7 +162,7 @@ export class WindowTabs {
       savePdf: (page) => options.savePdf(page.contents),
       openBeside: (id, url, background) =>
         this.#openBeside(id, url, background),
-      closeByUser: (id) => this.#closeByUser(id),
+      closeByUser: (id) => this.#returns.closeByUser(id),
       pin: (id, pinned) => this.#list.pin(id, pinned),
       sync: () => this.#sync(),
     });
@@ -174,11 +175,29 @@ export class WindowTabs {
       wake: (tab, history) => this.#pageFor(tab).restore(history),
       now: () => (options.now ?? Date.now)(),
     });
-    this.#pins = new TabPins(options.pins);
-    for (const { url, profile } of this.#pins.load()) {
-      const tab = this.#list.open({ profile, pinned: true, background: true });
-      if (tab) this.#load(tab.id, url, { focus: false });
-    }
+    this.#session = new TabSession(options.session, () =>
+      sessionOf(this.#list.state(), (id) => this.#historyOf(id)),
+    );
+    this.#returns = new TabReturns({
+      list: this.#list,
+      historyOf: (id) => this.#historyOf(id),
+      load: (tab, history) => this.#pageFor(tab).restore(history),
+      sleep: (id, history) => this.#sleep.restored(id, history),
+      close: (id) => this.#close(id),
+      focusOnShow: (id) => (this.#focusOnShow = id),
+    });
+    this.#returns.restore(this.#session.load());
+  }
+
+  /** What a tab's page has of its history, or what it sleeps on. */
+  #historyOf(id: string): TabHistory | undefined {
+    const page = this.#pages.get(id);
+    return page?.alive ? page.history() : this.#sleep.history(id);
+  }
+
+  /** Saves the tabs for the next start now: the window is closing. */
+  keepSession(): void {
+    if (!this.#isDisposed()) this.#session.save();
   }
 
   state(): BrowserState {
@@ -197,7 +216,7 @@ export class WindowTabs {
     else if (action.type === 'layout') {
       this.#shown = action.shown;
       this.#bounds = action.bounds;
-    } else if (action.type === 'close') this.#closeByUser(action.id);
+    } else if (action.type === 'close') this.#returns.closeByUser(action.id);
     else if (action.type === 'select') this.#list.select(action.id);
     else if (action.type === 'find') {
       this.#pageOf(action.id)?.find(action.text, action);
@@ -321,7 +340,7 @@ export class WindowTabs {
   closeProfile(profile: string): void {
     const { tabs } = this.#list.state();
     const ids = tabs.filter((t) => t.profile === profile).map((t) => t.id);
-    this.#closed.dropProfile(profile);
+    this.#returns.dropProfile(profile);
     if (ids.length === 0) return;
     for (const id of ids) this.#close(id);
     this.#sync();
@@ -337,6 +356,7 @@ export class WindowTabs {
     this.#disposed = true;
     this.#zoom.stop();
     this.#sleep.stop();
+    this.#session.stop();
     this.#prompts.dropAll();
     if (!this.#windowContents.isDestroyed()) {
       this.#windowContents.off('before-input-event', this.#onWindowKey);
@@ -401,32 +421,6 @@ export class WindowTabs {
   #onTab(type: TabStep | 'print', id: string): void {
     if (type !== 'print') this.#pages.get(id)?.go(type);
     else this.#pageOf(id)?.run({ type });
-  }
-
-  /** Closes a tab the user closed, keeping it to reopen. */
-  #closeByUser(id: string): void {
-    const tab = this.#list.get(id);
-    const place = this.#list.indexOf(id);
-    const history = this.#pages.get(id)?.history() ?? this.#sleep.history(id);
-    if (tab) this.#closed.remember(tab, place, history);
-    this.#close(id);
-  }
-
-  /** Ctrl+Shift+T: opens the tab closed last again, in its profile and place. */
-  #reopen(): void {
-    const closed = this.#closed.takeLast();
-    if (!closed) return;
-    const { profile, place, pinned, history } = closed;
-    // The user opens it again, so it is theirs now, even if an agent's before.
-    const tab = this.#list.open({ profile, at: place, pinned });
-    if (!tab) {
-      this.#closed.putBack(closed);
-      return;
-    }
-    const url = history.entries[history.index]?.url ?? '';
-    this.#list.update(tab.id, { url });
-    this.#pageFor(tab).restore(history);
-    this.#focusOnShow = tab.id;
   }
 
   #close(id: string): void {
@@ -589,8 +583,7 @@ export class WindowTabs {
       if (visible && this.#focusOnShow === id) view.webContents.focus();
     }
     this.#focusOnShow = undefined;
-    const state = this.#list.state();
-    this.#pins.keep(state.tabs);
-    this.#options.send(state);
+    this.#session.changed();
+    this.#options.send(this.#list.state());
   }
 }

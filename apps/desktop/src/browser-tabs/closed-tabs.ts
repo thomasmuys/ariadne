@@ -87,13 +87,15 @@ export class ClosedTabs {
 /**
  * The part of a tab's history worth reopening: its web pages only, at most
  * `MAX_CLOSED_ENTRIES` around the one shown, with page state kept within
- * `MAX_TAB_STATE_LENGTH`, nearest the shown entry first, and titles cut. Falls back to `url` alone when no entry is left (a page that
- * stopped or never loaded); undefined when that isn't a web page either.
+ * `stateBudget` characters, nearest the shown entry first, and titles cut.
+ * Falls back to `url` alone when no entry is left (a page that stopped or
+ * never loaded); undefined when that isn't a web page either.
  */
 export function closedHistory(
   entries: readonly HistoryEntry[],
   index: number,
   url: string,
+  stateBudget = MAX_TAB_STATE_LENGTH,
 ): TabHistory | undefined {
   const kept: HistoryEntry[] = [];
   let shown = -1;
@@ -113,7 +115,7 @@ export function closedHistory(
   );
   const window = kept.slice(start, start + MAX_CLOSED_ENTRIES);
   return {
-    entries: withinBudget(window, shownAt - start),
+    entries: withinBudget(window, shownAt - start, stateBudget),
     index: shownAt - start,
   };
 }
@@ -126,14 +128,18 @@ function trimEntry({ url, title, pageState }: HistoryEntry): HistoryEntry {
 }
 
 /**
- * Drops page state past `MAX_TAB_STATE_LENGTH`, keeping the shown entry's
- * and then the nearest ones' first.
+ * Drops page state past `budget` characters, keeping the shown entry's and
+ * then the nearest ones' first.
  */
-function withinBudget(entries: HistoryEntry[], shown: number): HistoryEntry[] {
+function withinBudget(
+  entries: HistoryEntry[],
+  shown: number,
+  budget: number,
+): HistoryEntry[] {
   const byDistance = entries
     .map((entry, at) => ({ at, length: entry.pageState?.length ?? 0 }))
     .sort((a, b) => Math.abs(a.at - shown) - Math.abs(b.at - shown));
-  let left = MAX_TAB_STATE_LENGTH;
+  let left = budget;
   const dropped = new Set<number>();
   for (const { at, length } of byDistance) {
     if (length <= left) left -= length;
