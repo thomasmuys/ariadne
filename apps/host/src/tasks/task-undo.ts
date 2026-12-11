@@ -3,6 +3,7 @@ import {
   TaskKind,
   TaskPriority,
   TaskRepeat,
+  TASK_STATUSES,
   TaskStatus,
   type Task,
 } from '@ariadne/contracts';
@@ -14,7 +15,7 @@ import type { TaskFields, TaskStore } from './store.ts';
 const TrackedFields = z.object({
   title: z.string(),
   status: TaskStatus,
-  position: z.number().int().nonnegative(),
+  position: z.number().int(),
   priority: TaskPriority,
   dueDate: z.string().nullable(),
   labels: z.array(z.string()),
@@ -35,6 +36,12 @@ export const TaskDiff = z.object({
   id: TaskId,
   before: TrackedFields.partial(),
   after: TrackedFields.partial(),
+  /**
+   * A moved task's place among the other tasks in its old status, which
+   * undo puts it back at: positions shift when a later move spreads tasks
+   * out. Older records lack it; their positions were such places.
+   */
+  index: z.number().int().nonnegative().optional(),
 });
 export type TaskDiff = z.infer<typeof TaskDiff>;
 
@@ -57,6 +64,7 @@ export function taskDiffs(
 ): TaskDiff[] {
   const now = new Map(after.map((t) => [t.id, t]));
   const changes: TaskDiff[] = [];
+  let places: Map<string, number> | undefined;
   for (const old of before) {
     const task = now.get(old.id);
     if (!task) continue;
@@ -68,6 +76,8 @@ export function taskDiffs(
       setField(change.before, key, old);
       setField(change.after, key, task);
     }
+    if ('position' in change.before)
+      change.index = (places ??= placesIn(before)).get(old.id);
     const shiftedOnly =
       !targets.has(old.id) &&
       Object.keys(change.before).length === 1 &&
@@ -77,13 +87,24 @@ export function taskDiffs(
   }
   const place = (c: TaskDiff) => [
     c.before.status ?? c.after.status ?? '',
-    c.before.position ?? 0,
+    c.index ?? 0,
   ];
   return changes.sort((a, b) => {
     const [sa, pa] = place(a);
     const [sb, pb] = place(b);
     return String(sa).localeCompare(String(sb)) || Number(pa) - Number(pb);
   });
+}
+
+/** Each task's place among the others in its status. */
+function placesIn(tasks: readonly Task[]): Map<string, number> {
+  const places = new Map<string, number>();
+  for (const status of TASK_STATUSES)
+    tasks
+      .filter((t) => t.status === status)
+      .sort((a, b) => a.position - b.position)
+      .forEach((t, at) => places.set(t.id, at));
+  return places;
 }
 
 function setField(
@@ -173,7 +194,7 @@ export function restoreTasks(
         changes.filter((c) => exists(c.id)),
         origin,
       );
-      for (const { id, before, after } of changes) {
+      for (const { id, before, after, index } of changes) {
         if (!exists(id)) continue;
         const now = tasks.get(id);
         const still = <K extends keyof typeof before>(key: K) =>
@@ -188,7 +209,8 @@ export function restoreTasks(
         // Moved to another status, or within its own.
         const moved =
           'status' in before ? still('status') : 'position' in before;
-        if (moved) tasks.move(id, { status, index: before.position }, origin);
+        if (moved)
+          tasks.move(id, { status, index: index ?? before.position }, origin);
       }
     }),
   );

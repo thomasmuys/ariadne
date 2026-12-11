@@ -168,9 +168,7 @@ function move(
     done.push(`finished ${keys} inside it`);
   } else {
     const position =
-      index === undefined
-        ? ''
-        : `, position ${tasks.get(task.id).position + 1}`;
+      index === undefined ? '' : `, position ${tasks.indexOf(task.id) + 1}`;
     const along = finishing ? ` with ${keys}` : '';
     done.push(`moved to ${STATUS_LABEL[target]}${position}${along}`);
   }

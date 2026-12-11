@@ -2,6 +2,10 @@
 
 Short, dated entries for choices that are hard to reverse. Newest first.
 
+## 2026-12-11: Task positions are sort keys with room between them
+
+A task's `position` used to be its index in its status (0, 1, 2…), so a move renumbered every task between the places it left and took: dragging one task to the top of a 3,000-task column wrote and sent 3,000 rows (#764). Positions are now integer sort keys, 2^20 apart at the ends and possibly negative. A move takes a position halfway between its new neighbours and writes one row; when two neighbours sit next to each other, only the tasks around that spot are spread out, in a window that doubles until it has room (`placeAt` in `packages/contracts/src/task-positions.ts`, which the app uses for its optimistic moves too, so both agree). Deleting a task leaves its place empty. Integers rather than fractional strings keep the existing column, index and `ORDER BY`; there was no migration, since 0, 1, 2… are valid keys that get spread out on the first drop between two of them. Because positions shift when tasks are spread out, anything that must find a place again later (undo records, trash snapshots) keeps the task's index among the others, not its position. `Task.position` is only an order now: never show it or count with it.
+
 ## 2026-12-10: Sites ask before using the camera, microphone, notifications, location or clipboard
 
 Web tabs used to refuse every permission but fullscreen and clipboard writes. Now a page's request shows a bar under the address bar (Allow, Block, or close for "not now"), and the answer is kept per site (origin) and profile in `browser-permissions.json`, beside the zoom file (#709). Agents' tabs are never asked and get nothing. Two choices follow from Electron rather than taste:

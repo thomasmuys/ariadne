@@ -8,6 +8,7 @@ import {
   type TaskChange,
   type TaskFilter,
 } from './store.ts';
+import { POSITION_STEP as STEP, type Task } from '@ariadne/contracts';
 
 let database: OpenedDatabase;
 let store: TaskStore;
@@ -48,23 +49,71 @@ describe('TaskStore', () => {
 
     const changed = store.move(a.id, { status: 'done', index: 0 });
     expect(board()).toEqual({ todo: ['B', 'C'], doing: [], done: ['A', 'X'] });
-    expect(changed.map((task) => task.title).sort()).toEqual(['A', 'X']);
-    expect(store.list().map((task) => task.position)).toEqual([0, 1, 0, 1]);
+    // Only the moved task changes: it goes before X.
+    expect(changed.map((task) => task.title)).toEqual(['A']);
+    expect(store.list().map((task) => task.position)).toEqual([
+      STEP,
+      2 * STEP,
+      -STEP,
+      0,
+    ]);
 
     // An index past the end means the end.
     store.move(a.id, { status: 'doing', index: 99 });
     expect(board().doing).toEqual(['A']);
   });
 
-  it('closes the gap when a task is deleted', () => {
+  it('leaves the place of a deleted task empty', () => {
     store.create('A');
     const b = store.create('B');
     store.create('C');
     store.delete(b.id);
     expect(store.list().map((task) => [task.title, task.position])).toEqual([
       ['A', 0],
-      ['C', 1],
+      ['C', 2 * STEP],
     ]);
+    expect(store.create('D').position).toBe(3 * STEP);
+  });
+
+  it('moves a task to the top of a long column without touching the rest', () => {
+    const column = Array.from({ length: 50 }, (_, at) =>
+      store.create(`T${String(at)}`),
+    );
+    const last = column.at(-1)!;
+    expect(store.move(last.id, { status: 'todo', index: 0 })).toMatchObject([
+      { id: last.id, position: -STEP },
+    ]);
+    // Between two others, halving the room each time.
+    const changed = store.move(column[0]!.id, { status: 'todo', index: 2 });
+    expect(changed).toMatchObject([
+      { id: column[0]!.id, position: 1.5 * STEP },
+    ]);
+    expect(store.indexOf(column[0]!.id)).toBe(2);
+    // Dropping it where it already is changes nothing.
+    expect(store.move(column[0]!.id, { status: 'todo', index: 2 })).toEqual([]);
+  });
+
+  it('spreads out only the tasks near a spot that has no room left', () => {
+    ['A', 'B', 'C', 'D', 'E'].forEach((title) => store.create(title));
+    const far = store.list().slice(3);
+    let spreadOut: Task[] = [];
+    // Each move goes between A and the task last put there, halving the room.
+    for (let round = 0; round < 40 && spreadOut.length === 0; round += 1) {
+      const order = board().todo!;
+      const moving = store.list()[2]!;
+      const changed = store.move(moving.id, { status: 'todo', index: 1 });
+      expect(board().todo).toEqual([
+        order[0],
+        order[2],
+        order[1],
+        ...order.slice(3),
+      ]);
+      if (changed.length > 1) spreadOut = changed;
+    }
+    expect(spreadOut.length).toBeGreaterThan(1);
+    expect(spreadOut.length).toBeLessThanOrEqual(3);
+    // D and E are where they were.
+    expect(store.list().slice(3)).toEqual(far);
   });
 
   it('renames tasks and reports missing ones', () => {
@@ -291,17 +340,20 @@ describe('TaskStore', () => {
       'A',
       'A1',
       'B',
-      'Done before',
       'Epic',
-      'Other',
     ]);
     // Each changed task is reported once, as it ended up.
     expect(changed.find((task) => task.id === b.id)).toMatchObject({
       status: 'done',
-      position: 4,
+      position: 3 * STEP,
     });
     expect(store.list().map((task) => task.position)).toEqual([
-      0, 0, 1, 2, 3, 4,
+      2 * STEP,
+      -STEP,
+      0,
+      STEP,
+      2 * STEP,
+      3 * STEP,
     ]);
   });
 

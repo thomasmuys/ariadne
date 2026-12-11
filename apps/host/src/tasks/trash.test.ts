@@ -6,6 +6,7 @@ import { ProjectStore } from '../projects.ts';
 import { ShortcutStore } from '../shortcuts.ts';
 import { TaskStore, type TaskChange } from './store.ts';
 import { TimeEntryStore } from './time.ts';
+import { POSITION_STEP as STEP } from '@ariadne/contracts';
 
 let database: OpenedDatabase;
 let tasks: TaskStore;
@@ -43,7 +44,8 @@ describe('TaskTrash', () => {
     expect(deleted[0]).toBe(epic);
     expect(trashed).toEqual([epic]);
     expect(titles()).toEqual(['Keep']);
-    expect(tasks.get(tasks.list()[0]!.id).position).toBe(0);
+    // Deleting moves no other task.
+    expect(tasks.get(tasks.list()[0]!.id).position).toBe(3 * STEP);
     expect(() => tasks.get(task)).toThrow('Task not found');
     expect(tasks.search('Proofread', { limit: 5 })).toEqual([]);
     expect(changes).toEqual([{ kind: 'list', origin: 'app' }]);
@@ -76,8 +78,13 @@ describe('TaskTrash', () => {
     const restored = tasks.trash.untrash([parent], 'app');
 
     expect(restored.map((t) => t.title)).toEqual(['Parent', 'Child']);
+    // In the same order; positions may differ.
     expect(tasks.list()).toEqual(
-      before.map((task) => ({ ...task, updatedAt: expect.any(String) })),
+      before.map((task) => ({
+        ...task,
+        position: expect.any(Number),
+        updatedAt: expect.any(String),
+      })),
     );
     expect(tasks.get(parent).labels).toEqual(before[1]!.labels);
     expect(tasks.get(parent).blockedBy).toEqual([blocker]);
@@ -96,6 +103,18 @@ describe('TaskTrash', () => {
     tasks.add('F');
     tasks.trash.untrash(trashed);
     expect(titles()).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+  });
+
+  it('puts a task back at its old place, whatever positions changed since', () => {
+    const [a, b, c] = ['A', 'B', 'C'].map((title) => tasks.add(title).id);
+    const { trashed } = tasks.trash.put([a!]);
+    // C moves to the top and takes the position A had.
+    tasks.move(c!, { status: 'todo', index: 0 });
+    expect(tasks.get(c!).position).toBe(0);
+    tasks.trash.untrash(trashed);
+    expect(titles()).toEqual(['A', 'C', 'B']);
+    expect(tasks.get(a!).position).toBe(-STEP);
+    expect(tasks.get(b!).position).toBe(STEP);
   });
 
   it('keeps time entries, stopping a running timer, and custom field values', () => {

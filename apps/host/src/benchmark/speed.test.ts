@@ -326,15 +326,13 @@ describe('host speed in a large workspace', () => {
   it('tells other windows of a task change in a small event', async () => {
     const event = 'tasks.changed';
     const tasks = answer<Task[]>(await app.call('tasks.list'));
-    // The last task to do, moved to the end of another column: a move
-    // renumbers every task after the places it leaves and takes (#764).
+    // A task from the middle of To do, moved to its top: the move writes
+    // and sends that one task, not the column (#764).
     const todo = tasks.filter((each) => each.status === 'todo');
-    const task = todo.reduce((last, each) =>
-      each.position > last.position ? each : last,
-    );
+    const task = todo[Math.floor(todo.length / 2)]!;
     for (const [method, params] of [
       ['tasks.rename', { id: task.id, title: 'Renamed in the speed check' }],
-      ['tasks.move', { id: task.id, status: 'doing', index: tasks.length }],
+      ['tasks.move', { id: task.id, status: 'todo', index: 0 }],
       ['tasks.setFields', { id: task.id, priority: 'high' }],
     ] as const) {
       const change = await changeSeenElsewhere(method, params);

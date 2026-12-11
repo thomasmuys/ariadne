@@ -27,6 +27,7 @@ import {
 } from './changes.ts';
 import { TOOLS } from './tools.ts';
 import { undoChange } from './undo.ts';
+import { POSITION_STEP as STEP } from '@ariadne/contracts';
 
 let database: OpenedDatabase;
 let pages: PageStore;
@@ -217,16 +218,19 @@ describe('recordChanges and undoChange', () => {
               id: epic.id,
               before: { title: 'Launch', status: 'todo', position: 0 },
               after: { title: 'Launch v1', status: 'done', position: 0 },
+              index: 0,
             },
             {
               id: first.id,
-              before: { status: 'todo', position: 1 },
-              after: { status: 'done', position: 1 },
+              before: { status: 'todo', position: STEP },
+              after: { status: 'done', position: STEP },
+              index: 1,
             },
             {
               id: second.id,
-              before: { status: 'todo', position: 2 },
-              after: { status: 'done', position: 2 },
+              before: { status: 'todo', position: 2 * STEP },
+              after: { status: 'done', position: 2 * STEP },
+              index: 2,
             },
           ],
         },
@@ -239,8 +243,8 @@ describe('recordChanges and undoChange', () => {
       tasks.list().map((t) => [t.title, t.status, t.position, t.priority]),
     ).toEqual([
       ['Launch', 'todo', 0, 'high'],
-      ['Trailer', 'todo', 1, 'none'],
-      ['Press kit', 'todo', 2, 'none'],
+      ['Trailer', 'todo', STEP, 'none'],
+      ['Press kit', 'todo', 2 * STEP, 'none'],
     ]);
   });
 
