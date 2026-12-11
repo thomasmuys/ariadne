@@ -73,15 +73,14 @@ main[data-view='runs'] > #empty {
   display: none;
 }
 
-/* Rows run the column's full width on hairlines (#926). */
 .runs-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* On the row, not its button: a long list draws only the rows in view and
-   measures each with its hairline. */
+/* Rows run the column's width on hairlines (#926), drawn on the row, not its
+   button: a long list draws only the rows in view and measures each. */
 .runs-list > li:not(.virtual-gap) {
   border-bottom: 1px solid var(--hairline);
 }
@@ -102,8 +101,7 @@ button.runs-item:hover {
   background: var(--hover);
 }
 
-/* Full-width rows sit against the scroller's edges, which would clip a ring
-   drawn outside them. */
+/* Inside the row: the scroller would clip a ring drawn outside it. */
 button.runs-item:focus-visible {
   outline-offset: -2px;
 }
@@ -610,8 +608,7 @@ button.run-task {
 }
 
 /* Queued runs: the queue, the review list and a run's changes. */
-/* A group is a band on --sunken with a hairline under it, like the task
-   list's status groups. */
+/* A group is a band on --sunken, like the task list's status groups. */
 .runs-group {
   margin: 0;
   padding: var(--space-2) var(--space-3);
