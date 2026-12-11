@@ -21,3 +21,14 @@ overrides:
   app-builder-lib>minimatch: ^11.0.8
   '@electron/universal>minimatch': ^11.0.8
   vitepress>vite: ^6.4.4
+  # The Chrome Web Store install unpacks downloaded extensions with adm-zip, and
+  # electron-chrome-web-store 0.13 still asks for 0.5, which has eight advisories
+  # (issue #955). Drop this line once it asks for ^0.6.1 itself.
+  electron-chrome-web-store>adm-zip: ^0.6.1
+
+# Extensions from the Chrome Web Store are untrusted downloads: the patch caps
+# a package's files and unpacked size, accepts only a version Chrome would
+# (it names a folder) and removes a half-unpacked folder (issue #955). Make it
+# again with `pnpm patch` when electron-chrome-web-store moves past 0.13.0.
+patchedDependencies:
+  electron-chrome-web-store@0.13.0: patches/electron-chrome-web-store@0.13.0.patch

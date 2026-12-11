@@ -10,6 +10,12 @@ overrides:
   app-builder-lib>minimatch: ^11.0.8
   '@electron/universal>minimatch': ^11.0.8
   vitepress>vite: ^6.4.4
+  electron-chrome-web-store>adm-zip: ^0.6.1
+
+patchedDependencies:
+  electron-chrome-web-store@0.13.0:
+    hash: 1a5a61a1ead5102e1e60778ac3e7cb2ec6d08b6cb0c8f8be51d9375f91bc6d4e
+    path: patches/electron-chrome-web-store@0.13.0.patch
 
 importers:
 
@@ -83,7 +89,7 @@ importers:
         version: 4.10.0
       electron-chrome-web-store:
         specifier: 0.13.0
-        version: 0.13.0
+        version: 0.13.0(patch_hash=1a5a61a1ead5102e1e60778ac3e7cb2ec6d08b6cb0c8f8be51d9375f91bc6d4e)
       electron-updater:
         specifier: 6.8.11
         version: 6.8.11
@@ -2481,10 +2487,6 @@ packages:
     resolution: {integrity: sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==}
     engines: {node: '>=0.4.0'}
     hasBin: true
-
-  adm-zip@0.5.18:
-    resolution: {integrity: sha512-ufJnssQGbxzLNS1Ho9bCtX4rQKCCvoVuDLHoJyc3F9dOGDB4BkWs2Ci0kv53lqocAEQ/Cbi+I2XCsNYGqVYqng==}
-    engines: {node: '>=12.0'}
 
   adm-zip@0.6.1:
     resolution: {integrity: sha512-Xwrja8nx9e5o2N1my4DsKCeKpdrnACyr1wtbPxBDgGzKzKyE9kRtBFA8mWldI+RVlD7CBZNWY/wQ2+ydwOR6kQ==}
@@ -7184,8 +7186,6 @@ snapshots:
 
   acorn@8.19.0: {}
 
-  adm-zip@0.5.18: {}
-
   adm-zip@0.6.1: {}
 
   agent-base@7.1.4: {}
@@ -7892,10 +7892,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron-chrome-web-store@0.13.0:
+  electron-chrome-web-store@0.13.0(patch_hash=1a5a61a1ead5102e1e60778ac3e7cb2ec6d08b6cb0c8f8be51d9375f91bc6d4e):
     dependencies:
       '@types/chrome': 0.0.287
-      adm-zip: 0.5.18
+      adm-zip: 0.6.1
       debug: 4.4.3
       pbf: 4.0.2
     transitivePeerDependencies:
