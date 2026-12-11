@@ -37,6 +37,7 @@ export function createListGroupHead({
     className: 'task-group-fold',
   });
   toggle.setAttribute('aria-controls', listId);
+  toggle.dataset.focusKey = `fold:${id}`;
   toggle.addEventListener('click', fold);
   title.append(toggle);
   const plus = iconButton('plus', 'Add a task');

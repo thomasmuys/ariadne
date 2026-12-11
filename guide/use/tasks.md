@@ -58,7 +58,7 @@ The switch under the title changes the layout. Each project remembers the one yo
 
 Click a group's name to fold it, and again to show it; each grouping remembers which groups you folded, and so does each saved view. **J** and **K** skip folded groups. **Ctrl+K** has **Fold every group**, **Show every group**, **Group tasks by…**, **Order tasks by…** and **Display options** too.
 
-Drag a task by its key onto another group to give it that group's value: drop it on **High** to make it high priority, on a label to swap the label it was under for that one, on a sprint, an epic, a project or a choice to move it there. Dropped on **Today** it is due today, and on **No due date** its date goes. **Ctrl+Z** takes back a priority, due date or project you changed this way. Groups that name no single value, such as **Overdue** or a closed sprint, don't take tasks. Grouped by status in **Manual order**, a task also lands where you drop it.
+Drag a task by its key onto another group to give it that group's value: drop it on **High** to make it high priority, on a label to swap the label it was under for that one (on **No labels** to take every label off), on a sprint, an epic, a project or a choice to move it there. A subtask moves with its parent, so drag the parent to another project or epic. Dropped on **Today** it is due today, and on **No due date** its date goes. **Ctrl+Z** takes back a priority, due date or project you changed this way. Groups that name no single value, such as **Overdue** or a closed sprint, don't take tasks. Grouped by status in **Manual order**, a task also lands where you drop it.
 
 ![The task list grouped by priority, with the Display menu open](/shots/task-display.png)
 

@@ -173,6 +173,9 @@ describe('grouping the list', () => {
       fields: { parentId: epic.id },
     });
     expect(groups[1]!.moveIn(epic)).toBeUndefined();
+    // A subtask goes with its parent task: dropping it alone would cut it off.
+    expect(groups[1]!.moveIn(grandchild)).toBeUndefined();
+    expect(groups[1]!.moveIn(child)).toEqual({ fields: { parentId: null } });
   });
 
   it('groups by sprint: a closed one only while it holds tasks, and takes none', () => {

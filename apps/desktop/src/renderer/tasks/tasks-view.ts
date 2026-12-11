@@ -469,7 +469,8 @@ export function createTasksView({
       root.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
     let target = find();
     if (!target) {
-      const id = key.slice(0, key.indexOf(':'));
+      // A row's copy in another label group (`<id>~<group>:…`) is its task's.
+      const id = key.slice(0, key.indexOf(':')).split('~')[0] ?? '';
       if (list.reveal(id) || table.reveal(id) || board.reveal(id)) {
         target = find();
       }
@@ -518,13 +519,15 @@ export function createTasksView({
     sprints.render();
     fieldsDialog.render();
 
-    // A card moved out of the cards drawn (to another column) is drawn again.
-    if (focus && focusKey(focus)) {
-      const target = document.activeElement;
-      if (isTextField(target) && caret) {
-        target.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
-      }
-    }
+    if (focus) restoreFocus(focus, caret);
+  }
+
+  /** Puts the keyboard back on `focus`, else on Add (its row is folded away). */
+  function restoreFocus(focus: string, caret?: (number | null)[]): void {
+    const target = focusKey(focus) ? document.activeElement : null;
+    if (isTextField(target) && caret) {
+      target.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
+    } else if (document.activeElement === document.body) add.focus();
   }
 
   return {

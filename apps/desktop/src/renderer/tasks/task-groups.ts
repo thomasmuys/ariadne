@@ -220,13 +220,19 @@ function lanesOf(all: readonly Task[]): Map<string, string> {
 
 function byEpic(source: GroupSource): Grouping {
   const lanes = lanesOf(source.all);
+  const byId = new Map(source.all.map((task) => [task.id, task]));
   const epics = source.inScope
     .filter((task) => task.kind === 'epic')
     .sort(boardOrder);
   const shown = new Set(epics.map((epic) => epic.id));
-  // An epic heads its own group, and can't go into another.
-  const into = (parentId: string | null) => (task: Task) =>
-    task.kind === 'epic' ? undefined : setFields({ parentId });
+  // An epic heads its own group and can't go into another; a subtask goes
+  // with its parent task, so only tasks at the top or right under an epic move.
+  const into = (parentId: string | null) => (task: Task) => {
+    const parent = task.parentId ? byId.get(task.parentId) : undefined;
+    return task.kind === 'epic' || (parent && parent.kind !== 'epic')
+      ? undefined
+      : setFields({ parentId });
+  };
   return {
     heads: [
       ...epics.map((epic) => ({
@@ -402,8 +408,43 @@ export function groupTasks(
  */
 export function listGroups(
   context: TasksContext,
-  tasks: readonly Task[] = visible(context),
+  tasks?: readonly Task[],
 ): ListGroup[] {
+  if (tasks) return groupsOf(context, tasks);
+  // Rendering, J and K, and the selection all ask: group once per change.
+  const inputs = cacheInputs(context);
+  const cached = cache.get(context);
+  if (cached && inputs.every((input, at) => input === cached.inputs[at])) {
+    return cached.groups;
+  }
+  const groups = groupsOf(context, visible(context));
+  cache.set(context, { inputs, groups });
+  return groups;
+}
+
+const cache = new WeakMap<
+  TasksContext,
+  { inputs: readonly unknown[]; groups: ListGroup[] }
+>();
+
+/** Everything the list's groups are made from; a new value means regroup. */
+function cacheInputs(context: TasksContext): readonly unknown[] {
+  return [
+    context.tasks,
+    context.filters,
+    context.project,
+    context.labels,
+    context.sprints,
+    context.fields,
+    context.today(),
+    context.projects(),
+    context.archivedProjects(),
+    // Pinned tasks stay in view; the set changes in place.
+    [...context.pinned].join(),
+  ];
+}
+
+function groupsOf(context: TasksContext, tasks: readonly Task[]): ListGroup[] {
   const inScope = scoped(context);
   return groupTasks(context.filters.listGroup, {
     tasks,

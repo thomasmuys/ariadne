@@ -72,6 +72,8 @@ export function createTasksList(options: TasksListOptions): TasksList {
   /** Sections by grouping and group key. */
   const sections = new Map<string, Section>();
   let made = 0;
+  /** The group each task shows in first; a label grouping repeats some. */
+  let firstGroup = new Map<string, string>();
 
   const remove = createRowDelete(options);
   const drops = createListDrops({
@@ -191,6 +193,18 @@ export function createTasksList(options: TasksListOptions): TasksList {
     fields.append(labelButton, priority, due, del);
     item.append(status, key, main, fields);
     markSelected(context, item, key);
+    // A copy in a later label group gets keys of its own, so a redraw puts
+    // the keyboard back on the copy it was on, not on the first one.
+    const first = firstGroup.get(task.id);
+    if (first !== undefined && first !== section.group.key) {
+      for (const control of item.querySelectorAll<HTMLElement>(
+        '[data-focus-key]',
+      )) {
+        const at = control.dataset.focusKey!.indexOf(':');
+        const own = control.dataset.focusKey!;
+        control.dataset.focusKey = `${own.slice(0, at)}~${section.group.key}${own.slice(at)}`;
+      }
+    }
     return item;
   }
 
@@ -244,6 +258,13 @@ export function createTasksList(options: TasksListOptions): TasksList {
     const folded = foldedGroups(context);
     const texts = counts(groups);
     const plain = context.filters.listGroup === 'none';
+    firstGroup = new Map();
+    for (const group of groups) {
+      if (!plain && folded.has(group.key)) continue;
+      for (const task of group.tasks) {
+        if (!firstGroup.has(task.id)) firstGroup.set(task.id, group.key);
+      }
+    }
     element.dataset.grouping = context.filters.listGroup;
     const wanted = groups.map((group) => sectionFor(group));
     arrange(wanted);

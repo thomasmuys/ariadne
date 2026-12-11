@@ -214,6 +214,32 @@ describe('dragging between groups', () => {
     expect(t.errors).toEqual([]);
   });
 
+  it("gives a task's copy in a second label group keys of its own", async () => {
+    const design: TaskLabel = {
+      ...BUG,
+      id: BUG.id.replace(/1$/, '2'),
+      name: 'Design',
+    };
+    const t = setup([
+      { ...task('Both', 'todo', 0), labels: [BUG.id, design.id] },
+    ]);
+    t.setLabels([BUG, design]);
+    await t.view.show();
+    pick(t, 'Grouping', 'label');
+    const keys = [
+      ...t.root.querySelectorAll<HTMLElement>('li.task .task-key'),
+    ].map((key) => key.dataset.focusKey);
+    const id = t.rowOf('Both').dataset.id!;
+    expect(keys).toEqual([`${id}:open`, `${id}~${design.id}:open`]);
+    // The copy keeps the keyboard through a redraw.
+    const copy = t.root.querySelectorAll<HTMLElement>('li.task .task-key')[1]!;
+    copy.focus();
+    pick(t, 'Ordering', 'title');
+    expect(document.activeElement?.getAttribute('data-focus-key')).toBe(
+      `${id}~${design.id}:open`,
+    );
+  });
+
   it('swaps labels, and refuses a group that names no date', async () => {
     const t = await shown(setup(tasks()));
     pick(t, 'Grouping', 'label');

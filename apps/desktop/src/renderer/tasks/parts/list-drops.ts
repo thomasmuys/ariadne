@@ -51,6 +51,7 @@ export function createListDrops({
   const marker = document.createElement('li');
   marker.className = 'drop-marker';
   const drag = createTaskDrag(root, () => {
+    from = undefined;
     marker.remove();
     for (const target of root.querySelectorAll('.drop-target')) {
       target.classList.remove('drop-target');
