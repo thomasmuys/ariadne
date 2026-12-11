@@ -1,4 +1,4 @@
-import type { ConnectionSetup } from '@ariadne/contracts';
+import { OWN_CONNECTIONS, type ConnectionSetup } from '@ariadne/contracts';
 import Database from 'better-sqlite3';
 import {
   existsSync,
@@ -159,18 +159,28 @@ describe('added connections', () => {
   it('is gone for every feature while it is being removed', async () => {
     const opened = openDatabase(join(dir, 'direct.db'));
     try {
-      // Runs, replies and conversations all find connections through the
-      // workspace's one store.
-      const { connections } = openWorkspace(opened.db, {
+      // Runs, replies, conversations and identities all find connections
+      // through the workspace's one store.
+      const { connections, identities } = openWorkspace(opened.db, {
         dataFolder: dir,
       });
       const work = await connections.add({ harness: 'claude', name: 'Work' });
       let seen: unknown = 'not asked';
+      let picked: unknown = 'not asked';
       await connections.remove(work.id, () => {
         seen = connections.find(work.id) ?? connections.list().length;
+        try {
+          picked = identities.add('Work', {
+            ...OWN_CONNECTIONS,
+            claude: work.id,
+          });
+        } catch (error) {
+          picked = (error as Error).message;
+        }
         return Promise.resolve();
       });
       expect(seen).toBe(0);
+      expect(picked).toContain('removed');
       expect(connections.find(work.id)).toBeUndefined();
     } finally {
       opened.close();

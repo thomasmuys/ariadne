@@ -18,6 +18,9 @@ import { RpcError } from '../rpc.ts';
  * kept in `ai_connections`. A folder Ariadne makes lives in its data folder
  * (`connections/<id>`), readable by the user only; a folder the user points
  * at is theirs and is never deleted.
+ *
+ * Build it only through `openWorkspace`: features must share the one
+ * store, or a second one misses connections being removed.
  */
 
 /** Longest a check of a folder the user typed may take (a network share). */

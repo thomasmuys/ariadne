@@ -156,6 +156,7 @@ export function create(
     query,
     findClaudePath: () => Promise.resolve('/found/claude'),
     env: claudeEnv({ PATH: '/bin', ANTHROPIC_API_KEY: 'sk-secret' }),
+    // A test's own identities win; the default one finds the same connections.
     identities: new IdentityStore({ db: database.db, connections }),
     ...extra,
     connections,
