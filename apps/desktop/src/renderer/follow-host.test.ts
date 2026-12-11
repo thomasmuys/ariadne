@@ -1,7 +1,7 @@
 import type { HostEvent } from '@ariadne/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import type { HostConnectionState } from '../host-client.ts';
-import { followHost, retryWhileWanted } from './follow-host.ts';
+import { followHost } from './follow-host.ts';
 
 const CONNECTED = {
   status: 'connected',
@@ -111,63 +111,5 @@ describe('followHost', () => {
     await settle();
     expect(host.onError).toHaveBeenCalledWith(problem);
     expect(host.load).not.toHaveBeenCalled();
-  });
-});
-
-describe('retryWhileWanted', () => {
-  const noWait = () => Promise.resolve();
-
-  it('tries a failed load again until it works', async () => {
-    const load = vi
-      .fn<() => Promise<void>>()
-      .mockRejectedValueOnce(new Error('projects.list timed out'))
-      .mockRejectedValueOnce(new Error('projects.list timed out'))
-      .mockResolvedValue(undefined);
-    const onError = vi.fn();
-    const waits: number[] = [];
-    await retryWhileWanted(load, {
-      wanted: () => true,
-      onError,
-      delaysMs: [10, 20, 30],
-      wait: (ms) => {
-        waits.push(ms);
-        return Promise.resolve();
-      },
-    });
-    expect(load).toHaveBeenCalledTimes(3);
-    expect(waits).toEqual([10, 20]);
-    expect(onError).not.toHaveBeenCalled();
-  });
-
-  it('says why once every try has failed', async () => {
-    const error = new Error('pages.list timed out');
-    const load = vi.fn<() => Promise<void>>().mockRejectedValue(error);
-    const onError = vi.fn();
-    await retryWhileWanted(load, {
-      wanted: () => true,
-      onError,
-      delaysMs: [1, 1],
-      wait: noWait,
-    });
-    expect(load).toHaveBeenCalledTimes(3);
-    expect(onError).toHaveBeenCalledExactlyOnceWith(error);
-  });
-
-  it('stops quietly once the load is no longer wanted', async () => {
-    let wanted = true;
-    const load = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('x'));
-    const onError = vi.fn();
-    await retryWhileWanted(load, {
-      wanted: () => wanted,
-      onError,
-      delaysMs: [1, 1, 1],
-      wait: () => {
-        // The connection drops while it waits: the reconnect loads anew.
-        wanted = false;
-        return Promise.resolve();
-      },
-    });
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(onError).not.toHaveBeenCalled();
   });
 });

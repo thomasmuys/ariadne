@@ -286,7 +286,12 @@ export async function startUpdates(options: {
       onGood: () =>
         void (
           pendingDir
-            ? keepGoodInstaller({ pendingDir, goodDir, version })
+            ? keepGoodInstaller({
+                pendingDir,
+                goodDir,
+                version,
+                downloadInUse: () => downloadInUse(),
+              })
             : Promise.resolve()
         ).then(ensureGoodInstaller),
       onBad: options.onBadStart,

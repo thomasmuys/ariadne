@@ -80,6 +80,18 @@ describe('keepGoodInstaller', () => {
     expect(await keeping).toBe(join(goodDir, 'Ariadne-Setup-0.1.92.exe'));
   });
 
+  it('leaves a download the user started meanwhile', async () => {
+    download('0.1.92');
+    const kept = await keepGoodInstaller({
+      pendingDir,
+      goodDir,
+      version: '0.1.92',
+      downloadInUse: () => true,
+    });
+    expect(kept).toBe(join(goodDir, 'Ariadne-Setup-0.1.92.exe'));
+    expect(existsSync(pendingDir)).toBe(true);
+  });
+
   it('copes with no download at all', async () => {
     expect(
       await keepGoodInstaller({ pendingDir, goodDir, version: '0.1.92' }),

@@ -3,7 +3,6 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
-  readdirSync,
   renameSync,
   rmSync,
   type WriteStream,
@@ -12,6 +11,7 @@ import {
   access,
   copyFile,
   mkdir,
+  readdir,
   readFile,
   rename,
   rm,
@@ -53,8 +53,15 @@ export async function keepGoodInstaller(options: {
   pendingDir: string;
   goodDir: string;
   version: string;
+  /**
+   * Whether a download the user started is in use. The copy can take tens
+   * of seconds, so a download of the next build may have begun in the same
+   * folder meanwhile: it is left alone.
+   */
+  downloadInUse?: () => boolean;
 }): Promise<string | undefined> {
   const { pendingDir, goodDir, version } = options;
+  const downloadInUse = options.downloadInUse ?? (() => false);
   const name = installerName(version);
   let kept: string | undefined;
   try {
@@ -72,11 +79,13 @@ export async function keepGoodInstaller(options: {
   } catch (error) {
     console.warn('[updates] could not keep the installer', error);
   }
-  if (kept) dropOthers(goodDir, name);
-  await rm(pendingDir, { recursive: true, force: true }).catch(
-    (error: unknown) =>
-      console.warn('[updates] could not remove the download', error),
-  );
+  if (kept) await dropOthers(goodDir, name);
+  if (!downloadInUse()) {
+    await rm(pendingDir, { recursive: true, force: true }).catch(
+      (error: unknown) =>
+        console.warn('[updates] could not remove the download', error),
+    );
+  }
   return kept;
 }
 
@@ -90,20 +99,19 @@ async function exists(path: string): Promise<boolean> {
 }
 
 /** Removes every file in `dir` except `keep`. */
-function dropOthers(dir: string, keep: string): void {
+async function dropOthers(dir: string, keep: string): Promise<void> {
   let names: string[];
   try {
-    names = readdirSync(dir);
+    names = await readdir(dir);
   } catch {
     return;
   }
   for (const name of names) {
     if (name === keep) continue;
-    try {
-      rmSync(join(dir, name), { recursive: true, force: true });
-    } catch {
-      // In use (a rollback runs it): left for a later launch.
-    }
+    // In use (a rollback runs it): left for a later launch.
+    await rm(join(dir, name), { recursive: true, force: true }).catch(
+      () => undefined,
+    );
   }
 }
 
@@ -195,7 +203,7 @@ export async function fetchGoodInstaller(options: {
     rmSync(partial, { force: true });
     throw error;
   }
-  dropOthers(goodDir, name);
+  await dropOthers(goodDir, name);
   return join(goodDir, name);
 }
 
