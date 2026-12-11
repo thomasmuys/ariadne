@@ -8,7 +8,7 @@ import type { TaskStatus } from '@ariadne/contracts';
 import { createDatePicker } from '../date-picker/date-picker.ts';
 import { el } from '../dom.ts';
 import { createPicker } from '../picker/picker.ts';
-import { labelChip } from '../task-fields.ts';
+import { labelChip } from '../tasks/task-fields.ts';
 import {
   priorityChoices,
   statusHead,

@@ -1,6 +1,6 @@
 import { eventItem } from '../calendars/calendar-layer.ts';
 import { button, el } from '../dom.ts';
-import { dayName, inMonth, weekdayNames } from '../task-calendar.ts';
+import { dayName, inMonth, weekdayNames } from '../tasks/task-calendar.ts';
 import { dropTarget, taskItem } from './calendar-items.ts';
 import type { DaysShown } from './time-view.ts';
 

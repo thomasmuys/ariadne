@@ -5,7 +5,7 @@ import {
 } from '@ariadne/contracts';
 import { createDatePicker } from '../date-picker/date-picker.ts';
 import { button, el } from '../dom.ts';
-import type { TasksContext } from '../tasks-context.ts';
+import type { TasksContext } from '../tasks/tasks-context.ts';
 import { nextSprintDraft } from './sprint-text.ts';
 
 export interface SprintForm {

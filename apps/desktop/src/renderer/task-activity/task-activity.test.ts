@@ -8,7 +8,7 @@ import { PAGE_CONTENT_FIELD } from '@ariadne/contracts';
 import { fromBase64, toBase64 } from '@ariadne/editor';
 import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import type { MountEditor } from '../task-descriptions.ts';
+import type { MountEditor } from '../tasks/task-descriptions.ts';
 import { activityTime, entryText } from './activity-text.ts';
 import { touches, withEntry, withLatest } from './entries.ts';
 import { createTaskActivity } from './task-activity.ts';

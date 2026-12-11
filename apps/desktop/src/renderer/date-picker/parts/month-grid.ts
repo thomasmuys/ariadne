@@ -6,7 +6,7 @@ import {
   dayName,
   inMonth,
   weekdayNames,
-} from '../../task-calendar.ts';
+} from '../../tasks/task-calendar.ts';
 import { addMonthsKeepingDate, movedDay } from './days.ts';
 
 export interface MonthGridOptions {

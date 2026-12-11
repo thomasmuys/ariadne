@@ -6,8 +6,8 @@ import {
   type TaskLabel,
 } from '@ariadne/contracts';
 import type { PickerChoice } from '../../picker/choices.ts';
-import { PRIORITY_LABELS } from '../../task-fields.ts';
-import { STATUS_LABELS } from '../../task-moves.ts';
+import { PRIORITY_LABELS } from '../../tasks/task-fields.ts';
+import { STATUS_LABELS } from '../../tasks/task-moves.ts';
 import { PRIORITY_ICONS, STATUS_ICONS } from '../../task-marks/mark-icons.ts';
 
 /** The tasks selected, and the one a Shift-click counts from. */

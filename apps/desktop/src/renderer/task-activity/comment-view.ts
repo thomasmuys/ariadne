@@ -2,7 +2,7 @@ import { actorText, type TaskActivityEntry } from '@ariadne/contracts';
 import { fromBase64 } from '@ariadne/editor';
 import * as Y from 'yjs';
 import { button, el } from '../dom.ts';
-import type { MountEditor, MountedEditor } from '../task-descriptions.ts';
+import type { MountEditor, MountedEditor } from '../tasks/task-descriptions.ts';
 import { activityTime, entryText } from './activity-text.ts';
 import { activityLine } from './activity-line.ts';
 import { createCommentForm, type CommentForm } from './comment-form.ts';

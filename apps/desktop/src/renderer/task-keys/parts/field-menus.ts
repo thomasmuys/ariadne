@@ -1,5 +1,5 @@
 import type { BulkTaskChange, Task } from '@ariadne/contracts';
-import { findTask, type TasksContext } from '../../tasks-context.ts';
+import { findTask, type TasksContext } from '../../tasks/tasks-context.ts';
 import { changeOf } from '../../task-selection/task-selection.ts';
 import { didAction } from '../../tips/actions.ts';
 import type { KeyField } from '../task-key-commands.ts';

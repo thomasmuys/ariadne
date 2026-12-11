@@ -1,7 +1,7 @@
 import type { BulkTaskChange } from '@ariadne/contracts';
 import type { Command } from '../commands/registry.ts';
 import { isTextField } from '../dom.ts';
-import { findTask, type TasksContext } from '../tasks-context.ts';
+import { findTask, type TasksContext } from '../tasks/tasks-context.ts';
 import { shownOrder } from '../task-selection/task-selection.ts';
 import { didAction } from '../tips/actions.ts';
 import { fieldTitle } from './parts/key-choices.ts';

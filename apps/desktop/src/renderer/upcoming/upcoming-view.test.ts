@@ -7,7 +7,7 @@ import type {
 } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NoticeAction } from '../notice.ts';
-import { task } from '../tasks-test-setup.ts';
+import { task } from '../tasks/tasks-test-setup.ts';
 import { createUpcomingView, type UpcomingView } from './upcoming-view.ts';
 
 // Friday 11 December 2026, 10:30 local time.

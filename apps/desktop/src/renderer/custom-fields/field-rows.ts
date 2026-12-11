@@ -6,7 +6,7 @@ import {
 import { deleteButton } from '../armed-button.ts';
 import { el } from '../dom.ts';
 import { nameInput } from '../name-input.ts';
-import type { TasksContext } from '../tasks-context.ts';
+import type { TasksContext } from '../tasks/tasks-context.ts';
 import { FIELD_TYPE_LABELS } from './field-filters.ts';
 
 /** What the rows report back to the dialog. */

@@ -3,7 +3,7 @@ import { fromBase64, keyLabel, toBase64 } from '@ariadne/editor';
 import * as Y from 'yjs';
 import { button, el } from '../dom.ts';
 import { commandKey } from '../shell.ts';
-import type { MountEditor, MountedEditor } from '../task-descriptions.ts';
+import type { MountEditor, MountedEditor } from '../tasks/task-descriptions.ts';
 
 /** True when a comment holds nothing but empty paragraphs. */
 function isBlank(doc: Y.Doc): boolean {

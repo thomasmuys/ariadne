@@ -6,7 +6,7 @@ import {
   calendarWeeks,
   dayName,
   shiftAnchor,
-} from '../task-calendar.ts';
+} from '../tasks/task-calendar.ts';
 
 /** How much the Calendar view shows at once. */
 export const CALENDAR_RANGES = ['day', 'week', 'month'] as const;

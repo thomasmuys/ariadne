@@ -27,7 +27,7 @@ import { createHomeView, HOME_VIEW, opensHome } from './home/home-view.ts';
 import { addWindowCommands } from './window-commands.ts';
 import { createAgentRuns } from './runs/agent-runs.ts';
 import { createAppHistory } from './app-history/app-history.ts';
-import { openRemindedTasks } from './task-reminder.ts';
+import { openRemindedTasks } from './tasks/task-reminder.ts';
 import { createImprove } from './improve/improve-dialog.ts';
 import {
   $,
@@ -48,9 +48,9 @@ import {
   inArchivedProject,
   outsideArchived,
 } from './archived-projects.ts';
-import { createTaskChips } from './task-chips.ts';
+import { createTaskChips } from './tasks/task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
-import { createTasksView } from './tasks-view.ts';
+import { createTasksView } from './tasks/tasks-view.ts';
 import { VIEW_PLUGINS } from './views.ts';
 import { latestAnswer } from './latest-answer.ts';
 import { createStartQueue } from './start-queue.ts';

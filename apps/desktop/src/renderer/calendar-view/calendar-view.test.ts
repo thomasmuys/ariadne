@@ -2,7 +2,7 @@
 import type { Calendar, CalendarEvent, Task } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { NoticeAction } from '../notice.ts';
-import { task } from '../tasks-test-setup.ts';
+import { task } from '../tasks/tasks-test-setup.ts';
 import { CALENDAR_RANGE_KEY } from './calendar-range.ts';
 import { createCalendarView, type CalendarView } from './calendar-view.ts';
 

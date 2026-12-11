@@ -1,7 +1,7 @@
 import type { Sprint } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
-import type { TasksContext } from '../tasks-context.ts';
+import type { TasksContext } from '../tasks/tasks-context.ts';
 import {
   nextSprintDraft,
   sprintAfter,

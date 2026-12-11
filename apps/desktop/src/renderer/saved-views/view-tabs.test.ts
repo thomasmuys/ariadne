@@ -2,9 +2,9 @@
 import type { SavedView, SavedViewSettings, Task } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import type { Picker } from '../picker/picker.ts';
-import { FILTERS_KEY } from '../task-fields.ts';
-import { LAYOUT_KEY } from '../tasks-context.ts';
-import { setup, task } from '../tasks-test-setup.ts';
+import { FILTERS_KEY } from '../tasks/task-fields.ts';
+import { LAYOUT_KEY } from '../tasks/tasks-context.ts';
+import { setup, task } from '../tasks/tasks-test-setup.ts';
 import { SHOWN_VIEWS_KEY } from './view-settings.ts';
 
 const GAME = '00000000-0000-4000-a000-000000000001';

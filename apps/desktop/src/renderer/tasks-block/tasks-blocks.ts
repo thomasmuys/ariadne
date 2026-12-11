@@ -12,7 +12,7 @@ import {
   openInside,
   planMoveWithSubtasks,
   withChanged,
-} from '../task-moves.ts';
+} from '../tasks/task-moves.ts';
 import {
   createBlockView,
   type BlockData,

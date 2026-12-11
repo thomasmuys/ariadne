@@ -6,7 +6,7 @@ import {
   type TasksBlockFilter,
 } from '@ariadne/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { task } from '../tasks-test-setup.ts';
+import { task } from '../tasks/tasks-test-setup.ts';
 import { createTasksBlocks, type TasksBlocksOptions } from './tasks-blocks.ts';
 import type { Picker } from '../picker/picker.ts';
 

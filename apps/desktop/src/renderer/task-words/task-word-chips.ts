@@ -1,8 +1,8 @@
 import { localDay } from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
 import { icon } from '../icons.ts';
-import { dueText, PRIORITY_LABELS } from '../task-fields.ts';
-import { reminderText, reminderTime } from '../task-reminder.ts';
+import { dueText, PRIORITY_LABELS } from '../tasks/task-fields.ts';
+import { reminderText, reminderTime } from '../tasks/task-reminder.ts';
 import {
   readTaskWords,
   type TaskWord,

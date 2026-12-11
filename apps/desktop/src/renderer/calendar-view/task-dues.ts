@@ -2,7 +2,7 @@ import type { Task } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { latestAnswerPer } from '../latest-answer.ts';
 import type { ShowNotice } from '../notice.ts';
-import { dayName } from '../task-calendar.ts';
+import { dayName } from '../tasks/task-calendar.ts';
 
 /** Due dates the Calendar view moves tasks to, shown before the host answers. */
 export interface TaskDues {

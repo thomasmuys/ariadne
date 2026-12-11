@@ -197,7 +197,7 @@ export class DatePicker extends HTMLButtonElement {
     (this.closest('label') ?? this).after(element);
     element.showPopover();
     // A draggable card around it would start a drag instead of selecting
-    // the words typed (task-calendar-view.ts drags a button for this).
+    // the words typed (tasks/parts/task-calendar-view.ts drags a button for this).
     const card = this.closest<HTMLElement>('[draggable="true"]');
     if (card) {
       card.setAttribute('draggable', 'false');

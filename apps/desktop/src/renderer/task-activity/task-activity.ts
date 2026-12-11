@@ -4,7 +4,7 @@ import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import { latestAnswer } from '../latest-answer.ts';
 import type { ShowNotice } from '../notice.ts';
-import type { MountEditor } from '../task-descriptions.ts';
+import type { MountEditor } from '../tasks/task-descriptions.ts';
 import { entryText } from './activity-text.ts';
 import { activityLine } from './activity-line.ts';
 import { createTaskComments, type TaskComments } from './comments.ts';

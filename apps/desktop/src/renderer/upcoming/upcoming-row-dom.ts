@@ -2,8 +2,8 @@ import { addDays, type Task } from '@ariadne/contracts';
 import { describeEvent } from '../calendars/day-events.ts';
 import { eventItem } from '../calendars/calendar-layer.ts';
 import { el } from '../dom.ts';
-import { nudgedDate } from '../task-calendar.ts';
-import { acceptTaskDrops, type TaskDrag } from '../task-drag.ts';
+import { nudgedDate } from '../tasks/task-calendar.ts';
+import { acceptTaskDrops, type TaskDrag } from '../tasks/task-drag.ts';
 import { duePill, statusToggle } from '../task-marks/task-marks.ts';
 import type { HeadRow, TaskRow, UpcomingRow } from './upcoming-rows.ts';
 

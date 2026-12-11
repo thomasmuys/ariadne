@@ -12,7 +12,7 @@ import { modalDialog, setOthersInert } from '../modal.ts';
 import { nameInput } from '../name-input.ts';
 import { labelled } from '../picker/choices.ts';
 import { createPicker } from '../picker/picker.ts';
-import { COLOR_LABELS } from '../task-fields.ts';
+import { COLOR_LABELS } from '../tasks/task-fields.ts';
 import type { CalendarApi, CalendarSource } from './calendar-source.ts';
 import { linkForm } from './link-form.ts';
 
