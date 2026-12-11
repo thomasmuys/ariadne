@@ -88,7 +88,9 @@ export function queueFileSearch(
       call = search(asked);
     } catch (error) {
       // Even a throw must end the call, or no search would go out again.
-      call = Promise.reject(error as Error);
+      call = Promise.reject(
+        error instanceof Error ? error : new Error(String(error)),
+      );
     }
     const next = () => {
       busy = false;

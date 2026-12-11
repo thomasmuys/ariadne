@@ -11,6 +11,7 @@ import {
   recentPages,
   MAX_HITS,
   snippetParts,
+  type PaletteHit,
   withFileHits,
   withMeaningHits,
   withTaskHits,
