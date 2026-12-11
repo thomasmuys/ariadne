@@ -68,3 +68,21 @@ export const usageEntries = sqliteTable(
     index('usage_entries_session').on(table.tool, table.sessionId, table.model),
   ],
 );
+
+/**
+ * The newest price table the host downloaded (`usage/price-table.ts`), in
+ * Ariadne's short form, and how the last try to get one went. One row per
+ * source; only `litellm` so far. Until a download works, the table that
+ * came with the app is used, and `models` is null.
+ */
+export const usagePrices = sqliteTable('usage_prices', {
+  source: text('source').primaryKey(),
+  /** When the table in `models` was downloaded. */
+  fetchedAt: text('fetched_at'),
+  /** Model names to prices (`PriceEntries`), as JSON. */
+  models: text('models'),
+  /** When the host last tried to download one. */
+  checkedAt: text('checked_at'),
+  /** Why that try failed; null when it worked. */
+  error: text('error'),
+});

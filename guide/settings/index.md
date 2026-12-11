@@ -7,7 +7,7 @@ Every setting lives in **Settings**: click **Settings** (the gear) at the bottom
 | Group                        | Sections                                                     |
 | ---------------------------- | ------------------------------------------------------------ |
 | [General](/settings/general) | Appearance, Notifications, Quick capture, Keyboard shortcuts |
-| [AI](/settings/ai)           | Assistant and subscriptions, Identities, Agents              |
+| [AI](/settings/ai)           | Assistant and subscriptions, Identities, Agents, Usage       |
 | [Apps](/settings/apps)       | Browser, Mail, Calendars                                     |
 | [Data](/settings/data)       | Backups                                                      |
 | [Ariadne](/settings/ariadne) | Help, Tips, What's new, Diagnostics, Updates                 |

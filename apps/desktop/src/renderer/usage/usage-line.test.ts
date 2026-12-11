@@ -1,12 +1,20 @@
 // @vitest-environment happy-dom
-import type { HostEvent, UsageTotals } from '@ariadne/contracts';
-import { NO_TOKENS } from '@ariadne/contracts';
+import type {
+  HostEvent,
+  PriceTableStatus,
+  UsageTotals,
+} from '@ariadne/contracts';
+import { NO_COST, NO_TOKENS } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { createUsageLine } from './usage-line.ts';
 
-const spent = (input: number): UsageTotals => ({
+const spent = (input: number, usd?: number): UsageTotals => ({
   tokens: { ...NO_TOKENS, input },
   costUsd: null,
+  cost:
+    usd === undefined
+      ? { ...NO_COST, unpricedTokens: input }
+      : { ...NO_COST, usd, pricedTokens: input },
   turns: 1,
   unreported: 0,
 });
@@ -30,7 +38,23 @@ function fakeHost() {
       event: 'usage.changed',
       data: { subject: { kind, id }, totals },
     });
-  return { api, asked, push };
+  const prices = (
+    refreshing: boolean,
+    updatedAt = '2026-12-11T10:00:00.000Z',
+  ) =>
+    listener({
+      type: 'event',
+      event: 'usage.pricesChanged',
+      data: {
+        source: 'downloaded',
+        updatedAt,
+        models: 600,
+        checkedAt: '2026-12-11T10:00:00.000Z',
+        error: null,
+        refreshing,
+      } satisfies PriceTableStatus,
+    });
+  return { api, asked, push, prices };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -49,19 +73,43 @@ describe('the usage line', () => {
     expect(host.asked[0]?.params).toEqual({ kind: 'run', id: 'r1' });
     host.asked[0]!.settle(spent(1200));
     await settled();
-    expect(shownText(line.element)).toBe('1.2K tokens');
+    expect(shownText(line.element)).toBe('1.2K tokens · Unpriced');
     const details =
-      '1.2K tokens: 1.2K input, 0 cache read, 0 cache write, 0 output';
+      '1.2K tokens · Unpriced: 1.2K input, 0 cache read, 0 cache write, 0 output. No price for its model';
     expect(line.element.title).toBe(details);
     // A screen reader reads the types, which the tooltip only shows on hover.
     expect(line.element.querySelector('.visually-hidden')?.textContent).toBe(
       details,
     );
-    host.push('r1', spent(5000));
-    expect(shownText(line.element)).toBe('5K tokens');
+    host.push('r1', spent(5000, 0.02));
+    expect(shownText(line.element)).toBe('5K tokens · $0.02');
     // Another run's tokens are not this one's.
     host.push('r2', spent(9000));
-    expect(shownText(line.element)).toBe('5K tokens');
+    expect(shownText(line.element)).toBe('5K tokens · $0.02');
+    line.dispose();
+  });
+
+  it('asks again at new prices once they are in', async () => {
+    const host = fakeHost();
+    const line = createUsageLine({
+      api: host.api,
+      kind: 'run',
+      className: 'run-usage',
+      detailed: false,
+    });
+    line.show('r1');
+    host.asked[0]!.settle(spent(5000));
+    await settled();
+    host.prices(true, '2026-12-10T10:00:00.000Z');
+    expect(host.asked).toHaveLength(1);
+    // A failed update keeps the table: nothing to ask.
+    host.prices(false, '2026-12-10T10:00:00.000Z');
+    expect(host.asked).toHaveLength(1);
+    host.prices(false);
+    expect(host.asked[1]?.params).toEqual({ kind: 'run', id: 'r1' });
+    host.asked[1]!.settle(spent(5000, 0.02));
+    await settled();
+    expect(shownText(line.element)).toBe('5K tokens · $0.02');
     line.dispose();
   });
 
@@ -77,7 +125,7 @@ describe('the usage line', () => {
     host.push('r1', spent(5000));
     host.asked[0]!.settle(spent(1200));
     await settled();
-    expect(line.element.textContent).toMatch(/^5K tokens:/);
+    expect(line.element.textContent).toMatch(/^5K tokens · Unpriced:/);
     line.dispose();
   });
 
@@ -96,7 +144,7 @@ describe('the usage line', () => {
     expect(line.element.hidden).toBe(true);
     host.asked[1]!.settle(spent(300));
     await settled();
-    expect(shownText(line.element)).toBe('300 tokens');
+    expect(shownText(line.element)).toBe('300 tokens · Unpriced');
     line.dispose();
   });
 });

@@ -14,8 +14,9 @@ export interface UsageLine {
 }
 
 /**
- * One line that says how many tokens a run or a conversation took, kept
- * current as each model turn ends. `detailed` names every type of token;
+ * One line that says how many tokens a run or a conversation took and
+ * what they would have cost at API prices, kept current as each model
+ * turn ends and as prices change. `detailed` names every type of token;
  * otherwise the line gives the total and its tooltip the types.
  */
 export function createUsageLine({
@@ -33,6 +34,8 @@ export function createUsageLine({
   element.hidden = true;
   let shown: string | undefined;
   let open = true;
+  /** The price table last heard of; a failed or busy update changes no cost. */
+  let pricesSeen: string | undefined;
   const loads = latestAnswer(() => open);
 
   function render(totals: UsageTotals | undefined): void {
@@ -72,6 +75,13 @@ export function createUsageLine({
   }
 
   const stop = api.onHostEvent((event: HostEvent) => {
+    // New prices change every cost: ask for the totals at them.
+    if (event.event === 'usage.pricesChanged') {
+      const table = `${event.data.source} ${event.data.updatedAt}`;
+      if (pricesSeen !== undefined && table !== pricesSeen) load();
+      pricesSeen = table;
+      return;
+    }
     if (event.event !== 'usage.changed') return;
     const { subject, totals } = event.data;
     if (subject.kind !== kind || subject.id !== shown) return;

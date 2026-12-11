@@ -17,6 +17,7 @@ import {
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { buildGuide } from './src/help/build-guide.ts';
 import { DEFAULT_THEME, themeCss } from './src/theme-palette.ts';
 
@@ -141,6 +142,45 @@ const builds = [
   }),
 ];
 
+/**
+ * The host's price table (`usage/prices/snapshot.json`) as of now, for the
+ * app to use until its host downloads a newer one: an esbuild plugin that
+ * bundles it in place of the repository's copy. Without the network, the
+ * repository's copy is bundled as it is.
+ */
+async function freshPriceSnapshot(hostRoot) {
+  const prices = join(hostRoot, 'src/usage/prices/snapshot.ts');
+  let text;
+  try {
+    // A file URL: Windows paths are not import specifiers.
+    const { downloadSnapshot, snapshotText } = await import(
+      pathToFileURL(prices).href
+    );
+    const snapshot = await downloadSnapshot(30_000);
+    text = snapshotText(snapshot);
+    console.log(
+      `Bundling ${Object.keys(snapshot.models).length} model prices from ${snapshot.fetchedAt}.`,
+    );
+  } catch (error) {
+    console.warn(
+      `Bundling the repository's price table: no fresh one (${error.message}).`,
+    );
+    return undefined;
+  }
+  return {
+    name: 'fresh-prices',
+    setup(build) {
+      build.onLoad(
+        { filter: /[\\/]usage[\\/]prices[\\/]snapshot\.json$/ },
+        () => ({
+          contents: text,
+          loader: 'json',
+        }),
+      );
+    },
+  };
+}
+
 if (packaging) {
   const require = createRequire(import.meta.url);
   const hostMain = require.resolve('@ariadne/host/main');
@@ -158,6 +198,7 @@ if (packaging) {
     noSharp,
     "export default function sharp() { throw new Error('No image support'); }\n",
   );
+  const freshPrices = await freshPriceSnapshot(hostRoot);
   builds.push(
     build({
       entryPoints: [hostMain],
@@ -179,6 +220,7 @@ if (packaging) {
       ],
       alias: { sharp: `./${noSharp}` },
       banner: requireBanner,
+      plugins: freshPrices ? [freshPrices] : [],
     }),
     // The folder index's worker thread, which the host starts from next to main.mjs.
     build({

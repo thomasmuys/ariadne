@@ -82,6 +82,14 @@ describe('UsageStore', () => {
     expect(usage.totals(chat)).toEqual({
       tokens: { ...tokens(310, 31) },
       costUsd: null,
+      // Opus 5.5 at the bundled table's $4 and $20 a million.
+      cost: {
+        usd: expect.closeTo(310 * 4e-6 + 31 * 20e-6) as number,
+        cacheSavingsUsd: 0,
+        pricedTokens: 341,
+        unpricedTokens: 0,
+        localTokens: 0,
+      },
       turns: 4,
       unreported: 0,
     });
@@ -220,6 +228,47 @@ describe('UsageStore', () => {
     expect(usage.totals(chat)).toMatchObject({
       tokens: tokens(160, 16),
       turns: 2,
+    });
+  });
+
+  describe('cost at API prices', () => {
+    const record = (
+      tool: UsageOwner['tool'],
+      model: string | null,
+      input: number,
+      costUsd: number | null = null,
+    ) =>
+      usage.record({
+        owner: { ...owner('c1'), tool },
+        sessionId: null,
+        cumulative: false,
+        reports: [report(input, { model, tokens: tokens(input), costUsd })],
+      });
+
+    it('prices each model at its own rate, never $0 for one without a price', () => {
+      record('claude', 'claude-opus-5-5', 1_000_000);
+      record('claude', 'claude-sonnet-5-5', 1_000_000);
+      record('codex', 'no-such-model', 500);
+      record('local', 'llama3', 70);
+      // Not in the table, but the tool said what it cost.
+      record('claude', 'claude-next-9', 30, 0.25);
+      // Said for one turn of two: no cost is guessed for the other.
+      record('claude', 'claude-half-1', 200, 1);
+      record('claude', 'claude-half-1', 300);
+      const { cost } = usage.totals(chat);
+      expect(cost.usd).toBeCloseTo(4 + 2 + 0.25);
+      expect(cost.pricedTokens).toBe(2_000_030);
+      expect(cost.unpricedTokens).toBe(500 + 500);
+      expect(cost.localTokens).toBe(70);
+    });
+
+    it('costs at the newest prices once a table is downloaded', () => {
+      record('claude', 'claude-opus-5-5', 1_000_000);
+      usage.prices.keep(
+        { 'claude-opus-5-5': { input: 1e-6, output: 1e-6 } },
+        '2027-01-01T00:00:00.000Z',
+      );
+      expect(usage.totals(chat).cost.usd).toBeCloseTo(1);
     });
   });
 });
