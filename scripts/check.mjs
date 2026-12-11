@@ -57,6 +57,7 @@ const CHECKS = slow
         true,
       ],
       ['file budgets', 'node scripts/file-budgets.mjs', true],
+      ['migrations', 'node apps/host/src/db/migration-check.ts', true],
       ['pinned actions', 'node scripts/pinned-actions.mjs', true],
       ['format', 'prettier --check . --cache --log-level warn', true],
       ['guide', 'pnpm --filter @ariadne/guide build', true],
