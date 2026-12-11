@@ -11,6 +11,7 @@ import { createIconPicker } from './page-icons/icon-picker.ts';
 import { createPicker, Picker } from './picker/picker.ts';
 import { colorFromName, paintTile } from './rail/tile-look.ts';
 import { projectAiField } from './project-ai-field.ts';
+import { createIdentitySuggestions } from './identities/identity-suggestions.ts';
 import { projectIdentityField } from './identities/project-identity-field.ts';
 import { createViewHead } from './view-head.ts';
 
@@ -156,6 +157,10 @@ export function createProjectsView({
   });
 
   const run = (work: Promise<unknown>) => void work.catch(onError);
+  const suggestions = createIdentitySuggestions({
+    api,
+    changed: () => render(),
+  });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -313,6 +318,7 @@ export function createProjectsView({
             onProject(latest);
             announcer.textContent = `Linked ${linked} ${linked === 1 ? 'folder' : 'folders'} to ${latest.name}.`;
             render();
+            suggestions.ask(latest.id);
           }
         }
       }),
@@ -422,14 +428,18 @@ export function createProjectsView({
       },
       localModels,
     );
-    const identity = projectIdentityField(project, (identityId) => {
+    const saveIdentity = (identityId: string | null) => {
       const work = api
         .call('projects.update', { id: project.id, identityId })
         .then(onProject);
       run(work);
       return work;
-    });
-    li.append(head, colorField(project), ai, identity, folders, add);
+    };
+    const identity = projectIdentityField(project, saveIdentity);
+    const suggestion = suggestions.element(project, saveIdentity);
+    li.append(head, colorField(project), ai, identity);
+    if (suggestion) li.append(suggestion);
+    li.append(folders, add);
     return li;
   }
 

@@ -10,6 +10,7 @@ import {
 import { sessionModel, useModel } from '../../acp/acp-models.ts';
 import { LineRpcError, type LineRpc } from '../../line-rpc.ts';
 import {
+  MCP_SERVER_NAME,
   startedNote,
   type HarnessSink,
   type HarnessStart,
@@ -88,7 +89,10 @@ async function newOrResumed(
   capabilities: Record<string, unknown>,
 ): Promise<{ id: string; answer: Record<string, unknown> }> {
   const { rpc, agent, sink, params } = start;
-  const base = { cwd: params.cwd, mcpServers: [] };
+  const base = {
+    cwd: params.cwd,
+    mcpServers: mcpServers(params, capabilities),
+  };
   try {
     if (params.resume) {
       const resumed = await resume(start, capabilities, params.resume, base);
@@ -113,12 +117,40 @@ async function newOrResumed(
   }
 }
 
+/** An MCP server over HTTP, as ACP's `session/new` takes it. */
+interface AcpMcpServer {
+  type: 'http';
+  name: string;
+  url: string;
+  headers: { name: string; value: string }[];
+}
+
+/**
+ * The run's own key to Ariadne's MCP server, for an agent that takes MCP
+ * servers over HTTP; none otherwise, and the agent keeps its own setup.
+ */
+function mcpServers(
+  { mcp }: HarnessStart,
+  capabilities: Record<string, unknown>,
+): AcpMcpServer[] {
+  const http = record(capabilities['mcpCapabilities'])['http'] === true;
+  if (!mcp || !http) return [];
+  return [
+    {
+      type: 'http',
+      name: MCP_SERVER_NAME,
+      url: mcp.url,
+      headers: [{ name: 'Authorization', value: `Bearer ${mcp.token}` }],
+    },
+  ];
+}
+
 /** Resumes a session the way the agent can; undefined when it cannot. */
 async function resume(
   start: SessionStart,
   capabilities: Record<string, unknown>,
   sessionId: string,
-  base: { cwd: string; mcpServers: never[] },
+  base: { cwd: string; mcpServers: AcpMcpServer[] },
 ): Promise<Record<string, unknown> | undefined> {
   const canResume =
     record(capabilities['sessionCapabilities'])['resume'] !== undefined;

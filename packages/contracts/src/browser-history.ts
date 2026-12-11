@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MAX_CLIP_TITLE } from './clips.ts';
 import { WebUrl } from './links.ts';
+import { BrowserProfileId } from './browser-profile.ts';
 import { NoParams } from './no-params.ts';
 
 /**
@@ -8,9 +9,6 @@ import { NoParams } from './no-params.ts';
  * user's own tabs show (agents' tabs are never recorded), per browser
  * profile; bookmarks are the user's, whatever profile they browse in.
  */
-
-/** A browser profile's id: the default's, agents', or `p-` and a random part. */
-export const BrowserProfileId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 
 /** A page title as kept; pages choose their own, so longer ones are cut. */
 const PageTitle = z

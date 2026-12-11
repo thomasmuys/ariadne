@@ -30,7 +30,9 @@ import {
   type Harness,
   type HarnessProcess,
   type HarnessSink,
+  MCP_SERVER_NAME,
   type HarnessStart,
+  type RunMcp,
   type ToolAnswer,
 } from './harness.ts';
 
@@ -218,7 +220,16 @@ class CodexProcess implements HarnessProcess {
     if (this.#aborted) return;
     const channel = this.#options.spawn(path, {
       cwd: this.#params.cwd,
-      env: { ...this.#options.env, ...this.#params.env },
+      env: {
+        ...this.#options.env,
+        ...this.#params.env,
+        // What `docs/mcp.md`'s setup reads its token from: left as the
+        // user's, Codex would send their main token and the run's key would
+        // never be used, so its tabs would miss the identity's profile.
+        ...(this.#params.mcp
+          ? { ARIADNE_MCP_TOKEN: this.#params.mcp.token }
+          : {}),
+      },
     });
     this.#channel = channel;
     try {
@@ -274,11 +285,12 @@ class CodexProcess implements HarnessProcess {
       this.#sink.fail(problem);
       return;
     }
-    const { cwd, model, permissionMode, resume } = this.#params;
+    const { cwd, model, permissionMode, resume, mcp } = this.#params;
     const settings = {
       cwd,
       ...MODES[permissionMode],
       ...(model ? { model } : {}),
+      ...(mcp ? { config: mcpConfig(mcp) } : {}),
     };
     const { thread, model: used } = await server.request<{
       thread: { id: string };
@@ -491,6 +503,22 @@ function turnOf(data: Record<string, unknown>): TurnInfo | undefined {
       message:
         typeof failure['message'] === 'string' ? failure['message'] : undefined,
       info: failure['codexErrorInfo'],
+    },
+  };
+}
+
+/**
+ * The run's own key to Ariadne's MCP server, over the user's `ariadne`
+ * server if they set one up (Codex lays a thread's config over theirs).
+ */
+function mcpConfig({ url, token }: RunMcp): Record<string, unknown> {
+  return {
+    mcp_servers: {
+      [MCP_SERVER_NAME]: {
+        url,
+        http_headers: { Authorization: `Bearer ${token}` },
+        enabled: true,
+      },
     },
   };
 }

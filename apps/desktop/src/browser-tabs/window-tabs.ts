@@ -77,8 +77,11 @@ export interface WindowTabsOptions {
    * history. Called for agents' tabs too; history leaves them out.
    */
   onPage?(tab: BrowserTab, navigated: boolean): void;
-  /** The profile agents' tabs open in, read at each open (Settings › Browser). */
-  agentProfile(): string;
+  /**
+   * The profile agents' tabs open in, read at each open: `asked` (from the
+   * run's identity) while it exists, else Settings › Browser's.
+   */
+  agentProfile(asked?: string): string;
   /** Where pinned tabs are kept, to open again in the next window. */
   pins?: PinStore;
   /** Used to space out pop-ups; tests pass a fixed clock. */
@@ -213,13 +216,17 @@ export class WindowTabs {
    * Opens a web page in a new tab for an agent, behind the one showing so
    * the user's page stays, and waits up to `waitMs` for it to load.
    */
-  async openForAgent(url: string, waitMs: number): Promise<BrowserTab> {
+  async openForAgent(
+    url: string,
+    waitMs: number,
+    profile?: string,
+  ): Promise<BrowserTab> {
     const checked = webUrl(url);
     if (!checked) throw new Error('Agents may only open web pages.');
     const tab = this.#list.open({
       background: true,
       byAgent: true,
-      profile: this.#options.agentProfile(),
+      profile: this.#options.agentProfile(profile),
     });
     if (!tab) {
       throw new Error(

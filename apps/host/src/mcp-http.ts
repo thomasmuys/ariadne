@@ -7,6 +7,7 @@ import {
   type ServerResponse,
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { AgentCaller } from './agent-keys.ts';
 import { tokensMatch } from './token.ts';
 
 /** Largest request body an agent may send. */
@@ -17,8 +18,13 @@ export interface McpHttpOptions {
   port: number;
   /** The token, or a function that reads it once the port is bound. */
   token: string | (() => string);
-  /** A fresh server for each request: every call stands alone. */
-  server: () => McpServer;
+  /**
+   * A fresh server for each request: every call stands alone. Gets the run
+   * a request came from when it came with one of `keys`.
+   */
+  server: (caller?: AgentCaller) => McpServer;
+  /** Runs' own keys, accepted beside the token. */
+  keys?: { find(offered: string): AgentCaller | undefined };
   /** Runs for each allowed request; what it returns runs when it closes. */
   begin?: () => (() => void) | undefined;
 }
@@ -38,6 +44,7 @@ export async function startMcpHttp({
   port,
   token: tokenSource,
   server: serverFor,
+  keys,
   begin,
 }: McpHttpOptions): Promise<RunningMcp> {
   let token = '';
@@ -48,10 +55,9 @@ export async function startMcpHttp({
     if (req.headers.origin !== undefined) return reply(res, 403, 'Forbidden');
     if (!allowedHosts.has(req.headers.host ?? ''))
       return reply(res, 403, 'Forbidden');
-    const auth = req.headers.authorization ?? '';
-    const scheme = /^bearer\s+/i.exec(auth);
-    const offered = scheme ? auth.slice(scheme[0].length).trim() : '';
-    if (!token || !tokensMatch(offered, token)) {
+    const offered = bearerOf(req);
+    const caller = offered ? keys?.find(offered) : undefined;
+    if (!caller && (!token || !tokensMatch(offered, token))) {
       res.setHeader('WWW-Authenticate', 'Bearer');
       return reply(res, 401, 'Unauthorized');
     }
@@ -63,7 +69,7 @@ export async function startMcpHttp({
     const body = await readJson(req);
     if (body === undefined) return reply(res, 400, 'Bad request');
 
-    const mcp = serverFor();
+    const mcp = serverFor(caller);
     // No session id generator: stateless mode.
     const transport = new StreamableHTTPServerTransport({
       enableJsonResponse: true,
@@ -102,6 +108,13 @@ export async function startMcpHttp({
     url: `http://127.0.0.1:${actual}/mcp`,
     close: () => closeServer(server),
   };
+}
+
+/** The bearer token a request offers; empty for none. */
+function bearerOf(req: IncomingMessage): string {
+  const auth = req.headers.authorization ?? '';
+  const scheme = /^bearer\s+/i.exec(auth);
+  return scheme ? auth.slice(scheme[0].length).trim() : '';
 }
 
 function reply(res: ServerResponse, status: number, message: string): void {

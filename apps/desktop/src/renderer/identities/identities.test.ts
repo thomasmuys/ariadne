@@ -6,6 +6,10 @@ import {
   resetConnectionNames,
   useConnectionNames,
 } from '../connection-names.ts';
+import {
+  AGENT_PROFILE_ID,
+  type BrowserProfiles,
+} from '../../browser-tabs/profiles.ts';
 import type { Picker } from '../picker/picker.ts';
 import type { SettingsContext } from '../settings/settings-section.ts';
 import {
@@ -20,6 +24,11 @@ import {
   resetIdentities,
   useIdentitySetup,
 } from './identity-setup.ts';
+import { browserChoices, browserPick } from './identity-browser.ts';
+import {
+  createIdentitySuggestions,
+  shownSuggestion,
+} from './identity-suggestions.ts';
 import {
   identityChoices,
   projectIdentityField,
@@ -31,12 +40,19 @@ const OWN = { claude: 'claude', codex: 'codex', gemini: 'gemini' } as const;
 const SETUP: IdentitySetup = {
   defaultId: PERSONAL,
   identities: [
-    { id: PERSONAL, name: 'Personal', connections: OWN, git: NO_GIT },
+    {
+      id: PERSONAL,
+      name: 'Personal',
+      connections: OWN,
+      git: NO_GIT,
+      browserProfile: null,
+    },
     {
       id: WORK,
       name: 'Work',
       connections: { ...OWN, claude: 'claude-0a1b2c3d' },
       git: NO_GIT,
+      browserProfile: 'p-work',
     },
   ],
 };
@@ -46,6 +62,15 @@ const WORK_CLAUDE = {
   name: 'Claude at work',
   folder: '/w',
   own: true,
+};
+
+const PROFILES: BrowserProfiles = {
+  version: 1,
+  profiles: [
+    { id: 'personal', name: 'Personal' },
+    { id: 'p-work', name: 'Work' },
+  ],
+  agentProfile: AGENT_PROFILE_ID,
 };
 
 const project = (fields: Partial<Project>): Project =>
@@ -184,6 +209,8 @@ describe('Settings › Identities', () => {
         },
         onHostState: () => () => {},
         openExternal: () => Promise.resolve(),
+        getBrowserProfiles: () => Promise.resolve(PROFILES),
+        onBrowserProfiles: () => () => {},
       },
       onError: () => {},
       connected: () => true,
@@ -286,9 +313,11 @@ describe('Settings › Identities', () => {
         takesCode: false,
       },
     });
-    expect(row.querySelector('.ai-sign-in-said')?.textContent).toContain(
-      'enter the code ABCD-1234',
-    );
+    // The browser profiles came meanwhile and redrew the rows.
+    expect(
+      root.querySelectorAll('.identity')[1]!.querySelector('.ai-sign-in-said')
+        ?.textContent,
+    ).toContain('enter the code ABCD-1234');
     // Another identity's sign-in changes nothing here.
     expect(
       root
@@ -324,5 +353,132 @@ describe('Settings › Identities', () => {
     remove.click();
     await new Promise((resolve) => setTimeout(resolve));
     expect(remove.textContent).toBe('Delete? Day job moves to Personal');
+  });
+
+  it('picks the browser profile an identity’s agents use', async () => {
+    const { root, calls } = mount();
+    await new Promise((resolve) => setTimeout(resolve));
+    const work = root.querySelector<Picker>(`#identity-${WORK}-browser`)!;
+    const personal = root.querySelector<Picker>(
+      `#identity-${PERSONAL}-browser`,
+    )!;
+    expect(work.value).toBe('p-work');
+    expect(personal.value).toBe('');
+    personal.value = 'personal';
+    personal.dispatchEvent(new Event('change'));
+    expect(calls.at(-1)).toEqual({
+      method: 'identities.update',
+      params: { id: PERSONAL, browserProfile: 'personal' },
+    });
+  });
+});
+
+describe('where an identity’s agents browse', () => {
+  it('offers Settings › Browser’s choice by name, agents’ own, then each profile', () => {
+    expect(
+      browserChoices({ ...PROFILES, agentProfile: 'p-work' }).map(
+        (choice) => choice.text,
+      ),
+    ).toEqual([
+      'As in Settings › Browser (Work)',
+      'Agents’ own profile',
+      'Personal',
+      'Work',
+    ]);
+    expect(browserChoices(undefined)[0]?.text).toBe(
+      'As in Settings › Browser (agents’ own profile)',
+    );
+  });
+
+  it('shows a deleted profile as Settings › Browser’s, which agents then get', () => {
+    expect(browserPick({ browserProfile: 'p-gone' }, PROFILES)).toBe('');
+    expect(browserPick({ browserProfile: 'p-work' }, PROFILES)).toBe('p-work');
+    expect(browserPick({ browserProfile: AGENT_PROFILE_ID }, PROFILES)).toBe(
+      AGENT_PROFILE_ID,
+    );
+    // Before the profiles come, the pick is kept.
+    expect(browserPick({ browserProfile: 'p-gone' }, undefined)).toBe('p-gone');
+  });
+});
+
+describe('the identity suggested for a linked folder', () => {
+  const suggestion = { identityId: WORK, owner: 'acme-corp' };
+
+  it('is shown until the project works as it, or it is deleted', () => {
+    expect(shownSuggestion(suggestion, { identityId: null }, SETUP)).toEqual({
+      name: 'Work',
+      owner: 'acme-corp',
+    });
+    expect(
+      shownSuggestion(suggestion, { identityId: WORK }, SETUP),
+    ).toBeUndefined();
+    expect(
+      shownSuggestion(
+        suggestion,
+        { identityId: null },
+        { ...SETUP, identities: SETUP.identities.slice(0, 1) },
+      ),
+    ).toBeUndefined();
+  });
+
+  it('asks after a link, offers the identity, and saves it on one click', async () => {
+    useIdentitySetup(SETUP);
+    let redraws = 0;
+    const suggestions = createIdentitySuggestions({
+      api: {
+        call: ((method: string) =>
+          Promise.resolve(
+            method === 'identities.suggest' ? suggestion : null,
+          )) as never,
+      },
+      changed: () => redraws++,
+    });
+    const game = project({ id: 'p1', name: 'Game' });
+    const saved: string[] = [];
+    const use = (id: string) => {
+      saved.push(id);
+      return Promise.resolve();
+    };
+    expect(suggestions.element(game, use)).toBeNull();
+    suggestions.ask('p1');
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(redraws).toBe(1);
+    const offer = suggestions.element(game, use)!;
+    expect(offer.textContent).toContain(
+      'This repository is under acme-corp on GitHub, where Work has worked before.',
+    );
+    const accept = [...offer.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Use Work',
+    )!;
+    accept.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(saved).toEqual([WORK]);
+    expect(suggestions.element(game, use)).toBeNull();
+  });
+
+  it('goes on Not now, and an answer to an older question does not bring it back', async () => {
+    useIdentitySetup(SETUP);
+    let answer!: (value: unknown) => void;
+    const suggestions = createIdentitySuggestions({
+      api: {
+        call: (() => new Promise((resolve) => (answer = resolve))) as never,
+      },
+      changed: () => {},
+    });
+    const game = project({ id: 'p1', name: 'Game' });
+    const use = () => Promise.resolve();
+    suggestions.ask('p1');
+    const first = answer;
+    suggestions.ask('p1');
+    answer(suggestion);
+    await new Promise((resolve) => setTimeout(resolve));
+    const offer = suggestions.element(game, use)!;
+    [...offer.querySelectorAll('button')]
+      .find((button) => button.textContent === 'Not now')!
+      .click();
+    expect(suggestions.element(game, use)).toBeNull();
+    first(suggestion);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(suggestions.element(game, use)).toBeNull();
   });
 });

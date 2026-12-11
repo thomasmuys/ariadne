@@ -41,10 +41,16 @@ export class ProfileService<S> {
   }
 
   /**
-   * Where agents' tabs open: agents' own profile unless the user chose
-   * another in Settings. Each agent identity may override it later (#597).
+   * Where agents' tabs open: `asked`, the profile a run's identity names,
+   * while it exists; otherwise agents' own profile unless the user chose
+   * another in Settings › Browser.
    */
-  agentProfile(): string {
+  agentProfile(asked?: string): string {
+    if (
+      asked !== undefined &&
+      (asked === AGENT_PROFILE_ID || this.#list.get(asked))
+    )
+      return asked;
     return this.#list.state().agentProfile;
   }
 

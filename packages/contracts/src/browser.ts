@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_CLIP_MARKDOWN, MAX_CLIP_TITLE } from './clips.ts';
+import { BrowserProfileId } from './browser-profile.ts';
 import { WebUrl } from './links.ts';
 
 /**
@@ -45,7 +46,15 @@ export type TabPart = z.infer<typeof TabPart>;
 /** What the host asks of the app's tabs for an agent. */
 export const BrowserRequest = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('list') }),
-  z.object({ kind: z.literal('open'), url: WebUrl }),
+  z.object({
+    kind: z.literal('open'),
+    url: WebUrl,
+    /**
+     * The browser profile the run's identity names for its agents; left
+     * out, or gone from the app, the tab follows Settings › Browser.
+     */
+    profile: BrowserProfileId.optional(),
+  }),
   z.object({ kind: z.literal('read'), id: AgentTabId, part: TabPart }),
   z.object({ kind: z.literal('close'), id: AgentTabId }),
 ]);

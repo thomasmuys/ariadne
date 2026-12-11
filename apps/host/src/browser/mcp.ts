@@ -58,6 +58,8 @@ export function pageText(
 export function registerBrowserTools(
   server: McpServer,
   browser: BrowserTabs,
+  /** Where tabs this agent opens go: its run's identity's profile. */
+  profile?: string,
 ): void {
   server.registerTool(
     'list_tabs',
@@ -88,7 +90,11 @@ export function registerBrowserTools(
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
     async ({ url }: { url: string }) => {
-      const answer = await browser.request({ kind: 'open', url });
+      const answer = await browser.request({
+        kind: 'open',
+        url,
+        ...(profile === undefined ? {} : { profile }),
+      });
       if (answer.kind !== 'tab') return failure(answer);
       const { tab } = answer;
       if (tab.error) {

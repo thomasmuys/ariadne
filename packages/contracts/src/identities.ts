@@ -5,6 +5,7 @@ import {
   FolderHarness,
   type RunHarness,
 } from './connection-ids.ts';
+import { BrowserProfileId } from './browser-profile.ts';
 import { SignInProgress } from './sign-in.ts';
 import { NoParams } from './no-params.ts';
 
@@ -139,6 +140,11 @@ export const Identity = z.object({
   name: z.string().min(1).max(MAX_IDENTITY_NAME_CHARS),
   connections: IdentityConnections,
   git: IdentityGit,
+  /**
+   * The browser profile its runs' agents open tabs in; null follows
+   * Settings › Browser. A profile deleted since means the same.
+   */
+  browserProfile: BrowserProfileId.nullable(),
 });
 export type Identity = z.infer<typeof Identity>;
 
@@ -148,6 +154,17 @@ export type Identity = z.infer<typeof Identity>;
  */
 export const GitHubSignIn = SignInProgress.extend({ id: IdentityId });
 export type GitHubSignIn = z.infer<typeof GitHubSignIn>;
+
+/**
+ * The identity a project could work as, going by a linked folder's GitHub
+ * owner: an account or organisation that identity has pushed to before.
+ */
+export const IdentitySuggestion = z.object({
+  identityId: IdentityId,
+  /** The GitHub account or organisation the folder's `origin` is under. */
+  owner: z.string().regex(GITHUB_LOGIN),
+});
+export type IdentitySuggestion = z.infer<typeof IdentitySuggestion>;
 
 /** Every identity, oldest first, and which one is the default. */
 export const IdentitySetup = z.object({
@@ -203,8 +220,21 @@ export const IdentityMethods = {
       connections: IdentityConnections.optional(),
       /** Git and GitHub fields to change; those left out stay. */
       git: IdentityGitInput.optional(),
+      /** Where its agents browse; null follows Settings › Browser. */
+      browserProfile: BrowserProfileId.nullable().optional(),
     }),
     result: IdentitySetup,
+  },
+  /**
+   * The identity project `projectId` could work as, going by its linked
+   * folders' GitHub owners, or null. Only an identity other than the one
+   * the project works as now, and only when one identity alone has pushed
+   * to that owner. The app asks; it never switches on its own.
+   */
+  'identities.suggest': {
+    // A project's id (`ProjectId`); projects.ts imports this file.
+    params: z.object({ projectId: z.uuid() }),
+    result: IdentitySuggestion.nullable(),
   },
   /** Makes an identity the default. */
   'identities.setDefault': {

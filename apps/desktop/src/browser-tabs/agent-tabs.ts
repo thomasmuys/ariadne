@@ -93,6 +93,7 @@ async function answer(
       const tab = await window.tabs.openForAgent(
         request.url,
         AGENT_LOAD_WAIT_MS,
+        request.profile,
       );
       return {
         kind: 'tab',

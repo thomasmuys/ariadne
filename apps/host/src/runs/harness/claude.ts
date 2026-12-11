@@ -17,6 +17,7 @@ import {
   type ResultMessage,
 } from './claude-messages.ts';
 import {
+  MCP_SERVER_NAME,
   startedNote,
   type Harness,
   type HarnessProcess,
@@ -88,6 +89,18 @@ class ClaudeProcess implements HarnessProcess {
       settingSources: ['user', 'project', 'local'],
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       env: { ...harness.env, ...params.env },
+      // Named as the user's own Ariadne server, so the agent sees it once.
+      ...(params.mcp
+        ? {
+            mcpServers: {
+              [MCP_SERVER_NAME]: {
+                type: 'http',
+                url: params.mcp.url,
+                headers: { Authorization: `Bearer ${params.mcp.token}` },
+              },
+            },
+          }
+        : {}),
       ...(params.model ? { model: params.model } : {}),
       ...(params.resume ? { resume: params.resume } : {}),
     };

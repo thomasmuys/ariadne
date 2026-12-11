@@ -155,7 +155,7 @@ export function setUpBrowserTabs(
         country: () => app.getLocaleCountryCode(),
       }),
       zoom: zoomStore(),
-      agentProfile: () => profiles().agentProfile(),
+      agentProfile: (asked) => profiles().agentProfile(asked),
       pins: pinStore((profile) => profiles().check(profile)),
       onPage: (tab, navigated) => recordVisit(client, pageSeen(tab, navigated)),
     });

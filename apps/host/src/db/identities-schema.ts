@@ -26,5 +26,7 @@ export const identities = sqliteTable('identities', {
   github: text('github'),
   /** The path of an SSH key file, never the key. */
   sshKey: text('ssh_key'),
+  /** The browser profile its agents' tabs open in; null: Settings › Browser. */
+  browserProfile: text('browser_profile'),
   createdAt: text('created_at').notNull(),
 });
