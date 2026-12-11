@@ -7,6 +7,7 @@ import {
 } from './conversation-attachments.ts';
 import { identityConnection, type Identity } from './identities.ts';
 import { MemorySuggestion } from './memory.ts';
+import { PageId, YjsUpdate } from './pages.ts';
 import { AiChoice, ModelId } from './models.ts';
 import { ProjectId } from './projects.ts';
 import { MAX_NARROWED_HITS, SearchSpan } from './search-scope.ts';
@@ -236,11 +237,13 @@ export const ConversationSearchHit = z.object({
   id: ConversationId,
   title: z.string(),
   /**
-   * Around the first match in its messages, matched words between
-   * MATCH_START and MATCH_END; plain text. When only the title matched, the
-   * start of the conversation; empty when nothing was typed.
+   * Around the match in the message that matched best, matched words
+   * between MATCH_START and MATCH_END; plain text. Empty when only the
+   * title matched or nothing was typed.
    */
   snippet: z.string(),
+  /** The message the snippet is from, to open the conversation at; null with no snippet. */
+  messageId: z.number().int().nullable(),
   updatedAt: z.iso.datetime(),
 });
 export type ConversationSearchHit = z.infer<typeof ConversationSearchHit>;
@@ -361,6 +364,18 @@ export const ConversationMethods = {
       conversationId: ConversationId,
       message: ConversationMessage,
     }),
+  },
+  /**
+   * Adds answer `answerId` to the end of page `pageId`, under a line that
+   * links back to its conversation. Answers with the Yjs update that takes
+   * it out again, for Undo.
+   */
+  'conversations.saveToPage': {
+    params: z.object({
+      answerId: z.number().int().positive(),
+      pageId: PageId,
+    }),
+    result: z.object({ undo: YjsUpdate }),
   },
 } as const;
 

@@ -81,6 +81,54 @@ button.chat-item[aria-current='true'] {
   font-weight: 400;
 }
 
+/* The box that finds conversations by words, above the list. */
+.chat-find-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-2) var(--space-2) 0;
+  background: var(--canvas);
+}
+
+.chat-find {
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-list-status {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) 0;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.chat-list-status:empty,
+.chat-list[hidden] {
+  display: none;
+}
+
+/* The line where the words matched, under a found conversation's title. */
+.chat-item-snippet {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.chat-item-snippet mark {
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.chat-list-note {
+  padding: var(--space-1) var(--space-2);
+}
+
 .chat-list-empty {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -146,6 +194,28 @@ button.chat-item[aria-current='true'] {
 .chat-message {
   margin: 0 0 var(--space-4);
   line-height: 1.6;
+}
+
+/* A message opened from search glows a moment, so the eye finds it. */
+.chat-message[data-found] {
+  border-radius: var(--radius);
+  animation: chat-found 1.6s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-message[data-found] {
+    animation: none;
+  }
+}
+
+@keyframes chat-found {
+  from {
+    box-shadow: 0 0 0 4px var(--highlight-strong);
+  }
+
+  to {
+    box-shadow: 0 0 0 4px transparent;
+  }
 }
 
 .chat-question .chat-text {
@@ -617,4 +687,31 @@ button.chat-item[aria-current='true'] {
 #ai-panel .chat-title,
 #ai-panel .chat-title-field {
   flex-basis: 12ch;
+}
+
+/* Save to page under an answer: find a page or name a new one. */
+.chat-save-page {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  overflow-y: auto;
+}
+
+.chat-save-page[hidden] {
+  display: none;
+}
+
+.chat-save-label {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* A message a search took the keyboard to glows instead of wearing a ring:
+   it is read out from its start, but is not a control. */
+.chat-message[tabindex='-1']:focus {
+  outline: none;
 }

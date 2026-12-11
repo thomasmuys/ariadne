@@ -10,6 +10,7 @@ import { createChatLayout } from './parts/layout.ts';
 import { createConversationPane, type LastAnswer } from './parts/pane.ts';
 import type { LinkTarget } from './state/markdown.ts';
 import type { ProjectOf } from './parts/connection-note.ts';
+import type { SaveToPageOptions } from './parts/save-to-page.ts';
 
 export interface ConversationsViewOptions {
   root: HTMLElement;
@@ -33,15 +34,26 @@ export interface ConversationsViewOptions {
   onOpen?(): void;
   /** The chosen project: replies sign in as its identity. */
   project?: ProjectOf;
+  /** Save to page under answers. */
+  saveTo?: SaveToPageOptions;
   onError(error: unknown): void;
 }
+
+/** A conversation to show: its id, or its id and a message to scroll to. */
+export type ConversationTarget =
+  string | { id: string; messageId?: number | undefined };
 
 export interface ConversationsView {
   readonly visible: boolean;
   /** Edit and Retry on the last question, for their commands. */
   readonly answers: LastAnswer;
-  /** Shows the view on conversation `id`, or the last one open. */
-  show(id?: string): Promise<void>;
+  /**
+   * Shows the view on a conversation, at one of its messages when given,
+   * or on the last one open.
+   */
+  show(target?: ConversationTarget): Promise<void>;
+  /** Puts the keyboard in the box that searches conversations. */
+  focusSearch(): void;
   hide(): void;
   setConnected(connected: boolean): void;
   /** Loads again what changed while the host was away. */
@@ -71,6 +83,7 @@ export function createConversationsView({
   onShown = () => {},
   onOpen,
   project,
+  saveTo,
   onError,
   openArtifacts,
   openConnection,
@@ -89,9 +102,12 @@ export function createConversationsView({
     renderList: (list, openId) => layout.listPane.render(list, openId),
     onRender: (id) => shown.report(id),
     project,
+    saveTo,
     onError,
   });
   const layout = createChatLayout(root, {
+    api,
+    visible: () => visible,
     pane,
     openArtifacts,
     openMemory: () => pane.openMemory(),
@@ -102,23 +118,28 @@ export function createConversationsView({
     get visible() {
       return visible;
     },
-    async show(id) {
+    async show(target) {
+      const { id, messageId } =
+        typeof target === 'string' ? { id: target } : (target ?? {});
       const wasVisible = visible;
       if (!wasVisible) onOpen?.();
       visible = true;
       root.hidden = false;
-      if (id) pane.select(id);
-      pane.render();
       if (!wasVisible) layout.heading.focus();
+      // A message found by search takes the keyboard once it shows.
+      if (id) pane.select(id, messageId);
+      pane.render();
       await Promise.all([
         pane.loadList(),
         id ? undefined : pane.loadMessages(),
       ]);
       if (!wasVisible && pane.openId === undefined) pane.composer.input.focus();
     },
+    focusSearch: () => layout.listPane.focusSearch(),
     hide() {
       // Answers on their way belong to a view nobody looks at now.
       if (visible) pane.leave();
+      layout.listPane.leave();
       visible = false;
       shown.report(undefined, { quiet: true });
       root.hidden = true;

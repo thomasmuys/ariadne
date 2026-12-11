@@ -24,7 +24,11 @@ import {
   createRetryControls,
   type AnswerActions,
 } from './answer-bar.ts';
+import type { SaveToPage } from './save-to-page.ts';
 import { sentAttachments } from './sent-attachments.ts';
+
+/** How long a message a search opened at glows, as in conversations.css. */
+const FOUND_MS = 1600;
 
 /** What the transcript shows besides the messages. */
 interface TranscriptState {
@@ -40,6 +44,11 @@ export interface Transcript {
   render(open: OpenConversation | undefined, state: TranscriptState): void;
   /** Draws only the reply on its way, as text streams in. */
   renderLive(open: OpenConversation): void;
+  /**
+   * Scrolls to message `id`, marks it a moment and puts the keyboard on
+   * it; false while it is not drawn.
+   */
+  reveal(id: number): boolean;
 }
 
 const INTRO =
@@ -70,6 +79,8 @@ function refs(
 type TranscriptOptions = ReplyChangesOptions &
   MemoryAnswers &
   AnswerActions & {
+    /** Save to page under answers; left out, answers have none. */
+    saveTo?: SaveToPage | undefined;
     /** Opens an attached file with the computer's own app. */
     openFile(file: { id: string; name: string }): void;
     /** Puts the last question back in the box to change it. */
@@ -83,15 +94,28 @@ function questionItem(
   options: TranscriptOptions,
 ): HTMLLIElement {
   const { open } = options;
-  return el(
-    'li',
-    { className: 'chat-message chat-question' },
+  return messageItem(
+    message,
+    'chat-question',
     el('div', { className: 'chat-text', textContent: message.text }),
     ...sentAttachments(message.attachments, options),
     // The page it was asked beside, titled as it was then.
     ...refs('About', message.reads, open),
     ...(editable ? [editButton(message, options)] : []),
   );
+}
+
+/** A message's row, which a search can find by its id. */
+function messageItem(
+  message: ConversationMessage,
+  kind: 'chat-question' | 'chat-answer',
+  ...children: (Node | string)[]
+): HTMLLIElement {
+  const item = el('li', { className: `chat-message ${kind}` }, ...children);
+  item.dataset['messageId'] = String(message.id);
+  // A redraw keeps the keyboard on a message a search took it to.
+  item.dataset['focusKey'] = `message-${String(message.id)}`;
+  return item;
 }
 
 function editButton(
@@ -116,9 +140,9 @@ function answerItem(
   options: TranscriptOptions,
 ): HTMLLIElement {
   const { open } = options;
-  return el(
-    'li',
-    { className: 'chat-message chat-answer' },
+  return messageItem(
+    message,
+    'chat-answer',
     ...(message.text ? [richText(message.text, open)] : []),
     ...refs('Read', message.reads, open),
     ...replyChanges(message.changes, options),
@@ -129,10 +153,58 @@ function answerItem(
   );
 }
 
+/** Save to page under an answer with text, when the transcript offers it. */
+function saveButton(
+  answer: ConversationMessage,
+  options: TranscriptOptions,
+): HTMLElement | undefined {
+  return answer.text ? options.saveTo?.button(answer) : undefined;
+}
+
+/**
+ * The message a search opened the conversation at in `list`: scrolled to,
+ * given the keyboard, and marked while it glows, through redraws too.
+ */
+function foundMark(list: HTMLElement) {
+  let found: { id: number; timer: ReturnType<typeof setTimeout> } | undefined;
+
+  /** Marks the found message's row, if drawn. */
+  function mark(id = found?.id): HTMLElement | null {
+    if (id === undefined) return null;
+    const item = list.querySelector<HTMLElement>(
+      `[data-message-id="${String(id)}"]`,
+    );
+    if (!item) return null;
+    // Read out from the start of the message; it takes no Tab stop.
+    item.tabIndex = -1;
+    item.dataset['found'] = 'true';
+    return item;
+  }
+
+  return {
+    mark: () => void mark(),
+    /** Shows message `id`; false while it is not drawn. */
+    reveal(id: number): boolean {
+      if (found) clearTimeout(found.timer);
+      found = undefined;
+      for (const item of list.querySelectorAll<HTMLElement>('[data-found]'))
+        delete item.dataset['found'];
+      const item = mark(id);
+      if (!item) return false;
+      // Redraws while it glows mark it again.
+      found = { id, timer: setTimeout(() => (found = undefined), FOUND_MS) };
+      item.scrollIntoView({ block: 'center' });
+      item.focus({ preventScroll: true });
+      return true;
+    },
+  };
+}
+
 /** The messages of the open conversation, as a log. */
 export function createTranscript(options: TranscriptOptions): Transcript {
   const { open } = options;
   const list = el('ol', { className: 'chat-messages' });
+  const found = foundMark(list);
   const element = el('div', { className: 'chat-transcript' }, list);
   element.setAttribute('role', 'log');
   element.setAttribute('aria-label', 'Messages');
@@ -160,11 +232,13 @@ export function createTranscript(options: TranscriptOptions): Transcript {
       ...(answer ? [answerItem(answer, options)] : []),
     ];
     if (answer)
-      items
-        .at(-1)
-        ?.append(
-          ...answerBar(answers, answer, options, idle ? retry : undefined),
-        );
+      items.at(-1)?.append(
+        ...answerBar(answers, answer, options, {
+          retry: idle ? retry : undefined,
+          // Not while it is on its way: it may still change.
+          save: last && answering ? undefined : saveButton(answer, options),
+        }),
+      );
     if (question && question.id === editing)
       for (const item of items) item.classList.add('chat-replacing');
     return items;
@@ -197,8 +271,9 @@ export function createTranscript(options: TranscriptOptions): Transcript {
     state: TranscriptState,
   ): void {
     last = { open: conversation, state };
-    // A redraw would take away the Undo button being pressed.
-    if (guard.held() || retry.isOpen) return;
+    // A redraw would take away the Undo button being pressed, or the
+    // button an open menu or page chooser belongs to.
+    if (guard.held() || retry.isOpen || options.saveTo?.isOpen) return;
     if (liveFrame !== undefined) cancelAnimationFrame(liveFrame);
     liveFrame = undefined;
     const follow = atEnd();
@@ -222,7 +297,10 @@ export function createTranscript(options: TranscriptOptions): Transcript {
       items.push(liveItem);
     }
     keepingChangeFocus(list, () =>
-      keepingFocus(list, () => list.replaceChildren(...items)),
+      keepingFocus(list, () => {
+        list.replaceChildren(...items);
+        found.mark();
+      }),
     );
     if (follow) element.scrollTop = element.scrollHeight;
   }
@@ -239,5 +317,5 @@ export function createTranscript(options: TranscriptOptions): Transcript {
     });
   }
 
-  return { element, render, renderLive };
+  return { element, render, renderLive, reveal: found.reveal };
 }

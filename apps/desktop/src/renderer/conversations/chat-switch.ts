@@ -11,7 +11,9 @@ import { followProjectAi, type ProjectAi } from '../project-ai.ts';
 import type { ShortcutsView } from '../shortcuts.ts';
 import { createAssistantPanel, type OpenPage } from './assistant-panel.ts';
 import type { Command } from '../commands/registry.ts';
+import type { Shell } from '../shell.ts';
 import type { LastAnswer } from './parts/pane.ts';
+import type { SaveToPageOptions } from './parts/save-to-page.ts';
 import { LISTING_TOOLS } from './parts/composer.ts';
 import {
   createConversationLinks,
@@ -19,9 +21,11 @@ import {
 } from './conversation-links.ts';
 import {
   createConversationsView,
+  type ConversationTarget,
   type ConversationsView,
   type ConversationsViewOptions,
 } from './conversations-view.ts';
+import { onFindKey } from '../find-key.ts';
 import { latestAnswer, latestAnswerPer } from '../latest-answer.ts';
 
 export type { ItemTarget } from './state/markdown.ts';
@@ -56,8 +60,6 @@ export interface ChatSwitchOptions {
   ): void;
   /** The editors whose conversation chips follow renames and deletes. */
   editors(): (Editor | undefined)[];
-  /** The page that stays open behind the view, if any. */
-  currentPage(): string | undefined;
   /** The side panel's root. */
   panelRoot: HTMLElement;
   /** The page in front, when nothing else shows in its place. */
@@ -73,6 +75,11 @@ export interface ChatSwitchOptions {
   projectAi(): ProjectAi;
   /** Opens Settings, on a section or a part of one (`assistant#…`). */
   openSettings(target: string): void;
+  /**
+   * The page that stays open behind the view, if any, every page (for Save
+   * to page under answers) and the notice it says it saved in.
+   */
+  shell: Pick<Shell, 'current' | 'pages' | 'showNotice'>;
   run(work: Promise<unknown>): void;
   onError(error: unknown): void;
 }
@@ -91,8 +98,8 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   artifacts: Artifacts;
   /** What page editors need for conversation chips and artifact embeds. */
   editorOptions: ConversationLinks['chipOptions'] & Artifacts['editorOptions'];
-  /** Shows the Assistant view, on conversation `id` when given. */
-  show(id?: string): void;
+  /** Shows the Assistant view, on a conversation (at a message) when given. */
+  show(target?: ConversationTarget): void;
   hide(): void;
   /** Ctrl+J: the side panel beside a page, the view elsewhere. */
   toggle(): void;
@@ -124,6 +131,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
         // One conversation on screen at a time: the view takes the panel's.
         onOpen: () => panel.hide(),
         project: () => options.projectAi().project,
+        saveTo: saveToPage(options),
         onShown: (id) => {
           shortcuts.setCurrent(id ? { kind: 'conversation', id } : undefined);
           if (id) shortcuts.opened({ kind: 'conversation', id });
@@ -133,7 +141,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     {
       afterHide: () => {
         // The page behind is current again in Recent and Favourites.
-        const page = options.currentPage();
+        const page = currentPage(options);
         shortcuts.setCurrent(page ? { kind: 'page', id: page } : undefined);
       },
       rowClick: () => toggle(),
@@ -150,6 +158,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
     page: options.pageInFront,
     beforeSend: options.beforeSend,
     project: () => options.projectAi().project,
+    saveTo: saveToPage(options),
     openFullScreen(id, draft) {
       chatSwitch.show(id);
       if (id) view.carryDraft(draft);
@@ -184,6 +193,7 @@ export function createChatSwitch(options: ChatSwitchOptions): {
   });
   const loadModels = modelLoader(options, [view, panel]);
   options.views.commands.add(...answerCommands(view, panel));
+  searchConversations(options, view, () => chatSwitch.show());
   projectChanged();
   let connected = false;
   let everConnected = false;
@@ -206,13 +216,51 @@ export function createChatSwitch(options: ChatSwitchOptions): {
       everConnected ||= value;
       connected = value;
     },
-    show(id) {
+    show(target) {
       loadModels();
-      chatSwitch.show(id);
+      chatSwitch.show(target);
     },
     hide: () => chatSwitch.hide(),
     toggle,
   };
+}
+
+const currentPage = ({ shell }: Pick<ChatSwitchOptions, 'shell'>) =>
+  shell.current?.id;
+
+/** Save to page under answers: the window's pages, the page behind and the project. */
+function saveToPage(options: ChatSwitchOptions): SaveToPageOptions {
+  return {
+    pages: () => options.shell.pages,
+    currentPage: () => currentPage(options),
+    project: () => options.projectAi().project?.id,
+    showNotice: options.shell.showNotice,
+  };
+}
+
+/**
+ * Ctrl+K's Search conversations, which shows the Assistant view with its
+ * search box ready, and Ctrl+F in the view, which goes to that box.
+ */
+function searchConversations(
+  options: Pick<ChatSwitchOptions, 'connected' | 'views'>,
+  view: Pick<ConversationsView, 'visible' | 'focusSearch'>,
+  show: () => void,
+): void {
+  options.views.commands.add({
+    id: 'assistant.search',
+    title: 'Search conversations',
+    keywords: ['assistant', 'chat', 'find', 'past', 'history', 'answer'],
+    enabled: options.connected,
+    run: () => {
+      show();
+      view.focusSearch();
+    },
+  });
+  onFindKey(
+    () => view.visible,
+    () => view.focusSearch(),
+  );
 }
 
 /**

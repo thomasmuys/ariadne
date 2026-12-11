@@ -115,6 +115,7 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `draft_mail_reply`      | A reply, reply all or forward kept as the conversation's draft, not sent              |
 | `draft_new_mail`        | A new mail kept under Drafts in the Mail view, not sent                               |
 | `find_runs`             | Agent runs by words in prompts and messages, project, agent, state and start day      |
+| `find_conversations`    | Conversations with the assistant by words in titles, questions and answers, and day   |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
 

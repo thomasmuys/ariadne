@@ -10,6 +10,8 @@ const ALLOWED: [file: string, fragment: string][] = [
   ['task-fields.css', ' 0s 250ms'],
   // A found setting's glow, turned off by its own reduced-motion rule.
   ['settings.css', 'settings-found 1.6s'],
+  // A message found by search glows the same way, with the same rule.
+  ['conversations.css', 'chat-found 1.6s'],
   // The editor's caret blinks as the system's does.
   ['editor-core.css', 'prosemirror-cursor-blink 1.1s'],
 ];

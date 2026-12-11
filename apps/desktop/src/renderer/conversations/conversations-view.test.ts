@@ -696,6 +696,37 @@ describe('the Assistant view', () => {
     expect(document.activeElement?.textContent).toBe('Not saved');
     dismissAnswer = false;
   });
+
+  it('opens a conversation at the message a search found, and marks it', async () => {
+    const { root, view } = setup([conversation()], [message(1), reply()]);
+    await view.show({ id: ID, messageId: 2 });
+    await flush();
+    const found = root.querySelector<HTMLElement>('[data-message-id="2"]')!;
+    expect(found.dataset['found']).toBe('true');
+    expect(document.activeElement).toBe(found);
+  });
+
+  it('offers Save to page under answers with text, when given pages', async () => {
+    const { root, view } = setup(
+      [conversation()],
+      [message(1), reply()],
+      undefined,
+      {
+        saveTo: {
+          pages: () => [],
+          currentPage: () => undefined,
+          project: () => undefined,
+          showNotice: () => {},
+        },
+      },
+    );
+    await view.show(ID);
+    await flush();
+    expect(texts(root, '.chat-answer .chat-answer-bar button')).toContain(
+      'Save to page',
+    );
+    expect(texts(root, '.chat-question button')).not.toContain('Save to page');
+  });
 });
 
 describe('Edit, Retry and the answers to flip between', () => {

@@ -267,6 +267,7 @@ On a [row page's properties](/use/databases#properties):
 | ----------- | --------------------------------------------------------------------------------------------------- |
 | Ctrl+Enter  | Start a run, send a reply, post a comment, or start an improvement                                  |
 | Ctrl+F      | In Agent runs: [find runs](/use/agent-runs#find-runs)                                               |
+| Ctrl+F      | In the Assistant: [search conversations](/use/assistant#find-a-past-conversation)                   |
 | Enter       | Send to the assistant                                                                               |
 | Shift+Enter | New line in the assistant                                                                           |
 | Ctrl+U      | [Attach files](/use/assistant#attach-files-pictures-and-pages) to a question                        |

@@ -1,3 +1,4 @@
+import type { AriadneBridge } from '../../../ipc.ts';
 import { button, el } from '../../dom.ts';
 import { createViewHead } from '../../view-head.ts';
 import { createListPane, type ListPane } from './list-pane.ts';
@@ -15,10 +16,15 @@ export interface ChatLayout {
 export function createChatLayout(
   root: HTMLElement,
   {
+    api,
+    visible,
     pane,
     openArtifacts,
     openMemory,
   }: {
+    api: Pick<AriadneBridge, 'call'>;
+    /** Whether the view is on screen. */
+    visible(): boolean;
     pane: Pick<
       ConversationPane,
       'element' | 'composer' | 'select' | 'startNew'
@@ -43,7 +49,12 @@ export function createChatLayout(
   );
   const heading = viewHead.title;
   heading.textContent = 'Assistant';
-  const listPane = createListPane({ area: root, select: pane.select });
+  const listPane = createListPane({
+    area: root,
+    api,
+    visible,
+    select: pane.select,
+  });
   root.replaceChildren(
     viewHead.element,
     el('div', { className: 'chat-columns' }, listPane.element, pane.element),

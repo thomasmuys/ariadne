@@ -294,6 +294,7 @@ createSearchPalette(shell, [searchButton, rail.titleBar.search], {
   openMail: (id) => mail.open(id),
   shortcuts: () => shortcuts,
   ...viewLinks,
+  openConversation: (id, messageId) => chat.show({ id, messageId }),
 });
 
 // ── Comments ───────────────────────────────────────────────────────────────
@@ -571,7 +572,6 @@ const chat = createChatSwitch({
   shortcuts,
   open: openItem,
   editors: () => [shell.current?.editor, chips.descriptionEditor],
-  currentPage: () => shell.current?.id,
   panelRoot: $('#ai-panel'),
   // Every view shown in the page's place names itself in `data-view`.
   pageInFront: () =>
@@ -582,6 +582,7 @@ const chat = createChatSwitch({
   connected: () => shell.connected,
   projectAi: () => projectAi(anyProjects(shell), shell.selectedProject),
   openSettings,
+  shell,
   run,
   onError: showError,
 });

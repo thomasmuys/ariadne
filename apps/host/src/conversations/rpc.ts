@@ -14,7 +14,9 @@ import { ANTIGRAVITY_CLI } from '../acp/acp-agents.ts';
 import { checkAcpSession } from '../acp/acp-session-check.ts';
 import { testConnection } from './connection-test.ts';
 import { Conversations, type ConversationChange } from './conversations.ts';
+import { saveAnswer, type SaveAnswerStores } from './save-answer.ts';
 import { ConversationSearch } from './search.ts';
+import { ConversationStore } from './store.ts';
 
 type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
 
@@ -49,6 +51,7 @@ export function conversationFeature(
     identities,
   } = workspace;
   const mail = new MailStore(db);
+  const search = new ConversationSearch(db);
   /** Stops connection tests that run outside `Conversations`. */
   const closing = new AbortController();
   const ai = new AiService({
@@ -78,6 +81,7 @@ export function conversationFeature(
         artifacts,
         files: (id) => files.info(id),
         conversationTitle: (id) => conversations.title(id),
+        conversationSearch: search,
         mailSubject: (messageId) => mail.subjectOf(messageId),
         projectFiles,
         mail: mailAgent,
@@ -97,7 +101,10 @@ export function conversationFeature(
   );
   return {
     handlers: {
-      ...conversationHandlers(conversations, new ConversationSearch(db)),
+      ...conversationHandlers(conversations, search, {
+        store: new ConversationStore(db, () => new Date()),
+        pages,
+      }),
       'connections.test': ({ id }) =>
         testConnection(
           conversations,
@@ -111,6 +118,7 @@ export function conversationFeature(
           id,
         ),
     },
+    agentTools: { conversationSearch: search },
     // Replies on their way keep what they got so far.
     close: () => {
       closing.abort();
@@ -123,6 +131,7 @@ export function conversationFeature(
 function conversationHandlers<C>(
   conversations: Conversations,
   search: ConversationSearch,
+  saving: SaveAnswerStores,
 ): Pick<RpcHandlers<C>, ConversationMethod> {
   return {
     'conversations.list': () => conversations.list(),
@@ -159,6 +168,7 @@ function conversationHandlers<C>(
     'conversations.undo': ({ changeId }) => conversations.undo(changeId),
     'conversations.answerMemory': ({ messageId, index, save }) =>
       conversations.answerMemory(messageId, index, save),
+    'conversations.saveToPage': (asked) => saveAnswer(saving, asked),
   };
 }
 
