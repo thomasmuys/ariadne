@@ -13,9 +13,10 @@ import { choicePill } from '../databases/property-display.ts';
 import { el } from '../dom.ts';
 import { icon, type IconName } from '../icons.ts';
 import { ICON_PATHS } from '../icon-paths.ts';
-import { labelled } from '../picker/choices.ts';
 import { createPicker } from '../picker/picker.ts';
-import { progressMark, statusPicker } from '../task-controls.ts';
+import { progressMark } from '../task-controls.ts';
+import { priorityChoices, statusMark } from '../task-marks/task-marks.ts';
+import { STATUS_ICONS } from '../task-marks/mark-icons.ts';
 import { COLOR_LABELS, labelChip, PRIORITY_LABELS } from '../task-fields.ts';
 import { STATUS_LABELS } from '../task-moves.ts';
 import { showSaveState, type SaveState } from '../view-head.ts';
@@ -159,24 +160,16 @@ function chipRows(): HTMLElement[] {
   ];
 }
 
-const STATUS_ICONS: Record<TaskStatus, IconName> = {
-  todo: 'statusTodo',
-  doing: 'statusDoing',
-  done: 'statusDone',
-};
-
-/** A task row's status menu, in a row so the row's quiet style applies. */
+/** A task row's status circle, in a row so the row's style applies. */
 function rowStatus(status: TaskStatus): HTMLElement {
-  const picker = statusPicker('task-status-select');
-  picker.value = status;
-  picker.setAttribute('aria-label', `Status: ${STATUS_LABELS[status]}`);
-  return specimen(STATUS_LABELS[status], inTaskRow(picker));
+  const mark = statusMark({ key: STATUS_LABELS[status], status }, () => {});
+  return specimen(STATUS_LABELS[status], inTaskRow(mark));
 }
 
 function rowPriority(priority: (typeof TASK_PRIORITIES)[number]): HTMLElement {
   const picker = createPicker({
     className: 'task-priority',
-    choices: labelled(TASK_PRIORITIES, PRIORITY_LABELS),
+    choices: priorityChoices(),
     value: priority,
     label: `Priority: ${PRIORITY_LABELS[priority]}`,
   });
