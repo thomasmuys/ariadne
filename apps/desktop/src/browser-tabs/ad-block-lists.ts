@@ -40,9 +40,11 @@ export async function fetchCapped(
   fetchUrl: (url: string, init: { signal: AbortSignal }) => Promise<Response>,
   url: string,
   maxChars: number,
+  stop?: AbortSignal,
 ): Promise<string> {
+  const timeout = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
   const response = await fetchUrl(url, {
-    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+    signal: stop ? AbortSignal.any([timeout, stop]) : timeout,
   });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   if (!response.body) return '';
@@ -61,13 +63,24 @@ export async function fetchCapped(
   return text + decoder.decode();
 }
 
-/** Every list and the resources, or a failure for the first that could not be read. */
+/**
+ * Every list and the resources, or a failure for the first that could not
+ * be read, which stops the other downloads.
+ */
 export async function downloadLists(
   fetchUrl: (url: string, init: { signal: AbortSignal }) => Promise<Response>,
 ): Promise<ListTexts> {
+  const stop = new AbortController();
+  const read = (url: string) =>
+    fetchCapped(fetchUrl, url, MAX_LIST_CHARS, stop.signal).catch(
+      (error: unknown) => {
+        stop.abort();
+        throw error;
+      },
+    );
   const [resources, ...lists] = await Promise.all([
-    fetchCapped(fetchUrl, RESOURCES_URL, MAX_LIST_CHARS),
-    ...LIST_URLS.map((url) => fetchCapped(fetchUrl, url, MAX_LIST_CHARS)),
+    read(RESOURCES_URL),
+    ...LIST_URLS.map(read),
   ]);
   const total = lists.reduce((sum, list) => sum + list.length, 0);
   if (total > MAX_LISTS_CHARS) {

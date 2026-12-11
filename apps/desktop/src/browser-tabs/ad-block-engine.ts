@@ -63,6 +63,8 @@ export class AdBlockEngine {
     this.#cancelTimer?.();
     this.#cancelTimer = undefined;
     this.#engine = undefined;
+    // Without an engine the file must be read again, and downloaded if gone.
+    this.#savedAt = undefined;
   }
 
   async #load(run: number): Promise<void> {
@@ -80,6 +82,7 @@ export class AdBlockEngine {
   /** Downloads the lists if they are old, then checks again later. */
   async #check(run: number): Promise<void> {
     const old =
+      this.#engine === undefined ||
       this.#savedAt === undefined ||
       this.#deps.now() - this.#savedAt >= REFRESH_AFTER_MS;
     let wait = CHECK_EVERY_MS;

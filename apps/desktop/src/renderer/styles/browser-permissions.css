@@ -90,6 +90,7 @@
 
 /* The Site menu's ad blocking switch, above what the site may use. */
 .browser-ad-block {
+  /* Lined up with the permission rows below. */
   padding: var(--space-1) 10px var(--space-2);
   border-bottom: 1px solid var(--border);
   font-size: var(--text-sm);

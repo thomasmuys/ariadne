@@ -75,12 +75,16 @@ describe('downloadLists', () => {
     expect(texts.lists).toHaveLength(LIST_URLS.length);
   });
 
-  it('fails when one list fails', async () => {
+  it('fails when one list fails, and stops the others', async () => {
+    const signals: AbortSignal[] = [];
     await expect(
-      downloadLists((url) =>
-        Promise.resolve(streamed(['!x'], url === LIST_URLS[1] ? 500 : 200)),
-      ),
+      downloadLists((url, { signal }) => {
+        signals.push(signal);
+        if (url === LIST_URLS[1]) return Promise.resolve(streamed([], 500));
+        return new Promise(() => undefined);
+      }),
     ).rejects.toThrow('answered 500');
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
   });
 });
 

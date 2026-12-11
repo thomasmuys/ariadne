@@ -129,6 +129,20 @@ describe('AdBlockEngine', () => {
     expect(timers).toEqual([]);
   });
 
+  it('downloads again on a restart when the lists could not be kept', async () => {
+    const { engine, download } = setUp({
+      writeFile: () => Promise.reject(new Error('Disk full')),
+    });
+    engine.start();
+    await flush();
+    expect(download).toHaveBeenCalledOnce();
+    engine.stop();
+    engine.start();
+    await flush();
+    expect(download).toHaveBeenCalledTimes(2);
+    expect(engine.engine).toBeDefined();
+  });
+
   it('starts once however often it is asked', async () => {
     const { engine, download } = setUp();
     engine.start();

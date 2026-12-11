@@ -113,7 +113,7 @@ Ariadne blocks ads and trackers on every site, in every profile and in agents' t
 
 ![The Site menu with Block ads and trackers ticked for news.example.com](/shots/browser-ad-block.png)
 
-If a site doesn't work right, or you want to support it, open **Site**, before the address, and untick **Block ads and trackers**. The tab reloads with the site's ads, and Ariadne remembers the choice for that site in every profile. Tick it again to block them again. To stop blocking everywhere, untick **Block ads and trackers in every profile** in [Settings › Browser](/settings/apps#browser), which also lists the sites you turned it off for.
+If a site doesn't work right, or you want to support it, open **Site**, before the address, and untick **Block ads and trackers**. The tab reloads with the site's ads, and Ariadne remembers the choice for that address in every profile. It counts for that exact name only: turning blocking off on `www.example.com` leaves it on for `news.example.com`. Tick it again to block them again. To stop blocking everywhere, untick **Block ads and trackers in every profile** in [Settings › Browser](/settings/apps#browser), which also lists the sites you turned it off for.
 
 ## Camera, microphone and other permissions
 

@@ -146,14 +146,16 @@ export function setUpAdBlocking(
         .catch(() => undefined);
     }
     for (const script of cosmetics.scripts) {
+      // No user gesture: a script from the lists may not open popups.
       // The page may have gone meanwhile; its scripts are not ours to report.
-      contents.executeJavaScript(script, true).catch(() => undefined);
+      contents.executeJavaScript(script, false).catch(() => undefined);
     }
   });
   ipcMain.handle(
     MUTATION_CHANNEL,
     (event) =>
       isTab(event.sender) &&
+      store().blocksOn(event.sender.getURL()) &&
       engine.engine?.config.enableMutationObserver === true,
   );
 
