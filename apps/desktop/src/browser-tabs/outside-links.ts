@@ -2,6 +2,7 @@ import { app, type BrowserWindow } from 'electron';
 import { isWebUrl } from '../web-links.ts';
 import { MAX_ADDRESS_LENGTH } from './browser-state.ts';
 import { SHOW_BROWSER_CHANNEL } from './channels.ts';
+import { profileForNewTab } from './profiles.ts';
 import type { WindowTabs } from './window-tabs.ts';
 
 /**
@@ -39,8 +40,9 @@ export interface OutsideLinkWindows {
  * Opens links from other apps (Ariadne as the default browser) in new tabs
  * of the focused window, or a new window when none is open, then shows its
  * browser and brings the window forward. Each opens in the profile a site
- * rule names (`profiles().profileForLink`), or else the one the window's active tab is in,
- * the profile used last. Unlike links from Ariadne's own
+ * rule names (`profileForLink`), or else the profile used last: the one
+ * the window's active tab was in before these links opened, so a ruled
+ * link doesn't move the ones after it. Unlike links from Ariadne's own
  * content, these never go to the system browser: when Ariadne is the
  * default, that would start Ariadne again with the same link, for ever.
  */
@@ -52,15 +54,16 @@ export function outsideLinkOpener(
   return (links) => {
     if (links.length === 0) return;
     const window = windows.focusedOrFirst() ?? windows.create();
+    const tabs = tabsOf(window);
+    const { tabs: open, activeId } = tabs.state();
+    const lastUsed = profileForNewTab(
+      open.find((tab) => tab.id === activeId)?.profile,
+    );
     let opened = false;
     for (const link of links) {
       try {
-        const profile = profiles().profileForLink(link);
-        tabsOf(window).act({
-          type: 'open',
-          text: link,
-          ...(profile ? { profile } : {}),
-        });
+        const profile = profiles().profileForLink(link) ?? lastUsed;
+        tabs.act({ type: 'open', text: link, profile });
         opened = true;
       } catch (error) {
         // The window holds all the tabs it may; the rest wait for a click.

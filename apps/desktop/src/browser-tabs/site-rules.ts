@@ -18,41 +18,59 @@ export const MAX_SITE_TEXT = 300;
 
 const WILDCARD = '*.';
 
-/** A host in the form URLs use (lowercase, punycode), or undefined. */
+/** Longest host DNS allows, and longest part of one. */
+const MAX_HOST = 253;
+const MAX_LABEL = 63;
+
+/**
+ * A host in the form URLs use (lowercase, punycode), or undefined when it
+ * is not one DNS allows: cleaned rules stay short, so the profiles file
+ * always holds them all.
+ */
 function cleanHost(text: string): string | undefined {
-  if (!text || text.length > 253) return undefined;
+  if (!text || text.length > MAX_SITE_TEXT) return undefined;
+  let host: string;
   try {
     const { hostname, username, password, port } = new URL(`https://${text}`);
     // `a@b` or `a:1` would parse as another host than the one typed.
     if (username || password || port) return undefined;
-    return hostname.replace(/\.$/, '') || undefined;
+    host = hostname.replace(/\.+$/, '');
   } catch {
     return undefined;
   }
+  if (!host || host.length > MAX_HOST) return undefined;
+  const labels = host.split('.');
+  if (labels.some((label) => !label || label.length > MAX_LABEL)) {
+    return undefined;
+  }
+  return host;
 }
+
+/** An IP address, as URLs write one (`127.0.0.1`, `[::1]`). */
+const isIpAddress = (host: string) =>
+  host.startsWith('[') || /^[\d.]+$/.test(host);
 
 /**
  * The site a rule keeps for what the user typed: a host, `*.` and a host,
- * or a whole address (its host is kept). Undefined when it names no site.
+ * or a whole address (its host is kept). Undefined when it names no site,
+ * or for `*.` before an address or a bare ending like `com`, which would
+ * send most of the web to one profile.
  */
 export function cleanSite(text: string): string | undefined {
   let site = text.trim().toLowerCase();
   if (!site || site.length > MAX_SITE_TEXT) return undefined;
   const scheme = site.indexOf('://');
-  if (scheme >= 0) {
-    try {
-      site = new URL(site).hostname;
-    } catch {
-      return undefined;
-    }
-  } else {
-    const end = site.search(/[/?#]/);
-    if (end >= 0) site = site.slice(0, end);
-  }
+  // A pasted address keeps its host; who it signs in as and its port go.
+  if (scheme >= 0) site = site.slice(scheme + 3).replace(/^[^/?#]*@/, '');
+  const end = site.search(/[/?#]/);
+  if (end >= 0) site = site.slice(0, end);
+  if (scheme >= 0) site = site.replace(/:\d*$/, '');
   const wildcard = site.startsWith(WILDCARD);
   const host = cleanHost(wildcard ? site.slice(WILDCARD.length) : site);
   if (!host || host.includes('*')) return undefined;
-  return wildcard ? `${WILDCARD}${host}` : host;
+  if (!wildcard) return host;
+  if (!host.includes('.') || isIpAddress(host)) return undefined;
+  return `${WILDCARD}${host}`;
 }
 
 /** Whether a rule's site covers `host`. */
@@ -77,7 +95,7 @@ export function profileForLink(
 ): string | undefined {
   let host: string;
   try {
-    host = new URL(link).hostname.replace(/\.$/, '');
+    host = new URL(link).hostname.replace(/\.+$/, '');
   } catch {
     return undefined;
   }

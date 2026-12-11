@@ -13,6 +13,9 @@ describe('cleanSite', () => {
       'mail.contoso.com',
     );
     expect(cleanSite('contoso.com/path#top')).toBe('contoso.com');
+    expect(cleanSite('https://me@a.com:8080/x')).toBe('a.com');
+    expect(cleanSite('http://[::1]:80/')).toBe('[::1]');
+    expect(cleanSite('a.com..')).toBe('a.com');
   });
 
   it('writes other scripts as URLs do', () => {
@@ -31,6 +34,14 @@ describe('cleanSite', () => {
       'contoso.com:8080',
       'not a site',
       'x'.repeat(MAX_SITE_TEXT + 1),
+      // Most of the web, or an address, behind one wildcard.
+      '*.com',
+      '*.1.2.3.4',
+      '*.[::1]',
+      // Longer than DNS allows once written as URLs do.
+      `${'a'.repeat(64)}.com`,
+      `${'a'.repeat(60)}.`.repeat(5) + 'com',
+      `${'東'.repeat(60)}.com`.repeat(4),
     ]) {
       expect(cleanSite(text), text).toBeUndefined();
     }

@@ -9,8 +9,8 @@ import { mountSitePermissionsSetting } from './site-permissions-setting.ts';
 
 /**
  * Settings > Browser: whether Ariadne is the default browser, which
- * profile opens links from other apps, where web links open, the folder downloads go to, the profile agents browse in and
- * what each site may use. Profiles are added, renamed and removed from the
+ * profile opens links from other apps, where web links open, the folder
+ * downloads go to, the profile agents browse in and what each site may use. Profiles are added, renamed and removed from the
  * profile menu beside the browser's tabs, which this opens.
  */
 export const browserSection: SettingsSection = {

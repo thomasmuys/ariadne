@@ -7,18 +7,18 @@ import { createPicker } from '../picker/picker.ts';
 import type { SettingsPart } from '../settings/settings-section.ts';
 import { newerState } from './tab-display.ts';
 
-/** What a rule's row says: the site and the profile its links open in. */
-export function siteRuleText(
-  rule: SiteRule,
-  profiles: BrowserProfiles,
-): string {
+/** What a rule's row says under its site: the profile its links open in. */
+function siteRuleText(rule: SiteRule, profiles: BrowserProfiles): string {
   const name =
     profiles.profiles.find(({ id }) => id === rule.profile)?.name ??
     rule.profile;
   return `Opens in ${name}`;
 }
 
-/** A rule's row: the site, the profile it opens in, and **Remove**. */
+/**
+ * A rule's row: the site, the profile it opens in, and **Remove**. It looks
+ * like a row of Site permissions on purpose, so it borrows its classes.
+ */
 function ruleRow(
   rule: SiteRule,
   profiles: BrowserProfiles,

@@ -2,14 +2,18 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { BrowserProfile, SavedProfiles } from './profiles.ts';
 
-/** Longest profiles file read, in characters; anything bigger was not written by the app. */
-const MAX_FILE_CHARS = 16 * 1024;
+/**
+ * Longest profiles file read, in characters; anything bigger was not
+ * written by the app. A full file (12 profiles, 50 site rules of 255
+ * characters) is under 20 000.
+ */
+const MAX_FILE_CHARS = 64 * 1024;
 
 /**
  * The user's browser profiles, where agents browse and the site rules for
- * links from other apps, kept as JSON in the
- * app's data folder. A missing or unreadable file means only the default
- * profile and agents' own; `ProfileList` checks every entry read.
+ * links from other apps, kept as JSON in the app's data folder. A missing
+ * or unreadable file means only the default profile and agents' own;
+ * `ProfileList` checks every entry read.
  */
 export class ProfileStore {
   readonly #file: string;
