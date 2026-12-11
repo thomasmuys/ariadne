@@ -46,7 +46,7 @@ export function createNewTaskBox(context: TasksContext): NewTaskBox {
         })
         .then(
           (task) => {
-            context.changes += 1;
+            context.changes.drop();
             context.tasks = [
               ...context.tasks.filter((t) => t.id !== task.id),
               task,

@@ -25,6 +25,7 @@ import { createTasksBlocks } from './tasks-block/tasks-blocks.ts';
 import { followList, withRows } from './list-changes.ts';
 import { boardOrder } from './task-moves.ts';
 import { createPicker } from './picker/picker.ts';
+import { latestAnswer, type Asked } from './latest-answer.ts';
 
 export interface TaskChipsOptions {
   /** Opens a task in the task view. */
@@ -96,7 +97,8 @@ export function createTaskChips(
   let tasksByKey = new Map<string, Task>();
   /** The open task description's editor, whose chips also need redrawing. */
   let descriptionEditor: Editor | undefined;
-  let tasksSequence = 0;
+  /** Only the newest list is shown; one taken from elsewhere drops it. */
+  const taskLists = latestAnswer();
   /** A task being made from a selection or `/task`; one at a time. */
   let creatingTask = false;
 
@@ -137,7 +139,7 @@ export function createTaskChips(
 
   /** Takes a newer list over any still on its way. */
   function takeTasks(list: readonly Task[]): void {
-    tasksSequence += 1;
+    taskLists.drop();
     setTasks(list);
   }
 
@@ -156,17 +158,17 @@ export function createTaskChips(
   );
 
   /** The latest load still on its way, if any. */
-  let loading = 0;
+  let loading: Asked | undefined;
 
   async function loadTasks(): Promise<void> {
-    const sequence = ++tasksSequence;
-    loading = sequence;
+    const asked = taskLists.ask();
+    loading = asked;
     const list = await taskChanges
       .load(() => api.call('tasks.list'))
       .finally(() => {
-        if (loading === sequence) loading = 0;
+        if (loading === asked) loading = undefined;
       });
-    if (sequence !== tasksSequence) return;
+    if (asked.stale()) return;
     setTasks(list);
     blocks.reloadLabels();
   }
@@ -176,7 +178,7 @@ export function createTaskChips(
    * someone else's changes too, so it is asked for again rather than dropped.
    */
   function takeTick(list: readonly Task[]): void {
-    const reload = loading !== 0;
+    const reload = loading !== undefined;
     takeTasks(list);
     if (reload) run(loadTasks());
   }
@@ -209,7 +211,7 @@ export function createTaskChips(
 
   /** Adds a task the host just made, so its chip shows it at once. */
   function addTask(task: Task): void {
-    tasksSequence += 1;
+    taskLists.drop();
     setTasks([...shell.taskList.filter((t) => t.id !== task.id), task]);
   }
 

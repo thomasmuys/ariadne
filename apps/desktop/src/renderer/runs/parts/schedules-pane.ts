@@ -7,6 +7,7 @@ import { holdWhilePressed } from '../../press-guard.ts';
 import { describeNext, describeWhen } from '../state/schedule-text.ts';
 import type { RunsContext } from './context.ts';
 import { createScheduleForm } from './schedule-form.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface SchedulesPane {
   readonly element: HTMLElement;
@@ -44,8 +45,8 @@ export function createSchedulesPane({
   openRun,
 }: SchedulesPaneOptions): SchedulesPane {
   let schedules: RunSchedule[] | undefined;
-  /** Bumped by every load and every change the view makes. */
-  let sequence = 0;
+  /** Every load and every change the view makes drops older answers. */
+  const answers = latestAnswer();
   const { listPart, listElement, newButton, empty } = listLayout(() => edit());
   const form = createScheduleForm({
     context,
@@ -80,18 +81,18 @@ export function createSchedulesPane({
 
   /** Takes a schedule the host answered with, over any older list. */
   function put(schedule: RunSchedule): void {
-    sequence += 1;
+    answers.drop();
     schedules = withSchedule(schedules ?? [], schedule);
     render();
   }
 
   function change(id: string, call: () => Promise<RunSchedule | null>): void {
-    sequence += 1;
+    answers.drop();
     call().then(
       (schedule) => {
         if (schedule) put(schedule);
         else {
-          sequence += 1;
+          answers.drop();
           schedules = schedules?.filter((s) => s.id !== id);
           render();
         }
@@ -131,15 +132,15 @@ export function createSchedulesPane({
 
   function load(): void {
     if (!context.connected) return;
-    const mine = ++sequence;
+    const mine = answers.ask();
     context.api.call('schedules.list', {}).then(
       (list) => {
-        if (mine !== sequence || !context.visible) return;
+        if (mine.stale() || !context.visible) return;
         schedules = list;
         render();
       },
       (error: unknown) => {
-        if (mine === sequence) context.onError(error);
+        if (!mine.stale()) context.onError(error);
       },
     );
   }
@@ -161,7 +162,7 @@ export function createSchedulesPane({
       render();
     },
     cancel() {
-      sequence += 1;
+      answers.drop();
       form.cancel();
     },
   };

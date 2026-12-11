@@ -90,7 +90,7 @@ export function createFieldsDialog(context: TasksContext): FieldsDialog {
   function tell(text: string): void {
     problem.textContent = '';
     status.textContent = text;
-    context.changes += 1;
+    context.changes.drop();
     if (!element.hidden) draw();
     context.run(context.refresh());
   }

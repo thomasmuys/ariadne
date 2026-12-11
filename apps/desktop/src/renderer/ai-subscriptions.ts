@@ -43,6 +43,7 @@ import {
 import { el } from './dom.ts';
 import { errorText } from './error-text.ts';
 import { drawnState } from './hold-redraws.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 /**
  * Settings' list of connections: the AI subscriptions Ariadne uses (each
@@ -156,11 +157,11 @@ export function createAiSubscriptions(api: SubscriptionsApi): AiSubscriptions {
   // Settings lives as long as the window, so this follows for good.
   onConnectionNames(showAdded);
 
-  /** Counts checks, so only the newest answer is shown. */
-  let asked = 0;
+  /** Only the newest check's answer is shown. */
+  const checks = latestAnswer();
   async function refresh(): Promise<void> {
     checked = true;
-    const mine = ++asked;
+    const asked = checks.ask();
     check.setAttribute('aria-disabled', 'true');
     let failed: string | undefined;
     try {
@@ -172,7 +173,7 @@ export function createAiSubscriptions(api: SubscriptionsApi): AiSubscriptions {
     } catch (error) {
       failed = errorText(error);
     }
-    if (mine !== asked) return;
+    if (asked.stale()) return;
     check.setAttribute('aria-disabled', 'false');
     if (failed === undefined) showChecked();
     else for (const row of rows()) row.show(failed);
@@ -249,13 +250,13 @@ function createRow(
     : () => true;
   element.dataset['connection'] = id;
   const drawn = drawnState();
-  /** Counts tests, so only the newest answer is shown. */
-  let tests = 0;
+  /** Only the newest test's answer is shown. */
+  const tests = latestAnswer();
   /** The last state a check answered with. */
   let settled: ConnectionState | undefined;
 
   function clearTest(): void {
-    tests += 1;
+    tests.drop();
     tested.textContent = '';
     delete tested.dataset['state'];
     test.setAttribute('aria-disabled', 'false');
@@ -292,7 +293,7 @@ function createRow(
 
   test.addEventListener('click', () => {
     if (test.getAttribute('aria-disabled') === 'true') return;
-    const mine = ++tests;
+    const asked = tests.ask();
     test.setAttribute('aria-disabled', 'true');
     tested.textContent = 'Asking…';
     delete tested.dataset['state'];
@@ -300,18 +301,18 @@ function createRow(
       .call('connections.test', { id })
       .then(
         (answer) => {
-          if (mine !== tests) return;
+          if (asked.stale()) return;
           tested.textContent = testWords(answer);
           tested.dataset['state'] = answer.ok ? 'ok' : 'failed';
         },
         (error: unknown) => {
-          if (mine !== tests) return;
+          if (asked.stale()) return;
           tested.textContent = `Test failed: ${errorText(error)}`;
           tested.dataset['state'] = 'failed';
         },
       )
       .finally(() => {
-        if (mine === tests) test.setAttribute('aria-disabled', 'false');
+        if (!asked.stale()) test.setAttribute('aria-disabled', 'false');
       });
   });
 

@@ -60,7 +60,7 @@ export function createDailyNotes(shell: Shell): DailyNotes {
     try {
       const date = localDay();
       // Anything the user opens meanwhile wins over this note.
-      const sequence = shell.openSequence;
+      const asked = shell.opens.last();
       const view = mainArea.dataset.view;
       // The day's lists should be current, whatever changed meanwhile.
       void shell.loadTasks().catch(() => undefined);
@@ -72,7 +72,7 @@ export function createDailyNotes(shell: Shell): DailyNotes {
       if (created || !shell.dailyNotes.some((n) => n.pageId === page.id)) {
         await shell.refresh();
       }
-      if (sequence !== shell.openSequence || mainArea.dataset.view !== view) {
+      if (asked.stale() || mainArea.dataset.view !== view) {
         return;
       }
       shell.focusedId = page.id;

@@ -4,6 +4,7 @@ import { button, el } from '../dom.ts';
 import { createPicker, type Picker } from '../picker/picker.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import { createCloudRunsSetting } from './cloud-setting.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 interface QueueLimitContext {
   api: Pick<AriadneBridge, 'call'>;
@@ -31,39 +32,39 @@ export function createQueueLimit(context: QueueLimitContext): QueueLimit {
   });
   select.id = 'queue-limit';
   select.disabled = true;
-  /** Bumped by every load or change of the limit. */
-  let sequence = 0;
+  /** Every load or change of the limit asks anew. */
+  const answers = latestAnswer();
 
   function load(): void {
-    const mine = ++sequence;
+    const mine = answers.ask();
     if (!context.connected()) {
       select.disabled = true;
       return;
     }
     context.api.call('runs.queueLimit', {}).then(
       ({ limit }) => {
-        if (mine !== sequence) return;
+        if (mine.stale()) return;
         // Not under the user's hand while they pick one.
         if (document.activeElement !== select) select.value = String(limit);
         select.disabled = !context.connected();
       },
       (error: unknown) => {
-        if (mine === sequence) context.onError(error);
+        if (!mine.stale()) context.onError(error);
       },
     );
   }
 
   select.addEventListener('change', () => {
     const limit = Number(select.value);
-    const mine = ++sequence;
+    const mine = answers.ask();
     context.api.call('runs.setQueueLimit', { limit }).then(
       (result) => {
-        if (mine === sequence && document.activeElement !== select)
+        if (!mine.stale() && document.activeElement !== select)
           select.value = String(result.limit);
       },
       (error: unknown) => {
         context.onError(error);
-        if (mine === sequence) load();
+        if (!mine.stale()) load();
       },
     );
   });
@@ -72,7 +73,7 @@ export function createQueueLimit(context: QueueLimitContext): QueueLimit {
     select,
     load,
     disable() {
-      sequence += 1;
+      answers.drop();
       select.disabled = true;
     },
   };

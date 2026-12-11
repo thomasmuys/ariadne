@@ -61,7 +61,7 @@ export function createTasksList({
     }
     context.run(
       context.api.call('tasks.delete', { id: task.id }).then(({ deleted }) => {
-        context.changes += 1;
+        context.changes.drop();
         for (const id of deleted) {
           context.typing.delete(id);
           forget(id);

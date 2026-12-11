@@ -1,6 +1,7 @@
 import type { Page } from '@ariadne/contracts';
 import { $, type Shell } from '../shell.ts';
 import { createIconPicker } from './picker/icon-picker.ts';
+import { latestAnswerPer } from '../latest-answer.ts';
 
 export interface PageIconControl {
   /** Shows the open page's icon, or Add icon when it has none. */
@@ -16,8 +17,6 @@ export interface PageIconControl {
 /** An icon change the host has not answered yet. */
 interface Pending {
   icon: string;
-  /** Which change this is, so only the latest answer is applied. */
-  sequence: number;
   /** What the host held before the first change still on its way. */
   stored: string;
 }
@@ -44,7 +43,8 @@ export function createPageIconControl(
     },
   });
   const pending = new Map<string, Pending>();
-  let saves = 0;
+  /** Only the latest change's answer to each page is applied. */
+  const saves = latestAnswerPer<string>();
 
   const openPage = (): Page | undefined =>
     shell.current && shell.pagesById.get(shell.current.id);
@@ -74,16 +74,16 @@ export function createPageIconControl(
   async function save(id: string, icon: string): Promise<void> {
     const page = shell.pagesById.get(id);
     if (!page || page.icon === icon) return;
-    const sequence = ++saves;
+    const asked = saves.ask(id);
     const stored = pending.get(id)?.stored ?? page.icon;
-    pending.set(id, { icon, sequence, stored });
+    pending.set(id, { icon, stored });
     show(id, icon);
     try {
       const updated = await api.call('pages.setIcon', { id, icon });
       // A list fetched before this change must be fetched again.
-      shell.renameCount += 1;
+      shell.renames.drop();
       const latest = pending.get(id);
-      if (latest?.sequence === sequence) {
+      if (latest && !asked.stale()) {
         pending.delete(id);
         show(id, updated.icon);
       } else if (latest) {
@@ -92,7 +92,7 @@ export function createPageIconControl(
       changed();
     } catch (error) {
       const latest = pending.get(id);
-      if (latest?.sequence === sequence) {
+      if (latest && !asked.stale()) {
         pending.delete(id);
         show(id, latest.stored);
       }

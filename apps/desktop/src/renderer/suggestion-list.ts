@@ -1,4 +1,5 @@
 import { el } from './dom.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 export interface SuggestionListOptions<T> {
   /** The field typed in, which becomes the list's combobox. */
@@ -47,7 +48,7 @@ export function createSuggestionList<T>(
   input.setAttribute('aria-expanded', 'false');
   let rows: readonly T[] = [];
   let active = -1;
-  let sequence = 0;
+  const searches = latestAnswer();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function render(): void {
@@ -81,7 +82,7 @@ export function createSuggestionList<T>(
 
   function close(): void {
     clearTimeout(timer);
-    sequence++;
+    searches.drop();
     if (rows.length === 0 && list.hidden) return;
     rows = [];
     active = -1;
@@ -93,11 +94,11 @@ export function createSuggestionList<T>(
     // What shows was for the text before: Enter must not take it now.
     close();
     if (!text) return;
-    const mine = ++sequence;
+    const mine = searches.ask();
     timer = setTimeout(() => {
       Promise.resolve(options.suggest(text)).then(
         (found) => {
-          if (mine !== sequence || document.activeElement !== input) return;
+          if (mine.stale() || document.activeElement !== input) return;
           rows = found;
           active = -1;
           render();

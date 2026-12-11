@@ -18,6 +18,7 @@ import {
   type BlockData,
   type BlockView,
 } from './block-view.ts';
+import { latestAnswer, latestAnswerPer } from '../latest-answer.ts';
 
 export interface TasksBlocksOptions {
   api: Pick<AriadneBridge, 'call'>;
@@ -50,7 +51,6 @@ export interface TasksBlocksHandle {
 interface Tick {
   status: TaskStatus;
   subtasks: SubtasksOnDone | undefined;
-  sequence: number;
 }
 
 /**
@@ -64,10 +64,11 @@ export function createTasksBlocks(
   const { api } = options;
   const views = new Set<BlockView>();
   const ticks = new Map<string, Tick>();
-  let tickSequence = 0;
+  /** Only the newest tick of each task settles it. */
+  const tickSends = latestAnswerPer<string>();
   let labels: readonly TaskLabel[] = [];
   let labelsReady = false;
-  let labelsSequence = 0;
+  const labelLists = latestAnswer();
   let labelsLoading = false;
   const question = subtasksQuestion();
 
@@ -84,26 +85,26 @@ export function createTasksBlocks(
   }
 
   async function loadLabels(): Promise<void> {
-    const sequence = ++labelsSequence;
+    const asked = labelLists.ask();
     labelsLoading = true;
     let list: readonly TaskLabel[];
     try {
       list = await api.call('taskLabels.list');
     } finally {
-      if (sequence === labelsSequence) labelsLoading = false;
+      if (!asked.stale()) labelsLoading = false;
     }
-    if (sequence !== labelsSequence) return;
+    if (asked.stale()) return;
     labels = list;
     labelsReady = true;
     drawAll();
   }
 
   function send(task: Task, status: TaskStatus, subtasks?: SubtasksOnDone) {
-    const sequence = ++tickSequence;
-    ticks.set(task.id, { status, subtasks, sequence });
+    const asked = tickSends.ask(task.id);
+    ticks.set(task.id, { status, subtasks });
     drawAll();
     const settle = () => {
-      if (ticks.get(task.id)?.sequence === sequence) ticks.delete(task.id);
+      if (!asked.stale()) ticks.delete(task.id);
     };
     const others = options
       .tasks()

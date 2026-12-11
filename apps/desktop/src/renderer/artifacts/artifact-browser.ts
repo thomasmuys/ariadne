@@ -11,6 +11,7 @@ import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 import { nameInput } from '../name-input.ts';
 import { runTime } from '../runs/run-time.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 export interface ArtifactBrowserOptions {
   /** Every artifact, most recently changed first. */
@@ -73,8 +74,8 @@ export function createArtifactBrowser(
   let opener: Element | null = null;
   /** What the rows show now. */
   const drawn = drawnState();
-  /** Bumped on every open and close, so late answers stay out of the next. */
-  let sessions = 0;
+  /** Every open and close drops it, so late answers stay out of the next. */
+  const sessions = latestAnswer();
   const scope: RowScope = {
     options,
     tell(text, isProblem = false) {
@@ -82,9 +83,9 @@ export function createArtifactBrowser(
       status.textContent = isProblem ? '' : text;
     },
     later() {
-      const asked = sessions;
+      const asked = sessions.last();
       return (text, isProblem) => {
-        if (asked === sessions) scope.tell(text, isProblem);
+        if (!asked.stale()) scope.tell(text, isProblem);
       };
     },
     choose(artifact) {
@@ -136,7 +137,7 @@ export function createArtifactBrowser(
       : 'Calculators, charts and tools the chat made. Embed one in a page with /artifact.';
     cancel.textContent = picks ? 'Cancel' : 'Close';
     find.value = '';
-    sessions += 1;
+    sessions.drop();
     scope.tell('');
     element.hidden = false;
     setOthersInert(element, true);
@@ -147,7 +148,7 @@ export function createArtifactBrowser(
   function close(): void {
     if (element.hidden) return;
     element.hidden = true;
-    sessions += 1;
+    sessions.drop();
     setOthersInert(element, false);
     // Cancelled: nothing was picked.
     const done = picking;

@@ -163,7 +163,7 @@ export function createTaskSelection(
   const apply = (change: BulkTaskChange) =>
     waiting(async () => {
       const ids = [...state.ids];
-      context.changes += 1;
+      context.changes.drop();
       if (isFiltered(context.filters))
         for (const id of ids) context.pinned.add(id);
       try {
@@ -185,7 +185,7 @@ export function createTaskSelection(
     waiting(async () => {
       const ids = [...state.ids];
       const next = nextShown(shownOrder(context), state.ids);
-      context.changes += 1;
+      context.changes.drop();
       try {
         await trashTasks(context, ids);
         setState(NOTHING);
@@ -201,7 +201,7 @@ export function createTaskSelection(
       const id = undo;
       if (id === undefined) return;
       undo = undefined;
-      context.changes += 1;
+      context.changes.drop();
       try {
         await context.api.call('tasks.undoMany', { undo: id });
         context.announce('Change undone.');

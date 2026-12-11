@@ -29,6 +29,7 @@ import {
   createVirtualList,
   markPosition,
 } from './virtual-list/virtual-list.ts';
+import { latestAnswerPer, type Asked } from './latest-answer.ts';
 
 export interface TaskCalendar {
   readonly element: HTMLElement;
@@ -48,8 +49,6 @@ export interface TaskCalendar {
 interface PendingDue {
   due: string | null;
   count: number;
-  /** Numbers the sends, so the newest one is known. */
-  latest: number;
 }
 
 /** What the parts of the calendar share with the view that draws them. */
@@ -211,18 +210,20 @@ export function createTaskCalendar(
  */
 function createPendingDues(context: TasksContext) {
   const pending = new Map<string, PendingDue>();
+  /** The newest send of each task's due date. */
+  const sends = latestAnswerPer<string>();
 
   /**
    * Settles a send once every answer for the task is in. When the last one
    * to land is not the newest send, it may carry an older date: the host
    * applied the sends in order, so a fresh list has the newest.
    */
-  function answered(id: string, sent: number): void {
+  function answered(id: string, sent: Asked): void {
     const now = pending.get(id);
     if (!now) return;
     now.count -= 1;
     if (now.count > 0) return;
-    if (sent === now.latest) {
+    if (!sent.stale()) {
       pending.delete(id);
       return;
     }
@@ -242,12 +243,8 @@ function createPendingDues(context: TasksContext) {
     },
     send(task: Task, due: string | null): void {
       const before = pending.get(task.id);
-      const sent = (before?.latest ?? 0) + 1;
-      pending.set(task.id, {
-        due,
-        count: (before?.count ?? 0) + 1,
-        latest: sent,
-      });
+      const sent = sends.ask(task.id);
+      pending.set(task.id, { due, count: (before?.count ?? 0) + 1 });
       context.setFields(task, { dueDate: due }, () => answered(task.id, sent));
     },
   };

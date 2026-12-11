@@ -12,6 +12,7 @@ import {
   viewsIn,
   type ViewSettings,
 } from './view-settings.ts';
+import { latestAnswer, type LatestAnswer } from '../latest-answer.ts';
 
 /**
  * The saved views of the task view, and which one shows. None of these
@@ -51,7 +52,7 @@ export function createSavedViews(context: TasksContext): SavedViews {
   const state: State = {
     views: [],
     loaded: false,
-    requested: 0,
+    lists: latestAnswer(),
     dropped: false,
     changing: 0,
     lastChange: 0,
@@ -65,12 +66,12 @@ export function createSavedViews(context: TasksContext): SavedViews {
   const show = (id: string | undefined) => showView(context, state, id);
 
   async function load(): Promise<void> {
-    const ticket = ++state.requested;
+    const asked = state.lists.ask();
     const listed = await api.call('savedViews.list');
-    if (ticket !== state.requested) {
+    if (asked.stale()) {
       // A change of ours went out after this list was asked for; the list
       // may also hold another window's change, so ask again once ours land.
-      if (ticket < state.lastChange) {
+      if (asked.order < state.lastChange) {
         if (state.changing > 0) state.dropped = true;
         else reload();
       }
@@ -88,7 +89,8 @@ export function createSavedViews(context: TasksContext): SavedViews {
    * dropped (another window's change) is asked for again once it settles.
    */
   async function change<T>(work: Promise<T>): Promise<T> {
-    state.lastChange = ++state.requested;
+    state.lists.drop();
+    state.lastChange = state.lists.last().order;
     state.changing += 1;
     try {
       return await work;
@@ -182,13 +184,13 @@ export function createSavedViews(context: TasksContext): SavedViews {
 interface State {
   views: SavedView[];
   loaded: boolean;
-  /** Counts lists asked for and changes made: only the latest list lands. */
-  requested: number;
+  /** Lists asked for; a change drops them, so only the latest list lands. */
+  lists: LatestAnswer;
   /** A list was dropped for a change made meanwhile; ask again after it. */
   dropped: boolean;
   /** Changes sent and not answered yet. */
   changing: number;
-  /** The `requested` count of the latest change sent. */
+  /** The `lists` order of the latest change sent. */
   lastChange: number;
   /** The project whose saved view was put in place, by `scopeKey`. */
   settledScope: string | undefined;

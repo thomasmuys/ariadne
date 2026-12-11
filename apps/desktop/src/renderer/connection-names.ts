@@ -11,6 +11,7 @@ import {
 import { followHost, type FollowHostApi } from './follow-host.ts';
 import type { PickerChoice } from './picker/choices.ts';
 import type { AriadneBridge } from '../ipc.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 /**
  * The names the user gave connections and the connections they added
@@ -21,11 +22,11 @@ import type { AriadneBridge } from '../ipc.ts';
 let setup: ConnectionSetup = { names: {}, added: [] };
 const listeners = new Set<() => void>();
 /**
- * Bumped by every load and change, so a load's answer older than either is
- * dropped. Changes themselves (events, rename answers) reach the window in
+ * Every change drops the loads on their way, so a load's answer older than
+ * a later load or change is dropped. Changes themselves (events, rename answers) reach the window in
  * the order the host made them, so the last one in wins.
  */
-let asked = 0;
+const lists = latestAnswer();
 
 /** What `id` is called here: the user's name for it, or its default. */
 export function nameOf(id: ConnectionId): string {
@@ -58,7 +59,7 @@ export function onConnectionNames(listener: () => void): () => void {
 
 /** Takes connections the host sent, telling every listener. */
 export function useConnectionSetup(next: ConnectionSetup): void {
-  asked += 1;
+  lists.drop();
   show(next);
 }
 
@@ -111,9 +112,9 @@ export async function removeConnection(
 
 /** Sends a change, then shows the host's answer, which holds every change. */
 async function change(send: () => Promise<ConnectionSetup>): Promise<void> {
-  asked += 1;
+  lists.drop();
   const answer = await send();
-  asked += 1;
+  lists.drop();
   show(answer);
 }
 
@@ -136,9 +137,9 @@ export function followConnectionNames(
   });
   followHost(api, {
     load: () => {
-      const mine = ++asked;
+      const asked = lists.ask();
       api.call('connections.list').then((answer) => {
-        if (mine === asked) show(answer);
+        if (!asked.stale()) show(answer);
       }, onError);
     },
     onError,

@@ -2,6 +2,7 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { el } from '../dom.ts';
 import { followHost } from '../follow-host.ts';
 import { WaitingRuns } from './state/waiting-runs.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 export type WaitingBadgeApi = Pick<
   AriadneBridge,
@@ -63,13 +64,13 @@ export function createWaitingBadge({
   }
 
   /** Only the newest list counts; pushed changes win over older answers. */
-  let sequence = 0;
+  const lists = latestAnswer();
   followHost(api, {
     load: () => {
-      const asked = ++sequence;
+      const asked = lists.ask();
       api.call('runs.list', {}).then(
         (list) => {
-          if (asked !== sequence) return;
+          if (asked.stale()) return;
           for (const run of list) runs.put(run);
           render();
         },

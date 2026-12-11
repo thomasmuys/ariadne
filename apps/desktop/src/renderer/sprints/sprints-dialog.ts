@@ -103,7 +103,7 @@ export function createSprintsDialog(context: TasksContext): SprintsDialog {
    * list fetched before it landed may be stale.
    */
   function changed(): void {
-    context.changes += 1;
+    context.changes.drop();
     lists.render(true);
     context.run(context.refresh());
   }

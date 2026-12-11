@@ -14,6 +14,7 @@ import { createPicker } from '../../picker/picker.ts';
 import { CLOUD_AGENTS, cloudHint } from '../state/cloud-text.ts';
 import type { RunsContext } from './context.ts';
 import { field } from './project-choice.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface CloudChoice {
   /** The Where field and its hint. */
@@ -63,8 +64,8 @@ export function createCloudChoice(context: CloudContext): CloudChoice {
   );
   const ask = createLeaveDialog();
   const listeners = new Set<() => void>();
-  /** Bumped by each ask, so only the latest answer shows. */
-  let sequence = 0;
+  /** Only the latest answer shows. */
+  const answers = latestAnswer();
   let readiness: CloudReadiness | undefined;
   let asked: { projectId: string; folder?: string | undefined } | undefined;
   let offered = false;
@@ -91,19 +92,19 @@ export function createCloudChoice(context: CloudContext): CloudChoice {
    * so a refresh never hides a choice the user made or starts the run here.
    */
   function load(changed: boolean): void {
-    const mine = ++sequence;
+    const mine = answers.ask();
     if (changed) readiness = undefined;
     show();
     if (!offered || !asked || !context.connected) return;
     context.api
       .call('runs.cloudReadiness', asked)
       .then((answer) => {
-        if (mine !== sequence) return;
+        if (mine.stale()) return;
         readiness = answer;
         show();
       })
       .catch((error: unknown) => {
-        if (mine !== sequence) return;
+        if (mine.stale()) return;
         readiness = { state: 'unavailable', reason: errorText(error) };
         show();
       });
@@ -111,18 +112,18 @@ export function createCloudChoice(context: CloudContext): CloudChoice {
 
   async function push(): Promise<void> {
     if (!asked || pushButton.disabled) return;
-    const mine = ++sequence;
+    const mine = answers.ask();
     pushButton.disabled = true;
     pushButton.textContent = 'Pushing…';
     try {
       const answer = await context.api.call('runs.pushForCloud', asked);
-      if (mine === sequence) readiness = answer;
+      if (!mine.stale()) readiness = answer;
     } catch (error) {
       context.onError(error);
     } finally {
       pushButton.disabled = false;
       pushButton.textContent = 'Push first';
-      if (mine === sequence) show();
+      if (!mine.stale()) show();
     }
   }
 
@@ -163,7 +164,7 @@ export function createCloudChoice(context: CloudContext): CloudChoice {
       listeners.add(listener);
     },
     cancel() {
-      sequence += 1;
+      answers.drop();
       ask.close(false);
     },
   };

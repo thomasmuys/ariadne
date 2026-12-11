@@ -2,6 +2,7 @@ import { entryMs, type RunningTimer } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { followHost, type FollowHostApi } from '../follow-host.ts';
 import { clockText } from './time-text.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** The window title while a timer runs: `0:12:34 · T-3 Write the doc — Ariadne`. */
 export function timerTitle(
@@ -31,14 +32,14 @@ export function showTimerInTitle({
   const base = target.title;
   let running: RunningTimer | null = null;
   let ticker: ReturnType<typeof setInterval> | undefined;
-  let sequence = 0;
+  const loads = latestAnswer();
 
   const draw = () => {
     target.title = timerTitle(running, base, now());
   };
 
   async function load(): Promise<void> {
-    const mine = ++sequence;
+    const mine = loads.ask();
     let answer: RunningTimer | null;
     try {
       answer = await api.call('timeEntries.running');
@@ -46,7 +47,7 @@ export function showTimerInTitle({
       // The host went away: keep the title; reconnecting loads again.
       return;
     }
-    if (mine !== sequence) return;
+    if (mine.stale()) return;
     running = answer;
     clearInterval(ticker);
     ticker = running ? setInterval(draw, 1000) : undefined;

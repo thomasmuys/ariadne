@@ -77,7 +77,7 @@ export function createCloseStep(
       nextSprintDraft(context.sprints, context.today()),
     );
     context.sprints = [...context.sprints, sprint];
-    context.changes += 1;
+    context.changes.drop();
     // A retry after a failed close reuses it instead of planning another.
     if (closing) fillTargets(target, context, closing);
     target.value = sprint.id;

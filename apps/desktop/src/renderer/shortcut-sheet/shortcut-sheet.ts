@@ -10,6 +10,7 @@ import {
   type ShortcutEntry,
   type ShortcutGroup,
 } from './shortcut-list.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 export interface ShortcutSheetOptions {
   commands: CommandRegistry;
@@ -61,8 +62,8 @@ export function createShortcutSheet({
   );
   element.querySelector('.dialog')?.classList.add('shortcut-sheet');
   let capture: CaptureShortcutState | undefined;
-  /** Counts the states main pushed, so an older answer never wins. */
-  let pushes = 0;
+  /** Every state main pushes drops the answer on its way, which is older. */
+  const pushes = latestAnswer();
   let opener: HTMLElement | undefined;
 
   function draw(): void {
@@ -84,11 +85,11 @@ export function createShortcutSheet({
     element.hidden = false;
     setOthersInert(element, true);
     title.focus();
-    const asked = pushes;
+    const asked = pushes.last();
     api
       .getCaptureShortcut()
       .then((state) => {
-        if (pushes === asked) setCapture(state);
+        if (!asked.stale()) setCapture(state);
       })
       .catch(() => {
         // Without main's answer the line says nothing about the hotkey.
@@ -123,7 +124,7 @@ export function createShortcutSheet({
       .replaceChildren(...combinations(entry, mac));
   }
   api.onCaptureShortcut((state) => {
-    pushes += 1;
+    pushes.drop();
     setCapture(state);
   });
 

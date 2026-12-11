@@ -39,19 +39,19 @@ describe('ConversationList', () => {
         conversation('a', '2026-12-01T10:00:00.000Z'),
         conversation('b', '2026-12-02T10:00:00.000Z'),
       ],
-      0,
+      list.fetching(),
     );
     expect(list.shown().map((c) => c.id)).toEqual(['b', 'a']);
   });
 
   it('refuses a list fetched before a pushed change', () => {
     const list = new ConversationList();
-    const askedAt = list.version;
+    const asked = list.fetching();
     list.put(conversation('a', '2026-12-01T10:00:00.000Z', 'idle'));
     expect(
       list.take(
         [conversation('a', '2026-12-01T10:00:00.000Z', 'answering')],
-        askedAt,
+        asked,
       ),
     ).toBe(false);
     expect(list.get('a')?.status).toBe('idle');

@@ -8,6 +8,7 @@ import {
 import type { AriadneBridge } from '../ipc.ts';
 import { el } from './dom.ts';
 import { errorText } from './error-text.ts';
+import { latestAnswer, type Asked } from './latest-answer.ts';
 
 /**
  * Installing or updating a connection's tool from its row in Settings ›
@@ -97,8 +98,8 @@ class InstallPart {
   );
   readonly #api: ToolInstallApi;
   readonly #options: ToolInstallOptions;
-  /** Counts openings, so an answer for an older one changes nothing. */
-  #opened = 0;
+  /** Each opening asks anew, so an answer for an older one changes nothing. */
+  readonly #openings = latestAnswer();
   running = false;
   #following: (() => void) | undefined;
 
@@ -110,7 +111,7 @@ class InstallPart {
 
   open(fix: RunFix): void {
     if (this.running) return;
-    const mine = ++this.#opened;
+    const mine = this.#openings.ask();
     this.#reset();
     this.element.hidden = false;
     this.#said.textContent = 'Checking what will run…';
@@ -118,10 +119,10 @@ class InstallPart {
       .call('connections.installPlan', { tool: fix.tool, action: fix.action })
       .then(
         (plan) => {
-          if (mine === this.#opened) this.#showPlan(plan, mine);
+          if (!mine.stale()) this.#showPlan(plan, mine);
         },
         (error: unknown) => {
-          if (mine !== this.#opened) return;
+          if (mine.stale()) return;
           this.#said.textContent = `Ariadne could not check how to install it: ${errorText(error)}`;
           this.#actions.replaceChildren(this.#closeButton('Close'));
         },
@@ -152,13 +153,13 @@ class InstallPart {
 
   #close(): void {
     const hadFocus = this.element.contains(document.activeElement);
-    this.#opened += 1;
+    this.#openings.drop();
     this.element.hidden = true;
     this.#reset();
     if (hadFocus) this.#options.onClose();
   }
 
-  #showPlan(plan: InstallPlan, mine: number): void {
+  #showPlan(plan: InstallPlan, mine: Asked): void {
     const name = CONNECTION_DEFAULT_NAMES[plan.tool];
     const verb = plan.action === 'install' ? 'Install' : 'Update';
     if (plan.blocked !== null || plan.command === null) {
@@ -183,14 +184,14 @@ class InstallPart {
     });
     go.dataset['key'] = 'install-go';
     go.addEventListener('click', () => {
-      if (mine === this.#opened) this.#run(plan);
+      if (!mine.stale()) this.#run(plan);
     });
     this.#actions.replaceChildren(go, this.#closeButton('Cancel'));
     go.focus();
   }
 
   #run(plan: InstallPlan): void {
-    const mine = this.#opened;
+    const mine = this.#openings.last();
     this.running = true;
     const hadFocus = this.element.contains(document.activeElement);
     this.#actions.replaceChildren();
@@ -201,7 +202,7 @@ class InstallPart {
     const finish = (result: InstallResult) => {
       this.running = false;
       this.stopFollowing();
-      if (mine === this.#opened) this.#showResult(plan, result);
+      if (!mine.stale()) this.#showResult(plan, result);
     };
     // Followed before asking, so no output or result is missed.
     this.#follow(plan.tool, finish);

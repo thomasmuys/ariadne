@@ -4,6 +4,7 @@ import {
   type RunEvent,
 } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
+import { latestAnswer, type Asked } from '../../latest-answer.ts';
 
 /** One page of a run's events, as `runs.get` answers. */
 export type RunPage = RpcResult<'runs.get'>;
@@ -53,10 +54,10 @@ export function createRunStream({
   takeOlder,
   add,
 }: RunStreamOptions): RunStream {
-  /** Bumped when the shown run changes; drops loads for another run. */
-  let sequence = 0;
-  /** The `sequence` of the catch-up in flight, if any. */
-  let catching: number | undefined;
+  /** Dropped when the shown run changes, with the loads for the other run. */
+  const runs = latestAnswer();
+  /** The catch-up in flight, if any. */
+  let catching: Asked | undefined;
   /** Counts events pushed while catching up: load once more for them. */
   let pushedDuring = 0;
   /**
@@ -66,8 +67,11 @@ export function createRunStream({
   let stale = false;
   /** Whether the host has events from before the first one shown. */
   let older = false;
-  /** The `sequence` of the older page in flight, if any. */
-  let loadingOlder: number | undefined;
+  /** The older page in flight, if any. */
+  let loadingOlder: Asked | undefined;
+  /** Whether `load` is still on its way for the run shown now. */
+  const forShownRun = (load: Asked | undefined) =>
+    load !== undefined && !load.stale();
 
   /**
    * Loads what is missing at the end, starting with the newest page when
@@ -75,11 +79,11 @@ export function createRunStream({
    */
   async function catchUp(newest = false): Promise<void> {
     if (!context.visible || context.selected === undefined) return;
-    if (catching === sequence) {
+    if (forShownRun(catching)) {
       pushedDuring += 1;
       return;
     }
-    const mine = sequence;
+    const mine = runs.last();
     catching = mine;
     const id = context.selected;
     try {
@@ -89,7 +93,7 @@ export function createRunStream({
           id,
           before: LATEST_RUN_EVENTS,
         });
-        if (mine !== sequence) return;
+        if (mine.stale()) return;
         older = page.more;
         take(id, page);
         if (pushedDuring === pushes) {
@@ -100,7 +104,7 @@ export function createRunStream({
       for (;;) {
         const pushes = pushedDuring;
         const page = await context.api.call('runs.get', { id, after: after() });
-        if (mine !== sequence) return;
+        if (mine.stale()) return;
         take(id, page);
         if (!page.more && pushedDuring === pushes) {
           if (context.connected) stale = false;
@@ -115,15 +119,15 @@ export function createRunStream({
   async function loadOlder(): Promise<void> {
     const first = before();
     const id = context.selected;
-    if (!older || loadingOlder === sequence || first === undefined) return;
+    if (!older || forShownRun(loadingOlder) || first === undefined) return;
     // Offline it would fail on every scroll; the catch-up on reconnecting
     // shows a page, and the view asks again then.
     if (!context.visible || !context.connected || id === undefined) return;
-    const mine = sequence;
+    const mine = runs.last();
     loadingOlder = mine;
     try {
       const page = await context.api.call('runs.get', { id, before: first });
-      if (mine !== sequence) return;
+      if (mine.stale()) return;
       older = page.more;
       // Done before the page shows, so it may ask for the next one.
       loadingOlder = undefined;
@@ -135,13 +139,13 @@ export function createRunStream({
 
   return {
     reset() {
-      sequence += 1;
+      runs.drop();
       older = false;
     },
     open(failed) {
-      const mine = sequence;
+      const mine = runs.last();
       void catchUp(true).catch((error: unknown) => {
-        if (mine === sequence) failed();
+        if (!mine.stale()) failed();
         context.onError(error);
       });
     },
@@ -151,7 +155,7 @@ export function createRunStream({
      * asks once more instead.
      */
     pushed(events) {
-      if (catching === sequence) {
+      if (forShownRun(catching)) {
         pushedDuring += 1;
         return;
       }

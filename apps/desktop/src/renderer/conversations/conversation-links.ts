@@ -38,9 +38,9 @@ export function createConversationLinks({
   async function load(): Promise<void> {
     // A list asked for before a pushed change is older than it: ask again.
     for (;;) {
-      const askedAt = conversations.version;
+      const asked = conversations.fetching();
       const fetched = await api.call('conversations.list');
-      if (conversations.take(fetched, askedAt)) break;
+      if (conversations.take(fetched, asked)) break;
     }
     ready = true;
     redraw();

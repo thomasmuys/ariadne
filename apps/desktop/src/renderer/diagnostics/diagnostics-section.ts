@@ -16,6 +16,7 @@ import {
   SHOW_LABELS,
   type ShowChoice,
 } from './entry-row.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 type DiagnosticsApi = Pick<
   AriadneBridge,
@@ -124,9 +125,9 @@ export function createDiagnostics(
   let more = false;
   /** Entries the user opened, kept open across a reload. */
   const opened = new Set<string>();
-  /** Bumped by every new list, so an older answer is dropped. */
-  let sequence = 0;
   let shown = false;
+  /** Every new list drops the one on its way. */
+  const loads = latestAnswer(() => shown);
   let connected = connectedAtStart;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -184,7 +185,7 @@ export function createDiagnostics(
       return;
     }
     // Every load, Show older too, drops answers to the loads before it.
-    const mine = ++sequence;
+    const asked = loads.ask();
     const after = next ? entries.at(-1)?.id : undefined;
     void api
       .call('diagnostics.list', {
@@ -194,14 +195,14 @@ export function createDiagnostics(
       })
       .then(
         (page) => {
-          if (mine !== sequence || !shown) return;
+          if (asked.stale()) return;
           entries = next ? [...entries, ...page.entries] : page.entries;
           more = page.more;
           setSources(page.sources);
           draw();
         },
         (error: unknown) => {
-          if (mine === sequence && shown) say(errorText(error));
+          if (!asked.stale()) say(errorText(error));
         },
       );
   }
@@ -234,7 +235,7 @@ export function createDiagnostics(
     },
     hide() {
       shown = false;
-      sequence++;
+      loads.drop();
       clearTimeout(searchTimer);
     },
     setConnected(now) {

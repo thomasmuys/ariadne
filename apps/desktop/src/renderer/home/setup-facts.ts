@@ -7,6 +7,7 @@ import {
   onConnectionChecks,
 } from '../connection-checks.ts';
 import { aiReady, type SetupFacts } from './setup-steps.ts';
+import { latestAnswerPer } from '../latest-answer.ts';
 
 /** What the first-start guide uses of the window's bridge. */
 export type SetupGuideApi = Pick<
@@ -21,8 +22,8 @@ export type SetupGuideApi = Pick<
 
 /**
  * What the first-start guide asks the host and the app, and what it learned.
- * Each kind of answer has its own sequence counter, so an older answer that
- * lands last never replaces a newer one.
+ * Each kind of answer keeps only its newest request, so an older answer
+ * that lands last never replaces a newer one.
  */
 export interface SetupFactsLoader {
   /** The answers so far. */
@@ -60,20 +61,20 @@ export function createSetupFacts({
     captured: storage.getItem(CAPTURED_KEY) !== null,
     shortcut: undefined,
   };
-  const asked = { projects: 0, connections: 0 };
+  const answers = latestAnswerPer<'projects' | 'connections'>();
   let checks = 0;
 
   /** Asks for one kind of answer; only the latest asked is kept. */
-  function load<K extends keyof typeof asked>(
+  function load<K extends 'projects' | 'connections'>(
     key: K,
     fetch: () => Promise<SetupFacts[K]>,
     fallback: (error: unknown) => SetupFacts[K] | undefined,
   ): Promise<void> {
-    const sequence = ++asked[key];
+    const asked = answers.ask(key);
     return fetch()
       .catch(fallback)
       .then((value) => {
-        if (sequence !== asked[key] || value === undefined) return;
+        if (asked.stale() || value === undefined) return;
         facts[key] = value;
         changed();
       });
@@ -92,14 +93,14 @@ export function createSetupFacts({
    * made there ticks the step here too.
    */
   function checkAi(): Promise<void> {
-    const sequence = ++asked.connections;
+    const asked = answers.ask('connections');
     checks += 1;
     changed();
     return checkConnections(api)
       .then(
         () => undefined,
         () => {
-          if (sequence === asked.connections) facts.connections = 'failed';
+          if (!asked.stale()) facts.connections = 'failed';
         },
       )
       .finally(() => {
@@ -108,7 +109,7 @@ export function createSetupFacts({
       });
   }
   onConnectionChecks(() => {
-    asked.connections += 1;
+    answers.drop('connections');
     facts.connections = connectionStatuses();
     changed();
   });

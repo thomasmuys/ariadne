@@ -13,6 +13,7 @@ import { createAgentChoice } from './agent-choice.ts';
 import type { RunsContext } from './context.ts';
 import { createProjectChoice, field } from './project-choice.ts';
 import { createPromptTools } from './prompt-tools.ts';
+import { latestAnswer, type Asked } from '../../latest-answer.ts';
 
 export interface ScheduleForm {
   readonly element: HTMLFormElement;
@@ -48,10 +49,12 @@ export function createScheduleForm({
   const parts = layout(context, closed);
   const { element, choice, agent, saveButton } = parts;
   let editing: string | undefined;
-  /** Bumped by every open of the form and by leaving the view. */
-  let opened = 0;
+  /** Every open of the form and leaving the view drop the last opening. */
+  const openings = latestAnswer();
   /** The opening whose save is on its way, if one is. */
-  let saving: number | undefined;
+  let saving: Asked | undefined;
+  /** Whether a save of the form as opened now is on its way. */
+  const savingThis = () => saving !== undefined && !saving.stale();
   /** The schedule's own project or folder can no longer run: pick another. */
   let unmatched = false;
   let renderLater = false;
@@ -59,7 +62,7 @@ export function createScheduleForm({
   function renderButtons(): void {
     parts.prompts.render();
     saveButton.disabled =
-      saving === opened || unmatched || !context.connected || !choice.any;
+      savingThis() || unmatched || !context.connected || !choice.any;
     parts.noFolders.hidden = choice.any;
     parts.unmatched.hidden = !unmatched;
   }
@@ -92,7 +95,7 @@ export function createScheduleForm({
 
   async function save(): Promise<void> {
     const input = fields();
-    if (!input || saving === opened || unmatched || !context.connected) {
+    if (!input || savingThis() || unmatched || !context.connected) {
       if (!input)
         (parts.promptInput.value.trim()
           ? parts.timeInput
@@ -101,7 +104,7 @@ export function createScheduleForm({
       return;
     }
     const id = editing;
-    const mine = opened;
+    const mine = openings.last();
     saving = mine;
     renderButtons();
     try {
@@ -109,7 +112,7 @@ export function createScheduleForm({
         id === undefined
           ? await context.api.call('schedules.create', input)
           : await context.api.call('schedules.update', { id, ...input });
-      saved(schedule, mine === opened && context.visible);
+      saved(schedule, !mine.stale() && context.visible);
     } finally {
       if (saving === mine) saving = undefined;
       renderButtons();
@@ -134,7 +137,7 @@ export function createScheduleForm({
       return editing;
     },
     open(schedule) {
-      opened += 1;
+      openings.drop();
       editing = schedule?.id;
       parts.heading.textContent = schedule ? 'Edit schedule' : 'New schedule';
       saveButton.textContent = schedule ? 'Save' : 'Add schedule';
@@ -155,7 +158,7 @@ export function createScheduleForm({
       parts.promptInput.focus();
     },
     cancel() {
-      opened += 1;
+      openings.drop();
       agent.cancel();
     },
   };

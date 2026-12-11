@@ -10,6 +10,7 @@ import { drawnState, holdRedraws } from '../hold-redraws.ts';
 import { sizeText } from '../mail/attachments.ts';
 import type { SettingsSection } from '../settings/settings-section.ts';
 import { leftOutPart, type LeftOutActions } from './left-out-rules.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** How often the list asks again while a folder is being read. */
 const READING_POLL_MS = 1000;
@@ -133,8 +134,8 @@ export function createFolderSearch(
 ): FolderSearchPart {
   const { element, newFolders, list, empty } = skeleton();
 
-  /** Bumped by every load and change, so an older answer never lands last. */
-  let sequence = 0;
+  /** Every load and change asks anew, so an older answer never lands last. */
+  const answers = latestAnswer();
   let shown = false;
   let last: FolderSearchSettings | undefined;
   /** Switches sent and not answered yet, drawn over any older answer. */
@@ -152,14 +153,14 @@ export function createFolderSearch(
 
   function load(): void {
     stopPolling();
-    const mine = ++sequence;
+    const asked = answers.ask();
     if (!context.connected()) return;
     context.api.call('projectFiles.searchSettings', {}).then(
       (settings) => {
-        if (mine === sequence) apply(settings);
+        if (!asked.stale()) apply(settings);
       },
       (error: unknown) => {
-        if (mine === sequence) context.onError(error);
+        if (!asked.stale()) context.onError(error);
       },
     );
   }
@@ -181,16 +182,16 @@ export function createFolderSearch(
     settled?: () => void,
   ): void {
     stopPolling();
-    const mine = ++sequence;
+    const asked = answers.ask();
     send().then(
       (settings) => {
         settled?.();
-        if (mine === sequence) apply(settings);
+        if (!asked.stale()) apply(settings);
       },
       (error: unknown) => {
         settled?.();
         context.onError(error);
-        if (mine === sequence) load();
+        if (!asked.stale()) load();
       },
     );
   }
@@ -240,7 +241,7 @@ export function createFolderSearch(
 
   /** Drops answers on their way and stops asking. */
   function hide(): void {
-    sequence += 1;
+    answers.drop();
     stopPolling();
   }
 

@@ -8,6 +8,7 @@ import { button, el, keepingFocus } from '../dom.ts';
 import { createEmptyState } from '../empty-state.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { agendaRows, type AgendaRow } from './agenda.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** How often the agenda checks which event is now and next. */
 const TICK_MS = 30_000;
@@ -68,8 +69,8 @@ export function createAgenda(options: AgendaOptions): Agenda {
   let visible = false;
   let day = localDay(now());
   let timer: ReturnType<typeof setInterval> | undefined;
-  /** Bumped on every show and hide, so a note asked for earlier doesn't open. */
-  let visit = 0;
+  /** Every show and hide drops it, so a note asked for earlier doesn't open. */
+  const visits = latestAnswer();
   /** Events whose meeting note is on its way, by `calendar/event`. */
   const making = new Set<string>();
   let drawn: string | undefined;
@@ -124,7 +125,7 @@ export function createAgenda(options: AgendaOptions): Agenda {
   async function openNote(row: AgendaRow): Promise<void> {
     const key = noteKey(row);
     if (making.has(key)) return;
-    const asked = visit;
+    const asked = visits.last();
     making.add(key);
     draw();
     try {
@@ -133,7 +134,7 @@ export function createAgenda(options: AgendaOptions): Agenda {
         eventId: row.event.id,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
-      if (asked === visit) options.openPage(page.id);
+      if (!asked.stale()) options.openPage(page.id);
     } catch (error) {
       onError(error);
     } finally {
@@ -157,7 +158,7 @@ export function createAgenda(options: AgendaOptions): Agenda {
     show() {
       if (visible) return;
       visible = true;
-      visit += 1;
+      visits.drop();
       drawn = undefined;
       day = localDay(now());
       source.want(day, day);
@@ -167,7 +168,7 @@ export function createAgenda(options: AgendaOptions): Agenda {
     hide() {
       if (!visible) return;
       visible = false;
-      visit += 1;
+      visits.drop();
       element.hidden = true;
       clearInterval(timer);
       source.pause();

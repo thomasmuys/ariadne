@@ -4,6 +4,7 @@ import { el } from '../../dom.ts';
 import { errorText } from '../../error-text.ts';
 import { fileRow, hintItem, placeItems, type FileActions } from './rows.ts';
 import { createTextHitRows, placeOf } from './text-hits.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 /** How long typing must pause before the host is asked. */
 export const SEARCH_PAUSE_MS = 150;
@@ -73,7 +74,7 @@ function createNameRows(actions: FileActions) {
 /**
  * Finds files in a project's linked folders as the user types: by name,
  * and from three letters on also by the words inside them. The two are
- * asked apart, each with its own sequence counter, so a slow search inside
+ * asked apart, each with its own `latestAnswer`, so a slow search inside
  * files never holds back the names. Only the newest answer of each kind is
  * drawn, and rows for files found again stay.
  */
@@ -101,22 +102,21 @@ export function createFileSearch({
   );
   results.hidden = true;
   let projectId = '';
-  let nameSequence = 0;
-  let textSequence = 0;
+  const nameSearches = latestAnswer();
+  const textSearches = latestAnswer();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let poll: ReturnType<typeof setTimeout> | undefined;
   const nameRows = createNameRows(actions);
   const textRows = createTextHitRows(actions);
 
   function searchNames(query: string): void {
-    const mine = ++nameSequence;
+    const mine = nameSearches.ask();
     api.call('projectFiles.search', { projectId, query }).then(
       ({ files, truncated }) => {
-        if (mine === nameSequence)
-          nameRows.draw(names.list, query, files, truncated);
+        if (!mine.stale()) nameRows.draw(names.list, query, files, truncated);
       },
       (error: unknown) => {
-        if (mine !== nameSequence) return;
+        if (mine.stale()) return;
         nameRows.clear();
         placeItems(names.list, [hintItem(errorText(error))]);
       },
@@ -125,19 +125,19 @@ export function createFileSearch({
 
   function searchText(query: string): void {
     clearTimeout(poll);
-    const mine = ++textSequence;
+    const mine = textSearches.ask();
     api.call('projectFiles.searchText', { projectId, query }).then(
       (answer) => {
-        if (mine !== textSequence) return;
+        if (mine.stale()) return;
         const reading = textRows.draw(inFiles.list, query, answer);
         // A folder still read the first time has more to give: ask again.
         if (reading)
           poll = setTimeout(() => {
-            if (mine === textSequence) searchText(query);
+            if (!mine.stale()) searchText(query);
           }, READING_POLL_MS);
       },
       (error: unknown) => {
-        if (mine !== textSequence) return;
+        if (mine.stale()) return;
         textRows.clear();
         placeItems(inFiles.list, [hintItem(errorText(error))]);
       },
@@ -148,8 +148,8 @@ export function createFileSearch({
     clearTimeout(timer);
     clearTimeout(poll);
     const query = field.value.trim();
-    nameSequence++;
-    textSequence++;
+    nameSearches.drop();
+    textSearches.drop();
     const inside = [...query].length >= MIN_TEXT_QUERY;
     results.hidden = query === '';
     onActive(query !== '');
@@ -198,8 +198,8 @@ export function createFileSearch({
     hide() {
       clearTimeout(timer);
       clearTimeout(poll);
-      nameSequence++;
-      textSequence++;
+      nameSearches.drop();
+      textSearches.drop();
     },
   };
 }

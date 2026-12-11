@@ -15,6 +15,7 @@ import { createPicker } from './picker/picker.ts';
 import { movedProjects } from './rail/rail-moves.ts';
 import { createProjectRail } from './rail/project-rail.ts';
 import { saveFromRail, type RailSaveOptions } from './rail/rail-save.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 export interface SidebarProjectsOptions {
   tasksView: TasksView;
@@ -113,13 +114,13 @@ export function createSidebarProjects(
   pageProject.title = 'Move this page and its subpages to a project';
   pageProjectNote.before(pageProject);
 
-  let projectsSequence = 0;
+  const projectLists = latestAnswer();
 
   /** Loads the projects, and shows all of them if the chosen one is gone. */
   async function loadProjects(): Promise<void> {
-    const sequence = ++projectsSequence;
+    const asked = projectLists.ask();
     const list = await api.call('projects.list');
-    if (sequence !== projectsSequence) return;
+    if (asked.stale()) return;
     setProjects(list);
   }
 
@@ -186,8 +187,7 @@ export function createSidebarProjects(
     get: () => shell.projects,
     set: setProjects,
     load: loadProjects,
-    next: () => ++projectsSequence,
-    latest: () => projectsSequence,
+    lists: projectLists,
   };
 
   const rail = createProjectRail({
@@ -291,7 +291,7 @@ export function createSidebarProjects(
     api,
     projects: () => shell.projects,
     onProject: (project) => {
-      projectsSequence += 1;
+      projectLists.drop();
       const { projects } = shell;
       const known = projects.some((p) => p.id === project.id);
       setProjects(
@@ -301,7 +301,7 @@ export function createSidebarProjects(
       );
     },
     onDeleted: (id) => {
-      projectsSequence += 1;
+      projectLists.drop();
       setProjects(shell.projects.filter((p) => p.id !== id));
       // Its pages and tasks are now in no project.
       run(shell.refresh());

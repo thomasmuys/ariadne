@@ -3,6 +3,7 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { armOnce } from '../armed-button.ts';
 import { dailyTitle, localDay } from '../daily-note.ts';
 import { button, el } from '../dom.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** What the sample control uses of the window's bridge. */
 export type SampleApi = Pick<AriadneBridge, 'call' | 'onHostEvent'>;
@@ -81,8 +82,8 @@ export function createSampleControl(
   let busy = false;
   /** Whether the last question to the host failed. */
   let failed = false;
-  /** Bumped by every load and every change, so only the latest answer counts. */
-  let sequence = 0;
+  /** Every load and change asks anew, so only the latest answer counts. */
+  const answers = latestAnswer();
   const listeners = new Set<() => void>();
 
   const { element, status, main, remove } = layout({
@@ -119,14 +120,14 @@ export function createSampleControl(
   }
 
   function refresh(): void {
-    const asked = ++sequence;
+    const asked = answers.ask();
     api.call('sample.get').then(
       (answer) => {
         failed = false;
-        if (asked === sequence && !busy) set(answer);
+        if (!asked.stale() && !busy) set(answer);
       },
       (error: unknown) => {
-        if (asked !== sequence) return;
+        if (asked.stale()) return;
         failed = true;
         onError(error);
         for (const listener of listeners) listener();
@@ -141,13 +142,13 @@ export function createSampleControl(
   ): Promise<SampleContent | null | undefined> {
     if (busy) return undefined;
     busy = true;
-    ++sequence;
+    answers.drop();
     say(saying);
     draw();
     try {
       const next = await work();
       busy = false;
-      ++sequence;
+      answers.drop();
       set(next);
       return next;
     } catch (error) {

@@ -4,6 +4,7 @@ import { el } from '../../dom.ts';
 import { agentLabel, runBadge } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { reviewDetails } from './review-details.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface ComparePane {
   readonly element: HTMLElement;
@@ -186,8 +187,8 @@ function createSide(context: RunsContext, keep: (run: AgentRun) => void) {
   let shown: AgentRun | undefined;
   /** What the body was loaded for: run, review and last end. */
   let loadedKey = '';
-  /** Bumped when the side's run or its review changes. */
-  let sequence = 0;
+  /** Dropped when the side's run or its review changes. */
+  const loads = latestAnswer();
   armOnce(keepButton, {
     armedText: 'Click again to keep',
     onConfirm: () => {
@@ -196,7 +197,7 @@ function createSide(context: RunsContext, keep: (run: AgentRun) => void) {
   });
 
   function clear(): void {
-    sequence += 1;
+    loads.drop();
     loadedKey = '';
     body.replaceChildren();
   }
@@ -205,7 +206,7 @@ function createSide(context: RunsContext, keep: (run: AgentRun) => void) {
     const key = `${run.id}|${run.review}|${run.endedAt}`;
     if (key === loadedKey) return;
     loadedKey = key;
-    const mine = ++sequence;
+    const mine = loads.ask();
     // Discarded, or stopped before it had a branch of its own (it failed
     // to start, or left the queue): there is no diff to load.
     const none =
@@ -223,11 +224,11 @@ function createSide(context: RunsContext, keep: (run: AgentRun) => void) {
     );
     context.api.call('runs.review', { id: run.id }).then(
       (details) => {
-        if (mine === sequence && context.visible)
+        if (!mine.stale() && context.visible)
           body.replaceChildren(...reviewDetails(details));
       },
       (error: unknown) => {
-        if (mine !== sequence || !context.visible) return;
+        if (mine.stale() || !context.visible) return;
         loadedKey = '';
         body.replaceChildren(
           el('p', {

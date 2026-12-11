@@ -7,6 +7,7 @@ import type {
 import type { AriadneBridge } from '../ipc.ts';
 import { el } from './dom.ts';
 import { prependIcon } from './page-icons/icon-label.ts';
+import { latestAnswer, type Asked } from './latest-answer.ts';
 
 export interface ShortcutsOptions {
   /** Where Favourites and Recent are drawn. */
@@ -67,15 +68,16 @@ export function createShortcuts({
 }: ShortcutsOptions): ShortcutsView {
   let lists: Shortcuts = { favourites: [], recent: [] };
   let current: ShortcutTarget | undefined;
-  /** Counts requests, so an older answer never replaces a newer one. */
-  let requested = 0;
+  /** Requests: an older answer never replaces a newer one. */
+  const requests = latestAnswer();
+  /** The `order` of the request whose answer shows. */
   let applied = 0;
   const buttons = new Set<{ kind: ShortcutKind; sync(): void }>();
   /**
    * Stars and unstars sent and not answered yet, by item, with the request
    * that sent them. They win over any answer to an earlier request.
    */
-  const pending = new Map<string, { starred: boolean; ticket: number }>();
+  const pending = new Map<string, { starred: boolean; asked: Asked }>();
   const keyOf = (target: ShortcutTarget) => `${target.kind}:${target.id}`;
 
   const favourites = section('Favourites', 'shortcuts-favourites');
@@ -88,16 +90,18 @@ export function createShortcuts({
 
   async function request(
     call: () => Promise<Shortcuts>,
-    { before }: { before?: () => void } = {},
+    {
+      before,
+      asked = requests.ask(),
+    }: { before?: () => void; asked?: Asked } = {},
   ): Promise<void> {
-    const ticket = ++requested;
     const result = await call();
     before?.();
-    if (ticket < applied) {
+    if (asked.order < applied) {
       render();
       return;
     }
-    applied = ticket;
+    applied = asked.order;
     lists = result;
     render();
   }
@@ -218,15 +222,16 @@ export function createShortcuts({
     const starred = !isStarred(target);
     const key = keyOf(target);
     // Show the change at once; it holds until the host answers this call.
-    const ticket = requested + 1;
-    pending.set(key, { starred, ticket });
+    const asked = requests.ask();
+    pending.set(key, { starred, asked });
     render();
     const settle = () => {
-      if (pending.get(key)?.ticket === ticket) pending.delete(key);
+      if (pending.get(key)?.asked === asked) pending.delete(key);
     };
     try {
       await request(() => api.call('shortcuts.star', { ...target, starred }), {
         before: settle,
+        asked,
       });
     } catch (error) {
       settle();

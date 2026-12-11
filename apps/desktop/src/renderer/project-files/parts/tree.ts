@@ -8,6 +8,7 @@ import type { AriadneBridge } from '../../../ipc.ts';
 import { button, el } from '../../dom.ts';
 import { errorText } from '../../error-text.ts';
 import { fileRow, hintItem, placeItems, type FileActions } from './rows.ts';
+import { latestAnswerPer } from '../../latest-answer.ts';
 
 export interface FileTreeOptions {
   api: Pick<AriadneBridge, 'call' | 'openFolder'>;
@@ -46,8 +47,6 @@ interface FolderNode {
   /** Search leaves it out; its mark shows so. */
   leftOut: boolean;
   mark: HTMLElement;
-  /** Only the newest listing of this folder is drawn. */
-  sequence: number;
   /** What it holds, by kind and path, kept so open folders stay open. */
   children: Map<string, { item: HTMLLIElement; folder?: FolderNode }>;
 }
@@ -74,7 +73,6 @@ function folderNode(path: string, name: string): FolderNode {
     loaded: false,
     leftOut: false,
     mark,
-    sequence: 0,
     children: new Map(),
   };
 }
@@ -158,8 +156,11 @@ export function createFileTree({
   let drawn = '';
   /** The linked folders drawn, by `rootKey`. */
   let roots = new Map<string, FolderNode>();
-  /** Bumped on hide and on another project: older answers are dropped. */
-  let generation = 0;
+  /**
+   * Only the newest listing of each folder is drawn; hiding and another
+   * project drop them all.
+   */
+  const listings = latestAnswerPer<FolderNode>();
   /** Every folder drawn inside a linked folder, by its button. */
   const inner = new WeakMap<Element, FolderNode>();
 
@@ -212,16 +213,14 @@ export function createFileTree({
   }
 
   function load(node: FolderNode): void {
-    const mine = ++node.sequence;
-    const current = generation;
-    const stale = () => mine !== node.sequence || current !== generation;
+    const asked = listings.ask(node);
     if (!node.loaded) placeItems(node.list, [hintItem('Loading…')]);
     api.call('projectFiles.list', { projectId, path: node.path }).then(
       (listing) => {
-        if (!stale()) draw(node, listing);
+        if (!asked.stale()) draw(node, listing);
       },
       (error: unknown) => {
-        if (stale()) return;
+        if (asked.stale()) return;
         node.loaded = false;
         placeItems(node.list, [hintItem(errorText(error))]);
       },
@@ -232,7 +231,7 @@ export function createFileTree({
     rootRow(makeFolder(folder.path, folder.path), folder, { api, onError });
 
   function reloadOpen(): void {
-    generation++;
+    listings.drop();
     for (const root of roots.values()) if (root.open) load(root);
   }
 
@@ -241,7 +240,7 @@ export function createFileTree({
     show(project, reload) {
       const key = JSON.stringify([project.id, project.folders]);
       if (key !== drawn) {
-        generation++;
+        listings.drop();
         drawn = key;
         const other = project.id !== projectId;
         projectId = project.id;
@@ -267,7 +266,7 @@ export function createFileTree({
       if (reload) reloadOpen();
     },
     hide() {
-      generation++;
+      listings.drop();
     },
     folderAt(target) {
       const toggle = target.closest('button.file-folder');

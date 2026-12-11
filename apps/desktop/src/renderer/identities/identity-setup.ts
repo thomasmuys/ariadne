@@ -9,6 +9,7 @@ import {
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { followHost, type FollowHostApi } from '../follow-host.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /**
  * The identities (Settings › Identities) as this window last heard them.
@@ -18,11 +19,11 @@ import { followHost, type FollowHostApi } from '../follow-host.ts';
 let setup: IdentitySetup | undefined;
 const listeners = new Set<() => void>();
 /**
- * Bumped by every load and change, so a load's answer older than either is
- * dropped. Changes reach the window in the order the host made them, so the
+ * Every change drops the loads on their way, so a load's answer older than
+ * a later load or change is dropped. Changes reach the window in the order the host made them, so the
  * last one in wins.
  */
-let asked = 0;
+const lists = latestAnswer();
 
 /** Every identity and the default's id; undefined until the first load. */
 export function identitySetup(): IdentitySetup | undefined {
@@ -64,7 +65,7 @@ export function onIdentities(listener: () => void): () => void {
 
 /** Takes identities the host sent, telling every listener. */
 export function useIdentitySetup(next: IdentitySetup | undefined): void {
-  asked += 1;
+  lists.drop();
   show(next);
 }
 
@@ -78,9 +79,9 @@ export function resetIdentities(): void {
 export async function changeIdentities(
   send: () => Promise<IdentitySetup>,
 ): Promise<IdentitySetup> {
-  asked += 1;
+  lists.drop();
   const answer = await send();
-  asked += 1;
+  lists.drop();
   show(answer);
   return answer;
 }
@@ -104,9 +105,9 @@ export function followIdentities(
   });
   followHost(api, {
     load: () => {
-      const mine = ++asked;
+      const asked = lists.ask();
       api.call('identities.list').then((answer) => {
-        if (mine === asked) show(answer);
+        if (!asked.stale()) show(answer);
       }, onError);
     },
     onError,

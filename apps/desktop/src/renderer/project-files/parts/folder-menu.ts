@@ -2,6 +2,7 @@ import type { AriadneBridge } from '../../../ipc.ts';
 import { el } from '../../dom.ts';
 import { createMenu, placeMenu, type MenuChoice } from '../../menu-button.ts';
 import type { FileTree } from './tree.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface FolderMenuOptions {
   api: Pick<AriadneBridge, 'call'>;
@@ -29,8 +30,8 @@ export function createFolderMenu({
   element.setAttribute('aria-label', 'Folder');
   /** The folder the menu was opened on. */
   let menuFor: { path: string; leftOut: boolean } | undefined;
-  /** Bumped when the view hides or shows another project: late answers are dropped. */
-  let generation = 0;
+  /** Dropped when the view hides or shows another project. */
+  const answers = latestAnswer();
 
   const menu = createMenu<MenuChoice>({
     menu: element,
@@ -47,7 +48,7 @@ export function createFolderMenu({
     choose: () => {
       if (!menuFor) return;
       const { path, leftOut } = menuFor;
-      const mine = generation;
+      const mine = answers.last();
       // Focus goes back to the folder, which the reload keeps.
       tree.folderButton(path)?.focus();
       api
@@ -57,7 +58,7 @@ export function createFolderMenu({
           leftOut: !leftOut,
         })
         .then(() => {
-          if (mine === generation) tree.reload();
+          if (!mine.stale()) tree.reload();
         }, onError);
     },
     // Looked up by path: a reload may have replaced the row.
@@ -81,7 +82,7 @@ export function createFolderMenu({
   return {
     element,
     close() {
-      generation++;
+      answers.drop();
       menu.close(false);
     },
   };

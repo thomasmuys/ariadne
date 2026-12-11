@@ -9,6 +9,7 @@ import { errorText } from '../error-text.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 import { archivedChoice, archivedName } from './archived-files.ts';
 import { browseRow, pickRow } from './archive-rows.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 /** The palette command that opens the File archive. */
 export const FILE_ARCHIVE_COMMAND = 'files.archive';
@@ -42,9 +43,10 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
   const deleting = new Set<string>();
   let picking: ((chosen: ArchivedFileChoice | undefined) => void) | undefined;
   let opener: Element | null = null;
-  /** Bumped on every open, close and load, so late answers are dropped. */
-  let session = 0;
-  let loads = 0;
+  /** Every open and close drops answers on their way. */
+  const sessions = latestAnswer();
+  /** Every load and delete drops lists on their way. */
+  const loads = latestAnswer();
   /** What the rows show; a redraw waits while a Delete forever is armed. */
   const drawn = drawnState();
   const busy = holdRedraws(rows, () => draw());
@@ -74,14 +76,14 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
   }
 
   async function load(): Promise<void> {
-    const ticket = ++loads;
-    const opened = session;
+    const asked = loads.ask();
+    const opened = sessions.last();
     try {
       const listed = await options.api.call('files.archive');
-      if (ticket !== loads || opened !== session) return;
+      if (asked.stale() || opened.stale()) return;
       files = listed;
     } catch (error) {
-      if (opened !== session) return;
+      if (opened.stale()) return;
       files ??= [];
       tell(errorText(error), true);
     }
@@ -89,20 +91,20 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
   }
 
   async function remove(ids: string[], what: string, more = ''): Promise<void> {
-    const opened = session;
+    const opened = sessions.last();
     for (const id of ids) deleting.add(id);
     // A list on its way predates the delete.
-    loads += 1;
+    loads.drop();
     draw();
     try {
       const result = await options.api.call('files.deleteForever', { ids });
-      if (opened === session)
+      if (!opened.stale())
         tell(`${deletedText(result, ids.length, what)} ${more}`.trim());
     } catch (error) {
-      if (opened === session) tell(errorText(error), true);
+      if (!opened.stale()) tell(errorText(error), true);
     } finally {
       for (const id of ids) deleting.delete(id);
-      if (opened === session) await load();
+      if (!opened.stale()) await load();
     }
   }
 
@@ -130,7 +132,7 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
 
   function show(picks: boolean): void {
     opener = document.activeElement;
-    session += 1;
+    sessions.drop();
     files = undefined;
     title.textContent = picks ? 'Put back a file' : 'File archive';
     intro.textContent = picks ? PICK_INTRO : BROWSE_INTRO;
@@ -146,7 +148,7 @@ export function createFileArchive(options: FileArchiveOptions): FileArchive {
   function close(): void {
     if (element.hidden) return;
     element.hidden = true;
-    session += 1;
+    sessions.drop();
     setOthersInert(element, false);
     const done = picking;
     picking = undefined;

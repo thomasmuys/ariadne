@@ -163,8 +163,8 @@ export interface MessageActsOptions {
   open(id: number): void;
   render(): void;
   loadList(): Promise<void>;
-  /** The newest list request's sequence. */
-  listSeq(): number;
+  /** The newest list request's `order`. */
+  listOrder(): number;
   layout(): MailLayout;
   onError(error: unknown): void;
 }
@@ -190,7 +190,7 @@ export function createMessageActs(
     );
     render();
     api.call('mail.markUnread', { id }).then(
-      () => marks.confirm(mark, options.listSeq()),
+      () => marks.confirm(mark, options.listOrder()),
       (error: unknown) => {
         marks.drop(id, mark);
         onError(error);

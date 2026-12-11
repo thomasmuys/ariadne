@@ -6,6 +6,7 @@ import type { AriadneBridge } from '../ipc.ts';
 import type { CommandRegistry } from './commands/registry.ts';
 import { dialogOpen } from './modal.ts';
 import type { ShowNotice } from './notice.ts';
+import type { LatestAnswer } from './latest-answer.ts';
 
 /** Finds an element the window's HTML is known to have. */
 export const $ = <T extends HTMLElement>(selector: string) =>
@@ -85,13 +86,13 @@ export interface Shell {
   focusedId: string | undefined;
   /** Opens in progress; while one runs, a refresh must not pick a page itself. */
   opening: number;
-  /** Increases with every open, so a slower earlier open gives way. */
-  openSequence: number;
+  /** Every open asks anew, so a slower earlier open gives way. */
+  readonly opens: LatestAnswer;
   /**
-   * Counts renames and icon changes the host has confirmed, to spot lists
-   * fetched before one.
+   * Renames and icon changes the host has confirmed: each drops it, to spot
+   * lists fetched before one.
    */
-  renameCount: number;
+  readonly renames: LatestAnswer;
   /** Every task as last loaded, for chips, the daily note and project home. */
   taskList: readonly Task[];
   /** Set once tasks have loaded; until then chips don't call tasks deleted. */

@@ -1,4 +1,5 @@
 import type { AriadneBridge } from '../../ipc.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 type SlowApi = Pick<AriadneBridge, 'call'>;
 
@@ -183,7 +184,7 @@ export function createSlowWatch(
     target = window,
   }: SlowWatchOptions = {},
 ): SlowWatch {
-  let latest = 0;
+  const openings = latestAnswer();
   const input = trackInput(target, now);
   let batch: Batch | undefined;
   let batchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -237,14 +238,14 @@ export function createSlowWatch(
 
   return {
     opening(label, view) {
-      const mine = ++latest;
+      const mine = openings.ask();
       const started = now();
       return {
         done(work) {
           const measure = () =>
             afterPaint(() => {
               const took = now() - started;
-              if (mine !== latest || took <= SLOW_VIEW_MS) return;
+              if (mine.stale() || took <= SLOW_VIEW_MS) return;
               record({
                 message: `Opening ${label} took ${ms(took)} ms`,
                 details: { view, ms: ms(took) },

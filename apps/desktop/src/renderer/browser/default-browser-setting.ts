@@ -3,6 +3,7 @@ import type { AriadneBridge } from '../../ipc.ts';
 import { button, el } from '../dom.ts';
 import { errorText } from '../error-text.ts';
 import type { SettingsPart } from '../settings/settings-section.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 const STATUS: Record<Exclude<DefaultBrowserState, 'unsupported'>, string> = {
   default:
@@ -64,12 +65,12 @@ export function mountDefaultBrowserSetting(
   root.append(part);
 
   /** Only the newest check's answer is shown. */
-  let asked = 0;
+  const checks = latestAnswer();
   function check(): void {
-    const seq = ++asked;
+    const asked = checks.ask();
     api.getDefaultBrowser().then(
       (state) => {
-        if (seq !== asked) return;
+        if (asked.stale()) return;
         message.hidden = true;
         part.hidden = state === 'unsupported';
         if (state === 'unsupported') return;
@@ -78,7 +79,7 @@ export function mountDefaultBrowserSetting(
         if (state !== 'other') note.hidden = true;
       },
       (error: unknown) => {
-        if (seq !== asked) return;
+        if (asked.stale()) return;
         part.hidden = false;
         actions.hidden = true;
         status.textContent = '';

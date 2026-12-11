@@ -44,6 +44,7 @@ import { createTaskChips } from './task-chips.ts';
 import { showTimerInTitle } from './time/timer-title.ts';
 import { createTasksView } from './tasks-view.ts';
 import { VIEW_PLUGINS } from './views.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 declare global {
   interface Window {
@@ -80,8 +81,8 @@ const shell: Shell = {
   pendingRenames: new Map(),
   focusedId: undefined,
   opening: 0,
-  openSequence: 0,
-  renameCount: 0,
+  opens: latestAnswer(),
+  renames: latestAnswer(),
   taskList: [],
   tasksReady: false,
   dailyNotes: [],

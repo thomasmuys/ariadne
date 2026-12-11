@@ -27,6 +27,7 @@ import { followList, withRows, type ListFollower } from './list-changes.ts';
 import { boardOrder, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import type { TableSettings } from './task-table.ts';
 import { didAction } from './tips/actions.ts';
+import type { LatestAnswer } from './latest-answer.ts';
 
 export const LAYOUT_KEY = 'ariadne.tasks.layout';
 
@@ -88,8 +89,8 @@ export interface TasksContext {
   savedView: string | undefined;
   /** The task shown in the detail pane; set before its description loads. */
   openId: string | undefined;
-  /** Counts changes this view made, to spot lists fetched before one landed. */
-  changes: number;
+  /** Changes this view made: each drops it, to spot lists fetched before one. */
+  readonly changes: LatestAnswer;
   /** Titles typed but not stored yet, by task id; kept over refreshed ones. */
   readonly typing: Map<string, string>;
   /**
@@ -273,7 +274,7 @@ export function sendFields(
   fields: TaskFieldChange,
   onDone?: () => void,
 ): void {
-  context.changes += 1;
+  context.changes.drop();
   didAction('task-field-set');
   if (isFiltered(context.filters)) context.pinned.add(task.id);
   context.api.call('tasks.setFields', { id: task.id, ...fields }).then(

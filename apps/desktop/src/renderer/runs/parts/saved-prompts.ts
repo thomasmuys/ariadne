@@ -2,6 +2,7 @@ import type { SavedPrompt } from '@ariadne/contracts';
 import type { RunsContext } from './context.ts';
 import { createEditPromptsDialog } from './edit-prompts-dialog.ts';
 import { createSavePromptDialog } from './save-prompt-dialog.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 /**
  * The saved prompts the run forms offer, and the dialogs that save, rename
@@ -31,8 +32,8 @@ type PromptsContext = Pick<
 
 export function createSavedPrompts(context: PromptsContext): SavedPrompts {
   let items: readonly SavedPrompt[] = [];
-  /** Bumped by every load and by leaving the view. */
-  let sequence = 0;
+  /** Every load asks anew; leaving the view drops it. */
+  const lists = latestAnswer();
   const listeners = new Set<() => void>();
   const saveDialog = createSavePromptDialog(context);
   const editDialog = createEditPromptsDialog({
@@ -47,9 +48,9 @@ export function createSavedPrompts(context: PromptsContext): SavedPrompts {
     },
     elements: [saveDialog.element, editDialog.element],
     load() {
-      const mine = ++sequence;
+      const mine = lists.ask();
       context.api.call('prompts.list').then((loaded) => {
-        if (mine !== sequence) return;
+        if (mine.stale()) return;
         items = loaded;
         editDialog.render();
         for (const listener of listeners) listener();
@@ -61,7 +62,7 @@ export function createSavedPrompts(context: PromptsContext): SavedPrompts {
     save: (text, projectId, opener) => saveDialog.open(text, projectId, opener),
     edit: (opener) => editDialog.open(opener),
     cancel() {
-      sequence += 1;
+      lists.drop();
       saveDialog.close();
       editDialog.close();
     },

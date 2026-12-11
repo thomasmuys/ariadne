@@ -11,6 +11,7 @@ import { errorText } from '../error-text.ts';
 import { followHost, type FollowHostApi } from '../follow-host.ts';
 import { modalDialog, setOthersInert } from '../modal.ts';
 import { createPicker } from '../picker/picker.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 export type ImproveApi = Pick<AriadneBridge, 'call' | 'pickFolders'> &
   FollowHostApi;
@@ -49,8 +50,8 @@ export function createImprove({
   connected,
 }: ImproveOptions): Improve {
   let status: ImproveStatus = { projectId: null, folder: null };
-  /** Bumped by every status request and answer kept (stale answers). */
-  let sequence = 0;
+  /** Every status request and answer kept drops older answers. */
+  const statuses = latestAnswer();
   let busy = false;
   const parts = layout();
   const { backdrop, idea, agent, start, error } = parts;
@@ -59,7 +60,7 @@ export function createImprove({
   let opener: HTMLElement | null = null;
 
   function apply(next: ImproveStatus): void {
-    sequence += 1;
+    statuses.drop();
     const moved = next.projectId !== status.projectId;
     status = next;
     render();
@@ -67,10 +68,10 @@ export function createImprove({
   }
 
   function refresh(): void {
-    const mine = ++sequence;
+    const asked = statuses.ask();
     api.call('improve.status').then(
       (next) => {
-        if (mine === sequence) apply(next);
+        if (!asked.stale()) apply(next);
       },
       () => {}, // Offline: the next connect asks again.
     );

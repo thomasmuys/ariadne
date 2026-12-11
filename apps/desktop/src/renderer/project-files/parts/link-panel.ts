@@ -2,6 +2,7 @@ import type { Page } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../../ipc.ts';
 import { button, el } from '../../dom.ts';
 import { buildTree, type TreeNode } from '../../page-tree.ts';
+import { latestAnswer } from '../../latest-answer.ts';
 
 export interface LinkPanelOptions {
   api: Pick<AriadneBridge, 'call'>;
@@ -58,13 +59,13 @@ export function pageChoices(
 export function createLinkPanel(options: LinkPanelOptions): LinkPanel {
   let current: { panel: HTMLElement; row: HTMLElement } | undefined;
   /** Only the newest link may close the panel or open its page. */
-  let sequence = 0;
+  const links = latestAnswer();
 
   function close(returnFocus: boolean): void {
     if (!current) return;
     const { panel, row } = current;
     current = undefined;
-    sequence++;
+    links.drop();
     const hadFocus = panel.contains(document.activeElement);
     panel.remove();
     if (returnFocus || hadFocus)
@@ -76,7 +77,7 @@ export function createLinkPanel(options: LinkPanelOptions): LinkPanel {
     line: number | undefined,
     pageId: string,
   ): Promise<void> {
-    const mine = ++sequence;
+    const mine = links.ask();
     try {
       await options.api.call('projectFiles.linkInPage', {
         projectId: options.projectId(),
@@ -85,10 +86,10 @@ export function createLinkPanel(options: LinkPanelOptions): LinkPanel {
         ...(line === undefined ? {} : { line }),
       });
     } catch (error) {
-      if (mine === sequence) options.onError(error);
+      if (!mine.stale()) options.onError(error);
       return;
     }
-    if (mine !== sequence) return;
+    if (mine.stale()) return;
     close(false);
     options.openPage(pageId);
   }

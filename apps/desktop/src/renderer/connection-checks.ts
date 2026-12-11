@@ -1,6 +1,7 @@
 import type { ConnectionId, ConnectionStatus } from '@ariadne/contracts';
 import type { AriadneBridge } from '../ipc.ts';
 import { statusWords, type StatusWords } from './connection-state.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 /**
  * What the last check of every connection found (`connections.status`), as
@@ -14,8 +15,8 @@ let checkedAt = 0;
 const listeners = new Set<() => void>();
 /** The check on its way, which every caller meanwhile shares. */
 let running: Promise<readonly ConnectionStatus[]> | undefined;
-/** Bumped by a reset, so a check from before it changes nothing. */
-let resets = 0;
+/** A reset drops it, so a check from before it changes nothing. */
+const resets = latestAnswer();
 
 /** How long an answer counts as fresh when the assistant opens. */
 export const RECENT_CHECK_MS = 15_000;
@@ -72,18 +73,18 @@ export function onConnectionChecks(listener: () => void): () => void {
 export function checkConnections(
   api: Pick<AriadneBridge, 'call'>,
 ): Promise<readonly ConnectionStatus[]> {
-  const reset = resets;
+  const reset = resets.last();
   running ??= api
     .call('connections.status')
     .then((answer) => {
-      if (reset !== resets) return answer;
+      if (reset.stale()) return answer;
       statuses = answer;
       checkedAt = Date.now();
       for (const listener of listeners) listener();
       return answer;
     })
     .finally(() => {
-      if (reset === resets) running = undefined;
+      if (!reset.stale()) running = undefined;
     });
   return running;
 }
@@ -106,5 +107,5 @@ export function resetConnectionChecks(): void {
   checkedAt = 0;
   running = undefined;
   listeners.clear();
-  resets += 1;
+  resets.drop();
 }

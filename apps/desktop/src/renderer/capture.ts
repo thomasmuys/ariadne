@@ -7,6 +7,7 @@ import {
   type TaskWordFields,
 } from './task-words/read-task-words.ts';
 import { createTaskWordChips } from './task-words/task-word-chips.ts';
+import { latestAnswer } from './latest-answer.ts';
 
 export type CaptureKind = 'note' | 'task';
 
@@ -86,7 +87,7 @@ function createCaptureWords(
   kind: () => CaptureKind,
 ) {
   let projects: readonly Project[] = [];
-  let projectsAsked = 0;
+  const projectLists = latestAnswer();
   let taskHint: boolean | undefined;
   const chips = createTaskWordChips({
     input,
@@ -113,11 +114,11 @@ function createCaptureWords(
     chips,
     update,
     async loadProjects() {
-      const asked = (projectsAsked += 1);
+      const asked = projectLists.ask();
       try {
         const answer = await api.call('projects.list');
         // Each show asks again; only the latest answer counts.
-        if (asked !== projectsAsked) return;
+        if (asked.stale()) return;
         projects = answer;
       } catch {
         // Without them, `#Name` stays in the title; the save still works.

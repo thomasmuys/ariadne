@@ -2,6 +2,7 @@ import type { MailStatus } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
 import { el } from '../dom.ts';
 import { followHost } from '../follow-host.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 export type UnreadBadgeApi = Pick<
   AriadneBridge,
@@ -31,13 +32,13 @@ export function createUnreadBadge(row: HTMLElement, api: UnreadBadgeApi): void {
   }
 
   /** Pushed changes win over the answer to an older load. */
-  let sequence = 0;
+  const statuses = latestAnswer();
   followHost(api, {
     load: () => {
-      const asked = ++sequence;
+      const asked = statuses.ask();
       api.call('mail.status').then(
         (status) => {
-          if (asked === sequence) render(status);
+          if (!asked.stale()) render(status);
         },
         // The badge waits for the next connection or change.
         () => undefined,
@@ -46,7 +47,7 @@ export function createUnreadBadge(row: HTMLElement, api: UnreadBadgeApi): void {
   });
   api.onHostEvent((event) => {
     if (event.event !== 'mail.changed') return;
-    sequence++;
+    statuses.drop();
     render(event.data.status);
   });
 }

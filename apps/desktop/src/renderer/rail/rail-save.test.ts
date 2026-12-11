@@ -1,6 +1,7 @@
 import type { Project } from '@ariadne/contracts';
 import { describe, expect, it } from 'vitest';
 import { saveFromRail } from './rail-save.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 const project = (name: string, pinned = false): Project => ({
   id: name,
@@ -20,19 +21,18 @@ const project = (name: string, pinned = false): Project => ({
 
 function setup(host: Project[]) {
   let shown = [project('Loom')];
-  let sequence = 0;
+  const lists = latestAnswer();
   const loads: number[] = [];
   const options = {
     get: () => shown,
     set: (list: Project[]) => (shown = list),
     load: async () => {
-      loads.push(++sequence);
+      loads.push(lists.ask().order);
       shown = host;
     },
-    next: () => ++sequence,
-    latest: () => sequence,
+    lists,
   };
-  return { options, shown: () => shown, loads, bump: () => ++sequence };
+  return { options, shown: () => shown, loads, bump: () => lists.ask() };
 }
 
 describe('saveFromRail', () => {

@@ -3,6 +3,7 @@ import type {
   ConversationMessage,
   HostEvent,
 } from '@ariadne/contracts';
+import { latestAnswer, type Asked } from '../../latest-answer.ts';
 
 /** Most recently active first, as the host lists them. */
 export function sortConversations(list: Conversation[]): Conversation[] {
@@ -15,15 +16,17 @@ export function sortConversations(list: Conversation[]): Conversation[] {
 
 /**
  * The conversations the view knows: a fetched list and the changes pushed
- * since. Every pushed change bumps `version`, so a list fetched before it
- * is known to be stale and fetched again rather than drawn.
+ * since. Every pushed change drops the fetches on their way, so a list
+ * fetched before it is known to be stale and fetched again rather than drawn.
  */
 export class ConversationList {
   #items = new Map<string, Conversation>();
-  #version = 0;
+  /** Pushed changes drop every fetch on its way. */
+  readonly #fetches = latestAnswer();
 
-  get version(): number {
-    return this.#version;
+  /** Starts a fetch of the whole list, for `take`. */
+  fetching(): Asked {
+    return this.#fetches.last();
   }
 
   shown(): Conversation[] {
@@ -35,19 +38,19 @@ export class ConversationList {
   }
 
   /** Takes a fetched list; false when changes came in since it was asked for. */
-  take(list: Conversation[], askedAt: number): boolean {
-    if (askedAt !== this.#version) return false;
+  take(list: Conversation[], asked: Asked): boolean {
+    if (asked.stale()) return false;
     this.#items = new Map(list.map((c) => [c.id, c]));
     return true;
   }
 
   put(conversation: Conversation): void {
-    this.#version += 1;
+    this.#fetches.drop();
     this.#items.set(conversation.id, conversation);
   }
 
   remove(id: string): void {
-    this.#version += 1;
+    this.#fetches.drop();
     this.#items.delete(id);
   }
 }

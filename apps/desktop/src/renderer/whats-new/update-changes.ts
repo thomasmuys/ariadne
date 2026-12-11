@@ -8,6 +8,7 @@ import {
   type BuildEntry,
 } from './changelog.ts';
 import { drawBuild } from './whats-new-section.ts';
+import { latestAnswer } from '../latest-answer.ts';
 
 type UpdateChangesApi = Pick<
   AriadneBridge,
@@ -64,7 +65,7 @@ export function createUpdateChanges(
   /** The last load failed: the next show tries again. */
   let failed = false;
   /** Answers for an older offer must not replace a newer one. */
-  let sequence = 0;
+  const answers = latestAnswer();
 
   const heading = el('h3', {
     className: 'settings-subhead',
@@ -77,14 +78,14 @@ export function createUpdateChanges(
   function load(offered: string, current: string): void {
     shownFor = offered;
     failed = false;
-    const sent = ++sequence;
+    const sent = answers.ask();
     const from = buildOf(current);
     heading.textContent =
       from === undefined ? 'In this update' : `New since build ${from}`;
     root.replaceChildren(heading, note('Loading what changed…'));
     api.getReleaseChangelog(offered).then(
       (data) => {
-        if (sent !== sequence) return;
+        if (sent.stale()) return;
         const builds = offeredBuilds(data, current, offered);
         if (!builds?.length) {
           root.replaceChildren(
@@ -103,7 +104,7 @@ export function createUpdateChanges(
         );
       },
       () => {
-        if (sent !== sequence) return;
+        if (sent.stale()) return;
         failed = true;
         root.replaceChildren(
           heading,
@@ -121,7 +122,7 @@ export function createUpdateChanges(
       root.hidden = true;
       shownFor = undefined;
       // A late answer for an offer that is gone is dropped.
-      sequence += 1;
+      answers.drop();
       return;
     }
     if (visible && offered !== shownFor) load(offered, state.current);
