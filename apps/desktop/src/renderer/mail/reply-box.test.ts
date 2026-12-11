@@ -13,6 +13,7 @@ const reply = (overrides: Partial<MailReply> = {}): MailReply => ({
 
 const message = (overrides: Partial<MailReply> = {}): MailMessage => ({
   id: 7,
+  folder: 'inbox',
   from: { name: 'Ann Lee', address: 'ann@example.com' },
   subject: 'Lunch?',
   date: '2026-12-10T09:00:00.000Z',

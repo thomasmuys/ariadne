@@ -273,10 +273,10 @@ const CALENDAR: readonly ShortcutEntry[] = [
 
 /** Listened for in the Mail view (`MAIL_KEYS` in mail/message-moves.ts). */
 const MAIL: readonly ShortcutEntry[] = [
-  press('Next or previous message', 'ArrowUp', 'ArrowDown'),
-  press('Archive the message', 'e'),
-  press('Delete the message (moves it to Trash)', 'Delete'),
-  press('Mark the message unread', 'u'),
+  press('Next or previous conversation', 'ArrowUp', 'ArrowDown'),
+  press('Archive the conversation', 'e'),
+  press('Delete the conversation (moves it to Trash)', 'Delete'),
+  press('Mark the conversation unread', 'u'),
 ];
 
 const AGENTS: readonly ShortcutEntry[] = [

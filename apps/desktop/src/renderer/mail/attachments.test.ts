@@ -10,6 +10,7 @@ import {
 
 const message = (attachments: MailMessage['attachments']): MailMessage => ({
   id: 4,
+  folder: 'inbox',
   from: { name: 'Ann Lee', address: 'ann@example.com' },
   subject: 'Report',
   date: '2026-12-07T09:00:00.000Z',

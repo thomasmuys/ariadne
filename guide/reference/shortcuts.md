@@ -174,12 +174,12 @@ These work in a page and in a task's description. See [Find and replace](/use/pa
 
 ## Mail
 
-| Keys   | What it does                           |
-| ------ | -------------------------------------- |
-| ↑ ↓    | Next or previous message               |
-| E      | Archive the message                    |
-| Delete | Delete the message (moves it to Trash) |
-| U      | Mark the message unread                |
+| Keys   | What it does                                |
+| ------ | ------------------------------------------- |
+| ↑ ↓    | Next or previous conversation               |
+| E      | Archive the conversation                    |
+| Delete | Delete the conversation (moves it to Trash) |
+| U      | Mark the conversation unread                |
 
 ## Quick capture box
 

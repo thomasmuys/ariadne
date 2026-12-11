@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import type {
   HostEvent,
+  MailConversation,
+  MailConversationSummary,
   MailMessage,
   MailStatus,
-  MailSummary,
 } from '@ariadne/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMailView, type MailViewOptions } from './mail-view.ts';
@@ -18,8 +19,13 @@ const account = {
 const READY: MailStatus = { account, state: 'ready', syncedAt: null };
 const NONE: MailStatus = { account: null, state: 'none', syncedAt: null };
 
-const summary = (id: number, subject: string, seen = false): MailSummary => ({
+const summary = (
+  id: number,
+  subject: string,
+  seen = false,
+): MailConversationSummary => ({
   id,
+  folder: 'inbox',
   from: { name: 'Ann Lee', address: 'ann@example.com' },
   subject,
   date: '2026-12-10T09:00:00.000Z',
@@ -28,13 +34,33 @@ const summary = (id: number, subject: string, seen = false): MailSummary => ({
   summary: null,
   replied: false,
   messageId: `<m${id}@example.com>`,
+  count: 1,
+  unread: seen ? 0 : 1,
+  people: [{ name: 'Ann Lee', address: 'ann@example.com' }],
+  messageIds: [`<m${id}@example.com>`],
 });
+
+/** A conversation of one message, as the host opens it. */
+const conversation = (
+  id: number,
+  list: readonly MailConversationSummary[],
+): MailConversation => {
+  const row =
+    list.find((each) => each.id === id) ?? summary(id, `Subject ${id}`);
+  return {
+    id,
+    subject: row.subject,
+    messages: [{ ...row, recipients: 'me@example.com' }],
+    replyTo: id,
+  };
+};
 
 const message = (
   id: number,
   overrides: Partial<MailMessage> = {},
 ): MailMessage => ({
   ...summary(id, `Subject ${id}`, true),
+  folder: 'inbox',
   to: 'me@example.com',
   text: '<b>not html</b>',
   html: null,
@@ -63,7 +89,7 @@ const PAGE = {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
-function setUp(initial: MailStatus, list: MailSummary[] = []) {
+function setUp(initial: MailStatus, list: MailConversationSummary[] = []) {
   const root = document.createElement('section');
   document.body.replaceChildren(root);
   let status = initial;
@@ -78,6 +104,10 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
         return Promise.resolve(status);
       case 'mail.list':
         return Promise.resolve(list);
+      case 'mail.conversation':
+        return Promise.resolve(
+          conversation((params as { id: number } | undefined)?.id ?? 0, list),
+        );
       case 'mail.get':
         return new Promise((resolve) =>
           gets.set((params as { id: number } | undefined)?.id ?? 0, resolve),
@@ -152,7 +182,7 @@ function setUp(initial: MailStatus, list: MailSummary[] = []) {
     failAttaching: () =>
       (attach = () => Promise.reject(new Error('bad_request: File is empty'))),
     gets,
-    setList: (next: MailSummary[]) => (list = next),
+    setList: (next: MailConversationSummary[]) => (list = next),
     failSending: () =>
       (sendNew = () => Promise.reject(new Error('The server said no.'))),
     /** Holds the next sends until the returned function is called. */
@@ -296,13 +326,15 @@ describe('Mail view', () => {
     void app.view.show();
     await flush();
     rows(app.root)[0]?.click();
-    rows(app.root)[1]?.click();
-    app.gets.get(1)?.(message(1));
-    app.gets.get(2)?.(message(2));
     await flush();
-    expect(app.root.querySelector('.mail-subject')?.textContent).toBe(
-      'Subject 1',
-    );
+    rows(app.root)[1]?.click();
+    await flush();
+    app.gets.get(1)?.(message(1));
+    // The first conversation's message answers after the second opened.
+    app.gets.get(2)?.(message(2, { text: 'late' }));
+    await flush();
+    expect(app.root.querySelector('.mail-subject')?.textContent).toBe('Old');
+    expect(app.root.querySelectorAll('.mail-card')).toHaveLength(1);
     // Text is shown as text, never as HTML.
     expect(app.root.querySelector('.mail-text')?.textContent).toBe(
       '<b>not html</b>',
@@ -316,9 +348,7 @@ describe('Mail view', () => {
     await flush();
     app.gets.get(1)?.(message(1));
     await flush();
-    expect(app.root.querySelector('.mail-subject')?.textContent).toBe(
-      'Subject 1',
-    );
+    expect(app.root.querySelector('.mail-subject')?.textContent).toBe('Old');
     expect(rows(app.root)[1]?.getAttribute('aria-current')).toBe('true');
   });
 
@@ -327,6 +357,7 @@ describe('Mail view', () => {
     void app.view.show();
     await flush();
     rows(app.root)[0]?.click();
+    await flush();
     app.gets.get(4)?.(message(4, { html: '<p>Hi</p>', remoteImages: true }));
     await flush();
     const frame = app.root.querySelector('iframe') as HTMLIFrameElement;
@@ -347,6 +378,7 @@ describe('Mail view', () => {
     void app.view.show();
     await flush();
     rows(app.root)[0]?.click();
+    await flush();
     app.gets.get(5)?.(message(5));
     await flush();
     [...app.root.querySelectorAll('button')]
@@ -584,6 +616,7 @@ describe('New mail', () => {
     expect(to.value).toBe('ann@example.com');
 
     rows(app.root)[0]?.click();
+    await flush();
     app.gets.get(2)?.(message(2));
     await flush();
     const reply = [...app.root.querySelectorAll('button')].find(
@@ -597,9 +630,7 @@ describe('New mail', () => {
       true,
     );
     expect(app.root.textContent).toContain('Mail sent to ann@example.com.');
-    expect(app.root.querySelector('.mail-subject')?.textContent).toBe(
-      'Subject 2',
-    );
+    expect(app.root.querySelector('.mail-subject')?.textContent).toBe('Lunch?');
     expect(to.readOnly).toBe(false);
     expect(to.value).toBe('');
   });

@@ -12,6 +12,7 @@ function message(
   n += 1;
   return {
     id: n,
+    folder: 'inbox',
     from: { name: `Sender ${n}`, address: `s${n}@example.com` },
     subject,
     date,

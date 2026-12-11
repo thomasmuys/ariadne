@@ -96,6 +96,7 @@ const mailMessage = (
   date: string,
 ): LinkableMessage => ({
   id,
+  folder: 'inbox',
   from,
   subject,
   date,

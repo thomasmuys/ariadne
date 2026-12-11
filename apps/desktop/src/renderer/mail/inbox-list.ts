@@ -1,4 +1,4 @@
-import type { MailSummary, MailTriage } from '@ariadne/contracts';
+import type { MailConversationSummary, MailTriage } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { runTime } from '../runs/run-time.ts';
@@ -6,11 +6,14 @@ import {
   createVirtualList,
   markPosition,
 } from '../virtual-list/virtual-list.ts';
-import { senderName, subjectLine } from './sender.ts';
+import { peopleLine, subjectLine } from './sender.ts';
 
 export interface InboxList {
   readonly element: HTMLElement;
-  render(list: readonly MailSummary[], openId: number | undefined): void;
+  render(
+    list: readonly MailConversationSummary[],
+    openId: number | undefined,
+  ): void;
   /** Puts the keyboard on a message's row. */
   focus(id: number): void;
   /** Puts the keyboard on the open message's row, else the first. */
@@ -25,10 +28,11 @@ export const TRIAGE_WORDS: Record<MailTriage, string> = {
 };
 
 /** The words a screen reader hears for a row, in the order it shows them. */
-export function rowLabel(message: MailSummary): string {
+export function rowLabel(message: MailConversationSummary, me: string): string {
   return [
     message.seen ? '' : 'Unread',
-    senderName(message),
+    peopleLine(message.people, me),
+    message.count > 1 ? `${message.count} messages` : '',
     subjectLine(message.subject),
     message.summary ?? '',
     message.triage ? TRIAGE_WORDS[message.triage] : '',
@@ -40,7 +44,7 @@ export function rowLabel(message: MailSummary): string {
 }
 
 /** The chips under a row's subject: triage's label and whether it was answered. */
-function chips(message: MailSummary): HTMLElement[] {
+function chips(message: MailConversationSummary): HTMLElement[] {
   const found: HTMLElement[] = [];
   if (message.triage) {
     const chip = el('span', {
@@ -56,27 +60,34 @@ function chips(message: MailSummary): HTMLElement[] {
 }
 
 /**
- * The inbox beside the open message, newest first. Unread messages are
- * bold and say so to screen readers. A redraw keeps the keyboard where it
- * was and waits while a button is pressed, so a sync can't take the click.
+ * The inbox's conversations beside the open one, newest first: who is in
+ * each and how many messages it holds. Unread ones are bold and say so to
+ * screen readers. A redraw keeps the keyboard where it was and waits while
+ * a button is pressed, so a sync can't take the click.
  */
 export function createInboxList({
   area,
   open,
+  me,
 }: {
   area: HTMLElement;
   open(id: number): void;
+  /** The account's address, which rows name as "me". */
+  me(): string;
 }): InboxList {
   const list = el('ul', { className: 'mail-list' });
   const element = el('nav', { className: 'mail-side' }, list);
   element.setAttribute('aria-label', 'Inbox');
-  let last: { list: readonly MailSummary[]; openId: number | undefined } = {
+  let last: {
+    list: readonly MailConversationSummary[];
+    openId: number | undefined;
+  } = {
     list: [],
     openId: undefined,
   };
   const guard = holdWhilePressed(area, () => draw());
   // A big inbox draws only the rows in view.
-  const rows = createVirtualList<MailSummary>({
+  const rows = createVirtualList<MailConversationSummary>({
     container: list,
     key: (message) => String(message.id),
     render: (message, index) => {
@@ -95,18 +106,27 @@ export function createInboxList({
     return row !== undefined && row !== null;
   }
 
-  function item(message: MailSummary, openId: number | undefined) {
+  function item(message: MailConversationSummary, openId: number | undefined) {
     const subject = subjectLine(message.subject);
+    const from = el('span', {
+      className: 'mail-item-from',
+      textContent: peopleLine(message.people, me()),
+    });
     const row = el(
       'button',
       { type: 'button', className: 'mail-item' },
       el(
         'span',
         { className: 'mail-item-top' },
-        el('span', {
-          className: 'mail-item-from',
-          textContent: senderName(message),
-        }),
+        from,
+        ...(message.count > 1
+          ? [
+              el('span', {
+                className: 'mail-item-count',
+                textContent: String(message.count),
+              }),
+            ]
+          : []),
         el('span', {
           className: 'mail-item-time',
           textContent: runTime(message.date),
@@ -127,7 +147,7 @@ export function createInboxList({
     );
     row.dataset['mailId'] = String(message.id);
     row.dataset['seen'] = String(message.seen);
-    row.setAttribute('aria-label', rowLabel(message));
+    row.setAttribute('aria-label', rowLabel(message, me()));
     row.setAttribute('aria-current', String(message.id === openId));
     row.addEventListener('click', () => open(message.id));
     return el('li', {}, row);

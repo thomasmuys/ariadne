@@ -23,8 +23,8 @@ export interface StandInMessage {
 
 export interface ImapStandIn {
   port: number;
-  /** Adds a message to the inbox and returns its UID. */
-  add(message: StandInMessage): number;
+  /** Adds a message to a folder (`INBOX` by default) and returns its UID. */
+  add(message: StandInMessage, folder?: string): number;
   /** Takes a message out of a folder (`INBOX` by default). */
   remove(uid: number, folder?: string): void;
   /** Sets or clears an inbox message's \\Seen flag, as another mail app would. */
@@ -52,7 +52,8 @@ export interface ImapStandInOptions {
   port?: number;
   /**
    * Folders beside the inbox and their special use (`\\Archive`,
-   * `\\Trash`, `\\All`, or none). Left out: Archive and Trash.
+   * `\\Trash`, `\\Sent`, `\\All`, or none). Left out: Archive, Trash
+   * and Sent.
    */
   folders?: { name: string; use?: string }[];
   /** Leave out UIDPLUS, so a MOVE doesn't say where the message went. */
@@ -73,6 +74,7 @@ interface Folder {
 const DEFAULT_FOLDERS = [
   { name: 'Archive', use: '\\Archive' },
   { name: 'Trash', use: '\\Trash' },
+  { name: 'Sent', use: '\\Sent' },
 ];
 
 /** Largest command it reads, literals included; a client past it is dropped. */
@@ -153,9 +155,11 @@ export async function startImapStandIn(
   const folders = new Map<string, Folder>([['INBOX', inbox]]);
   for (const { name, use } of options.folders ?? DEFAULT_FOLDERS)
     folders.set(name, folder(name, use));
-  const add = (message: StandInMessage) => {
-    const uid = inbox.nextUid++;
-    inbox.messages.push({
+  const add = (message: StandInMessage, name = 'INBOX') => {
+    const into = folders.get(name);
+    if (!into) throw new Error(`The stand-in has no folder ${name}.`);
+    const uid = into.nextUid++;
+    into.messages.push({
       uid,
       raw: crlf(message.raw),
       seen: message.seen ?? false,

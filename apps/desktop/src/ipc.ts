@@ -222,6 +222,7 @@ export const RENDERER_METHODS = [
   'mail.list',
   'mail.search',
   'mail.get',
+  'mail.conversation',
   'mail.sync',
   'mail.makeTask',
   'mail.triage',

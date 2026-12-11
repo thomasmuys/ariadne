@@ -12,14 +12,18 @@ const joan = { name: '', address: 'joan@example.com' };
 const lea = { name: 'Léa Martin', address: 'lm@example.com' };
 
 describe('address book', () => {
-  it('lists each sender once, newest first', () => {
+  it('lists each person once, newest first, without the user', () => {
     expect(
-      pastAddresses([
-        { from: ann },
-        { from: { name: 'Ann', address: 'ANN@example.com' } },
-        { from: { name: 'Nobody', address: '' } },
-        { from: bo },
-      ]),
+      pastAddresses(
+        [
+          ann,
+          { name: 'Me', address: 'Me@example.com' },
+          { name: 'Ann', address: 'ANN@example.com' },
+          { name: 'Nobody', address: '' },
+          bo,
+        ],
+        'me@example.com',
+      ),
     ).toEqual([ann, bo]);
   });
 

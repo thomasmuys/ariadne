@@ -1,8 +1,8 @@
 import type {
   AiChoice,
   Page,
+  MailConversationSummary,
   MailStatus,
-  MailSummary,
   MailTriageResult,
 } from '@ariadne/contracts';
 import type { AriadneBridge } from '../../ipc.ts';
@@ -73,7 +73,9 @@ export function triageOutcome({
 interface MailState {
   visible: boolean;
   status: MailStatus | undefined;
-  messages: MailSummary[];
+  /** The inbox's conversations. */
+  messages: MailConversationSummary[];
+  /** The open conversation. */
   openId: number | undefined;
   /** A new mail shows in place of the open message. */
   composing: boolean;
@@ -114,6 +116,8 @@ function draw(layout: MailLayout, state: MailState): void {
   for (const action of layout.accountButtons) action.hidden = !status?.account;
   if (screen === 'connect') layout.form.show(status?.account ?? null);
   layout.list.render(messages, state.openId);
+  const open = messages.find((message) => message.id === state.openId);
+  if (open) layout.reader.grew(open.id, open.count);
   layout.empty.show(screen === 'inbox' && messages.length === 0);
   layout.reader.element.hidden = state.composing;
   layout.compose.element.hidden = !state.composing;
@@ -254,10 +258,10 @@ function accountActions(
 }
 
 /**
- * Opens a message in the reader and marks it read in the list, unless
- * another was opened or the view hid meanwhile.
+ * Opens the conversation message `id` is in, and marks it read in the
+ * list, unless another was opened or the view hid meanwhile.
  */
-function openMessage(
+function openConversation(
   id: number,
   {
     api,
@@ -279,15 +283,19 @@ function openMessage(
   state.composing = false;
   layout.reader.show({ kind: 'loading' });
   render();
-  api.call('mail.get', { id }).then(
-    (message) => {
+  api.call('mail.conversation', { id }).then(
+    (conversation) => {
       if (asked.stale()) return;
+      // Opened by one of its messages (a link, a search hit): the list
+      // knows the conversation by its own id.
+      const key = conversation.id;
+      state.openId = key;
       // Mark it read here too: the host's event may come before or after.
-      state.marks.set(id, true, answers.list.last().order);
+      state.marks.set(key, true, answers.list.last().order);
       state.messages = state.messages.map((m) =>
-        m.id === id ? { ...m, seen: true } : m,
+        m.id === key ? { ...m, seen: true, unread: 0 } : m,
       );
-      layout.reader.show({ kind: 'message', message });
+      layout.reader.show({ kind: 'conversation', conversation });
       render();
     },
     (error: unknown) => {
@@ -335,6 +343,26 @@ function composeActions({
   };
 }
 
+/**
+ * What the reader and new mail read from the account: its address, the
+ * people the inbox holds, and a message's body.
+ */
+function accountData(
+  api: Pick<AriadneBridge, 'call'>,
+  state: MailState,
+): Pick<MailActions, 'me' | 'addresses' | 'load'> {
+  const me = () => state.status?.account?.user ?? '';
+  return {
+    me,
+    addresses: () =>
+      pastAddresses(
+        state.messages.flatMap((m) => m.people),
+        me(),
+      ),
+    load: (id) => api.call('mail.get', { id }),
+  };
+}
+
 /** Each kind of request the view makes; answers count while it shows. */
 function mailAnswers(state: MailState) {
   const visible = () => state.visible;
@@ -347,20 +375,20 @@ function mailAnswers(state: MailState) {
 
 /** The Mail view, and what the palette's mail commands do in it. */
 export interface MailView extends MainAreaView<number> {
-  /** Whether a message is open to act on. */
+  /** Whether a conversation is open to act on. */
   canAct(): boolean;
-  /** Archives, deletes or marks unread the open message. */
+  /** Archives, deletes or marks unread the open conversation. */
   act(act: MailAct): void;
   /** Starts a new mail, or goes back to the one being written. */
   compose(): void;
 }
 
 /**
- * The Mail view: one account's inbox beside the open message, or the form
- * that connects an account. The list follows the host's `mail.changed`
- * events; each kind of request has its own `latestAnswer`, so an older answer
- * never lands over a newer one. Shown with a message's id, it opens that
- * message.
+ * The Mail view: one account's inbox, a row per conversation, beside the
+ * open conversation, or the form that connects an account. The list
+ * follows the host's `mail.changed` events; each kind of request has its
+ * own `latestAnswer`, so an older answer never lands over a newer one.
+ * Shown with a message's id, it opens that message's conversation.
  */
 export function createMailView(options: MailViewOptions): MailView {
   const { root, api, onError } = options;
@@ -406,7 +434,7 @@ export function createMailView(options: MailViewOptions): MailView {
   }
 
   const open = (id: number) =>
-    openMessage(id, { api, state, answers, layout, render });
+    openConversation(id, { api, state, answers, layout, render });
 
   const { compose, composed } = composeActions({
     state,
@@ -436,10 +464,11 @@ export function createMailView(options: MailViewOptions): MailView {
       onError,
     }),
     open,
+    reopen: open,
     act,
     compose,
     composed,
-    addresses: () => pastAddresses(state.messages),
+    ...accountData(api, state),
     ...messageActions(api, options),
     ...attachmentActions(api, options),
     onError,

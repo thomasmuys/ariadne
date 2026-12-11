@@ -1,204 +1,111 @@
-import { mailUrl, type MailMessage } from '@ariadne/contracts';
+import type {
+  MailConversation,
+  MailConversationMessage,
+  MailMessage,
+} from '@ariadne/contracts';
 import { button, el } from '../dom.ts';
-import { createAttachmentList, type AttachmentActions } from './attachments.ts';
+import { didAction } from '../tips/actions.ts';
+import {
+  createMessageCard,
+  type CardActions,
+  type MessageCard,
+} from './message-card.ts';
+import type { MailAct } from './message-moves.ts';
 import {
   createReplyBox,
   type ReplyActions,
   type ReplyBox,
 } from './reply-box.ts';
-import { didAction } from '../tips/actions.ts';
-import type { MailAct } from './message-moves.ts';
-import { senderLine, subjectLine } from './sender.ts';
+import { subjectLine } from './sender.ts';
 
-export interface ReaderActions extends ReplyActions, AttachmentActions {
-  makeTask(message: MailMessage): Promise<{ taskId: string; key: string }>;
-  /** Archives, deletes or marks the message unread. */
+export interface ReaderActions extends ReplyActions, CardActions {
+  /** Archives, deletes or marks unread the conversation. */
   act(act: MailAct, id: number): void;
-  openTask(taskId: string): void;
-  onError(error: unknown): void;
+  /** Opens the conversation again, with the messages that came in. */
+  reopen(id: number): void;
+  /** The account's address, which the reader names as "me". */
+  me(): string;
 }
 
 export interface Reader {
   readonly element: HTMLElement;
-  /** Nothing open, a message loading, one that failed, or one open. */
+  /** Nothing open, a conversation loading, one that failed, or one open. */
   show(
     view:
       | { kind: 'none' }
       | { kind: 'loading' }
       | { kind: 'error'; text: string }
-      | { kind: 'message'; message: MailMessage },
+      | { kind: 'conversation'; conversation: MailConversation },
   ): void;
+  /**
+   * The open conversation `id` now holds `count` messages: when that is
+   * more than it shows, the reader offers to show them, without redrawing
+   * under the user.
+   */
+  grew(id: number, count: number): void;
   /** Saves the reply being typed, before the view hides. */
   flush(): void;
 }
 
-function fullDate(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+/** Folded messages in a row that show as one "N older messages" line. */
+const HIDE_FROM = 4;
+
+/**
+ * Which messages open at first: the newest, the one Reply answers, and
+ * any that were unread; the rest fold to their header.
+ */
+export function openAtFirst(conversation: MailConversation): Set<number> {
+  const open = new Set<number>([conversation.replyTo]);
+  const newest = conversation.messages.at(-1);
+  if (newest) open.add(newest.id);
+  for (const message of conversation.messages)
+    if (!message.seen) open.add(message.id);
+  return open;
 }
 
-/** What the reader shows of the open message, and how to show it again. */
-interface Shown {
-  message: MailMessage;
-  /** The user asked for pictures from the web. */
-  images: boolean;
-  /** The user asked for the text instead of the formatted message. */
-  asText: boolean;
-  element: HTMLElement;
-  drawBody(): void;
-}
-
-function frameFor(message: MailMessage, images: boolean): HTMLIFrameElement {
-  const frame = el('iframe', {
-    className: 'mail-frame',
-    src: mailUrl(message.id, images),
-    title: `Message: ${subjectLine(message.subject)}`,
-  });
-  // No scripts, forms, popups or same origin: the frame can only show.
-  frame.setAttribute('sandbox', '');
-  frame.setAttribute('referrerpolicy', 'no-referrer');
-  return frame;
-}
-
-function taskButton(
-  message: MailMessage,
-  actions: ReaderActions,
-  made: HTMLElement,
-): HTMLButtonElement {
-  const task = button(
-    'Make task',
-    () => {
-      if (task.getAttribute('aria-disabled') === 'true') return;
-      task.setAttribute('aria-disabled', 'true');
-      actions
-        .makeTask(message)
-        .then(({ taskId, key }) => {
-          made.replaceChildren(
-            `Made ${key}. `,
-            button(`Open ${key}`, () => actions.openTask(taskId), {
-              className: 'quiet small',
-            }),
-          );
-          made.hidden = false;
-        })
-        .catch(actions.onError)
-        .finally(() => task.removeAttribute('aria-disabled'));
-    },
-    { className: 'quiet small' },
-  );
-  return task;
+/**
+ * The folded messages between the first and the first open one that hide
+ * behind one line, when there are at least `HIDE_FROM` of them.
+ */
+export function hiddenAtFirst(
+  messages: readonly MailConversationMessage[],
+  open: ReadonlySet<number>,
+): Set<number> {
+  const firstOpen = messages.findIndex((message) => open.has(message.id));
+  const between = messages.slice(1, firstOpen === -1 ? 0 : firstOpen);
+  return between.length >= HIDE_FROM
+    ? new Set(between.map((message) => message.id))
+    : new Set();
 }
 
 /** Archive, Delete and Mark unread, each with its key in the tooltip. */
-function moveButtons(
-  message: MailMessage,
-  actions: ReaderActions,
-): HTMLButtonElement[] {
+function moveButtons(id: number, actions: ReaderActions): HTMLButtonElement[] {
   const make = (text: string, act: MailAct, title: string) =>
     button(
       text,
       () => {
         didAction('mail-button-used');
-        actions.act(act, message.id);
+        actions.act(act, id);
       },
-      {
-        className: 'quiet small',
-        title,
-      },
+      { className: 'quiet small', title },
     );
   return [
-    make('Archive', 'archive', 'Move it to the account’s archive (E)'),
-    make('Delete', 'trash', 'Move it to the account’s Trash (Delete)'),
-    make('Mark unread', 'unread', 'Mark it unread here and on the server (U)'),
+    make(
+      'Archive',
+      'archive',
+      'Move the conversation to the account’s archive (E)',
+    ),
+    make(
+      'Delete',
+      'trash',
+      'Move the conversation to the account’s Trash (Delete)',
+    ),
+    make(
+      'Mark unread',
+      'unread',
+      'Mark the conversation unread here and on the server (U)',
+    ),
   ];
-}
-
-/** Switches between the formatted message and its text, and loads pictures. */
-function formatButtons(shown: Shown): HTMLButtonElement[] {
-  const label = () => (shown.asText ? 'Show formatted' : 'Show as text');
-  const toggle = button(
-    label(),
-    () => {
-      shown.asText = !shown.asText;
-      toggle.textContent = label();
-      shown.drawBody();
-    },
-    { className: 'quiet small' },
-  );
-  if (!shown.message.remoteImages || shown.images) return [toggle];
-  const load = button(
-    'Show images',
-    () => {
-      shown.images = true;
-      shown.asText = false;
-      toggle.textContent = label();
-      shown.element.querySelector('.mail-images-note')?.remove();
-      // Keep the keyboard in the row once the button goes.
-      toggle.focus();
-      load.remove();
-      shown.drawBody();
-    },
-    {
-      className: 'quiet small',
-      title:
-        'Load this message’s pictures from the web. The sender can see that you opened it.',
-    },
-  );
-  return [toggle, load];
-}
-
-function notes(shown: Shown): HTMLElement[] {
-  const { message } = shown;
-  const found: HTMLElement[] = [];
-  const note = (className: string, textContent: string) =>
-    found.push(el('p', { className, textContent }));
-  if (message.html !== null && message.remoteImages && !shown.images)
-    note(
-      'mail-note mail-images-note',
-      'Pictures from the web are hidden, so the sender can’t tell you opened this.',
-    );
-  if (message.truncated)
-    note('mail-note', 'This message is too large to show in full.');
-  return found;
-}
-
-function messageHead(
-  shown: Shown,
-  actions: ReaderActions,
-  reply: ReplyBox,
-): HTMLElement {
-  const { message } = shown;
-  const attachments = createAttachmentList(message, actions);
-  const made = el('p', { className: 'mail-made', hidden: true });
-  made.setAttribute('role', 'status');
-  const tools = el(
-    'div',
-    { className: 'mail-tools' },
-    ...reply.starters,
-    taskButton(message, actions, made),
-    ...moveButtons(message, actions),
-    ...(message.html === null ? [] : formatButtons(shown)),
-  );
-  const meta = (textContent: string) =>
-    el('p', { className: 'mail-meta', textContent });
-  return el(
-    'header',
-    { className: 'mail-pane-head' },
-    el('h2', {
-      className: 'mail-subject',
-      textContent: subjectLine(message.subject),
-    }),
-    meta(`From ${senderLine(message.from)}`),
-    ...(message.to ? [meta(`To ${message.to}`)] : []),
-    meta(fullDate(message.date)),
-    tools,
-    made,
-    ...notes(shown),
-    ...(attachments ? [attachments] : []),
-    reply.element,
-  );
 }
 
 function placeholder(text: string, role?: string): HTMLElement {
@@ -207,62 +114,176 @@ function placeholder(text: string, role?: string): HTMLElement {
   return p;
 }
 
+/** One conversation as the reader shows it. */
+interface Shown {
+  id: number;
+  count: number;
+  cards: MessageCard[];
+  /** Says new messages came in, once there are. */
+  newer: HTMLElement;
+}
+
 /**
- * The open message: its subject, who sent it, and its body. HTML shows in a
- * sandboxed frame served by the app, with remote images held back until the
- * user asks; text shows as text. Nothing from the message is ever written
- * into this window as HTML.
+ * Draws `conversation` in the reader's `element`: its header and actions,
+ * its messages, and the reply once the message it answers is fetched.
+ */
+function drawConversation(
+  conversation: MailConversation,
+  {
+    element,
+    actions,
+    focusNewest,
+    replied,
+    hasReply,
+  }: {
+    element: HTMLElement;
+    actions: ReaderActions;
+    /** Put the keyboard on the newest message. */
+    focusNewest: boolean;
+    replied(box: ReplyBox): void;
+    hasReply(): boolean;
+  },
+): Shown {
+  const tools = el(
+    'div',
+    { className: 'mail-tools' },
+    ...moveButtons(conversation.id, actions),
+  );
+  const count = conversation.messages.length;
+  const newer = el('p', { className: 'mail-note', hidden: true });
+  newer.setAttribute('role', 'status');
+  const head = el(
+    'header',
+    { className: 'mail-pane-head' },
+    el('h2', {
+      className: 'mail-subject',
+      textContent: subjectLine(conversation.subject),
+    }),
+    ...(count > 1
+      ? [
+          el('p', {
+            className: 'mail-meta',
+            textContent: `${count} messages`,
+          }),
+        ]
+      : []),
+    tools,
+    newer,
+  );
+  const replyArea = el('div', { className: 'mail-reply-slot' });
+  const onLoaded = (loaded: MailMessage) => {
+    if (hasReply() || loaded.id !== conversation.replyTo) return;
+    const reply = createReplyBox(loaded, actions);
+    replied(reply);
+    tools.prepend(...reply.starters);
+    replyArea.replaceChildren(reply.element);
+  };
+  const me = actions.me();
+  const cards = conversation.messages.map((message) =>
+    createMessageCard(message, { actions, me, onLoaded }),
+  );
+  const open = openAtFirst(conversation);
+  const hidden = hiddenAtFirst(conversation.messages, open);
+  const thread = el('ol', { className: 'mail-thread' });
+  thread.setAttribute('aria-label', 'Messages');
+  conversation.messages.forEach((message, at) => {
+    const card = cards[at];
+    if (!card) return;
+    card.element.hidden = hidden.has(message.id);
+    thread.append(card.element);
+  });
+  if (hidden.size > 0) {
+    const more = button(
+      `${hidden.size} older messages`,
+      () => {
+        for (const card of cards) card.element.hidden = false;
+        more.parentElement?.remove();
+        cards[1]?.focus();
+      },
+      { className: 'quiet small mail-more' },
+    );
+    cards[0]?.element.after(el('li', { className: 'mail-card-more' }, more));
+  }
+  element.replaceChildren(
+    head,
+    el('div', { className: 'mail-scroll' }, thread, replyArea),
+  );
+  conversation.messages.forEach((message, at) => {
+    if (open.has(message.id)) cards[at]?.setOpen(true);
+  });
+  if (focusNewest) cards.at(-1)?.focus();
+  return { id: conversation.id, count, cards, newer };
+}
+
+/**
+ * The open conversation: its subject and actions, its messages oldest
+ * first (older read ones folded to a line), and the reply to its newest
+ * inbox message. A message's HTML shows in a sandboxed frame served by the
+ * app, with remote images held back until the user asks; nothing from a
+ * message is ever written into this window as HTML.
  */
 export function createReader(actions: ReaderActions): Reader {
   const element = el('section', { className: 'mail-pane' });
-  element.setAttribute('aria-label', 'Message');
-  const body = el('div', { className: 'mail-body' });
+  element.setAttribute('aria-label', 'Conversation');
   let shown: Shown | undefined;
   let reply: ReplyBox | undefined;
+  /** Show them was pressed: the keyboard goes to the newest message. */
+  let focusNewest = false;
 
-  function drawBody(): void {
-    if (!shown) return;
-    const { message } = shown;
-    // A new frame each time: one whose `src` changes may not load again
-    // after an error page (lessons, PR for #351).
-    body.replaceChildren(
-      message.html === null || shown.asText
-        ? el('pre', {
-            className: 'mail-text',
-            textContent: message.text || '(This message has no text.)',
-          })
-        : frameFor(message, shown.images),
-    );
+  function clear(): void {
+    // Keeps what was typed into the reply of the conversation going away.
+    reply?.dispose();
+    reply = undefined;
+    for (const card of shown?.cards ?? []) card.dispose();
+    shown = undefined;
+  }
+
+  function draw(conversation: MailConversation): void {
+    shown = drawConversation(conversation, {
+      element,
+      actions,
+      focusNewest,
+      replied: (box) => (reply = box),
+      hasReply: () => reply !== undefined,
+    });
+    focusNewest = false;
   }
 
   return {
     element,
     flush: () => reply?.flush(),
     show(view) {
-      // Keeps what was typed into the reply of the message going away.
-      reply?.dispose();
-      reply = undefined;
-      if (view.kind !== 'message') {
-        shown = undefined;
-        element.replaceChildren(
-          view.kind === 'none'
-            ? placeholder('Choose a message to read it.')
-            : view.kind === 'loading'
-              ? placeholder('Loading…', 'status')
-              : placeholder(view.text, 'alert'),
-        );
+      clear();
+      if (view.kind === 'conversation') {
+        draw(view.conversation);
         return;
       }
-      shown = {
-        message: view.message,
-        images: false,
-        asText: false,
-        element,
-        drawBody,
-      };
-      reply = createReplyBox(view.message, actions);
-      element.replaceChildren(messageHead(shown, actions, reply), body);
-      drawBody();
+      element.replaceChildren(
+        view.kind === 'none'
+          ? placeholder('Choose a conversation to read it.')
+          : view.kind === 'loading'
+            ? placeholder('Loading…', 'status')
+            : placeholder(view.text, 'alert'),
+      );
+    },
+    grew(id, count) {
+      if (shown?.id !== id || count <= shown.count) return;
+      const { newer } = shown;
+      if (!newer.hidden) return;
+      newer.replaceChildren(
+        'New messages came in. ',
+        button(
+          'Show them',
+          () => {
+            focusNewest = true;
+            actions.reopen(id);
+          },
+          {
+            className: 'quiet small',
+          },
+        ),
+      );
+      newer.hidden = false;
     },
   };
 }

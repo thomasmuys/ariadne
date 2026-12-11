@@ -11,6 +11,7 @@ import type { FileStore } from '../files/store.ts';
 import { editPage } from '../page-edit.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
+import type { MessagePlace } from './imap.ts';
 import type { Mail } from './mail.ts';
 import { decodePart, listedParts } from './parts.ts';
 import { MailStore } from './store.ts';
@@ -109,13 +110,15 @@ export class MailAttachments {
   #attachment({ id, index }: MailAttachmentRef): Promise<AttachmentFile> {
     const row = this.#store.find(id);
     const account = this.#store.account();
-    if (!row || !account)
+    const at = row && this.#store.where(row);
+    if (!at || !account)
       return Promise.reject(new RpcError('bad_request', GONE));
     const key = [
       account.host,
       account.user,
-      account.uidValidity,
-      row.uid,
+      at.box,
+      at.uidValidity,
+      at.uid,
       index,
     ].join('\n');
     if (this.#kept?.key === key) {
@@ -123,7 +126,7 @@ export class MailAttachments {
       return this.#kept.file;
     }
     clearTimeout(this.#drop);
-    const kept: Kept = { key, file: this.#fetch(row.uid, index, () => kept) };
+    const kept: Kept = { key, file: this.#fetch(at, index, () => kept) };
     this.#kept = kept;
     kept.file.then(
       () => this.#keepFor(kept),
@@ -147,12 +150,12 @@ export class MailAttachments {
 
   /** Fetches only the attachment's own part, found by its place in the list. */
   #fetch(
-    uid: number,
+    at: MessagePlace,
     index: number,
     kept: () => Kept,
   ): Promise<AttachmentFile> {
     return this.#mail.act(async (session, current) => {
-      const structure = await session.structure(uid);
+      const structure = await session.structure(at);
       if (!structure) throw new RpcError('bad_request', GONE);
       const part = listedParts(structure)[index];
       if (!part)
@@ -163,7 +166,7 @@ export class MailAttachments {
       if (part.encodedSize > MAX_PART_BYTES) throw tooLarge(part.name);
       // Bounded by the cap, not the size the server listed, which can be
       // missing or wrong: one byte more tells a part that fits from one cut.
-      const sections = await session.sections(uid, [
+      const sections = await session.sections(at, [
         { section: part.section, start: 0, length: MAX_PART_BYTES + 1 },
       ]);
       const raw = sections?.get(part.section);

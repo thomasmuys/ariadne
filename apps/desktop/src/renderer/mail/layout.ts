@@ -134,7 +134,11 @@ export function createMailLayout(
     ),
   );
   problem.setAttribute('role', 'alert');
-  const list = createInboxList({ area: root, open: actions.open });
+  const list = createInboxList({
+    area: root,
+    open: actions.open,
+    me: actions.me,
+  });
   const empty = createEmptyState({
     text: 'Your inbox is empty. New mail shows here.',
     compact: true,

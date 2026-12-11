@@ -47,6 +47,12 @@ export interface MailHeaders {
   date: Date | undefined;
   /** The Message-ID header, or undefined when it is missing or malformed. */
   messageId: string | undefined;
+  /** The In-Reply-To header's Message-ID, if well-formed. */
+  inReplyTo: string | undefined;
+  /** The References header's Message-IDs, oldest first, capped. */
+  references: string[];
+  /** To and Cc on one line. */
+  recipients: string;
 }
 
 function firstAddress(from: AddressObject | undefined): MailAddress {
@@ -57,10 +63,19 @@ function firstAddress(from: AddressObject | undefined): MailAddress {
   };
 }
 
+/** Addresses on one line, as `Ann <ann@example.com>, bob@example.com`. */
 function addressList(to: AddressObject | AddressObject[] | undefined): string {
   if (!to) return '';
   const objects = Array.isArray(to) ? to : [to];
-  return oneLine(objects.map((object) => object.text).join(', '));
+  const each = objects
+    .flatMap((object) => object.value)
+    // Groups (`Team: a, b;`) hold their members.
+    .flatMap((address) => address.group ?? [address])
+    .map(({ name, address }) =>
+      name && address ? `${name} <${address}>` : name || address || '',
+    )
+    .filter(Boolean);
+  return oneLine(each.join(', '));
 }
 
 /**
@@ -87,7 +102,21 @@ export async function parseHeaders(raw: Buffer): Promise<MailHeaders> {
     subject: oneLine(parsed.subject),
     date: headerDate(parsed),
     messageId: messageIdOf(parsed.messageId),
+    inReplyTo: inReplyTo(parsed),
+    references: referencesOf(parsed),
+    recipients: oneLine(
+      [addressList(parsed.to), addressList(parsed.cc)]
+        .filter(Boolean)
+        .join(', '),
+    ),
   };
+}
+
+/** The In-Reply-To header's first Message-ID, if well-formed. */
+function inReplyTo(parsed: ParsedMail): string | undefined {
+  // mailparser keeps the header as written, which may hold several ids.
+  const first = /<[^<>\s]+>/.exec(parsed.inReplyTo ?? '')?.[0];
+  return first === undefined ? undefined : messageIdOf(first);
 }
 
 /** What a reply needs from the message it answers. */
@@ -118,19 +147,22 @@ function messageIdOf(id: string | undefined): string | undefined {
 /** Most References a reply carries on. */
 const MAX_REFERENCES = 20;
 
+/** The References header's well-formed Message-IDs, the newest kept. */
+function referencesOf(parsed: ParsedMail): string[] {
+  const references = Array.isArray(parsed.references)
+    ? parsed.references
+    : parsed.references
+      ? [parsed.references]
+      : [];
+  return references.filter(isMessageId).slice(-MAX_REFERENCES);
+}
+
 function thread(parsed: ParsedMail): MailThread {
-  const references = (
-    Array.isArray(parsed.references)
-      ? parsed.references
-      : parsed.references
-        ? [parsed.references]
-        : []
-  ).filter(isMessageId);
   const replyTo = parsed.replyTo ? firstAddress(parsed.replyTo) : undefined;
   return {
     replyTo: replyTo?.address ? replyTo : undefined,
     messageId: messageIdOf(parsed.messageId),
-    references: references.slice(-MAX_REFERENCES),
+    references: referencesOf(parsed),
   };
 }
 
