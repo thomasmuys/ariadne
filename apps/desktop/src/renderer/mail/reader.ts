@@ -358,6 +358,7 @@ function drawConversation(
   const tools = el(
     'div',
     { className: 'mail-tools' },
+    ...snooze.until,
     draftButton(() => shown, actions),
     ...moves.buttons,
     ...snooze.elements,

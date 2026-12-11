@@ -85,8 +85,14 @@ export function createSnoozeActs(
 export function snoozeTools(
   conversation: MailConversation,
   actions: SnoozeActions,
-): { elements: HTMLElement[]; open(): void } {
-  if (conversation.folder !== 'inbox') return { elements: [], open: () => {} };
+): {
+  /** Until when it is snoozed, for the head of the tools; none if it isn't. */
+  until: HTMLElement[];
+  elements: HTMLElement[];
+  open(): void;
+} {
+  if (conversation.folder !== 'inbox')
+    return { until: [], elements: [], open: () => {} };
   const { id, snoozedUntil } = conversation;
   const menu = createLaterMenu({
     text: snoozedUntil ? 'Snooze again' : 'Snooze',
@@ -98,17 +104,22 @@ export function snoozeTools(
     },
     within: () => menu.button.closest('.mail-pane'),
   });
-  const elements = [menu.element];
-  if (snoozedUntil)
-    elements.unshift(
-      el('span', {
+  if (!snoozedUntil)
+    return { until: [], elements: [menu.element], open: () => menu.open() };
+  return {
+    until: [
+      el('p', {
         className: 'mail-snoozed-until',
         textContent: `Snoozed until ${laterWords(new Date(snoozedUntil))}`,
       }),
+    ],
+    elements: [
       button('Unsnooze', () => actions.unsnooze(id), {
         className: 'quiet small',
         title: 'Put the conversation back in the inbox now',
       }),
-    );
-  return { elements, open: () => menu.open() };
+      menu.element,
+    ],
+    open: () => menu.open(),
+  };
 }

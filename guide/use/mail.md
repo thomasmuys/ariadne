@@ -19,7 +19,7 @@ Ariadne puts messages in one conversation when one answers another (the mail's o
 
 Mail you read or mark unread in another app, such as Outlook or your phone, follows at the next check, within five minutes, or when you press **Check now**. Opening a conversation here marks it read in Ariadne only, so it stays unread in your other apps. HTML mail hides pictures from the web until you press **Show images**, and **Show as text** shows a message's plain text instead.
 
-![A conversation with older messages folded and the newest open](/shots/mail-conversation.png)
+![A conversation open beside the inbox, with its actions above it](/shots/mail-conversation.png)
 
 To find a message, press **Ctrl+K** and type a sender's name, an address or words from the subject: conversations show marked **Mail** and the folder they are in, such as **Mail · Archive**, one row each, and Enter opens one in its folder. Search covers every folder Ariadne has fetched. Search also reads the AI summary from triage and the text of messages you opened recently.
 
@@ -66,6 +66,8 @@ At that time it comes back to the top of the inbox as unread, also if Ariadne wa
 
 Snoozing is kept in Ariadne on this computer, not on the mail server, so Outlook, Gmail and your phone still show the conversation in the inbox.
 
+![Snooze open on a conversation, with Tomorrow, Next week and Pick a date and time…](/shots/mail-snooze.png)
+
 ## Send later
 
 **Send later**, beside **Send** on a reply, a forward or a new mail, offers the same times as Snooze. The mail waits under **Scheduled**, under **Inbox** in the folder list, and goes out at that time. Each row there says whom it goes to and when, with:
@@ -75,6 +77,8 @@ Snoozing is kept in Ariadne on this computer, not on the mail server, so Outlook
 - **Cancel** takes it off the schedule and keeps it as a draft: a reply on its message, a new mail under **Drafts**.
 
 Ariadne has to be running for the mail to go out. If it was closed at that time, the mail goes when Ariadne next starts, and a notification says it went out late. If the server turns it down, Ariadne tries twice more, five minutes apart; then the row says why it wasn't sent, and a notification says so too. You can run **Go to Scheduled** from Ctrl+K.
+
+![A reply waiting under Scheduled, with Send now, Edit and Cancel](/shots/mail-scheduled.png)
 
 ## Triage
 
@@ -95,7 +99,7 @@ The form has **To**, **Cc** and **Bcc**, which suggest people as you type, like 
 
 What you type is saved as a draft with the message, also who it goes to, and comes back when you open the conversation again, even after closing Ariadne. **Send**, then **Send now?**, sends it to the addresses in the form and nobody else. A reply quotes the message under your words; a forward puts the whole message, with who sent it and when, under them. The message then notes that you replied or forwarded it from Ariadne. **Discard**, pressed twice, drops the draft. Each message keeps one draft, a reply or a forward.
 
-![A reply to all with To, Cc and Bcc filled in under the message](/shots/mail-reply-all.png)
+![A reply to all with To and Cc filled in under the message](/shots/mail-reply-all.png)
 
 ## Write a new mail
 

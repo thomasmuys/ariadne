@@ -46,6 +46,12 @@ function shownRole(state: FolderState): MailFolderRole | null | undefined {
   return state.folders.find((folder) => folder.key === state.folder)?.role;
 }
 
+/** Whether `shown`, an account folder other than the inbox, left the server. */
+const isGone = (shown: MailList, folders: readonly { key: string }[]) =>
+  isFolder(shown) &&
+  shown !== 'inbox' &&
+  !folders.some((folder) => folder.key === shown);
+
 /** What the list says when the shown folder or list holds nothing. */
 function emptyText(
   folder: MailList,
@@ -133,8 +139,7 @@ export function folderLoads({
       if (asked.stale()) return;
       const was = state.folders.find((f) => f.key === state.folder);
       state.folders = next;
-      if (state.folder !== 'inbox' && !next.some((f) => f.key === state.folder))
-        leaveGone(was?.name);
+      if (isGone(state.folder, next)) leaveGone(was?.name);
       else render();
     } finally {
       // Once the list is in place; one that fails still lets a waiting

@@ -688,7 +688,8 @@ button.mail-card-head:hover {
 }
 
 .mail-snoozed-until {
-  align-self: center;
+  flex-basis: 100%;
+  margin: 0;
   color: var(--text-2);
   font-size: var(--text-sm);
 }

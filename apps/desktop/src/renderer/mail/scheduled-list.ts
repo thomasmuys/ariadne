@@ -71,6 +71,8 @@ export function createScheduledList({
   );
   element.setAttribute('aria-label', 'Scheduled mail');
   let last: readonly MailScheduled[] = [];
+  /** The rows drawn, by id, with what each was drawn from. */
+  let drawn = new Map<string, { from: string; item: HTMLElement }>();
   const guard = holdWhilePressed(area, () => draw());
 
   function row(mail: MailScheduled): HTMLElement {
@@ -119,8 +121,31 @@ export function createScheduledList({
     return item;
   }
 
+  /**
+   * The rows for `last`, keeping each unchanged row as it is, so a redraw
+   * leaves an armed Send now armed; undefined when nothing changed.
+   */
+  function rowsNow(): HTMLElement[] | undefined {
+    const next = new Map<string, { from: string; item: HTMLElement }>();
+    const items = last.map((mail) => {
+      const from = JSON.stringify(mail) + scheduledState(mail);
+      const kept = drawn.get(mail.id);
+      const item = kept?.from === from ? kept.item : row(mail);
+      next.set(mail.id, { from, item });
+      return item;
+    });
+    const same =
+      items.length === list.children.length &&
+      items.every((item, i) => list.children[i] === item);
+    drawn = next;
+    return same ? undefined : items;
+  }
+
   function draw(): void {
     if (guard.held()) return;
+    const items = rowsNow();
+    element.hidden = last.length === 0;
+    if (!items) return;
     const active = document.activeElement;
     const focused =
       active instanceof HTMLElement && list.contains(active)
@@ -131,8 +156,7 @@ export function createScheduledList({
             text: active.textContent,
           }
         : undefined;
-    list.replaceChildren(...last.map(row));
-    element.hidden = last.length === 0;
+    list.replaceChildren(...items);
     if (!focused) return;
     const again = list.querySelector<HTMLElement>(
       `[data-scheduled-id="${CSS.escape(focused.id ?? '')}"]`,

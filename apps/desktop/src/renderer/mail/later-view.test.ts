@@ -282,6 +282,23 @@ describe('mail for later', () => {
     );
   });
 
+  it('keeps Send now armed and the list in place through a redraw', async () => {
+    const app = setUp();
+    void app.view.show();
+    await flush();
+    row(app.root, 'scheduled')?.click();
+    await flush();
+    buttonNamed(app.root, 'Send now')?.click();
+    app.emit({ type: 'event', event: 'mail.changed', data: { status: READY } });
+    await flush();
+    await flush();
+    expect(buttonNamed(app.root, 'Send now?')).toBeDefined();
+    expect(app.root.textContent).not.toContain('no longer on the mail server');
+    expect(
+      app.root.querySelector('.mail-scheduled')?.hasAttribute('hidden'),
+    ).toBe(false);
+  });
+
   it('opens a scheduled new mail as a draft on Edit', async () => {
     const app = setUp();
     void app.view.show();
