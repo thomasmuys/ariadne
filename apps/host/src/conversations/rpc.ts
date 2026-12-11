@@ -3,6 +3,7 @@ import { AiService } from '../ai/ai.ts';
 import { claudeAccess } from '../claude-code/claude-complete.ts';
 import type { HostContext, HostFeature } from '../host-feature.ts';
 import { projectIdentity } from '../identities/store.ts';
+import type { MailAgent } from '../mail/agent.ts';
 import { MailStore } from '../mail/store.ts';
 import { workspaceServer } from '../mcp.ts';
 import type { ProjectTextSearch } from '../project-files/mcp.ts';
@@ -22,7 +23,10 @@ type ConversationMethod = Extract<RpcMethodName, `conversations.${string}`>;
  */
 export function conversationFeature(
   { db, workspace, clients, tracker, claude, aiModel }: HostContext,
-  projectFiles?: ProjectTextSearch,
+  {
+    projectFiles,
+    mail: mailAgent,
+  }: { projectFiles?: ProjectTextSearch; mail?: MailAgent } = {},
 ): HostFeature<ConversationMethod | 'connections.test'> {
   const {
     pages,
@@ -52,6 +56,7 @@ export function conversationFeature(
     comments,
     files,
     memory,
+    mail: mailAgent,
     tools: (around) =>
       workspaceServer({
         pages,
@@ -64,6 +69,7 @@ export function conversationFeature(
         conversationTitle: (id) => conversations.title(id),
         mailSubject: (messageId) => mail.subjectOf(messageId),
         projectFiles,
+        mail: mailAgent,
         around,
         actor: { kind: 'assistant' },
       }),

@@ -76,7 +76,12 @@ export interface HostFeature<M extends RpcMethodName = RpcMethodName> {
 /** The parts of the MCP server that features add. */
 export type AgentTools = Pick<
   McpOptions,
-  'browser' | 'artifacts' | 'mailSubject' | 'diagnostics' | 'projectFiles'
+  | 'browser'
+  | 'artifacts'
+  | 'mailSubject'
+  | 'mail'
+  | 'diagnostics'
+  | 'projectFiles'
 >;
 
 type Intersection<U> = (U extends unknown ? (x: U) => void : never) extends (

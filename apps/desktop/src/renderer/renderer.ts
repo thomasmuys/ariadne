@@ -1,7 +1,6 @@
 import { createPageEditor, pageBodyLabel, fromBase64 } from '@ariadne/editor';
 import { timeOpen } from './diagnostics/slow-window.ts';
 import { watchWindow } from './diagnostics/watch-window.ts';
-import type { ShortcutTarget } from '@ariadne/contracts';
 import * as Y from 'yjs';
 import type { HostConnectionState } from '../host-client.ts';
 import type { AriadneBridge } from '../ipc.ts';
@@ -9,12 +8,15 @@ import { openPageContext } from './ai-page-context.ts';
 import { createCommentsPanel } from './comments-panel.ts';
 import { followConnectionNames } from './connection-names.ts';
 import { followIdentities } from './identities/identity-setup.ts';
-import { createChatSwitch } from './conversations/chat-switch.ts';
+import {
+  createChatSwitch,
+  type ItemTarget,
+} from './conversations/chat-switch.ts';
 import { createDailyNotes } from './daily-notes.ts';
 import { closeMenusOnLeave, createEditorTools } from './editor-tools.ts';
 import { createHistorySwitch } from './history-switch.ts';
 import { createCalendarSwitch } from './calendar-view/calendar-switch.ts';
-import { createMailSwitch } from './mail/mail-switch.ts';
+import { createMailSwitch, isMailTarget } from './mail/mail-switch.ts';
 import { createPageLinks } from './page-links.ts';
 import { createPageSessions } from './page-sessions.ts';
 import { createPageSidebar } from './page-sidebar.ts';
@@ -141,8 +143,7 @@ function showHostState(state: HostConnectionState): void {
       .then(() => projects.loadProjects().catch(showError))
       .then(() => Promise.all([sidebar.refresh(), shortcuts.refresh()]));
     // Then the tasks: a big task list would hold the page tree back (#706).
-    // Chips and Home say they are loading until it lands; the pages
-    // failing (said below) must not keep it from loading.
+    // Chips and Home say loading until it lands, even if the pages fail (said below).
     const tasksLoaded = pagesShown
       .catch(() => undefined)
       .then(() => chips.loadTasks());
@@ -385,8 +386,9 @@ const tasksView = createTasksView({
 });
 tasksView.setProject(shell.selectedProject);
 
-/** Opens a page, task or conversation, or a web link where Settings › Browser says. */
-function openItem(target: ShortcutTarget | { kind: 'web'; url: string }) {
+/** Opens a page, task, conversation or mail, or a web link where Settings › Browser says. */
+function openItem(target: ItemTarget) {
+  if (isMailTarget(target)) return mail.openTarget(target);
   if (target.kind === 'task') return showTasks(target.id);
   if (target.kind === 'conversation') return chat.show(target.id);
   if (target.kind === 'web') return run(api.openWebLink(target.url));
@@ -411,8 +413,7 @@ function showTasks(taskId?: string, focus?: 'title' | 'comment'): void {
 }
 
 /**
- * Leaves the task view for the pages. `next` is the page about to open;
- * left out, the page that stayed open behind the tasks shows again.
+ * Leaves the task view for the pages: `next`, or the page left open behind them.
  */
 function showPages(next?: string): void {
   historyView.hide();
@@ -420,8 +421,7 @@ function showPages(next?: string): void {
   projects.hideHome();
   views.hideAll();
   if (!tasksView.visible) return;
-  // Changes made in the task view don't come back as events: chips and the
-  // daily note's lists need them.
+  // The task view's changes don't come back as events; chips and daily lists need them.
   if (shell.connected) run(chips.loadTasks());
   delete mainArea.dataset.view;
   tasksButton.setAttribute('aria-pressed', 'false');

@@ -73,7 +73,8 @@ const call = (name: string, args: Record<string, unknown>) =>
 /** Takes back the last recorded change. */
 function undoLast(): void {
   const change = recorded.at(-1)!;
-  undoChange(
+  // Changes to pages, tasks, artifacts and comments undo at once.
+  void undoChange(
     { db: database.db, pages, tasks, artifacts, comments },
     { targetId: change.ref.id, undo: change.undo },
   );
@@ -546,8 +547,8 @@ describe('recordChanges and undoChange', () => {
     const user = comments.reply(thread!.id, 'Not quite.').comments.at(-1)!;
     expect(() => undo(replied)).toThrow(/someone wrote in that thread since/);
     comments.delete(user.id);
-    undo(replied);
-    undo(added);
+    void undo(replied);
+    void undo(added);
     expect(comments.list(page.id)).toEqual([]);
   });
 

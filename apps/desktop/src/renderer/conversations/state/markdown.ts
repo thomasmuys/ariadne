@@ -12,7 +12,12 @@ export type LinkTarget =
   | { kind: 'task'; id: string }
   | { kind: 'conversation'; id: string }
   | { kind: 'artifact'; id: string }
+  /** A mail conversation by its id in the inbox, or a new mail draft. */
+  | { kind: 'mail' | 'mail-draft'; id: string }
   | { kind: 'web'; url: string };
+
+/** What a link opens in the main window; artifacts open in their own viewer. */
+export type ItemTarget = Exclude<LinkTarget, { kind: 'artifact' }>;
 
 export type Inline =
   | { kind: 'text' | 'strong' | 'em' | 'code'; text: string }

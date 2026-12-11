@@ -27,7 +27,7 @@ Your pages, tasks, projects, conversations with the assistant, agent runs, mail 
 - **Tasks** you delete stay in the trash for 30 days, with their subtasks, description, labels, fields, blocking links and time entries.
 - **Conversations** with the assistant stay until you delete them, with a record of each change an answer made so you can undo it.
 - **Agent runs** keep what the agent did and which files it changed. Runs can't be deleted yet.
-- **Mail**: the newest 500 messages in your inbox, as sender, subject and date, with the assistant's summary and any reply you started. A message's text is fetched from your mail server when you open it and not kept.
+- **Mail**: the newest 500 messages in your inbox, as sender, subject and date, with the assistant's summary and any reply you started, and the new mail you, the assistant or an agent wrote and haven't sent yet. A message's text is fetched from your mail server when you open it and not kept.
 - **Calendars**: each calendar's link, and its events from about four months back to a year ahead, so the calendar works offline.
 - **Browser**: your bookmarks, and 90 days of history for each profile, are in your workspace (pages agents open are never added). Each profile keeps its own sign-ins and cookies in the app's own folder. Ariadne doesn't reopen your tabs.
 

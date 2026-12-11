@@ -34,6 +34,7 @@ import type { ToolHook } from '../mcp-hook.ts';
 import type { Memory } from '../memory.ts';
 import type { PageStore } from '../pages.ts';
 import { RpcError } from '../rpc.ts';
+import type { MailAgent } from '../mail/agent.ts';
 import type { Runs } from '../runs/tracker.ts';
 import type { TaskStore } from '../tasks/store.ts';
 import { recordChanges, type NewChange } from './changes.ts';
@@ -60,7 +61,7 @@ import {
   TEST_PROMPT,
   TEST_TIMEOUT_MS,
 } from './connection-test.ts';
-import { undoChange } from './undo.ts';
+import { changeUndoer, type UndoStores } from './undo.ts';
 import { answerWith } from './answer-with.ts';
 
 /** Something about conversations changed, for the server to tell clients. */
@@ -97,12 +98,8 @@ export class Conversations {
   /** Settings' live tests on their way. */
   readonly #tests = new Set<Live>();
   readonly #listeners = new Set<(change: ConversationChange) => void>();
-  readonly #deps: {
-    db: WorkspaceDb;
-    pages: PageStore;
-    tasks: TaskStore;
-    artifacts: ArtifactStore;
-    comments: CommentStore;
+  readonly #undo: (changeId: number) => Promise<{ messageId: number }>;
+  readonly #deps: UndoStores & {
     files: Pick<FileStore, 'info' | 'read'> | undefined;
     memory: Memory;
     tools: (around: ToolHook) => McpServer;
@@ -128,6 +125,7 @@ export class Conversations {
     comments,
     files,
     memory,
+    mail,
     tools,
     ai,
     query = defaultQuery,
@@ -152,6 +150,8 @@ export class Conversations {
     files?: Pick<FileStore, 'info' | 'read'> | undefined;
     /** Sent with every question; saves the facts replies suggest. */
     memory: Memory;
+    /** Mail, whose changes the chat records and undoes. */
+    mail?: MailAgent | undefined;
     /** The workspace tools agents get, made fresh for each reply. */
     tools: (around: ToolHook) => McpServer;
     /** Answers with a local model. */
@@ -186,6 +186,7 @@ export class Conversations {
       comments,
       files,
       memory,
+      mail,
       tools,
       ai,
       query,
@@ -206,6 +207,7 @@ export class Conversations {
       tracker,
       now,
     };
+    this.#undo = changeUndoer(this.#deps, this.#store);
   }
 
   onChange(listener: (change: ConversationChange) => void): () => void {
@@ -317,15 +319,11 @@ export class Conversations {
    * Takes back one change a reply made, and tells clients about the reply
    * as it is now. A change already undone stays as it is.
    */
-  undo(changeId: number): {
+  async undo(changeId: number): Promise<{
     conversationId: string;
     message: ConversationMessage;
-  } {
-    const change = this.#store.change(changeId);
-    if (!change.undone) {
-      undoChange(this.#deps, change);
-      this.#store.markUndone(changeId);
-    }
+  }> {
+    const change = await this.#undo(changeId);
     const found = this.#store.message(change.messageId);
     this.#emit({ kind: 'message', ...found });
     return found;

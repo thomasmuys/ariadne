@@ -178,7 +178,7 @@ describe('the assistant with a local model', () => {
     });
     expect(conversations.get(ID).conversation.ai).toEqual(LOCAL);
 
-    const undone = conversations.undo(message.changes[0]!.id);
+    const undone = await conversations.undo(message.changes[0]!.id);
     expect(undone.message.changes[0]!.undone).toBe(true);
     expect(tasks.list().map((task) => task.title)).not.toContain(
       message.changes[0]!.ref.title.replace(/^T-\d+ /, ''),
@@ -290,7 +290,7 @@ describe('the assistant with a local model', () => {
       ref: { kind: 'page', id: page.id, title: 'Pitch' },
     });
     expect(comments.list(page.id)).toHaveLength(5);
-    const undone = conversations.undo(message.changes[0]!.id);
+    const undone = await conversations.undo(message.changes[0]!.id);
     expect(undone.message.changes[0]!.undone).toBe(true);
     expect(
       comments.list(page.id).map((thread) => thread.comments[0]!.body),

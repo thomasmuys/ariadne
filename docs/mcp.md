@@ -89,8 +89,18 @@ Or leave a note for an agent: select text on a page, choose **Comment**, and wri
 | `list_artifacts`       | Artifacts with ids                                                                 |
 | `read_artifact`        | An artifact's title and HTML                                                       |
 | `recent_diagnostics`   | The diagnostics log, newest first, by level, source, kind (`slow`), words and time |
+| `list_mail`            | Inbox conversations, newest first, with triage label, summary and id               |
+| `search_mail`          | Inbox conversations matching words in sender, subject, summary or opened text      |
+| `read_mail`            | A conversation's messages with their text, without marking it read                 |
+| `archive_mail`         | A conversation moved to the account's archive on the mail server                   |
+| `delete_mail`          | A conversation moved to the account's Trash, never erased                          |
+| `mark_mail_unread`     | A conversation marked unread here and on the mail server                           |
+| `draft_mail_reply`     | A reply, reply all or forward kept as the conversation's draft, not sent           |
+| `draft_new_mail`       | A new mail kept under Drafts in the Mail view, not sent                            |
 
 Tools that take a task accept its key, such as `T-12`, or its id.
+
+The mail tools need a connected mail account. **Nothing an agent does sends mail**: a reply or a new mail it writes waits as a draft until you read it in **Mail** and press **Send**. A reply goes to the message's own people unless the agent names others, and an agent never writes over a reply you started unless it asks to. Mail is written by other people, so its text reaches agents marked as such, cut to the newest 10 messages of a conversation and 6,000 characters each.
 
 The browser tools need the desktop app open. A tab an agent opens goes behind the one you are looking at and says **Agent** in the tab row, so you can click it and watch. It browses in agents' own profile, which starts signed out of every site, unless **Agents browse in** in Settings › Browser points agents at one of your profiles; then it is signed in where you are in that one. Agents can still list and read the tabs you opened in any profile. Agents may close only the tabs they opened.
 

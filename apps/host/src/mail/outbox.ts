@@ -13,6 +13,7 @@ import {
   replySubject,
   replyText,
 } from './assist.ts';
+import type { MailDrafts } from './drafts.ts';
 import type { Mail, OpenedMessage } from './mail.ts';
 import { onceEach, recipientField, replyRecipients } from './recipients.ts';
 import type { OutgoingFile, SendMail } from './smtp.ts';
@@ -26,6 +27,8 @@ export interface MailOutboxOptions {
   mail: Mail;
   send: SendMail;
   files: ForwardFiles;
+  /** Kept new mail; a sent one's draft goes. */
+  drafts?: Pick<MailDrafts, 'delete'>;
 }
 
 /** To, Cc and Bcc with each address once, the first field it is in winning. */
@@ -55,6 +58,7 @@ export class MailOutbox {
   readonly #mail: Mail;
   readonly #send: SendMail;
   readonly #files: ForwardFiles;
+  readonly #drafts: Pick<MailDrafts, 'delete'> | undefined;
   /** Messages whose reply or forward is going out. */
   readonly #sending = new Set<number>();
   /** A new mail is going out. */
@@ -65,6 +69,7 @@ export class MailOutbox {
     this.#mail = options.mail;
     this.#send = options.send;
     this.#files = options.files;
+    this.#drafts = options.drafts;
   }
 
   /**
@@ -151,9 +156,9 @@ export class MailOutbox {
 
   /**
    * Sends a new mail to the given addresses and nobody else, through the
-   * account's SMTP server.
+   * account's SMTP server, and drops the draft it was written in.
    */
-  async sendNew({ subject, text, ...fields }: MailNew) {
+  async sendNew({ subject, text, draftId, ...fields }: MailNew) {
     const account = this.#mail.sender();
     if (this.#sendingNew)
       throw new RpcError('bad_request', 'That mail is already being sent.');
@@ -174,6 +179,7 @@ export class MailOutbox {
     } finally {
       this.#sendingNew = false;
     }
+    if (draftId !== undefined) this.#drafts?.delete(draftId);
     return { sentAt: new Date().toISOString() };
   }
 

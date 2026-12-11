@@ -3,6 +3,7 @@ import { AiMethods } from './ai.ts';
 import { ArtifactEvents, ArtifactMethods } from './artifacts.ts';
 import { MailEvents, MailMethods } from './mail.ts';
 import { MailAttachmentMethods } from './mail-attachments.ts';
+import { MailDraftMethods } from './mail-drafts.ts';
 import { BackupEvents, BackupMethods } from './backups.ts';
 import { BrowserEvents, BrowserMethods } from './browser.ts';
 import { BookmarkEvents, BrowserHistoryMethods } from './browser-history.ts';
@@ -73,6 +74,7 @@ export * from './links.ts';
 export * from './list-changes.ts';
 export * from './mail.ts';
 export * from './mail-attachments.ts';
+export * from './mail-drafts.ts';
 export * from './mail-urls.ts';
 export * from './memory.ts';
 export * from './models.ts';
@@ -334,6 +336,7 @@ export const RpcMethods = {
   ...CalendarMethods,
   ...MailMethods,
   ...MailAttachmentMethods,
+  ...MailDraftMethods,
   ...DiagnosticMethods,
 } as const;
 export type RpcMethodName = keyof typeof RpcMethods;

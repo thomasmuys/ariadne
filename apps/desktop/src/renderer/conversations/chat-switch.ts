@@ -22,6 +22,8 @@ import {
 } from './conversations-view.ts';
 import { latestAnswer, latestAnswerPer } from '../latest-answer.ts';
 
+export type { ItemTarget } from './state/markdown.ts';
+
 /**
  * The Assistant view's sidebar row, after Search, and its root. The row and
  * Ctrl+J open the side panel beside a page, and the view elsewhere.

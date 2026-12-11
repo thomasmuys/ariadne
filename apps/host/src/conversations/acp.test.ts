@@ -234,7 +234,7 @@ describe('the assistant through Gemini CLI and Antigravity CLI', () => {
     });
     expect(conversations.get(ID).conversation.ai).toEqual(GEMINI);
 
-    conversations.undo(message.changes[0]!.id);
+    await conversations.undo(message.changes[0]!.id);
     expect(tasks.list()).toEqual([]);
 
     // The endpoint dies with the reply, and so does the agent.

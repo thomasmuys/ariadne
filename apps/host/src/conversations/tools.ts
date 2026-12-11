@@ -8,7 +8,7 @@ export interface ToolCall {
 }
 
 /** What a write tool changes, which caps how many one reply may make. */
-export type WriteKind = 'page' | 'task' | 'artifact' | 'comment';
+export type WriteKind = 'page' | 'task' | 'artifact' | 'comment' | 'mail';
 
 /**
  * Which of the agents' MCP tools the chat gets. It reads freely, and creates
@@ -32,6 +32,9 @@ export const TOOLS = {
     'search_project_files',
     'list_artifacts',
     'read_artifact',
+    'list_mail',
+    'search_mail',
+    'read_mail',
   ],
   /** Saves nothing: the user chooses under the reply (see `memory-tool.ts`). */
   suggest: [SUGGEST_MEMORY],
@@ -47,15 +50,23 @@ export const TOOLS = {
     add_comment: 'comment',
     reply_to_comment: 'comment',
     add_task_comment: 'comment',
+    archive_mail: 'mail',
+    delete_mail: 'mail',
+    mark_mail_unread: 'mail',
+    draft_mail_reply: 'mail',
+    draft_new_mail: 'mail',
   } as Record<string, WriteKind | undefined>,
   /**
    * Most writes per reply. Page edits also go through the open editor's
    * Ctrl+Z; tasks, artifacts and comments do not, so fewer of them.
    */
-  maxWrites: { page: 10, task: 5, artifact: 3, comment: 5 } satisfies Record<
-    WriteKind,
-    number
-  >,
+  maxWrites: {
+    page: 10,
+    task: 5,
+    artifact: 3,
+    comment: 5,
+    mail: 5,
+  } satisfies Record<WriteKind, number>,
   /** Most model turns in one reply, counting each round of tool use. */
   maxTurns: 16,
   /** Kept out of the model's sight altogether: no undo for these yet. */
@@ -70,7 +81,7 @@ export const TOOLS = {
 
 /** Said to the model for any tool outside the assistant's own. */
 export const NOT_ALLOWED =
-  'The chat may only read the workspace, create and change pages, tasks and artifacts, and comment on pages and tasks.';
+  'The chat may only read the workspace and mail, create and change pages, tasks and artifacts, comment on pages and tasks, and archive, delete, mark unread and draft mail.';
 
 /**
  * What one reply may still do: read freely, suggest facts, and change
@@ -79,7 +90,7 @@ export const NOT_ALLOWED =
  */
 export class ToolGate {
   readonly #memoryPageId: string | undefined;
-  readonly #writes = { page: 0, task: 0, artifact: 0, comment: 0 };
+  readonly #writes = { page: 0, task: 0, artifact: 0, comment: 0, mail: 0 };
 
   constructor(memoryPageId: string | undefined) {
     this.#memoryPageId = memoryPageId;
@@ -155,6 +166,13 @@ const STEPS: Record<string, string | undefined> = {
   add_comment: 'Commenting on a page',
   reply_to_comment: 'Replying to a comment',
   [SUGGEST_MEMORY]: 'Suggesting something to remember',
+  list_mail: 'Looking at mail',
+  read_mail: 'Reading mail',
+  archive_mail: 'Archiving mail',
+  delete_mail: 'Deleting mail',
+  mark_mail_unread: 'Marking mail unread',
+  draft_mail_reply: 'Writing a reply draft',
+  draft_new_mail: 'Writing a new mail draft',
 };
 
 /** Steps that quote one field of the input: the words, and which field. */
@@ -163,6 +181,7 @@ const QUOTED_STEPS: Record<string, [string, string] | undefined> = {
   search_tasks: ['Searching for', 'query'],
   search_by_meaning: ['Searching for', 'query'],
   search_project_files: ['Searching files for', 'query'],
+  search_mail: ['Searching mail for', 'query'],
   create_page: ['Creating page', 'title'],
   rename_page: ['Renaming a page to', 'title'],
   create_task: ['Creating task', 'title'],

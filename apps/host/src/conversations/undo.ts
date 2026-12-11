@@ -1,4 +1,5 @@
 import type { ArtifactStore } from '../artifacts/store.ts';
+import type { MailAgent } from '../mail/agent.ts';
 import { removeThread, type CommentStore } from '../comments.ts';
 import type { WorkspaceDb } from '../db/index.ts';
 import { ActorOrigin, AGENT_ORIGIN, USER_ORIGIN } from '../origins.ts';
@@ -14,6 +15,8 @@ export interface UndoStores {
   tasks: TaskStore;
   artifacts: ArtifactStore;
   comments: CommentStore;
+  /** Mail, for the chat's mail changes; they can't be undone without it. */
+  mail?: MailAgent | undefined;
 }
 
 /** A stored change to take back: the page or task, and what undoes it. */
@@ -23,26 +26,70 @@ export interface StoredChange {
 }
 
 /**
+ * Takes back stored changes, each once: a second press while mail moves
+ * back finds nothing to do. A change already undone stays as it is.
+ */
+export function changeUndoer(
+  stores: UndoStores,
+  store: {
+    change(id: number): StoredChange & { messageId: number; undone: boolean };
+    markUndone(id: number): void;
+  },
+): (changeId: number) => Promise<{ messageId: number }> {
+  const undoing = new Set<number>();
+  return async (changeId) => {
+    const change = store.change(changeId);
+    if (change.undone || undoing.has(changeId)) return change;
+    undoing.add(changeId);
+    try {
+      await undoChange(stores, change);
+      store.markUndone(changeId);
+    } finally {
+      undoing.delete(changeId);
+    }
+    return change;
+  };
+}
+
+/**
  * Takes back one change a reply made, and only that: a title or task field
  * someone changed again since stays as they left it. Like the chat's own
  * changes, it is made as an agent's change, so every window hears of it and
  * an open editor can redo it with Ctrl+Z.
  */
-export function undoChange(stores: UndoStores, change: StoredChange): void {
+export function undoChange(
+  stores: UndoStores,
+  change: StoredChange,
+): void | Promise<void> {
   try {
-    undoOne(stores, change.targetId, change.undo);
+    // Only mail waits, on its server.
+    return undoOne(stores, change.targetId, change.undo)?.catch(couldNot);
   } catch (error) {
-    if (error instanceof RpcError)
-      throw new RpcError(
-        'bad_request',
-        `Could not undo that: ${error.message.replace(/\.?$/, '.')}`,
-      );
-    throw error;
+    couldNot(error);
   }
 }
 
-function undoOne(stores: UndoStores, id: string, undo: Undo): void {
+/** Says what stopped an undo in words for the user. */
+function couldNot(error: unknown): never {
+  if (error instanceof RpcError)
+    throw new RpcError(
+      'bad_request',
+      `Could not undo that: ${error.message.replace(/\.?$/, '.')}`,
+    );
+  throw error;
+}
+
+function undoOne(
+  stores: UndoStores,
+  id: string,
+  undo: Undo,
+): void | Promise<void> {
   switch (undo.kind) {
+    case 'mail-moved':
+    case 'mail-unread':
+    case 'mail-reply-drafted':
+    case 'mail-draft-created':
+      return undoMail(stores.mail, id, undo);
     case 'page-created':
     case 'page-edited':
     case 'page-renamed':
@@ -164,4 +211,39 @@ function undoArtifact(
       ...(html ? { html: undo.html } : {}),
       ...(title ? { title: undo.title } : {}),
     });
+}
+
+/**
+ * Takes back a mail change: a move goes back to the inbox while the
+ * server still has it, read mail is read again, a reply draft is as it
+ * was, and a new draft goes unless the user changed it since.
+ */
+function undoMail(
+  mail: MailAgent | undefined,
+  id: string,
+  undo: Extract<Undo, { kind: `mail-${string}` }>,
+): void | Promise<void> {
+  if (!mail) throw new RpcError('bad_request', 'mail is not available');
+  switch (undo.kind) {
+    case 'mail-moved':
+      return mail.undoMove(undo.id);
+    case 'mail-unread':
+      mail.markRead(undo.ids);
+      return;
+    case 'mail-reply-drafted':
+      mail.restoreDraft(undo, undo.written);
+      return;
+    case 'mail-draft-created': {
+      const draft = mail.findDraft(id);
+      // Already sent or discarded is as good as undone.
+      if (!draft) return;
+      if (draft.updatedAt !== undo.updatedAt)
+        throw new RpcError(
+          'bad_request',
+          'you changed that draft since. Discard it in the Mail view instead',
+        );
+      mail.deleteDraft(id);
+      return;
+    }
+  }
 }

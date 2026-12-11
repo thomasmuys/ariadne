@@ -2,6 +2,7 @@ import type {
   AiChoice,
   Page,
   MailConversationSummary,
+  MailDraft,
   MailReplyKind,
   MailStatus,
   MailTriageResult,
@@ -27,6 +28,8 @@ import { listenForReplyKeys } from './reply-keys.ts';
 import { mailScreen, statusProblem, statusWord } from './status-line.ts';
 import { ReadMarks } from './read-marks.ts';
 import { latestAnswer, type LatestAnswer } from '../latest-answer.ts';
+import { draftActions, drawDrafts } from './view-drafts.ts';
+import { inboxLoads } from './inbox-loads.ts';
 
 export interface MailViewOptions {
   /** The empty `<section>` the view is drawn in. */
@@ -72,11 +75,13 @@ export function triageOutcome({
 }
 
 /** What the view shows; `draw` puts it on screen. */
-interface MailState {
+export interface MailState {
   visible: boolean;
   status: MailStatus | undefined;
   /** The inbox's conversations. */
   messages: MailConversationSummary[];
+  /** New mail kept as drafts, newest first. */
+  drafts: MailDraft[];
   /** The open conversation. */
   openId: number | undefined;
   /** A new mail shows in place of the open message. */
@@ -95,6 +100,7 @@ function hiddenState(): MailState {
     visible: false,
     status: undefined,
     messages: [],
+    drafts: [],
     openId: undefined,
     composing: false,
     focusCompose: false,
@@ -118,6 +124,7 @@ function draw(layout: MailLayout, state: MailState): void {
   for (const action of layout.accountButtons) action.hidden = !status?.account;
   if (screen === 'connect') layout.form.show(status?.account ?? null);
   layout.list.render(messages, state.openId);
+  drawDrafts(layout, state, screen === 'inbox');
   const open = messages.find((message) => message.id === state.openId);
   if (open) layout.reader.grew(open.id, open.count);
   layout.empty.show(screen === 'inbox' && messages.length === 0);
@@ -375,6 +382,7 @@ function mailAnswers(state: MailState) {
     status: latestAnswer(visible),
     list: latestAnswer(visible),
     message: latestAnswer(visible),
+    drafts: latestAnswer(visible),
   };
 }
 
@@ -405,6 +413,8 @@ export interface MailView extends MainAreaView<number> {
   answer(kind: MailReplyKind): void;
   /** Starts a new mail, or goes back to the one being written. */
   compose(): void;
+  /** Opens kept draft `id` in the new mail box; call once the view shows. */
+  openDraft(id: string): void;
 }
 
 /**
@@ -418,49 +428,31 @@ export function createMailView(options: MailViewOptions): MailView {
   const { root, api, onError } = options;
   const state = hiddenState();
   const answers = mailAnswers(state);
-  const { leaving } = state;
   const render = () => draw(layout, state);
 
-  function apply(next: MailStatus): void {
-    answers.status.drop();
-    if (!state.visible) return;
-    state.status = next;
-    render();
-    void loadList().catch(onError);
-  }
-
-  async function loadStatus(): Promise<void> {
-    const asked = answers.status.ask();
-    const next = await api.call('mail.status');
-    if (asked.stale()) return;
-    state.status = next;
-    render();
-  }
-
-  async function loadList(): Promise<void> {
-    const asked = answers.list.ask();
-    const next = await api.call('mail.list');
-    if (asked.stale()) return;
-    const listed = next.filter((m) => !leaving.has(m.id));
-    state.messages = state.marks.apply(listed, asked.order);
-    if (!next.some((message) => message.id === state.openId)) {
-      state.openId = undefined;
-      layout.reader.show({ kind: 'none' });
-    }
-    render();
-  }
-
-  /** Checks for new mail; an answer older than another status is dropped. */
-  async function sync(): Promise<void> {
-    const asked = answers.status.ask();
-    const next = await api.call('mail.sync');
-    if (!asked.stale()) apply(next);
-  }
+  const { apply, loadStatus, loadList, sync } = inboxLoads({
+    api,
+    state,
+    answers,
+    layout: () => layout,
+    render,
+    // New mail kept as drafts changes with the inbox.
+    changed: () => void drafts.loadDrafts().catch(onError),
+    onError,
+  });
 
   const open = (id: number) =>
     openConversation(id, { api, state, answers, layout, render });
 
   const { compose, composed } = composeActions({
+    state,
+    answers,
+    render,
+    layout: () => layout,
+  });
+
+  const drafts = draftActions({
+    api,
     state,
     answers,
     render,
@@ -492,6 +484,7 @@ export function createMailView(options: MailViewOptions): MailView {
     act,
     compose,
     composed,
+    ...drafts.actions,
     ...accountData(api, state),
     ...messageActions(api, options),
     ...attachmentActions(api, options),
@@ -515,6 +508,7 @@ export function createMailView(options: MailViewOptions): MailView {
       if (state.openId !== undefined) act(kind, state.openId);
     },
     answer: (kind) => layout.reader.answer(kind),
+    openDraft: (id) => void drafts.openDraftById(id).catch(onError),
     show(id) {
       state.visible = true;
       root.hidden = false;
@@ -522,6 +516,7 @@ export function createMailView(options: MailViewOptions): MailView {
       layout.title.focus();
       if (id !== undefined) open(id);
       const loaded = Promise.all([loadStatus(), loadList()]);
+      void drafts.loadDrafts().catch(onError);
       void loaded
         .then(() => {
           const now = state.status?.state;
@@ -535,6 +530,7 @@ export function createMailView(options: MailViewOptions): MailView {
     },
     hide() {
       layout.reader.flush();
+      layout.compose.flush();
       layout.form.cancel();
       layout.undo.hide();
       state.visible = false;
@@ -543,7 +539,8 @@ export function createMailView(options: MailViewOptions): MailView {
       for (const answer of Object.values(answers)) answer.drop();
     },
     async catchUp() {
-      if (state.visible) await Promise.all([loadStatus(), loadList()]);
+      if (state.visible)
+        await Promise.all([loadStatus(), loadList(), drafts.loadDrafts()]);
     },
   };
 }

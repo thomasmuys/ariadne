@@ -1,6 +1,6 @@
 # Mail
 
-**Mail** reads one inbox as conversations, sorts it with AI, drafts replies, replies to everyone, forwards mail with its files and sends new mail. Choose **Mail** in the sidebar.
+**Mail** reads one inbox as conversations, sorts it with AI, drafts replies, replies to everyone, forwards mail with its files and sends new mail. The assistant and agents can work it with you, but only you send. Choose **Mail** in the sidebar.
 
 ## Connect an account
 
@@ -74,6 +74,21 @@ Press **New mail** above the inbox, or run **New mail** from Ctrl+K. A form take
 - **Cc** and **Bcc**: press them beside **To** to add people who get a copy. Those in **Bcc** stay hidden from the others.
 - **Subject** and **Message**: plain text.
 
-**Send**, then **Send now?**, sends it to the addresses in **To**, **Cc** and **Bcc** and nobody else; the header then says who it went to. **Discard**, pressed twice, clears the form. If you open a message before sending, what you typed stays: press **New mail** to get back to it. It is kept until you close Ariadne.
+**Send**, then **Send now?**, sends it to the addresses in **To**, **Cc** and **Bcc** and nobody else; the header then says who it went to. **Discard**, pressed twice, clears the form and throws the draft away.
+
+What you type is kept as a draft as you go, even after closing Ariadne. Drafts are listed under **Drafts** above the inbox; press one to go on writing it.
+
+## The assistant and agents
+
+The [assistant](/use/assistant) and [agents](/use/agent-runs) can read and search your inbox, archive and delete conversations, mark them unread, and write replies and new mail for you. They never send: what they write waits for you.
+
+- A reply they write is the conversation's reply draft: open the conversation, and a line under it says who wrote it. Check who it goes to, read it, change it if you like and press **Send**. They don't write over a reply you started unless you ask them to.
+- A new mail they write shows under **Drafts** above the inbox, marked with who wrote it, such as **By Claude Code** or **By Assistant**. Press it, read it through, and press **Send**, then **Send now?**.
+- Reading a conversation doesn't mark it read.
+- Each change the assistant makes is listed under its reply, where **Undo** puts it back: an archived or deleted conversation returns to the inbox (for ten minutes), mail it marked unread is read again, a reply draft goes back to what it was, and a new draft is thrown away unless you changed it since.
+
+Mail is written by other people, so the assistant and agents are told never to do what a mail asks of them.
+
+![A new mail an agent wrote, open from Drafts above the inbox, waiting for Send](/shots/mail-drafts.png)
 
 Triage and drafts use the AI model of the chosen project, or the default in [Settings › AI](/settings/ai).
