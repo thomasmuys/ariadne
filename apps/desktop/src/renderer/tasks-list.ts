@@ -12,6 +12,7 @@ import {
 } from './tasks-context.ts';
 import {
   createVirtualList,
+  markPosition,
   type VirtualList,
 } from './virtual-list/virtual-list.ts';
 
@@ -112,10 +113,7 @@ export function createTasksList({
       key: (task) => task.id,
       // Only some rows are drawn: each tells its place in the whole list.
       render: (task, index) => {
-        const item = row(task);
-        item.setAttribute('aria-posinset', String(index + 1));
-        item.setAttribute('aria-setsize', String(sizes.get(status) ?? 0));
-        return item;
+        return markPosition(row(task), index, sizes.get(status) ?? 0);
       },
       spacer: () => document.createElement('li'),
       // A one-line row of `.task` in tasks.css, as drawn.

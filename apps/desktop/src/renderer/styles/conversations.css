@@ -45,7 +45,7 @@ main[data-view='chat'] > #empty {
 
 /* On the row, not its button: a long list draws only the rows in view and
    measures each with its margin. */
-.chat-list > li {
+.chat-list > li:not(.virtual-gap) {
   margin-bottom: 2px;
 }
 

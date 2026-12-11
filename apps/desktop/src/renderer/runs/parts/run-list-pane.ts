@@ -6,7 +6,10 @@ import { agentLabel, runBadge } from '../state/run-text.ts';
 import type { RunsContext } from './context.ts';
 import { el } from '../../dom.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
-import { createVirtualList } from '../../virtual-list/virtual-list.ts';
+import {
+  createVirtualList,
+  markPosition,
+} from '../../virtual-list/virtual-list.ts';
 
 export interface RunListPane {
   readonly element: HTMLElement;
@@ -47,7 +50,7 @@ export function createRunListPane({
    */
   let loadedFor: string | null | undefined;
   const guard = holdWhilePressed(area, render);
-  const rest = createRestList(context, select);
+  const restList = createRestList(context, select);
   const sentence = (where: string) =>
     `No runs ${where}yet. Start a coding agent, such as Claude Code, Codex or Gemini CLI, on a task or a prompt, and its runs show here.`;
   const empty = createEmptyState({
@@ -113,15 +116,15 @@ export function createRunListPane({
               ...runs.map((run) => runItem(context, run, all, select)),
             ),
           );
-    rest.show(others, all);
+    restList.show(others, all);
     if (others.length === 0 && grouped)
-      rest.element.append(
+      restList.element.append(
         el('li', { className: 'hint runs-empty', textContent: 'None.' }),
       );
     const parts = [
       ...plain('To review', review),
       ...plain('Queued', queued),
-      ...group('Runs', others.length, rest.element),
+      ...group('Runs', others.length, restList.element),
     ];
     // The long list stays in place when it is all there is, with the focus.
     const same =
@@ -200,10 +203,11 @@ function createRestList(
     container: element,
     key: (run) => run.id,
     render: (run, index) => {
-      const row = runItem(context, run, shown.all, select);
-      row.setAttribute('aria-posinset', String(index + 1));
-      row.setAttribute('aria-setsize', String(shown.runs.length));
-      return row;
+      return markPosition(
+        runItem(context, run, shown.all, select),
+        index,
+        shown.runs.length,
+      );
     },
     spacer: () => el('li'),
     // A row of title and two lines of details, in runs.css.

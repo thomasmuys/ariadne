@@ -180,7 +180,7 @@ main[data-view='mail'] > #empty {
 
 /* On the row, not its button: a long inbox draws only the rows in view and
    measures each with its margin. */
-.mail-list > li {
+.mail-list > li:not(.virtual-gap) {
   margin-bottom: 2px;
 }
 

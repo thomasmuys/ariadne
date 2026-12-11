@@ -25,7 +25,10 @@ import type { TaskControls } from './task-controls.ts';
 import { createTaskDrag, type TaskDrag } from './task-drag.ts';
 import { isOverdue, sortTasks } from './task-fields.ts';
 import { visible, type TasksContext } from './tasks-context.ts';
-import { createVirtualList } from './virtual-list/virtual-list.ts';
+import {
+  createVirtualList,
+  markPosition,
+} from './virtual-list/virtual-list.ts';
 
 export interface TaskCalendar {
   readonly element: HTMLElement;
@@ -445,10 +448,7 @@ function createUndatedList(
     container: list,
     key: (task) => task.id,
     render: (task, index) => {
-      const item = taskItem(scope(), task);
-      item.setAttribute('aria-posinset', String(index + 1));
-      item.setAttribute('aria-setsize', String(size));
-      return item;
+      return markPosition(taskItem(scope(), task), index, size);
     },
     spacer: () => document.createElement('li'),
     keep: () => [scope().drag.id],

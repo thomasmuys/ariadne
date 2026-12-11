@@ -2,7 +2,10 @@ import type { Conversation } from '@ariadne/contracts';
 import { el } from '../../dom.ts';
 import { holdWhilePressed } from '../../press-guard.ts';
 import { runTime } from '../../runs/run-time.ts';
-import { createVirtualList } from '../../virtual-list/virtual-list.ts';
+import {
+  createVirtualList,
+  markPosition,
+} from '../../virtual-list/virtual-list.ts';
 
 export interface ListPane {
   readonly element: HTMLElement;
@@ -35,10 +38,11 @@ export function createListPane({
     container: list,
     key: (conversation) => conversation.id,
     render: (conversation, index) => {
-      const row = item(conversation, last.openId);
-      row.setAttribute('aria-posinset', String(index + 1));
-      row.setAttribute('aria-setsize', String(last.list.length));
-      return row;
+      return markPosition(
+        item(conversation, last.openId),
+        index,
+        last.list.length,
+      );
     },
     spacer: () => el('li'),
     // A row of title and time, in conversations.css.

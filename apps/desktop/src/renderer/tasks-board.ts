@@ -6,6 +6,7 @@ import { dropIndex, groupByStatus, STATUS_LABELS } from './task-moves.ts';
 import { markSelected } from './task-selection/task-selection.ts';
 import {
   createVirtualList,
+  markPosition,
   type VirtualList,
 } from './virtual-list/virtual-list.ts';
 import {
@@ -270,10 +271,7 @@ export function createTasksBoard(
         key: (task) => task.id,
         // Only some cards are drawn: each tells its place in the column.
         render: (task, index) => {
-          const item = card(task);
-          item.setAttribute('aria-posinset', String(index + 1));
-          item.setAttribute('aria-setsize', String(shown.size));
-          return item;
+          return markPosition(card(task), index, shown.size);
         },
         spacer: () => document.createElement('li'),
         // The dragged card stays drawn while the board scrolls under it.
@@ -420,7 +418,8 @@ export function createTasksBoard(
         const parts = TASK_STATUSES.map((s) =>
           fill(s, shownHere[s], all[s].length),
         );
-        // Columns already in place stay put, and with them the focus.
+        // Columns already in place stay put, with their measured heights and
+        // the scroll position.
         const same =
           board.children.length === parts.length &&
           parts.every((part, at) => board.children[at] === part);

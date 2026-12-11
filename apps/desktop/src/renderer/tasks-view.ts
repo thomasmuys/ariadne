@@ -524,11 +524,9 @@ export function createTasksView({
     sprints.render();
     fieldsDialog.render();
 
-    if (focus) {
-      const target = root.querySelector<HTMLElement>(
-        `[data-focus-key="${CSS.escape(focus)}"]`,
-      );
-      target?.focus();
+    // A card moved out of the cards drawn (to another column) is drawn again.
+    if (focus && focusKey(focus)) {
+      const target = document.activeElement;
       if (isTextField(target) && caret) {
         target.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
       }

@@ -84,6 +84,22 @@ describe('calendar', () => {
     expect(t.root.querySelector('.calendar-day')).toBeNull();
   });
 
+  it('draws only the tasks in view of a long list with no date', async () => {
+    const t = calendarSetup(
+      Array.from({ length: 1000 }, (_, at) => task(`Task ${at}`, 'todo', at)),
+    );
+    await t.view.show();
+    const shown = titlesIn(undated(t.root));
+    expect(shown[0]).toBe('Task 0');
+    expect(shown.length).toBeGreaterThan(5);
+    expect(shown.length).toBeLessThan(200);
+    expect(undated(t.root).querySelector('h3')!.textContent).toBe(
+      'No date (1000)',
+    );
+    const first = undated(t.root).querySelector('li.calendar-task')!;
+    expect(first.getAttribute('aria-setsize')).toBe('1000');
+  });
+
   it('gives an undated task a day, and drops a dated one back on the list', async () => {
     const t = calendarSetup([
       task('Someday', 'todo', 0),

@@ -41,6 +41,20 @@ export interface VirtualList<T> {
 }
 
 /**
+ * Tells screen readers where a row stands among `size`, since a long list
+ * draws only some of them. Returns the row.
+ */
+export function markPosition<R extends HTMLElement>(
+  row: R,
+  index: number,
+  size: number,
+): R {
+  row.setAttribute('aria-posinset', String(index + 1));
+  row.setAttribute('aria-setsize', String(size));
+  return row;
+}
+
+/**
  * A list that draws only the rows on screen, plus a margin, once it is
  * longer than `DRAW_ALL_UP_TO`: spacers stand in for the rest, so the
  * scrollbar, scroll position and the rows' places stay as if all were

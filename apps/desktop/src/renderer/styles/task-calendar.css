@@ -113,17 +113,17 @@
 .calendar-undated ul {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.calendar-day ul {
+  gap: var(--space-1);
+}
+
 /* The list of tasks with no date draws only those in view, so it spaces
    them by a margin, which it measures with each, not the list's gap. */
-.calendar-undated ul {
-  gap: 0;
-}
 
 .calendar-undated .calendar-task {
   margin-bottom: var(--space-1);

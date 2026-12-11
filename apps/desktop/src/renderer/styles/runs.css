@@ -44,7 +44,7 @@ main[data-view='runs'] > #empty {
 
 /* On the row, not its button: a long list draws only the rows in view and
    measures each with its margin. */
-.runs-list > li {
+.runs-list > li:not(.virtual-gap) {
   margin-bottom: 2px;
 }
 

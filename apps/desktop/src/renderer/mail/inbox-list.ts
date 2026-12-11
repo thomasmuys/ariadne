@@ -2,7 +2,10 @@ import type { MailSummary, MailTriage } from '@ariadne/contracts';
 import { el } from '../dom.ts';
 import { holdWhilePressed } from '../press-guard.ts';
 import { runTime } from '../runs/run-time.ts';
-import { createVirtualList } from '../virtual-list/virtual-list.ts';
+import {
+  createVirtualList,
+  markPosition,
+} from '../virtual-list/virtual-list.ts';
 import { senderName, subjectLine } from './sender.ts';
 
 export interface InboxList {
@@ -77,10 +80,7 @@ export function createInboxList({
     container: list,
     key: (message) => String(message.id),
     render: (message, index) => {
-      const row = item(message, last.openId);
-      row.setAttribute('aria-posinset', String(index + 1));
-      row.setAttribute('aria-setsize', String(last.list.length));
-      return row;
+      return markPosition(item(message, last.openId), index, last.list.length);
     },
     spacer: () => el('li'),
     // A row of sender and subject, in mail.css.
